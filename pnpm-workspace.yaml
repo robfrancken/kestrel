@@ -1,0 +1,15 @@
+packages:
+  - apps/*
+  - packages/*
+  - tools/*
+  - test/env
+
+# Electron packaging expects a flat node_modules. The freetable/boundaries lint rule (tools/eslint-plugin)
+# enforces the dependency rules that pnpm's isolated layout would otherwise catch.
+nodeLinker: hoisted
+
+# Dependencies allowed to run install scripts. An unlisted one makes `pnpm install` fail until it is reviewed.
+allowBuilds:
+  esbuild: true
+  ssh2: false
+  cpu-features: false

@@ -1,0 +1,30 @@
+{
+  "name": "freetable",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A free, open-source desktop database client for macOS, Windows and Linux.",
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@12.8.1",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:unit": "vitest run",
+    "dev:web": "node scripts/placeholder.mjs \"dev:web (the UI in a browser against the mock core)\" 0.4",
+    "test:contract": "node scripts/placeholder.mjs \"test:contract\" 0.2",
+    "test:integration": "node scripts/placeholder.mjs \"test:integration\" 1.6",
+    "test:web": "node scripts/placeholder.mjs \"test:web (browser flow tests)\" 0.4",
+    "test:e2e": "node scripts/placeholder.mjs \"test:e2e (desktop end-to-end tests)\" 2.9",
+    "ui:add": "node scripts/placeholder.mjs \"ui:add\" 0.3",
+    "ui:wrap": "node scripts/placeholder.mjs \"ui:wrap\" 0.3",
+    "ui:check": "node scripts/placeholder.mjs \"ui:check\" 0.3"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.0",
+    "prettier": "^3.9.9",
+    "typescript": "~6.0.3",
+    "vitest": "^5.0.2"
+  }
+}
