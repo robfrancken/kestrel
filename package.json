@@ -19,12 +19,16 @@
     "test:e2e": "node scripts/placeholder.mjs \"test:e2e (desktop end-to-end tests)\" 2.9",
     "ui:add": "node scripts/placeholder.mjs \"ui:add\" 0.3",
     "ui:wrap": "node scripts/placeholder.mjs \"ui:wrap\" 0.3",
-    "ui:check": "node scripts/placeholder.mjs \"ui:check\" 0.3"
+    "ui:check": "node scripts/placeholder.mjs \"ui:check\" 0.3",
+    "typecheck": "tsc --noEmit -p tsconfig.json && pnpm -r --workspace-concurrency=4 run typecheck"
   },
   "devDependencies": {
     "@types/node": "^24.19.0",
+    "@vue/test-utils": "^2.5.1",
+    "happy-dom": "^20.14.5",
     "prettier": "^3.9.9",
     "typescript": "~6.0.3",
-    "vitest": "^5.0.2"
+    "vitest": "^5.0.2",
+    "vue-tsc": "^3.3.11"
   }
 }
