@@ -5,6 +5,7 @@ export default defineConfig({
     projects: [
       { test: { name: 'scripts', root: 'scripts', include: ['__tests__/**/*.test.mjs'] } },
       'packages/*',
+      'apps/desktop',
       'tools/eslint-plugin',
     ],
   },

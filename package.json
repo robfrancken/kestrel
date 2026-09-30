@@ -23,12 +23,16 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && pnpm -r --workspace-concurrency=4 run typecheck",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "dev": "pnpm --filter @freetable/desktop dev",
+    "build": "pnpm --filter @freetable/desktop build",
+    "test:electron": "pnpm build && playwright test --project electron"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@freetable/eslint-plugin": "workspace:*",
     "@intlify/eslint-plugin-vue-i18n": "^4.5.1",
+    "@playwright/test": "^1.63.0",
     "@types/node": "^24.19.0",
     "@vue/test-utils": "^2.5.1",
     "eslint": "^10.11.0",

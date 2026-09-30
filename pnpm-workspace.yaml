@@ -14,3 +14,5 @@ allowBuilds:
   ssh2: false
   cpu-features: false
   vue-demi: false
+  # electron's postinstall downloads the platform binary; without it there is no Electron to run.
+  electron: true
