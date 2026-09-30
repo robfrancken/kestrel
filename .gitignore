@@ -1,0 +1,30 @@
+# dependencies & build output
+node_modules/
+out/
+dist/
+*.tsbuildinfo
+.vite/
+.eslintcache
+coverage/
+
+# test & dev artefacts
+playwright-report/
+test-results/
+.freetable-dev/
+
+# local planning docs: not committed, symlinked into Superset worktrees.
+# No trailing slash, so it also matches the symlink.
+/docs/superpowers
+
+# Claude Code: settings.json is committed; personal overrides and worktrees stay local
+.claude/settings.local.json
+.claude/worktrees/
+
+# env & logs
+.env.local
+*.log
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
