@@ -14,5 +14,7 @@ allowBuilds:
   ssh2: false
   cpu-features: false
   vue-demi: false
-  # electron's postinstall downloads the platform binary; without it there is no Electron to run.
+  # Electron 44 ships no install script (its `bin/install-electron` is run explicitly by the root
+  # `postinstall`, which fetches the platform binary). Kept pre-approved for the day Electron
+  # reintroduces one.
   electron: true

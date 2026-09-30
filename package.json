@@ -26,7 +26,8 @@
     "format:check": "prettier --check .",
     "dev": "pnpm --filter @freetable/desktop dev",
     "build": "pnpm --filter @freetable/desktop build",
-    "test:electron": "pnpm build && playwright test --project electron"
+    "test:electron": "pnpm build && playwright test --project electron",
+    "postinstall": "install-electron"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
