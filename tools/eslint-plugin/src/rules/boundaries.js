@@ -87,11 +87,13 @@ const rule = {
           return;
         case 'workspace': {
           const to = target.name;
+          if (to === 'ui-kit' && /^\/ui(\/|$)/.test(target.subpath) && ownArea !== 'ui' && ownArea !== 'common') {
+            context.report({ node, messageId: 'uiKitInternal' });
+            return;
+          }
           if (to === ownName) return;
           if (to === 'desktop') {
             context.report({ node, messageId: 'desktopImport' });
-          } else if (to === 'ui-kit' && /^\/ui(\/|$)/.test(target.subpath)) {
-            context.report({ node, messageId: 'uiKitInternal' });
           } else if (target.subpath.startsWith('/src')) {
             context.report({ node, messageId: 'deepImport', data: { to, source } });
           } else if (allowed.includes(to)) {
@@ -113,7 +115,7 @@ const rule = {
             return;
           }
           if (element.kind !== 'package') return;
-          if (ownName === 'ui-kit' && element.area === 'ui' && ownArea !== 'ui' && ownArea !== 'common') {
+          if (ownName === 'ui-kit' && element.area === 'ui' && ownArea !== 'ui' && ownArea !== 'common' && !test) {
             context.report({ node, messageId: 'uiKitInternal' });
           } else if (ownName === 'app' && element.area.startsWith('feature:')) {
             if (ownArea === 'shell') {

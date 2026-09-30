@@ -44,8 +44,25 @@ ruleTester.run('boundaries', rule, {
       filename: at('packages/grid/src/types.ts'),
       languageOptions: { parser: tseslint.parser },
     },
+    {
+      code: "import { Button } from '@freetable/ui-kit/ui/button';",
+      filename: at('packages/ui-kit/src/common/button/CommonButton.ts'),
+    },
+    {
+      code: "import { Button } from '../src/ui/button';",
+      filename: at('packages/ui-kit/test/button.test.ts'),
+    },
+    {
+      code: "import { x } from '@freetable/core';",
+      filename: at('packages/core/src/store/db.ts'),
+    },
   ],
   invalid: [
+    {
+      code: "import { Button } from '@freetable/ui-kit/ui/button';",
+      filename: at('packages/ui-kit/src/gallery/Gallery.ts'),
+      errors: [{ messageId: 'uiKitInternal' }],
+    },
     {
       code: "import { ref } from 'vue';",
       filename: at('packages/contracts/src/a.ts'),
