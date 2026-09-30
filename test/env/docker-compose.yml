@@ -1,0 +1,101 @@
+# Shared test environment for every worktree on this machine (spec 04-quality.md §2).
+# Use the pnpm test:env:* commands: they set FT_GENERATED_DIR and take a lock.
+name: freetable-test
+
+x-postgres: &postgres
+  environment:
+    POSTGRES_PASSWORD: ${FT_PG_PASSWORD}
+  healthcheck:
+    test: ['CMD-SHELL', 'pg_isready -U postgres -h 127.0.0.1']
+    interval: 2s
+    timeout: 3s
+    retries: 90
+
+x-mysql: &mysql
+  environment:
+    MYSQL_ROOT_PASSWORD: ${FT_MYSQL_PASSWORD}
+  healthcheck:
+    test: ['CMD-SHELL', 'mysqladmin ping -h 127.0.0.1 -uroot -p"$$MYSQL_ROOT_PASSWORD" --silent']
+    interval: 2s
+    timeout: 3s
+    retries: 120
+
+x-mariadb: &mariadb
+  environment:
+    MARIADB_ROOT_PASSWORD: ${FT_MYSQL_PASSWORD}
+  healthcheck:
+    test: ['CMD', 'healthcheck.sh', '--connect', '--innodb_initialized']
+    interval: 2s
+    timeout: 3s
+    retries: 120
+
+services:
+  init:
+    profiles: [setup]
+    image: alpine:3.22
+    environment:
+      HOST_UID: ${HOST_UID:-}
+      HOST_GID: ${HOST_GID:-}
+      FT_KEY_PASSPHRASE: ${FT_KEY_PASSPHRASE}
+    volumes:
+      - ./init/init.sh:/init.sh:ro
+      - ${FT_GENERATED_DIR:?use the pnpm test:env commands}:/out
+    entrypoint: ['/bin/sh', '/init.sh']
+
+  pg14:
+    <<: *postgres
+    image: postgres:14
+    ports: ['127.0.0.1:54314:5432']
+    networks: [public]
+
+  pg18:
+    <<: *postgres
+    image: postgres:18
+    ports: ['127.0.0.1:54318:5432']
+    volumes:
+      - ${FT_GENERATED_DIR:?use the pnpm test:env commands}/tls:/tls:ro
+    # Postgres refuses a key readable by others, so copy it with the right owner and mode first.
+    command:
+      - bash
+      - -c
+      - >-
+        install -m 600 -o postgres -g postgres /tls/server.key /var/lib/postgresql/server.key &&
+        exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/tls/server.crt
+        -c ssl_key_file=/var/lib/postgresql/server.key -c ssl_ca_file=/tls/ca.crt
+    networks: [public]
+
+  mysql80:
+    <<: *mysql
+    image: mysql:8.0
+    ports: ['127.0.0.1:33080:3306']
+    networks: [public]
+
+  mysql84:
+    <<: *mysql
+    image: mysql:8.4
+    ports: ['127.0.0.1:33084:3306']
+    volumes:
+      - ${FT_GENERATED_DIR:?use the pnpm test:env commands}/tls:/tls:ro
+    command: ['--ssl-ca=/tls/ca.crt', '--ssl-cert=/tls/server.crt', '--ssl-key=/tls/server.key']
+    networks: [public]
+
+  mysql9:
+    <<: *mysql
+    image: mysql:9
+    ports: ['127.0.0.1:33090:3306']
+    networks: [public]
+
+  mariadb1011:
+    <<: *mariadb
+    image: mariadb:10.11
+    ports: ['127.0.0.1:33111:3306']
+    networks: [public]
+
+  mariadb118:
+    <<: *mariadb
+    image: mariadb:11.8
+    ports: ['127.0.0.1:33118:3306']
+    networks: [public]
+
+networks:
+  public: {}

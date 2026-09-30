@@ -1,0 +1,25 @@
+{
+  "name": "@freetable/test-env",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "scripts": {
+    "up": "node scripts/up.mjs",
+    "down": "node scripts/down.mjs",
+    "status": "node scripts/status.mjs",
+    "check": "node scripts/check.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "mysql2": "^3.24.4",
+    "otpauth": "^9.5.2",
+    "pg": "^8.23.0",
+    "ssh2": "^1.17.0"
+  },
+  "devDependencies": {
+    "yaml": "^2.9.1"
+  }
+}

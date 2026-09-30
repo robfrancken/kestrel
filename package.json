@@ -29,7 +29,11 @@
     "test:electron": "pnpm build && playwright test --project electron",
     "postinstall": "install-electron",
     "test:packaged": "playwright test --project packaged",
-    "package": "pnpm --filter @freetable/desktop package"
+    "package": "pnpm --filter @freetable/desktop package",
+    "test:env:up": "pnpm --filter @freetable/test-env run up",
+    "test:env:down": "pnpm --filter @freetable/test-env run down",
+    "test:env:status": "pnpm --filter @freetable/test-env run status",
+    "test:env:check": "pnpm --filter @freetable/test-env run check"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -7,6 +7,7 @@ export default defineConfig({
       'packages/*',
       'apps/desktop',
       'tools/eslint-plugin',
+      'test/env',
     ],
   },
 });

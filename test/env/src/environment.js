@@ -1,0 +1,75 @@
+import { readFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+/** Folder holding docker-compose.yml. */
+export const ENV_DIR = fileURLToPath(new URL('..', import.meta.url));
+export const COMPOSE_PROJECT = 'freetable-test';
+
+/**
+ * Machine-wide folder for generated keys and certificates. Every worktree shares it because they share the containers.
+ * @param {Record<string, string | undefined>} [env]
+ */
+export function testEnvHome(env = process.env) {
+  const override = env['FREETABLE_TEST_ENV_HOME']?.trim();
+  return override ? path.resolve(override) : path.join(os.homedir(), '.freetable-test-env');
+}
+
+export const GENERATED_DIR = testEnvHome();
+
+/**
+ * @param {string} text contents of a KEY=VALUE file
+ * @returns {Record<string, string>}
+ */
+export function parseEnvFile(text) {
+  /** @type {Record<string, string>} */
+  const values = {};
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (line === '' || line.startsWith('#')) continue;
+    const separator = line.indexOf('=');
+    if (separator <= 0) continue;
+    values[line.slice(0, separator).trim()] = line.slice(separator + 1).trim();
+  }
+  return values;
+}
+
+/** Test-only credentials from test/env/.env. */
+export function testCredentials() {
+  const values = parseEnvFile(readFileSync(new URL('../.env', import.meta.url), 'utf8'));
+  const get = (/** @type {string} */ key) => {
+    const value = values[key];
+    if (value === undefined) throw new Error(`test/env/.env is missing ${key}`);
+    return value;
+  };
+  return {
+    pgPassword: get('FT_PG_PASSWORD'),
+    mysqlPassword: get('FT_MYSQL_PASSWORD'),
+    sshUser: get('FT_SSH_USER'),
+    sshPassword: get('FT_SSH_PASSWORD'),
+    twoFactorUser: get('FT_2FA_USER'),
+    twoFactorPassword: get('FT_2FA_PASSWORD'),
+    totpSecret: get('FT_TOTP_SECRET'),
+    keyPassphrase: get('FT_KEY_PASSPHRASE'),
+  };
+}
+
+/**
+ * @typedef {{ service: string, engine: 'postgres' | 'mysql' | 'mariadb', host: string, port: number, tls: boolean }}
+ *   DatabaseEndpoint
+ */
+
+/** Databases published on the host (spec 04 §2.2). @type {DatabaseEndpoint[]} */
+export const PUBLIC_DATABASES = [
+  { service: 'pg14', engine: 'postgres', host: '127.0.0.1', port: 54314, tls: false },
+  { service: 'pg18', engine: 'postgres', host: '127.0.0.1', port: 54318, tls: true },
+  { service: 'mysql80', engine: 'mysql', host: '127.0.0.1', port: 33080, tls: false },
+  { service: 'mysql84', engine: 'mysql', host: '127.0.0.1', port: 33084, tls: true },
+  { service: 'mysql9', engine: 'mysql', host: '127.0.0.1', port: 33090, tls: false },
+  { service: 'mariadb1011', engine: 'mariadb', host: '127.0.0.1', port: 33111, tls: false },
+  { service: 'mariadb118', engine: 'mariadb', host: '127.0.0.1', port: 33118, tls: false },
+];
+
+/** Every database service, for the janitor. Task 8 adds the private databases. @type {DatabaseEndpoint[]} */
+export const ALL_DATABASES = [...PUBLIC_DATABASES];
