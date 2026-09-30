@@ -8,12 +8,22 @@ import { appEnv } from './app-env';
 
 const dist = path.resolve(__dirname, '../dist');
 
-/** The unpacked app electron-builder leaves next to the installer. */
+/**
+ * The unpacked app electron-builder leaves next to the installer.
+ *
+ * On macOS, electron-builder derives the `.app` bundle name (and the executable inside it) from
+ * `executableName` when that's set in `electron-builder.yml`, not from `productName` — so with
+ * `executableName: freetable` the real bundle is `freetable.app`, not `FreeTable.app`. We try both
+ * spellings: the lowercase one electron-builder actually produces today, and the `FreeTable.app`
+ * spelling in case WP 3.4 renames the bundle when it adds icons and signing.
+ */
 function packagedExecutable(): string {
   const candidates =
     process.platform === 'darwin'
-      ? ['mac-arm64', 'mac', 'mac-universal'].map((dir) =>
-          path.join(dist, dir, 'FreeTable.app', 'Contents', 'MacOS', 'FreeTable'),
+      ? ['mac-arm64', 'mac', 'mac-universal'].flatMap((dir) =>
+          ['freetable.app', 'FreeTable.app'].map((bundle) =>
+            path.join(dist, dir, bundle, 'Contents', 'MacOS', bundle.replace(/\.app$/, '')),
+          ),
         )
       : process.platform === 'win32'
         ? ['win-unpacked', 'win-arm64-unpacked'].map((dir) => path.join(dist, dir, 'freetable.exe'))

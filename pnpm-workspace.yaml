@@ -18,6 +18,7 @@ allowBuilds:
   # `postinstall`, which fetches the platform binary). Kept pre-approved for the day Electron
   # reintroduces one.
   electron: true
-  # electron-builder's Windows-installer dependency. Its install script only copies a vendored
-  # 7-Zip binary for the host arch within its own package directory; no network access.
-  electron-winstaller: true
+  # electron-builder's Squirrel.Windows installer dependency. Our electron-builder.yml targets NSIS
+  # on Windows (not Squirrel), so electron-winstaller is never invoked and doesn't need its install
+  # script (which only copies a vendored 7-Zip binary) to run.
+  electron-winstaller: false
