@@ -12,9 +12,9 @@ describe('toRepoRelative', () => {
   });
 
   it('handles Windows drive letters and backslashes', () => {
-    expect(toRepoRelative('D:\\a\\freetable', 'D:\\a\\freetable\\packages\\core\\src\\x.ts', path.win32)).toBe(
-      'packages/core/src/x.ts',
-    );
+    expect(
+      toRepoRelative('D:\\a\\freetable', 'D:\\a\\freetable\\packages\\core\\src\\x.ts', path.win32),
+    ).toBe('packages/core/src/x.ts');
   });
 
   it('returns null outside the repository or on another drive', () => {
@@ -26,7 +26,10 @@ describe('toRepoRelative', () => {
 describe('classify', () => {
   it.each([
     ['packages/contracts/src/a.ts', { kind: 'package', name: 'contracts', area: 'package' }],
-    ['packages/ui-kit/src/common/button/CommonButton.vue', { kind: 'package', name: 'ui-kit', area: 'common' }],
+    [
+      'packages/ui-kit/src/common/button/CommonButton.vue',
+      { kind: 'package', name: 'ui-kit', area: 'common' },
+    ],
     ['packages/ui-kit/src/ui/button/Button.vue', { kind: 'package', name: 'ui-kit', area: 'ui' }],
     ['packages/app/src/features/query/feature.ts', { kind: 'package', name: 'app', area: 'feature:query' }],
     ['packages/app/src/shell/App.vue', { kind: 'package', name: 'app', area: 'shell' }],

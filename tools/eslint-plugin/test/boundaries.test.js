@@ -20,9 +20,15 @@ ruleTester.run('boundaries', rule, {
   valid: [
     { code: "import { z } from 'zod';", filename: at('packages/contracts/src/schema.ts') },
     { code: "import { x } from '@freetable/contracts';", filename: at('packages/rpc/src/client.ts') },
-    { code: "import { x } from '@freetable/sql-tools';", filename: at('packages/driver-sqlite/src/checks.ts') },
+    {
+      code: "import { x } from '@freetable/sql-tools';",
+      filename: at('packages/driver-sqlite/src/checks.ts'),
+    },
     { code: "import { x } from '@freetable/mock-core';", filename: at('packages/app/src/services/core.ts') },
-    { code: "import { x } from '@freetable/mock-core/testing';", filename: at('packages/grid/test/grid.test.ts') },
+    {
+      code: "import { x } from '@freetable/mock-core/testing';",
+      filename: at('packages/grid/test/grid.test.ts'),
+    },
     {
       code: "import { x } from '@freetable/test-env';",
       filename: at('packages/driver-postgres/test/conformance.test.ts'),
@@ -35,8 +41,14 @@ ruleTester.run('boundaries', rule, {
       code: "import { Button } from '../../ui/button';",
       filename: at('packages/ui-kit/src/common/button/CommonButton.ts'),
     },
-    { code: "import { helper } from './helper';", filename: at('packages/app/src/features/connections/feature.ts') },
-    { code: "import { grid } from '../../shared/grid';", filename: at('packages/app/src/features/query/results.ts') },
+    {
+      code: "import { helper } from './helper';",
+      filename: at('packages/app/src/features/connections/feature.ts'),
+    },
+    {
+      code: "import { grid } from '../../shared/grid';",
+      filename: at('packages/app/src/features/query/results.ts'),
+    },
     { code: "import { x } from '@freetable/core';", filename: at('scripts/tool.ts') },
     { code: "const m = import('@freetable/contracts');", filename: at('packages/app/src/main.ts') },
     {
@@ -124,7 +136,11 @@ ruleTester.run('boundaries', rule, {
       filename: at('packages/grid/src/a.ts'),
       errors: [{ messageId: 'nodeBuiltin' }],
     },
-    { code: "import fs from 'fs';", filename: at('packages/sql-tools/src/a.ts'), errors: [{ messageId: 'nodeBuiltin' }] },
+    {
+      code: "import fs from 'fs';",
+      filename: at('packages/sql-tools/src/a.ts'),
+      errors: [{ messageId: 'nodeBuiltin' }],
+    },
     {
       code: "import { ipcRenderer } from 'electron';",
       filename: at('packages/app/src/main.ts'),

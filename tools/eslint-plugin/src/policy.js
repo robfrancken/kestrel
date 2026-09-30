@@ -8,7 +8,16 @@ export const ALLOWED_DEPENDENCIES = /** @type {Readonly<Record<string, readonly 
   'driver-mysql': ['driver-api', 'contracts', 'sql-tools'],
   'driver-sqlite': ['driver-api', 'contracts', 'sql-tools'],
   ssh: ['contracts'],
-  core: ['contracts', 'rpc', 'driver-api', 'driver-postgres', 'driver-mysql', 'driver-sqlite', 'ssh', 'sql-tools'],
+  core: [
+    'contracts',
+    'rpc',
+    'driver-api',
+    'driver-postgres',
+    'driver-mysql',
+    'driver-sqlite',
+    'ssh',
+    'sql-tools',
+  ],
   'mock-core': ['contracts', 'rpc', 'sql-tools'],
   'ui-kit': [],
   grid: ['ui-kit', 'contracts'],
@@ -18,7 +27,16 @@ export const ALLOWED_DEPENDENCIES = /** @type {Readonly<Record<string, readonly 
 });
 
 /** Packages that run in a browser or the renderer: no Node built-ins, no Electron (spec 01 §3). */
-export const BROWSER_SAFE = new Set(['contracts', 'rpc', 'sql-tools', 'mock-core', 'ui-kit', 'grid', 'sql-editor', 'app']);
+export const BROWSER_SAFE = new Set([
+  'contracts',
+  'rpc',
+  'sql-tools',
+  'mock-core',
+  'ui-kit',
+  'grid',
+  'sql-editor',
+  'app',
+]);
 
 /** Workspace tooling that only test files may import. */
 export const TEST_ONLY = new Set(['test-env', 'mock-core']);

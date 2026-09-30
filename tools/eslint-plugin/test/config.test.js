@@ -1,0 +1,41 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { ESLint } from 'eslint';
+import { describe, expect, it } from 'vitest';
+
+const root = fileURLToPath(new URL('../../../', import.meta.url));
+const eslint = new ESLint({ cwd: root });
+
+/**
+ * Lints `code` as if it lived at `file` and returns the boundary-rule messages.
+ * Probe files are virtual; eslint.config.js lints them without type information.
+ * @param {string} file
+ * @param {string} code
+ */
+async function boundaryMessages(file, code) {
+  const [result] = await eslint.lintText(code, { filePath: path.join(root, file) });
+  return (result?.messages ?? []).filter((message) => message.ruleId === 'freetable/boundaries');
+}
+
+describe('eslint.config.js enforces the boundaries rule', () => {
+  it.each([
+    ['packages/contracts/src/__lint_probe__.ts', "import { ref } from 'vue';\nexport const x = ref;\n"],
+    [
+      'packages/app/src/features/a/__lint_probe__.ts',
+      "import { x } from '../b/store';\nexport const y = x;\n",
+    ],
+    ['packages/grid/src/__lint_probe__.ts', "import { x } from '@freetable/core';\nexport const y = x;\n"],
+    [
+      'packages/app/src/__lint_probe__.ts',
+      "import { B } from '@freetable/ui-kit/ui/button';\nexport const y = B;\n",
+    ],
+  ])('reports a violation in %s', async (file, code) => {
+    expect(await boundaryMessages(file, code)).toHaveLength(1);
+  });
+
+  it('accepts an allowed import', async () => {
+    const code = "import { x } from '@freetable/contracts';\nexport const y = x;\n";
+    expect(await boundaryMessages('packages/rpc/src/__lint_probe__.ts', code)).toEqual([]);
+  });
+});

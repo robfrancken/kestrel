@@ -21,7 +21,9 @@ function describeSource(source) {
   const workspace = /^@freetable\/([^/]+)(\/.*)?$/.exec(source);
   if (workspace) return { kind: 'workspace', name: workspace[1] ?? '', subpath: workspace[2] ?? '' };
   if (source.startsWith('.')) return { kind: 'relative' };
-  const name = source.startsWith('@') ? source.split('/').slice(0, 2).join('/') : (source.split('/')[0] ?? source);
+  const name = source.startsWith('@')
+    ? source.split('/').slice(0, 2).join('/')
+    : (source.split('/')[0] ?? source);
   return { kind: 'external', name };
 }
 
@@ -87,7 +89,12 @@ const rule = {
           return;
         case 'workspace': {
           const to = target.name;
-          if (to === 'ui-kit' && /^\/ui(\/|$)/.test(target.subpath) && ownArea !== 'ui' && ownArea !== 'common') {
+          if (
+            to === 'ui-kit' &&
+            /^\/ui(\/|$)/.test(target.subpath) &&
+            ownArea !== 'ui' &&
+            ownArea !== 'common'
+          ) {
             context.report({ node, messageId: 'uiKitInternal' });
             return;
           }
@@ -109,13 +116,20 @@ const rule = {
           const resolved = toRepoRelative(rootDir, path.resolve(path.dirname(context.filename), source));
           if (resolved === null) return;
           const element = classify(resolved);
-          const targetName = element.kind === 'desktop' ? 'desktop' : element.kind === 'package' ? element.name : null;
+          const targetName =
+            element.kind === 'desktop' ? 'desktop' : element.kind === 'package' ? element.name : null;
           if (targetName !== null && targetName !== ownName) {
             context.report({ node, messageId: 'relativeCrossPackage' });
             return;
           }
           if (element.kind !== 'package') return;
-          if (ownName === 'ui-kit' && element.area === 'ui' && ownArea !== 'ui' && ownArea !== 'common' && !test) {
+          if (
+            ownName === 'ui-kit' &&
+            element.area === 'ui' &&
+            ownArea !== 'ui' &&
+            ownArea !== 'common' &&
+            !test
+          ) {
             context.report({ node, messageId: 'uiKitInternal' });
           } else if (ownName === 'app' && element.area.startsWith('feature:')) {
             if (ownArea === 'shell') {
@@ -149,7 +163,8 @@ const rule = {
         if (node.source) check(node, String(node.source.value));
       },
       ImportExpression(node) {
-        if (node.source.type === 'Literal' && typeof node.source.value === 'string') check(node, node.source.value);
+        if (node.source.type === 'Literal' && typeof node.source.value === 'string')
+          check(node, node.source.value);
       },
     };
   },

@@ -20,17 +20,29 @@
     "ui:add": "node scripts/placeholder.mjs \"ui:add\" 0.3",
     "ui:wrap": "node scripts/placeholder.mjs \"ui:wrap\" 0.3",
     "ui:check": "node scripts/placeholder.mjs \"ui:check\" 0.3",
-    "typecheck": "tsc --noEmit -p tsconfig.json && pnpm -r --workspace-concurrency=4 run typecheck"
+    "typecheck": "tsc --noEmit -p tsconfig.json && pnpm -r --workspace-concurrency=4 run typecheck",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@freetable/eslint-plugin": "workspace:*",
+    "@intlify/eslint-plugin-vue-i18n": "^4.5.1",
     "@types/node": "^24.19.0",
     "@vue/test-utils": "^2.5.1",
     "eslint": "^10.11.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-vue": "^10.11.1",
+    "globals": "^17.12.0",
     "happy-dom": "^20.14.5",
+    "jsonc-eslint-parser": "^3.3.0",
     "prettier": "^3.9.9",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.71.0",
     "vitest": "^5.0.2",
-    "vue-tsc": "^3.3.11"
+    "vue-eslint-parser": "^10.4.1",
+    "vue-tsc": "^3.3.11",
+    "yaml-eslint-parser": "^2.1.0"
   }
 }

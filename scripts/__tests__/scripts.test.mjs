@@ -15,14 +15,16 @@ describe('placeholder command', () => {
   });
 
   it('prints the message and exits successfully', () => {
-    const output = execFileSync(process.execPath, [placeholderScript, 'ui:check', '0.3'], { encoding: 'utf8' });
+    const output = execFileSync(process.execPath, [placeholderScript, 'ui:check', '0.3'], {
+      encoding: 'utf8',
+    });
     expect(output.trim()).toBe('ui:check: not implemented yet (WP 0.3)');
   });
 
   it('fails with usage help when arguments are missing', () => {
-    expect(() => execFileSync(process.execPath, [placeholderScript], { encoding: 'utf8', stdio: 'pipe' })).toThrow(
-      /Usage/,
-    );
+    expect(() =>
+      execFileSync(process.execPath, [placeholderScript], { encoding: 'utf8', stdio: 'pipe' }),
+    ).toThrow(/Usage/);
   });
 });
 
@@ -36,7 +38,12 @@ describe('app-env', () => {
   it('runs the command without ELECTRON_RUN_AS_NODE', () => {
     const output = execFileSync(
       process.execPath,
-      [appEnvScript, process.execPath, '-e', 'process.stdout.write(String(process.env.ELECTRON_RUN_AS_NODE))'],
+      [
+        appEnvScript,
+        process.execPath,
+        '-e',
+        'process.stdout.write(String(process.env.ELECTRON_RUN_AS_NODE))',
+      ],
       { encoding: 'utf8', env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } },
     );
     expect(output).toBe('undefined');

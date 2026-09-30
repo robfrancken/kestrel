@@ -42,6 +42,7 @@ export function classify(relativePath) {
  */
 export function isTestFile(relativePath) {
   return (
-    /(^|\/)(test|tests|__tests__)\//.test(relativePath) || /\.(test|spec|e2e)\.[cm]?[jt]sx?$/.test(relativePath)
+    /(^|\/)(test|tests|__tests__)\//.test(relativePath) ||
+    /\.(test|spec|e2e)\.[cm]?[jt]sx?$/.test(relativePath)
   );
 }
