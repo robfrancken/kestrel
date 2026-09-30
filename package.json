@@ -27,7 +27,9 @@
     "dev": "pnpm --filter @freetable/desktop dev",
     "build": "pnpm --filter @freetable/desktop build",
     "test:electron": "pnpm build && playwright test --project electron",
-    "postinstall": "install-electron"
+    "postinstall": "install-electron",
+    "test:packaged": "playwright test --project packaged",
+    "package": "pnpm --filter @freetable/desktop package"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

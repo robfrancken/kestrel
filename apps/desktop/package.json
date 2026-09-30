@@ -10,7 +10,8 @@
   "scripts": {
     "dev": "node ../../scripts/app-env.mjs electron-vite dev",
     "build": "electron-vite build",
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p src/renderer/tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p src/renderer/tsconfig.json",
+    "package": "electron-vite build && electron-builder --config electron-builder.yml --publish never"
   },
   "devDependencies": {
     "@freetable/app": "workspace:*",
@@ -19,6 +20,7 @@
     "@freetable/rpc": "workspace:*",
     "@types/better-sqlite3": "^9.6.0",
     "electron": "44.4.5",
+    "electron-builder": "^26.15.3",
     "electron-vite": "^5.0.0",
     "vite": "^7.3.6"
   },

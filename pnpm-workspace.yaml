@@ -18,3 +18,6 @@ allowBuilds:
   # `postinstall`, which fetches the platform binary). Kept pre-approved for the day Electron
   # reintroduces one.
   electron: true
+  # electron-builder's Windows-installer dependency. Its install script only copies a vendored
+  # 7-Zip binary for the host arch within its own package directory; no network access.
+  electron-winstaller: true
