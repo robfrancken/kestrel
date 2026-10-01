@@ -46,7 +46,7 @@ jobs:
         if: runner.os == 'Windows'
         uses: actions/cache@v4
         with:
-          path: ${{ env.LOCALAPPDATA }}\electron\Cache
+          path: ~\AppData\Local\electron\Cache
           key: electron-${{ runner.os }}-${{ steps.electron-version.outputs.version }}
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
@@ -92,7 +92,7 @@ jobs:
         if: runner.os == 'Windows'
         uses: actions/cache@v4
         with:
-          path: ${{ env.LOCALAPPDATA }}\electron\Cache
+          path: ~\AppData\Local\electron\Cache
           key: electron-${{ runner.os }}-${{ steps.electron-version.outputs.version }}
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
@@ -127,7 +127,7 @@ jobs:
         if: runner.os == 'Windows'
         uses: actions/cache@v4
         with:
-          path: ${{ env.LOCALAPPDATA }}\electron\Cache
+          path: ~\AppData\Local\electron\Cache
           key: electron-${{ runner.os }}-${{ steps.electron-version.outputs.version }}
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:env:up
@@ -165,7 +165,7 @@ jobs:
         if: runner.os == 'Windows'
         uses: actions/cache@v4
         with:
-          path: ${{ env.LOCALAPPDATA }}\electron\Cache
+          path: ~\AppData\Local\electron\Cache
           key: electron-${{ runner.os }}-${{ steps.electron-version.outputs.version }}
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:web
@@ -204,7 +204,7 @@ jobs:
         if: runner.os == 'Windows'
         uses: actions/cache@v4
         with:
-          path: ${{ env.LOCALAPPDATA }}\electron\Cache
+          path: ~\AppData\Local\electron\Cache
           key: electron-${{ runner.os }}-${{ steps.electron-version.outputs.version }}
       - run: pnpm install --frozen-lockfile
       - name: Allow Electron's sandbox on Ubuntu runners
