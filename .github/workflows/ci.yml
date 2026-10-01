@@ -168,7 +168,14 @@ jobs:
           path: ~\AppData\Local\electron\Cache
           key: electron-${{ runner.os }}-${{ steps.electron-version.outputs.version }}
       - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:web
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: web-screenshots
+          path: test-results/
+          if-no-files-found: warn
 
   build:
     name: build (${{ matrix.os }})
