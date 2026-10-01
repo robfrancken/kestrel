@@ -1,3 +1,4 @@
+import { isFtError } from '@freetable/contracts';
 import { describe, expect, it } from 'vitest';
 
 // Tests of the WP 0.2 placeholder. WP 1.4 owns this package and may rewrite them around its corpus; the API pins live
@@ -116,9 +117,16 @@ describe('createStatementStream', () => {
     }
   });
 
-  it('refuses chunks after end()', () => {
+  it('refuses chunks after end() with an FtError', () => {
     const stream = createStatementStream('sqlite');
     expect(stream.end()).toEqual([]);
-    expect(() => stream.push('SELECT 1')).toThrow();
+    let error: unknown;
+    try {
+      stream.push('SELECT 1');
+    } catch (caught) {
+      error = caught;
+    }
+    expect(isFtError(error)).toBe(true);
+    expect(error).toMatchObject({ code: 'INTERNAL' });
   });
 });

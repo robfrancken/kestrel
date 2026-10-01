@@ -1,3 +1,5 @@
+import { ftError } from '@freetable/contracts';
+
 import { significant, tokenize } from './tokenize';
 import type { SqlDialect, StatementRange, Token } from './types';
 
@@ -81,7 +83,7 @@ export function createStatementStream(dialect: SqlDialect): {
   let ended = false;
   return {
     push(chunk) {
-      if (ended) throw new Error('The statement stream has ended');
+      if (ended) throw ftError('INTERNAL', 'The statement stream has ended');
       buffer += chunk;
       const { pieces: complete, restStart } = cut(buffer, dialect, base);
       buffer = buffer.slice(restStart);
