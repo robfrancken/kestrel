@@ -1,0 +1,59 @@
+# Contributing to FreeTable
+
+Thanks for helping build a free database client for everyone. This page covers setup and day-to-day work.
+
+## Prerequisites
+
+- Node.js 22.12 or newer (24 LTS recommended; see `.nvmrc`).
+- pnpm. Any recent pnpm switches itself to the version pinned in `package.json`. Install it with `npm install -g pnpm`.
+- Docker with Compose v2.10 or newer, for the database test environment (`pnpm test:env:*`). Allow about 4 GB of RAM and 4 GB of disk for images.
+- Git.
+
+No C or C++ toolchain is needed; see "Native modules" below.
+
+## Setup
+
+```bash
+pnpm install
+pnpm dev
+```
+
+`pnpm dev` opens the desktop app. Its data goes to `.freetable-dev/` in your checkout, so several checkouts (for example Superset worktrees) never share state.
+
+## Commands
+
+See the table in [AGENTS.md](AGENTS.md#commands).
+
+## How the repository is organised
+
+- `apps/desktop`: the Electron app (main process, preload, core utility-process entry, renderer entry, packaging).
+- `packages/*`: the workspace packages described in spec 01 §3. They export TypeScript source, which electron-vite, Vite and Vitest compile.
+- `tools/eslint-plugin`: the `freetable/boundaries` rule, which enforces which package may import which (spec 01 §3.1). **When you add a package, add it to `tools/eslint-plugin/src/policy.js`.**
+- `test/env`: the shared Docker test environment (see [test/env/README.md](test/env/README.md)).
+- `scripts`: repository scripts.
+
+## Decisions worth knowing
+
+- **Hoisted `node_modules`.** `pnpm-workspace.yaml` sets `nodeLinker: hoisted` because Electron packaging expects a flat `node_modules`. The boundaries lint rule replaces the strictness pnpm's isolated layout would give.
+- **Reviewed install scripts.** Only dependencies listed under `allowBuilds` in `pnpm-workspace.yaml` may run install scripts. If `pnpm install` stops with `ERR_PNPM_IGNORED_BUILDS`, add the package there with `false`, or with `true` if it genuinely must build, and explain why in your PR.
+- **One-day release age.** pnpm refuses versions published less than a day ago (`ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION`). Add dependencies with a range such as `pnpm add 'pkg@^3'`, and pnpm picks the newest eligible version. Quote `workspace:*` specs in zsh.
+- **Native modules.** `better-sqlite3` ships N-API prebuilds that load in both Node (tests) and Electron (the app), so there is no rebuild step. A native dependency without N-API prebuilds would need rebuilding for Electron's ABI (`@electron/rebuild`), and its tests would have to run under Electron. Discuss it with the maintainer before adding one.
+- **`ELECTRON_RUN_AS_NODE`.** Editors and tools built on Electron (VS Code, Superset) often export `ELECTRON_RUN_AS_NODE=1`, which makes Electron start as plain Node. `pnpm dev` and the app tests remove it. If you launch Electron some other way, unset it first.
+- **Exact Electron version.** `apps/desktop/package.json` pins Electron exactly, because electron-builder needs an exact version. Upgrade it with `pnpm --filter @freetable/desktop add -D --save-exact 'electron@^<major>'`.
+- **Electron's binary comes from a root `postinstall`.** Electron 44 ships no install script of its own — it exposes an `install-electron` bin instead — so the root `package.json` runs it via `"postinstall": "install-electron"`. Without that, a plain `pnpm install` would leave no Electron binary behind, and `pnpm dev`, `pnpm test:electron` and `pnpm package` would all fail. If you hand-delete `node_modules/electron/dist` to force a clean re-download, a plain `pnpm install` will **not** bring it back: when pnpm finds the lockfile already up to date it takes a fast path that skips lifecycle scripts. Run `pnpm install --force` or `pnpm run postinstall` to restore the binary.
+
+## Troubleshooting
+
+- **Electron exits immediately on Ubuntu 24.04+ with a sandbox error.** AppArmor restricts unprivileged user namespaces. Run `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` (CI does this).
+- **A test-environment port is busy** (54314–54318, 33080–33118 or 22022). Stop whatever uses it, then run `pnpm test:env:up` again.
+- **`pnpm test:env:up` waits for a lock.** Another worktree is setting up the environment. If none is, delete `~/.freetable-test-env/.lock`.
+- **`pnpm install` fails outright with a cold Electron cache and no network.** Electron 44's `install.js` has no `ELECTRON_SKIP_BINARY_DOWNLOAD` escape hatch, so on a restricted network it cannot silently skip the download the way older Electron versions could. Point `ELECTRON_MIRROR` at a reachable mirror before installing.
+
+## Working on a work package
+
+FreeTable is built in work packages (spec 05). Read the spec README, then 00–04, then your work package's file, and stay inside the paths it owns. The Definition of Done is in spec 04 §8.
+
+## Commits and pull requests
+
+- Use Conventional Commits for commit messages and PR titles, for example `feat(grid): column pinning`.
+- A PR merges when CI is green and the maintainer has reviewed it.

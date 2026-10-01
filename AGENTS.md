@@ -20,10 +20,17 @@ FreeTable is a free, open-source (MIT) desktop database client for macOS, Window
 
 ## Commands
 
-The scaffold work package (WP 0.1) fills in this section with the real commands, for example:
+| Command                                                                                                       | What it does                                                                  |
+| -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `pnpm install`                                                                                                  | Install dependencies (Superset runs this when it creates a workspace)         |
+| `pnpm dev`                                                                                                      | Run the desktop app; its data goes to `<worktree>/.freetable-dev`             |
+| `pnpm build`                                                                                                    | Build the app with electron-vite into `apps/desktop/out`                      |
+| `pnpm package`                                                                                                   | Build an unsigned installer for this OS into `apps/desktop/dist`              |
+| `pnpm lint` / `pnpm format` / `pnpm typecheck`                                                                   | ESLint (including the `freetable/boundaries` rule) / Prettier / type checking |
+| `pnpm test`                                                                                                      | Unit tests for every package                                                  |
+| `pnpm test:electron` / `pnpm test:packaged`                                                                     | Launch the built / packaged app and check that the renderer reaches the core  |
+| `pnpm test:env:up` / `pnpm test:env:check` / `pnpm test:env:status` / `pnpm test:env:down`                      | The shared Docker databases and SSH bastions (see `test/env/README.md`)       |
+| `pnpm test:env:swap-host-key`                                                                                    | Rotate a bastion's SSH host key, to exercise host-key-change handling         |
+| `pnpm licenses:check`                                                                                            | Fail on production dependencies outside the licence policy                    |
 
-- `pnpm install`: install dependencies
-- `pnpm dev`: run the desktop app (isolated data directory per worktree)
-- `pnpm --filter @freetable/app dev`: run the UI in a browser against the mock core
-- `pnpm lint` / `pnpm typecheck` / `pnpm test`
-- `pnpm test:env:up`: start the shared Docker test databases and SSH bastions
+Commands whose tools arrive in later work packages (`dev:web`, `test:contract`, `test:integration`, `test:web`, `test:e2e`, `ui:*`) print `not implemented yet (WP x.y)`.
