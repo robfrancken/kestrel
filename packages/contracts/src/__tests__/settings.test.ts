@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest';
+
+import { FtErrorException, SETTING_KEYS, defaultSettings, parseSettingValue } from '../index';
+
+describe('settings (spec 02 §11)', () => {
+  it('defaults every key as the spec table says', () => {
+    expect(defaultSettings()).toEqual({
+      'appearance.theme': 'system',
+      'appearance.density': 'compact',
+      'appearance.uiFontSize': 13,
+      'startup.restoreTabs': true,
+      'updates.autoCheck': true,
+      'updates.channel': 'stable',
+      'editor.fontFamily': '',
+      'editor.fontSize': 13,
+      'editor.tabSize': 2,
+      'editor.lineNumbers': true,
+      'editor.wordWrap': false,
+      'editor.autocomplete': true,
+      'editor.formatKeywordCase': 'upper',
+      'grid.fontFamily': '',
+      'grid.fontSize': 12,
+      'grid.nullText': 'NULL',
+      'grid.pageSize': 1000,
+      'grid.rowNumbers': true,
+      'grid.alternateRows': true,
+      'query.maxResultRows': 1_000_000,
+      'query.stopOnError': true,
+      'query.statementTimeoutSeconds': 0,
+      'query.confirmCloseWithTransaction': true,
+      'history.maxEntries': 100_000,
+      'history.retentionDays': 180,
+      'connections.connectTimeoutSeconds': 15,
+      'connections.sshKeepaliveSeconds': 15,
+      'connections.maxSessions': 8,
+      'safety.defaultLevels': {
+        local: 'confirmDestructive',
+        development: 'confirmDestructive',
+        testing: 'confirmDestructive',
+        staging: 'confirmWrites',
+        production: 'confirmWrites',
+      },
+      'safety.typedConfirmationForProduction': true,
+      'transfer.toolPaths': {},
+      'keymap.overrides': {},
+      'privacy.logLevel': 'info',
+    });
+    expect(SETTING_KEYS).toHaveLength(33);
+  });
+
+  it('returns a fresh object every time', () => {
+    const first = defaultSettings();
+    first['safety.defaultLevels'].production = 'off';
+    first['transfer.toolPaths']['pg_dump'] = '/x';
+    expect(defaultSettings()['safety.defaultLevels'].production).toBe('confirmWrites');
+    expect(defaultSettings()['transfer.toolPaths']).toEqual({});
+  });
+
+  it('validates one setting at a time', () => {
+    expect(parseSettingValue('editor.fontSize', 18)).toBe(18);
+    expect(
+      parseSettingValue('keymap.overrides', { 'query.run': { mac: 'Mod+Enter' }, 'app.newWindow': null }),
+    ).toEqual({
+      'query.run': { mac: 'Mod+Enter' },
+      'app.newWindow': null,
+    });
+    expect(() => parseSettingValue('editor.fontSize', 30)).toThrow(FtErrorException);
+    expect(() => parseSettingValue('appearance.theme', 'sepia')).toThrow(/appearance\.theme/);
+  });
+});

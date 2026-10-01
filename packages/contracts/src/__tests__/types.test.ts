@@ -1,0 +1,121 @@
+import { describe, expectTypeOf, it } from 'vitest';
+import type { z } from 'zod';
+
+import * as c from '../index';
+
+// Every schema's output is exactly the spec's TypeScript type (spec 02 §2–§3, §5.9, §10): a schema that drops,
+// adds or loosens a field fails `pnpm typecheck`. Recursive schemas (CellValue, TaggedValue, MenuModelItem) and the
+// open EngineId are declared with their type, so they need no check here.
+type Out<S extends z.ZodType> = z.output<S>;
+
+describe('schemas match the spec types exactly', () => {
+  it('values, errors and drivers', () => {
+    expectTypeOf<Out<typeof c.CellKindSchema>>().toEqualTypeOf<c.CellKind>();
+    expectTypeOf<Out<typeof c.ColumnMetaSchema>>().toEqualTypeOf<c.ColumnMeta>();
+    expectTypeOf<Out<typeof c.RowRangeSchema>>().toEqualTypeOf<c.RowRange>();
+    expectTypeOf<Out<typeof c.FtErrorCodeSchema>>().toEqualTypeOf<c.FtErrorCode>();
+    expectTypeOf<(typeof c.FT_ERROR_CODES)[number]>().toEqualTypeOf<c.FtErrorCode>();
+    expectTypeOf<Out<typeof c.FtErrorSchema>>().toEqualTypeOf<c.FtError>();
+    expectTypeOf<Out<typeof c.ObjectKindSchema>>().toEqualTypeOf<c.ObjectKind>();
+    expectTypeOf<Out<typeof c.DriverCapabilitiesSchema>>().toEqualTypeOf<c.DriverCapabilities>();
+    expectTypeOf<Out<typeof c.ConnectionFieldSpecSchema>>().toEqualTypeOf<c.ConnectionFieldSpec>();
+    expectTypeOf<Out<typeof c.DriverInfoSchema>>().toEqualTypeOf<c.DriverInfo>();
+  });
+
+  it('schema objects and results', () => {
+    expectTypeOf<Out<typeof c.ObjectRefSchema>>().toEqualTypeOf<c.ObjectRef>();
+    expectTypeOf<Out<typeof c.SchemaInfoSchema>>().toEqualTypeOf<c.SchemaInfo>();
+    expectTypeOf<Out<typeof c.SchemaNodeSchema>>().toEqualTypeOf<c.SchemaNode>();
+    expectTypeOf<Out<typeof c.CompletionSchemaSchema>>().toEqualTypeOf<c.CompletionSchema>();
+    expectTypeOf<Out<typeof c.ResultInfoSchema>>().toEqualTypeOf<c.ResultInfo>();
+    expectTypeOf<Out<typeof c.EditableInfoSchema>>().toEqualTypeOf<c.EditableInfo>();
+  });
+
+  it('connections', () => {
+    expectTypeOf<Out<typeof c.EnvironmentTagSchema>>().toEqualTypeOf<c.EnvironmentTag>();
+    expectTypeOf<Out<typeof c.SafeModeLevelSchema>>().toEqualTypeOf<c.SafeModeLevel>();
+    expectTypeOf<Out<typeof c.SecretKeySchema>>().toEqualTypeOf<c.SecretKey>();
+    expectTypeOf<Out<typeof c.SecretPolicySchema>>().toEqualTypeOf<c.SecretPolicy>();
+    expectTypeOf<Out<typeof c.SslConfigSchema>>().toEqualTypeOf<c.SslConfig>();
+    expectTypeOf<Out<typeof c.SshAuthMethodSchema>>().toEqualTypeOf<c.SshAuthMethod>();
+    expectTypeOf<Out<typeof c.SshHopSchema>>().toEqualTypeOf<c.SshHop>();
+    expectTypeOf<Out<typeof c.SshConfigSchema>>().toEqualTypeOf<c.SshConfig>();
+    expectTypeOf<Out<typeof c.ConnectionConfigSchema>>().toEqualTypeOf<c.ConnectionConfig>();
+    // ConnectionDraft is an intersection type; `.branded` compares the flattened structure.
+    expectTypeOf<Out<typeof c.ConnectionDraftSchema>>().branded.toEqualTypeOf<c.ConnectionDraft>();
+    expectTypeOf<Out<typeof c.ConnectionGroupSchema>>().toEqualTypeOf<c.ConnectionGroup>();
+    expectTypeOf<Out<typeof c.ConnectionStateSchema>>().toEqualTypeOf<c.ConnectionState>();
+    expectTypeOf<Out<typeof c.ConnectionInfoSchema>>().toEqualTypeOf<c.ConnectionInfo>();
+    expectTypeOf<Out<typeof c.TestStepSchema>>().toEqualTypeOf<c.TestStep>();
+    expectTypeOf<Out<typeof c.TestResultSchema>>().toEqualTypeOf<c.TestResult>();
+    expectTypeOf<Out<typeof c.KnownHostSchema>>().toEqualTypeOf<c.KnownHost>();
+    expectTypeOf<Out<typeof c.SshConfigHostSchema>>().toEqualTypeOf<c.SshConfigHost>();
+    expectTypeOf<Out<typeof c.ExternalSourceSchema>>().toEqualTypeOf<c.ExternalSource>();
+    expectTypeOf<Out<typeof c.ImportCandidateSchema>>().branded.toEqualTypeOf<c.ImportCandidate>();
+  });
+
+  it('structure, filters and edits', () => {
+    expectTypeOf<Out<typeof c.ColumnDefSchema>>().toEqualTypeOf<c.ColumnDef>();
+    expectTypeOf<Out<typeof c.IndexDefSchema>>().toEqualTypeOf<c.IndexDef>();
+    expectTypeOf<Out<typeof c.FkActionSchema>>().toEqualTypeOf<c.FkAction>();
+    expectTypeOf<Out<typeof c.ForeignKeyDefSchema>>().toEqualTypeOf<c.ForeignKeyDef>();
+    expectTypeOf<Out<typeof c.CheckDefSchema>>().toEqualTypeOf<c.CheckDef>();
+    expectTypeOf<Out<typeof c.UniqueDefSchema>>().toEqualTypeOf<c.UniqueDef>();
+    expectTypeOf<Out<typeof c.TriggerDefSchema>>().toEqualTypeOf<c.TriggerDef>();
+    expectTypeOf<Out<typeof c.TableStructureSchema>>().toEqualTypeOf<c.TableStructure>();
+    expectTypeOf<Out<typeof c.DataTypeSpecSchema>>().toEqualTypeOf<c.DataTypeSpec>();
+    expectTypeOf<Out<typeof c.DefaultValueSchema>>().toEqualTypeOf<c.DefaultValue>();
+    expectTypeOf<Out<typeof c.ColumnDefinitionSchema>>().toEqualTypeOf<c.ColumnDefinition>();
+    expectTypeOf<Out<typeof c.IndexDefinitionSchema>>().toEqualTypeOf<c.IndexDefinition>();
+    expectTypeOf<Out<typeof c.ForeignKeyDefinitionSchema>>().toEqualTypeOf<c.ForeignKeyDefinition>();
+    expectTypeOf<Out<typeof c.TableDefinitionSchema>>().toEqualTypeOf<c.TableDefinition>();
+    expectTypeOf<Out<typeof c.TableChangeSchema>>().toEqualTypeOf<c.TableChange>();
+    expectTypeOf<Out<typeof c.StructureOperationSchema>>().toEqualTypeOf<c.StructureOperation>();
+    expectTypeOf<Out<typeof c.FilterOperatorSchema>>().toEqualTypeOf<c.FilterOperator>();
+    expectTypeOf<Out<typeof c.FilterConditionSchema>>().toEqualTypeOf<c.FilterCondition>();
+    expectTypeOf<Out<typeof c.FilterGroupSchema>>().toEqualTypeOf<c.FilterGroup>();
+    expectTypeOf<Out<typeof c.SortSpecSchema>>().toEqualTypeOf<c.SortSpec>();
+    expectTypeOf<Out<typeof c.EditValueSchema>>().toEqualTypeOf<c.EditValue>();
+    expectTypeOf<Out<typeof c.RowChangeSchema>>().toEqualTypeOf<c.RowChange>();
+  });
+
+  it('safety, history, workspace, prompts, console and sessions', () => {
+    expectTypeOf<Out<typeof c.StatementKindSchema>>().toEqualTypeOf<c.StatementKind>();
+    expectTypeOf<Out<typeof c.SafetyReasonSchema>>().toEqualTypeOf<c.SafetyReason>();
+    expectTypeOf<Out<typeof c.ClassificationSchema>>().toEqualTypeOf<c.Classification>();
+    expectTypeOf<Out<typeof c.SafetyOriginSchema>>().toEqualTypeOf<c.SafetyOrigin>();
+    expectTypeOf<Out<typeof c.StatementSummarySchema>>().toEqualTypeOf<c.StatementSummary>();
+    expectTypeOf<Out<typeof c.ConfirmationRequiredSchema>>().toEqualTypeOf<c.ConfirmationRequired>();
+    expectTypeOf<Out<typeof c.HistoryEntrySchema>>().toEqualTypeOf<c.HistoryEntry>();
+    expectTypeOf<Out<typeof c.HistoryQuerySchema>>().toEqualTypeOf<c.HistoryQuery>();
+    expectTypeOf<Out<typeof c.SavedQuerySchema>>().toEqualTypeOf<c.SavedQuery>();
+    expectTypeOf<Out<typeof c.SavedQueryFolderSchema>>().toEqualTypeOf<c.SavedQueryFolder>();
+    expectTypeOf<Out<typeof c.TabStateSchema>>().toEqualTypeOf<c.TabState>();
+    expectTypeOf<Out<typeof c.ConnectionTabsSchema>>().toEqualTypeOf<c.ConnectionTabs>();
+    expectTypeOf<Out<typeof c.WorkspaceStateSchema>>().toEqualTypeOf<c.WorkspaceState>();
+    expectTypeOf<Out<typeof c.DraftSchema>>().toEqualTypeOf<c.Draft>();
+    expectTypeOf<Out<typeof c.PromptRequestSchema>>().toEqualTypeOf<c.PromptRequest>();
+    expectTypeOf<Out<typeof c.PromptResponseSchema>>().toEqualTypeOf<c.PromptResponse>();
+    expectTypeOf<Out<typeof c.ConsoleEntrySchema>>().toEqualTypeOf<c.ConsoleEntry>();
+    expectTypeOf<Out<typeof c.SessionKeySchema>>().toEqualTypeOf<c.SessionKey>();
+    expectTypeOf<Out<typeof c.SessionStateSchema>>().toEqualTypeOf<c.SessionState>();
+  });
+
+  it('transfer and the UI types', () => {
+    expectTypeOf<Out<typeof c.JobKindSchema>>().toEqualTypeOf<c.JobKind>();
+    expectTypeOf<Out<typeof c.JobInfoSchema>>().toEqualTypeOf<c.JobInfo>();
+    expectTypeOf<Out<typeof c.ExportFormatSchema>>().toEqualTypeOf<c.ExportFormat>();
+    expectTypeOf<Out<typeof c.ExportSourceSchema>>().toEqualTypeOf<c.ExportSource>();
+    expectTypeOf<Out<typeof c.ExportOptionsSchema>>().toEqualTypeOf<c.ExportOptions>();
+    expectTypeOf<Out<typeof c.CsvImportOptionsSchema>>().toEqualTypeOf<c.CsvImportOptions>();
+    expectTypeOf<Out<typeof c.CsvPreviewSchema>>().toEqualTypeOf<c.CsvPreview>();
+    expectTypeOf<Out<typeof c.ImportTargetSchema>>().toEqualTypeOf<c.ImportTarget>();
+    expectTypeOf<Out<typeof c.ToolStatusSchema>>().toEqualTypeOf<c.ToolStatus>();
+    expectTypeOf<Out<typeof c.BackupOptionsSchema>>().toEqualTypeOf<c.BackupOptions>();
+    expectTypeOf<Out<typeof c.RestoreOptionsSchema>>().toEqualTypeOf<c.RestoreOptions>();
+    expectTypeOf<Out<typeof c.KeybindingSpecSchema>>().toEqualTypeOf<c.KeybindingSpec>();
+    expectTypeOf<Out<typeof c.MenuIdSchema>>().toEqualTypeOf<c.MenuId>();
+    expectTypeOf<Out<typeof c.OpenRequestSchema>>().toEqualTypeOf<c.OpenRequest>();
+    expectTypeOf<Out<typeof c.MenuModelSchema>>().toEqualTypeOf<c.MenuModel>();
+  });
+});
