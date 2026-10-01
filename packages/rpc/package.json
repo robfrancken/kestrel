@@ -11,5 +11,8 @@
   },
   "dependencies": {
     "@freetable/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "zod": "^4.6.5"
   }
 }

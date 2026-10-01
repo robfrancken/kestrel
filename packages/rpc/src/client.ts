@@ -1,0 +1,245 @@
+import {
+  contractMajor,
+  ftError,
+  FtErrorException,
+  type EventCatalog,
+  type FtError,
+  type MethodCatalog,
+  type ParamsOf,
+  type PayloadOf,
+  type ResultOf,
+} from '@freetable/contracts';
+
+import { parseRpcMessage, type RpcMessage } from './protocol';
+import type { RpcTransport } from './transport';
+
+export interface CallOptions {
+  /** Aborting sends `{ t: 'cancel' }` and rejects the call with CANCELLED (spec 02 §4.3). */
+  signal?: AbortSignal;
+}
+
+type MethodFunction<C extends MethodCatalog, K extends keyof C> =
+  undefined extends ParamsOf<C, K>
+    ? (params?: ParamsOf<C, K>, options?: CallOptions) => Promise<ResultOf<C, K>>
+    : (params: ParamsOf<C, K>, options?: CallOptions) => Promise<ResultOf<C, K>>;
+
+/** `core.connections.external.detect(…)`: one nested object per dot in the method names. */
+export type MethodTree<C extends MethodCatalog, Prefix extends string = ''> = {
+  [
+    K in keyof C & string as K extends `${Prefix}${infer Head}.${string}`
+      ? Head
+      : K extends `${Prefix}${infer Leaf}`
+        ? Leaf
+        : never
+  ]: K extends `${Prefix}${infer Head}.${string}` ? MethodTree<C, `${Prefix}${Head}.`> : MethodFunction<C, K>;
+};
+
+export interface RpcClientControls<E extends EventCatalog> {
+  /** Subscribes to an event; returns the unsubscribe function (spec 02 §4.4). */
+  on: <K extends keyof E & string>(event: K, handler: (payload: PayloadOf<E, K>) => void) => () => void;
+  /** Resolves once the server's hello arrives; rejects with CONTRACT_MISMATCH if its major version differs. */
+  readonly ready: Promise<void>;
+  /**
+   * Rejects every pending call with CORE_RESTARTED and closes the transport. The same happens when the transport
+   * reports that the other side closed. A closed client stays closed: after a core restart, create a new one.
+   */
+  close: () => void;
+}
+
+export type RpcClient<C extends MethodCatalog, E extends EventCatalog> = MethodTree<C> & RpcClientControls<E>;
+
+export interface RpcClientOptions<C extends MethodCatalog, E extends EventCatalog> {
+  transport: RpcTransport;
+  methods: C;
+  events: E;
+  contractVersion: string;
+  windowId?: string;
+  /** Validate every result against the catalog (spec 02 §4.5: tests only). */
+  validateResults?: boolean;
+}
+
+const RESERVED = new Set(['on', 'ready', 'close', 'then']);
+
+interface Pending {
+  method: string;
+  resolve: (result: unknown) => void;
+  reject: (error: FtErrorException) => void;
+  cleanup: () => void;
+}
+
+/** A typed RPC client (spec 02 §4). Requests made before the handshake completes are queued. */
+export function createRpcClient<C extends MethodCatalog, E extends EventCatalog>(
+  options: RpcClientOptions<C, E>,
+): RpcClient<C, E> {
+  const { transport, methods, contractVersion } = options;
+  for (const name of Object.keys(methods)) {
+    const namespace = name.split('.')[0] ?? name;
+    if (RESERVED.has(namespace))
+      throw new Error(`RPC namespace "${namespace}" collides with a client control`);
+  }
+
+  let nextId = 1;
+  let state: 'connecting' | 'ready' | 'mismatch' | 'closed' = 'connecting';
+  let mismatch: FtError | null = null;
+  const queue: Extract<RpcMessage, { t: 'req' }>[] = [];
+  const pending = new Map<number, Pending>();
+  const listeners = new Map<string, Set<(payload: unknown) => void>>();
+
+  let settleReady!: { resolve: () => void; reject: (error: FtErrorException) => void };
+  const ready = new Promise<void>((resolve, reject) => {
+    settleReady = { resolve, reject };
+  });
+  // Callers that never await `ready` must not see an unhandled rejection.
+  ready.catch(() => undefined);
+
+  const failAll = (error: FtError): void => {
+    for (const [id, entry] of pending) {
+      pending.delete(id);
+      entry.cleanup();
+      entry.reject(new FtErrorException(error));
+    }
+    queue.length = 0;
+  };
+
+  const onMessage = (raw: unknown): void => {
+    const message = parseRpcMessage(raw);
+    if (!message) return;
+    switch (message.t) {
+      case 'hello': {
+        if (message.role !== 'server' || state !== 'connecting') return;
+        const major = contractMajor(message.contractVersion);
+        if (major === null || major !== contractMajor(contractVersion)) {
+          state = 'mismatch';
+          mismatch = {
+            code: 'CONTRACT_MISMATCH',
+            message: `The core speaks contract ${message.contractVersion}; this window speaks ${contractVersion}.`,
+            hint: 'Restart FreeTable.',
+            retryable: false,
+          };
+          failAll(mismatch);
+          settleReady.reject(new FtErrorException(mismatch));
+          return;
+        }
+        state = 'ready';
+        for (const request of queue.splice(0)) transport.send(request);
+        settleReady.resolve();
+        return;
+      }
+      case 'res': {
+        const entry = pending.get(message.id);
+        if (!entry) return; // cancelled, or not ours
+        pending.delete(message.id);
+        entry.cleanup();
+        if (!message.ok) {
+          entry.reject(new FtErrorException(message.error));
+          return;
+        }
+        const result = message.result ?? null;
+        const spec = methods[entry.method];
+        if (options.validateResults && spec) {
+          const parsed = spec.result.safeParse(result);
+          if (!parsed.success) {
+            const detail = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
+            entry.reject(ftError('INTERNAL', `Invalid result from ${entry.method}`, { detail }));
+            return;
+          }
+        }
+        entry.resolve(result);
+        return;
+      }
+      case 'evt':
+        for (const handler of [...(listeners.get(message.event) ?? [])]) {
+          try {
+            handler(message.payload);
+          } catch {
+            // One failing subscriber must not stop the others.
+          }
+        }
+        return;
+      default:
+        return;
+    }
+  };
+
+  const restarted: FtError = {
+    code: 'CORE_RESTARTED',
+    message: 'The connection to the core was closed',
+    retryable: true,
+  };
+
+  const shutDown = (): void => {
+    if (state === 'closed') return;
+    state = 'closed';
+    failAll(restarted);
+    settleReady.reject(new FtErrorException(restarted));
+    unsubscribe();
+    offClose?.();
+  };
+
+  const unsubscribe = transport.onMessage(onMessage);
+  // The core went away (crash or restart): pending calls end with CORE_RESTARTED (spec 01 §7).
+  const offClose = transport.onClose?.(shutDown);
+  transport.send(
+    options.windowId === undefined
+      ? { t: 'hello', contractVersion, role: 'client' }
+      : { t: 'hello', contractVersion, role: 'client', windowId: options.windowId },
+  );
+
+  function call(method: string, params: unknown, callOptions: CallOptions = {}): Promise<unknown> {
+    if (state === 'mismatch' && mismatch) return Promise.reject(new FtErrorException(mismatch));
+    if (state === 'closed') return Promise.reject(new FtErrorException(restarted));
+    const { signal } = callOptions;
+    if (signal?.aborted) return Promise.reject(ftError('CANCELLED', 'Cancelled'));
+    const id = nextId++;
+    const request: Extract<RpcMessage, { t: 'req' }> = { t: 'req', id, method, params };
+    return new Promise((resolve, reject) => {
+      const onAbort = (): void => {
+        if (!pending.delete(id)) return;
+        const queued = queue.indexOf(request);
+        if (queued >= 0) queue.splice(queued, 1);
+        else transport.send({ t: 'cancel', id });
+        reject(ftError('CANCELLED', 'Cancelled'));
+      };
+      signal?.addEventListener('abort', onAbort, { once: true });
+      pending.set(id, {
+        method,
+        resolve,
+        reject,
+        cleanup: () => signal?.removeEventListener('abort', onAbort),
+      });
+      if (state === 'ready') transport.send(request);
+      else queue.push(request);
+    });
+  }
+
+  const controls: RpcClientControls<E> = {
+    on(event, handler) {
+      const set = listeners.get(event) ?? new Set();
+      listeners.set(event, set);
+      const wrapped = handler as (payload: unknown) => void;
+      set.add(wrapped);
+      return () => set.delete(wrapped);
+    },
+    ready,
+    close() {
+      if (state === 'closed') return;
+      shutDown();
+      transport.close();
+    },
+  };
+
+  const node = (path: string[]): unknown =>
+    new Proxy(() => undefined, {
+      get: (_target, key) => (typeof key === 'string' && key !== 'then' ? node([...path, key]) : undefined),
+      apply: (_target, _this, args: unknown[]) =>
+        call(path.join('.'), args[0], args[1] as CallOptions | undefined),
+    });
+
+  return new Proxy(controls, {
+    get: (target, key, receiver) => {
+      if (typeof key !== 'string' || key === 'then') return undefined;
+      if (key in target) return Reflect.get(target, key, receiver) as unknown;
+      return node([key]);
+    },
+  }) as RpcClient<C, E>;
+}
