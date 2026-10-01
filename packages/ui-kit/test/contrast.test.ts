@@ -1,0 +1,59 @@
+// @vitest-environment node
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
+
+import { describe, expect, it } from 'vitest';
+
+const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+const ENVIRONMENTS = ['local', 'development', 'testing', 'staging', 'production'] as const;
+
+/** Custom properties declared directly in the first `<selector> { … }` block. */
+function declarations(selector: string): Map<string, string> {
+  const start = css.indexOf(`\n${selector} {`);
+  if (start === -1) throw new Error(`No "${selector}" block in styles.css`);
+  const body = css.slice(css.indexOf('{', start) + 1, css.indexOf('\n}', start));
+  const found = new Map<string, string>();
+  for (const match of body.matchAll(/(--[\w-]+):\s*([^;]+);/g)) {
+    if (match[1] && match[2]) found.set(match[1], match[2].trim());
+  }
+  return found;
+}
+
+const light = declarations(':root');
+const dark = new Map([...light, ...declarations('.dark')]); // .dark only overrides what it redeclares
+
+/** WCAG 2.x relative luminance of a #rrggbb color. */
+function luminance(hex: string): number {
+  const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+  if (!match) throw new Error(`Environment tokens must be #rrggbb colors, got "${hex}"`);
+  const [r, g, b] = match.slice(1).map((part) => {
+    const channel = parseInt(part, 16) / 255;
+    return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrastRatio(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+describe('environment badge contrast (WP 0.3 acceptance criterion 6, spec 03 §3)', () => {
+  it('computes known ratios', () => {
+    expect(contrastRatio('#000000', '#ffffff')).toBeCloseTo(21, 5);
+    expect(contrastRatio('#ffffff', '#ffffff')).toBeCloseTo(1, 5);
+  });
+
+  for (const [theme, tokens] of [
+    ['light', light],
+    ['dark', dark],
+  ] as const) {
+    it.each(ENVIRONMENTS)(`%s badge text meets WCAG AA (4.5:1) in the ${theme} theme`, (environment) => {
+      const background = tokens.get(`--env-${environment}`);
+      const text = tokens.get(`--env-${environment}-foreground`);
+      expect(background, `--env-${environment}`).toBeDefined();
+      expect(text, `--env-${environment}-foreground`).toBeDefined();
+      expect(contrastRatio(background ?? '', text ?? '')).toBeGreaterThanOrEqual(4.5);
+    });
+  }
+});
