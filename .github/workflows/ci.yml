@@ -1,0 +1,234 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+jobs:
+  lint-typecheck:
+    name: lint and typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Get the pinned Electron version
+        id: electron-version
+        run: node -e "const fs=require('node:fs'); const v=require('./apps/desktop/package.json').devDependencies.electron; fs.appendFileSync(process.env.GITHUB_OUTPUT, 'version=' + v + '\n');"
+      - name: Cache Electron binary (Linux)
+        if: runner.os == 'Linux'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/electron
+          key: electron-${{ runner.os }}-${{ steps.electron-version.outputs.version }}
+      - name: Cache Electron binary (macOS)
+        if: runner.os == 'macOS'
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/electron
+          key: electron-${{ runner.os }}-${{ steps.electron-version.outputs.version }}
+      - name: Cache Electron binary (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.LOCALAPPDATA }}\electron\Cache
+          key: electron-${{ runner.os }}-${{ steps.electron-version.outputs.version }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm format:check
+      - run: pnpm typecheck
+      - run: pnpm ui:check
+      - run: pnpm licenses:check
+      - run: pnpm audit --prod --audit-level high
+      - name: Lint workflows
+        run: docker run --rm -v "$PWD:/repo" --workdir /repo rhysd/actionlint:latest -color
+
+  unit:
+    name: unit (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Get the pinned Electron version
+        id: electron-version
+        run: node -e "const fs=require('node:fs'); const v=require('./apps/desktop/package.json').devDependencies.electron; fs.appendFileSync(process.env.GITHUB_OUTPUT, 'version=' + v + '\n');"
+      - name: Cache Electron binary (Linux)
+        if: runner.os == 'Linux'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/electron
+          key: electron-${{ runner.os }}-${{ steps.electron-version.outputs.version }}
+      - name: Cache Electron binary (macOS)
+        if: runner.os == 'macOS'
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/electron
+          key: electron-${{ runner.os }}-${{ steps.electron-version.outputs.version }}
+      - name: Cache Electron binary (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.LOCALAPPDATA }}\electron\Cache
+          key: electron-${{ runner.os }}-${{ steps.electron-version.outputs.version }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm test:contract
+
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Get the pinned Electron version
+        id: electron-version
+        run: node -e "const fs=require('node:fs'); const v=require('./apps/desktop/package.json').devDependencies.electron; fs.appendFileSync(process.env.GITHUB_OUTPUT, 'version=' + v + '\n');"
+      - name: Cache Electron binary (Linux)
+        if: runner.os == 'Linux'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/electron
+          key: electron-${{ runner.os }}-${{ steps.electron-version.outputs.version }}
+      - name: Cache Electron binary (macOS)
+        if: runner.os == 'macOS'
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/electron
+          key: electron-${{ runner.os }}-${{ steps.electron-version.outputs.version }}
+      - name: Cache Electron binary (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.LOCALAPPDATA }}\electron\Cache
+          key: electron-${{ runner.os }}-${{ steps.electron-version.outputs.version }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:env:up
+      - run: pnpm test:env:check
+      - run: pnpm test:integration
+      - if: always()
+        run: pnpm test:env:down
+
+  web-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Get the pinned Electron version
+        id: electron-version
+        run: node -e "const fs=require('node:fs'); const v=require('./apps/desktop/package.json').devDependencies.electron; fs.appendFileSync(process.env.GITHUB_OUTPUT, 'version=' + v + '\n');"
+      - name: Cache Electron binary (Linux)
+        if: runner.os == 'Linux'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/electron
+          key: electron-${{ runner.os }}-${{ steps.electron-version.outputs.version }}
+      - name: Cache Electron binary (macOS)
+        if: runner.os == 'macOS'
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/electron
+          key: electron-${{ runner.os }}-${{ steps.electron-version.outputs.version }}
+      - name: Cache Electron binary (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.LOCALAPPDATA }}\electron\Cache
+          key: electron-${{ runner.os }}-${{ steps.electron-version.outputs.version }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:web
+
+  build:
+    name: build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Get the pinned Electron version
+        id: electron-version
+        run: node -e "const fs=require('node:fs'); const v=require('./apps/desktop/package.json').devDependencies.electron; fs.appendFileSync(process.env.GITHUB_OUTPUT, 'version=' + v + '\n');"
+      - name: Cache Electron binary (Linux)
+        if: runner.os == 'Linux'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/electron
+          key: electron-${{ runner.os }}-${{ steps.electron-version.outputs.version }}
+      - name: Cache Electron binary (macOS)
+        if: runner.os == 'macOS'
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/electron
+          key: electron-${{ runner.os }}-${{ steps.electron-version.outputs.version }}
+      - name: Cache Electron binary (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.LOCALAPPDATA }}\electron\Cache
+          key: electron-${{ runner.os }}-${{ steps.electron-version.outputs.version }}
+      - run: pnpm install --frozen-lockfile
+      - name: Allow Electron's sandbox on Ubuntu runners
+        if: runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: pnpm package
+      - name: Smoke-test the built and packaged app (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a pnpm test:electron && xvfb-run -a pnpm test:packaged
+      - name: Smoke-test the built and packaged app
+        if: runner.os != 'Linux'
+        run: pnpm test:electron && pnpm test:packaged
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: freetable-${{ runner.os }}
+          path: |
+            apps/desktop/dist/*.dmg
+            apps/desktop/dist/*.exe
+            apps/desktop/dist/*.AppImage
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-${{ runner.os }}
+          path: test-results/
+          if-no-files-found: ignore
