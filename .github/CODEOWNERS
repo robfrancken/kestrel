@@ -1,0 +1,9 @@
+# Security-sensitive paths need the maintainer's review (spec 04-quality.md §7).
+/packages/ssh/                  @robfrancken
+/packages/contracts/            @robfrancken
+/packages/core/src/runtime/     @robfrancken
+/packages/core/src/store/       @robfrancken
+/packages/core/src/transfer/    @robfrancken
+/apps/desktop/src/main/         @robfrancken
+/apps/desktop/src/preload/      @robfrancken
+/.github/                       @robfrancken

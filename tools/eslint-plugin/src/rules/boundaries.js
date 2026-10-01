@@ -1,0 +1,173 @@
+import { builtinModules } from 'node:module';
+import path from 'node:path';
+
+import { classify, isTestFile, toRepoRelative } from '../paths.js';
+import { ALLOWED_DEPENDENCIES, BROWSER_SAFE, CONTRACTS_EXTERNALS, TEST_ONLY } from '../policy.js';
+
+const BUILTINS = new Set(builtinModules);
+
+/**
+ * @typedef {{ kind: 'electron' } | { kind: 'builtin' } | { kind: 'relative' }
+ *   | { kind: 'workspace', name: string, subpath: string } | { kind: 'external', name: string }} Target
+ */
+
+/**
+ * @param {string} source import specifier
+ * @returns {Target}
+ */
+function describeSource(source) {
+  if (source === 'electron' || source.startsWith('electron/')) return { kind: 'electron' };
+  if (source.startsWith('node:') || BUILTINS.has(source.split('/')[0] ?? '')) return { kind: 'builtin' };
+  const workspace = /^@freetable\/([^/]+)(\/.*)?$/.exec(source);
+  if (workspace) return { kind: 'workspace', name: workspace[1] ?? '', subpath: workspace[2] ?? '' };
+  if (source.startsWith('.')) return { kind: 'relative' };
+  const name = source.startsWith('@')
+    ? source.split('/').slice(0, 2).join('/')
+    : (source.split('/')[0] ?? source);
+  return { kind: 'external', name };
+}
+
+/** @type {import('eslint').Rule.RuleModule} */
+const rule = {
+  meta: {
+    type: 'problem',
+    docs: {
+      description:
+        'Enforce package and feature boundaries (spec 01-architecture.md §3.1, 03-ui-conventions.md §2.1 and §5)',
+    },
+    schema: [],
+    messages: {
+      notAllowed: '@freetable/{{from}} may not import @freetable/{{to}} (spec 01-architecture.md §3.1).',
+      unknownPackage:
+        'packages/{{name}} is not in the boundary policy. Add it to tools/eslint-plugin/src/policy.js (spec 01 §3.1).',
+      desktopImport: 'Nothing imports apps/desktop (spec 01-architecture.md §3.1).',
+      deepImport: 'Import @freetable/{{to}} through its public entry point, not "{{source}}".',
+      uiKitInternal:
+        'Use the Common* wrappers from @freetable/ui-kit; never import shadcn-vue components directly (spec 03 §2.1).',
+      relativeCrossPackage: 'Import other workspace packages by name (@freetable/...), not by relative path.',
+      featureIsolation:
+        'Features never import each other ({{from}} → {{to}}). Use command ids, shell services or core data (spec 03 §5).',
+      shellImportsFeature:
+        'The app shell must not import features; features register themselves with defineFeature() (spec 03 §5).',
+      nodeBuiltin:
+        '@freetable/{{from}} runs in a browser or the renderer and may not import Node built-ins ("{{source}}").',
+      electronImport: 'Only apps/desktop may import electron.',
+      contractsExternal: '@freetable/contracts may only depend on zod (spec 01 §3.1), not "{{source}}".',
+      testOnly: '@freetable/{{to}} is test tooling; import it only from test files.',
+    },
+  },
+  create(context) {
+    const settings = /** @type {{ freetable?: { rootDir?: string } }} */ (context.settings);
+    const rootDir = settings.freetable?.rootDir ?? context.cwd;
+    const relative = toRepoRelative(rootDir, context.filename);
+    if (relative === null) return {};
+    const own = classify(relative);
+    if (own.kind === 'other') return {};
+    const ownName = own.kind === 'desktop' ? 'desktop' : own.name;
+    const ownArea = own.kind === 'package' ? own.area : 'desktop';
+    const allowed = ALLOWED_DEPENDENCIES[ownName];
+    const test = isTestFile(relative);
+
+    /**
+     * @param {import('estree').Node} node
+     * @param {string} source
+     */
+    function check(node, source) {
+      if (!allowed) {
+        context.report({ node, messageId: 'unknownPackage', data: { name: ownName } });
+        return;
+      }
+      const target = describeSource(source);
+      switch (target.kind) {
+        case 'electron':
+          if (ownName !== 'desktop') context.report({ node, messageId: 'electronImport' });
+          return;
+        case 'builtin':
+          if (BROWSER_SAFE.has(ownName) && !test) {
+            context.report({ node, messageId: 'nodeBuiltin', data: { from: ownName, source } });
+          }
+          return;
+        case 'workspace': {
+          const to = target.name;
+          if (
+            to === 'ui-kit' &&
+            /^\/ui(\/|$)/.test(target.subpath) &&
+            ownArea !== 'ui' &&
+            ownArea !== 'common'
+          ) {
+            context.report({ node, messageId: 'uiKitInternal' });
+            return;
+          }
+          if (to === ownName) return;
+          if (to === 'desktop') {
+            context.report({ node, messageId: 'desktopImport' });
+          } else if (target.subpath.startsWith('/src')) {
+            context.report({ node, messageId: 'deepImport', data: { to, source } });
+          } else if (allowed.includes(to)) {
+            return;
+          } else if (TEST_ONLY.has(to)) {
+            if (!test) context.report({ node, messageId: 'testOnly', data: { to } });
+          } else {
+            context.report({ node, messageId: 'notAllowed', data: { from: ownName, to } });
+          }
+          return;
+        }
+        case 'relative': {
+          const resolved = toRepoRelative(rootDir, path.resolve(path.dirname(context.filename), source));
+          if (resolved === null) return;
+          const element = classify(resolved);
+          const targetName =
+            element.kind === 'desktop' ? 'desktop' : element.kind === 'package' ? element.name : null;
+          if (targetName !== null && targetName !== ownName) {
+            context.report({ node, messageId: 'relativeCrossPackage' });
+            return;
+          }
+          if (element.kind !== 'package') return;
+          if (
+            ownName === 'ui-kit' &&
+            element.area === 'ui' &&
+            ownArea !== 'ui' &&
+            ownArea !== 'common' &&
+            !test
+          ) {
+            context.report({ node, messageId: 'uiKitInternal' });
+          } else if (ownName === 'app' && element.area.startsWith('feature:')) {
+            if (ownArea === 'shell') {
+              context.report({ node, messageId: 'shellImportsFeature' });
+            } else if (ownArea.startsWith('feature:') && ownArea !== element.area) {
+              context.report({
+                node,
+                messageId: 'featureIsolation',
+                data: { from: ownArea.slice('feature:'.length), to: element.area.slice('feature:'.length) },
+              });
+            }
+          }
+          return;
+        }
+        case 'external':
+          if (ownName === 'contracts' && !test && !CONTRACTS_EXTERNALS.has(target.name)) {
+            context.report({ node, messageId: 'contractsExternal', data: { source } });
+          }
+          return;
+      }
+    }
+
+    return {
+      ImportDeclaration(node) {
+        check(node, String(node.source.value));
+      },
+      ExportAllDeclaration(node) {
+        check(node, String(node.source.value));
+      },
+      ExportNamedDeclaration(node) {
+        if (node.source) check(node, String(node.source.value));
+      },
+      ImportExpression(node) {
+        if (node.source.type === 'Literal' && typeof node.source.value === 'string')
+          check(node, node.source.value);
+      },
+    };
+  },
+};
+
+export default rule;

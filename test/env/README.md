@@ -1,0 +1,56 @@
+# Test environment
+
+Docker databases and SSH bastions shared by every worktree on this machine (spec 04-quality.md §2).
+
+```bash
+pnpm test:env:up             # start (idempotent; takes a lock so worktrees take turns)
+pnpm test:env:check          # verify every database, TLS and SSH path
+pnpm test:env:status         # docker compose ps
+pnpm test:env:swap-host-key  # new host keys for bastion-a (or pass bastion-b)
+pnpm test:env:down           # stop — this affects every worktree
+```
+
+## Services
+
+| Service       | Reach it at                          | Notes                                   |
+| ------------- | ------------------------------------ | --------------------------------------- |
+| pg14          | 127.0.0.1:54314                      | Postgres 14                             |
+| pg18          | 127.0.0.1:54318                      | Postgres 18, TLS                        |
+| mysql80       | 127.0.0.1:33080                      | MySQL 8.0                               |
+| mysql84       | 127.0.0.1:33084                      | MySQL 8.4, TLS                          |
+| mysql9        | 127.0.0.1:33090                      | MySQL 9.x                               |
+| mariadb1011   | 127.0.0.1:33111                      | MariaDB 10.11                           |
+| mariadb118    | 127.0.0.1:33118                      | MariaDB 11.8                            |
+| bastion-a     | 127.0.0.1:22022                      | SSH, first hop                          |
+| bastion-b     | `bastion-b:22`, from bastion-a       | SSH, second hop                         |
+| pg-private    | `pg-private:5432`, from bastion-b    | Postgres 18, only through both bastions |
+| mysql-private | `mysql-private:3306`, from bastion-b | MySQL 8.4, only through both bastions   |
+
+Credentials are test-only values in [.env](.env). The superusers are `postgres` and `root`.
+
+## Keys and certificates
+
+`pnpm test:env:up` generates them once into `~/.freetable-test-env` (override with `FREETABLE_TEST_ENV_HOME`). Every worktree uses the same folder, because they share the containers.
+
+- `tls/ca.crt` signs `tls/server.crt` (valid for `localhost`, `127.0.0.1`, `pg18`, `mysql84`) and `tls/client.crt`. `tls/other-ca.crt` is an unrelated CA for negative tests.
+- `ssh/id_ed25519`, `ssh/id_rsa` and `ssh/id_ed25519_encrypted` (passphrase `FT_KEY_PASSPHRASE`) log in as `ft` on both bastions. `ft` also accepts its password.
+- `ft2fa` logs in with keyboard-interactive only: its password, then a one-time code from the TOTP secret `FT_TOTP_SECRET`.
+- `hostkeys/<bastion>/` holds each bastion's host keys.
+
+Connect by hand:
+
+```bash
+ssh -i ~/.freetable-test-env/ssh/id_ed25519 -p 22022 ft@127.0.0.1
+ssh -i ~/.freetable-test-env/ssh/id_ed25519 -J ft@127.0.0.1:22022 ft@bastion-b
+```
+
+## Test databases
+
+Tests name their databases with `testDatabaseName()` from `@freetable/test-env` (`ft_<yyMMddHHmm><4 random>_<suite>`) and drop them when done. `pnpm test:env:up` drops any left behind for more than 24 hours. It never touches any other database.
+
+## Notes
+
+- **Resources:** all containers together need about 4 GB of RAM.
+- **Which worktree's config wins:** the environment follows the compose file of the worktree that last ran `pnpm test:env:up`. Change `test/env` only in the work packages that own it.
+- **Hard-coded user names:** `ft` and `ft2fa` also appear in `ssh/sshd_config`.
+- **`ft2fa` check fails with "All configured authentication methods failed":** if `pnpm test:env:check` is otherwise green and `bastion-a`'s log shows `PAM: Authentication failure for ft2fa`, it's rarely a wrong secret and usually not live clock drift — compare `date -u +%s` on the host with the same command via `docker exec` in the bastion to rule that out. More often, Docker Desktop's VM clock fell behind and resynced while the host was asleep, which leaves a `RESETTING_TIME_SKEW` line in `ft2fa`'s `.google_authenticator` file inside `bastion-a`; once that line is there, `pam_google_authenticator` keeps rejecting codes even after the clocks agree again. Check for it by reading that file inside the container. `pnpm test:env:up` won't clear it, since it leaves an already-running container alone — `docker compose -p freetable-test restart bastion-a` does, because the bastion's entrypoint rewrites the secret file on every start.

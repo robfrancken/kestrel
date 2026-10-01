@@ -1,0 +1,24 @@
+packages:
+  - apps/*
+  - packages/*
+  - tools/*
+  - test/env
+
+# Electron packaging expects a flat node_modules. The freetable/boundaries lint rule (tools/eslint-plugin)
+# enforces the dependency rules that pnpm's isolated layout would otherwise catch.
+nodeLinker: hoisted
+
+# Dependencies allowed to run install scripts. An unlisted one makes `pnpm install` fail until it is reviewed.
+allowBuilds:
+  esbuild: true
+  ssh2: false
+  cpu-features: false
+  vue-demi: false
+  # Electron 44 ships no install script (its `bin/install-electron` is run explicitly by the root
+  # `postinstall`, which fetches the platform binary). Kept pre-approved for the day Electron
+  # reintroduces one.
+  electron: true
+  # electron-builder's Squirrel.Windows installer dependency. Our electron-builder.yml targets NSIS
+  # on Windows (not Squirrel), so electron-winstaller is never invoked and doesn't need its install
+  # script (which only copies a vendored 7-Zip binary) to run.
+  electron-winstaller: false

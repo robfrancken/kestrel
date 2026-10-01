@@ -1,0 +1,18 @@
+{
+  "name": "@freetable/driver-mysql",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@freetable/contracts": "workspace:*",
+    "@freetable/driver-api": "workspace:*",
+    "@freetable/sql-tools": "workspace:*",
+    "mysql2": "^3.24.4"
+  }
+}
