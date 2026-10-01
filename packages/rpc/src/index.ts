@@ -1,2 +1,5 @@
-/** Placeholder: WP 0.2 implements this package (docs/superpowers/specs/2026-09-30-freetable/wp/). */
-export const packageName = '@freetable/rpc' as const;
+// @freetable/rpc: the RPC protocol of spec 02 §4 over any message transport.
+export { parseRpcMessage } from './protocol';
+export type { RpcMessage } from './protocol';
+export { createMemoryPair, electronPortTransport, messagePortTransport } from './transport';
+export type { ElectronPortLike, RpcTransport } from './transport';
