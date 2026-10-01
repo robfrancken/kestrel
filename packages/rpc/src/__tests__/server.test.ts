@@ -86,4 +86,32 @@ describe('RPC server', () => {
       client.received.slice(1).map((message) => message.t === 'res' && !message.ok && message.error.code),
     ).toEqual(['UNSUPPORTED', 'UNSUPPORTED']);
   });
+
+  it('keeps broadcasting to the other connections when one connection’s send throws', async () => {
+    const server = createRpcServer({
+      methods: TEST_METHODS,
+      events: TEST_EVENTS,
+      contractVersion: '1.0.0',
+      handlers: testHandlers({ arrivals: [], signals: [] }),
+    });
+    const [clientA, serverA] = createMemoryPair();
+    const [clientB, serverB] = createMemoryPair();
+    open.push(clientA, serverA, clientB, serverB);
+    server.connect(serverA);
+    server.connect(serverB);
+    const receivedB: RpcMessage[] = [];
+    clientB.onMessage((message) => receivedB.push(message as RpcMessage));
+    clientA.send({ t: 'hello', contractVersion: '1.0.0', role: 'client' });
+    clientB.send({ t: 'hello', contractVersion: '1.0.0', role: 'client' });
+    await vi.waitFor(() => expect(receivedB).toHaveLength(1));
+
+    // A dead or hostile port must not stop the broadcast from reaching everyone else (spec 04 §7).
+    serverA.send = () => {
+      throw new Error('dead port');
+    };
+
+    expect(() => server.broadcast('tick.now', { n: 1 })).not.toThrow();
+    await vi.waitFor(() => expect(receivedB).toHaveLength(2));
+    expect(receivedB[1]).toEqual({ t: 'evt', event: 'tick.now', payload: { n: 1 } });
+  });
 });

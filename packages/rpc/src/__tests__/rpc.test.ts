@@ -256,6 +256,52 @@ describe.each(TRANSPORT_KINDS)('RPC over %s', (kind) => {
       await expect(pending).rejects.toMatchObject({ code: 'CORE_RESTARTED' });
     });
   });
+
+  describe('transport failures (spec 04 §7: unknown errors stay off the port)', () => {
+    it('rejects a call with an FtError when transport.send throws, and the client keeps working', async () => {
+      const [clientSide, serverSide] = harness.pair();
+      harness.server.connect(serverSide);
+      let failNext = true;
+      const flaky: RpcTransport = {
+        ...clientSide,
+        send: (message) => {
+          if (failNext && message.t === 'req') {
+            failNext = false;
+            throw new Error('DataCloneError: hunter2-secret');
+          }
+          clientSide.send(message);
+        },
+      };
+      const client = harness.newClient(flaky);
+      await client.ready;
+      const error: unknown = await client.math.add({ a: 1 }).catch((e: unknown) => e);
+      expect(error).toMatchObject({ code: 'INVALID_INPUT' });
+      expect(JSON.stringify(error)).not.toContain('hunter2-secret');
+      await expect(client.math.add({ a: 2 })).resolves.toBe(2);
+    });
+
+    it('settles a queued request with an FtError when the handshake flush fails to send it, then flushes the rest', async () => {
+      const [clientSide, serverSide] = harness.pair();
+      let failNext = true;
+      const flaky: RpcTransport = {
+        ...clientSide,
+        send: (message) => {
+          if (failNext && message.t === 'req') {
+            failNext = false;
+            throw new Error('DataCloneError: queued send failure');
+          }
+          clientSide.send(message);
+        },
+      };
+      const late = harness.newClient(flaky);
+      const bad = late.math.add({ a: 1 });
+      const good = late.math.add({ a: 2 });
+      harness.server.connect(serverSide);
+      await expect(bad).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+      await expect(good).resolves.toBe(2);
+      await expect(late.ready).resolves.toBeUndefined();
+    });
+  });
 });
 
 describe('result validation (spec 02 §4.5: tests only)', () => {

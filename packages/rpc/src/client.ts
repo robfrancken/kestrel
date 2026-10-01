@@ -101,6 +101,11 @@ export function createRpcClient<C extends MethodCatalog, E extends EventCatalog>
     queue.length = 0;
   };
 
+  // transport.send throws synchronously for a non-cloneable payload (DataCloneError). That must not surface as a
+  // raw platform error, and must not leave the pending entry (and its abort listener) orphaned (spec 04 §7).
+  const sendFailed = (method: string): FtErrorException =>
+    ftError('INVALID_INPUT', `The params for "${method}" could not be sent over the port.`);
+
   const onMessage = (raw: unknown): void => {
     const message = parseRpcMessage(raw);
     if (!message) return;
@@ -121,7 +126,18 @@ export function createRpcClient<C extends MethodCatalog, E extends EventCatalog>
           return;
         }
         state = 'ready';
-        for (const request of queue.splice(0)) transport.send(request);
+        for (const request of queue.splice(0)) {
+          try {
+            transport.send(request);
+          } catch {
+            const entry = pending.get(request.id);
+            if (entry) {
+              pending.delete(request.id);
+              entry.cleanup();
+              entry.reject(sendFailed(entry.method));
+            }
+          }
+        }
         settleReady.resolve();
         return;
       }
@@ -201,14 +217,19 @@ export function createRpcClient<C extends MethodCatalog, E extends EventCatalog>
         reject(ftError('CANCELLED', 'Cancelled'));
       };
       signal?.addEventListener('abort', onAbort, { once: true });
-      pending.set(id, {
-        method,
-        resolve,
-        reject,
-        cleanup: () => signal?.removeEventListener('abort', onAbort),
-      });
-      if (state === 'ready') transport.send(request);
-      else queue.push(request);
+      const cleanup = (): void => signal?.removeEventListener('abort', onAbort);
+      pending.set(id, { method, resolve, reject, cleanup });
+      if (state === 'ready') {
+        try {
+          transport.send(request);
+        } catch {
+          pending.delete(id);
+          cleanup();
+          reject(sendFailed(method));
+        }
+      } else {
+        queue.push(request);
+      }
     });
   }
 

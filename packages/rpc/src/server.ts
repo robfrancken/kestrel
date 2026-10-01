@@ -93,7 +93,13 @@ export function createRpcServer<C extends MethodCatalog, E extends EventCatalog>
   let nextConnection = 1;
 
   const send = (connection: Connection, message: RpcMessage): void => {
-    if (connections.has(connection.origin.id)) connection.transport.send(message);
+    if (!connections.has(connection.origin.id)) return;
+    try {
+      connection.transport.send(message);
+    } catch {
+      // The port is dead or hostile; there is nowhere to report to (spec 04 §7). The connection's own onClose, or
+      // the client's close handling once it notices, is what rejects pending calls with CORE_RESTARTED.
+    }
   };
 
   // Routing is checked at run time too: a broadcast event sent to one window, or the reverse, is a bug.
@@ -201,7 +207,9 @@ export function createRpcServer<C extends MethodCatalog, E extends EventCatalog>
         send(connection, { t: 'hello', contractVersion, role: 'server' });
         return;
       case 'req':
-        void handleRequest(connection, message);
+        // handleRequest only rejects if respondError's send rethrows; send now swallows, but a future throw here
+        // must not become an unhandled rejection that could take down the host process (spec 01 §9).
+        void handleRequest(connection, message).catch(() => undefined);
         return;
       case 'cancel':
         connection.inFlight.get(message.id)?.abort();
