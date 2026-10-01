@@ -26,6 +26,8 @@ function createWindow(): BrowserWindow {
       contextIsolation: true,
       nodeIntegration: false,
     },
+    // WP 1.8 adds the remaining 01 §7 navigation hardening: setWindowOpenHandler and blocking
+    // will-navigate away from the app.
   });
   mainWindow.once('ready-to-show', () => mainWindow.show());
   const devServerUrl = process.env['ELECTRON_RENDERER_URL'];
