@@ -65,6 +65,18 @@ describe('forbiddenImports', () => {
     );
     expect(forbiddenImports(repo, path.join(repo, 'packages/ui-kit'))).toEqual([]);
   });
+
+  it('does not report a sibling directory that merely starts with "ui" (e.g. src/uiExtras)', () => {
+    const repo = repoWith('packages/ui-kit/src/uiExtras/thing.ts', "import { x } from './other';");
+    expect(forbiddenImports(repo, path.join(repo, 'packages/ui-kit'))).toEqual([]);
+  });
+
+  it('reports a bare import of the src/ui directory itself', () => {
+    const repo = repoWith('packages/ui-kit/src/gallery/Demo.ts', "import '../ui';");
+    expect(forbiddenImports(repo, path.join(repo, 'packages/ui-kit'))).toEqual([
+      expect.stringContaining('packages/ui-kit/src/gallery/Demo.ts'),
+    ]);
+  });
 });
 
 describe('relativize', () => {

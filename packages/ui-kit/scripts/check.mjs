@@ -95,8 +95,9 @@ export function forbiddenImports(repoRoot, uiKitRoot) {
       for (const file of codeFiles(path.join(packageDir, top))) {
         if (allowed.some((dir) => file.startsWith(dir + path.sep))) continue;
         for (const specifier of importedSpecifiers(file)) {
+          const resolved = path.resolve(path.dirname(file), specifier);
           const intoUi = specifier.startsWith('.')
-            ? path.resolve(path.dirname(file), specifier).startsWith(uiDir)
+            ? resolved === uiDir || resolved.startsWith(uiDir + path.sep)
             : /^@freetable\/ui-kit\/ui(\/|$)/.test(specifier);
           if (intoUi) {
             const relative = path.relative(repoRoot, file).split(path.sep).join('/');
