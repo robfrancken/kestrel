@@ -4,10 +4,17 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./styles.css": "./src/styles.css",
+    "./gallery": "./src/gallery/index.ts"
   },
   "scripts": {
-    "typecheck": "vue-tsc --noEmit -p tsconfig.json"
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json",
+    "ui:add": "node scripts/ui-add.mjs",
+    "ui:wrap": "node scripts/wrap.mjs",
+    "ui:check": "node scripts/check.mjs",
+    "dev": "vite",
+    "test:web": "playwright test -c playwright.config.ts"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",
@@ -20,6 +27,8 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.3",
-    "tailwindcss": "^4.3.3"
+    "@vitejs/plugin-vue": "^6.0.9",
+    "tailwindcss": "^4.3.3",
+    "vite": "^7.3.6"
   }
 }

@@ -3,7 +3,18 @@
   "compilerOptions": {
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "types": [],
-    "jsx": "preserve"
+    "jsx": "preserve",
+    // Only the shadcn-vue CLI uses this alias, to find where src/ui and src/lib are. `pnpm ui:add` rewrites the
+    // CLI's "@/" imports to relative paths, so nothing that consumes ui-kit needs it.
+    "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["src/**/*.ts", "src/**/*.vue", "test"]
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.vue",
+    "test",
+    "dev",
+    "vite.config.ts",
+    "vitest.config.ts",
+    "playwright.config.ts"
+  ]
 }

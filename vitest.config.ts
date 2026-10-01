@@ -1,5 +1,9 @@
 import { configDefaults, defineConfig } from 'vitest/config';
 
+// UI packages run as projects of their own, from their own vitest.config.ts (Vue plugin, happy-dom). A package
+// without one runs with Vitest's defaults. None of them has Docker-dependent tests.
+const UI_PACKAGES = ['ui-kit', 'app', 'grid', 'sql-editor'];
+
 export default defineConfig({
   test: {
     projects: [
@@ -19,9 +23,11 @@ export default defineConfig({
             '**/test/integration/**',
             '**/*.integration.test.ts',
             '**/*.conformance.test.ts',
+            ...UI_PACKAGES.map((name) => `${name}/**`),
           ],
         },
       },
+      ...UI_PACKAGES.map((name) => `packages/${name}`),
       'apps/desktop',
       'tools/eslint-plugin',
       'test/env',
