@@ -1,7 +1,8 @@
 import { mount, shallowMount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
+import { defineComponent, h, shallowRef } from 'vue';
 
-import { cn, CommonDialogContent, CommonInput } from '../index';
+import { cn, CommonDialogContent, CommonForm, CommonInput } from '../index';
 import InnerDialogContent from '../ui/dialog/DialogContent.vue';
 import InnerInput from '../ui/input/Input.vue';
 
@@ -30,5 +31,20 @@ describe('wrapper behaviour', () => {
     const received = wrapper.findComponent(InnerInput).props('class');
     expect(received).toBe('h-12'); // the wrapper's cn('h-8', class) already drops its own conflicting default
     expect(cn('h-9', received)).toBe('h-12'); // and the inner part's cn() keeps it over shadcn's h-9
+  });
+
+  // WP 0.3 criterion 2: a render-function wrapper (CommonForm wraps vee-validate's <Form>) must forward the
+  // inner part's exposed API, not just props, attrs, events and slots.
+  it("re-exposes a render-function wrapper's inner API through a template ref", () => {
+    const form = shallowRef<Record<string, unknown> | null>(null);
+    const host = mount(defineComponent({ setup: () => () => h(CommonForm, { ref: form }) }));
+    expect(host.find('form').exists()).toBe(true);
+    const exposed = form.value;
+    expect(exposed).not.toBeNull();
+    expect(typeof exposed?.['validate']).toBe('function'); // vee-validate exposes validate/setErrors/values
+    expect(typeof exposed?.['setErrors']).toBe('function');
+    expect(exposed?.['values']).toEqual({});
+    expect('notExposedByTheInnerPart' in (exposed as object)).toBe(false);
+    host.unmount();
   });
 });

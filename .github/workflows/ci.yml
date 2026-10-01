@@ -175,7 +175,7 @@ jobs:
         with:
           name: web-screenshots
           path: test-results/
-          if-no-files-found: ignore
+          if-no-files-found: warn
 
   build:
     name: build (${{ matrix.os }})

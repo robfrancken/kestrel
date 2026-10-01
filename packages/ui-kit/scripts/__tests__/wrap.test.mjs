@@ -88,6 +88,10 @@ describe('generate', () => {
     expect(sfc).toContain('useForwardPropsEmits(props, emits)');
     expect(sfc).toContain('<template #default="slotProps">');
     expect(existsSync(path.join(common, 'CommonWidgetItem.ts'))).toBe(true);
+    const fallback = readFileSync(path.join(common, 'CommonWidgetItem.ts'), 'utf8');
+    // A render-function wrapper re-exposes the inner part's API too (WP 0.3 criterion 2).
+    expect(fallback).toContain('expose(');
+    expect(fallback).toContain('ref: setInner');
     const index = readFileSync(path.join(common, 'index.ts'), 'utf8');
     for (const name of [
       'useCommonWidget',

@@ -5,7 +5,7 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { forbiddenImports, missingWrappers } from '../check.mjs';
+import { aliasImports, collidingExports, forbiddenImports, missingWrappers } from '../check.mjs';
 import { relativize } from '../relativize.mjs';
 import { generate } from '../wrap.mjs';
 import { createFixture } from './fixture.mjs';
@@ -27,6 +27,88 @@ describe('missingWrappers', () => {
     expect(missingWrappers(root)).toEqual([
       expect.stringContaining('part Widget has no wrapper CommonWidget'),
     ]);
+  });
+});
+
+describe('collidingExports', () => {
+  it('passes on the fixture, and names both families when two export the same prefixed name', () => {
+    const root = createFixture();
+    dirs.push(root);
+    expect(collidingExports(root)).toEqual([]);
+    // A second family that re-exports the same part and the same helper: both land in src/common/index.ts.
+    const gadget = path.join(root, 'src/ui/gadget');
+    mkdirSync(gadget, { recursive: true });
+    writeFileSync(path.join(gadget, 'Widget.vue'), '<template><div /></template>\n');
+    writeFileSync(
+      path.join(gadget, 'index.ts'),
+      [
+        "export { default as Widget } from './Widget.vue';",
+        "export const widgetVariants = () => 'x';",
+        '',
+      ].join('\n'),
+    );
+    expect(collidingExports(root)).toEqual([
+      expect.stringContaining('gadget and widget both export CommonWidget'),
+      expect.stringContaining('gadget and widget both export commonWidgetVariants'),
+    ]);
+  });
+});
+
+describe('aliasImports', () => {
+  /** @param {Record<string, string>} files contents by path under src/ */
+  function uiKitWith(files) {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'ui-check-alias-'));
+    dirs.push(root);
+    for (const [name, code] of Object.entries(files)) {
+      const file = path.join(root, 'src', name);
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, code);
+    }
+    return root;
+  }
+
+  it('reports a "@/" import the shadcn-vue CLI left behind, in an SFC and in a .ts', () => {
+    const root = uiKitWith({
+      'ui/sheet/SheetContent.vue': [
+        '<script setup lang="ts">',
+        "import { Button } from '@/ui/button';",
+        '</script>',
+        '',
+        '<template><div /></template>',
+        '',
+      ].join('\n'),
+      'lib/other.ts': "import { cn } from '@/lib/utils';",
+    });
+    const problems = aliasImports(root);
+    expect(problems).toHaveLength(2);
+    expect(problems).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('src/ui/sheet/SheetContent.vue: imports "@/ui/button"'),
+        expect.stringContaining('src/lib/other.ts: imports "@/lib/utils"'),
+      ]),
+    );
+    for (const problem of problems) expect(problem).toContain('pnpm ui:add');
+  });
+
+  it('passes on relative and bare-package imports, and on "@/" text inside a string', () => {
+    const root = uiKitWith({
+      'common/button/CommonButton.ts': [
+        "import { h } from 'vue';",
+        "import Inner from '../../ui/button/Button.vue';",
+        "import { cn } from '../../lib/utils';",
+        'export const hint = "import { Button } from \'@/ui/button\'";',
+        'export default { h, Inner, cn };',
+      ].join('\n'),
+      'gallery/Demo.vue': [
+        '<script setup lang="ts">',
+        "import { CommonButton } from '../common/button';",
+        '</script>',
+        '',
+        '<template><CommonButton /></template>',
+        '',
+      ].join('\n'),
+    });
+    expect(aliasImports(root)).toEqual([]);
   });
 });
 

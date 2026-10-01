@@ -1,5 +1,6 @@
-// `pnpm ui:check` (runs in CI): fails when an exported shadcn-vue part has no Common* wrapper, or when a file
-// outside packages/ui-kit/src/common imports packages/ui-kit/src/ui (spec 03 §2.4).
+// `pnpm ui:check` (runs in CI): fails when an exported shadcn-vue part has no Common* wrapper, when a file
+// outside packages/ui-kit/src/common imports packages/ui-kit/src/ui (spec 03 §2.4), when a "@/" import the
+// shadcn-vue CLI wrote survived `pnpm ui:add`, or when two families export the same prefixed name.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
@@ -12,6 +13,13 @@ const packageRoot = path.resolve(import.meta.dirname, '..');
 
 /** @param {string} text */
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * A file's path relative to `root`, with forward slashes, for a problem message.
+ * @param {string} file
+ * @param {string} root
+ */
+const label = (file, root) => path.relative(root, file).split(path.sep).join('/');
 
 /**
  * Parts without a wrapper, and helpers without a prefixed re-export.
@@ -49,6 +57,41 @@ export function missingWrappers(root) {
 }
 
 /**
+ * The same prefixed name exported by two component families. src/common/index.ts is one
+ * `export * from './<family>'` per family, and ESM star-export ambiguity makes a name exported by two of them
+ * vanish from @freetable/ui-kit silently instead of failing (spec 03 §2.2).
+ * @param {string} root the ui-kit package root
+ * @returns {string[]} problems, one line each
+ */
+export function collidingExports(root) {
+  const uiRoot = path.join(root, 'src', 'ui');
+  /** @type {Map<string, string>} the family that exports each prefixed name */
+  const owners = new Map();
+  /** @type {string[]} */
+  const problems = [];
+  for (const component of readdirSync(uiRoot).sort()) {
+    const index = path.join(uiRoot, component, 'index.ts');
+    if (!existsSync(index)) continue;
+    const { parts, helpers } = readIndex(index);
+    const names = [
+      ...parts.map((part) => wrapperName(part.name)),
+      ...helpers.map((helper) => prefixedName(helper.name, helper.kind)),
+    ];
+    for (const name of names) {
+      const owner = owners.get(name);
+      if (owner === undefined) owners.set(name, component);
+      else {
+        problems.push(
+          `src/common/index.ts: ${owner} and ${component} both export ${name}; ` +
+            'an ambiguous star export would drop it, so rename one',
+        );
+      }
+    }
+  }
+  return problems;
+}
+
+/**
  * Module specifiers a file really imports (import/export statements, dynamic import(), require()), never text
  * that merely looks like an import inside a string.
  * @param {string} file
@@ -76,6 +119,29 @@ function* codeFiles(dir) {
 }
 
 /**
+ * Surviving "@/…" imports under src. The tsconfig alias exists only so the shadcn-vue CLI can find src/ui and
+ * src/lib; `pnpm ui:add` rewrites every "@/" import the CLI writes (scripts/relativize.mjs). One left behind
+ * still type-checks through that alias while being invisible to the `freetable/boundaries` lint rule and to
+ * forbiddenImports() below, so it would defeat spec 03 §2.4 until another package bundles ui-kit.
+ * @param {string} root the ui-kit package root
+ * @returns {string[]} problems, one line each
+ */
+export function aliasImports(root) {
+  /** @type {string[]} */
+  const problems = [];
+  for (const file of codeFiles(path.join(root, 'src'))) {
+    for (const specifier of importedSpecifiers(file)) {
+      if (!specifier.startsWith('@/')) continue;
+      problems.push(
+        `${label(file, root)}: imports "${specifier}"; the shadcn-vue CLI's "@/" alias must be rewritten ` +
+          'to a relative path (run pnpm ui:add)',
+      );
+    }
+  }
+  return problems;
+}
+
+/**
  * Files outside src/common (and src/ui itself) that import src/ui, in any workspace package or app.
  * @param {string} repoRoot
  * @param {string} uiKitRoot
@@ -100,9 +166,8 @@ export function forbiddenImports(repoRoot, uiKitRoot) {
             ? resolved === uiDir || resolved.startsWith(uiDir + path.sep)
             : /^@freetable\/ui-kit\/ui(\/|$)/.test(specifier);
           if (intoUi) {
-            const relative = path.relative(repoRoot, file).split(path.sep).join('/');
             problems.push(
-              `${relative}: imports "${specifier}"; use the Common* wrappers from @freetable/ui-kit`,
+              `${label(file, repoRoot)}: imports "${specifier}"; use the Common* wrappers from @freetable/ui-kit`,
             );
           }
         }
@@ -115,6 +180,8 @@ export function forbiddenImports(repoRoot, uiKitRoot) {
 if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
   const problems = [
     ...missingWrappers(packageRoot),
+    ...collidingExports(packageRoot),
+    ...aliasImports(packageRoot),
     ...forbiddenImports(path.resolve(packageRoot, '../..'), packageRoot),
   ];
   if (problems.length > 0) {
@@ -123,5 +190,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
     );
     process.exit(1);
   }
-  console.log('ui:check: every shadcn-vue part has a wrapper, and only src/common imports src/ui.');
+  console.log(
+    'ui:check: every shadcn-vue part has a wrapper, no two families export the same name, no "@/" import ' +
+      'survived, and only src/common imports src/ui.',
+  );
 }
