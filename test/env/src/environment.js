@@ -71,5 +71,16 @@ export const PUBLIC_DATABASES = [
   { service: 'mariadb118', engine: 'mariadb', host: '127.0.0.1', port: 33118, tls: false },
 ];
 
-/** Every database service, for the janitor. Task 8 adds the private databases. @type {DatabaseEndpoint[]} */
-export const ALL_DATABASES = [...PUBLIC_DATABASES];
+/** Reachable only through bastion-a → bastion-b; host and port are as seen from bastion-b. @type {DatabaseEndpoint[]} */
+export const PRIVATE_DATABASES = [
+  { service: 'pg-private', engine: 'postgres', host: 'pg-private', port: 5432, tls: false },
+  { service: 'mysql-private', engine: 'mysql', host: 'mysql-private', port: 3306, tls: false },
+];
+
+/** First SSH hop, published on the host. */
+export const BASTION_A = { service: 'bastion-a', host: '127.0.0.1', port: 22022 };
+/** Second SSH hop, as seen from bastion-a. */
+export const BASTION_B = { service: 'bastion-b', host: 'bastion-b', port: 22 };
+
+/** Every database service, for the janitor. @type {DatabaseEndpoint[]} */
+export const ALL_DATABASES = [...PUBLIC_DATABASES, ...PRIVATE_DATABASES];

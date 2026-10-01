@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
-import { COMPOSE_PROJECT, PUBLIC_DATABASES } from '../src/environment.js';
+import { COMPOSE_PROJECT, PRIVATE_DATABASES, PUBLIC_DATABASES } from '../src/environment.js';
 
 const compose = parse(readFileSync(new URL('../docker-compose.yml', import.meta.url), 'utf8'), {
   merge: true,
@@ -28,5 +28,30 @@ describe('docker-compose.yml matches environment.js (spec 04 §2.2)', () => {
 
   it('only runs the key generator on demand', () => {
     expect(compose.services.init.profiles).toEqual(['setup']);
+  });
+});
+
+describe('SSH topology (spec 04 §2.2)', () => {
+  it.each(PRIVATE_DATABASES)(
+    'keeps $service off the host and reachable only from bastion-b',
+    ({ service }) => {
+      expect(compose.services[service].ports).toBeUndefined();
+      expect(compose.services[service].networks).toEqual(['private']);
+    },
+  );
+
+  it('publishes bastion-a on 127.0.0.1:22022 and joins it to the dmz', () => {
+    expect(compose.services['bastion-a'].ports).toEqual(['127.0.0.1:22022:22']);
+    expect(compose.services['bastion-a'].networks).toEqual(['public', 'dmz']);
+  });
+
+  it('keeps bastion-b between the dmz and the private network', () => {
+    expect(compose.services['bastion-b'].ports).toBeUndefined();
+    expect(compose.services['bastion-b'].networks).toEqual(['dmz', 'private']);
+  });
+
+  it('makes the dmz and private networks internal', () => {
+    expect(compose.networks.dmz.internal).toBe(true);
+    expect(compose.networks.private.internal).toBe(true);
   });
 });

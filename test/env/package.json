@@ -11,7 +11,8 @@
     "down": "node scripts/down.mjs",
     "status": "node scripts/status.mjs",
     "check": "node scripts/check.mjs",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "swap-host-key": "node scripts/swap-host-key.mjs"
   },
   "dependencies": {
     "mysql2": "^3.24.4",

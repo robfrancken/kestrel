@@ -1,0 +1,22 @@
+# sshd for the FreeTable test bastions. Test-only: never reuse.
+Port 22
+HostKey /etc/ssh/hostkeys/ssh_host_ed25519_key
+HostKey /etc/ssh/hostkeys/ssh_host_rsa_key
+AuthorizedKeysFile /etc/ssh/authorized_keys/%u
+PermitRootLogin no
+PubkeyAuthentication yes
+PasswordAuthentication yes
+KbdInteractiveAuthentication yes
+UsePAM yes
+AllowTcpForwarding yes
+AllowAgentForwarding no
+X11Forwarding no
+PermitTunnel no
+PrintMotd no
+MaxAuthTries 10
+LoginGraceTime 60
+Subsystem sftp internal-sftp
+
+# The two-factor user (FT_2FA_USER in test/env/.env) may only use keyboard-interactive: password, then TOTP code.
+Match User ft2fa
+    AuthenticationMethods keyboard-interactive

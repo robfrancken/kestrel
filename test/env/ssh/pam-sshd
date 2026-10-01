@@ -1,0 +1,5 @@
+# PAM for the test bastions: Unix password, then a TOTP code for users that have ~/.google_authenticator.
+auth       required     pam_unix.so
+auth       required     pam_google_authenticator.so nullok
+account    required     pam_unix.so
+session    required     pam_unix.so

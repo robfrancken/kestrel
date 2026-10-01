@@ -33,7 +33,8 @@
     "test:env:up": "pnpm --filter @freetable/test-env run up",
     "test:env:down": "pnpm --filter @freetable/test-env run down",
     "test:env:status": "pnpm --filter @freetable/test-env run status",
-    "test:env:check": "pnpm --filter @freetable/test-env run check"
+    "test:env:check": "pnpm --filter @freetable/test-env run check",
+    "test:env:swap-host-key": "pnpm --filter @freetable/test-env run swap-host-key"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

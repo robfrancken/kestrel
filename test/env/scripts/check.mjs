@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-// Verifies every database and TLS path of the test environment (WP 0.1 acceptance criterion 6).
+// Verifies every database, TLS and SSH path of the test environment (WP 0.1 acceptance criterion 6).
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { GENERATED_DIR, PUBLIC_DATABASES } from '../src/environment.js';
 import { expectFailure, selectOne } from './db-checks.mjs';
+import { sshChecks } from './ssh-checks.mjs';
 
 /** @param {string} file */
 const tls = (file) => readFileSync(path.join(GENERATED_DIR, 'tls', file), 'utf8');
@@ -23,6 +24,7 @@ const checks = [
         expectFailure(() => selectOne(db, { ssl: { ca: tls('other-ca.crt'), servername: 'localhost' } })),
     },
   ]),
+  ...sshChecks(),
 ];
 
 let failures = 0;

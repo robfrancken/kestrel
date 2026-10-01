@@ -29,6 +29,21 @@ x-mariadb: &mariadb
     timeout: 3s
     retries: 120
 
+x-bastion: &bastion
+  build: ./ssh
+  image: freetable-test-bastion:1
+  environment:
+    FT_SSH_USER: ${FT_SSH_USER}
+    FT_SSH_PASSWORD: ${FT_SSH_PASSWORD}
+    FT_2FA_USER: ${FT_2FA_USER}
+    FT_2FA_PASSWORD: ${FT_2FA_PASSWORD}
+    FT_TOTP_SECRET: ${FT_TOTP_SECRET}
+  healthcheck:
+    test: ['CMD', 'nc', '-z', '127.0.0.1', '22']
+    interval: 2s
+    timeout: 3s
+    retries: 30
+
 services:
   init:
     profiles: [setup]
@@ -97,5 +112,36 @@ services:
     ports: ['127.0.0.1:33118:3306']
     networks: [public]
 
+  bastion-a:
+    <<: *bastion
+    hostname: bastion-a
+    ports: ['127.0.0.1:22022:22']
+    volumes:
+      - ${FT_GENERATED_DIR:?use the pnpm test:env commands}/hostkeys/bastion-a:/run/hostkeys-src:ro
+      - ${FT_GENERATED_DIR:?use the pnpm test:env commands}/ssh/authorized_keys:/run/authorized-keys-src:ro
+    networks: [public, dmz]
+
+  bastion-b:
+    <<: *bastion
+    hostname: bastion-b
+    volumes:
+      - ${FT_GENERATED_DIR:?use the pnpm test:env commands}/hostkeys/bastion-b:/run/hostkeys-src:ro
+      - ${FT_GENERATED_DIR:?use the pnpm test:env commands}/ssh/authorized_keys:/run/authorized-keys-src:ro
+    networks: [dmz, private]
+
+  pg-private:
+    <<: *postgres
+    image: postgres:18
+    networks: [private]
+
+  mysql-private:
+    <<: *mysql
+    image: mysql:8.4
+    networks: [private]
+
 networks:
   public: {}
+  dmz:
+    internal: true
+  private:
+    internal: true
