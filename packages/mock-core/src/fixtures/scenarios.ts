@@ -1,0 +1,106 @@
+import type { FtError } from '@freetable/contracts';
+
+import type { Rng } from '../runtime/random';
+import { CONNECTION_IDS } from './connections';
+
+// Fixture sets, picked with ?scenario=<name> (spec 03 §13).
+
+export const SCENARIO_NAMES = ['default', 'empty', 'huge', 'slow', 'errors'] as const;
+export type ScenarioName = (typeof SCENARIO_NAMES)[number];
+
+export interface Scenario {
+  name: ScenarioName;
+  /** Start with the fixture connections, groups, known hosts and saved queries. */
+  fixtures: boolean;
+  /** Add 10,000 tables and the 1,000,000-row big_events table to prod-eu. */
+  huge: boolean;
+  /** Delay before every method answers. */
+  latency(rng: Rng): number;
+  /** Delay between connection-state steps while opening. */
+  stepMs: number;
+  /** Connections that fail to open or test, by id. */
+  connectFailures: Record<string, FtError>;
+  /** When set, every query statement and table page fails with this error. */
+  queryFailure: FtError | null;
+}
+
+const none = (): number => 0;
+
+const ERRORS: Record<string, FtError> = {
+  [CONNECTION_IDS.prodEu]: {
+    code: 'SSH_AUTH_FAILED',
+    message: 'All configured authentication methods failed for deploy@bastion.eu.example.com',
+    hint: 'Check that your SSH agent holds the key for bastion-eu.',
+    retryable: false,
+  },
+  [CONNECTION_IDS.stagingShop]: {
+    code: 'CONNECTION_REFUSED',
+    message: 'connect ECONNREFUSED staging-db.example.com:3306',
+    retryable: true,
+  },
+  [CONNECTION_IDS.devMaria]: {
+    code: 'AUTH_FAILED',
+    message: "Access denied for user 'root'@'localhost' (using password: YES)",
+    engineCode: '1045',
+    retryable: false,
+  },
+};
+
+export const SCENARIOS: Record<ScenarioName, Scenario> = {
+  default: {
+    name: 'default',
+    fixtures: true,
+    huge: false,
+    latency: none,
+    stepMs: 20,
+    connectFailures: {},
+    queryFailure: null,
+  },
+  empty: {
+    name: 'empty',
+    fixtures: false,
+    huge: false,
+    latency: none,
+    stepMs: 20,
+    connectFailures: {},
+    queryFailure: null,
+  },
+  huge: {
+    name: 'huge',
+    fixtures: true,
+    huge: true,
+    latency: none,
+    stepMs: 20,
+    connectFailures: {},
+    queryFailure: null,
+  },
+  slow: {
+    name: 'slow',
+    fixtures: true,
+    huge: false,
+    latency: (rng) => 200 + Math.floor(rng() * 1800),
+    stepMs: 600,
+    connectFailures: {},
+    queryFailure: null,
+  },
+  errors: {
+    name: 'errors',
+    fixtures: true,
+    huge: false,
+    latency: none,
+    stepMs: 20,
+    connectFailures: ERRORS,
+    queryFailure: {
+      code: 'QUERY_ERROR',
+      message: 'permission denied for table orders',
+      engineCode: '42501',
+      retryable: false,
+    },
+  },
+};
+
+/** The scenario named in a URL query string (`?scenario=huge`), or `default`. */
+export function scenarioFromSearch(search: string): ScenarioName {
+  const name = new URLSearchParams(search).get('scenario');
+  return SCENARIO_NAMES.find((n) => n === name) ?? 'default';
+}
