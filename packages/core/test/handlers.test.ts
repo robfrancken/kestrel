@@ -1,0 +1,50 @@
+import { CORE_METHODS, type CoreMethodName } from '@freetable/contracts';
+import { describe, expect, it } from 'vitest';
+
+import { collectHandlers, loadHandlerModules, pendingHandlers } from '../src/server/handlers';
+
+// Spec 02 §6.4: which file owns each method. Derived from the spec's table, not from the handler files.
+function specFile(method: string): string {
+  if (method.startsWith('connections.external.')) return 'connections.external.ts';
+  if (['connections.test', 'connections.open', 'connections.close', 'connections.state'].includes(method))
+    return 'connections.runtime.ts';
+  if (method.startsWith('connections.')) return 'connections.store.ts';
+  if (method.startsWith('drafts.') || method.startsWith('uiState.')) return 'workspace.ts';
+  return `${method.split('.')[0] ?? ''}.ts`;
+}
+
+describe('handler discovery', () => {
+  const handlers = collectHandlers(loadHandlerModules());
+
+  it('registers every catalog method exactly once, in the file spec 02 §6.4 assigns', () => {
+    const methods = Object.keys(CORE_METHODS) as CoreMethodName[];
+    expect([...handlers.keys()].sort()).toEqual([...methods].sort());
+    for (const method of methods) expect(handlers.get(method)?.file, method).toBe(specFile(method));
+  });
+
+  it('finds the 23 handler files of spec 02 §6.4', () => {
+    expect(new Set([...handlers.values()].map((h) => h.file)).size).toBe(23);
+  });
+
+  it('throws when two files register the same method, naming both', () => {
+    const one = { default: pendingHandlers('1.7', ['settings.get']) };
+    expect(() => collectHandlers({ './handlers/a.ts': one, './handlers/b.ts': one })).toThrow(
+      /settings\.get is registered twice: in a\.ts and b\.ts/,
+    );
+  });
+
+  it('throws for an unknown method and for a file without a default export', () => {
+    expect(() => collectHandlers({ './x.ts': { default: { 'nope.method': () => null } as never } })).toThrow(
+      /unknown method nope\.method/,
+    );
+    expect(() => collectHandlers({ './y.ts': {} })).toThrow(/y\.ts has no default export/);
+  });
+
+  it('makes pending handlers reject UNSUPPORTED, naming the method and the WP', async () => {
+    const stub = pendingHandlers('2.5', ['jobs.list'])['jobs.list'];
+    await expect(Promise.resolve().then(() => stub?.(undefined, {} as never))).rejects.toMatchObject({
+      code: 'UNSUPPORTED',
+      message: 'jobs.list is not implemented yet (WP 2.5)',
+    });
+  });
+});

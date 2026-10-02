@@ -1,4 +1,12 @@
-// @freetable/core: the core process (spec 01 §2.2). Task 7 adds startCore() and the server.
+// @freetable/core: the core process (spec 01 §2.2). apps/desktop's core-entry calls startCore().
+export { startCore } from './start';
+export type { CoreHandle, StartCoreOptions } from './start';
+export { WINDOW_PORT_MESSAGE } from './server/ports';
+export type { ParentPortLike } from './server/ports';
+export { defineHandlers, pendingHandlers } from './server/handlers';
+export type { CoreHandler, CoreHandlerMap, HandlerContext } from './server/handlers';
+export { createFileLogger, silentLogger } from './server/logger';
+export type { LogLevel } from './server/logger';
 export { createMemoryStore } from './store/memory';
 export type { MemoryStoreOptions } from './store/memory';
 export type { AppStore } from './store/types';

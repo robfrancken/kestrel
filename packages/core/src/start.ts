@@ -1,0 +1,120 @@
+import { isFtError, toFtError } from '@freetable/contracts';
+import type { DriverDescriptor } from '@freetable/driver-api';
+import {
+  createCoreServer,
+  createMainClient,
+  createMainServer,
+  createMemoryPair,
+  electronPortTransport,
+  type CoreServer,
+  type MainClient,
+  type RpcTransport,
+} from '@freetable/rpc';
+
+import { createJobManager } from './jobs';
+import { createRuntime } from './runtime';
+import { createDriverRegistry, loadBuiltinDrivers } from './server/drivers';
+import { createEventBus } from './server/events';
+import { collectHandlers, loadHandlerModules, toRpcHandlers } from './server/handlers';
+import { createFileLogger, type LogLevel } from './server/logger';
+import { parentPortTransport, windowPortMessage, type ParentPortLike } from './server/ports';
+import type { CorePaths, CoreServices, Logger, OriginPort } from './services';
+import { openStore } from './store';
+import type { AppStore } from './store/types';
+
+export interface StartCoreOptions {
+  /** `process.parentPort` in the utility process. null in tests, which connect windows with `connect()`. */
+  parentPort: ParentPortLike | null;
+  paths: CorePaths;
+  /** Default 'info'. */
+  logLevel?: LogLevel;
+  /** Test seams: replace the store, drivers, logger or main client. */
+  store?: AppStore;
+  drivers?: DriverDescriptor[];
+  logger?: Logger;
+  main?: MainClient;
+  /** Validate every result against the catalog (spec 02 §4.5: tests only). */
+  validateResults?: boolean;
+}
+
+export interface CoreHandle {
+  readonly services: CoreServices;
+  /** Serves the RPC API to one window over `transport`. The parent port does this for each window port it gets. */
+  connect(transport: RpcTransport): OriginPort;
+  /** Disconnects every window and closes the store. */
+  close(): void;
+}
+
+/** A `main.*` client for a core with no main process (tests): every call answers UNSUPPORTED. */
+function detachedMainClient(): MainClient {
+  const [client, server] = createMemoryPair();
+  createMainServer({ handlers: {} }).connect(server);
+  return createMainClient(client);
+}
+
+/**
+ * Starts the core (spec 01 §2.2): wires the services, discovers the handlers and drivers, and serves the RPC API to
+ * every window port the main process hands over.
+ */
+export function startCore(options: StartCoreOptions): CoreHandle {
+  const { paths, parentPort } = options;
+  const logger =
+    options.logger ?? createFileLogger({ logsDir: paths.logsDir, level: options.logLevel ?? 'info' });
+  const main =
+    options.main ?? (parentPort ? createMainClient(parentPortTransport(parentPort)) : detachedMainClient());
+  let server: CoreServer | null = null;
+  const base = {
+    store: options.store ?? openStore(paths),
+    main,
+    drivers: createDriverRegistry(options.drivers ?? loadBuiltinDrivers()),
+    events: createEventBus(() => server),
+    logger,
+    paths,
+  };
+  const withRuntime = { ...base, ...createRuntime(base) };
+  const services: CoreServices = { ...withRuntime, jobs: createJobManager(withRuntime) };
+
+  const handlers = collectHandlers(loadHandlerModules());
+  server = createCoreServer({
+    handlers: toRpcHandlers(handlers, services),
+    validateResults: options.validateResults ?? false,
+    toError(error) {
+      if (!isFtError(error)) {
+        logger.error('A handler threw a non-FtError', {
+          name: error instanceof Error ? error.name : typeof error,
+          message: error instanceof Error ? error.message : undefined,
+        });
+      }
+      return toFtError(error);
+    },
+  });
+  const rpc = server;
+
+  const onParentMessage = (event: {
+    data: unknown;
+    ports: Parameters<typeof electronPortTransport>[0][];
+  }): void => {
+    const handOver = windowPortMessage(event.data);
+    const [port] = event.ports;
+    if (handOver && port) {
+      const origin = rpc.connect(electronPortTransport(port));
+      logger.info('Window connected', { connection: origin.id, windowId: handOver.windowId });
+    }
+  };
+  parentPort?.on('message', onParentMessage);
+  logger.info('Core started', {
+    drivers: services.drivers.list().map((d) => d.engine),
+    handlers: handlers.size,
+  });
+
+  return {
+    services,
+    connect: (transport) => rpc.connect(transport),
+    close() {
+      parentPort?.off('message', onParentMessage);
+      rpc.close();
+      main.close();
+      services.store.close();
+    },
+  };
+}
