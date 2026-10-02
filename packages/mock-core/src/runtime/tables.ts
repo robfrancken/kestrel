@@ -1,0 +1,117 @@
+import {
+  ftError,
+  type CellValue,
+  type EditValue,
+  type ObjectRef,
+  type RowChange,
+  type TableStructure,
+} from '@freetable/contracts';
+
+import { asMockEngine } from '../fixtures/engines';
+import { structureOf, type MockRelation } from '../fixtures/servers';
+import { compareCells } from './filters';
+import type { MockState } from './state';
+
+// Row identity and in-memory edits for table.* and edits.* (spec 01 §4.4).
+
+/** The columns that identify a row: the primary key, else a unique constraint on non-null columns. */
+export function keyOf(structure: TableStructure): string[] | null {
+  if (structure.primaryKey?.length) return structure.primaryKey;
+  const notNull = new Set(structure.columns.filter((c) => !c.nullable).map((c) => c.name));
+  return structure.uniques.find((u) => u.columns.every((c) => notNull.has(c)))?.columns ?? null;
+}
+
+/** The relation, its structure and key, for edits; NOT_EDITABLE when rows can't be identified or stored. */
+export function editable(
+  mock: MockState,
+  ref: ObjectRef,
+): { relation: MockRelation; structure: TableStructure; key: string[]; rows: CellValue[][] } {
+  const relation = mock.relation(ref);
+  const structure = structureOf(mock.ready(ref.connectionId).server, relation);
+  const key = keyOf(structure);
+  const rows = relation.rows.stored();
+  if (relation.kind !== 'table' || rows === null)
+    throw ftError('NOT_EDITABLE', `"${ref.name}" cannot be edited here`);
+  if (!key)
+    throw ftError('NOT_EDITABLE', `"${ref.name}" has no primary or unique key, so rows can't be identified`, {
+      hint: 'Add a primary key to edit this table.',
+    });
+  return { relation, structure, key, rows };
+}
+
+const sameKey = (row: CellValue[], at: number[], key: CellValue[]): boolean =>
+  at.every((i, k) => {
+    const want = key[k] ?? null;
+    const have = row[i] ?? null;
+    return want === null ? have === null : have !== null && compareCells(have, want) === 0;
+  });
+
+/** Applies changes to a copy of the rows, so a failure leaves the table as it was (one transaction). */
+export function applyChanges(
+  structure: TableStructure,
+  key: string[],
+  rows: CellValue[][],
+  changes: RowChange[],
+  engine: string,
+): {
+  rows: CellValue[][];
+  results: { index: number; rowsAffected: number; row: Record<string, CellValue> | null }[];
+} {
+  asMockEngine(engine);
+  const columns = structure.columns;
+  const indexOf = (name: string): number => {
+    const i = columns.findIndex((c) => c.name === name);
+    if (i < 0) throw ftError('QUERY_ERROR', `column "${name}" does not exist`, { engineCode: '42703' });
+    return i;
+  };
+  const keyAt = key.map(indexOf);
+  const next = rows.map((row) => [...row]);
+  const record = (row: CellValue[]): Record<string, CellValue> =>
+    Object.fromEntries(columns.map((c, i) => [c.name, row[i] ?? null]));
+  const resolve = (value: EditValue | undefined, i: number): CellValue => {
+    const column = columns[i];
+    if (value !== undefined && (value === null || typeof value !== 'object' || !('$default' in value)))
+      return value;
+    if (column?.autoIncrement)
+      return Math.max(0, ...next.map((r) => (typeof r[i] === 'number' ? r[i] : 0))) + 1;
+    return null;
+  };
+  const results = changes.map((change, index) => {
+    switch (change.op) {
+      case 'insert': {
+        for (const name of Object.keys(change.values)) indexOf(name);
+        const row = columns.map((c, i) => resolve(change.values[c.name], i));
+        columns.forEach((c, i) => {
+          if (!c.nullable && row[i] === null)
+            throw ftError('QUERY_ERROR', `null value in column "${c.name}" violates not-null constraint`, {
+              engineCode: '23502',
+            });
+        });
+        const id = keyAt.map((i) => row[i] ?? null);
+        if (next.some((r) => sameKey(r, keyAt, id)))
+          throw ftError(
+            'QUERY_ERROR',
+            `duplicate key value violates unique constraint on (${key.join(', ')})`,
+            { engineCode: '23505' },
+          );
+        next.push(row);
+        return { index, rowsAffected: 1, row: record(row) };
+      }
+      case 'update': {
+        const id = key.map((c) => change.key[c] ?? null);
+        const hits = next.filter((r) => sameKey(r, keyAt, id));
+        for (const row of hits)
+          for (const [name, value] of Object.entries(change.set))
+            row[indexOf(name)] = resolve(value, indexOf(name));
+        return { index, rowsAffected: hits.length, row: hits[0] ? record(hits[0]) : null };
+      }
+      case 'delete': {
+        const id = key.map((c) => change.key[c] ?? null);
+        const before = next.length;
+        for (let r = next.length - 1; r >= 0; r--) if (sameKey(next[r] ?? [], keyAt, id)) next.splice(r, 1);
+        return { index, rowsAffected: before - next.length, row: null };
+      }
+    }
+  });
+  return { rows: next, results };
+}

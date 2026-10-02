@@ -1,0 +1,222 @@
+import {
+  ConnectionStateSchema,
+  defaultSettings,
+  DraftSchema,
+  ftError,
+  HistoryEntrySchema,
+  SavedQueryFolderSchema,
+  SavedQuerySchema,
+  SettingsSchema,
+  WorkspaceStateSchema,
+  type BroadcastEvent,
+  type ConnectionConfig,
+  type ConnectionGroup,
+  type ConsoleEntry,
+  type Draft,
+  type EventPayload,
+  type HistoryEntry,
+  type KnownHost,
+  type ObjectRef,
+  type RoutedEvent,
+  type SavedQuery,
+  type SavedQueryFolder,
+  type Settings,
+  type WorkspaceState,
+} from '@freetable/contracts';
+import type { OriginPort } from '@freetable/rpc';
+
+import { FIXTURE_CONNECTIONS, FIXTURE_GROUPS, FIXTURE_KNOWN_HOSTS } from '../fixtures/connections';
+import { asMockEngine } from '../fixtures/engines';
+import { addHugeObjects } from '../fixtures/huge';
+import { FIXTURE_FOLDERS, FIXTURE_HISTORY, FIXTURE_SAVED_QUERIES } from '../fixtures/library';
+import type { Scenario } from '../fixtures/scenarios';
+import { buildServer, schemaKey, type MockRelation, type MockServer } from '../fixtures/servers';
+import type { OpenConnection } from './connections';
+import { JobStore } from './jobs';
+import { createPersistence, type StorageLike } from './persist';
+import { PromptStore } from './prompts';
+import { hashString, seededRng, uuidv7, type Rng } from './random';
+import { ResultStore } from './results';
+import type { Run } from './runner';
+import { TokenStore } from './safety';
+
+/** How the mock reaches windows: bound to the RPC server once it exists. */
+export interface MockEvents {
+  broadcast<E extends BroadcastEvent>(event: E, payload: EventPayload<E>): void;
+  toOrigin<E extends RoutedEvent>(origin: OriginPort, event: E, payload: EventPayload<E>): void;
+}
+
+export interface MockStateOptions {
+  scenario: Scenario;
+  storage: StorageLike | null;
+  now: () => Date;
+}
+
+const UiStateSchema = {
+  safeParse: (value: unknown): { success: true; data: Record<string, unknown> } | { success: false } =>
+    typeof value === 'object' && value !== null && !Array.isArray(value)
+      ? { success: true, data: value as Record<string, unknown> }
+      : { success: false },
+};
+
+/** Everything the mock core holds. Handlers read and change it through `ctx.mock`. */
+export class MockState {
+  readonly scenario: Scenario;
+  readonly now: () => Date;
+  readonly rng: Rng;
+  events: MockEvents = { broadcast: () => undefined, toOrigin: () => undefined };
+
+  settings: Settings;
+  readonly connections = new Map<string, ConnectionConfig>();
+  readonly groups = new Map<string, ConnectionGroup>();
+  knownHosts: KnownHost[];
+  /** host:port keys accepted once in this mock session. */
+  readonly acceptedHostKeys = new Set<string>();
+  history: HistoryEntry[];
+  readonly savedQueries = new Map<string, SavedQuery>();
+  readonly folders = new Map<string, SavedQueryFolder>();
+  readonly workspaces = new Map<string, WorkspaceState>();
+  readonly drafts = new Map<string, Draft>();
+  readonly uiState: Map<string, unknown>;
+  /** A pretend file system for exportFile and importFile. */
+  readonly files = new Map<string, string>();
+  readonly servers = new Map<string, MockServer>();
+  readonly open = new Map<string, OpenConnection>();
+  readonly runs = new Map<string, Run>();
+  readonly results: ResultStore;
+  readonly jobs: JobStore;
+  readonly prompts: PromptStore;
+  readonly tokens: TokenStore;
+  private readonly persistence;
+  private counter = 0;
+
+  constructor(options: MockStateOptions) {
+    this.scenario = options.scenario;
+    this.now = options.now;
+    this.rng = seededRng(hashString(options.scenario.name));
+    this.persistence = createPersistence(options.storage, options.scenario.name);
+    const fixtures = options.scenario.fixtures;
+    if (fixtures) {
+      for (const c of FIXTURE_CONNECTIONS) this.connections.set(c.id, structuredClone(c));
+      for (const g of FIXTURE_GROUPS) this.groups.set(g.id, structuredClone(g));
+    }
+    this.knownHosts = fixtures ? structuredClone(FIXTURE_KNOWN_HOSTS) : [];
+    this.settings = this.persistence.load('settings', SettingsSchema) ?? defaultSettings();
+    this.history =
+      this.persistence.load('history', HistoryEntrySchema.array()) ??
+      (fixtures ? structuredClone(FIXTURE_HISTORY) : []);
+    const library =
+      this.persistence.load('savedQueries', {
+        safeParse: (value: unknown) => {
+          const v = value as { queries?: unknown; folders?: unknown } | null;
+          const queries = SavedQuerySchema.array().safeParse(v?.queries);
+          const folders = SavedQueryFolderSchema.array().safeParse(v?.folders);
+          return queries.success && folders.success
+            ? { success: true as const, data: { queries: queries.data, folders: folders.data } }
+            : { success: false as const };
+        },
+      }) ??
+      (fixtures
+        ? { queries: FIXTURE_SAVED_QUERIES, folders: FIXTURE_FOLDERS }
+        : { queries: [], folders: [] });
+    for (const query of library.queries) this.savedQueries.set(query.id, structuredClone(query));
+    for (const folder of library.folders) this.folders.set(folder.id, structuredClone(folder));
+    for (const state of this.persistence.load('workspaces', WorkspaceStateSchema.array()) ?? [])
+      this.workspaces.set(state.windowId, state);
+    for (const draft of this.persistence.load('drafts', DraftSchema.array()) ?? [])
+      this.drafts.set(draft.tabId, draft);
+    this.uiState = new Map(Object.entries(this.persistence.load('uiState', UiStateSchema) ?? {}));
+    this.results = new ResultStore(this);
+    this.jobs = new JobStore(this);
+    this.prompts = new PromptStore(this);
+    this.tokens = new TokenStore(this);
+  }
+
+  /** A UUIDv7 for a persisted entity (spec 02 §1). */
+  id(): string {
+    return uuidv7(this.now().getTime(), this.rng);
+  }
+
+  /** An opaque runtime id: run-1, result-2… */
+  runtimeId(prefix: string): string {
+    return `${prefix}-${++this.counter}`;
+  }
+
+  iso(): string {
+    return this.now().toISOString();
+  }
+
+  /** Writes a persisted slice to storage. */
+  persist(slice: 'settings' | 'history' | 'savedQueries' | 'workspaces' | 'drafts' | 'uiState'): void {
+    switch (slice) {
+      case 'settings':
+        return this.persistence.save('settings', this.settings);
+      case 'history':
+        return this.persistence.save('history', this.history);
+      case 'savedQueries':
+        return this.persistence.save('savedQueries', {
+          queries: [...this.savedQueries.values()],
+          folders: [...this.folders.values()],
+        });
+      case 'workspaces':
+        return this.persistence.save('workspaces', [...this.workspaces.values()]);
+      case 'drafts':
+        return this.persistence.save('drafts', [...this.drafts.values()]);
+      case 'uiState':
+        return this.persistence.save('uiState', Object.fromEntries(this.uiState));
+    }
+  }
+
+  connection(id: string): ConnectionConfig {
+    const connection = this.connections.get(id);
+    if (!connection) throw ftError('NOT_FOUND', `Connection ${id} not found`);
+    return connection;
+  }
+
+  /** The connection's databases, built on first use. */
+  server(connectionId: string): MockServer {
+    let server = this.servers.get(connectionId);
+    if (!server) {
+      const connection = this.connection(connectionId);
+      server = buildServer(connectionId, asMockEngine(connection.engine));
+      if (this.scenario.huge && connection.engine === 'postgres') addHugeObjects(server);
+      this.servers.set(connectionId, server);
+    }
+    return server;
+  }
+
+  /** An open, ready connection; NOT_FOUND otherwise. */
+  ready(connectionId: string): OpenConnection {
+    this.connection(connectionId);
+    const open = this.open.get(connectionId);
+    if (open?.state !== 'ready')
+      throw ftError('NOT_FOUND', `Connection ${connectionId} is not open`, {
+        hint: 'Open the connection first.',
+      });
+    return open;
+  }
+
+  /** The table or view a ref names; QUERY_ERROR like the database would raise when it doesn't exist. */
+  relation(ref: ObjectRef): MockRelation {
+    const open = this.ready(ref.connectionId);
+    const database = open.server.databases.get(ref.database ?? open.server.defaultDatabase);
+    const relation = database?.schemas.get(schemaKey(ref.schema))?.relations.get(ref.name);
+    if (!relation) throw ftError('NOT_FOUND', `${ref.kind} "${ref.name}" not found`);
+    return relation;
+  }
+
+  /** Records a statement in the console log (spec 02 §5.20). */
+  console(entry: Omit<ConsoleEntry, 'id'>): void {
+    this.events.broadcast('console.entry', { ...entry, id: this.runtimeId('console') });
+  }
+
+  /** Broadcasts a connection's state (spec 02 §5.4). */
+  connectionState(open: OpenConnection, detail?: string): void {
+    this.events.broadcast('connection.state', {
+      connectionId: open.connectionId,
+      state: ConnectionStateSchema.parse(open.state),
+      error: open.error,
+      ...(detail === undefined ? {} : { detail }),
+    });
+  }
+}

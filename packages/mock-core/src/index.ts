@@ -1,2 +1,8 @@
-/** Placeholder: WP 0.2 implements this package (docs/superpowers/specs/2026-09-30-freetable/wp/). */
-export const packageName = '@freetable/mock-core' as const;
+// @freetable/mock-core: an in-memory core that implements the whole RPC API (spec 02 §5) and runs in a browser, so
+// UI work proceeds without Electron or a database (spec 01 §5.3, 03 §13). Component tests use ./testing.
+export { createMockCore } from './runtime/core';
+export type { MockCore, MockCoreOptions } from './runtime/core';
+export type { StorageLike } from './runtime/persist';
+export { SCENARIO_NAMES, scenarioFromSearch } from './fixtures/scenarios';
+export type { ScenarioName } from './fixtures/scenarios';
+export { CONNECTION_IDS, GROUP_IDS } from './fixtures/connections';
