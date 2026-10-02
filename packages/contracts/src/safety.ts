@@ -1,0 +1,96 @@
+import { z } from 'zod';
+
+import {
+  EnvironmentTagSchema,
+  SafeModeLevelSchema,
+  type EnvironmentTag,
+  type SafeModeLevel,
+} from './connections';
+
+// Spec 02 §2.8.
+
+export type StatementKind = 'read' | 'write' | 'ddl' | 'transaction' | 'session' | 'unknown';
+export type SafetyReason =
+  'missingWhere' | 'drop' | 'truncate' | 'alterDrop' | 'deleteAll' | 'disablesReadOnly' | 'unknownStatement';
+
+export interface Classification {
+  kind: StatementKind;
+  destructive: boolean;
+  reasons: SafetyReason[];
+  returnsRows: boolean; // best guess, used to decide result tabs
+}
+
+export type SafetyOrigin = 'editor' | 'grid' | 'structure' | 'import' | 'sqlFile' | 'restore' | 'app';
+
+export interface StatementSummary {
+  index: number;
+  sql: string;
+  start: number; // offsets in the submitted text, before sqlOffset mapping
+  end: number;
+  classification: Classification;
+}
+
+export interface ConfirmationRequired {
+  status: 'needsConfirmation';
+  token: string;
+  level: SafeModeLevel;
+  environment: EnvironmentTag;
+  connectionName: string;
+  statements: StatementSummary[];
+  requireTypedName: boolean; // production + at least one destructive statement
+}
+
+/** The default safe-mode level per environment (setting `safety.defaultLevels`, spec 02 §2.8). */
+export const DEFAULT_SAFE_MODE_LEVELS: Readonly<Record<EnvironmentTag, SafeModeLevel>> = {
+  local: 'confirmDestructive',
+  development: 'confirmDestructive',
+  testing: 'confirmDestructive',
+  staging: 'confirmWrites',
+  production: 'confirmWrites',
+};
+
+export const StatementKindSchema = z.enum(['read', 'write', 'ddl', 'transaction', 'session', 'unknown']);
+export const SafetyReasonSchema = z.enum([
+  'missingWhere',
+  'drop',
+  'truncate',
+  'alterDrop',
+  'deleteAll',
+  'disablesReadOnly',
+  'unknownStatement',
+]);
+
+export const ClassificationSchema = z.object({
+  kind: StatementKindSchema,
+  destructive: z.boolean(),
+  reasons: z.array(SafetyReasonSchema),
+  returnsRows: z.boolean(),
+});
+
+export const SafetyOriginSchema = z.enum([
+  'editor',
+  'grid',
+  'structure',
+  'import',
+  'sqlFile',
+  'restore',
+  'app',
+]);
+
+export const StatementSummarySchema = z.object({
+  index: z.number().int().nonnegative(),
+  sql: z.string(),
+  start: z.number().int().nonnegative(),
+  end: z.number().int().nonnegative(),
+  classification: ClassificationSchema,
+});
+
+export const ConfirmationRequiredSchema = z.object({
+  status: z.literal('needsConfirmation'),
+  token: z.string(),
+  level: SafeModeLevelSchema,
+  environment: EnvironmentTagSchema,
+  connectionName: z.string(),
+  statements: z.array(StatementSummarySchema),
+  requireTypedName: z.boolean(),
+});

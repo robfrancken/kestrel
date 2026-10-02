@@ -1,0 +1,105 @@
+import { z } from 'zod';
+
+import { event, type PayloadOf } from './catalog';
+import { ConnectionStateSchema } from './connections';
+import { ConsoleEntrySchema } from './console';
+import { FtErrorSchema } from './errors';
+import { ObjectRefSchema } from './objects';
+import { PromptRequestSchema } from './prompts';
+import { ResultInfoSchema } from './results';
+import { SessionStateSchema } from './sessions';
+import { SettingKeySchema, SettingsSchema } from './settings';
+import { JobUnitSchema } from './transfer';
+
+// Spec 02 §4.4 and §5: every core event, its payload, and its routing. Broadcast events go to every connected window;
+// origin-routed events go to the window whose request caused them.
+
+export const CORE_EVENTS = {
+  'settings.changed': event(
+    z.object({ settings: SettingsSchema, keys: z.array(SettingKeySchema) }),
+    'broadcast',
+  ),
+  'connection.state': event(
+    z.object({
+      connectionId: z.string(),
+      state: ConnectionStateSchema,
+      error: FtErrorSchema.nullable(),
+      detail: z.string().optional(),
+    }),
+    'broadcast',
+  ),
+  'session.state': event(SessionStateSchema, 'broadcast'),
+  'schema.invalidated': event(
+    z.object({
+      connectionId: z.string(),
+      database: z.string().nullable(),
+      schema: z.string().nullable(),
+      ref: ObjectRefSchema.nullable(),
+    }),
+    'broadcast',
+  ),
+  'console.entry': event(ConsoleEntrySchema, 'broadcast'),
+  'prompt.request': event(PromptRequestSchema, 'origin'),
+  'prompt.cancelled': event(z.object({ promptId: z.string() }), 'origin'),
+  'query.statementStarted': event(
+    z.object({ runId: z.string(), index: z.number().int(), startedAt: z.string() }),
+    'origin',
+  ),
+  'query.resultOpened': event(
+    z.object({ runId: z.string(), index: z.number().int(), result: ResultInfoSchema }),
+    'origin',
+  ),
+  // At most 10 per second per result.
+  'query.resultProgress': event(z.object({ resultId: z.string(), rowCount: z.number().int() }), 'origin'),
+  'query.statementFinished': event(
+    z.object({
+      runId: z.string(),
+      index: z.number().int(),
+      status: z.enum(['ok', 'error', 'cancelled', 'skipped']),
+      durationMs: z.number(),
+      rowsAffected: z.number().nullable(),
+      notices: z.array(z.string()),
+      error: FtErrorSchema.nullable(),
+      resultId: z.string().nullable(),
+      command: z.string().nullable(),
+    }),
+    'origin',
+  ),
+  'query.runFinished': event(
+    z.object({ runId: z.string(), status: z.enum(['ok', 'error', 'cancelled']), durationMs: z.number() }),
+    'origin',
+  ),
+  // At most 4 per second.
+  'job.progress': event(
+    z.object({
+      jobId: z.string(),
+      processed: z.number(),
+      total: z.number().nullable(),
+      unit: JobUnitSchema,
+      message: z.string().optional(),
+    }),
+    'origin',
+  ),
+  'job.finished': event(
+    z.object({
+      jobId: z.string(),
+      status: z.enum(['ok', 'error', 'cancelled']),
+      error: FtErrorSchema.nullable(),
+      summary: z.string().nullable(),
+      outputPath: z.string().nullable(),
+    }),
+    'origin',
+  ),
+} as const;
+
+export type CoreEventName = keyof typeof CORE_EVENTS;
+
+/** event name → payload (spec 02 §1, "CoreEvents"). */
+export type CoreEvents = { [E in CoreEventName]: PayloadOf<typeof CORE_EVENTS, E> };
+export type EventPayload<E extends CoreEventName> = CoreEvents[E];
+
+type EventsRoutedAs<R> = {
+  [E in CoreEventName]: (typeof CORE_EVENTS)[E]['routing'] extends R ? E : never;
+}[CoreEventName];
+export type BroadcastEvent = EventsRoutedAs<'broadcast'>;
+export type RoutedEvent = EventsRoutedAs<'origin'>;

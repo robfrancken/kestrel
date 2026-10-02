@@ -1,0 +1,127 @@
+import {
+  CONTRACT_VERSION,
+  CORE_METHODS,
+  defaultSettings,
+  type ConnectionConfig,
+  ftError,
+  isFtError,
+  type ResultOf,
+  type Settings,
+} from '@freetable/contracts';
+import { afterEach, describe, expect, expectTypeOf, it } from 'vitest';
+
+import { createRpcClient } from '../client';
+import { createMemoryPair, type RpcTransport } from '../transport';
+import {
+  createCoreClient,
+  createCoreServer,
+  createMainClient,
+  createMainServer,
+  type CoreClient,
+} from '../typed';
+
+// The real catalogs through the typed helpers. The expectTypeOf checks run under `pnpm typecheck`.
+describe('typed helpers', () => {
+  const open: RpcTransport[] = [];
+  afterEach(() => {
+    for (const transport of open.splice(0)) transport.close();
+  });
+  const pair = (): [RpcTransport, RpcTransport] => {
+    const ends = createMemoryPair();
+    open.push(...ends);
+    return ends;
+  };
+
+  it('serves the core catalog: implemented methods answer, the rest are UNSUPPORTED', async () => {
+    const [clientSide, serverSide] = pair();
+    const server = createCoreServer({
+      handlers: {
+        'settings.get': () => defaultSettings(),
+        'connections.get': ({ id }) => {
+          throw ftError('NOT_FOUND', `No connection ${id}`);
+        },
+        'connections.external.detect': () => ({
+          sources: [{ source: 'tableplus', found: false, path: null, count: null }],
+        }),
+      },
+      validateResults: true,
+    });
+    server.connect(serverSide);
+    const core = createCoreClient(clientSide, { windowId: 'main', validateResults: true });
+
+    await expect(core.settings.get()).resolves.toEqual(defaultSettings());
+    await expect(core.connections.external.detect()).resolves.toEqual({
+      sources: [{ source: 'tableplus', found: false, path: null, count: null }],
+    });
+    await expect(core.drivers.list()).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+    await expect(core.connections.get({ id: 'c1' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(core.connections.get({ id: 42 } as never)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
+
+  it('serves main.* for the core', async () => {
+    const [clientSide, serverSide] = pair();
+    createMainServer({
+      handlers: { 'main.secrets.status': () => ({ available: true, backend: 'keychain', weak: false }) },
+    }).connect(serverSide);
+    const main = createMainClient(clientSide);
+    await expect(main.main.secrets.status()).resolves.toEqual({
+      available: true,
+      backend: 'keychain',
+      weak: false,
+    });
+    await expect(main.main.secrets.encrypt({ plaintext: 'x' })).rejects.toMatchObject({
+      code: 'UNSUPPORTED',
+    });
+  });
+
+  it('refuses a catalog whose namespace collides with a client control', () => {
+    const [clientSide] = pair();
+    let error: unknown;
+    try {
+      createRpcClient({
+        transport: clientSide,
+        methods: { 'on.something': CORE_METHODS['app.info'] },
+        events: {},
+        contractVersion: CONTRACT_VERSION,
+      });
+    } catch (caught) {
+      error = caught;
+    }
+    expect(isFtError(error)).toBe(true);
+    expect(error).toMatchObject({ code: 'INTERNAL' });
+    expect((error as { message: string }).message).toMatch(/collides/);
+  });
+
+  it('types the proxy from the catalog', () => {
+    expectTypeOf<CoreClient['settings']['get']>().returns.resolves.toEqualTypeOf<Settings>();
+    expectTypeOf<CoreClient['connections']['list']>().returns.resolves.toEqualTypeOf<
+      ResultOf<typeof CORE_METHODS, 'connections.list'>
+    >();
+    expectTypeOf<ResultOf<typeof CORE_METHODS, 'connections.list'>['connections']>().branded.toEqualTypeOf<
+      ConnectionConfig[]
+    >();
+    // Methods without params take none; methods with params require them.
+    expectTypeOf<CoreClient['drivers']['list']>().parameter(0).toEqualTypeOf<undefined>();
+    expectTypeOf<CoreClient['connections']['get']>().parameter(0).toEqualTypeOf<{ id: string }>();
+    expectTypeOf<CoreClient['on']>()
+      .parameter(0)
+      .toEqualTypeOf<
+        | 'settings.changed'
+        | 'connection.state'
+        | 'session.state'
+        | 'schema.invalidated'
+        | 'console.entry'
+        | 'prompt.request'
+        | 'prompt.cancelled'
+        | 'query.statementStarted'
+        | 'query.resultOpened'
+        | 'query.resultProgress'
+        | 'query.statementFinished'
+        | 'query.runFinished'
+        | 'job.progress'
+        | 'job.finished'
+      >();
+    expectTypeOf<Parameters<Parameters<CoreClient['on']>[1]>[0]>().not.toBeAny();
+    expectTypeOf<CoreClient>().not.toHaveProperty('nope');
+  });
+});

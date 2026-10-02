@@ -1,0 +1,63 @@
+import type { Classification } from '@freetable/contracts';
+import { describe, expect, expectTypeOf, it } from 'vitest';
+
+import * as sqlTools from '../index';
+import type { SqlDialect, StatementRange, Token } from '../index';
+
+// Pins the public API to spec 02 §8. WP 1.4 replaces the internals; these tests must keep passing unchanged.
+describe('@freetable/sql-tools API (spec 02 §8)', () => {
+  it('exports exactly the spec’s functions', () => {
+    expect(Object.keys(sqlTools).sort()).toEqual([
+      'classify',
+      'createStatementStream',
+      'formatSql',
+      'quoteIdentifier',
+      'splitStatements',
+      'statementAt',
+      'tokenize',
+    ]);
+  });
+
+  it('has the spec’s types and signatures', () => {
+    expectTypeOf<SqlDialect>().toEqualTypeOf<'postgres' | 'mysql' | 'mariadb' | 'sqlite' | 'generic'>();
+    expectTypeOf<StatementRange>().toEqualTypeOf<{ start: number; end: number; text: string }>();
+    expectTypeOf<Token>().toEqualTypeOf<{
+      type:
+        | 'keyword'
+        | 'identifier'
+        | 'quotedIdentifier'
+        | 'string'
+        | 'number'
+        | 'operator'
+        | 'punctuation'
+        | 'comment'
+        | 'whitespace'
+        | 'parameter'
+        | 'other';
+      text: string;
+      start: number;
+      end: number;
+    }>();
+    expectTypeOf(sqlTools.splitStatements).toEqualTypeOf<
+      (sql: string, dialect: SqlDialect) => StatementRange[]
+    >();
+    expectTypeOf(sqlTools.statementAt).toEqualTypeOf<
+      (sql: string, offset: number, dialect: SqlDialect) => StatementRange | null
+    >();
+    expectTypeOf(sqlTools.createStatementStream).toEqualTypeOf<
+      (dialect: SqlDialect) => { push(chunk: string): StatementRange[]; end(): StatementRange[] }
+    >();
+    expectTypeOf(sqlTools.classify).toEqualTypeOf<
+      (statement: string, dialect: SqlDialect) => Classification
+    >();
+    expectTypeOf(sqlTools.formatSql).toEqualTypeOf<
+      (
+        sql: string,
+        dialect: SqlDialect,
+        options: { keywordCase: 'upper' | 'lower' | 'preserve'; indent: string },
+      ) => string
+    >();
+    expectTypeOf(sqlTools.quoteIdentifier).toEqualTypeOf<(name: string, dialect: SqlDialect) => string>();
+    expectTypeOf(sqlTools.tokenize).toEqualTypeOf<(sql: string, dialect: SqlDialect) => Token[]>();
+  });
+});

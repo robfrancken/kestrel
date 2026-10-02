@@ -1,0 +1,57 @@
+# @freetable/contracts
+
+Every interface that crosses a package or process boundary in FreeTable: domain types and their zod schemas, errors, the RPC method and event catalogs, the settings schema and the preload API type.
+
+This package imports only `zod`. Vue, Electron and Node imports are forbidden here, and lint enforces it, because the renderer, the core and the main process all load it.
+
+## Changing a contract
+
+The contracts are frozen inside feature branches. A change goes in its own PR named `contracts: <change>`. Additive changes bump the minor version of `CONTRACT_VERSION`; breaking changes bump the major version.
+
+## Public API
+
+### Domain types
+
+Each type is exported twice: as a TypeScript type (`ConnectionConfig`) and as a zod schema with the same name plus `Schema` (`ConnectionConfigSchema`). `src/__tests__/types.test.ts` checks that every schema's output type equals its declared type.
+
+| File                                                     | Contents                                                                                                              |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `connections.ts`                                         | connections, drafts, groups, SSH hops, known hosts, environments, safe-mode levels, connection state, external import |
+| `drivers.ts`                                             | `EngineId`, `ObjectKind`, `DriverCapabilities`, `ConnectionFieldSpec`, `DriverInfo`                                   |
+| `objects.ts`                                             | object references, schema tree nodes, completion schema                                                               |
+| `structure.ts`                                           | table structure, column and index definitions, structure operations                                                   |
+| `values.ts`                                              | `CellValue`, `TaggedValue`, `CellKind`, `ColumnMeta`, `RowRange`                                                      |
+| `results.ts`, `filters.ts`, `edits.ts`                   | result info, filters and sorting, row changes                                                                         |
+| `safety.ts`                                              | `Classification`, `StatementSummary`, `ConfirmationRequired`, `DEFAULT_SAFE_MODE_LEVELS`                              |
+| `history.ts`, `workspace.ts`                             | history, saved queries, workspace, drafts, UI state                                                                   |
+| `transfer.ts`, `prompts.ts`, `console.ts`, `sessions.ts` | jobs and transfer, prompts, console log, sessions                                                                     |
+| `ui.ts`                                                  | `PreloadApi`, `MenuModel`, `MenuModelItem`, `OpenRequest`, `KeybindingSpec`                                           |
+
+### Errors
+
+- `FtError`, `FtErrorCode`, `FT_ERROR_CODES`, `FtErrorSchema`: the error every failed request rejects with.
+- `FtErrorException`: a throwable `FtError`. Code throws this class; ports carry the plain object.
+- `ftError(code, message, extras?)`: creates an `FtErrorException`. `retryable` defaults to `false`.
+- `isFtError(value)`: true for a plain `FtError` and for an `FtErrorException`.
+- `toPlainFtError(error)`: a plain copy with only the contract's fields, safe to post on a port.
+- `toFtError(value, fallbackMessage?)`: wraps anything thrown. An unknown error becomes `INTERNAL` with a generic message, so its text never crosses a port.
+
+### RPC catalogs
+
+- `CORE_METHODS`: method name → `{ params, result, impl }`. `params` and `result` are zod schemas; `impl` names the work package that implements the method in the core.
+- `CORE_EVENTS`: event name → `{ payload, routing }`, where routing is `'broadcast'` or `'origin'`.
+- `MAIN_METHODS`, `MAIN_EVENTS`: the `main.*` API the core calls on the main process.
+- `CoreMethods`, `MainMethods`, `CoreEvents`, `EventPayload`, `BroadcastEvent`, `RoutedEvent`: types derived from the catalogs.
+- `MethodSpec`, `EventSpec`, `method()`, `event()`, `NoParams`, `VoidResult`, `ParamsOf`, `ParsedParamsOf`, `ResultOf`, `PayloadOf`: the building blocks `@freetable/rpc` uses.
+
+### Settings
+
+- `SettingsSchema`: every v1 setting with its default.
+- `Settings`, `SettingKey`, `SETTING_KEYS`, `SettingKeySchema`.
+- `defaultSettings()`: a fresh object with every default.
+- `parseSettingValue(key, value)`: validates one value. Throws `INVALID_INPUT` if the value is invalid.
+
+### Versions
+
+- `CONTRACT_VERSION`: the contract's semver, `1.0.0`.
+- `contractMajor(version)`: the major version, or `null` if the string isn't semver.

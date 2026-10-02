@@ -1,0 +1,534 @@
+import { z } from 'zod';
+
+import { method, NoParams, VoidResult, type ParamsOf, type ResultOf } from './catalog';
+import {
+  ConnectionConfigSchema,
+  ConnectionDraftSchema,
+  ConnectionGroupSchema,
+  ConnectionInfoSchema,
+  ConnectionStateSchema,
+  ExternalSourceSchema,
+  ImportCandidateSchema,
+  KnownHostSchema,
+  SafetyLevelInfoSchema,
+  SshConfigHostSchema,
+  TestResultSchema,
+} from './connections';
+import { DriverInfoSchema, EngineIdSchema, ObjectKindSchema } from './drivers';
+import { RowChangeSchema } from './edits';
+import { FtErrorSchema } from './errors';
+import { FilterGroupSchema, SortSpecSchema } from './filters';
+import { HistoryEntrySchema, HistoryQuerySchema, SavedQueryFolderSchema, SavedQuerySchema } from './history';
+import { CompletionSchemaSchema, ObjectRefSchema, SchemaInfoSchema, SchemaNodeSchema } from './objects';
+import { PromptResponseSchema } from './prompts';
+import { ResultInfoSchema } from './results';
+import { ConfirmationRequiredSchema, StatementSummarySchema } from './safety';
+import { SessionKeySchema, SessionStateSchema } from './sessions';
+import { SettingKeySchema, SettingsSchema } from './settings';
+import { DataTypeSpecSchema, StructureOperationSchema, TableStructureSchema } from './structure';
+import {
+  BackupOptionsSchema,
+  CsvImportOptionsSchema,
+  CsvPreviewSchema,
+  ExportFormatSchema,
+  ExportOptionsSchema,
+  ExportSourceSchema,
+  ImportTargetSchema,
+  JobInfoSchema,
+  RestoreOptionsSchema,
+  ToolStatusSchema,
+} from './transfer';
+import { CellValueSchema, RowRangeSchema, RowsSchema } from './values';
+import { DraftSchema, WorkspaceStateSchema } from './workspace';
+
+// Spec 02 §5: every core RPC method, with its params and result schemas and the WP that implements it in the core.
+
+const byId = z.object({ id: z.string() });
+const connection = { connectionId: z.string() };
+const nullableDatabase = { database: z.string().nullable() };
+const confirmationToken = { confirmationToken: z.string().optional() };
+const jobStarted = z.object({ jobId: z.string() });
+const connectionMoves = z.object({
+  items: z.array(z.object({ id: z.string(), groupId: z.string().nullable(), order: z.number() })),
+});
+const groupMoves = z.object({
+  items: z.array(z.object({ id: z.string(), parentId: z.string().nullable(), order: z.number() })),
+});
+const savedQueryMoves = z.object({
+  items: z.array(z.object({ id: z.string(), folderId: z.string().nullable(), order: z.number() })),
+});
+
+export const AppInfoSchema = z.object({
+  appVersion: z.string(),
+  contractVersion: z.string(),
+  platform: z.enum(['darwin', 'win32', 'linux']),
+  arch: z.string(),
+  dataDir: z.string(),
+  secretStorage: z.object({ available: z.boolean(), backend: z.string(), weak: z.boolean() }),
+});
+
+export const CORE_METHODS = {
+  // §5.1 app
+  'app.info': method(NoParams, AppInfoSchema, '1.7'),
+  'app.diagnostics': method(NoParams, z.object({ text: z.string() }), '1.7'),
+
+  // §5.2 drivers
+  'drivers.list': method(NoParams, z.array(DriverInfoSchema), '1.6'),
+
+  // §5.3 settings
+  'settings.get': method(NoParams, SettingsSchema, '1.7'),
+  'settings.set': method(z.object({ key: SettingKeySchema, value: z.unknown() }), SettingsSchema, '1.7'),
+  'settings.reset': method(z.object({ keys: z.array(SettingKeySchema).optional() }), SettingsSchema, '1.7'),
+
+  // §5.4 connections
+  'connections.list': method(
+    NoParams,
+    z.object({ connections: z.array(ConnectionConfigSchema), groups: z.array(ConnectionGroupSchema) }),
+    '1.7',
+  ),
+  'connections.get': method(byId, ConnectionConfigSchema, '1.7'),
+  'connections.save': method(z.object({ draft: ConnectionDraftSchema }), ConnectionConfigSchema, '1.7'),
+  'connections.delete': method(byId, VoidResult, '1.7'),
+  'connections.duplicate': method(byId, ConnectionConfigSchema, '1.7'),
+  'connections.move': method(connectionMoves, VoidResult, '1.7'),
+  'connections.parseUrl': method(
+    z.object({ url: z.string() }),
+    z.object({ draft: ConnectionDraftSchema.partial(), warnings: z.array(z.string()) }),
+    '1.7',
+  ),
+  'connections.exportFile': method(
+    z.object({ ids: z.array(z.string()), filePath: z.string() }),
+    z.object({ count: z.number() }),
+    '1.7',
+  ),
+  'connections.importFile': method(
+    z.object({ filePath: z.string() }),
+    z.object({
+      imported: z.array(z.string()),
+      skipped: z.array(z.object({ name: z.string(), reason: z.string() })),
+    }),
+    '1.7',
+  ),
+  'connections.test': method(z.object({ draft: ConnectionDraftSchema }), TestResultSchema, '1.6'),
+  'connections.open': method(byId, ConnectionInfoSchema, '1.6'),
+  'connections.close': method(byId, VoidResult, '1.6'),
+  'connections.state': method(
+    byId,
+    z.object({ state: ConnectionStateSchema, error: FtErrorSchema.nullable() }),
+    '1.6',
+  ),
+  'connections.external.detect': method(
+    NoParams,
+    z.object({
+      sources: z.array(
+        z.object({
+          source: ExternalSourceSchema,
+          found: z.boolean(),
+          path: z.string().nullable(),
+          count: z.number().nullable(),
+        }),
+      ),
+    }),
+    '2.8',
+  ),
+  'connections.external.read': method(
+    z.object({ source: ExternalSourceSchema, path: z.string().optional(), includeSecrets: z.boolean() }),
+    z.object({ candidates: z.array(ImportCandidateSchema) }),
+    '2.8',
+  ),
+  'connections.external.import': method(
+    z.object({
+      items: z.array(z.object({ key: z.string(), draft: ConnectionDraftSchema })),
+      groupId: z.string().nullable(),
+    }),
+    z.object({
+      imported: z.array(z.string()),
+      skipped: z.array(z.object({ key: z.string(), reason: z.string() })),
+    }),
+    '2.8',
+  ),
+
+  // §5.5 groups
+  'groups.save': method(
+    z.object({ group: ConnectionGroupSchema.omit({ id: true }).extend({ id: z.string().optional() }) }),
+    ConnectionGroupSchema,
+    '1.7',
+  ),
+  'groups.delete': method(
+    z.object({ id: z.string(), moveChildrenTo: z.string().nullable() }),
+    VoidResult,
+    '1.7',
+  ),
+  'groups.reorder': method(groupMoves, VoidResult, '1.7'),
+
+  // §5.6 ssh and known hosts
+  'ssh.configHosts': method(NoParams, z.array(SshConfigHostSchema), '1.6'),
+  'knownHosts.list': method(NoParams, z.array(KnownHostSchema), '1.7'),
+  'knownHosts.remove': method(byId, VoidResult, '1.7'),
+
+  // §5.7 prompts
+  'prompts.respond': method(
+    z.object({ promptId: z.string(), response: PromptResponseSchema }),
+    VoidResult,
+    '1.6',
+  ),
+
+  // §5.8 schema
+  'schema.databases': method(z.object(connection), z.array(z.string()), '1.6'),
+  'schema.schemas': method(
+    z.object({ ...connection, ...nullableDatabase }),
+    z.array(SchemaInfoSchema),
+    '1.6',
+  ),
+  'schema.objects': method(
+    z.object({
+      ...connection,
+      ...nullableDatabase,
+      schema: z.string().nullable(),
+      kinds: z.array(ObjectKindSchema).optional(),
+    }),
+    z.array(SchemaNodeSchema),
+    '1.6',
+  ),
+  'schema.table': method(z.object({ ref: ObjectRefSchema }), TableStructureSchema, '1.6'),
+  'schema.ddl': method(z.object({ ref: ObjectRefSchema }), z.object({ sql: z.string() }), '1.6'),
+  'schema.search': method(
+    z.object({
+      ...connection,
+      query: z.string(),
+      kinds: z.array(ObjectKindSchema).optional(),
+      limit: z.number().int().positive(),
+    }),
+    z.object({
+      items: z.array(
+        z.object({ ref: ObjectRefSchema, score: z.number(), highlights: z.array(z.number().int()) }),
+      ),
+    }),
+    '1.6',
+  ),
+  'schema.completion': method(
+    z.object({ ...connection, ...nullableDatabase, schema: z.string().nullable() }),
+    CompletionSchemaSchema,
+    '1.6',
+  ),
+  'schema.types': method(
+    z.object({ ...connection, ...nullableDatabase }),
+    z.array(DataTypeSpecSchema),
+    '1.6',
+  ),
+  'schema.refresh': method(
+    z.object({
+      ...connection,
+      database: z.string().nullable().optional(),
+      schema: z.string().nullable().optional(),
+    }),
+    VoidResult,
+    '1.6',
+  ),
+
+  // §5.9 sessions
+  'sessions.configure': method(
+    z.object({
+      ...connection,
+      sessionKey: SessionKeySchema,
+      database: z.string().nullable().optional(),
+      schema: z.string().nullable().optional(),
+    }),
+    SessionStateSchema,
+    '1.6',
+  ),
+  'sessions.state': method(
+    z.object({ ...connection, sessionKey: SessionKeySchema }),
+    SessionStateSchema,
+    '1.6',
+  ),
+  'sessions.close': method(
+    z.object({
+      ...connection,
+      sessionKey: SessionKeySchema,
+      transaction: z.enum(['commit', 'rollback']).optional(),
+    }),
+    VoidResult,
+    '1.6',
+  ),
+
+  // §5.10 query
+  'query.run': method(
+    z.object({
+      ...connection,
+      sessionKey: SessionKeySchema,
+      database: z.string().nullable().optional(),
+      sql: z.string(),
+      sqlOffset: z.number().int().nonnegative(),
+      options: z
+        .object({
+          stopOnError: z.boolean().optional(),
+          maxRows: z.number().int().nonnegative().optional(),
+          explain: z.boolean().optional(),
+        })
+        .optional(),
+      ...confirmationToken,
+    }),
+    z.union([
+      z.object({
+        status: z.literal('started'),
+        runId: z.string(),
+        statements: z.array(StatementSummarySchema),
+      }),
+      ConfirmationRequiredSchema,
+    ]),
+    '1.6',
+  ),
+  'query.cancel': method(z.object({ runId: z.string() }), VoidResult, '1.6'),
+
+  // §5.11 results
+  'results.info': method(z.object({ resultId: z.string() }), ResultInfoSchema, '1.6'),
+  'results.rows': method(
+    z.object({
+      resultId: z.string(),
+      offset: z.number().int().nonnegative(),
+      limit: z.number().int().nonnegative().max(5000),
+    }),
+    z.object({ offset: z.number().int(), rows: RowsSchema }),
+    '1.6',
+  ),
+  'results.cell': method(
+    z.object({
+      resultId: z.string(),
+      row: z.number().int().nonnegative(),
+      column: z.number().int().nonnegative(),
+    }),
+    z.object({ value: CellValueSchema }),
+    '1.6',
+  ),
+  'results.view': method(
+    z.object({ resultId: z.string(), sort: z.array(SortSpecSchema), filterText: z.string().nullable() }),
+    ResultInfoSchema,
+    '1.6',
+  ),
+  'results.copy': method(
+    z.object({
+      resultId: z.string(),
+      ranges: z.array(RowRangeSchema),
+      format: z.enum(['tsv', 'csv', 'json', 'markdown', 'sqlInsert']),
+      includeHeaders: z.boolean(),
+      tableName: z.string().optional(),
+    }),
+    z.object({ text: z.string() }),
+    '1.6',
+  ),
+  'results.saveCell': method(
+    z.object({
+      resultId: z.string(),
+      row: z.number().int().nonnegative(),
+      column: z.number().int().nonnegative(),
+      filePath: z.string(),
+    }),
+    VoidResult,
+    '1.6',
+  ),
+  'results.close': method(z.object({ resultIds: z.array(z.string()) }), VoidResult, '1.6'),
+
+  // §5.12 table
+  'table.page': method(
+    z.object({
+      ref: ObjectRefSchema,
+      filters: FilterGroupSchema.nullable(),
+      sort: z.array(SortSpecSchema),
+      offset: z.number().int().nonnegative(),
+      limit: z.number().int().nonnegative().max(100_000),
+      columns: z.array(z.string()).optional(),
+    }),
+    z.object({ result: ResultInfoSchema, sql: z.string(), rows: RowsSchema }),
+    '1.6',
+  ),
+  'table.count': method(
+    z.object({
+      ref: ObjectRefSchema,
+      filters: FilterGroupSchema.nullable(),
+      mode: z.enum(['estimate', 'exact']),
+    }),
+    z.object({ count: z.number(), exact: z.boolean() }),
+    '1.6',
+  ),
+  'table.sql': method(
+    z.object({
+      ref: ObjectRefSchema,
+      filters: FilterGroupSchema.nullable(),
+      sort: z.array(SortSpecSchema),
+      offset: z.number().int().nonnegative(),
+      limit: z.number().int().nonnegative(),
+    }),
+    z.object({ sql: z.string() }),
+    '1.6',
+  ),
+  'table.key': method(
+    z.object({ ref: ObjectRefSchema }),
+    z.object({ keyColumns: z.array(z.string()).nullable(), reason: z.literal('noKey').nullable() }),
+    '1.6',
+  ),
+
+  // §5.13 edits
+  'edits.preview': method(
+    z.object({ ref: ObjectRefSchema, changes: z.array(RowChangeSchema) }),
+    z.object({ statements: z.array(z.string()), confirmation: ConfirmationRequiredSchema.nullable() }),
+    '1.6',
+  ),
+  'edits.commit': method(
+    z.object({ ref: ObjectRefSchema, changes: z.array(RowChangeSchema), ...confirmationToken }),
+    z.union([
+      z.object({
+        status: z.literal('applied'),
+        results: z.array(
+          z.object({
+            index: z.number().int(),
+            rowsAffected: z.number(),
+            row: z.record(z.string(), CellValueSchema).nullable(),
+          }),
+        ),
+      }),
+      ConfirmationRequiredSchema,
+    ]),
+    '1.6',
+  ),
+
+  // §5.14 structure
+  'structure.preview': method(
+    z.object({ ...connection, ...nullableDatabase, op: StructureOperationSchema }),
+    z.object({
+      statements: z.array(z.string()),
+      warnings: z.array(z.string()),
+      transactional: z.boolean(),
+      confirmation: ConfirmationRequiredSchema.nullable(),
+    }),
+    '1.6',
+  ),
+  'structure.apply': method(
+    z.object({ ...connection, ...nullableDatabase, op: StructureOperationSchema, ...confirmationToken }),
+    z.union([
+      z.object({ status: z.literal('applied'), executed: z.number().int() }),
+      ConfirmationRequiredSchema,
+    ]),
+    '1.6',
+  ),
+
+  // §5.15 safety
+  'safety.classify': method(
+    z.object({ ...connection, sql: z.string() }),
+    z.object({ statements: z.array(StatementSummarySchema) }),
+    '1.6',
+  ),
+  'safety.level': method(z.object(connection), SafetyLevelInfoSchema, '1.6'),
+
+  // §5.16 history
+  'history.search': method(HistoryQuerySchema, z.array(HistoryEntrySchema), '1.7'),
+  'history.delete': method(z.object({ ids: z.array(z.string()) }), VoidResult, '1.7'),
+  'history.clear': method(z.object({ connectionId: z.string().optional() }), VoidResult, '1.7'),
+
+  // §5.17 savedQueries
+  'savedQueries.list': method(
+    NoParams,
+    z.object({ queries: z.array(SavedQuerySchema), folders: z.array(SavedQueryFolderSchema) }),
+    '1.7',
+  ),
+  'savedQueries.save': method(
+    z.object({
+      query: SavedQuerySchema.omit({ id: true, createdAt: true, updatedAt: true }).extend({
+        id: z.string().optional(),
+      }),
+    }),
+    SavedQuerySchema,
+    '1.7',
+  ),
+  'savedQueries.delete': method(byId, VoidResult, '1.7'),
+  'savedQueries.saveFolder': method(
+    z.object({ folder: SavedQueryFolderSchema.omit({ id: true }).extend({ id: z.string().optional() }) }),
+    SavedQueryFolderSchema,
+    '1.7',
+  ),
+  'savedQueries.deleteFolder': method(byId, VoidResult, '1.7'),
+  'savedQueries.move': method(savedQueryMoves, VoidResult, '1.7'),
+
+  // §5.18 workspace, drafts, uiState
+  'workspace.load': method(z.object({ windowId: z.string() }), WorkspaceStateSchema.nullable(), '1.7'),
+  'workspace.save': method(z.object({ state: WorkspaceStateSchema }), VoidResult, '1.7'),
+  'workspace.listWindows': method(NoParams, z.array(z.string()), '1.7'),
+  'workspace.deleteWindow': method(z.object({ windowId: z.string() }), VoidResult, '1.7'),
+  'drafts.get': method(z.object({ tabId: z.string() }), DraftSchema.nullable(), '1.7'),
+  'drafts.save': method(z.object({ draft: DraftSchema }), VoidResult, '1.7'),
+  'drafts.delete': method(z.object({ tabId: z.string() }), VoidResult, '1.7'),
+  'uiState.get': method(z.object({ key: z.string() }), z.object({ value: z.unknown() }), '1.7'),
+  'uiState.set': method(z.object({ key: z.string(), value: z.unknown() }), VoidResult, '1.7'),
+
+  // §5.19 transfer and jobs
+  'transfer.export': method(
+    z.object({
+      source: ExportSourceSchema,
+      format: ExportFormatSchema,
+      options: ExportOptionsSchema,
+      filePath: z.string(),
+    }),
+    jobStarted,
+    '2.5',
+  ),
+  'transfer.csvPreview': method(
+    z.object({
+      filePath: z.string(),
+      options: CsvImportOptionsSchema.partial().optional(),
+      targetEngine: EngineIdSchema,
+    }),
+    CsvPreviewSchema,
+    '2.5',
+  ),
+  'transfer.importCsv': method(
+    z.object({
+      filePath: z.string(),
+      target: ImportTargetSchema,
+      mapping: z.array(z.object({ source: z.number().int().nonnegative(), target: z.string() })),
+      options: CsvImportOptionsSchema,
+      ...confirmationToken,
+    }),
+    z.union([jobStarted, ConfirmationRequiredSchema]),
+    '2.5',
+  ),
+  'transfer.runSqlFile': method(
+    z.object({
+      ...connection,
+      ...nullableDatabase,
+      filePath: z.string(),
+      stopOnError: z.boolean(),
+      ...confirmationToken,
+    }),
+    z.union([jobStarted, ConfirmationRequiredSchema]),
+    '2.5',
+  ),
+  'transfer.tools': method(z.object(connection), z.array(ToolStatusSchema), '2.5'),
+  'transfer.backup': method(
+    z.object({ ...connection, ...nullableDatabase, filePath: z.string(), options: BackupOptionsSchema }),
+    jobStarted,
+    '2.5',
+  ),
+  'transfer.restore': method(
+    z.object({
+      ...connection,
+      ...nullableDatabase,
+      filePath: z.string(),
+      options: RestoreOptionsSchema,
+      ...confirmationToken,
+    }),
+    z.union([jobStarted, ConfirmationRequiredSchema]),
+    '2.5',
+  ),
+  'jobs.list': method(NoParams, z.array(JobInfoSchema), '2.5'),
+  'jobs.cancel': method(z.object({ jobId: z.string() }), VoidResult, '2.5'),
+} as const;
+
+export type CoreMethodName = keyof typeof CORE_METHODS;
+
+/** method name → { params, result } (spec 02 §1, "CoreMethods"). */
+export type CoreMethods = {
+  [M in CoreMethodName]: {
+    params: ParamsOf<typeof CORE_METHODS, M>;
+    result: ResultOf<typeof CORE_METHODS, M>;
+  };
+};

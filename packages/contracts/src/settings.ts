@@ -1,0 +1,75 @@
+import { z } from 'zod';
+
+import { SafeModeLevelSchema } from './connections';
+import { ftError } from './errors';
+import { DEFAULT_SAFE_MODE_LEVELS } from './safety';
+import { KeybindingSpecSchema } from './ui';
+
+// Spec 02 §11. Settings is defined by this one schema, defaults included. Adding a key is a contract change (§12).
+
+const int = (min: number, max = Number.MAX_SAFE_INTEGER) => z.number().int().min(min).max(max);
+
+export const SettingsSchema = z.object({
+  'appearance.theme': z.enum(['system', 'light', 'dark']).default('system'),
+  'appearance.density': z.enum(['compact', 'comfortable']).default('compact'),
+  'appearance.uiFontSize': int(11, 16).default(13),
+  'startup.restoreTabs': z.boolean().default(true),
+  'updates.autoCheck': z.boolean().default(true),
+  'updates.channel': z.enum(['stable', 'beta']).default('stable'),
+  'editor.fontFamily': z.string().default(''), // '' = system monospace
+  'editor.fontSize': int(9, 24).default(13),
+  'editor.tabSize': int(1, 8).default(2),
+  'editor.lineNumbers': z.boolean().default(true),
+  'editor.wordWrap': z.boolean().default(false),
+  'editor.autocomplete': z.boolean().default(true),
+  'editor.formatKeywordCase': z.enum(['upper', 'lower', 'preserve']).default('upper'),
+  'grid.fontFamily': z.string().default(''),
+  'grid.fontSize': int(9, 20).default(12),
+  'grid.nullText': z.string().default('NULL'),
+  'grid.pageSize': int(100, 100_000).default(1000),
+  'grid.rowNumbers': z.boolean().default(true),
+  'grid.alternateRows': z.boolean().default(true),
+  'query.maxResultRows': int(0).default(1_000_000), // 0 = unlimited
+  'query.stopOnError': z.boolean().default(true),
+  'query.statementTimeoutSeconds': int(0).default(0), // 0 = none
+  'query.confirmCloseWithTransaction': z.boolean().default(true),
+  'history.maxEntries': int(0).default(100_000), // 0 = unlimited
+  'history.retentionDays': int(0).default(180), // 0 = keep forever
+  'connections.connectTimeoutSeconds': int(1).default(15),
+  'connections.sshKeepaliveSeconds': int(1).default(15),
+  'connections.maxSessions': int(2, 32).default(8),
+  'safety.defaultLevels': z
+    .object({
+      local: SafeModeLevelSchema,
+      development: SafeModeLevelSchema,
+      testing: SafeModeLevelSchema,
+      staging: SafeModeLevelSchema,
+      production: SafeModeLevelSchema,
+    })
+    .default(() => ({ ...DEFAULT_SAFE_MODE_LEVELS })),
+  'safety.typedConfirmationForProduction': z.boolean().default(true),
+  'transfer.toolPaths': z.record(z.string(), z.string()).default(() => ({})), // tool name → path
+  'keymap.overrides': z.record(z.string(), KeybindingSpecSchema.nullable()).default(() => ({})), // null = unbound
+  'privacy.logLevel': z.enum(['error', 'warn', 'info', 'debug']).default('info'),
+});
+
+export type Settings = z.output<typeof SettingsSchema>;
+export type SettingKey = keyof Settings;
+
+export const SETTING_KEYS = Object.keys(SettingsSchema.shape) as SettingKey[];
+
+export const SettingKeySchema = z.enum(SETTING_KEYS as [SettingKey, ...SettingKey[]]);
+
+/** Every setting at its default. Returns a fresh object each call. */
+export function defaultSettings(): Settings {
+  return SettingsSchema.parse({});
+}
+
+/** Validates one setting's value (spec 02 §5.3 `settings.set`). Throws INVALID_INPUT when it doesn't fit. */
+export function parseSettingValue<K extends SettingKey>(key: K, value: unknown): Settings[K] {
+  const result = SettingsSchema.shape[key].unwrap().safeParse(value);
+  if (!result.success) {
+    throw ftError('INVALID_INPUT', `Invalid value for setting ${key}`, { detail: result.error.message });
+  }
+  return result.data as Settings[K];
+}
