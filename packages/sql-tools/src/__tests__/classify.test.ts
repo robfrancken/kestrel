@@ -50,8 +50,22 @@ describe('classify', () => {
     ['INSERT INTO t VALUES (1) RETURNING id', c('write', [], true)],
     ['UPDATE t SET a = 1 WHERE id = 2', c('write')],
     ['UPDATE t SET a = 1', c('write', ['missingWhere'])],
+    // A WHERE that belongs to a subquery doesn't satisfy the statement's own WHERE (only a depth-0 WHERE counts).
+    ['UPDATE t SET a = (SELECT max(x) FROM s WHERE s.k = 1)', c('write', ['missingWhere'])],
     ['DELETE FROM t WHERE id = 2', c('write')],
     ['DELETE FROM t', c('write', ['missingWhere', 'deleteAll'])],
+    // A commented-out WHERE must not count (comments are dropped before classification runs).
+    ['DELETE FROM t -- WHERE id = 1', c('write', ['missingWhere', 'deleteAll'])],
+    // Known false negative (documented in classify.ts's header and in the README): a modifying CTE is classified by
+    // its leading keyword, and its inner DELETE/UPDATE — at paren depth 1, inside the CTE body — is not examined.
+    // WP 1.4 must confront this, not WP 1.6/2.6 silently trusting `destructive: false` here.
+    ['WITH g AS (DELETE FROM t RETURNING *) SELECT * FROM g', c('write', [], true)],
+    // But a DELETE/UPDATE that is itself the depth-0 statement (after, not inside, the CTE) is examined.
+    ['WITH recent AS (SELECT id FROM t) DELETE FROM t', c('write', ['missingWhere', 'deleteAll'])],
+    [
+      'WITH recent AS (SELECT id FROM t) UPDATE t SET flag = true WHERE id IN (SELECT id FROM recent)',
+      c('write'),
+    ],
     ["COPY t FROM '/tmp/t.csv'", c('write')],
     ['VACUUM', c('write'), 'sqlite'],
     ['REPLACE INTO t VALUES (1)', c('write'), 'mysql'],

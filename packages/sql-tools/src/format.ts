@@ -1,5 +1,13 @@
 import { ftError } from '@freetable/contracts';
-import { formatDialect, mariadb, mysql, postgresql, sql, sqlite, type DialectOptions } from 'sql-formatter';
+import {
+  formatDialect,
+  mariadb,
+  mysql,
+  postgresql,
+  sql as genericDialect,
+  sqlite,
+  type DialectOptions,
+} from 'sql-formatter';
 
 import type { SqlDialect } from './types';
 
@@ -8,7 +16,7 @@ const DIALECTS: Record<SqlDialect, DialectOptions> = {
   mysql,
   mariadb,
   sqlite,
-  generic: sql,
+  generic: genericDialect,
 };
 
 /** Formats SQL with `sql-formatter`. Throws INVALID_INPUT when the formatter cannot parse it (spec 02 §8). */
