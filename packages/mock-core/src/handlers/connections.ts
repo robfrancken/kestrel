@@ -1,0 +1,167 @@
+import {
+  ConnectionConfigSchema,
+  ftError,
+  type ConnectionConfig,
+  type ConnectionDraft,
+  type ExternalSource,
+  type SecretKey,
+} from '@freetable/contracts';
+
+import { FIXTURE_EXTERNAL } from '../fixtures/connections';
+import { driverInfo } from '../fixtures/drivers';
+import { closeConnection, openConnection, testConnection } from '../runtime/connections';
+import { defineMockHandlers } from '../runtime/define';
+import type { MockState } from '../runtime/state';
+import { omit } from '../runtime/omit';
+import { parseConnectionUrl } from '../runtime/urls';
+
+const nextOrder = (mock: MockState, groupId: string | null): number =>
+  Math.max(-1, ...[...mock.connections.values()].filter((c) => c.groupId === groupId).map((c) => c.order)) +
+  1;
+
+/** Creates or updates a connection from a draft. Secret values are write-only: only their keys are kept. */
+function saveDraft(mock: MockState, draft: ConnectionDraft): ConnectionConfig {
+  if (!driverInfo(draft.engine)) throw ftError('INVALID_INPUT', `No driver for engine "${draft.engine}"`);
+  const existing = draft.id === undefined ? undefined : mock.connections.get(draft.id);
+  if (draft.id !== undefined && !existing) throw ftError('NOT_FOUND', `Connection ${draft.id} not found`);
+  if (draft.groupId !== null && !mock.groups.has(draft.groupId))
+    throw ftError('INVALID_INPUT', `Group ${draft.groupId} not found`);
+  const { secrets, order } = draft;
+  const fields = omit(draft, 'secrets', 'id', 'order');
+  const stored = new Set<SecretKey>(existing?.storedSecrets ?? []);
+  for (const [key, value] of Object.entries(secrets ?? {}) as [SecretKey, string | null][]) {
+    if (value === null) stored.delete(key);
+    else stored.add(key);
+  }
+  const now = mock.iso();
+  const config: ConnectionConfig = {
+    ...fields,
+    id: existing?.id ?? mock.id(),
+    order: order ?? existing?.order ?? nextOrder(mock, draft.groupId),
+    storedSecrets: [...stored].sort(),
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+    lastUsedAt: existing?.lastUsedAt ?? null,
+  };
+  mock.connections.set(config.id, config);
+  return structuredClone(config);
+}
+
+const EXPORT_FORMAT = 'freetable-connections';
+
+export default defineMockHandlers({
+  'connections.list': (_params, { mock }) => ({
+    connections: [...mock.connections.values()]
+      .sort((a, b) => a.order - b.order)
+      .map((c) => structuredClone(c)),
+    groups: [...mock.groups.values()].sort((a, b) => a.order - b.order).map((g) => structuredClone(g)),
+  }),
+  'connections.get': ({ id }, { mock }) => structuredClone(mock.connection(id)),
+  'connections.save': ({ draft }, { mock }) => saveDraft(mock, draft),
+  'connections.delete': ({ id }, { mock, origin }) => {
+    mock.connection(id);
+    closeConnection(mock, id, origin);
+    mock.open.delete(id);
+    mock.servers.delete(id);
+    mock.connections.delete(id);
+  },
+  'connections.duplicate': ({ id }, { mock }) => {
+    const source = mock.connection(id);
+    const now = mock.iso();
+    const copy: ConnectionConfig = {
+      ...structuredClone(source),
+      id: mock.id(),
+      name: `${source.name} copy`,
+      order: nextOrder(mock, source.groupId),
+      createdAt: now,
+      updatedAt: now,
+      lastUsedAt: null,
+    };
+    mock.connections.set(copy.id, copy);
+    return structuredClone(copy);
+  },
+  'connections.move': ({ items }, { mock }) => {
+    for (const { id, groupId, order } of items) {
+      const connection = mock.connections.get(id);
+      if (connection) Object.assign(connection, { groupId, order });
+    }
+  },
+  'connections.parseUrl': ({ url }) => parseConnectionUrl(url),
+  'connections.exportFile': ({ ids, filePath }, { mock }) => {
+    const connections = ids.map((id) => omit(mock.connection(id), 'storedSecrets'));
+    mock.files.set(filePath, JSON.stringify({ format: EXPORT_FORMAT, version: 1, connections }, null, 2));
+    return { count: connections.length };
+  },
+  'connections.importFile': ({ filePath }, { mock }) => {
+    const text = mock.files.get(filePath);
+    if (text === undefined)
+      throw ftError('NOT_FOUND', `No file at ${filePath}`, {
+        hint: 'The mock core only reads files it exported itself.',
+      });
+    const parsed = JSON.parse(text) as { format?: unknown; connections?: unknown[] };
+    if (parsed.format !== EXPORT_FORMAT) throw ftError('INVALID_INPUT', 'Not a FreeTable connections file');
+    const imported: string[] = [];
+    const skipped: { name: string; reason: string }[] = [];
+    for (const raw of parsed.connections ?? []) {
+      const config = ConnectionConfigSchema.omit({ storedSecrets: true }).safeParse(raw);
+      if (!config.success) {
+        skipped.push({
+          name:
+            typeof (raw as { name?: unknown } | null)?.name === 'string'
+              ? (raw as { name: string }).name
+              : '?',
+          reason: 'Unreadable entry',
+        });
+        continue;
+      }
+      const draft = omit(config.data, 'id', 'order', 'createdAt', 'updatedAt', 'lastUsedAt');
+      try {
+        imported.push(
+          saveDraft(mock, {
+            ...draft,
+            groupId: draft.groupId !== null && mock.groups.has(draft.groupId) ? draft.groupId : null,
+          }).id,
+        );
+      } catch (error) {
+        skipped.push({ name: draft.name, reason: (error as Error).message });
+      }
+    }
+    return { imported, skipped };
+  },
+  'connections.test': ({ draft }, { mock, signal }) => testConnection(mock, draft, signal),
+  'connections.open': ({ id }, { mock, origin, signal }) => openConnection(mock, id, origin, signal),
+  'connections.close': ({ id }, { mock, origin }) => closeConnection(mock, id, origin),
+  'connections.state': ({ id }, { mock }) => {
+    mock.connection(id);
+    const open = mock.open.get(id);
+    return { state: open?.state ?? 'closed', error: open?.error ?? null };
+  },
+  'connections.external.detect': () => ({
+    sources: (
+      Object.entries(FIXTURE_EXTERNAL) as [ExternalSource, (typeof FIXTURE_EXTERNAL)[ExternalSource]][]
+    ).map(([source, found]) => ({
+      source,
+      found: found.path !== null,
+      path: found.path,
+      count: found.path === null ? null : found.candidates.length,
+    })),
+  }),
+  'connections.external.read': ({ source }) => {
+    const found = FIXTURE_EXTERNAL[source];
+    if (found.path === null)
+      throw ftError('NOT_FOUND', `No ${source} connections were found on this computer`);
+    return { candidates: structuredClone(found.candidates) };
+  },
+  'connections.external.import': ({ items, groupId }, { mock }) => {
+    const imported: string[] = [];
+    const skipped: { key: string; reason: string }[] = [];
+    for (const { key, draft } of items) {
+      try {
+        imported.push(saveDraft(mock, { ...draft, groupId }).id);
+      } catch (error) {
+        skipped.push({ key, reason: (error as Error).message });
+      }
+    }
+    return { imported, skipped };
+  },
+});
