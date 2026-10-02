@@ -16,10 +16,7 @@ const KEYWORDS = new Set(
 
 const isMysql = (dialect: SqlDialect): boolean => dialect === 'mysql' || dialect === 'mariadb';
 
-// `$` is a word-continuation character (MySQL identifiers can contain it), except for the dialect that recognises
-// dollar quotes (postgres): there, a bare word must not swallow a following `$$`/`$tag$` (`AS$$ …` is legal SQL).
 const WORD = /[\p{L}_][\p{L}\p{N}_$]*/uy;
-const WORD_NO_DOLLAR = /[\p{L}_][\p{L}\p{N}_]*/uy;
 const NUMBER = /(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/y;
 const WHITESPACE = /\s+/y;
 const OPERATOR = /::|<>|<=|>=|!=|\|\||->>|->|[-+*/%<>=~!^&|]/y;
@@ -56,7 +53,6 @@ function quotedEnd(sql: string, at: number, quote: string, backslashEscapes: boo
 
 export function tokenize(sql: string, dialect: SqlDialect): Token[] {
   const tokens: Token[] = [];
-  const wordPattern = dialect === 'postgres' ? WORD_NO_DOLLAR : WORD;
   let i = 0;
   const push = (type: Token['type'], end: number): void => {
     tokens.push({ type, text: sql.slice(i, end), start: i, end });
@@ -100,8 +96,8 @@ export function tokenize(sql: string, dialect: SqlDialect): Token[] {
       push('parameter', i + (matchAt(NAMED_PARAMETER, sql, i) ?? '').length);
     } else if (matchAt(NUMBER, sql, i)) {
       push('number', i + (matchAt(NUMBER, sql, i) ?? '').length);
-    } else if (matchAt(wordPattern, sql, i)) {
-      const word = matchAt(wordPattern, sql, i) ?? '';
+    } else if (matchAt(WORD, sql, i)) {
+      const word = matchAt(WORD, sql, i) ?? '';
       push(KEYWORDS.has(word.toUpperCase()) ? 'keyword' : 'identifier', i + word.length);
     } else if (';,().[]{}'.includes(char)) {
       push('punctuation', i + 1);

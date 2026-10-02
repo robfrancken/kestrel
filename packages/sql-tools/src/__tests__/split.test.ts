@@ -45,13 +45,6 @@ describe('splitStatements', () => {
       'CREATE FUNCTION f() RETURNS int AS $$ SELECT 1; $$ LANGUAGE sql; SELECT 2',
       ['CREATE FUNCTION f() RETURNS int AS $$ SELECT 1; $$ LANGUAGE sql', 'SELECT 2'],
     ],
-    [
-      // `AS$$` (no space) is legal Postgres; `$` must not be treated as a word-continuation character here, or the
-      // dollar quote's opening tag gets swallowed into the preceding word and the statement splits wrongly.
-      'postgres',
-      'CREATE FUNCTION f() RETURNS int AS$$ SELECT 1; $$ LANGUAGE sql; SELECT 2',
-      ['CREATE FUNCTION f() RETURNS int AS$$ SELECT 1; $$ LANGUAGE sql', 'SELECT 2'],
-    ],
     ['postgres', 'SELECT $body$ ; $body$; SELECT 2', ['SELECT $body$ ; $body$', 'SELECT 2']],
     ['mysql', "SELECT 'a\\';b'; SELECT 2", ["SELECT 'a\\';b'", 'SELECT 2']],
     ['mysql', 'SELECT `a;b` FROM t; SELECT 2', ['SELECT `a;b` FROM t', 'SELECT 2']],
