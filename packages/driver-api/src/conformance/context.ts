@@ -1,0 +1,258 @@
+import type {
+  CellValue,
+  ColumnDefinition,
+  ColumnMeta,
+  DriverCapabilities,
+  ObjectKind,
+  ObjectRef,
+  RowChange,
+} from '@freetable/contracts';
+
+import type {
+  ConformanceFixture,
+  ConnectParams,
+  Dialect,
+  DriverSession,
+  ExecuteResult,
+  TestEnv,
+} from '../types';
+
+/** Every group of spec 02 §7.6, in the order the suite runs them. */
+export const CONFORMANCE_GROUPS = [
+  'connect',
+  'errors',
+  'streaming',
+  'cancel',
+  'typeSamples',
+  'literals',
+  'nullVsEmpty',
+  'introspection',
+  'ddlRoundTrip',
+  'filters',
+  'count',
+  'rowChanges',
+  'structure',
+  'transactions',
+  'readOnly',
+  'notices',
+  'timestamps',
+] as const;
+
+export type ConformanceGroup = (typeof CONFORMANCE_GROUPS)[number];
+
+export interface ConformanceOptions {
+  env: TestEnv;
+  /** The per-run database, e.g. `testDatabaseName('conformance')` from `@freetable/test-env` (spec 04 §2.4). */
+  databaseName: string;
+  /** Splits a script into statements: pass `@freetable/sql-tools`' `splitStatements` for the engine's dialect. */
+  splitStatements(sql: string): string[];
+  /** Groups the engine can't run, each with the reason shown in the skipped test's name. */
+  skip?: Partial<Record<ConformanceGroup, string>>;
+  /** A statement that raises exactly one notice, and its text. Without it the notices group is skipped. */
+  notice?: { sql: string; message: string };
+  /** A statement that sets the session time zone. Without it the time-zone test is skipped. */
+  setTimeZoneSql?(zone: string): string;
+  /** Per-test timeout; default 30 s. Setup gets four times as long. */
+  timeoutMs?: number;
+}
+
+export interface Executed {
+  columns: ColumnMeta[];
+  rows: CellValue[][];
+  notices: string[];
+  result: ExecuteResult;
+  /** How many times `onColumns` was called. */
+  columnCalls: number;
+}
+
+/** Runs one statement and collects everything it streams. */
+export async function run(session: DriverSession, sql: string, batchSize = 1000): Promise<Executed> {
+  const out: Omit<Executed, 'result'> = { columns: [], rows: [], notices: [], columnCalls: 0 };
+  const result = await session.execute(sql, {
+    signal: new AbortController().signal,
+    batchSize,
+    onColumns(columns) {
+      out.columns = columns;
+      out.columnCalls++;
+    },
+    onRows(rows) {
+      for (const row of rows) out.rows.push(row);
+      return Promise.resolve();
+    },
+    onNotice: (message) => out.notices.push(message),
+  });
+  return { ...out, result };
+}
+
+/** A number from an integer-ish cell: 42, { $t: 'bigint', v: '42' }, '42'. */
+export function toNumber(value: CellValue | undefined): number {
+  if (typeof value === 'number') return value;
+  if (typeof value === 'string') return Number(value);
+  if (typeof value === 'boolean') return value ? 1 : 0;
+  if (value && (value.$t === 'bigint' || value.$t === 'decimal')) return Number(value.v);
+  return Number.NaN;
+}
+
+export const column = (name: string, dataType: string, nullable = true): ColumnDefinition => ({
+  name,
+  dataType,
+  nullable,
+  default: { kind: 'none' },
+  autoIncrement: false,
+  comment: null,
+  collation: null,
+});
+
+/** State shared by every group: the admin and main sessions, the dialect, and lazily created probe tables. */
+export class SuiteContext {
+  admin: DriverSession | null = null;
+  session!: DriverSession;
+  dialect!: Dialect;
+  capabilities!: DriverCapabilities;
+  defaultSchema: string | null = null;
+  private readonly opened: DriverSession[] = [];
+  private readonly probes = new Map<string, Promise<ObjectRef>>();
+
+  constructor(
+    readonly fixture: ConformanceFixture,
+    readonly options: ConformanceOptions,
+  ) {}
+
+  get databaseName(): string {
+    return this.options.databaseName;
+  }
+
+  params(overrides: Partial<ConnectParams> = {}, database = this.databaseName): ConnectParams {
+    return { ...this.fixture.paramsFor(this.options.env, database), ...overrides };
+  }
+
+  /** Opens a session that tear-down closes. */
+  async connect(
+    overrides: Partial<ConnectParams> = {},
+    database = this.databaseName,
+  ): Promise<DriverSession> {
+    const session = await this.fixture.descriptor.connect(
+      this.params(overrides, database),
+      new AbortController().signal,
+    );
+    this.opened.push(session);
+    return session;
+  }
+
+  async setUp(): Promise<void> {
+    const { descriptor } = this.fixture;
+    this.admin = await descriptor.connect(
+      this.fixture.adminParams(this.options.env),
+      new AbortController().signal,
+    );
+    await this.fixture.createDatabase(this.admin, this.databaseName);
+    this.session = await this.connect();
+    for (const sql of this.fixture.setupSql) await run(this.session, sql);
+    this.dialect = descriptor.createDialect(this.session.server);
+    this.capabilities = descriptor.capabilitiesFor(this.session.server);
+    this.defaultSchema = this.capabilities.schemas ? await this.session.currentSchema() : null;
+  }
+
+  async tearDown(): Promise<void> {
+    for (const session of this.opened.splice(0)) {
+      if (session.isAlive()) await session.close().catch(() => undefined);
+    }
+    if (this.admin) {
+      await this.fixture.dropDatabase(this.admin, this.databaseName).catch(() => undefined);
+      await this.admin.close().catch(() => undefined);
+    }
+  }
+
+  /** A ref in the test database, the way the core passes them to drivers (connectionId ''). */
+  ref(name: string, kind: ObjectKind = 'table', database = this.databaseName): ObjectRef {
+    return {
+      connectionId: '',
+      database: this.capabilities.multipleDatabases ? database : null,
+      schema: this.defaultSchema,
+      name,
+      kind,
+    };
+  }
+
+  /** Runs every statement of a script on `session`. */
+  async script(session: DriverSession, sql: string): Promise<void> {
+    for (const statement of this.options.splitStatements(sql)) await run(session, statement);
+  }
+
+  /** Creates a table through the dialect, once per name. */
+  table(name: string, columns: ColumnDefinition[], rows: Record<string, CellValue>[]): Promise<ObjectRef> {
+    let probe = this.probes.get(name);
+    if (!probe) {
+      probe = this.createTable(name, columns, rows);
+      this.probes.set(name, probe);
+    }
+    return probe;
+  }
+
+  private async createTable(
+    name: string,
+    columns: ColumnDefinition[],
+    rows: Record<string, CellValue>[],
+  ): Promise<ObjectRef> {
+    const ref = this.ref(name);
+    const { statements } = this.dialect.structure(
+      {
+        kind: 'createTable',
+        table: {
+          database: ref.database,
+          schema: ref.schema,
+          name,
+          columns,
+          primaryKey: [columns[0]?.name ?? 'id'],
+          indexes: [],
+          foreignKeys: [],
+          checks: [],
+          uniques: [],
+          comment: null,
+          options: {},
+        },
+      },
+      null,
+    );
+    for (const sql of statements) await run(this.session, sql);
+    if (rows.length > 0)
+      await this.change(
+        ref,
+        rows.map((values) => ({ op: 'insert', values })),
+      );
+    return ref;
+  }
+
+  /** Applies row changes through the dialect; returns each statement's result. */
+  async change(ref: ObjectRef, changes: RowChange[], returning = false): Promise<Executed[]> {
+    const structure = await this.session.introspector.table(ref);
+    const statements = this.dialect.rowChanges({
+      ref,
+      structure,
+      keyColumns: structure.primaryKey ?? [],
+      changes,
+      returning,
+    });
+    const results: Executed[] = [];
+    for (const sql of statements) results.push(await run(this.session, sql));
+    return results;
+  }
+
+  /** The values of `column` in a table, ordered by `orderBy`. */
+  async values(
+    ref: ObjectRef,
+    column: string,
+    orderBy: string,
+    session = this.session,
+  ): Promise<CellValue[]> {
+    const sql = this.dialect.select({
+      ref,
+      columns: [column],
+      filters: null,
+      sort: [{ column: orderBy, direction: 'asc' }],
+      limit: 100_000,
+      offset: 0,
+    });
+    return (await run(session, sql)).rows.map((row) => row[0] ?? null);
+  }
+}
