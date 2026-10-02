@@ -1,2 +1,14 @@
-/** Placeholder: WP 0.2 implements this package (docs/superpowers/specs/2026-09-30-freetable/wp/). */
-export const packageName = '@freetable/driver-api' as const;
+// @freetable/driver-api: the driver interfaces of spec 02 §7. Task 2 adds FakeDriver.
+export type {
+  ConformanceFixture,
+  ConnectParams,
+  Dialect,
+  DriverDescriptor,
+  DriverSession,
+  ExecuteOptions,
+  ExecuteResult,
+  Introspector,
+  ServerInfo,
+  SqlDialect,
+  TestEnv,
+} from './types';
