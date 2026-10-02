@@ -1,8 +1,11 @@
-import { FtErrorException, isFtError } from '@freetable/contracts';
+import { FtErrorException, isFtError, method, NoParams } from '@freetable/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 
+import { createRpcClient } from '../client';
 import type { RpcMessage } from '../protocol';
-import type { RpcTransport } from '../transport';
+import { createRpcServer } from '../server';
+import { createMemoryPair, type RpcTransport } from '../transport';
 import { createHarness, settle, TRANSPORT_KINDS, type Harness, type TestClient } from './fixture';
 
 // Spec 02 §4, run over the in-memory pair, a real MessageChannel and a MessagePortMain stand-in (WP 0.2 acceptance
@@ -79,6 +82,15 @@ describe.each(TRANSPORT_KINDS)('RPC over %s', (kind) => {
     it('answers UNSUPPORTED for a method that is not in the catalog', async () => {
       const loose = client as unknown as { nope: { never: () => Promise<unknown> } };
       await expect(loose.nope.never()).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+    });
+
+    it('dispatches toString/valueOf as RPC calls instead of resolving them from Object.prototype', async () => {
+      const loose = client as unknown as {
+        toString: () => Promise<unknown>;
+        valueOf: () => Promise<unknown>;
+      };
+      await expect(loose.toString()).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+      await expect(loose.valueOf()).rejects.toMatchObject({ code: 'UNSUPPORTED' });
     });
 
     it('rejects bad params with INVALID_INPUT and names the field', async () => {
@@ -162,9 +174,15 @@ describe.each(TRANSPORT_KINDS)('RPC over %s', (kind) => {
     });
 
     it('refuses an event sent with the wrong routing', async () => {
-      expect(() => harness.server.broadcast('job.progress' as never, { step: 1 } as never)).toThrow(
-        /origin-routed/,
-      );
+      let error: unknown;
+      try {
+        harness.server.broadcast('job.progress' as never, { step: 1 } as never);
+      } catch (caught) {
+        error = caught;
+      }
+      expect(isFtError(error)).toBe(true);
+      expect(error).toMatchObject({ code: 'INTERNAL' });
+      expect((error as FtErrorException).message).toMatch(/origin-routed/);
       await expect(client.events.badRoute()).rejects.toMatchObject({ code: 'INTERNAL' });
     });
 
@@ -189,6 +207,25 @@ describe.each(TRANSPORT_KINDS)('RPC over %s', (kind) => {
       client.on('tick.now', ({ n }) => seen.push(n));
       harness.server.broadcast('tick.now', { n: 3 });
       await vi.waitFor(() => expect(seen).toEqual([3]));
+    });
+
+    it('delivers to two registrations of the same handler function, and each unsubscribe removes only its own', async () => {
+      await client.ready;
+      const seen: number[] = [];
+      const handler = ({ n }: { n: number }): void => {
+        seen.push(n);
+      };
+      const offA = client.on('tick.now', handler);
+      const offB = client.on('tick.now', handler);
+      harness.server.broadcast('tick.now', { n: 1 });
+      await vi.waitFor(() => expect(seen).toEqual([1, 1]));
+      offA();
+      harness.server.broadcast('tick.now', { n: 2 });
+      await vi.waitFor(() => expect(seen).toEqual([1, 1, 2]));
+      offB();
+      harness.server.broadcast('tick.now', { n: 3 });
+      await settle();
+      expect(seen).toEqual([1, 1, 2]);
     });
   });
 
@@ -255,6 +292,25 @@ describe.each(TRANSPORT_KINDS)('RPC over %s', (kind) => {
       harness.server.close();
       await expect(pending).rejects.toMatchObject({ code: 'CORE_RESTARTED' });
     });
+
+    it('does not throw when transport.close() throws, and still settles pending calls', async () => {
+      const [clientSide, serverSide] = harness.pair();
+      harness.server.connect(serverSide);
+      let closeCalled = false;
+      const flaky: RpcTransport = {
+        ...clientSide,
+        close: () => {
+          closeCalled = true;
+          throw new Error('port already destroyed');
+        },
+      };
+      const flakyClient = harness.newClient(flaky);
+      await flakyClient.ready;
+      const pending = flakyClient.slow.wait({ ms: 10_000 });
+      expect(() => flakyClient.close()).not.toThrow();
+      expect(closeCalled).toBe(true);
+      await expect(pending).rejects.toMatchObject({ code: 'CORE_RESTARTED' });
+    });
   });
 
   describe('transport failures (spec 04 §7: unknown errors stay off the port)', () => {
@@ -301,6 +357,42 @@ describe.each(TRANSPORT_KINDS)('RPC over %s', (kind) => {
       await expect(good).resolves.toBe(2);
       await expect(late.ready).resolves.toBeUndefined();
     });
+
+    it('rejects an aborted call with CANCELLED even when sending the cancel notice throws', async () => {
+      const [clientSide, serverSide] = harness.pair();
+      harness.server.connect(serverSide);
+      const flaky: RpcTransport = {
+        ...clientSide,
+        send: (message) => {
+          if (message.t === 'cancel') throw new Error('DataCloneError: port is gone');
+          clientSide.send(message);
+        },
+      };
+      const flakyClient = harness.newClient(flaky);
+      await flakyClient.ready;
+      const controller = new AbortController();
+      const call = flakyClient.slow.wait({ ms: 10_000 }, { signal: controller.signal });
+      await vi.waitFor(() => expect(harness.probe.signals.length).toBeGreaterThan(0));
+      controller.abort();
+      await expect(call).rejects.toMatchObject({ code: 'CANCELLED' });
+    }, 2000);
+
+    it('does not throw out of the constructor when the hello send fails, and settles calls instead of hanging', async () => {
+      const [clientSide] = harness.pair();
+      const flaky: RpcTransport = {
+        ...clientSide,
+        send: (message) => {
+          if (message.t === 'hello') throw new Error('DataCloneError: no port yet');
+          clientSide.send(message);
+        },
+      };
+      let flakyClient!: TestClient;
+      expect(() => {
+        flakyClient = harness.newClient(flaky);
+      }).not.toThrow();
+      await expect(flakyClient.ready).rejects.toMatchObject({ code: 'CORE_RESTARTED' });
+      await expect(flakyClient.math.add({ a: 1 })).rejects.toMatchObject({ code: 'CORE_RESTARTED' });
+    }, 2000);
   });
 });
 
@@ -340,6 +432,36 @@ describe('result validation (spec 02 §4.5: tests only)', () => {
       });
     } finally {
       harness.dispose();
+    }
+  });
+});
+
+describe('client prototype safety (matches server.test.ts’s Object.prototype pollution guard)', () => {
+  it('round-trips a method literally named "toString" instead of resolving it from Object.prototype', async () => {
+    const [clientSide, serverSide] = createMemoryPair();
+    const methods = { toString: method(NoParams, z.string(), 'test') } as const;
+    const server = createRpcServer({
+      methods,
+      events: {},
+      contractVersion: '1.0.0',
+      handlers: { toString: () => 'ok' },
+      validateResults: true,
+    });
+    server.connect(serverSide);
+    const client = createRpcClient({
+      transport: clientSide,
+      methods,
+      events: {},
+      contractVersion: '1.0.0',
+      validateResults: true,
+    });
+    try {
+      await client.ready;
+      const loose = client as unknown as { toString: () => Promise<string> };
+      await expect(loose.toString()).resolves.toBe('ok');
+    } finally {
+      client.close();
+      server.close();
     }
   });
 });

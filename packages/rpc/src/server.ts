@@ -105,9 +105,9 @@ export function createRpcServer<C extends MethodCatalog, E extends EventCatalog>
   // Routing is checked at run time too: a broadcast event sent to one window, or the reverse, is a bug.
   const checkRouting = (event: string, routing: EventRouting): void => {
     const spec = Object.hasOwn(events, event) ? events[event] : undefined;
-    if (!spec) throw new Error(`Unknown event "${event}"`);
+    if (!spec) throw ftError('INTERNAL', `Unknown event "${event}"`);
     if (spec.routing !== routing)
-      throw new Error(`Event "${event}" is ${spec.routing}-routed, not ${routing}`);
+      throw ftError('INTERNAL', `Event "${event}" is ${spec.routing}-routed, not ${routing}`);
   };
 
   const sendEvent = (connection: Connection, event: string, payload: unknown): void => {
@@ -246,7 +246,13 @@ export function createRpcServer<C extends MethodCatalog, E extends EventCatalog>
       for (const controller of connection.inFlight.values()) controller.abort();
       connection.inFlight.clear();
       connection.dispose();
-      connection.transport.close();
+      try {
+        connection.transport.close();
+      } catch {
+        // The port may already be destroyed; there is nowhere useful to report it (spec 04 §7). `close()` calls
+        // this in a loop over every connection, and one throwing port must not stop the rest from being
+        // disconnected.
+      }
     },
     broadcast(event, payload) {
       checkRouting(event, 'broadcast');

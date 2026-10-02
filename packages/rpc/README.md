@@ -18,6 +18,7 @@ The rules:
 - **Handshake.** The client queues requests until the server's `hello` arrives. If the major versions differ, the server answers every request with `CONTRACT_MISMATCH`. It also gives that answer to a request sent before `hello`.
 - **Order.** Messages on one port arrive in order, so an event the server emits before a response arrives before that response.
 - **Validation.** The server validates params with the catalog's zod schema. Bad params get `INVALID_INPUT`, with the zod issues in `data.issues`. Results are validated only when `validateResults` is set, which tests do.
+- **Uncloneable params.** A call whose params can't cross the port (`transport.send` throws, e.g. a `DataCloneError`) rejects with `INVALID_INPUT` too — the params themselves are the invalid input, just caught on the way out instead of by the server's schema.
 - **Errors.** A handler's `FtError` reaches the client with every field intact. Anything else becomes `INTERNAL`, and its text is never sent.
 - **Size.** Nothing checks the 16 MB per-message limit (spec 02 §4.5) at run time, because measuring every message would cost a serialization. Methods that return rows cap them in their params schemas instead (for example, 5,000 rows per `results.rows` window).
 

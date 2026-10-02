@@ -4,6 +4,7 @@ import {
   defaultSettings,
   type ConnectionConfig,
   ftError,
+  isFtError,
   type ResultOf,
   type Settings,
 } from '@freetable/contracts';
@@ -75,14 +76,20 @@ describe('typed helpers', () => {
 
   it('refuses a catalog whose namespace collides with a client control', () => {
     const [clientSide] = pair();
-    expect(() =>
+    let error: unknown;
+    try {
       createRpcClient({
         transport: clientSide,
         methods: { 'on.something': CORE_METHODS['app.info'] },
         events: {},
         contractVersion: CONTRACT_VERSION,
-      }),
-    ).toThrow(/collides/);
+      });
+    } catch (caught) {
+      error = caught;
+    }
+    expect(isFtError(error)).toBe(true);
+    expect(error).toMatchObject({ code: 'INTERNAL' });
+    expect((error as { message: string }).message).toMatch(/collides/);
   });
 
   it('types the proxy from the catalog', () => {

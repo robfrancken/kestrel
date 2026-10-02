@@ -87,6 +87,30 @@ describe('RPC server', () => {
     ).toEqual(['UNSUPPORTED', 'UNSUPPORTED']);
   });
 
+  it('disconnects every connection even when one port’s close throws', () => {
+    const server = createRpcServer({
+      methods: TEST_METHODS,
+      events: TEST_EVENTS,
+      contractVersion: '1.0.0',
+      handlers: testHandlers({ arrivals: [], signals: [] }),
+    });
+    const [clientA, serverA] = createMemoryPair();
+    const [clientB, serverB] = createMemoryPair();
+    open.push(clientA, clientB, serverB);
+    server.connect(serverA);
+    server.connect(serverB);
+    expect(server.connections()).toHaveLength(2);
+
+    // A dead or destroyed port (e.g. a destroyed Electron MessagePortMain) must not stop the rest of `close()`'s
+    // loop from disconnecting every other connection (spec 04 §7).
+    serverA.close = () => {
+      throw new Error('port already destroyed');
+    };
+
+    expect(() => server.close()).not.toThrow();
+    expect(server.connections()).toHaveLength(0);
+  });
+
   it('keeps broadcasting to the other connections when one connection’s send throws', async () => {
     const server = createRpcServer({
       methods: TEST_METHODS,

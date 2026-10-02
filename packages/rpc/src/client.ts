@@ -75,7 +75,7 @@ export function createRpcClient<C extends MethodCatalog, E extends EventCatalog>
   for (const name of Object.keys(methods)) {
     const namespace = name.split('.')[0] ?? name;
     if (RESERVED.has(namespace))
-      throw new Error(`RPC namespace "${namespace}" collides with a client control`);
+      throw ftError('INTERNAL', `RPC namespace "${namespace}" collides with a client control`);
   }
 
   let nextId = 1;
@@ -83,7 +83,9 @@ export function createRpcClient<C extends MethodCatalog, E extends EventCatalog>
   let mismatch: FtError | null = null;
   const queue: Extract<RpcMessage, { t: 'req' }>[] = [];
   const pending = new Map<number, Pending>();
-  const listeners = new Map<string, Set<(payload: unknown) => void>>();
+  // Each entry is its own object (not the handler function) so that registering the same function twice for the
+  // same event creates two distinct subscriptions: two deliveries, and each unsubscribe removes only its own.
+  const listeners = new Map<string, Set<{ handler: (payload: unknown) => void }>>();
 
   let settleReady!: { resolve: () => void; reject: (error: FtErrorException) => void };
   const ready = new Promise<void>((resolve, reject) => {
@@ -151,7 +153,7 @@ export function createRpcClient<C extends MethodCatalog, E extends EventCatalog>
           return;
         }
         const result = message.result ?? null;
-        const spec = methods[entry.method];
+        const spec = Object.hasOwn(methods, entry.method) ? methods[entry.method] : undefined;
         if (options.validateResults && spec) {
           const parsed = spec.result.safeParse(result);
           if (!parsed.success) {
@@ -164,9 +166,9 @@ export function createRpcClient<C extends MethodCatalog, E extends EventCatalog>
         return;
       }
       case 'evt':
-        for (const handler of [...(listeners.get(message.event) ?? [])]) {
+        for (const entry of [...(listeners.get(message.event) ?? [])]) {
           try {
-            handler(message.payload);
+            entry.handler(message.payload);
           } catch {
             // One failing subscriber must not stop the others.
           }
@@ -195,11 +197,18 @@ export function createRpcClient<C extends MethodCatalog, E extends EventCatalog>
   const unsubscribe = transport.onMessage(onMessage);
   // The core went away (crash or restart): pending calls end with CORE_RESTARTED (spec 01 §7).
   const offClose = transport.onClose?.(shutDown);
-  transport.send(
-    options.windowId === undefined
-      ? { t: 'hello', contractVersion, role: 'client' }
-      : { t: 'hello', contractVersion, role: 'client', windowId: options.windowId },
-  );
+  try {
+    transport.send(
+      options.windowId === undefined
+        ? { t: 'hello', contractVersion, role: 'client' }
+        : { t: 'hello', contractVersion, role: 'client', windowId: options.windowId },
+    );
+  } catch {
+    // The transport is already broken; there is no handshake to wait for. Settle like the close path instead of
+    // leaving `ready` and every future call stuck forever, and don't let the throw escape the constructor as a
+    // non-FtError (spec 04 §7).
+    shutDown();
+  }
 
   function call(method: string, params: unknown, callOptions: CallOptions = {}): Promise<unknown> {
     if (state === 'mismatch' && mismatch) return Promise.reject(new FtErrorException(mismatch));
@@ -212,8 +221,18 @@ export function createRpcClient<C extends MethodCatalog, E extends EventCatalog>
       const onAbort = (): void => {
         if (!pending.delete(id)) return;
         const queued = queue.indexOf(request);
-        if (queued >= 0) queue.splice(queued, 1);
-        else transport.send({ t: 'cancel', id });
+        if (queued >= 0) {
+          queue.splice(queued, 1);
+        } else {
+          // Whether the cancel notice reaches the server doesn't change the local answer: the caller asked to
+          // cancel, so this rejects with CANCELLED regardless. There is nowhere useful to report a throw here; the
+          // server cleans up once it notices the port closed (spec 04 §7).
+          try {
+            transport.send({ t: 'cancel', id });
+          } catch {
+            // Swallowed; see above.
+          }
+        }
         reject(ftError('CANCELLED', 'Cancelled'));
       };
       signal?.addEventListener('abort', onAbort, { once: true });
@@ -237,15 +256,20 @@ export function createRpcClient<C extends MethodCatalog, E extends EventCatalog>
     on(event, handler) {
       const set = listeners.get(event) ?? new Set();
       listeners.set(event, set);
-      const wrapped = handler as (payload: unknown) => void;
-      set.add(wrapped);
-      return () => set.delete(wrapped);
+      const entry = { handler: handler as (payload: unknown) => void };
+      set.add(entry);
+      return () => set.delete(entry);
     },
     ready,
     close() {
       if (state === 'closed') return;
       shutDown();
-      transport.close();
+      try {
+        transport.close();
+      } catch {
+        // The port may already be destroyed (e.g. a destroyed Electron MessagePortMain); nothing to report to
+        // (spec 04 §7), and `shutDown()` already settled every pending and queued call.
+      }
     },
   };
 
@@ -259,7 +283,12 @@ export function createRpcClient<C extends MethodCatalog, E extends EventCatalog>
   return new Proxy(controls, {
     get: (target, key, receiver) => {
       if (typeof key !== 'string' || key === 'then') return undefined;
-      if (key in target) return Reflect.get(target, key, receiver) as unknown;
+      // Object.hasOwn, not `in`: `controls` is a plain object, so `'toString' in controls` is true via
+      // Object.prototype even though `controls` has no such property of its own. Using `in` would resolve
+      // `client.toString`/`client.valueOf`/`client.__proto__` to Object.prototype members instead of dispatching
+      // them as RPC calls — the RESERVED check above only guards the names `controls` actually owns (on, ready,
+      // close) plus `then`, which is handled above.
+      if (Object.hasOwn(target, key)) return Reflect.get(target, key, receiver) as unknown;
       return node([key]);
     },
   }) as RpcClient<C, E>;
