@@ -67,4 +67,13 @@ describe('settings (spec 02 §11)', () => {
     expect(() => parseSettingValue('editor.fontSize', 30)).toThrow(FtErrorException);
     expect(() => parseSettingValue('appearance.theme', 'sepia')).toThrow(/appearance\.theme/);
   });
+
+  // Spec 02 §11 types both as a plain `number`; every other "unlimited / none" key allows 0, so the schema must
+  // not be what forbids a privacy-conscious 0 (WP 1.7 decides what 0 means for pruning).
+  it('allows 0 ("unlimited"/"forever") for the history keys', () => {
+    expect(parseSettingValue('history.maxEntries', 0)).toBe(0);
+    expect(parseSettingValue('history.retentionDays', 0)).toBe(0);
+    expect(() => parseSettingValue('history.maxEntries', -1)).toThrow(FtErrorException);
+    expect(() => parseSettingValue('history.retentionDays', -1)).toThrow(FtErrorException);
+  });
 });

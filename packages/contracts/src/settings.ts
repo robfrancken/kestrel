@@ -33,8 +33,8 @@ export const SettingsSchema = z.object({
   'query.stopOnError': z.boolean().default(true),
   'query.statementTimeoutSeconds': int(0).default(0), // 0 = none
   'query.confirmCloseWithTransaction': z.boolean().default(true),
-  'history.maxEntries': int(1).default(100_000),
-  'history.retentionDays': int(1).default(180),
+  'history.maxEntries': int(0).default(100_000), // 0 = unlimited
+  'history.retentionDays': int(0).default(180), // 0 = keep forever
   'connections.connectTimeoutSeconds': int(1).default(15),
   'connections.sshKeepaliveSeconds': int(1).default(15),
   'connections.maxSessions': int(2, 32).default(8),
