@@ -1,0 +1,199 @@
+import {
+  ftError,
+  type BroadcastEvent,
+  type CellValue,
+  type ColumnMeta,
+  type ConfirmationRequired,
+  type ConnectionDraft,
+  type ConnectionInfo,
+  type DriverInfo,
+  type EditableInfo,
+  type EngineId,
+  type EventPayload,
+  type FtError,
+  type FtErrorException,
+  type JobInfo,
+  type JobKind,
+  type ObjectRef,
+  type ResultInfo,
+  type RoutedEvent,
+  type SafeModeLevel,
+  type SafetyOrigin,
+  type SecretKey,
+  type SessionKey,
+  type SessionState,
+  type SortSpec,
+  type SslConfig,
+  type StatementSummary,
+  type TableStructure,
+  type TestResult,
+} from '@freetable/contracts';
+import type { Dialect, DriverDescriptor, ExecuteOptions, ExecuteResult } from '@freetable/driver-api';
+import type { MainClient, OriginPort } from '@freetable/rpc';
+
+import type { AppStore } from './store/types';
+
+// Spec 02 §6.2–6.3: the core's internal services. Several WPs build parts of the core in parallel, so these
+// interfaces are frozen here; runtime/, jobs/ and store/index.ts start as stubs that their owners replace.
+
+export type { MainClient, OriginPort };
+
+/** Structured, redacting logger (spec 01 §4.10). `fields` must never hold secrets; known secret keys are redacted. */
+export interface Logger {
+  error(message: string, fields?: Record<string, unknown>): void;
+  warn(message: string, fields?: Record<string, unknown>): void;
+  info(message: string, fields?: Record<string, unknown>): void;
+  debug(message: string, fields?: Record<string, unknown>): void;
+}
+
+/** Where the core keeps its files (spec 01 §8). */
+export interface CorePaths {
+  dataDir: string;
+  tempDir: string;
+  logsDir: string;
+}
+
+export interface SecretBroker {
+  /** Stored secret (decrypted via main) or, per policy / when missing, a prompt to the origin window. null = none needed. */
+  get(connectionId: string, key: SecretKey, origin: OriginPort): Promise<string | null>;
+  /** Encrypt via main; used by connections.save and imports. */
+  encrypt(plaintext: string): Promise<{ ciphertext: string; backend: string }>;
+  status(): Promise<{ available: boolean; backend: string; weak: boolean }>;
+}
+
+export interface CoreServices {
+  store: AppStore;
+  secrets: SecretBroker;
+  /** Typed client for `main.*` (spec 02 §5.21). */
+  main: MainClient;
+  drivers: DriverRegistry;
+  connections: ConnectionManager;
+  results: ResultStore;
+  safety: SafetyGate;
+  /** Implemented by WP 2.5; the stub rejects UNSUPPORTED. */
+  jobs: JobManager;
+  events: EventBus;
+  logger: Logger;
+  paths: CorePaths;
+}
+
+export interface DriverRegistry {
+  list(): DriverInfo[];
+  /** Throws UNSUPPORTED for an engine no driver provides. */
+  get(engine: EngineId): DriverDescriptor;
+}
+
+export type InternalSessionKey = SessionKey | 'meta' | `job:${string}`;
+
+export interface ConnectionManager {
+  open(connectionId: string, origin: OriginPort): Promise<ConnectionInfo>;
+  close(connectionId: string, origin: OriginPort): Promise<void>;
+  info(connectionId: string): ConnectionInfo | null;
+  test(draft: ConnectionDraft, origin: OriginPort): Promise<TestResult>;
+  session(
+    connectionId: string,
+    key: InternalSessionKey,
+    opts?: { database?: string | null },
+  ): Promise<ManagedSession>;
+  closeSession(
+    connectionId: string,
+    key: InternalSessionKey,
+    transaction?: 'commit' | 'rollback',
+  ): Promise<void>;
+  dialect(connectionId: string): Dialect;
+  /** Cached introspection. */
+  structure(ref: ObjectRef): Promise<TableStructure>;
+  /** Endpoint for external tools (backup/restore): the tunnel's local port when SSH is used. */
+  toolEndpoint(
+    connectionId: string,
+    database: string | null,
+    origin: OriginPort,
+  ): Promise<{
+    host: string;
+    port: number | null;
+    socketPath: string | null;
+    user: string | null;
+    password: string | null;
+    database: string | null;
+    ssl: { mode: SslConfig['mode']; caFile: string | null; certFile: string | null; keyFile: string | null };
+  }>;
+}
+
+export interface ManagedSession {
+  readonly connectionId: string;
+  readonly key: InternalSessionKey;
+  readonly database: string | null;
+  /** Runs one statement through the driver, records console.entry, maps errors to FtError. */
+  execute(sql: string, opts: ExecuteOptions & { origin: SafetyOrigin }): Promise<ExecuteResult>;
+  state(): SessionState;
+}
+
+export interface ResultWriter {
+  readonly id: string;
+  /** Resolves when accepted (backpressure). */
+  append(rows: CellValue[][]): Promise<void>;
+  complete(opts: { truncated: boolean }): void;
+  fail(error: FtError): void;
+}
+
+export interface ResultStore {
+  create(meta: {
+    columns: ColumnMeta[];
+    runId: string | null;
+    statementIndex: number | null;
+    origin: OriginPort;
+  }): ResultWriter;
+  info(resultId: string): ResultInfo;
+  rows(resultId: string, offset: number, limit: number): CellValue[][];
+  cell(resultId: string, row: number, column: number): CellValue;
+  view(resultId: string, sort: SortSpec[], filterText: string | null): Promise<ResultInfo>;
+  /** For export and copy. */
+  iterate(resultId: string, batchSize: number): AsyncIterable<CellValue[][]>;
+  setEditable(resultId: string, editable: EditableInfo | null): void;
+  close(resultIds: string[]): void;
+}
+
+export interface SafetyGate {
+  effectiveLevel(connectionId: string): { level: SafeModeLevel; source: 'connection' | 'environmentDefault' };
+  /** Throws READ_ONLY_VIOLATION or CONFIRMATION_INVALID. */
+  check(input: {
+    connectionId: string;
+    sessionKey: InternalSessionKey;
+    statements: StatementSummary[];
+    origin: SafetyOrigin;
+    confirmationToken?: string;
+  }): Promise<{ allowed: true } | ConfirmationRequired>;
+  /** For previews: the confirmation (with token) when the level requires one, otherwise null. Throws READ_ONLY_VIOLATION. */
+  confirmationFor(input: {
+    connectionId: string;
+    sessionKey: InternalSessionKey;
+    statements: StatementSummary[];
+    origin: SafetyOrigin;
+  }): ConfirmationRequired | null;
+}
+
+export interface JobManager {
+  start(
+    kind: JobKind,
+    meta: { connectionId: string; title: string; origin: OriginPort },
+    run: (job: JobHandle) => Promise<{ summary?: string; outputPath?: string }>,
+  ): JobInfo;
+  list(): JobInfo[];
+  cancel(jobId: string): void;
+}
+
+export interface JobHandle {
+  readonly jobId: string;
+  readonly signal: AbortSignal;
+  progress(p: { processed: number; total?: number | null; unit: JobInfo['unit']; message?: string }): void;
+}
+
+export interface EventBus {
+  broadcast<E extends BroadcastEvent>(event: E, payload: EventPayload<E>): void;
+  toOrigin<E extends RoutedEvent>(origin: OriginPort, event: E, payload: EventPayload<E>): void;
+}
+
+/** The error a stub throws until its owner implements it, e.g. `notImplemented('Opening connections', '1.6')`. */
+export function notImplemented(what: string, wp: string): FtErrorException {
+  return ftError('UNSUPPORTED', `${what} is not implemented yet (WP ${wp})`);
+}
