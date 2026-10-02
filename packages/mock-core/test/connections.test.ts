@@ -26,7 +26,7 @@ describe('fixture connections', () => {
 });
 
 describe('connections.open', () => {
-  it("asks about prod-eu's host key the first time, then remembers an accepted-and-saved key", async () => {
+  it('asks about prod-eu’s host key the first time, then remembers an accepted-and-saved key', async () => {
     const { core } = start();
     const events = record(core, ['connection.state', 'prompt.request']);
     core.on('prompt.request', (p) => {
