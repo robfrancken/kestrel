@@ -1,2 +1,2 @@
-/** Placeholder: WP 1.1 implements this package (docs/superpowers/specs/2026-09-30-freetable/wp/). */
-export const packageName = '@freetable/driver-postgres' as const;
+// @freetable/driver-postgres: the Postgres driver (WP 1.1). WP 0.2 ships the descriptor with real `info` only.
+export { postgresDescriptor, postgresInfo } from './descriptor';
