@@ -1,2 +1,2 @@
-/** Placeholder: WP 1.3 implements this package (docs/superpowers/specs/2026-09-30-freetable/wp/). */
-export const packageName = '@freetable/driver-sqlite' as const;
+// @freetable/driver-sqlite: the SQLite driver (WP 1.3). WP 0.2 ships the descriptor with real `info` only.
+export { sqliteDescriptor, sqliteInfo } from './descriptor';

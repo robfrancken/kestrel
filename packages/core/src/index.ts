@@ -1,2 +1,14 @@
-/** Placeholder: WP 1.6 implements this package (docs/superpowers/specs/2026-09-30-freetable/wp/). */
-export const packageName = '@freetable/core' as const;
+// @freetable/core: the core process (spec 01 §2.2). apps/desktop's core-entry calls startCore().
+export { startCore } from './start';
+export type { CoreHandle, StartCoreOptions } from './start';
+export { WINDOW_PORT_MESSAGE } from './server/ports';
+export type { ParentPortLike } from './server/ports';
+export { defineHandlers, pendingHandlers } from './server/handlers';
+export type { CoreHandler, CoreHandlerMap, HandlerContext } from './server/handlers';
+export { createFileLogger, silentLogger } from './server/logger';
+export type { LogLevel } from './server/logger';
+export { createMemoryStore } from './store/memory';
+export type { MemoryStoreOptions } from './store/memory';
+export type { AppStore } from './store/types';
+export { notImplemented } from './services';
+export type * from './services';

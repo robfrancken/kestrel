@@ -1,34 +1,29 @@
-import { packageName } from '@freetable/core';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { startCore } from '@freetable/core';
 import Database from 'better-sqlite3';
-import type { MessagePortMain } from 'electron';
 
-import { isPing, isWindowPortMessage, type Pong } from './shared/handshake';
+// The core utility process (spec 01 §2.2). The main process sets FREETABLE_DATA_DIR before forking it.
 
-/** Proves the native module loads in the utility process (WP 0.1 acceptance criterion 2). */
-function probeSqlite(): string {
-  try {
-    const db = new Database(':memory:');
-    const row = db.prepare('select sqlite_version() as version').get() as { version: string };
-    db.close();
-    return `ok ${row.version}`;
-  } catch (error) {
-    return `error ${error instanceof Error ? error.message : String(error)}`;
-  }
+/**
+ * Fails fast if the native module can't load in the utility process, so the smoke and packaged tests catch a broken
+ * native build (WP 0.1 acceptance criterion 2) before WP 1.7's store depends on it.
+ */
+function assertSqliteLoads(): void {
+  const db = new Database(':memory:');
+  db.prepare('select sqlite_version()').get();
+  db.close();
 }
 
-const sqliteStatus = probeSqlite();
+assertSqliteLoads();
 
-function serveWindow(port: MessagePortMain): void {
-  port.on('message', (event) => {
-    if (isPing(event.data)) {
-      const reply: Pong = { type: 'pong', core: packageName, sqlite: sqliteStatus };
-      port.postMessage(reply);
-    }
-  });
-  port.start();
-}
-
-process.parentPort.on('message', (event) => {
-  const [port] = event.ports;
-  if (isWindowPortMessage(event.data) && port) serveWindow(port);
+const dataDir = process.env['FREETABLE_DATA_DIR'] ?? path.join(tmpdir(), 'freetable-data');
+startCore({
+  parentPort: process.parentPort,
+  paths: {
+    dataDir,
+    tempDir: path.join(tmpdir(), `freetable-${process.pid}`),
+    logsDir: path.join(dataDir, 'logs'),
+  },
 });

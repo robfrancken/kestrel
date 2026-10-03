@@ -1,2 +1,2 @@
-/** Placeholder: WP 1.2 implements this package (docs/superpowers/specs/2026-09-30-freetable/wp/). */
-export const packageName = '@freetable/driver-mysql' as const;
+// @freetable/driver-mysql: the MySQL and MariaDB drivers (WP 1.2). WP 0.2 ships the descriptors with real `info` only.
+export { mariadbDescriptor, mariadbInfo, mysqlDescriptor, mysqlInfo } from './descriptor';

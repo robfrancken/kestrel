@@ -1,0 +1,129 @@
+import { createCoreClient, createMemoryPair, type ElectronPortLike, type RpcTransport } from '@freetable/rpc';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { silentLogger, startCore, type CoreHandle, type ParentPortLike } from '../src';
+
+const paths = { dataDir: '/nowhere/data', tempDir: '/nowhere/tmp', logsDir: '/nowhere/logs' };
+const handles: CoreHandle[] = [];
+afterEach(() => {
+  for (const handle of handles.splice(0)) handle.close();
+});
+
+function start(parentPort: ParentPortLike | null = null): CoreHandle {
+  const handle = startCore({ parentPort, paths, logger: silentLogger, validateResults: true });
+  handles.push(handle);
+  return handle;
+}
+
+function connectedClient(core: CoreHandle) {
+  return connectWindow(core).client;
+}
+
+function connectWindow(core: CoreHandle) {
+  const [client, server] = createMemoryPair();
+  const origin = core.connect(server);
+  return { client: createCoreClient(client, { windowId: 'w1', validateResults: true }), origin };
+}
+
+/** An Electron MessagePortMain stand-in over one end of a memory pair. */
+function electronPort(transport: RpcTransport): ElectronPortLike {
+  const offs = new Map<unknown, () => void>();
+  const port = {
+    postMessage: (message: unknown) => transport.send(message as never),
+    on(event: string, listener: (event?: { data: unknown }) => void) {
+      const off =
+        event === 'message'
+          ? transport.onMessage((data) => listener({ data }))
+          : (transport.onClose?.(() => listener()) ?? (() => undefined));
+      offs.set(listener, off);
+      return port;
+    },
+    off(_event: string, listener: unknown) {
+      offs.get(listener)?.();
+      offs.delete(listener);
+      return port;
+    },
+    close: () => transport.close(),
+  };
+  return port as ElectronPortLike;
+}
+
+describe('startCore', () => {
+  it('answers drivers.list with the four built-in engines', async () => {
+    const core = connectedClient(start());
+    const drivers = await core.drivers.list();
+    expect(drivers.map((d) => d.engine)).toEqual(['mysql', 'mariadb', 'postgres', 'sqlite']);
+  });
+
+  it('answers other methods with UNSUPPORTED naming the owning WP', async () => {
+    const core = connectedClient(start());
+    await expect(core.connections.list()).rejects.toMatchObject({
+      code: 'UNSUPPORTED',
+      message: 'connections.list is not implemented yet (WP 1.7)',
+    });
+    await expect(core.query.cancel({ runId: 'r' })).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+  });
+
+  it('validates params before any handler runs', async () => {
+    const core = connectedClient(start());
+    await expect(core.connections.get({} as never)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
+
+  it('serves windows whose ports arrive over the parent port', async () => {
+    const listeners = new Set<(event: { data: unknown; ports: ElectronPortLike[] }) => void>();
+    const parent: ParentPortLike = {
+      postMessage: () => undefined,
+      on: (_event, listener) => listeners.add(listener),
+      off: (_event, listener) => listeners.delete(listener),
+    };
+    start(parent);
+    const [client, server] = createMemoryPair();
+    for (const listener of listeners) {
+      listener({ data: { type: 'something-else' }, ports: [] });
+      listener({ data: { type: 'window-port', windowId: 'w7' }, ports: [electronPort(server)] });
+    }
+    const core = createCoreClient(client, { windowId: 'w7' });
+    expect((await core.drivers.list()).length).toBe(4);
+  });
+
+  it('routes broadcast events to every window and origin events to one', async () => {
+    const handle = start();
+    const a = connectWindow(handle);
+    const b = connectWindow(handle);
+    await Promise.all([a.client.ready, b.client.ready]);
+    const seen: string[] = [];
+    a.client.on('schema.invalidated', () => seen.push('a:broadcast'));
+    b.client.on('schema.invalidated', () => seen.push('b:broadcast'));
+    a.client.on('prompt.cancelled', () => seen.push('a:origin'));
+    b.client.on('prompt.cancelled', () => seen.push('b:origin'));
+    handle.services.events.broadcast('schema.invalidated', {
+      connectionId: 'c',
+      database: null,
+      schema: null,
+      ref: null,
+    });
+    handle.services.events.toOrigin(b.origin, 'prompt.cancelled', { promptId: 'p1' });
+    // A response sent after the events arrives after them (spec 02 §4.3), so one round trip each flushes them.
+    await a.client.drivers.list();
+    await b.client.drivers.list();
+    expect(seen.sort()).toEqual(['a:broadcast', 'b:broadcast', 'b:origin']);
+  });
+
+  it('fails pending calls with CORE_RESTARTED when the core closes', async () => {
+    const handle = start();
+    const core = connectedClient(handle);
+    await core.ready;
+    handle.close();
+    await expect(core.drivers.list()).rejects.toMatchObject({ code: 'CORE_RESTARTED' });
+  });
+
+  it('wires stub services that fail with UNSUPPORTED, and a working memory store', async () => {
+    const { services } = start();
+    await expect(services.connections.open('c', { id: 'x', windowId: null })).rejects.toMatchObject({
+      code: 'UNSUPPORTED',
+    });
+    expect(services.jobs.list()).toEqual([]);
+    expect(services.store.settings.get()['grid.nullText']).toBe('NULL');
+    await expect(services.main.main.secrets.status()).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+  });
+});

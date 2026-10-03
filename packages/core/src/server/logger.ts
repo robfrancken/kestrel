@@ -1,0 +1,86 @@
+import { appendFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import path from 'node:path';
+
+import type { Logger } from '../services';
+
+export type LogLevel = 'error' | 'warn' | 'info' | 'debug';
+
+const RANK: Record<LogLevel, number> = { error: 0, warn: 1, info: 2, debug: 3 };
+const SECRET_KEY = /pass(word|phrase)?|secret|token|private.?key|ciphertext|plaintext|credential/i;
+const URL_CREDENTIALS = /(\/\/[^/\s:@]+):[^@\s/]*@/g;
+
+/** Scrubs secrets from log fields (spec 01 §4.10): secret-named keys and passwords inside connection URLs. */
+export function redact(value: unknown, depth = 0): unknown {
+  if (typeof value === 'string') return value.replace(URL_CREDENTIALS, '$1:[redacted]@');
+  if (depth > 5 || value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) return value.map((item) => redact(item, depth + 1));
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [
+      key,
+      SECRET_KEY.test(key) ? '[redacted]' : redact(item, depth + 1),
+    ]),
+  );
+}
+
+export interface FileLoggerOptions {
+  logsDir: string;
+  level: LogLevel;
+  /** Default 'core.log'. */
+  fileName?: string;
+  /** Rotate when the file would pass this size. Default 5 MB. */
+  maxBytes?: number;
+  /** Files kept, counting the current one. Default 5. */
+  maxFiles?: number;
+  now?: () => string;
+}
+
+/**
+ * JSON-lines logs in `logsDir`, rotated at 5 MB with 5 files kept (spec 01 §4.10). Writing never throws: a full
+ * disk must not take the core down.
+ */
+export function createFileLogger(options: FileLoggerOptions): Logger {
+  const fileName = options.fileName ?? 'core.log';
+  const maxBytes = options.maxBytes ?? 5 * 1024 * 1024;
+  const maxFiles = options.maxFiles ?? 5;
+  const now = options.now ?? (() => new Date().toISOString());
+  const file = path.join(options.logsDir, fileName);
+  const numbered = (n: number): string => path.join(options.logsDir, fileName.replace(/\.log$/, `.${n}.log`));
+  try {
+    mkdirSync(options.logsDir, { recursive: true });
+  } catch {
+    // Reported by the first write failing silently; the core still runs without logs.
+  }
+
+  const rotate = (): void => {
+    rmSync(numbered(maxFiles - 1), { force: true });
+    for (let n = maxFiles - 2; n >= 1; n--)
+      if (existsSync(numbered(n))) renameSync(numbered(n), numbered(n + 1));
+    renameSync(file, numbered(1));
+  };
+
+  const write = (level: LogLevel, message: string, fields?: Record<string, unknown>): void => {
+    if (RANK[level] > RANK[options.level]) return;
+    const line = `${JSON.stringify({ time: now(), level, msg: redact(message), ...(redact(fields ?? {}) as object) })}\n`;
+    try {
+      if (existsSync(file) && statSync(file).size + Buffer.byteLength(line) > maxBytes) rotate();
+      appendFileSync(file, line);
+    } catch {
+      // Logging must never crash the core (see above).
+    }
+  };
+
+  return {
+    error: (message, fields) => write('error', message, fields),
+    warn: (message, fields) => write('warn', message, fields),
+    info: (message, fields) => write('info', message, fields),
+    debug: (message, fields) => write('debug', message, fields),
+  };
+}
+
+/** A logger that drops everything, for tests. */
+export const silentLogger: Logger = {
+  error: () => undefined,
+  warn: () => undefined,
+  info: () => undefined,
+  debug: () => undefined,
+};
