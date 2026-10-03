@@ -1,0 +1,116 @@
+import { CORE_METHODS, ftError, type CoreMethodName } from '@freetable/contracts';
+import {
+  createCoreClient,
+  createCoreServer,
+  createMemoryPair,
+  type CoreClient,
+  type OriginPort,
+  type RpcTransport,
+} from '@freetable/rpc';
+
+import { SCENARIOS, type ScenarioName } from '../fixtures/scenarios';
+import { releaseOrigin } from './connections';
+import type { MockContext, MockHandlerMap } from './define';
+import type {} from './glob';
+import { sleep } from './latency';
+import type { StorageLike } from './persist';
+import { MockState } from './state';
+
+export interface MockCoreOptions {
+  /** Fixture set (spec 03 §13). Default 'default'. */
+  scenario?: ScenarioName;
+  /** `window.localStorage` in a browser, so a reload keeps history, workspace and settings. Default: memory only. */
+  storage?: StorageLike | null;
+  /** The clock; tests pin it. */
+  now?: () => Date;
+  /** Validate every result against the catalog (spec 02 §4.5: tests only). */
+  validateResults?: boolean;
+}
+
+export interface MockCore {
+  readonly scenario: ScenarioName;
+  /** Everything the mock holds, for tests that need to look inside. */
+  readonly state: MockState;
+  /** Serves the RPC API to one window over `transport`. */
+  connect(transport: RpcTransport): OriginPort;
+  /** A typed client connected over an in-memory pair. */
+  createClient(options?: { windowId?: string; validateResults?: boolean }): CoreClient;
+  /** Disconnects every window and stops timers. */
+  close(): void;
+}
+
+type HandlerModule = { default?: MockHandlerMap };
+
+/** Merges handler modules; a method registered twice, or not in the catalog, throws (spec 01 §3.2). */
+export function collectMockHandlers(
+  modules: Record<string, HandlerModule>,
+): Map<CoreMethodName, MockHandlerMap[CoreMethodName]> {
+  const found = new Map<CoreMethodName, MockHandlerMap[CoreMethodName]>();
+  const files = new Map<string, string>();
+  for (const [path, module] of Object.entries(modules).sort(([a], [b]) => a.localeCompare(b))) {
+    const file = path.split('/').pop() ?? path;
+    for (const [method, handler] of Object.entries(module.default ?? {})) {
+      if (!Object.hasOwn(CORE_METHODS, method))
+        throw ftError('INTERNAL', `Mock handler file ${file} registers unknown method ${method}`);
+      const name = method as CoreMethodName;
+      const previous = files.get(name);
+      if (previous)
+        throw ftError('INTERNAL', `Mock method ${method} is registered twice: in ${previous} and ${file}`);
+      files.set(name, file);
+      found.set(name, handler);
+    }
+  }
+  return found;
+}
+
+export function loadMockHandlers(): Record<string, HandlerModule> {
+  return import.meta.glob<HandlerModule>('../handlers/*.ts', { eager: true });
+}
+
+/** An in-memory core that implements the whole RPC API (spec 02 §5) and runs in a browser (spec 01 §5.3). */
+export function createMockCore(options: MockCoreOptions = {}): MockCore {
+  const scenario = SCENARIOS[options.scenario ?? 'default'];
+  const state = new MockState({
+    scenario,
+    storage: options.storage ?? null,
+    now: options.now ?? (() => new Date()),
+  });
+  const handlers = collectMockHandlers(loadMockHandlers());
+  const rpc: Record<string, unknown> = {};
+  for (const [method, handler] of handlers) {
+    if (!handler) continue;
+    rpc[method] = async (params: never, ctx: Pick<MockContext, 'signal' | 'origin' | 'emit'>) => {
+      const latency = scenario.latency(state.rng);
+      if (latency > 0) await sleep(latency, ctx.signal);
+      return (handler as (p: never, c: MockContext) => unknown)(params, { ...ctx, mock: state });
+    };
+  }
+  const server = createCoreServer({
+    handlers: rpc,
+    validateResults: options.validateResults ?? false,
+  });
+  state.events = {
+    broadcast: (event, payload) => server.broadcast(event, payload),
+    toOrigin: (origin, event, payload) => server.toOrigin(origin, event, payload),
+  };
+  const connect = (transport: RpcTransport): OriginPort => {
+    const origin = server.connect(transport);
+    transport.onClose?.(() => releaseOrigin(state, origin));
+    return origin;
+  };
+  return {
+    scenario: scenario.name,
+    state,
+    connect,
+    createClient(clientOptions = {}) {
+      const [client, serverEnd] = createMemoryPair();
+      connect(serverEnd);
+      return createCoreClient(client, clientOptions);
+    },
+    close() {
+      state.jobs.stopAll();
+      for (const run of state.runs.values()) run.controller.abort();
+      server.close();
+    },
+  };
+}

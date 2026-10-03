@@ -1,0 +1,27 @@
+import { defaultSettings, parseSettingValue, SETTING_KEYS, type SettingKey } from '@freetable/contracts';
+
+import { defineMockHandlers } from '../runtime/define';
+import type { MockState } from '../runtime/state';
+
+function changed(mock: MockState, keys: SettingKey[]) {
+  mock.persist('settings');
+  mock.events.broadcast('settings.changed', { settings: structuredClone(mock.settings), keys });
+  return structuredClone(mock.settings);
+}
+
+export default defineMockHandlers({
+  'settings.get': (_params, { mock }) => structuredClone(mock.settings),
+  'settings.set': ({ key, value }, { mock }) => {
+    mock.settings = { ...mock.settings, [key]: parseSettingValue(key, value) };
+    return changed(mock, [key]);
+  },
+  'settings.reset': ({ keys }, { mock }) => {
+    const defaults = defaultSettings();
+    const reset = keys ?? SETTING_KEYS;
+    mock.settings =
+      keys === undefined
+        ? defaults
+        : { ...mock.settings, ...Object.fromEntries(reset.map((k) => [k, defaults[k]])) };
+    return changed(mock, reset);
+  },
+});

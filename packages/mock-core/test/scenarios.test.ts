@@ -1,0 +1,107 @@
+import { describe, expect, it } from 'vitest';
+
+import { scenarioFromSearch } from '../src';
+import { ids, open, record, setup, until } from './helpers';
+
+describe('scenarios', () => {
+  it('reads ?scenario= from a query string', () => {
+    expect(scenarioFromSearch('?scenario=huge')).toBe('huge');
+    expect(scenarioFromSearch('?scenario=nope')).toBe('default');
+    expect(scenarioFromSearch('')).toBe('default');
+  });
+
+  it('starts empty in the empty scenario', async () => {
+    const { core, close } = setup({ scenario: 'empty' });
+    expect(await core.connections.list()).toEqual({ connections: [], groups: [] });
+    expect(await core.history.search({ limit: 10 })).toEqual([]);
+    close();
+  });
+
+  it('has 10,000 tables and a 1,000,000-row table in the huge scenario', async () => {
+    const { core, close } = setup({ scenario: 'huge' });
+    await open(core, ids.prodEu);
+    const bulk = await core.schema.objects({ connectionId: ids.prodEu, database: 'shop', schema: 'bulk' });
+    expect(bulk).toHaveLength(10_000);
+    const events = record(core, ['query.resultProgress', 'query.runFinished']);
+    await core.query.run({
+      connectionId: ids.prodEu,
+      sessionKey: 'tab:h',
+      sql: 'SELECT * FROM big_events',
+      sqlOffset: 0,
+    });
+    await until(() => events.some((e) => e.name === 'query.runFinished'), 10_000);
+    const last = events.filter((e) => e.name === 'query.resultProgress').at(-1)?.payload as {
+      resultId: string;
+      rowCount: number;
+    };
+    expect(last.rowCount).toBe(1_000_000);
+    const info = await core.results.info({ resultId: last.resultId });
+    expect(info.columns).toHaveLength(20);
+    const { rows } = await core.results.rows({ resultId: last.resultId, offset: 999_999, limit: 5 });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.[0]).toEqual({ $t: 'bigint', v: '1000000' });
+    close();
+  }, 20_000);
+
+  it('answers slowly in the slow scenario', async () => {
+    const { core, close } = setup({ scenario: 'slow' });
+    const t0 = Date.now();
+    await core.drivers.list();
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(190);
+    close();
+  });
+
+  it('fails queries and table pages in the errors scenario', async () => {
+    const { core, close } = setup({ scenario: 'errors' });
+    await open(core, ids.localSqlite);
+    await expect(
+      core.table.page({
+        ref: { connectionId: ids.localSqlite, database: 'main', schema: null, name: 'orders', kind: 'table' },
+        filters: null,
+        sort: [],
+        offset: 0,
+        limit: 10,
+      }),
+    ).rejects.toMatchObject({ code: 'QUERY_ERROR', engineCode: '42501' });
+    close();
+  });
+});
+
+describe('jobs', () => {
+  it('reports export progress at most 4 times a second, then finishes', async () => {
+    const { core, close } = setup();
+    await open(core, ids.localSqlite);
+    const events = record(core, ['job.progress', 'job.finished']);
+    const t0 = Date.now();
+    const { jobId } = await core.transfer.export({
+      source: {
+        kind: 'table',
+        ref: { connectionId: ids.localSqlite, database: 'main', schema: null, name: 'orders', kind: 'table' },
+        filters: null,
+        sort: [],
+      },
+      format: 'csv',
+      options: {},
+      filePath: '/tmp/orders.csv',
+    });
+    await until(() => events.some((e) => e.name === 'job.finished'));
+    const progress = events.filter((e) => e.name === 'job.progress');
+    expect(progress.length / ((Date.now() - t0) / 1000)).toBeLessThanOrEqual(4.5);
+    expect(events.at(-1)?.payload).toMatchObject({ jobId, status: 'ok', outputPath: '/tmp/orders.csv' });
+    expect((await core.jobs.list())[0]).toMatchObject({ jobId, status: 'ok', processed: 2000, total: 2000 });
+    close();
+  });
+
+  it('asks before restoring into production', async () => {
+    const { core, close } = setup();
+    await open(core, ids.prodEu);
+    const restore = await core.transfer.restore({
+      connectionId: ids.prodEu,
+      database: 'shop',
+      filePath: '/b.sql',
+      options: { clean: true, createDatabase: false, stopOnError: true, extraArgs: [] },
+    });
+    expect(restore).toMatchObject({ status: 'needsConfirmation', requireTypedName: true });
+    close();
+  });
+});

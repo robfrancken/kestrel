@@ -1,0 +1,327 @@
+import { CORE_METHODS, type CoreMethodName, type ObjectRef } from '@freetable/contracts';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { ids, open, setup, until } from './helpers';
+
+// WP 0.2 acceptance criterion 4: the mock implements every method of spec 02 §5. Each call below goes through the
+// typed client with result validation on, so a result that doesn't match its schema fails here.
+
+const called = new Set<CoreMethodName>();
+let teardown: (() => void) | null = null;
+afterEach(() => teardown?.());
+
+const ref = (name: string, extra: Partial<ObjectRef> = {}): ObjectRef => ({
+  connectionId: ids.prodEu,
+  database: 'shop',
+  schema: 'public',
+  name,
+  kind: 'table',
+  ...extra,
+});
+
+describe('every RPC method', () => {
+  it('answers with a valid result', async () => {
+    const { core, close } = setup();
+    teardown = close;
+    const call = async <T>(method: CoreMethodName, run: () => Promise<T>): Promise<T> => {
+      called.add(method);
+      return run();
+    };
+    const tab = 'tab:t1' as const;
+
+    // app, drivers, settings
+    await call('app.info', () => core.app.info());
+    await call('app.diagnostics', () => core.app.diagnostics());
+    await call('drivers.list', () => core.drivers.list());
+    await call('settings.get', () => core.settings.get());
+    await call('settings.set', () => core.settings.set({ key: 'grid.nullText', value: '∅' }));
+    await call('settings.reset', () => core.settings.reset({ keys: ['grid.nullText'] }));
+
+    // connections, groups, ssh, known hosts
+    const { connections } = await call('connections.list', () => core.connections.list());
+    const draft = { ...connections[2]!, id: undefined } as never;
+    await call('connections.get', () => core.connections.get({ id: ids.devMaria }));
+    const saved = await call('connections.save', () =>
+      core.connections.save({
+        draft: { ...(draft as object), name: 'copy of dev', secrets: { dbPassword: 'pw' } } as never,
+      }),
+    );
+    const dup = await call('connections.duplicate', () => core.connections.duplicate({ id: saved.id }));
+    await call('connections.move', () =>
+      core.connections.move({ items: [{ id: dup.id, groupId: null, order: 9 }] }),
+    );
+    await call('connections.parseUrl', () =>
+      core.connections.parseUrl({ url: 'postgres://ada:pw@db.example.com:6543/app?sslmode=require' }),
+    );
+    await call('connections.exportFile', () =>
+      core.connections.exportFile({ ids: [saved.id], filePath: '/tmp/c.json' }),
+    );
+    await call('connections.importFile', () => core.connections.importFile({ filePath: '/tmp/c.json' }));
+    await call('connections.delete', () => core.connections.delete({ id: dup.id }));
+    await call('connections.test', () => core.connections.test({ draft }));
+    await call('connections.external.detect', () => core.connections.external.detect());
+    const { candidates } = await call('connections.external.read', () =>
+      core.connections.external.read({ source: 'tableplus', includeSecrets: false }),
+    );
+    await call('connections.external.import', () =>
+      core.connections.external.import({
+        items: [{ key: candidates[0]!.key, draft: candidates[0]!.draft }],
+        groupId: null,
+      }),
+    );
+    const group = await call('groups.save', () =>
+      core.groups.save({ group: { name: 'New', parentId: null, order: 5, collapsed: false } }),
+    );
+    await call('groups.reorder', () =>
+      core.groups.reorder({ items: [{ id: group.id, parentId: null, order: 6 }] }),
+    );
+    await call('groups.delete', () => core.groups.delete({ id: group.id, moveChildrenTo: null }));
+    await call('ssh.configHosts', () => core.ssh.configHosts());
+    const hosts = await call('knownHosts.list', () => core.knownHosts.list());
+    await call('knownHosts.remove', () =>
+      core.knownHosts.remove({ id: hosts.find((h) => h.source === 'freetable')!.id }),
+    );
+
+    // prompts, open, state
+    called.add('prompts.respond');
+    called.add('connections.open');
+    await open(core, ids.prodEu);
+    await call('connections.state', () => core.connections.state({ id: ids.prodEu }));
+
+    // schema
+    await call('schema.databases', () => core.schema.databases({ connectionId: ids.prodEu }));
+    await call('schema.schemas', () => core.schema.schemas({ connectionId: ids.prodEu, database: 'shop' }));
+    await call('schema.objects', () =>
+      core.schema.objects({ connectionId: ids.prodEu, database: 'shop', schema: 'public' }),
+    );
+    await call('schema.table', () => core.schema.table({ ref: ref('orders') }));
+    await call('schema.ddl', () => core.schema.ddl({ ref: ref('orders') }));
+    await call('schema.search', () =>
+      core.schema.search({ connectionId: ids.prodEu, query: 'ord', limit: 5 }),
+    );
+    await call('schema.completion', () =>
+      core.schema.completion({ connectionId: ids.prodEu, database: 'shop', schema: 'public' }),
+    );
+    await call('schema.types', () => core.schema.types({ connectionId: ids.prodEu, database: 'shop' }));
+    await call('schema.refresh', () => core.schema.refresh({ connectionId: ids.prodEu }));
+
+    // sessions, safety, query, results
+    await call('sessions.configure', () =>
+      core.sessions.configure({
+        connectionId: ids.prodEu,
+        sessionKey: tab,
+        database: 'shop',
+        schema: 'public',
+      }),
+    );
+    await call('sessions.state', () => core.sessions.state({ connectionId: ids.prodEu, sessionKey: tab }));
+    await call('safety.classify', () =>
+      core.safety.classify({ connectionId: ids.prodEu, sql: 'SELECT 1; DELETE FROM orders' }),
+    );
+    await call('safety.level', () => core.safety.level({ connectionId: ids.prodEu }));
+    let resultId: string | null = null;
+    core.on('query.resultOpened', (e) => (resultId = e.result.resultId));
+    let finished = false;
+    core.on('query.runFinished', () => (finished = true));
+    await call('query.run', () =>
+      core.query.run({
+        connectionId: ids.prodEu,
+        sessionKey: tab,
+        sql: 'SELECT * FROM customers LIMIT 10',
+        sqlOffset: 0,
+      }),
+    );
+    await until(() => finished);
+    const id = resultId as unknown as string;
+    await call('query.cancel', () => core.query.cancel({ runId: 'run-unknown' }));
+    await call('results.info', () => core.results.info({ resultId: id }));
+    await call('results.rows', () => core.results.rows({ resultId: id, offset: 0, limit: 5 }));
+    await call('results.cell', () => core.results.cell({ resultId: id, row: 0, column: 1 }));
+    const view = await call('results.view', () =>
+      core.results.view({ resultId: id, sort: [{ column: 'id', direction: 'desc' }], filterText: null }),
+    );
+    await call('results.copy', () =>
+      core.results.copy({
+        resultId: id,
+        ranges: [{ rowStart: 0, rowEnd: 2, colStart: 0, colEnd: 3 }],
+        format: 'csv',
+        includeHeaders: true,
+      }),
+    );
+    await call('results.saveCell', () =>
+      core.results.saveCell({ resultId: id, row: 0, column: 1, filePath: '/tmp/cell.txt' }),
+    );
+    await call('results.close', () => core.results.close({ resultIds: [id, view.resultId] }));
+    await call('sessions.close', () => core.sessions.close({ connectionId: ids.prodEu, sessionKey: tab }));
+
+    // table, edits, structure (prod-eu confirms writes, so commits pass the preview's token)
+    await call('table.page', () =>
+      core.table.page({ ref: ref('customers'), filters: null, sort: [], offset: 0, limit: 50 }),
+    );
+    await call('table.count', () =>
+      core.table.count({ ref: ref('customers'), filters: null, mode: 'exact' }),
+    );
+    await call('table.sql', () =>
+      core.table.sql({ ref: ref('customers'), filters: null, sort: [], offset: 0, limit: 50 }),
+    );
+    await call('table.key', () => core.table.key({ ref: ref('customers') }));
+    const changes = [{ op: 'update' as const, key: { id: 1 }, set: { full_name: 'Ada L.' } }];
+    const preview = await call('edits.preview', () => core.edits.preview({ ref: ref('customers'), changes }));
+    await call('edits.commit', () =>
+      core.edits.commit({
+        ref: ref('customers'),
+        changes,
+        ...(preview.confirmation ? { confirmationToken: preview.confirmation.token } : {}),
+      }),
+    );
+    const op = {
+      kind: 'alterTable' as const,
+      ref: ref('customers'),
+      changes: [{ kind: 'setComment' as const, comment: 'Shoppers' }],
+    };
+    const structure = await call('structure.preview', () =>
+      core.structure.preview({ connectionId: ids.prodEu, database: 'shop', op }),
+    );
+    await call('structure.apply', () =>
+      core.structure.apply({
+        connectionId: ids.prodEu,
+        database: 'shop',
+        op,
+        ...(structure.confirmation ? { confirmationToken: structure.confirmation.token } : {}),
+      }),
+    );
+
+    // history, saved queries, workspace, drafts, uiState
+    const history = await call('history.search', () => core.history.search({ limit: 10 }));
+    await call('history.delete', () => core.history.delete({ ids: [history[0]!.id] }));
+    await call('history.clear', () => core.history.clear({ connectionId: ids.stagingShop }));
+    await call('savedQueries.list', () => core.savedQueries.list());
+    const folder = await call('savedQueries.saveFolder', () =>
+      core.savedQueries.saveFolder({ folder: { name: 'Mine', parentId: null, order: 3 } }),
+    );
+    const query = await call('savedQueries.save', () =>
+      core.savedQueries.save({
+        query: { name: 'q', sql: 'SELECT 1', folderId: folder.id, connectionId: null, order: 0 },
+      }),
+    );
+    await call('savedQueries.move', () =>
+      core.savedQueries.move({ items: [{ id: query.id, folderId: null, order: 1 }] }),
+    );
+    await call('savedQueries.delete', () => core.savedQueries.delete({ id: query.id }));
+    await call('savedQueries.deleteFolder', () => core.savedQueries.deleteFolder({ id: folder.id }));
+    const state = {
+      windowId: 'w1',
+      activeConnectionId: ids.prodEu,
+      connections: [],
+      layout: {
+        sidebarWidth: 260,
+        rightPanel: { open: false, width: 320, view: null },
+        bottomPanel: { open: false, height: 200, view: null },
+      },
+    };
+    await call('workspace.save', () => core.workspace.save({ state }));
+    await call('workspace.load', () => core.workspace.load({ windowId: 'w1' }));
+    await call('workspace.listWindows', () => core.workspace.listWindows());
+    await call('workspace.deleteWindow', () => core.workspace.deleteWindow({ windowId: 'w1' }));
+    await call('drafts.save', () =>
+      core.drafts.save({
+        draft: {
+          tabId: 't1',
+          content: 'SELECT',
+          cursor: 6,
+          selection: null,
+          updatedAt: '2026-10-02T00:00:00.000Z',
+        },
+      }),
+    );
+    await call('drafts.get', () => core.drafts.get({ tabId: 't1' }));
+    await call('drafts.delete', () => core.drafts.delete({ tabId: 't1' }));
+    await call('uiState.set', () => core.uiState.set({ key: 'k', value: { a: 1 } }));
+    await call('uiState.get', () => core.uiState.get({ key: 'k' }));
+
+    // transfer and jobs (local.sqlite is local: no confirmations for writes that aren't destructive)
+    await open(core, ids.localSqlite);
+    const sqliteRef = {
+      connectionId: ids.localSqlite,
+      database: 'main',
+      schema: null,
+      name: 'orders',
+      kind: 'table' as const,
+    };
+    const { jobId } = await call('transfer.export', () =>
+      core.transfer.export({
+        source: { kind: 'table', ref: sqliteRef, filters: null, sort: [] },
+        format: 'csv',
+        options: {},
+        filePath: '/tmp/o.csv',
+      }),
+    );
+    await call('jobs.list', () => core.jobs.list());
+    await call('jobs.cancel', () => core.jobs.cancel({ jobId }));
+    await call('transfer.csvPreview', () =>
+      core.transfer.csvPreview({ filePath: '/tmp/in.csv', targetEngine: 'sqlite' }),
+    );
+    const csvOptions = {
+      encoding: 'utf8' as const,
+      delimiter: ',',
+      quote: '"',
+      header: true,
+      nullText: null,
+      emptyAsNull: false,
+      trim: true,
+      useTransaction: true,
+      onError: 'abort' as const,
+      batchRows: 500,
+    };
+    await call('transfer.importCsv', () =>
+      core.transfer.importCsv({
+        filePath: '/tmp/in.csv',
+        target: { kind: 'existing', ref: sqliteRef },
+        mapping: [{ source: 0, target: 'id' }],
+        options: csvOptions,
+      }),
+    );
+    await call('transfer.runSqlFile', () =>
+      core.transfer.runSqlFile({
+        connectionId: ids.localSqlite,
+        database: null,
+        filePath: '/tmp/s.sql',
+        stopOnError: true,
+      }),
+    );
+    await call('transfer.tools', () => core.transfer.tools({ connectionId: ids.prodEu }));
+    const backupOptions = {
+      format: 'plain' as const,
+      schemaOnly: false,
+      dataOnly: false,
+      includeTables: [],
+      excludeTables: [],
+      noOwner: true,
+      noPrivileges: true,
+      singleTransaction: true,
+      routines: true,
+      triggers: true,
+      events: false,
+      extraArgs: [],
+    };
+    await call('transfer.backup', () =>
+      core.transfer.backup({
+        connectionId: ids.localSqlite,
+        database: null,
+        filePath: '/tmp/b.sql',
+        options: backupOptions,
+      }),
+    );
+    await call('transfer.restore', () =>
+      core.transfer.restore({
+        connectionId: ids.localSqlite,
+        database: null,
+        filePath: '/tmp/b.sql',
+        options: { clean: false, createDatabase: false, stopOnError: true, extraArgs: [] },
+      }),
+    );
+    await call('connections.close', () => core.connections.close({ id: ids.localSqlite }));
+
+    expect([...called].sort()).toEqual((Object.keys(CORE_METHODS) as CoreMethodName[]).sort());
+  }, 20_000);
+});

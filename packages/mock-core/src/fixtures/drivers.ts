@@ -1,0 +1,209 @@
+import type { DriverCapabilities, DriverInfo } from '@freetable/contracts';
+
+// The drivers the mock reports from drivers.list. A copy of the descriptors' `info` in packages/driver-* (the mock
+// runs in a browser and can't import them). The drivers contract test compares the two.
+
+const postgresInfo: DriverInfo = {
+  engine: 'postgres',
+  displayName: 'PostgreSQL',
+  icon: 'postgres',
+  defaultPort: 5432,
+  fields: [
+    { key: 'host', label: 'Host', kind: 'text', required: true, group: 'main', placeholder: 'localhost' },
+    { key: 'port', label: 'Port', kind: 'number', required: true, group: 'main', defaultValue: 5432 },
+    {
+      key: 'database',
+      label: 'Database',
+      kind: 'text',
+      required: false,
+      group: 'main',
+      placeholder: 'postgres',
+    },
+    { key: 'user', label: 'User', kind: 'text', required: true, group: 'main' },
+    { key: 'password', label: 'Password', kind: 'password', required: false, group: 'main' },
+    {
+      key: 'options.search_path',
+      label: 'Search path',
+      kind: 'text',
+      required: false,
+      group: 'advanced',
+      placeholder: 'public',
+    },
+    {
+      key: 'options.timezone',
+      label: 'Time zone',
+      kind: 'text',
+      required: false,
+      group: 'advanced',
+      help: 'Session time zone. Leave empty to use the server default.',
+    },
+  ],
+  capabilities: {
+    schemas: true,
+    multipleDatabases: true,
+    databaseSwitchInSession: false,
+    transactionalDdl: true,
+    returning: 'full',
+    cancel: true,
+    explain: true,
+    columnReorder: false,
+    objectKinds: [
+      'database',
+      'schema',
+      'table',
+      'partition',
+      'view',
+      'materializedView',
+      'foreignTable',
+      'function',
+      'procedure',
+      'trigger',
+      'sequence',
+      'type',
+      'index',
+    ],
+    backup: { kind: 'external', dump: ['pg_dump'], restore: ['pg_restore', 'psql'] },
+    identifierMaxLength: 63,
+  },
+  urlSchemes: ['postgres', 'postgresql'],
+  fileExtensions: [],
+};
+
+const fields: DriverInfo['fields'] = [
+  { key: 'host', label: 'Host', kind: 'text', required: true, group: 'main', placeholder: 'localhost' },
+  { key: 'port', label: 'Port', kind: 'number', required: true, group: 'main', defaultValue: 3306 },
+  { key: 'database', label: 'Database', kind: 'text', required: false, group: 'main' },
+  { key: 'user', label: 'User', kind: 'text', required: true, group: 'main' },
+  { key: 'password', label: 'Password', kind: 'password', required: false, group: 'main' },
+  {
+    key: 'socketPath',
+    label: 'Socket path',
+    kind: 'file',
+    required: false,
+    group: 'advanced',
+    fileMode: 'open',
+    help: 'Connect through a local Unix socket instead of host and port.',
+  },
+  {
+    key: 'options.charset',
+    label: 'Character set',
+    kind: 'text',
+    required: false,
+    group: 'advanced',
+    defaultValue: 'utf8mb4',
+  },
+  {
+    key: 'options.allowPublicKeyRetrieval',
+    label: 'Allow public key retrieval',
+    kind: 'boolean',
+    required: false,
+    group: 'advanced',
+    defaultValue: false,
+    help: 'Needed for caching_sha2_password logins without TLS.',
+  },
+];
+
+const capabilities = (flavor: 'mysql' | 'mariadb'): DriverCapabilities => ({
+  schemas: false,
+  multipleDatabases: true,
+  databaseSwitchInSession: true,
+  transactionalDdl: false,
+  returning: flavor === 'mariadb' ? 'insertDelete' : 'none',
+  cancel: true,
+  explain: true,
+  columnReorder: true,
+  objectKinds:
+    flavor === 'mariadb'
+      ? ['database', 'table', 'view', 'function', 'procedure', 'trigger', 'sequence', 'index']
+      : ['database', 'table', 'view', 'function', 'procedure', 'trigger', 'index'],
+  backup:
+    flavor === 'mariadb'
+      ? { kind: 'external', dump: ['mariadb-dump', 'mysqldump'], restore: ['mariadb', 'mysql'] }
+      : { kind: 'external', dump: ['mysqldump'], restore: ['mysql'] },
+  identifierMaxLength: 64,
+});
+
+const mysqlInfo: DriverInfo = {
+  engine: 'mysql',
+  displayName: 'MySQL',
+  icon: 'mysql',
+  defaultPort: 3306,
+  fields,
+  capabilities: capabilities('mysql'),
+  urlSchemes: ['mysql'],
+  fileExtensions: [],
+};
+
+const mariadbInfo: DriverInfo = {
+  engine: 'mariadb',
+  displayName: 'MariaDB',
+  icon: 'mariadb',
+  defaultPort: 3306,
+  fields,
+  capabilities: capabilities('mariadb'),
+  urlSchemes: ['mariadb'],
+  fileExtensions: [],
+};
+
+const sqliteInfo: DriverInfo = {
+  engine: 'sqlite',
+  displayName: 'SQLite',
+  icon: 'sqlite',
+  defaultPort: null,
+  fields: [
+    {
+      key: 'file',
+      label: 'Database file',
+      kind: 'file',
+      required: true,
+      group: 'main',
+      fileMode: 'openOrCreate',
+    },
+    {
+      key: 'options.create',
+      label: 'Create the file if it does not exist',
+      kind: 'boolean',
+      required: false,
+      group: 'advanced',
+      defaultValue: false,
+    },
+    {
+      key: 'options.foreignKeys',
+      label: 'Enforce foreign keys',
+      kind: 'boolean',
+      required: false,
+      group: 'advanced',
+      defaultValue: true,
+    },
+    {
+      key: 'options.busyTimeoutMs',
+      label: 'Busy timeout (ms)',
+      kind: 'number',
+      required: false,
+      group: 'advanced',
+      defaultValue: 5000,
+    },
+  ],
+  capabilities: {
+    schemas: false,
+    multipleDatabases: false,
+    databaseSwitchInSession: false,
+    transactionalDdl: true,
+    returning: 'full',
+    cancel: true,
+    explain: true,
+    columnReorder: false,
+    objectKinds: ['table', 'view', 'trigger', 'index'],
+    backup: { kind: 'builtin' },
+    identifierMaxLength: 1024,
+  },
+  urlSchemes: ['sqlite'],
+  fileExtensions: ['sqlite', 'sqlite3', 'db', 'db3'],
+};
+
+/** In the order the core's registry lists them (by driver file name). */
+export const DRIVERS: readonly DriverInfo[] = [mysqlInfo, mariadbInfo, postgresInfo, sqliteInfo];
+
+export function driverInfo(engine: string): DriverInfo | undefined {
+  return DRIVERS.find((d) => d.engine === engine);
+}
