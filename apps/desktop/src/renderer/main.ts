@@ -1,4 +1,9 @@
-import { CORE_PORT_MESSAGE, isPong, type Ping } from '../shared/handshake';
+import { isFtError } from '@freetable/contracts';
+import { createCoreClient, messagePortTransport } from '@freetable/rpc';
+
+import { CORE_PORT_MESSAGE } from '../shared/handshake';
+
+// Placeholder renderer until WP 0.4's app shell: proves the typed RPC reaches the core (WP 0.2 criterion 3).
 
 function element(testId: string): HTMLElement {
   const found = document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
@@ -23,17 +28,21 @@ function connectCore(): Promise<MessagePort> {
 }
 
 async function main(): Promise<void> {
-  const coreStatus = element('core-status');
-  const sqliteStatus = element('sqlite-status');
-  const port = await connectCore();
-  port.onmessage = (event: MessageEvent<unknown>) => {
-    if (isPong(event.data)) {
-      coreStatus.textContent = `core: pong from ${event.data.core}`;
-      sqliteStatus.textContent = `sqlite: ${event.data.sqlite}`;
+  const status = element('core-status');
+  const list = element('drivers');
+  const core = createCoreClient(messagePortTransport(await connectCore()));
+  try {
+    const drivers = await core.drivers.list();
+    status.textContent = `core: ${drivers.length} drivers`;
+    for (const driver of drivers) {
+      const item = document.createElement('li');
+      item.dataset['testid'] = `driver-${driver.engine}`;
+      item.textContent = driver.displayName;
+      list.append(item);
     }
-  };
-  const ping: Ping = { type: 'ping' };
-  port.postMessage(ping);
+  } catch (error) {
+    status.textContent = `core: error ${isFtError(error) ? error.code : 'unknown'}`;
+  }
 }
 
 void main();

@@ -39,8 +39,8 @@ test('the packaged app loads better-sqlite3 in the core and answers the renderer
   const app = await electron.launch({ executablePath: packagedExecutable(), env: appEnv(dataDir) });
   try {
     const page = await app.firstWindow();
-    await expect(page.getByTestId('core-status')).toHaveText('core: pong from @freetable/core');
-    await expect(page.getByTestId('sqlite-status')).toHaveText(/^sqlite: ok 3\.\d+\.\d+$/);
+    // The core loads better-sqlite3 before it serves anything (core-entry.ts), so an answer proves both.
+    await expect(page.getByTestId('core-status')).toHaveText('core: 4 drivers');
   } finally {
     await app.close();
     rmSync(dataDir, { recursive: true, force: true });

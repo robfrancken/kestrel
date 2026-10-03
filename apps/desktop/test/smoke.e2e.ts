@@ -19,8 +19,9 @@ function launch(dataDir: string): Promise<ElectronApplication> {
 
 async function expectCoreReachable(app: ElectronApplication): Promise<void> {
   const page = await app.firstWindow();
-  await expect(page.getByTestId('core-status')).toHaveText('core: pong from @freetable/core');
-  await expect(page.getByTestId('sqlite-status')).toHaveText(/^sqlite: ok 3\.\d+\.\d+$/);
+  await expect(page.getByTestId('core-status')).toHaveText('core: 4 drivers');
+  for (const engine of ['postgres', 'mysql', 'mariadb', 'sqlite'])
+    await expect(page.getByTestId(`driver-${engine}`)).toBeVisible();
 }
 
 test('the renderer reaches the core process over a MessagePort', async () => {
