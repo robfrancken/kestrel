@@ -1,0 +1,107 @@
+<script setup lang="ts">
+import { history, isolateHistory } from '@codemirror/commands';
+import { Compartment, EditorSelection, EditorState, type Extension } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
+import { onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
+
+import type { CursorChangeEvent, RunEvent, SqlEditorApi, SqlEditorProps } from './api';
+import { diffChange, fromHost } from './cm/sync';
+
+const props = withDefaults(defineProps<SqlEditorProps>(), {
+  schemaProvider: undefined,
+  readOnly: false,
+  errorMarkers: () => [],
+  keymap: () => ({}),
+  noStatementHint: 'No statement at the cursor',
+  phrases: () => ({}),
+});
+
+const emit = defineEmits<{
+  'update:modelValue': [value: string];
+  run: [event: RunEvent];
+  'cursor-change': [event: CursorChangeEvent];
+  format: [];
+}>();
+
+const host = useTemplateRef<HTMLDivElement>('host');
+const view = shallowRef<EditorView | null>(null);
+
+const readOnlyCompartment = new Compartment();
+const readOnlyExtension = (readOnly: boolean): Extension => [
+  EditorState.readOnly.of(readOnly),
+  EditorView.editable.of(!readOnly),
+];
+
+const listener = EditorView.updateListener.of((update) => {
+  if (update.docChanged && !update.transactions.some((tr) => tr.annotation(fromHost))) {
+    emit('update:modelValue', update.state.doc.toString());
+  }
+  if (update.selectionSet) {
+    const { from, to, head } = update.state.selection.main;
+    emit('cursor-change', { offset: head, selection: from === to ? null : { from, to } });
+  }
+});
+
+onMounted(() => {
+  const parent = host.value;
+  if (!parent) return;
+  view.value = new EditorView({
+    parent,
+    state: EditorState.create({
+      doc: props.modelValue,
+      extensions: [history(), readOnlyCompartment.of(readOnlyExtension(props.readOnly)), listener],
+    }),
+  });
+});
+
+onBeforeUnmount(() => {
+  view.value?.destroy();
+  view.value = null;
+});
+
+watch(
+  () => props.modelValue,
+  (value) => {
+    const current = view.value;
+    if (!current) return;
+    const changes = diffChange(current.state.doc, value);
+    if (changes) current.dispatch({ changes, annotations: [fromHost.of(true), isolateHistory.of('full')] });
+  },
+);
+
+watch(
+  () => props.readOnly,
+  (readOnly) =>
+    view.value?.dispatch({ effects: readOnlyCompartment.reconfigure(readOnlyExtension(readOnly)) }),
+);
+
+const clamp = (offset: number): number => Math.max(0, Math.min(offset, view.value?.state.doc.length ?? 0));
+
+const api: SqlEditorApi = {
+  focus: () => view.value?.focus(),
+  setCursor: (offset) => view.value?.dispatch({ selection: { anchor: clamp(offset) }, scrollIntoView: true }),
+  revealRange: (from, to) =>
+    view.value?.dispatch({
+      selection: EditorSelection.single(clamp(from), clamp(to)),
+      effects: EditorView.scrollIntoView(clamp(from), { y: 'center' }),
+    }),
+  format: () => emit('format'),
+  formatWith: (fn) => {
+    const current = view.value;
+    if (!current) return;
+    const changes = diffChange(current.state.doc, fn(current.state.doc.toString()));
+    if (changes) current.dispatch({ changes, userEvent: 'format' });
+  },
+  insertText: (text) => {
+    const current = view.value;
+    if (!current) return;
+    current.dispatch(current.state.replaceSelection(text), { userEvent: 'input' });
+  },
+};
+
+defineExpose(api);
+</script>
+
+<template>
+  <div ref="host" class="sql-editor h-full min-h-0" data-testid="sql-editor" />
+</template>
