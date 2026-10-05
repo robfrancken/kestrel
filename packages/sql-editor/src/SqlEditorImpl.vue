@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { history, isolateHistory } from '@codemirror/commands';
-import { Compartment, EditorSelection, EditorState, type Extension } from '@codemirror/state';
+import { isolateHistory } from '@codemirror/commands';
+import { Compartment, EditorSelection, EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
 
 import type { CursorChangeEvent, RunEvent, SqlEditorApi, SqlEditorProps } from './api';
+import { baseExtensions, dialectExtensions, readOnlyExtensions, settingsExtensions } from './cm/base';
+import { currentStatement } from './cm/current-statement';
 import { diffChange, fromHost } from './cm/sync';
 
 const props = withDefaults(defineProps<SqlEditorProps>(), {
@@ -27,10 +29,8 @@ const host = useTemplateRef<HTMLDivElement>('host');
 const view = shallowRef<EditorView | null>(null);
 
 const readOnlyCompartment = new Compartment();
-const readOnlyExtension = (readOnly: boolean): Extension => [
-  EditorState.readOnly.of(readOnly),
-  EditorView.editable.of(!readOnly),
-];
+const dialectCompartment = new Compartment();
+const settingsCompartment = new Compartment();
 
 const listener = EditorView.updateListener.of((update) => {
   if (update.docChanged && !update.transactions.some((tr) => tr.annotation(fromHost))) {
@@ -49,7 +49,14 @@ onMounted(() => {
     parent,
     state: EditorState.create({
       doc: props.modelValue,
-      extensions: [history(), readOnlyCompartment.of(readOnlyExtension(props.readOnly)), listener],
+      extensions: [
+        baseExtensions(),
+        dialectCompartment.of(dialectExtensions(props.dialect)),
+        settingsCompartment.of(settingsExtensions(props.settings)),
+        readOnlyCompartment.of(readOnlyExtensions(props.readOnly)),
+        currentStatement(),
+        listener,
+      ],
     }),
   });
 });
@@ -72,7 +79,7 @@ watch(
 watch(
   () => props.readOnly,
   (readOnly) =>
-    view.value?.dispatch({ effects: readOnlyCompartment.reconfigure(readOnlyExtension(readOnly)) }),
+    view.value?.dispatch({ effects: readOnlyCompartment.reconfigure(readOnlyExtensions(readOnly)) }),
 );
 
 const clamp = (offset: number): number => Math.max(0, Math.min(offset, view.value?.state.doc.length ?? 0));

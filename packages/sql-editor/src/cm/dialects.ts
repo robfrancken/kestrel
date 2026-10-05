@@ -1,0 +1,19 @@
+import { MariaSQL, MySQL, PostgreSQL, SQLite, StandardSQL, type SQLDialect } from '@codemirror/lang-sql';
+import { Facet } from '@codemirror/state';
+import type { SqlDialect } from '@suite/sql-tools';
+
+// WP 1.10 item 2: the CodeMirror dialect for each of our dialect ids.
+const DIALECTS: Record<SqlDialect, SQLDialect> = {
+  postgres: PostgreSQL,
+  mysql: MySQL,
+  mariadb: MariaSQL,
+  sqlite: SQLite,
+  generic: StandardSQL,
+};
+
+export const dialectFor = (dialect: SqlDialect): SQLDialect => DIALECTS[dialect];
+
+/** The editor's dialect id, for the extensions that call sql-tools (current statement, run, completion). */
+export const sqlDialect = Facet.define<SqlDialect, SqlDialect>({
+  combine: (values) => values[0] ?? 'generic',
+});
