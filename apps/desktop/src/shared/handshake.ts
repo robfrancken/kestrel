@@ -13,3 +13,6 @@ export const WINDOW_PORT_MESSAGE = 'window-port';
 export const SHUTDOWN_MESSAGE = 'shutdown';
 /** IPC channel the main process uses to tell every window that the core restarted, so it re-handshakes. */
 export const CORE_RESTARTED_CHANNEL = 'suite:core-restarted';
+/** Test builds only: main asks the core to round-trip a secret through `main.secrets.*`, and the core answers. */
+export const TEST_SECRETS_MESSAGE = 'test-secrets';
+export const TEST_SECRETS_RESULT_MESSAGE = 'test-secrets-result';

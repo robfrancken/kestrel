@@ -7,15 +7,23 @@ import {
   BrowserWindow,
   ipcMain,
   MessageChannelMain,
+  safeStorage,
   type MessagePortMain,
   type UtilityProcess,
 } from 'electron';
 
-import { CONNECT_CORE_CHANNEL, CORE_RESTARTED_CHANNEL } from '../shared/handshake';
+import {
+  CONNECT_CORE_CHANNEL,
+  CORE_RESTARTED_CHANNEL,
+  TEST_SECRETS_MESSAGE,
+  TEST_SECRETS_RESULT_MESSAGE,
+} from '../shared/handshake';
 import { forkCoreProcess } from './core-process';
 import { createCoreSupervisor } from './core-supervisor';
 import { resolveDataDir } from './data-dir';
 import { showFatalScreen, type FatalScreen } from './fatal';
+import { serveMainRpc, utilityProcessTransport } from './main-rpc';
+import { createSecretService } from './secrets';
 import { installTestHooks, isTestBuild } from './test-hooks';
 import { createWindowManager } from './windows';
 
@@ -37,6 +45,8 @@ function main(): void {
   let currentCore: UtilityProcess | null = null;
   let fatalScreen: FatalScreen | null = null;
   let testClipboard = '';
+  let stopMainRpc: (() => void) | null = null;
+  const secrets = createSecretService(safeStorage, process.platform);
   const supervisor = createCoreSupervisor<MessagePortMain>({
     fork: () =>
       forkCoreProcess(path.join(__dirname, 'core.js'), {
@@ -47,6 +57,9 @@ function main(): void {
     createChannel: () => new MessageChannelMain(),
     onStart(child) {
       currentCore = child as UtilityProcess;
+      // Each core gets its own `main.*` server on its parent port; the previous one died with its core.
+      stopMainRpc?.();
+      stopMainRpc = serveMainRpc(utilityProcessTransport(currentCore), secrets);
     },
     onRestart() {
       fatalScreen?.close();
@@ -121,6 +134,21 @@ function main(): void {
       coreState: () => supervisor.state(),
       corePid: () => currentCore?.pid ?? -1,
       clipboardText: () => testClipboard,
+      secretsRoundTrip: (plaintext) =>
+        new Promise((resolve, reject) => {
+          const core = currentCore;
+          if (!core) return reject(new Error('The core is not running.'));
+          const id = Math.random().toString(36).slice(2);
+          const onMessage = (message: unknown): void => {
+            const data = message as { type?: unknown; id?: unknown; error?: string } | null;
+            if (data?.type !== TEST_SECRETS_RESULT_MESSAGE || data.id !== id) return;
+            core.off('message', onMessage);
+            if (data.error) reject(new Error(data.error));
+            else resolve(data as never);
+          };
+          core.on('message', onMessage);
+          core.postMessage({ type: TEST_SECRETS_MESSAGE, id, plaintext });
+        }),
       coreDriverCount: () => callCore(async (client) => (await client.drivers.list()).length),
     });
   }

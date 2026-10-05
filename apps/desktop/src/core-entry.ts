@@ -5,7 +5,7 @@ import { startCore } from '@suite/core';
 import Database from 'better-sqlite3';
 
 import { parseCoreArgs } from './main/core-args';
-import { SHUTDOWN_MESSAGE } from './shared/handshake';
+import { SHUTDOWN_MESSAGE, TEST_SECRETS_MESSAGE, TEST_SECRETS_RESULT_MESSAGE } from './shared/handshake';
 
 // The core utility process (spec 01 §2.2). The main process forks it with its paths and log level (core-args.ts).
 
@@ -45,3 +45,33 @@ process.parentPort.on('message', (event: { data: unknown }) => {
     process.exit(0);
   }
 });
+
+// Test builds only (SUITE_TEST=1): round-trip a secret through the core's `main.*` client, so the E2E tests prove
+// the parent-port path (WP 1.8 acceptance criterion 4).
+if (process.env['SUITE_TEST'] === '1') {
+  process.parentPort.on('message', (event: { data: unknown }) => {
+    const data = event.data as { type?: unknown; id?: unknown; plaintext?: unknown } | null;
+    if (data?.type !== TEST_SECRETS_MESSAGE || typeof data.plaintext !== 'string') return;
+    const secrets = core.services.main.main.secrets;
+    void (async () => {
+      try {
+        const { ciphertext } = await secrets.encrypt({ plaintext: data.plaintext as string });
+        const { plaintext } = await secrets.decrypt({ ciphertext });
+        const status = await secrets.status();
+        process.parentPort.postMessage({
+          type: TEST_SECRETS_RESULT_MESSAGE,
+          id: data.id,
+          ciphertext,
+          plaintext,
+          status,
+        });
+      } catch (error) {
+        process.parentPort.postMessage({
+          type: TEST_SECRETS_RESULT_MESSAGE,
+          id: data.id,
+          error: String(error),
+        });
+      }
+    })();
+  });
+}

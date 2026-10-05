@@ -17,6 +17,12 @@ export interface MainTestHooks {
   coreDriverCount(): Promise<number>;
   /** What the app copied to the clipboard; test builds never write the real one. */
   clipboardText(): string;
+  /** Has the core encrypt, decrypt and read the status through `main.secrets.*`. */
+  secretsRoundTrip(plaintext: string): Promise<{
+    ciphertext: string;
+    plaintext: string;
+    status: { available: boolean; backend: string; weak: boolean };
+  }>;
 }
 
 export function isTestBuild(env: Record<string, string | undefined> = process.env): boolean {
