@@ -154,5 +154,5 @@ defineExpose(api);
 </script>
 
 <template>
-  <div ref="host" class="sql-editor h-full min-h-0" data-testid="sql-editor" />
+  <div ref="host" class="sql-editor" style="height: 100%; min-height: 0" data-testid="sql-editor" />
 </template>
