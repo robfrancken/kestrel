@@ -2,10 +2,11 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { _electron as electron, expect, test } from '@playwright/test';
+import { _electron as electron, test } from '@playwright/test';
 import { brand } from '@suite/brand';
 
 import { appEnv } from './app-env';
+import { expectCoreReachable, expectShellOrPendingCore } from './renderer-checks';
 
 const dist = path.resolve(__dirname, '../dist');
 
@@ -37,13 +38,17 @@ function packagedExecutable(): string {
   return found;
 }
 
-test('the packaged app loads better-sqlite3 in the core and answers the renderer', async () => {
+test('the packaged app runs the Vue renderer and loads better-sqlite3 in the core, which answers it', async () => {
   const dataDir = mkdtempSync(path.join(tmpdir(), 'suite-packaged-'));
-  const app = await electron.launch({ executablePath: packagedExecutable(), env: appEnv(dataDir) });
+  const app = await electron.launch({
+    executablePath: packagedExecutable(),
+    env: appEnv(dataDir, { testBuild: true }),
+  });
   try {
     const page = await app.firstWindow();
+    await expectShellOrPendingCore(page);
     // The core loads better-sqlite3 before it serves anything (core-entry.ts), so an answer proves both.
-    await expect(page.getByTestId('core-status')).toHaveText('core: 4 drivers');
+    await expectCoreReachable(page);
   } finally {
     await app.close();
     rmSync(dataDir, { recursive: true, force: true });

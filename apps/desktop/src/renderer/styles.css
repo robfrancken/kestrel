@@ -1,0 +1,2 @@
+/* The ui-kit's theme and Tailwind layers, which the app shell expects (packages/app/README.md, Mounting). */
+@import '@suite/ui-kit/styles.css';

@@ -1,52 +1,35 @@
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
 
-import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { brand } from '@suite/brand';
 
 import { appEnv } from './app-env';
+import { freshDataDir, launch, mainEntry, removeDataDir } from './launch';
+import { expectCoreReachable, expectShellOrPendingCore } from './renderer-checks';
 
-const mainEntry = path.resolve(__dirname, '../out/main/index.js');
-
-function freshDataDir(): string {
-  return mkdtempSync(path.join(tmpdir(), 'suite-smoke-'));
-}
-
-function launch(dataDir: string): Promise<ElectronApplication> {
-  return electron.launch({ args: [mainEntry], env: appEnv(dataDir) });
-}
-
-async function expectCoreReachable(app: ElectronApplication): Promise<void> {
-  const page = await app.firstWindow();
-  await expect(page.getByTestId('core-status')).toHaveText('core: 4 drivers');
-  for (const engine of ['postgres', 'mysql', 'mariadb', 'sqlite'])
-    await expect(page.getByTestId(`driver-${engine}`)).toBeVisible();
-}
-
-test('the renderer reaches the core process over a MessagePort', async () => {
+test('the window runs the app renderer, which reaches the core over a MessagePort', async () => {
   const dataDir = freshDataDir();
   const app = await launch(dataDir);
   try {
-    await expectCoreReachable(app);
+    const page = await app.firstWindow();
+    await expectShellOrPendingCore(page);
+    await expectCoreReachable(page);
   } finally {
     await app.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeDataDir(dataDir);
   }
 });
 
 test('the app takes its name from @suite/brand', async () => {
   const dataDir = freshDataDir();
-  const app = await launch(dataDir);
+  const app = await launch(dataDir, { testBuild: false });
   try {
     const page = await app.firstWindow();
-    await expect(page.getByTestId('app-name')).toHaveText(brand.name);
-    await expect(page).toHaveTitle(brand.name);
+    await expect(page).toHaveTitle(new RegExp(brand.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
     expect(await app.evaluate(({ app: electronApp }) => electronApp.getName())).toBe(brand.name);
   } finally {
     await app.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeDataDir(dataDir);
   }
 });
 
@@ -54,10 +37,10 @@ test('instances with different data directories run side by side', async () => {
   const dirs = [freshDataDir(), freshDataDir()];
   const apps = await Promise.all(dirs.map((dir) => launch(dir)));
   try {
-    for (const app of apps) await expectCoreReachable(app);
+    for (const app of apps) await expectCoreReachable(await app.firstWindow());
   } finally {
     await Promise.all(apps.map((app) => app.close()));
-    for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+    for (const dir of dirs) removeDataDir(dir);
   }
 });
 
@@ -65,7 +48,7 @@ test('a second instance with the same data directory exits and leaves the first 
   const dataDir = freshDataDir();
   const first = await launch(dataDir);
   try {
-    await expectCoreReachable(first);
+    await expectCoreReachable(await first.firstWindow());
     const { default: electronBinary } = (await import('electron')) as unknown as { default: string };
     const exitCode = await new Promise<number | null>((resolve) => {
       const second = spawn(electronBinary, [mainEntry], { env: appEnv(dataDir), stdio: 'ignore' });
@@ -75,6 +58,6 @@ test('a second instance with the same data directory exits and leaves the first 
     expect(first.windows()).toHaveLength(1);
   } finally {
     await first.close();
-    rmSync(dataDir, { recursive: true, force: true });
+    removeDataDir(dataDir);
   }
 });

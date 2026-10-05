@@ -1,0 +1,30 @@
+import { expect, type Page } from '@playwright/test';
+
+// Checks shared by the smoke and packaged tests: the Vue renderer ran, and the core answers it.
+
+interface TestWindow {
+  suiteTest?: { drivers(): Promise<string[]>; mountError(): string | null; coreStatus(): string | null };
+}
+
+/** `drivers.list` over a real window port (test builds only). */
+export async function expectCoreReachable(page: Page): Promise<void> {
+  await page.waitForFunction(() => (window as TestWindow).suiteTest !== undefined);
+  const engines = await page.evaluate(() => (window as TestWindow).suiteTest?.drivers());
+  expect(engines?.sort()).toEqual(['mariadb', 'mysql', 'postgres', 'sqlite']);
+}
+
+/**
+ * The app shell mounted, or, while the core can't serve its startup calls yet (settings.get arrives with WP 1.7),
+ * the renderer's start-failure screen naming UNSUPPORTED. Either proves the Vue bundle loaded and ran mountApp().
+ */
+export async function expectShellOrPendingCore(page: Page): Promise<'shell' | 'pending-core'> {
+  await expect(
+    page.locator('[data-testid="shell.root"], [data-testid="app.startFailed"]').first(),
+  ).toBeVisible();
+  if ((await page.getByTestId('shell.root').count()) > 0) {
+    await expect(page.getByTestId('shell.welcome')).toBeVisible();
+    return 'shell';
+  }
+  await expect(page.getByTestId('app.startFailed')).toContainText('UNSUPPORTED');
+  return 'pending-core';
+}

@@ -1,5 +1,7 @@
 import { resolve } from 'node:path';
 
+import tailwindcss from '@tailwindcss/vite';
+import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'electron-vite';
 
 // Workspace packages are devDependencies, so electron-vite bundles them.
@@ -22,8 +24,10 @@ export default defineConfig({
       },
     },
   },
+  // The renderer is the Vue app shell from @suite/app (WP 1.8): Vue SFCs and the ui-kit's Tailwind styles.
   renderer: {
     root: resolve(__dirname, 'src/renderer'),
+    plugins: [vue(), tailwindcss()],
     build: {
       rollupOptions: {
         input: { index: resolve(__dirname, 'src/renderer/index.html') },

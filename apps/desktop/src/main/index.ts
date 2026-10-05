@@ -15,6 +15,7 @@ import {
 import {
   CONNECT_CORE_CHANNEL,
   CORE_RESTARTED_CHANNEL,
+  PRELOAD_ARG,
   TEST_SECRETS_MESSAGE,
   TEST_SECRETS_RESULT_MESSAGE,
 } from '../shared/handshake';
@@ -22,6 +23,7 @@ import { forkCoreProcess } from './core-process';
 import { createCoreSupervisor } from './core-supervisor';
 import { resolveDataDir } from './data-dir';
 import { showFatalScreen, type FatalScreen } from './fatal';
+import { registerWindowIpc } from './ipc';
 import { serveMainRpc, utilityProcessTransport } from './main-rpc';
 import { createSecretService } from './secrets';
 import { installTestHooks, isTestBuild } from './test-hooks';
@@ -93,8 +95,9 @@ function main(): void {
     stateFile: path.join(dataDir, 'windows.json'),
     preloadPath: path.join(__dirname, '../preload/index.js'),
     preloadArguments: (windowId) => [
-      `--suite-window-id=${windowId}`,
-      `--suite-test=${testBuild ? '1' : '0'}`,
+      `${PRELOAD_ARG.windowId}${windowId}`,
+      `${PRELOAD_ARG.testBuild}${testBuild ? '1' : '0'}`,
+      `${PRELOAD_ARG.appVersion}${app.getVersion()}`,
     ],
     async load(window, query) {
       const devServerUrl = process.env['ELECTRON_RENDERER_URL'];
@@ -118,6 +121,13 @@ function main(): void {
   ipcMain.on(CONNECT_CORE_CHANNEL, (event) => {
     const owner = windows.windowFor(event.sender);
     if (owner) supervisor.connectWindow(event.sender, owner.id);
+  });
+
+  registerWindowIpc({
+    windowFor: (contents) => windows.windowFor(contents),
+    newWindow: (options) => windows.createWindow(options),
+    isTestBuild: testBuild,
+    crashCore: () => supervisor.crash(),
   });
 
   if (testBuild) {

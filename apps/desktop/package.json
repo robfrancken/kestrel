@@ -18,12 +18,17 @@
     "@suite/contracts": "workspace:*",
     "@suite/core": "workspace:*",
     "@suite/rpc": "workspace:*",
+    "@suite/ui-kit": "workspace:*",
+    "@tailwindcss/vite": "^4.3.3",
     "@types/better-sqlite3": "^9.6.0",
+    "@vitejs/plugin-vue": "^6.0.9",
     "electron": "44.4.5",
     "electron-builder": "^26.15.3",
     "electron-vite": "^5.0.0",
+    "tailwindcss": "^4.3.3",
     "uuid": "^14.0.2",
-    "vite": "^7.3.6"
+    "vite": "^7.3.6",
+    "vue": "^3.5.43"
   },
   "dependencies": {
     "better-sqlite3": "^13.0.3",
