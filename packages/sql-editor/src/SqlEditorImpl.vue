@@ -6,6 +6,7 @@ import { onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'v
 
 import type { CursorChangeEvent, RunEvent, SqlEditorApi, SqlEditorProps } from './api';
 import { baseExtensions, dialectExtensions, readOnlyExtensions, settingsExtensions } from './cm/base';
+import { schemaProviderFacet } from './cm/completion/source';
 import { currentStatement } from './cm/current-statement';
 import { runAll, runExtensions, runHintText, runListener, runStatement } from './cm/run';
 import { diffChange, fromHost } from './cm/sync';
@@ -33,6 +34,7 @@ const readOnlyCompartment = new Compartment();
 const dialectCompartment = new Compartment();
 const settingsCompartment = new Compartment();
 const hintCompartment = new Compartment();
+const providerCompartment = new Compartment();
 
 const listener = EditorView.updateListener.of((update) => {
   if (update.docChanged && !update.transactions.some((tr) => tr.annotation(fromHost))) {
@@ -56,6 +58,7 @@ onMounted(() => {
         dialectCompartment.of(dialectExtensions(props.dialect)),
         settingsCompartment.of(settingsExtensions(props.settings)),
         readOnlyCompartment.of(readOnlyExtensions(props.readOnly)),
+        providerCompartment.of(schemaProviderFacet.of(props.schemaProvider)),
         currentStatement(),
         runExtensions(),
         runListener.of((event) => emit('run', event)),
