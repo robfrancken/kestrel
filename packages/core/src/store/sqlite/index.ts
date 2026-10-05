@@ -4,7 +4,11 @@ import { v7 as uuidv7 } from 'uuid';
 import type { MemoryStoreOptions } from '../memory';
 import type { AppStore } from '../types';
 import type { RepoContext } from './context';
+import { createConnectionsRepo } from './connections';
 import { openDatabase } from './database';
+import { createGroupsRepo } from './groups';
+import { createKnownHostsRepo } from './known-hosts';
+import { createSecretsRepo } from './secrets';
 import { createUiStateRepo } from './ui-state';
 
 export type SqliteStoreOptions = MemoryStoreOptions;
@@ -28,11 +32,12 @@ export function createSqliteStore(file: string, options: SqliteStoreOptions = {}
     throw ftError('UNSUPPORTED', 'Not implemented yet (WP 1.7)');
   };
   const unimplemented = new Proxy({}, { get: () => pending }) as never;
+  const secrets = createSecretsRepo(ctx);
   return {
-    connections: unimplemented,
-    groups: unimplemented,
-    secrets: unimplemented,
-    knownHosts: unimplemented,
+    connections: createConnectionsRepo(ctx, secrets),
+    groups: createGroupsRepo(ctx),
+    secrets,
+    knownHosts: createKnownHostsRepo(ctx),
     history: unimplemented,
     savedQueries: unimplemented,
     workspace: unimplemented,
