@@ -174,6 +174,27 @@ describe('createCoreSupervisor', () => {
     expect(posted).toHaveLength(1);
   });
 
+  it('a window that closed while the core restarted does not stop the restart', async () => {
+    const { supervisor, children, onRestart } = setup();
+    supervisor.start();
+    children[0]?.exit(1);
+    supervisor.connectWindow(
+      {
+        postMessage: () => {
+          throw new Error('Object has been destroyed');
+        },
+      },
+      'gone',
+    );
+    const posted: unknown[] = [];
+    supervisor.connectWindow({ postMessage: (_c, _m, transfer) => posted.push(transfer) }, 'alive');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(children).toHaveLength(2);
+    expect(onRestart).toHaveBeenCalledTimes(1);
+    expect(posted).toHaveLength(1);
+    expect(supervisor.state()).toBe('running');
+  });
+
   it('shutdown asks the core to close and resolves when it exits, without restarting', async () => {
     const { supervisor, children, current, onRestart } = setup();
     supervisor.start();

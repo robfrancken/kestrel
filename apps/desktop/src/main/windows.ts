@@ -2,6 +2,7 @@ import { BrowserWindow, screen, type WebContents } from 'electron';
 import { v7 as uuidv7 } from 'uuid';
 
 import {
+  closeEndsSession,
   DEFAULT_HEIGHT,
   DEFAULT_WIDTH,
   fitToDisplays,
@@ -82,6 +83,12 @@ export function createWindowManager(options: WindowManagerOptions): WindowManage
     saveTimer = setTimeout(save, SAVE_DELAY_MS);
   };
 
+  function beginQuit(): void {
+    if (quitting) return;
+    save();
+    quitting = true;
+  }
+
   function createWindow(create: CreateWindowOptions = {}, saved?: SavedWindow): BrowserWindow {
     const windowId = create.windowId ?? uuidv7();
     const display = screen.getPrimaryDisplay();
@@ -132,6 +139,11 @@ export function createWindowManager(options: WindowManagerOptions): WindowManage
       'leave-full-screen',
     ])
       window.on(event as 'resize', scheduleSave);
+    // The last window on Windows and Linux takes the app with it: keep it, and its workspace, for restore.
+    window.on('close', () => {
+      const open = [...windows.values()].filter((w) => !w.isDestroyed()).length;
+      if (closeEndsSession({ platform: process.platform, openWindows: open })) beginQuit();
+    });
     window.on('closed', () => {
       if (quitting) return;
       windows.delete(windowId);
@@ -168,11 +180,7 @@ export function createWindowManager(options: WindowManagerOptions): WindowManage
     },
     ids: () => [...windows.keys()],
     webPreferences: (windowId) => preferences.get(windowId) ?? null,
-    beginQuit() {
-      if (quitting) return;
-      save();
-      quitting = true;
-    },
+    beginQuit,
     save,
   };
 }

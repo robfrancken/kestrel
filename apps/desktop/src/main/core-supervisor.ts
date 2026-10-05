@@ -59,14 +59,22 @@ export function createCoreSupervisor<Port>(options: CoreSupervisorOptions<Port>)
   let pending: { target: PortTarget<Port>; windowId: string | null }[] = [];
   let stopped: (() => void) | null = null;
 
+  /** A window may have closed since it asked; that must not stop the others or the restart. */
+  function handOver(core: CoreChild<Port>, target: PortTarget<Port>, windowId: string | null): void {
+    try {
+      connectWindowPort(core, target, windowId, options.createChannel);
+    } catch {
+      // The window is gone: nothing to connect.
+    }
+  }
+
   function spawn(isRestart: boolean): void {
     const current = options.fork();
     child = current;
     state = 'running';
     current.on('exit', (code) => onExit(current, code));
     options.onStart?.(current);
-    for (const request of pending.splice(0))
-      connectWindowPort(current, request.target, request.windowId, options.createChannel);
+    for (const request of pending.splice(0)) handOver(current, request.target, request.windowId);
     if (isRestart) options.onRestart();
   }
 
@@ -100,7 +108,7 @@ export function createCoreSupervisor<Port>(options: CoreSupervisorOptions<Port>)
       if (state === 'idle') spawn(false);
     },
     connectWindow(target, windowId) {
-      if (child && state === 'running') connectWindowPort(child, target, windowId, options.createChannel);
+      if (child && state === 'running') handOver(child, target, windowId);
       else if (state !== 'stopping' && state !== 'stopped') pending.push({ target, windowId });
     },
     connectMain() {

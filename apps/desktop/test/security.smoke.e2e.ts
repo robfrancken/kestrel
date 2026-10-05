@@ -64,10 +64,10 @@ test('window.open is denied; https links go to the system browser', async () => 
     await app.evaluate(({ shell }) => {
       const g = globalThis as unknown as { opened: string[] };
       g.opened = [];
-      shell.openExternal = ((url: string) => {
+      shell.openExternal = (url: string) => {
         g.opened.push(url);
         return Promise.resolve();
-      });
+      };
     });
     const handles = await page.evaluate(() => [
       window.open('https://example.com/docs') === null,

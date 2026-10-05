@@ -18,7 +18,6 @@
     "@suite/contracts": "workspace:*",
     "@suite/core": "workspace:*",
     "@suite/rpc": "workspace:*",
-    "@suite/ui-kit": "workspace:*",
     "@tailwindcss/vite": "^4.3.3",
     "@types/better-sqlite3": "^9.6.0",
     "@vitejs/plugin-vue": "^6.0.9",

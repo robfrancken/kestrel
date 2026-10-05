@@ -142,3 +142,11 @@ export function windowFrameOptions(platform: NodeJS.Platform): {
     : // Windows and Linux: a per-window menu bar, hidden until Alt is pressed (WP 1.8 item 6).
       { minWidth: MIN_WIDTH, minHeight: MIN_HEIGHT, autoHideMenuBar: true };
 }
+
+/**
+ * Closing this window ends the session: on Windows and Linux the app quits with its last window, so that window is
+ * kept for restore like any window at quit. macOS keeps running without windows, so a close there is a close.
+ */
+export function closeEndsSession(options: { platform: NodeJS.Platform; openWindows: number }): boolean {
+  return options.platform !== 'darwin' && options.openWindows <= 1;
+}

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
+  closeEndsSession,
   fitToDisplays,
   MIN_HEIGHT,
   MIN_WIDTH,
@@ -125,5 +126,17 @@ describe('windowFrameOptions', () => {
       expect(options).not.toHaveProperty('titleBarStyle');
       expect(options).toMatchObject({ minWidth: 800, minHeight: 500, autoHideMenuBar: true });
     }
+  });
+});
+
+describe('closeEndsSession', () => {
+  it('treats closing the last window on Windows and Linux as quitting (the app exits), so it is kept', () => {
+    expect(closeEndsSession({ platform: 'win32', openWindows: 1 })).toBe(true);
+    expect(closeEndsSession({ platform: 'linux', openWindows: 1 })).toBe(true);
+  });
+
+  it('is an ordinary close with other windows open, and always on macOS (the app keeps running)', () => {
+    expect(closeEndsSession({ platform: 'win32', openWindows: 2 })).toBe(false);
+    expect(closeEndsSession({ platform: 'darwin', openWindows: 1 })).toBe(false);
   });
 });
