@@ -1,0 +1,266 @@
+import { ftError } from '@suite/contracts';
+import type { Pinia } from 'pinia';
+import { computed, shallowRef, watch, watchEffect, type ComputedRef, type Ref } from 'vue';
+
+import { createShellI18n, type ShellI18n } from '../i18n';
+import type { ShellPlatform } from '../platform';
+import { createCommands, type CommandRegistry } from '../services/commands';
+import { createContextKeys } from '../services/context-keys';
+import { createCoreConnection, type CoreConnection, type CoreConnector } from '../services/core';
+import { createDialogs, type ShellDialogs } from '../services/dialogs';
+import { installKeyboard } from '../services/keyboard';
+import { buildKeymap, type Keymap } from '../services/keybindings';
+import { buildMenuModel, createMenuSync } from '../services/menu';
+import { createPanelService } from '../services/panels';
+import { createActiveRow, createServiceRegistry } from '../services/service-registry';
+import { createTabService, type ShellTabs } from '../services/tabs';
+import { applyAccent, applyTheme } from '../services/theme';
+import { createToasts } from '../services/toasts';
+import { appFeature } from './app-feature';
+import { autosaveWorkspace, loadWorkspace } from './persistence';
+import { buildRegistry, type FeatureEntry, type Registry } from './registry';
+import { useConnectionsStore } from './stores/connections';
+import { useSettingsStore } from './stores/settings';
+import { useWorkspaceStore } from './stores/workspace';
+import type {
+  AppletDefinition,
+  ContextKeys,
+  ContextKeyService,
+  FeatureContext,
+  FeatureDefinition,
+  PanelService,
+  ServiceRegistry,
+  ToastService,
+} from './types';
+
+// The shell (WP 0.4): one object that owns the services, the registry and the stores, and wires them together.
+
+export interface ShellOptions {
+  connector: CoreConnector;
+  platform: ShellPlatform;
+  /** Applets, from `applets/<id>/applet.ts`. Without any, everything runs as the Database applet with no switcher. */
+  applets?: AppletDefinition[];
+  /** Features to register after the shell's own `app` feature; a plain definition is suite-wide. */
+  features: (FeatureDefinition | FeatureEntry)[];
+  /** Translations from the features' locales/en.json files. */
+  catalogs?: Record<string, unknown>[];
+  pinia: Pinia;
+  /** Validate every core result (tests). */
+  validateResults?: boolean;
+}
+
+export interface Shell {
+  core: CoreConnection;
+  registry: Registry;
+  i18n: ShellI18n;
+  context: ContextKeyService & { readonly view: ContextKeys };
+  commands: CommandRegistry;
+  keymap: ComputedRef<Keymap>;
+  tabs: ShellTabs;
+  panels: PanelService & { toggleLocation(location: 'sidebar' | 'right' | 'bottom'): void };
+  dialogs: ShellDialogs;
+  toasts: ToastService;
+  services: ServiceRegistry;
+  platform: ShellPlatform;
+  /** Whether the command palette is open. */
+  palette: Ref<boolean>;
+  /** What every feature's `setup` receives. */
+  featureContext: FeatureContext;
+  workspace: ReturnType<typeof useWorkspaceStore>;
+  connections: ReturnType<typeof useConnectionsStore>;
+  settings: ReturnType<typeof useSettingsStore>;
+  /** Connects, loads settings, connections and the workspace, then sets up the features. */
+  start(): Promise<void>;
+  dispose(): void;
+}
+
+export function createShell(options: ShellOptions): Shell {
+  const { platform, pinia } = options;
+  const workspace = useWorkspaceStore(pinia);
+  const connections = useConnectionsStore(pinia);
+  const settings = useSettingsStore(pinia);
+  const palette = shallowRef(false);
+  const dialogs = createDialogs();
+  const toasts = createToasts();
+  const i18n = createShellI18n(options.catalogs ?? []);
+  const t = (key: string, params?: Record<string, unknown>): string => i18n.global.t(key, params ?? {});
+  const core = createCoreConnection(options.connector, {
+    windowId: platform.windowId,
+    ...(options.validateResults ? { validateResults: true } : {}),
+  });
+
+  const applets = options.applets ?? [];
+  const switchApplet = (appletId: string): void => {
+    if (!applets.some((a) => a.id === appletId))
+      throw ftError('NOT_FOUND', `Applet ${appletId} is not registered`);
+    workspace.setActiveApplet(appletId);
+  };
+
+  // The registry needs the tab service, and the tab service needs the registry: the app feature reads them lazily.
+  const registry = buildRegistry(
+    [
+      appFeature({
+        get tabs() {
+          return tabs;
+        },
+        togglePanel: (location) => panels.toggleLocation(location),
+        openPalette: () => (palette.value = true),
+        newWindow: () => platform.newWindow(),
+        toggleTheme: () =>
+          settings.set(
+            'appearance.theme',
+            document.documentElement.classList.contains('dark') ? 'light' : 'dark',
+          ),
+        applets,
+        switchApplet,
+      }),
+      ...options.features,
+    ],
+    applets,
+  );
+  const tabs: ShellTabs = createTabService(workspace, registry);
+  const panels: Shell['panels'] = createPanelService(workspace, registry);
+  const context = createContextKeys(platform.platform, (id) => registry.commands.has(id));
+  const commands = createCommands(registry, context.view, switchApplet);
+  const services = createServiceRegistry({
+    executionConfirm: { confirm: (request) => dialogs.confirmExecution(request) },
+    activeRow: createActiveRow(),
+  });
+  const keymap = computed(() =>
+    buildKeymap(
+      [...registry.commands.values()].map((c) => ({ commandId: c.id, spec: c.keybinding })),
+      settings.settings['keymap.overrides'],
+      platform.platform,
+    ),
+  );
+  const featureContext: FeatureContext = {
+    core: core.client,
+    commands: { execute: (id, args) => commands.execute(id, args), exists: (id) => commands.exists(id) },
+    tabs,
+    panels,
+    dialogs,
+    toasts,
+    context,
+    services,
+    platform,
+    i18n: { t },
+  };
+
+  const disposers: (() => void)[] = [];
+
+  async function refreshFromCore(): Promise<void> {
+    await connections.refresh(core.client);
+    settings.settings = await core.client.settings.get();
+  }
+
+  async function start(): Promise<void> {
+    await core.start();
+    disposers.push(await settings.load(core.client));
+    disposers.push(connections.listen(core.client));
+    await connections.refresh(core.client);
+    await loadWorkspace(
+      core.client,
+      workspace,
+      platform.windowId,
+      settings.get('startup.restoreTabs'),
+      registry.applets.map((a) => a.id),
+    );
+    disposers.push(autosaveWorkspace(core.client, workspace));
+    disposers.push(core.onReconnected(() => void refreshFromCore().catch(() => undefined)));
+    disposers.push(platform.onCoreRestart(() => core.reconnect()));
+
+    // Context keys the shell maintains (spec 02 §9.2).
+    disposers.push(
+      watchEffect(() => {
+        context.set('applet.id', workspace.activeApplet);
+        const id = workspace.activeConnectionId;
+        const config = connections.active;
+        const info = connections.activeInfo;
+        context.set('connection.id', id);
+        context.set('connection.engine', config?.engine ?? null);
+        context.set('connection.environment', config?.environment ?? null);
+        context.set('connection.state', id === null ? null : (connections.states[id]?.state ?? 'closed'));
+        context.set('connection.capabilities', info?.capabilities ?? null);
+        context.set('safety.level', info?.safety.level ?? null);
+        context.set('tab.id', workspace.activeTab?.id ?? null);
+        context.set('tab.type', workspace.activeTab?.type ?? null);
+      }),
+    );
+
+    disposers.push(applyTheme(computed(() => settings.settings)));
+    disposers.push(
+      applyAccent(
+        computed(() => connections.active),
+        (color) => platform.setAccent(color),
+      ),
+    );
+    disposers.push(
+      installKeyboard(document, { keymap: () => keymap.value, commands, context: context.view }),
+    );
+
+    const menu = createMenuSync(
+      () =>
+        buildMenuModel({
+          registry,
+          commands,
+          keymap: keymap.value,
+          context: context.view,
+          platform: platform.platform,
+          t,
+        }),
+      (model) => platform.setMenuModel(model),
+    );
+    disposers.push(
+      watch(
+        () => [keymap.value, JSON.stringify(context.view)],
+        () => menu.schedule(),
+        { immediate: true },
+      ),
+      () => menu.dispose(),
+    );
+    disposers.push(
+      platform.onMenuCommand((id, args) => void commands.run(id, args, 'menu').catch(() => undefined)),
+    );
+    disposers.push(
+      platform.onOpenRequest((request) => {
+        if (!commands.exists('connections.quickConnect')) return;
+        const url = request.kind === 'url' ? request.url : request.path;
+        void commands.execute('connections.quickConnect', { url }).catch(() => undefined);
+      }),
+    );
+
+    for (const applet of registry.applets) {
+      const dispose = applet.setup?.(featureContext);
+      if (dispose) disposers.push(dispose);
+    }
+    for (const feature of registry.features) {
+      const dispose = feature.setup?.(featureContext);
+      if (dispose) disposers.push(dispose);
+    }
+  }
+
+  return {
+    core,
+    registry,
+    i18n,
+    context,
+    commands,
+    keymap,
+    tabs,
+    panels,
+    dialogs,
+    toasts,
+    services,
+    platform,
+    palette,
+    featureContext,
+    workspace,
+    connections,
+    settings,
+    start,
+    dispose() {
+      for (const dispose of disposers.splice(0).reverse()) dispose();
+      core.close();
+    },
+  };
+}

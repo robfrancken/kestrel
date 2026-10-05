@@ -1,0 +1,60 @@
+<script setup lang="ts">
+import type { FtError } from '@suite/contracts';
+import { CommonAlert, CommonAlertDescription, CommonAlertTitle, CommonButton } from '@suite/ui-kit';
+import { Copy } from '@lucide/vue';
+import { shallowRef } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import { useShellInternal } from '../../shell/use-shell';
+
+// An FtError as the user should see it: the message, the database's own words in monospace, the hint and the
+// engine code, with a copy button (spec 03 §8).
+const props = defineProps<{ error: FtError }>();
+const shell = useShellInternal();
+const { t } = useI18n();
+const copied = shallowRef(false);
+
+async function copy(): Promise<void> {
+  const e = props.error;
+  const lines = [
+    e.message,
+    e.detail,
+    e.hint,
+    e.engineCode ? `(${e.code}, ${e.engineCode})` : `(${e.code})`,
+  ].filter(Boolean);
+  await shell.platform.clipboard.writeText(lines.join('\n'));
+  copied.value = true;
+}
+</script>
+
+<template>
+  <CommonAlert variant="destructive" data-testid="shared.errorBlock">
+    <CommonAlertTitle class="flex items-start gap-2">
+      <span class="flex-1">{{ error.message }}</span>
+      <CommonButton
+        size="icon-xs"
+        variant="ghost"
+        :aria-label="copied ? t('shell.error.copied') : t('shell.error.copy')"
+        data-testid="shared.errorBlock.copy"
+        @click="copy"
+      >
+        <Copy class="size-3" />
+      </CommonButton>
+    </CommonAlertTitle>
+    <CommonAlertDescription class="grid gap-1">
+      <pre
+        v-if="error.detail"
+        class="font-mono text-xs whitespace-pre-wrap"
+        data-testid="shared.errorBlock.detail"
+        >{{ error.detail }}</pre>
+      <p v-if="error.hint" data-testid="shared.errorBlock.hint">{{ error.hint }}</p>
+      <p class="text-xs opacity-70" data-testid="shared.errorBlock.code">
+        {{
+          error.engineCode
+            ? t('shell.error.codeWithEngine', { code: error.code, engineCode: error.engineCode })
+            : error.code
+        }}
+      </p>
+    </CommonAlertDescription>
+  </CommonAlert>
+</template>

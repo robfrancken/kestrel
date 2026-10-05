@@ -1,0 +1,116 @@
+import type { PreloadApi } from '@suite/contracts';
+import { CONNECTION_IDS, createMockCore, type MockCore } from '@suite/mock-core/testing';
+import type { StorageLike } from '@suite/mock-core';
+import { createMemoryPair, type RpcTransport } from '@suite/rpc';
+import { flushPromises } from '@vue/test-utils';
+
+import { mountApp, type MountedApp } from '../mount';
+import type { FeatureEntry } from '../registry';
+import type { AppletDefinition, FeatureDefinition } from '../types';
+import { fixtureCatalog, fixtureFeature } from './fixtures/everything';
+
+// Mounts the real app on a mock core in happy-dom, with storage that outlives a "reload".
+
+export { CONNECTION_IDS };
+
+export function memoryStorage(): StorageLike & { data: Map<string, string> } {
+  const data = new Map<string, string>();
+  return {
+    data,
+    getItem: (k) => data.get(k) ?? null,
+    setItem: (k, v) => void data.set(k, v),
+    removeItem: (k) => void data.delete(k),
+  };
+}
+
+export interface TestApp extends MountedApp {
+  mock: MockCore;
+  /** The client end of the current transport, to simulate a drop. */
+  transport(): RpcTransport;
+  /** While down, connecting fails, as when the core process is restarting. */
+  setCoreDown(down: boolean): void;
+  el: HTMLElement;
+}
+
+export async function mountTestApp(
+  options: {
+    storage?: StorageLike;
+    features?: (FeatureDefinition | FeatureEntry)[];
+    /** Default: the discovered applets (Database). */
+    applets?: AppletDefinition[];
+    catalogs?: Record<string, unknown>[];
+    preload?: PreloadApi | null;
+    scenario?: 'default' | 'huge';
+  } = {},
+): Promise<TestApp> {
+  const mock = createMockCore({
+    scenario: options.scenario ?? 'default',
+    storage: options.storage ?? memoryStorage(),
+    validateResults: true,
+  });
+  let current: RpcTransport | null = null;
+  let down = false;
+  const el = document.createElement('div');
+  document.body.append(el);
+  const mounted = await mountApp(el, {
+    connector: () => {
+      if (down) return Promise.reject(new Error('core is down'));
+      const [client, server] = createMemoryPair();
+      mock.connect(server);
+      current = client;
+      return Promise.resolve(client);
+    },
+    preload: options.preload ?? null,
+    features: options.features ?? [fixtureFeature],
+    ...(options.applets ? { applets: options.applets } : {}),
+    catalogs: options.catalogs ?? [fixtureCatalog],
+    validateResults: true,
+  });
+  await flushPromises();
+  return {
+    ...mounted,
+    mock,
+    el,
+    setCoreDown: (value) => {
+      down = value;
+    },
+    transport: () => {
+      if (!current) throw new Error('not connected');
+      return current;
+    },
+    unmount() {
+      mounted.unmount();
+      mock.close();
+      el.remove();
+    },
+  };
+}
+
+/** Opens a fixture connection the way the connections feature will: core call, then the shell's stores. */
+export async function openConnection(app: MountedApp, id: string): Promise<void> {
+  const info = await app.shell.core.client.connections.open({ id });
+  app.shell.connections.opened(info);
+  app.shell.workspace.setActiveConnection(id);
+  await flushPromises();
+}
+
+/** Waits for lazy components and debounced work. */
+export async function settle(ms = 0): Promise<void> {
+  await flushPromises();
+  if (ms > 0) await new Promise((resolve) => setTimeout(resolve, ms));
+  await flushPromises();
+}
+
+export const byTestId = (id: string): HTMLElement | null => document.querySelector(`[data-testid="${id}"]`);
+
+/** Resolves with the element once it appears (lazy components load asynchronously). */
+export async function waitFor(id: string, timeoutMs = 2000): Promise<HTMLElement> {
+  const started = Date.now();
+  for (;;) {
+    await flushPromises();
+    const found = byTestId(id);
+    if (found) return found;
+    if (Date.now() - started > timeoutMs) throw new Error(`No element with data-testid="${id}"`);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}

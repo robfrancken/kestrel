@@ -1,0 +1,305 @@
+import type { MenuModel, PreloadApi } from '@suite/contracts';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { calls, confirmations } from './fixtures/everything';
+import {
+  byTestId,
+  CONNECTION_IDS,
+  memoryStorage,
+  mountTestApp,
+  openConnection,
+  settle,
+  waitFor,
+  type TestApp,
+} from './harness';
+
+// WP 0.4 acceptance criteria 1–7, through the real shell on the mock core.
+
+let app: TestApp | null = null;
+beforeEach(() => {
+  calls.length = 0;
+  confirmations.length = 0;
+});
+afterEach(() => {
+  app?.unmount();
+  app = null;
+  document.documentElement.className = '';
+  document.documentElement.removeAttribute('style');
+});
+
+const key = (k: string, extra: Partial<KeyboardEventInit> & { code?: string } = {}): void => {
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...extra }));
+};
+// Mod is Ctrl in happy-dom (its user agent isn't a Mac).
+const modAlt = (letter: string): void =>
+  key(letter, { code: `Key${letter.toUpperCase()}`, ctrlKey: true, altKey: true });
+
+describe('extension points (criterion 1)', () => {
+  it('shows the welcome view until a connection is active, then the workspace', async () => {
+    app = await mountTestApp();
+    expect(byTestId('shell.welcome')).not.toBeNull();
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    expect(byTestId('shell.workspace')).not.toBeNull();
+  });
+
+  it('renders the sidebar panel and status bar item, and opens the tab type', async () => {
+    app = await mountTestApp();
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    await settle();
+    expect(byTestId('shell.sidebar.fixture.tree')?.textContent).toContain('Fixture tree');
+    await waitFor('fixture.status.body');
+    const id = app.shell.tabs.open({
+      type: 'fixture.note',
+      title: 'n',
+      connectionId: CONNECTION_IDS.localSqlite,
+      pinned: false,
+      payload: { text: 'hello' },
+    });
+    await settle();
+    expect(byTestId(`shell.tab.${id}`)?.textContent).toContain('Note hello');
+    expect((await waitFor('fixture.tab.body')).textContent).toBe('hello');
+  });
+
+  it('opens the right and bottom panels', async () => {
+    app = await mountTestApp();
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    app.shell.panels.open('fixture.detail');
+    app.shell.panels.open('fixture.log');
+    await waitFor('shell.panel.right.fixture.detail');
+    await waitFor('shell.panel.bottom.fixture.log');
+    app.shell.panels.close('right');
+    await settle();
+    expect(byTestId('shell.panel.right')).toBeNull();
+  });
+
+  it('runs the command from its keybinding, lists the settings section, and uses the replaced service', async () => {
+    app = await mountTestApp();
+    modAlt('h');
+    await settle();
+    expect(calls).toEqual([{ command: 'fixture.hello', source: 'keybinding' }]);
+    expect(app.shell.registry.settingsSections.map((s) => s.id)).toEqual(['fixture.settings']);
+    await app.shell.services.get('executionConfirm').confirm({
+      status: 'needsConfirmation',
+      token: 't',
+      level: 'confirmWrites',
+      environment: 'production',
+      connectionName: 'prod-eu',
+      statements: [],
+      requireTypedName: false,
+      origin: 'editor',
+    });
+    expect(confirmations).toHaveLength(1);
+  });
+});
+
+describe('palette and keybindings (criterion 2)', () => {
+  it('lists commands with shortcuts, filters fuzzily, and runs the chosen one', async () => {
+    app = await mountTestApp();
+    key('P', { code: 'KeyP', ctrlKey: true, shiftKey: true });
+    await settle();
+    expect(byTestId('shell.palette')).not.toBeNull();
+    expect(byTestId('shell.palette.item.fixture.hello')?.textContent).toContain('Ctrl+Alt+H');
+    const input = byTestId('shell.palette.input') as HTMLInputElement;
+    input.value = 'fxhel';
+    input.dispatchEvent(new Event('input'));
+    await settle();
+    const items = [...document.querySelectorAll('[data-testid^="shell.palette.item."]')].map((el) =>
+      el.getAttribute('data-testid'),
+    );
+    expect(items[0]).toBe('shell.palette.item.fixture.hello');
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await settle();
+    expect(calls).toEqual([{ command: 'fixture.hello', source: 'palette' }]);
+    expect(app.shell.palette.value).toBe(false);
+  });
+
+  it('respects when clauses, user overrides and typing in inputs', async () => {
+    app = await mountTestApp();
+    modAlt('j');
+    expect(calls).toEqual([]);
+    await app.shell.settings.set('keymap.overrides', { 'fixture.hello': { key: 'Mod+Alt+K' } });
+    modAlt('h');
+    modAlt('k');
+    await settle();
+    expect(calls).toEqual([{ command: 'fixture.hello', source: 'keybinding' }]);
+    await app.shell.settings.set('keymap.overrides', { 'fixture.hello': null });
+    modAlt('k');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('reports conflicting bindings', async () => {
+    app = await mountTestApp();
+    await app.shell.settings.set('keymap.overrides', { 'fixture.hello': { key: 'Mod+B' } });
+    expect(app.shell.keymap.value.conflicts()).toEqual([
+      { chord: 'ctrl+b', commandIds: ['app.toggleSidebar', 'fixture.hello'] },
+    ]);
+  });
+});
+
+describe('tabs and layout persist (criteria 3 and 4)', () => {
+  it('restores tabs and layout after a reload, and keeps tabs per connection', async () => {
+    const storage = memoryStorage();
+    app = await mountTestApp({ storage });
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    const first = app.shell.tabs.open({
+      type: 'fixture.note',
+      title: 'a',
+      connectionId: CONNECTION_IDS.localSqlite,
+      pinned: false,
+      payload: { text: 'a' },
+    });
+    app.shell.tabs.open({
+      type: 'fixture.note',
+      title: 'b',
+      connectionId: CONNECTION_IDS.localSqlite,
+      pinned: false,
+      payload: { text: 'b' },
+    });
+    app.shell.tabs.update(first, { pinned: true });
+    await openConnection(app, CONNECTION_IDS.stagingShop);
+    app.shell.tabs.open({
+      type: 'fixture.note',
+      title: 'c',
+      connectionId: CONNECTION_IDS.stagingShop,
+      pinned: false,
+      payload: { text: 'c' },
+    });
+    await app.shell.commands.execute('app.toggleBottomPanel');
+    app.shell.workspace.layout.sidebarWidth = 300;
+    await settle(650);
+    app.unmount();
+
+    app = await mountTestApp({ storage });
+    await settle();
+    expect(app.shell.workspace.activeConnectionId).toBe(CONNECTION_IDS.stagingShop);
+    expect(app.shell.workspace.tabs.map((t) => t.title)).toEqual(['c']);
+    expect(app.shell.workspace.layout).toMatchObject({
+      sidebarWidth: 300,
+      bottomPanel: { open: true, view: 'fixture.log' },
+    });
+    app.shell.workspace.setActiveConnection(CONNECTION_IDS.localSqlite);
+    expect(app.shell.workspace.tabs.map((t) => [t.title, t.pinned])).toEqual([
+      ['a', true],
+      ['b', false],
+    ]);
+  });
+
+  it('starts without tabs when startup.restoreTabs is off', async () => {
+    const storage = memoryStorage();
+    app = await mountTestApp({ storage });
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    app.shell.tabs.open({
+      type: 'fixture.note',
+      title: 'a',
+      connectionId: CONNECTION_IDS.localSqlite,
+      pinned: false,
+      payload: { text: 'a' },
+    });
+    await app.shell.settings.set('startup.restoreTabs', false);
+    await settle(650);
+    app.unmount();
+    app = await mountTestApp({ storage });
+    expect(app.shell.workspace.activeConnectionId).toBeNull();
+    expect(app.shell.workspace.connections).toEqual([]);
+  });
+});
+
+describe('reconnecting (criterion 5)', () => {
+  it('shows the banner while the transport is down and recovers without losing tabs', async () => {
+    app = await mountTestApp();
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    app.shell.tabs.open({
+      type: 'fixture.note',
+      title: 'kept',
+      connectionId: CONNECTION_IDS.localSqlite,
+      pinned: false,
+      payload: { text: 'kept' },
+    });
+    const seen: string[] = [];
+    app.shell.core.client.on('settings.changed', () => seen.push('changed'));
+    app.setCoreDown(true);
+    app.transport().close();
+    await settle(50);
+    expect(app.shell.core.status.value).toBe('reconnecting');
+    expect(byTestId('shell.reconnecting')).not.toBeNull();
+    app.setCoreDown(false);
+    await settle(600);
+    expect(app.shell.core.status.value).toBe('ready');
+    expect(byTestId('shell.reconnecting')).toBeNull();
+    expect(app.shell.workspace.tabs.map((t) => t.title)).toEqual(['kept']);
+    await app.shell.core.client.settings.set({ key: 'grid.nullText', value: '∅' });
+    await settle();
+    expect(seen).toEqual(['changed']);
+  });
+});
+
+describe('accent (criterion 6)', () => {
+  it('follows the connection color, or its environment color', async () => {
+    app = await mountTestApp();
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    expect(document.documentElement.style.getPropertyValue('--accent-window')).toBe('var(--env-local)');
+    const config = await app.shell.core.client.connections.get({ id: CONNECTION_IDS.localSqlite });
+    app.shell.connections.upsert(
+      await app.shell.core.client.connections.save({ draft: { ...config, color: '#ff00aa' } }),
+    );
+    await settle();
+    expect(document.documentElement.style.getPropertyValue('--accent-window')).toBe('#ff00aa');
+    app.shell.workspace.setActiveConnection(null);
+    await settle();
+    expect(document.documentElement.style.getPropertyValue('--accent-window')).toBe('');
+  });
+});
+
+describe('native menu (criterion 7)', () => {
+  it('sends the menu model when registrations change and runs commands from the menu', async () => {
+    const models: MenuModel[] = [];
+    let onCommand: ((id: string, args?: unknown) => void) | null = null;
+    const nothing = () => () => undefined;
+    const preload = {
+      platform: 'linux',
+      versions: { app: '0', electron: '0', chrome: '0', node: '0' },
+      windowId: 'w-test',
+      isTestBuild: true,
+      connectCore: () => Promise.reject(new Error('unused')),
+      onCoreRestart: nothing,
+      dialogs: {
+        openFile: () => Promise.resolve(null),
+        saveFile: () => Promise.resolve(null),
+        openDirectory: () => Promise.resolve(null),
+      },
+      shell: { openExternal: () => Promise.resolve(), showItemInFolder: () => undefined },
+      menu: {
+        setModel: (model: MenuModel) => models.push(model),
+        onCommand: (cb: (id: string, args?: unknown) => void) => {
+          onCommand = cb;
+          return () => undefined;
+        },
+      },
+      window: {
+        setAccent: () => undefined,
+        setTitle: () => undefined,
+        newWindow: () => undefined,
+        close: () => undefined,
+        onOpenRequest: nothing,
+      },
+    } satisfies PreloadApi;
+    app = await mountTestApp({ preload });
+    await settle(150);
+    const view = models.at(-1)?.menus.find((m) => m.id === 'app.view');
+    expect(view?.label).toBe('View');
+    expect(view?.items).toContainEqual({
+      type: 'command',
+      commandId: 'fixture.hello',
+      label: 'Say hello',
+      accelerator: 'CmdOrCtrl+Alt+H',
+      enabled: true,
+    });
+    const sent = models.length;
+    await app.shell.settings.set('keymap.overrides', { 'fixture.hello': { key: 'Mod+Alt+Y' } });
+    await settle(150);
+    expect(models.length).toBe(sent + 1);
+    (onCommand as unknown as (id: string) => void)('fixture.hello');
+    await settle();
+    expect(calls).toEqual([{ command: 'fixture.hello', source: 'menu' }]);
+  });
+});

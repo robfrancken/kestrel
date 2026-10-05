@@ -1,0 +1,127 @@
+<script setup lang="ts">
+import {
+  CommonAlertDialog,
+  CommonAlertDialogAction,
+  CommonAlertDialogCancel,
+  CommonAlertDialogContent,
+  CommonAlertDialogDescription,
+  CommonAlertDialogFooter,
+  CommonAlertDialogHeader,
+  CommonAlertDialogTitle,
+  CommonInput,
+  CommonLabel,
+  commonButtonVariants,
+} from '@suite/ui-kit';
+import { computed, shallowRef, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import type { DialogRequest } from '../../services/dialogs';
+import { useShellInternal } from '../use-shell';
+
+// Shows the DialogService's requests one at a time (spec 02 §9.3), including the default execution confirmation.
+const shell = useShellInternal();
+const { t } = useI18n();
+const current = computed<DialogRequest | null>(() => shell.dialogs.queue.value[0] ?? null);
+const text = shallowRef('');
+
+watch(current, (request) => {
+  text.value = request?.kind === 'prompt' ? request.initial : '';
+  shell.context.set('focus', request ? 'dialog' : 'other');
+});
+
+const typedNameOk = computed(() => {
+  const request = current.value;
+  return (
+    request?.kind !== 'execution' ||
+    !request.request.requireTypedName ||
+    text.value === request.request.connectionName
+  );
+});
+
+function answer(ok: boolean): void {
+  const request = current.value;
+  if (!request) return;
+  shell.dialogs.done(request.id);
+  if (request.kind === 'confirm' || request.kind === 'execution') request.resolve(ok && typedNameOk.value);
+  else if (request.kind === 'prompt') request.resolve(ok ? text.value : null);
+  else request.resolve();
+}
+</script>
+
+<template>
+  <CommonAlertDialog :open="current !== null" @update:open="(open: boolean) => !open && answer(false)">
+    <CommonAlertDialogContent v-if="current" data-testid="shell.dialog">
+      <template v-if="current.kind === 'execution'">
+        <CommonAlertDialogHeader>
+          <CommonAlertDialogTitle>{{
+            t(
+              'shell.dialog.execution.title',
+              { count: current.request.statements.length },
+              current.request.statements.length,
+            )
+          }}</CommonAlertDialogTitle>
+          <CommonAlertDialogDescription>
+            {{
+              t('shell.dialog.execution.message', {
+                connection: current.request.connectionName,
+                environment: t(`shell.environment.${current.request.environment}`),
+              })
+            }}
+          </CommonAlertDialogDescription>
+        </CommonAlertDialogHeader>
+        <pre
+          class="bg-muted max-h-60 overflow-auto rounded p-2 font-mono text-xs"
+          data-testid="shell.dialog.statements"
+          >{{ current.request.statements.map((s) => s.sql).join(';\n') }}</pre>
+        <div v-if="current.request.requireTypedName" class="grid gap-1.5">
+          <CommonLabel for="shell-dialog-typed">{{
+            t('shell.dialog.execution.typeName', { name: current.request.connectionName })
+          }}</CommonLabel>
+          <CommonInput id="shell-dialog-typed" v-model="text" data-testid="shell.dialog.typedName" />
+        </div>
+      </template>
+      <CommonAlertDialogHeader v-else>
+        <CommonAlertDialogTitle>{{ current.title }}</CommonAlertDialogTitle>
+        <CommonAlertDialogDescription v-if="current.kind !== 'prompt'">{{
+          current.message
+        }}</CommonAlertDialogDescription>
+      </CommonAlertDialogHeader>
+      <div v-if="current.kind === 'prompt'" class="grid gap-1.5">
+        <CommonLabel for="shell-dialog-input">{{ current.label }}</CommonLabel>
+        <CommonInput
+          id="shell-dialog-input"
+          v-model="text"
+          :type="current.secret ? 'password' : 'text'"
+          data-testid="shell.dialog.input"
+          @keydown.enter="answer(true)"
+        />
+      </div>
+      <CommonAlertDialogFooter>
+        <CommonAlertDialogCancel
+          v-if="current.kind !== 'alert'"
+          data-testid="shell.dialog.cancel"
+          @click="answer(false)"
+          >{{ t('shell.dialog.cancel') }}</CommonAlertDialogCancel
+        >
+        <CommonAlertDialogAction
+          :class="
+            current.kind === 'confirm' && current.destructive
+              ? commonButtonVariants({ variant: 'destructive' })
+              : ''
+          "
+          :disabled="!typedNameOk"
+          data-testid="shell.dialog.confirm"
+          @click="answer(true)"
+        >
+          {{
+            current.kind === 'confirm'
+              ? current.confirmLabel
+              : current.kind === 'execution'
+                ? t('shell.dialog.execution.confirm')
+                : t('shell.dialog.ok')
+          }}
+        </CommonAlertDialogAction>
+      </CommonAlertDialogFooter>
+    </CommonAlertDialogContent>
+  </CommonAlertDialog>
+</template>
