@@ -1,11 +1,11 @@
-import type { Classification } from '@freetable/contracts';
+import type { Classification } from '@suite/contracts';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import * as sqlTools from '../index';
 import type { SqlDialect, StatementRange, Token } from '../index';
 
 // Pins the public API to spec 02 §8. WP 1.4 replaces the internals; these tests must keep passing unchanged.
-describe('@freetable/sql-tools API (spec 02 §8)', () => {
+describe('@suite/sql-tools API (spec 02 §8)', () => {
   it('exports exactly the spec’s functions', () => {
     expect(Object.keys(sqlTools).sort()).toEqual([
       'classify',

@@ -30,7 +30,7 @@ Credentials are test-only values in [.env](.env). The superusers are `postgres` 
 
 ## Keys and certificates
 
-`pnpm test:env:up` generates them once into `~/.freetable-test-env` (override with `FREETABLE_TEST_ENV_HOME`). Every worktree uses the same folder, because they share the containers.
+`pnpm test:env:up` generates them once into `~/.suite-test-env` (override with `SUITE_TEST_ENV_HOME`). Every worktree uses the same folder, because they share the containers.
 
 - `tls/ca.crt` signs `tls/server.crt` (valid for `localhost`, `127.0.0.1`, `pg18`, `mysql84`) and `tls/client.crt`. `tls/other-ca.crt` is an unrelated CA for negative tests.
 - `ssh/id_ed25519`, `ssh/id_rsa` and `ssh/id_ed25519_encrypted` (passphrase `FT_KEY_PASSPHRASE`) log in as `ft` on both bastions. `ft` also accepts its password.
@@ -40,17 +40,17 @@ Credentials are test-only values in [.env](.env). The superusers are `postgres` 
 Connect by hand:
 
 ```bash
-ssh -i ~/.freetable-test-env/ssh/id_ed25519 -p 22022 ft@127.0.0.1
-ssh -i ~/.freetable-test-env/ssh/id_ed25519 -J ft@127.0.0.1:22022 ft@bastion-b
+ssh -i ~/.suite-test-env/ssh/id_ed25519 -p 22022 ft@127.0.0.1
+ssh -i ~/.suite-test-env/ssh/id_ed25519 -J ft@127.0.0.1:22022 ft@bastion-b
 ```
 
 ## Test databases
 
-Tests name their databases with `testDatabaseName()` from `@freetable/test-env` (`ft_<yyMMddHHmm><4 random>_<suite>`) and drop them when done. `pnpm test:env:up` drops any left behind for more than 24 hours. It never touches any other database.
+Tests name their databases with `testDatabaseName()` from `@suite/test-env` (`ft_<yyMMddHHmm><4 random>_<suite>`) and drop them when done. `pnpm test:env:up` drops any left behind for more than 24 hours. It never touches any other database.
 
 ## Notes
 
 - **Resources:** all containers together need about 4 GB of RAM.
 - **Which worktree's config wins:** the environment follows the compose file of the worktree that last ran `pnpm test:env:up`. Change `test/env` only in the work packages that own it.
 - **Hard-coded user names:** `ft` and `ft2fa` also appear in `ssh/sshd_config`.
-- **`ft2fa` check fails with "All configured authentication methods failed":** if `pnpm test:env:check` is otherwise green and `bastion-a`'s log shows `PAM: Authentication failure for ft2fa`, it's rarely a wrong secret and usually not live clock drift — compare `date -u +%s` on the host with the same command via `docker exec` in the bastion to rule that out. More often, Docker Desktop's VM clock fell behind and resynced while the host was asleep, which leaves a `RESETTING_TIME_SKEW` line in `ft2fa`'s `.google_authenticator` file inside `bastion-a`; once that line is there, `pam_google_authenticator` keeps rejecting codes even after the clocks agree again. Check for it by reading that file inside the container. `pnpm test:env:up` won't clear it, since it leaves an already-running container alone — `docker compose -p freetable-test restart bastion-a` does, because the bastion's entrypoint rewrites the secret file on every start.
+- **`ft2fa` check fails with "All configured authentication methods failed":** if `pnpm test:env:check` is otherwise green and `bastion-a`'s log shows `PAM: Authentication failure for ft2fa`, it's rarely a wrong secret and usually not live clock drift — compare `date -u +%s` on the host with the same command via `docker exec` in the bastion to rule that out. More often, Docker Desktop's VM clock fell behind and resynced while the host was asleep, which leaves a `RESETTING_TIME_SKEW` line in `ft2fa`'s `.google_authenticator` file inside `bastion-a`; once that line is there, `pam_google_authenticator` keeps rejecting codes even after the clocks agree again. Check for it by reading that file inside the container. `pnpm test:env:up` won't clear it, since it leaves an already-running container alone — `docker compose -p suite-test restart bastion-a` does, because the bastion's entrypoint rewrites the secret file on every start.

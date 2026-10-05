@@ -1,4 +1,4 @@
-import { CORE_METHODS, type CoreMethodName, type ObjectRef } from '@freetable/contracts';
+import { CORE_METHODS, type CoreMethodName, type ObjectRef } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { ids, open, setup, until } from './helpers';
@@ -79,7 +79,7 @@ describe('every RPC method', () => {
     await call('ssh.configHosts', () => core.ssh.configHosts());
     const hosts = await call('knownHosts.list', () => core.knownHosts.list());
     await call('knownHosts.remove', () =>
-      core.knownHosts.remove({ id: hosts.find((h) => h.source === 'freetable')!.id }),
+      core.knownHosts.remove({ id: hosts.find((h) => h.source === 'suite')!.id }),
     );
 
     // prompts, open, state

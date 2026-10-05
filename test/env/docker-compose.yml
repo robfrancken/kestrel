@@ -1,6 +1,6 @@
 # Shared test environment for every worktree on this machine (spec 04-quality.md §2).
 # Use the pnpm test:env:* commands: they set FT_GENERATED_DIR and take a lock.
-name: freetable-test
+name: suite-test
 
 x-postgres: &postgres
   environment:
@@ -31,7 +31,7 @@ x-mariadb: &mariadb
 
 x-bastion: &bastion
   build: ./ssh
-  image: freetable-test-bastion:1
+  image: suite-test-bastion:1
   environment:
     FT_SSH_USER: ${FT_SSH_USER}
     FT_SSH_PASSWORD: ${FT_SSH_PASSWORD}

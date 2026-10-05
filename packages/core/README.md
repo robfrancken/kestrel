@@ -1,4 +1,4 @@
-# @freetable/core
+# @suite/core
 
 The core process (spec 01 §2.2): it serves the RPC API to every window, and owns connections, sessions, results, the safety gate, the app store and jobs. `apps/desktop/src/core-entry.ts` calls `startCore()` inside an Electron utility process.
 

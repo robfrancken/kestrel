@@ -1,7 +1,7 @@
 # Wrapper defaults
 
 A `Common*` wrapper changes nothing by default (spec 03 §2.3), except for the app-wide defaults below, chosen for
-FreeTable's dense desktop UI. `pnpm ui:wrap` applies them from `scripts/defaults.mjs`, and each family's generated
+{brand}'s dense desktop UI. `pnpm ui:wrap` applies them from `scripts/defaults.mjs`, and each family's generated
 test checks them (`expectWrapperDefaults`). Pass the prop, or a class, to override a default.
 
 | Wrapper               | Default                   | Why                                                                                                                        |

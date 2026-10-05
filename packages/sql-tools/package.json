@@ -1,5 +1,5 @@
 {
-  "name": "@freetable/sql-tools",
+  "name": "@suite/sql-tools",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@freetable/contracts": "workspace:*",
+    "@suite/contracts": "workspace:*",
     "sql-formatter": "^15.9.0"
   }
 }

@@ -1,4 +1,5 @@
-import { ftError, type ConnectionDraft, type SslConfig } from '@freetable/contracts';
+import { brand } from '@suite/brand';
+import { ftError, type ConnectionDraft, type SslConfig } from '@suite/contracts';
 
 import { DRIVERS } from '../fixtures/drivers';
 
@@ -23,7 +24,7 @@ export function parseConnectionUrl(url: string): { draft: Partial<ConnectionDraf
   }
   const scheme = parsed.protocol.replace(/:$/, '');
   const driver = DRIVERS.find((d) => d.urlSchemes.includes(scheme));
-  if (!driver) throw ftError('INVALID_INPUT', `FreeTable does not support ${scheme}:// URLs`);
+  if (!driver) throw ftError('INVALID_INPUT', `${brand.name} does not support ${scheme}:// URLs`);
   const decode = (value: string): string | null => (value === '' ? null : decodeURIComponent(value));
   if (driver.engine === 'sqlite')
     return {

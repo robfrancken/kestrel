@@ -1,4 +1,4 @@
-import type { CellKind, FkAction, TriggerDef } from '@freetable/contracts';
+import type { CellKind, FkAction, TriggerDef } from '@suite/contracts';
 
 import {
   array,

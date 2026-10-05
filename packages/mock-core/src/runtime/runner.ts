@@ -10,8 +10,8 @@ import {
   type SessionKey,
   type SessionState,
   type StatementSummary,
-} from '@freetable/contracts';
-import type { OriginPort } from '@freetable/rpc';
+} from '@suite/contracts';
+import type { OriginPort } from '@suite/rpc';
 
 import { asMockEngine, isMysqlFamily, type MockEngine } from '../fixtures/engines';
 import { lazyRows, schemaKey, structureOf, type MockRelation, type MockRows } from '../fixtures/servers';

@@ -1,5 +1,5 @@
 {
-  "name": "@freetable/eslint-plugin",
+  "name": "@suite/eslint-plugin",
   "version": "0.0.0",
   "private": true,
   "type": "module",

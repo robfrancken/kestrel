@@ -1,5 +1,5 @@
-import { ftError, type DriverCapabilities, type DriverInfo } from '@freetable/contracts';
-import type { DriverDescriptor } from '@freetable/driver-api';
+import { ftError, type DriverCapabilities, type DriverInfo } from '@suite/contracts';
+import type { DriverDescriptor } from '@suite/driver-api';
 
 // WP 0.2 stub: real `info` for MySQL and MariaDB (spec 02 §2.2, 00 §3, WP 1.2 item 1); everything else rejects
 // UNSUPPORTED until WP 1.2. One package, two engine ids.

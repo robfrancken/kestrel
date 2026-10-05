@@ -12,7 +12,7 @@ import {
   type SecretKey,
   type Settings,
   type WorkspaceState,
-} from '@freetable/contracts';
+} from '@suite/contracts';
 import { v7 as uuidv7 } from 'uuid';
 
 import type { AppStore } from './types';
@@ -163,7 +163,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       },
       add(entry) {
         open();
-        const added: KnownHost = { ...copy(entry), id: newId(), addedAt: now(), source: 'freetable' };
+        const added: KnownHost = { ...copy(entry), id: newId(), addedAt: now(), source: 'suite' };
         knownHosts.set(added.id, added);
         return copy(added);
       },

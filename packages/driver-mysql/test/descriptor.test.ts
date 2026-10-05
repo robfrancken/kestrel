@@ -1,5 +1,5 @@
-import { DriverInfoSchema } from '@freetable/contracts';
-import type { DriverDescriptor } from '@freetable/driver-api';
+import { DriverInfoSchema } from '@suite/contracts';
+import type { DriverDescriptor } from '@suite/driver-api';
 import { describe, expect, it } from 'vitest';
 
 import { mariadbDescriptor, mysqlDescriptor } from '../src';

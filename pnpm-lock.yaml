@@ -169,15 +169,15 @@ importers:
       '@eslint/js':
         specifier: ^10.0.1
         version: 10.0.1(eslint@10.11.0(jiti@2.7.0)(supports-color@7.2.0))
-      '@freetable/eslint-plugin':
-        specifier: workspace:*
-        version: link:tools/eslint-plugin
       '@intlify/eslint-plugin-vue-i18n':
         specifier: ^4.5.1
         version: 4.5.1(eslint@10.11.0(jiti@2.7.0)(supports-color@7.2.0))(jsonc-eslint-parser@3.3.0)(supports-color@7.2.0)(vue-eslint-parser@10.4.1(eslint@10.11.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0))(yaml-eslint-parser@2.1.0)
       '@playwright/test':
         specifier: ^1.63.0
         version: 1.63.0
+      '@suite/eslint-plugin':
+        specifier: workspace:*
+        version: link:tools/eslint-plugin
       '@types/node':
         specifier: ^24.19.0
         version: 24.19.0
@@ -242,16 +242,19 @@ importers:
         specifier: ^1.17.0
         version: 1.17.0
     devDependencies:
-      '@freetable/app':
+      '@suite/app':
         specifier: workspace:*
         version: link:../../packages/app
-      '@freetable/contracts':
+      '@suite/brand':
+        specifier: workspace:*
+        version: link:../../packages/brand
+      '@suite/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
-      '@freetable/core':
+      '@suite/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@freetable/rpc':
+      '@suite/rpc':
         specifier: workspace:*
         version: link:../../packages/rpc
       '@types/better-sqlite3':
@@ -272,25 +275,25 @@ importers:
 
   packages/app:
     dependencies:
-      '@freetable/contracts':
+      '@suite/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@freetable/grid':
+      '@suite/grid':
         specifier: workspace:*
         version: link:../grid
-      '@freetable/mock-core':
+      '@suite/mock-core':
         specifier: workspace:*
         version: link:../mock-core
-      '@freetable/rpc':
+      '@suite/rpc':
         specifier: workspace:*
         version: link:../rpc
-      '@freetable/sql-editor':
+      '@suite/sql-editor':
         specifier: workspace:*
         version: link:../sql-editor
-      '@freetable/sql-tools':
+      '@suite/sql-tools':
         specifier: workspace:*
         version: link:../sql-tools
-      '@freetable/ui-kit':
+      '@suite/ui-kit':
         specifier: workspace:*
         version: link:../ui-kit
       '@vueuse/core':
@@ -306,6 +309,8 @@ importers:
         specifier: ^11.4.12
         version: 11.4.12(vue@3.5.43(typescript@6.0.3))
 
+  packages/brand: {}
+
   packages/contracts:
     dependencies:
       zod:
@@ -314,28 +319,28 @@ importers:
 
   packages/core:
     dependencies:
-      '@freetable/contracts':
+      '@suite/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@freetable/driver-api':
+      '@suite/driver-api':
         specifier: workspace:*
         version: link:../driver-api
-      '@freetable/driver-mysql':
+      '@suite/driver-mysql':
         specifier: workspace:*
         version: link:../driver-mysql
-      '@freetable/driver-postgres':
+      '@suite/driver-postgres':
         specifier: workspace:*
         version: link:../driver-postgres
-      '@freetable/driver-sqlite':
+      '@suite/driver-sqlite':
         specifier: workspace:*
         version: link:../driver-sqlite
-      '@freetable/rpc':
+      '@suite/rpc':
         specifier: workspace:*
         version: link:../rpc
-      '@freetable/sql-tools':
+      '@suite/sql-tools':
         specifier: workspace:*
         version: link:../sql-tools
-      '@freetable/ssh':
+      '@suite/ssh':
         specifier: workspace:*
         version: link:../ssh
       better-sqlite3:
@@ -360,19 +365,19 @@ importers:
 
   packages/driver-api:
     dependencies:
-      '@freetable/contracts':
+      '@suite/contracts':
         specifier: workspace:*
         version: link:../contracts
 
   packages/driver-mysql:
     dependencies:
-      '@freetable/contracts':
+      '@suite/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@freetable/driver-api':
+      '@suite/driver-api':
         specifier: workspace:*
         version: link:../driver-api
-      '@freetable/sql-tools':
+      '@suite/sql-tools':
         specifier: workspace:*
         version: link:../sql-tools
       mysql2:
@@ -381,13 +386,13 @@ importers:
 
   packages/driver-postgres:
     dependencies:
-      '@freetable/contracts':
+      '@suite/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@freetable/driver-api':
+      '@suite/driver-api':
         specifier: workspace:*
         version: link:../driver-api
-      '@freetable/sql-tools':
+      '@suite/sql-tools':
         specifier: workspace:*
         version: link:../sql-tools
       pg:
@@ -409,13 +414,13 @@ importers:
 
   packages/driver-sqlite:
     dependencies:
-      '@freetable/contracts':
+      '@suite/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@freetable/driver-api':
+      '@suite/driver-api':
         specifier: workspace:*
         version: link:../driver-api
-      '@freetable/sql-tools':
+      '@suite/sql-tools':
         specifier: workspace:*
         version: link:../sql-tools
       better-sqlite3:
@@ -428,10 +433,10 @@ importers:
 
   packages/grid:
     dependencies:
-      '@freetable/contracts':
+      '@suite/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@freetable/ui-kit':
+      '@suite/ui-kit':
         specifier: workspace:*
         version: link:../ui-kit
       '@tanstack/vue-virtual':
@@ -443,19 +448,25 @@ importers:
 
   packages/mock-core:
     dependencies:
-      '@freetable/contracts':
+      '@suite/brand':
+        specifier: workspace:*
+        version: link:../brand
+      '@suite/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@freetable/rpc':
+      '@suite/rpc':
         specifier: workspace:*
         version: link:../rpc
-      '@freetable/sql-tools':
+      '@suite/sql-tools':
         specifier: workspace:*
         version: link:../sql-tools
 
   packages/rpc:
     dependencies:
-      '@freetable/contracts':
+      '@suite/brand':
+        specifier: workspace:*
+        version: link:../brand
+      '@suite/contracts':
         specifier: workspace:*
         version: link:../contracts
     devDependencies:
@@ -489,13 +500,13 @@ importers:
       '@codemirror/view':
         specifier: ^6.43.13
         version: 6.43.13
-      '@freetable/contracts':
+      '@suite/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@freetable/sql-tools':
+      '@suite/sql-tools':
         specifier: workspace:*
         version: link:../sql-tools
-      '@freetable/ui-kit':
+      '@suite/ui-kit':
         specifier: workspace:*
         version: link:../ui-kit
       vue:
@@ -504,7 +515,7 @@ importers:
 
   packages/sql-tools:
     dependencies:
-      '@freetable/contracts':
+      '@suite/contracts':
         specifier: workspace:*
         version: link:../contracts
       sql-formatter:
@@ -513,7 +524,7 @@ importers:
 
   packages/ssh:
     dependencies:
-      '@freetable/contracts':
+      '@suite/contracts':
         specifier: workspace:*
         version: link:../contracts
       ssh-config:

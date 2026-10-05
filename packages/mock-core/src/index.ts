@@ -1,4 +1,4 @@
-// @freetable/mock-core: an in-memory core that implements the whole RPC API (spec 02 §5) and runs in a browser, so
+// @suite/mock-core: an in-memory core that implements the whole RPC API (spec 02 §5) and runs in a browser, so
 // UI work proceeds without Electron or a database (spec 01 §5.3, 03 §13). Component tests use ./testing.
 export { createMockCore } from './runtime/core';
 export type { MockCore, MockCoreOptions } from './runtime/core';

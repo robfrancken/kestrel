@@ -1,4 +1,4 @@
-# @freetable/ssh
+# @suite/ssh
 
 SSH tunnels, `~/.ssh/config` resolution and known-hosts checks for the core (spec 02 §6.5, 01 §4.8). Runs in the core process.
 

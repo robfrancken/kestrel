@@ -5,8 +5,8 @@ import type {
   ParsedParamsOf,
   ResultOf,
   RoutedEvent,
-} from '@freetable/contracts';
-import type { OriginPort } from '@freetable/rpc';
+} from '@suite/contracts';
+import type { OriginPort } from '@suite/rpc';
 
 import type { MockState } from './state';
 

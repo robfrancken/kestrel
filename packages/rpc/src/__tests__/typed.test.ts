@@ -7,7 +7,7 @@ import {
   isFtError,
   type ResultOf,
   type Settings,
-} from '@freetable/contracts';
+} from '@suite/contracts';
 import { afterEach, describe, expect, expectTypeOf, it } from 'vitest';
 
 import { createRpcClient } from '../client';

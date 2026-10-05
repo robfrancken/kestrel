@@ -1,5 +1,5 @@
-import { CellKindSchema, type ObjectRef } from '@freetable/contracts';
-import type { CoreClient } from '@freetable/rpc';
+import { CellKindSchema, type ObjectRef } from '@suite/contracts';
+import type { CoreClient } from '@suite/rpc';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { SHOP_TABLES } from '../src/fixtures/shop';

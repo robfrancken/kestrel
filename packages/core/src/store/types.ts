@@ -11,7 +11,7 @@ import type {
   SettingKey,
   Settings,
   WorkspaceState,
-} from '@freetable/contracts';
+} from '@suite/contracts';
 
 /**
  * The app database (spec 02 §6.1, 01 §4.6). Synchronous: it runs on the core's main thread, and every call must

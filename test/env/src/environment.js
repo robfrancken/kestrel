@@ -5,15 +5,15 @@ import { fileURLToPath } from 'node:url';
 
 /** Folder holding docker-compose.yml. */
 export const ENV_DIR = fileURLToPath(new URL('..', import.meta.url));
-export const COMPOSE_PROJECT = 'freetable-test';
+export const COMPOSE_PROJECT = 'suite-test';
 
 /**
  * Machine-wide folder for generated keys and certificates. Every worktree shares it because they share the containers.
  * @param {Record<string, string | undefined>} [env]
  */
 export function testEnvHome(env = process.env) {
-  const override = env['FREETABLE_TEST_ENV_HOME']?.trim();
-  return override ? path.resolve(override) : path.join(os.homedir(), '.freetable-test-env');
+  const override = env['SUITE_TEST_ENV_HOME']?.trim();
+  return override ? path.resolve(override) : path.join(os.homedir(), '.suite-test-env');
 }
 
 export const GENERATED_DIR = testEnvHome();

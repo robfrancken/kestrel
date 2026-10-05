@@ -1,4 +1,4 @@
-import type { DriverCapabilities, DriverInfo } from '@freetable/contracts';
+import type { DriverCapabilities, DriverInfo } from '@suite/contracts';
 
 // The drivers the mock reports from drivers.list. A copy of the descriptors' `info` in packages/driver-* (the mock
 // runs in a browser and can't import them). The drivers contract test compares the two.

@@ -1,4 +1,4 @@
-import type { FtError } from '@freetable/contracts';
+import type { FtError } from '@suite/contracts';
 
 import type { Rng } from '../runtime/random';
 import { CONNECTION_IDS } from './connections';

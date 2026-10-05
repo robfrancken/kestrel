@@ -1,4 +1,4 @@
-import { defaultSettings, parseSettingValue, SETTING_KEYS, type SettingKey } from '@freetable/contracts';
+import { defaultSettings, parseSettingValue, SETTING_KEYS, type SettingKey } from '@suite/contracts';
 
 import { defineMockHandlers } from '../runtime/define';
 import type { MockState } from '../runtime/state';

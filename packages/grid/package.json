@@ -1,5 +1,5 @@
 {
-  "name": "@freetable/grid",
+  "name": "@suite/grid",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -10,8 +10,8 @@
     "typecheck": "vue-tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@freetable/contracts": "workspace:*",
-    "@freetable/ui-kit": "workspace:*",
+    "@suite/contracts": "workspace:*",
+    "@suite/ui-kit": "workspace:*",
     "@tanstack/vue-virtual": "^3.13.39",
     "vue": "^3.5.43"
   }

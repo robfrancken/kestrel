@@ -8,7 +8,7 @@ export interface StorageLike {
   removeItem(key: string): void;
 }
 
-/** A zod schema from @freetable/contracts, described structurally so this package needs no zod import. */
+/** A zod schema from @suite/contracts, described structurally so this package needs no zod import. */
 export interface Validator<T> {
   safeParse(value: unknown): { success: true; data: T } | { success: false };
 }
@@ -18,9 +18,9 @@ export interface Persistence {
   save(name: string, value: unknown): void;
 }
 
-/** Reads and writes `freetable.mock.v1.<scenario>.<name>`; with no storage, does nothing. */
+/** Reads and writes `suite.mock.v1.<scenario>.<name>`; with no storage, does nothing. */
 export function createPersistence(storage: StorageLike | null, scenario: string): Persistence {
-  const key = (name: string): string => `freetable.mock.v1.${scenario}.${name}`;
+  const key = (name: string): string => `suite.mock.v1.${scenario}.${name}`;
   return {
     load(name, schema) {
       if (!storage) return undefined;

@@ -1,4 +1,4 @@
-import { isFtError } from '@freetable/contracts';
+import { isFtError } from '@suite/contracts';
 import { expect, it } from 'vitest';
 
 import { column, run, toNumber, type SuiteContext } from './context';

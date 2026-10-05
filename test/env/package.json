@@ -1,5 +1,5 @@
 {
-  "name": "@freetable/test-env",
+  "name": "@suite/test-env",
   "version": "0.0.0",
   "private": true,
   "type": "module",

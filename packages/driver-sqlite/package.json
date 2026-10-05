@@ -1,5 +1,5 @@
 {
-  "name": "@freetable/driver-sqlite",
+  "name": "@suite/driver-sqlite",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -10,9 +10,9 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@freetable/contracts": "workspace:*",
-    "@freetable/driver-api": "workspace:*",
-    "@freetable/sql-tools": "workspace:*",
+    "@suite/contracts": "workspace:*",
+    "@suite/driver-api": "workspace:*",
+    "@suite/sql-tools": "workspace:*",
     "better-sqlite3": "^13.0.3"
   },
   "devDependencies": {

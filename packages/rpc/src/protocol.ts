@@ -1,4 +1,4 @@
-import { isFtError, type FtError } from '@freetable/contracts';
+import { isFtError, type FtError } from '@suite/contracts';
 
 /** The messages on every RPC port (spec 02 §4.1). */
 export type RpcMessage =

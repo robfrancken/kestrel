@@ -1,4 +1,4 @@
-# @freetable/driver-postgres
+# @suite/driver-postgres
 
 The PostgreSQL driver (spec 02 §7). Runs in the core process; `packages/core/src/drivers/postgres.ts` registers it.
 
@@ -6,4 +6,4 @@ The PostgreSQL driver (spec 02 §7). Runs in the core process; `packages/core/sr
 
 ## Public API
 
-`postgresDescriptor`, `postgresInfo`: a `DriverDescriptor` from `@freetable/driver-api`, and its `DriverInfo`.
+`postgresDescriptor`, `postgresInfo`: a `DriverDescriptor` from `@suite/driver-api`, and its `DriverInfo`.

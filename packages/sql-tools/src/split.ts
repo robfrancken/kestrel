@@ -1,4 +1,4 @@
-import { ftError } from '@freetable/contracts';
+import { ftError } from '@suite/contracts';
 
 import { significant, tokenize } from './tokenize';
 import type { SqlDialect, StatementRange, Token } from './types';

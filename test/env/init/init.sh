@@ -41,16 +41,16 @@ if [ "${1:-}" = "swap-host-keys" ]; then
   exit 0
 fi
 
-make_ca ca "/CN=FreeTable test CA"
+make_ca ca "/CN=Suite test CA"
 make_ca other-ca "/CN=unrelated test CA"
 make_cert server "/CN=localhost" "subjectAltName=DNS:localhost,IP:127.0.0.1,DNS:pg18,DNS:mysql84
 extendedKeyUsage=serverAuth"
 make_cert client "/CN=ft" "extendedKeyUsage=clientAuth"
 
-[ -f "$OUT/ssh/id_ed25519" ] || ssh-keygen -q -t ed25519 -N '' -C ft@freetable-test -f "$OUT/ssh/id_ed25519"
-[ -f "$OUT/ssh/id_rsa" ] || ssh-keygen -q -t rsa -b 3072 -N '' -C ft@freetable-test -f "$OUT/ssh/id_rsa"
+[ -f "$OUT/ssh/id_ed25519" ] || ssh-keygen -q -t ed25519 -N '' -C ft@suite-test -f "$OUT/ssh/id_ed25519"
+[ -f "$OUT/ssh/id_rsa" ] || ssh-keygen -q -t rsa -b 3072 -N '' -C ft@suite-test -f "$OUT/ssh/id_rsa"
 [ -f "$OUT/ssh/id_ed25519_encrypted" ] ||
-  ssh-keygen -q -t ed25519 -N "$FT_KEY_PASSPHRASE" -C ft@freetable-test -f "$OUT/ssh/id_ed25519_encrypted"
+  ssh-keygen -q -t ed25519 -N "$FT_KEY_PASSPHRASE" -C ft@suite-test -f "$OUT/ssh/id_ed25519_encrypted"
 cat "$OUT/ssh/id_ed25519.pub" "$OUT/ssh/id_rsa.pub" "$OUT/ssh/id_ed25519_encrypted.pub" > "$OUT/ssh/authorized_keys/ft"
 
 make_host_keys bastion-a

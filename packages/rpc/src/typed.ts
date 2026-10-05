@@ -6,7 +6,7 @@ import {
   MAIN_METHODS,
   type EventCatalog,
   type MethodCatalog,
-} from '@freetable/contracts';
+} from '@suite/contracts';
 
 import { createRpcClient, type RpcClient } from './client';
 import { createRpcServer, type Handlers, type RpcServer, type RpcServerOptions } from './server';

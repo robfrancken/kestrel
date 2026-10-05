@@ -1,6 +1,6 @@
-# @freetable/driver-api
+# @suite/driver-api
 
-The driver API of spec 02 §7: the interfaces every database engine implements, an in-memory `FakeDriver` for tests, and the shared conformance suite. Runs in the core process. Imports only `@freetable/contracts`.
+The driver API of spec 02 §7: the interfaces every database engine implements, an in-memory `FakeDriver` for tests, and the shared conformance suite. Runs in the core process. Imports only `@suite/contracts`.
 
 ## Public API
 
@@ -11,7 +11,7 @@ The driver API of spec 02 §7: the interfaces every database engine implements, 
 | `DriverSession`, `ExecuteOptions`, `ExecuteResult` | One live connection. `execute` runs exactly one statement and streams rows with backpressure (02 §7.3)                                                        |
 | `Introspector`                                     | Catalog queries: databases, schemas, objects, table structure, DDL, completion data (02 §7.4)                                                                 |
 | `Dialect`                                          | Deterministic SQL generation: quoting, literals, SELECT/COUNT with filters, row changes, DDL (02 §7.5)                                                        |
-| `SqlDialect`                                       | The `@freetable/sql-tools` dialect ids, re-declared because this package may import only contracts. A type test in `@freetable/core` keeps them identical.    |
+| `SqlDialect`                                       | The `@suite/sql-tools` dialect ids, re-declared because this package may import only contracts. A type test in `@suite/core` keeps them identical.            |
 | `ConformanceFixture`, `TestEnv`                    | What each driver's `test/conformance.fixture.ts` supplies (02 §7.6)                                                                                           |
 | `createFakeDriver(options)`                        | An in-memory, Postgres-like driver. Returns `{ descriptor, server }`                                                                                          |
 | `FakeServer`                                       | The fake's data and test knobs: `options.latencyMs`, `failures.connect`, `failures.execute`, `dropAllSessions()`, `rows(db, schema, table)`, `openSessions()` |
@@ -21,12 +21,12 @@ The driver API of spec 02 §7: the interfaces every database engine implements, 
 
 FakeDriver behaves like a small Postgres: sessions are bound to one database, DDL is transactional, an error inside a transaction leaves it `failed`, errors carry SQLSTATE codes, rows stream in `batchSize` batches and each `onRows` is awaited, and `cancel` goes through an auxiliary session (`SELECT fake_cancel('<backendId>')`). Its dialect writes readable SQL followed by one line, `-- fake:<json>`, which is what the engine executes; plain SQL is limited to `BEGIN`/`COMMIT`/`ROLLBACK`, `SET TIME ZONE`, `EXPLAIN`, `SELECT <literal> [AS name], …` and the `fake_*` functions. It doesn't enforce foreign keys or check constraints.
 
-## Conformance suite: `@freetable/driver-api/conformance`
+## Conformance suite: `@suite/driver-api/conformance`
 
 ```ts
-import { runConformanceSuite } from '@freetable/driver-api/conformance';
-import { splitStatements } from '@freetable/sql-tools';
-import { testDatabaseName } from '@freetable/test-env';
+import { runConformanceSuite } from '@suite/driver-api/conformance';
+import { splitStatements } from '@suite/sql-tools';
+import { testDatabaseName } from '@suite/test-env';
 
 runConformanceSuite(fixture, {
   env, // TestEnv for this server

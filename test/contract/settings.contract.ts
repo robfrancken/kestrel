@@ -1,4 +1,4 @@
-import { defaultSettings } from '@freetable/contracts';
+import { defaultSettings } from '@suite/contracts';
 import { expect } from 'vitest';
 
 import { contract, nextEvent } from './_harness';

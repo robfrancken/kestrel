@@ -1,4 +1,4 @@
-import { ftError, FtErrorException, type DriverCapabilities, type DriverInfo } from '@freetable/contracts';
+import { ftError, FtErrorException, type DriverCapabilities, type DriverInfo } from '@suite/contracts';
 
 import type { DriverDescriptor } from '../types';
 import { createFakeDialect } from './dialect';

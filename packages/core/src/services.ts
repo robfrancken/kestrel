@@ -27,9 +27,9 @@ import {
   type StatementSummary,
   type TableStructure,
   type TestResult,
-} from '@freetable/contracts';
-import type { Dialect, DriverDescriptor, ExecuteOptions, ExecuteResult } from '@freetable/driver-api';
-import type { MainClient, OriginPort } from '@freetable/rpc';
+} from '@suite/contracts';
+import type { Dialect, DriverDescriptor, ExecuteOptions, ExecuteResult } from '@suite/driver-api';
+import type { MainClient, OriginPort } from '@suite/rpc';
 
 import type { AppStore } from './store/types';
 

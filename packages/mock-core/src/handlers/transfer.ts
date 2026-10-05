@@ -1,4 +1,4 @@
-import { ftError, type ObjectRef, type ToolStatus } from '@freetable/contracts';
+import { ftError, type ObjectRef, type ToolStatus } from '@suite/contracts';
 
 import { asMockEngine, quoteIdentifier, type MockEngine } from '../fixtures/engines';
 import { defineMockHandlers } from '../runtime/define';

@@ -1,4 +1,4 @@
-import { CORE_METHODS, type CoreMethodName } from '@freetable/contracts';
+import { CORE_METHODS, type CoreMethodName } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { collectHandlers, loadHandlerModules, pendingHandlers } from '../src/server/handlers';

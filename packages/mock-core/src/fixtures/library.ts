@@ -1,4 +1,4 @@
-import type { HistoryEntry, SavedQuery, SavedQueryFolder } from '@freetable/contracts';
+import type { HistoryEntry, SavedQuery, SavedQueryFolder } from '@suite/contracts';
 
 import { CONNECTION_IDS } from './connections';
 

@@ -9,7 +9,7 @@ import {
   type TableChange,
   type TableDefinition,
   type TableStructure,
-} from '@freetable/contracts';
+} from '@suite/contracts';
 
 import type { FakeRef } from './ops';
 import { baseTypeOf, sameValue, typeParams } from './values';

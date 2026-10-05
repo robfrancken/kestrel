@@ -1,5 +1,5 @@
 {
-  "name": "@freetable/mock-core",
+  "name": "@suite/mock-core",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -11,8 +11,9 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@freetable/contracts": "workspace:*",
-    "@freetable/rpc": "workspace:*",
-    "@freetable/sql-tools": "workspace:*"
+    "@suite/brand": "workspace:*",
+    "@suite/contracts": "workspace:*",
+    "@suite/rpc": "workspace:*",
+    "@suite/sql-tools": "workspace:*"
   }
 }

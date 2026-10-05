@@ -49,19 +49,19 @@ describe('parseEnvFile', () => {
 });
 
 describe('testEnvHome (shared by every worktree)', () => {
-  it('uses FREETABLE_TEST_ENV_HOME when set', () => {
-    expect(testEnvHome({ FREETABLE_TEST_ENV_HOME: '/tmp/ft-env' })).toBe(path.resolve('/tmp/ft-env'));
+  it('uses SUITE_TEST_ENV_HOME when set', () => {
+    expect(testEnvHome({ SUITE_TEST_ENV_HOME: '/tmp/ft-env' })).toBe(path.resolve('/tmp/ft-env'));
   });
-  it('defaults to ~/.freetable-test-env', () => {
-    expect(testEnvHome({})).toBe(path.join(os.homedir(), '.freetable-test-env'));
+  it('defaults to ~/.suite-test-env', () => {
+    expect(testEnvHome({})).toBe(path.join(os.homedir(), '.suite-test-env'));
   });
 });
 
 describe('testCredentials', () => {
   it('reads every credential from test/env/.env', () => {
     expect(testCredentials()).toEqual({
-      pgPassword: 'freetable',
-      mysqlPassword: 'freetable',
+      pgPassword: 'suite',
+      mysqlPassword: 'suite',
       sshUser: 'ft',
       sshPassword: 'ft-password',
       twoFactorUser: 'ft2fa',

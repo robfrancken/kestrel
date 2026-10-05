@@ -5,7 +5,7 @@ import { CommonButton, CommonHoverCard, CommonHoverCardContent, CommonHoverCardT
 <template>
   <CommonHoverCard>
     <CommonHoverCardTrigger as-child
-      ><CommonButton variant="link">@freetable</CommonButton></CommonHoverCardTrigger
+      ><CommonButton variant="link">@suite</CommonButton></CommonHoverCardTrigger
     >
     <CommonHoverCardContent>A free database client for everyone.</CommonHoverCardContent>
   </CommonHoverCard>

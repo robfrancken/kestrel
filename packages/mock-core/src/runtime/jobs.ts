@@ -1,5 +1,5 @@
-import { ftError, type JobInfo, type JobKind } from '@freetable/contracts';
-import type { OriginPort } from '@freetable/rpc';
+import { ftError, type JobInfo, type JobKind } from '@suite/contracts';
+import type { OriginPort } from '@suite/rpc';
 
 import type { MockState } from './state';
 

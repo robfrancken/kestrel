@@ -1,4 +1,4 @@
-import type { ElectronPortLike, RpcTransport } from '@freetable/rpc';
+import type { ElectronPortLike, RpcTransport } from '@suite/rpc';
 
 /** What the main process sends with each window's port (spec 01 §2.4). Must match apps/desktop's hand-over. */
 export const WINDOW_PORT_MESSAGE = 'window-port';

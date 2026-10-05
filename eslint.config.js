@@ -1,5 +1,5 @@
 import js from '@eslint/js';
-import freetable from '@freetable/eslint-plugin';
+import suite from '@suite/eslint-plugin';
 import vueI18n from '@intlify/eslint-plugin-vue-i18n';
 import prettier from 'eslint-config-prettier';
 import { defineConfig, globalIgnores } from 'eslint/config';
@@ -17,7 +17,7 @@ export default defineConfig([
     '**/coverage/**',
     'playwright-report/**',
     'test-results/**',
-    '.freetable-dev/**',
+    '.suite-dev/**',
   ]),
   js.configs.recommended,
   tseslint.configs.recommendedTypeChecked,
@@ -31,10 +31,10 @@ export default defineConfig([
         extraFileExtensions: ['.vue'],
       },
     },
-    settings: { freetable: { rootDir } },
-    plugins: { freetable },
+    settings: { suite: { rootDir } },
+    plugins: { suite },
     rules: {
-      'freetable/boundaries': 'error',
+      'suite/boundaries': 'error',
       '@typescript-eslint/no-floating-promises': 'error',
     },
   },

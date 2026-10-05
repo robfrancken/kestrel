@@ -1,4 +1,4 @@
-import { CORE_METHODS, ftError, type CoreMethodName } from '@freetable/contracts';
+import { CORE_METHODS, ftError, type CoreMethodName } from '@suite/contracts';
 import {
   createCoreClient,
   createCoreServer,
@@ -6,7 +6,7 @@ import {
   type CoreClient,
   type OriginPort,
   type RpcTransport,
-} from '@freetable/rpc';
+} from '@suite/rpc';
 
 import { SCENARIOS, type ScenarioName } from '../fixtures/scenarios';
 import { releaseOrigin } from './connections';

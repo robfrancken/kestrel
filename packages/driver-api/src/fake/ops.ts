@@ -6,7 +6,7 @@ import {
   type SortSpec,
   type TableChange,
   type TableDefinition,
-} from '@freetable/contracts';
+} from '@suite/contracts';
 
 // The FakeDriver's statements. Its dialect writes readable SQL followed by one line `-- fake:<json>` that says what
 // to do, so the fake engine needs no SQL parser. JSON.stringify never emits a raw newline, so the trailer is always

@@ -1,10 +1,4 @@
-import {
-  ftError,
-  FtErrorException,
-  type CellValue,
-  type ObjectRef,
-  type ResultInfo,
-} from '@freetable/contracts';
+import { ftError, FtErrorException, type CellValue, type ObjectRef, type ResultInfo } from '@suite/contracts';
 
 import { asMockEngine } from '../fixtures/engines';
 import { lazyRows, structureOf, type MockRelation } from '../fixtures/servers';

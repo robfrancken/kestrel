@@ -12,9 +12,9 @@ import {
 <template>
   <CommonMessageGroup class="w-96">
     <CommonMessage>
-      <CommonMessageAvatar>FT</CommonMessageAvatar>
+      <CommonMessageAvatar>AC</CommonMessageAvatar>
       <CommonMessageContent>
-        <CommonMessageHeader>FreeTable</CommonMessageHeader>
+        <CommonMessageHeader>Acme CI</CommonMessageHeader>
         Your export is ready.
         <CommonMessageFooter>12:04</CommonMessageFooter>
       </CommonMessageContent>

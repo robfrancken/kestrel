@@ -1,4 +1,4 @@
-import type { ObjectRef, StructureOperation } from '@freetable/contracts';
+import type { ObjectRef, StructureOperation } from '@suite/contracts';
 
 import { asMockEngine } from '../fixtures/engines';
 import { defineMockHandlers } from '../runtime/define';

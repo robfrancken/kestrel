@@ -1,17 +1,17 @@
-# @freetable/ui-kit
+# @suite/ui-kit
 
-FreeTable's UI components and theme: every shadcn-vue component, used only through typed `Common*` wrappers
+{brand}'s UI components and theme: every shadcn-vue component, used only through typed `Common*` wrappers
 (spec 03 §2), plus the design tokens (spec 03 §3).
 
 ## Public API
 
-| Import                         | What you get                                                                                                                                                                         |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `@freetable/ui-kit`            | Every `Common*` wrapper (`CommonButton`, `CommonDialogContent`…), prefixed helpers (`commonButtonVariants`, `useCommonSidebar`), prefixed types (`CommonButtonVariants`), and `cn()` |
-| `@freetable/ui-kit/styles.css` | Tailwind v4 with every token: shadcn colors, environment colors, grid and editor tokens, typography, density                                                                         |
-| `@freetable/ui-kit/gallery`    | `UiGallery`, which renders a demo of every component family                                                                                                                          |
+| Import                     | What you get                                                                                                                                                                         |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `@suite/ui-kit`            | Every `Common*` wrapper (`CommonButton`, `CommonDialogContent`…), prefixed helpers (`commonButtonVariants`, `useCommonSidebar`), prefixed types (`CommonButtonVariants`), and `cn()` |
+| `@suite/ui-kit/styles.css` | Tailwind v4 with every token: shadcn colors, environment colors, grid and editor tokens, typography, density                                                                         |
+| `@suite/ui-kit/gallery`    | `UiGallery`, which renders a demo of every component family                                                                                                                          |
 
-Never import `@freetable/ui-kit/ui/...` or anything under `src/ui`: the `freetable/boundaries` lint rule and
+Never import `@suite/ui-kit/ui/...` or anything under `src/ui`: the `suite/boundaries` lint rule and
 `pnpm ui:check` both reject it.
 
 - **Wrappers forward everything.** Props, events, slots (including scoped slots), attrs such as `class` and
@@ -26,13 +26,13 @@ Never import `@freetable/ui-kit/ui/...` or anything under `src/ui`: the `freetab
 
 ## Commands
 
-| Command                                    | What it does                                                                                                                                                                            |
-| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm ui:add <component…>`                 | Runs the pinned shadcn-vue CLI (`scripts/ui-add.mjs`), rewrites its `@/` imports to relative paths, formats the files, then generates wrappers. Add `--overwrite` to update components. |
-| `pnpm ui:wrap`                             | Regenerates wrappers, family tests and index files from `src/ui`                                                                                                                        |
-| `pnpm ui:check`                            | Fails if a part has no wrapper, or if anything outside `src/common` imports `src/ui` (runs in CI)                                                                                       |
-| `pnpm --filter @freetable/ui-kit dev`      | The gallery in a browser, with light/dark and density switches                                                                                                                          |
-| `pnpm --filter @freetable/ui-kit test:web` | The gallery in Chromium in both themes; fails on console errors and saves screenshots                                                                                                   |
+| Command                                | What it does                                                                                                                                                                            |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm ui:add <component…>`             | Runs the pinned shadcn-vue CLI (`scripts/ui-add.mjs`), rewrites its `@/` imports to relative paths, formats the files, then generates wrappers. Add `--overwrite` to update components. |
+| `pnpm ui:wrap`                         | Regenerates wrappers, family tests and index files from `src/ui`                                                                                                                        |
+| `pnpm ui:check`                        | Fails if a part has no wrapper, or if anything outside `src/common` imports `src/ui` (runs in CI)                                                                                       |
+| `pnpm --filter @suite/ui-kit dev`      | The gallery in a browser, with light/dark and density switches                                                                                                                          |
+| `pnpm --filter @suite/ui-kit test:web` | The gallery in Chromium in both themes; fails on console errors and saves screenshots                                                                                                   |
 
 The root `ui:*` scripts call the package scripts.
 

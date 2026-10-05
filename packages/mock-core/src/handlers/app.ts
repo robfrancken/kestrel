@@ -1,4 +1,5 @@
-import { CONTRACT_VERSION } from '@freetable/contracts';
+import { brand } from '@suite/brand';
+import { CONTRACT_VERSION } from '@suite/contracts';
 
 import { DRIVERS } from '../fixtures/drivers';
 import { defineMockHandlers } from '../runtime/define';
@@ -9,12 +10,12 @@ export default defineMockHandlers({
     contractVersion: CONTRACT_VERSION,
     platform: 'linux',
     arch: 'x64',
-    dataDir: '/mock/FreeTable',
+    dataDir: `/mock/${brand.dataFolder}`,
     secretStorage: { available: true, backend: 'mock', weak: false },
   }),
   'app.diagnostics': (_params, { mock }) => ({
     text: [
-      'FreeTable 0.0.0-mock (mock core)',
+      `${brand.name} 0.0.0-mock (mock core)`,
       `Contract ${CONTRACT_VERSION}`,
       `Scenario: ${mock.scenario.name}`,
       `Drivers: ${DRIVERS.map((d) => d.engine).join(', ')}`,

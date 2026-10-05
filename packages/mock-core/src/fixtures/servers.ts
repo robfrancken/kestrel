@@ -1,4 +1,4 @@
-import type { CellValue, ObjectKind, ObjectRef, TableStructure } from '@freetable/contracts';
+import type { CellValue, ObjectKind, ObjectRef, TableStructure } from '@suite/contracts';
 
 import { hashString, seededRng } from '../runtime/random';
 import { isMysqlFamily, typeFor, type MockEngine } from './engines';

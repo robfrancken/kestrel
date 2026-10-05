@@ -59,7 +59,7 @@ export function missingWrappers(root) {
 /**
  * The same prefixed name exported by two component families. src/common/index.ts is one
  * `export * from './<family>'` per family, and ESM star-export ambiguity makes a name exported by two of them
- * vanish from @freetable/ui-kit silently instead of failing (spec 03 §2.2).
+ * vanish from @suite/ui-kit silently instead of failing (spec 03 §2.2).
  * @param {string} root the ui-kit package root
  * @returns {string[]} problems, one line each
  */
@@ -121,7 +121,7 @@ function* codeFiles(dir) {
 /**
  * Surviving "@/…" imports under src. The tsconfig alias exists only so the shadcn-vue CLI can find src/ui and
  * src/lib; `pnpm ui:add` rewrites every "@/" import the CLI writes (scripts/relativize.mjs). One left behind
- * still type-checks through that alias while being invisible to the `freetable/boundaries` lint rule and to
+ * still type-checks through that alias while being invisible to the `suite/boundaries` lint rule and to
  * forbiddenImports() below, so it would defeat spec 03 §2.4 until another package bundles ui-kit.
  * @param {string} root the ui-kit package root
  * @returns {string[]} problems, one line each
@@ -164,10 +164,10 @@ export function forbiddenImports(repoRoot, uiKitRoot) {
           const resolved = path.resolve(path.dirname(file), specifier);
           const intoUi = specifier.startsWith('.')
             ? resolved === uiDir || resolved.startsWith(uiDir + path.sep)
-            : /^@freetable\/ui-kit\/ui(\/|$)/.test(specifier);
+            : /^@suite\/ui-kit\/ui(\/|$)/.test(specifier);
           if (intoUi) {
             problems.push(
-              `${label(file, repoRoot)}: imports "${specifier}"; use the Common* wrappers from @freetable/ui-kit`,
+              `${label(file, repoRoot)}: imports "${specifier}"; use the Common* wrappers from @suite/ui-kit`,
             );
           }
         }

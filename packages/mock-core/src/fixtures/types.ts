@@ -1,4 +1,4 @@
-import type { DataTypeSpec } from '@freetable/contracts';
+import type { DataTypeSpec } from '@suite/contracts';
 
 import type { MockEngine } from './engines';
 

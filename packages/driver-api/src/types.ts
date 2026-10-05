@@ -20,13 +20,13 @@ import type {
   SslConfig,
   StructureOperation,
   TableStructure,
-} from '@freetable/contracts';
+} from '@suite/contracts';
 
 // Spec 02 §7: the driver API. Every engine implements these interfaces; the core codes against them only.
 
 /**
- * The `@freetable/sql-tools` dialect ids (spec 02 §8). Re-declared here because driver-api may import only
- * contracts (spec 01 §3.1); a type test in `@freetable/core` keeps the two identical.
+ * The `@suite/sql-tools` dialect ids (spec 02 §8). Re-declared here because driver-api may import only
+ * contracts (spec 01 §3.1); a type test in `@suite/core` keeps the two identical.
  */
 export type SqlDialect = 'postgres' | 'mysql' | 'mariadb' | 'sqlite' | 'generic';
 
@@ -70,7 +70,7 @@ export interface ConnectParams {
   options: Record<string, string>;
   /** Open a read-only session where the engine supports it (spec 01 §4.5). */
   readOnly: boolean;
-  /** 'FreeTable'. */
+  /** The product name, `brand.name` from \/brand. */
   applicationName: string;
   connectTimeoutMs: number;
   statementTimeoutMs: number | null;
@@ -179,7 +179,7 @@ export interface Dialect {
 
 /**
  * Where a conformance run points (spec 02 §1, "TestEnv"). The driver's conformance test file builds it, usually from
- * `@freetable/test-env`; the suite only passes it to the fixture.
+ * `@suite/test-env`; the suite only passes it to the fixture.
  */
 export interface TestEnv {
   /** Shown in test names, e.g. 'pg18' or 'sqlite'. */

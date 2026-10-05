@@ -1,4 +1,4 @@
-import type { CellKind, CellValue } from '@freetable/contracts';
+import type { CellKind, CellValue } from '@suite/contracts';
 
 // Value helpers for the fake engine. Values are stored exactly as written, so every CellValue round-trips.
 

@@ -1,4 +1,4 @@
-import { ftError } from '@freetable/contracts';
+import { ftError } from '@suite/contracts';
 
 /** Waits `ms`, or rejects with CANCELLED as soon as `signal` aborts. */
 export function sleep(ms: number, signal?: AbortSignal): Promise<void> {

@@ -1,5 +1,5 @@
-import { ftError, type DriverInfo } from '@freetable/contracts';
-import type { DriverDescriptor } from '@freetable/driver-api';
+import { ftError, type DriverInfo } from '@suite/contracts';
+import type { DriverDescriptor } from '@suite/driver-api';
 
 // WP 0.2 stub: real `info` (spec 02 §2.2, 00 §3, WP 1.3 item 1); everything else rejects UNSUPPORTED until WP 1.3.
 

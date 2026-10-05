@@ -1,4 +1,4 @@
-# sshd for the FreeTable test bastions. Test-only: never reuse.
+# sshd for the test bastions. Test-only: never reuse.
 Port 22
 HostKey /etc/ssh/hostkeys/ssh_host_ed25519_key
 HostKey /etc/ssh/hostkeys/ssh_host_rsa_key

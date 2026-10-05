@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { packageName } from './index';
 
-describe('@freetable/grid', () => {
+describe('@suite/grid', () => {
   it('is wired into the workspace', () => {
-    expect(packageName).toBe('@freetable/grid');
+    expect(packageName).toBe('@suite/grid');
   });
 });

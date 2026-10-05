@@ -1,8 +1,8 @@
-import { ftError, type SshConfigHost, type SshHop } from '@freetable/contracts';
+import { ftError, type SshConfigHost, type SshHop } from '@suite/contracts';
 
 import type { OpenSshKnownHost, ResolvedSshHop, SshTunnel, SshTunnelOptions } from './types';
 
-// @freetable/ssh: SSH tunnels, ssh-config resolution and known-hosts checks (spec 02 §6.5). WP 0.2 ships the API
+// @suite/ssh: SSH tunnels, ssh-config resolution and known-hosts checks (spec 02 §6.5). WP 0.2 ships the API
 // with stubs: the two readers return nothing, everything else fails with UNSUPPORTED until WP 1.5. The signatures
 // are spelled out as types so WP 1.5 replaces bodies, not shapes.
 

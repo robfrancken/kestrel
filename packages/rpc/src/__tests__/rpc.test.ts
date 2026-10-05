@@ -1,4 +1,4 @@
-import { FtErrorException, isFtError, method, NoParams } from '@freetable/contracts';
+import { FtErrorException, isFtError, method, NoParams } from '@suite/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 

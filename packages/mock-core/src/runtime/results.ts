@@ -6,7 +6,7 @@ import {
   type ResultInfo,
   type RowRange,
   type SortSpec,
-} from '@freetable/contracts';
+} from '@suite/contracts';
 
 import { literal, quoteIdentifier, textOf, type MockEngine } from '../fixtures/engines';
 import type { MockRows } from '../fixtures/servers';

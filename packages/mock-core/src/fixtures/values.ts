@@ -1,4 +1,4 @@
-import type { CellValue } from '@freetable/contracts';
+import type { CellValue } from '@suite/contracts';
 
 import { between, hashString, pick, seededRng, uuidv7, type Rng } from '../runtime/random';
 

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 // The shape of the RPC catalogs (spec 02 §5): method name → params and result schemas; event name → payload schema
-// and routing. @freetable/rpc derives its typed client and server from these.
+// and routing. @suite/rpc derives its typed client and server from these.
 
 export interface MethodSpec<P extends z.ZodType = z.ZodType, R extends z.ZodType = z.ZodType> {
   params: P;

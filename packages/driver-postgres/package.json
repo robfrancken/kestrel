@@ -1,5 +1,5 @@
 {
-  "name": "@freetable/driver-postgres",
+  "name": "@suite/driver-postgres",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -10,9 +10,9 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@freetable/contracts": "workspace:*",
-    "@freetable/driver-api": "workspace:*",
-    "@freetable/sql-tools": "workspace:*",
+    "@suite/contracts": "workspace:*",
+    "@suite/driver-api": "workspace:*",
+    "@suite/sql-tools": "workspace:*",
     "pg": "^8.23.0",
     "pg-cursor": "^2.22.0",
     "postgres-array": "^3.0.4"

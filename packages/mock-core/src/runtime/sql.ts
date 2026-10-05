@@ -10,7 +10,7 @@ import {
   type StructureOperation,
   type TableChange,
   type TableStructure,
-} from '@freetable/contracts';
+} from '@suite/contracts';
 
 import { isMysqlFamily, literal, quoteIdentifier, textOf, type MockEngine } from '../fixtures/engines';
 

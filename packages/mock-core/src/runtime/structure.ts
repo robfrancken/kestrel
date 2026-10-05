@@ -5,7 +5,7 @@ import {
   type ColumnDefinition,
   type StructureOperation,
   type TableChange,
-} from '@freetable/contracts';
+} from '@suite/contracts';
 
 import {
   emptySchema,

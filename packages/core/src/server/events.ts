@@ -1,4 +1,4 @@
-import type { CoreServer } from '@freetable/rpc';
+import type { CoreServer } from '@suite/rpc';
 
 import type { EventBus } from '../services';
 

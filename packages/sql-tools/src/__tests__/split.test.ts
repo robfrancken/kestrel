@@ -1,4 +1,4 @@
-import { isFtError } from '@freetable/contracts';
+import { isFtError } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 // Tests of the WP 0.2 placeholder. WP 1.4 owns this package and may rewrite them around its corpus; the API pins live
