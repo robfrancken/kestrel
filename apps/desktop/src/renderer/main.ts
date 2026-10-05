@@ -1,5 +1,6 @@
-import { isFtError } from '@freetable/contracts';
-import { createCoreClient, messagePortTransport } from '@freetable/rpc';
+import { brand } from '@suite/brand';
+import { isFtError } from '@suite/contracts';
+import { createCoreClient, messagePortTransport } from '@suite/rpc';
 
 import { CORE_PORT_MESSAGE } from '../shared/handshake';
 
@@ -23,11 +24,13 @@ function connectCore(): Promise<MessagePort> {
       }
     };
     window.addEventListener('message', onMessage);
-    window.freeTableBootstrap.requestCorePort();
+    window.suiteBootstrap.requestCorePort();
   });
 }
 
 async function main(): Promise<void> {
+  document.title = brand.name;
+  element('app-name').textContent = brand.name;
   const status = element('core-status');
   const list = element('drivers');
   const core = createCoreClient(messagePortTransport(await connectCore()));

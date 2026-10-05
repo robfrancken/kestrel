@@ -1,4 +1,4 @@
-import { WINDOW_PORT_MESSAGE as CORE_WINDOW_PORT_MESSAGE } from '@freetable/core';
+import { WINDOW_PORT_MESSAGE as CORE_WINDOW_PORT_MESSAGE } from '@suite/core';
 import { describe, expect, it } from 'vitest';
 
 import { WINDOW_PORT_MESSAGE } from '../src/shared/handshake';

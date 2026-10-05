@@ -1,10 +1,10 @@
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { startCore } from '@freetable/core';
+import { startCore } from '@suite/core';
 import Database from 'better-sqlite3';
 
-// The core utility process (spec 01 §2.2). The main process sets FREETABLE_DATA_DIR before forking it.
+// The core utility process (spec 01 §2.2). The main process sets SUITE_DATA_DIR before forking it.
 
 /**
  * Fails fast if the native module can't load in the utility process, so the smoke and packaged tests catch a broken
@@ -18,12 +18,12 @@ function assertSqliteLoads(): void {
 
 assertSqliteLoads();
 
-const dataDir = process.env['FREETABLE_DATA_DIR'] ?? path.join(tmpdir(), 'freetable-data');
+const dataDir = process.env['SUITE_DATA_DIR'] ?? path.join(tmpdir(), 'suite-data');
 startCore({
   parentPort: process.parentPort,
   paths: {
     dataDir,
-    tempDir: path.join(tmpdir(), `freetable-${process.pid}`),
+    tempDir: path.join(tmpdir(), `suite-${process.pid}`),
     logsDir: path.join(dataDir, 'logs'),
   },
 });

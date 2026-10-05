@@ -1,16 +1,19 @@
 import path from 'node:path';
 
+import { brand } from '@suite/brand';
 import { app, BrowserWindow, ipcMain, MessageChannelMain } from 'electron';
 
 import { CONNECT_CORE_CHANNEL, CORE_PORT_CHANNEL, WINDOW_PORT_MESSAGE } from '../shared/handshake';
 import { startCoreProcess } from './core-process';
 import { resolveDataDir } from './data-dir';
 
+// The product's name and user-data folder come from @suite/brand (suite foundation design §3.1).
+app.setName(brand.name);
 const dataDir = resolveDataDir({
   env: process.env,
   isPackaged: app.isPackaged,
   appPath: app.getAppPath(),
-  defaultUserData: app.getPath('userData'),
+  defaultUserData: path.join(app.getPath('appData'), brand.dataFolder),
 });
 // Must happen before the single-instance lock, which lives in the user-data folder.
 app.setPath('userData', dataDir);
@@ -19,6 +22,7 @@ function createWindow(): BrowserWindow {
   const mainWindow = new BrowserWindow({
     width: 1200,
     height: 800,
+    title: brand.name,
     show: false,
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),

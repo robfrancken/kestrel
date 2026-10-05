@@ -4,13 +4,14 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
+import { brand } from '@suite/brand';
 
 import { appEnv } from './app-env';
 
 const mainEntry = path.resolve(__dirname, '../out/main/index.js');
 
 function freshDataDir(): string {
-  return mkdtempSync(path.join(tmpdir(), 'freetable-smoke-'));
+  return mkdtempSync(path.join(tmpdir(), 'suite-smoke-'));
 }
 
 function launch(dataDir: string): Promise<ElectronApplication> {
@@ -29,6 +30,20 @@ test('the renderer reaches the core process over a MessagePort', async () => {
   const app = await launch(dataDir);
   try {
     await expectCoreReachable(app);
+  } finally {
+    await app.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('the app takes its name from @suite/brand', async () => {
+  const dataDir = freshDataDir();
+  const app = await launch(dataDir);
+  try {
+    const page = await app.firstWindow();
+    await expect(page.getByTestId('app-name')).toHaveText(brand.name);
+    await expect(page).toHaveTitle(brand.name);
+    expect(await app.evaluate(({ app: electronApp }) => electronApp.getName())).toBe(brand.name);
   } finally {
     await app.close();
     rmSync(dataDir, { recursive: true, force: true });

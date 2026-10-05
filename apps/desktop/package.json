@@ -1,23 +1,23 @@
 {
-  "name": "@freetable/desktop",
-  "productName": "FreeTable",
+  "name": "@suite/desktop",
   "version": "0.0.0",
   "private": true,
-  "description": "FreeTable desktop app (Electron).",
-  "author": "FreeTable contributors",
+  "description": "Desktop app (Electron). Names come from @suite/brand.",
+  "author": "The contributors",
   "license": "MIT",
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "node ../../scripts/app-env.mjs electron-vite dev",
     "build": "electron-vite build",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p src/renderer/tsconfig.json",
-    "package": "electron-vite build && electron-builder --config electron-builder.yml --publish never"
+    "package": "electron-vite build && electron-builder --config electron-builder.config.mjs --publish never"
   },
   "devDependencies": {
-    "@freetable/app": "workspace:*",
-    "@freetable/contracts": "workspace:*",
-    "@freetable/core": "workspace:*",
-    "@freetable/rpc": "workspace:*",
+    "@suite/brand": "workspace:*",
+    "@suite/app": "workspace:*",
+    "@suite/contracts": "workspace:*",
+    "@suite/core": "workspace:*",
+    "@suite/rpc": "workspace:*",
     "@types/better-sqlite3": "^9.6.0",
     "electron": "44.4.5",
     "electron-builder": "^26.15.3",
