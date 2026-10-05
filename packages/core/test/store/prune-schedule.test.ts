@@ -48,4 +48,15 @@ describe('openStore history pruning', () => {
     store.close();
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it('keeps the core running when a scheduled prune fails, and retries the next day', () => {
+    const store = openStore(paths());
+    const prune = vi.spyOn(store.history, 'prune').mockImplementationOnce(() => {
+      throw new Error('disk full');
+    });
+    expect(() => vi.advanceTimersByTime(24 * 3_600_000)).not.toThrow();
+    vi.advanceTimersByTime(24 * 3_600_000);
+    expect(prune).toHaveBeenCalledTimes(2);
+    store.close();
+  });
 });

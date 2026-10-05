@@ -36,7 +36,7 @@ function openSshFileTime(): string {
 
 function fromOpenSsh(entries: OpenSshKnownHost[]): KnownHost[] {
   const addedAt = openSshFileTime();
-  return entries
+  const all = entries
     .filter((entry) => entry.marker === null)
     .flatMap((entry) =>
       entry.hosts.map((pattern): KnownHost => {
@@ -53,6 +53,8 @@ function fromOpenSsh(entries: OpenSshKnownHost[]): KnownHost[] {
         };
       }),
     );
+  // The same host and key listed twice is one entry: ids must be unique.
+  return [...new Map(all.map((k) => [k.id, k])).values()];
 }
 
 export default defineHandlers({

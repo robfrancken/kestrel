@@ -10,13 +10,20 @@ export const STORE_FILE = 'suite.db';
 /** History is pruned at startup and then this often (spec 01 §4.6). */
 export const PRUNE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
-/** Prunes history with the current `history.*` settings. */
-function pruneHistory(store: AppStore): number {
-  const settings = store.settings.get();
-  return store.history.prune({
-    maxEntries: settings['history.maxEntries'],
-    retentionDays: settings['history.retentionDays'],
-  });
+/**
+ * Prunes history with the current `history.*` settings. Pruning is maintenance: a failure (a full disk, say) must not
+ * stop or crash the core, and the next run retries it.
+ */
+function pruneHistory(store: AppStore): void {
+  try {
+    const settings = store.settings.get();
+    store.history.prune({
+      maxEntries: settings['history.maxEntries'],
+      retentionDays: settings['history.retentionDays'],
+    });
+  } catch {
+    // Retried at the next run.
+  }
 }
 
 /**

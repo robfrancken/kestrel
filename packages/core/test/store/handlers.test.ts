@@ -434,7 +434,57 @@ describe('groups', () => {
   });
 });
 
+describe('groups: cycles', () => {
+  it('refuses to make a group its own ancestor, by save or by reorder', async () => {
+    const save = async (name: string, parentId: string | null, id?: string) =>
+      (await h.call('groups.save', {
+        group: { ...(id === undefined ? {} : { id }), name, parentId, order: 0, collapsed: false },
+      })) as { id: string };
+    const a = await save('A', null);
+    const b = await save('B', a.id);
+    const c = await save('C', b.id);
+    await expect(save('A', c.id, a.id)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(
+      h.call('groups.reorder', { items: [{ id: a.id, parentId: c.id, order: 0 }] }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(
+      h.call('groups.reorder', {
+        items: [
+          { id: c.id, parentId: a.id, order: 0 },
+          { id: a.id, parentId: c.id, order: 0 },
+        ],
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    expect(h.store.groups.list().map((g) => [g.name, g.parentId])).toEqual([
+      ['A', null],
+      ['B', a.id],
+      ['C', b.id],
+    ]);
+    // Moving C to the top first makes A under C legal.
+    await h.call('groups.reorder', {
+      items: [
+        { id: c.id, parentId: null, order: 1 },
+        { id: a.id, parentId: c.id, order: 0 },
+      ],
+    });
+    expect(h.store.groups.list().find((g) => g.id === a.id)?.parentId).toBe(c.id);
+  });
+});
+
 describe('knownHosts', () => {
+  it('lists an OpenSSH host and key listed twice once', async () => {
+    const line = {
+      hosts: ['bastion'],
+      hashed: false,
+      keyType: 'ssh-ed25519',
+      keyBase64: 'AAAA',
+      marker: null,
+    };
+    openssh.entries = [line, { ...line }];
+    const list = (await h.call('knownHosts.list', undefined)) as { id: string }[];
+    expect(list).toHaveLength(1);
+  });
+
   it("lists {brand}'s entries and OpenSSH's, read-only; removes only {brand}'s", async () => {
     const own = h.store.knownHosts.add({
       host: 'db',
