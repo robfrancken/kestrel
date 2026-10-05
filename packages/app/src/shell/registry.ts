@@ -1,0 +1,215 @@
+import { ftError, isAppletId } from '@suite/contracts';
+import type { AsyncComponentLoader } from 'vue';
+
+import type {
+  AppletDefinition,
+  CommandDefinition,
+  FeatureDefinition,
+  MenuContribution,
+  PanelDefinition,
+  SettingsSectionDefinition,
+  StatusBarItemDefinition,
+  TabTypeDefinition,
+} from './types';
+
+// The applet and feature registry (WP 0.4 item 3, spec 01 §3.2–3.3). Applets are discovered from
+// `applets/*/applet.ts`; features from `applets/<applet>/features/*/feature.ts` (they belong to that applet) and
+// `features/*/feature.ts` (suite-wide). A duplicate applet, feature, command, tab type, panel, status bar item or
+// settings section throws at startup.
+
+/** A feature and the applet whose folder holds it (null: suite-wide). */
+export interface FeatureEntry {
+  feature: FeatureDefinition;
+  applet: string | null;
+}
+
+export interface Registry {
+  /** Sorted by `order`, then id. */
+  applets: readonly AppletDefinition[];
+  features: readonly FeatureDefinition[];
+  /** In registration order. */
+  commands: ReadonlyMap<string, CommandDefinition<unknown>>;
+  tabTypes: ReadonlyMap<string, TabTypeDefinition<unknown>>;
+  /** Sorted by `order`, then id. */
+  panels: readonly PanelDefinition[];
+  statusBarItems: readonly StatusBarItemDefinition[];
+  settingsSections: readonly SettingsSectionDefinition[];
+  menus: readonly MenuContribution[];
+  /** The applet that owns each feature, command, tab type, panel and status bar item (null: suite-wide). */
+  appletOf: {
+    feature: ReadonlyMap<string, string | null>;
+    command: ReadonlyMap<string, string | null>;
+    tabType: ReadonlyMap<string, string | null>;
+    panel: ReadonlyMap<string, string | null>;
+    statusBarItem: ReadonlyMap<string, string | null>;
+  };
+  /** Welcome views by applet id (null: a suite-wide feature's). */
+  welcomeViews: ReadonlyMap<string | null, AsyncComponentLoader>;
+}
+
+const byOrder = <T extends { order?: number; id: string }>(a: T, b: T): number =>
+  (a.order ?? 0) - (b.order ?? 0) || a.id.localeCompare(b.id);
+
+const entryOf = (item: FeatureDefinition | FeatureEntry): FeatureEntry =>
+  'feature' in item ? item : { feature: item, applet: null };
+
+/**
+ * Merges applet and feature definitions; throws INTERNAL on any duplicate, naming both owners. A plain
+ * FeatureDefinition is suite-wide.
+ */
+export function buildRegistry(
+  features: readonly (FeatureDefinition | FeatureEntry)[],
+  applets: readonly AppletDefinition[] = [],
+): Registry {
+  const owners = new Map<string, string>();
+  const claim = (kind: string, id: string, owner: string): void => {
+    const key = `${kind}\u0000${id}`;
+    const previous = owners.get(key);
+    if (previous !== undefined)
+      throw ftError('INTERNAL', `Duplicate ${kind} "${id}" in "${previous}" and "${owner}"`);
+    owners.set(key, owner);
+  };
+  for (const applet of applets) {
+    if (!isAppletId(applet.id))
+      throw ftError('INTERNAL', `Applet id "${applet.id}" must be lowercase letters and digits`);
+    claim('applet', applet.id, `applets/${applet.id}`);
+  }
+  const appletIds = new Set(applets.map((a) => a.id));
+  const commands = new Map<string, CommandDefinition<unknown>>();
+  const tabTypes = new Map<string, TabTypeDefinition<unknown>>();
+  const panels: PanelDefinition[] = [];
+  const statusBarItems: StatusBarItemDefinition[] = [];
+  const settingsSections: SettingsSectionDefinition[] = [];
+  const menus: MenuContribution[] = [];
+  const appletOf = {
+    feature: new Map<string, string | null>(),
+    command: new Map<string, string | null>(),
+    tabType: new Map<string, string | null>(),
+    panel: new Map<string, string | null>(),
+    statusBarItem: new Map<string, string | null>(),
+  };
+  const welcomeViews = new Map<string | null, AsyncComponentLoader>();
+  const entries = features.map(entryOf);
+  for (const { feature, applet } of entries) {
+    if (!/^[a-z][a-z0-9-]*$/.test(feature.id))
+      throw ftError('INTERNAL', `Feature id "${feature.id}" is not kebab-case`);
+    if (applet !== null && !appletIds.has(applet))
+      throw ftError('INTERNAL', `Feature "${feature.id}" is in applets/${applet}, which has no applet.ts`);
+    claim('feature', feature.id, feature.id);
+    appletOf.feature.set(feature.id, applet);
+    for (const command of feature.commands ?? []) {
+      claim('command', command.id, feature.id);
+      commands.set(command.id, command);
+      appletOf.command.set(command.id, applet);
+    }
+    for (const tabType of feature.tabTypes ?? []) {
+      claim('tab type', tabType.type, feature.id);
+      tabTypes.set(tabType.type, tabType);
+      appletOf.tabType.set(tabType.type, applet);
+    }
+    for (const panel of feature.panels ?? []) {
+      claim('panel', panel.id, feature.id);
+      panels.push(panel);
+      appletOf.panel.set(panel.id, applet);
+    }
+    for (const item of feature.statusBarItems ?? []) {
+      claim('status bar item', item.id, feature.id);
+      statusBarItems.push(item);
+      appletOf.statusBarItem.set(item.id, applet);
+    }
+    for (const section of feature.settingsSections ?? []) {
+      claim('settings section', section.id, feature.id);
+      settingsSections.push(section);
+    }
+    menus.push(...(feature.menus ?? []));
+    if (feature.welcomeView) {
+      if (welcomeViews.has(applet))
+        throw ftError(
+          'INTERNAL',
+          `Two features of ${applet === null ? 'the suite' : `applet "${applet}"`} provide a welcome view ("${feature.id}" is the second)`,
+        );
+      welcomeViews.set(applet, feature.welcomeView);
+    }
+  }
+  return {
+    applets: [...applets].sort(byOrder),
+    features: entries.map((e) => e.feature),
+    commands,
+    tabTypes,
+    panels: panels.sort(byOrder),
+    statusBarItems: statusBarItems.sort(byOrder),
+    settingsSections: settingsSections.sort(byOrder),
+    menus,
+    appletOf,
+    welcomeViews,
+  };
+}
+
+/** Whether something owned by `owner` (an applet id, or null for suite-wide) shows while `active` is on screen. */
+export function inApplet(owner: string | null | undefined, active: string): boolean {
+  return owner === null || owner === undefined || owner === active;
+}
+
+type FeatureModule = { default?: FeatureDefinition };
+type AppletModule = { default?: AppletDefinition };
+
+/**
+ * Checks discovered feature modules: each default-exports a feature whose id equals its folder name. A feature under
+ * `applets/<applet>/features/` belongs to that applet.
+ */
+export function featuresFromModules(modules: Record<string, FeatureModule>): FeatureEntry[] {
+  return Object.entries(modules)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([path, module]) => {
+      const match = /(?:applets\/([^/]+)\/)?features\/([^/]+)\/feature\.ts$/.exec(path);
+      const folder = match?.[2] ?? path;
+      const applet = match?.[1] ?? null;
+      const where = `${applet === null ? '' : `applets/${applet}/`}features/${folder}`;
+      if (!module.default) throw ftError('INTERNAL', `${where}/feature.ts has no default export`);
+      if (module.default.id !== folder)
+        throw ftError('INTERNAL', `Feature id "${module.default.id}" must equal its folder name "${folder}"`);
+      return { feature: module.default, applet };
+    });
+}
+
+/** Checks discovered applet modules: each default-exports an applet whose id equals its folder name. */
+export function appletsFromModules(modules: Record<string, AppletModule>): AppletDefinition[] {
+  return Object.entries(modules)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([path, module]) => {
+      const folder = /applets\/([^/]+)\/applet\.ts$/.exec(path)?.[1] ?? path;
+      if (!module.default) throw ftError('INTERNAL', `applets/${folder}/applet.ts has no default export`);
+      if (module.default.id !== folder)
+        throw ftError('INTERNAL', `Applet id "${module.default.id}" must equal its folder name "${folder}"`);
+      return module.default;
+    });
+}
+
+/** Every `applets/<id>/applet.ts`, found at build time. */
+export function discoverApplets(): AppletDefinition[] {
+  return appletsFromModules(import.meta.glob<AppletModule>('../applets/*/applet.ts', { eager: true }));
+}
+
+/** Every applet feature and suite-wide feature, found at build time. */
+export function discoverFeatures(): FeatureEntry[] {
+  return featuresFromModules(
+    import.meta.glob<FeatureModule>(['../features/*/feature.ts', '../applets/*/features/*/feature.ts'], {
+      eager: true,
+    }),
+  );
+}
+
+/** Every applet's, applet feature's and suite-wide feature's `locales/en.json` catalog, found at build time. */
+export function discoverFeatureLocales(): Record<string, unknown>[] {
+  const modules = import.meta.glob<{ default: Record<string, unknown> }>(
+    [
+      '../features/*/locales/en.json',
+      '../applets/*/locales/en.json',
+      '../applets/*/features/*/locales/en.json',
+    ],
+    { eager: true },
+  );
+  return Object.keys(modules)
+    .sort()
+    .map((path) => modules[path]?.default ?? {});
+}

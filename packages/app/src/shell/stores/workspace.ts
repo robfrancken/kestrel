@@ -1,0 +1,168 @@
+import {
+  ftError,
+  type AppletWorkspace,
+  type ConnectionTabs,
+  type PanelLayout,
+  type TabState,
+  type WorkspaceState,
+} from '@suite/contracts';
+import { defineStore } from 'pinia';
+import { computed, ref } from 'vue';
+
+// The window's workspace (spec 01 §5.1, 02 §2.10, WP 0.4 items 9–11): the applet on screen and one part per
+// applet. Database's part holds the active connection, a tab set per connection that comes back when you switch to
+// it, and its layout; a later applet's part holds its layout and its own data. Persisted through workspace.save
+// (shell/persistence.ts).
+
+export const DATABASE_APPLET = 'database';
+
+/** Sizes in px (spec 03 §4). A hidden sidebar keeps its width as a negative number, so toggling restores it. */
+export const DEFAULT_LAYOUT: PanelLayout = {
+  sidebarWidth: 260,
+  rightPanel: { open: false, width: 320, view: null },
+  bottomPanel: { open: false, height: 200, view: null },
+};
+
+const CLOSED_STACK = 20;
+
+/** A plain copy of reactive workspace data (JSON by contract, spec 02 §1); structuredClone can't copy proxies. */
+export const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+
+export const useWorkspaceStore = defineStore('workspace', () => {
+  const windowId = ref('browser');
+  const activeApplet = ref(DATABASE_APPLET);
+  const activeConnectionId = ref<string | null>(null);
+  const connections = ref<ConnectionTabs[]>([]);
+  const databaseLayout = ref<PanelLayout>(structuredClone(DEFAULT_LAYOUT));
+  /** Later applets' parts, including ones this version doesn't know (kept as loaded). */
+  const applets = ref<Record<string, AppletWorkspace>>({});
+
+  /** The layout of the applet on screen; panels and the shell layout read and write it. */
+  const layout = computed<PanelLayout>({
+    // setActiveApplet and hydrate make sure the active applet has a part.
+    get: () =>
+      activeApplet.value === DATABASE_APPLET
+        ? databaseLayout.value
+        : (applets.value[activeApplet.value]?.layout ?? databaseLayout.value),
+    set: (value) => {
+      if (activeApplet.value === DATABASE_APPLET) databaseLayout.value = value;
+      else
+        applets.value = {
+          ...applets.value,
+          [activeApplet.value]: { data: applets.value[activeApplet.value]?.data ?? null, layout: value },
+        };
+    },
+  });
+  /** Recently closed tabs per connection, newest last. Not persisted. */
+  const closed = ref<Record<string, TabState[]>>({});
+
+  const bucket = (connectionId: string): ConnectionTabs => {
+    let found = connections.value.find((c) => c.connectionId === connectionId);
+    if (!found) {
+      found = { connectionId, tabs: [], activeTabId: null, database: null, schema: null };
+      connections.value.push(found);
+      // Return the reactive copy the array now holds, not the plain object.
+      return connections.value.find((c) => c.connectionId === connectionId) ?? found;
+    }
+    return found;
+  };
+
+  // Tabs are Database's: a later applet keeps its own in `data` (its spec decides how).
+  const activeBucket = computed(() =>
+    activeApplet.value !== DATABASE_APPLET || activeConnectionId.value === null
+      ? null
+      : (connections.value.find((c) => c.connectionId === activeConnectionId.value) ?? null),
+  );
+  const tabs = computed<readonly TabState[]>(() => activeBucket.value?.tabs ?? []);
+  const activeTab = computed(() => tabs.value.find((t) => t.id === activeBucket.value?.activeTabId) ?? null);
+
+  function setActiveConnection(connectionId: string | null): void {
+    activeConnectionId.value = connectionId;
+    if (connectionId !== null) bucket(connectionId);
+  }
+
+  /** Shows another applet; its part of the workspace is kept as it was. */
+  function setActiveApplet(appletId: string): void {
+    if (appletId !== DATABASE_APPLET && !applets.value[appletId])
+      applets.value = {
+        ...applets.value,
+        [appletId]: { layout: structuredClone(DEFAULT_LAYOUT), data: null },
+      };
+    activeApplet.value = appletId;
+  }
+
+  /** The tabs of a connection, creating its tab set; throws when no connection is active. */
+  function current(): ConnectionTabs {
+    if (activeApplet.value !== DATABASE_APPLET)
+      throw ftError('UNSUPPORTED', `The ${activeApplet.value} applet has no shell tabs`, {
+        hint: 'Shell tabs belong to Database connections.',
+      });
+    if (activeConnectionId.value === null)
+      throw ftError('INVALID_INPUT', 'Open a connection before opening tabs', {
+        hint: 'Tabs belong to a connection.',
+      });
+    return bucket(activeConnectionId.value);
+  }
+
+  function pushClosed(connectionId: string, tab: TabState): void {
+    const stack = [...(closed.value[connectionId] ?? []), plain(tab)].slice(-CLOSED_STACK);
+    closed.value = { ...closed.value, [connectionId]: stack };
+  }
+
+  function popClosed(connectionId: string): TabState | null {
+    const stack = [...(closed.value[connectionId] ?? [])];
+    const tab = stack.pop() ?? null;
+    closed.value = { ...closed.value, [connectionId]: stack };
+    return tab;
+  }
+
+  /**
+   * Replaces state with a loaded workspace. Without `restoreTabs`, keeps the layouts and applet data but no tabs.
+   * `known` lists the registered applets: an unknown saved `activeApplet` falls back to the first of them.
+   */
+  function hydrate(
+    state: WorkspaceState,
+    restoreTabs: boolean,
+    known: readonly string[] = [DATABASE_APPLET],
+  ): void {
+    windowId.value = state.windowId;
+    databaseLayout.value = { ...structuredClone(DEFAULT_LAYOUT), ...structuredClone(state.database.layout) };
+    connections.value = restoreTabs ? structuredClone(state.database.connections) : [];
+    activeConnectionId.value = restoreTabs ? state.database.activeConnectionId : null;
+    applets.value = structuredClone(state.applets);
+    setActiveApplet(known.includes(state.activeApplet) ? state.activeApplet : (known[0] ?? DATABASE_APPLET));
+  }
+
+  function snapshot(): WorkspaceState {
+    return {
+      windowId: windowId.value,
+      activeApplet: activeApplet.value,
+      database: {
+        activeConnectionId: activeConnectionId.value,
+        connections: plain(connections.value),
+        layout: plain(databaseLayout.value),
+      },
+      applets: plain(applets.value),
+    };
+  }
+
+  return {
+    windowId,
+    activeApplet,
+    activeConnectionId,
+    connections,
+    applets,
+    layout,
+    closed,
+    activeBucket,
+    tabs,
+    activeTab,
+    setActiveConnection,
+    setActiveApplet,
+    current,
+    pushClosed,
+    popClosed,
+    hydrate,
+    snapshot,
+  };
+});

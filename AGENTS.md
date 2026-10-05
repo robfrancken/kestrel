@@ -25,6 +25,7 @@
 | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | `pnpm install`                                                                                                  | Install dependencies (Superset runs this when it creates a workspace)         |
 | `pnpm dev`                                                                                                      | Run the desktop app; its data goes to `<worktree>/.suite-dev`             |
+| `pnpm dev:web`                                                                                                   | Run the UI in a browser against the mock core (`?scenario=`)                  |
 | `pnpm build`                                                                                                    | Build the app with electron-vite into `apps/desktop/out`                      |
 | `pnpm package`                                                                                                   | Build an unsigned installer for this OS into `apps/desktop/dist`              |
 | `pnpm lint` / `pnpm format` / `pnpm typecheck`                                                                   | ESLint (including the `suite/boundaries` rule) and the brand check / Prettier / type checking |
@@ -35,4 +36,4 @@
 | `pnpm test:env:swap-host-key`                                                                                    | Rotate a bastion's SSH host key, to exercise host-key-change handling         |
 | `pnpm licenses:check`                                                                                            | Fail on production dependencies outside the licence policy                    |
 
-Commands whose tools arrive in later work packages (`dev:web`, `test:integration`, `test:web`, `test:e2e`, `ui:*`) print `not implemented yet (WP x.y)`.
+Commands whose tools arrive in later work packages (`test:integration`, `test:web`, `test:e2e`, `ui:*`) print `not implemented yet (WP x.y)`.

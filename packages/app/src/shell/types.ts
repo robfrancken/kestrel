@@ -1,0 +1,278 @@
+import type {
+  CellValue,
+  ConfirmationRequired,
+  ConnectionState,
+  DriverCapabilities,
+  EditValue,
+  EngineId,
+  EnvironmentTag,
+  KeybindingSpec,
+  MenuId,
+  ObjectRef,
+  PreloadApi,
+  SafeModeLevel,
+  SafetyOrigin,
+  SettingKey,
+  TabState,
+} from '@suite/contracts';
+import type { GridColumn } from '@suite/grid';
+import type { CoreClient } from '@suite/rpc';
+import type { AsyncComponentLoader, Component } from 'vue';
+
+// Spec 02 §9.1–9.3: what features register and the services they get. WP 0.4 turns these into code; once merged,
+// this file is authoritative and changes go through the contract change protocol (spec 02 §0, §12).
+
+export type { CoreClient, KeybindingSpec, MenuId };
+
+/** One tool of the suite (spec 00 §1.1, 02 §9.1), registered by `src/applets/<id>/applet.ts`. */
+export interface AppletDefinition {
+  /** Lowercase letters and digits; equals the folder name under src/applets/. */
+  id: string;
+  /** i18n key; the text is usually '{brand} Database'. */
+  title: string;
+  icon: Component;
+  /** Position in the switcher. */
+  order: number;
+  setup?(ctx: FeatureContext): void | (() => void);
+}
+
+export interface FeatureDefinition {
+  /** kebab-case; equals the folder name. */
+  id: string;
+  tabTypes?: TabTypeDefinition<unknown>[];
+  commands?: CommandDefinition<unknown>[];
+  menus?: MenuContribution[];
+  panels?: PanelDefinition[];
+  statusBarItems?: StatusBarItemDefinition[];
+  settingsSections?: SettingsSectionDefinition[];
+  /** Shown when the feature's applet has nothing open; at most one per applet (Database: the connections feature). */
+  welcomeView?: AsyncComponentLoader;
+  setup?(ctx: FeatureContext): void | (() => void);
+}
+
+export type TabOf<P> = TabState & { payload: P };
+
+export interface TabTypeDefinition<P> {
+  /** e.g. 'query'. */
+  type: string;
+  /** Receives props `{ tab: TabState & { payload: P } }`. */
+  component: AsyncComponentLoader;
+  icon: Component;
+  title(tab: TabOf<P>): string;
+  /** e.g. pending edits → ask. */
+  canClose?(tab: TabOf<P>): boolean | Promise<boolean>;
+  onClose?(tab: TabOf<P>): void | Promise<void>;
+}
+
+export interface CommandDefinition<A> {
+  /** 'feature.action', see spec 03 §7. */
+  id: string;
+  /** i18n key. */
+  title: string;
+  category?: string;
+  icon?: Component;
+  keybinding?: KeybindingSpec;
+  when?(ctx: ContextKeys): boolean;
+  /** Default true. */
+  palette?: boolean;
+  /** Active in every applet, not only its own (spec 03 §7.1). Default false. */
+  global?: boolean;
+  run(args: A, ctx: CommandContext): unknown;
+}
+
+export interface MenuContribution {
+  menu: MenuId;
+  /** May belong to another feature; hidden if not registered. */
+  command: string;
+  args?(ctx: MenuContext): unknown;
+  /** Overrides the command title (an i18n key). */
+  title?: string;
+  group?: string;
+  order?: number;
+  when?(ctx: MenuContext): boolean;
+}
+
+export interface PanelDefinition {
+  id: string;
+  /** 'sidebar' panels stack in the left sidebar (the explorer tree is one). */
+  location: 'sidebar' | 'right' | 'bottom';
+  /** i18n key. */
+  title: string;
+  icon: Component;
+  order?: number;
+  component: AsyncComponentLoader;
+  when?(ctx: ContextKeys): boolean;
+}
+
+export interface StatusBarItemDefinition {
+  id: string;
+  align: 'left' | 'right';
+  order: number;
+  component: AsyncComponentLoader;
+  when?(ctx: ContextKeys): boolean;
+}
+
+export interface SettingsSectionDefinition {
+  id: string;
+  /** i18n key. */
+  title: string;
+  order: number;
+  /** Auto-rendered from the settings schema. */
+  keys?: SettingKey[];
+  /** A custom section. */
+  component?: AsyncComponentLoader;
+}
+
+export interface FeatureContext {
+  core: CoreClient;
+  commands: CommandService;
+  tabs: TabService;
+  panels: PanelService;
+  dialogs: DialogService;
+  toasts: ToastService;
+  context: ContextKeyService;
+  services: ServiceRegistry;
+  platform: PlatformService;
+  i18n: { t(key: string, params?: Record<string, unknown>): string };
+}
+
+export interface TabService {
+  open(
+    tab: Omit<TabState, 'id'> & { id?: string },
+    opts?: { activate?: boolean; replaceId?: string },
+  ): string;
+  close(tabId: string): Promise<boolean>;
+  update(tabId: string, patch: Partial<Pick<TabState, 'title' | 'payload' | 'pinned'>>): void;
+  active(): TabState | null;
+  find(predicate: (tab: TabState) => boolean): TabState | null;
+}
+
+export interface CommandService {
+  execute<A>(id: string, args?: A): Promise<unknown>;
+  exists(id: string): boolean;
+}
+
+export interface DialogService {
+  confirm(opts: {
+    title: string;
+    message: string;
+    confirmLabel: string;
+    destructive?: boolean;
+  }): Promise<boolean>;
+  prompt(opts: { title: string; label: string; initial?: string; secret?: boolean }): Promise<string | null>;
+  alert(opts: { title: string; message: string }): Promise<void>;
+}
+
+export interface ToastService {
+  show(opts: {
+    kind: 'info' | 'success' | 'warning' | 'error';
+    title: string;
+    description?: string;
+    action?: { label: string; run(): void };
+  }): void;
+}
+
+export interface ServiceRegistry {
+  /** Replaces the default. */
+  register<K extends keyof KnownServices>(id: K, impl: KnownServices[K]): void;
+  get<K extends keyof KnownServices>(id: K): KnownServices[K];
+}
+
+export interface KnownServices {
+  /** Default: a basic dialog (WP 0.4); replaced by WP 2.6. */
+  executionConfirm: ExecutionConfirmService;
+  /** Store provided by the shell (WP 0.4). */
+  activeRow: ActiveRowContext;
+}
+
+export interface PanelService {
+  open(panelId: string): void;
+  close(location: 'right' | 'bottom'): void;
+  toggle(panelId: string): void;
+  active(location: 'sidebar' | 'right' | 'bottom'): string | null;
+}
+
+/** Spec 02 §9.2: the only keys a `when` clause may read. The shell maintains them. */
+export interface ContextKeys {
+  platform: 'darwin' | 'win32' | 'linux';
+  /** The applet on screen; 'database' while it is the only one. */
+  'applet.id': string;
+  'connection.id': string | null;
+  'connection.engine': EngineId | null;
+  'connection.environment': EnvironmentTag | null;
+  'connection.state': ConnectionState | null;
+  'connection.capabilities': DriverCapabilities | null;
+  'safety.level': SafeModeLevel | null;
+  'tab.id': string | null;
+  'tab.type': string | null;
+  focus: 'editor' | 'grid' | 'sidebar' | 'palette' | 'dialog' | 'other';
+  'grid.hasSelection': boolean;
+  'grid.editable': boolean;
+  'editor.hasSelection': boolean;
+  'query.running': boolean;
+  commandExists(id: string): boolean;
+}
+
+export interface ContextKeyService {
+  /** Reactive. */
+  get<K extends keyof ContextKeys>(key: K): ContextKeys[K];
+  /** The shell, and the feature that owns the focused widget. */
+  set<K extends keyof ContextKeys>(key: K, value: ContextKeys[K]): void;
+}
+
+export interface PlatformService {
+  platform: 'darwin' | 'win32' | 'linux';
+  /** False in browser mock mode (dialogs fall back to browser equivalents). */
+  isElectron: boolean;
+  openFile: PreloadApi['dialogs']['openFile'];
+  saveFile: PreloadApi['dialogs']['saveFile'];
+  openDirectory: PreloadApi['dialogs']['openDirectory'];
+  openExternal(url: string): Promise<void>;
+  showItemInFolder(path: string): void;
+  clipboard: { readText(): Promise<string>; writeText(text: string): Promise<void> };
+}
+
+export interface CommandContext {
+  context: ContextKeys;
+  source: 'palette' | 'keybinding' | 'menu' | 'api';
+}
+
+export type MenuContext = ContextKeys & {
+  target?: { ref?: ObjectRef; connectionId?: string; tabId?: string };
+};
+
+export interface ExecutionConfirmService {
+  /** Show the confirmation; resolves true if the user confirmed. */
+  confirm(request: ConfirmationRequired & { origin: SafetyOrigin }): Promise<boolean>;
+}
+
+export interface ActiveRowContext {
+  set(value: ActiveRow | null): void;
+  /** Reactive. */
+  get(): ActiveRow | null;
+}
+
+export interface ActiveRow {
+  source: 'table' | 'result';
+  tabId: string;
+  resultId: string | null;
+  columns: GridColumn[];
+  rowIndex: number;
+  values: readonly CellValue[];
+  editable: boolean;
+  /** Stages an edit when editable. */
+  setValue?(columnKey: string, value: EditValue): void;
+}
+
+/** Declares an applet (spec 02 §9.1). The shell discovers `applets/<id>/applet.ts` files automatically. */
+export function defineApplet(def: AppletDefinition): AppletDefinition {
+  return def;
+}
+
+/**
+ * Declares a feature (spec 02 §9.1). The shell discovers `applets/<applet>/features/<id>/feature.ts` (an applet's
+ * feature) and `features/<id>/feature.ts` (a suite-wide feature) automatically.
+ */
+export function defineFeature(def: FeatureDefinition): FeatureDefinition {
+  return def;
+}
