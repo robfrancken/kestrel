@@ -1,7 +1,7 @@
 {
-  "name": "FreeTable",
-  "appId": "dev.freetable.app",
-  "executableName": "freetable",
-  "dataFolder": "FreeTable",
+  "name": "xapps",
+  "appId": "dev.xapps.app",
+  "executableName": "xapps",
+  "dataFolder": "xapps",
   "website": "https://github.com/robfrancken/FreeTable"
 }
