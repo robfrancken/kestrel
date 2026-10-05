@@ -344,6 +344,9 @@ importers:
 
   packages/core:
     dependencies:
+      '@suite/brand':
+        specifier: workspace:*
+        version: link:../brand
       '@suite/contracts':
         specifier: workspace:*
         version: link:../contracts

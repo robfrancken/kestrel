@@ -1,0 +1,240 @@
+import {
+  ftError,
+  toFtError,
+  type ConnectionConfig,
+  type ConnectionInfo,
+  type ConnectionState,
+  type DriverCapabilities,
+  type FtError,
+  type ObjectRef,
+  type SessionKey,
+  type TableStructure,
+} from '@suite/contracts';
+import type { ConnectParams, Dialect, DriverDescriptor, DriverSession, ServerInfo } from '@suite/driver-api';
+import type { SshEvent, SshTunnel } from '@suite/ssh';
+
+import type { EventBus, InternalSessionKey, Logger } from '../services';
+import { createManagedSession, type RuntimeSession } from './managed-session';
+import type { Sealed } from './sealed';
+
+/** What a runtime needs to open driver sessions: params for a database, built from the sealed password. */
+export interface RuntimeConnector {
+  params(database: string | null): Promise<ConnectParams>;
+}
+
+export interface ConnectionRuntimeDeps {
+  config: ConnectionConfig;
+  descriptor: DriverDescriptor;
+  events: EventBus;
+  logger: Logger;
+}
+
+const isTabKey = (key: InternalSessionKey): boolean => key.startsWith('tab:');
+const isWindowKey = (key: InternalSessionKey): key is SessionKey => key === 'browse' || isTabKey(key);
+
+/**
+ * One open connection (spec 01 §4.1): its state, the optional SSH tunnel, and its sessions keyed by
+ * (database, key), with the LRU limit `connections.maxSessions`. The connection manager drives opening and closing.
+ */
+export class ConnectionRuntime {
+  readonly connectionId: string;
+  readonly config: ConnectionConfig;
+  readonly descriptor: DriverDescriptor;
+  state: ConnectionState = 'closed';
+  error: FtError | null = null;
+  /** Origin ids (windows) holding the connection open. */
+  readonly origins = new Set<string>();
+  tunnel: SshTunnel | null = null;
+  password: Sealed | null = null;
+  info: ConnectionInfo | null = null;
+  server: ServerInfo | null = null;
+  capabilities: DriverCapabilities | null = null;
+  connector: RuntimeConnector | null = null;
+  private dialectCache: Dialect | null = null;
+  private readonly sessions = new Map<string, RuntimeSession>();
+  private readonly creating = new Map<string, Promise<RuntimeSession>>();
+  private readonly structures = new Map<string, Promise<TableStructure>>();
+  private closing = false;
+
+  constructor(private readonly deps: ConnectionRuntimeDeps) {
+    this.connectionId = deps.config.id;
+    this.config = deps.config;
+    this.descriptor = deps.descriptor;
+  }
+
+  setState(state: ConnectionState, detail?: string, error: FtError | null = null): void {
+    this.state = state;
+    this.error = state === 'error' ? error : null;
+    this.deps.events.broadcast('connection.state', {
+      connectionId: this.connectionId,
+      state,
+      error: this.error,
+      ...(detail === undefined ? {} : { detail }),
+    });
+  }
+
+  /** Tunnel events after it is up (spec 01 §4.8): drops and reconnects become connection.state. */
+  onTunnelEvent(event: SshEvent): void {
+    if (this.state !== 'ready' && this.state !== 'reconnecting') return;
+    if (event.type === 'dropped') this.deps.logger.warn('SSH tunnel dropped', { code: event.error.code });
+    if (event.type === 'reconnecting')
+      this.setState('reconnecting', `Reconnecting the SSH tunnel (attempt ${event.attempt})`);
+    if (event.type === 'reconnected') this.setState('ready');
+    if (event.type === 'closed' && !this.closing)
+      this.setState('error', undefined, toFtError(ftError('CONNECTION_LOST', 'The SSH tunnel closed')));
+  }
+
+  /** Adds the session opened during connect. */
+  adopt(session: RuntimeSession): void {
+    this.sessions.set(this.slot(session.database, session.key), session);
+  }
+
+  private get switchesInSession(): boolean {
+    return this.capabilities?.databaseSwitchInSession === true;
+  }
+
+  private slot(database: string | null, key: InternalSessionKey): string {
+    return this.switchesInSession ? key : `${database ?? ''}\u0000${key}`;
+  }
+
+  defaultDatabase(): string | null {
+    return this.info?.currentDatabase ?? this.config.database;
+  }
+
+  /** A live session for (database, key), created on first use; switches database in place where the engine can. */
+  async session(
+    key: InternalSessionKey,
+    database: string | null,
+    maxSessions: number,
+  ): Promise<RuntimeSession> {
+    const slot = this.slot(database, key);
+    const existing = this.sessions.get(slot);
+    if (existing && !existing.isClosed()) {
+      if (this.switchesInSession && database !== null && existing.database !== database)
+        await existing.useDatabase(database);
+      return existing;
+    }
+    const inFlight = this.creating.get(slot);
+    if (inFlight) return inFlight;
+    const created = this.create(key, database, maxSessions).finally(() => this.creating.delete(slot));
+    this.creating.set(slot, created);
+    return created;
+  }
+
+  private async create(key: InternalSessionKey, database: string | null, maxSessions: number) {
+    await this.makeRoom(maxSessions);
+    const connector = this.connector;
+    if (!connector) throw ftError('NOT_FOUND', `Connection ${this.connectionId} is not open`);
+    // A switching engine connects to the default database, then USEs the one asked for.
+    const connectTo = this.switchesInSession ? this.config.database : database;
+    const connect = async (): Promise<DriverSession> =>
+      this.descriptor.connect(await connector.params(connectTo), new AbortController().signal);
+    const driver = await connect();
+    const session = createManagedSession({
+      connectionId: this.connectionId,
+      key,
+      database: connectTo,
+      schema: await driver.currentSchema(),
+      driver,
+      connect,
+      events: this.deps.events,
+    });
+    if (this.switchesInSession && database !== null && database !== connectTo)
+      await session.useDatabase(database);
+    this.sessions.set(this.slot(session.database, key), session);
+    return session;
+  }
+
+  /** At the limit, closes the least recently used idle `tab:` session (never meta, browse, busy or in a transaction). */
+  private async makeRoom(maxSessions: number): Promise<void> {
+    const live = [...this.sessions.entries()].filter(([, s]) => !s.isClosed());
+    if (live.length < maxSessions) return;
+    const victim = live
+      .filter(([, s]) => isTabKey(s.key) && s.isIdle())
+      .sort(([, a], [, b]) => a.lastUsedAt - b.lastUsedAt)[0];
+    if (!victim) return;
+    const [slot, session] = victim;
+    this.sessions.delete(slot);
+    await session.close();
+    this.broadcastSession(session);
+  }
+
+  /** Closes every session with `key` (any database). */
+  async closeSession(key: InternalSessionKey, transaction?: 'commit' | 'rollback'): Promise<void> {
+    for (const [slot, session] of [...this.sessions]) {
+      if (session.key !== key) continue;
+      this.sessions.delete(slot);
+      await session.close(transaction);
+      this.broadcastSession(session);
+    }
+  }
+
+  /** The window-visible session with `key`, if open. */
+  findSession(key: SessionKey, database?: string | null): RuntimeSession | null {
+    if (database !== undefined) {
+      const session = this.sessions.get(this.slot(database, key));
+      return session && !session.isClosed() ? session : null;
+    }
+    return [...this.sessions.values()].find((s) => s.key === key && !s.isClosed()) ?? null;
+  }
+
+  broadcastSession(session: RuntimeSession): void {
+    if (isWindowKey(session.key)) this.deps.events.broadcast('session.state', session.state());
+  }
+
+  dialect(): Dialect {
+    this.dialectCache ??= this.descriptor.createDialect(this.server);
+    return this.dialectCache;
+  }
+
+  structure(ref: ObjectRef, maxSessions: number): Promise<TableStructure> {
+    const cacheKey = JSON.stringify([ref.database, ref.schema, ref.name, ref.kind]);
+    let cached = this.structures.get(cacheKey);
+    if (!cached) {
+      cached = this.session('meta', ref.database ?? this.defaultDatabase(), maxSessions)
+        .then((meta) =>
+          meta.introspect(`Structure of ${ref.schema ? `${ref.schema}.` : ''}${ref.name}`, (i) =>
+            i.table(ref),
+          ),
+        )
+        .catch((error: unknown) => {
+          this.structures.delete(cacheKey);
+          throw error;
+        });
+      this.structures.set(cacheKey, cached);
+    }
+    return cached;
+  }
+
+  invalidate(): void {
+    this.structures.clear();
+  }
+
+  /** Closes sessions and the tunnel, and forgets the password. */
+  async shutdown(): Promise<void> {
+    this.closing = true;
+    const sessions = [...this.sessions.values()];
+    this.sessions.clear();
+    this.structures.clear();
+    await Promise.all(sessions.map((s) => s.close().catch(() => undefined)));
+    for (const session of sessions) this.broadcastSession(session);
+    await this.tunnel?.close().catch(() => undefined);
+    this.tunnel = null;
+    this.password = null;
+    this.connector = null;
+    this.info = null;
+  }
+
+  /** A JSON-safe view for diagnostics and tests. */
+  debugState(): Record<string, unknown> {
+    return {
+      connectionId: this.connectionId,
+      state: this.state,
+      origins: [...this.origins],
+      tunnel: this.tunnel ? { localPort: this.tunnel.localPort } : null,
+      password: this.password,
+      sessions: [...this.sessions.values()].map((s) => s.state()),
+      info: this.info,
+    };
+  }
+}

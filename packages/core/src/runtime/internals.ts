@@ -1,24 +1,36 @@
-import { ftError } from '@suite/contracts';
+import { ftError, type ConnectionState, type FtError } from '@suite/contracts';
 
 import type { ConnectionManager, OriginPort } from '../services';
+import type { RuntimeConnectionManager } from './connection-manager';
 import type { PromptManager } from './prompts';
 
 /**
- * What the runtime's handlers need beyond the frozen CoreServices interface (spec 02 §6.3): the prompt manager, and
- * the hooks later slices use. Found through `services.connections`, the manager createRuntime built.
+ * What the runtime's handlers need beyond the frozen CoreServices interface (spec 02 §6.3): the prompt manager, the
+ * full connection manager, and the hooks later slices use. Found through `services.connections`.
  */
 export interface RuntimeInternals {
   prompts: PromptManager;
-  /** Drops cached structure and dialect state for a connection (after DDL; used by 1.6c and 1.6d). */
+  connections: RuntimeConnectionManager;
+  /** Drops cached structure for a connection (after DDL; used by 1.6c and 1.6d). */
   invalidate(connectionId: string): void;
+  connectionState(connectionId: string): { state: ConnectionState; error: FtError | null };
   /** Releases everything a window held: its prompts and its hold on open connections. */
   releaseOrigin(origin: OriginPort): Promise<void>;
+  /** A JSON-safe view of every runtime, for diagnostics. */
+  debugState(): unknown[];
 }
 
 const registry = new WeakMap<ConnectionManager, RuntimeInternals>();
 
-export function registerInternals(connections: ConnectionManager, internals: RuntimeInternals): void {
-  registry.set(connections, internals);
+export function registerInternals(connections: RuntimeConnectionManager, prompts: PromptManager): void {
+  registry.set(connections, {
+    prompts,
+    connections,
+    invalidate: (id) => connections.invalidate(id),
+    connectionState: (id) => connections.connectionState(id),
+    releaseOrigin: (origin) => connections.releaseOrigin(origin),
+    debugState: () => connections.debugState(),
+  });
 }
 
 export function runtimeInternals(services: { connections: ConnectionManager }): RuntimeInternals {
