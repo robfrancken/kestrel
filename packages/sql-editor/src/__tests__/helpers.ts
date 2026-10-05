@@ -1,4 +1,4 @@
-import { EditorView } from '@codemirror/view';
+import { EditorView, runScopeHandlers } from '@codemirror/view';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 
 import type { SqlEditorApi } from '../api';
@@ -48,3 +48,22 @@ export function typeText(view: EditorView, text: string): void {
 
 /** The component's exposed methods (typed through the API interface, which ESLint can resolve). */
 export const apiOf = (wrapper: EditorWrapper): SqlEditorApi => wrapper.vm as unknown as SqlEditorApi;
+
+/** Presses a key in the editor as CodeMirror's keymap sees it ('Mod' is Ctrl outside macOS, as in happy-dom). */
+export function press(
+  view: EditorView,
+  key: string,
+  modifiers: { mod?: boolean; shift?: boolean; alt?: boolean } = {},
+): boolean {
+  const isMac = /Mac/.test(navigator.platform);
+  const event = new KeyboardEvent('keydown', {
+    key,
+    ctrlKey: !!modifiers.mod && !isMac,
+    metaKey: !!modifiers.mod && isMac,
+    shiftKey: !!modifiers.shift,
+    altKey: !!modifiers.alt,
+    bubbles: true,
+    cancelable: true,
+  });
+  return runScopeHandlers(view, event, 'editor');
+}

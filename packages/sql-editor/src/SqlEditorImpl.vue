@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { isolateHistory } from '@codemirror/commands';
-import { Compartment, EditorSelection, EditorState } from '@codemirror/state';
-import { EditorView } from '@codemirror/view';
+import { Compartment, EditorSelection, EditorState, Prec } from '@codemirror/state';
+import { EditorView, keymap as cmKeymap } from '@codemirror/view';
 import { onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
 
 import type { CursorChangeEvent, RunEvent, SqlEditorApi, SqlEditorProps } from './api';
 import { baseExtensions, dialectExtensions, readOnlyExtensions, settingsExtensions } from './cm/base';
 import { currentStatement } from './cm/current-statement';
+import { runAll, runExtensions, runHintText, runListener, runStatement } from './cm/run';
 import { diffChange, fromHost } from './cm/sync';
 
 const props = withDefaults(defineProps<SqlEditorProps>(), {
@@ -31,6 +32,7 @@ const view = shallowRef<EditorView | null>(null);
 const readOnlyCompartment = new Compartment();
 const dialectCompartment = new Compartment();
 const settingsCompartment = new Compartment();
+const hintCompartment = new Compartment();
 
 const listener = EditorView.updateListener.of((update) => {
   if (update.docChanged && !update.transactions.some((tr) => tr.annotation(fromHost))) {
@@ -55,6 +57,15 @@ onMounted(() => {
         settingsCompartment.of(settingsExtensions(props.settings)),
         readOnlyCompartment.of(readOnlyExtensions(props.readOnly)),
         currentStatement(),
+        runExtensions(),
+        runListener.of((event) => emit('run', event)),
+        hintCompartment.of(runHintText.of(props.noStatementHint)),
+        Prec.high(
+          cmKeymap.of([
+            { key: 'Mod-Enter', run: runStatement },
+            { key: 'Mod-Shift-Enter', run: runAll },
+          ]),
+        ),
         listener,
       ],
     }),
