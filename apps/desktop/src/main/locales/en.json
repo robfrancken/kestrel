@@ -3,5 +3,6 @@
   "fatal.body": "The {brand} core crashed {crashes} times in a minute, so it was not restarted again. Your windows and tabs are still open. Copy the diagnostics if you want to report the problem, then restart the core.",
   "fatal.copyDiagnostics": "Copy diagnostics",
   "fatal.copied": "Diagnostics copied to the clipboard.",
-  "fatal.restart": "Restart"
+  "fatal.restart": "Restart",
+  "menu.settings": "Settings…"
 }

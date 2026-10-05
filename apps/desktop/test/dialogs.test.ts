@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+
+import { isAllowedExternalUrl, openDialogOptions, openResult, saveResult } from '../src/main/dialog-options';
+
+describe('isAllowedExternalUrl', () => {
+  it('allows https: and mailto: only', () => {
+    expect(isAllowedExternalUrl('https://example.com/docs')).toBe(true);
+    expect(isAllowedExternalUrl('mailto:someone@example.com')).toBe(true);
+    for (const url of [
+      'http://example.com',
+      'file:///etc/passwd',
+      'javascript:alert(1)',
+      'smb://host/share',
+      'HTTPS//nope',
+      '',
+      'not a url',
+    ])
+      expect(isAllowedExternalUrl(url)).toBe(false);
+  });
+});
+
+describe('dialog options and results', () => {
+  it('builds open-dialog properties from the request', () => {
+    expect(openDialogOptions({ title: 'Pick', multiple: true }, 'file')).toEqual({
+      title: 'Pick',
+      properties: ['openFile', 'multiSelections'],
+    });
+    expect(openDialogOptions({ filters: [{ name: 'SQL', extensions: ['sql'] }] }, 'file')).toEqual({
+      filters: [{ name: 'SQL', extensions: ['sql'] }],
+      properties: ['openFile'],
+    });
+    expect(openDialogOptions({}, 'directory')).toEqual({ properties: ['openDirectory', 'createDirectory'] });
+  });
+
+  it('returns paths, or null when cancelled', () => {
+    expect(openResult({ canceled: false, filePaths: ['/a', '/b'] })).toEqual(['/a', '/b']);
+    expect(openResult({ canceled: true, filePaths: [] })).toBeNull();
+    expect(openResult({ canceled: false, filePaths: [] })).toBeNull();
+    expect(saveResult({ canceled: false, filePath: '/x.sql' })).toBe('/x.sql');
+    expect(saveResult({ canceled: true, filePath: '' })).toBeNull();
+  });
+});

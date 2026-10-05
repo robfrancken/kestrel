@@ -17,6 +17,14 @@ export interface MainTestHooks {
   coreDriverCount(): Promise<number>;
   /** What the app copied to the clipboard; test builds never write the real one. */
   clipboardText(): string;
+  /** A command's item in the menu that window's clicks come from (the application menu on macOS). */
+  menuItem(
+    commandId: string,
+    windowId: string,
+  ): { label: string; accelerator: string | null; enabled: boolean } | null;
+  clickMenuItem(commandId: string, windowId: string): void;
+  focusWindow(windowId: string): void;
+  menuBarAutoHide(windowId: string): boolean;
   /** Has the core encrypt, decrypt and read the status through `main.secrets.*`. */
   secretsRoundTrip(plaintext: string): Promise<{
     ciphertext: string;

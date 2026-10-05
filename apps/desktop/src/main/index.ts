@@ -15,6 +15,7 @@ import {
 import {
   CONNECT_CORE_CHANNEL,
   CORE_RESTARTED_CHANNEL,
+  IPC,
   PRELOAD_ARG,
   TEST_SECRETS_MESSAGE,
   TEST_SECRETS_RESULT_MESSAGE,
@@ -23,9 +24,12 @@ import { forkCoreProcess } from './core-process';
 import { createCoreSupervisor } from './core-supervisor';
 import { resolveDataDir } from './data-dir';
 import { showFatalScreen, type FatalScreen } from './fatal';
-import { registerWindowIpc } from './ipc';
+import { registerDialogIpc } from './dialogs';
+import { onMessage, registerWindowIpc } from './ipc';
+import { createMenuController } from './menu';
 import { serveMainRpc, utilityProcessTransport } from './main-rpc';
 import { createSecretService } from './secrets';
+import * as check from '../shared/validate';
 import { installTestHooks, isTestBuild } from './test-hooks';
 import { createWindowManager } from './windows';
 
@@ -90,6 +94,7 @@ function main(): void {
     }
   }
 
+  const menus = createMenuController({ platform: process.platform, appName: brand.name });
   const deletedWorkspaces: string[] = [];
   const windows = createWindowManager({
     stateFile: path.join(dataDir, 'windows.json'),
@@ -109,8 +114,11 @@ function main(): void {
         await window.loadFile(path.join(__dirname, '../renderer/index.html'), { query });
       }
     },
-    onCreated(window) {
+    onCreated(window, windowId) {
       window.setTitle(brand.name);
+      menus.windowCreated(windowId, window);
+      window.on('focus', () => menus.windowFocused(windowId, window));
+      window.on('closed', () => menus.windowClosed(windowId));
     },
     onClosedByUser(windowId) {
       deletedWorkspaces.push(windowId);
@@ -130,6 +138,13 @@ function main(): void {
     crashCore: () => supervisor.crash(),
   });
 
+  registerDialogIpc({ windowFor: (contents) => windows.windowFor(contents) });
+  onMessage(
+    { windowFor: (contents) => windows.windowFor(contents) },
+    IPC.setMenuModel,
+    ({ id, window }, model) => menus.setModel(id, window, check.menuModel(model)),
+  );
+
   if (testBuild) {
     installTestHooks({
       windowIds: () => windows.ids(),
@@ -144,6 +159,22 @@ function main(): void {
       coreState: () => supervisor.state(),
       corePid: () => currentCore?.pid ?? -1,
       clipboardText: () => testClipboard,
+      menuItem: (commandId, windowId) => {
+        const item = menus.menuFor(windowId)?.getMenuItemById(commandId);
+        return item
+          ? { label: item.label, accelerator: item.accelerator ?? null, enabled: item.enabled }
+          : null;
+      },
+      clickMenuItem: (commandId, windowId) => {
+        menus.menuFor(windowId)?.getMenuItemById(commandId)?.click();
+      },
+      focusWindow: (windowId) => {
+        const window = windows.byId(windowId);
+        window?.focus();
+        // A background app (as under Playwright) gets no OS focus event; send the one the OS would.
+        window?.emit('focus');
+      },
+      menuBarAutoHide: (windowId) => windows.byId(windowId)?.isMenuBarAutoHide() ?? false,
       secretsRoundTrip: (plaintext) =>
         new Promise((resolve, reject) => {
           const core = currentCore;
