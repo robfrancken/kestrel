@@ -4,10 +4,12 @@ import { Compartment, EditorSelection, EditorState, Prec } from '@codemirror/sta
 import { EditorView, keymap as cmKeymap } from '@codemirror/view';
 import { onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
 
-import type { CursorChangeEvent, RunEvent, SqlEditorApi, SqlEditorProps } from './api';
+import type { CursorChangeEvent, ErrorMarker, RunEvent, SqlEditorApi, SqlEditorProps } from './api';
 import { baseExtensions, dialectExtensions, readOnlyExtensions, settingsExtensions } from './cm/base';
 import { schemaProviderFacet } from './cm/completion/source';
 import { currentStatement } from './cm/current-statement';
+import { diagnosticsExtensions, errorMarkersSpec } from './cm/diagnostics';
+import { formatListener, requestFormat } from './cm/format';
 import { runAll, runExtensions, runHintText, runListener, runStatement } from './cm/run';
 import { diffChange, fromHost } from './cm/sync';
 
@@ -60,6 +62,8 @@ onMounted(() => {
         readOnlyCompartment.of(readOnlyExtensions(props.readOnly)),
         providerCompartment.of(schemaProviderFacet.of(props.schemaProvider)),
         currentStatement(),
+        diagnosticsExtensions(),
+        formatListener.of(() => emit('format')),
         runExtensions(),
         runListener.of((event) => emit('run', event)),
         hintCompartment.of(runHintText.of(props.noStatementHint)),
@@ -67,13 +71,22 @@ onMounted(() => {
           cmKeymap.of([
             { key: 'Mod-Enter', run: runStatement },
             { key: 'Mod-Shift-Enter', run: runAll },
+            { key: 'Shift-Alt-f', run: requestFormat },
           ]),
         ),
         listener,
       ],
     }),
   });
+  if (props.errorMarkers.length > 0) showErrorMarkers(props.errorMarkers);
 });
+
+function showErrorMarkers(markers: readonly ErrorMarker[]): void {
+  const current = view.value;
+  if (current) current.dispatch(errorMarkersSpec(current.state, markers));
+}
+
+watch(() => props.errorMarkers, showErrorMarkers);
 
 onBeforeUnmount(() => {
   view.value?.destroy();
@@ -111,7 +124,7 @@ const api: SqlEditorApi = {
     const current = view.value;
     if (!current) return;
     const changes = diffChange(current.state.doc, fn(current.state.doc.toString()));
-    if (changes) current.dispatch({ changes, userEvent: 'format' });
+    if (changes) current.dispatch({ changes, userEvent: 'format', annotations: isolateHistory.of('full') });
   },
   insertText: (text) => {
     const current = view.value;

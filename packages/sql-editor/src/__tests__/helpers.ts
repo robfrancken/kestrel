@@ -62,6 +62,8 @@ export function press(
     metaKey: !!modifiers.mod && isMac,
     shiftKey: !!modifiers.shift,
     altKey: !!modifiers.alt,
+    // CodeMirror falls back to the key code for letters typed with modifiers (Alt changes `key` on macOS).
+    keyCode: /^[a-z]$/i.test(key) ? key.toUpperCase().charCodeAt(0) : 0,
     bubbles: true,
     cancelable: true,
   });
