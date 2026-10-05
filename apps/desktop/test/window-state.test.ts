@@ -1,0 +1,129 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { afterEach, describe, expect, it } from 'vitest';
+
+import {
+  fitToDisplays,
+  MIN_HEIGHT,
+  MIN_WIDTH,
+  parseWindowState,
+  readWindowState,
+  windowFrameOptions,
+  writeWindowState,
+  type SavedWindow,
+} from '../src/main/window-state';
+
+const primary = { workArea: { x: 0, y: 0, width: 1920, height: 1080 } };
+const second = { workArea: { x: 1920, y: 0, width: 2560, height: 1440 } };
+
+const saved = (overrides: Partial<SavedWindow> = {}): SavedWindow => ({
+  id: '0192f5c0-0000-7000-8000-000000000001',
+  bounds: { x: 100, y: 100, width: 1200, height: 800 },
+  maximized: false,
+  fullScreen: false,
+  ...overrides,
+});
+
+describe('parseWindowState', () => {
+  it('returns no windows for a missing file', () => {
+    expect(parseWindowState(null)).toEqual([]);
+  });
+
+  it('returns no windows for a corrupt file', () => {
+    expect(parseWindowState('{not json')).toEqual([]);
+    expect(parseWindowState('"a string"')).toEqual([]);
+    expect(parseWindowState('{"version":1,"windows":"nope"}')).toEqual([]);
+  });
+
+  it('keeps valid windows and drops invalid entries', () => {
+    const good = saved();
+    const text = JSON.stringify({
+      version: 1,
+      windows: [
+        good,
+        { id: 'x', bounds: { x: 'a' } },
+        { ...good, id: '' },
+        { ...good, bounds: { ...good.bounds, width: Number.NaN } },
+      ],
+    });
+    expect(parseWindowState(text)).toEqual([good]);
+  });
+
+  it('drops duplicate ids', () => {
+    const text = JSON.stringify({ version: 1, windows: [saved(), saved()] });
+    expect(parseWindowState(text)).toHaveLength(1);
+  });
+});
+
+describe('readWindowState and writeWindowState', () => {
+  let dir = '';
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('round-trips through windows.json and tolerates a missing file', () => {
+    dir = mkdtempSync(path.join(tmpdir(), 'suite-ws-'));
+    const file = path.join(dir, 'windows.json');
+    expect(readWindowState(file)).toEqual([]);
+    writeWindowState(file, [saved()]);
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ version: 1 });
+    expect(readWindowState(file)).toEqual([saved()]);
+  });
+
+  it('reads a corrupt file as empty', () => {
+    dir = mkdtempSync(path.join(tmpdir(), 'suite-ws-'));
+    const file = path.join(dir, 'windows.json');
+    writeFileSync(file, '\u0000garbage');
+    expect(readWindowState(file)).toEqual([]);
+  });
+});
+
+describe('fitToDisplays', () => {
+  it('keeps bounds that sit on a connected display', () => {
+    const bounds = { x: 2000, y: 100, width: 1200, height: 800 };
+    expect(fitToDisplays(bounds, [primary, second], primary)).toEqual(bounds);
+  });
+
+  it('moves bounds from a removed display to the primary display', () => {
+    const bounds = { x: 4000, y: 200, width: 1200, height: 800 };
+    const fitted = fitToDisplays(bounds, [primary], primary);
+    expect(fitted).toEqual({ x: 360, y: 140, width: 1200, height: 800 });
+  });
+
+  it('moves a window that only shows a sliver on a display', () => {
+    const bounds = { x: 1900, y: 100, width: 1200, height: 800 };
+    const fitted = fitToDisplays(bounds, [primary], primary);
+    expect(fitted.x).toBeGreaterThanOrEqual(0);
+    expect(fitted.x + fitted.width).toBeLessThanOrEqual(1920);
+  });
+
+  it('shrinks a window larger than the primary work area', () => {
+    const bounds = { x: 5000, y: 0, width: 3000, height: 2000 };
+    expect(fitToDisplays(bounds, [primary], primary)).toEqual({ x: 0, y: 0, width: 1920, height: 1080 });
+  });
+
+  it('enforces the minimum size of 800 × 500', () => {
+    const fitted = fitToDisplays({ x: 10, y: 10, width: 200, height: 100 }, [primary], primary);
+    expect(fitted.width).toBe(MIN_WIDTH);
+    expect(fitted.height).toBe(MIN_HEIGHT);
+    expect([MIN_WIDTH, MIN_HEIGHT]).toEqual([800, 500]);
+  });
+});
+
+describe('windowFrameOptions', () => {
+  it('uses the inset title bar on macOS', () => {
+    expect(windowFrameOptions('darwin')).toMatchObject({
+      titleBarStyle: 'hiddenInset',
+      minWidth: 800,
+      minHeight: 500,
+    });
+  });
+
+  it('uses a native frame with an auto-hidden menu bar on Windows and Linux', () => {
+    for (const platform of ['win32', 'linux'] as const) {
+      const options = windowFrameOptions(platform);
+      expect(options).not.toHaveProperty('titleBarStyle');
+      expect(options).toMatchObject({ minWidth: 800, minHeight: 500, autoHideMenuBar: true });
+    }
+  });
+});

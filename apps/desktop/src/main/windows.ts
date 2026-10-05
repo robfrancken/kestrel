@@ -1,0 +1,166 @@
+import { BrowserWindow, screen, type WebContents } from 'electron';
+import { v7 as uuidv7 } from 'uuid';
+
+import {
+  DEFAULT_HEIGHT,
+  DEFAULT_WIDTH,
+  fitToDisplays,
+  readWindowState,
+  windowFrameOptions,
+  writeWindowState,
+  type SavedWindow,
+} from './window-state';
+
+// Window management (WP 1.8 item 1): creation, ids, state in windows.json, and restore.
+
+export interface CreateWindowOptions {
+  /** Restores a saved window; a new window gets a fresh UUIDv7. */
+  windowId?: string;
+  /** Passed to the new renderer as the `connectionId` query parameter. */
+  connectionId?: string;
+}
+
+export interface WindowManagerOptions {
+  stateFile: string;
+  preloadPath: string;
+  /** Extra webPreferences arguments, read by the preload from `process.argv`. */
+  preloadArguments(windowId: string): string[];
+  /** Loads the renderer with the given query parameters. */
+  load(window: BrowserWindow, query: Record<string, string>): Promise<void>;
+  /** Called once per window before it loads: security hardening, menus, crash handling. */
+  onCreated(window: BrowserWindow, windowId: string): void;
+  /** A window was closed by the user (not by quitting): its workspace goes. */
+  onClosedByUser(windowId: string): void;
+}
+
+export interface WindowManager {
+  createWindow(options?: CreateWindowOptions): BrowserWindow;
+  /** Reopens the windows saved in windows.json, or one new window when there are none. */
+  restoreWindows(): void;
+  windowFor(contents: WebContents): { id: string; window: BrowserWindow } | null;
+  byId(windowId: string): BrowserWindow | null;
+  ids(): string[];
+  /** From now on closing windows keeps their state and workspaces (app quit). Saves the state once more. */
+  beginQuit(): void;
+  /** Writes windows.json now. */
+  save(): void;
+}
+
+const SAVE_DELAY_MS = 500;
+
+export function createWindowManager(options: WindowManagerOptions): WindowManager {
+  const windows = new Map<string, BrowserWindow>();
+  let quitting = false;
+  let saveTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const snapshot = (id: string, window: BrowserWindow): SavedWindow => ({
+    id,
+    bounds: window.getNormalBounds(),
+    maximized: window.isMaximized(),
+    fullScreen: window.isFullScreen(),
+  });
+
+  function save(): void {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = null;
+    const saved = [...windows].filter(([, w]) => !w.isDestroyed()).map(([id, w]) => snapshot(id, w));
+    try {
+      writeWindowState(options.stateFile, saved);
+    } catch {
+      // A read-only or full disk loses window positions, nothing else.
+    }
+  }
+
+  const scheduleSave = (): void => {
+    if (quitting) return;
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(save, SAVE_DELAY_MS);
+  };
+
+  function createWindow(create: CreateWindowOptions = {}, saved?: SavedWindow): BrowserWindow {
+    const windowId = create.windowId ?? uuidv7();
+    const display = screen.getPrimaryDisplay();
+    const bounds = saved
+      ? fitToDisplays(saved.bounds, screen.getAllDisplays(), display)
+      : fitToDisplays(
+          {
+            x: display.workArea.x + Math.round((display.workArea.width - DEFAULT_WIDTH) / 2),
+            y: display.workArea.y + Math.round((display.workArea.height - DEFAULT_HEIGHT) / 2),
+            width: DEFAULT_WIDTH,
+            height: DEFAULT_HEIGHT,
+          },
+          screen.getAllDisplays(),
+          display,
+        );
+    const window = new BrowserWindow({
+      ...bounds,
+      ...windowFrameOptions(process.platform),
+      show: false,
+      webPreferences: {
+        preload: options.preloadPath,
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        webSecurity: true,
+        additionalArguments: options.preloadArguments(windowId),
+      },
+    });
+    windows.set(windowId, window);
+    options.onCreated(window, windowId);
+
+    window.once('ready-to-show', () => {
+      if (saved?.maximized) window.maximize();
+      if (saved?.fullScreen) window.setFullScreen(true);
+      window.show();
+    });
+    for (const event of [
+      'resize',
+      'move',
+      'maximize',
+      'unmaximize',
+      'enter-full-screen',
+      'leave-full-screen',
+    ])
+      window.on(event as 'resize', scheduleSave);
+    window.on('closed', () => {
+      if (quitting) return;
+      windows.delete(windowId);
+      save();
+      options.onClosedByUser(windowId);
+    });
+
+    const query: Record<string, string> = {};
+    if (create.connectionId) query['connectionId'] = create.connectionId;
+    void options.load(window, query);
+    if (!saved) scheduleSave();
+    return window;
+  }
+
+  return {
+    createWindow: (create) => createWindow(create),
+    restoreWindows() {
+      const saved = readWindowState(options.stateFile);
+      if (saved.length === 0) {
+        createWindow();
+        return;
+      }
+      for (const entry of saved) createWindow({ windowId: entry.id }, entry);
+    },
+    windowFor(contents) {
+      for (const [id, window] of windows)
+        if (!window.isDestroyed() && window.webContents === contents) return { id, window };
+      return null;
+    },
+    byId: (windowId) => {
+      const window = windows.get(windowId);
+      return window && !window.isDestroyed() ? window : null;
+    },
+    ids: () => [...windows.keys()],
+    beginQuit() {
+      if (quitting) return;
+      save();
+      quitting = true;
+    },
+    save,
+  };
+}

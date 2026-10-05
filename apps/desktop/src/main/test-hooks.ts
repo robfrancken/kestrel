@@ -1,0 +1,20 @@
+// Main-process hooks for the E2E tests (WP 1.8 item 5): installed as `globalThis.suiteMainTest` only when
+// SUITE_TEST=1, and reached from Playwright with `app.evaluate`. Never present in a normal run.
+
+export interface MainTestHooks {
+  windowIds(): string[];
+  /** Opens a window as `window.newWindow` would; returns its id. */
+  newWindow(options: { connectionId?: string }): string;
+  closeWindow(windowId: string): void;
+  windowUrl(windowId: string): string;
+  /** Window ids whose workspace the main process asked the core to delete, in order. */
+  deletedWorkspaces(): string[];
+}
+
+export function isTestBuild(env: Record<string, string | undefined> = process.env): boolean {
+  return env['SUITE_TEST'] === '1';
+}
+
+export function installTestHooks(hooks: MainTestHooks): void {
+  (globalThis as { suiteMainTest?: MainTestHooks }).suiteMainTest = hooks;
+}

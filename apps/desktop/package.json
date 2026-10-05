@@ -13,8 +13,8 @@
     "package": "electron-vite build && electron-builder --config electron-builder.config.mjs --publish never"
   },
   "devDependencies": {
-    "@suite/brand": "workspace:*",
     "@suite/app": "workspace:*",
+    "@suite/brand": "workspace:*",
     "@suite/contracts": "workspace:*",
     "@suite/core": "workspace:*",
     "@suite/rpc": "workspace:*",
@@ -22,6 +22,7 @@
     "electron": "44.4.5",
     "electron-builder": "^26.15.3",
     "electron-vite": "^5.0.0",
+    "uuid": "^14.0.2",
     "vite": "^7.3.6"
   },
   "dependencies": {
