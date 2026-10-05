@@ -49,7 +49,7 @@ export const DEFAULT_LIMITS: ResultLimits = {
   windowBytes: 8 * 1024 * 1024,
   largeBytes: LARGE_BYTES,
   spillBytes: Infinity,
-  sliceMs: 15,
+  sliceMs: 10,
 };
 
 export interface ResultStoreDeps {
@@ -114,6 +114,17 @@ export function createResultStore(deps: ResultStoreDeps): ResultStoreHandle {
   const spillDb = new SpillDb(deps.paths.tempDir, deps.logger, limits.spillBytes);
   /** Rows per spill transaction, adapted to `limits.sliceMs`. */
   let sliceRows = 500;
+  /** When ingestion last let the event loop run. Memory-tier appends settle as microtasks only. */
+  let lastYield = performance.now();
+
+  const pause = async (): Promise<void> => {
+    await yieldToLoop();
+    lastYield = performance.now();
+  };
+
+  /** Lets the event loop run when ingestion has held it for a slice. */
+  const breathe = (): Promise<void> | undefined =>
+    performance.now() - lastYield >= limits.sliceMs ? pause() : undefined;
 
   const get = (resultId: string): Entry => {
     const entry = entries.get(resultId);
@@ -141,11 +152,10 @@ export function createResultStore(deps: ResultStoreDeps): ResultStoreHandle {
       const took = performance.now() - started;
       at += slice.length;
       after();
-      if (slice.length === sliceRows) {
-        const scaled = Math.round((sliceRows * limits.sliceMs) / Math.max(took, 0.5));
-        sliceRows = Math.max(50, Math.min(20_000, Math.round((sliceRows + scaled) / 2)));
-      }
-      await yieldToLoop();
+      // Size the next slice from this one's rate, smoothed, so a transaction stays near `sliceMs`.
+      const target = (slice.length * limits.sliceMs) / Math.max(took, 0.1);
+      sliceRows = Math.max(20, Math.min(20_000, Math.round((sliceRows + target) / 2)));
+      await pause();
     }
   }
 
@@ -244,6 +254,7 @@ export function createResultStore(deps: ResultStoreDeps): ResultStoreHandle {
       }
     }
     await enforceBudget();
+    await breathe();
   }
 
   function writer(entry: Entry): ResultWriter {

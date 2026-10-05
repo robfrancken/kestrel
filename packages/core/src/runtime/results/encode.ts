@@ -80,7 +80,12 @@ function decimalKey(text: string): string | null {
   digits = digits.slice(lead).replace(/0+$/, '');
   point -= lead;
   if (digits === '') return '1b';
-  if (sign !== '-') return `1c${exponent(point + EXP_OFFSET)}${digits}`;
+  return sign === '-' ? negativeKey(digits, point) : positiveKey(digits, point);
+}
+
+const positiveKey = (digits: string, point: number): string => `1c${exponent(point + EXP_OFFSET)}${digits}`;
+
+function negativeKey(digits: string, point: number): string {
   let complement = '';
   for (let i = 0; i < digits.length; i++) complement += String(9 - Number(digits[i]));
   return `1a${exponent(EXP_MAX - (point + EXP_OFFSET))}${complement}~`;
@@ -90,6 +95,14 @@ function numberKey(n: number): string {
   if (Number.isNaN(n)) return '1z';
   if (n === Infinity) return '1y';
   if (n === -Infinity) return '10';
+  if (n === 0) return '1b';
+  if (Number.isSafeInteger(n)) {
+    // The common case, without parsing: |n| = 0.DIGITS × 10^(number of digits).
+    const text = String(Math.abs(n));
+    return n > 0
+      ? positiveKey(text.replace(/0+$/, ''), text.length)
+      : negativeKey(text.replace(/0+$/, ''), text.length);
+  }
   return decimalKey(n.toExponential()) ?? '1b';
 }
 
