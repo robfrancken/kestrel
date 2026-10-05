@@ -6,7 +6,7 @@ import type {
   ObjectKind,
   ObjectRef,
   RowChange,
-} from '@freetable/contracts';
+} from '@suite/contracts';
 
 import type {
   ConformanceFixture,
@@ -42,9 +42,9 @@ export type ConformanceGroup = (typeof CONFORMANCE_GROUPS)[number];
 
 export interface ConformanceOptions {
   env: TestEnv;
-  /** The per-run database, e.g. `testDatabaseName('conformance')` from `@freetable/test-env` (spec 04 §2.4). */
+  /** The per-run database, e.g. `testDatabaseName('conformance')` from `@suite/test-env` (spec 04 §2.4). */
   databaseName: string;
-  /** Splits a script into statements: pass `@freetable/sql-tools`' `splitStatements` for the engine's dialect. */
+  /** Splits a script into statements: pass `@suite/sql-tools`' `splitStatements` for the engine's dialect. */
   splitStatements(sql: string): string[];
   /** Groups the engine can't run, each with the reason shown in the skipped test's name. */
   skip?: Partial<Record<ConformanceGroup, string>>;

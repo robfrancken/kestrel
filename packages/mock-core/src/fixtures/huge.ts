@@ -1,4 +1,4 @@
-import type { CellValue } from '@freetable/contracts';
+import type { CellValue } from '@suite/contracts';
 
 import { emptySchema, lazyRows, type MockServer } from './servers';
 import type { ShopColumn, ShopTable } from './shop';

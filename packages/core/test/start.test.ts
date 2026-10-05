@@ -1,4 +1,4 @@
-import { createCoreClient, createMemoryPair, type ElectronPortLike, type RpcTransport } from '@freetable/rpc';
+import { createCoreClient, createMemoryPair, type ElectronPortLike, type RpcTransport } from '@suite/rpc';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { silentLogger, startCore, type CoreHandle, type ParentPortLike } from '../src';

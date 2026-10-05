@@ -2,9 +2,9 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { silentLogger, startCore } from '@freetable/core';
-import { createMockCore } from '@freetable/mock-core';
-import { createCoreClient, createMemoryPair, type CoreClient } from '@freetable/rpc';
+import { silentLogger, startCore } from '@suite/core';
+import { createMockCore } from '@suite/mock-core';
+import { createCoreClient, createMemoryPair, type CoreClient } from '@suite/rpc';
 
 // The two implementations every contract file runs against (spec 04 §1): the mock core, and the real core over an
 // in-memory transport. Both validate every result against the catalog (spec 02 §4.5).

@@ -1,0 +1,7 @@
+{
+  "name": "FreeTable",
+  "appId": "dev.freetable.app",
+  "executableName": "freetable",
+  "dataFolder": "FreeTable",
+  "website": "https://github.com/robfrancken/FreeTable"
+}

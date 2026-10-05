@@ -1,5 +1,5 @@
-import { ftError, PROMPT_TIMEOUT_MS, type PromptRequest, type PromptResponse } from '@freetable/contracts';
-import type { OriginPort } from '@freetable/rpc';
+import { ftError, PROMPT_TIMEOUT_MS, type PromptRequest, type PromptResponse } from '@suite/contracts';
+import type { OriginPort } from '@suite/rpc';
 
 import type { MockState } from './state';
 

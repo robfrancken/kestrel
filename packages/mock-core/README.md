@@ -1,16 +1,16 @@
-# @freetable/mock-core
+# @suite/mock-core
 
-An in-memory core that implements every method and event of the RPC API (spec 02 §5) and runs in a browser. The app uses it in mock mode (`?scenario=`, spec 03 §13), and component tests use it through `@freetable/mock-core/testing`. Imports only `@freetable/contracts`, `@freetable/rpc` and `@freetable/sql-tools`, and no Node built-ins.
+An in-memory core that implements every method and event of the RPC API (spec 02 §5) and runs in a browser. The app uses it in mock mode (`?scenario=`, spec 03 §13), and component tests use it through `@suite/mock-core/testing`. Imports only `@suite/contracts`, `@suite/rpc` and `@suite/sql-tools`, and no Node built-ins.
 
 ## Public API
 
-| Export                                                                              | What it does                                                                                                                                                                                                                |
-| ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `createMockCore({ scenario?, storage?, now?, validateResults? })`                   | Returns `{ scenario, state, connect(transport), createClient(options?), close() }`. Pass `window.localStorage` as `storage` in a browser so a reload keeps history, saved queries, workspace, drafts, uiState and settings. |
-| `SCENARIO_NAMES`, `scenarioFromSearch(location.search)`, `ScenarioName`             | `default`, `empty`, `huge`, `slow`, `errors`                                                                                                                                                                                |
-| `CONNECTION_IDS`, `GROUP_IDS`                                                       | Ids of the fixture connections and groups                                                                                                                                                                                   |
-| `StorageLike`                                                                       | The part of Web Storage the mock uses                                                                                                                                                                                       |
-| `@freetable/mock-core/testing`: `createMockCoreClient({ scenario?, windowId?, … })` | A typed `CoreClient` on a fresh mock, with results validated against the catalog                                                                                                                                            |
+| Export                                                                          | What it does                                                                                                                                                                                                                |
+| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `createMockCore({ scenario?, storage?, now?, validateResults? })`               | Returns `{ scenario, state, connect(transport), createClient(options?), close() }`. Pass `window.localStorage` as `storage` in a browser so a reload keeps history, saved queries, workspace, drafts, uiState and settings. |
+| `SCENARIO_NAMES`, `scenarioFromSearch(location.search)`, `ScenarioName`         | `default`, `empty`, `huge`, `slow`, `errors`                                                                                                                                                                                |
+| `CONNECTION_IDS`, `GROUP_IDS`                                                   | Ids of the fixture connections and groups                                                                                                                                                                                   |
+| `StorageLike`                                                                   | The part of Web Storage the mock uses                                                                                                                                                                                       |
+| `@suite/mock-core/testing`: `createMockCoreClient({ scenario?, windowId?, … })` | A typed `CoreClient` on a fresh mock, with results validated against the catalog                                                                                                                                            |
 
 ## Fixtures
 
@@ -35,7 +35,7 @@ Every connection serves the `shop` schema (`src/fixtures/shop.ts`): 29 tables co
 
 ## Queries
 
-`query.run` splits with `@freetable/sql-tools`, applies the safety gate (tokens are single-use, bound to the statements and valid for 5 minutes), returns `started`, then emits `statementStarted` → `resultOpened` → `resultProgress` (≤ 10 per second) → `statementFinished` for each statement and `runFinished` at the end. Every statement goes to `console.entry` and history.
+`query.run` splits with `@suite/sql-tools`, applies the safety gate (tokens are single-use, bound to the statements and valid for 5 minutes), returns `started`, then emits `statementStarted` → `resultOpened` → `resultProgress` (≤ 10 per second) → `statementFinished` for each statement and `runFinished` at the end. Every statement goes to `console.entry` and history.
 
 - `SELECT * | columns | count(*) FROM <table> [LIMIT n [OFFSET m]]` serves fixture rows. `WHERE`, `JOIN` and `ORDER BY` are ignored; use the table browser for filters.
 - `SELECT 1, 'x' AS y` returns its literals. `pg_sleep(n)` and `SLEEP(n)` wait (cancellable).

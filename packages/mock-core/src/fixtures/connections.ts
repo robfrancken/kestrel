@@ -1,3 +1,4 @@
+import { withBrand } from '@suite/brand';
 import type {
   ConnectionConfig,
   ConnectionDraft,
@@ -6,7 +7,7 @@ import type {
   ImportCandidate,
   KnownHost,
   SshConfigHost,
-} from '@freetable/contracts';
+} from '@suite/contracts';
 
 // The connections a fresh mock starts with (WP 0.2 item 7): one per engine and environment, in two groups.
 
@@ -161,7 +162,7 @@ export const FIXTURE_KNOWN_HOSTS: KnownHost[] = [
     keyType: 'ssh-rsa',
     fingerprintSha256: 'SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8',
     addedAt: '2026-03-12T10:30:00.000Z',
-    source: 'freetable',
+    source: 'suite',
   },
 ];
 
@@ -226,7 +227,7 @@ export const FIXTURE_EXTERNAL: Record<
         name: 'Cache (Redis)',
         engine: 'redis',
         draft: draft('Cache', 'redis', 'cache.example.com', 6379, '0'),
-        warnings: ['Redis is not supported by FreeTable 1.0.'],
+        warnings: [withBrand('Redis is not supported by {brand} 1.0.')],
         secretsIncluded: false,
         supported: false,
       },

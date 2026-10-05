@@ -1,4 +1,4 @@
-# @freetable/driver-sqlite
+# @suite/driver-sqlite
 
 The SQLite driver (spec 02 §7). Runs in the core process; `packages/core/src/drivers/sqlite.ts` registers it.
 
@@ -6,4 +6,4 @@ The SQLite driver (spec 02 §7). Runs in the core process; `packages/core/src/dr
 
 ## Public API
 
-`sqliteDescriptor`, `sqliteInfo`: a `DriverDescriptor` from `@freetable/driver-api`, and its `DriverInfo`.
+`sqliteDescriptor`, `sqliteInfo`: a `DriverDescriptor` from `@suite/driver-api`, and its `DriverInfo`.

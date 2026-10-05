@@ -1,5 +1,5 @@
-import { ftError, type CellValue, type EditValue, type EngineId } from '@freetable/contracts';
-import type { SqlDialect } from '@freetable/sql-tools';
+import { ftError, type CellValue, type EditValue, type EngineId } from '@suite/contracts';
+import type { SqlDialect } from '@suite/sql-tools';
 
 import type { ShopColumn } from './shop';
 

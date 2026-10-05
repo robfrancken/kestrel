@@ -7,7 +7,7 @@ import type {
   RowChange,
   TableDefinition,
   TableStructure,
-} from '@freetable/contracts';
+} from '@suite/contracts';
 
 import {
   createFakeDriver,
@@ -148,7 +148,7 @@ export function createFakeFixture(): { fixture: ConformanceFixture; fake: FakeDr
     ssl: { mode: 'disable', ca: null, cert: null, key: null, servername: null },
     options: {},
     readOnly: false,
-    applicationName: 'FreeTable',
+    applicationName: 'TestApp',
     connectTimeoutMs: 5000,
     statementTimeoutMs: null,
   });

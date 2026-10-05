@@ -1,6 +1,6 @@
 # RPC contract tests
 
-Contract tests keep the mock core honest (spec 04 §1). Each file `test/contract/<namespace>.contract.ts` exercises one RPC namespace through the typed client, and every case runs twice: against `@freetable/mock-core`, and against the real core (`startCore()` over an in-memory transport, with a fresh data directory). Both sides validate every result against the catalog.
+Contract tests keep the mock core honest (spec 04 §1). Each file `test/contract/<namespace>.contract.ts` exercises one RPC namespace through the typed client, and every case runs twice: against `@suite/mock-core`, and against the real core (`startCore()` over an in-memory transport, with a fresh data directory). Both sides validate every result against the catalog.
 
 ```bash
 pnpm test:contract                          # type-checks test/contract, then runs every file against both targets

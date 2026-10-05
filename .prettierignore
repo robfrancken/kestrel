@@ -5,7 +5,7 @@ dist
 coverage
 playwright-report
 test-results
-.freetable-dev
+.suite-dev
 docs/superpowers
 .superpowers
 AGENTS.md

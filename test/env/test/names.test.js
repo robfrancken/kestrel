@@ -36,7 +36,7 @@ describe('parseTestDatabaseName', () => {
     'ft_2613301542k3x9_bad_month',
     'ft_2609301542K3X9_upper',
     'ft_2609301542k3x9',
-    'freetable',
+    'suite',
     '',
   ])('returns null for %j', (name) => {
     expect(parseTestDatabaseName(name)).toBeNull();

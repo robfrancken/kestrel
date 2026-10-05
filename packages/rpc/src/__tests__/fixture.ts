@@ -1,4 +1,4 @@
-import { event, ftError, method, NoParams, VoidResult, type FtErrorCode } from '@freetable/contracts';
+import { event, ftError, method, NoParams, VoidResult, type FtErrorCode } from '@suite/contracts';
 import { z } from 'zod';
 
 import { createRpcClient, type RpcClient, type RpcClientOptions } from '../client';

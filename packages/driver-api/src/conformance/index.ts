@@ -24,7 +24,7 @@ import {
   typeSamplesGroup,
 } from './session-groups';
 
-// @freetable/driver-api/conformance: the shared driver conformance suite (spec 02 §7.6, 04 §3). A driver's
+// @suite/driver-api/conformance: the shared driver conformance suite (spec 02 §7.6, 04 §3). A driver's
 // test/conformance.fixture.ts supplies the data; its *.conformance.test.ts calls runConformanceSuite.
 
 export { CONFORMANCE_GROUPS } from './context';

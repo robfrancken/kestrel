@@ -31,7 +31,7 @@ describe('workspace packages (spec 01 §3)', () => {
     expect(existsSync(manifestPath)).toBe(true);
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
     expect(manifest).toMatchObject({
-      name: `@freetable/${name}`,
+      name: `@suite/${name}`,
       private: true,
       type: 'module',
       exports: { '.': './src/index.ts' },

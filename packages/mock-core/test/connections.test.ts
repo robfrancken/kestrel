@@ -49,9 +49,7 @@ describe('connections.open', () => {
       events.filter((e) => e.name === 'connection.state').map((e) => (e.payload as { state: string }).state),
     ).toEqual(['opening', 'sshConnecting', 'sshConnecting', 'connecting', 'ready']);
     expect(
-      (await core.knownHosts.list()).some(
-        (k) => k.host === 'bastion.eu.example.com' && k.source === 'freetable',
-      ),
+      (await core.knownHosts.list()).some((k) => k.host === 'bastion.eu.example.com' && k.source === 'suite'),
     ).toBe(true);
     await core.connections.close({ id: ids.prodEu });
     const again = record(core, ['prompt.request']);

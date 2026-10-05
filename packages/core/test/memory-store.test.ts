@@ -1,4 +1,4 @@
-import type { ConnectionConfig, HistoryEntry, SavedQuery } from '@freetable/contracts';
+import type { ConnectionConfig, HistoryEntry, SavedQuery } from '@suite/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { createMemoryStore, type AppStore } from '../src';
@@ -107,7 +107,7 @@ describe('memory store: connections, groups and secrets', () => {
     expect(store.groups.list()[0]?.order).toBe(5);
   });
 
-  it('adds known hosts with an id, a timestamp and source freetable', () => {
+  it('adds known hosts with an id, a timestamp and source suite', () => {
     const added = store.knownHosts.add({
       host: 'h',
       port: 22,
@@ -121,7 +121,7 @@ describe('memory store: connections, groups and secrets', () => {
       keyType: 'ssh-ed25519',
       fingerprintSha256: 'SHA256:x',
       addedAt: clock,
-      source: 'freetable',
+      source: 'suite',
     });
     expect(store.knownHosts.find('h', 22)).toHaveLength(1);
     expect(store.knownHosts.find('h', 2222)).toHaveLength(0);

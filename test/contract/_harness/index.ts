@@ -1,5 +1,5 @@
-import type { CoreEventName, CoreEvents } from '@freetable/contracts';
-import type { CoreClient } from '@freetable/rpc';
+import type { CoreEventName, CoreEvents } from '@suite/contracts';
+import type { CoreClient } from '@suite/rpc';
 import { describe, it } from 'vitest';
 
 import { createTarget, selectedTargets, type Target, type TargetName } from './targets';

@@ -4,8 +4,8 @@ import {
   type CoreMethodName,
   type ParsedParamsOf,
   type ResultOf,
-} from '@freetable/contracts';
-import type { CoreHandlers } from '@freetable/rpc';
+} from '@suite/contracts';
+import type { CoreHandlers } from '@suite/rpc';
 
 import type { CoreServices, OriginPort } from '../services';
 import type {} from './glob';

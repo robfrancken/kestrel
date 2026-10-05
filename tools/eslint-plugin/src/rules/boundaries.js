@@ -2,7 +2,13 @@ import { builtinModules } from 'node:module';
 import path from 'node:path';
 
 import { classify, isTestFile, toRepoRelative } from '../paths.js';
-import { ALLOWED_DEPENDENCIES, BROWSER_SAFE, CONTRACTS_EXTERNALS, TEST_ONLY } from '../policy.js';
+import {
+  ALLOWED_DEPENDENCIES,
+  BROWSER_SAFE,
+  CONTRACTS_EXTERNALS,
+  IMPORTABLE_ANYWHERE,
+  TEST_ONLY,
+} from '../policy.js';
 
 const BUILTINS = new Set(builtinModules);
 
@@ -18,7 +24,7 @@ const BUILTINS = new Set(builtinModules);
 function describeSource(source) {
   if (source === 'electron' || source.startsWith('electron/')) return { kind: 'electron' };
   if (source.startsWith('node:') || BUILTINS.has(source.split('/')[0] ?? '')) return { kind: 'builtin' };
-  const workspace = /^@freetable\/([^/]+)(\/.*)?$/.exec(source);
+  const workspace = /^@suite\/([^/]+)(\/.*)?$/.exec(source);
   if (workspace) return { kind: 'workspace', name: workspace[1] ?? '', subpath: workspace[2] ?? '' };
   if (source.startsWith('.')) return { kind: 'relative' };
   const name = source.startsWith('@')
@@ -37,28 +43,28 @@ const rule = {
     },
     schema: [],
     messages: {
-      notAllowed: '@freetable/{{from}} may not import @freetable/{{to}} (spec 01-architecture.md §3.1).',
+      notAllowed: '@suite/{{from}} may not import @suite/{{to}} (spec 01-architecture.md §3.1).',
       unknownPackage:
         'packages/{{name}} is not in the boundary policy. Add it to tools/eslint-plugin/src/policy.js (spec 01 §3.1).',
       desktopImport: 'Nothing imports apps/desktop (spec 01-architecture.md §3.1).',
-      deepImport: 'Import @freetable/{{to}} through its public entry point, not "{{source}}".',
+      deepImport: 'Import @suite/{{to}} through its public entry point, not "{{source}}".',
       uiKitInternal:
-        'Use the Common* wrappers from @freetable/ui-kit; never import shadcn-vue components directly (spec 03 §2.1).',
-      relativeCrossPackage: 'Import other workspace packages by name (@freetable/...), not by relative path.',
+        'Use the Common* wrappers from @suite/ui-kit; never import shadcn-vue components directly (spec 03 §2.1).',
+      relativeCrossPackage: 'Import other workspace packages by name (@suite/...), not by relative path.',
       featureIsolation:
         'Features never import each other ({{from}} → {{to}}). Use command ids, shell services or core data (spec 03 §5).',
       shellImportsFeature:
         'The app shell must not import features; features register themselves with defineFeature() (spec 03 §5).',
       nodeBuiltin:
-        '@freetable/{{from}} runs in a browser or the renderer and may not import Node built-ins ("{{source}}").',
+        '@suite/{{from}} runs in a browser or the renderer and may not import Node built-ins ("{{source}}").',
       electronImport: 'Only apps/desktop may import electron.',
-      contractsExternal: '@freetable/contracts may only depend on zod (spec 01 §3.1), not "{{source}}".',
-      testOnly: '@freetable/{{to}} is test tooling; import it only from test files.',
+      contractsExternal: '@suite/contracts may only depend on zod (spec 01 §3.1), not "{{source}}".',
+      testOnly: '@suite/{{to}} is test tooling; import it only from test files.',
     },
   },
   create(context) {
-    const settings = /** @type {{ freetable?: { rootDir?: string } }} */ (context.settings);
-    const rootDir = settings.freetable?.rootDir ?? context.cwd;
+    const settings = /** @type {{ suite?: { rootDir?: string } }} */ (context.settings);
+    const rootDir = settings.suite?.rootDir ?? context.cwd;
     const relative = toRepoRelative(rootDir, context.filename);
     if (relative === null) return {};
     const own = classify(relative);
@@ -103,7 +109,7 @@ const rule = {
             context.report({ node, messageId: 'desktopImport' });
           } else if (target.subpath.startsWith('/src')) {
             context.report({ node, messageId: 'deepImport', data: { to, source } });
-          } else if (allowed.includes(to)) {
+          } else if (allowed.includes(to) || IMPORTABLE_ANYWHERE.has(to)) {
             return;
           } else if (TEST_ONLY.has(to)) {
             if (!test) context.report({ node, messageId: 'testOnly', data: { to } });

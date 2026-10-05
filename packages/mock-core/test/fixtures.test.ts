@@ -1,4 +1,4 @@
-import { CellKindSchema, ConnectionConfigSchema, DriverInfoSchema } from '@freetable/contracts';
+import { CellKindSchema, ConnectionConfigSchema, DriverInfoSchema } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { FIXTURE_CONNECTIONS, FIXTURE_GROUPS } from '../src/fixtures/connections';

@@ -1,5 +1,5 @@
-import { ftError } from '@freetable/contracts';
-import type { DriverDescriptor } from '@freetable/driver-api';
+import { ftError } from '@suite/contracts';
+import type { DriverDescriptor } from '@suite/driver-api';
 
 import type { DriverRegistry } from '../services';
 import type {} from './glob';

@@ -1,4 +1,4 @@
-# SSH bastion for the FreeTable test environment (spec 04 §2.2): password, keys, and keyboard-interactive with TOTP.
+# SSH bastion for the test environment (spec 04 §2.2): password, keys, and keyboard-interactive with TOTP.
 FROM debian:trixie-slim
 RUN apt-get update \
   && apt-get install -y --no-install-recommends openssh-server libpam-google-authenticator netcat-openbsd \

@@ -1,4 +1,4 @@
-# @freetable/driver-mysql
+# @suite/driver-mysql
 
 The MySQL and MariaDB driver (spec 02 §7). Runs in the core process; `packages/core/src/drivers/mysql.ts` registers it.
 
@@ -6,4 +6,4 @@ The MySQL and MariaDB driver (spec 02 §7). Runs in the core process; `packages/
 
 ## Public API
 
-`mysqlDescriptor`, `mysqlInfo`, `mariadbDescriptor`, `mariadbInfo`: a `DriverDescriptor` from `@freetable/driver-api`, and its `DriverInfo`.
+`mysqlDescriptor`, `mysqlInfo`, `mariadbDescriptor`, `mariadbInfo`: a `DriverDescriptor` from `@suite/driver-api`, and its `DriverInfo`.

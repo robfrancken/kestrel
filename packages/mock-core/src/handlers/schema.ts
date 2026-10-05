@@ -1,4 +1,4 @@
-import { ftError, type ObjectKind, type ObjectRef, type SchemaNode } from '@freetable/contracts';
+import { ftError, type ObjectKind, type ObjectRef, type SchemaNode } from '@suite/contracts';
 
 import { asMockEngine, quoteIdentifier } from '../fixtures/engines';
 import {

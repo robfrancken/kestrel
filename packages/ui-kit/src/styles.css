@@ -1,4 +1,4 @@
-/* FreeTable design tokens (spec 03 §3). Exported as @freetable/ui-kit/styles.css. */
+/* Design tokens (spec 03 §3). Exported as @suite/ui-kit/styles.css. */
 @import 'tailwindcss';
 
 /* Dark mode puts .dark on <html>; the app sets it from the theme setting or prefers-color-scheme. */

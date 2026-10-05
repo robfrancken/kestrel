@@ -1,6 +1,6 @@
 # Security policy
 
-FreeTable handles database credentials and production connections, so we take security reports seriously.
+{brand} handles database credentials and production connections, so we take security reports seriously.
 
 ## Reporting a vulnerability
 
@@ -10,4 +10,4 @@ We will acknowledge your report within a few days and keep you updated until it 
 
 ## Supported versions
 
-FreeTable has no release yet. Once 1.0 ships, the latest release receives security fixes.
+{brand} has no release yet. Once 1.0 ships, the latest release receives security fixes.

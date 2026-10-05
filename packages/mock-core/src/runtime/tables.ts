@@ -5,7 +5,7 @@ import {
   type ObjectRef,
   type RowChange,
   type TableStructure,
-} from '@freetable/contracts';
+} from '@suite/contracts';
 
 import { asMockEngine } from '../fixtures/engines';
 import { structureOf, type MockRelation } from '../fixtures/servers';

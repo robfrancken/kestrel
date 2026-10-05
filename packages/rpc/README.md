@@ -1,6 +1,6 @@
-# @freetable/rpc
+# @suite/rpc
 
-A typed RPC client and server over any message port. The renderer uses it to talk to the core, and the core uses it to talk to the main process. The catalogs come from `@freetable/contracts`.
+A typed RPC client and server over any message port. The renderer uses it to talk to the core, and the core uses it to talk to the main process. The catalogs come from `@suite/contracts`.
 
 The package has no `electron` import and no Node built-ins, so it runs in the renderer, the core, the main process and a plain browser.
 
@@ -40,7 +40,7 @@ interface RpcTransport {
 ## Client
 
 ```ts
-import { createCoreClient } from '@freetable/rpc';
+import { createCoreClient } from '@suite/rpc';
 
 const core = createCoreClient(messagePortTransport(port), { windowId });
 await core.ready; // optional: calls made earlier are queued
@@ -68,7 +68,7 @@ core.close();
 ## Server
 
 ```ts
-import { createCoreServer } from '@freetable/rpc';
+import { createCoreServer } from '@suite/rpc';
 
 const server = createCoreServer({
   handlers: {

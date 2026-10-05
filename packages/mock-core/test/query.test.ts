@@ -1,4 +1,4 @@
-import type { CoreClient } from '@freetable/rpc';
+import type { CoreClient } from '@suite/rpc';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { ids, open, record, setup, until } from './helpers';

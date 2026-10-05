@@ -1,6 +1,6 @@
-# @freetable/contracts
+# @suite/contracts
 
-Every interface that crosses a package or process boundary in FreeTable: domain types and their zod schemas, errors, the RPC method and event catalogs, the settings schema and the preload API type.
+Every interface that crosses a package or process boundary in {brand}: domain types and their zod schemas, errors, the RPC method and event catalogs, the settings schema and the preload API type.
 
 This package imports only `zod`. Vue, Electron and Node imports are forbidden here, and lint enforces it, because the renderer, the core and the main process all load it.
 
@@ -42,7 +42,7 @@ Each type is exported twice: as a TypeScript type (`ConnectionConfig`) and as a 
 - `CORE_EVENTS`: event name → `{ payload, routing }`, where routing is `'broadcast'` or `'origin'`.
 - `MAIN_METHODS`, `MAIN_EVENTS`: the `main.*` API the core calls on the main process.
 - `CoreMethods`, `MainMethods`, `CoreEvents`, `EventPayload`, `BroadcastEvent`, `RoutedEvent`: types derived from the catalogs.
-- `MethodSpec`, `EventSpec`, `method()`, `event()`, `NoParams`, `VoidResult`, `ParamsOf`, `ParsedParamsOf`, `ResultOf`, `PayloadOf`: the building blocks `@freetable/rpc` uses.
+- `MethodSpec`, `EventSpec`, `method()`, `event()`, `NoParams`, `VoidResult`, `ParamsOf`, `ParsedParamsOf`, `ResultOf`, `PayloadOf`: the building blocks `@suite/rpc` uses.
 
 ### Settings
 

@@ -13,30 +13,34 @@ const at = (/** @type {string} */ file) => `${ROOT}/${file}`;
 
 const ruleTester = new RuleTester({
   languageOptions: { ecmaVersion: 'latest', sourceType: 'module' },
-  settings: { freetable: { rootDir: ROOT } },
+  settings: { suite: { rootDir: ROOT } },
 });
 
 ruleTester.run('boundaries', rule, {
   valid: [
+    { code: "import { brand } from '@suite/brand';", filename: at('packages/contracts/src/x.ts') },
+    { code: "import { brand } from '@suite/brand';", filename: at('packages/rpc/src/client.ts') },
+    { code: "import { brand } from '@suite/brand';", filename: at('packages/ui-kit/src/common/x.ts') },
+    { code: "import { brand } from '@suite/brand';", filename: at('apps/desktop/src/main/index.ts') },
     { code: "import { z } from 'zod';", filename: at('packages/contracts/src/schema.ts') },
-    { code: "import { x } from '@freetable/contracts';", filename: at('packages/rpc/src/client.ts') },
+    { code: "import { x } from '@suite/contracts';", filename: at('packages/rpc/src/client.ts') },
     {
-      code: "import { x } from '@freetable/sql-tools';",
+      code: "import { x } from '@suite/sql-tools';",
       filename: at('packages/driver-sqlite/src/checks.ts'),
     },
-    { code: "import { x } from '@freetable/mock-core';", filename: at('packages/app/src/services/core.ts') },
+    { code: "import { x } from '@suite/mock-core';", filename: at('packages/app/src/services/core.ts') },
     {
-      code: "import { x } from '@freetable/mock-core/testing';",
+      code: "import { x } from '@suite/mock-core/testing';",
       filename: at('packages/grid/test/grid.test.ts'),
     },
     {
-      code: "import { x } from '@freetable/test-env';",
+      code: "import { x } from '@suite/test-env';",
       filename: at('packages/driver-postgres/test/conformance.test.ts'),
     },
     { code: "import { readFileSync } from 'node:fs';", filename: at('packages/rpc/test/port.test.ts') },
     { code: "import { readFileSync } from 'node:fs';", filename: at('packages/core/src/store/db.ts') },
     { code: "import { app } from 'electron';", filename: at('apps/desktop/src/main/index.ts') },
-    { code: "import { x } from '@freetable/core';", filename: at('apps/desktop/src/core-entry.ts') },
+    { code: "import { x } from '@suite/core';", filename: at('apps/desktop/src/core-entry.ts') },
     {
       code: "import { Button } from '../../ui/button';",
       filename: at('packages/ui-kit/src/common/button/CommonButton.ts'),
@@ -49,15 +53,15 @@ ruleTester.run('boundaries', rule, {
       code: "import { grid } from '../../shared/grid';",
       filename: at('packages/app/src/features/query/results.ts'),
     },
-    { code: "import { x } from '@freetable/core';", filename: at('scripts/tool.ts') },
-    { code: "const m = import('@freetable/contracts');", filename: at('packages/app/src/main.ts') },
+    { code: "import { x } from '@suite/core';", filename: at('scripts/tool.ts') },
+    { code: "const m = import('@suite/contracts');", filename: at('packages/app/src/main.ts') },
     {
-      code: "import type { X } from '@freetable/contracts';",
+      code: "import type { X } from '@suite/contracts';",
       filename: at('packages/grid/src/types.ts'),
       languageOptions: { parser: tseslint.parser },
     },
     {
-      code: "import { Button } from '@freetable/ui-kit/ui/button';",
+      code: "import { Button } from '@suite/ui-kit/ui/button';",
       filename: at('packages/ui-kit/src/common/button/CommonButton.ts'),
     },
     {
@@ -65,13 +69,23 @@ ruleTester.run('boundaries', rule, {
       filename: at('packages/ui-kit/test/button.test.ts'),
     },
     {
-      code: "import { x } from '@freetable/core';",
+      code: "import { x } from '@suite/core';",
       filename: at('packages/core/src/store/db.ts'),
     },
   ],
   invalid: [
     {
-      code: "import { Button } from '@freetable/ui-kit/ui/button';",
+      code: "import { x } from '@suite/contracts';",
+      filename: at('packages/brand/src/index.ts'),
+      errors: [{ messageId: 'notAllowed' }],
+    },
+    {
+      code: "import { brand } from '@suite/brand/src/index';",
+      filename: at('packages/core/src/start.ts'),
+      errors: [{ messageId: 'deepImport' }],
+    },
+    {
+      code: "import { Button } from '@suite/ui-kit/ui/button';",
       filename: at('packages/ui-kit/src/gallery/Gallery.ts'),
       errors: [{ messageId: 'uiKitInternal' }],
     },
@@ -81,28 +95,28 @@ ruleTester.run('boundaries', rule, {
       errors: [{ messageId: 'contractsExternal' }],
     },
     {
-      code: "import { x } from '@freetable/core';",
+      code: "import { x } from '@suite/core';",
       filename: at('packages/app/src/main.ts'),
       errors: [{ messageId: 'notAllowed' }],
     },
     {
-      code: "import type { X } from '@freetable/driver-postgres';",
+      code: "import type { X } from '@suite/driver-postgres';",
       filename: at('packages/app/src/types.ts'),
       languageOptions: { parser: tseslint.parser },
       errors: [{ messageId: 'notAllowed' }],
     },
     {
-      code: "import { x } from '@freetable/ssh';",
+      code: "import { x } from '@suite/ssh';",
       filename: at('packages/grid/src/a.ts'),
       errors: [{ messageId: 'notAllowed' }],
     },
     {
-      code: "import { x } from '@freetable/desktop';",
+      code: "import { x } from '@suite/desktop';",
       filename: at('packages/core/src/a.ts'),
       errors: [{ messageId: 'desktopImport' }],
     },
     {
-      code: "import { Button } from '@freetable/ui-kit/ui/button';",
+      code: "import { Button } from '@suite/ui-kit/ui/button';",
       filename: at('packages/app/src/shell/App.ts'),
       errors: [{ messageId: 'uiKitInternal' }],
     },
@@ -112,7 +126,7 @@ ruleTester.run('boundaries', rule, {
       errors: [{ messageId: 'uiKitInternal' }],
     },
     {
-      code: "import { x } from '@freetable/core/src/runtime';",
+      code: "import { x } from '@suite/core/src/runtime';",
       filename: at('apps/desktop/src/main/index.ts'),
       errors: [{ messageId: 'deepImport' }],
     },
@@ -147,22 +161,22 @@ ruleTester.run('boundaries', rule, {
       errors: [{ messageId: 'electronImport' }],
     },
     {
-      code: "import { x } from '@freetable/test-env';",
+      code: "import { x } from '@suite/test-env';",
       filename: at('packages/core/src/a.ts'),
       errors: [{ messageId: 'testOnly' }],
     },
     {
-      code: "import { x } from '@freetable/contracts';",
+      code: "import { x } from '@suite/contracts';",
       filename: at('packages/newthing/src/a.ts'),
       errors: [{ messageId: 'unknownPackage' }],
     },
     {
-      code: "export * from '@freetable/core';",
+      code: "export * from '@suite/core';",
       filename: at('packages/app/src/index.ts'),
       errors: [{ messageId: 'notAllowed' }],
     },
     {
-      code: "const m = import('@freetable/core');",
+      code: "const m = import('@suite/core');",
       filename: at('packages/app/src/lazy.ts'),
       errors: [{ messageId: 'notAllowed' }],
     },

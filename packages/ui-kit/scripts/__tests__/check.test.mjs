@@ -127,7 +127,7 @@ describe('forbiddenImports', () => {
   }
 
   it.each([
-    ['packages/app/src/view.ts', "import { Button } from '@freetable/ui-kit/ui/button';"],
+    ['packages/app/src/view.ts', "import { Button } from '@suite/ui-kit/ui/button';"],
     [
       'packages/ui-kit/src/gallery/Demo.vue',
       '<script setup lang="ts">\nimport { Button } from \'../ui/button\';\n</script>',

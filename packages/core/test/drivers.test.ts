@@ -1,4 +1,4 @@
-import { createFakeDriver } from '@freetable/driver-api';
+import { createFakeDriver } from '@suite/driver-api';
 import { describe, expect, it } from 'vitest';
 
 import { collectDrivers, createDriverRegistry, loadBuiltinDrivers } from '../src/server/drivers';

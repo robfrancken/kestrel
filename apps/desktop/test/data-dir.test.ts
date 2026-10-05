@@ -4,21 +4,21 @@ import { describe, expect, it } from 'vitest';
 
 import { resolveDataDir } from '../src/main/data-dir';
 
-const appPath = path.resolve('/work/freetable/apps/desktop');
-const defaultUserData = path.resolve('/home/someone/.config/FreeTable');
-const devDir = path.resolve('/work/freetable/.freetable-dev');
+const appPath = path.resolve('/work/suite/apps/desktop');
+const defaultUserData = path.resolve('/home/someone/.config/TestApp');
+const devDir = path.resolve('/work/suite/.suite-dev');
 
 describe('resolveDataDir', () => {
-  it('uses FREETABLE_DATA_DIR when it is set', () => {
-    const env = { FREETABLE_DATA_DIR: '/tmp/ft-a' };
+  it('uses SUITE_DATA_DIR when it is set', () => {
+    const env = { SUITE_DATA_DIR: '/tmp/ft-a' };
     expect(resolveDataDir({ env, isPackaged: true, appPath, defaultUserData })).toBe(
       path.resolve('/tmp/ft-a'),
     );
   });
 
-  it('ignores a blank FREETABLE_DATA_DIR', () => {
+  it('ignores a blank SUITE_DATA_DIR', () => {
     expect(
-      resolveDataDir({ env: { FREETABLE_DATA_DIR: '  ' }, isPackaged: false, appPath, defaultUserData }),
+      resolveDataDir({ env: { SUITE_DATA_DIR: '  ' }, isPackaged: false, appPath, defaultUserData }),
     ).toBe(devDir);
   });
 

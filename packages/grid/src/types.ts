@@ -1,4 +1,4 @@
-import type { CellKind, CellValue } from '@freetable/contracts';
+import type { CellKind, CellValue } from '@suite/contracts';
 import type { Component, Ref } from 'vue';
 
 // Spec 02 §9.4: the data the grid shows and how it talks back. WP 1.9 builds <DataGrid> on these.

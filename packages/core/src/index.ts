@@ -1,4 +1,4 @@
-// @freetable/core: the core process (spec 01 §2.2). apps/desktop's core-entry calls startCore().
+// @suite/core: the core process (spec 01 §2.2). apps/desktop's core-entry calls startCore().
 export { startCore } from './start';
 export type { CoreHandle, StartCoreOptions } from './start';
 export { WINDOW_PORT_MESSAGE } from './server/ports';

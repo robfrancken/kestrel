@@ -111,7 +111,7 @@ export interface KnownHost {
   keyType: string;
   fingerprintSha256: string; // 'SHA256:…' as OpenSSH prints it
   addedAt: string;
-  source: 'freetable' | 'openssh'; // 'openssh' entries are read-only
+  source: 'suite' | 'openssh'; // 'openssh' entries are read-only
 }
 
 export interface SshConfigHost {
@@ -131,7 +131,7 @@ export interface ImportCandidate {
   draft: ConnectionDraft;
   warnings: string[];
   secretsIncluded: boolean;
-  supported: boolean; // false = engine not supported by FreeTable v1; shown but not importable
+  supported: boolean; // false = engine not supported in v1; shown but not importable
 }
 
 export const EnvironmentTagSchema = z.enum(['local', 'development', 'testing', 'staging', 'production']);
@@ -265,7 +265,7 @@ export const KnownHostSchema = z.object({
   keyType: z.string(),
   fingerprintSha256: z.string(),
   addedAt: z.string(),
-  source: z.enum(['freetable', 'openssh']),
+  source: z.enum(['suite', 'openssh']),
 });
 
 export const SshConfigHostSchema = z.object({

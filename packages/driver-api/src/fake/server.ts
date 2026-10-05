@@ -1,4 +1,4 @@
-import { ftError, type CellValue, type FtError } from '@freetable/contracts';
+import { ftError, type CellValue, type FtError } from '@suite/contracts';
 
 import { newDatabase, tableKey, type FakeDatabase } from './tables';
 

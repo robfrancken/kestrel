@@ -5,7 +5,7 @@ import {
   type CellValue,
   type ColumnMeta,
   type FtError,
-} from '@freetable/contracts';
+} from '@suite/contracts';
 
 import type {
   ConnectParams,

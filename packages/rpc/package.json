@@ -1,5 +1,5 @@
 {
-  "name": "@freetable/rpc",
+  "name": "@suite/rpc",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@freetable/contracts": "workspace:*"
+    "@suite/brand": "workspace:*",
+    "@suite/contracts": "workspace:*"
   },
   "devDependencies": {
     "zod": "^4.6.5"

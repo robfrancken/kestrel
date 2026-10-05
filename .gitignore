@@ -10,7 +10,7 @@ coverage/
 # test & dev artefacts
 playwright-report/
 test-results/
-.freetable-dev/
+.suite-dev/
 
 # local planning docs: not committed, symlinked into Superset worktrees.
 # No trailing slash, so it also matches the symlink.

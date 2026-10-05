@@ -7,7 +7,7 @@ ipcRenderer.on(CORE_PORT_CHANNEL, (event) => {
   window.postMessage({ type: CORE_PORT_MESSAGE }, '*', event.ports);
 });
 
-contextBridge.exposeInMainWorld('freeTableBootstrap', {
+contextBridge.exposeInMainWorld('suiteBootstrap', {
   requestCorePort: (): void => {
     ipcRenderer.send(CONNECT_CORE_CHANNEL);
   },

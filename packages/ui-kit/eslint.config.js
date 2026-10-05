@@ -28,6 +28,6 @@ export default defineConfig([
   {
     // Tooling that runs in Node and never ships in the browser bundle: `pnpm ui:*` scripts and tool configs.
     files: ['scripts/**', '*.config.ts'],
-    rules: { 'freetable/boundaries': 'off' },
+    rules: { 'suite/boundaries': 'off' },
   },
 ]);

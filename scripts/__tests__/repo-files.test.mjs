@@ -61,7 +61,7 @@ describe('repository files (WP 0.1 items 13–15)', () => {
   it.skipIf(process.platform === 'win32')(
     'links the local planning docs into a worktree and leaves the main checkout alone',
     () => {
-      const tmp = mkdtempSync(path.join(os.tmpdir(), 'freetable-link-docs-'));
+      const tmp = mkdtempSync(path.join(os.tmpdir(), 'suite-link-docs-'));
       const main = path.join(tmp, 'main');
       const worktree = path.join(tmp, 'worktree');
       // GIT_* variables (set inside git hooks, for example) would point git at this repository.

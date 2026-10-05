@@ -17,7 +17,7 @@ watchEffect(() => {
 
 <template>
   <header class="bg-background sticky top-0 z-50 flex items-center gap-4 border-b p-3">
-    <h1 class="font-medium">FreeTable UI gallery</h1>
+    <h1 class="font-medium">UI gallery</h1>
     <CommonToggleGroup v-model="theme" type="single" variant="outline" data-testid="gallery.theme">
       <CommonToggleGroupItem value="light">Light</CommonToggleGroupItem>
       <CommonToggleGroupItem value="dark">Dark</CommonToggleGroupItem>

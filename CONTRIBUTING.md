@@ -1,4 +1,4 @@
-# Contributing to FreeTable
+# Contributing to {brand}
 
 Thanks for helping build a free database client for everyone. This page covers setup and day-to-day work.
 
@@ -18,7 +18,7 @@ pnpm install
 pnpm dev
 ```
 
-`pnpm dev` opens the desktop app. Its data goes to `.freetable-dev/` in your checkout, so several checkouts (for example Superset worktrees) never share state.
+`pnpm dev` opens the desktop app. Its data goes to `.suite-dev/` in your checkout, so several checkouts (for example Superset worktrees) never share state.
 
 ## Commands
 
@@ -28,7 +28,7 @@ See the table in [AGENTS.md](AGENTS.md#commands).
 
 - `apps/desktop`: the Electron app (main process, preload, core utility-process entry, renderer entry, packaging).
 - `packages/*`: the workspace packages described in spec 01 §3. They export TypeScript source, which electron-vite, Vite and Vitest compile.
-- `tools/eslint-plugin`: the `freetable/boundaries` rule, which enforces which package may import which (spec 01 §3.1). **When you add a package, add it to `tools/eslint-plugin/src/policy.js`.**
+- `tools/eslint-plugin`: the `suite/boundaries` rule, which enforces which package may import which (spec 01 §3.1). **When you add a package, add it to `tools/eslint-plugin/src/policy.js`.**
 - `test/env`: the shared Docker test environment (see [test/env/README.md](test/env/README.md)).
 - `scripts`: repository scripts.
 
@@ -41,19 +41,19 @@ See the table in [AGENTS.md](AGENTS.md#commands).
 - **Docker-dependent tests stay out of `pnpm test`.** `pnpm test` (and the CI `unit` job, which runs on Linux, macOS and Windows) must work without Docker. Put a test that needs the shared Docker environment (`pnpm test:env:*`) — driver conformance, SSH integration, core integration — in a `test/integration/` directory, or name the file `*.integration.test.ts` or `*.conformance.test.ts`; `vitest.config.ts` excludes all three from the `packages` project. WP 1.6 wires `pnpm test:integration` to select them instead.
 - **`packages/*` runs as one Vitest project.** `vitest.config.ts` declares a single inline project named `packages` (rooted at `packages/`) instead of letting each package directory become its own project. That is what lets the root config exclude the Docker-dependent tests above: a bare glob entry (`'packages/*'`) resolves to zero-config projects that inherit nothing from the root, so only an inline project can carry that `exclude`. The trade-off is that a per-package `vitest.config.ts` is **not** picked up — dropping one into, say, `packages/ui-kit/` would simply be ignored. A package that needs its own Vitest setup (for example a UI package needing `happy-dom` and the Vue plugin) instead gets its own entry in the root `vitest.config.ts` `projects` array, alongside the shared `packages` project, with that package then excluded from the shared one so its tests don't run twice. The root `vitest.config.ts` has no owner in the work plan's ownership map, so that change needs the maintainer's say-so.
 - **`ELECTRON_RUN_AS_NODE`.** Editors and tools built on Electron (VS Code, Superset) often export `ELECTRON_RUN_AS_NODE=1`, which makes Electron start as plain Node. `pnpm dev` and the app tests remove it. If you launch Electron some other way, unset it first.
-- **Exact Electron version.** `apps/desktop/package.json` pins Electron exactly, because electron-builder needs an exact version. Upgrade it with `pnpm --filter @freetable/desktop add -D --save-exact 'electron@^<major>'`.
+- **Exact Electron version.** `apps/desktop/package.json` pins Electron exactly, because electron-builder needs an exact version. Upgrade it with `pnpm --filter @suite/desktop add -D --save-exact 'electron@^<major>'`.
 - **Electron's binary comes from a root `postinstall`.** Electron 44 ships no install script of its own — it exposes an `install-electron` bin instead — so the root `package.json` runs it via `"postinstall": "install-electron"`. Without that, a plain `pnpm install` would leave no Electron binary behind, and `pnpm dev`, `pnpm test:electron` and `pnpm package` would all fail. If you hand-delete `node_modules/electron/dist` to force a clean re-download, a plain `pnpm install` will **not** bring it back: when pnpm finds the lockfile already up to date it takes a fast path that skips lifecycle scripts. Run `pnpm install --force` or `pnpm run postinstall` to restore the binary.
 
 ## Troubleshooting
 
 - **Electron exits immediately on Ubuntu 24.04+ with a sandbox error.** AppArmor restricts unprivileged user namespaces. Run `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` (CI does this).
 - **A test-environment port is busy** (54314–54318, 33080–33118 or 22022). Stop whatever uses it, then run `pnpm test:env:up` again.
-- **`pnpm test:env:up` waits for a lock.** Another worktree is setting up the environment. If none is, delete `~/.freetable-test-env/.lock`.
+- **`pnpm test:env:up` waits for a lock.** Another worktree is setting up the environment. If none is, delete `~/.suite-test-env/.lock`.
 - **`pnpm install` fails outright with a cold Electron cache and no network.** Electron 44's `install.js` has no `ELECTRON_SKIP_BINARY_DOWNLOAD` escape hatch, so on a restricted network it cannot silently skip the download the way older Electron versions could. Point `ELECTRON_MIRROR` at a reachable mirror before installing.
 
 ## Working on a work package
 
-FreeTable is built in work packages (spec 05). Read the spec README, then 00–04, then your work package's file, and stay inside the paths it owns. The Definition of Done is in spec 04 §8.
+{brand} is built in work packages (spec 05). Read the spec README, then 00–04, then your work package's file, and stay inside the paths it owns. The Definition of Done is in spec 04 §8.
 
 ## Commits and pull requests
 

@@ -1,3 +1,4 @@
+import { brand } from '@suite/brand';
 import {
   contractMajor,
   ftError,
@@ -10,7 +11,7 @@ import {
   type ParsedParamsOf,
   type PayloadOf,
   type ResultOf,
-} from '@freetable/contracts';
+} from '@suite/contracts';
 
 import { parseRpcMessage, type RpcMessage } from './protocol';
 import type { RpcTransport } from './transport';
@@ -131,7 +132,7 @@ export function createRpcServer<C extends MethodCatalog, E extends EventCatalog>
           connection.clientVersion === null
             ? 'The client sent a request before its hello.'
             : `This window speaks contract ${connection.clientVersion}; the core speaks ${contractVersion}.`,
-        hint: 'Restart FreeTable.',
+        hint: `Restart ${brand.name}.`,
         retryable: false,
       });
       return;

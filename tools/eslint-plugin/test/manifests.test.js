@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { ALLOWED_DEPENDENCIES } from '../src/policy.js';
+import { ALLOWED_DEPENDENCIES, IMPORTABLE_ANYWHERE } from '../src/policy.js';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 
@@ -30,12 +30,12 @@ function workspaceManifestDirs() {
   return dirs;
 }
 
-describe('every workspace manifest only depends on @freetable/* packages the boundary policy allows (spec 01 §3.1)', () => {
+describe('every workspace manifest only depends on @suite/* packages the boundary policy allows (spec 01 §3.1)', () => {
   for (const dir of workspaceManifestDirs()) {
     const manifestPath = path.join(root, dir, 'package.json');
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
     const scopedName = /** @type {string} */ (manifest.name);
-    const match = /^@freetable\/(.+)$/.exec(scopedName);
+    const match = /^@suite\/(.+)$/.exec(scopedName);
     const ownName = match?.[1] ?? scopedName;
 
     it(`${dir} (${scopedName})`, () => {
@@ -46,9 +46,9 @@ describe('every workspace manifest only depends on @freetable/* packages the bou
 
       const declared = { ...manifest.dependencies, ...manifest.devDependencies };
       for (const depName of Object.keys(declared)) {
-        if (!depName.startsWith('@freetable/')) continue;
-        const to = depName.slice('@freetable/'.length);
-        if (NOT_IN_POLICY.has(to)) continue;
+        if (!depName.startsWith('@suite/')) continue;
+        const to = depName.slice('@suite/'.length);
+        if (NOT_IN_POLICY.has(to) || IMPORTABLE_ANYWHERE.has(to)) continue;
 
         expect(
           allowed?.includes(to),

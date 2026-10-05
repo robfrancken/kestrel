@@ -14,18 +14,15 @@ const eslint = new ESLint({ cwd: repoRoot });
 /** Lints `code` as if it lived at `file` (a virtual "__lint_probe__" file, linted without type information). */
 async function boundaryMessages(file: string, code: string): Promise<string[]> {
   const [result] = await eslint.lintText(code, { filePath: path.join(repoRoot, file) });
-  return (result?.messages ?? []).filter((m) => m.ruleId === 'freetable/boundaries').map((m) => m.message);
+  return (result?.messages ?? []).filter((m) => m.ruleId === 'suite/boundaries').map((m) => m.message);
 }
 
 describe('only src/common may import src/ui (spec 03 §2.4)', () => {
   it.each([
-    ['packages/app/src/__lint_probe__.ts', "import { Button } from '@freetable/ui-kit/ui/button';"],
-    ['packages/grid/src/__lint_probe__.ts', "import { Button } from '@freetable/ui-kit/ui/button';"],
+    ['packages/app/src/__lint_probe__.ts', "import { Button } from '@suite/ui-kit/ui/button';"],
+    ['packages/grid/src/__lint_probe__.ts', "import { Button } from '@suite/ui-kit/ui/button';"],
     ['packages/ui-kit/src/gallery/__lint_probe__.ts', "import { Button } from '../ui/button';"],
-    [
-      'packages/ui-kit/src/gallery/__lint_probe__.ts',
-      "import { Button } from '@freetable/ui-kit/ui/button';",
-    ],
+    ['packages/ui-kit/src/gallery/__lint_probe__.ts', "import { Button } from '@suite/ui-kit/ui/button';"],
   ])('reports %s importing a shadcn part', async (file, importLine) => {
     const messages = await boundaryMessages(file, `${importLine}\nexport const x = Button;\n`);
     expect(messages).toEqual([expect.stringContaining('Common* wrappers')]);
@@ -37,7 +34,7 @@ describe('only src/common may import src/ui (spec 03 §2.4)', () => {
   });
 
   it('lets other packages use the wrappers', async () => {
-    const code = "import { CommonButton } from '@freetable/ui-kit';\nexport const x = CommonButton;\n";
+    const code = "import { CommonButton } from '@suite/ui-kit';\nexport const x = CommonButton;\n";
     expect(await boundaryMessages('packages/app/src/__lint_probe__.ts', code)).toEqual([]);
   });
 });

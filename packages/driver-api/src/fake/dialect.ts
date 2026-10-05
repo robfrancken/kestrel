@@ -7,7 +7,7 @@ import {
   type ObjectRef,
   type StructureOperation,
   type TableChange,
-} from '@freetable/contracts';
+} from '@suite/contracts';
 
 import type { Dialect } from '../types';
 import { renderFilter, type FilterSql } from './filters';

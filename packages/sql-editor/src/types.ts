@@ -1,4 +1,4 @@
-import type { CompletionSchema } from '@freetable/contracts';
+import type { CompletionSchema } from '@suite/contracts';
 
 // Spec 02 §9.5: what <SqlEditor> needs from its host. WP 1.10 builds the editor on these.
 

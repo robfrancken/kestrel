@@ -1,4 +1,4 @@
-import type { ObjectRef, SchemaNode } from '@freetable/contracts';
+import type { ObjectRef, SchemaNode } from '@suite/contracts';
 
 import type { Introspector } from '../types';
 import { createFakeDialect, fakeRef } from './dialect';

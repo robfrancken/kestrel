@@ -1,6 +1,6 @@
-import type { FtError, SshAuthMethod } from '@freetable/contracts';
+import type { FtError, SshAuthMethod } from '@suite/contracts';
 
-// Spec 02 §6.5: the @freetable/ssh API. WP 1.5 implements it; WP 1.6 codes against it.
+// Spec 02 §6.5: the @suite/ssh API. WP 1.5 implements it; WP 1.6 codes against it.
 
 export interface ResolvedSshHop {
   host: string;

@@ -1,5 +1,5 @@
-import { isFtError, toFtError } from '@freetable/contracts';
-import type { DriverDescriptor } from '@freetable/driver-api';
+import { isFtError, toFtError } from '@suite/contracts';
+import type { DriverDescriptor } from '@suite/driver-api';
 import {
   createCoreServer,
   createMainClient,
@@ -9,7 +9,7 @@ import {
   type CoreServer,
   type MainClient,
   type RpcTransport,
-} from '@freetable/rpc';
+} from '@suite/rpc';
 
 import { createJobManager } from './jobs';
 import { createRuntime } from './runtime';

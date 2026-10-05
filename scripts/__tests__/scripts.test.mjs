@@ -30,8 +30,8 @@ describe('placeholder command', () => {
 
 describe('app-env', () => {
   it('removes ELECTRON_RUN_AS_NODE and keeps everything else', () => {
-    const env = { ELECTRON_RUN_AS_NODE: '1', PATH: '/bin', FREETABLE_DATA_DIR: '/tmp/x' };
-    expect(appEnvironment(env)).toEqual({ PATH: '/bin', FREETABLE_DATA_DIR: '/tmp/x' });
+    const env = { ELECTRON_RUN_AS_NODE: '1', PATH: '/bin', SUITE_DATA_DIR: '/tmp/x' };
+    expect(appEnvironment(env)).toEqual({ PATH: '/bin', SUITE_DATA_DIR: '/tmp/x' });
     expect(env.ELECTRON_RUN_AS_NODE).toBe('1');
   });
 

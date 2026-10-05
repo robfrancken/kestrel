@@ -1,4 +1,4 @@
-import { FT_ERROR_CODES, type CellValue, type FtErrorCode } from '@freetable/contracts';
+import { FT_ERROR_CODES, type CellValue, type FtErrorCode } from '@suite/contracts';
 
 // What the mock understands in query text (spec 03 §13): magic comments, `SELECT … FROM <table> [LIMIT n]`,
 // literal SELECTs and sleeps. Everything else is answered by its classification alone.

@@ -12,14 +12,14 @@ describe('toRepoRelative', () => {
   });
 
   it('handles Windows drive letters and backslashes', () => {
-    expect(
-      toRepoRelative('D:\\a\\freetable', 'D:\\a\\freetable\\packages\\core\\src\\x.ts', path.win32),
-    ).toBe('packages/core/src/x.ts');
+    expect(toRepoRelative('D:\\a\\suite', 'D:\\a\\suite\\packages\\core\\src\\x.ts', path.win32)).toBe(
+      'packages/core/src/x.ts',
+    );
   });
 
   it('returns null outside the repository or on another drive', () => {
     expect(toRepoRelative('/repo', '/elsewhere/a.ts', path.posix)).toBeNull();
-    expect(toRepoRelative('D:\\a\\freetable', 'E:\\other\\a.ts', path.win32)).toBeNull();
+    expect(toRepoRelative('D:\\a\\suite', 'E:\\other\\a.ts', path.win32)).toBeNull();
   });
 });
 

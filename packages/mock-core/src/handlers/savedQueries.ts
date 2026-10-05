@@ -1,4 +1,4 @@
-import { ftError } from '@freetable/contracts';
+import { ftError } from '@suite/contracts';
 
 import { defineMockHandlers } from '../runtime/define';
 

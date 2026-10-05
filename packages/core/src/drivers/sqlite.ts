@@ -1,3 +1,3 @@
-import { sqliteDescriptor } from '@freetable/driver-sqlite';
+import { sqliteDescriptor } from '@suite/driver-sqlite';
 
 export default sqliteDescriptor;

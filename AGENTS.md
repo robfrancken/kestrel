@@ -1,6 +1,6 @@
-# FreeTable — instructions for coding agents
+# {brand} — instructions for coding agents
 
-FreeTable is a free, open-source (MIT) desktop database client for macOS, Windows and Linux: Electron + Vue 3 + TypeScript, pnpm monorepo. The full design lives in [docs/superpowers/specs/2026-09-30-freetable/](docs/superpowers/specs/2026-09-30-freetable/README.md). `docs/superpowers` isn't in git: it's the maintainer's planning folder, and each worktree gets it as a symlink to the main checkout's copy.
+{brand} is a free, open-source (MIT) suite of desktop developer tools ("applets": Database first, then Tinker, Dev and Deploy) for macOS, Windows and Linux: Electron + Vue 3 + TypeScript, pnpm monorepo. The product name isn't final: it lives only in `packages/brand/brand.json`, and docs write `{brand}` in its place. The internal code name is `suite` (`@suite/*`, `window.suite`, `SUITE_*`). The full design lives in [docs/superpowers/specs/2026-09-30-suite/](docs/superpowers/specs/2026-09-30-suite/README.md). `docs/superpowers` isn't in git: it's the maintainer's planning folder, and each worktree gets it as a symlink to the main checkout's copy.
 
 ## Before you change anything
 
@@ -12,9 +12,10 @@ FreeTable is a free, open-source (MIT) desktop database client for macOS, Window
 - **Stay in your lane.** Change only the paths your work package **owns** or **may touch** (listed in its file and in `05-work-plan.md` §4). If you need anything else changed, stop and say what and why.
 - **In a worktree, `docs/superpowers/` is read-only.** The link writes straight into the maintainer's only copy, and no commit or PR would show the change. Never edit, move or delete anything in it. If the spec or a plan looks wrong, stop and say what and why.
 - **Contracts are frozen.** Never edit `packages/contracts`, `packages/rpc` or `packages/driver-api` inside a feature branch. Contract changes go in their own PR (`02-contracts.md` §12).
-- **UI components:** use only the `Common*` wrappers from `@freetable/ui-kit`. Never import shadcn-vue components (`@freetable/ui-kit/ui/**`) outside `packages/ui-kit/src/common/`.
+- **UI components:** use only the `Common*` wrappers from `@suite/ui-kit`. Never import shadcn-vue components (`@suite/ui-kit/ui/**`) outside `packages/ui-kit/src/common/`.
 - **Features never import each other.** They cooperate through command ids, shell services and core data (`03-ui-conventions.md` §5).
 - **Every path that runs SQL goes through the core's safety gate.** Secrets never reach the renderer, logs or error messages.
+- **Never write the product name.** Code reads it from `@suite/brand` (`brand.name`, `withBrand('{brand} …')`); text and docs write `{brand}`. `pnpm lint` runs `pnpm brand:check`, which fails on the literal name anywhere outside `packages/brand/brand.json`, `LICENSE` and `CHANGELOG.md`.
 - **All user-facing text** goes in the feature's `locales/en.json`. Every interactive element gets a `data-testid`.
 - **Definition of Done** (`04-quality.md` §8) before opening a PR. PR titles use Conventional Commits and list the requirement IDs covered.
 
@@ -23,10 +24,10 @@ FreeTable is a free, open-source (MIT) desktop database client for macOS, Window
 | Command                                                                                                       | What it does                                                                  |
 | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | `pnpm install`                                                                                                  | Install dependencies (Superset runs this when it creates a workspace)         |
-| `pnpm dev`                                                                                                      | Run the desktop app; its data goes to `<worktree>/.freetable-dev`             |
+| `pnpm dev`                                                                                                      | Run the desktop app; its data goes to `<worktree>/.suite-dev`             |
 | `pnpm build`                                                                                                    | Build the app with electron-vite into `apps/desktop/out`                      |
 | `pnpm package`                                                                                                   | Build an unsigned installer for this OS into `apps/desktop/dist`              |
-| `pnpm lint` / `pnpm format` / `pnpm typecheck`                                                                   | ESLint (including the `freetable/boundaries` rule) / Prettier / type checking |
+| `pnpm lint` / `pnpm format` / `pnpm typecheck`                                                                   | ESLint (including the `suite/boundaries` rule) and the brand check / Prettier / type checking |
 | `pnpm test`                                                                                                      | Unit tests for every package                                                  |
 | `pnpm test:contract`                                                                                             | RPC contract tests (`test/contract/`) against the mock and the core           |
 | `pnpm test:electron` / `pnpm test:packaged`                                                                     | Launch the built / packaged app and check that the renderer reaches the core  |

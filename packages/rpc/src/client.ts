@@ -1,3 +1,4 @@
+import { brand } from '@suite/brand';
 import {
   contractMajor,
   ftError,
@@ -8,7 +9,7 @@ import {
   type ParamsOf,
   type PayloadOf,
   type ResultOf,
-} from '@freetable/contracts';
+} from '@suite/contracts';
 
 import { parseRpcMessage, type RpcMessage } from './protocol';
 import type { RpcTransport } from './transport';
@@ -120,7 +121,7 @@ export function createRpcClient<C extends MethodCatalog, E extends EventCatalog>
           mismatch = {
             code: 'CONTRACT_MISMATCH',
             message: `The core speaks contract ${message.contractVersion}; this window speaks ${contractVersion}.`,
-            hint: 'Restart FreeTable.',
+            hint: `Restart ${brand.name}.`,
             retryable: false,
           };
           failAll(mismatch);

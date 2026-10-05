@@ -1,8 +1,8 @@
-import type { CoreClient } from '@freetable/rpc';
+import type { CoreClient } from '@suite/rpc';
 
 import { createMockCore, type MockCoreOptions } from '../runtime/core';
 
-// @freetable/mock-core/testing: a typed core client for component tests (spec 04 §4).
+// @suite/mock-core/testing: a typed core client for component tests (spec 04 §4).
 
 export { createMockCore } from '../runtime/core';
 export type { MockCore, MockCoreOptions } from '../runtime/core';

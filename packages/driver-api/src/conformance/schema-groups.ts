@@ -7,7 +7,7 @@ import {
   type ObjectRef,
   type TableChange,
   type TableStructure,
-} from '@freetable/contracts';
+} from '@suite/contracts';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 
 import type { DriverSession } from '../types';

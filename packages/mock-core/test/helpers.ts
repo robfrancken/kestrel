@@ -1,5 +1,5 @@
-import type { CoreEventName, CoreEvents } from '@freetable/contracts';
-import type { CoreClient } from '@freetable/rpc';
+import type { CoreEventName, CoreEvents } from '@suite/contracts';
+import type { CoreClient } from '@suite/rpc';
 
 import { CONNECTION_IDS, createMockCore, type MockCore, type MockCoreOptions } from '../src/testing';
 

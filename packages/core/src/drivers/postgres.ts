@@ -1,3 +1,3 @@
-import { postgresDescriptor } from '@freetable/driver-postgres';
+import { postgresDescriptor } from '@suite/driver-postgres';
 
 export default postgresDescriptor;

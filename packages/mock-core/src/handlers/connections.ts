@@ -1,3 +1,4 @@
+import { withBrand } from '@suite/brand';
 import {
   ConnectionConfigSchema,
   ftError,
@@ -5,7 +6,7 @@ import {
   type ConnectionDraft,
   type ExternalSource,
   type SecretKey,
-} from '@freetable/contracts';
+} from '@suite/contracts';
 
 import { FIXTURE_EXTERNAL } from '../fixtures/connections';
 import { driverInfo } from '../fixtures/drivers';
@@ -47,7 +48,7 @@ function saveDraft(mock: MockState, draft: ConnectionDraft): ConnectionConfig {
   return structuredClone(config);
 }
 
-const EXPORT_FORMAT = 'freetable-connections';
+const EXPORT_FORMAT = 'suite-connections';
 
 export default defineMockHandlers({
   'connections.list': (_params, { mock }) => ({
@@ -99,7 +100,8 @@ export default defineMockHandlers({
         hint: 'The mock core only reads files it exported itself.',
       });
     const parsed = JSON.parse(text) as { format?: unknown; connections?: unknown[] };
-    if (parsed.format !== EXPORT_FORMAT) throw ftError('INVALID_INPUT', 'Not a FreeTable connections file');
+    if (parsed.format !== EXPORT_FORMAT)
+      throw ftError('INVALID_INPUT', withBrand('Not a {brand} connections file'));
     const imported: string[] = [];
     const skipped: { name: string; reason: string }[] = [];
     for (const raw of parsed.connections ?? []) {

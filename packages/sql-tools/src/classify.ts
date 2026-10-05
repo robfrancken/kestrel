@@ -1,4 +1,4 @@
-import type { Classification, SafetyReason, StatementKind } from '@freetable/contracts';
+import type { Classification, SafetyReason, StatementKind } from '@suite/contracts';
 
 import { significant, tokenize } from './tokenize';
 import type { SqlDialect, Token } from './types';

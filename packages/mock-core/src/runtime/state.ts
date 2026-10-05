@@ -22,8 +22,8 @@ import {
   type SavedQueryFolder,
   type Settings,
   type WorkspaceState,
-} from '@freetable/contracts';
-import type { OriginPort } from '@freetable/rpc';
+} from '@suite/contracts';
+import type { OriginPort } from '@suite/rpc';
 
 import { FIXTURE_CONNECTIONS, FIXTURE_GROUPS, FIXTURE_KNOWN_HOSTS } from '../fixtures/connections';
 import { asMockEngine } from '../fixtures/engines';

@@ -1,6 +1,6 @@
-# @freetable/sql-tools
+# @suite/sql-tools
 
-SQL splitting, classification, formatting and tokenizing for every FreeTable dialect. The package is browser-safe (no Node built-ins), so the renderer, the core and the drivers can all use it.
+SQL splitting, classification, formatting and tokenizing for every {brand} dialect. The package is browser-safe (no Node built-ins), so the renderer, the core and the drivers can all use it.
 
 ## Status
 
@@ -21,7 +21,7 @@ interface StatementRange { start: number; end: number; text: string } // end exc
 splitStatements(sql, dialect): StatementRange[];
 statementAt(sql, offset, dialect): StatementRange | null;
 createStatementStream(dialect): { push(chunk): StatementRange[]; end(): StatementRange[] };
-classify(statement, dialect): Classification; // from @freetable/contracts
+classify(statement, dialect): Classification; // from @suite/contracts
 formatSql(sql, dialect, { keywordCase: 'upper' | 'lower' | 'preserve', indent }): string;
 quoteIdentifier(name, dialect): string;
 tokenize(sql, dialect): Token[];

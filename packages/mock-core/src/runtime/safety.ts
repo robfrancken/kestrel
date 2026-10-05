@@ -4,8 +4,8 @@ import {
   type SafeModeLevel,
   type SafetyOrigin,
   type StatementSummary,
-} from '@freetable/contracts';
-import { classify, splitStatements } from '@freetable/sql-tools';
+} from '@suite/contracts';
+import { classify, splitStatements } from '@suite/sql-tools';
 
 import { sqlDialect, type MockEngine } from '../fixtures/engines';
 import type { MockState } from './state';

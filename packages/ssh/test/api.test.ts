@@ -11,7 +11,7 @@ import {
 } from '../src';
 
 // WP 0.2 stubs (spec 02 §6.5): the readers return nothing; everything else waits for WP 1.5.
-describe('@freetable/ssh stubs', () => {
+describe('@suite/ssh stubs', () => {
   it('reads no config hosts and no known hosts', async () => {
     await expect(listConfigHosts()).resolves.toEqual([]);
     await expect(readOpenSshKnownHosts({ path: '/nowhere' })).resolves.toEqual([]);

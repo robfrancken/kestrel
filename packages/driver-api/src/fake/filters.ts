@@ -1,4 +1,4 @@
-import { ftError, type CellValue, type FilterCondition, type FilterGroup } from '@freetable/contracts';
+import { ftError, type CellValue, type FilterCondition, type FilterGroup } from '@suite/contracts';
 
 import { compareValues, sameValue, textOf } from './values';
 

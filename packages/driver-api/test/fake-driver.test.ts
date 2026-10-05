@@ -1,4 +1,4 @@
-import type { CellValue, FtError } from '@freetable/contracts';
+import type { CellValue, FtError } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { createFakeDialect, createFakeDriver, fakeSql, type ConnectParams, type DriverSession } from '../src';
@@ -17,7 +17,7 @@ const params = (overrides: Partial<ConnectParams> = {}): ConnectParams => ({
   ssl: { mode: 'disable', ca: null, cert: null, key: null, servername: null },
   options: {},
   readOnly: false,
-  applicationName: 'FreeTable',
+  applicationName: 'TestApp',
   connectTimeoutMs: 1000,
   statementTimeoutMs: null,
   ...overrides,

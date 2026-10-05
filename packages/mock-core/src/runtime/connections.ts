@@ -12,8 +12,8 @@ import {
   type SessionState,
   type TestResult,
   type TestStep,
-} from '@freetable/contracts';
-import type { OriginPort } from '@freetable/rpc';
+} from '@suite/contracts';
+import type { OriginPort } from '@suite/rpc';
 
 import { FIXTURE_SSH_HOSTS, PROD_EU_HOST_KEY } from '../fixtures/connections';
 import { driverInfo } from '../fixtures/drivers';
@@ -123,7 +123,7 @@ async function doOpen(
             port,
             ...key,
             addedAt: mock.iso(),
-            source: 'freetable',
+            source: 'suite',
           });
         else mock.acceptedHostKeys.add(`${host}:${port}`);
       }

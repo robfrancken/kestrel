@@ -1,4 +1,4 @@
-import { ftError, type CellValue, type FtErrorException } from '@freetable/contracts';
+import { ftError, type CellValue, type FtErrorException } from '@suite/contracts';
 
 // The plain SQL the fake engine understands without a trailer: transaction control, its own functions, SET TIME
 // ZONE, EXPLAIN, and `SELECT <literal> [AS name], …`. Anything else is a syntax error at the first token, with a

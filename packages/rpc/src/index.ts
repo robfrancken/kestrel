@@ -1,4 +1,4 @@
-// @freetable/rpc: the RPC protocol of spec 02 §4 over any message transport.
+// @suite/rpc: the RPC protocol of spec 02 §4 over any message transport.
 export { createRpcClient } from './client';
 export type { CallOptions, MethodTree, RpcClient, RpcClientControls, RpcClientOptions } from './client';
 export { parseRpcMessage } from './protocol';

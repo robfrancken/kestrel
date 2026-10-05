@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import * as uiKit from './index';
 
-describe('@freetable/ui-kit entry', () => {
+describe('@suite/ui-kit entry', () => {
   it('exports wrappers, prefixed helpers and cn(), and never a bare shadcn part', () => {
     expect(uiKit.CommonButton).toBeDefined();
     expect(uiKit.CommonDialogContent).toBeDefined();

@@ -1,5 +1,5 @@
 {
-  "name": "@freetable/sql-editor",
+  "name": "@suite/sql-editor",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -18,9 +18,9 @@
     "@codemirror/search": "^6.7.2",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.43.13",
-    "@freetable/contracts": "workspace:*",
-    "@freetable/sql-tools": "workspace:*",
-    "@freetable/ui-kit": "workspace:*",
+    "@suite/contracts": "workspace:*",
+    "@suite/sql-tools": "workspace:*",
+    "@suite/ui-kit": "workspace:*",
     "vue": "^3.5.43"
   }
 }
