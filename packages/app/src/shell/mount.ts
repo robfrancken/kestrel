@@ -1,3 +1,4 @@
+import { ftError } from '@suite/contracts';
 import type { PreloadApi } from '@suite/contracts';
 import type { ScenarioName, StorageLike } from '@suite/mock-core';
 import { createMemoryPair, messagePortTransport, type RpcTransport } from '@suite/rpc';
@@ -72,9 +73,14 @@ export async function mountApp(el: Element | string, options: MountOptions = {})
   if (!connector && options.transport) {
     const transport = options.transport;
     let used = false;
+    // A transport can't be reopened: once it has been used, connecting again fails for good (no retries).
     connector = () =>
       used
-        ? Promise.reject(new Error('The given transport was closed'))
+        ? Promise.reject(
+            ftError('CORE_RESTARTED', 'The connection to the core closed and cannot be reopened.', {
+              hint: 'Restart the app.',
+            }),
+          )
         : ((used = true), Promise.resolve(transport));
   }
   if (!connector && preload) connector = async () => messagePortTransport(await preload.connectCore());

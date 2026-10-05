@@ -28,7 +28,11 @@ export const fixtureFeature = defineFeature({
       component: () => import('./FixtureTab.vue'),
       icon: FileText,
       title: (tab) => `Note ${(tab.payload as { text: string }).text}`,
-      canClose: (tab) => !(tab.payload as { locked?: boolean }).locked,
+      canClose: (tab) => {
+        const payload = tab.payload as { locked?: boolean; explode?: boolean };
+        if (payload.explode) throw new Error('canClose failed');
+        return !payload.locked;
+      },
     },
   ],
   commands: [
