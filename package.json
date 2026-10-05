@@ -13,7 +13,7 @@
     "test": "vitest run",
     "test:unit": "vitest run",
     "dev:web": "node scripts/placeholder.mjs \"dev:web (the UI in a browser against the mock core)\" 0.4",
-    "test:contract": "node scripts/placeholder.mjs \"test:contract\" 0.2",
+    "test:contract": "tsc --noEmit -p test/contract && vitest run --config test/contract/_harness/vitest.config.ts",
     "test:integration": "node scripts/placeholder.mjs \"test:integration\" 1.6",
     "test:web": "pnpm -r --if-present run test:web",
     "test:e2e": "node scripts/placeholder.mjs \"test:e2e (desktop end-to-end tests)\" 2.9",
