@@ -110,8 +110,7 @@ test('dialogs return paths, or null when cancelled', async () => {
         { canceled: false, filePaths: ['/tmp/dir'] },
       ];
       dialog.showOpenDialog = (() => Promise.resolve(answers.shift())) as typeof dialog.showOpenDialog;
-      dialog.showSaveDialog = (() =>
-        Promise.resolve({ canceled: false, filePath: '/tmp/out.csv' }));
+      dialog.showSaveDialog = () => Promise.resolve({ canceled: false, filePath: '/tmp/out.csv' });
     });
     expect(await page.evaluate(() => window.suite.dialogs.openFile({ multiple: true }))).toEqual([
       '/tmp/one.sql',
@@ -132,12 +131,11 @@ test('openExternal opens only https: and mailto:, and showItemInFolder reaches t
       const g = globalThis as unknown as { opened: string[]; revealed: string[] };
       g.opened = [];
       g.revealed = [];
-      shell.openExternal = ((url: string) => {
+      shell.openExternal = (url: string) => {
         g.opened.push(url);
         return Promise.resolve();
-      });
-      shell.showItemInFolder = ((path: string) =>
-        void g.revealed.push(path));
+      };
+      shell.showItemInFolder = (path: string) => void g.revealed.push(path);
     });
     const outcomes = await page.evaluate(async () => {
       const results: string[] = [];

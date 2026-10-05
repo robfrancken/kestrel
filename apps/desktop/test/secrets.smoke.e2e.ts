@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+
 import { expect, test } from '@playwright/test';
 
 import { freshDataDir, launch, mainHook, removeDataDir } from './launch';
@@ -28,6 +31,13 @@ test('encrypt then decrypt round-trips through the core, and status matches the 
       ...expected,
       weak: expected.backend === 'basic_text' || expected.backend === 'unknown',
     });
+
+    // Logs are redacted (spec 01 §4.10): neither the main process nor the core wrote the secret.
+    const logsDir = path.join(dataDir, 'logs');
+    const logs = readdirSync(logsDir);
+    expect(logs).toEqual(expect.arrayContaining(['main.log']));
+    for (const file of logs)
+      expect(readFileSync(path.join(logsDir, file), 'utf8')).not.toContain('correct horse');
   } finally {
     await app.close();
     removeDataDir(dataDir);

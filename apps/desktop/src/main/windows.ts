@@ -23,6 +23,8 @@ export interface CreateWindowOptions {
 export interface WindowManagerOptions {
   stateFile: string;
   preloadPath: string;
+  /** Off in packaged builds unless SUITE_DEBUG=1 (security-policy.ts). */
+  devTools: boolean;
   /** Extra webPreferences arguments, read by the preload from `process.argv`. */
   preloadArguments(windowId: string): string[];
   /** Loads the renderer with the given query parameters. */
@@ -40,6 +42,8 @@ export interface WindowManager {
   windowFor(contents: WebContents): { id: string; window: BrowserWindow } | null;
   byId(windowId: string): BrowserWindow | null;
   ids(): string[];
+  /** The webPreferences a window was created with. */
+  webPreferences(windowId: string): Electron.WebPreferences | null;
   /** From now on closing windows keeps their state and workspaces (app quit). Saves the state once more. */
   beginQuit(): void;
   /** Writes windows.json now. */
@@ -50,6 +54,7 @@ const SAVE_DELAY_MS = 500;
 
 export function createWindowManager(options: WindowManagerOptions): WindowManager {
   const windows = new Map<string, BrowserWindow>();
+  const preferences = new Map<string, Electron.WebPreferences>();
   let quitting = false;
   let saveTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -92,20 +97,25 @@ export function createWindowManager(options: WindowManagerOptions): WindowManage
           screen.getAllDisplays(),
           display,
         );
+    // Spec 01 §7: sandboxed, isolated, no Node, web security on.
+    const webPreferences = {
+      preload: options.preloadPath,
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      nodeIntegrationInSubFrames: false,
+      webSecurity: true,
+      devTools: options.devTools,
+      additionalArguments: options.preloadArguments(windowId),
+    };
     const window = new BrowserWindow({
       ...bounds,
       ...windowFrameOptions(process.platform),
       show: false,
-      webPreferences: {
-        preload: options.preloadPath,
-        sandbox: true,
-        contextIsolation: true,
-        nodeIntegration: false,
-        webSecurity: true,
-        additionalArguments: options.preloadArguments(windowId),
-      },
+      webPreferences,
     });
     windows.set(windowId, window);
+    preferences.set(windowId, webPreferences);
     options.onCreated(window, windowId);
 
     window.once('ready-to-show', () => {
@@ -125,6 +135,7 @@ export function createWindowManager(options: WindowManagerOptions): WindowManage
     window.on('closed', () => {
       if (quitting) return;
       windows.delete(windowId);
+      preferences.delete(windowId);
       save();
       options.onClosedByUser(windowId);
     });
@@ -156,6 +167,7 @@ export function createWindowManager(options: WindowManagerOptions): WindowManage
       return window && !window.isDestroyed() ? window : null;
     },
     ids: () => [...windows.keys()],
+    webPreferences: (windowId) => preferences.get(windowId) ?? null,
     beginQuit() {
       if (quitting) return;
       save();

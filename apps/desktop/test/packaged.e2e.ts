@@ -2,10 +2,11 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { _electron as electron, test } from '@playwright/test';
+import { _electron as electron, expect, test } from '@playwright/test';
 import { brand } from '@suite/brand';
 
 import { appEnv } from './app-env';
+import { mainHook } from './launch';
 import { expectCoreReachable, expectShellOrPendingCore } from './renderer-checks';
 
 const dist = path.resolve(__dirname, '../dist');
@@ -49,6 +50,9 @@ test('the packaged app runs the Vue renderer and loads better-sqlite3 in the cor
     await expectShellOrPendingCore(page);
     // The core loads better-sqlite3 before it serves anything (core-entry.ts), so an answer proves both.
     await expectCoreReachable(page);
+    // A production build has DevTools off unless SUITE_DEBUG=1 (spec 01 §7).
+    const [windowId] = await mainHook(app, 'windowIds');
+    expect((await mainHook(app, 'webPreferences', windowId ?? '')).devTools).toBe(false);
   } finally {
     await app.close();
     rmSync(dataDir, { recursive: true, force: true });
