@@ -1,11 +1,18 @@
 import {
   ftError,
+  FtErrorException,
   type BroadcastEvent,
+  type FtError,
+  type SshConfigHost,
+  type SshHop,
   type ConnectionConfig,
   type EventPayload,
   type RoutedEvent,
 } from '@suite/contracts';
 import { createMainClient, createMainServer, createMemoryPair } from '@suite/rpc';
+import type { OpenSshKnownHost, ResolvedSshHop, SshEvent, SshTunnel, SshTunnelOptions } from '@suite/ssh';
+
+import type { SshApi } from '../../src/runtime/ssh-api';
 
 import type { EventBus, Logger, MainClient, OriginPort } from '../../src/services';
 
@@ -103,4 +110,111 @@ export function fakeMain(options: FakeMainOptions = {}): { main: MainClient; enc
     },
   }).connect(server);
   return { main: createMainClient(client), encrypted };
+}
+
+export interface FakeTunnel {
+  options: SshTunnelOptions;
+  closed: boolean;
+  state: 'ready' | 'reconnecting' | 'closed';
+  /** Sends an SshEvent as the tunnel would. */
+  emit(event: SshEvent): void;
+}
+
+export interface FakeSshOptions {
+  knownHosts?: OpenSshKnownHost[];
+  /** The key each hop presents (default `KEY<hop>`). */
+  hostKeys?: string[];
+  /** Fails the next openTunnel after the hops connect. */
+  failWith?: FtError | null;
+}
+
+/**
+ * A fake @suite/ssh: known-hosts matching by plain host name, `SHA256:<key>` fingerprints, and tunnels that walk
+ * their hops (asking verifyHostKey) and report events like the real package.
+ */
+export function fakeSsh(
+  options: FakeSshOptions = {},
+): SshApi & { tunnels: FakeTunnel[]; fail: FtError | null } {
+  const api = {
+    tunnels: [] as FakeTunnel[],
+    fail: options.failWith ?? null,
+    resolveHops: (hops: SshHop[]): Promise<ResolvedSshHop[]> =>
+      Promise.resolve(
+        hops.map((hop) => ({
+          host: hop.host ?? hop.alias ?? 'unknown',
+          port: hop.port ?? 22,
+          user: hop.user ?? 'me',
+          auth: hop.auth,
+          keyFiles: hop.keyFile ? [hop.keyFile] : [],
+          agent: null,
+        })),
+      ),
+    listConfigHosts: (): Promise<SshConfigHost[]> =>
+      Promise.resolve([
+        {
+          alias: 'bastion',
+          hostName: 'bastion.example',
+          user: 'me',
+          port: 22,
+          proxyJump: null,
+          identityFiles: [],
+        },
+      ]),
+    readOpenSshKnownHosts: () => Promise.resolve(structuredClone(options.knownHosts ?? [])),
+    matchKnownHost(
+      entries: OpenSshKnownHost[],
+      host: string,
+      _port: number,
+      keyType: string,
+      keyBase64: string,
+    ) {
+      const mine = entries.filter((e) => e.hosts.includes(host) && e.keyType === keyType);
+      if (mine.some((e) => e.marker === '@revoked' && e.keyBase64 === keyBase64)) return 'revoked' as const;
+      if (mine.some((e) => e.marker === null && e.keyBase64 === keyBase64)) return 'match' as const;
+      if (mine.some((e) => e.marker === null)) return 'mismatch' as const;
+      return 'unknown' as const;
+    },
+    fingerprintSha256: (keyBase64: string) => `SHA256:${keyBase64}`,
+    async openTunnel(tunnelOptions: SshTunnelOptions): Promise<SshTunnel> {
+      const tunnel: FakeTunnel = {
+        options: tunnelOptions,
+        closed: false,
+        state: 'ready',
+        emit: (event) => tunnelOptions.onEvent?.(event),
+      };
+      api.tunnels.push(tunnel);
+      for (const [hop, resolved] of tunnelOptions.hops.entries()) {
+        tunnel.emit({ type: 'hopConnecting', hop });
+        const keyBase64 = options.hostKeys?.[hop] ?? `KEY${hop}`;
+        const decision = await tunnelOptions.verifyHostKey(hop, {
+          host: resolved.host,
+          port: resolved.port,
+          keyType: 'ssh-ed25519',
+          keyBase64,
+          fingerprintSha256: `SHA256:${keyBase64}`,
+        });
+        if (decision === 'reject')
+          throw ftError('SSH_HOST_KEY_UNKNOWN', `Host key for ${resolved.host} rejected`, { data: { hop } });
+        tunnel.emit({ type: 'hopConnected', hop, durationMs: 5 });
+      }
+      if (api.fail) {
+        const error = api.fail;
+        api.fail = null;
+        throw new FtErrorException(error);
+      }
+      const localPort = 40000 + api.tunnels.length;
+      tunnel.emit({ type: 'ready', localPort });
+      return {
+        localHost: '127.0.0.1',
+        localPort,
+        state: () => tunnel.state,
+        close: () => {
+          tunnel.closed = true;
+          tunnel.state = 'closed';
+          return Promise.resolve();
+        },
+      };
+    },
+  };
+  return api;
 }
