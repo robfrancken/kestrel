@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
-// Spec 02 §2.10. UI-state keys are namespaced by feature, e.g. `tableBrowser.columns:<connectionId>:<db>.<schema>.<table>`.
+import { AppletIdSchema } from './applets';
+
+// Spec 02 §2.10. Each applet has its own part of a window's state. UI-state keys are namespaced by feature, e.g. `tableBrowser.columns:<connectionId>:<db>.<schema>.<table>`.
 
 export interface TabState {
   id: string;
@@ -19,15 +21,30 @@ export interface ConnectionTabs {
   schema: string | null;
 }
 
-export interface WorkspaceState {
-  windowId: string;
+export interface PanelLayout {
+  sidebarWidth: number;
+  rightPanel: { open: boolean; width: number; view: string | null };
+  bottomPanel: { open: boolean; height: number; view: string | null };
+}
+
+/** The Database applet's part of a window (grandfathered as a named field). */
+export interface DatabaseWorkspace {
   activeConnectionId: string | null;
   connections: ConnectionTabs[];
-  layout: {
-    sidebarWidth: number;
-    rightPanel: { open: boolean; width: number; view: string | null };
-    bottomPanel: { open: boolean; height: number; view: string | null };
-  };
+  layout: PanelLayout;
+}
+
+/** Any later applet's part of a window. `data` is JSON defined in that applet's contracts. */
+export interface AppletWorkspace {
+  layout: PanelLayout;
+  data: unknown;
+}
+
+export interface WorkspaceState {
+  windowId: string;
+  activeApplet: string; // applet id; 'database' until another applet exists
+  database: DatabaseWorkspace;
+  applets: Record<string, AppletWorkspace>; // keyed by applet id; parts for ids this version doesn't know are kept
 }
 
 export interface Draft {
@@ -55,15 +72,28 @@ export const ConnectionTabsSchema = z.object({
   schema: z.string().nullable(),
 });
 
-export const WorkspaceStateSchema = z.object({
-  windowId: z.string(),
+export const PanelLayoutSchema = z.object({
+  sidebarWidth: z.number(),
+  rightPanel: z.object({ open: z.boolean(), width: z.number(), view: z.string().nullable() }),
+  bottomPanel: z.object({ open: z.boolean(), height: z.number(), view: z.string().nullable() }),
+});
+
+export const DatabaseWorkspaceSchema = z.object({
   activeConnectionId: z.string().nullable(),
   connections: z.array(ConnectionTabsSchema),
-  layout: z.object({
-    sidebarWidth: z.number(),
-    rightPanel: z.object({ open: z.boolean(), width: z.number(), view: z.string().nullable() }),
-    bottomPanel: z.object({ open: z.boolean(), height: z.number(), view: z.string().nullable() }),
-  }),
+  layout: PanelLayoutSchema,
+});
+
+export const AppletWorkspaceSchema = z.object({
+  layout: PanelLayoutSchema,
+  data: z.unknown(),
+});
+
+export const WorkspaceStateSchema = z.object({
+  windowId: z.string(),
+  activeApplet: AppletIdSchema,
+  database: DatabaseWorkspaceSchema,
+  applets: z.record(AppletIdSchema, AppletWorkspaceSchema),
 });
 
 export const DraftSchema = z.object({

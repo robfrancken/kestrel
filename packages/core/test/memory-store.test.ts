@@ -200,15 +200,16 @@ describe('memory store: saved queries, workspace, drafts, settings, uiState', ()
   });
 
   it('keeps workspaces per window and drafts per tab', () => {
+    const layout = {
+      sidebarWidth: 260,
+      rightPanel: { open: false, width: 320, view: null },
+      bottomPanel: { open: false, height: 200, view: null },
+    };
     const state = {
       windowId: 'w2',
-      activeConnectionId: null,
-      connections: [],
-      layout: {
-        sidebarWidth: 260,
-        rightPanel: { open: false, width: 320, view: null },
-        bottomPanel: { open: false, height: 200, view: null },
-      },
+      activeApplet: 'database',
+      database: { activeConnectionId: null, connections: [], layout },
+      applets: { tinker: { layout, data: { project: 'shop' } } },
     };
     store.workspace.save(state);
     store.workspace.save({ ...state, windowId: 'w1' });

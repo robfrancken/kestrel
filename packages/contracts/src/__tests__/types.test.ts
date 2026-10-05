@@ -92,6 +92,9 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.SavedQueryFolderSchema>>().toEqualTypeOf<c.SavedQueryFolder>();
     expectTypeOf<Out<typeof c.TabStateSchema>>().toEqualTypeOf<c.TabState>();
     expectTypeOf<Out<typeof c.ConnectionTabsSchema>>().toEqualTypeOf<c.ConnectionTabs>();
+    expectTypeOf<Out<typeof c.PanelLayoutSchema>>().toEqualTypeOf<c.PanelLayout>();
+    expectTypeOf<Out<typeof c.DatabaseWorkspaceSchema>>().toEqualTypeOf<c.DatabaseWorkspace>();
+    expectTypeOf<Out<typeof c.AppletWorkspaceSchema>>().toEqualTypeOf<c.AppletWorkspace>();
     expectTypeOf<Out<typeof c.WorkspaceStateSchema>>().toEqualTypeOf<c.WorkspaceState>();
     expectTypeOf<Out<typeof c.DraftSchema>>().toEqualTypeOf<c.Draft>();
     expectTypeOf<Out<typeof c.PromptRequestSchema>>().toEqualTypeOf<c.PromptRequest>();

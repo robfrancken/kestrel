@@ -211,13 +211,17 @@ describe('every RPC method', () => {
     await call('savedQueries.deleteFolder', () => core.savedQueries.deleteFolder({ id: folder.id }));
     const state = {
       windowId: 'w1',
-      activeConnectionId: ids.prodEu,
-      connections: [],
-      layout: {
-        sidebarWidth: 260,
-        rightPanel: { open: false, width: 320, view: null },
-        bottomPanel: { open: false, height: 200, view: null },
+      activeApplet: 'database',
+      database: {
+        activeConnectionId: ids.prodEu,
+        connections: [],
+        layout: {
+          sidebarWidth: 260,
+          rightPanel: { open: false, width: 320, view: null },
+          bottomPanel: { open: false, height: 200, view: null },
+        },
       },
+      applets: {},
     };
     await call('workspace.save', () => core.workspace.save({ state }));
     await call('workspace.load', () => core.workspace.load({ windowId: 'w1' }));

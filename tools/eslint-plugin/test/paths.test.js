@@ -33,6 +33,27 @@ describe('classify', () => {
     ['packages/ui-kit/src/ui/button/Button.vue', { kind: 'package', name: 'ui-kit', area: 'ui' }],
     ['packages/app/src/features/query/feature.ts', { kind: 'package', name: 'app', area: 'feature:query' }],
     ['packages/app/src/shell/App.vue', { kind: 'package', name: 'app', area: 'shell' }],
+    [
+      'packages/app/src/applets/database/features/query/feature.ts',
+      { kind: 'package', name: 'app', area: 'feature:database/query', applet: 'database' },
+    ],
+    [
+      'packages/app/src/applets/database/applet.ts',
+      { kind: 'package', name: 'app', area: 'applet:database', applet: 'database' },
+    ],
+    [
+      'packages/core/src/applets/tinker/handlers/run.ts',
+      { kind: 'package', name: 'core', area: 'package', applet: 'tinker' },
+    ],
+    [
+      'packages/contracts/src/applets/tinker/methods.ts',
+      { kind: 'package', name: 'contracts', area: 'package', applet: 'tinker' },
+    ],
+    [
+      'packages/mock-core/src/applets/tinker/handlers/run.ts',
+      { kind: 'package', name: 'mock-core', area: 'package', applet: 'tinker' },
+    ],
+    ['packages/grid/src/applets/x/a.ts', { kind: 'package', name: 'grid', area: 'package' }],
     ['packages/app/test/browser/flow.test.ts', { kind: 'package', name: 'app', area: 'package' }],
     ['apps/desktop/src/main/index.ts', { kind: 'desktop' }],
     ['scripts/placeholder.mjs', { kind: 'other' }],
