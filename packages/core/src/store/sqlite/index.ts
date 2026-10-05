@@ -11,6 +11,7 @@ import { createHistoryRepo } from './history';
 import { createKnownHostsRepo } from './known-hosts';
 import { createSavedQueriesRepo } from './saved-queries';
 import { createSecretsRepo } from './secrets';
+import { createSettingsRepo } from './settings';
 import { createUiStateRepo } from './ui-state';
 import { createDraftsRepo, createWorkspaceRepo } from './workspace';
 
@@ -31,10 +32,6 @@ export function createSqliteStore(file: string, options: SqliteStoreOptions = {}
       if (closed) throw ftError('INTERNAL', 'The app store is closed');
     },
   };
-  const pending = (): never => {
-    throw ftError('UNSUPPORTED', 'Not implemented yet (WP 1.7)');
-  };
-  const unimplemented = new Proxy({}, { get: () => pending }) as never;
   const secrets = createSecretsRepo(ctx);
   return {
     connections: createConnectionsRepo(ctx, secrets),
@@ -45,7 +42,7 @@ export function createSqliteStore(file: string, options: SqliteStoreOptions = {}
     savedQueries: createSavedQueriesRepo(ctx),
     workspace: createWorkspaceRepo(ctx),
     drafts: createDraftsRepo(ctx),
-    settings: unimplemented,
+    settings: createSettingsRepo(ctx),
     uiState: createUiStateRepo(ctx),
     close() {
       if (closed) return;
