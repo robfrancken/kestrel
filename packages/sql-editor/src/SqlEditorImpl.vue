@@ -1,16 +1,17 @@
 <script setup lang="ts">
 import { isolateHistory } from '@codemirror/commands';
-import { Compartment, EditorSelection, EditorState, Prec } from '@codemirror/state';
-import { EditorView, keymap as cmKeymap } from '@codemirror/view';
-import { onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
+import { Compartment, EditorSelection, EditorState, type Extension } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
+import { onBeforeUnmount, onMounted, shallowRef, toRaw, useTemplateRef, watch } from 'vue';
 
 import type { CursorChangeEvent, ErrorMarker, RunEvent, SqlEditorApi, SqlEditorProps } from './api';
 import { baseExtensions, dialectExtensions, readOnlyExtensions, settingsExtensions } from './cm/base';
 import { schemaProviderFacet } from './cm/completion/source';
 import { currentStatement } from './cm/current-statement';
 import { diagnosticsExtensions, errorMarkersSpec } from './cm/diagnostics';
-import { formatListener, requestFormat } from './cm/format';
-import { runAll, runExtensions, runHintText, runListener, runStatement } from './cm/run';
+import { formatListener } from './cm/format';
+import { editorKeymap } from './cm/keymap';
+import { runExtensions, runHintText, runListener } from './cm/run';
 import { diffChange, fromHost } from './cm/sync';
 
 const props = withDefaults(defineProps<SqlEditorProps>(), {
@@ -37,6 +38,8 @@ const dialectCompartment = new Compartment();
 const settingsCompartment = new Compartment();
 const hintCompartment = new Compartment();
 const providerCompartment = new Compartment();
+const keymapCompartment = new Compartment();
+const phrasesCompartment = new Compartment();
 
 const listener = EditorView.updateListener.of((update) => {
   if (update.docChanged && !update.transactions.some((tr) => tr.annotation(fromHost))) {
@@ -60,20 +63,15 @@ onMounted(() => {
         dialectCompartment.of(dialectExtensions(props.dialect)),
         settingsCompartment.of(settingsExtensions(props.settings)),
         readOnlyCompartment.of(readOnlyExtensions(props.readOnly)),
-        providerCompartment.of(schemaProviderFacet.of(props.schemaProvider)),
+        providerCompartment.of(schemaProviderFacet.of(props.schemaProvider && toRaw(props.schemaProvider))),
         currentStatement(),
         diagnosticsExtensions(),
         formatListener.of(() => emit('format')),
         runExtensions(),
         runListener.of((event) => emit('run', event)),
         hintCompartment.of(runHintText.of(props.noStatementHint)),
-        Prec.high(
-          cmKeymap.of([
-            { key: 'Mod-Enter', run: runStatement },
-            { key: 'Mod-Shift-Enter', run: runAll },
-            { key: 'Shift-Alt-f', run: requestFormat },
-          ]),
-        ),
+        keymapCompartment.of(editorKeymap(props.keymap)),
+        phrasesCompartment.of(EditorState.phrases.of(props.phrases)),
         listener,
       ],
     }),
@@ -103,10 +101,29 @@ watch(
   },
 );
 
-watch(
-  () => props.readOnly,
-  (readOnly) =>
-    view.value?.dispatch({ effects: readOnlyCompartment.reconfigure(readOnlyExtensions(readOnly)) }),
+/** Reconfigures `compartment` with `build(value)` whenever `source()` changes. */
+function follow<T>(compartment: Compartment, source: () => T, build: (value: T) => Extension): void {
+  watch(source, (value) => view.value?.dispatch({ effects: compartment.reconfigure(build(value)) }));
+}
+
+follow(readOnlyCompartment, () => props.readOnly, readOnlyExtensions);
+follow(dialectCompartment, () => props.dialect, dialectExtensions);
+follow(settingsCompartment, () => ({ ...props.settings }), settingsExtensions);
+follow(
+  providerCompartment,
+  () => props.schemaProvider,
+  (provider) => schemaProviderFacet.of(provider && toRaw(provider)),
+);
+follow(
+  hintCompartment,
+  () => props.noStatementHint,
+  (hint) => runHintText.of(hint),
+);
+follow(keymapCompartment, () => ({ ...props.keymap }), editorKeymap);
+follow(
+  phrasesCompartment,
+  () => ({ ...props.phrases }),
+  (phrases) => EditorState.phrases.of(phrases),
 );
 
 const clamp = (offset: number): number => Math.max(0, Math.min(offset, view.value?.state.doc.length ?? 0));

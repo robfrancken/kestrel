@@ -3,6 +3,12 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it } from 'vitest';
 import { defineComponent, h } from 'vue';
 
+import { SQLite } from '@codemirror/lang-sql';
+import { language } from '@codemirror/language';
+
+import { schemaProviderFacet } from '../cm/completion/source';
+import { sqlDialect } from '../cm/dialects';
+import { runHintText } from '../cm/run';
 import { SqlEditor } from '../index';
 import { apiOf, mountEditor, SETTINGS, typeText, viewOf } from './helpers';
 
@@ -83,5 +89,28 @@ describe('<SqlEditor> component shell', () => {
     expect(wrapper.emitted('cursor-change')?.at(-1)).toEqual([{ offset: 5, selection: { from: 2, to: 5 } }]);
     view.dispatch({ selection: { anchor: 4 } });
     expect(wrapper.emitted('cursor-change')?.at(-1)).toEqual([{ offset: 4, selection: null }]);
+  });
+
+  it('follows dialect, settings, schemaProvider, hint and phrases props', async () => {
+    const { wrapper, view } = await mountEditor({ modelValue: 'SELECT 1;' });
+    expect(view.state.facet(sqlDialect)).toBe('postgres');
+    await wrapper.setProps({ dialect: 'sqlite' });
+    expect(view.state.facet(sqlDialect)).toBe('sqlite');
+    expect(view.state.facet(language)).toBe(SQLite.language);
+
+    expect(view.dom.querySelector('.cm-lineNumbers')).not.toBeNull();
+    await wrapper.setProps({ settings: { ...SETTINGS, lineNumbers: false, tabSize: 4 } });
+    expect(view.dom.querySelector('.cm-lineNumbers')).toBeNull();
+    expect(view.state.tabSize).toBe(4);
+
+    const provider = { load: () => Promise.reject(new Error('x')), columns: () => Promise.resolve([]) };
+    await wrapper.setProps({ schemaProvider: provider });
+    expect(view.state.facet(schemaProviderFacet)).toBe(provider);
+
+    await wrapper.setProps({ noStatementHint: 'Rien ici' });
+    expect(view.state.facet(runHintText)).toBe('Rien ici');
+
+    await wrapper.setProps({ phrases: { Find: 'Chercher' } });
+    expect(view.state.phrase('Find')).toBe('Chercher');
   });
 });

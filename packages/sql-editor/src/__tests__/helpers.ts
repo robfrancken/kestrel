@@ -53,7 +53,7 @@ export const apiOf = (wrapper: EditorWrapper): SqlEditorApi => wrapper.vm as unk
 export function press(
   view: EditorView,
   key: string,
-  modifiers: { mod?: boolean; shift?: boolean; alt?: boolean } = {},
+  modifiers: { mod?: boolean; shift?: boolean; alt?: boolean; keyCode?: number } = {},
 ): boolean {
   const isMac = /Mac/.test(navigator.platform);
   const event = new KeyboardEvent('keydown', {
@@ -63,9 +63,12 @@ export function press(
     shiftKey: !!modifiers.shift,
     altKey: !!modifiers.alt,
     // CodeMirror falls back to the key code for letters typed with modifiers (Alt changes `key` on macOS).
-    keyCode: /^[a-z]$/i.test(key) ? key.toUpperCase().charCodeAt(0) : 0,
+    keyCode: modifiers.keyCode ?? (/^[a-z]$/i.test(key) ? key.toUpperCase().charCodeAt(0) : 0),
     bubbles: true,
     cancelable: true,
   });
-  return runScopeHandlers(view, event, 'editor');
+  return press.raw(view, event);
 }
+
+/** Dispatches a ready-made keydown to the editor's keymap. */
+press.raw = (view: EditorView, event: KeyboardEvent): boolean => runScopeHandlers(view, event, 'editor');

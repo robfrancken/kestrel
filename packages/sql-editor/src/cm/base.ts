@@ -23,6 +23,7 @@ import type { SqlDialect } from '@suite/sql-tools';
 import type { EditorSettings } from '../types';
 import { sqlCompletionSource } from './completion/source';
 import { dialectFor, sqlDialect } from './dialects';
+import { themeExtensions } from './theme';
 
 // WP 1.10 item 2: the editing extensions every editor has. What depends on props lives in the functions below,
 // each reconfigured through its own compartment.
@@ -55,6 +56,7 @@ export const settingsExtensions = (settings: EditorSettings): Extension => [
   EditorState.tabSize.of(settings.tabSize),
   indentUnit.of(' '.repeat(Math.max(1, settings.tabSize))),
   settings.autocomplete ? autocompletion({ override: [sqlCompletionSource] }) : [],
+  themeExtensions(settings),
 ];
 
 export const readOnlyExtensions = (readOnly: boolean): Extension => [
