@@ -111,20 +111,33 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
     descriptor: DriverDescriptor,
     origin: OriginPort,
     signal: AbortSignal | undefined,
+    previous: ConnectionRuntime | undefined,
   ): Promise<ConnectionInfo> => {
     const runtime = new ConnectionRuntime({ config, descriptor, events, logger });
+    // Windows that held a connection which then failed still hold the reopened one.
+    for (const held of previous?.origins ?? []) runtime.origins.add(held);
+    runtime.origins.add(origin.id);
     runtimes.set(config.id, runtime);
+    const controller = new AbortController();
+    runtime.abortOpen = () => controller.abort();
+    const attempt = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
+    /** After every wait: stop if the last window let go meanwhile, so nothing connects for nobody. */
+    const stillWanted = (): void => {
+      if (controller.signal.aborted || runtimes.get(config.id) !== runtime)
+        throw ftError('CANCELLED', 'The connection was closed while it was opening');
+    };
     try {
+      if (previous) await previous.shutdown();
       runtime.setState('opening');
       const hops = config.ssh?.hops ?? [];
       if (hops.length > 0) {
-        runtime.tunnel = await openTunnel({
+        const opened = await openTunnel({
           config,
           connectionId: config.id,
           descriptor,
           origin,
-          ...(signal ? { signal } : {}),
-          getSecret: (hop, kind) => secrets.get(config.id, hopSecret(hop, kind), origin, signal),
+          signal: attempt,
+          getSecret: (hop, kind) => secrets.get(config.id, hopSecret(hop, kind), origin, attempt),
           onEvent: (event) => {
             if (
               event.type === 'hopConnecting' &&
@@ -135,11 +148,17 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
             else runtime.onTunnelEvent(event);
           },
         });
+        runtime.tunnel = opened.tunnel;
+        runtime.hostKeyFailure = () => opened.hostKeyFailure();
+        stillWanted();
       }
-      runtime.setState('connecting');
-      runtime.password = seal(await secrets.get(config.id, 'dbPassword', origin, signal));
-      const level = effectiveLevel(config, settings());
+      // Captured once: a connection with hops never falls back to connecting directly.
       const tunnel = runtime.tunnel;
+      if (hops.length > 0 && !tunnel) throw ftError('CANCELLED', 'The SSH tunnel is gone');
+      runtime.setState('connecting');
+      runtime.password = seal(await secrets.get(config.id, 'dbPassword', origin, attempt));
+      stillWanted();
+      const level = effectiveLevel(config, settings());
       const connector = {
         params: (database: string | null) =>
           buildConnectParams(
@@ -155,48 +174,56 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
           ),
       };
       runtime.connector = connector;
-      const driver = await descriptor.connect(
-        await connector.params(config.database),
-        signal ?? new AbortController().signal,
-      );
+      const driver = await descriptor.connect(await connector.params(config.database), attempt);
       runtime.server = driver.server;
       runtime.capabilities = descriptor.capabilitiesFor(driver.server);
       const meta = createManagedSession({
         connectionId: config.id,
         key: 'meta',
         database: config.database,
-        schema: await driver.currentSchema(),
+        schema: null,
         driver,
         connect: async () =>
           descriptor.connect(await connector.params(config.database), new AbortController().signal),
         events,
       });
       runtime.adopt(meta);
+      stillWanted();
+      const currentSchema = await driver.currentSchema();
       runtime.info = {
         connectionId: config.id,
         engine: config.engine,
         serverVersion: driver.server.version,
         serverVersionNumber: driver.server.versionNumber,
         currentDatabase: await driver.currentDatabase(),
-        currentSchema: await driver.currentSchema(),
+        currentSchema,
         capabilities: runtime.capabilities,
         safety: level,
         secretStorageWeak: await storageWeak(),
       };
+      stillWanted();
       store.connections.touch(config.id);
-      runtime.origins.add(origin.id);
+      runtime.abortOpen = null;
       runtime.setState('ready');
       logger.info('Connection opened', { connectionId: config.id, engine: config.engine });
       return runtime.info;
     } catch (error) {
-      const failure = toFtError(error, 'Opening the connection failed');
+      const wanted = !controller.signal.aborted && runtimes.get(config.id) === runtime;
+      const failure = wanted
+        ? toFtError(error, 'Opening the connection failed')
+        : toFtError(ftError('CANCELLED', 'The connection was closed while it was opening'));
       logger.warn('Opening a connection failed', { connectionId: config.id, code: failure.code });
+      runtime.abortOpen = null;
       await runtime.shutdown();
-      runtime.setState('error', undefined, failure);
+      if (wanted) {
+        runtime.origins.clear();
+        runtime.setState('error', undefined, failure);
+      }
       throw new FtErrorException(failure);
     }
   };
 
+  /** Releases a window's hold; the last one closes the connection, aborting an open still in flight. */
   const close = async (connectionId: string, origin: OriginPort): Promise<void> => {
     const runtime = runtimes.get(connectionId);
     if (!runtime) {
@@ -204,8 +231,9 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
       return;
     }
     runtime.origins.delete(origin.id);
-    if (runtime.origins.size > 0 && runtime.info) return;
+    if (runtime.origins.size > 0) return;
     runtimes.delete(connectionId);
+    runtime.abortOpen?.();
     await runtime.shutdown();
     runtime.setState('closed');
     logger.info('Connection closed', { connectionId });
@@ -227,12 +255,15 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
         return Promise.resolve(existing.info);
       }
       const inFlight = opening.get(connectionId);
-      if (inFlight)
-        return inFlight.then((info) => {
-          runtimes.get(connectionId)?.origins.add(origin.id);
-          return info;
-        });
-      const attempt = doOpen(config, descriptor, origin, signal).finally(() => opening.delete(connectionId));
+      if (inFlight) {
+        // The joining window holds the connection from now, so another window closing doesn't abort it.
+        runtimes.get(connectionId)?.origins.add(origin.id);
+        return inFlight;
+      }
+      const previous = existing?.state === 'error' ? existing : undefined;
+      const attempt = doOpen(config, descriptor, origin, signal, previous).finally(() =>
+        opening.delete(connectionId),
+      );
       opening.set(connectionId, attempt);
       return attempt;
     },

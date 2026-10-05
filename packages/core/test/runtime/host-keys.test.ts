@@ -134,4 +134,15 @@ describe('host-key verifier', () => {
     expect(requests).toEqual([]);
     expect(verifier.failure()).toMatchObject({ code: 'SSH_HOST_KEY_MISMATCH', data: { revoked: true } });
   });
+
+  it('rejects a key that changed since it was accepted once, without prompting again (final review)', async () => {
+    const { verifier, requests } = setup({ decision: decision('acceptOnce') });
+    await expect(verifier.verify(0, key('K1'))).resolves.toBe('accept');
+    await expect(verifier.verify(0, key('K2'))).resolves.toBe('reject');
+    expect(requests).toHaveLength(1);
+    expect(verifier.failure()).toMatchObject({
+      code: 'SSH_HOST_KEY_MISMATCH',
+      data: { expected: 'SHA256:K1', actual: 'SHA256:K2' },
+    });
+  });
 });

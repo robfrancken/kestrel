@@ -105,7 +105,7 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
           let current = 0;
           let started = performance.now();
           try {
-            tunnel = await openTunnel({
+            ({ tunnel } = await openTunnel({
               config: draft,
               connectionId: draft.id ?? null,
               descriptor,
@@ -126,7 +126,7 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
                 if (event.type === 'hopConnected')
                   steps.push({ step: 'sshHop', hop: event.hop, status: 'ok', durationMs: event.durationMs });
               },
-            });
+            }));
           } catch (error) {
             const failure = toFtError(error);
             const hop = typeof failure.data?.['hop'] === 'number' ? failure.data['hop'] : current;

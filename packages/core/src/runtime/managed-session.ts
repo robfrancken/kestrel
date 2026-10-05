@@ -154,6 +154,27 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
     }
   };
 
+  /** Runs one statement through the driver, counting rows for its console entry. */
+  const run = (sql: string, opts: ExecuteOptions & { origin: SafetyOrigin }): Promise<ExecuteResult> => {
+    let rowCount = 0;
+    return timed(
+      sql,
+      opts.origin,
+      () =>
+        driver.execute(sql, {
+          ...opts,
+          onRows: (rows) => {
+            rowCount += rows.length;
+            return opts.onRows(rows);
+          },
+        } satisfies ExecuteOptions),
+      (result: ExecuteResult) => ({
+        rowCount: result.returnedRows ? rowCount : null,
+        rowsAffected: result.rowsAffected,
+      }),
+    );
+  };
+
   const session: RuntimeSession = {
     connectionId,
     key,
@@ -168,25 +189,7 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
     },
 
     execute(sql, opts) {
-      return enqueue(() => {
-        let rowCount = 0;
-        return timed(
-          sql,
-          opts.origin,
-          () =>
-            driver.execute(sql, {
-              ...opts,
-              onRows: (rows) => {
-                rowCount += rows.length;
-                return opts.onRows(rows);
-              },
-            } satisfies ExecuteOptions),
-          (result: ExecuteResult) => ({
-            rowCount: result.returnedRows ? rowCount : null,
-            rowsAffected: result.rowsAffected,
-          }),
-        );
-      });
+      return enqueue(() => run(sql, opts));
     },
 
     introspect(label, run) {
@@ -245,17 +248,20 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
 
     async close(transaction) {
       if (closed) return;
-      if (transaction && driver.isAlive() && inTransaction(driver.transactionState())) {
-        const sql = transaction === 'commit' ? 'COMMIT' : 'ROLLBACK';
-        await session.execute(sql, {
-          origin: 'app',
-          signal: new AbortController().signal,
-          batchSize: 1,
-          onColumns: () => undefined,
-          onRows: () => Promise.resolve(),
-        });
+      if (transaction) {
+        // Checked when its turn comes: the transaction state is only known once earlier statements finished.
+        await enqueue(async () => {
+          if (!driver.isAlive() || !inTransaction(driver.transactionState())) return;
+          await run(transaction === 'commit' ? 'COMMIT' : 'ROLLBACK', {
+            origin: 'app',
+            signal: new AbortController().signal,
+            batchSize: 1,
+            onColumns: () => undefined,
+            onRows: () => Promise.resolve(),
+          });
+        }).catch(() => undefined);
       }
-      await queue;
+      // A running statement is not waited for: closing the driver ends it (the server rolls back what it had).
       closed = true;
       await driver.close().catch(() => undefined);
     },

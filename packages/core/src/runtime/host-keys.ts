@@ -30,7 +30,8 @@ export function createHostKeyVerifier(deps: { store: AppStore; ssh: SshApi; prom
   const { store, ssh, prompts } = deps;
 
   return (context: HostKeyContext): HostKeyVerifier => {
-    const acceptedOnce = new Set<string>();
+    /** host:port:keyType → the fingerprint accepted once for this runtime. */
+    const acceptedOnce = new Map<string, string>();
     let openssh: Promise<OpenSshKnownHost[]> | null = null;
     let failure: FtError | null = null;
 
@@ -73,8 +74,10 @@ export function createHostKeyVerifier(deps: { store: AppStore; ssh: SshApi; prom
       failure: () => failure,
       async verify(hop, key) {
         failure = null;
-        const id = `${key.host}:${key.port}:${key.keyType}:${key.fingerprintSha256}`;
-        if (acceptedOnce.has(id)) return 'accept';
+        const id = `${key.host}:${key.port}:${key.keyType}`;
+        const accepted = acceptedOnce.get(id);
+        if (accepted === key.fingerprintSha256) return 'accept';
+        if (accepted !== undefined) return mismatch(hop, key, accepted);
 
         const stored = store.knownHosts.find(key.host, key.port).filter((k) => k.keyType === key.keyType);
         if (stored.some((k) => k.fingerprintSha256 === key.fingerprintSha256)) return 'accept';
@@ -122,7 +125,7 @@ export function createHostKeyVerifier(deps: { store: AppStore; ssh: SshApi; prom
               keyType: key.keyType,
               fingerprintSha256: key.fingerprintSha256,
             });
-          else acceptedOnce.add(id);
+          else acceptedOnce.set(id, key.fingerprintSha256);
           return 'accept';
         } catch (error) {
           return reject(toFtError(error));

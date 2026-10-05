@@ -54,8 +54,16 @@ export class ConnectionRuntime {
   private readonly sessions = new Map<string, RuntimeSession>();
   private readonly creating = new Map<string, Promise<RuntimeSession>>();
   private readonly structures = new Map<string, Promise<TableStructure>>();
-  private readonly selected = new Map<InternalSessionKey, string | null>();
+  /** What a window chose for each session key (sessions.configure), re-applied when an evicted session reopens. */
+  private readonly selected = new Map<
+    InternalSessionKey,
+    { database: string | null; schema: string | null }
+  >();
   private closing = false;
+  /** Aborts the open in flight, when the last window lets go before it finishes. */
+  abortOpen: (() => void) | null = null;
+  /** Why the tunnel last rejected a host key, for the error state after a failed reconnect. */
+  hostKeyFailure: (() => FtError | null) | null = null;
 
   constructor(private readonly deps: ConnectionRuntimeDeps) {
     this.connectionId = deps.config.id;
@@ -82,7 +90,11 @@ export class ConnectionRuntime {
       this.setState('reconnecting', `Reconnecting the SSH tunnel (attempt ${event.attempt})`);
     if (event.type === 'reconnected') this.setState('ready');
     if (event.type === 'closed' && !this.closing)
-      this.setState('error', undefined, toFtError(ftError('CONNECTION_LOST', 'The SSH tunnel closed')));
+      this.setState(
+        'error',
+        undefined,
+        this.hostKeyFailure?.() ?? toFtError(ftError('CONNECTION_LOST', 'The SSH tunnel closed')),
+      );
   }
 
   /** Adds the session opened during connect. */
@@ -104,11 +116,20 @@ export class ConnectionRuntime {
 
   /** The database a window last chose for a session key (sessions.configure), or the default. */
   selectedDatabase(key: InternalSessionKey): string | null {
-    return this.selected.has(key) ? (this.selected.get(key) ?? null) : this.defaultDatabase();
+    const chosen = this.selected.get(key);
+    return chosen ? chosen.database : this.defaultDatabase();
   }
 
-  select(key: InternalSessionKey, database: string | null): void {
-    this.selected.set(key, database);
+  selection(key: InternalSessionKey): { database: string | null; schema: string | null } | null {
+    return this.selected.get(key) ?? null;
+  }
+
+  select(key: InternalSessionKey, database: string | null, schema: string | null = null): void {
+    this.selected.set(key, { database, schema });
+  }
+
+  get isClosing(): boolean {
+    return this.closing;
   }
 
   /** A live session for (database, key), created on first use; switches database in place where the engine can. */
@@ -144,15 +165,29 @@ export class ConnectionRuntime {
       connectionId: this.connectionId,
       key,
       database: connectTo,
-      schema: await driver.currentSchema(),
+      schema: await driver.currentSchema().catch(() => null),
       driver,
       connect,
       events: this.deps.events,
     });
-    if (this.switchesInSession && database !== null && database !== connectTo)
-      await session.useDatabase(database);
+    try {
+      this.assertOpen();
+      if (this.switchesInSession && database !== null && database !== connectTo)
+        await session.useDatabase(database);
+      const chosen = this.selected.get(key);
+      if (chosen?.schema && chosen.database === session.database) await session.setSchema(chosen.schema);
+      this.assertOpen();
+    } catch (error) {
+      await session.close();
+      throw error;
+    }
     this.sessions.set(this.slot(session.database, key), session);
     return session;
+  }
+
+  /** A session finished connecting after the connection closed: it must not outlive it. */
+  private assertOpen(): void {
+    if (this.closing) throw ftError('NOT_FOUND', `Connection ${this.connectionId} is not open`);
   }
 
   /** At the limit, closes the least recently used idle `tab:` session (never meta, browse, busy or in a transaction). */

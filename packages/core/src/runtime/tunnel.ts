@@ -1,4 +1,4 @@
-import { FtErrorException, toFtError, type ConnectionConfig } from '@suite/contracts';
+import { FtErrorException, toFtError, type ConnectionConfig, type FtError } from '@suite/contracts';
 import type { DriverDescriptor } from '@suite/driver-api';
 import type { SshEvent, SshTunnel } from '@suite/ssh';
 
@@ -19,7 +19,13 @@ export interface TunnelRequest {
   getSecret(hop: number, kind: 'password' | 'passphrase'): Promise<string | null>;
 }
 
-export type TunnelOpener = (request: TunnelRequest) => Promise<SshTunnel>;
+/** An open tunnel, and why its host-key check last rejected a key (a reconnect can meet a changed key). */
+export interface OpenedTunnel {
+  tunnel: SshTunnel;
+  hostKeyFailure(): FtError | null;
+}
+
+export type TunnelOpener = (request: TunnelRequest) => Promise<OpenedTunnel>;
 
 /**
  * Opens an SSH tunnel (spec 01 §4.8) with keepalive from settings, host-key trust, and keyboard-interactive and
@@ -43,7 +49,7 @@ export function createTunnelOpener(deps: {
     const settings = store.settings.get();
     const hops = await ssh.resolveHops(request.config.ssh?.hops ?? []);
     try {
-      return await ssh.openTunnel({
+      const tunnel = await ssh.openTunnel({
         hops,
         target: {
           host: request.config.host ?? 'localhost',
@@ -65,6 +71,7 @@ export function createTunnelOpener(deps: {
         onEvent: (event) => request.onEvent(event),
         ...(signal ? { signal } : {}),
       });
+      return { tunnel, hostKeyFailure: () => verifier.failure() };
     } catch (error) {
       throw new FtErrorException(verifier.failure() ?? toFtError(error, 'The SSH tunnel failed'));
     }

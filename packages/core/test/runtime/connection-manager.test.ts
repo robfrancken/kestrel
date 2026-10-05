@@ -1,6 +1,6 @@
 import type { ConnectionConfig, PromptRequest } from '@suite/contracts';
 import { createFakeDriver, fakeSql, type DriverDescriptor, type DriverSession } from '@suite/driver-api';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { createConnectionManager } from '../../src/runtime/connection-manager';
 import { runtimeInternals } from '../../src/runtime/internals';
@@ -377,5 +377,141 @@ describe('connection manager: dialect, structure, tool endpoint', () => {
     const { manager } = setup();
     expect(manager.info('conn-1')).toBeNull();
     expect(() => manager.dialect('conn-1')).toThrow(expect.objectContaining({ code: 'NOT_FOUND' }));
+  });
+});
+
+describe('connection manager: lifecycle races (final review)', () => {
+  /** Opens with a dbPassword prompt that waits until `answer` is called. */
+  function promptingOpen(env: ReturnType<typeof setup>) {
+    let answer: () => void = () => undefined;
+    env.events.toOrigin = (origin, event, payload) => {
+      if (event !== 'prompt.request') return;
+      const request = payload as PromptRequest;
+      answer = () =>
+        env.prompts.respond(origin, request.promptId, { kind: 'secret', value: PASSWORD, remember: false });
+    };
+    const opened = env.manager.open('conn-1', windowA);
+    return { opened, answer: () => answer() };
+  }
+
+  it('cancels an open in flight when its only window closes, connecting nowhere (finding 1)', async () => {
+    const env = setup({ config: { ssh: { hops: [hop('jump')] }, secretPolicy: { dbPassword: 'ask' } } });
+    env.store.knownHosts.add({
+      host: 'jump',
+      port: 22,
+      keyType: 'ssh-ed25519',
+      fingerprintSha256: 'SHA256:KEY0',
+    });
+    const { opened, answer } = promptingOpen(env);
+    const settled = opened.catch((error: unknown) => error);
+    await vi.waitFor(() => expect(env.ssh.tunnels).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const cancelled: unknown[] = [];
+    const toOrigin = env.events.toOrigin.bind(env.events);
+    env.events.toOrigin = (origin, event, payload) => {
+      if (event === 'prompt.cancelled') cancelled.push(payload);
+      toOrigin(origin, event, payload);
+    };
+    await env.manager.close('conn-1', windowA);
+    // The password prompt was withdrawn; a late answer finds nothing to answer.
+    expect(answer).toThrow(expect.objectContaining({ code: 'NOT_FOUND' }));
+    expect(cancelled).toHaveLength(1);
+    expect(await settled).toMatchObject({ code: 'CANCELLED' });
+    expect(env.connectParams).toEqual([]);
+    expect(env.fake.server.openSessions()).toBe(0);
+    expect(env.manager.info('conn-1')).toBeNull();
+    expect(env.states().at(-1)).not.toBe('ready');
+  });
+
+  it('does not cancel an open in flight when a window that never held it closes', async () => {
+    const env = setup({ config: { secretPolicy: { dbPassword: 'ask' } } });
+    const { opened, answer } = promptingOpen(env);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await env.manager.close('conn-1', windowB);
+    answer();
+    await expect(opened).resolves.toMatchObject({ connectionId: 'conn-1' });
+  });
+
+  it('reports a changed host key on tunnel reconnect as SSH_HOST_KEY_MISMATCH (finding 2)', async () => {
+    const env = setup({ config: { ssh: { hops: [hop('jump')] } } });
+    env.store.knownHosts.add({
+      host: 'jump',
+      port: 22,
+      keyType: 'ssh-ed25519',
+      fingerprintSha256: 'SHA256:KEY0',
+    });
+    await env.manager.open('conn-1', windowA);
+    const tunnel = env.ssh.tunnels[0];
+    const key = {
+      host: 'jump',
+      port: 22,
+      keyType: 'ssh-ed25519',
+      keyBase64: 'NEW',
+      fingerprintSha256: 'SHA256:NEW',
+    };
+    await expect(tunnel?.options.verifyHostKey(0, key)).resolves.toBe('reject');
+    tunnel?.emit({ type: 'closed' });
+    expect(runtimeInternals({ connections: env.manager }).connectionState('conn-1')).toMatchObject({
+      state: 'error',
+      error: { code: 'SSH_HOST_KEY_MISMATCH' },
+    });
+  });
+
+  it('closes a connection without waiting for a running statement (finding 3)', async () => {
+    const env = setup();
+    await env.manager.open('conn-1', windowA);
+    const tab = await env.manager.session('conn-1', 'tab:t1');
+    const running = tab.execute(fakeSql.sleep(30), run()).catch(() => undefined);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const started = performance.now();
+    await env.manager.close('conn-1', windowA);
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(env.fake.server.openSessions()).toBe(0);
+    void running;
+  });
+
+  it('re-applies a configured schema when an evicted tab: session reopens (finding 4)', async () => {
+    const env = setup({ maxSessions: 2 });
+    await env.manager.open('conn-1', windowA);
+    const [create] = env.manager
+      .dialect('conn-1')
+      .structure({ kind: 'createSchema', database: null, name: 'staging' }, null).statements;
+    const runtime = runtimeInternals({ connections: env.manager }).connections.ready('conn-1');
+    const t1 = await env.manager.session('conn-1', 'tab:t1');
+    await t1.execute(create ?? '', run());
+    await t1.setSchema('staging');
+    runtime.select('tab:t1', t1.database, 'staging');
+    await env.manager.session('conn-1', 'tab:t2'); // evicts t1
+    expect(t1.state().open).toBe(false);
+    const again = await env.manager.session('conn-1', 'tab:t1');
+    expect(again.state().schema).toBe('staging');
+  });
+
+  it('reopening a connection in error closes the old sessions and keeps other windows’ holds (finding 5)', async () => {
+    const env = setup({ config: { ssh: { hops: [hop('jump')] } } });
+    env.store.knownHosts.add({
+      host: 'jump',
+      port: 22,
+      keyType: 'ssh-ed25519',
+      fingerprintSha256: 'SHA256:KEY0',
+    });
+    await env.manager.open('conn-1', windowA);
+    await env.manager.open('conn-1', windowB);
+    await env.manager.session('conn-1', 'tab:t1');
+    env.ssh.tunnels[0]?.emit({ type: 'closed' });
+    await env.manager.open('conn-1', windowA);
+    expect(env.fake.server.openSessions()).toBe(1);
+    await env.manager.close('conn-1', windowA);
+    expect(env.manager.info('conn-1')).not.toBeNull();
+  });
+
+  it('does not leak a session created while the connection closes (finding 6)', async () => {
+    const env = setup();
+    await env.manager.open('conn-1', windowA);
+    env.fake.server.options.latencyMs = 20;
+    const creating = env.manager.session('conn-1', 'tab:t1').catch((error: unknown) => error);
+    await env.manager.close('conn-1', windowA);
+    expect(await creating).toMatchObject({ code: 'NOT_FOUND' });
+    expect(env.fake.server.openSessions()).toBe(0);
   });
 });
