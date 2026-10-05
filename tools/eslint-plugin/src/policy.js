@@ -1,5 +1,6 @@
 /** Workspace packages each package may import (spec 01-architecture.md §3.1). */
 export const ALLOWED_DEPENDENCIES = /** @type {Readonly<Record<string, readonly string[]>>} */ ({
+  brand: [],
   contracts: [],
   rpc: ['contracts'],
   'sql-tools': ['contracts'],
@@ -28,6 +29,7 @@ export const ALLOWED_DEPENDENCIES = /** @type {Readonly<Record<string, readonly 
 
 /** Packages that run in a browser or the renderer: no Node built-ins, no Electron (spec 01 §3). */
 export const BROWSER_SAFE = new Set([
+  'brand',
   'contracts',
   'rpc',
   'sql-tools',
@@ -38,8 +40,11 @@ export const BROWSER_SAFE = new Set([
   'app',
 ]);
 
+/** Packages every workspace package may import (suite foundation design §3.1): the product's name lives there. */
+export const IMPORTABLE_ANYWHERE = new Set(['brand']);
+
 /** Workspace tooling that only test files may import. */
 export const TEST_ONLY = new Set(['test-env', 'mock-core']);
 
-/** Third-party packages @freetable/contracts may import (spec 01 §3.1). */
+/** Third-party packages @suite/contracts may import (spec 01 §3.1). */
 export const CONTRACTS_EXTERNALS = new Set(['zod']);
