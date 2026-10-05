@@ -56,7 +56,10 @@ describe('moving to the spill tier', () => {
       { $t: 'array', v: [1, { $t: 'date', v: '2026-01-01' }] },
       { $t: 'other', v: '(1,2)', typeName: 'point' },
     ];
-    const w = create(s, row.map((_, i) => `c${i}`));
+    const w = create(
+      s,
+      row.map((_, i) => `c${i}`),
+    );
     await w.append([row, row]);
     expect(s.store.tierOf(w.id)).toBe('spill');
     expect(s.store.rows(w.id, 0, 2)).toEqual([row, row]);
@@ -134,7 +137,7 @@ describe('spill files', () => {
     const live = path.join(s.tempDir, `results-${process.pid}-def`);
     const other = path.join(s.tempDir, 'something-else');
     for (const dir of [stale, live, other]) mkdirSync(dir, { recursive: true });
-    const again = testStore({}, undefined, s.tempDir);
+    const again = testStore({}, s.tempDir);
     try {
       expect(existsSync(stale)).toBe(false);
       expect(existsSync(live)).toBe(true);

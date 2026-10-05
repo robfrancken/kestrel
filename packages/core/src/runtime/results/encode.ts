@@ -18,7 +18,9 @@ function needsMarker(value: CellValue): boolean {
 }
 
 function replacer(_key: string, value: unknown): unknown {
-  return typeof value === 'number' && special(value) ? { $n: Object.is(value, -0) ? '-0' : String(value) } : value;
+  return typeof value === 'number' && special(value)
+    ? { $n: Object.is(value, -0) ? '-0' : String(value) }
+    : value;
 }
 
 function reviver(_key: string, value: unknown): unknown {
@@ -41,7 +43,8 @@ export const encodeCell = (value: CellValue): string => stringify(value, needsMa
 
 export const decodeCell = (text: string): CellValue => parse<CellValue>(text);
 
-export const encodeRow = (row: readonly CellValue[]): string => stringify(row as CellValue[], row.some(needsMarker));
+export const encodeRow = (row: readonly CellValue[]): string =>
+  stringify(row as CellValue[], row.some(needsMarker));
 
 export const decodeRow = (text: string): CellValue[] => parse<CellValue[]>(text);
 
@@ -104,7 +107,9 @@ function utcTimestamp(text: string): string | null {
     const digits = zone.slice(1).replace(':', '');
     offset = sign * (Number(digits.slice(0, 2)) * 60 + Number(digits.slice(2) || '0'));
   }
-  const at = new Date(Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi) - offset, Number(s)));
+  const at = new Date(
+    Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi) - offset, Number(s)),
+  );
   const pad = (n: number, w = 2) => String(n).padStart(w, '0');
   const fraction = (frac.slice(1) + '000000').slice(0, Math.max(6, frac.length - 1));
   return (

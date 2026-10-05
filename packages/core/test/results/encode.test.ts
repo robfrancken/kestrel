@@ -1,7 +1,14 @@
 import type { CellValue } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { decodeCell, decodeRow, encodeCell, encodeRow, filterText, sortKey } from '../../src/runtime/results/encode';
+import {
+  decodeCell,
+  decodeRow,
+  encodeCell,
+  encodeRow,
+  filterText,
+  sortKey,
+} from '../../src/runtime/results/encode';
 
 // Values survive the spill exactly (spec 02 §2.5), and sort keys order them as their kinds demand.
 
@@ -38,9 +45,12 @@ const EVERY_KIND: CellValue[] = [
 ];
 
 describe('encode and decode', () => {
-  it.each(EVERY_KIND.map((v) => [JSON.stringify(v) ?? String(v), v]))('round-trips %s', (_, value) => {
-    expect(decodeCell(encodeCell(value))).toEqual(value);
-  });
+  it.each(EVERY_KIND.map((v) => [typeof v === 'number' ? String(v) : JSON.stringify(v), v]))(
+    'round-trips %s',
+    (_, value) => {
+      expect(decodeCell(encodeCell(value))).toEqual(value);
+    },
+  );
 
   it('round-trips -0 and NaN exactly', () => {
     expect(Object.is(decodeCell(encodeCell(-0)), -0)).toBe(true);
@@ -131,7 +141,14 @@ describe('sort keys', () => {
 
 describe('filter text', () => {
   it('joins the lower-cased text of every cell, keeping cells apart', () => {
-    const text = filterText([1, 'HeLLo', null, { $t: 'decimal', v: '2.50' }, { $t: 'json', v: '{"K":1}' }, true]);
+    const text = filterText([
+      1,
+      'HeLLo',
+      null,
+      { $t: 'decimal', v: '2.50' },
+      { $t: 'json', v: '{"K":1}' },
+      true,
+    ]);
     expect(text).toContain('hello');
     expect(text).toContain('2.50');
     expect(text).toContain('{"k":1}');

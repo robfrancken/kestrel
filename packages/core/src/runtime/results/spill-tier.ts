@@ -27,7 +27,10 @@ export class SpillTier {
   private readonly selectRow: Database.Statement<[number], { cells: string; big: number }>;
   private readonly selectSide: Database.Statement<[number, number], string>;
   private readonly selectSideRow: Database.Statement<[number], { c: number; v: string }>;
-  private readonly selectRange: Database.Statement<[number, number], { i: number; cells: string; big: number }>;
+  private readonly selectRange: Database.Statement<
+    [number, number],
+    { i: number; cells: string; big: number }
+  >;
 
   /** Creates the tables for a result with `columnCount` columns, or adopts tables `view` already filled. */
   constructor(
@@ -56,7 +59,9 @@ export class SpillTier {
       .prepare<[number, number], string>(`SELECT cells FROM ${rows} WHERE i > ? AND i <= ? ORDER BY i`)
       .pluck();
     this.selectRow = this.db.prepare(`SELECT cells, big FROM ${rows} WHERE i = ?`);
-    this.selectSide = this.db.prepare<[number, number], string>(`SELECT v FROM ${side} WHERE i = ? AND c = ?`).pluck();
+    this.selectSide = this.db
+      .prepare<[number, number], string>(`SELECT v FROM ${side} WHERE i = ? AND c = ?`)
+      .pluck();
     this.selectSideRow = this.db.prepare(`SELECT c, v FROM ${side} WHERE i = ?`);
     this.selectRange = this.db.prepare(`SELECT i, cells, big FROM ${rows} WHERE i > ? AND i <= ? ORDER BY i`);
   }
