@@ -62,6 +62,17 @@ describe('keybindings', () => {
     ).toBe('enter');
   });
 
+  it('follows the keyboard layout for letters and digits it types, so AZERTY and Dvorak shortcuts land', () => {
+    const mods = { metaKey: true, altKey: false, ctrlKey: false, shiftKey: false };
+    // AZERTY: the key labelled Z sits where QWERTY has W.
+    expect(chordFromEvent({ key: 'z', code: 'KeyW', ...mods }).key).toBe('z');
+    // Dvorak: the key labelled K sits where QWERTY has V.
+    expect(chordFromEvent({ key: 'k', code: 'KeyV', ...mods }).key).toBe('k');
+    // AZERTY digits need Shift; unshifted they type symbols, so the physical digit still matches.
+    expect(chordFromEvent({ key: '&', code: 'Digit1', ...mods }).key).toBe('1');
+    expect(chordFromEvent({ key: 'P', code: 'KeyP', ...mods, shiftKey: true }).key).toBe('p');
+  });
+
   it('treats modifier chords and function keys as global, and plain keys as typing', () => {
     expect(isGlobalChord(parseChord('Mod+S', 'linux')!)).toBe(true);
     expect(isGlobalChord(parseChord('F5', 'linux')!)).toBe(true);

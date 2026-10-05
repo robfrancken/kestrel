@@ -23,19 +23,31 @@ export async function loadWorkspace(
 
 export function autosaveWorkspace(core: CoreClient, workspace: Workspace, delayMs = 500): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null;
+  const save = (): void => {
+    // A failed save (core restarting) is retried by the next change.
+    void core.workspace.save({ state: workspace.snapshot() }).catch(() => undefined);
+  };
+  // A change still waiting out the debounce is saved at once when the page goes away (reload, close).
+  const flush = (): void => {
+    if (!timer) return;
+    clearTimeout(timer);
+    timer = null;
+    save();
+  };
   const stop = watch(
     () => JSON.stringify(workspace.snapshot()),
     () => {
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
         timer = null;
-        // A failed save (core restarting) is retried by the next change.
-        void core.workspace.save({ state: workspace.snapshot() }).catch(() => undefined);
+        save();
       }, delayMs);
     },
   );
+  window.addEventListener('pagehide', flush);
   return () => {
     stop();
-    if (timer) clearTimeout(timer);
+    window.removeEventListener('pagehide', flush);
+    flush();
   };
 }

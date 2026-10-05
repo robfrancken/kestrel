@@ -120,6 +120,59 @@ describe('createResultRowSource', () => {
     s.dispose();
   }, 15_000);
 
+  it('refetches a tail window that was partial when more rows arrived, during the fetch or at the end', async () => {
+    // A hand-driven core: 1,500 rows so far, and results.rows answers only when the test says so.
+    let total = 1500;
+    const handlers = new Map<string, (payload: { resultId: string; rowCount?: number }) => void>();
+    const pending: (() => void)[] = [];
+    const core = {
+      on: (event: string, handler: (payload: { resultId: string; rowCount?: number }) => void) => {
+        handlers.set(event, handler);
+        return () => handlers.delete(event);
+      },
+      results: {
+        rows: ({ offset, limit }: { offset: number; limit: number }) =>
+          new Promise((resolve) => {
+            const count = Math.max(0, Math.min(limit, total - offset));
+            pending.push(() => resolve({ rows: Array.from({ length: count }, (_, i) => [offset + i]) }));
+          }),
+        info: () => Promise.resolve({ rowCount: total, complete: true }),
+      },
+    } as unknown as CoreClient;
+    const result = {
+      resultId: 'r1',
+      columns: [{ name: 'n', type: 'int4', normalizedType: 'integer', nullable: false }],
+      rowCount: 1500,
+      complete: false,
+    } as unknown as Parameters<typeof createResultRowSource>[1];
+    const source = createResultRowSource(core, result, { windowRows: 1000 });
+    const flush = async (): Promise<void> => {
+      while (pending.length) pending.shift()?.();
+      await new Promise((r) => setTimeout(r, 0));
+    };
+
+    // (a) Progress lands while the partial tail window is in flight.
+    const first = source.ensureRange(1000, 1500);
+    total = 2500;
+    handlers.get('query.resultProgress')?.({ resultId: 'r1', rowCount: 2500 });
+    await flush();
+    await first;
+    const second = source.ensureRange(1000, 2000);
+    await flush();
+    await second;
+    expect(source.getRow(1800)).toEqual([1800]);
+
+    // (b) The final count arrives only through query.statementFinished.
+    total = 2700;
+    handlers.get('query.statementFinished')?.({ resultId: 'r1' });
+    await flush();
+    expect(source.rowCount.value).toBe(2700);
+    const third = source.ensureRange(2000, 2700);
+    await flush();
+    await third;
+    expect(source.getRow(2600)).toEqual([2600]);
+  });
+
   it('keys duplicate column names by position', () => {
     const column = { name: 'id', typeName: 'int4', kind: 'number' as const, nullable: false, source: null };
     expect(

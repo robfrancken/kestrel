@@ -58,8 +58,12 @@ export function specFor(spec: KeybindingSpec, platform: Platform): string | null
 export const chordId = (c: Chord): string =>
   `${c.ctrl ? 'ctrl+' : ''}${c.meta ? 'meta+' : ''}${c.alt ? 'alt+' : ''}${c.shift ? 'shift+' : ''}${c.key}`;
 
-/** The key an event names: its physical letter or digit (so ⌥ on macOS still matches), else `event.key`. */
+/**
+ * The key an event names: the ASCII letter or digit it types (so shortcuts follow AZERTY or Dvorak), else its
+ * physical letter or digit (so ⌥-letters on macOS and unshifted AZERTY digits still match), else `event.key`.
+ */
 function eventKey(event: Pick<KeyboardEvent, 'key' | 'code'>): string {
+  if (/^[a-z0-9]$/i.test(event.key)) return event.key.toLowerCase();
   const letter = /^Key([A-Z])$/.exec(event.code);
   if (letter?.[1]) return letter[1].toLowerCase();
   const digit = /^Digit(\d)$/.exec(event.code);

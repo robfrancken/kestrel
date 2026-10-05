@@ -66,7 +66,9 @@ export function createResultRowSource(
       .rows({ resultId: result.resultId, offset: index * windowRows, limit: windowRows })
       .then(({ rows }) => {
         if (disposed) return;
-        touch(index, rows);
+        // A partial tail that more rows have overtaken while it was in flight is stale: leave it uncached.
+        if (rows.length === windowRows || index * windowRows + rows.length >= rowCount.value)
+          touch(index, rows);
         version.value++;
       })
       .finally(() => inFlight.delete(index));
@@ -74,19 +76,23 @@ export function createResultRowSource(
     return request;
   }
 
-  const offProgress = core.on('query.resultProgress', ({ resultId, rowCount: count }) => {
-    if (resultId !== result.resultId || count === rowCount.value) return;
+  function setRowCount(count: number): void {
+    if (count === rowCount.value) return;
     // The last window may have been fetched while still partial: refetch it when more rows arrive.
     const partial = Math.floor(rowCount.value / windowRows);
     if (windows.get(partial)?.length !== windowRows) windows.delete(partial);
     rowCount.value = count;
     version.value++;
+  }
+
+  const offProgress = core.on('query.resultProgress', ({ resultId, rowCount: count }) => {
+    if (resultId === result.resultId) setRowCount(count);
   });
   const offFinished = core.on('query.statementFinished', ({ resultId }) => {
     if (resultId !== result.resultId) return;
     void core.results.info({ resultId }).then((info) => {
       if (disposed) return;
-      rowCount.value = info.rowCount;
+      setRowCount(info.rowCount);
       complete.value = info.complete;
     });
   });

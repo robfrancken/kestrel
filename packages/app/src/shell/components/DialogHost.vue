@@ -41,15 +41,26 @@ const typedNameOk = computed(() => {
 function answer(ok: boolean): void {
   const request = current.value;
   if (!request) return;
+  const accepted = ok && typedNameOk.value;
+  const value = text.value;
   shell.dialogs.done(request.id);
-  if (request.kind === 'confirm' || request.kind === 'execution') request.resolve(ok && typedNameOk.value);
-  else if (request.kind === 'prompt') request.resolve(ok ? text.value : null);
+  if (request.kind === 'confirm' || request.kind === 'execution') request.resolve(accepted);
+  else if (request.kind === 'prompt') request.resolve(ok ? value : null);
   else request.resolve();
+}
+
+// The footer buttons close the dialog themselves before their click handler runs, so a close (Escape, or a
+// button) answers "no" only after that handler had its turn, and only if the same request is still showing.
+function dismissed(): void {
+  const id = current.value?.id;
+  queueMicrotask(() => {
+    if (id !== undefined && current.value?.id === id) answer(false);
+  });
 }
 </script>
 
 <template>
-  <CommonAlertDialog :open="current !== null" @update:open="(open: boolean) => !open && answer(false)">
+  <CommonAlertDialog :open="current !== null" @update:open="(open: boolean) => !open && dismissed()">
     <CommonAlertDialogContent v-if="current" data-testid="shell.dialog">
       <template v-if="current.kind === 'execution'">
         <CommonAlertDialogHeader>
