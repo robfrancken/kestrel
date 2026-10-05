@@ -1,10 +1,15 @@
 import { utilityProcess, type UtilityProcess } from 'electron';
 
-/** Starts the core utility process (spec 01-architecture.md §2.2). Supervision and restarts arrive in WP 1.8. */
-export function startCoreProcess(modulePath: string, dataDir: string): UtilityProcess {
-  return utilityProcess.fork(modulePath, [], {
+import { coreArgs, type CoreLogLevel } from './core-args';
+
+/** Forks the core utility process (spec 01 §2.2) with its paths and log level. core-supervisor.ts restarts it. */
+export function forkCoreProcess(
+  modulePath: string,
+  options: { dataDir: string; logLevel: CoreLogLevel; mainLogFile: string },
+): UtilityProcess {
+  return utilityProcess.fork(modulePath, coreArgs(options), {
     serviceName: 'suite-core',
     stdio: 'inherit',
-    env: { ...process.env, SUITE_DATA_DIR: dataDir },
+    env: { ...process.env, SUITE_DATA_DIR: options.dataDir },
   });
 }

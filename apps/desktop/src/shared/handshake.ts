@@ -9,3 +9,7 @@ export const CORE_PORT_MESSAGE = 'suite:core-port';
  * `@suite/core`; it's repeated here so the main bundle doesn't pull in the core (a test keeps them equal).
  */
 export const WINDOW_PORT_MESSAGE = 'window-port';
+/** Message the main process sends the core on quit: close connections and exit (WP 1.8 item 2). */
+export const SHUTDOWN_MESSAGE = 'shutdown';
+/** IPC channel the main process uses to tell every window that the core restarted, so it re-handshakes. */
+export const CORE_RESTARTED_CHANNEL = 'suite:core-restarted';

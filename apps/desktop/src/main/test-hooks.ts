@@ -9,6 +9,14 @@ export interface MainTestHooks {
   windowUrl(windowId: string): string;
   /** Window ids whose workspace the main process asked the core to delete, in order. */
   deletedWorkspaces(): string[];
+  /** Kills the core as a crash would. */
+  crashCore(): void;
+  coreState(): string;
+  corePid(): number;
+  /** `drivers.list` over a main-process port: proves the current core answers. */
+  coreDriverCount(): Promise<number>;
+  /** What the app copied to the clipboard; test builds never write the real one. */
+  clipboardText(): string;
 }
 
 export function isTestBuild(env: Record<string, string | undefined> = process.env): boolean {

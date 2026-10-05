@@ -2,11 +2,20 @@ import path from 'node:path';
 
 import { brand } from '@suite/brand';
 import { createCoreClient, electronPortTransport, type CoreClient } from '@suite/rpc';
-import { app, BrowserWindow, ipcMain, MessageChannelMain } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  ipcMain,
+  MessageChannelMain,
+  type MessagePortMain,
+  type UtilityProcess,
+} from 'electron';
 
-import { CONNECT_CORE_CHANNEL, CORE_PORT_CHANNEL, WINDOW_PORT_MESSAGE } from '../shared/handshake';
-import { startCoreProcess } from './core-process';
+import { CONNECT_CORE_CHANNEL, CORE_RESTARTED_CHANNEL } from '../shared/handshake';
+import { forkCoreProcess } from './core-process';
+import { createCoreSupervisor } from './core-supervisor';
 import { resolveDataDir } from './data-dir';
+import { showFatalScreen, type FatalScreen } from './fatal';
 import { installTestHooks, isTestBuild } from './test-hooks';
 import { createWindowManager } from './windows';
 
@@ -22,14 +31,43 @@ const dataDir = resolveDataDir({
 app.setPath('userData', dataDir);
 const testBuild = isTestBuild();
 
-function main(): void {
-  const core = startCoreProcess(path.join(__dirname, 'core.js'), dataDir);
+const logsDir = path.join(dataDir, 'logs');
 
-  /** One short-lived window port for a call the main process makes itself (no window id). */
+function main(): void {
+  let currentCore: UtilityProcess | null = null;
+  let fatalScreen: FatalScreen | null = null;
+  let testClipboard = '';
+  const supervisor = createCoreSupervisor<MessagePortMain>({
+    fork: () =>
+      forkCoreProcess(path.join(__dirname, 'core.js'), {
+        dataDir,
+        logLevel: 'info',
+        mainLogFile: path.join(logsDir, 'main.log'),
+      }),
+    createChannel: () => new MessageChannelMain(),
+    onStart(child) {
+      currentCore = child as UtilityProcess;
+    },
+    onRestart() {
+      fatalScreen?.close();
+      fatalScreen = null;
+      for (const id of windows.ids()) windows.byId(id)?.webContents.send(CORE_RESTARTED_CHANNEL);
+    },
+    onFatal(info) {
+      fatalScreen = showFatalScreen({
+        info,
+        logsDir,
+        onRestart: () => supervisor.restart(),
+        ...(testBuild ? { writeClipboard: (text: string) => (testClipboard = text) } : {}),
+      });
+    },
+  });
+
+  /** One short-lived port for a call the main process makes itself (no window id). */
   async function callCore<T>(call: (client: CoreClient) => Promise<T>): Promise<T> {
-    const { port1, port2 } = new MessageChannelMain();
-    core.postMessage({ type: WINDOW_PORT_MESSAGE, windowId: null }, [port1]);
-    const client = createCoreClient(electronPortTransport(port2));
+    const port = supervisor.connectMain();
+    if (!port) throw new Error('The core is not running.');
+    const client = createCoreClient(electronPortTransport(port));
     try {
       return await call(client);
     } finally {
@@ -66,9 +104,7 @@ function main(): void {
 
   ipcMain.on(CONNECT_CORE_CHANNEL, (event) => {
     const owner = windows.windowFor(event.sender);
-    const { port1, port2 } = new MessageChannelMain();
-    core.postMessage({ type: WINDOW_PORT_MESSAGE, windowId: owner?.id ?? null }, [port1]);
-    event.sender.postMessage(CORE_PORT_CHANNEL, null, [port2]);
+    if (owner) supervisor.connectWindow(event.sender, owner.id);
   });
 
   if (testBuild) {
@@ -81,10 +117,26 @@ function main(): void {
       closeWindow: (windowId) => windows.byId(windowId)?.close(),
       windowUrl: (windowId) => windows.byId(windowId)?.webContents.getURL() ?? '',
       deletedWorkspaces: () => [...deletedWorkspaces],
+      crashCore: () => supervisor.crash(),
+      coreState: () => supervisor.state(),
+      corePid: () => currentCore?.pid ?? -1,
+      clipboardText: () => testClipboard,
+      coreDriverCount: () => callCore(async (client) => (await client.drivers.list()).length),
     });
   }
 
-  app.on('before-quit', () => windows.beginQuit());
+  // Quit: keep every window for restore, then let the core close its connections (at most 3 s).
+  let coreStopped = false;
+  app.on('before-quit', (event) => {
+    windows.beginQuit();
+    if (coreStopped) return;
+    event.preventDefault();
+    void supervisor.shutdown().finally(() => {
+      coreStopped = true;
+      app.quit();
+    });
+  });
+  supervisor.start();
   windows.restoreWindows();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) windows.createWindow();
