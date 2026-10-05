@@ -1,0 +1,151 @@
+import { ftError } from '@suite/contracts';
+
+import type { ShellTabs } from '../services/tabs';
+import type { AppletDefinition, CommandDefinition, FeatureDefinition } from './types';
+
+// The shell's own commands (spec 03 §7.1–7.2), registered like any feature's under the `app` id.
+
+export interface AppFeatureDeps {
+  tabs: ShellTabs;
+  togglePanel(location: 'sidebar' | 'right' | 'bottom'): void;
+  openPalette(): void;
+  newWindow(): void;
+  toggleTheme(): Promise<void>;
+  /** Registered applets, in switcher order. */
+  applets: readonly AppletDefinition[];
+  /** Shows an applet; throws NOT_FOUND for an id that isn't registered. */
+  switchApplet(appletId: string): void;
+}
+
+/** Switching commands (spec 03 §7.1–7.2): by id, by position (⌥⌘1–9 / Ctrl+Alt+1–9) and "Go to" palette entries. */
+function appletCommands(deps: AppFeatureDeps): CommandDefinition<unknown>[] {
+  const several = (): boolean => deps.applets.length > 1;
+  const byId: CommandDefinition<{ appletId: string }> = {
+    id: 'app.switchApplet',
+    title: 'shell.command.switchApplet',
+    category: 'shell.category.app',
+    palette: false,
+    run: ({ appletId }) => deps.switchApplet(appletId),
+  };
+  const byPosition = Array.from({ length: 9 }, (_, i): CommandDefinition<unknown> => ({
+    id: `app.switchApplet${i + 1}`,
+    title: 'shell.command.switchApplet',
+    category: 'shell.category.app',
+    palette: false,
+    keybinding: { mac: `Mod+Alt+${i + 1}`, key: `Ctrl+Alt+${i + 1}` },
+    when: () => several() && deps.applets[i] !== undefined,
+    run: () => {
+      const applet = deps.applets[i];
+      if (applet) deps.switchApplet(applet.id);
+    },
+  }));
+  const goTo = deps.applets.map((applet): CommandDefinition<unknown> => ({
+    id: `app.goToApplet.${applet.id}`,
+    title: applet.title,
+    category: 'shell.category.goTo',
+    icon: applet.icon,
+    when: (c) => several() && c['applet.id'] !== applet.id,
+    run: () => deps.switchApplet(applet.id),
+  }));
+  return [byId, ...byPosition, ...goTo];
+}
+
+export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
+  const active = (): string => {
+    const tab = deps.tabs.active();
+    if (!tab) throw ftError('NOT_FOUND', 'No tab is open');
+    return tab.id;
+  };
+  return {
+    id: 'app',
+    commands: [
+      {
+        id: 'app.commandPalette',
+        title: 'shell.command.commandPalette',
+        category: 'shell.category.app',
+        palette: false,
+        keybinding: { key: 'Mod+Shift+P' },
+        run: () => deps.openPalette(),
+      },
+      {
+        id: 'app.newWindow',
+        title: 'shell.command.newWindow',
+        category: 'shell.category.app',
+        keybinding: { key: 'Mod+Shift+N' },
+        run: () => deps.newWindow(),
+      },
+      {
+        id: 'app.closeTab',
+        title: 'shell.command.closeTab',
+        category: 'shell.category.tabs',
+        keybinding: { key: 'Mod+W' },
+        when: (c) => c['tab.id'] !== null,
+        run: () => deps.tabs.close(active()),
+      },
+      {
+        id: 'app.reopenClosedTab',
+        title: 'shell.command.reopenClosedTab',
+        category: 'shell.category.tabs',
+        keybinding: { key: 'Mod+Shift+T' },
+        when: (c) => c['connection.id'] !== null,
+        run: () => deps.tabs.reopenClosed(),
+      },
+      {
+        id: 'app.nextTab',
+        title: 'shell.command.nextTab',
+        category: 'shell.category.tabs',
+        keybinding: { key: 'Ctrl+Tab' },
+        when: (c) => c['tab.id'] !== null,
+        run: () => deps.tabs.next(),
+      },
+      {
+        id: 'app.previousTab',
+        title: 'shell.command.previousTab',
+        category: 'shell.category.tabs',
+        keybinding: { key: 'Ctrl+Shift+Tab' },
+        when: (c) => c['tab.id'] !== null,
+        run: () => deps.tabs.previous(),
+      },
+      {
+        id: 'app.toggleSidebar',
+        title: 'shell.command.toggleSidebar',
+        category: 'shell.category.view',
+        keybinding: { key: 'Mod+B' },
+        run: () => deps.togglePanel('sidebar'),
+      },
+      {
+        id: 'app.toggleRightPanel',
+        title: 'shell.command.toggleRightPanel',
+        category: 'shell.category.view',
+        keybinding: { mac: 'Mod+Alt+B', key: 'Ctrl+Alt+B' },
+        run: () => deps.togglePanel('right'),
+      },
+      {
+        id: 'app.toggleBottomPanel',
+        title: 'shell.command.toggleBottomPanel',
+        category: 'shell.category.view',
+        keybinding: { key: 'Mod+J' },
+        run: () => deps.togglePanel('bottom'),
+      },
+      {
+        id: 'app.toggleTheme',
+        title: 'shell.command.toggleTheme',
+        category: 'shell.category.view',
+        run: () => deps.toggleTheme(),
+      },
+      ...appletCommands(deps),
+    ],
+    menus: [
+      { menu: 'app.file', command: 'app.newWindow', group: '1-window' },
+      { menu: 'app.file', command: 'app.closeTab', group: '9-tabs' },
+      { menu: 'app.file', command: 'app.reopenClosedTab', group: '9-tabs', order: 1 },
+      { menu: 'app.view', command: 'app.commandPalette', group: '1-palette' },
+      { menu: 'app.view', command: 'app.toggleSidebar', group: '2-layout' },
+      { menu: 'app.view', command: 'app.toggleRightPanel', group: '2-layout', order: 1 },
+      { menu: 'app.view', command: 'app.toggleBottomPanel', group: '2-layout', order: 2 },
+      { menu: 'app.view', command: 'app.toggleTheme', group: '3-theme' },
+      { menu: 'app.window', command: 'app.nextTab', group: '5-tabs' },
+      { menu: 'app.window', command: 'app.previousTab', group: '5-tabs', order: 1 },
+    ],
+  };
+}

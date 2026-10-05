@@ -1,0 +1,60 @@
+import type { ConnectionConfig, Settings } from '@suite/contracts';
+import { watchEffect, type Ref } from 'vue';
+
+// Theme, density and fonts from settings (WP 0.4 item 17), and the window accent from the active connection
+// (item 9, SAFE-4): its color, else its environment's.
+
+export function applyTheme(
+  settings: Readonly<Ref<Settings>>,
+  root: HTMLElement = document.documentElement,
+): () => void {
+  const media =
+    typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  const apply = (): void => {
+    const s = settings.value;
+    const dark =
+      s['appearance.theme'] === 'dark' || (s['appearance.theme'] === 'system' && (media?.matches ?? false));
+    root.classList.toggle('dark', dark);
+    root.dataset['density'] = s['appearance.density'];
+    root.style.setProperty('--ft-ui-font-size', `${s['appearance.uiFontSize']}px`);
+    root.style.setProperty('--ft-grid-font-size', `${s['grid.fontSize']}px`);
+    root.style.setProperty('--ft-editor-font-size', `${s['editor.fontSize']}px`);
+    if (s['grid.fontFamily']) root.style.setProperty('--ft-grid-font-family', s['grid.fontFamily']);
+    else root.style.removeProperty('--ft-grid-font-family');
+    if (s['editor.fontFamily']) root.style.setProperty('--ft-editor-font-family', s['editor.fontFamily']);
+    else root.style.removeProperty('--ft-editor-font-family');
+  };
+  const stop = watchEffect(apply);
+  media?.addEventListener('change', apply);
+  return () => {
+    stop();
+    media?.removeEventListener('change', apply);
+  };
+}
+
+/** The accent for a connection: its own color, else its environment token; null without a connection. */
+export function accentFor(connection: Pick<ConnectionConfig, 'color' | 'environment'> | null): string | null {
+  if (!connection) return null;
+  return connection.color ?? `var(--env-${connection.environment})`;
+}
+
+/** Keeps `--accent-window` and the native frame tint in step with the active connection. */
+export function applyAccent(
+  active: Readonly<Ref<Pick<ConnectionConfig, 'color' | 'environment'> | null>>,
+  setNativeAccent: (color: string | null) => void,
+  root: HTMLElement = document.documentElement,
+): () => void {
+  return watchEffect(() => {
+    const accent = accentFor(active.value);
+    if (accent === null) root.style.removeProperty('--accent-window');
+    else root.style.setProperty('--accent-window', accent);
+    // The native frame needs a concrete color, not a CSS variable.
+    setNativeAccent(
+      active.value
+        ? (active.value.color ??
+            getComputedStyle(root).getPropertyValue(`--env-${active.value.environment}`).trim()) ||
+            null
+        : null,
+    );
+  });
+}

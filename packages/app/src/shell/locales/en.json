@@ -1,0 +1,83 @@
+{
+  "shell": {
+    "category": {
+      "app": "App",
+      "view": "View",
+      "tabs": "Tabs",
+      "goTo": "Go to"
+    },
+    "command": {
+      "commandPalette": "Show command palette",
+      "newWindow": "New window",
+      "closeTab": "Close tab",
+      "reopenClosedTab": "Reopen closed tab",
+      "nextTab": "Next tab",
+      "previousTab": "Previous tab",
+      "toggleSidebar": "Toggle sidebar",
+      "toggleRightPanel": "Toggle right panel",
+      "toggleBottomPanel": "Toggle bottom panel",
+      "toggleTheme": "Toggle light and dark theme",
+      "switchApplet": "Switch applet"
+    },
+    "menu": {
+      "file": "File",
+      "edit": "Edit",
+      "view": "View",
+      "connection": "Connection",
+      "query": "Query",
+      "window": "Window",
+      "help": "Help"
+    },
+    "palette": {
+      "title": "Command palette",
+      "placeholder": "Type a command",
+      "empty": "No matching commands."
+    },
+    "tabs": {
+      "label": "Open tabs",
+      "close": "Close tab",
+      "closeOthers": "Close other tabs",
+      "closeToRight": "Close tabs to the right",
+      "pin": "Pin tab",
+      "unpin": "Unpin tab",
+      "more": "More tabs",
+      "unavailable": "This tab's feature isn't available.",
+      "empty": "No tabs open."
+    },
+    "panel": {
+      "close": "Close panel"
+    },
+    "reconnecting": "Reconnecting to the core…",
+    "mismatch": "This window and the core are different versions. Please restart {brand}.",
+    "welcome": {
+      "title": "{brand}",
+      "body": "Open a connection to start."
+    },
+    "dialog": {
+      "ok": "OK",
+      "cancel": "Cancel",
+      "execution": {
+        "title": "Run {count} statement? | Run {count} statements?",
+        "message": "These statements will run on {connection} ({environment}).",
+        "typeName": "Type {name} to confirm",
+        "confirm": "Run"
+      }
+    },
+    "error": {
+      "copy": "Copy error",
+      "copied": "Copied",
+      "codeWithEngine": "{code} · {engineCode}"
+    },
+    "environment": {
+      "local": "Local",
+      "development": "Development",
+      "testing": "Testing",
+      "staging": "Staging",
+      "production": "Production"
+    },
+    "switcher": {
+      "label": "Applets",
+      "settings": "Settings"
+    }
+  }
+}
