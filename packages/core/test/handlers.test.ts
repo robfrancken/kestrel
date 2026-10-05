@@ -40,6 +40,24 @@ describe('handler discovery', () => {
     expect(() => collectHandlers({ './y.ts': {} })).toThrow(/y\.ts has no default export/);
   });
 
+  it('finds no applet handler files yet: Database is grandfathered in src/handlers/', () => {
+    expect(Object.keys(loadHandlerModules()).every((path) => path.startsWith('../handlers/'))).toBe(true);
+  });
+
+  it('accepts an applet folder registering its own namespace, and names the file with its applet', () => {
+    const one = { default: pendingHandlers('1.7', ['settings.get']) };
+    expect(() =>
+      collectHandlers({ './applets/settings/handlers/a.ts': one, './handlers/b.ts': one }),
+    ).toThrow(/settings\.get is registered twice: in applets\/settings\/handlers\/a\.ts and b\.ts/);
+  });
+
+  it('throws when an applet folder registers another namespace', () => {
+    const one = { default: pendingHandlers('1.7', ['settings.get']) };
+    expect(() => collectHandlers({ '../applets/tinker/handlers/run.ts': one })).toThrow(
+      /applets\/tinker\/handlers\/run\.ts registers settings\.get; applet tinker registers only tinker\.\* methods/,
+    );
+  });
+
   it('makes pending handlers reject UNSUPPORTED, naming the method and the WP', async () => {
     const stub = pendingHandlers('2.5', ['jobs.list'])['jobs.list'];
     await expect(Promise.resolve().then(() => stub?.(undefined, {} as never))).rejects.toMatchObject({

@@ -18,6 +18,26 @@ const ruleTester = new RuleTester({
 
 ruleTester.run('boundaries', rule, {
   valid: [
+    {
+      code: "import { helper } from './helper';",
+      filename: at('packages/app/src/applets/database/features/query/feature.ts'),
+    },
+    {
+      code: "import { grid } from '../../../../shared/grid';",
+      filename: at('packages/app/src/applets/database/features/query/results.ts'),
+    },
+    {
+      code: "import { x } from '../shared';",
+      filename: at('packages/core/src/applets/tinker/handlers/run.ts'),
+    },
+    {
+      code: "import { TINKER_METHODS } from './applets/tinker/methods';",
+      filename: at('packages/contracts/src/methods.ts'),
+    },
+    {
+      code: "import { run } from '../../src/applets/tinker/handlers/run';",
+      filename: at('packages/core/test/applets/run.test.ts'),
+    },
     { code: "import { brand } from '@suite/brand';", filename: at('packages/contracts/src/x.ts') },
     { code: "import { brand } from '@suite/brand';", filename: at('packages/rpc/src/client.ts') },
     { code: "import { brand } from '@suite/brand';", filename: at('packages/ui-kit/src/common/x.ts') },
@@ -74,6 +94,46 @@ ruleTester.run('boundaries', rule, {
     },
   ],
   invalid: [
+    {
+      code: "import { x } from '../../tinker/features/run/feature';",
+      filename: at('packages/app/src/applets/database/features/query.ts'),
+      errors: [{ messageId: 'appletIsolation' }],
+    },
+    {
+      code: "import { x } from '../../deploy/handlers/servers';",
+      filename: at('packages/core/src/applets/tinker/handlers/run.ts'),
+      errors: [{ messageId: 'appletIsolation' }],
+    },
+    {
+      code: "import { x } from '../deploy/methods';",
+      filename: at('packages/contracts/src/applets/tinker/methods.ts'),
+      errors: [{ messageId: 'appletIsolation' }],
+    },
+    {
+      code: "import { x } from '../../deploy/handlers/servers';",
+      filename: at('packages/mock-core/src/applets/tinker/handlers/run.ts'),
+      errors: [{ messageId: 'appletIsolation' }],
+    },
+    {
+      code: "import { x } from '../../applets/database/features/query/feature';",
+      filename: at('packages/app/src/features/settings/feature.ts'),
+      errors: [{ messageId: 'importsApplet' }],
+    },
+    {
+      code: "import { x } from '../applets/database/applet';",
+      filename: at('packages/app/src/shell/registry.ts'),
+      errors: [{ messageId: 'importsApplet' }],
+    },
+    {
+      code: "import { x } from '../applets/tinker/handlers/run';",
+      filename: at('packages/core/src/server/handlers.ts'),
+      errors: [{ messageId: 'importsApplet' }],
+    },
+    {
+      code: "import { x } from '../explorer/feature';",
+      filename: at('packages/app/src/applets/database/features/query/feature.ts'),
+      errors: [{ messageId: 'featureIsolation' }],
+    },
     {
       code: "import { x } from '@suite/contracts';",
       filename: at('packages/brand/src/index.ts'),

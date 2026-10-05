@@ -10,8 +10,9 @@ import type { CoreHandlers } from '@suite/rpc';
 import type { CoreServices, OriginPort } from '../services';
 import type {} from './glob';
 
-// Spec 02 §6.4: handler modules. Each file in src/handlers/ default-exports defineHandlers({...}); the core finds
-// them with import.meta.glob (spec 01 §3.2), so parallel WPs never edit a shared registry.
+// Spec 02 §6.4: handler modules. Each file in src/handlers/ (shared and Database methods) or
+// src/applets/<id>/handlers/ (a later applet's `<id>.*` methods, spec 01 §3.3) default-exports defineHandlers({...});
+// the core finds them with import.meta.glob (spec 01 §3.2), so parallel WPs never edit a shared registry.
 
 export interface HandlerContext {
   /** Aborted when the client cancels the request or its window disconnects. */
@@ -53,11 +54,16 @@ export function collectHandlers(
 ): Map<CoreMethodName, { file: string; handler: CoreHandler<CoreMethodName> }> {
   const found = new Map<CoreMethodName, { file: string; handler: CoreHandler<CoreMethodName> }>();
   for (const [path, module] of Object.entries(modules).sort(([a], [b]) => a.localeCompare(b))) {
-    const file = path.split('/').pop() ?? path;
+    const { file, applet } = handlerFile(path);
     if (!module.default) throw ftError('INTERNAL', `Handler file ${file} has no default export`);
     for (const [method, handler] of Object.entries(module.default)) {
       if (!Object.hasOwn(CORE_METHODS, method))
         throw ftError('INTERNAL', `Handler file ${file} registers unknown method ${method}`);
+      if (applet !== null && !method.startsWith(`${applet}.`))
+        throw ftError(
+          'INTERNAL',
+          `Handler file ${file} registers ${method}; applet ${applet} registers only ${applet}.* methods`,
+        );
       const name = method as CoreMethodName;
       const existing = found.get(name);
       if (existing)
@@ -68,9 +74,18 @@ export function collectHandlers(
   return found;
 }
 
-/** The handler modules in src/handlers/, found at build time. */
+/** A handler file's name for messages, and the applet whose folder holds it (null for src/handlers/). */
+function handlerFile(path: string): { file: string; applet: string | null } {
+  const name = path.split('/').pop() ?? path;
+  const applet = /(?:^|\/)applets\/([^/]+)\/handlers\/[^/]+$/.exec(path)?.[1] ?? null;
+  return { file: applet === null ? name : `applets/${applet}/handlers/${name}`, applet };
+}
+
+/** The handler modules in src/handlers/ and src/applets/<id>/handlers/, found at build time. */
 export function loadHandlerModules(): Record<string, { default?: CoreHandlerMap }> {
-  return import.meta.glob<{ default?: CoreHandlerMap }>('../handlers/*.ts', { eager: true });
+  return import.meta.glob<{ default?: CoreHandlerMap }>(['../handlers/*.ts', '../applets/*/handlers/*.ts'], {
+    eager: true,
+  });
 }
 
 /** Adapts core handlers to the RPC server: each receives the services in its context. */

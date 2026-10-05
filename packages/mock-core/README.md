@@ -52,7 +52,7 @@ Every connection serves the `shop` schema (`src/fixtures/shop.ts`): 29 tables co
 
 ## Adding to a handler
 
-Each namespace has one file in `src/handlers/` that default-exports `defineMockHandlers({ … })`; `drafts.*` and `uiState.*` live in `workspace.ts`, and `console.ts` holds no methods. Files are found with `import.meta.glob`; registering a method twice throws. Handlers get `{ mock, signal, origin, emit }`; shared state and helpers are in `src/runtime/`.
+Each namespace has one file in `src/handlers/` (a later applet's in `src/applets/<id>/handlers/`, registering only `<id>.*` methods) that default-exports `defineMockHandlers({ … })`; `drafts.*` and `uiState.*` live in `workspace.ts`, and `console.ts` holds no methods. Files are found with `import.meta.glob`; registering a method twice throws. Handlers get `{ mock, signal, origin, emit }`; shared state and helpers are in `src/runtime/`.
 
 ## Tests
 

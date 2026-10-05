@@ -48,10 +48,17 @@ export function collectMockHandlers(
   const found = new Map<CoreMethodName, MockHandlerMap[CoreMethodName]>();
   const files = new Map<string, string>();
   for (const [path, module] of Object.entries(modules).sort(([a], [b]) => a.localeCompare(b))) {
-    const file = path.split('/').pop() ?? path;
+    const name = path.split('/').pop() ?? path;
+    const applet = /(?:^|\/)applets\/([^/]+)\/handlers\/[^/]+$/.exec(path)?.[1] ?? null;
+    const file = applet === null ? name : `applets/${applet}/handlers/${name}`;
     for (const [method, handler] of Object.entries(module.default ?? {})) {
       if (!Object.hasOwn(CORE_METHODS, method))
         throw ftError('INTERNAL', `Mock handler file ${file} registers unknown method ${method}`);
+      if (applet !== null && !method.startsWith(`${applet}.`))
+        throw ftError(
+          'INTERNAL',
+          `Mock handler file ${file} registers ${method}; applet ${applet} registers only ${applet}.* methods`,
+        );
       const name = method as CoreMethodName;
       const previous = files.get(name);
       if (previous)
@@ -63,8 +70,9 @@ export function collectMockHandlers(
   return found;
 }
 
+/** src/handlers/ (shared and Database) and src/applets/<id>/handlers/ (a later applet's `<id>.*` methods, spec 01 §3.3). */
 export function loadMockHandlers(): Record<string, HandlerModule> {
-  return import.meta.glob<HandlerModule>('../handlers/*.ts', { eager: true });
+  return import.meta.glob<HandlerModule>(['../handlers/*.ts', '../applets/*/handlers/*.ts'], { eager: true });
 }
 
 /** An in-memory core that implements the whole RPC API (spec 02 §5) and runs in a browser (spec 01 §5.3). */

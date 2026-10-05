@@ -51,6 +51,10 @@ const rule = {
       uiKitInternal:
         'Use the Common* wrappers from @suite/ui-kit; never import shadcn-vue components directly (spec 03 §2.1).',
       relativeCrossPackage: 'Import other workspace packages by name (@suite/...), not by relative path.',
+      appletIsolation:
+        'Applets never import each other ({{from}} → {{to}}). Use command ids, shell services or core data (spec 01 §3.3).',
+      importsApplet:
+        'Code outside src/applets/ never imports an applet ({{to}}); applets register themselves through discovery (spec 01 §3.3).',
       featureIsolation:
         'Features never import each other ({{from}} → {{to}}). Use command ids, shell services or core data (spec 03 §5).',
       shellImportsFeature:
@@ -129,6 +133,22 @@ const rule = {
             return;
           }
           if (element.kind !== 'package') return;
+          const ownApplet = own.kind === 'package' ? own.applet : undefined;
+          if (element.applet !== undefined && element.applet !== ownApplet) {
+            if (ownApplet !== undefined) {
+              context.report({
+                node,
+                messageId: 'appletIsolation',
+                data: { from: ownApplet, to: element.applet },
+              });
+              return;
+            }
+            // contracts aggregates applet catalogs; tests may import what they test.
+            if (ownName !== 'contracts' && !test) {
+              context.report({ node, messageId: 'importsApplet', data: { to: element.applet } });
+              return;
+            }
+          }
           if (
             ownName === 'ui-kit' &&
             element.area === 'ui' &&

@@ -25,6 +25,14 @@ describe('mock handler discovery', () => {
     expect(Object.keys(modules).some((path) => path.endsWith('/console.ts'))).toBe(true);
   });
 
+  it('throws when an applet folder registers another namespace', () => {
+    const one = { default: defineMockHandlers({ 'drivers.list': () => [] }) };
+    expect(() => collectMockHandlers({ '../applets/tinker/handlers/run.ts': one })).toThrow(
+      /applets\/tinker\/handlers\/run\.ts registers drivers\.list; applet tinker registers only tinker\.\* methods/,
+    );
+    expect(() => collectMockHandlers({ '../applets/drivers/handlers/x.ts': one })).not.toThrow();
+  });
+
   it('throws when two files register one method', () => {
     const one = { default: defineMockHandlers({ 'drivers.list': () => [] }) };
     expect(() => collectMockHandlers({ './a.ts': one, './b.ts': one })).toThrow(
