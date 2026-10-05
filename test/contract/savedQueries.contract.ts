@@ -1,0 +1,40 @@
+import { expect } from 'vitest';
+
+import { contract } from './_harness';
+
+// savedQueries.* (spec 02 §5.17). Owner: WP 1.7.
+
+contract('savedQueries', ({ test }) => {
+  test('saves queries and folders, moves them, and deleting a folder moves its queries to its parent', async ({
+    core,
+  }) => {
+    const top = await core.savedQueries.saveFolder({ folder: { name: 'Top', parentId: null, order: 0 } });
+    const inner = await core.savedQueries.saveFolder({
+      folder: { name: 'Inner', parentId: top.id, order: 0 },
+    });
+    const query = await core.savedQueries.save({
+      query: { name: 'Q', sql: 'SELECT 1', folderId: inner.id, connectionId: null, order: 0 },
+    });
+    expect(query.createdAt).toBe(query.updatedAt);
+    const updated = await core.savedQueries.save({ query: { ...query, sql: 'SELECT 2' } });
+    expect(updated).toMatchObject({ id: query.id, sql: 'SELECT 2', createdAt: query.createdAt });
+    await core.savedQueries.deleteFolder({ id: inner.id });
+    let list = await core.savedQueries.list();
+    expect(list.queries.find((q) => q.id === query.id)?.folderId).toBe(top.id);
+    expect(list.folders.find((f) => f.id === inner.id)).toBeUndefined();
+    await core.savedQueries.move({ items: [{ id: query.id, folderId: null, order: 9 }] });
+    list = await core.savedQueries.list();
+    expect(list.queries.find((q) => q.id === query.id)).toMatchObject({ folderId: null, order: 9 });
+    await core.savedQueries.delete({ id: query.id });
+    expect((await core.savedQueries.list()).queries.find((q) => q.id === query.id)).toBeUndefined();
+  });
+
+  test('answers NOT_FOUND for unknown ids', async ({ core }) => {
+    await expect(core.savedQueries.delete({ id: 'no-such-query' })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    await expect(core.savedQueries.deleteFolder({ id: 'no-such-folder' })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+  });
+});
