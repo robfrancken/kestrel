@@ -8,8 +8,10 @@ import { StatementIndex } from './statement-index';
 // debounce and, on large documents, only near the edit (StatementIndex).
 
 const DEBOUNCE_MS = 75;
-/** How long one step of a first build may run before yielding (spec 03 §12: under 50 ms per task). */
+/** How long one step of a build may run before yielding (spec 03 §12: under 50 ms per task). */
 const BUILD_BUDGET_MS = 12;
+/** How long a stalled build waits for the user to pause before its long step. */
+const STALLED_WAIT_MS = 1000;
 
 export interface StatementSpan {
   from: number;
@@ -65,22 +67,35 @@ class CurrentStatementPlugin {
   /** Indexes the document from scratch: in steps when it's large, otherwise on the next recompute. */
   private startIndex(): void {
     this.pending = null;
-    if (this.buildTimer !== null) clearTimeout(this.buildTimer);
-    this.buildTimer = null;
     const { doc } = this.view.state;
     if (this.index.isLarge(doc)) {
       this.index.startBuild(doc);
       this.synced = true;
-      const step = (): void => {
-        this.buildTimer = null;
-        if (!this.index.buildStep(BUILD_BUDGET_MS)) this.buildTimer = setTimeout(step, 0);
-        else this.schedule();
-      };
-      this.buildTimer = setTimeout(step, 0);
+      this.keepBuilding();
     } else {
       this.synced = false;
       this.schedule();
     }
+  }
+
+  /**
+   * Runs a stepped build in slices, then recomputes. A stalled build (an unclosed quote: see
+   * `StatementIndex.buildStep`) waits until the user pauses for its one long step.
+   */
+  private keepBuilding(): void {
+    if (this.buildTimer !== null) clearTimeout(this.buildTimer);
+    this.buildTimer = null;
+    if (!this.index.building) return;
+    const step = (): void => {
+      this.buildTimer = null;
+      if (this.index.stalled) this.index.finish();
+      else if (!this.index.buildStep(BUILD_BUDGET_MS)) {
+        this.buildTimer = setTimeout(step, this.index.stalled ? STALLED_WAIT_MS : 0);
+        return;
+      }
+      this.schedule();
+    };
+    this.buildTimer = setTimeout(step, this.index.stalled ? STALLED_WAIT_MS : 0);
   }
 
   update(update: ViewUpdate): void {
@@ -104,11 +119,15 @@ class CurrentStatementPlugin {
     }, DEBOUNCE_MS);
   }
 
-  /** Brings the index up to the current document (synchronously). */
+  /** Brings the index up to the current document. Cheap while a build runs: the build carries on from the edit. */
   syncIndex(): void {
+    const changed = this.pending !== null || !this.synced;
     this.index.sync(this.view.state.doc, this.synced ? this.pending : null);
     this.pending = null;
     this.synced = true;
+    // A build an edit started or restarted (it may have closed a stalled quote) carries on; with no edit, a
+    // scheduled step stays as it is.
+    if (this.index.building && (changed || this.buildTimer === null)) this.keepBuilding();
   }
 
   recompute(force = false): void {
@@ -116,9 +135,9 @@ class CurrentStatementPlugin {
       clearTimeout(this.timer);
       this.timer = null;
     }
-    // A first build in progress schedules this when it finishes; only a flush waits for it.
-    if (this.index.building && !force) return;
     this.syncIndex();
+    // A build in progress schedules this when it finishes; only a flush (a run event) waits for it.
+    if (this.index.building && !force) return;
     const { state } = this.view;
     const found = this.index.statementAt(state.doc, state.selection.main.head);
     const span = found && { from: found.start, to: found.end };
@@ -144,7 +163,10 @@ export function flushCurrentStatement(view: EditorView): void {
   view.plugin(currentPlugin)?.recompute(true);
 }
 
-/** The statement at `offset`, from the up-to-date index (sql-tools' `statementAt` rules). */
+/**
+ * The statement at `offset` (sql-tools' `statementAt` rules), without waiting for a running build: exact after
+ * `flushCurrentStatement`, otherwise read from around `offset` (see `StatementIndex.statementAtNow`).
+ */
 export function statementAtOffset(
   view: EditorView,
   offset: number,
@@ -152,7 +174,7 @@ export function statementAtOffset(
   const plugin = view.plugin(currentPlugin);
   if (!plugin) return null;
   plugin.syncIndex();
-  return plugin.index.statementAt(view.state.doc, offset);
+  return plugin.index.statementAtNow(view.state.doc, offset);
 }
 
 export const currentStatement = (): Extension => [currentField, currentPlugin];

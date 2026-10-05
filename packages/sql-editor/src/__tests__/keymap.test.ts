@@ -36,6 +36,20 @@ describe('keymap overrides', () => {
     expect(toCodeMirrorKey('Mod++')).toBe('Mod-+');
     expect(toCodeMirrorKey('F5')).toBe('F5');
     expect(toCodeMirrorKey('')).toBeNull();
+    expect(toCodeMirrorKey('Cmd+Option+F')).toBe('Meta-Alt-f');
+    expect(toCodeMirrorKey('Command+Control+X')).toBe('Meta-Ctrl-x');
+    expect(toCodeMirrorKey('Hyper+X')).toBeNull();
+    expect(toCodeMirrorKey('Mod+')).toBeNull();
+  });
+
+  it('drop a malformed key instead of breaking every other key', async () => {
+    const { wrapper, view } = await mountEditor({
+      modelValue: 'SELECT 1;',
+      keymap: { 'editor.find': 'Hyper+Super+F', 'editor.replace': 'Cmd+Option+H' },
+    });
+    expect(press(view, 'Enter', { mod: true })).toBe(true);
+    expect(wrapper.emitted('run')).toHaveLength(1);
+    expect(press(view, '/', { mod: true })).toBe(true);
   });
 
   it('replace the default: the old key no longer runs (or falls through to anything else)', async () => {

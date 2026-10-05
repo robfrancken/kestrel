@@ -42,11 +42,38 @@ export const EDITOR_COMMANDS: Record<string, EditorCommand> = {
   'editor.redo': { run: redo, mac: ['Mod-Shift-z'], other: ['Mod-y', 'Mod-Shift-z'] },
 };
 
-/** 'Mod+Shift+Enter' (KeybindingSpec) → 'Mod-Shift-Enter' (CodeMirror); '' → null (unbound). */
+/** Modifier names a user might write, as CodeMirror spells them. */
+const MODIFIERS: Record<string, string> = {
+  mod: 'Mod',
+  shift: 'Shift',
+  alt: 'Alt',
+  option: 'Alt',
+  opt: 'Alt',
+  ctrl: 'Ctrl',
+  control: 'Ctrl',
+  meta: 'Meta',
+  cmd: 'Meta',
+  command: 'Meta',
+  super: 'Meta',
+  win: 'Meta',
+};
+
+/**
+ * 'Mod+Shift+Enter' (KeybindingSpec) → 'Mod-Shift-Enter' (CodeMirror); '' → null (unbound). A key CodeMirror
+ * wouldn't understand (an unknown modifier, no key) is null too: CodeMirror throws on it, which would break every key.
+ */
 export function toCodeMirrorKey(spec: string): string | null {
-  if (!spec.trim()) return null;
-  const parts = spec.trim().split(/\+(?!$)/);
-  return parts.map((part) => (/^[A-Z]$/.test(part) ? part.toLowerCase() : part)).join('-');
+  const trimmed = spec.trim();
+  if (!trimmed || /\+$/.test(trimmed.replace(/\+\+$/, '+x'))) return null;
+  const parts = trimmed.split(/\+(?!$)/);
+  const base = parts.pop() ?? '';
+  const modifiers: string[] = [];
+  for (const part of parts) {
+    const modifier = MODIFIERS[part.toLowerCase()];
+    if (!modifier) return null;
+    modifiers.push(modifier);
+  }
+  return [...modifiers, /^[A-Z]$/.test(base) ? base.toLowerCase() : base].join('-');
 }
 
 /** A key name in one comparable form for this platform: modifiers resolved and sorted, letters lower case. */
