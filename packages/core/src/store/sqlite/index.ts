@@ -7,9 +7,12 @@ import type { RepoContext } from './context';
 import { createConnectionsRepo } from './connections';
 import { openDatabase } from './database';
 import { createGroupsRepo } from './groups';
+import { createHistoryRepo } from './history';
 import { createKnownHostsRepo } from './known-hosts';
+import { createSavedQueriesRepo } from './saved-queries';
 import { createSecretsRepo } from './secrets';
 import { createUiStateRepo } from './ui-state';
+import { createDraftsRepo, createWorkspaceRepo } from './workspace';
 
 export type SqliteStoreOptions = MemoryStoreOptions;
 
@@ -38,10 +41,10 @@ export function createSqliteStore(file: string, options: SqliteStoreOptions = {}
     groups: createGroupsRepo(ctx),
     secrets,
     knownHosts: createKnownHostsRepo(ctx),
-    history: unimplemented,
-    savedQueries: unimplemented,
-    workspace: unimplemented,
-    drafts: unimplemented,
+    history: createHistoryRepo(ctx),
+    savedQueries: createSavedQueriesRepo(ctx),
+    workspace: createWorkspaceRepo(ctx),
+    drafts: createDraftsRepo(ctx),
     settings: unimplemented,
     uiState: createUiStateRepo(ctx),
     close() {

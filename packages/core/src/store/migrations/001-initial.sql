@@ -32,6 +32,8 @@ CREATE TABLE known_hosts (
 ) STRICT;
 CREATE INDEX known_hosts_host_port ON known_hosts (host, port);
 
+-- seq is time-ordered (executedAt in ms × 1024 + a counter), so newest-first is rowid order: the FTS index and the
+-- table both walk it backwards and stop at the page limit instead of sorting every match.
 CREATE TABLE query_history (
   seq INTEGER PRIMARY KEY,
   id TEXT NOT NULL UNIQUE,
@@ -47,8 +49,8 @@ CREATE TABLE query_history (
   error_message TEXT,
   origin TEXT NOT NULL
 ) STRICT;
-CREATE INDEX query_history_executed ON query_history (executed_at DESC, id DESC);
-CREATE INDEX query_history_connection ON query_history (connection_id, executed_at DESC, id DESC);
+CREATE INDEX query_history_connection ON query_history (connection_id, seq);
+CREATE INDEX query_history_status ON query_history (status, seq);
 
 -- Trigram tokens make a search a case-insensitive substring match, whatever the SQL's punctuation.
 CREATE VIRTUAL TABLE query_history_fts USING fts5 (

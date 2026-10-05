@@ -1,7 +1,7 @@
-import type { ConnectionConfig } from '@suite/contracts';
+import type { ConnectionConfig, WorkspaceState } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { STORES, connection, useStore } from './fixtures';
+import { STORES, connection, historyEntry, useStore } from './fixtures';
 
 describe.each(STORES)('%s store', (_name, make) => {
   const f = useStore(make);
@@ -170,6 +170,260 @@ describe.each(STORES)('%s store', (_name, make) => {
       f.store.knownHosts.remove(added.id);
       f.store.knownHosts.remove('missing');
       expect(f.store.knownHosts.list().map((k) => k.port)).toEqual([2222]);
+    });
+  });
+
+  describe('history', () => {
+    const seed = (): void => {
+      f.store.history.add(historyEntry('2026-10-01T00:00:00.000Z', { sql: 'SELECT * FROM users' }));
+      f.store.history.add(
+        historyEntry('2026-10-02T00:00:00.000Z', {
+          sql: 'DELETE FROM users',
+          status: 'error',
+          errorMessage: 'boom',
+          rowCount: null,
+        }),
+      );
+      f.store.history.add(historyEntry('2026-10-02T05:00:00.000Z', { connectionId: 'c2', sql: 'select 2' }));
+    };
+
+    it('stores every field and searches newest first', () => {
+      seed();
+      const found = f.store.history.search({ limit: 10 });
+      expect(found.map((e) => e.sql)).toEqual(['select 2', 'DELETE FROM users', 'SELECT * FROM users']);
+      expect(found[1]).toEqual({
+        ...historyEntry('2026-10-02T00:00:00.000Z', {
+          sql: 'DELETE FROM users',
+          status: 'error',
+          errorMessage: 'boom',
+          rowCount: null,
+        }),
+        id: 'id-000002',
+      });
+    });
+
+    it('filters by text (case-insensitive substring), connection, status and the before cursor', () => {
+      seed();
+      expect(f.store.history.search({ text: 'USERS', limit: 10 }).map((e) => e.sql)).toEqual([
+        'DELETE FROM users',
+        'SELECT * FROM users',
+      ]);
+      expect(
+        f.store.history.search({ text: 'from users', connectionId: 'c1', status: 'ok', limit: 10 }),
+      ).toHaveLength(1);
+      expect(f.store.history.search({ text: ' 2', limit: 10 }).map((e) => e.sql)).toEqual(['select 2']);
+      expect(f.store.history.search({ text: 'nothing like this', limit: 10 })).toEqual([]);
+      expect(f.store.history.search({ connectionId: 'c2', limit: 10 })).toHaveLength(1);
+      expect(f.store.history.search({ status: 'error', limit: 10 })[0]?.sql).toBe('DELETE FROM users');
+      expect(f.store.history.search({ before: '2026-10-02T00:00:00.000Z', limit: 10 })[0]?.sql).toBe(
+        'SELECT * FROM users',
+      );
+    });
+
+    it('pages with limit and the before cursor', () => {
+      for (let day = 1; day <= 9; day++) f.store.history.add(historyEntry(`2026-09-0${day}T00:00:00.000Z`));
+      const first = f.store.history.search({ text: 'select', limit: 4 });
+      const second = f.store.history.search({ text: 'select', limit: 4, before: first.at(-1)?.executedAt });
+      const third = f.store.history.search({ text: 'select', limit: 4, before: second.at(-1)?.executedAt });
+      expect([...first, ...second, ...third].map((e) => e.executedAt.slice(8, 10))).toEqual([
+        '09',
+        '08',
+        '07',
+        '06',
+        '05',
+        '04',
+        '03',
+        '02',
+        '01',
+      ]);
+    });
+
+    it('treats search text literally, whatever FTS syntax it contains', () => {
+      const sqls = [
+        `SELECT "name" FROM t`,
+        'SELECT a NEAR b',
+        'SELECT count(*) FROM t',
+        'SELECT 1 -- note',
+        'SELECT x FROM t WHERE a = 1 AND b = 2 OR NOT c',
+        "SELECT 'it''s' ^ col:val",
+      ];
+      sqls.forEach((sql, i) => f.store.history.add(historyEntry(`2026-10-01T00:00:0${i}.000Z`, { sql })));
+      const find = (text: string): string[] => f.store.history.search({ text, limit: 10 }).map((e) => e.sql);
+      expect(find('"name"')).toEqual([sqls[0]]);
+      expect(find('"')).toEqual([sqls[0]]);
+      expect(find('a NEAR b')).toEqual([sqls[1]]);
+      expect(find('NEAR(')).toEqual([]);
+      expect(find('count(*)')).toEqual([sqls[2]]);
+      expect(find('*')).toEqual([sqls[2]]);
+      expect(find('-- note')).toEqual([sqls[3]]);
+      expect(find('-')).toEqual([sqls[3]]);
+      expect(find('AND b = 2 OR NOT')).toEqual([sqls[4]]);
+      expect(find("'it''s' ^ col:val")).toEqual([sqls[5]]);
+      expect(find('^')).toEqual([sqls[5]]);
+      expect(find(':')).toEqual([sqls[5]]);
+      expect(find('')).toHaveLength(sqls.length);
+    });
+
+    it('deletes entries and clears one connection or everything', () => {
+      seed();
+      f.store.history.delete(['id-000001', 'missing']);
+      expect(f.store.history.search({ limit: 10 })).toHaveLength(2);
+      expect(f.store.history.search({ text: 'select *', limit: 10 })).toEqual([]);
+      f.store.history.clear('c2');
+      expect(f.store.history.search({ limit: 10 }).map((e) => e.connectionId)).toEqual(['c1']);
+      expect(f.store.history.search({ text: 'select 2', limit: 10 })).toEqual([]);
+      f.store.history.clear();
+      expect(f.store.history.search({ limit: 10 })).toEqual([]);
+    });
+
+    it('prunes by age and by count, 0 meaning no limit, and returns how many it removed', () => {
+      f.clock.now = '2026-10-10T00:00:00.000Z';
+      for (let day = 1; day <= 9; day++) f.store.history.add(historyEntry(`2026-10-0${day}T00:00:00.000Z`));
+      expect(f.store.history.prune({ maxEntries: 0, retentionDays: 0 })).toBe(0);
+      expect(f.store.history.prune({ maxEntries: 0, retentionDays: 5 })).toBe(4); // keeps the 5th onwards
+      expect(f.store.history.search({ limit: 10 }).at(-1)?.executedAt).toBe('2026-10-05T00:00:00.000Z');
+      expect(f.store.history.prune({ maxEntries: 3, retentionDays: 0 })).toBe(2);
+      expect(f.store.history.search({ limit: 10 }).map((e) => e.executedAt.slice(8, 10))).toEqual([
+        '09',
+        '08',
+        '07',
+      ]);
+      expect(f.store.history.search({ text: 'select', limit: 10 })).toHaveLength(3);
+      expect(f.store.history.prune({ maxEntries: 3, retentionDays: 30 })).toBe(0);
+    });
+  });
+
+  describe('saved queries', () => {
+    const query = (id: string, extra: object = {}) => ({
+      id,
+      name: `query ${id}`,
+      sql: 'SELECT 1',
+      folderId: null,
+      connectionId: null,
+      order: 0,
+      createdAt: '2026-10-02T10:00:00.000Z',
+      updatedAt: '2026-10-02T10:00:00.000Z',
+      ...extra,
+    });
+    const folder = (id: string, extra: object = {}) => ({
+      id,
+      name: `folder ${id}`,
+      parentId: null,
+      order: 0,
+      ...extra,
+    });
+
+    it('saves, replaces, lists in order and deletes queries and folders', () => {
+      f.store.savedQueries.save(query('q2', { order: 1 }));
+      f.store.savedQueries.save(query('q1', { connectionId: 'c1' }));
+      f.store.savedQueries.save(query('q1', { connectionId: 'c1', sql: 'SELECT 2' }));
+      f.store.savedQueries.saveFolder(folder('f1'));
+      expect(f.store.savedQueries.list()).toEqual({
+        queries: [query('q1', { connectionId: 'c1', sql: 'SELECT 2' }), query('q2', { order: 1 })],
+        folders: [folder('f1')],
+      });
+      f.store.savedQueries.delete('q2');
+      f.store.savedQueries.delete('missing');
+      expect(f.store.savedQueries.list().queries.map((q) => q.id)).toEqual(['q1']);
+    });
+
+    it("deletes a folder, moving its queries and child folders to the folder's parent", () => {
+      f.store.savedQueries.saveFolder(folder('top'));
+      f.store.savedQueries.saveFolder(folder('f1', { parentId: 'top' }));
+      f.store.savedQueries.saveFolder(folder('f2', { parentId: 'f1' }));
+      f.store.savedQueries.save(query('q1', { folderId: 'f1' }));
+      f.store.savedQueries.save(query('q2', { folderId: 'f2' }));
+      f.store.savedQueries.deleteFolder('f1');
+      f.store.savedQueries.deleteFolder('missing');
+      const { queries, folders } = f.store.savedQueries.list();
+      expect(folders.map((x) => [x.id, x.parentId])).toEqual([
+        ['f2', 'top'],
+        ['top', null],
+      ]);
+      expect(queries.map((q) => [q.id, q.folderId])).toEqual([
+        ['q1', 'top'],
+        ['q2', 'f2'],
+      ]);
+    });
+
+    it('moves queries between folders', () => {
+      f.store.savedQueries.save(query('q1'));
+      f.store.savedQueries.save(query('q2', { order: 1 }));
+      f.store.savedQueries.move([
+        { id: 'q2', folderId: 'f1', order: 0 },
+        { id: 'missing', folderId: null, order: 0 },
+      ]);
+      expect(f.store.savedQueries.list().queries.map((q) => [q.id, q.folderId, q.order])).toEqual([
+        ['q1', null, 0],
+        ['q2', 'f1', 0],
+      ]);
+    });
+  });
+
+  describe('workspace, drafts and UI state', () => {
+    const layout = {
+      sidebarWidth: 260,
+      rightPanel: { open: false, width: 320, view: null },
+      bottomPanel: { open: true, height: 200, view: 'consoleLog' },
+    };
+    const state = (windowId: string): WorkspaceState => ({
+      windowId,
+      activeApplet: 'database',
+      database: {
+        activeConnectionId: 'c1',
+        connections: [
+          {
+            connectionId: 'c1',
+            tabs: [
+              { id: 't1', type: 'query', title: 'Q', connectionId: 'c1', pinned: false, payload: { n: [1] } },
+            ],
+            activeTabId: 't1',
+            database: 'app',
+            schema: 'public',
+          },
+        ],
+        layout,
+      },
+      applets: { deploy: { layout, data: { written: 'by a newer version' } } },
+    });
+
+    it('saves, loads, lists and deletes windows, keeping unknown applets', () => {
+      expect(f.store.workspace.load('w1')).toBeNull();
+      f.store.workspace.save(state('w2'));
+      f.store.workspace.save(state('w1'));
+      f.store.workspace.save({ ...state('w1'), activeApplet: 'deploy' });
+      expect(f.store.workspace.load('w1')).toEqual({ ...state('w1'), activeApplet: 'deploy' });
+      expect(f.store.workspace.listWindows()).toEqual(['w1', 'w2']);
+      f.store.workspace.deleteWindow('w2');
+      f.store.workspace.deleteWindow('missing');
+      expect(f.store.workspace.listWindows()).toEqual(['w1']);
+    });
+
+    it('saves, gets and deletes drafts', () => {
+      const draft = {
+        tabId: 't1',
+        content: 'SELECT 1',
+        cursor: 3,
+        selection: { from: 0, to: 6 },
+        updatedAt: f.clock.now,
+      };
+      expect(f.store.drafts.get('t1')).toBeNull();
+      f.store.drafts.save(draft);
+      f.store.drafts.save({ ...draft, content: 'SELECT 2', selection: null });
+      expect(f.store.drafts.get('t1')).toEqual({ ...draft, content: 'SELECT 2', selection: null });
+      f.store.drafts.delete('t1');
+      f.store.drafts.delete('missing');
+      expect(f.store.drafts.get('t1')).toBeNull();
+    });
+
+    it('keeps UI state as JSON, null when unset', () => {
+      expect(f.store.uiState.get('k')).toBeNull();
+      f.store.uiState.set('k', { columns: [{ id: 'a', width: 120 }] });
+      f.store.uiState.set('n', 5);
+      expect(f.store.uiState.get('k')).toEqual({ columns: [{ id: 'a', width: 120 }] });
+      expect(f.store.uiState.get('n')).toBe(5);
+      f.store.uiState.set('n', 'text');
+      expect(f.store.uiState.get('n')).toBe('text');
     });
   });
 });
