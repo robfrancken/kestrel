@@ -3,7 +3,7 @@ import type { SqlDialect } from '@suite/sql-tools';
 import { CommonButton, CommonNativeSelect, CommonNativeSelectOption } from '@suite/ui-kit';
 import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef } from 'vue';
 
-import type { ErrorMarker, RunEvent, SqlEditorApi } from '../src/api';
+import type { CursorChangeEvent, ErrorMarker, RunEvent, SqlEditorApi } from '../src/api';
 import { SqlEditor } from '../src/index';
 import type { EditorSettings } from '../src/types';
 import { demoSchemaProvider, largeScript, SAMPLE } from './fixture';
@@ -25,6 +25,7 @@ const editorKey = ref(0);
 const errorMarkers = shallowRef<ErrorMarker[]>([]);
 const lastRun = shallowRef<RunEvent | null>(null);
 const formatCount = ref(0);
+const cursor = shallowRef<CursorChangeEvent | null>(null);
 const loadMs = ref<number | null>(null);
 const typing = shallowRef<{ samples: number; median: number; p95: number; max: number } | null>(null);
 const settings = ref<EditorSettings>({
@@ -84,10 +85,15 @@ function onKeydown(): void {
 
 function onUpdate(next: string): void {
   value.value = next;
+}
+
+// Every typed character moves the cursor, so cursor-change marks the end of the keystroke's work.
+function onCursor(event: CursorChangeEvent): void {
+  cursor.value = event;
   if (keydownAt === null) return;
   const started = keydownAt;
   keydownAt = null;
-  // The editor's DOM is updated after this listener returns; measure once the current task's work is done.
+  // The editor's DOM is updated after its listeners return; measure once that synchronous work is done.
   queueMicrotask(() => {
     document.querySelector('.cm-content')?.getBoundingClientRect();
     samples.push(performance.now() - started);
@@ -151,12 +157,16 @@ const lastRunText = computed(() => (lastRun.value ? JSON.stringify(lastRun.value
         :error-markers="errorMarkers"
         @update:model-value="onUpdate"
         @run="lastRun = $event"
+        @cursor-change="onCursor"
         @format="formatCount++"
       />
     </main>
-    <footer class="grid grid-cols-4 gap-2 border-t border-border p-2 font-mono text-xs text-muted-foreground">
+    <footer class="grid grid-cols-5 gap-2 border-t border-border p-2 font-mono text-xs text-muted-foreground">
       <span
         >run: <output data-testid="demo.lastRun">{{ lastRunText }}</output></span
+      >
+      <span
+        >cursor: <output data-testid="demo.cursor">{{ cursor ? JSON.stringify(cursor) : '' }}</output></span
       >
       <span
         >format requests: <output data-testid="demo.formatCount">{{ formatCount }}</output></span

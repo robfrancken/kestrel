@@ -1,6 +1,6 @@
 import { insertNewlineAndIndent, undo } from '@codemirror/commands';
 import { flushPromises, mount } from '@vue/test-utils';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h } from 'vue';
 
 import { SQLite } from '@codemirror/lang-sql';
@@ -10,7 +10,7 @@ import { schemaProviderFacet } from '../cm/completion/source';
 import { sqlDialect } from '../cm/dialects';
 import { runHintText } from '../cm/run';
 import { SqlEditor } from '../index';
-import { apiOf, mountEditor, SETTINGS, typeText, viewOf } from './helpers';
+import { apiOf, mountEditor, press, SETTINGS, typeText, viewOf } from './helpers';
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -62,6 +62,38 @@ describe('<SqlEditor> component shell', () => {
     expect(wrapper.emitted('update:modelValue')).toHaveLength(1);
     undo(view);
     expect(view.state.doc.toString()).toBe('a');
+  });
+
+  it('does not re-read the document when the host echoes the value it was just given', async () => {
+    const { wrapper, view } = await mountEditor({ modelValue: 'a' });
+    view.dispatch({ selection: { anchor: 1 } });
+    typeText(view, 'b');
+    const emitted = wrapper.emitted<[string]>('update:modelValue')?.at(-1)?.[0] ?? '';
+    const toString = vi.spyOn(view.state.doc, 'toString');
+    await wrapper.setProps({ modelValue: emitted });
+    expect(toString).not.toHaveBeenCalled();
+  });
+
+  it('emits update:modelValue at most every 100 ms on very large documents, flushing before run', async () => {
+    vi.useFakeTimers();
+    try {
+      const big = 'SELECT 1;\n'.repeat(110_000);
+      const { wrapper, view } = await mountEditor({ modelValue: big });
+      view.dispatch({ selection: { anchor: 0 } });
+      typeText(view, 'a');
+      typeText(view, 'b');
+      expect(wrapper.emitted('update:modelValue')).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(120);
+      expect(wrapper.emitted<[string]>('update:modelValue')).toEqual([['ab' + big]]);
+      typeText(view, 'c');
+      press(view, 'Enter', { mod: true, shift: true });
+      expect(wrapper.emitted<[string]>('update:modelValue')?.at(-1)).toEqual(['abc' + big]);
+      expect(wrapper.emitted('run')).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(wrapper.emitted('update:modelValue')).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('blocks user edits when readOnly', async () => {

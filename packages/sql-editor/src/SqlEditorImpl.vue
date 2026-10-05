@@ -41,9 +41,36 @@ const providerCompartment = new Compartment();
 const keymapCompartment = new Compartment();
 const phrasesCompartment = new Compartment();
 
+/** The value last emitted as `update:modelValue` (compared by identity, so a large document isn't re-read). */
+let lastEmitted: string | null = null;
+
+/**
+ * Turning a document of several megabytes into a string takes milliseconds, too long to do on every keystroke
+ * (acceptance criterion 4). Above this size, `update:modelValue` is emitted at most every EMIT_INTERVAL_MS, and
+ * always before a run or format event, on blur and on unmount.
+ */
+const LARGE_DOC = 1_000_000;
+const EMIT_INTERVAL_MS = 100;
+let emitTimer: ReturnType<typeof setTimeout> | null = null;
+
+function emitValue(): void {
+  if (emitTimer !== null) clearTimeout(emitTimer);
+  emitTimer = null;
+  const current = view.value;
+  if (!current) return;
+  lastEmitted = current.state.doc.toString();
+  emit('update:modelValue', lastEmitted);
+}
+
+/** Emits a pending value now. */
+function flushValue(): void {
+  if (emitTimer !== null) emitValue();
+}
+
 const listener = EditorView.updateListener.of((update) => {
   if (update.docChanged && !update.transactions.some((tr) => tr.annotation(fromHost))) {
-    emit('update:modelValue', update.state.doc.toString());
+    if (update.state.doc.length < LARGE_DOC) emitValue();
+    else emitTimer ??= setTimeout(emitValue, EMIT_INTERVAL_MS);
   }
   if (update.selectionSet) {
     const { from, to, head } = update.state.selection.main;
@@ -66,9 +93,16 @@ onMounted(() => {
         providerCompartment.of(schemaProviderFacet.of(props.schemaProvider && toRaw(props.schemaProvider))),
         currentStatement(),
         diagnosticsExtensions(),
-        formatListener.of(() => emit('format')),
+        formatListener.of(() => {
+          flushValue();
+          emit('format');
+        }),
+        EditorView.domEventHandlers({ blur: () => flushValue() }),
         runExtensions(),
-        runListener.of((event) => emit('run', event)),
+        runListener.of((event) => {
+          flushValue();
+          emit('run', event);
+        }),
         hintCompartment.of(runHintText.of(props.noStatementHint)),
         keymapCompartment.of(editorKeymap(props.keymap)),
         phrasesCompartment.of(EditorState.phrases.of(props.phrases)),
@@ -87,6 +121,7 @@ function showErrorMarkers(markers: readonly ErrorMarker[]): void {
 watch(() => props.errorMarkers, showErrorMarkers);
 
 onBeforeUnmount(() => {
+  flushValue();
   view.value?.destroy();
   view.value = null;
 });
@@ -96,6 +131,11 @@ watch(
   (value) => {
     const current = view.value;
     if (!current) return;
+    // The host echoing what we just emitted: nothing to do, and no need to compare a large document.
+    if (value === lastEmitted) return;
+    lastEmitted = null;
+    if (emitTimer !== null) clearTimeout(emitTimer);
+    emitTimer = null;
     const changes = diffChange(current.state.doc, value);
     if (changes) current.dispatch({ changes, annotations: [fromHost.of(true), isolateHistory.of('full')] });
   },
@@ -136,7 +176,10 @@ const api: SqlEditorApi = {
       selection: EditorSelection.single(clamp(from), clamp(to)),
       effects: EditorView.scrollIntoView(clamp(from), { y: 'center' }),
     }),
-  format: () => emit('format'),
+  format: () => {
+    flushValue();
+    emit('format');
+  },
   formatWith: (fn) => {
     const current = view.value;
     if (!current) return;
