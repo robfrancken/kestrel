@@ -3,11 +3,11 @@ import { setImmediate as yieldToLoop } from 'node:timers/promises';
 import {
   ftError,
   type CellValue,
-  type ColumnMeta,
   type EditableInfo,
   type FtError,
   type FtErrorException,
   type ResultInfo,
+  type SortSpec,
 } from '@suite/contracts';
 
 import type { CorePaths, Logger, OriginPort, ResultStore, ResultWriter } from '../../services';
@@ -16,6 +16,7 @@ import { MemoryTier } from './memory-tier';
 import { removeStaleSpillDirs, SpillDb } from './spill-db';
 import { SpillTier } from './spill-tier';
 import { LARGE_BYTES } from './values';
+import { buildView } from './view';
 
 // The result store (spec 01 §4.3, 02 §6.3). Every result starts in the memory tier and moves to the spill tier (a
 // table in a per-process SQLite file) when it passes the per-result limits, or when the store passes its budget and
@@ -69,6 +70,8 @@ export interface ResultStoreHandle extends ResultStore {
   /** Closes every result and removes the store's files. */
   dispose(): void;
 }
+
+type ResultMeta = Parameters<ResultStore['create']>[0];
 
 export interface Entry {
   info: ResultInfo;
@@ -283,6 +286,31 @@ export function createResultStore(deps: ResultStoreDeps): ResultStoreHandle {
     return tier;
   };
 
+  function newEntry(meta: ResultMeta, memory: MemoryTier | null): Entry {
+    const entry: Entry = {
+      info: {
+        resultId: newResultId(),
+        runId: meta.runId,
+        statementIndex: meta.statementIndex,
+        columns: structuredClone(meta.columns),
+        rowCount: 0,
+        complete: false,
+        truncated: false,
+        editable: null,
+        notEditableReason: null,
+      },
+      origin: meta.origin,
+      memory,
+      spill: null,
+      migrating: null,
+      spillFailed: false,
+      queue: Promise.resolve(),
+      closed: false,
+    };
+    entries.set(entry.info.resultId, entry);
+    return entry;
+  }
+
   function closeEntry(entry: Entry): void {
     entry.closed = true;
     entries.delete(entry.info.resultId);
@@ -298,34 +326,8 @@ export function createResultStore(deps: ResultStoreDeps): ResultStoreHandle {
   }
 
   return {
-    create(meta: {
-      columns: ColumnMeta[];
-      runId: string | null;
-      statementIndex: number | null;
-      origin: OriginPort;
-    }) {
-      const entry: Entry = {
-        info: {
-          resultId: newResultId(),
-          runId: meta.runId,
-          statementIndex: meta.statementIndex,
-          columns: structuredClone(meta.columns),
-          rowCount: 0,
-          complete: false,
-          truncated: false,
-          editable: null,
-          notEditableReason: null,
-        },
-        origin: meta.origin,
-        memory: new MemoryTier(limits.largeBytes),
-        spill: null,
-        migrating: null,
-        spillFailed: false,
-        queue: Promise.resolve(),
-        closed: false,
-      };
-      entries.set(entry.info.resultId, entry);
-      return writer(entry);
+    create(meta) {
+      return writer(newEntry(meta, new MemoryTier(limits.largeBytes)));
     },
 
     info: (resultId) => structuredClone(get(resultId).info),
@@ -352,12 +354,63 @@ export function createResultStore(deps: ResultStoreDeps): ResultStoreHandle {
       return tierOf(entry).cell(row, column);
     },
 
-    view(): Promise<ResultInfo> {
-      return Promise.reject(ftError('UNSUPPORTED', 'Result views are not implemented yet'));
+    async view(resultId, sort: SortSpec[], filterText: string | null): Promise<ResultInfo> {
+      const source = get(resultId);
+      if (!source.info.complete)
+        throw ftError('INVALID_INPUT', 'The result is still loading', {
+          hint: 'Sort or filter it once every row has arrived.',
+        });
+      const names = source.info.columns.map((c) => c.name);
+      const spec = sort.map((s) => ({ column: names.indexOf(s.column), desc: s.direction === 'desc' }));
+      const unknown = sort.find((_, i) => (spec[i]?.column ?? -1) < 0);
+      if (unknown) throw ftError('INVALID_INPUT', `Unknown sort column ${unknown.column}`);
+      if (!source.spill) await migrate(source);
+      if (source.closed || !source.spill) throw notFound(resultId);
+      const n = spillDb.newTable();
+      const tables = { rows: `r${n}`, side: `b${n}` };
+      const columnCount = source.info.columns.length;
+      let count: number;
+      try {
+        count = buildView(spillDb.db, source.spill.tables, tables, columnCount, { sort: spec, filterText });
+      } catch (error) {
+        try {
+          spillDb.db.exec(`DROP TABLE IF EXISTS ${tables.rows}; DROP TABLE IF EXISTS ${tables.side};`);
+        } catch {
+          // Nothing to drop.
+        }
+        throw ioError(error);
+      }
+      const entry = newEntry(
+        {
+          columns: source.info.columns,
+          runId: source.info.runId,
+          statementIndex: source.info.statementIndex,
+          origin: source.origin,
+        },
+        null,
+      );
+      entry.spill = new SpillTier(spillDb, columnCount, limits.largeBytes, { tables, count });
+      entry.info.rowCount = count;
+      entry.info.complete = true;
+      entry.info.truncated = source.info.truncated;
+      return structuredClone(entry.info);
     },
 
-    iterate(): AsyncIterable<CellValue[][]> {
-      throw ftError('UNSUPPORTED', 'Iterating results is not implemented yet');
+    iterate(resultId, batchSize): AsyncIterable<CellValue[][]> {
+      const entry = get(resultId);
+      if (!Number.isInteger(batchSize) || batchSize <= 0)
+        throw ftError('INVALID_INPUT', 'batchSize must be a positive integer');
+      return {
+        async *[Symbol.asyncIterator]() {
+          for (let offset = 0; ; offset += batchSize) {
+            if (entry.closed) throw notFound(resultId);
+            const end = Math.min(entry.info.rowCount, offset + batchSize);
+            if (end <= offset) return;
+            yield tierOf(entry).rows(offset, end);
+            await pause();
+          }
+        },
+      };
     },
 
     setEditable(resultId, editable: EditableInfo | null) {

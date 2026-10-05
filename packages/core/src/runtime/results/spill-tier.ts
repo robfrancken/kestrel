@@ -7,7 +7,7 @@ import { fullValue, windowRow } from './values';
 
 // One result in the spill database. Table r<n> holds a row per result row, 1-based in `i`: the window form of its cells
 // (`cells`), whether any cell has a full value in the side table (`big`), its quick-filter text (`ft`) and one sort
-// key per column (`k0`, `k1`, …). Table b<n> holds the full values that windows don't show: binary bytes and values
+// key per column (`k0`, `k1`, …); a view's rows also record their source row (`src`). Table b<n> holds the full values that windows don't show: binary bytes and values
 // over the large threshold.
 
 export interface SpillTables {
@@ -130,7 +130,7 @@ export function createTables(db: Database.Database, tables: SpillTables, columnC
   const keys = Array.from({ length: columnCount }, (_, c) => `, k${c} TEXT`).join('');
   db.exec(
     `CREATE TABLE ${tables.rows} (i INTEGER PRIMARY KEY, cells TEXT NOT NULL, big INTEGER NOT NULL, ` +
-      `ft TEXT NOT NULL${keys});` +
+      `ft TEXT NOT NULL, src INTEGER${keys});` +
       `CREATE TABLE ${tables.side} (i INTEGER NOT NULL, c INTEGER NOT NULL, v TEXT NOT NULL, PRIMARY KEY (i, c)) ` +
       'WITHOUT ROWID;',
   );
