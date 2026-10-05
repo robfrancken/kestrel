@@ -193,6 +193,12 @@ export function fakeSsh(
           keyBase64,
           fingerprintSha256: `SHA256:${keyBase64}`,
         });
+        const failAt = api.fail?.data?.['hop'];
+        if (api.fail && failAt === hop) {
+          const error = api.fail;
+          api.fail = null;
+          throw new FtErrorException(error);
+        }
         if (decision === 'reject')
           throw ftError('SSH_HOST_KEY_UNKNOWN', `Host key for ${resolved.host} rejected`, { data: { hop } });
         tunnel.emit({ type: 'hopConnected', hop, durationMs: 5 });

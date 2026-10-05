@@ -12,20 +12,27 @@ import {
   type TestResult,
 } from '@suite/contracts';
 import type { DriverDescriptor } from '@suite/driver-api';
-import type { SshEvent, SshTunnel } from '@suite/ssh';
 
-import type { ConnectionManager, DriverRegistry, EventBus, Logger, OriginPort } from '../services';
+import type {
+  ConnectionManager,
+  DriverRegistry,
+  EventBus,
+  InternalSessionKey,
+  Logger,
+  OriginPort,
+} from '../services';
 import type { AppStore } from '../store/types';
 import { ConnectionRuntime } from './connection-runtime';
-import { createHostKeyVerifier } from './host-keys';
 import { registerInternals } from './internals';
 import { effectiveLevel } from './levels';
-import { createManagedSession } from './managed-session';
+import { createManagedSession, type RuntimeSession } from './managed-session';
 import { buildConnectParams } from './params';
 import type { PromptManager } from './prompts';
 import { seal, unseal } from './sealed';
 import type { RuntimeSecretBroker } from './secrets';
 import type { SshApi } from './ssh-api';
+import { createConnectionTester } from './test-connection';
+import { createTunnelOpener } from './tunnel';
 
 export interface ConnectionManagerDeps {
   store: AppStore;
@@ -44,6 +51,11 @@ export interface ConnectionManagerDeps {
 export interface RuntimeConnectionManager extends ConnectionManager {
   open(connectionId: string, origin: OriginPort, signal?: AbortSignal): Promise<ConnectionInfo>;
   test(draft: ConnectionDraft, origin: OriginPort, signal?: AbortSignal): Promise<TestResult>;
+  session(
+    connectionId: string,
+    key: InternalSessionKey,
+    opts?: { database?: string | null },
+  ): Promise<RuntimeSession>;
   invalidate(connectionId: string): void;
   connectionState(connectionId: string): { state: ConnectionState; error: FtError | null };
   releaseOrigin(origin: OriginPort): Promise<void>;
@@ -51,67 +63,6 @@ export interface RuntimeConnectionManager extends ConnectionManager {
   ready(connectionId: string): ConnectionRuntime;
   maxSessions(): number;
   debugState(): unknown[];
-}
-
-/** What opening a tunnel needs; shared by open() and test(). */
-export interface TunnelRequest {
-  config: Pick<ConnectionConfig, 'ssh' | 'host' | 'port'>;
-  connectionId: string | null;
-  descriptor: DriverDescriptor;
-  origin: OriginPort;
-  signal?: AbortSignal;
-  onEvent(event: SshEvent): void;
-  getSecret(hop: number, kind: 'password' | 'passphrase'): Promise<string | null>;
-}
-
-export type TunnelOpener = (request: TunnelRequest) => Promise<SshTunnel>;
-
-/**
- * Opens an SSH tunnel (spec 01 §4.8) with keepalive from settings, host-key trust, and keyboard-interactive and
- * secret prompts to the origin. A rejected host key is reported as the verifier's error (SSH_HOST_KEY_MISMATCH or
- * SSH_HOST_KEY_UNKNOWN) instead of the tunnel's generic one.
- */
-export function createTunnelOpener(
-  deps: Pick<ConnectionManagerDeps, 'store' | 'ssh' | 'prompts'>,
-): TunnelOpener {
-  const { store, ssh, prompts } = deps;
-  const verifiers = createHostKeyVerifier({ store, ssh, prompts });
-  return async (request) => {
-    const { origin, signal } = request;
-    const verifier = verifiers({
-      connectionId: request.connectionId,
-      origin,
-      ...(signal ? { signal } : {}),
-    });
-    const settings = store.settings.get();
-    const hops = await ssh.resolveHops(request.config.ssh?.hops ?? []);
-    try {
-      return await ssh.openTunnel({
-        hops,
-        target: {
-          host: request.config.host ?? 'localhost',
-          port: request.config.port ?? request.descriptor.info.defaultPort ?? 0,
-        },
-        keepaliveIntervalMs: settings['connections.sshKeepaliveSeconds'] * 1000,
-        keepaliveCountMax: 3,
-        readyTimeoutMs: settings['connections.connectTimeoutSeconds'] * 1000,
-        verifyHostKey: verifier.verify,
-        keyboardInteractive: async (hop, prompt) =>
-          (
-            await prompts.ask<'keyboardInteractive'>(
-              origin,
-              { kind: 'keyboardInteractive', connectionId: request.connectionId, hop, ...prompt },
-              signal,
-            )
-          ).answers,
-        getSecret: (hop, kind) => request.getSecret(hop, kind),
-        onEvent: (event) => request.onEvent(event),
-        ...(signal ? { signal } : {}),
-      });
-    } catch (error) {
-      throw new FtErrorException(verifier.failure() ?? toFtError(error, 'The SSH tunnel failed'));
-    }
-  };
 }
 
 const hopSecret = (hop: number, kind: 'password' | 'passphrase') =>
@@ -127,6 +78,7 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
   const runtimes = new Map<string, ConnectionRuntime>();
   const opening = new Map<string, Promise<ConnectionInfo>>();
   const openTunnel = createTunnelOpener(deps);
+  const tester = createConnectionTester({ ...deps, readFile });
 
   const settings = () => store.settings.get();
   const maxSessions = (): number => settings()['connections.maxSessions'];
@@ -294,11 +246,11 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
         : null;
     },
 
-    test: () => Promise.reject(ftError('UNSUPPORTED', 'Testing connections is not wired yet')),
+    test: (draft, origin, signal) => tester.test(draft, origin, signal),
 
     async session(connectionId, key, opts = {}) {
       const runtime = ready(connectionId);
-      const database = opts.database === undefined ? runtime.defaultDatabase() : opts.database;
+      const database = opts.database === undefined ? runtime.selectedDatabase(key) : opts.database;
       return runtime.session(key, database, maxSessions());
     },
 
@@ -345,6 +297,6 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
     maxSessions,
     debugState: () => [...runtimes.values()].map((r) => r.debugState()),
   };
-  registerInternals(manager, deps.prompts);
+  registerInternals(manager, deps.prompts, deps.ssh);
   return manager;
 }

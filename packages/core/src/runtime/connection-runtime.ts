@@ -54,6 +54,7 @@ export class ConnectionRuntime {
   private readonly sessions = new Map<string, RuntimeSession>();
   private readonly creating = new Map<string, Promise<RuntimeSession>>();
   private readonly structures = new Map<string, Promise<TableStructure>>();
+  private readonly selected = new Map<InternalSessionKey, string | null>();
   private closing = false;
 
   constructor(private readonly deps: ConnectionRuntimeDeps) {
@@ -99,6 +100,15 @@ export class ConnectionRuntime {
 
   defaultDatabase(): string | null {
     return this.info?.currentDatabase ?? this.config.database;
+  }
+
+  /** The database a window last chose for a session key (sessions.configure), or the default. */
+  selectedDatabase(key: InternalSessionKey): string | null {
+    return this.selected.has(key) ? (this.selected.get(key) ?? null) : this.defaultDatabase();
+  }
+
+  select(key: InternalSessionKey, database: string | null): void {
+    this.selected.set(key, database);
   }
 
   /** A live session for (database, key), created on first use; switches database in place where the engine can. */
