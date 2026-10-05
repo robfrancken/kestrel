@@ -1,0 +1,83 @@
+import { z } from 'zod';
+
+// Applets of the suite (spec 00 §1.1, 01 §3.3). A later applet adds its id here and its contracts under
+// src/applets/<id>/, and spreads its methods and events into CORE_METHODS and CORE_EVENTS.
+
+/** Lowercase letters and digits, starting with a letter: 'database', 'tinker', 'dev', 'deploy'. */
+export const APPLET_ID_PATTERN = /^[a-z][a-z0-9]*$/;
+
+export const AppletIdSchema = z.string().regex(APPLET_ID_PATTERN);
+
+/** Applets that exist in this version, in switcher order. */
+export const APPLET_IDS = ['database'] as const;
+
+export function isAppletId(value: string): boolean {
+  return APPLET_ID_PATTERN.test(value);
+}
+
+/**
+ * Owner of every RPC namespace that predates the suite (spec 02 §5): methods and events in these namespaces keep
+ * their names. A later applet's names start with its own id instead.
+ */
+export const NAMESPACE_OWNERS: Readonly<Record<string, 'shared' | 'database'>> = {
+  app: 'shared',
+  settings: 'shared',
+  prompts: 'shared',
+  prompt: 'shared',
+  ssh: 'shared',
+  knownHosts: 'shared',
+  jobs: 'shared',
+  job: 'shared',
+  console: 'shared',
+  workspace: 'shared',
+  drafts: 'shared',
+  uiState: 'shared',
+  main: 'shared',
+  drivers: 'database',
+  connections: 'database',
+  connection: 'database',
+  groups: 'database',
+  schema: 'database',
+  sessions: 'database',
+  session: 'database',
+  query: 'database',
+  results: 'database',
+  table: 'database',
+  edits: 'database',
+  structure: 'database',
+  safety: 'database',
+  history: 'database',
+  savedQueries: 'database',
+  transfer: 'database',
+};
+
+/**
+ * Problems with method and event names: each needs a namespace, and the namespace must be grandfathered or equal
+ * the id of the applet that owns it. `appletNamespaces` maps a later applet's namespaces to that applet's id.
+ */
+export function catalogNameProblems(
+  names: Iterable<string>,
+  appletNamespaces: Readonly<Record<string, string>> = {},
+): string[] {
+  const problems: string[] = [];
+  for (const name of names) {
+    const dot = name.indexOf('.');
+    if (dot <= 0) {
+      problems.push(`"${name}": names are "<namespace>.<name>" (spec 02 §5)`);
+      continue;
+    }
+    const namespace = name.slice(0, dot);
+    if (Object.hasOwn(NAMESPACE_OWNERS, namespace)) continue;
+    const applet = Object.hasOwn(appletNamespaces, namespace) ? appletNamespaces[namespace] : undefined;
+    if (applet === undefined) {
+      problems.push(
+        `"${name}": namespace "${namespace}" has no owner; a new applet's names start with its id (spec 02 §5)`,
+      );
+    } else if (applet !== namespace) {
+      problems.push(
+        `"${name}": applet "${applet}" must name its methods and events "${applet}.*" (spec 02 §5)`,
+      );
+    }
+  }
+  return problems;
+}

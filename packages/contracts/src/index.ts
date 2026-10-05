@@ -1,5 +1,6 @@
 // @suite/contracts: every interface that crosses a package boundary (spec 02 §1–§5, §10, §11).
 // No Vue, Electron or Node imports: only zod (spec 01 §3.1).
+export * from './applets';
 export * from './catalog';
 export * from './connections';
 export * from './console';

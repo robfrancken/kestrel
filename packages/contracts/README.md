@@ -14,18 +14,19 @@ The contracts are frozen inside feature branches. A change goes in its own PR na
 
 Each type is exported twice: as a TypeScript type (`ConnectionConfig`) and as a zod schema with the same name plus `Schema` (`ConnectionConfigSchema`). `src/__tests__/types.test.ts` checks that every schema's output type equals its declared type.
 
-| File                                                     | Contents                                                                                                              |
-| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `connections.ts`                                         | connections, drafts, groups, SSH hops, known hosts, environments, safe-mode levels, connection state, external import |
-| `drivers.ts`                                             | `EngineId`, `ObjectKind`, `DriverCapabilities`, `ConnectionFieldSpec`, `DriverInfo`                                   |
-| `objects.ts`                                             | object references, schema tree nodes, completion schema                                                               |
-| `structure.ts`                                           | table structure, column and index definitions, structure operations                                                   |
-| `values.ts`                                              | `CellValue`, `TaggedValue`, `CellKind`, `ColumnMeta`, `RowRange`                                                      |
-| `results.ts`, `filters.ts`, `edits.ts`                   | result info, filters and sorting, row changes                                                                         |
-| `safety.ts`                                              | `Classification`, `StatementSummary`, `ConfirmationRequired`, `DEFAULT_SAFE_MODE_LEVELS`                              |
-| `history.ts`, `workspace.ts`                             | history, saved queries, workspace, drafts, UI state                                                                   |
-| `transfer.ts`, `prompts.ts`, `console.ts`, `sessions.ts` | jobs and transfer, prompts, console log, sessions                                                                     |
-| `ui.ts`                                                  | `PreloadApi`, `MenuModel`, `MenuModelItem`, `OpenRequest`, `KeybindingSpec`                                           |
+| File                                                     | Contents                                                                                                                                                                                        |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `applets.ts`                                             | applet ids (`APPLET_IDS`, `isAppletId`), the owner of every pre-suite RPC namespace (`NAMESPACE_OWNERS`) and `catalogNameProblems`, which keeps a later applet's names under its own id (02 §5) |
+| `connections.ts`                                         | connections, drafts, groups, SSH hops, known hosts, environments, safe-mode levels, connection state, external import                                                                           |
+| `drivers.ts`                                             | `EngineId`, `ObjectKind`, `DriverCapabilities`, `ConnectionFieldSpec`, `DriverInfo`                                                                                                             |
+| `objects.ts`                                             | object references, schema tree nodes, completion schema                                                                                                                                         |
+| `structure.ts`                                           | table structure, column and index definitions, structure operations                                                                                                                             |
+| `values.ts`                                              | `CellValue`, `TaggedValue`, `CellKind`, `ColumnMeta`, `RowRange`                                                                                                                                |
+| `results.ts`, `filters.ts`, `edits.ts`                   | result info, filters and sorting, row changes                                                                                                                                                   |
+| `safety.ts`                                              | `Classification`, `StatementSummary`, `ConfirmationRequired`, `DEFAULT_SAFE_MODE_LEVELS`                                                                                                        |
+| `history.ts`, `workspace.ts`                             | history, saved queries, workspace (one part per applet), drafts, UI state                                                                                                                       |
+| `transfer.ts`, `prompts.ts`, `console.ts`, `sessions.ts` | jobs and transfer, prompts, console log, sessions                                                                                                                                               |
+| `ui.ts`                                                  | `PreloadApi`, `MenuModel`, `MenuModelItem`, `OpenRequest`, `KeybindingSpec`                                                                                                                     |
 
 ### Errors
 
