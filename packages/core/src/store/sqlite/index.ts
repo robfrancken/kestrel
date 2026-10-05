@@ -1,0 +1,48 @@
+import { ftError } from '@suite/contracts';
+import { v7 as uuidv7 } from 'uuid';
+
+import type { MemoryStoreOptions } from '../memory';
+import type { AppStore } from '../types';
+import type { RepoContext } from './context';
+import { openDatabase } from './database';
+import { createUiStateRepo } from './ui-state';
+
+export type SqliteStoreOptions = MemoryStoreOptions;
+
+/**
+ * The SQLite AppStore (spec 02 §6.1, 01 §4.6) over the database at `file`, created and migrated if needed. Every call
+ * is synchronous. It behaves exactly like `createMemoryStore()`: the repository tests run against both.
+ */
+export function createSqliteStore(file: string, options: SqliteStoreOptions = {}): AppStore {
+  const db = openDatabase(file);
+  let closed = false;
+  const ctx: RepoContext = {
+    db,
+    now: options.now ?? (() => new Date().toISOString()),
+    newId: options.newId ?? (() => uuidv7()),
+    open() {
+      if (closed) throw ftError('INTERNAL', 'The app store is closed');
+    },
+  };
+  const pending = (): never => {
+    throw ftError('UNSUPPORTED', 'Not implemented yet (WP 1.7)');
+  };
+  const unimplemented = new Proxy({}, { get: () => pending }) as never;
+  return {
+    connections: unimplemented,
+    groups: unimplemented,
+    secrets: unimplemented,
+    knownHosts: unimplemented,
+    history: unimplemented,
+    savedQueries: unimplemented,
+    workspace: unimplemented,
+    drafts: unimplemented,
+    settings: unimplemented,
+    uiState: createUiStateRepo(ctx),
+    close() {
+      if (closed) return;
+      closed = true;
+      db.close();
+    },
+  };
+}
