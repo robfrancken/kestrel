@@ -1,5 +1,7 @@
 import { ftError, type SshConfigHost, type SshHop } from '@suite/contracts';
 
+import { listConfigHostsWith, resolveHopsWith } from './config/resolve';
+import { currentSystem } from './config/system';
 import type { OpenSshKnownHost, ResolvedSshHop, SshTunnel, SshTunnelOptions } from './types';
 
 // @suite/ssh: SSH tunnels, ssh-config resolution and known-hosts checks (spec 02 §6.5). WP 0.2 ships the API
@@ -14,13 +16,15 @@ export const openTunnel: (options: SshTunnelOptions) => Promise<SshTunnel> = () 
   Promise.reject(notYet('SSH tunnels'));
 
 /** Applies ~/.ssh/config (with Include), expands ProxyJump chains, fills defaults (OS user, port 22, default keys, agent). */
-export const resolveHops: (
-  hops: SshHop[],
-  options?: { configPath?: string },
-) => Promise<ResolvedSshHop[]> = () => Promise.reject(notYet('Resolving SSH hops'));
+export const resolveHops: (hops: SshHop[], options?: { configPath?: string }) => Promise<ResolvedSshHop[]> = (
+  hops,
+  options = {},
+) => resolveHopsWith(hops, { ...options, system: currentSystem() });
 
-export const listConfigHosts: (options?: { configPath?: string }) => Promise<SshConfigHost[]> = () =>
-  Promise.resolve([]);
+/** Every concrete (non-wildcard) Host alias with its resolved fields, for autocomplete. */
+export const listConfigHosts: (options?: { configPath?: string }) => Promise<SshConfigHost[]> = (
+  options = {},
+) => listConfigHostsWith({ ...options, system: currentSystem() });
 
 export const readOpenSshKnownHosts: (options?: { path?: string }) => Promise<OpenSshKnownHost[]> = () =>
   Promise.resolve([]);
