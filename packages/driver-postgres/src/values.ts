@@ -36,7 +36,7 @@ export function toCellValue(raw: string | null, type: PgType): CellValue {
     case 'time':
       return { $t: 'time', v: raw };
     case 'timestamp':
-      return type.name === 'timestamptz'
+      return type.base === 'timestamptz'
         ? { $t: 'timestamp', v: normalizeTimestamptz(raw), tz: true }
         : { $t: 'timestamp', v: raw, tz: false };
     case 'interval':

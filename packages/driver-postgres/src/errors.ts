@@ -57,7 +57,7 @@ export function mapConnectionError(error: unknown): FtErrorException {
   if (!mapped && /Connection terminated|terminating connection|ended/i.test(message))
     mapped = 'CONNECTION_LOST';
   if (!mapped && code && /^[0-9A-Z]{5}$/.test(code)) mapped = 'QUERY_ERROR';
-  mapped ??= 'CONNECTION_LOST';
+  mapped ??= 'INTERNAL';
   const extras: Parameters<typeof ftError>[2] = { retryable: RETRYABLE.has(mapped) };
   if (code && /^[0-9A-Z]{5}$/.test(code)) extras.engineCode = code;
   const detail = text(native.detail);
@@ -65,4 +65,24 @@ export function mapConnectionError(error: unknown): FtErrorException {
   const hint = text(native.hint);
   if (hint) extras.hint = hint;
   return ftError(mapped, message, extras);
+}
+
+/** Errors from running a statement. `cancelRequested` tells a user cancel (57014) from a statement timeout. */
+export function mapPostgresError(
+  error: unknown,
+  _statement: string,
+  cancelRequested = false,
+): FtErrorException {
+  if (isFtError(error)) return error as FtErrorException;
+  const native = (typeof error === 'object' && error !== null ? error : {}) as NativeError;
+  const code = text(native.code);
+  if (!code || !/^[0-9A-Z]{5}$/.test(code) || code.startsWith('08')) return mapConnectionError(error);
+  const message = text(native.message) ?? 'The statement failed.';
+  const extras: Parameters<typeof ftError>[2] = { engineCode: code };
+  const detail = text(native.detail);
+  if (detail) extras.detail = detail;
+  const hint = text(native.hint);
+  if (hint) extras.hint = hint;
+  if (code === '57014') return ftError(cancelRequested ? 'CANCELLED' : 'TIMEOUT', message, extras);
+  return ftError(SQLSTATE_CODES[code] ?? 'QUERY_ERROR', message, extras);
 }

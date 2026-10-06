@@ -8,6 +8,8 @@ export interface PgType {
   /** Display name: `pg_type.typname`, or `<element>[]` for arrays. */
   name: string;
   kind: CellKind;
+  /** The built-in type the values are read as: the type itself, or a domain's base type. */
+  base: string;
   /** Arrays: the element type. */
   element: PgType | null;
 }
@@ -138,7 +140,7 @@ const ARRAYS: [oid: number, element: number][] = [
 ];
 
 const BUILTIN = new Map<number, PgType>();
-for (const [oid, name, kind] of SCALARS) BUILTIN.set(oid, { oid, name, kind, element: null });
+for (const [oid, name, kind] of SCALARS) BUILTIN.set(oid, { oid, name, kind, base: name, element: null });
 for (const [oid, elementOid] of ARRAYS) {
   const element = BUILTIN.get(elementOid);
   if (element) BUILTIN.set(oid, arrayType(oid, element));
@@ -149,14 +151,19 @@ export function builtinType(oid: number): PgType | undefined {
 }
 
 export function arrayType(oid: number, element: PgType): PgType {
-  return { oid, name: `${element.name}[]`, kind: 'array', element };
+  return { oid, name: `${element.name}[]`, kind: 'array', base: 'array', element };
 }
 
 export function enumType(oid: number, name: string): PgType {
-  return { oid, name, kind: 'enum', element: null };
+  return { oid, name, kind: 'enum', base: name, element: null };
 }
 
 /** A type the driver doesn't map: its values stay text, tagged `other`. */
 export function otherType(oid: number, name: string): PgType {
-  return { oid, name, kind: 'other', element: null };
+  return { oid, name, kind: 'other', base: name, element: null };
+}
+
+/** A domain reads its values as its base type does, under its own name. */
+export function domainType(oid: number, name: string, base: PgType): PgType {
+  return { ...base, oid, name };
 }

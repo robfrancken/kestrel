@@ -3,15 +3,13 @@ import type { ConnectParams } from '@suite/driver-api';
 import pg from 'pg';
 
 import { mapConnectionError } from './errors';
+import { RAW_TYPES } from './raw-types';
 import { PostgresSession } from './session';
 
 // Opening a session (spec 02 §7.2, WP 1.1 item 2): client options, TLS modes, per-client raw type parsing,
 // timeouts, keepalive and read-only sessions.
 
 type SslOptions = Exclude<pg.ClientConfig['ssl'], boolean | undefined>;
-
-/** Every type is parsed as its raw text, per client; values.ts maps the text. pg's global parsers stay as they are. */
-const RAW_TYPES = { getTypeParser: () => (value: string) => value } as unknown as pg.CustomTypesConfig;
 
 const NO_SSL_MESSAGE = 'The server does not support SSL connections';
 

@@ -3,8 +3,9 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { brand } from '@suite/brand';
-import type { ConnectParams } from '@suite/driver-api';
-import { PUBLIC_DATABASES, testCredentials } from '@suite/test-env';
+import type { CellValue, ColumnMeta } from '@suite/contracts';
+import type { ConnectParams, DriverSession, ExecuteOptions, ExecuteResult } from '@suite/driver-api';
+import { PUBLIC_DATABASES, testCredentials, testDatabaseName } from '@suite/test-env';
 
 import { connectPostgres } from '../src/connect';
 import type { PostgresSession } from '../src/session';
@@ -53,4 +54,53 @@ export async function scalar(session: PostgresSession, sql: string): Promise<unk
   const { rows } = await session.client.query<Record<string, unknown>>(sql);
   const row = rows[0];
   return row ? Object.values(row)[0] : undefined;
+}
+
+/** A fresh database for one test file, dropped by `drop()`. */
+export async function scratchDatabase(server: Server, suite: string) {
+  const name = testDatabaseName(suite);
+  const admin = await connect(server);
+  await admin.client.query(`CREATE DATABASE "${name}"`);
+  return {
+    name,
+    connect: (overrides: Partial<ConnectParams> = {}) => connect(server, { database: name, ...overrides }),
+    async drop(): Promise<void> {
+      await admin.client.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`).catch(() => undefined);
+      await admin.close();
+    },
+  };
+}
+
+export interface Collected {
+  columns: ColumnMeta[];
+  rows: CellValue[][];
+  notices: string[];
+  batches: number;
+  columnCalls: number;
+  result: ExecuteResult;
+}
+
+/** Runs one statement through `execute` and collects what it streams. */
+export async function run(
+  session: DriverSession,
+  sql: string,
+  options: Partial<ExecuteOptions> = {},
+): Promise<Collected> {
+  const out: Omit<Collected, 'result'> = { columns: [], rows: [], notices: [], batches: 0, columnCalls: 0 };
+  const result = await session.execute(sql, {
+    signal: new AbortController().signal,
+    batchSize: 1000,
+    onColumns(columns) {
+      out.columns = columns;
+      out.columnCalls++;
+    },
+    onRows(rows) {
+      out.batches++;
+      out.rows.push(...rows);
+      return Promise.resolve();
+    },
+    onNotice: (message) => out.notices.push(message),
+    ...options,
+  });
+  return { ...out, result };
 }
