@@ -1,7 +1,13 @@
+import os from 'node:os';
+import path from 'node:path';
+
 import { ftError, type SshConfigHost, type SshHop } from '@suite/contracts';
 
 import { listConfigHostsWith, resolveHopsWith } from './config/resolve';
 import { currentSystem } from './config/system';
+import { fingerprintSha256 as fingerprint } from './known-hosts/fingerprint';
+import { matchKnownHost as match } from './known-hosts/match';
+import { readKnownHostsFile } from './known-hosts/parse';
 import type { OpenSshKnownHost, ResolvedSshHop, SshTunnel, SshTunnelOptions } from './types';
 
 // @suite/ssh: SSH tunnels, ssh-config resolution and known-hosts checks (spec 02 §6.5). WP 0.2 ships the API
@@ -26,8 +32,10 @@ export const listConfigHosts: (options?: { configPath?: string }) => Promise<Ssh
   options = {},
 ) => listConfigHostsWith({ ...options, system: currentSystem() });
 
-export const readOpenSshKnownHosts: (options?: { path?: string }) => Promise<OpenSshKnownHost[]> = () =>
-  Promise.resolve([]);
+/** Entries of `~/.ssh/known_hosts` (or `path`), including hashed ones; read-only. */
+export const readOpenSshKnownHosts: (options?: { path?: string }) => Promise<OpenSshKnownHost[]> = (
+  options = {},
+) => readKnownHostsFile(options.path ?? path.join(os.homedir(), '.ssh', 'known_hosts'));
 
 export const matchKnownHost: (
   entries: OpenSshKnownHost[],
@@ -35,11 +43,7 @@ export const matchKnownHost: (
   port: number,
   keyType: string,
   keyBase64: string,
-) => 'match' | 'mismatch' | 'revoked' | 'unknown' = () => {
-  throw notYet('Matching known hosts');
-};
+) => 'match' | 'mismatch' | 'revoked' | 'unknown' = match;
 
 /** 'SHA256:…', as OpenSSH prints it. */
-export const fingerprintSha256: (keyBase64: string) => string = () => {
-  throw notYet('SSH key fingerprints');
-};
+export const fingerprintSha256: (keyBase64: string) => string = fingerprint;

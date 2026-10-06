@@ -30,8 +30,8 @@ describe('@suite/ssh stubs', () => {
     await expect(openTunnel({} as SshTunnelOptions)).rejects.toMatchObject({ code: 'UNSUPPORTED' });
   });
 
-  it('throws UNSUPPORTED from the synchronous helpers', () => {
-    expect(() => matchKnownHost([], 'h', 22, 'ssh-ed25519', 'AAAA')).toThrow(/WP 1\.5/);
-    expect(() => fingerprintSha256('AAAA')).toThrow(/WP 1\.5/);
+  it('exposes the known-hosts helpers', () => {
+    expect(matchKnownHost([], 'h', 22, 'ssh-ed25519', 'AAAA')).toBe('unknown');
+    expect(fingerprintSha256('AAAA')).toMatch(/^SHA256:[A-Za-z0-9+/]{43}$/);
   });
 });
