@@ -15,6 +15,7 @@
     "ssh2": "^1.17.0"
   },
   "devDependencies": {
+    "@suite/test-env": "workspace:*",
     "@types/ssh2": "^1.15.6"
   }
 }
