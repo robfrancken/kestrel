@@ -2,10 +2,16 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { ESLint } from 'eslint';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const eslint = new ESLint({ cwd: root });
+
+// The first lint loads the whole config (typescript-eslint, the plugins): about 1s alone, but well past the 5s test
+// timeout when the full suite loads the machine. Pay that here, under a hook timeout sized for it.
+beforeAll(async () => {
+  await eslint.lintText('', { filePath: path.join(root, 'packages/rpc/src/__lint_probe__.ts') });
+}, 60_000);
 
 /**
  * Lints `code` as if it lived at `file` and returns the boundary-rule messages.

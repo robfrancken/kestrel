@@ -4,12 +4,18 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { ESLint } from 'eslint';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 // WP 0.3 acceptance criterion 3: the repository's real ESLint configuration (the root config, and this package's
 // own config inside packages/ui-kit) stops anything outside src/common from importing the shadcn-vue parts.
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
 const eslint = new ESLint({ cwd: repoRoot });
+
+// The first lint loads the whole config (typescript-eslint, the plugins): about 1s alone, but well past the 5s test
+// timeout when the full suite loads the machine. Pay that here, under a hook timeout sized for it.
+beforeAll(async () => {
+  await eslint.lintText('', { filePath: path.join(repoRoot, 'packages/rpc/src/__lint_probe__.ts') });
+}, 60_000);
 
 /** Lints `code` as if it lived at `file` (a virtual "__lint_probe__" file, linted without type information). */
 async function boundaryMessages(file: string, code: string): Promise<string[]> {
