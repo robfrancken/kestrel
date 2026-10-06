@@ -30,7 +30,7 @@ WP 0.2 built the skeleton. Most services are still stubs that answer `UNSUPPORTE
 
 `drivers.*`, `ssh.*`, `prompts.*`, `sessions.*` and `connections.test/open/close/state` answer. The built-in driver descriptors (`mysql`, `mariadb`, `postgres`, `sqlite`) have real `info` but no implementation yet, so live connections need a test driver (`createFakeDriver`) until WPs 1.1–1.3 land.
 
-The core has no hook yet for a window port closing (`start.ts` is frozen): `runtimeInternals(services).releaseOrigin(origin)` releases a window's connections and prompts, and needs wiring there.
+When a window's port closes, `startCore` calls `runtimeInternals(services).releaseOrigin(origin)`, which cancels the window's prompts and releases its hold on open connections; the last window to go closes a connection, its tunnel and its sessions.
 
 ## Tests
 
