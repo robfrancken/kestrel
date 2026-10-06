@@ -1,0 +1,65 @@
+import { autocompletion, closeBrackets } from '@codemirror/autocomplete';
+import { history } from '@codemirror/commands';
+import {
+  bracketMatching,
+  indentOnInput,
+  indentUnit,
+  syntaxHighlighting,
+  defaultHighlightStyle,
+} from '@codemirror/language';
+import { highlightSelectionMatches, search } from '@codemirror/search';
+import { EditorState, type Extension } from '@codemirror/state';
+import {
+  drawSelection,
+  dropCursor,
+  EditorView,
+  highlightActiveLine,
+  highlightActiveLineGutter,
+  highlightSpecialChars,
+  lineNumbers,
+} from '@codemirror/view';
+import type { SqlDialect } from '@suite/sql-tools';
+
+import type { EditorSettings } from '../types';
+import { sqlCompletionSource } from './completion/source';
+import { dialectFor, sqlDialect } from './dialects';
+import { themeExtensions } from './theme';
+
+// WP 1.10 item 2: the editing extensions every editor has. What depends on props lives in the functions below,
+// each reconfigured through its own compartment.
+
+export const baseExtensions = (): Extension => [
+  highlightSpecialChars(),
+  history(),
+  drawSelection(),
+  dropCursor(),
+  // Multiple cursors: Mod+D (keymap.ts) and Alt-click (03 §7.2).
+  EditorState.allowMultipleSelections.of(true),
+  EditorView.clickAddsSelectionRange.of((event) => event.altKey),
+  indentOnInput(),
+  bracketMatching(),
+  closeBrackets(),
+  highlightActiveLine(),
+  highlightSelectionMatches(),
+  search({ top: true }),
+  syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+];
+
+export const dialectExtensions = (dialect: SqlDialect): Extension => [
+  dialectFor(dialect).language,
+  sqlDialect.of(dialect),
+];
+
+export const settingsExtensions = (settings: EditorSettings): Extension => [
+  settings.lineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : [],
+  settings.wordWrap ? EditorView.lineWrapping : [],
+  EditorState.tabSize.of(settings.tabSize),
+  indentUnit.of(' '.repeat(Math.max(1, settings.tabSize))),
+  settings.autocomplete ? autocompletion({ override: [sqlCompletionSource] }) : [],
+  themeExtensions(settings),
+];
+
+export const readOnlyExtensions = (readOnly: boolean): Extension => [
+  EditorState.readOnly.of(readOnly),
+  EditorView.editable.of(!readOnly),
+];
