@@ -3,6 +3,7 @@ import { brand } from '@suite/brand';
 import { notImplemented, type CoreServices } from '../services';
 import { createConnectionManager } from './connection-manager';
 import { createPromptManager } from './prompts';
+import { createResultStore } from './results/store';
 import { createSecretBroker } from './secrets';
 import { defaultSshApi, type SshApi } from './ssh-api';
 
@@ -25,8 +26,8 @@ const fail = (what: string) => (): never => {
 
 /**
  * The connection runtime: secrets, connections and sessions, results and the safety gate (spec 01 §4.1–4.5).
- * WP 1.6a builds secrets, prompts, connections and sessions; `results` (1.6b) and `safety` (1.6c) are still WP 0.2's
- * stubs.
+ * WP 1.6a builds secrets, prompts, connections and sessions, and 1.6b the result store; `safety` (1.6c) is still WP
+ * 0.2's stub.
  */
 export function createRuntime(deps: RuntimeDeps, overrides: RuntimeOverrides = {}): Runtime {
   const { store, main, drivers, events, logger } = deps;
@@ -46,16 +47,7 @@ export function createRuntime(deps: RuntimeDeps, overrides: RuntimeOverrides = {
   return {
     secrets,
     connections,
-    results: {
-      create: fail('Results'),
-      info: fail('Results'),
-      rows: fail('Results'),
-      cell: fail('Results'),
-      view: reject('Result views'),
-      iterate: fail('Results'),
-      setEditable: fail('Results'),
-      close: () => undefined,
-    },
+    results: createResultStore({ paths: deps.paths, logger }),
     safety: {
       effectiveLevel: fail('The safety gate'),
       check: reject('The safety gate'),

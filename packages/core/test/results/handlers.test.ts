@@ -1,0 +1,222 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import type { CellValue, ColumnMeta } from '@suite/contracts';
+import { createCoreClient, createMemoryPair, type CoreClient } from '@suite/rpc';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { silentLogger, startCore, type CoreHandle } from '../../src';
+import { column, origin } from './helpers';
+
+// results.* through startCore (spec 02 §5.11). Results come from services.results.create, as the query runner (1.6c)
+// and table pages (1.6d) will create them.
+
+let root: string;
+let core: CoreHandle;
+let client: CoreClient;
+
+beforeEach(() => {
+  root = mkdtempSync(path.join(tmpdir(), 'ft-results-handlers-'));
+  core = startCore({
+    parentPort: null,
+    paths: { dataDir: root, tempDir: path.join(root, 'tmp'), logsDir: path.join(root, 'logs') },
+    logger: silentLogger,
+    validateResults: true,
+  });
+  const [a, b] = createMemoryPair();
+  core.connect(b);
+  client = createCoreClient(a, { windowId: 'w1', validateResults: true });
+});
+
+afterEach(() => {
+  core.close();
+  rmSync(root, { recursive: true, force: true });
+});
+
+const COLUMNS: ColumnMeta[] = [column('id', 'number'), column('name'), column('data', 'binary')];
+const BYTES = Buffer.from([0, 1, 2, 250, 255]);
+const BIG_TEXT = 'é'.repeat(200 * 1024);
+const ROWS: CellValue[][] = [
+  [1, 'Ada', { $t: 'bytes', base64: BYTES.toString('base64') }],
+  [2, 'Grace, "Amazing"', null],
+  [3, BIG_TEXT, null],
+];
+
+async function result(rows = ROWS, complete = true): Promise<string> {
+  const writer = core.services.results.create({ columns: COLUMNS, runId: 'run', statementIndex: 0, origin });
+  await writer.append(rows);
+  if (complete) writer.complete({ truncated: false });
+  return writer.id;
+}
+
+describe('results.info, rows and cell', () => {
+  it('describes a result', async () => {
+    const id = await result();
+    expect(await client.results.info({ resultId: id })).toMatchObject({
+      resultId: id,
+      rowCount: 3,
+      complete: true,
+      columns: COLUMNS,
+    });
+  });
+
+  it('serves windows with binary and large previews', async () => {
+    const id = await result();
+    const { offset, rows } = await client.results.rows({ resultId: id, offset: 0, limit: 5000 });
+    expect(offset).toBe(0);
+    expect(rows[0]).toEqual([1, 'Ada', { $t: 'binary', size: 5, hex: BYTES.toString('hex') }]);
+    expect(rows[2]?.[1]).toMatchObject({ $t: 'large', kind: 'text' });
+  });
+
+  it('rejects a limit over 5,000', async () => {
+    const id = await result();
+    await expect(client.results.rows({ resultId: id, offset: 0, limit: 5001 })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+  });
+
+  it('returns untruncated cells, binary as bytes', async () => {
+    const id = await result();
+    expect((await client.results.cell({ resultId: id, row: 2, column: 1 })).value).toBe(BIG_TEXT);
+    expect((await client.results.cell({ resultId: id, row: 0, column: 2 })).value).toEqual({
+      $t: 'bytes',
+      base64: BYTES.toString('base64'),
+    });
+  });
+});
+
+describe('results.view', () => {
+  it('returns the info of a new sorted, filtered result', async () => {
+    const id = await result();
+    const view = await client.results.view({
+      resultId: id,
+      sort: [{ column: 'id', direction: 'desc' }],
+      filterText: 'a',
+    });
+    expect(view.resultId).not.toBe(id);
+    const { rows } = await client.results.rows({ resultId: view.resultId, offset: 0, limit: 10 });
+    expect(rows.map((r) => r[0])).toEqual([2, 1]);
+  });
+
+  it('refuses a source that is still loading', async () => {
+    const id = await result(ROWS, false);
+    await expect(client.results.view({ resultId: id, sort: [], filterText: null })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+  });
+});
+
+describe('results.copy', () => {
+  const range = (rowStart: number, rowEnd: number, colStart = 0, colEnd = 2) => ({
+    rowStart,
+    rowEnd,
+    colStart,
+    colEnd,
+  });
+
+  it.each([
+    ['tsv', 'id\tname\n1\tAda\n2\tGrace, "Amazing"'],
+    ['csv', 'id,name\n1,Ada\n2,"Grace, ""Amazing"""'],
+    ['markdown', '| id | name |\n| --- | --- |\n| 1 | Ada |\n| 2 | Grace, "Amazing" |'],
+    ['json', '[\n  {"id":1,"name":"Ada"},\n  {"id":2,"name":"Grace, \\"Amazing\\""}\n]'],
+    [
+      'sqlInsert',
+      'INSERT INTO "people" ("id", "name") VALUES (1, \'Ada\');\n' +
+        'INSERT INTO "people" ("id", "name") VALUES (2, \'Grace, "Amazing"\');',
+    ],
+  ] as const)('formats a range as %s', async (format, expected) => {
+    const id = await result();
+    const { text } = await client.results.copy({
+      resultId: id,
+      ranges: [range(0, 2)],
+      format,
+      includeHeaders: true,
+      tableName: 'people',
+    });
+    expect(text).toBe(expected);
+  });
+
+  it('copies full values, not previews, and joins several ranges', async () => {
+    const id = await result();
+    const { text } = await client.results.copy({
+      resultId: id,
+      ranges: [range(2, 3, 1, 2), range(0, 1, 2, 3)],
+      format: 'tsv',
+      includeHeaders: false,
+    });
+    expect(text).toBe(`${BIG_TEXT}\n\\\\x${BYTES.toString('hex')}`);
+  });
+
+  it('refuses more than 50 MB, suggesting an export', async () => {
+    const big = 'x'.repeat(200 * 1024);
+    const id = await result(Array.from({ length: 300 }, (_, i): CellValue[] => [i, big, null]));
+    await expect(
+      client.results.copy({ resultId: id, ranges: [range(0, 300)], format: 'tsv', includeHeaders: false }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT', hint: expect.stringMatching(/export/i) as unknown });
+  });
+
+  it('refuses ranges outside the result or backwards', async () => {
+    const id = await result();
+    for (const bad of [range(2, 1), range(0, 1, 2, 1), range(0, 1, 0, 9)])
+      await expect(
+        client.results.copy({ resultId: id, ranges: [bad], format: 'tsv', includeHeaders: false }),
+      ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
+});
+
+describe('results.saveCell', () => {
+  it('writes binary as bytes and text as UTF-8', async () => {
+    const id = await result();
+    const bin = path.join(root, 'cell.bin');
+    const txt = path.join(root, 'cell.txt');
+    await client.results.saveCell({ resultId: id, row: 0, column: 2, filePath: bin });
+    await client.results.saveCell({ resultId: id, row: 2, column: 1, filePath: txt });
+    expect(readFileSync(bin)).toEqual(BYTES);
+    expect(readFileSync(txt, 'utf8')).toBe(BIG_TEXT);
+  });
+
+  it('fails with IO_ERROR when the file cannot be written, and INVALID_INPUT for a relative path', async () => {
+    const id = await result();
+    await expect(
+      client.results.saveCell({
+        resultId: id,
+        row: 0,
+        column: 1,
+        filePath: path.join(root, 'no', 'such', 'f'),
+      }),
+    ).rejects.toMatchObject({ code: 'IO_ERROR' });
+    await expect(
+      client.results.saveCell({ resultId: id, row: 0, column: 1, filePath: 'relative.txt' }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
+});
+
+describe('results.saveCell with only a preview', () => {
+  it('refuses to save a fragment of a binary value', async () => {
+    const id = await result([[1, 'x', { $t: 'binary', size: 100, hex: 'ab'.repeat(64) }]]);
+    await expect(
+      client.results.saveCell({ resultId: id, row: 0, column: 2, filePath: path.join(root, 'part.bin') }),
+    ).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+  });
+});
+
+describe('results.close and unknown ids', () => {
+  it('closes results; later calls are NOT_FOUND', async () => {
+    const id = await result();
+    await client.results.close({ resultIds: [id, 'never-existed'] });
+    const notFound = { code: 'NOT_FOUND' };
+    await expect(client.results.info({ resultId: id })).rejects.toMatchObject(notFound);
+    await expect(client.results.rows({ resultId: id, offset: 0, limit: 1 })).rejects.toMatchObject(notFound);
+    await expect(client.results.cell({ resultId: id, row: 0, column: 0 })).rejects.toMatchObject(notFound);
+    await expect(client.results.view({ resultId: id, sort: [], filterText: null })).rejects.toMatchObject(
+      notFound,
+    );
+    await expect(
+      client.results.copy({ resultId: id, ranges: [], format: 'csv', includeHeaders: true }),
+    ).rejects.toMatchObject(notFound);
+    await expect(
+      client.results.saveCell({ resultId: id, row: 0, column: 0, filePath: path.join(root, 'x') }),
+    ).rejects.toMatchObject(notFound);
+  });
+});
