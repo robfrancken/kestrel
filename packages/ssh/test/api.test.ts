@@ -10,8 +10,8 @@ import {
   type SshTunnelOptions,
 } from '../src';
 
-// WP 0.2 stubs (spec 02 §6.5): the readers return nothing; everything else waits for WP 1.5.
-describe('@suite/ssh stubs', () => {
+// The public entry points (spec 02 §6.5) are wired to their implementations.
+describe('@suite/ssh', () => {
   it('reads no config hosts and no known hosts from missing files', async () => {
     await expect(listConfigHosts({ configPath: '/nowhere/config' })).resolves.toEqual([]);
     await expect(readOpenSshKnownHosts({ path: '/nowhere' })).resolves.toEqual([]);
@@ -26,8 +26,10 @@ describe('@suite/ssh stubs', () => {
     await expect(resolveHops([])).rejects.toMatchObject({ code: 'SSH_CONFIG_ERROR' });
   });
 
-  it('rejects tunnels with UNSUPPORTED', async () => {
-    await expect(openTunnel({} as SshTunnelOptions)).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+  it('rejects a tunnel without hops', async () => {
+    await expect(openTunnel({ hops: [] } as unknown as SshTunnelOptions)).rejects.toMatchObject({
+      code: 'SSH_CONFIG_ERROR',
+    });
   });
 
   it('exposes the known-hosts helpers', () => {

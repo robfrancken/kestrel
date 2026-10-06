@@ -1,25 +1,23 @@
 import os from 'node:os';
 import path from 'node:path';
 
-import { ftError, type SshConfigHost, type SshHop } from '@suite/contracts';
+import type { SshConfigHost, SshHop } from '@suite/contracts';
 
 import { listConfigHostsWith, resolveHopsWith } from './config/resolve';
 import { currentSystem } from './config/system';
 import { fingerprintSha256 as fingerprint } from './known-hosts/fingerprint';
 import { matchKnownHost as match } from './known-hosts/match';
 import { readKnownHostsFile } from './known-hosts/parse';
+import { openTunnel as open } from './tunnel/tunnel';
 import type { OpenSshKnownHost, ResolvedSshHop, SshTunnel, SshTunnelOptions } from './types';
 
-// @suite/ssh: SSH tunnels, ssh-config resolution and known-hosts checks (spec 02 §6.5). WP 0.2 ships the API
-// with stubs: the two readers return nothing, everything else fails with UNSUPPORTED until WP 1.5. The signatures
-// are spelled out as types so WP 1.5 replaces bodies, not shapes.
+// @suite/ssh: SSH tunnels, ssh-config resolution and known-hosts checks (spec 02 §6.5). WP 0.2 froze the API; WP 1.5
+// implements it in config/, known-hosts/, auth/ and tunnel/. The signatures are spelled out as types and frozen.
 
 export type { OpenSshKnownHost, ResolvedSshHop, SshEvent, SshTunnel, SshTunnelOptions } from './types';
 
-const notYet = (what: string) => ftError('UNSUPPORTED', `${what} is not implemented yet (WP 1.5)`);
-
-export const openTunnel: (options: SshTunnelOptions) => Promise<SshTunnel> = () =>
-  Promise.reject(notYet('SSH tunnels'));
+/** Opens a chain of 1–5 hops and a local forward on 127.0.0.1 shared by every socket (spec 01 §4.8). */
+export const openTunnel: (options: SshTunnelOptions) => Promise<SshTunnel> = open;
 
 /** Applies ~/.ssh/config (with Include), expands ProxyJump chains, fills defaults (OS user, port 22, default keys, agent). */
 export const resolveHops: (hops: SshHop[], options?: { configPath?: string }) => Promise<ResolvedSshHop[]> = (
