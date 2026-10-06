@@ -23,9 +23,11 @@ afterEach(() => {
 });
 
 function start(options: Partial<StartCoreOptions> = {}): CoreHandle {
+  // A memory store by default: these paths don't exist, and the real store opens <dataDir>/suite.db.
   const handle = startCore({
     parentPort: null,
     paths,
+    store: createMemoryStore(),
     logger: silentLogger,
     validateResults: true,
     ...options,

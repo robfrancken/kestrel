@@ -1,13 +1,38 @@
-import { defineHandlers, pendingHandlers } from '../server/handlers';
+import { ftError } from '@suite/contracts';
+import { v7 as uuidv7 } from 'uuid';
 
-// WP 0.2 stub (spec 02 §6.4). WP 1.7 owns this file and replaces it with the real handlers.
-export default defineHandlers(
-  pendingHandlers('1.7', [
-    'savedQueries.list',
-    'savedQueries.save',
-    'savedQueries.delete',
-    'savedQueries.saveFolder',
-    'savedQueries.deleteFolder',
-    'savedQueries.move',
-  ]),
-);
+import { defineHandlers } from '../server/handlers';
+
+// savedQueries.* (spec 02 §5.17). New queries and folders get ids; queries get createdAt and updatedAt.
+
+export default defineHandlers({
+  'savedQueries.list': (_params, { services }) => services.store.savedQueries.list(),
+  'savedQueries.save': ({ query }, { services: { store } }) => {
+    const existing =
+      query.id === undefined ? undefined : store.savedQueries.list().queries.find((q) => q.id === query.id);
+    if (query.id !== undefined && !existing) throw ftError('NOT_FOUND', `Saved query ${query.id} not found`);
+    const now = new Date().toISOString();
+    return store.savedQueries.save({
+      ...query,
+      id: existing?.id ?? uuidv7(),
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    });
+  },
+  'savedQueries.delete': ({ id }, { services: { store } }) => {
+    if (!store.savedQueries.list().queries.some((q) => q.id === id))
+      throw ftError('NOT_FOUND', `Saved query ${id} not found`);
+    store.savedQueries.delete(id);
+  },
+  'savedQueries.saveFolder': ({ folder }, { services: { store } }) => {
+    if (folder.id !== undefined && !store.savedQueries.list().folders.some((f) => f.id === folder.id))
+      throw ftError('NOT_FOUND', `Folder ${folder.id} not found`);
+    return store.savedQueries.saveFolder({ ...folder, id: folder.id ?? uuidv7() });
+  },
+  'savedQueries.deleteFolder': ({ id }, { services: { store } }) => {
+    if (!store.savedQueries.list().folders.some((f) => f.id === id))
+      throw ftError('NOT_FOUND', `Folder ${id} not found`);
+    store.savedQueries.deleteFolder(id);
+  },
+  'savedQueries.move': ({ items }, { services }) => services.store.savedQueries.move(items),
+});

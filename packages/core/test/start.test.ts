@@ -1,7 +1,7 @@
 import { createCoreClient, createMemoryPair, type ElectronPortLike, type RpcTransport } from '@suite/rpc';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { silentLogger, startCore, type CoreHandle, type ParentPortLike } from '../src';
+import { createMemoryStore, silentLogger, startCore, type CoreHandle, type ParentPortLike } from '../src';
 
 const paths = { dataDir: '/nowhere/data', tempDir: '/nowhere/tmp', logsDir: '/nowhere/logs' };
 const handles: CoreHandle[] = [];
@@ -10,7 +10,14 @@ afterEach(() => {
 });
 
 function start(parentPort: ParentPortLike | null = null): CoreHandle {
-  const handle = startCore({ parentPort, paths, logger: silentLogger, validateResults: true });
+  // A memory store: these paths don't exist, and the real store opens <dataDir>/suite.db.
+  const handle = startCore({
+    parentPort,
+    paths,
+    store: createMemoryStore(),
+    logger: silentLogger,
+    validateResults: true,
+  });
   handles.push(handle);
   return handle;
 }
@@ -57,9 +64,9 @@ describe('startCore', () => {
 
   it('answers other methods with UNSUPPORTED naming the owning WP', async () => {
     const core = connectedClient(start());
-    await expect(core.connections.list()).rejects.toMatchObject({
+    await expect(core.jobs.list()).rejects.toMatchObject({
       code: 'UNSUPPORTED',
-      message: 'connections.list is not implemented yet (WP 1.7)',
+      message: 'jobs.list is not implemented yet (WP 2.5)',
     });
     await expect(core.query.cancel({ runId: 'r' })).rejects.toMatchObject({ code: 'UNSUPPORTED' });
   });

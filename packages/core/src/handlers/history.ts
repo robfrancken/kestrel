@@ -1,4 +1,8 @@
-import { defineHandlers, pendingHandlers } from '../server/handlers';
+import { defineHandlers } from '../server/handlers';
 
-// WP 0.2 stub (spec 02 §6.4). WP 1.7 owns this file and replaces it with the real handlers.
-export default defineHandlers(pendingHandlers('1.7', ['history.search', 'history.delete', 'history.clear']));
+// history.* (spec 02 §5.16). Entries are written by the query runner; these handlers read and delete them.
+export default defineHandlers({
+  'history.search': (query, { services }) => services.store.history.search(query),
+  'history.delete': ({ ids }, { services }) => services.store.history.delete(ids),
+  'history.clear': ({ connectionId }, { services }) => services.store.history.clear(connectionId),
+});

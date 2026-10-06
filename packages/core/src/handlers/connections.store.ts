@@ -1,16 +1,273 @@
-import { defineHandlers, pendingHandlers } from '../server/handlers';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 
-// WP 0.2 stub (spec 02 §6.4). WP 1.7 owns this file and replaces it with the real handlers.
-export default defineHandlers(
-  pendingHandlers('1.7', [
-    'connections.list',
-    'connections.get',
-    'connections.save',
-    'connections.delete',
-    'connections.duplicate',
-    'connections.move',
-    'connections.parseUrl',
-    'connections.exportFile',
-    'connections.importFile',
-  ]),
-);
+import {
+  ConnectionConfigSchema,
+  ConnectionGroupSchema,
+  ftError,
+  type ConnectionConfig,
+  type ConnectionDraft,
+  type ConnectionGroup,
+  type SecretKey,
+} from '@suite/contracts';
+import type { DriverDescriptor } from '@suite/driver-api';
+import { v7 as uuidv7 } from 'uuid';
+
+import { defineHandlers, type HandlerContext } from '../server/handlers';
+import type { CoreServices } from '../services';
+import type { AppStore } from '../store/types';
+
+// connections.* stored-config methods (spec 02 §5.4); the runtime ones are WP 1.6's. Secret values are write-only:
+// they are encrypted through the SecretBroker and only their ciphertext is stored (spec 01 §4.7).
+
+const EXPORT_FORMAT = 'suite-connections';
+const EXPORT_VERSION = 1;
+
+type StoredConnection = Omit<ConnectionConfig, 'storedSecrets'>;
+
+/** A shallow copy of `value` without `keys`. */
+function omit<T extends object, K extends keyof T>(value: T, ...keys: K[]): Omit<T, K> {
+  const copy = { ...value };
+  for (const key of keys) delete copy[key];
+  return copy;
+}
+
+function connection(store: AppStore, id: string): ConnectionConfig {
+  const found = store.connections.get(id);
+  if (!found) throw ftError('NOT_FOUND', `Connection ${id} not found`);
+  return found;
+}
+
+const nextOrder = (store: AppStore, groupId: string | null): number =>
+  Math.max(-1, ...store.connections.list().flatMap((c) => (c.groupId === groupId ? [c.order] : []))) + 1;
+
+/** Whether new secrets should default to 'ask': the backend is weak (spec 01 §4.7). Unknown counts as not weak. */
+async function secretStorageWeak(services: CoreServices): Promise<boolean> {
+  try {
+    return (await services.main.main.secrets.status()).weak;
+  } catch {
+    return false;
+  }
+}
+
+/** Creates or updates a connection from a draft (`connections.save`). Nothing is written until encryption succeeded. */
+async function saveDraft(services: CoreServices, draft: ConnectionDraft): Promise<ConnectionConfig> {
+  const { store } = services;
+  if (!services.drivers.list().some((d) => d.engine === draft.engine))
+    throw ftError('INVALID_INPUT', `No driver for engine "${draft.engine}"`);
+  const existing = draft.id === undefined ? null : connection(store, draft.id);
+  if (draft.groupId !== null && !store.groups.list().some((g) => g.id === draft.groupId))
+    throw ftError('INVALID_INPUT', `Group ${draft.groupId} not found`);
+
+  const { secrets = {}, order } = draft;
+  const fields = omit(draft, 'secrets', 'id', 'order');
+  const policy = { ...fields.secretPolicy };
+  const writes = Object.entries(secrets) as [SecretKey, string | null][];
+  const provided = writes.flatMap(([key, value]) => (value === null ? [] : [{ key, value }]));
+  if (provided.some(({ key }) => policy[key] === undefined) && (await secretStorageWeak(services))) {
+    for (const { key } of provided) policy[key] ??= 'ask';
+  }
+  const ciphertexts: [SecretKey, { ciphertext: string; backend: string }][] = [];
+  for (const { key, value } of provided) {
+    if (policy[key] !== 'ask') ciphertexts.push([key, await services.secrets.encrypt(value)]);
+  }
+
+  const now = new Date().toISOString();
+  const config: StoredConnection = {
+    ...fields,
+    secretPolicy: policy,
+    id: existing?.id ?? uuidv7(),
+    order: order ?? existing?.order ?? nextOrder(store, draft.groupId),
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+    lastUsedAt: existing?.lastUsedAt ?? null,
+  };
+  store.connections.save(config);
+  for (const [key, value] of writes) if (value === null) store.secrets.set(config.id, key, null);
+  for (const [key, value] of ciphertexts) store.secrets.set(config.id, key, value);
+  // A secret whose policy is 'ask' is never stored.
+  for (const key of store.secrets.keys(config.id))
+    if (policy[key] === 'ask') store.secrets.set(config.id, key, null);
+  return connection(store, config.id);
+}
+
+/** The driver for a URL's scheme, or for a file path's extension. */
+function parseUrl(services: CoreServices, url: string): ReturnType<DriverDescriptor['parseUrl']> {
+  const text = url.trim();
+  const drivers = services.drivers.list();
+  const scheme = /^([a-z][a-z0-9+.-]*):\/\//i.exec(text)?.[1]?.toLowerCase();
+  const extension = /\.([^./\\]+)$/.exec(text)?.[1]?.toLowerCase();
+  const info =
+    scheme === undefined
+      ? drivers.find((d) => extension !== undefined && d.fileExtensions.includes(extension))
+      : drivers.find((d) => d.urlSchemes.includes(scheme));
+  if (!info)
+    throw ftError(
+      'INVALID_INPUT',
+      scheme === undefined
+        ? 'That is not a connection URL or a database file'
+        : `${scheme}:// URLs are not supported`,
+    );
+  return services.drivers.get(info.engine).parseUrl(text);
+}
+
+interface ExportFile {
+  format: typeof EXPORT_FORMAT;
+  version: typeof EXPORT_VERSION;
+  groups: ConnectionGroup[];
+  connections: StoredConnection[];
+}
+
+async function exportFile(store: AppStore, ids: string[], filePath: string): Promise<{ count: number }> {
+  const connections = ids.map((id) => omit(connection(store, id), 'storedSecrets'));
+  // The exported connections' groups and their ancestors, so the tree can be rebuilt on import.
+  const groups = new Map(store.groups.list().map((g) => [g.id, g]));
+  const wanted = new Map<string, ConnectionGroup>();
+  for (let id of connections.map((c) => c.groupId)) {
+    while (id !== null && !wanted.has(id)) {
+      const group = groups.get(id);
+      if (!group) break;
+      wanted.set(id, group);
+      id = group.parentId;
+    }
+  }
+  const file: ExportFile = {
+    format: EXPORT_FORMAT,
+    version: EXPORT_VERSION,
+    groups: [...wanted.values()],
+    connections,
+  };
+  try {
+    await mkdir(path.dirname(filePath), { recursive: true });
+    await writeFile(filePath, `${JSON.stringify(file, null, 2)}\n`);
+  } catch (error) {
+    throw ftError('IO_ERROR', `Could not write ${filePath}`, { detail: (error as Error).message });
+  }
+  return { count: connections.length };
+}
+
+async function readExportFile(filePath: string): Promise<{ groups: unknown[]; connections: unknown[] }> {
+  let text: string;
+  try {
+    text = await readFile(filePath, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT')
+      throw ftError('NOT_FOUND', `No file at ${filePath}`);
+    throw ftError('IO_ERROR', `Could not read ${filePath}`, { detail: (error as Error).message });
+  }
+  let parsed: { format?: unknown; version?: unknown; groups?: unknown; connections?: unknown };
+  try {
+    parsed = JSON.parse(text) as typeof parsed;
+  } catch {
+    throw ftError('INVALID_INPUT', 'Not a connections file');
+  }
+  if (parsed?.format !== EXPORT_FORMAT || !Array.isArray(parsed.connections))
+    throw ftError('INVALID_INPUT', 'Not a connections file');
+  if (parsed.version !== EXPORT_VERSION)
+    throw ftError('INVALID_INPUT', `Connections file version ${String(parsed.version)} is not supported`);
+  return { groups: Array.isArray(parsed.groups) ? parsed.groups : [], connections: parsed.connections };
+}
+
+/** Recreates the file's groups under new ids, reusing a group with the same name under the same parent. */
+function importGroups(store: AppStore, raw: unknown[]): Map<string, string> {
+  const groups = raw.flatMap((g) => {
+    const parsed = ConnectionGroupSchema.safeParse(g);
+    return parsed.success ? [parsed.data] : [];
+  });
+  const mapped = new Map<string, string>();
+  const place = (group: ConnectionGroup, seen: Set<string>): string | null => {
+    const done = mapped.get(group.id);
+    if (done !== undefined) return done;
+    if (seen.has(group.id)) return null; // a cycle in the file: break it at the top
+    seen.add(group.id);
+    const parentInFile = groups.find((g) => g.id === group.parentId);
+    const parentId = parentInFile ? place(parentInFile, seen) : null;
+    const same = store.groups.list().find((g) => g.name === group.name && g.parentId === parentId);
+    const id = same?.id ?? store.groups.save({ ...group, id: uuidv7(), parentId }).id;
+    mapped.set(group.id, id);
+    return id;
+  };
+  for (const group of groups) place(group, new Set());
+  return mapped;
+}
+
+function uniqueName(taken: Set<string>, name: string): string {
+  if (!taken.has(name)) return name;
+  for (let n = 1; ; n++) {
+    const candidate = n === 1 ? `${name} (imported)` : `${name} (imported ${n})`;
+    if (!taken.has(candidate)) return candidate;
+  }
+}
+
+async function importFile(
+  services: CoreServices,
+  filePath: string,
+): Promise<{ imported: string[]; skipped: { name: string; reason: string }[] }> {
+  const { store } = services;
+  const file = await readExportFile(filePath);
+  const groupIds = importGroups(store, file.groups);
+  const taken = new Set(store.connections.list().map((c) => c.name));
+  const imported: string[] = [];
+  const skipped: { name: string; reason: string }[] = [];
+  for (const raw of file.connections) {
+    const parsed = ConnectionConfigSchema.omit({ storedSecrets: true }).safeParse(raw);
+    if (!parsed.success) {
+      const name = (raw as { name?: unknown } | null)?.name;
+      skipped.push({ name: typeof name === 'string' ? name : '?', reason: 'Unreadable entry' });
+      continue;
+    }
+    const fields = omit(parsed.data, 'id', 'order', 'createdAt', 'updatedAt', 'lastUsedAt');
+    const name = uniqueName(taken, fields.name);
+    try {
+      const saved = await saveDraft(services, {
+        ...fields,
+        name,
+        groupId: fields.groupId === null ? null : (groupIds.get(fields.groupId) ?? null),
+      });
+      taken.add(name);
+      imported.push(saved.id);
+    } catch (error) {
+      skipped.push({ name: fields.name, reason: (error as Error).message });
+    }
+  }
+  return { imported, skipped };
+}
+
+async function deleteConnection({ services, origin }: HandlerContext, id: string): Promise<void> {
+  connection(services.store, id);
+  if (services.connections.info(id) !== null) await services.connections.close(id, origin);
+  // Its secrets go with it (foreign key cascade).
+  services.store.connections.delete(id);
+}
+
+function duplicate(store: AppStore, id: string): ConnectionConfig {
+  const source = omit(connection(store, id), 'storedSecrets');
+  const now = new Date().toISOString();
+  const copy: StoredConnection = {
+    ...source,
+    id: uuidv7(),
+    name: `${source.name} copy`,
+    order: nextOrder(store, source.groupId),
+    createdAt: now,
+    updatedAt: now,
+    lastUsedAt: null,
+  };
+  store.connections.save(copy);
+  store.secrets.copy(source.id, copy.id);
+  return connection(store, copy.id);
+}
+
+export default defineHandlers({
+  'connections.list': (_params, { services: { store } }) => ({
+    connections: store.connections.list(),
+    groups: store.groups.list(),
+  }),
+  'connections.get': ({ id }, { services }) => connection(services.store, id),
+  'connections.save': ({ draft }, { services }) => saveDraft(services, draft),
+  'connections.delete': ({ id }, ctx) => deleteConnection(ctx, id),
+  'connections.duplicate': ({ id }, { services }) => duplicate(services.store, id),
+  'connections.move': ({ items }, { services }) => services.store.connections.move(items),
+  'connections.parseUrl': ({ url }, { services }) => parseUrl(services, url),
+  'connections.exportFile': ({ ids, filePath }, { services }) => exportFile(services.store, ids, filePath),
+  'connections.importFile': ({ filePath }, { services }) => importFile(services, filePath),
+});
