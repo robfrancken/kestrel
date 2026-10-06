@@ -67,22 +67,54 @@ export function mapConnectionError(error: unknown): FtErrorException {
   return ftError(mapped, message, extras);
 }
 
+/**
+ * The server's 1-based character position (code points, as Postgres counts them in UTF-8) → a 0-based UTF-16 offset
+ * into `statement`, with a 1-based line and column, the way the editor counts them.
+ */
+export function errorPosition(
+  statement: string,
+  position: number,
+): { offset: number; line: number; column: number } {
+  let offset = 0;
+  let line = 1;
+  let lineStart = 0;
+  let characters = 1;
+  for (const char of statement) {
+    if (characters >= position) break;
+    offset += char.length;
+    characters++;
+    if (char === '\n') {
+      line++;
+      lineStart = offset;
+    }
+  }
+  return { offset, line, column: offset - lineStart + 1 };
+}
+
 /** Errors from running a statement. `cancelRequested` tells a user cancel (57014) from a statement timeout. */
 export function mapPostgresError(
   error: unknown,
-  _statement: string,
+  statement: string,
   cancelRequested = false,
 ): FtErrorException {
   if (isFtError(error)) return error as FtErrorException;
   const native = (typeof error === 'object' && error !== null ? error : {}) as NativeError;
   const code = text(native.code);
-  if (!code || !/^[0-9A-Z]{5}$/.test(code) || code.startsWith('08')) return mapConnectionError(error);
+  // Connection exceptions (08…) and administrator shutdowns (57P0x) end the session.
+  if (code && (code.startsWith('08') || code.startsWith('57P')))
+    return ftError('CONNECTION_LOST', text(native.message) ?? 'The connection was lost.', {
+      engineCode: code,
+      retryable: true,
+    });
+  if (!code || !/^[0-9A-Z]{5}$/.test(code)) return mapConnectionError(error);
   const message = text(native.message) ?? 'The statement failed.';
   const extras: Parameters<typeof ftError>[2] = { engineCode: code };
   const detail = text(native.detail);
   if (detail) extras.detail = detail;
   const hint = text(native.hint);
   if (hint) extras.hint = hint;
+  const position = Number(text(native.position));
+  if (Number.isInteger(position) && position > 0) extras.position = errorPosition(statement, position);
   if (code === '57014') return ftError(cancelRequested ? 'CANCELLED' : 'TIMEOUT', message, extras);
   return ftError(SQLSTATE_CODES[code] ?? 'QUERY_ERROR', message, extras);
 }

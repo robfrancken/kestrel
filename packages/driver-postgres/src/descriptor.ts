@@ -2,6 +2,8 @@ import { ftError, type DriverInfo } from '@suite/contracts';
 import type { DriverDescriptor } from '@suite/driver-api';
 
 import { postgresCapabilitiesFor } from './capabilities';
+import { cancelPostgres } from './cancel';
+import { connectPostgres } from './connect';
 import { parsePostgresUrl } from './url';
 
 // The Postgres driver descriptor (spec 02 §7.1, WP 1.1 item 1).
@@ -80,7 +82,7 @@ export const postgresDescriptor: DriverDescriptor = {
   createDialect: () => {
     throw notYet('The Postgres dialect');
   },
-  connect: () => Promise.reject(notYet('Connecting to Postgres')),
-  cancel: () => Promise.reject(notYet('Cancelling Postgres queries')),
+  connect: connectPostgres,
+  cancel: cancelPostgres,
   capabilitiesFor: postgresCapabilitiesFor,
 };

@@ -1,4 +1,8 @@
+import { ftError } from '@suite/contracts';
+import type { DriverSession, ExecuteOptions } from '@suite/driver-api';
 import pg from 'pg';
+
+import { PostgresSession } from './session';
 
 // Protocol-level cancel (WP 1.1 item 5): a CancelRequest on a fresh socket, used when `execute`'s signal aborts.
 // `descriptor.cancel` uses `pg_cancel_backend` over an auxiliary session instead (spec 02 §7.1).
@@ -40,4 +44,31 @@ export function sendCancelRequest(client: pg.Client): Promise<void> {
     if (target.host.startsWith('/')) con.connect(`${target.host}/.s.PGSQL.${target.port}`);
     else con.connect(target.port, target.host);
   });
+}
+
+const discard: ExecuteOptions = {
+  signal: new AbortController().signal,
+  batchSize: 1,
+  onColumns: () => undefined,
+  onRows: () => Promise.resolve(),
+};
+
+/**
+ * `descriptor.cancel` (spec 02 §7.1, WP 1.1 item 5): `pg_cancel_backend(<pid>)` on a short-lived auxiliary session.
+ * The target is marked first, so the 57014 it gets back reads as CANCELLED rather than TIMEOUT.
+ */
+export async function cancelPostgres(
+  target: DriverSession,
+  connectAux: () => Promise<DriverSession>,
+): Promise<void> {
+  const pid = Number(target.backendId);
+  if (!Number.isSafeInteger(pid) || pid <= 0)
+    throw ftError('INVALID_INPUT', 'This session has no Postgres backend to cancel.');
+  if (target instanceof PostgresSession) target.markCancelRequested();
+  const aux = await connectAux();
+  try {
+    await aux.execute(`SELECT pg_catalog.pg_cancel_backend(${pid})`, discard);
+  } finally {
+    await aux.close().catch(() => undefined);
+  }
 }
