@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { postgresDescriptor } from '../src';
 
-// WP 0.2: the descriptor's info is real and complete; everything else waits for the driver WP.
+// The descriptor's info is real and complete, and its pure functions are wired in.
 const cases: [
   DriverDescriptor,
   { engine: string; defaultPort: number | null; urlSchemes: string[]; fileExtensions: string[] },
@@ -23,27 +23,10 @@ describe.each(cases)('$0.info.engine descriptor', (descriptor, expected) => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it('rejects everything else with UNSUPPORTED until the driver lands', async () => {
-    const codeOf = (fn: () => unknown): string | undefined => {
-      try {
-        fn();
-      } catch (error) {
-        return (error as { code?: string }).code;
-      }
-      return undefined;
-    };
-    expect(codeOf(() => descriptor.parseUrl('x://y'))).toBe('UNSUPPORTED');
-    expect(codeOf(() => descriptor.createDialect(null))).toBe('UNSUPPORTED');
-    expect(codeOf(() => descriptor.capabilitiesFor({ version: '1', versionNumber: 1, flavor: null }))).toBe(
-      'UNSUPPORTED',
+  it('parses URLs and reports capabilities', () => {
+    expect(descriptor.parseUrl('postgres://h/db').draft).toMatchObject({ engine: 'postgres', host: 'h' });
+    expect(descriptor.capabilitiesFor({ version: '18.0', versionNumber: 180000, flavor: null })).toEqual(
+      descriptor.info.capabilities,
     );
-    await expect(descriptor.connect({} as never, new AbortController().signal)).rejects.toMatchObject({
-      code: 'UNSUPPORTED',
-    });
-    await expect(
-      descriptor.cancel({} as never, () => Promise.reject(new Error('unused'))),
-    ).rejects.toMatchObject({
-      code: 'UNSUPPORTED',
-    });
   });
 });
