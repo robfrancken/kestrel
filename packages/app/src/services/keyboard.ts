@@ -26,6 +26,8 @@ export function installKeyboard(
     if (id === undefined) return;
     const typing = isTypingTarget(event.target) || deps.context.focus === 'editor';
     if (typing && !isGlobalChord(chord)) return;
+    // AltGr arrives as Ctrl+Alt on Windows and Linux; while typing it produces a character, not a shortcut.
+    if (typing && event.getModifierState?.('AltGraph')) return;
     event.preventDefault();
     void deps.commands.run(id, undefined, 'keybinding').catch(() => undefined);
   };

@@ -204,6 +204,55 @@ describe('tabs and layout persist (criteria 3 and 4)', () => {
   });
 });
 
+describe('closing a tab whose canClose throws', () => {
+  it('keeps the tab and shows the error as a toast', async () => {
+    app = await mountTestApp();
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    const shown: unknown[] = [];
+    app.shell.toasts.show = (toast) => void shown.push(toast);
+    const id = app.shell.tabs.open({
+      type: 'fixture.note',
+      title: 'x',
+      connectionId: CONNECTION_IDS.localSqlite,
+      pinned: false,
+      payload: { text: 'x', explode: true },
+    });
+    await settle();
+    byTestId(`shell.tab.${id}.close`)?.click();
+    await settle();
+    expect(app.shell.workspace.tabs.map((t) => t.id)).toEqual([id]);
+    expect(shown).toEqual([
+      { kind: 'error', title: "Couldn't close the tab", description: 'canClose failed' },
+    ]);
+  });
+});
+
+describe('a single-use transport', () => {
+  it('stops retrying once it closes, and says the app needs a restart', async () => {
+    const { createMemoryPair } = await import('@suite/rpc');
+    const { createMockCore } = await import('@suite/mock-core/testing');
+    const { mountApp } = await import('../mount');
+    const mock = createMockCore({ storage: memoryStorage() });
+    const [client, server] = createMemoryPair();
+    mock.connect(server);
+    const el = document.createElement('div');
+    document.body.append(el);
+    const mounted = await mountApp(el, { transport: client, preload: null, features: [], catalogs: [] });
+    try {
+      client.close();
+      mounted.shell.core.reconnect();
+      await settle(50);
+      expect(mounted.shell.core.status.value).toBe('failed');
+      expect(byTestId('shell.reconnecting')?.textContent).toContain('Lost the connection to the core');
+      await expect(mounted.shell.core.client.app.info()).rejects.toMatchObject({ code: 'CORE_RESTARTED' });
+    } finally {
+      mounted.unmount();
+      mock.close();
+      el.remove();
+    }
+  });
+});
+
 describe('reconnecting (criterion 5)', () => {
   it('shows the banner while the transport is down and recovers without losing tabs', async () => {
     app = await mountTestApp();

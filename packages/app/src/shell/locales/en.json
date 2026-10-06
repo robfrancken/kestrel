@@ -42,13 +42,15 @@
       "unpin": "Unpin tab",
       "more": "More tabs",
       "unavailable": "This tab's feature isn't available.",
-      "empty": "No tabs open."
+      "empty": "No tabs open.",
+      "closeFailed": "Couldn't close the tab"
     },
     "panel": {
       "close": "Close panel"
     },
     "reconnecting": "Reconnecting to the core…",
     "mismatch": "This window and the core are different versions. Please restart {brand}.",
+    "failed": "Lost the connection to the core. Please restart {brand}.",
     "welcome": {
       "title": "{brand}",
       "body": "Open a connection to start."

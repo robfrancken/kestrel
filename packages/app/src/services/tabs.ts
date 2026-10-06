@@ -33,7 +33,18 @@ export function createTabService(workspace: Workspace, registry: Registry): Shel
     ...tabs.filter((t) => !t.pinned),
   ];
 
-  async function close(tabId: string): Promise<boolean> {
+  /** Closes in progress, so closing a tab twice at once asks `canClose` once (a double-click on ×). */
+  const closing = new Map<string, Promise<boolean>>();
+
+  function close(tabId: string): Promise<boolean> {
+    const pending = closing.get(tabId);
+    if (pending) return pending;
+    const started = closeNow(tabId).finally(() => closing.delete(tabId));
+    closing.set(tabId, started);
+    return started;
+  }
+
+  async function closeNow(tabId: string): Promise<boolean> {
     const found = locate(tabId);
     if (!found) return false;
     const tab = found.bucket.tabs[found.index] as TabState;
@@ -100,6 +111,7 @@ export function createTabService(workspace: Workspace, registry: Registry): Shel
     },
     async closeToRight(tabId) {
       const index = workspace.tabs.findIndex((t) => t.id === tabId);
+      if (index < 0) return;
       for (const tab of workspace.tabs.slice(index + 1)) if (!tab.pinned) await close(tab.id);
     },
     reopenClosed() {

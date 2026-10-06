@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TabState } from '@suite/contracts';
+import { isFtError, type TabState } from '@suite/contracts';
 import {
   CommonButton,
   CommonContextMenu,
@@ -25,6 +25,17 @@ const dragging = shallowRef<string | null>(null);
 
 const titleOf = (tab: TabState): string => shell.registry.tabTypes.get(tab.type)?.title(tab) ?? tab.title;
 const iconOf = (tab: TabState) => shell.registry.tabTypes.get(tab.type)?.icon ?? null;
+
+/** A tab's canClose or onClose can throw: show it as a toast instead of leaving an unhandled rejection. */
+function closing(work: Promise<unknown>): void {
+  void work.catch((error: unknown) =>
+    shell.toasts.show({
+      kind: 'error',
+      title: t('shell.tabs.closeFailed'),
+      description: isFtError(error) || error instanceof Error ? error.message : String(error),
+    }),
+  );
+}
 
 function onDrop(target: TabState): void {
   const id = dragging.value;
@@ -72,7 +83,7 @@ function onKeydown(event: KeyboardEvent, index: number): void {
                 : 'text-muted-foreground hover:bg-background/60'
             "
             @click="shell.tabs.activate(tab.id)"
-            @auxclick.prevent="(e: MouseEvent) => e.button === 1 && shell.tabs.close(tab.id)"
+            @auxclick.prevent="(e: MouseEvent) => e.button === 1 && closing(shell.tabs.close(tab.id))"
             @keydown="(e: KeyboardEvent) => onKeydown(e, index)"
             @dragstart="dragging = tab.id"
             @dragover.prevent
@@ -88,7 +99,7 @@ function onKeydown(event: KeyboardEvent, index: number): void {
               class="opacity-60 group-hover:opacity-100"
               :aria-label="t('shell.tabs.close')"
               :data-testid="`shell.tab.${tab.id}.close`"
-              @click.stop="shell.tabs.close(tab.id)"
+              @click.stop="closing(shell.tabs.close(tab.id))"
             >
               <X class="size-3" />
             </CommonButton>
@@ -97,17 +108,17 @@ function onKeydown(event: KeyboardEvent, index: number): void {
         <CommonContextMenuContent>
           <CommonContextMenuItem
             :data-testid="`shell.tab.${tab.id}.menu.close`"
-            @select="shell.tabs.close(tab.id)"
+            @select="closing(shell.tabs.close(tab.id))"
             >{{ t('shell.tabs.close') }}</CommonContextMenuItem
           >
           <CommonContextMenuItem
             :data-testid="`shell.tab.${tab.id}.menu.closeOthers`"
-            @select="shell.tabs.closeOthers(tab.id)"
+            @select="closing(shell.tabs.closeOthers(tab.id))"
             >{{ t('shell.tabs.closeOthers') }}</CommonContextMenuItem
           >
           <CommonContextMenuItem
             :data-testid="`shell.tab.${tab.id}.menu.closeToRight`"
-            @select="shell.tabs.closeToRight(tab.id)"
+            @select="closing(shell.tabs.closeToRight(tab.id))"
             >{{ t('shell.tabs.closeToRight') }}</CommonContextMenuItem
           >
           <CommonContextMenuSeparator />
