@@ -1,15 +1,18 @@
-import { isFtError } from '@suite/contracts';
+import { FtErrorException, isFtError, toPlainFtError, type FtError } from '@suite/contracts';
 import { createCoreClient, type CoreClient, type RpcTransport } from '@suite/rpc';
 import { readonly, shallowRef, type Ref } from 'vue';
 
 // The core client service (WP 0.4 item 2, spec 01 §5.3). Features hold one stable client; behind it the shell
 // replaces the real client whenever the transport drops or the core restarts, re-subscribes events, and calls made
 // while reconnecting wait instead of failing. Calls in flight when the transport dropped fail with CORE_RESTARTED.
+// Once the connection can't come back (closed, a version mismatch, or a connector that fails for good), waiting and
+// later calls reject with that reason instead of hanging.
 
 /** Opens a fresh transport to the core: the window port under Electron, an in-memory pair in mock mode. */
 export type CoreConnector = () => Promise<RpcTransport>;
 
-export type CoreStatus = 'connecting' | 'ready' | 'reconnecting' | 'mismatch';
+/** `mismatch` and `failed` are final: only restarting the app recovers. */
+export type CoreStatus = 'connecting' | 'ready' | 'reconnecting' | 'mismatch' | 'failed';
 
 export interface CoreConnection {
   /** Stable across reconnects. */
@@ -43,14 +46,24 @@ export function createCoreConnection(
   let generation = 0;
   let closed = false;
   let connecting: Promise<void> | null = null;
-  let readyWaiters: (() => void)[] = [];
+  /** Why the connection can't come back; set once, by close(), a mismatch, or a connector's final failure. */
+  let final: FtError | null = null;
+  const readyWaiters: { resolve: () => void; reject: (error: FtErrorException) => void }[] = [];
   const subscriptions = new Set<Subscription>();
   const reconnectListeners = new Set<() => void>();
 
-  const whenReady = (): Promise<void> =>
-    status.value === 'ready' && current
-      ? Promise.resolve()
-      : new Promise((resolve) => readyWaiters.push(resolve));
+  const whenReady = (): Promise<void> => {
+    if (final) return Promise.reject(new FtErrorException(final));
+    if (status.value === 'ready' && current) return Promise.resolve();
+    return new Promise((resolve, reject) => readyWaiters.push({ resolve, reject }));
+  };
+
+  /** Ends the connection for good: waiting calls and every later call reject with `reason`. */
+  const fail = (reason: FtError, finalStatus: CoreStatus): void => {
+    final ??= toPlainFtError(reason);
+    status.value = finalStatus;
+    for (const waiter of readyWaiters.splice(0)) waiter.reject(new FtErrorException(final));
+  };
 
   const attach = (client: CoreClient): void => {
     for (const sub of subscriptions) {
@@ -78,14 +91,19 @@ export function createCoreConnection(
         });
         attach(client);
         status.value = 'ready';
-        for (const resolve of readyWaiters.splice(0)) resolve();
+        for (const waiter of readyWaiters.splice(0)) waiter.resolve();
         if (isReconnect) for (const listener of reconnectListeners) listener();
         return;
       } catch (error) {
         transport?.close();
         if (isFtError(error) && error.code === 'CONTRACT_MISMATCH') {
           // A window and a core from different releases can't talk; only a restart fixes it (spec 01 §9).
-          status.value = 'mismatch';
+          fail(error, 'mismatch');
+          return;
+        }
+        if (isFtError(error) && !error.retryable) {
+          // The connector says retrying can't help (a single-use transport that has closed).
+          fail(error, 'failed');
           return;
         }
         await new Promise((resolve) =>
@@ -108,8 +126,13 @@ export function createCoreConnection(
       get: (_target, prop) =>
         typeof prop === 'string' && prop !== 'then' ? call([...path, prop]) : undefined,
       apply: async (_target, _this, args: unknown[]) => {
-        await whenReady();
-        let node: unknown = current;
+        // The client can be replaced between "ready" and this continuation (a reconnect): wait again.
+        let target: CoreClient | null = null;
+        while (!target) {
+          await whenReady();
+          target = current;
+        }
+        let node: unknown = target;
         for (const key of path) node = (node as Record<string, unknown>)[key];
         return (node as Callable)(...args);
       },
@@ -150,7 +173,14 @@ export function createCoreConnection(
       closed = true;
       current?.close();
       current = null;
-      readyWaiters = [];
+      fail(
+        {
+          code: 'CORE_RESTARTED',
+          message: 'This window closed its connection to the core.',
+          retryable: false,
+        },
+        status.value === 'mismatch' ? 'mismatch' : 'failed',
+      );
     },
   };
   return connection;

@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@suite/brand": "workspace:*",
     "@suite/contracts": "workspace:*",
     "@suite/driver-api": "workspace:*",
     "@suite/driver-mysql": "workspace:*",

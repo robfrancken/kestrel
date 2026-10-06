@@ -90,6 +90,43 @@ describe('tabs', () => {
     void b;
   });
 
+  it('closes nothing to the right of a tab it does not know', async () => {
+    open('a');
+    open('b');
+    await tabs.closeToRight('no-such-tab');
+    expect(titles()).toEqual(['a', 'b']);
+  });
+
+  it('asks canClose once when the same tab is closed twice at the same time', async () => {
+    let asked = 0;
+    let answer: (ok: boolean) => void = () => undefined;
+    const registry = buildRegistry([
+      {
+        id: 'slow',
+        tabTypes: [
+          {
+            type: 'slow',
+            component: () => Promise.resolve({}),
+            icon: FileText,
+            title: (tab) => tab.title,
+            canClose: () => {
+              asked++;
+              return new Promise<boolean>((resolve) => (answer = resolve));
+            },
+          },
+        ],
+      },
+    ]);
+    const slowTabs = createTabService(workspace, registry);
+    const id = slowTabs.open({ type: 'slow', title: 's', connectionId: 'c1', pinned: false, payload: {} });
+    const first = slowTabs.close(id);
+    const second = slowTabs.close(id);
+    answer(true);
+    expect(await Promise.all([first, second])).toEqual([true, true]);
+    expect(asked).toBe(1);
+    expect(titles()).toEqual([]);
+  });
+
   it('reopens closed tabs, newest first, keeping at most 20', async () => {
     for (let i = 0; i < 22; i++) open(`t${i}`);
     for (const tab of [...workspace.tabs]) await tabs.close(tab.id);

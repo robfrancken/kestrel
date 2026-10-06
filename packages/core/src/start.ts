@@ -13,6 +13,7 @@ import {
 
 import { createJobManager } from './jobs';
 import { createRuntime } from './runtime';
+import { runtimeInternals } from './runtime/internals';
 import { createDriverRegistry, loadBuiltinDrivers } from './server/drivers';
 import { createEventBus } from './server/events';
 import { collectHandlers, loadHandlerModules, toRpcHandlers } from './server/handlers';
@@ -90,6 +91,22 @@ export function startCore(options: StartCoreOptions): CoreHandle {
   });
   const rpc = server;
 
+  /** Serves one window; when its port closes, releases its prompts and its hold on open connections. */
+  const serve = (transport: RpcTransport): OriginPort => {
+    const origin = rpc.connect(transport);
+    transport.onClose?.(() => {
+      runtimeInternals(services)
+        .releaseOrigin(origin)
+        .catch((error: unknown) =>
+          logger.warn('Releasing a closed window failed', {
+            connection: origin.id,
+            code: isFtError(error) ? error.code : undefined,
+          }),
+        );
+    });
+    return origin;
+  };
+
   const onParentMessage = (event: {
     data: unknown;
     ports: Parameters<typeof electronPortTransport>[0][];
@@ -97,7 +114,7 @@ export function startCore(options: StartCoreOptions): CoreHandle {
     const handOver = windowPortMessage(event.data);
     const [port] = event.ports;
     if (handOver && port) {
-      const origin = rpc.connect(electronPortTransport(port));
+      const origin = serve(electronPortTransport(port));
       logger.info('Window connected', { connection: origin.id, windowId: handOver.windowId });
     }
   };
@@ -109,7 +126,7 @@ export function startCore(options: StartCoreOptions): CoreHandle {
 
   return {
     services,
-    connect: (transport) => rpc.connect(transport),
+    connect: serve,
     close() {
       parentPort?.off('message', onParentMessage);
       rpc.close();

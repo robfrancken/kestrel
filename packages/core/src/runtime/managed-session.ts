@@ -1,0 +1,270 @@
+import { randomUUID } from 'node:crypto';
+
+import {
+  ftError,
+  FtErrorException,
+  isFtError,
+  toPlainFtError,
+  type ConsoleEntry,
+  type SafetyOrigin,
+  type SessionKey,
+  type SessionState,
+} from '@suite/contracts';
+import type { DriverSession, ExecuteOptions, ExecuteResult, Introspector } from '@suite/driver-api';
+
+import type { EventBus, InternalSessionKey, ManagedSession } from '../services';
+
+type Transaction = SessionState['transaction'];
+
+export interface ManagedSessionDeps {
+  connectionId: string;
+  key: InternalSessionKey;
+  /** The database the session is bound to (or switched to). */
+  database: string | null;
+  schema?: string | null;
+  driver: DriverSession;
+  /** Opens a replacement driver session after the connection dropped (same params, same database). */
+  connect(): Promise<DriverSession>;
+  events: EventBus;
+  now?: () => number;
+}
+
+/** A ManagedSession with what the connection runtime needs to pool, configure and close it. */
+export interface RuntimeSession extends ManagedSession {
+  readonly lastUsedAt: number;
+  /** The live driver session (for cancel); replaced after a reconnect. */
+  readonly driver: DriverSession;
+  /** Runs introspection, recorded as a console entry with origin `app` (acceptance criterion 10). */
+  introspect<T>(label: string, run: (introspector: Introspector) => Promise<T>): Promise<T>;
+  /** Not busy and not inside a transaction: safe to close for the LRU limit. */
+  isIdle(): boolean;
+  isClosed(): boolean;
+  useDatabase(name: string): Promise<void>;
+  setSchema(name: string): Promise<void>;
+  /** Ends an open transaction as asked (otherwise the server rolls it back), then closes. */
+  close(transaction?: 'commit' | 'rollback'): Promise<void>;
+}
+
+const inTransaction = (state: Transaction): boolean => state === 'active' || state === 'failed';
+
+/** Errors keep their FtError shape; anything else becomes INTERNAL, so its text (which may hold secrets) is dropped. */
+function asFtError(error: unknown): FtErrorException {
+  if (error instanceof FtErrorException) return error;
+  if (isFtError(error)) return new FtErrorException(toPlainFtError(error));
+  return ftError('INTERNAL', 'The database driver failed unexpectedly');
+}
+
+/**
+ * One live session of an open connection (spec 01 §4.1, 02 §6.3). Statements run one at a time through a queue;
+ * each one is recorded as `console.entry`. A dropped connection is replaced on the next use when the session was
+ * idle; inside a transaction the loss is reported once as CONNECTION_LOST and never retried.
+ */
+export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
+  const { connectionId, key, events } = deps;
+  const now = deps.now ?? (() => performance.now());
+  let driver = deps.driver;
+  let database = deps.database;
+  let schema = deps.schema ?? null;
+  let switchedDatabase: string | null = null;
+  let schemaSet = false;
+  let queue: Promise<unknown> = Promise.resolve();
+  let pending = 0;
+  let lastTransaction: Transaction = driver.transactionState();
+  let lastUsedAt = Date.now();
+  let closed = false;
+
+  const record = (entry: Omit<ConsoleEntry, 'id' | 'connectionId' | 'sessionKey'>): void =>
+    events.broadcast('console.entry', { id: randomUUID(), connectionId, sessionKey: key, ...entry });
+
+  /** Before a statement: replaces a dead connection, or reports the transaction it took with it. */
+  const ensureAlive = async (): Promise<void> => {
+    if (closed) throw ftError('NOT_FOUND', `Session ${key} is closed`);
+    if (driver.isAlive()) return;
+    if (inTransaction(lastTransaction)) {
+      lastTransaction = 'idle';
+      throw lostTransaction();
+    }
+    driver = await deps.connect();
+    if (switchedDatabase !== null && driver.useDatabase) await driver.useDatabase(switchedDatabase);
+    if (schemaSet && schema !== null && driver.setSchema) await driver.setSchema(schema);
+    lastTransaction = driver.transactionState();
+  };
+
+  const lostTransaction = (): FtErrorException =>
+    ftError('CONNECTION_LOST', 'The connection was lost (transaction rolled back)', {
+      hint: 'Run the transaction again.',
+      retryable: true,
+    });
+
+  /** Runs `task` after everything queued before it. */
+  const enqueue = <T>(task: () => Promise<T>): Promise<T> => {
+    pending += 1;
+    const run = queue.then(task, task).finally(() => {
+      pending -= 1;
+      lastUsedAt = Date.now();
+    });
+    queue = run.catch(() => undefined);
+    return run;
+  };
+
+  const timed = async <T>(
+    sql: string,
+    origin: SafetyOrigin,
+    run: () => Promise<T>,
+    counts: (value: T) => Pick<ConsoleEntry, 'rowCount' | 'rowsAffected'>,
+  ): Promise<T> => {
+    const startedAt = new Date().toISOString();
+    const started = now();
+    try {
+      await ensureAlive();
+      const before = lastTransaction;
+      let value: T;
+      try {
+        value = await run();
+      } catch (error) {
+        const failure = asFtError(error);
+        lastTransaction = driver.isAlive() ? driver.transactionState() : 'idle';
+        if (failure.code === 'CONNECTION_LOST' && inTransaction(before)) throw lostTransaction();
+        throw failure;
+      }
+      lastTransaction = driver.transactionState();
+      record({
+        origin,
+        sql,
+        startedAt,
+        durationMs: Math.round(now() - started),
+        status: 'ok',
+        ...counts(value),
+        error: null,
+      });
+      return value;
+    } catch (error) {
+      const failure = asFtError(error);
+      record({
+        origin,
+        sql,
+        startedAt,
+        durationMs: Math.round(now() - started),
+        status: failure.code === 'CANCELLED' ? 'cancelled' : 'error',
+        rowCount: null,
+        rowsAffected: null,
+        error: failure.message,
+      });
+      throw failure;
+    }
+  };
+
+  /** Runs one statement through the driver, counting rows for its console entry. */
+  const run = (sql: string, opts: ExecuteOptions & { origin: SafetyOrigin }): Promise<ExecuteResult> => {
+    let rowCount = 0;
+    return timed(
+      sql,
+      opts.origin,
+      () =>
+        driver.execute(sql, {
+          ...opts,
+          onRows: (rows) => {
+            rowCount += rows.length;
+            return opts.onRows(rows);
+          },
+        } satisfies ExecuteOptions),
+      (result: ExecuteResult) => ({
+        rowCount: result.returnedRows ? rowCount : null,
+        rowsAffected: result.rowsAffected,
+      }),
+    );
+  };
+
+  const session: RuntimeSession = {
+    connectionId,
+    key,
+    get database() {
+      return database;
+    },
+    get driver() {
+      return driver;
+    },
+    get lastUsedAt() {
+      return lastUsedAt;
+    },
+
+    execute(sql, opts) {
+      return enqueue(() => run(sql, opts));
+    },
+
+    introspect(label, run) {
+      return enqueue(() =>
+        timed(
+          `-- ${label}`,
+          'app',
+          () => run(driver.introspector),
+          () => ({ rowCount: null, rowsAffected: null }),
+        ),
+      );
+    },
+
+    state() {
+      const open = !closed && driver.isAlive();
+      return {
+        connectionId,
+        sessionKey: key as SessionKey,
+        open,
+        database,
+        schema,
+        transaction: open ? driver.transactionState() : 'idle',
+        busy: pending > 0,
+      };
+    },
+
+    isIdle: () => pending === 0 && !inTransaction(driver.isAlive() ? driver.transactionState() : 'idle'),
+    isClosed: () => closed,
+
+    useDatabase(name) {
+      return enqueue(async () => {
+        await ensureAlive();
+        if (!driver.useDatabase)
+          throw ftError('UNSUPPORTED', 'This engine cannot switch databases in a session');
+        await driver.useDatabase(name);
+        database = name;
+        switchedDatabase = name;
+        schema = await driver.currentSchema();
+        schemaSet = false;
+      });
+    },
+
+    setSchema(name) {
+      return enqueue(async () => {
+        await ensureAlive();
+        if (driver.setSchema) await driver.setSchema(name);
+        else if (driver.useDatabase) {
+          await driver.useDatabase(name);
+          database = name;
+          switchedDatabase = name;
+        } else throw ftError('UNSUPPORTED', 'This engine has no schemas');
+        schema = name;
+        schemaSet = driver.setSchema !== undefined;
+      });
+    },
+
+    async close(transaction) {
+      if (closed) return;
+      if (transaction) {
+        // Checked when its turn comes: the transaction state is only known once earlier statements finished.
+        await enqueue(async () => {
+          if (!driver.isAlive() || !inTransaction(driver.transactionState())) return;
+          await run(transaction === 'commit' ? 'COMMIT' : 'ROLLBACK', {
+            origin: 'app',
+            signal: new AbortController().signal,
+            batchSize: 1,
+            onColumns: () => undefined,
+            onRows: () => Promise.resolve(),
+          });
+        }).catch(() => undefined);
+      }
+      // A running statement is not waited for: closing the driver ends it (the server rolls back what it had).
+      closed = true;
+      await driver.close().catch(() => undefined);
+    },
+  };
+  return session;
+}
