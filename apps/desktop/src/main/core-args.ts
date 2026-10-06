@@ -29,3 +29,19 @@ export function parseCoreArgs(argv: readonly string[], env: Record<string, strin
     mainLogFile: mainLog ? path.resolve(mainLog) : null,
   };
 }
+
+/**
+ * The utility-process options the core is forked with. Its environment carries the data folder and the app version,
+ * which the core's `app.info` reports (SUITE_APP_VERSION).
+ */
+export function coreForkOptions(options: {
+  dataDir: string;
+  appVersion: string;
+  env: Record<string, string | undefined>;
+}): { serviceName: string; stdio: 'inherit'; env: Record<string, string | undefined> } {
+  return {
+    serviceName: 'suite-core',
+    stdio: 'inherit',
+    env: { ...options.env, SUITE_DATA_DIR: options.dataDir, SUITE_APP_VERSION: options.appVersion },
+  };
+}
