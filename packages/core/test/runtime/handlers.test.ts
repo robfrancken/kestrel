@@ -1,7 +1,7 @@
 import type { ConnectionConfig } from '@suite/contracts';
 import { createFakeDriver, type DriverSession } from '@suite/driver-api';
 import { createCoreClient, createMemoryPair, type CoreClient } from '@suite/rpc';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createMemoryStore,
@@ -218,5 +218,22 @@ describe('sessions handlers', () => {
     await client.connections.open({ id: 'conn-1' });
     await runtimeInternals(core.services).releaseOrigin(origin);
     expect(core.services.connections.info('conn-1')).toBeNull();
+  });
+
+  it("releases a window's connections when its port closes, once no other window holds them", async () => {
+    const { core } = startWithConnection();
+    const windows = ['a', 'b'].map((windowId) => {
+      const [port, server] = createMemoryPair();
+      core.connect(server);
+      return { port, client: createCoreClient(port, { windowId, validateResults: true }) };
+    });
+    for (const { client } of windows) await client.connections.open({ id: 'conn-1' });
+
+    windows[0]!.port.close();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(core.services.connections.info('conn-1')).not.toBeNull();
+
+    windows[1]!.port.close();
+    await vi.waitFor(() => expect(core.services.connections.info('conn-1')).toBeNull());
   });
 });
