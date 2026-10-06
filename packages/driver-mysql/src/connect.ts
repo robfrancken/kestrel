@@ -1,0 +1,193 @@
+import { checkServerIdentity, type TLSSocket } from 'node:tls';
+
+import { ftError } from '@suite/contracts';
+import type { ConnectParams, ServerInfo } from '@suite/driver-api';
+import mysql, { type AuthPlugin, type Connection, type ConnectionOptions, type SslOptions } from 'mysql2';
+
+import { ed25519AuthPlugin } from './auth/ed25519';
+import { mapConnectionError, PublicKeyRetrievalRefused } from './errors';
+import { flavorOf, serverInfoFor, type Flavor } from './flavor';
+import { MysqlSession } from './session';
+import { rawTypeCast } from './type-cast';
+
+// `connect` (WP 1.2 item 2): one mysql2 connection per session, with lossless value settings, the TLS modes of
+// WP 1.1, guarded RSA auth plugins, MariaDB's client_ed25519, and the server facts the dialect needs.
+
+export { MysqlSession } from './session';
+
+export interface MysqlServerInfo extends ServerInfo {
+  flavor: Flavor;
+  /** `@@SESSION.sql_mode` at connect; the dialect escapes literals for NO_BACKSLASH_ESCAPES. */
+  sqlMode: string;
+}
+
+/** The status packets a guarded plugin sends to ask the server for its RSA public key. */
+const KEY_REQUESTS: Record<string, Buffer> = {
+  caching_sha2_password: Buffer.from([2]),
+  sha256_password: Buffer.from([1]),
+};
+
+/**
+ * mysql2's caching_sha2_password and sha256_password fetch the server's RSA key over plain TCP without asking.
+ * That key isn't authenticated, so a man-in-the-middle can substitute its own and read the password. These wrappers
+ * refuse the request unless the connection allows public key retrieval.
+ */
+function guardedPlugin(name: string, allowRetrieval: boolean): AuthPlugin {
+  const factory = (mysql as unknown as { authPlugins: Record<string, (options: object) => AuthPlugin> })
+    .authPlugins[name];
+  if (!factory) throw ftError('INTERNAL', `mysql2 has no ${name} plugin`);
+  const request = KEY_REQUESTS[name] ?? Buffer.alloc(0);
+  return (meta) => {
+    const inner = factory({})(meta);
+    return (data) => {
+      const answer = inner(data);
+      if (!allowRetrieval && Buffer.isBuffer(answer) && answer.equals(request))
+        throw new PublicKeyRetrievalRefused(name);
+      return answer;
+    };
+  };
+}
+
+function sslOptions(ssl: ConnectParams['ssl']): SslOptions | undefined {
+  if (ssl.mode === 'disable') return undefined;
+  const verify = ssl.mode === 'verify-ca' || ssl.mode === 'verify-full';
+  const options: SslOptions = { rejectUnauthorized: verify, verifyIdentity: false };
+  if (verify && ssl.ca) options.ca = ssl.ca;
+  if (ssl.cert) options.cert = ssl.cert;
+  if (ssl.key) options.key = ssl.key;
+  return options;
+}
+
+const truthy = (value: string | undefined): boolean => /^(1|true|yes|on)$/i.test(value ?? '');
+
+function connectionOptions(params: ConnectParams, ssl: SslOptions | undefined): ConnectionOptions {
+  const allowRetrieval = truthy(params.options['allowPublicKeyRetrieval']);
+  const options: ConnectionOptions = {
+    user: params.user ?? '',
+    password: params.password ?? '',
+    charset: params.options['charset'] || 'utf8mb4',
+    connectTimeout: params.connectTimeoutMs,
+    dateStrings: true,
+    supportBigNumbers: true,
+    bigNumberStrings: true,
+    decimalNumbers: false,
+    multipleStatements: false,
+    rowsAsArray: true,
+    typeCast: rawTypeCast,
+    enableKeepAlive: true,
+    connectAttributes: { program_name: params.applicationName },
+    authPlugins: {
+      caching_sha2_password: guardedPlugin('caching_sha2_password', allowRetrieval),
+      sha256_password: guardedPlugin('sha256_password', allowRetrieval),
+      client_ed25519: ed25519AuthPlugin(),
+    },
+  };
+  if (params.socketPath) options.socketPath = params.socketPath;
+  else {
+    options.host = params.host ?? 'localhost';
+    options.port = params.port ?? 3306;
+  }
+  if (params.database) options.database = params.database;
+  if (ssl) options.ssl = ssl;
+  return options;
+}
+
+/** The part of mysql2's Connection this module patches; `startTLS` isn't in its typings. */
+interface TlsUpgrade {
+  startTLS(onSecure: (error?: Error) => void): void;
+  stream: TLSSocket;
+}
+
+/**
+ * verify-full: mysql2 checks the host name only when `host` isn't an IP address, and can't take a separate server
+ * name (SSH tunnels connect to 127.0.0.1). The check runs here instead, after the CA check and before any
+ * credentials are sent.
+ */
+function checkHostName(connection: Connection, servername: string): void {
+  const target = connection as unknown as TlsUpgrade;
+  const startTLS = target.startTLS.bind(connection);
+  target.startTLS = (onSecure) =>
+    startTLS((error) => {
+      if (error) return onSecure(error);
+      const identityError = checkServerIdentity(servername, target.stream.getPeerCertificate());
+      onSecure(identityError);
+    });
+}
+
+function open(params: ConnectParams, ssl: SslOptions | undefined, signal: AbortSignal): Promise<Connection> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(ftError('CANCELLED', 'Connecting was cancelled.'));
+    let connection: Connection;
+    try {
+      connection = mysql.createConnection(connectionOptions(params, ssl));
+    } catch (error) {
+      return reject(
+        ftError('INVALID_INPUT', error instanceof Error ? error.message : 'Invalid connection settings.'),
+      );
+    }
+    if (ssl && params.ssl.mode === 'verify-full')
+      checkHostName(connection, params.ssl.servername || params.host || 'localhost');
+    const onAbort = () => {
+      connection.destroy();
+      reject(ftError('CANCELLED', 'Connecting was cancelled.'));
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    connection.once('connect', () => {
+      signal.removeEventListener('abort', onAbort);
+      connection.removeAllListeners('error');
+      resolve(connection);
+    });
+    connection.once('error', (error: Error) => {
+      signal.removeEventListener('abort', onAbort);
+      connection.destroy();
+      reject(error);
+    });
+  });
+}
+
+const isNoTlsSupport = (error: unknown): boolean =>
+  typeof error === 'object' &&
+  error !== null &&
+  (error as { code?: unknown }).code === 'HANDSHAKE_NO_SSL_SUPPORT';
+
+export async function connectMysql(
+  params: ConnectParams,
+  signal: AbortSignal,
+  flavor: Flavor,
+): Promise<MysqlSession> {
+  let connection: Connection;
+  try {
+    connection = await open(params, sslOptions(params.ssl), signal).catch((error: unknown) => {
+      // prefer: fall back to plain TCP when the server has no TLS at all.
+      if (params.ssl.mode === 'prefer' && isNoTlsSupport(error)) return open(params, undefined, signal);
+      throw error;
+    });
+  } catch (error) {
+    throw mapConnectionError(error);
+  }
+  const session = new MysqlSession(connection, flavor);
+  try {
+    const [row] = await session.query(
+      'SELECT @@version, @@version_comment, @@SESSION.sql_mode, CONNECTION_ID()',
+    );
+    const [version, comment, sqlMode, id] = (row ?? []).map((v) =>
+      typeof v === 'string' || typeof v === 'number' ? String(v) : '',
+    );
+    const info = serverInfoFor(version ?? '', comment ?? '');
+    const server: MysqlServerInfo = { ...info, flavor: flavorOf(info, flavor), sqlMode: sqlMode ?? '' };
+    session.ready(server, id ?? null);
+    if (params.readOnly) await session.query('SET SESSION TRANSACTION READ ONLY');
+    if (params.statementTimeoutMs !== null && params.statementTimeoutMs > 0) {
+      await session.query(
+        server.flavor === 'mariadb'
+          ? `SET SESSION max_statement_time = ${params.statementTimeoutMs / 1000}`
+          : `SET SESSION max_execution_time = ${Math.round(params.statementTimeoutMs)}`,
+      );
+    }
+    if (signal.aborted) throw ftError('CANCELLED', 'Connecting was cancelled.');
+    return session;
+  } catch (error) {
+    await session.close().catch(() => undefined);
+    throw mapConnectionError(error);
+  }
+}
