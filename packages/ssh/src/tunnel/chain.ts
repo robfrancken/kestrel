@@ -1,4 +1,4 @@
-import { ftError, isFtError, type FtErrorException } from '@suite/contracts';
+import { ftError, isFtError, type FtError, type FtErrorException } from '@suite/contracts';
 import { Client, type ClientChannel } from 'ssh2';
 
 import { createAuthHandler, hopLabel } from '../auth/methods';
@@ -10,7 +10,10 @@ import type { ResolvedSshHop, SshEvent, SshTunnelOptions } from '../types';
 export interface ChainContext {
   options: SshTunnelOptions;
   emit: (event: SshEvent) => void;
+  /** Takes raw text: the tunnel redacts it before it becomes a debug event. */
   debug: (message: string) => void;
+  /** Redacts text that goes into an error message. */
+  redact: (text: string) => string;
   /** Aborts a chain that is still connecting. */
   signal: AbortSignal;
 }
@@ -19,7 +22,10 @@ export interface Chain {
   clients: Client[];
   /** The hop that forwards to the target. */
   last: Client;
-  end(): void;
+  /** Closes every hop, last first; `force` destroys the sockets instead of waiting on a dead link. */
+  end: (force?: boolean) => void;
+  /** Called once when any hop of the connected chain goes away (not after `end`). */
+  onDrop: (handler: (error: FtError) => void) => void;
 }
 
 const errorLevel = (error: Error): string | undefined => {
@@ -71,6 +77,8 @@ function connectHop(
     let settled = false;
     let hostKeyFailure: FtErrorException | null = null;
     let lastError: Error | null = null;
+    // ssh2's own debug output is useful for a failing handshake, and far too chatty (every packet) after it.
+    let handshaking = true;
 
     const settle = (error: FtErrorException | null) => {
       if (settled) return;
@@ -93,7 +101,8 @@ function connectHop(
       if (lastError !== null && errorLevel(lastError) === 'client-timeout') {
         return ftError('SSH_CONNECT_FAILED', `Timed out connecting to ${label}`, { retryable: true });
       }
-      const reason = lastError === null ? 'the connection closed during the handshake' : lastError.message;
+      const reason =
+        lastError === null ? 'the connection closed during the handshake' : context.redact(lastError.message);
       return ftError('SSH_CONNECT_FAILED', `Could not connect to ${label}: ${reason}`, {
         retryable: true,
         data: { hop: index },
@@ -105,7 +114,10 @@ function connectHop(
       debug(`${label}: ${errorLevel(error) ?? 'error'}: ${error.message}`);
       if (errorLevel(error) !== 'agent') lastError = error;
     });
-    client.once('ready', () => settle(null));
+    client.once('ready', () => {
+      handshaking = false;
+      settle(null);
+    });
     client.once('close', () => settle(failure()));
 
     client.connect({
@@ -113,6 +125,9 @@ function connectHop(
       username: hop.user,
       authHandler: auth.handler,
       agentForward: false,
+      debug: (message: string) => {
+        if (handshaking) debug(`${label}: ${message}`);
+      },
       readyTimeout: options.readyTimeoutMs,
       keepaliveInterval: options.keepaliveIntervalMs,
       keepaliveCountMax: options.keepaliveCountMax,
@@ -155,8 +170,13 @@ function connectHop(
 export async function connectChain(context: ChainContext): Promise<Chain> {
   const { options, emit } = context;
   const clients: Client[] = [];
-  const end = () => {
-    for (const client of [...clients].reverse()) client.end();
+  let ending = false;
+  const end = (force = false) => {
+    ending = true;
+    for (const client of [...clients].reverse()) {
+      if (force) client.destroy();
+      else client.end();
+    }
   };
   try {
     for (const [index, hop] of options.hops.entries()) {
@@ -170,7 +190,7 @@ export async function connectChain(context: ChainContext): Promise<Chain> {
         } catch (error) {
           throw ftError(
             'SSH_CONNECT_FAILED',
-            `Could not connect to ${hopLabel(index, hop)} through hop ${index}: ${(error as Error).message}`,
+            `Could not connect to ${hopLabel(index, hop)} through hop ${index}: ${context.redact((error as Error).message)}`,
             { retryable: true, data: { hop: index } },
           );
         }
@@ -182,10 +202,41 @@ export async function connectChain(context: ChainContext): Promise<Chain> {
       emit({ type: 'hopConnected', hop: index, durationMs: Math.round(performance.now() - started) });
     }
   } catch (error) {
-    end();
+    end(true);
     throw error;
   }
   const last = clients.at(-1);
   if (last === undefined) throw ftError('SSH_CONFIG_ERROR', 'An SSH tunnel needs at least one hop');
-  return { clients, last, end };
+
+  let dropped: FtError | null = null;
+  let dropHandler: ((error: FtError) => void) | null = null;
+  options.hops.forEach((hop, index) => {
+    const client = clients[index];
+    if (client === undefined) return;
+    let reason = 'the connection closed';
+    client.on('error', (error: Error) => {
+      reason = error.message;
+    });
+    client.once('close', () => {
+      if (ending || dropped !== null) return;
+      const label = hopLabel(index, hop);
+      dropped = {
+        code: 'CONNECTION_LOST',
+        message: `The SSH connection to ${label} dropped: ${context.redact(reason)}`,
+        retryable: true,
+        data: { hop: index },
+      };
+      context.debug(dropped.message);
+      dropHandler?.(dropped);
+    });
+  });
+  return {
+    clients,
+    last,
+    end,
+    onDrop: (handler) => {
+      dropHandler = handler;
+      if (dropped !== null) handler(dropped);
+    },
+  };
 }
