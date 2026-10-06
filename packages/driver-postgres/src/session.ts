@@ -130,7 +130,9 @@ export class PostgresSession implements DriverSession {
         version: `PostgreSQL ${facts.version}`,
         versionNumber: Number.isFinite(versionNumber) ? versionNumber : null,
         flavor: null,
-      },
+        // Not part of ServerInfo: the dialect reads it to escape literals for this session (dialect/index.ts).
+        standardStrings: facts.standard_strings === 'on',
+      } as ServerInfo,
       facts.pid,
       facts.database,
       facts.standard_strings === 'on',

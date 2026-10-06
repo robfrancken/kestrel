@@ -1,0 +1,46 @@
+import type { ColumnDef, EditValue } from '@suite/contracts';
+import type { Dialect, ServerInfo } from '@suite/driver-api';
+
+import { literal } from './literals';
+import { qualify, quoteIdentifier, type StandardStrings } from './quote';
+import { rowChangesSql } from './row-changes';
+import { countSql, selectSql } from './select';
+import { structureSql } from './structure';
+import { POSTGRES_TYPES } from './types';
+
+// The Postgres Dialect (spec 02 §7.5, WP 1.1 item 8). Pure and deterministic: the same input gives byte-identical SQL.
+
+export interface PostgresDialectOptions {
+  /** The session's `standard_conforming_strings`; null when unknown. */
+  standardStrings: StandardStrings;
+}
+
+/** A PostgresSession's `server` also carries what the dialect needs from the session (spec 02 §7.5). */
+export interface PostgresServerInfo extends ServerInfo {
+  standardStrings?: boolean;
+}
+
+export function createPostgresDialect(options: PostgresDialectOptions): Dialect {
+  const { standardStrings } = options;
+  return {
+    engine: 'postgres',
+    sqlToolsDialect: 'postgres',
+    formatterLanguage: 'postgresql',
+    quoteIdentifier,
+    qualify,
+    literal: (value: EditValue, column?: ColumnDef) => literal(value, standardStrings, column),
+    select: (q) => selectSql(q, standardStrings),
+    count: (q) => countSql(q, standardStrings),
+    rowChanges: (input) => rowChangesSql(input, standardStrings),
+    structure: (op, current) => structureSql(op, current, standardStrings),
+    explain: (sql) => `EXPLAIN ${sql}`,
+    typeCatalog: () => POSTGRES_TYPES.map((type) => structuredClone(type)),
+  };
+}
+
+export function postgresDialectFor(server: PostgresServerInfo | null): Dialect {
+  const standardStrings = server?.standardStrings;
+  return createPostgresDialect({
+    standardStrings: typeof standardStrings === 'boolean' ? standardStrings : null,
+  });
+}

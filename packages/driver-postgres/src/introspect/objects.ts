@@ -156,7 +156,13 @@ export async function listObjects(
     nodes.push(node(ref(db, row.schema, row.name, kind, row.signature), { comment: row.comment }));
   }
   for (const row of triggers)
-    nodes.push(node(ref(db, row.schema, row.name, 'trigger'), { comment: row.comment, parent: row.parent }));
+    // A trigger is named per table: its ref carries the table in `signature`, which DROP and RENAME need.
+    nodes.push(
+      node(ref(db, row.schema, row.name, 'trigger', row.parent ?? undefined), {
+        comment: row.comment,
+        parent: row.parent,
+      }),
+    );
   for (const row of types) nodes.push(node(ref(db, row.schema, row.name, 'type'), { comment: row.comment }));
   return nodes;
 }

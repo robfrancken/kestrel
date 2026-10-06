@@ -136,6 +136,7 @@ describe.each(SERVERS)('introspection on $label', (server: Server) => {
     const byName = (name: string) => nodes.find((n) => n.ref.name === name);
     expect(byName('events_2026')?.parentName).toBe('events');
     expect(byName('orders_trg')?.parentName).toBe('orders');
+    expect(byName('orders_trg')?.ref.signature).toBe('orders');
     expect(nodes.filter((n) => n.ref.name === 'add').map((n) => n.ref.signature)).toEqual([
       'a integer, b integer',
       'a numeric, b numeric',

@@ -3,6 +3,7 @@ import type { ConnectParams } from '@suite/driver-api';
 import pg from 'pg';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { postgresDescriptor } from '../src/descriptor';
 import type { PostgresSession } from '../src/session';
 import { connect, scalar, SERVERS, tlsFile, type Server } from './support';
 
@@ -38,6 +39,7 @@ describe.each(SERVERS)('connect to $label', (server: Server) => {
     expect(await session.currentDatabase()).toBe('postgres');
     expect(await session.currentSchema()).toBe('public');
     expect(session.standardStrings).toBe(true);
+    expect(postgresDescriptor.createDialect(session.server).literal('a\\b')).toBe("'a\\b'");
     expect(String(await scalar(session, 'SELECT pg_backend_pid()'))).toBe(session.backendId);
   });
 
