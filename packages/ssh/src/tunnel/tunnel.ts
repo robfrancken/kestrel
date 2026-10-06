@@ -1,6 +1,6 @@
 import type net from 'node:net';
 
-import { ftError, type FtError } from '@suite/contracts';
+import { ftError, isFtError, type FtError } from '@suite/contracts';
 
 import { MAX_HOPS } from '../config/resolve';
 import { Redactor } from '../redact';
@@ -51,6 +51,11 @@ export class Tunnel implements SshTunnel {
     };
   }
 
+  /** Read through a method: `close()` can run during any await, which TypeScript's narrowing cannot see. */
+  private isClosed(): boolean {
+    return this.current === 'closed';
+  }
+
   state(): 'ready' | 'reconnecting' | 'closed' {
     return this.current === 'connecting' ? 'reconnecting' : this.current;
   }
@@ -70,8 +75,17 @@ export class Tunnel implements SshTunnel {
   async start(): Promise<void> {
     this.options.signal?.addEventListener('abort', this.onAbort);
     try {
-      this.use(await this.connect());
+      const chain = await this.connect();
+      if (this.isClosed()) {
+        chain.end(true);
+        throw cancelled();
+      }
+      this.use(chain);
       this.localPort = await this.server.listen(0);
+      if (this.isClosed()) {
+        await this.server.close();
+        throw cancelled();
+      }
     } catch (error) {
       const wasClosed = this.current === 'closed';
       await this.close(false);
@@ -92,10 +106,10 @@ export class Tunnel implements SshTunnel {
       signal: this.attempt.signal,
     });
     try {
-      const probe = await forwardOut(chain.last, this.options.target.host, this.options.target.port);
-      probe.destroy();
+      await this.probe(chain);
     } catch (error) {
       chain.end(true);
+      if (this.attempt.signal.aborted) throw cancelled();
       throw ftError(
         'SSH_TUNNEL_FAILED',
         `The last SSH hop could not forward to ${describeTarget(this.options.target)}: ${this.redactor.redact((error as Error).message)}`,
@@ -103,6 +117,37 @@ export class Tunnel implements SshTunnel {
       );
     }
     return chain;
+  }
+
+  /** Opens and closes one channel to the target, giving up when cancelled or after the ready timeout. */
+  private probe(chain: Chain): Promise<void> {
+    const { host, port } = this.options.target;
+    const signal = this.attempt.signal;
+    return new Promise((resolve, reject) => {
+      let done = false;
+      const finish = (error: Error | null) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        signal.removeEventListener('abort', onAbort);
+        if (error === null) resolve();
+        else reject(error);
+      };
+      const onAbort = () => finish(new Error('cancelled'));
+      const timer = setTimeout(
+        () => finish(new Error(`no answer within ${this.options.readyTimeoutMs} ms`)),
+        this.options.readyTimeoutMs,
+      );
+      if (signal.aborted) return onAbort();
+      signal.addEventListener('abort', onAbort, { once: true });
+      forwardOut(chain.last, host, port).then(
+        (channel) => {
+          channel.destroy();
+          finish(null);
+        },
+        (error: Error) => finish(error),
+      );
+    });
   }
 
   private use(chain: Chain): void {
@@ -131,8 +176,17 @@ export class Tunnel implements SshTunnel {
       });
     } catch (error) {
       if (this.current === 'closed') return;
-      // Not worth retrying (authentication, host key, configuration): give up and close.
-      this.debug(`reconnecting gave up: ${(error as Error).message}`);
+      // Not worth retrying (authentication, host key, configuration): say why, then close.
+      const reason: FtError = isFtError(error)
+        ? {
+            code: error.code,
+            message: this.redactor.redact(error.message),
+            retryable: false,
+            data: error.data,
+          }
+        : { code: 'SSH_CONNECT_FAILED', message: this.redactor.redact(String(error)), retryable: false };
+      this.debug(`reconnecting gave up: ${reason.message}`);
+      this.emit({ type: 'dropped', error: reason });
       await this.close();
       return;
     }
@@ -140,8 +194,10 @@ export class Tunnel implements SshTunnel {
       chain.end();
       return;
     }
-    this.use(chain);
     this.current = 'ready';
+    this.use(chain);
+    // The new chain may already be gone: then `dropped` has started the next reconnect.
+    if (this.chain !== chain) return;
     this.emit({ type: 'reconnected' });
     for (const entry of [...this.waiting]) {
       this.waiting.delete(entry);
