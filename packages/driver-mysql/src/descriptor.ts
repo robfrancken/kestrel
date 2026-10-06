@@ -1,6 +1,7 @@
 import { ftError, type DriverInfo } from '@suite/contracts';
 import type { DriverDescriptor } from '@suite/driver-api';
 
+import { cancelMysql } from './cancel';
 import { mysqlCapabilitiesFor, staticCapabilities } from './capabilities';
 import { connectMysql } from './connect';
 import type { Flavor } from './flavor';
@@ -75,7 +76,7 @@ function descriptorFor(info: DriverInfo, flavor: Flavor, name: string): DriverDe
       throw notYet(`The ${name} dialect`);
     },
     connect: (params, signal) => connectMysql(params, signal, flavor),
-    cancel: () => Promise.reject(notYet(`Cancelling ${name} queries`)),
+    cancel: cancelMysql,
     capabilitiesFor: (server) => mysqlCapabilitiesFor(server, flavor),
   };
 }

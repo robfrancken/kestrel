@@ -1,9 +1,9 @@
-import type { CellValue } from '@suite/contracts';
+import { ftError, type CellValue } from '@suite/contracts';
 import type { ExecuteOptions, ExecuteResult } from '@suite/driver-api';
 import type { ResultSetHeader } from 'mysql2';
 
 import { commandOf, toColumnMeta, type ColumnField } from './columns';
-import { mapConnectionError } from './errors';
+import { mapQueryError } from './errors';
 import type { MysqlSession } from './session';
 import { toCellValue } from './values';
 
@@ -36,6 +36,15 @@ export function executeStatement(
         .finally(() => connection.resume());
     };
 
+    if (opts.signal.aborted) return reject(ftError('CANCELLED', 'The statement was cancelled.'));
+    // An aborted signal stops row delivery; the server-side KILL QUERY is descriptor.cancel's job.
+    const onAbort = () => {
+      session.requestCancel();
+      consumerError ??= ftError('CANCELLED', 'The statement was cancelled.');
+    };
+    opts.signal.addEventListener('abort', onAbort, { once: true });
+    let failed = false;
+
     session.beginStatement();
     const query = connection.query({ sql, rowsAsArray: true });
     query.on('fields', (packets?: unknown[]) => {
@@ -60,12 +69,20 @@ export function executeStatement(
       }
     });
     query.on('error', (error: Error) => {
+      failed = true;
+      opts.signal.removeEventListener('abort', onAbort);
+      session.endStatement();
       session.statementFailed(error);
-      reject(mapConnectionError(error));
+      reject(mapQueryError(error, sql));
     });
     query.on('end', () => {
+      if (failed) return;
+      opts.signal.removeEventListener('abort', onAbort);
+      // MySQL answers KILL QUERY on a bare SLEEP() with a normal result, so the request decides.
+      const cancelled = session.endStatement();
       void (async () => {
         await consumer;
+        if (cancelled) throw ftError('CANCELLED', 'The statement was cancelled.');
         if (batch.length > 0 && !consumerError) {
           const rest = batch;
           batch = [];

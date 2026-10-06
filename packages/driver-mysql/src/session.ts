@@ -3,6 +3,7 @@ import type { DriverSession, ExecuteOptions, ExecuteResult, Introspector } from 
 import type { Connection } from 'mysql2';
 
 import type { MysqlServerInfo } from './connect';
+import { mapQueryError } from './errors';
 import { executeStatement } from './execute';
 import type { Flavor } from './flavor';
 import { toCellValue, type FieldInfo } from './values';
@@ -41,6 +42,8 @@ export class MysqlSession implements DriverSession {
   backendId: string | null = null;
   introspector: Introspector = unavailable;
   private alive = true;
+  private running = false;
+  private cancelRequested = false;
   private inTransaction = false;
   private eofWarnings = 0;
 
@@ -78,6 +81,26 @@ export class MysqlSession implements DriverSession {
 
   beginStatement(): void {
     this.eofWarnings = 0;
+    this.running = true;
+    this.cancelRequested = false;
+  }
+
+  /** Ends the statement; true when a cancel was requested while it ran. */
+  endStatement(): boolean {
+    const cancelled = this.running && this.cancelRequested;
+    this.running = false;
+    this.cancelRequested = false;
+    return cancelled;
+  }
+
+  /** Marks the running statement as cancelled; false when nothing is running. */
+  requestCancel(): boolean {
+    if (this.running) this.cancelRequested = true;
+    return this.running;
+  }
+
+  isRunning(): boolean {
+    return this.running;
   }
 
   statementFailed(error: unknown): void {
@@ -94,7 +117,7 @@ export class MysqlSession implements DriverSession {
   query(sql: string): Promise<CellValue[][]> {
     return new Promise((resolve, reject) => {
       this.connection.query({ sql, rowsAsArray: true }, (error, rows, fields) => {
-        if (error) return reject(error);
+        if (error) return reject(mapQueryError(error, sql));
         if (!Array.isArray(rows) || !Array.isArray(fields)) return resolve([]);
         const info = fields as unknown as FieldInfo[];
         resolve(
