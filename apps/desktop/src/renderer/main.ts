@@ -1,50 +1,63 @@
-import { brand } from '@suite/brand';
+import './styles.css';
+
+import { mountApp, type MountedApp } from '@suite/app';
+import { brand, withBrand } from '@suite/brand';
 import { isFtError } from '@suite/contracts';
 import { createCoreClient, messagePortTransport } from '@suite/rpc';
 
-import { CORE_PORT_MESSAGE } from '../shared/handshake';
+import en from './locales/en.json';
 
-// Placeholder renderer until WP 0.4's app shell: proves the typed RPC reaches the core (WP 0.2 criterion 3).
+// The desktop renderer entry (spec 01 §2.3): the app shell from @suite/app, connected to the core through
+// `window.suite.connectCore()`.
 
-function element(testId: string): HTMLElement {
-  const found = document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
-  if (!found) throw new Error(`Missing element with data-testid="${testId}".`);
-  return found;
+let mounted: MountedApp | null = null;
+let mountError: string | null = null;
+
+function installTestHooks(): void {
+  const suite = window.suite;
+  const hooks = window.suiteTestHooks;
+  if (!suite?.isTestBuild || !hooks) return;
+  const testHooks: RendererTestHooks = {
+    coreStatus: () => mounted?.shell.core.status.value ?? null,
+    mountError: () => mountError,
+    async drivers() {
+      const client = createCoreClient(messagePortTransport(await suite.connectCore()), {
+        windowId: suite.windowId,
+      });
+      try {
+        return (await client.drivers.list()).map((driver) => driver.engine);
+      } finally {
+        client.close();
+      }
+    },
+    crashCore: () => hooks.crashCore(),
+    metrics: () => hooks.metrics(),
+  };
+  Object.defineProperty(window, 'suiteTest', { value: Object.freeze(testHooks) });
 }
 
-/** Asks the preload for a MessagePort connected to the core process. */
-function connectCore(): Promise<MessagePort> {
-  return new Promise((resolve) => {
-    const onMessage = (event: MessageEvent): void => {
-      const data = event.data as { type?: unknown } | null;
-      const [port] = event.ports;
-      if (event.source === window && data?.type === CORE_PORT_MESSAGE && port) {
-        window.removeEventListener('message', onMessage);
-        resolve(port);
-      }
-    };
-    window.addEventListener('message', onMessage);
-    window.suiteBootstrap.requestCorePort();
-  });
+/** Without a shell there is nothing else on screen: say so plainly rather than show a blank window. */
+function showStartFailure(error: unknown): void {
+  const root = document.querySelector('#app') ?? document.body;
+  const box = document.createElement('div');
+  box.dataset['testid'] = 'app.startFailed';
+  box.style.cssText = 'padding:32px;font:14px/1.5 system-ui,sans-serif';
+  const message = document.createElement('p');
+  message.textContent = withBrand(en.startFailed);
+  const detail = document.createElement('pre');
+  detail.textContent = isFtError(error) ? `${error.code}: ${error.message}` : String(error);
+  box.append(message, detail);
+  root.replaceChildren(box);
 }
 
 async function main(): Promise<void> {
   document.title = brand.name;
-  element('app-name').textContent = brand.name;
-  const status = element('core-status');
-  const list = element('drivers');
-  const core = createCoreClient(messagePortTransport(await connectCore()));
+  installTestHooks();
   try {
-    const drivers = await core.drivers.list();
-    status.textContent = `core: ${drivers.length} drivers`;
-    for (const driver of drivers) {
-      const item = document.createElement('li');
-      item.dataset['testid'] = `driver-${driver.engine}`;
-      item.textContent = driver.displayName;
-      list.append(item);
-    }
+    mounted = await mountApp('#app');
   } catch (error) {
-    status.textContent = `core: error ${isFtError(error) ? error.code : 'unknown'}`;
+    mountError = isFtError(error) ? error.code : 'INTERNAL';
+    showStartFailure(error);
   }
 }
 

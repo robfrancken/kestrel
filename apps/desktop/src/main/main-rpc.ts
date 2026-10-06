@@ -1,0 +1,39 @@
+import { createMainServer, type RpcTransport } from '@suite/rpc';
+
+import type { SecretService } from './secrets';
+
+// The `main.*` API (spec 02 §5.21) the core calls over its parent port. Only the core reaches it: renderers talk to
+// the main process through the preload's IPC channels, which have no route to these handlers.
+
+/** Serves `main.*` over `transport`; returns a function that stops serving. */
+export function serveMainRpc(transport: RpcTransport, secrets: SecretService): () => void {
+  const server = createMainServer({
+    handlers: {
+      'main.secrets.encrypt': (params) => secrets.encrypt(params),
+      'main.secrets.decrypt': (params) => secrets.decrypt(params),
+      'main.secrets.status': () => secrets.status(),
+    },
+  });
+  const origin = server.connect(transport);
+  return () => server.disconnect(origin);
+}
+
+/** The core utility process as an RPC transport: its `postMessage` and `message` events (not window ports). */
+export interface UtilityProcessLike {
+  postMessage(message: unknown): void;
+  on(event: 'message', listener: (message: unknown) => void): unknown;
+  off(event: 'message', listener: (message: unknown) => void): unknown;
+}
+
+export function utilityProcessTransport(child: UtilityProcessLike): RpcTransport {
+  return {
+    send: (message) => child.postMessage(message),
+    onMessage(listener) {
+      const handler = (message: unknown): void => listener(message);
+      child.on('message', handler);
+      return () => child.off('message', handler);
+    },
+    // The process exiting is the supervisor's business; it serves the next core on a new transport.
+    close: () => undefined,
+  };
+}

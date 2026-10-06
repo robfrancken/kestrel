@@ -1,0 +1,41 @@
+import path from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import { coreArgs, coreForkOptions, parseCoreArgs } from '../src/main/core-args';
+
+describe('core arguments', () => {
+  it('round-trips the paths and the log level the core is forked with', () => {
+    const argv = coreArgs({ dataDir: '/data/x', logLevel: 'debug', mainLogFile: '/data/x/logs/main.log' });
+    expect(parseCoreArgs(['node', 'core.js', ...argv], {})).toEqual({
+      dataDir: path.resolve('/data/x'),
+      logLevel: 'debug',
+      mainLogFile: path.resolve('/data/x/logs/main.log'),
+    });
+  });
+
+  it('falls back to SUITE_DATA_DIR and info, and ignores an unknown level', () => {
+    expect(parseCoreArgs(['--log-level=loud'], { SUITE_DATA_DIR: '/env/dir' })).toEqual({
+      dataDir: path.resolve('/env/dir'),
+      logLevel: 'info',
+      mainLogFile: null,
+    });
+  });
+});
+
+describe('coreForkOptions', () => {
+  it('passes the data folder and the app version (read by app.info) in the core’s environment', () => {
+    const options = coreForkOptions({ dataDir: '/data/x', appVersion: '1.2.3', env: { PATH: '/bin' } });
+    expect(options.env).toEqual({ PATH: '/bin', SUITE_DATA_DIR: '/data/x', SUITE_APP_VERSION: '1.2.3' });
+    expect(options).toMatchObject({ serviceName: 'suite-core', stdio: 'inherit' });
+  });
+
+  it('overrides an inherited SUITE_APP_VERSION with the running app’s version', () => {
+    const options = coreForkOptions({
+      dataDir: '/d',
+      appVersion: '2.0.0',
+      env: { SUITE_APP_VERSION: 'stale' },
+    });
+    expect(options.env['SUITE_APP_VERSION']).toBe('2.0.0');
+  });
+});

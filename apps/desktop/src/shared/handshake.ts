@@ -9,3 +9,37 @@ export const CORE_PORT_MESSAGE = 'suite:core-port';
  * `@suite/core`; it's repeated here so the main bundle doesn't pull in the core (a test keeps them equal).
  */
 export const WINDOW_PORT_MESSAGE = 'window-port';
+/** Message the main process sends the core on quit: close connections and exit (WP 1.8 item 2). */
+export const SHUTDOWN_MESSAGE = 'shutdown';
+/** IPC channel the main process uses to tell every window that the core restarted, so it re-handshakes. */
+export const CORE_RESTARTED_CHANNEL = 'suite:core-restarted';
+/** Test builds only: main asks the core to round-trip a secret through `main.secrets.*`, and the core answers. */
+export const TEST_SECRETS_MESSAGE = 'test-secrets';
+export const TEST_SECRETS_RESULT_MESSAGE = 'test-secrets-result';
+
+/** The preload API's IPC channels (spec 02 §10). `invoke` channels answer; the others are one-way. */
+export const IPC = {
+  openFile: 'suite:dialogs:open-file',
+  saveFile: 'suite:dialogs:save-file',
+  openDirectory: 'suite:dialogs:open-directory',
+  openExternal: 'suite:shell:open-external',
+  showItemInFolder: 'suite:shell:show-item-in-folder',
+  setMenuModel: 'suite:menu:set-model',
+  menuCommand: 'suite:menu:command',
+  setAccent: 'suite:window:set-accent',
+  setTitle: 'suite:window:set-title',
+  newWindow: 'suite:window:new',
+  closeWindow: 'suite:window:close',
+  openRequest: 'suite:window:open-request',
+  /** The page subscribed to open requests: the main process delivers the ones it queued. */
+  openRequestsReady: 'suite:window:open-requests-ready',
+  testCrashCore: 'suite:test:crash-core',
+  testMetrics: 'suite:test:metrics',
+} as const;
+
+/** Arguments the main process passes to each window's preload (webPreferences.additionalArguments). */
+export const PRELOAD_ARG = {
+  windowId: '--suite-window-id=',
+  testBuild: '--suite-test=',
+  appVersion: '--suite-app-version=',
+} as const;

@@ -4,7 +4,10 @@ import path from 'node:path';
 import { startCore } from '@suite/core';
 import Database from 'better-sqlite3';
 
-// The core utility process (spec 01 §2.2). The main process sets SUITE_DATA_DIR before forking it.
+import { parseCoreArgs } from './main/core-args';
+import { SHUTDOWN_MESSAGE, TEST_SECRETS_MESSAGE, TEST_SECRETS_RESULT_MESSAGE } from './shared/handshake';
+
+// The core utility process (spec 01 §2.2). The main process forks it with its paths and log level (core-args.ts).
 
 /**
  * Fails fast if the native module can't load in the utility process, so the smoke and packaged tests catch a broken
@@ -18,12 +21,57 @@ function assertSqliteLoads(): void {
 
 assertSqliteLoads();
 
-const dataDir = process.env['SUITE_DATA_DIR'] ?? path.join(tmpdir(), 'suite-data');
-startCore({
+const args = parseCoreArgs(process.argv, process.env);
+// The main process's log, for diagnostics (spec 01 §4.10); it sits in the same logs folder as the core's.
+if (args.mainLogFile) process.env['SUITE_MAIN_LOG'] = args.mainLogFile;
+
+const core = startCore({
   parentPort: process.parentPort,
+  logLevel: args.logLevel,
   paths: {
-    dataDir,
+    dataDir: args.dataDir,
     tempDir: path.join(tmpdir(), `suite-${process.pid}`),
-    logsDir: path.join(dataDir, 'logs'),
+    logsDir: path.join(args.dataDir, 'logs'),
   },
 });
+
+// Graceful shutdown on quit (WP 1.8 item 2): close every window and connection, then exit. The main process kills
+// the core if this takes more than 3 s.
+process.parentPort.on('message', (event: { data: unknown }) => {
+  if ((event.data as { type?: unknown } | null)?.type !== SHUTDOWN_MESSAGE) return;
+  try {
+    core.close();
+  } finally {
+    process.exit(0);
+  }
+});
+
+// Test builds only (SUITE_TEST=1): round-trip a secret through the core's `main.*` client, so the E2E tests prove
+// the parent-port path (WP 1.8 acceptance criterion 4).
+if (process.env['SUITE_TEST'] === '1') {
+  process.parentPort.on('message', (event: { data: unknown }) => {
+    const data = event.data as { type?: unknown; id?: unknown; plaintext?: unknown } | null;
+    if (data?.type !== TEST_SECRETS_MESSAGE || typeof data.plaintext !== 'string') return;
+    const secrets = core.services.main.main.secrets;
+    void (async () => {
+      try {
+        const { ciphertext } = await secrets.encrypt({ plaintext: data.plaintext as string });
+        const { plaintext } = await secrets.decrypt({ ciphertext });
+        const status = await secrets.status();
+        process.parentPort.postMessage({
+          type: TEST_SECRETS_RESULT_MESSAGE,
+          id: data.id,
+          ciphertext,
+          plaintext,
+          status,
+        });
+      } catch (error) {
+        process.parentPort.postMessage({
+          type: TEST_SECRETS_RESULT_MESSAGE,
+          id: data.id,
+          error: String(error),
+        });
+      }
+    })();
+  });
+}

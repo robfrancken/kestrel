@@ -1,11 +1,46 @@
 import path from 'node:path';
 
 import { brand } from '@suite/brand';
-import { app, BrowserWindow, ipcMain, MessageChannelMain } from 'electron';
+import type { OpenRequest } from '@suite/contracts';
+import { createCoreClient, electronPortTransport, type CoreClient } from '@suite/rpc';
+import {
+  app,
+  BrowserWindow,
+  ipcMain,
+  MessageChannelMain,
+  safeStorage,
+  type MessagePortMain,
+  type UtilityProcess,
+} from 'electron';
 
-import { CONNECT_CORE_CHANNEL, CORE_PORT_CHANNEL, WINDOW_PORT_MESSAGE } from '../shared/handshake';
-import { startCoreProcess } from './core-process';
+import {
+  CONNECT_CORE_CHANNEL,
+  CORE_RESTARTED_CHANNEL,
+  IPC,
+  PRELOAD_ARG,
+  TEST_SECRETS_MESSAGE,
+  TEST_SECRETS_RESULT_MESSAGE,
+} from '../shared/handshake';
+import * as check from '../shared/validate';
+import { forkCoreProcess } from './core-process';
+import { createCoreSupervisor } from './core-supervisor';
 import { resolveDataDir } from './data-dir';
+import { registerDialogIpc } from './dialogs';
+import { showFatalScreen, type FatalScreen } from './fatal';
+import { onMessage, registerWindowIpc } from './ipc';
+import { createMainLogger } from './logging';
+import { serveMainRpc, utilityProcessTransport } from './main-rpc';
+import { createMenuController } from './menu';
+import { createOpenRequestRouter, parseOpenRequests } from './open-requests';
+import { createSecretService } from './secrets';
+import { enableSandbox, hardenWebContents } from './security';
+import { devToolsAllowed } from './security-policy';
+import { installTestHooks, isTestBuild } from './test-hooks';
+import { initUpdater } from './updater';
+import { createWindowManager } from './windows';
+
+// The main process (spec 01 §2.1): windows, the core supervisor, the secret service, menus, dialogs, open requests
+// and security hardening. It never runs SQL.
 
 // The product's name and user-data folder come from @suite/brand (suite foundation design §3.1).
 app.setName(brand.name);
@@ -15,59 +50,277 @@ const dataDir = resolveDataDir({
   appPath: app.getAppPath(),
   defaultUserData: path.join(app.getPath('appData'), brand.dataFolder),
 });
-// Must happen before the single-instance lock, which lives in the user-data folder.
+// Must happen before the single-instance lock, which lives in the user-data folder: one instance per data folder.
 app.setPath('userData', dataDir);
+const testBuild = isTestBuild();
+const logsDir = path.join(dataDir, 'logs');
+const log = createMainLogger({
+  logsDir,
+  level: process.env['SUITE_LOG_LEVEL'] === 'debug' ? 'debug' : 'info',
+});
+enableSandbox();
 
-function createWindow(): BrowserWindow {
-  const mainWindow = new BrowserWindow({
-    width: 1200,
-    height: 800,
-    title: brand.name,
-    show: false,
-    webPreferences: {
-      preload: path.join(__dirname, '../preload/index.js'),
-      sandbox: true,
-      contextIsolation: true,
-      nodeIntegration: false,
-    },
-    // WP 1.8 adds the remaining 01 §7 navigation hardening: setWindowOpenHandler and blocking
-    // will-navigate away from the app.
+/** Open requests that arrive before the windows exist (macOS `open-file` at launch). */
+let routeOpenRequest: ((request: OpenRequest) => void) | null = null;
+const earlyOpenRequests: OpenRequest[] = [];
+const openRequest = (request: OpenRequest): void => {
+  log.info('Open request', {
+    kind: request.kind,
+    target: request.kind === 'url' ? request.url : request.path,
   });
-  mainWindow.once('ready-to-show', () => mainWindow.show());
-  const devServerUrl = process.env['ELECTRON_RENDERER_URL'];
-  if (!app.isPackaged && devServerUrl) {
-    void mainWindow.loadURL(devServerUrl);
-  } else {
-    void mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
+  if (routeOpenRequest) routeOpenRequest(request);
+  else earlyOpenRequests.push(request);
+};
+
+function main(): void {
+  let currentCore: UtilityProcess | null = null;
+  let fatalScreen: FatalScreen | null = null;
+  let testClipboard = '';
+  let stopMainRpc: (() => void) | null = null;
+  const secrets = createSecretService(safeStorage, process.platform);
+  const supervisor = createCoreSupervisor<MessagePortMain>({
+    fork: () =>
+      forkCoreProcess(path.join(__dirname, 'core.js'), { dataDir, logLevel: 'info', mainLogFile: log.file }),
+    createChannel: () => new MessageChannelMain(),
+    onStart(child) {
+      currentCore = child as UtilityProcess;
+      log.info('Core started', { pid: currentCore.pid });
+      // Each core gets its own `main.*` server on its parent port; the previous one died with its core.
+      stopMainRpc?.();
+      stopMainRpc = serveMainRpc(utilityProcessTransport(currentCore), secrets);
+    },
+    onCrash: (exitCode) => log.error('Core crashed', { exitCode }),
+    onRestart() {
+      log.info('Core restarted; windows re-handshake');
+      fatalScreen?.close();
+      fatalScreen = null;
+      for (const id of windows.ids()) windows.byId(id)?.webContents.send(CORE_RESTARTED_CHANNEL);
+    },
+    onFatal(info) {
+      log.error('Core crashed too often; showing the fatal screen', { ...info });
+      fatalScreen = showFatalScreen({
+        info,
+        logsDir,
+        onRestart: () => supervisor.restart(),
+        ...(testBuild ? { writeClipboard: (text: string) => (testClipboard = text) } : {}),
+      });
+    },
+  });
+
+  /** One short-lived port for a call the main process makes itself (no window id). */
+  async function callCore<T>(call: (client: CoreClient) => Promise<T>): Promise<T> {
+    const port = supervisor.connectMain();
+    if (!port) throw new Error('The core is not running.');
+    const client = createCoreClient(electronPortTransport(port));
+    try {
+      return await call(client);
+    } finally {
+      client.close();
+    }
   }
-  return mainWindow;
+
+  const menus = createMenuController({ platform: process.platform, appName: brand.name });
+  const deletedWorkspaces: string[] = [];
+  const deliveries: { windowId: string; request: OpenRequest }[] = [];
+  let lastFocused: string | null = null;
+
+  const windows = createWindowManager({
+    stateFile: path.join(dataDir, 'windows.json'),
+    preloadPath: path.join(__dirname, '../preload/index.js'),
+    devTools: devToolsAllowed({ isPackaged: app.isPackaged, env: process.env }),
+    preloadArguments: (windowId) => [
+      `${PRELOAD_ARG.windowId}${windowId}`,
+      `${PRELOAD_ARG.testBuild}${testBuild ? '1' : '0'}`,
+      `${PRELOAD_ARG.appVersion}${app.getVersion()}`,
+    ],
+    async load(window, query) {
+      const devServerUrl = process.env['ELECTRON_RENDERER_URL'];
+      if (!app.isPackaged && devServerUrl) {
+        const url = new URL(devServerUrl);
+        for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value);
+        await window.loadURL(url.toString());
+      } else {
+        await window.loadFile(path.join(__dirname, '../renderer/index.html'), { query });
+      }
+    },
+    onCreated(window, windowId) {
+      window.setTitle(brand.name);
+      menus.windowCreated(windowId, window);
+      window.on('focus', () => {
+        lastFocused = windowId;
+        menus.windowFocused(windowId, window);
+      });
+      window.on('closed', () => {
+        menus.windowClosed(windowId);
+        openRequests.closed(windowId);
+        if (lastFocused === windowId) lastFocused = null;
+      });
+      // A crashed renderer is reloaded; its workspace comes back from the app store (spec 01 §9).
+      window.webContents.on('render-process-gone', (_event, details) => {
+        log.error('Renderer gone', { windowId, reason: details.reason });
+        if (details.reason !== 'clean-exit' && !window.isDestroyed()) window.webContents.reload();
+      });
+    },
+    onClosedByUser(windowId) {
+      deletedWorkspaces.push(windowId);
+      void callCore((client) => client.workspace.deleteWindow({ windowId })).catch((error: unknown) =>
+        log.warn('Could not delete a closed window’s workspace', { windowId, error: String(error) }),
+      );
+    },
+  });
+
+  const openRequests = createOpenRequestRouter({
+    target() {
+      const focused = BrowserWindow.getFocusedWindow();
+      const focusedId = focused ? windows.windowFor(focused.webContents)?.id : undefined;
+      if (focusedId) return focusedId;
+      if (lastFocused && windows.byId(lastFocused)) return lastFocused;
+      return windows.ids()[0] ?? null;
+    },
+    send(windowId, request) {
+      deliveries.push({ windowId, request });
+      windows.byId(windowId)?.webContents.send(IPC.openRequest, request);
+    },
+    createWindow: () => void windows.createWindow(),
+  });
+
+  hardenWebContents({ isAppContents: (contents) => windows.windowFor(contents) !== null });
+
+  ipcMain.on(CONNECT_CORE_CHANNEL, (event) => {
+    const owner = windows.windowFor(event.sender);
+    if (owner) supervisor.connectWindow(event.sender, owner.id);
+  });
+  const fromWindows = { windowFor: (contents: Electron.WebContents) => windows.windowFor(contents) };
+  registerWindowIpc({
+    ...fromWindows,
+    newWindow: (options) => windows.createWindow(options),
+    isTestBuild: testBuild,
+    crashCore: () => supervisor.crash(),
+  });
+  registerDialogIpc(fromWindows);
+  onMessage(fromWindows, IPC.setMenuModel, ({ id, window }, model) =>
+    menus.setModel(id, window, check.menuModel(model)),
+  );
+  onMessage(fromWindows, IPC.openRequestsReady, ({ id }) => openRequests.ready(id));
+
+  if (testBuild) {
+    installTestHooks({
+      windowIds: () => windows.ids(),
+      newWindow: (options) => {
+        const window = windows.createWindow(options);
+        return windows.windowFor(window.webContents)?.id ?? '';
+      },
+      closeWindow: (windowId) => windows.byId(windowId)?.close(),
+      windowUrl: (windowId) => windows.byId(windowId)?.webContents.getURL() ?? '',
+      deletedWorkspaces: () => [...deletedWorkspaces],
+      crashCore: () => supervisor.crash(),
+      coreState: () => supervisor.state(),
+      corePid: () => currentCore?.pid ?? -1,
+      clipboardText: () => testClipboard,
+      menuItem: (commandId, windowId) => {
+        const item = menus.menuFor(windowId)?.getMenuItemById(commandId);
+        return item
+          ? { label: item.label, accelerator: item.accelerator ?? null, enabled: item.enabled }
+          : null;
+      },
+      clickMenuItem: (commandId, windowId) => {
+        menus.menuFor(windowId)?.getMenuItemById(commandId)?.click();
+      },
+      focusWindow: (windowId) => {
+        const window = windows.byId(windowId);
+        window?.focus();
+        // A background app (as under Playwright) gets no OS focus event; send the one the OS would.
+        window?.emit('focus');
+      },
+      menuBarAutoHide: (windowId) => windows.byId(windowId)?.isMenuBarAutoHide() ?? false,
+      pendingOpenRequests: (windowId) => openRequests.pending(windowId),
+      openRequestDeliveries: () => [...deliveries],
+      webPreferences: (windowId) => {
+        const prefs = windows.webPreferences(windowId);
+        return {
+          sandbox: prefs?.sandbox,
+          contextIsolation: prefs?.contextIsolation,
+          nodeIntegration: prefs?.nodeIntegration,
+          nodeIntegrationInSubFrames: prefs?.nodeIntegrationInSubFrames,
+          webSecurity: prefs?.webSecurity,
+          devTools: prefs?.devTools,
+        };
+      },
+      sandboxEnabled: () => app.commandLine.hasSwitch('enable-sandbox'),
+      secretsRoundTrip: (plaintext) =>
+        new Promise((resolve, reject) => {
+          const core = currentCore;
+          if (!core) return reject(new Error('The core is not running.'));
+          const id = Math.random().toString(36).slice(2);
+          const onCoreMessage = (message: unknown): void => {
+            const data = message as { type?: unknown; id?: unknown; error?: string } | null;
+            if (data?.type !== TEST_SECRETS_RESULT_MESSAGE || data.id !== id) return;
+            core.off('message', onCoreMessage);
+            if (data.error) reject(new Error(data.error));
+            else resolve(data as never);
+          };
+          core.on('message', onCoreMessage);
+          core.postMessage({ type: TEST_SECRETS_MESSAGE, id, plaintext });
+        }),
+      coreDriverCount: () => callCore(async (client) => (await client.drivers.list()).length),
+    });
+  }
+
+  // Quit: keep every window for restore, then let the core close its connections (at most 3 s).
+  let coreStopped = false;
+  app.on('before-quit', (event) => {
+    windows.beginQuit();
+    if (coreStopped) return;
+    event.preventDefault();
+    void supervisor.shutdown().finally(() => {
+      coreStopped = true;
+      log.info('Quit');
+      app.quit();
+    });
+  });
+
+  supervisor.start();
+  windows.restoreWindows();
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) windows.createWindow();
+  });
+
+  routeOpenRequest = (request) => openRequests.open(request);
+  for (const request of [
+    ...earlyOpenRequests.splice(0),
+    ...parseOpenRequests(process.argv, { cwd: process.cwd(), isPackaged: app.isPackaged }),
+  ])
+    openRequest(request);
+
+  initUpdater();
 }
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
+  log.info('Starting', { version: app.getVersion(), platform: process.platform, packaged: app.isPackaged });
+  process.on('uncaughtException', (error) => log.error('Uncaught exception', { error: String(error) }));
+
+  app.on('second-instance', (_event, argv, workingDirectory) => {
     const [existing] = BrowserWindow.getAllWindows();
     if (existing) {
       if (existing.isMinimized()) existing.restore();
       existing.focus();
     }
+    for (const request of parseOpenRequests(argv, { cwd: workingDirectory, isPackaged: app.isPackaged }))
+      openRequest(request);
   });
 
+  // macOS: files opened with the app (Finder, Dock, `open -a`), possibly before it is ready.
+  app.on('open-file', (event, filePath) => {
+    event.preventDefault();
+    openRequest({ kind: 'file', path: filePath });
+  });
+
+  // macOS keeps the app running with no windows; `activate` reopens one.
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();
   });
 
-  void app.whenReady().then(() => {
-    const core = startCoreProcess(path.join(__dirname, 'core.js'), dataDir);
-    ipcMain.on(CONNECT_CORE_CHANNEL, (event) => {
-      const { port1, port2 } = new MessageChannelMain();
-      core.postMessage({ type: WINDOW_PORT_MESSAGE }, [port1]);
-      event.sender.postMessage(CORE_PORT_CHANNEL, null, [port2]);
-    });
-    createWindow();
-    app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) createWindow();
-    });
-  });
+  void app.whenReady().then(main);
 }
