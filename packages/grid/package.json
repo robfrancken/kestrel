@@ -7,12 +7,20 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "vue-tsc --noEmit -p tsconfig.json"
+    "dev": "vite",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json",
+    "test:web": "playwright test -c playwright.config.ts"
   },
   "dependencies": {
     "@suite/contracts": "workspace:*",
     "@suite/ui-kit": "workspace:*",
     "@tanstack/vue-virtual": "^3.13.39",
     "vue": "^3.5.43"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.3",
+    "@vitejs/plugin-vue": "^6.0.9",
+    "tailwindcss": "^4.3.3",
+    "vite": "^7.3.6"
   }
 }
