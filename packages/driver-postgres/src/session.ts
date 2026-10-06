@@ -12,6 +12,8 @@ import { sendCancelRequest } from './cancel';
 import { ATTRIBUTES_SQL, ColumnResolver, TYPES_SQL, type AttributeRow, type TypeRow } from './columns';
 import { mapPostgresError } from './errors';
 import { executeStatement } from './execute';
+import { asJson, type Catalog } from './introspect/catalog';
+import { PostgresIntrospector } from './introspector';
 
 // One live Postgres connection (spec 02 §7.3): one pg.Client per session.
 
@@ -22,8 +24,6 @@ interface StartupFacts {
   standard_strings: string;
   database: string;
 }
-
-const notYet = (what: string) => ftError('UNSUPPORTED', `${what} is not implemented yet`);
 
 /** What the connection reports between statements: ReadyForQuery status and CommandComplete tags. */
 class ProtocolState {
@@ -57,6 +57,8 @@ const TRANSACTION_STATES = { I: 'idle', T: 'active', E: 'failed' } as const;
 
 export class PostgresSession implements DriverSession {
   readonly introspector: Introspector;
+  /** The catalog queries behind `introspector`. */
+  readonly catalog: Catalog;
   private ended = false;
   private cancelRequested = false;
   private noticeHandler: ((message: string) => void) | null = null;
@@ -71,9 +73,29 @@ export class PostgresSession implements DriverSession {
     /** `standard_conforming_strings` at connect time: the dialect escapes literals for it. */
     readonly standardStrings: boolean,
   ) {
-    this.introspector = new Proxy({} as Introspector, {
-      get: () => () => Promise.reject(notYet('Introspection')),
+    const catalog: Catalog = (this.catalog = {
+      database,
+      standardStrings,
+      rows: async <T>(sql: string, params: unknown[] = []): Promise<T[]> => {
+        if (this.ended)
+          throw ftError('CONNECTION_LOST', 'The connection to the server is closed.', { retryable: true });
+        const wrapped = asJson(sql);
+        try {
+          const { rows } = await client.query<{ rows: string }>(wrapped, params);
+          return JSON.parse(rows[0]?.rows ?? '[]') as T[];
+        } catch (error) {
+          // A position inside the driver's own catalog query means nothing to the user.
+          const { code, message, retryable, detail, hint, engineCode } = mapPostgresError(error, wrapped);
+          throw ftError(code, message, {
+            retryable,
+            ...(detail === undefined ? {} : { detail }),
+            ...(hint === undefined ? {} : { hint }),
+            ...(engineCode === undefined ? {} : { engineCode }),
+          });
+        }
+      },
     });
+    this.introspector = new PostgresIntrospector(catalog);
     this.resolver = new ColumnResolver({
       types: async (oids) => (await client.query<TypeRow>(TYPES_SQL, [oids])).rows,
       attributes: async (tables) => (await client.query<AttributeRow>(ATTRIBUTES_SQL, [tables])).rows,
