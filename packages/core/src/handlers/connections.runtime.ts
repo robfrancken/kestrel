@@ -1,6 +1,12 @@
-import { defineHandlers, pendingHandlers } from '../server/handlers';
+import { runtimeInternals } from '../runtime/internals';
+import { defineHandlers } from '../server/handlers';
 
-// WP 0.2 stub (spec 02 §6.4). WP 1.6 owns this file and replaces it with the real handlers.
-export default defineHandlers(
-  pendingHandlers('1.6', ['connections.test', 'connections.open', 'connections.close', 'connections.state']),
-);
+// connections.test/open/close/state (spec 02 §5.4). The rest of connections.* is WP 1.7's (connections.store.ts).
+export default defineHandlers({
+  'connections.test': ({ draft }, { services, origin, signal }) =>
+    runtimeInternals(services).connections.test(draft, origin, signal),
+  'connections.open': ({ id }, { services, origin, signal }) =>
+    runtimeInternals(services).connections.open(id, origin, signal),
+  'connections.close': ({ id }, { services, origin }) => services.connections.close(id, origin),
+  'connections.state': ({ id }, { services }) => runtimeInternals(services).connectionState(id),
+});
