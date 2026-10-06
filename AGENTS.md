@@ -30,10 +30,11 @@
 | `pnpm package`                                                                                                   | Build an unsigned installer for this OS into `apps/desktop/dist`              |
 | `pnpm lint` / `pnpm format` / `pnpm typecheck`                                                                   | ESLint (including the `suite/boundaries` rule) and the brand check / Prettier / type checking |
 | `pnpm test`                                                                                                      | Unit tests for every package                                                  |
+| `pnpm test:integration` | Driver conformance, SSH and core integration tests against the Docker test environment (run `pnpm test:env:up` first) |
 | `pnpm test:contract`                                                                                             | RPC contract tests (`test/contract/`) against the mock and the core           |
 | `pnpm test:electron` / `pnpm test:packaged`                                                                     | Launch the built / packaged app and check that the renderer reaches the core  |
 | `pnpm test:env:up` / `pnpm test:env:check` / `pnpm test:env:status` / `pnpm test:env:down`                      | The shared Docker databases and SSH bastions (see `test/env/README.md`)       |
 | `pnpm test:env:swap-host-key`                                                                                    | Rotate a bastion's SSH host key, to exercise host-key-change handling         |
 | `pnpm licenses:check`                                                                                            | Fail on production dependencies outside the licence policy                    |
 
-Commands whose tools arrive in later work packages (`test:integration`, `test:web`, `test:e2e`, `ui:*`) print `not implemented yet (WP x.y)`.
+Commands whose tools arrive in later work packages (`test:web`, `test:e2e`, `ui:*`) print `not implemented yet (WP x.y)`.
