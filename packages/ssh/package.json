@@ -15,6 +15,9 @@
     "ssh2": "^1.17.0"
   },
   "devDependencies": {
-    "@types/ssh2": "^1.15.6"
+    "@suite/test-env": "workspace:*",
+    "@types/pg": "^8.23.1",
+    "@types/ssh2": "^1.15.6",
+    "pg": "^8.23.1"
   }
 }
