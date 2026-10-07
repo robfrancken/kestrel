@@ -1,10 +1,11 @@
-import { ftError, type CellValue } from '@suite/contracts';
+import type { CellValue } from '@suite/contracts';
 import type { DriverSession, ExecuteOptions, ExecuteResult, Introspector } from '@suite/driver-api';
 import type { Connection } from 'mysql2';
 
 import type { MysqlServerInfo } from './connect';
 import { mapQueryError } from './errors';
 import { executeStatement } from './execute';
+import { createMysqlIntrospector } from './introspector';
 import type { Flavor } from './flavor';
 import { toCellValue, type FieldInfo } from './values';
 
@@ -22,25 +23,12 @@ interface PacketTap {
   handlePacket(packet?: { buffer: Buffer; offset: number; length(): number }): void;
 }
 
-const notYet = (what: string) => ftError('UNSUPPORTED', `${what} is not implemented yet (WP 1.2)`);
-
-const unavailable: Introspector = {
-  databases: () => Promise.reject(notYet('Introspection')),
-  schemas: () => Promise.reject(notYet('Introspection')),
-  objects: () => Promise.reject(notYet('Introspection')),
-  table: () => Promise.reject(notYet('Introspection')),
-  ddl: () => Promise.reject(notYet('Introspection')),
-  completion: () => Promise.reject(notYet('Introspection')),
-  types: () => Promise.reject(notYet('Introspection')),
-  estimateCount: () => Promise.reject(notYet('Introspection')),
-};
-
 const EMPTY_FIELD: FieldInfo = { columnType: 6, characterSet: 63, flags: 0, columnLength: 0 };
 
 export class MysqlSession implements DriverSession {
   server: MysqlServerInfo;
   backendId: string | null = null;
-  introspector: Introspector = unavailable;
+  readonly introspector: Introspector = createMysqlIntrospector(this);
   private alive = true;
   private running = false;
   private cancelRequested = false;
