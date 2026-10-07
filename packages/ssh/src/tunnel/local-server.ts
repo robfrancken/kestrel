@@ -9,6 +9,8 @@ export class LocalServer {
     this.server = net.createServer((socket) => {
       this.sockets.add(socket);
       socket.once('close', () => this.sockets.delete(socket));
+      // A client that resets its connection must never become an uncaught exception in the core.
+      socket.on('error', () => socket.destroy());
       onSocket(socket);
     });
   }

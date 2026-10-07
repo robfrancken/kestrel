@@ -134,3 +134,48 @@ describe('a dropped bastion connection', () => {
     }
   });
 });
+
+describe('the target check while opening', () => {
+  // Stall the link as soon as the hop is up, so the check that the target is reachable never gets an answer.
+  const stallAfterHop = (overrides: Partial<Parameters<typeof tunnelOptions>[2]> = {}) => {
+    const options = tunnelOptions([bastionA({ host: '127.0.0.1', port: proxy.port })], PG14, {
+      keepaliveIntervalMs: 60_000,
+      keepaliveCountMax: 3,
+      ...overrides,
+    });
+    options.onEvent = (event) => {
+      options.events.push(event);
+      if (event.type === 'hopConnected') proxy.stall(true);
+    };
+    return options;
+  };
+
+  it('cancelling stops at once and leaves no SSH connection behind', async () => {
+    const controller = new AbortController();
+    const options = stallAfterHop({ signal: controller.signal });
+    const opening = openTunnel(options);
+    await expect.poll(() => options.events.some((event) => event.type === 'hopConnected')).toBe(true);
+    try {
+      const started = Date.now();
+      controller.abort();
+      await expect(opening).rejects.toMatchObject({ code: 'CANCELLED' });
+      expect(Date.now() - started).toBeLessThan(2_000);
+      await expect.poll(() => proxy.connections, { timeout: 5_000 }).toBe(0);
+      expect(options.events.map((event) => event.type)).not.toContain('ready');
+    } finally {
+      proxy.stall(false);
+    }
+  });
+
+  it('gives up after readyTimeoutMs with SSH_TUNNEL_FAILED', async () => {
+    const options = stallAfterHop({ readyTimeoutMs: 2_000 });
+    try {
+      const started = Date.now();
+      await expect(openTunnel(options)).rejects.toMatchObject({ code: 'SSH_TUNNEL_FAILED' });
+      expect(Date.now() - started).toBeLessThan(10_000);
+      await expect.poll(() => proxy.connections, { timeout: 5_000 }).toBe(0);
+    } finally {
+      proxy.stall(false);
+    }
+  });
+});
