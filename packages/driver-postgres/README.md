@@ -1,9 +1,49 @@
 # @suite/driver-postgres
 
-The PostgreSQL driver (spec 02 §7). Runs in the core process; `packages/core/src/drivers/postgres.ts` registers it.
-
-**Status:** WP 0.2 ships the descriptor with real `info`: connection fields, capabilities, default port, URL schemes and file extensions. `parseUrl`, `createDialect`, `connect`, `cancel` and `capabilitiesFor` fail with `UNSUPPORTED` until WP 1.1.
+The PostgreSQL driver (spec 02 §7, WP 1.1). Runs in the core process; `packages/core/src/drivers/postgres.ts` registers it. Built on `pg` (one `pg.Client` per session), `pg-cursor` and `postgres-array`.
 
 ## Public API
 
-`postgresDescriptor`, `postgresInfo`: a `DriverDescriptor` from `@suite/driver-api`, and its `DriverInfo`.
+| Export                    | What it is                                                                                                                       |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `postgresDescriptor`      | The `DriverDescriptor`: `info`, `parseUrl`, `createDialect`, `connect`, `cancel`, `capabilitiesFor`                              |
+| `postgresInfo`            | Its `DriverInfo`: fields (host, port 5432, database, user, password, `options.search_path`, `options.timezone`) and capabilities |
+| `parsePostgresUrl`        | `postgres://` and `postgresql://` URLs → a connection draft and warnings                                                         |
+| `postgresCapabilitiesFor` | Capabilities for a server version (no procedures before Postgres 11)                                                             |
+
+## What it does
+
+- **URLs.** User and password (percent-decoded), host and port (IPv6 in brackets), database, `sslmode`, `options` (`-c search_path=…`, `-c TimeZone=…`), `host=/path` and percent-encoded socket paths, and `host`, `port`, `user`, `password`, `dbname` query parameters. A multi-host URL keeps the first host and warns. `application_name` is ignored with a warning: the session always identifies itself by `params.applicationName`.
+- **Values.** Every type is read as the server's raw text through per-client type parsers; `pg`'s global parsers are never touched. `int8` outside ±(2^53 − 1) is `{ $t: 'bigint' }`, `numeric` is always `{ $t: 'decimal' }`, dates and times are tagged as returned, `timestamptz` is rewritten to UTC (`…+00`) so it never depends on the session's time zone, `bytea` is `{ $t: 'binary' }` with a 64-byte preview, arrays are parsed into tagged elements, enums are text and anything else (network, geometry, money, xml, ranges…) is `{ $t: 'other' }`. Sessions start with `DateStyle=ISO`, `IntervalStyle=postgres` and `bytea_output=hex`.
+- **Execute.** One statement per call. Each statement is described first (Parse + Describe, nothing runs), so column types and sources are known before any row arrives; then it runs through a cursor, `batchSize` rows at a time, with each `onRows` awaited before the next read. Statements without rows run the same way, so nothing is buffered whole and nothing runs twice. `source` comes from one `pg_attribute` lookup per result; enum, domain and array types from a cached `pg_type` lookup. `COPY … FROM STDIN` and `COPY … TO STDOUT` are rejected with `UNSUPPORTED`.
+- **Transaction state** comes from each ReadyForQuery (`I`, `T`, `E`).
+- **Cancel.** `descriptor.cancel` runs `pg_cancel_backend(<pid>)` on an auxiliary session; aborting `execute`'s signal sends a protocol CancelRequest. A cancel gives `CANCELLED`, `statement_timeout` gives `TIMEOUT`.
+- **Errors** map to FtError codes (`AUTH_FAILED`, `DATABASE_NOT_FOUND`, `READ_ONLY_VIOLATION`, `CONNECTION_*`, `TLS_ERROR`, …); everything else is `QUERY_ERROR` with `engineCode`, `detail`, `hint` and `position`. The position is a 0-based UTF-16 offset with a 1-based line and column; the server counts characters, so emoji earlier in the statement are handled.
+- **Introspection** uses set-based `pg_catalog` queries, never `information_schema`: databases, schemas, every object kind (tables, partitions, views, materialized views, foreign tables, sequences, functions and procedures with signatures, triggers, enums, domains, composite types, indexes), `table()`, `ddl()`, completion data capped at 5 MB, user types and row estimates. Against 10,000 tables, `objects()` takes about 0.2 s, `completion()` about 0.5 s and `table()` about 15 ms.
+- **Dialect.** Deterministic SQL: every identifier quoted, literals escaped for the session's `standard_conforming_strings`, filters with `ILIKE … ESCAPE`, `INSERT/UPDATE … RETURNING *`, and DDL for every structure operation (`USING` casts for type changes, `CREATE INDEX CONCURRENTLY` and database statements marked `transactional: false`, routine drops with signatures).
+
+## TLS modes
+
+| Mode          | Behaviour                                                             |
+| ------------- | --------------------------------------------------------------------- |
+| `disable`     | No TLS                                                                |
+| `prefer`      | TLS first; plain only when the server says it doesn't support TLS     |
+| `require`     | TLS without certificate checks                                        |
+| `verify-ca`   | The certificate chain is checked against the CA; the host name is not |
+| `verify-full` | The CA and the host name (or `ssl.servername`, for tunnels)           |
+
+Client certificates (`ssl.cert`, `ssl.key`) work in every TLS mode.
+
+## Known limits
+
+- `bytea` values carry a 64-byte preview (`{ $t: 'binary' }`); the driver API has no way to hand the full bytes to the result store, so `literal()` refuses a preview rather than write it back truncated.
+- A trigger's `ObjectRef` carries its table's name in `signature`, because DROP and RENAME TRIGGER need the table.
+- `dropObject` on a domain writes `DROP TYPE`, which Postgres refuses for domains; a ref cannot tell the two apart.
+- The dialect reads `standard_conforming_strings` from an extra `standardStrings` field on the session's `server`. Without it, strings that contain backslashes are written as `E''` literals, which read the same under either setting.
+- RowDescription reports a domain's base type, so result columns show the base type's name.
+
+## Tests
+
+- `pnpm vitest run packages/driver-postgres`: unit tests (no Docker).
+- `pnpm test:integration packages/driver-postgres`: connect, TLS, execute, cancel, introspection and the shared conformance suite on `pg14` and `pg18` (`pnpm test:env:up` first).
+- `SUITE_BENCH=1 pnpm test:integration packages/driver-postgres/test/large-schema.integration.test.ts`: the 10,000-table benchmark.
