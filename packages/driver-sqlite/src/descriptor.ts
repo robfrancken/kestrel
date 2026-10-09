@@ -1,9 +1,15 @@
-import { ftError, type DriverInfo } from '@suite/contracts';
-import type { DriverDescriptor } from '@suite/driver-api';
+import type { DriverCapabilities, DriverInfo } from '@suite/contracts';
+import type { DriverDescriptor, ServerInfo } from '@suite/driver-api';
 
-// WP 0.2 stub: real `info` (spec 02 §2.2, 00 §3, WP 1.3 item 1); everything else rejects UNSUPPORTED until WP 1.3.
+import { cancelSqlite } from './cancel';
+import { createSqliteDialect } from './dialect';
+import { connectSqlite } from './session';
+import { parseSqliteUrl } from './url';
 
-const notYet = (what: string) => ftError('UNSUPPORTED', `${what} is not implemented yet (WP 1.3)`);
+// The SQLite descriptor (spec 02 §7.1, WP 1.3 item 1).
+
+/** `RETURNING` arrived in SQLite 3.35.0. */
+const RETURNING_SINCE = 3_035_000;
 
 export const sqliteInfo: DriverInfo = {
   engine: 'sqlite',
@@ -61,17 +67,19 @@ export const sqliteInfo: DriverInfo = {
   fileExtensions: ['sqlite', 'sqlite3', 'db', 'db3'],
 };
 
+/** The defaults in `info`, minus `RETURNING` on SQLite older than 3.35. An unknown version keeps the defaults. */
+export function capabilitiesFor(server: ServerInfo): DriverCapabilities {
+  const { capabilities } = sqliteInfo;
+  if (server.versionNumber !== null && server.versionNumber < RETURNING_SINCE)
+    return { ...capabilities, returning: 'none' };
+  return capabilities;
+}
+
 export const sqliteDescriptor: DriverDescriptor = {
   info: sqliteInfo,
-  parseUrl: () => {
-    throw notYet('Reading SQLite URLs');
-  },
-  createDialect: () => {
-    throw notYet('The SQLite dialect');
-  },
-  connect: () => Promise.reject(notYet('Opening SQLite files')),
-  cancel: () => Promise.reject(notYet('Cancelling SQLite queries')),
-  capabilitiesFor: () => {
-    throw notYet('SQLite capabilities');
-  },
+  parseUrl: parseSqliteUrl,
+  createDialect: () => createSqliteDialect(),
+  connect: connectSqlite,
+  cancel: cancelSqlite,
+  capabilitiesFor,
 };

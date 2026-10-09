@@ -1,54 +1,55 @@
 import { DriverInfoSchema } from '@suite/contracts';
-import type { DriverDescriptor } from '@suite/driver-api';
 import { describe, expect, it } from 'vitest';
 
 import { sqliteDescriptor } from '../src';
 
-// WP 0.2: the descriptor's info is real and complete; everything else waits for the driver WP.
-const cases: [
-  DriverDescriptor,
-  { engine: string; defaultPort: number | null; urlSchemes: string[]; fileExtensions: string[] },
-][] = [
-  [
-    sqliteDescriptor,
-    {
+const field = (key: string) => sqliteDescriptor.info.fields.find((f) => f.key === key);
+
+describe('sqlite descriptor', () => {
+  it('has complete, valid info', () => {
+    const { info } = sqliteDescriptor;
+    expect(DriverInfoSchema.parse(info)).toEqual(info);
+    expect(info).toMatchObject({
       engine: 'sqlite',
       defaultPort: null,
       urlSchemes: ['sqlite'],
       fileExtensions: ['sqlite', 'sqlite3', 'db', 'db3'],
-    },
-  ],
-];
-
-describe.each(cases)('$0.info.engine descriptor', (descriptor, expected) => {
-  it('has complete, valid info', () => {
-    expect(DriverInfoSchema.parse(descriptor.info)).toEqual(descriptor.info);
-    expect(descriptor.info).toMatchObject(expected);
-    const keys = descriptor.info.fields.map((field) => field.key);
+    });
+    const keys = info.fields.map((f) => f.key);
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it('rejects everything else with UNSUPPORTED until the driver lands', async () => {
-    const codeOf = (fn: () => unknown): string | undefined => {
-      try {
-        fn();
-      } catch (error) {
-        return (error as { code?: string }).code;
-      }
-      return undefined;
-    };
-    expect(codeOf(() => descriptor.parseUrl('x://y'))).toBe('UNSUPPORTED');
-    expect(codeOf(() => descriptor.createDialect(null))).toBe('UNSUPPORTED');
-    expect(codeOf(() => descriptor.capabilitiesFor({ version: '1', versionNumber: 1, flavor: null }))).toBe(
-      'UNSUPPORTED',
-    );
-    await expect(descriptor.connect({} as never, new AbortController().signal)).rejects.toMatchObject({
-      code: 'UNSUPPORTED',
+  it('declares the file and option fields with their defaults (WP 1.3 item 1)', () => {
+    expect(field('file')).toMatchObject({ kind: 'file', required: true, fileMode: 'openOrCreate' });
+    expect(field('options.create')).toMatchObject({ kind: 'boolean', defaultValue: false });
+    expect(field('options.foreignKeys')).toMatchObject({ kind: 'boolean', defaultValue: true });
+    expect(field('options.busyTimeoutMs')).toMatchObject({ kind: 'number', defaultValue: 5000 });
+    expect(sqliteDescriptor.info.fields.map((f) => f.key)).not.toContain('password');
+  });
+
+  it('declares the capabilities WP 1.3 item 1 lists', () => {
+    expect(sqliteDescriptor.info.capabilities).toMatchObject({
+      schemas: false,
+      multipleDatabases: false,
+      databaseSwitchInSession: false,
+      transactionalDdl: true,
+      returning: 'full',
+      cancel: true,
+      explain: true,
+      backup: { kind: 'builtin' },
     });
-    await expect(
-      descriptor.cancel({} as never, () => Promise.reject(new Error('unused'))),
-    ).rejects.toMatchObject({
-      code: 'UNSUPPORTED',
-    });
+  });
+
+  it('parses URLs through parseUrl', () => {
+    expect(sqliteDescriptor.parseUrl('sqlite:///tmp/a.db').draft).toMatchObject({ file: '/tmp/a.db' });
+  });
+
+  it('adjusts RETURNING support to the SQLite version', () => {
+    const at = (versionNumber: number | null) =>
+      sqliteDescriptor.capabilitiesFor({ version: 'x', versionNumber, flavor: null }).returning;
+    expect(at(3_045_001)).toBe('full');
+    expect(at(3_035_000)).toBe('full');
+    expect(at(3_034_001)).toBe('none');
+    expect(at(null)).toBe('full');
   });
 });
