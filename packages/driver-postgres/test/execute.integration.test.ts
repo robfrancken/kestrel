@@ -187,19 +187,28 @@ describe.each(SERVERS)('execute on $label', (server: Server) => {
     expect((await run(session, 'SELECT 3')).rows).toEqual([[3]]);
   });
 
-  it('keeps memory bounded with a slow consumer (backpressure)', async () => {
-    const before = process.memoryUsage().rss;
+  // WP 1.1 acceptance criterion 6: 1,000,000 rows of ~200 bytes is ~200 MB of row text alone, so a driver that
+  // buffered the result instead of awaiting onRows would blow far past the 100 MB budget.
+  it('keeps memory bounded over 1,000,000 rows with a slow consumer (backpressure)', async () => {
+    // The JS heap plus buffers, not RSS: macOS compresses memory, so RSS hides a buffered result (a probe that kept
+    // every row grew ~300 MB here while RSS stayed under 100 MB).
+    const used = () => {
+      const m = process.memoryUsage();
+      return m.heapUsed + m.external + m.arrayBuffers;
+    };
+    const before = used();
     let peak = before;
     let rows = 0;
-    await run(session, `SELECT g, repeat('x', 100) AS pad FROM generate_series(1, 200000) g`, {
+    let batches = 0;
+    await run(session, `SELECT g, repeat('x', 200) AS pad FROM generate_series(1, 1000000) g`, {
       batchSize: 1000,
       async onRows(batch) {
         rows += batch.length;
-        peak = Math.max(peak, process.memoryUsage().rss);
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        if (++batches % 20 === 0) peak = Math.max(peak, used());
+        await new Promise((resolve) => setTimeout(resolve, 2));
       },
     });
-    expect(rows).toBe(200000);
+    expect(rows).toBe(1_000_000);
     expect(peak - before).toBeLessThan(100 * 1024 * 1024);
-  }, 60_000);
+  }, 180_000);
 });

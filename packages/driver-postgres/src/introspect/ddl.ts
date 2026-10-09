@@ -186,6 +186,8 @@ JOIN pg_catalog.pg_class c ON c.oid = t.tgrelid
 JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
 WHERE t.tgname = $2 AND NOT t.tgisinternal
   AND (n.nspname = $1 OR ($1::text IS NULL AND pg_catalog.pg_table_is_visible(c.oid)))
+  -- A trigger's ref carries its table in \`signature\` (objects() sets it); without one, every table's trigger.
+  AND ($3::text IS NULL OR c.relname = $3)
 ORDER BY c.relname`;
 
 const INDEX_SQL = `SELECT pg_catalog.pg_get_indexdef(c.oid) AS definition
@@ -296,7 +298,7 @@ export async function objectDdl(catalog: Catalog, target: ObjectRef): Promise<st
         schema: string;
         table: string;
         name: string;
-      }>(TRIGGER_SQL, key);
+      }>(TRIGGER_SQL, [...key, target.signature ?? null]);
       if (rows.length === 0) throw notFound(target, 'trigger');
       return rows
         .flatMap((row) => [

@@ -4,7 +4,7 @@ import { ftError, type ObjectRef } from '@suite/contracts';
 
 /**
  * `standard_conforming_strings` as the session reported it; null when the dialect was made without a session, in
- * which case strings with backslashes use E'' syntax, which reads the same under either setting.
+ * which case nothing changes: strings with backslashes are always written E'…', which reads the same either way.
  */
 export type StandardStrings = boolean | null;
 
@@ -24,7 +24,10 @@ export function stringLiteral(value: string, standardStrings: StandardStrings): 
   if (value.includes('\u0000'))
     throw ftError('INVALID_INPUT', 'Postgres text cannot contain a NUL character.');
   const quoted = value.replace(/'/g, "''");
-  if (!value.includes('\\') || standardStrings === true) return `'${quoted}'`;
+  // A backslash is always written E'\\': the same text then reads the same under either setting, even if the
+  // session changes standard_conforming_strings after connecting. `standardStrings` no longer changes the output.
+  void standardStrings;
+  if (!value.includes('\\')) return `'${quoted}'`;
   return `E'${quoted.replace(/\\/g, '\\\\')}'`;
 }
 

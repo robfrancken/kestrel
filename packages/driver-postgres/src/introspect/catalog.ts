@@ -34,7 +34,8 @@ export const qualifiedName = (schema: string | null, name: string): string =>
 /** A string literal for generated DDL, escaped for the session's `standard_conforming_strings`. */
 export function stringLiteral(value: string, standardStrings: boolean): string {
   const quoted = value.replace(/'/g, "''");
-  if (standardStrings || !value.includes('\\')) return `'${quoted}'`;
+  void standardStrings; // E'' reads the same under either setting (see dialect/quote.ts).
+  if (!value.includes('\\')) return `'${quoted}'`;
   return `E'${quoted.replace(/\\/g, '\\\\')}'`;
 }
 

@@ -238,7 +238,7 @@ describe('tableDdl', () => {
   it('escapes comments with E strings when standard_conforming_strings is off', () => {
     const odd: TableCatalog = { ...ORDERS, relation: relation({ comment: 'a\\b' }) };
     expect(tableDdl(odd, false)).toContain(`COMMENT ON TABLE "shop"."orders" IS E'a\\\\b';`);
-    expect(tableDdl(odd, true)).toContain(`COMMENT ON TABLE "shop"."orders" IS 'a\\b';`);
+    expect(tableDdl(odd, true)).toContain(`COMMENT ON TABLE "shop"."orders" IS E'a\\\\b';`);
   });
 });
 

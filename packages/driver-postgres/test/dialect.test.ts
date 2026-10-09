@@ -63,7 +63,7 @@ describe('identifiers', () => {
       flavor: null,
       standardStrings: true,
     } as never);
-    expect(withSettings.literal('a\\b')).toBe("'a\\b'");
+    expect(withSettings.literal('a\\b')).toBe("E'a\\\\b'");
     expect(postgresDescriptor.createDialect(null).literal('x')).toBe("'x'");
   });
 });
@@ -71,7 +71,9 @@ describe('identifiers', () => {
 describe('literals', () => {
   it('writes strings with doubled quotes, and E strings when backslashes need it', () => {
     expect(dialect.literal("it's")).toBe("'it''s'");
-    expect(dialect.literal('C:\\path')).toBe("'C:\\path'");
+    // A string with a backslash is always written E'…': it then reads the same whatever the session's
+    // standard_conforming_strings is by the time it runs.
+    expect(dialect.literal('C:\\path')).toBe("E'C:\\\\path'");
     expect(legacy.literal("C:\\it's")).toBe("E'C:\\\\it''s'");
     expect(legacy.literal('plain')).toBe("'plain'");
     expect(unknown.literal('a\\b')).toBe("E'a\\\\b'");
@@ -114,10 +116,10 @@ describe('literals', () => {
   });
 
   it('writes bytes as bytea hex, and refuses a preview', () => {
-    expect(dialect.literal({ $t: 'binary', size: 2, hex: '00ff' })).toBe("'\\x00ff'::bytea");
+    expect(dialect.literal({ $t: 'binary', size: 2, hex: '00ff' })).toBe("E'\\\\x00ff'::bytea");
     expect(legacy.literal({ $t: 'binary', size: 2, hex: '00ff' })).toBe("E'\\\\x00ff'::bytea");
     expect(dialect.literal({ $t: 'bytes', base64: Buffer.from([1, 2, 255]).toString('base64') })).toBe(
-      "'\\x0102ff'::bytea",
+      "E'\\\\x0102ff'::bytea",
     );
     expect(codeOf(() => dialect.literal({ $t: 'binary', size: 100, hex: 'ab'.repeat(64) }))).toBe(
       'INVALID_INPUT',
@@ -131,7 +133,7 @@ describe('literals', () => {
   it('writes arrays as array literals, escaping elements', () => {
     expect(dialect.literal({ $t: 'array', v: [1, 2, null] })).toBe("'{1,2,NULL}'");
     expect(dialect.literal({ $t: 'array', v: ['a,b', 'say "hi"', 'back\\slash', "it's", 'NULL', ''] })).toBe(
-      `'{"a,b","say \\"hi\\"","back\\\\slash","it''s","NULL",""}'`,
+      `E'{"a,b","say \\\\"hi\\\\"","back\\\\\\\\slash","it''s","NULL",""}'`,
     );
     expect(
       dialect.literal({
@@ -215,10 +217,10 @@ describe('select and count', () => {
     [condition('a', 'lte', 1), `"a" <= 1`],
     [condition('a', 'gt', 1), `"a" > 1`],
     [condition('a', 'gte', 1), `"a" >= 1`],
-    [condition('a', 'contains', '50%_\\'), `"a"::text ILIKE '%50\\%\\_\\\\%' ESCAPE '\\'`],
-    [condition('a', 'notContains', 'x'), `NOT ("a"::text ILIKE '%x%' ESCAPE '\\')`],
-    [condition('a', 'startsWith', 'x'), `"a"::text ILIKE 'x%' ESCAPE '\\'`],
-    [condition('a', 'endsWith', 'x'), `"a"::text ILIKE '%x' ESCAPE '\\'`],
+    [condition('a', 'contains', '50%_\\'), `"a"::text ILIKE E'%50\\\\%\\\\_\\\\\\\\%' ESCAPE E'\\\\'`],
+    [condition('a', 'notContains', 'x'), `NOT ("a"::text ILIKE '%x%' ESCAPE E'\\\\')`],
+    [condition('a', 'startsWith', 'x'), `"a"::text ILIKE 'x%' ESCAPE E'\\\\'`],
+    [condition('a', 'endsWith', 'x'), `"a"::text ILIKE '%x' ESCAPE E'\\\\'`],
     [condition('a', 'isNull'), `"a" IS NULL`],
     [condition('a', 'isNotNull'), `"a" IS NOT NULL`],
     [condition('a', 'isEmpty'), `"a"::text = ''`],

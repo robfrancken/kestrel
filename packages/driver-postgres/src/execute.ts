@@ -140,7 +140,12 @@ export async function executeStatement(
     let columns: ColumnMeta[] | null = null;
     let types: PgType[] = [];
     if (fields) {
-      ({ columns, types } = await ctx.resolver.describe(fields, ctx.database));
+      const lookedUpAt = ctx.readyCount();
+      ({ columns, types } = await ctx.resolver
+        .describe(fields, ctx.database)
+        .catch((error: unknown) => failed(error, lookedUpAt)));
+      // The lookup is a round trip of its own: a cancel during it must stop the statement before it runs.
+      if (opts.signal.aborted) throw cancelled();
       opts.onColumns(columns);
     }
 

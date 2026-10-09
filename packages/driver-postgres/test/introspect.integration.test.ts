@@ -31,6 +31,9 @@ const SETUP = [
   'CREATE INDEX orders_status_idx ON app.orders (status DESC, lower(status)) WHERE status IS NOT NULL',
   'CREATE TRIGGER orders_trg BEFORE UPDATE ON app.orders FOR EACH ROW EXECUTE FUNCTION suppress_redundant_updates_trigger()',
   'ALTER TABLE app.orders DISABLE TRIGGER orders_trg',
+  // The same trigger name on a second table: ddl() must pick the one the ref names.
+  'CREATE TABLE app.notes (id integer)',
+  'CREATE TRIGGER orders_trg BEFORE UPDATE ON app.notes FOR EACH ROW EXECUTE FUNCTION suppress_redundant_updates_trigger()',
   'CREATE VIEW app.big_orders AS SELECT id, total FROM app.orders WHERE total > 100',
   'CREATE MATERIALIZED VIEW app.order_totals AS SELECT customer_id, sum(total) AS total FROM app.orders GROUP BY customer_id',
   'CREATE TABLE app.events (id integer, at date NOT NULL) PARTITION BY RANGE (at)',
@@ -135,8 +138,11 @@ describe.each(SERVERS)('introspection on $label', (server: Server) => {
     expect(names).not.toContain('table:elsewhere');
     const byName = (name: string) => nodes.find((n) => n.ref.name === name);
     expect(byName('events_2026')?.parentName).toBe('events');
-    expect(byName('orders_trg')?.parentName).toBe('orders');
-    expect(byName('orders_trg')?.ref.signature).toBe('orders');
+    const triggers = nodes.filter((n) => n.ref.name === 'orders_trg');
+    expect(triggers.map((n) => [n.parentName, n.ref.signature])).toEqual([
+      ['notes', 'notes'],
+      ['orders', 'orders'],
+    ]);
     expect(nodes.filter((n) => n.ref.name === 'add').map((n) => n.ref.signature)).toEqual([
       'a integer, b integer',
       'a numeric, b numeric',
@@ -287,7 +293,10 @@ describe.each(SERVERS)('introspection on $label', (server: Server) => {
     expect(await ddl('pair', 'type')).toBe(
       'CREATE TYPE "app"."pair" AS (\n    "a" integer,\n    "b" text\n);',
     );
-    expect(await ddl('orders_trg', 'trigger')).toContain('DISABLE TRIGGER "orders_trg"');
+    const trigger = await ddl('orders_trg', 'trigger', 'orders');
+    expect(trigger).toContain('ON app.orders');
+    expect(trigger).not.toContain('app.notes');
+    expect(trigger).toContain('DISABLE TRIGGER "orders_trg"');
     expect(await ddl('orders_status_idx', 'index')).toMatch(/^CREATE INDEX orders_status_idx ON app\.orders/);
     expect(await ddl('remote', 'foreignTable')).toContain('CREATE FOREIGN TABLE "app"."remote"');
   });

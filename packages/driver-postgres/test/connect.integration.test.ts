@@ -39,7 +39,7 @@ describe.each(SERVERS)('connect to $label', (server: Server) => {
     expect(await session.currentDatabase()).toBe('postgres');
     expect(await session.currentSchema()).toBe('public');
     expect(session.standardStrings).toBe(true);
-    expect(postgresDescriptor.createDialect(session.server).literal('a\\b')).toBe("'a\\b'");
+    expect(postgresDescriptor.createDialect(session.server).literal('a\\b')).toBe("E'a\\\\b'");
     expect(String(await scalar(session, 'SELECT pg_backend_pid()'))).toBe(session.backendId);
   });
 
@@ -174,5 +174,17 @@ describe('TLS modes', () => {
     await expect(
       connect(pg18, { ssl: ssl('verify-full', { ca: tlsFile('ca.crt'), servername: 'wrong.example' }) }),
     ).rejects.toMatchObject({ code: 'TLS_ERROR' });
+  });
+});
+
+describe('a closed session', () => {
+  const server = SERVERS[0];
+  if (!server) throw new Error('no Postgres server in the test environment');
+
+  it('rejects currentSchema and setSchema with an FtError', async () => {
+    const session = await connect(server);
+    await session.close();
+    await expect(session.currentSchema()).rejects.toMatchObject({ code: 'CONNECTION_LOST' });
+    await expect(session.setSchema('public')).rejects.toMatchObject({ code: 'CONNECTION_LOST' });
   });
 });

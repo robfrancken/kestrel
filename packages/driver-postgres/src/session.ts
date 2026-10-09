@@ -184,12 +184,12 @@ export class PostgresSession implements DriverSession {
   }
 
   async currentSchema(): Promise<string | null> {
-    const { rows } = await this.client.query<{ schema: string | null }>('SELECT current_schema() AS schema');
-    return rows[0]?.schema ?? null;
+    const [row] = await this.catalog.rows<{ schema: string | null }>('SELECT current_schema() AS schema');
+    return row?.schema ?? null;
   }
 
   async setSchema(name: string): Promise<void> {
-    await this.client.query(`SELECT set_config('search_path', $1, false)`, [`"${name.replace(/"/g, '""')}"`]);
+    await this.catalog.rows(`SELECT set_config('search_path', $1, false)`, [`"${name.replace(/"/g, '""')}"`]);
   }
 
   isAlive(): boolean {
