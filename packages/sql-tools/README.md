@@ -44,6 +44,8 @@ The classifier never returns `read` for any of these (acceptance criterion 5; `s
 
 Statements that turn read-only off get `disablesReadOnly` whatever their kind: `SET`/`ALTER … SET` of `default_transaction_read_only`, `transaction_read_only`, `tx_read_only`, `read_only`, `super_read_only` to off, false, 0, no or `DEFAULT`; `RESET ALL` or `RESET` of one of those; `… READ WRITE` (`SET TRANSACTION`, `SET SESSION CHARACTERISTICS`, `BEGIN`, `START TRANSACTION`); `PRAGMA query_only = OFF`; and `set_config('default_transaction_read_only', 'off', …)`.
 
+Two more rules keep it from being fooled: text holding several statements (a MySQL script under `DELIMITER`, a multi-statement string) has each statement classified and the riskiest result wins; and a MySQL/MariaDB executable comment (`/*!99999 … */`) is classified both as code and as a plain comment (what an older server sees), keeping the riskier reading. Postgres dollar-quote tags and identifiers follow the server's rules (any non-ASCII character, no length limit), so a tag the server accepts can't hide a statement.
+
 The classifier can't see inside user-defined functions or procedures: a plain `SELECT f()` is `read` even if `f` writes. That is why `CALL`, `DO` and `EXECUTE` are `unknown`.
 
 ## Testing
