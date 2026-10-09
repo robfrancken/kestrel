@@ -81,16 +81,18 @@ Everything comes from `sqlite_schema` and pragma table-valued functions (`table_
   5. `DROP TABLE`
   6. rename `new_<table>` back, under `PRAGMA legacy_alter_table = ON`, so views that use the table are neither checked nor dropped
   7. recreate the indexes and triggers
-  8. `PRAGMA foreign_key_check`
+  8. a whole-database `foreign_key_check`, run through a temp table with `CHECK (violations = 0)`. A violation, or a "foreign key mismatch", fails that statement before the `COMMIT`.
   9. `COMMIT`
   10. `PRAGMA foreign_keys = ON`
 
   A rebuild returns `transactional: false` and a warning that names it.
 
+- **What a rebuild keeps:** data, comments, generated columns, collations (including those on index keys), `WITHOUT ROWID`, `STRICT`, and `AUTOINCREMENT` together with its counter in `sqlite_sequence`.
 - **Rebuild limits:**
-  - `PRAGMA foreign_key_check` reports violations as rows; it doesn't stop the `COMMIT`.
-  - Dropping the primary key of a table that other tables reference leaves them with a "foreign key mismatch".
-  - Renamed columns are not rewritten inside check, trigger or view text.
+  - **Renames.** A rename that has to ride a rebuild is refused with `INVALID_INPUT` when checks, generated or index expressions, triggers or other tables' foreign keys use the column. The rebuild couldn't rewrite their text, so the user renames the column on its own first; a native `RENAME COLUMN` rewrites every reference.
+  - **Views.** They are kept as they are, so a view that uses a dropped column has to be fixed by hand. That is step 9 of SQLite's procedure.
+  - **A failed step** leaves the session inside the transaction with `PRAGMA foreign_keys` off. The warning says to `ROLLBACK` and reconnect.
+  - **Foreign keys afterwards.** A successful rebuild ends with `PRAGMA foreign_keys = ON`, as the WP specifies, even on a connection that had them off.
 - **Not supported:** renaming views, indexes or triggers, `createSchema` and `createDatabase` all fail with `UNSUPPORTED`. `CASCADE` is ignored, with a warning.
 
 ## Tests
