@@ -1,9 +1,12 @@
 import { brand } from '@suite/brand';
 
-import { notImplemented, type CoreServices } from '../services';
+import type { CoreServices } from '../services';
 import { createConnectionManager } from './connection-manager';
+import { registerQueries } from './internals';
 import { createPromptManager } from './prompts';
+import { createQueryRunner } from './query/runner';
 import { createResultStore } from './results/store';
+import { createSafetyGate } from './safety';
 import { createSecretBroker } from './secrets';
 import { defaultSshApi, type SshApi } from './ssh-api';
 
@@ -18,16 +21,10 @@ export interface RuntimeOverrides {
   now?: () => Date;
 }
 
-const pending = (what: string) => notImplemented(what, '1.6');
-const reject = (what: string) => (): Promise<never> => Promise.reject(pending(what));
-const fail = (what: string) => (): never => {
-  throw pending(what);
-};
-
 /**
  * The connection runtime: secrets, connections and sessions, results and the safety gate (spec 01 §4.1–4.5).
- * WP 1.6a builds secrets, prompts, connections and sessions, and 1.6b the result store; `safety` (1.6c) is still WP
- * 0.2's stub.
+ * WP 1.6a builds secrets, prompts, connections and sessions, 1.6b the result store and 1.6c the safety gate
+ * and the query runner.
  */
 export function createRuntime(deps: RuntimeDeps, overrides: RuntimeOverrides = {}): Runtime {
   const { store, main, drivers, events, logger } = deps;
@@ -44,14 +41,12 @@ export function createRuntime(deps: RuntimeDeps, overrides: RuntimeOverrides = {
     ssh,
     applicationName: brand.name,
   });
-  return {
-    secrets,
+  const now = overrides.now ? { now: overrides.now } : {};
+  const results = createResultStore({ paths: deps.paths, logger });
+  const safety = createSafetyGate({ store, ...now });
+  registerQueries(
     connections,
-    results: createResultStore({ paths: deps.paths, logger }),
-    safety: {
-      effectiveLevel: fail('The safety gate'),
-      check: reject('The safety gate'),
-      confirmationFor: fail('The safety gate'),
-    },
-  };
+    createQueryRunner({ connections, results, safety, store, events, logger, ...now }),
+  );
+  return { secrets, connections, results, safety };
 }

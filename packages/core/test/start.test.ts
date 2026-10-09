@@ -68,7 +68,15 @@ describe('startCore', () => {
       code: 'UNSUPPORTED',
       message: 'jobs.list is not implemented yet (WP 2.5)',
     });
-    await expect(core.query.cancel({ runId: 'r' })).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+    await expect(
+      core.table.sql({
+        ref: { connectionId: 'c', database: null, schema: null, name: 't', kind: 'table' },
+        filters: null,
+        sort: [],
+        offset: 0,
+        limit: 1,
+      }),
+    ).rejects.toMatchObject({ code: 'UNSUPPORTED' });
   });
 
   it('validates params before any handler runs', async () => {
@@ -126,13 +134,11 @@ describe('startCore', () => {
 
   it('wires stub services that fail with UNSUPPORTED, and a working memory store', async () => {
     const { services } = start();
-    // WP 1.6a: connections are real now; an unknown connection is NOT_FOUND. The safety gate is still a stub.
+    // WP 1.6: connections and the safety gate are real now; an unknown connection is NOT_FOUND.
     await expect(services.connections.open('c', { id: 'x', windowId: null })).rejects.toMatchObject({
       code: 'NOT_FOUND',
     });
-    expect(() => services.safety.effectiveLevel('c')).toThrow(
-      expect.objectContaining({ code: 'UNSUPPORTED' }),
-    );
+    expect(() => services.safety.effectiveLevel('c')).toThrow(expect.objectContaining({ code: 'NOT_FOUND' }));
     expect(services.jobs.list()).toEqual([]);
     expect(services.store.settings.get()['grid.nullText']).toBe('NULL');
     await expect(services.main.main.secrets.status()).rejects.toMatchObject({ code: 'UNSUPPORTED' });

@@ -1,4 +1,12 @@
-import { defineHandlers, pendingHandlers } from '../server/handlers';
+import { runtimeInternals } from '../runtime/internals';
+import { defineHandlers } from '../server/handlers';
 
-// WP 0.2 stub (spec 02 §6.4). WP 1.6 owns this file and replaces it with the real handlers.
-export default defineHandlers(pendingHandlers('1.6', ['query.run', 'query.cancel']));
+// query.* (spec 02 §5.10). A run starts at once and reports through events to the window that asked.
+export default defineHandlers({
+  'query.run': (params, { services, origin, signal }) =>
+    runtimeInternals(services).queries.run(params, origin, signal),
+
+  async 'query.cancel'({ runId }, { services, origin }) {
+    await runtimeInternals(services).queries.cancel(runId, origin);
+  },
+});
