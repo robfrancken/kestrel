@@ -31,6 +31,15 @@ export function createFetchWindow(options: FetchWindowOptions): FetchWindow {
     frame = null;
     if (!visible) return;
     const count = options.rowCount();
+    // Hysteresis: while the visible rows stay more than half the overscan inside the last request, a steady
+    // scroll needs nothing new, so the source isn't asked on every frame.
+    const margin = Math.floor(options.overscan / 2);
+    if (
+      lastEnd > lastStart &&
+      Math.max(0, visible[0] - margin) >= lastStart &&
+      Math.min(count, visible[1] + margin) <= lastEnd
+    )
+      return;
     const start = Math.max(0, visible[0] - options.overscan);
     const end = Math.min(count, visible[1] + options.overscan);
     if (end <= start || (start === lastStart && end === lastEnd)) return;

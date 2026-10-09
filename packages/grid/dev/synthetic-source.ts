@@ -185,8 +185,10 @@ export function createSyntheticSource(options: SyntheticSourceOptions = {}): Syn
     if (!missing) return;
     if (latencyMs > 0) await new Promise((resolve) => setTimeout(resolve, latencyMs));
     for (let row = from; row < to; row++) {
-      if (cache.has(row)) cache.delete(row); // re-insert to refresh its place in the eviction order
-      cache.set(row, Object.freeze(makeRow(seed, row)));
+      // Rows already cached are re-inserted, not regenerated, to refresh their place in the eviction order.
+      const cached = cache.get(row);
+      if (cached) cache.delete(row);
+      cache.set(row, cached ?? Object.freeze(makeRow(seed, row)));
     }
     while (cache.size > cacheRows) {
       const oldest = cache.keys().next().value;

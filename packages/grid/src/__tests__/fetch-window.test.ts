@@ -83,6 +83,44 @@ describe('fetch window (WP 1.9 item 1: ensureRange debounced to the frame)', () 
     expect(ensureRange).toHaveBeenCalledTimes(2);
   });
 
+  it('does not ask again while the visible rows stay well inside the range it asked for', () => {
+    const { frame, ensureRange, window } = setup(1_000_000, 100);
+    window.update(1_000, 1_040);
+    frame.flush();
+    expect(ensureRange).toHaveBeenLastCalledWith(900, 1_140);
+    // Scrolling a few rows a frame: still more than half the overscan from either edge.
+    for (let top = 1_001; top <= 1_040; top++) {
+      window.update(top, top + 40);
+      frame.flush();
+    }
+    expect(ensureRange).toHaveBeenCalledTimes(1);
+    // Within half the overscan of the bottom edge: ask for the new window.
+    window.update(1_060, 1_100);
+    frame.flush();
+    expect(ensureRange).toHaveBeenCalledTimes(2);
+    expect(ensureRange).toHaveBeenLastCalledWith(960, 1_200);
+  });
+
+  it('asks again when the dataset grows under a window that was clamped to it', () => {
+    let rows = 50;
+    const frame = frames();
+    const ensureRange = vi.fn<(start: number, end: number) => Promise<void>>(() => Promise.resolve());
+    const window = createFetchWindow({
+      ensureRange,
+      rowCount: () => rows,
+      overscan: 100,
+      requestFrame: frame.requestFrame,
+      cancelFrame: frame.cancelFrame,
+    });
+    window.update(10, 50);
+    frame.flush();
+    expect(ensureRange).toHaveBeenLastCalledWith(0, 50);
+    rows = 500;
+    window.refresh();
+    frame.flush();
+    expect(ensureRange).toHaveBeenLastCalledWith(0, 150);
+  });
+
   it('skips an empty dataset', () => {
     const { frame, ensureRange, window } = setup(0);
     window.update(0, 20);

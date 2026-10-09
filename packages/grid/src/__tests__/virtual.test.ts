@@ -1,100 +1,13 @@
-import type { CellValue } from '@suite/contracts';
-import { mount, type VueWrapper } from '@vue/test-utils';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { nextTick, ref, shallowRef } from 'vue';
+import { describe, expect, it, vi } from 'vitest';
+import { nextTick } from 'vue';
 
 import { layoutColumns } from '../columns';
-import DataGrid from '../DataGrid.vue';
-import type { GridColumn, RowSource } from '../types';
+import { flushFrames, makeColumns, makeSource, render, rowsIn, scrollTo, useGridHarness } from './helpers';
 
 // WP 1.9 item 1: rows and columns virtualized, placeholders while rows load, sticky header, gutter, pinned
 // columns and alternate shading.
 
-const VIEWPORT = { width: 800, height: 240 };
-
-function makeColumns(count: number, pinned = 0): GridColumn[] {
-  return Array.from({ length: count }, (_, i) => ({
-    key: `c${i}`,
-    name: `c${i}`,
-    typeName: 'text',
-    kind: 'text' as const,
-    width: 100,
-    pinned: i < pinned,
-  }));
-}
-
-/** A RowSource whose rows arrive only when the test says so. */
-function makeSource(rowCount: number, columns: GridColumn[]) {
-  const cache = new Map<number, readonly CellValue[]>();
-  const version = ref(0);
-  const ensureRange = vi.fn<(start: number, end: number) => Promise<void>>(() => Promise.resolve());
-  const source: RowSource = {
-    columns: shallowRef(columns),
-    rowCount: ref(rowCount),
-    complete: ref(true),
-    version,
-    getRow: (index) => cache.get(index),
-    ensureRange,
-  };
-  return {
-    source,
-    ensureRange,
-    load: (start: number, end: number) => {
-      for (let row = start; row < end; row++)
-        cache.set(
-          row,
-          columns.map((column) => `${column.key}:${row}`),
-        );
-      version.value++;
-    },
-  };
-}
-
-let frameQueue: FrameRequestCallback[] = [];
-function flushFrames(): void {
-  const callbacks = frameQueue;
-  frameQueue = [];
-  for (const cb of callbacks) cb(performance.now());
-}
-
-beforeEach(() => {
-  frameQueue = [];
-  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frameQueue.push(cb));
-  vi.stubGlobal('cancelAnimationFrame', () => {});
-  // happy-dom has no layout: give every element the viewport's size so the virtualizers see a window.
-  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(VIEWPORT.width);
-  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(VIEWPORT.height);
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-});
-
-const wrappers: VueWrapper[] = [];
-afterEach(() => {
-  while (wrappers.length) wrappers.pop()?.unmount();
-});
-
-async function render(source: RowSource, props: Record<string, unknown> = {}) {
-  const wrapper = mount(DataGrid, { props: { source, ...props }, attachTo: document.body });
-  wrappers.push(wrapper);
-  await nextTick();
-  await nextTick();
-  return wrapper;
-}
-
-const rowsIn = (wrapper: VueWrapper, pane: 'pinned' | 'scroll') =>
-  wrapper.findAll(`[data-pane="${pane}"] [data-row]`);
-
-async function scrollTo(wrapper: VueWrapper, top: number, left = 0) {
-  const viewport = wrapper.get('[data-testid="grid.viewport"]').element as HTMLElement;
-  viewport.scrollTop = top;
-  viewport.scrollLeft = left;
-  viewport.dispatchEvent(new Event('scroll'));
-  await nextTick();
-  await nextTick();
-}
+useGridHarness();
 
 describe('column layout', () => {
   it('splits pinned from scrolling columns, skips hidden ones and sums the widths', () => {

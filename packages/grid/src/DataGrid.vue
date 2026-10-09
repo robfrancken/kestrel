@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import type { CellValue } from '@suite/contracts';
 import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue';
 
+import CellView from './cells/CellView.vue';
 import { layoutColumns, type LaidColumn } from './columns';
 import type { RowSource } from './types';
 import { useColumnVirtualizer } from './virtual/columns';
@@ -120,12 +120,10 @@ onBeforeUnmount(() => {
   densityObserver?.disconnect();
 });
 
-// Task 3 replaces this with the full CellValue renderer.
-function text(value: CellValue | undefined): string {
-  if (value === null || value === undefined) return props.nullText;
-  if (typeof value !== 'object') return String(value);
-  return 'v' in value ? JSON.stringify(value.v) : value.$t;
-}
+// Per-column renderers: a `cell-<column key>` slot gets { value, row, column } and replaces CellView.
+const slots =
+  defineSlots<Record<string, (scope: { value: unknown; row: number; column: unknown }) => unknown>>();
+const slotFor = (key: string) => slots[`cell-${key}`];
 
 const px = (value: number) => `${value}px`;
 </script>
@@ -192,7 +190,19 @@ const px = (value: number) => `${value}px`;
                   :data-column="column.key"
                   :style="{ left: px(column.left), width: px(column.width) }"
                 >
-                  {{ text(row.cells[column.index]) }}
+                  <slot
+                    v-if="slotFor(column.key)"
+                    :name="`cell-${column.key}`"
+                    :value="row.cells[column.index]"
+                    :row="row.index"
+                    :column="column.column"
+                  />
+                  <CellView
+                    v-else
+                    :value="row.cells[column.index]"
+                    :column="column.column"
+                    :null-text="nullText"
+                  />
                 </div>
               </template>
               <template v-else>
@@ -224,7 +234,19 @@ const px = (value: number) => `${value}px`;
                   :data-column="column.key"
                   :style="{ left: px(column.left), width: px(column.width) }"
                 >
-                  {{ text(row.cells[column.index]) }}
+                  <slot
+                    v-if="slotFor(column.key)"
+                    :name="`cell-${column.key}`"
+                    :value="row.cells[column.index]"
+                    :row="row.index"
+                    :column="column.column"
+                  />
+                  <CellView
+                    v-else
+                    :value="row.cells[column.index]"
+                    :column="column.column"
+                    :null-text="nullText"
+                  />
                 </div>
               </template>
               <template v-else>
@@ -377,5 +399,46 @@ const px = (value: number) => `${value}px`;
   font-variant-numeric: tabular-nums;
   background: var(--grid-header);
   border-right: 1px solid var(--grid-gridline);
+}
+</style>
+
+<style>
+/* Cell values (CellView). Not scoped: CellView is a functional component that renders inside the grid. */
+.grid-root .grid-value {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.grid-root .grid-value.align-right {
+  text-align: right;
+}
+
+.grid-root .grid-value.is-number {
+  font-variant-numeric: tabular-nums;
+}
+
+.grid-root .grid-value.is-null {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0 4px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+  vertical-align: middle;
+  color: var(--grid-null);
+  border: 1px solid var(--grid-gridline);
+  border-radius: 3px;
+}
+
+.grid-root .grid-value.is-null.align-right {
+  float: right;
+}
+
+.grid-root .grid-value.is-boolean,
+.grid-root .grid-value.is-binary,
+.grid-root .grid-value.is-large {
+  color: var(--muted-foreground);
 }
 </style>
