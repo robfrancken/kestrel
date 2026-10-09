@@ -16,6 +16,9 @@ import type { SqlDialect, StatementRange } from './types';
 // A range starts at the statement's first token that is not whitespace or a comment, and ends after its last token
 // that is not whitespace, before the delimiter. Statements that are only whitespace or comments are dropped.
 
+/** Lower-case char codes of the first letters of the words the splitter tracks. */
+const TRACKED_INITIALS = [...'abcdefst'].map((letter) => letter.charCodeAt(0));
+
 interface Piece {
   range: StatementRange;
   /** Where the statement's delimiter ends, or `range.end` when there is none. */
@@ -60,6 +63,12 @@ class Splitter {
     lexer.feed(text, base, final);
     const out: Piece[] = [];
     while (this.position < lexer.windowEnd) {
+      if (this.start >= 0 && this.plain()) {
+        const stop = lexer.skipPlain(this.position);
+        if (lexer.plainLast !== -1) this.lastEnd = lexer.plainLast;
+        this.position = stop;
+        if (stop >= lexer.windowEnd) break;
+      }
       if (!lexer.next(this.position)) break;
       const { start, end, type } = lexer;
       if (lexer.isCopyData || type === 'whitespace') {
@@ -100,7 +109,7 @@ class Splitter {
     const delimiter =
       this.mysql &&
       end - start === 9 &&
-      type === 'keyword' &&
+      type === 'identifier' &&
       lexer.slice(start, end).toUpperCase() === 'DELIMITER';
     if (!meta && !delimiter) return 'no';
     const lineEnd = lexer.lineEnd(end);
@@ -120,6 +129,16 @@ class Splitter {
     return 'done';
   }
 
+  /**
+   * Whether the rest of the open statement can be skipped as plain text up to the next quote, comment, delimiter or
+   * parenthesis: always in MySQL and generic SQL; in Postgres and SQLite once the first word shows it isn't a CREATE
+   * (BEGIN ATOMIC bodies, triggers) or a COPY (FROM STDIN).
+   */
+  private plain(): boolean {
+    if (!this.postgres && !this.sqlite) return true;
+    return this.words > 0 && this.first !== 'CREATE' && this.first !== 'COPY';
+  }
+
   /** Follows the words and brackets that decide whether a delimiter ends the statement. */
   private track(start: number, end: number, type: string): void {
     if (type === 'punctuation' && this.postgres) {
@@ -128,14 +147,19 @@ class Splitter {
       else if (char === ')') this.parens = Math.max(0, this.parens - 1);
       return;
     }
-    if (type !== 'keyword' && type !== 'identifier') return;
-    if (end - start > 9) {
-      this.words++;
+    if (type !== 'identifier') return;
+    this.words++;
+    // Only a few words matter here (ATOMIC BEGIN CASE COPY CREATE END FROM STDIN TEMP TEMPORARY TRIGGER): skip the
+    // rest without reading them.
+    const length = end - start;
+    const initial = this.lexer.code0(start) | 32;
+    if (length < 3 || length > 9 || !TRACKED_INITIALS.includes(initial)) {
+      if (this.words === 1) this.first = '';
+      else if (this.words === 2) this.second = '';
       this.previous = '';
       return;
     }
     const word = this.lexer.slice(start, end).toUpperCase();
-    this.words++;
     if (this.words === 1) this.first = word;
     else if (this.words === 2) this.second = word;
     if (this.postgres) {

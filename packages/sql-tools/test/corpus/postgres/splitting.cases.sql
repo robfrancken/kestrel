@@ -93,3 +93,13 @@ SELECT 2;
 SELECT 3   
 -- @case: statementAt with two statements on a line
 SELECT 1; SELECT 2;  /* trailing */
+-- @case: E string later in a statement
+INSERT INTO t VALUES (1, E'a\';b', e'\'' ); SELECT 2
+-- @case: a word ending in E before a string is not an E string
+INSERT INTO t VALUES (somee'a\'); SELECT 2
+-- @case: dollar signs inside a word later in a statement
+UPDATE t SET a = b$$c; SELECT 2
+-- @case: a number right before a dollar quote
+INSERT INTO t VALUES (1$$x;$$); SELECT 2
+-- @case: non-ASCII words before dollar signs
+INSERT INTO t VALUES (ünï$$x); SELECT 2

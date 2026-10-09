@@ -69,3 +69,7 @@ CREATE PROCEDURE p() BEGIN SELECT 1; END
 DELIMITER //
 SELECT 1//
 DELIMITER ;
+-- @case: the delimiter inside a word later in a statement
+DELIMITER $$
+INSERT INTO t VALUES (a$$b)$$
+DELIMITER ;
