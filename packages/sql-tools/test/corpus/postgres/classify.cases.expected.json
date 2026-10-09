@@ -1275,5 +1275,160 @@
         "kind": "session"
       }
     ]
+  },
+  "(SELECT 1 AS a INTO TEMP newt)": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "VALUES (set_config('default_transaction_read_only', 'off', false))": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "VALUES (nextval('s'))": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "SELECT \"nextval\"('s')": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "SELECT \"set_config\"('default_transaction_read_only', 'off', false)": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "SELECT set_config('a', 'b', false), nextval('s')": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "SELECT set_config(E'default_transaction_read_only', 'off', false)": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "SELECT lowrite(0, 'x')": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "SET default_transaction_read_only = f": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"]
+      }
+    ]
+  },
+  "SET default_transaction_read_only = of": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"]
+      }
+    ]
+  },
+  "SET default_transaction_read_only = o": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "DELETE FROM t WHERE NOT FALSE": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "UPDATE t SET a = 1 WHERE id = id": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere"]
+      }
+    ]
+  },
+  "BEGIN NOT DEFERRABLE": {
+    "classify": [
+      {
+        "kind": "transaction"
+      }
+    ]
+  },
+  "SELECT set_config($$default_transaction_read_only$$, 'off', false)": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "SELECT set_config('a', 'b', false), set_config('default_transaction_read_only', 'off', false)": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "SELECT set_config('default_transaction_read_only', 'off', false), set_config('a', 'b', false)": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "DELETE FROM t WHERE NOT 0": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "BEGIN foo": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
   }
 }

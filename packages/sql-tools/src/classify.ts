@@ -1,6 +1,6 @@
 import type { Classification, SafetyReason, StatementKind } from '@suite/contracts';
 
-import { significant, tokenize } from './tokenize';
+import { significant, tokenizeWith } from './tokenize';
 import type { SqlDialect, Token } from './types';
 
 // The classifier (spec 02 §2.8, WP 1.4 item 4). It reads tokens, never text, so strings and comments can't fool it,
@@ -15,11 +15,9 @@ const READ_ONLY_SETTINGS = new Set([
   'SUPER_READ_ONLY',
   'QUERY_ONLY',
 ]);
-/** Values that turn a boolean setting off. `DEFAULT` counts: every read-only setting defaults to off. */
-const OFF_VALUES = new Set(['OFF', 'FALSE', '0', 'NO', 'DEFAULT']);
 const TRUE_VALUES = new Set(['TRUE', 'ON', 'YES']);
 
-const TRANSACTION = new Set(['BEGIN', 'COMMIT', 'ROLLBACK', 'SAVEPOINT', 'RELEASE', 'END', 'ABORT', 'XA']);
+const TRANSACTION = new Set(['COMMIT', 'ROLLBACK', 'SAVEPOINT', 'RELEASE', 'END', 'ABORT', 'XA']);
 const DDL = new Set(['CREATE', 'ALTER', 'DROP', 'TRUNCATE', 'RENAME', 'GRANT', 'REVOKE']);
 const MAINTENANCE = new Set([
   'VACUUM',
@@ -34,7 +32,19 @@ const MAINTENANCE = new Set([
   'REPAIR',
 ]);
 const QUERIES = new Set(['SELECT', 'VALUES', 'TABLE', 'WITH']);
-const READS = new Set(['VALUES', 'TABLE', 'SHOW', 'DESCRIBE', 'DESC']);
+const QUERY_STARTS = new Set(['SELECT', 'VALUES', 'TABLE']);
+/** Words that may follow `BEGIN` when it starts a transaction. */
+const BEGIN_OPTIONS = new Set([
+  'WORK',
+  'TRANSACTION',
+  'ISOLATION',
+  'READ',
+  'DEFERRABLE',
+  'NOT',
+  'DEFERRED',
+  'IMMEDIATE',
+  'EXCLUSIVE',
+]);
 /** Words that start the statement an EXPLAIN describes. */
 const EXPLAINABLE = new Set([
   'SELECT',
@@ -50,6 +60,8 @@ const EXPLAINABLE = new Set([
   'EXECUTE',
   'DECLARE',
 ]);
+/** Statements MariaDB's `ANALYZE <statement>` runs (unlike `ANALYZE TABLE`). */
+const ANALYZABLE = new Set(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'REPLACE', 'WITH']);
 /** Where an UPDATE's or DELETE's WHERE condition ends. */
 const AFTER_WHERE = new Set(['RETURNING', 'ORDER', 'LIMIT']);
 
@@ -72,6 +84,15 @@ const SIDE_EFFECTS: Partial<Record<SqlDialect, Set<string>>> = {
     'LO_PUT',
     'DBLINK_EXEC',
     'DBLINK',
+    'LOWRITE',
+    'LO_TRUNCATE',
+    'LO_TRUNCATE64',
+    'PG_FILE_WRITE',
+    'PG_CREATE_LOGICAL_REPLICATION_SLOT',
+    'PG_CREATE_PHYSICAL_REPLICATION_SLOT',
+    'PG_DROP_REPLICATION_SLOT',
+    'PG_LOGICAL_SLOT_GET_CHANGES',
+    'PG_REPLICATION_SLOT_ADVANCE',
   ]),
   sqlite: new Set(['LOAD_EXTENSION', 'WRITEFILE', 'EDIT']),
 };
@@ -141,6 +162,9 @@ const PRAGMA_SETTINGS = new Set([
   'SHRINK_MEMORY',
 ]);
 
+/** Kinds from the riskiest down, for combining the parts of a statement. */
+const RISK: StatementKind[] = ['unknown', 'ddl', 'write', 'session', 'transaction'];
+
 /** Contract order of the reasons, so results are stable. */
 const REASON_ORDER: SafetyReason[] = [
   'missingWhere',
@@ -176,14 +200,31 @@ const isWord = (tok: Tok | undefined): boolean => tok?.type === 'keyword' || tok
 /** The word (or symbol) at `i`, or '' past the end. */
 const at = (list: Tok[], i: number): string => list[i]?.word ?? '';
 
-/** The upper-case value of a token, without quotes for strings (`'off'` → `OFF`). */
-const valueOf = (tok: Tok | undefined): string =>
-  tok?.type === 'string' ? tok.word.slice(1, -1).toUpperCase() : (tok?.word ?? '');
+/** The upper-case value of a token, without quotes for strings (`'off'`, `E'off'`, `$$off$$` → `OFF`). */
+const valueOf = (tok: Tok | undefined): string => {
+  if (tok?.type !== 'string') return tok?.word ?? '';
+  const open = /^(?:[eE]?'|\$[^$]*\$)/.exec(tok.word)?.[0] ?? "'";
+  return tok.word.slice(open.length, open.endsWith("'") ? -1 : -open.length).toUpperCase();
+};
 
-function toks(statement: string, dialect: SqlDialect): Tok[] {
+/**
+ * True for a value that turns a boolean setting off. Postgres accepts any unambiguous prefix of `false`, `no` and
+ * `off` (`f`, `n`, `of`); `DEFAULT` counts because every read-only setting defaults to off.
+ */
+const isOff = (value: string): boolean =>
+  value === '0' ||
+  value === 'DEFAULT' ||
+  (value !== '' &&
+    ('FALSE'.startsWith(value) || 'NO'.startsWith(value) || (value.length > 1 && 'OFF'.startsWith(value))));
+
+/** A function name: a word, or a quoted identifier without its quotes (`"nextval"`), upper-cased. */
+const functionName = (tok: Tok): string =>
+  tok.type === 'quotedIdentifier' ? tok.word.slice(1, -1).toUpperCase() : isWord(tok) ? tok.word : '';
+
+function toks(statement: string, dialect: SqlDialect, executableComments: boolean): Tok[] {
   const out: Tok[] = [];
   let depth = 0;
-  for (const token of significant(tokenize(statement, dialect))) {
+  for (const token of significant(tokenizeWith(statement, dialect, executableComments))) {
     // The markers of a MySQL executable comment (`/*!50003`, `*/`); their content is code and stays.
     if (token.type === 'other' && (token.text.startsWith('/*') || token.text === '*/')) continue;
     if (token.text === ')') depth = Math.max(0, depth - 1);
@@ -218,15 +259,14 @@ function disablesReadOnly(list: Tok[]): boolean {
     if (word === 'READ' && next === 'WRITE') return true;
     if (word === 'RESET' && (next === 'ALL' || READ_ONLY_SETTINGS.has(next))) return true;
     const setting = word.replace(/^@@/, '').replace(/^(SESSION|GLOBAL|LOCAL|PERSIST)\./, '');
-    return (
-      READ_ONLY_SETTINGS.has(setting) &&
-      (next === '=' || next === 'TO') &&
-      OFF_VALUES.has(valueOf(list[i + 2]))
-    );
+    // `=`, `TO`, or MySQL's `:=` (lexed as `:` and `=`).
+    const value =
+      next === '=' || next === 'TO' ? i + 2 : next === ':' && at(list, i + 2) === '=' ? i + 3 : -1;
+    return READ_ONLY_SETTINGS.has(setting) && value !== -1 && isOff(valueOf(list[value]));
   });
 }
 
-/** True when a WHERE condition is trivially true: `TRUE`, `1`, `1 = 1`, `'x' = 'x'`, or an OR with such a branch. */
+/** True when a WHERE condition is trivially true: `TRUE`, `1`, `1 = 1`, `id = id`, `NOT FALSE`, or an OR with one. */
 function triviallyTrue(condition: Tok[]): boolean {
   const split = (list: Tok[], word: string): Tok[][] => {
     const parts: Tok[][] = [[]];
@@ -242,12 +282,9 @@ function triviallyTrue(condition: Tok[]): boolean {
       return triviallyTrue(rebase(list.slice(1, -1)));
     if (list.length === 1)
       return TRUE_VALUES.has(valueOf(first)) || (first?.type === 'number' && Number(first.word) !== 0);
+    if (list.length === 2) return first?.word === 'NOT' && (second?.word === 'FALSE' || second?.word === '0');
     return (
-      list.length === 3 &&
-      second?.word === '=' &&
-      (first?.type === 'number' || first?.type === 'string') &&
-      first.type === third?.type &&
-      first.word === third.word
+      list.length === 3 && second?.word === '=' && first?.type === third?.type && first?.word === third?.word
     );
   };
   return split(condition, 'OR').some((branch) => split(branch, 'AND').every(atom));
@@ -265,18 +302,10 @@ function whereReasons(list: Tok[], deleting: boolean): SafetyReason[] {
   return deleting ? ['missingWhere', 'deleteAll'] : ['missingWhere'];
 }
 
-/** Combines the parts of a statement (a WITH's CTEs and its main statement): the riskiest kind, every reason. */
+/** Combines the parts of a statement (CTEs, several statements, two readings): the riskiest kind, every reason. */
 function combine(parts: Analysis[], rows: boolean): Analysis {
   const kinds = parts.map((part) => part.kind);
-  const kind: StatementKind = kinds.includes('unknown')
-    ? 'unknown'
-    : kinds.includes('ddl')
-      ? 'ddl'
-      : kinds.includes('write')
-        ? 'write'
-        : kinds.includes('session')
-          ? 'session'
-          : 'read';
+  const kind = RISK.find((candidate) => kinds.includes(candidate)) ?? 'read';
   const reasons = new Set(parts.flatMap((part) => part.reasons));
   return result(
     kind,
@@ -285,8 +314,10 @@ function combine(parts: Analysis[], rows: boolean): Analysis {
   );
 }
 
-function select(list: Tok[], dialect: SqlDialect): Analysis {
-  const into = top(list, 'INTO');
+/** SELECT, VALUES and TABLE: reads, unless they write rows somewhere (`INTO`) or call a function with side effects. */
+function query(list: Tok[], dialect: SqlDialect): Analysis {
+  // INTO at any depth: `(SELECT … INTO t)` is still a SELECT INTO, and no subquery may contain one.
+  const into = list.findIndex((tok) => isWord(tok) && tok.word === 'INTO');
   if (into !== -1) {
     const target = at(list, into + 1);
     if (dialect === 'mysql' || dialect === 'mariadb') {
@@ -297,16 +328,17 @@ function select(list: Tok[], dialect: SqlDialect): Analysis {
     return dialect === 'sqlite' ? unknown() : result('ddl');
   }
   const sideEffects = SIDE_EFFECTS[dialect];
+  let configured: Analysis | null = null;
   for (const [i, tok] of list.entries()) {
-    if (!isWord(tok) || at(list, i + 1) !== '(') continue;
-    if (sideEffects?.has(tok.word)) return unknown();
-    if (dialect === 'postgres' && tok.word === 'SET_CONFIG') {
-      const setting = valueOf(list[i + 2]);
-      const off = READ_ONLY_SETTINGS.has(setting) && OFF_VALUES.has(valueOf(list[i + 4]));
-      return result('session', off ? ['disablesReadOnly'] : [], true);
+    const name = functionName(tok);
+    if (!name || at(list, i + 1) !== '(') continue;
+    if (sideEffects?.has(name)) return unknown();
+    if (dialect === 'postgres' && name === 'SET_CONFIG') {
+      const off = READ_ONLY_SETTINGS.has(valueOf(list[i + 2])) && isOff(valueOf(list[i + 4]));
+      if (!configured || off) configured = result('session', off ? ['disablesReadOnly'] : [], true);
     }
   }
-  return result('read', [], true);
+  return configured ?? result('read', [], true);
 }
 
 function explain(list: Tok[], dialect: SqlDialect): Analysis {
@@ -316,7 +348,7 @@ function explain(list: Tok[], dialect: SqlDialect): Analysis {
     const close = closing(list, 1);
     const options = list.slice(2, close === -1 ? list.length : close);
     const at = options.findIndex((tok) => tok.word === 'ANALYZE' || tok.word === 'ANALYSE');
-    analyze = at !== -1 && !OFF_VALUES.has(valueOf(options[at + 1]));
+    analyze = at !== -1 && !isOff(valueOf(options[at + 1]));
     i = close === -1 ? list.length : close + 1;
   }
   while (i < list.length && !EXPLAINABLE.has(at(list, i))) {
@@ -324,7 +356,7 @@ function explain(list: Tok[], dialect: SqlDialect): Analysis {
     i++;
   }
   if (i >= list.length) {
-    // MySQL's `EXPLAIN t` describes a table.
+    // MySQL's `EXPLAIN t` (and `DESC t`) describes a table.
     return (dialect === 'mysql' || dialect === 'mariadb') && list.length > 1
       ? result('read', [], true)
       : unknown();
@@ -369,10 +401,17 @@ function pragma(list: Tok[]): Analysis {
   if (PRAGMA_PERSISTENT.has(name)) return value ? result('write') : result('read', [], true);
   if (!PRAGMA_SETTINGS.has(name)) return unknown();
   if (!value) return result('read', [], true);
-  return result(
-    'session',
-    name === 'QUERY_ONLY' && OFF_VALUES.has(valueOf(value)) ? ['disablesReadOnly'] : [],
-  );
+  return result('session', name === 'QUERY_ONLY' && isOff(valueOf(value)) ? ['disablesReadOnly'] : []);
+}
+
+/** `BEGIN …`: a transaction, unless it is a compound statement (MariaDB's `BEGIN NOT ATOMIC …`) or anything else. */
+function begin(list: Tok[], dialect: SqlDialect): Analysis {
+  const next = at(list, 1);
+  if (next === 'NOT' && at(list, 2) === 'ATOMIC') {
+    return combine([unknown(), analyzeList(rebase(list.slice(3)), dialect)], false);
+  }
+  if (next !== '' && !BEGIN_OPTIONS.has(next)) return unknown();
+  return result('transaction', disablesReadOnly(list) ? ['disablesReadOnly'] : []);
 }
 
 function analyzeList(list: Tok[], dialect: SqlDialect): Analysis {
@@ -388,9 +427,16 @@ function analyzeList(list: Tok[], dialect: SqlDialect): Analysis {
   const returning = top(list, 'RETURNING') !== -1;
   const mysql = dialect === 'mysql' || dialect === 'mariadb';
 
-  if (word === 'SELECT') return select(list, dialect);
-  if (READS.has(word)) return result('read', [], true);
+  if (QUERY_STARTS.has(word)) return query(list, dialect);
   if (word === 'EXPLAIN') return explain(list, dialect);
+  if (word === 'DESC' || word === 'DESCRIBE') {
+    // MySQL's DESCRIBE is a synonym of EXPLAIN when a statement (or ANALYZE) follows.
+    const next = at(list, 1);
+    return mysql && (next === 'ANALYZE' || EXPLAINABLE.has(next))
+      ? explain(list, dialect)
+      : result('read', [], true);
+  }
+  if (word === 'SHOW') return result('read', [], true);
   if (word === 'WITH') return withQuery(list, dialect);
   if (word === 'PRAGMA') return dialect === 'sqlite' ? pragma(list) : unknown();
   if (word === 'SET') {
@@ -399,6 +445,7 @@ function analyzeList(list: Tok[], dialect: SqlDialect): Analysis {
   }
   if (word === 'RESET') return result('session', disablesReadOnly(list) ? ['disablesReadOnly'] : []);
   if (word === 'USE' || (word === 'DETACH' && dialect === 'sqlite')) return result('session');
+  if (word === 'BEGIN') return begin(list, dialect);
   if (
     TRANSACTION.has(word) ||
     (word === 'START' && list[1]?.word === 'TRANSACTION') ||
@@ -425,13 +472,43 @@ function analyzeList(list: Tok[], dialect: SqlDialect): Analysis {
     return result('write');
   }
   if (word === 'LOAD' && (list[1]?.word === 'DATA' || list[1]?.word === 'XML')) return result('write');
+  // MariaDB's `ANALYZE <statement>` runs the statement, like EXPLAIN ANALYZE.
+  if (word === 'ANALYZE' && mysql && ANALYZABLE.has(at(list, 1))) {
+    const inner = analyzeList(rebase(list.slice(1)), dialect);
+    return inner.kind === 'read' ? result('read', [], true) : { ...inner, rows: true };
+  }
   if (MAINTENANCE.has(word)) return result('write');
   return unknown();
 }
 
+/** Classifies a token list that may hold several statements (a MySQL script under `DELIMITER`): the riskiest wins. */
+function analyzeStatements(list: Tok[], dialect: SqlDialect): Analysis {
+  const statements: Tok[][] = [[]];
+  for (const tok of list) {
+    if (tok.depth === 0 && tok.word === ';' && tok.type === 'punctuation') statements.push([]);
+    else statements[statements.length - 1]?.push(tok);
+  }
+  const parts = statements
+    .filter((statement) => statement.length > 0)
+    .map((part) => analyzeList(part, dialect));
+  if (parts.length < 2) return parts[0] ?? unknown();
+  return combine(
+    parts,
+    parts.some((part) => part.rows),
+  );
+}
+
 export function classify(statement: string, dialect: SqlDialect): Classification {
-  const list = toks(statement, dialect);
-  const analysis = analyzeList(list, dialect);
+  let analysis = analyzeStatements(toks(statement, dialect, true), dialect);
+  // A MySQL server older than an executable comment's version reads it as a comment: classify that reading too and
+  // keep the riskier one.
+  if ((dialect === 'mysql' || dialect === 'mariadb') && /\/\*M?!/.test(statement)) {
+    const asComments = toks(statement, dialect, false);
+    if (asComments.length > 0) {
+      const other = analyzeStatements(asComments, dialect);
+      analysis = combine([analysis, other], analysis.rows || other.rows);
+    }
+  }
   return {
     kind: analysis.kind,
     destructive: analysis.reasons.some((reason) => reason !== 'unknownStatement'),

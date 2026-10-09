@@ -187,5 +187,36 @@
   },
   "non-ASCII words before dollar signs": {
     "statements": ["INSERT INTO t VALUES (ünï$$x)", "SELECT 2"]
+  },
+  "dollar quote with a non-ASCII tag": {
+    "statements": ["SELECT $€$ /* $€$", "DELETE FROM t"],
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      },
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "dollar quote with a middle-dot tag": {
+    "statements": ["SELECT $x·$ /* $x·$", "DELETE FROM t"]
+  },
+  "dollar quote with a 70-character tag": {
+    "statements": [
+      "SELECT $aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa$ /* $aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa$",
+      "DELETE FROM t"
+    ]
+  },
+  "non-ASCII characters continue an identifier before dollar signs": {
+    "statements": ["SELECT a€$$b", "SELECT 2"]
+  },
+  "numbers right before dollar quotes": {
+    "statements": ["SELECT 1e5$$;$$, 0x1F$$;$$, 1.5e+3$$;$$", "SELECT 2"]
+  },
+  "a word after digits keeps its dollar signs": {
+    "statements": ["SELECT 12abc$$x", "SELECT 2"]
   }
 }

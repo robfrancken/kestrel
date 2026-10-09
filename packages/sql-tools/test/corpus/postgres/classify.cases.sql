@@ -330,3 +330,41 @@ PRAGMA foo
 (
 -- @case: RESET
 RESET
+-- @case: (SELECT 1 AS a INTO TEMP newt)
+(SELECT 1 AS a INTO TEMP newt)
+-- @case: VALUES (set_config('default_transaction_read_only', 'off', false))
+VALUES (set_config('default_transaction_read_only', 'off', false))
+-- @case: VALUES (nextval('s'))
+VALUES (nextval('s'))
+-- @case: SELECT "nextval"('s')
+SELECT "nextval"('s')
+-- @case: SELECT "set_config"('default_transaction_read_only', 'off', false)
+SELECT "set_config"('default_transaction_read_only', 'off', false)
+-- @case: SELECT set_config('a', 'b', false), nextval('s')
+SELECT set_config('a', 'b', false), nextval('s')
+-- @case: SELECT set_config(E'default_transaction_read_only', 'off', false)
+SELECT set_config(E'default_transaction_read_only', 'off', false)
+-- @case: SELECT lowrite(0, 'x')
+SELECT lowrite(0, 'x')
+-- @case: SET default_transaction_read_only = f
+SET default_transaction_read_only = f
+-- @case: SET default_transaction_read_only = of
+SET default_transaction_read_only = of
+-- @case: SET default_transaction_read_only = o
+SET default_transaction_read_only = o
+-- @case: DELETE FROM t WHERE NOT FALSE
+DELETE FROM t WHERE NOT FALSE
+-- @case: UPDATE t SET a = 1 WHERE id = id
+UPDATE t SET a = 1 WHERE id = id
+-- @case: BEGIN NOT DEFERRABLE
+BEGIN NOT DEFERRABLE
+-- @case: SELECT set_config($$default_transaction_read_only$$, 'off', false)
+SELECT set_config($$default_transaction_read_only$$, 'off', false)
+-- @case: SELECT set_config('a', 'b', false), set_config('default_transaction_read_only', 'off', false)
+SELECT set_config('a', 'b', false), set_config('default_transaction_read_only', 'off', false)
+-- @case: SELECT set_config('default_transaction_read_only', 'off', false), set_config('a', 'b', false)
+SELECT set_config('default_transaction_read_only', 'off', false), set_config('a', 'b', false)
+-- @case: DELETE FROM t WHERE NOT 0
+DELETE FROM t WHERE NOT 0
+-- @case: BEGIN foo
+BEGIN foo

@@ -141,3 +141,19 @@ EXPLAIN t
 EXPLAIN
 -- @case: SELECT a INTO
 SELECT a INTO
+-- @case: (SELECT 1 INTO OUTFILE '/tmp/x')
+(SELECT 1 INTO OUTFILE '/tmp/x')
+-- @case: TABLE t INTO OUTFILE '/tmp/x'
+TABLE t INTO OUTFILE '/tmp/x'
+-- @case: VALUES ROW(1) INTO @v
+VALUES ROW(1) INTO @v
+-- @case: SET GLOBAL read_only := 0
+SET GLOBAL read_only := 0
+-- @case: DESC ANALYZE DELETE FROM t
+DESC ANALYZE DELETE FROM t
+-- @case: ANALYZE DELETE FROM t
+ANALYZE DELETE FROM t
+-- @case: SET GLOBAL read_only = "OFF"
+SET GLOBAL read_only = "OFF"
+-- @case: /*!99999 DELETE FROM t WHERE id IN */ (SELECT 1)
+/*!99999 DELETE FROM t WHERE id IN */ (SELECT 1)

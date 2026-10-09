@@ -103,3 +103,15 @@ UPDATE t SET a = b$$c; SELECT 2
 INSERT INTO t VALUES (1$$x;$$); SELECT 2
 -- @case: non-ASCII words before dollar signs
 INSERT INTO t VALUES (ünï$$x); SELECT 2
+-- @case: dollar quote with a non-ASCII tag
+SELECT $€$ /* $€$; DELETE FROM t; -- */
+-- @case: dollar quote with a middle-dot tag
+SELECT $x·$ /* $x·$; DELETE FROM t
+-- @case: dollar quote with a 70-character tag
+SELECT $aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa$ /* $aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa$; DELETE FROM t
+-- @case: non-ASCII characters continue an identifier before dollar signs
+SELECT a€$$b; SELECT 2
+-- @case: numbers right before dollar quotes
+SELECT 1e5$$;$$, 0x1F$$;$$, 1.5e+3$$;$$; SELECT 2
+-- @case: a word after digits keeps its dollar signs
+SELECT 12abc$$x; SELECT 2

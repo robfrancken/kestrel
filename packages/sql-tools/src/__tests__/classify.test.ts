@@ -17,6 +17,28 @@ describe('classify', () => {
   it.each<[string, Classification, SqlDialect?]>([
     ['  -- leading comment\n /* and another */ select 1', c('read', [], true)],
     ['-- only a comment', c('unknown', ['unknownStatement'])],
+    // More than one statement (a MySQL script under DELIMITER, a multi-statement string): the riskiest wins.
+    ['SELECT 1; DELETE FROM t', c('write', ['missingWhere', 'deleteAll'], true), 'mysql'],
+    ['SELECT 1; DELETE FROM t', c('write', ['missingWhere', 'deleteAll'], true)],
+    ['BEGIN; SELECT 1', c('transaction', [], true)],
+    ['CREATE FUNCTION f() RETURNS int LANGUAGE sql BEGIN ATOMIC DELETE FROM t; END', c('ddl')],
+    // A MySQL versioned comment the server may skip: classified both ways, the riskier reading wins.
+    [
+      "SELECT 1 /*!99999 ' */; DELETE FROM t; -- '*/",
+      c('write', ['missingWhere', 'deleteAll'], true),
+      'mysql',
+    ],
+    [
+      "SELECT 1 /*M!999999 ' */; DELETE FROM t; -- '*/",
+      c('write', ['missingWhere', 'deleteAll'], true),
+      'mariadb',
+    ],
+    // MariaDB compound statements are not transactions.
+    [
+      'BEGIN NOT ATOMIC DELETE FROM t; END',
+      c('unknown', ['missingWhere', 'deleteAll', 'unknownStatement']),
+      'mariadb',
+    ],
   ])('%s', (statement, expected, dialect = 'postgres') => {
     expect(classify(statement, dialect)).toEqual(expected);
   });

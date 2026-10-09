@@ -7,7 +7,12 @@ import type { SqlDialect, Token } from './types';
  * strings, dollar quotes, and MySQL executable comments (`/*!50003` and `*\/` are `other`, their content is code).
  */
 export function tokenize(sql: string, dialect: SqlDialect): Token[] {
-  const lexer = new Lexer(dialect, false);
+  return tokenizeWith(sql, dialect, true);
+}
+
+/** `tokenize`, optionally reading MySQL executable comments as plain comments (what an older server does). */
+export function tokenizeWith(sql: string, dialect: SqlDialect, executableComments: boolean): Token[] {
+  const lexer = new Lexer(dialect, false, executableComments);
   lexer.feed(sql, 0, true);
   const tokens: Token[] = [];
   let at = 0;

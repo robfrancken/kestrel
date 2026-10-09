@@ -61,5 +61,29 @@
         "returnsRows": true
       }
     ]
+  },
+  "ANALYZE DELETE FROM t": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "ANALYZE TABLE t": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "ANALYZE SELECT * FROM t": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
   }
 }

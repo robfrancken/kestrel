@@ -298,5 +298,12 @@
         "reasons": ["unknownStatement"]
       }
     ]
+  },
+  "BEGIN EXCLUSIVE TRANSACTION": {
+    "classify": [
+      {
+        "kind": "transaction"
+      }
+    ]
   }
 }

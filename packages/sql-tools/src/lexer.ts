@@ -22,7 +22,11 @@ const NUMBER = /0[xX][\da-fA-F]+|0[bB][01]+|0[oO][0-7]+|(?:\d+(?:\.\d*)?|\.\d+)(
 const OPERATOR = /::|<>|<=|>=|!=|\|\||->>|->|[-+*/%<>=~!^&|]/y;
 const NAMED_PARAMETER = /[:@$][\p{L}_][\p{L}\p{N}_]*|\?\d*/uy;
 const MYSQL_VARIABLE = /@@?[\p{L}_][\p{L}\p{N}_.$]*/uy;
-const TAG_CHAR = /[\p{L}\p{N}_]/u;
+/** Postgres identifiers: ASCII letters, `_` and every non-ASCII character, then digits and `$` too. */
+const PG_WORD = /[A-Za-z_\u0080-\uffff][A-Za-z0-9_$\u0080-\uffff]*/y;
+/** Postgres dollar-quote tag characters (an identifier without `$`; no length limit). */
+const isTagChar = (code: number): boolean =>
+  (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code === 95 || isDigit(code) || code >= 0x80;
 
 /** Thrown inside the lexer when the token at hand needs input beyond the window. */
 const MORE = new Error('more input needed');
@@ -90,9 +94,11 @@ export class Lexer {
 
   /** Characters that stop `skipPlain` (ASCII only). */
   private readonly stops = new Uint8Array(128);
-  /** `skipPlain` state carried to the next window: where a word run ended (-1 if none) and where it started. */
-  private plainWordEnd = -1;
-  private plainWordStart = -1;
+  /** `skipPlain` state carried to the next window: where its word or number run ended (-1 if none), its start, and
+   * whether it started with a digit. */
+  private plainRunEnd = -1;
+  private plainRunStart = -1;
+  private plainRunDigit = false;
   /** After `skipPlain`: the end of the last non-whitespace character it skipped, or -1. */
   plainLast = -1;
 
@@ -108,6 +114,8 @@ export class Lexer {
   constructor(
     dialect: SqlDialect,
     private readonly splitting: boolean,
+    /** False reads MySQL executable comments (`/*!50003 … *\/`) as plain comments, as an older server would. */
+    private readonly executableComments = true,
   ) {
     this.mariadb = dialect === 'mariadb';
     this.mysql = dialect === 'mysql' || this.mariadb;
@@ -130,8 +138,9 @@ export class Lexer {
     const limit = this.limit;
     const stops = this.stops;
     const delimiter = this.delimiter === ';' ? -1 : this.delimiter.charCodeAt(0);
-    let inWord = this.plainWordEnd === at;
-    let wordStart = inWord ? this.plainWordStart : -1;
+    // The run of word or number characters the scan is in: where it started, and whether it started with a digit.
+    let run = this.plainRunEnd === at ? this.plainRunStart : -1;
+    let digitRun = run !== -1 && this.plainRunDigit;
     let last = -1;
     let i = at;
     while (i < limit) {
@@ -139,57 +148,68 @@ export class Lexer {
       if (code === delimiter) break;
       if (code < 128) {
         if (stops[code] === 1) {
-          if (code === 36 && inWord) {
+          if (code === 36 && run !== -1) {
+            // `a$$b` is one identifier; after digits (`1e5$$`, `12abc$$`) the lexer decides, from the run's start.
+            if (digitRun) {
+              i = run;
+              break;
+            }
             last = ++i;
             continue;
           }
           if (code === 42 && !this.executable) {
-            inWord = false;
+            run = -1;
             last = ++i;
             continue;
           }
+          // A word `E` right before `'` starts an `E''` string: the lexer reads it from the `E`.
           if (
             code === 39 &&
             this.postgres &&
-            wordStart === i - 1 &&
+            run === i - 1 &&
+            !digitRun &&
             (text.charCodeAt(i - 1 - base) | 32) === 101
-          )
+          ) {
             i--;
+          }
           break;
         }
         const lower = code | 32;
-        if ((lower >= 97 && lower <= 122) || code === 95) {
-          if (!inWord) {
-            inWord = true;
-            wordStart = i;
+        if ((lower >= 97 && lower <= 122) || code === 95 || isDigit(code)) {
+          if (run === -1) {
+            run = i;
+            digitRun = isDigit(code);
           }
-        } else if (!(inWord && ((code >= 48 && code <= 57) || code === 36))) {
-          inWord = false;
+        } else {
+          run = -1;
         }
         if (code > 32) last = i + 1;
         i++;
+      } else if (this.postgres) {
+        // Postgres reads every non-ASCII character as an identifier character.
+        if (run === -1) {
+          run = i;
+          digitRun = false;
+        }
+        last = ++i;
       } else {
         const point = text.codePointAt(i - base) ?? code;
         const width = point > 0xffff ? 2 : 1;
-        const char = String.fromCodePoint(point);
         if (isSpace(code)) {
-          inWord = false;
+          run = -1;
         } else {
-          if (/\p{L}/u.test(char)) {
-            if (!inWord) {
-              inWord = true;
-              wordStart = i;
-            }
-          } else if (!(inWord && /\p{N}/u.test(char))) {
-            inWord = false;
+          if (run === -1) {
+            run = i;
+            digitRun = false;
           }
           last = i + width;
         }
         i += width;
       }
     }
-    this.plainWordEnd = inWord ? i : -1;
-    this.plainWordStart = wordStart;
+    this.plainRunEnd = run !== -1 ? i : -1;
+    this.plainRunStart = run;
+    this.plainRunDigit = digitRun;
     this.plainLast = last;
     return i;
   }
@@ -392,12 +412,16 @@ export class Lexer {
     } else if (isWordStart(char)) {
       const end = this.run(at + 1, isWordPart);
       if (this.code(end) < 0x80) return this.word(at, end - at);
-    } else if (char > 0x7f && isSpace(char)) {
+    } else if (char > 0x7f && isSpace(char) && !this.postgres) {
       return this.whitespace(at);
     }
     const number = this.match(NUMBER, at);
-    if (number) return this.token('number', at + number);
-    const word = this.match(WORD, at);
+    if (number) {
+      // `1e`, `1e+`, `0x` at the window's edge may continue (`1e+5`, `0x1F`): wait for more before deciding.
+      if (!this.final && at + number + 3 > this.limit) throw MORE;
+      return this.token('number', at + number);
+    }
+    const word = this.match(this.postgres ? PG_WORD : WORD, at);
     if (word) return this.word(at, word);
     const operator = this.match(OPERATOR, at);
     if (operator) return this.token('operator', at + operator);
@@ -445,7 +469,7 @@ export class Lexer {
 
   /** A block comment, or the opening of a MySQL/MariaDB executable comment (`/*!50003`, MariaDB's `/*M!100100`). */
   private blockComment(at: number): void {
-    if (this.mysql && !this.executable) {
+    if (this.mysql && this.executableComments && !this.executable) {
       const third = this.code(at + 2);
       const versioned = third === 33 ? 3 : this.mariadb && third === 77 && this.code(at + 3) === 33 ? 4 : 0;
       if (versioned) {
@@ -466,7 +490,7 @@ export class Lexer {
       return this.token('parameter', end);
     }
     let end = at + 1;
-    while (end - at < 64 && TAG_CHAR.test(String.fromCharCode(Math.max(0, this.code(end))))) end++;
+    while (isTagChar(this.code(end))) end++;
     if (this.code(end) !== 36) return this.token('other', at + 1);
     this.long(Long.Dollar, at, end + 1, 'string', 0, this.slice(at, end + 1), false);
   }

@@ -533,5 +533,68 @@
         "reasons": ["unknownStatement"]
       }
     ]
+  },
+  "(SELECT 1 INTO OUTFILE '/tmp/x')": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "TABLE t INTO OUTFILE '/tmp/x'": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "VALUES ROW(1) INTO @v": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "SET GLOBAL read_only := 0": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"]
+      }
+    ]
+  },
+  "DESC ANALYZE DELETE FROM t": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "ANALYZE DELETE FROM t": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "SET GLOBAL read_only = \"OFF\"": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"]
+      }
+    ]
+  },
+  "/*!99999 DELETE FROM t WHERE id IN */ (SELECT 1)": {
+    "classify": [
+      {
+        "kind": "write",
+        "returnsRows": true
+      }
+    ]
   }
 }
