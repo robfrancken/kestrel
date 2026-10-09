@@ -27,22 +27,19 @@ export async function listObjects(
   const db = lit(database);
 
   if (wanted.has('table') || wanted.has('view') || wanted.has('sequence')) {
+    // No row counts or sizes: reading them makes the server open (MariaDB) or re-measure (MySQL, once a day) every
+    // table, which takes tens of seconds on 10,000 tables; estimateCount() gives one table's count. MariaDB opens
+    // every table for TABLE_COMMENT too, so comments come from MySQL's data dictionary only.
+    const comment = session.server.flavor === 'mysql' ? 'TABLE_COMMENT' : 'NULL';
     const rows = await queryText(
       session,
-      'SELECT TABLE_NAME, TABLE_TYPE, TABLE_ROWS, DATA_LENGTH, INDEX_LENGTH, TABLE_COMMENT ' +
-        `FROM information_schema.TABLES WHERE TABLE_SCHEMA = ${db}`,
+      `SELECT TABLE_NAME, TABLE_TYPE, ${comment} FROM information_schema.TABLES WHERE TABLE_SCHEMA = ${db}`,
     );
-    for (const [name, type, rowCount, data, index, comment] of rows) {
+    for (const [name, type, text] of rows) {
       const kind = TABLE_KINDS[str(type)];
       if (!kind || !wanted.has(kind)) continue;
       const node: SchemaNode = { ref: refIn(database, str(name), kind) };
-      if (kind === 'table') {
-        const estimate = num(rowCount);
-        if (estimate !== null) node.rowEstimate = estimate;
-        const size = (num(data) ?? 0) + (num(index) ?? 0);
-        if (data !== null || index !== null) node.sizeBytes = size;
-        if (comment) node.comment = comment;
-      }
+      if (kind === 'table' && text) node.comment = text;
       if (isSystem) node.isSystem = true;
       nodes.push(node);
     }

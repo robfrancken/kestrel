@@ -142,10 +142,11 @@ describe.each(SERVERS)('introspection: $label', (server: TestServer) => {
       ]),
     );
     expect(names.includes('sequence:seq')).toBe(mariadb);
-    expect(nodes.find((n) => n.ref.name === 'customers')).toMatchObject({
-      ref: { database, schema: null },
-      comment: 'People who buy',
-    });
+    const customers = nodes.find((n) => n.ref.name === 'customers');
+    expect(customers).toMatchObject({ ref: { database, schema: null } });
+    // Table comments come only from MySQL's data dictionary: MariaDB would open every table to read them.
+    expect(customers?.comment).toBe(mariadb ? undefined : 'People who buy');
+    expect(customers?.rowEstimate).toBeUndefined();
     expect(nodes.find((n) => n.ref.name === 'twice')?.comment).toBe('doubles');
     const onlyViews = await session.introspector.objects({ database, schema: null }, ['view']);
     expect(onlyViews.map((n) => n.ref.name)).toEqual(['big_orders']);

@@ -124,28 +124,36 @@ async function readForeignKeys(
   database: string,
   table: string,
 ): Promise<ForeignKeyDef[]> {
-  const rows = await queryText(
+  // Two single-view queries joined here: MariaDB answers a join of these views by opening every table.
+  const columns = await queryText(
     session,
-    'SELECT k.CONSTRAINT_NAME, k.COLUMN_NAME, k.REFERENCED_TABLE_SCHEMA, k.REFERENCED_TABLE_NAME, ' +
-      'k.REFERENCED_COLUMN_NAME, r.UPDATE_RULE, r.DELETE_RULE FROM information_schema.KEY_COLUMN_USAGE k ' +
-      'JOIN information_schema.REFERENTIAL_CONSTRAINTS r ON r.CONSTRAINT_SCHEMA = k.CONSTRAINT_SCHEMA ' +
-      'AND r.CONSTRAINT_NAME = k.CONSTRAINT_NAME AND r.TABLE_NAME = k.TABLE_NAME ' +
-      `WHERE k.TABLE_SCHEMA = ${lit(database)} AND k.TABLE_NAME = ${lit(table)} ` +
-      `AND r.CONSTRAINT_SCHEMA = ${lit(database)} AND r.TABLE_NAME = ${lit(table)} ` +
-      'AND k.REFERENCED_TABLE_NAME IS NOT NULL ORDER BY k.CONSTRAINT_NAME, k.ORDINAL_POSITION',
+    'SELECT CONSTRAINT_NAME, COLUMN_NAME, REFERENCED_TABLE_SCHEMA, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME ' +
+      `FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA = ${lit(database)} ` +
+      `AND TABLE_NAME = ${lit(table)} AND REFERENCED_TABLE_NAME IS NOT NULL ORDER BY CONSTRAINT_NAME, ORDINAL_POSITION`,
+  );
+  if (columns.length === 0) return [];
+  const rules = new Map(
+    (
+      await queryText(
+        session,
+        'SELECT CONSTRAINT_NAME, UPDATE_RULE, DELETE_RULE FROM information_schema.REFERENTIAL_CONSTRAINTS ' +
+          `WHERE CONSTRAINT_SCHEMA = ${lit(database)} AND TABLE_NAME = ${lit(table)}`,
+      )
+    ).map(([name, onUpdate, onDelete]) => [str(name), { onUpdate: str(onUpdate), onDelete: str(onDelete) }]),
   );
   const keys = new Map<string, ForeignKeyDef>();
-  for (const [name, column, refSchema, refTable, refColumn, onUpdate, onDelete] of rows) {
+  for (const [name, column, refSchema, refTable, refColumn] of columns) {
     let key = keys.get(str(name));
     if (!key) {
+      const rule = rules.get(str(name));
       key = {
         name: str(name),
         columns: [],
         referencedSchema: otherDatabase(database, refSchema ?? null),
         referencedTable: str(refTable),
         referencedColumns: [],
-        onUpdate: FK_ACTIONS[str(onUpdate)] ?? 'noAction',
-        onDelete: FK_ACTIONS[str(onDelete)] ?? 'noAction',
+        onUpdate: FK_ACTIONS[rule?.onUpdate ?? ''] ?? 'noAction',
+        onDelete: FK_ACTIONS[rule?.onDelete ?? ''] ?? 'noAction',
       };
       keys.set(key.name, key);
     }
@@ -155,23 +163,10 @@ async function readForeignKeys(
   return [...keys.values()];
 }
 
-async function readReferencedBy(
-  session: MysqlSession,
-  database: string,
-  table: string,
-): Promise<TableStructure['referencedBy']> {
-  // REFERENTIAL_CONSTRAINTS is filtered on the referenced table first, so this doesn't scan every key in the server.
-  const rows = await queryText(
-    session,
-    'SELECT k.TABLE_SCHEMA, k.TABLE_NAME, k.CONSTRAINT_NAME, k.COLUMN_NAME ' +
-      'FROM information_schema.REFERENTIAL_CONSTRAINTS r JOIN information_schema.KEY_COLUMN_USAGE k ' +
-      'ON k.CONSTRAINT_SCHEMA = r.CONSTRAINT_SCHEMA AND k.CONSTRAINT_NAME = r.CONSTRAINT_NAME ' +
-      'AND k.TABLE_NAME = r.TABLE_NAME ' +
-      `WHERE r.UNIQUE_CONSTRAINT_SCHEMA = ${lit(database)} AND r.REFERENCED_TABLE_NAME = ${lit(table)} ` +
-      `AND k.REFERENCED_TABLE_SCHEMA = ${lit(database)} AND k.REFERENCED_TABLE_NAME = ${lit(table)} ` +
-      'ORDER BY k.TABLE_SCHEMA, k.TABLE_NAME, k.CONSTRAINT_NAME, k.ORDINAL_POSITION',
-  );
-  const refs = new Map<string, TableStructure['referencedBy'][number]>();
+type ReferencedBy = TableStructure['referencedBy'];
+
+function groupReferences(database: string, rows: TextRow[]): ReferencedBy {
+  const refs = new Map<string, ReferencedBy[number]>();
   for (const [schema, name, constraint, column] of rows) {
     const id = `${str(schema)}\0${str(name)}\0${str(constraint)}`;
     let ref = refs.get(id);
@@ -189,21 +184,102 @@ async function readReferencedBy(
   return [...refs.values()];
 }
 
+/** Names InnoDB's own catalogs store unchanged (they use filename encoding, e.g. `$` → @0024). */
+const PLAIN_NAME = /^[A-Za-z0-9_]+$/;
+
+/**
+ * MariaDB: information_schema finds incoming keys by opening every table, which takes seconds on 10,000 tables.
+ * InnoDB's foreign-key catalog is indexed on the referenced name, so it is asked first. It is skipped (null) for
+ * names that need decoding, without the PROCESS privilege, or when it lists a name it can't decode.
+ */
+async function innodbReferencedBy(
+  session: MysqlSession,
+  database: string,
+  table: string,
+): Promise<ReferencedBy | null> {
+  if (!PLAIN_NAME.test(database) || !PLAIN_NAME.test(table)) return null;
+  // Two queries joined here: a join of the two views costs ten times as much.
+  let keys: TextRow[];
+  let columns: TextRow[];
+  try {
+    keys = await queryText(
+      session,
+      'SELECT ID, FOR_NAME FROM information_schema.INNODB_SYS_FOREIGN ' +
+        `WHERE REF_NAME = ${lit(`${database}/${table}`)} ORDER BY FOR_NAME, ID`,
+    );
+    if (keys.length === 0) return [];
+    columns = await queryText(
+      session,
+      'SELECT ID, FOR_COL_NAME FROM information_schema.INNODB_SYS_FOREIGN_COLS ' +
+        `WHERE ID IN (${keys.map(([id]) => lit(str(id))).join(', ')}) ORDER BY ID, POS`,
+    );
+  } catch {
+    return null;
+  }
+  const split = (value: string | null | undefined): [string, string] | null => {
+    const parts = str(value).split('/');
+    return parts.length === 2 && parts.every((p) => PLAIN_NAME.test(p)) ? (parts as [string, string]) : null;
+  };
+  const columnsOf = new Map<string, string[]>();
+  for (const [id, column] of columns)
+    columnsOf.set(str(id), [...(columnsOf.get(str(id)) ?? []), str(column)]);
+  const decoded: TextRow[] = [];
+  for (const [id, forName] of keys) {
+    const from = split(forName);
+    const constraint = split(id);
+    if (!from || !constraint) return null;
+    for (const column of columnsOf.get(str(id)) ?? [])
+      decoded.push([from[0], from[1], constraint[1], column]);
+  }
+  return groupReferences(database, decoded);
+}
+
+async function readReferencedBy(
+  session: MysqlSession,
+  flavor: Flavor,
+  database: string,
+  table: string,
+): Promise<ReferencedBy> {
+  if (flavor === 'mariadb') {
+    const fast = await innodbReferencedBy(session, database, table);
+    if (fast) return fast;
+  } else {
+    // MySQL's data dictionary finds incoming keys by referenced table quickly in REFERENTIAL_CONSTRAINTS, but not
+    // in KEY_COLUMN_USAGE (~100 ms on 10,000 tables), so the columns are only read when there are any.
+    const [any] = await queryText(
+      session,
+      'SELECT 1 FROM information_schema.REFERENTIAL_CONSTRAINTS ' +
+        `WHERE UNIQUE_CONSTRAINT_SCHEMA = ${lit(database)} AND REFERENCED_TABLE_NAME = ${lit(table)} LIMIT 1`,
+    );
+    if (!any) return [];
+  }
+  const rows = await queryText(
+    session,
+    'SELECT TABLE_SCHEMA, TABLE_NAME, CONSTRAINT_NAME, COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE ' +
+      `WHERE REFERENCED_TABLE_SCHEMA = ${lit(database)} AND REFERENCED_TABLE_NAME = ${lit(table)} ` +
+      'ORDER BY TABLE_SCHEMA, TABLE_NAME, CONSTRAINT_NAME, ORDINAL_POSITION',
+  );
+  return groupReferences(database, rows);
+}
+
 async function readChecks(
   session: MysqlSession,
   flavor: Flavor,
   database: string,
   table: string,
 ): Promise<CheckDef[]> {
-  // MariaDB names column-level checks after the column, so check names are only unique per table there.
-  const sameTable = flavor === 'mariadb' ? ' AND cc.TABLE_NAME = tc.TABLE_NAME' : '';
+  // MariaDB's CHECK_CONSTRAINTS has the table name (its check names are only unique per table); MySQL's doesn't,
+  // so it is joined with TABLE_CONSTRAINTS, which MySQL's data dictionary answers quickly.
   const rows = await queryText(
     session,
-    'SELECT tc.CONSTRAINT_NAME, cc.CHECK_CLAUSE FROM information_schema.TABLE_CONSTRAINTS tc ' +
-      'JOIN information_schema.CHECK_CONSTRAINTS cc ON cc.CONSTRAINT_SCHEMA = tc.CONSTRAINT_SCHEMA ' +
-      `AND cc.CONSTRAINT_NAME = tc.CONSTRAINT_NAME${sameTable} ` +
-      `WHERE tc.TABLE_SCHEMA = ${lit(database)} AND tc.TABLE_NAME = ${lit(table)} ` +
-      `AND cc.CONSTRAINT_SCHEMA = ${lit(database)} AND tc.CONSTRAINT_TYPE = 'CHECK' ORDER BY tc.CONSTRAINT_NAME`,
+    flavor === 'mariadb'
+      ? 'SELECT CONSTRAINT_NAME, CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS ' +
+          `WHERE CONSTRAINT_SCHEMA = ${lit(database)} AND TABLE_NAME = ${lit(table)} ORDER BY CONSTRAINT_NAME`
+      : 'SELECT tc.CONSTRAINT_NAME, cc.CHECK_CLAUSE FROM information_schema.TABLE_CONSTRAINTS tc ' +
+          'JOIN information_schema.CHECK_CONSTRAINTS cc ON cc.CONSTRAINT_SCHEMA = tc.CONSTRAINT_SCHEMA ' +
+          `AND cc.CONSTRAINT_NAME = tc.CONSTRAINT_NAME WHERE tc.TABLE_SCHEMA = ${lit(database)} ` +
+          `AND tc.TABLE_NAME = ${lit(table)} AND cc.CONSTRAINT_SCHEMA = ${lit(database)} ` +
+          "AND tc.CONSTRAINT_TYPE = 'CHECK' ORDER BY tc.CONSTRAINT_NAME",
   );
   return rows.map(([name, clause]) => ({
     name: str(name),
@@ -290,7 +366,7 @@ export async function readTable(
 
   const indexes = await readIndexes(session, flavor, inTable);
   const foreignKeys = await readForeignKeys(session, database, table);
-  const referencedBy = await readReferencedBy(session, database, table);
+  const referencedBy = await readReferencedBy(session, flavor, database, table);
   let checks = await readChecks(session, flavor, database, table);
   const triggers = await readTriggers(
     session,
