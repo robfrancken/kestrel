@@ -62,16 +62,22 @@ export interface QueryRunnerDeps {
 const BATCH_SIZE = 1000;
 /** How long a cancel waits for the driver's own cancel before the core stops waiting for the statement. */
 const CANCEL_FALLBACK_MS = 500;
+/** How long a cancel waits for the server at all; past it the session is closed instead. */
+const CANCEL_GIVE_UP_MS = 2000;
 
 interface Run {
   runId: string;
   origin: OriginPort;
   connectionId: string;
+  sessionKey: RunParams['sessionKey'];
+  /** Chosen once, after the gate allowed the run: every statement runs there. */
+  database: string | null;
   /** Aborted once the run is cancelled: the running statement's signal and the loop both follow it. */
   controller: AbortController;
   cancelRequested: boolean;
-  /** The session running a statement right now. */
+  /** The session running (or queued to run) a statement right now, and that statement's place in line. */
   current: RuntimeSession | null;
+  seq: number;
 }
 
 const isCancelled = (run: Run): boolean => run.cancelRequested || run.controller.signal.aborted;
@@ -89,6 +95,8 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
   const now = deps.now ?? (() => new Date());
   const timeoutGraceMs = deps.timeoutGraceMs ?? 1000;
   const runs = new Map<string, Run>();
+  /** Orders statements handed to sessions: a session runs them first come, first served. */
+  let nextSeq = 0;
 
   /** Runs one statement and reports it; returns how it ended. */
   async function runStatement(
@@ -136,11 +144,12 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
     try {
       runtime = connections.ready(params.connectionId);
       session = await connections.session(params.connectionId, params.sessionKey, {
-        database: runtime.selectedDatabase(params.sessionKey),
+        database: run.database,
       });
       const sql = params.options?.explain ? runtime.dialect().explain(statement.sql) : statement.sql;
       attempted = true;
       run.current = session;
+      run.seq = ++nextSeq;
       result = await session.execute(sql, {
         origin: 'editor',
         signal: controller.signal,
@@ -164,8 +173,8 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
           await writer.append(take);
           rowCount += take.length;
           progress?.update(rowCount);
-          // Enough rows: stop fetching the rest.
-          if (truncated) stop();
+          // Enough rows: stop fetching the rest. A statement that changes data must finish, so it is drained instead.
+          if (truncated && statement.classification.kind === 'read') stop();
         },
         onNotice: (message) => notices.push(message),
       });
@@ -296,8 +305,6 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
       const config = store.connections.get(params.connectionId);
       if (!config) throw ftError('NOT_FOUND', `Connection ${params.connectionId} not found`);
       const runtime = connections.ready(params.connectionId);
-      if (params.database !== undefined)
-        runtime.select(params.sessionKey, params.database ?? runtime.defaultDatabase());
       const statements = summarize(params.sql, runtime.dialect().sqlToolsDialect);
       const gate = await safety.check({
         connectionId: params.connectionId,
@@ -308,10 +315,16 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
       });
       if ('status' in gate) return gate;
 
+      // Only a run the gate allowed changes the tab's database.
+      if (params.database !== undefined)
+        runtime.select(params.sessionKey, params.database ?? runtime.defaultDatabase());
       const run: Run = {
         runId: `run_${randomUUID()}`,
         origin,
         connectionId: params.connectionId,
+        sessionKey: params.sessionKey,
+        database: runtime.selectedDatabase(params.sessionKey),
+        seq: 0,
         controller: new AbortController(),
         cancelRequested: false,
         current: null,
@@ -340,20 +353,27 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
       if (run.cancelRequested) return;
       run.cancelRequested = true;
       const session = run.current;
-      if (!session) {
+      const seq = run.seq;
+      // A statement still queued behind another one never reached the driver: its aborted signal is enough, and a
+      // server cancel would stop the statement ahead of it.
+      const queued = [...runs.values()].some((r) => r !== run && r.current === session && r.seq < seq);
+      if (!session || queued) {
         run.controller.abort();
         return;
       }
       // The server stops the statement; if that takes too long or fails, the core stops waiting for it.
       const fallback = setTimeout(() => run.controller.abort(), CANCEL_FALLBACK_MS);
+      let stopped = false;
       try {
-        await cancelOnServer(run.connectionId, session);
+        stopped = await cancelOnServer(run, session, seq);
       } catch (caught) {
         logger.warn('Cancelling a statement on the server failed', { code: toFtError(caught).code });
       } finally {
         clearTimeout(fallback);
         run.controller.abort();
       }
+      // The statement may still hold the connection: a fresh session replaces it on the next use.
+      if (!stopped) await connections.closeSession(run.connectionId, run.sessionKey).catch(() => undefined);
     },
 
     releaseOrigin(origin) {
@@ -365,16 +385,39 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
     },
   };
 
-  /** descriptor.cancel with a short-lived auxiliary connection to the same database, which the driver closes. */
-  async function cancelOnServer(connectionId: string, session: RuntimeSession): Promise<void> {
-    const runtime = connections.ready(connectionId);
-    await runtime.descriptor.cancel(session.driver, async () => {
-      const connector = runtime.connector;
-      if (!connector) throw ftError('NOT_FOUND', `Connection ${connectionId} is not open`);
-      return runtime.descriptor.connect(
-        await connector.params(session.database),
-        new AbortController().signal,
-      );
+  /**
+   * descriptor.cancel with a short-lived auxiliary connection to the same database, which the driver closes. True
+   * when the server answered in time. The auxiliary connection is only used while the same statement still runs, so
+   * a late cancel can't stop the next one.
+   */
+  async function cancelOnServer(run: Run, session: RuntimeSession, seq: number): Promise<boolean> {
+    const runtime = connections.ready(run.connectionId);
+    const giveUp = new AbortController();
+    const stillRunning = (): boolean => !giveUp.signal.aborted && run.current === session && run.seq === seq;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = new Promise<false>((resolve) => {
+      timer = setTimeout(() => {
+        giveUp.abort();
+        resolve(false);
+      }, CANCEL_GIVE_UP_MS);
     });
+    const cancelled = runtime.descriptor
+      .cancel(session.driver, async () => {
+        const connector = runtime.connector;
+        if (!connector) throw ftError('NOT_FOUND', `Connection ${run.connectionId} is not open`);
+        const aux = await runtime.descriptor.connect(await connector.params(session.database), giveUp.signal);
+        if (!stillRunning()) {
+          await aux.close().catch(() => undefined);
+          throw ftError('CANCELLED', 'The statement already ended');
+        }
+        return aux;
+      })
+      .then(() => true as const);
+    try {
+      return await Promise.race([cancelled, timedOut]);
+    } finally {
+      clearTimeout(timer);
+      cancelled.catch(() => undefined);
+    }
   }
 }
