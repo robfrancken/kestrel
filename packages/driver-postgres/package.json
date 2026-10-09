@@ -18,6 +18,8 @@
     "postgres-array": "^3.0.4"
   },
   "devDependencies": {
+    "@suite/brand": "workspace:*",
+    "@suite/test-env": "workspace:*",
     "@types/pg": "^8.23.1",
     "@types/pg-cursor": "^2.7.2"
   }

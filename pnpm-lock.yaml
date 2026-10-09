@@ -448,6 +448,12 @@ importers:
         specifier: ^3.0.4
         version: 3.0.4
     devDependencies:
+      '@suite/brand':
+        specifier: workspace:*
+        version: link:../brand
+      '@suite/test-env':
+        specifier: workspace:*
+        version: link:../../test/env
       '@types/pg':
         specifier: ^8.23.1
         version: 8.23.1

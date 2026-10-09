@@ -1,0 +1,17 @@
+import type { DriverCapabilities } from '@suite/contracts';
+import type { ServerInfo } from '@suite/driver-api';
+
+import { postgresInfo } from './descriptor';
+
+// `capabilitiesFor` (spec 02 §7.1, WP 1.1 item 1): the descriptor's defaults describe Postgres 11 and later.
+
+/** Procedures (`CREATE PROCEDURE`, `prokind = 'p'`) arrived in Postgres 11. */
+const PROCEDURES_SINCE = 110000;
+
+export function postgresCapabilitiesFor(server: ServerInfo): DriverCapabilities {
+  const defaults = postgresInfo.capabilities;
+  const capabilities: DriverCapabilities = structuredClone(defaults);
+  if (server.versionNumber !== null && server.versionNumber < PROCEDURES_SINCE)
+    capabilities.objectKinds = capabilities.objectKinds.filter((kind) => kind !== 'procedure');
+  return capabilities;
+}

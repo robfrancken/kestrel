@@ -1,9 +1,13 @@
-import { ftError, type DriverInfo } from '@suite/contracts';
+import type { DriverInfo } from '@suite/contracts';
 import type { DriverDescriptor } from '@suite/driver-api';
 
-// WP 0.2 stub: real `info` (spec 02 §2.2, 00 §3, WP 1.1 item 1); everything else rejects UNSUPPORTED until WP 1.1.
+import { postgresCapabilitiesFor } from './capabilities';
+import { cancelPostgres } from './cancel';
+import { connectPostgres } from './connect';
+import { postgresDialectFor } from './dialect';
+import { parsePostgresUrl } from './url';
 
-const notYet = (what: string) => ftError('UNSUPPORTED', `${what} is not implemented yet (WP 1.1)`);
+// The Postgres driver descriptor (spec 02 §7.1, WP 1.1 item 1).
 
 export const postgresInfo: DriverInfo = {
   engine: 'postgres',
@@ -73,15 +77,9 @@ export const postgresInfo: DriverInfo = {
 
 export const postgresDescriptor: DriverDescriptor = {
   info: postgresInfo,
-  parseUrl: () => {
-    throw notYet('Reading Postgres URLs');
-  },
-  createDialect: () => {
-    throw notYet('The Postgres dialect');
-  },
-  connect: () => Promise.reject(notYet('Connecting to Postgres')),
-  cancel: () => Promise.reject(notYet('Cancelling Postgres queries')),
-  capabilitiesFor: () => {
-    throw notYet('Postgres server capabilities');
-  },
+  parseUrl: parsePostgresUrl,
+  createDialect: postgresDialectFor,
+  connect: connectPostgres,
+  cancel: cancelPostgres,
+  capabilitiesFor: postgresCapabilitiesFor,
 };
