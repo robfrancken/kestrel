@@ -6,10 +6,24 @@ and emits events; the owning feature decides what they do.
 ```bash
 pnpm --filter @suite/grid dev        # the demo: 1,000,000 × 20 synthetic rows
 pnpm vitest run --project grid       # unit and component tests
-pnpm --filter @suite/grid test:web   # Chromium: performance, alignment, memory
+pnpm --filter @suite/grid test:web   # Chromium: performance, alignment, memory, header, screenshots
 ```
 
-The demo takes `?rows=`, `?latency=` (ms), `?cacheRows=` and `?rowNumbers=1` in its query string.
+The demo has controls for the dataset size, fetch latency, density, row numbers and theme, and shows the last
+event the grid emitted. The browser tests drive it through the query string: `?rows=`, `?latency=` (ms),
+`?cacheRows=`, `?rowNumbers=1`, `?theme=dark` and `?density=comfortable`. `test:web` saves light and dark,
+compact and comfortable screenshots to `test-results/grid/`.
+
+## Props and events (this slice)
+
+Props: `source`, `sort`, `density` (default: follow `data-density` on `<html>`), `nullText`, `rowNumbers`,
+`alternateRows`, and `labels` (the grid's own text, English by default, for the owner to localize). A
+`cell-<column key>` slot replaces a column's renderer and gets `{ value, row, column }`.
+
+Events: `sort-change`, `header-filter`, `column-resize`, `column-reorder`, `column-visibility`. The grid shows
+header changes at once from local state and never mutates its columns; the owner persists them, and new columns
+from the owner replace the local state. Colours come only from theme tokens (`--grid-*` and the shadcn tokens);
+`src/__tests__/theme.test.ts` fails on a hard-coded colour.
 
 ## Layout
 

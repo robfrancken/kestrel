@@ -484,11 +484,11 @@ const px = (value: number) => `${value}px`;
   position: absolute;
   top: 0;
   bottom: 0;
+  display: flex;
+  align-items: center;
   padding: 0 8px;
   overflow: hidden;
-  line-height: calc(var(--grid-row-height) - 1px);
   white-space: nowrap;
-  text-overflow: ellipsis;
   border-right: 1px solid var(--grid-gridline);
 }
 
@@ -522,7 +522,8 @@ const px = (value: number) => `${value}px`;
 <style>
 /* Cell values (CellView). Not scoped: CellView is a functional component that renders inside the grid. */
 .grid-root .grid-value {
-  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: pre;
@@ -537,20 +538,19 @@ const px = (value: number) => `${value}px`;
 }
 
 .grid-root .grid-value.is-null {
-  display: inline-block;
+  flex: none;
   max-width: 100%;
   padding: 0 4px;
   font-size: 10px;
   font-weight: 600;
   line-height: 14px;
-  vertical-align: middle;
   color: var(--grid-null);
   border: 1px solid var(--grid-gridline);
   border-radius: 3px;
 }
 
 .grid-root .grid-value.is-null.align-right {
-  float: right;
+  margin-left: auto;
 }
 
 .grid-root .grid-value.is-boolean,

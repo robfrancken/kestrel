@@ -195,7 +195,8 @@ const ariaSort = computed(() =>
 .grid-header-resize {
   position: absolute;
   top: 0;
-  right: -3px;
+  /* Inside the cell: the cell clips its overflow, and the next cell would take the pointer there. */
+  right: 0;
   bottom: 0;
   z-index: 1;
   width: 6px;

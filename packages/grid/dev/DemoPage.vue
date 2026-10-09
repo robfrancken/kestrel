@@ -1,26 +1,98 @@
 <script setup lang="ts">
+import type { SortSpec } from '@suite/contracts';
+import { CommonButton, CommonCheckbox, CommonNativeSelect, CommonNativeSelectOption } from '@suite/ui-kit';
+import { computed, ref, shallowRef, watch, watchEffect } from 'vue';
+
 import { DataGrid } from '../src/index';
 import { createSyntheticSource } from './synthetic-source';
 
-// The demo harness (WP 1.9 item 12): `pnpm --filter @suite/grid dev`. The browser tests drive it through the
-// query string: ?rows=, ?latency= (ms), ?cacheRows=, ?rowNumbers=1.
+// The demo harness (WP 1.9 item 12): `pnpm --filter @suite/grid dev`. The browser tests drive it through its
+// data-testids and the query string: ?rows=, ?latency= (ms), ?cacheRows=, ?rowNumbers=1, ?theme=dark,
+// ?density=comfortable.
 const query = new URLSearchParams(window.location.search);
 const numberParam = (name: string): number | undefined => {
   const raw = query.get(name);
   return raw === null || raw === '' || Number.isNaN(Number(raw)) ? undefined : Number(raw);
 };
 
-const source = createSyntheticSource({
-  rows: numberParam('rows'),
-  latencyMs: numberParam('latency'),
-  cacheRows: numberParam('cacheRows'),
+const ROW_CHOICES = [1_000, 100_000, 1_000_000];
+const LATENCY_CHOICES = [0, 30, 300];
+
+const rows = ref(numberParam('rows') ?? 1_000_000);
+const latency = ref(numberParam('latency') ?? 30);
+const cacheRows = numberParam('cacheRows');
+const rowNumbers = ref(query.get('rowNumbers') === '1');
+const dark = ref(query.get('theme') === 'dark');
+const density = ref<'compact' | 'comfortable'>(
+  query.get('density') === 'comfortable' ? 'comfortable' : 'compact',
+);
+const sort = shallowRef<SortSpec[]>([]);
+const lastEvent = ref('');
+
+// A new source when the dataset or its latency changes; the grid follows it.
+const source = computed(() =>
+  createSyntheticSource({ rows: rows.value, latencyMs: latency.value, cacheRows }),
+);
+watch(source, () => (sort.value = []));
+
+// Theme and density live on <html>, as in the app (03 §3); the grid follows data-density.
+watchEffect(() => {
+  document.documentElement.classList.toggle('dark', dark.value);
+  document.documentElement.dataset['density'] = density.value;
 });
-const rowNumbers = query.get('rowNumbers') === '1';
+
+function log(name: string, payload: unknown): void {
+  lastEvent.value = `${name} ${JSON.stringify(payload)}`;
+}
+
+function onSort(event: { sort: SortSpec[] }): void {
+  // The synthetic source doesn't sort; the demo shows the indicator and the event.
+  sort.value = event.sort;
+  log('sort-change', event);
+}
 </script>
 
 <template>
-  <div class="demo">
-    <DataGrid :source="source" :row-numbers="rowNumbers" alternate-rows />
+  <div class="demo flex flex-col bg-background text-foreground">
+    <header class="flex flex-wrap items-center gap-3 border-b border-border p-2 text-sm">
+      <CommonNativeSelect v-model.number="rows" data-testid="demo.rows" class="w-40">
+        <CommonNativeSelectOption v-for="count in ROW_CHOICES" :key="count" :value="count">
+          {{ count.toLocaleString('en') }} rows
+        </CommonNativeSelectOption>
+      </CommonNativeSelect>
+      <CommonNativeSelect v-model.number="latency" data-testid="demo.latency" class="w-40">
+        <CommonNativeSelectOption v-for="ms in LATENCY_CHOICES" :key="ms" :value="ms">
+          {{ ms }} ms latency
+        </CommonNativeSelectOption>
+      </CommonNativeSelect>
+      <CommonNativeSelect v-model="density" data-testid="demo.density" class="w-36">
+        <CommonNativeSelectOption value="compact">Compact</CommonNativeSelectOption>
+        <CommonNativeSelectOption value="comfortable">Comfortable</CommonNativeSelectOption>
+      </CommonNativeSelect>
+      <label class="flex items-center gap-1.5">
+        <CommonCheckbox v-model="rowNumbers" data-testid="demo.rowNumbers" />
+        Row numbers
+      </label>
+      <CommonButton variant="outline" size="sm" data-testid="demo.theme" @click="dark = !dark">
+        {{ dark ? 'Light theme' : 'Dark theme' }}
+      </CommonButton>
+      <code data-testid="demo.lastEvent" class="min-w-0 flex-1 truncate text-xs text-muted-foreground">{{
+        lastEvent
+      }}</code>
+    </header>
+    <div class="relative min-h-0 flex-1">
+      <DataGrid
+        :source="source"
+        :sort="sort"
+        :row-numbers="rowNumbers"
+        alternate-rows
+        @sort-change="onSort"
+        @header-filter="log('header-filter', $event)"
+        @column-resize="log('column-resize', $event)"
+        @column-reorder="log('column-reorder', $event)"
+        @column-visibility="log('column-visibility', $event)"
+      />
+    </div>
   </div>
 </template>
 

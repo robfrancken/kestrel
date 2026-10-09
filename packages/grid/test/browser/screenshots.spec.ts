@@ -1,0 +1,104 @@
+/// <reference types="node" />
+import { fileURLToPath } from 'node:url';
+
+import { expect, test, type Page } from '@playwright/test';
+import { createServer, type ViteDevServer } from 'vite';
+
+// The demo in light and dark, compact and comfortable (WP 1.9 acceptance criterion 9; screenshots go to
+// test-results/grid/), and the header's pointer interactions in a real browser (criterion 7).
+
+let server: ViteDevServer;
+let baseUrl: string;
+
+test.beforeAll(async () => {
+  // Port 0: the OS picks a free port, so parallel worktrees never collide (spec 04 §2.4).
+  server = await createServer({
+    configFile: fileURLToPath(new URL('../../vite.config.ts', import.meta.url)),
+    server: { port: 0 },
+    logLevel: 'error',
+  });
+  await server.listen();
+  const url = server.resolvedUrls?.local[0];
+  if (!url) throw new Error('The demo dev server did not report a URL.');
+  baseUrl = url;
+});
+
+test.afterAll(async () => {
+  await server.close();
+});
+
+async function open(page: Page, query: string): Promise<string[]> {
+  const errors: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(`${baseUrl}${query}`);
+  await expect(page.locator('[data-pane="scroll"] [data-row="0"] [role="gridcell"]').first()).toBeVisible();
+  await expect(page.locator('[data-row][data-placeholder]')).toHaveCount(0);
+  return errors;
+}
+
+const lastEvent = async (page: Page): Promise<string> =>
+  (await page.getByTestId('demo.lastEvent').textContent()) ?? '';
+const headerCell = (page: Page, key: string) =>
+  page.locator(`[data-testid="grid.header.cell"][data-column="${key}"]`);
+
+for (const theme of ['light', 'dark'] as const)
+  for (const density of ['compact', 'comfortable'] as const)
+    test(`screenshot: ${theme}, ${density} (criterion 9)`, async ({ page }, testInfo) => {
+      const errors = await open(page, `?theme=${theme}&density=${density}&rowNumbers=1&latency=0`);
+      const rowHeight = await page
+        .locator('[data-pane="scroll"] [data-row="0"]')
+        .evaluate((row) => row.getBoundingClientRect().height);
+      expect(rowHeight).toBe(density === 'compact' ? 24 : 28);
+      expect(await page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(
+        theme === 'dark',
+      );
+      await page.screenshot({ path: testInfo.outputPath(`grid-${theme}-${density}.png`) });
+      expect(errors).toEqual([]);
+    });
+
+test('NULL and the empty string look different in the browser (criterion 3)', async ({ page }) => {
+  await open(page, '?latency=0');
+  const nul = page.locator('[data-cell].is-null').first();
+  const empty = page.locator('[data-cell].is-empty').first();
+  await expect(nul).toBeVisible();
+  await expect(empty).toBeAttached();
+  const look = (cell: typeof nul) =>
+    cell.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return `${style.borderTopWidth} ${style.color} ${element.textContent}`;
+    });
+  expect(await look(nul)).not.toBe(await look(empty));
+});
+
+test('header: click sorts, the handle resizes, a drag reorders, the menu hides (criterion 7)', async ({
+  page,
+}) => {
+  const errors = await open(page, '?latency=0');
+
+  await headerCell(page, 'name').locator('[data-part="name"]').click();
+  expect(await lastEvent(page)).toBe('sort-change {"sort":[{"column":"name","direction":"asc"}]}');
+  await expect(headerCell(page, 'name').locator('[data-sort="asc"]')).toBeVisible();
+
+  const handle = headerCell(page, 'name').getByTestId('grid.header.resize');
+  const box = (await handle.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2, { steps: 5 });
+  await page.mouse.up();
+  expect(await lastEvent(page)).toBe('column-resize {"column":"name","width":220}');
+  expect((await headerCell(page, 'name').boundingBox())!.width).toBe(220);
+
+  await headerCell(page, 'name').dragTo(headerCell(page, 'active'), { targetPosition: { x: 150, y: 10 } });
+  expect(await lastEvent(page)).toMatch(/^column-reorder \{"order":\["id","email","active","name",/);
+
+  await headerCell(page, 'email').hover();
+  await headerCell(page, 'email').getByTestId('grid.header.menu').click();
+  await page.getByTestId('grid.columnMenu.hide').click();
+  expect(await lastEvent(page)).toBe('column-visibility {"hidden":["email"]}');
+  await expect(headerCell(page, 'email')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
