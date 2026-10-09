@@ -1,0 +1,65 @@
+{
+  "DELETE FROM t RETURNING id": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "INSERT INTO t VALUES (1) RETURNING id": {
+    "classify": [
+      {
+        "kind": "write",
+        "returnsRows": true
+      }
+    ]
+  },
+  "/*M!100100 SET @x = 1 */": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "SHOW TABLES": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "SELECT * FROM t INTO OUTFILE '/tmp/x'": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "TRUNCATE t": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["truncate"]
+      }
+    ]
+  },
+  "SET GLOBAL read_only = 0": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"]
+      }
+    ]
+  },
+  "EXPLAIN t": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  }
+}

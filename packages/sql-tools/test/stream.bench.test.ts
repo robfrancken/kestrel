@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { createStatementStream, splitStatements } from '../src/index';
+import { classify, createStatementStream, splitStatements } from '../src/index';
 
 // WP 1.4 acceptance criterion 3, run with SUITE_BENCH=1: a 1 GB generated dump streams at ≥ 50 MB/s with memory under
-// 64 MB, and a 1 MB script splits in < 100 ms. The numbers are printed so the PR can quote them. Rates are measured in
+// 64 MB, a 1 MB script splits in < 100 ms, and 10,000 statements classify in < 200 ms. The numbers are printed so the PR can quote them. Rates are measured in
 // this process's CPU time, so a busy machine (other test runs, parallel worktrees) doesn't fail them; wall time is
 // printed too.
 
@@ -70,5 +70,19 @@ bench('benchmarks', () => {
     const elapsed = (cpu.user + cpu.system) / 1000;
     console.log(`split: 1 MB, ${count} statements in ${elapsed.toFixed(1)} ms CPU`);
     expect(elapsed).toBeLessThan(100);
+  });
+
+  it('classifies 10,000 statements in < 200 ms', () => {
+    const statements = splitStatements(dumpBlock(2 * 1024 * 1024), 'postgres')
+      .slice(0, 10_000)
+      .map((range) => range.text);
+    expect(statements).toHaveLength(10_000);
+    for (const statement of statements.slice(0, 500)) classify(statement, 'postgres'); // warm up
+    const started = process.cpuUsage();
+    for (const statement of statements) classify(statement, 'postgres');
+    const cpu = process.cpuUsage(started);
+    const elapsed = (cpu.user + cpu.system) / 1000;
+    console.log(`classify: 10,000 statements in ${elapsed.toFixed(1)} ms CPU`);
+    expect(elapsed).toBeLessThan(200);
   });
 });

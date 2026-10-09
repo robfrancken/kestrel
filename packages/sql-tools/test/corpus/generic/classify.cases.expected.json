@@ -1,0 +1,71 @@
+{
+  "SELECT 1": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "INSERT INTO t VALUES (1)": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "DELETE FROM t": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "UPDATE t SET a = 1 WHERE 1 = 1": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere"]
+      }
+    ]
+  },
+  "MERGE INTO t USING s ON t.id = s.id WHEN NOT MATCHED THEN INSERT VALUES (s.id)": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "SELECT * INTO t2 FROM t": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "DROP TABLE t": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["drop"]
+      }
+    ]
+  },
+  "CALL p()": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "UPSERT INTO t VALUES (1)": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  }
+}

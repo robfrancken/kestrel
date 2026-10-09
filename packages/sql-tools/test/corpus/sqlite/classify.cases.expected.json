@@ -28,5 +28,275 @@
         "kind": "write"
       }
     ]
+  },
+  "PRAGMA main.table_info(users)": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "PRAGMA foreign_keys": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "PRAGMA integrity_check": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "PRAGMA journal_mode = WAL": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "PRAGMA user_version = 5": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "PRAGMA writable_schema = ON": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "PRAGMA foreign_keys = OFF": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "PRAGMA query_only = 0": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"]
+      }
+    ]
+  },
+  "PRAGMA query_only(false)": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"]
+      }
+    ]
+  },
+  "PRAGMA query_only = ON": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "PRAGMA cache_size(1000)": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "PRAGMA optimize": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "PRAGMA incremental_vacuum(10)": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "PRAGMA wal_checkpoint(TRUNCATE)": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "PRAGMA frobnicate": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "BEGIN IMMEDIATE": {
+    "classify": [
+      {
+        "kind": "transaction"
+      }
+    ]
+  },
+  "END TRANSACTION": {
+    "classify": [
+      {
+        "kind": "transaction"
+      }
+    ]
+  },
+  "ATTACH DATABASE 'x.db' AS x": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "DETACH x": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "VACUUM INTO 'backup.db'": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "ANALYZE": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "REINDEX": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "INSERT OR REPLACE INTO t VALUES (1)": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "UPDATE OR IGNORE t SET a = 1": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere"]
+      }
+    ]
+  },
+  "DELETE FROM t RETURNING *": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "CREATE TRIGGER tr AFTER INSERT ON a BEGIN DELETE FROM x; END": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "DROP TRIGGER tr": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["drop"]
+      }
+    ]
+  },
+  "ALTER TABLE t DROP COLUMN c": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["alterDrop"]
+      }
+    ]
+  },
+  "ALTER TABLE t RENAME TO u": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "SELECT load_extension('x')": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "VALUES (1)": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "EXPLAIN QUERY PLAN DELETE FROM t": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "WITH x AS (SELECT 1) DELETE FROM t WHERE id IN x": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "SELECT * INTO t2 FROM t": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "PRAGMA user_version": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "PRAGMA": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
   }
 }

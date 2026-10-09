@@ -3,9 +3,8 @@ import { describe, expect, it } from 'vitest';
 
 import { classify, type SqlDialect } from '../index';
 
-// Tests of the WP 0.2 placeholder classifier: first keyword plus the destructive checks of spec 02 §2.8. WP 1.4
-// replaces it with its own table and corpus, and may change rows here (for example, `SELECT … INTO` becomes `ddl`
-// on Postgres). The last test is an invariant every version must keep: nothing that writes is a read.
+// The classifier table lives in the corpus (test/corpus/*/classify.cases.sql). These tests cover what the corpus can't
+// (text a splitter would trim) and the invariant every version must keep: nothing that can modify data is a read.
 const c = (kind: StatementKind, reasons: SafetyReason[] = [], returnsRows = false): Classification => ({
   kind,
   destructive: reasons.some((reason) => reason !== 'unknownStatement'),
@@ -22,18 +21,43 @@ describe('classify', () => {
     expect(classify(statement, dialect)).toEqual(expected);
   });
 
-  it('never calls a data-modifying statement a read', () => {
-    for (const statement of [
-      'INSERT INTO t SELECT * FROM s',
-      'UPDATE t SET a = 1',
-      'DELETE FROM t',
-      'MERGE INTO t USING s ON t.id = s.id WHEN MATCHED THEN DELETE',
-      'WITH x AS (UPDATE t SET a = 1 RETURNING *) SELECT * FROM x',
-      'EXPLAIN ANALYZE UPDATE t SET a = 1',
-      'SELECT * INTO new_table FROM t',
-      'LOCK TABLE t',
-    ]) {
-      expect(classify(statement, 'postgres').kind, statement).not.toBe('read');
-    }
+  // Every data-modifying form the README lists (WP 1.4 acceptance criterion 5).
+  it.each<[SqlDialect, string]>([
+    ['postgres', 'INSERT INTO t SELECT * FROM s'],
+    ['postgres', 'UPDATE t SET a = 1'],
+    ['postgres', 'DELETE FROM t'],
+    ['postgres', 'MERGE INTO t USING s ON t.id = s.id WHEN MATCHED THEN DELETE'],
+    ['postgres', 'WITH x AS (UPDATE t SET a = 1 RETURNING *) SELECT * FROM x'],
+    ['postgres', 'WITH x AS (SELECT 1), y AS (DELETE FROM t RETURNING *) SELECT * FROM x'],
+    ['postgres', 'WITH x AS (INSERT INTO t VALUES (1) RETURNING *) SELECT * FROM x'],
+    ['postgres', 'WITH x AS (SELECT 1) MERGE INTO t USING x ON true WHEN MATCHED THEN DELETE'],
+    ['postgres', 'EXPLAIN ANALYZE UPDATE t SET a = 1'],
+    ['postgres', 'EXPLAIN (ANALYZE) DELETE FROM t'],
+    ['postgres', 'EXPLAIN ANALYZE WITH x AS (DELETE FROM t RETURNING *) SELECT * FROM x'],
+    ['postgres', 'SELECT * INTO new_table FROM t'],
+    ['postgres', "SELECT nextval('s')"],
+    ['postgres', "COPY t FROM '/tmp/t.csv'"],
+    ['postgres', 'COPY t FROM STDIN'],
+    ['postgres', "COPY t TO '/tmp/t.csv'"],
+    ['postgres', 'LOCK TABLE t'],
+    ['postgres', 'REFRESH MATERIALIZED VIEW v'],
+    ['postgres', 'VACUUM t'],
+    ['postgres', 'DO $$ BEGIN DELETE FROM t; END $$'],
+    ['postgres', 'CALL p()'],
+    ['mysql', "SELECT * FROM t INTO OUTFILE '/tmp/t.csv'"],
+    ['mysql', "SELECT * INTO DUMPFILE '/tmp/x' FROM t"],
+    ['mysql', "LOAD DATA INFILE '/tmp/x' INTO TABLE t"],
+    ['mysql', 'REPLACE INTO t VALUES (1)'],
+    ['mysql', 'WITH x AS (SELECT 1) DELETE FROM t'],
+    ['mysql', '/*!40000 ALTER TABLE t DISABLE KEYS */'],
+    ['mariadb', 'DELETE FROM t RETURNING id'],
+    ['sqlite', 'PRAGMA journal_mode = WAL'],
+    ['sqlite', 'PRAGMA optimize'],
+    ['sqlite', "SELECT load_extension('x')"],
+    ['sqlite', "VACUUM INTO 'backup.db'"],
+    ['sqlite', 'INSERT OR REPLACE INTO t VALUES (1)'],
+    ['generic', 'SELECT * INTO t2 FROM t'],
+  ])('never calls a data-modifying statement a read (%s: %s)', (dialect, statement) => {
+    expect(classify(statement, dialect).kind).not.toBe('read');
   });
 });
