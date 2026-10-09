@@ -9,6 +9,7 @@ import type {
 } from '@suite/driver-api';
 
 import { commandOf } from './execute';
+import { SqliteIntrospector } from './introspector';
 import { openOptions } from './options';
 import { WorkerClient } from './worker/client';
 import type { OpenOptions, QueryParam, QueryRow } from './worker/protocol';
@@ -25,16 +26,9 @@ export function versionNumber(version: string): number | null {
 const cancelled = () => ftError('CANCELLED', 'The statement was cancelled');
 const ROLLED_BACK = 'The statement was cancelled, so the open transaction was rolled back.';
 
-const notYet = (what: string) => ftError('UNSUPPORTED', `${what} is not implemented yet (WP 1.3)`);
-
-/** Until introspection lands, every call says so. */
-const pendingIntrospector: Introspector = new Proxy({} as Introspector, {
-  get: (_target, name) => () => Promise.reject(notYet(`Introspection (${String(name)})`)),
-});
-
 export class SqliteSession implements DriverSession {
   readonly server: ServerInfo;
-  readonly introspector: Introspector = pendingIntrospector;
+  readonly introspector: Introspector;
   private client: WorkerClient | null;
   private closed = false;
   /** Calls in flight, and the `onNotice` of the statement among them. */
@@ -49,6 +43,11 @@ export class SqliteSession implements DriverSession {
   ) {
     this.client = client;
     this.server = { version: client.version, versionNumber: versionNumber(client.version), flavor: null };
+    this.introspector = new SqliteIntrospector(
+      (sql, params) => this.run(sql, params),
+      options.file,
+      client.version,
+    );
   }
 
   /** The current worker's thread id, which changes when a cancel restarts it. */
