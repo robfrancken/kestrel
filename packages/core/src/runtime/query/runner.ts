@@ -16,6 +16,7 @@ import { tokenize } from '@suite/sql-tools';
 import type { EventBus, Logger, OriginPort, ResultStore, ResultWriter, SafetyGate } from '../../services';
 import type { AppStore } from '../../store/types';
 import type { RuntimeConnectionManager } from '../connection-manager';
+import type { ConnectionRuntime } from '../connection-runtime';
 import type { RuntimeSession } from '../managed-session';
 import { summarize } from '../safety';
 import { toEditorPosition } from './positions';
@@ -36,6 +37,13 @@ export interface QueryRunner {
     origin: OriginPort,
     signal?: AbortSignal,
   ): Promise<RunStarted | ConfirmationRequired>;
+  /**
+   * Ends the running statement as `cancelled` (through the driver's cancel) and skips the rest. A no-op for an
+   * unknown or finished run; NOT_FOUND for another window's run.
+   */
+  cancel(runId: string, origin: OriginPort): Promise<void>;
+  /** Cancels every run of a window that went away. */
+  releaseOrigin(origin: OriginPort): void;
 }
 
 export interface QueryRunnerDeps {
@@ -52,13 +60,21 @@ export interface QueryRunnerDeps {
 
 /** Rows per driver batch. */
 const BATCH_SIZE = 1000;
+/** How long a cancel waits for the driver's own cancel before the core stops waiting for the statement. */
+const CANCEL_FALLBACK_MS = 500;
 
 interface Run {
   runId: string;
   origin: OriginPort;
   connectionId: string;
+  /** Aborted once the run is cancelled: the running statement's signal and the loop both follow it. */
   controller: AbortController;
+  cancelRequested: boolean;
+  /** The session running a statement right now. */
+  current: RuntimeSession | null;
 }
+
+const isCancelled = (run: Run): boolean => run.cancelRequested || run.controller.signal.aborted;
 
 type StatementStatus = 'ok' | 'error' | 'cancelled';
 
@@ -105,6 +121,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
           )
         : null;
 
+    let runtime: ConnectionRuntime | null = null;
     let session: RuntimeSession | null = null;
     let attempted = false;
     let writer: ResultWriter | null = null;
@@ -117,12 +134,13 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
     const notices: string[] = [];
 
     try {
-      const runtime = connections.ready(params.connectionId);
+      runtime = connections.ready(params.connectionId);
       session = await connections.session(params.connectionId, params.sessionKey, {
         database: runtime.selectedDatabase(params.sessionKey),
       });
       const sql = params.options?.explain ? runtime.dialect().explain(statement.sql) : statement.sql;
       attempted = true;
+      run.current = session;
       result = await session.execute(sql, {
         origin: 'editor',
         signal: controller.signal,
@@ -159,14 +177,14 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
             hint: 'Raise the statement timeout in the settings, or set it to 0 for none.',
           }),
         );
-      else if (truncated && !run.controller.signal.aborted)
+      else if (truncated && !isCancelled(run))
         result = {
           returnedRows: true,
           rowsAffected: null,
           command: commandOf(statement.sql),
           lastInsertId: null,
         };
-      else if (run.controller.signal.aborted || failure.code === 'CANCELLED') status = 'cancelled';
+      else if (isCancelled(run) || failure.code === 'CANCELLED') status = 'cancelled';
       else
         error = toEditorPosition(failure, {
           sql: params.sql,
@@ -178,6 +196,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
     } finally {
       if (timer) clearTimeout(timer);
       run.controller.signal.removeEventListener('abort', stop);
+      run.current = null;
     }
 
     const opened = writer as ResultWriter | null;
@@ -198,7 +217,8 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
         ref: null,
       });
     }
-    if (session) connections.ready(params.connectionId).broadcastSession(session);
+    // The runtime as it was when the statement started: the connection may have closed since.
+    if (runtime && session) runtime.broadcastSession(session);
 
     events.toOrigin(origin, 'query.statementFinished', {
       ...base,
@@ -241,7 +261,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
     let halted: 'error' | 'cancelled' | null = null;
     let anyError = false;
     for (const statement of statements) {
-      if (halted === null && run.controller.signal.aborted) halted = 'cancelled';
+      if (halted === null && isCancelled(run)) halted = 'cancelled';
       if (halted !== null) {
         events.toOrigin(run.origin, 'query.statementFinished', {
           runId: run.runId,
@@ -293,6 +313,8 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
         origin,
         connectionId: params.connectionId,
         controller: new AbortController(),
+        cancelRequested: false,
+        current: null,
       };
       runs.set(run.runId, run);
       // After the response: no event for this run may arrive before the window knows its runId.
@@ -310,5 +332,49 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
       }, 0);
       return { status: 'started', runId: run.runId, statements };
     },
+
+    async cancel(runId, origin) {
+      const run = runs.get(runId);
+      if (!run) return;
+      if (run.origin.id !== origin.id) throw ftError('NOT_FOUND', `Run ${runId} not found`);
+      if (run.cancelRequested) return;
+      run.cancelRequested = true;
+      const session = run.current;
+      if (!session) {
+        run.controller.abort();
+        return;
+      }
+      // The server stops the statement; if that takes too long or fails, the core stops waiting for it.
+      const fallback = setTimeout(() => run.controller.abort(), CANCEL_FALLBACK_MS);
+      try {
+        await cancelOnServer(run.connectionId, session);
+      } catch (caught) {
+        logger.warn('Cancelling a statement on the server failed', { code: toFtError(caught).code });
+      } finally {
+        clearTimeout(fallback);
+        run.controller.abort();
+      }
+    },
+
+    releaseOrigin(origin) {
+      for (const run of runs.values()) {
+        if (run.origin.id !== origin.id || run.cancelRequested) continue;
+        run.cancelRequested = true;
+        run.controller.abort();
+      }
+    },
   };
+
+  /** descriptor.cancel with a short-lived auxiliary connection to the same database, which the driver closes. */
+  async function cancelOnServer(connectionId: string, session: RuntimeSession): Promise<void> {
+    const runtime = connections.ready(connectionId);
+    await runtime.descriptor.cancel(session.driver, async () => {
+      const connector = runtime.connector;
+      if (!connector) throw ftError('NOT_FOUND', `Connection ${connectionId} is not open`);
+      return runtime.descriptor.connect(
+        await connector.params(session.database),
+        new AbortController().signal,
+      );
+    });
+  }
 }

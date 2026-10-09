@@ -54,6 +54,10 @@ export function runtimeInternals(services: { connections: ConnectionManager }): 
   if (!internals) throw ftError('INTERNAL', 'The connection runtime was not created by createRuntime');
   return {
     ...internals,
+    async releaseOrigin(origin) {
+      queryRunners.get(services.connections)?.releaseOrigin(origin);
+      await internals.releaseOrigin(origin);
+    },
     get queries() {
       const queries = queryRunners.get(services.connections);
       if (!queries) throw ftError('INTERNAL', 'The query runner was not created by createRuntime');

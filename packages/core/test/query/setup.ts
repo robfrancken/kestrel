@@ -62,15 +62,18 @@ export async function setupQuery(
     paths: { dataDir: root, tempDir: path.join(root, 'tmp'), logsDir: path.join(root, 'logs') },
   });
   const internals = runtimeInternals(runtime);
-  const runner = createQueryRunner({
-    connections: internals.connections,
-    results: runtime.results,
-    safety: runtime.safety,
-    store,
-    events,
-    logger: silentLogger,
-    ...options.runner,
-  });
+  // The runner createRuntime registers, unless a test needs other settings (a second runner then runs beside it).
+  const runner = options.runner
+    ? createQueryRunner({
+        connections: internals.connections,
+        results: runtime.results,
+        safety: runtime.safety,
+        store,
+        events,
+        logger: silentLogger,
+        ...options.runner,
+      })
+    : internals.queries;
   cleanups.push(() => rmSync(root, { recursive: true, force: true }));
   await runtime.connections.open('conn-1', windowA);
 
