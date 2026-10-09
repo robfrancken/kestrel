@@ -42,8 +42,9 @@ function check(item: CorpusCase): void {
 }
 
 describe('corpus', () => {
-  it(`loads (${corpus.length} cases)`, () => {
-    expect(corpus.length).toBeGreaterThan(0);
+  // WP 1.4 acceptance criterion 2.
+  it(`has at least 300 cases (${corpus.length})`, () => {
+    expect(corpus.length).toBeGreaterThanOrEqual(300);
   });
 
   for (const item of corpus) {
