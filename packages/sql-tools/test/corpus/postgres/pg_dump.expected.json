@@ -1,0 +1,331 @@
+{
+  "source": "psql -L (statements psql sent to the server), plus the psql meta-command lines as statements of their own",
+  "knownFailure": "psql meta-commands, COPY … FROM stdin data, BEGIN ATOMIC and parenthesised rule actions (Task 2)",
+  "statements": [
+    {
+      "start": 35,
+      "end": 108,
+      "text": "\\restrict nBzIuUqDFuy6KJUvcaNXkiXtkfNkDIejYyslNKDGcDSrslMwty5kuL2IiwiJXaj"
+    },
+    {
+      "start": 232,
+      "end": 257,
+      "text": "SET statement_timeout = 0"
+    },
+    {
+      "start": 259,
+      "end": 279,
+      "text": "SET lock_timeout = 0"
+    },
+    {
+      "start": 281,
+      "end": 324,
+      "text": "SET idle_in_transaction_session_timeout = 0"
+    },
+    {
+      "start": 326,
+      "end": 353,
+      "text": "SET transaction_timeout = 0"
+    },
+    {
+      "start": 355,
+      "end": 383,
+      "text": "SET client_encoding = 'UTF8'"
+    },
+    {
+      "start": 385,
+      "end": 421,
+      "text": "SET standard_conforming_strings = on"
+    },
+    {
+      "start": 423,
+      "end": 477,
+      "text": "SELECT pg_catalog.set_config('search_path', '', false)"
+    },
+    {
+      "start": 479,
+      "end": 512,
+      "text": "SET check_function_bodies = false"
+    },
+    {
+      "start": 514,
+      "end": 537,
+      "text": "SET xmloption = content"
+    },
+    {
+      "start": 539,
+      "end": 572,
+      "text": "SET client_min_messages = warning"
+    },
+    {
+      "start": 574,
+      "end": 596,
+      "text": "SET row_security = off"
+    },
+    {
+      "start": 666,
+      "end": 688,
+      "text": "CREATE SCHEMA ft_other"
+    },
+    {
+      "start": 692,
+      "end": 731,
+      "text": "ALTER SCHEMA ft_other OWNER TO postgres"
+    },
+    {
+      "start": 803,
+      "end": 874,
+      "text": "CREATE TYPE public.ft_mood AS ENUM (\n    'sad',\n    'ok',\n    'happy'\n)"
+    },
+    {
+      "start": 878,
+      "end": 921,
+      "text": "ALTER TYPE public.ft_mood OWNER TO postgres"
+    },
+    {
+      "start": 1017,
+      "end": 1219,
+      "text": "CREATE FUNCTION public.ft_atomic(a integer, b integer) RETURNS integer\n    LANGUAGE sql\n    BEGIN ATOMIC\n SELECT\n         CASE\n             WHEN (a > b) THEN a\n             ELSE b\n         END AS b;\nEND"
+    },
+    {
+      "start": 1223,
+      "end": 1294,
+      "text": "ALTER FUNCTION public.ft_atomic(a integer, b integer) OWNER TO postgres"
+    },
+    {
+      "start": 1377,
+      "end": 1612,
+      "text": "CREATE FUNCTION public.ft_fn(x integer) RETURNS integer\n    LANGUAGE plpgsql\n    AS $_$\nBEGIN\n  -- a comment; inside the body\n  IF x > 0 THEN\n    RETURN x * 2;\n  END IF;\n  RETURN 'a;b'::text = 'x' AND $tag$ nested $tag$ = 'y';\nEND;\n$_$"
+    },
+    {
+      "start": 1616,
+      "end": 1672,
+      "text": "ALTER FUNCTION public.ft_fn(x integer) OWNER TO postgres"
+    },
+    {
+      "start": 1758,
+      "end": 1889,
+      "text": "CREATE PROCEDURE public.ft_proc(IN n integer)\n    LANGUAGE plpgsql\n    AS $$\nBEGIN\n  INSERT INTO ft_nokey VALUES (n, 'x;y');\nEND\n$$"
+    },
+    {
+      "start": 1893,
+      "end": 1955,
+      "text": "ALTER PROCEDURE public.ft_proc(IN n integer) OWNER TO postgres"
+    },
+    {
+      "start": 2035,
+      "end": 2178,
+      "text": "CREATE FUNCTION public.ft_trg_fn() RETURNS trigger\n    LANGUAGE plpgsql\n    AS $$ BEGIN NEW.total := coalesce(NEW.total, 0); RETURN NEW; END $$"
+    },
+    {
+      "start": 2182,
+      "end": 2233,
+      "text": "ALTER FUNCTION public.ft_trg_fn() OWNER TO postgres"
+    },
+    {
+      "start": 2236,
+      "end": 2263,
+      "text": "SET default_tablespace = ''"
+    },
+    {
+      "start": 2266,
+      "end": 2304,
+      "text": "SET default_table_access_method = heap"
+    },
+    {
+      "start": 2384,
+      "end": 2461,
+      "text": "CREATE TABLE ft_other.ft_customers (\n    id integer NOT NULL,\n    name text\n)"
+    },
+    {
+      "start": 2465,
+      "end": 2516,
+      "text": "ALTER TABLE ft_other.ft_customers OWNER TO postgres"
+    },
+    {
+      "start": 2598,
+      "end": 2688,
+      "text": "CREATE TABLE public.\"Weird \"\"Name\"\" Tbl\" (\n    \"Spaced Col\" text,\n    \"ünï;cödé\" integer\n)"
+    },
+    {
+      "start": 2692,
+      "end": 2749,
+      "text": "ALTER TABLE public.\"Weird \"\"Name\"\" Tbl\" OWNER TO postgres"
+    },
+    {
+      "start": 2827,
+      "end": 2981,
+      "text": "CREATE TABLE public.ft_customers (\n    id integer NOT NULL,\n    email text NOT NULL,\n    note text,\n    mood public.ft_mood DEFAULT 'ok'::public.ft_mood\n)"
+    },
+    {
+      "start": 2985,
+      "end": 3034,
+      "text": "ALTER TABLE public.ft_customers OWNER TO postgres"
+    },
+    {
+      "start": 3120,
+      "end": 3204,
+      "text": "COMMENT ON TABLE public.ft_customers IS 'Customers; with a semicolon and ''quotes'''"
+    },
+    {
+      "start": 3298,
+      "end": 3385,
+      "text": "COMMENT ON COLUMN public.ft_customers.email IS 'E-mail -- not a comment /* nor this */'"
+    },
+    {
+      "start": 3461,
+      "end": 3701,
+      "text": "CREATE TABLE public.ft_orders (\n    id integer NOT NULL,\n    customer_id integer NOT NULL,\n    total numeric(10,2),\n    placed_at timestamp with time zone DEFAULT now(),\n    CONSTRAINT ft_orders_total_check CHECK ((total >= (0)::numeric))\n)"
+    },
+    {
+      "start": 3705,
+      "end": 3751,
+      "text": "ALTER TABLE public.ft_orders OWNER TO postgres"
+    },
+    {
+      "start": 3839,
+      "end": 3992,
+      "text": "CREATE MATERIALIZED VIEW public.ft_matview AS\n SELECT customer_id,\n    sum(total) AS total\n   FROM public.ft_orders\n  GROUP BY customer_id\n  WITH NO DATA"
+    },
+    {
+      "start": 3996,
+      "end": 4055,
+      "text": "ALTER MATERIALIZED VIEW public.ft_matview OWNER TO postgres"
+    },
+    {
+      "start": 4129,
+      "end": 4187,
+      "text": "CREATE TABLE public.ft_nokey (\n    a integer,\n    b text\n)"
+    },
+    {
+      "start": 4191,
+      "end": 4236,
+      "text": "ALTER TABLE public.ft_nokey OWNER TO postgres"
+    },
+    {
+      "start": 4321,
+      "end": 4455,
+      "text": "CREATE SEQUENCE public.ft_orders_id_seq\n    AS integer\n    START WITH 1\n    INCREMENT BY 1\n    NO MINVALUE\n    NO MAXVALUE\n    CACHE 1"
+    },
+    {
+      "start": 4459,
+      "end": 4515,
+      "text": "ALTER SEQUENCE public.ft_orders_id_seq OWNER TO postgres"
+    },
+    {
+      "start": 4609,
+      "end": 4676,
+      "text": "ALTER SEQUENCE public.ft_orders_id_seq OWNED BY public.ft_orders.id"
+    },
+    {
+      "start": 4752,
+      "end": 4862,
+      "text": "CREATE SEQUENCE public.ft_seq\n    START WITH 10\n    INCREMENT BY 1\n    NO MINVALUE\n    NO MAXVALUE\n    CACHE 1"
+    },
+    {
+      "start": 4866,
+      "end": 4912,
+      "text": "ALTER SEQUENCE public.ft_seq OWNER TO postgres"
+    },
+    {
+      "start": 4984,
+      "end": 5091,
+      "text": "CREATE VIEW public.ft_view AS\n SELECT id,\n    email\n   FROM public.ft_customers\n  WHERE (note <> ';'::text)"
+    },
+    {
+      "start": 5095,
+      "end": 5138,
+      "text": "ALTER VIEW public.ft_view OWNER TO postgres"
+    },
+    {
+      "start": 5218,
+      "end": 5324,
+      "text": "ALTER TABLE ONLY public.ft_orders ALTER COLUMN id SET DEFAULT nextval('public.ft_orders_id_seq'::regclass)"
+    },
+    {
+      "start": 5419,
+      "end": 5467,
+      "text": "COPY ft_other.ft_customers (id, name) FROM stdin"
+    },
+    {
+      "start": 5575,
+      "end": 5645,
+      "text": "COPY public.\"Weird \"\"Name\"\" Tbl\" (\"Spaced Col\", \"ünï;cödé\") FROM stdin"
+    },
+    {
+      "start": 5747,
+      "end": 5806,
+      "text": "COPY public.ft_customers (id, email, note, mood) FROM stdin"
+    },
+    {
+      "start": 6003,
+      "end": 6041,
+      "text": "COPY public.ft_nokey (a, b) FROM stdin"
+    },
+    {
+      "start": 6167,
+      "end": 6235,
+      "text": "COPY public.ft_orders (id, customer_id, total, placed_at) FROM stdin"
+    },
+    {
+      "start": 6447,
+      "end": 6507,
+      "text": "SELECT pg_catalog.setval('public.ft_orders_id_seq', 3, true)"
+    },
+    {
+      "start": 6587,
+      "end": 6639,
+      "text": "SELECT pg_catalog.setval('public.ft_seq', 10, false)"
+    },
+    {
+      "start": 6743,
+      "end": 6835,
+      "text": "ALTER TABLE ONLY ft_other.ft_customers\n    ADD CONSTRAINT ft_customers_pkey PRIMARY KEY (id)"
+    },
+    {
+      "start": 6942,
+      "end": 7035,
+      "text": "ALTER TABLE ONLY public.ft_customers\n    ADD CONSTRAINT ft_customers_email_key UNIQUE (email)"
+    },
+    {
+      "start": 7137,
+      "end": 7227,
+      "text": "ALTER TABLE ONLY public.ft_customers\n    ADD CONSTRAINT ft_customers_pkey PRIMARY KEY (id)"
+    },
+    {
+      "start": 7323,
+      "end": 7407,
+      "text": "ALTER TABLE ONLY public.ft_orders\n    ADD CONSTRAINT ft_orders_pkey PRIMARY KEY (id)"
+    },
+    {
+      "start": 7495,
+      "end": 7586,
+      "text": "CREATE INDEX ft_orders_cust_placed ON public.ft_orders USING btree (customer_id, placed_at)"
+    },
+    {
+      "start": 7673,
+      "end": 7871,
+      "text": "CREATE RULE ft_nokey_log AS\n    ON DELETE TO public.ft_nokey DO ( INSERT INTO public.ft_nokey (a, b)\n  VALUES (0, 'deleted'::text);\n INSERT INTO public.ft_nokey (a, b)\n  VALUES (1, 'twice'::text);\n)"
+    },
+    {
+      "start": 7956,
+      "end": 8060,
+      "text": "CREATE TRIGGER ft_trg BEFORE INSERT ON public.ft_orders FOR EACH ROW EXECUTE FUNCTION public.ft_trg_fn()"
+    },
+    {
+      "start": 8171,
+      "end": 8329,
+      "text": "ALTER TABLE ONLY public.ft_orders\n    ADD CONSTRAINT ft_orders_customer_id_fkey FOREIGN KEY (customer_id) REFERENCES public.ft_customers(id) ON DELETE CASCADE"
+    },
+    {
+      "start": 8423,
+      "end": 8466,
+      "text": "REFRESH MATERIALIZED VIEW public.ft_matview"
+    },
+    {
+      "start": 8514,
+      "end": 8589,
+      "text": "\\unrestrict nBzIuUqDFuy6KJUvcaNXkiXtkfNkDIejYyslNKDGcDSrslMwty5kuL2IiwiJXaj"
+    }
+  ]
+}

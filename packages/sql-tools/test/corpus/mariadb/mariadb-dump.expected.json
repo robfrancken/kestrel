@@ -1,0 +1,646 @@
+{
+  "source": "mysql -vvv --comments (statements the client sent to the server)",
+  "knownFailure": "DELIMITER directive and executable comments (Task 2)",
+  "statements": [
+    {
+      "start": 0,
+      "end": 322,
+      "text": "/*M!999999\\- enable the sandbox mode */ \n-- MariaDB dump 10.20-11.8.9-MariaDB, for debian-linux-gnu (aarch64)\n--\n-- Host: localhost    Database: ft_wp14_dump\n-- ------------------------------------------------------\n-- Server version\t11.8.9-MariaDB-ubu2404\n\n/*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */"
+    },
+    {
+      "start": 324,
+      "end": 390,
+      "text": "/*!40101 SET @OLD_CHARACTER_SET_RESULTS=@@CHARACTER_SET_RESULTS */"
+    },
+    {
+      "start": 392,
+      "end": 456,
+      "text": "/*!40101 SET @OLD_COLLATION_CONNECTION=@@COLLATION_CONNECTION */"
+    },
+    {
+      "start": 458,
+      "end": 487,
+      "text": "/*!40101 SET NAMES utf8mb4 */"
+    },
+    {
+      "start": 489,
+      "end": 531,
+      "text": "/*!40103 SET @OLD_TIME_ZONE=@@TIME_ZONE */"
+    },
+    {
+      "start": 533,
+      "end": 567,
+      "text": "/*!40103 SET TIME_ZONE='+00:00' */"
+    },
+    {
+      "start": 569,
+      "end": 636,
+      "text": "/*!40014 SET @OLD_UNIQUE_CHECKS=@@UNIQUE_CHECKS, UNIQUE_CHECKS=0 */"
+    },
+    {
+      "start": 638,
+      "end": 720,
+      "text": "/*!40014 SET @OLD_FOREIGN_KEY_CHECKS=@@FOREIGN_KEY_CHECKS, FOREIGN_KEY_CHECKS=0 */"
+    },
+    {
+      "start": 722,
+      "end": 796,
+      "text": "/*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */"
+    },
+    {
+      "start": 798,
+      "end": 870,
+      "text": "/*M!100616 SET @OLD_NOTE_VERBOSITY=@@NOTE_VERBOSITY, NOTE_VERBOSITY=0 */"
+    },
+    {
+      "start": 928,
+      "end": 967,
+      "text": "DROP TABLE IF EXISTS `Weird \"Name\" Tbl`"
+    },
+    {
+      "start": 969,
+      "end": 1030,
+      "text": "/*!40101 SET @saved_cs_client     = @@character_set_client */"
+    },
+    {
+      "start": 1032,
+      "end": 1078,
+      "text": "/*!40101 SET character_set_client = utf8mb4 */"
+    },
+    {
+      "start": 1080,
+      "end": 1251,
+      "text": "CREATE TABLE `Weird \"Name\" Tbl` (\n  `Spaced Col` text DEFAULT NULL,\n  `ünï;cödé` int(11) DEFAULT NULL\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci"
+    },
+    {
+      "start": 1253,
+      "end": 1308,
+      "text": "/*!40101 SET character_set_client = @saved_cs_client */"
+    },
+    {
+      "start": 1363,
+      "end": 1411,
+      "text": "SET @OLD_AUTOCOMMIT=@@AUTOCOMMIT, @@AUTOCOMMIT=0"
+    },
+    {
+      "start": 1413,
+      "end": 1449,
+      "text": "LOCK TABLES `Weird \"Name\" Tbl` WRITE"
+    },
+    {
+      "start": 1451,
+      "end": 1506,
+      "text": "/*!40000 ALTER TABLE `Weird \"Name\" Tbl` DISABLE KEYS */"
+    },
+    {
+      "start": 1508,
+      "end": 1555,
+      "text": "INSERT INTO `Weird \"Name\" Tbl` VALUES\n('x;y',1)"
+    },
+    {
+      "start": 1557,
+      "end": 1611,
+      "text": "/*!40000 ALTER TABLE `Weird \"Name\" Tbl` ENABLE KEYS */"
+    },
+    {
+      "start": 1613,
+      "end": 1626,
+      "text": "UNLOCK TABLES"
+    },
+    {
+      "start": 1628,
+      "end": 1634,
+      "text": "COMMIT"
+    },
+    {
+      "start": 1636,
+      "end": 1666,
+      "text": "SET AUTOCOMMIT=@OLD_AUTOCOMMIT"
+    },
+    {
+      "start": 1720,
+      "end": 1755,
+      "text": "DROP TABLE IF EXISTS `ft_customers`"
+    },
+    {
+      "start": 1757,
+      "end": 1818,
+      "text": "/*!40101 SET @saved_cs_client     = @@character_set_client */"
+    },
+    {
+      "start": 1820,
+      "end": 1866,
+      "text": "/*!40101 SET character_set_client = utf8mb4 */"
+    },
+    {
+      "start": 1868,
+      "end": 2243,
+      "text": "CREATE TABLE `ft_customers` (\n  `id` int(11) NOT NULL,\n  `email` varchar(100) NOT NULL COMMENT 'E-mail; -- not a comment',\n  `note` text DEFAULT NULL,\n  `mood` enum('sad','ok','happy') DEFAULT 'ok',\n  PRIMARY KEY (`id`),\n  UNIQUE KEY `email` (`email`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci COMMENT='Customers; with ''quotes'' and \\\\ backslash'"
+    },
+    {
+      "start": 2245,
+      "end": 2300,
+      "text": "/*!40101 SET character_set_client = @saved_cs_client */"
+    },
+    {
+      "start": 2351,
+      "end": 2399,
+      "text": "SET @OLD_AUTOCOMMIT=@@AUTOCOMMIT, @@AUTOCOMMIT=0"
+    },
+    {
+      "start": 2401,
+      "end": 2433,
+      "text": "LOCK TABLES `ft_customers` WRITE"
+    },
+    {
+      "start": 2435,
+      "end": 2486,
+      "text": "/*!40000 ALTER TABLE `ft_customers` DISABLE KEYS */"
+    },
+    {
+      "start": 2488,
+      "end": 2665,
+      "text": "INSERT INTO `ft_customers` VALUES\n(1,'a@example.com','tab\there; and a \\\\ backslash and \\' quote','happy'),\n(2,'b@example.com','it\\'s; fine','sad'),\n(3,'c@example.com',NULL,'ok')"
+    },
+    {
+      "start": 2667,
+      "end": 2717,
+      "text": "/*!40000 ALTER TABLE `ft_customers` ENABLE KEYS */"
+    },
+    {
+      "start": 2719,
+      "end": 2732,
+      "text": "UNLOCK TABLES"
+    },
+    {
+      "start": 2734,
+      "end": 2740,
+      "text": "COMMIT"
+    },
+    {
+      "start": 2742,
+      "end": 2772,
+      "text": "SET AUTOCOMMIT=@OLD_AUTOCOMMIT"
+    },
+    {
+      "start": 2822,
+      "end": 2853,
+      "text": "DROP TABLE IF EXISTS `ft_nokey`"
+    },
+    {
+      "start": 2855,
+      "end": 2916,
+      "text": "/*!40101 SET @saved_cs_client     = @@character_set_client */"
+    },
+    {
+      "start": 2918,
+      "end": 2964,
+      "text": "/*!40101 SET character_set_client = utf8mb4 */"
+    },
+    {
+      "start": 2966,
+      "end": 3113,
+      "text": "CREATE TABLE `ft_nokey` (\n  `a` int(11) DEFAULT NULL,\n  `b` text DEFAULT NULL\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci"
+    },
+    {
+      "start": 3115,
+      "end": 3170,
+      "text": "/*!40101 SET character_set_client = @saved_cs_client */"
+    },
+    {
+      "start": 3217,
+      "end": 3265,
+      "text": "SET @OLD_AUTOCOMMIT=@@AUTOCOMMIT, @@AUTOCOMMIT=0"
+    },
+    {
+      "start": 3267,
+      "end": 3295,
+      "text": "LOCK TABLES `ft_nokey` WRITE"
+    },
+    {
+      "start": 3297,
+      "end": 3344,
+      "text": "/*!40000 ALTER TABLE `ft_nokey` DISABLE KEYS */"
+    },
+    {
+      "start": 3346,
+      "end": 3438,
+      "text": "INSERT INTO `ft_nokey` VALUES\n(5,'multi\\nline;\\n/* not a comment */ -- nor this\\n#nor this')"
+    },
+    {
+      "start": 3440,
+      "end": 3486,
+      "text": "/*!40000 ALTER TABLE `ft_nokey` ENABLE KEYS */"
+    },
+    {
+      "start": 3488,
+      "end": 3501,
+      "text": "UNLOCK TABLES"
+    },
+    {
+      "start": 3503,
+      "end": 3509,
+      "text": "COMMIT"
+    },
+    {
+      "start": 3511,
+      "end": 3541,
+      "text": "SET AUTOCOMMIT=@OLD_AUTOCOMMIT"
+    },
+    {
+      "start": 3592,
+      "end": 3624,
+      "text": "DROP TABLE IF EXISTS `ft_orders`"
+    },
+    {
+      "start": 3626,
+      "end": 3687,
+      "text": "/*!40101 SET @saved_cs_client     = @@character_set_client */"
+    },
+    {
+      "start": 3689,
+      "end": 3735,
+      "text": "/*!40101 SET character_set_client = utf8mb4 */"
+    },
+    {
+      "start": 3737,
+      "end": 4225,
+      "text": "CREATE TABLE `ft_orders` (\n  `id` int(11) NOT NULL AUTO_INCREMENT,\n  `customer_id` int(11) NOT NULL,\n  `total` decimal(10,2) DEFAULT NULL CHECK (`total` >= 0),\n  `placed_at` datetime DEFAULT '2026-01-02 03:04:05',\n  PRIMARY KEY (`id`),\n  KEY `ft_orders_cust_placed` (`customer_id`,`placed_at`),\n  CONSTRAINT `ft_orders_fk` FOREIGN KEY (`customer_id`) REFERENCES `ft_customers` (`id`) ON DELETE CASCADE\n) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci"
+    },
+    {
+      "start": 4227,
+      "end": 4282,
+      "text": "/*!40101 SET character_set_client = @saved_cs_client */"
+    },
+    {
+      "start": 4330,
+      "end": 4378,
+      "text": "SET @OLD_AUTOCOMMIT=@@AUTOCOMMIT, @@AUTOCOMMIT=0"
+    },
+    {
+      "start": 4380,
+      "end": 4409,
+      "text": "LOCK TABLES `ft_orders` WRITE"
+    },
+    {
+      "start": 4411,
+      "end": 4459,
+      "text": "/*!40000 ALTER TABLE `ft_orders` DISABLE KEYS */"
+    },
+    {
+      "start": 4461,
+      "end": 4594,
+      "text": "INSERT INTO `ft_orders` VALUES\n(1,1,10.50,'2026-01-02 03:04:05'),\n(2,2,20.00,'2026-01-02 03:04:05'),\n(3,3,0.00,'2026-01-02 03:04:05')"
+    },
+    {
+      "start": 4596,
+      "end": 4643,
+      "text": "/*!40000 ALTER TABLE `ft_orders` ENABLE KEYS */"
+    },
+    {
+      "start": 4645,
+      "end": 4658,
+      "text": "UNLOCK TABLES"
+    },
+    {
+      "start": 4660,
+      "end": 4666,
+      "text": "COMMIT"
+    },
+    {
+      "start": 4668,
+      "end": 4698,
+      "text": "SET AUTOCOMMIT=@OLD_AUTOCOMMIT"
+    },
+    {
+      "start": 4700,
+      "end": 4762,
+      "text": "/*!50003 SET @saved_cs_client      = @@character_set_client */"
+    },
+    {
+      "start": 4765,
+      "end": 4828,
+      "text": "/*!50003 SET @saved_cs_results     = @@character_set_results */"
+    },
+    {
+      "start": 4831,
+      "end": 4893,
+      "text": "/*!50003 SET @saved_col_connection = @@collation_connection */"
+    },
+    {
+      "start": 4896,
+      "end": 4943,
+      "text": "/*!50003 SET character_set_client  = utf8mb4 */"
+    },
+    {
+      "start": 4946,
+      "end": 4993,
+      "text": "/*!50003 SET character_set_results = utf8mb4 */"
+    },
+    {
+      "start": 4996,
+      "end": 5057,
+      "text": "/*!50003 SET collation_connection  = utf8mb4_uca1400_ai_ci */"
+    },
+    {
+      "start": 5060,
+      "end": 5110,
+      "text": "/*!50003 SET @saved_sql_mode       = @@sql_mode */"
+    },
+    {
+      "start": 5113,
+      "end": 5244,
+      "text": "/*!50003 SET sql_mode              = 'STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION' */"
+    },
+    {
+      "start": 5260,
+      "end": 5435,
+      "text": "/*!50003 CREATE*/ /*!50017 DEFINER=`root`@`localhost`*/ /*!50003 TRIGGER ft_trg BEFORE INSERT ON ft_orders FOR EACH ROW\nBEGIN\n  SET NEW.total = coalesce(NEW.total, 0);\nEND \n*/"
+    },
+    {
+      "start": 5450,
+      "end": 5505,
+      "text": "/*!50003 SET sql_mode              = @saved_sql_mode */"
+    },
+    {
+      "start": 5508,
+      "end": 5564,
+      "text": "/*!50003 SET character_set_client  = @saved_cs_client */"
+    },
+    {
+      "start": 5567,
+      "end": 5624,
+      "text": "/*!50003 SET character_set_results = @saved_cs_results */"
+    },
+    {
+      "start": 5627,
+      "end": 5688,
+      "text": "/*!50003 SET collation_connection  = @saved_col_connection */"
+    },
+    {
+      "start": 5747,
+      "end": 5777,
+      "text": "DROP TABLE IF EXISTS `ft_view`"
+    },
+    {
+      "start": 5779,
+      "end": 5819,
+      "text": "/*!50001 DROP VIEW IF EXISTS `ft_view`*/"
+    },
+    {
+      "start": 5821,
+      "end": 5870,
+      "text": "SET @saved_cs_client     = @@character_set_client"
+    },
+    {
+      "start": 5872,
+      "end": 5906,
+      "text": "SET character_set_client = utf8mb4"
+    },
+    {
+      "start": 5908,
+      "end": 5983,
+      "text": "/*!50001 CREATE VIEW `ft_view` AS SELECT\n NULL AS `id`,\n NULL AS `email` */"
+    },
+    {
+      "start": 5985,
+      "end": 6028,
+      "text": "SET character_set_client = @saved_cs_client"
+    },
+    {
+      "start": 6138,
+      "end": 6188,
+      "text": "/*!50003 SET @saved_sql_mode       = @@sql_mode */"
+    },
+    {
+      "start": 6191,
+      "end": 6322,
+      "text": "/*!50003 SET sql_mode              = 'STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION' */"
+    },
+    {
+      "start": 6325,
+      "end": 6368,
+      "text": "/*!50003 DROP FUNCTION IF EXISTS `ft_fn` */"
+    },
+    {
+      "start": 6370,
+      "end": 6432,
+      "text": "/*!50003 SET @saved_cs_client      = @@character_set_client */"
+    },
+    {
+      "start": 6435,
+      "end": 6498,
+      "text": "/*!50003 SET @saved_cs_results     = @@character_set_results */"
+    },
+    {
+      "start": 6501,
+      "end": 6563,
+      "text": "/*!50003 SET @saved_col_connection = @@collation_connection */"
+    },
+    {
+      "start": 6566,
+      "end": 6613,
+      "text": "/*!50003 SET character_set_client  = utf8mb4 */"
+    },
+    {
+      "start": 6616,
+      "end": 6663,
+      "text": "/*!50003 SET character_set_results = utf8mb4 */"
+    },
+    {
+      "start": 6666,
+      "end": 6727,
+      "text": "/*!50003 SET collation_connection  = utf8mb4_uca1400_ai_ci */"
+    },
+    {
+      "start": 6743,
+      "end": 6932,
+      "text": "CREATE DEFINER=`root`@`localhost` FUNCTION `ft_fn`(x int) RETURNS int(11)\n    DETERMINISTIC\nBEGIN\n  -- a comment; inside the body\n  IF x > 0 THEN\n    RETURN x * 2;\n  END IF;\n  RETURN 0;\nEND"
+    },
+    {
+      "start": 6948,
+      "end": 7003,
+      "text": "/*!50003 SET sql_mode              = @saved_sql_mode */"
+    },
+    {
+      "start": 7006,
+      "end": 7062,
+      "text": "/*!50003 SET character_set_client  = @saved_cs_client */"
+    },
+    {
+      "start": 7065,
+      "end": 7122,
+      "text": "/*!50003 SET character_set_results = @saved_cs_results */"
+    },
+    {
+      "start": 7125,
+      "end": 7186,
+      "text": "/*!50003 SET collation_connection  = @saved_col_connection */"
+    },
+    {
+      "start": 7189,
+      "end": 7239,
+      "text": "/*!50003 SET @saved_sql_mode       = @@sql_mode */"
+    },
+    {
+      "start": 7242,
+      "end": 7373,
+      "text": "/*!50003 SET sql_mode              = 'STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION' */"
+    },
+    {
+      "start": 7376,
+      "end": 7422,
+      "text": "/*!50003 DROP PROCEDURE IF EXISTS `ft_proc` */"
+    },
+    {
+      "start": 7424,
+      "end": 7486,
+      "text": "/*!50003 SET @saved_cs_client      = @@character_set_client */"
+    },
+    {
+      "start": 7489,
+      "end": 7552,
+      "text": "/*!50003 SET @saved_cs_results     = @@character_set_results */"
+    },
+    {
+      "start": 7555,
+      "end": 7617,
+      "text": "/*!50003 SET @saved_col_connection = @@collation_connection */"
+    },
+    {
+      "start": 7620,
+      "end": 7667,
+      "text": "/*!50003 SET character_set_client  = utf8mb4 */"
+    },
+    {
+      "start": 7670,
+      "end": 7717,
+      "text": "/*!50003 SET character_set_results = utf8mb4 */"
+    },
+    {
+      "start": 7720,
+      "end": 7781,
+      "text": "/*!50003 SET collation_connection  = utf8mb4_uca1400_ai_ci */"
+    },
+    {
+      "start": 7797,
+      "end": 7935,
+      "text": "CREATE DEFINER=`root`@`localhost` PROCEDURE `ft_proc`(n int)\nBEGIN\n  INSERT INTO ft_nokey VALUES (n, 'x;y');\n  SELECT 'end//not' AS s;\nEND"
+    },
+    {
+      "start": 7951,
+      "end": 8006,
+      "text": "/*!50003 SET sql_mode              = @saved_sql_mode */"
+    },
+    {
+      "start": 8009,
+      "end": 8065,
+      "text": "/*!50003 SET character_set_client  = @saved_cs_client */"
+    },
+    {
+      "start": 8068,
+      "end": 8125,
+      "text": "/*!50003 SET character_set_results = @saved_cs_results */"
+    },
+    {
+      "start": 8128,
+      "end": 8189,
+      "text": "/*!50003 SET collation_connection  = @saved_col_connection */"
+    },
+    {
+      "start": 8243,
+      "end": 8283,
+      "text": "/*!50001 DROP VIEW IF EXISTS `ft_view`*/"
+    },
+    {
+      "start": 8285,
+      "end": 8351,
+      "text": "/*!50001 SET @saved_cs_client          = @@character_set_client */"
+    },
+    {
+      "start": 8353,
+      "end": 8420,
+      "text": "/*!50001 SET @saved_cs_results         = @@character_set_results */"
+    },
+    {
+      "start": 8422,
+      "end": 8488,
+      "text": "/*!50001 SET @saved_col_connection     = @@collation_connection */"
+    },
+    {
+      "start": 8490,
+      "end": 8541,
+      "text": "/*!50001 SET character_set_client      = utf8mb4 */"
+    },
+    {
+      "start": 8543,
+      "end": 8594,
+      "text": "/*!50001 SET character_set_results     = utf8mb4 */"
+    },
+    {
+      "start": 8596,
+      "end": 8661,
+      "text": "/*!50001 SET collation_connection      = utf8mb4_uca1400_ai_ci */"
+    },
+    {
+      "start": 8663,
+      "end": 8915,
+      "text": "/*!50001 CREATE ALGORITHM=UNDEFINED */\n/*!50013 DEFINER=`root`@`localhost` SQL SECURITY DEFINER */\n/*!50001 VIEW `ft_view` AS select `ft_customers`.`id` AS `id`,`ft_customers`.`email` AS `email` from `ft_customers` where `ft_customers`.`note` <> ';' */"
+    },
+    {
+      "start": 8917,
+      "end": 8977,
+      "text": "/*!50001 SET character_set_client      = @saved_cs_client */"
+    },
+    {
+      "start": 8979,
+      "end": 9040,
+      "text": "/*!50001 SET character_set_results     = @saved_cs_results */"
+    },
+    {
+      "start": 9042,
+      "end": 9107,
+      "text": "/*!50001 SET collation_connection      = @saved_col_connection */"
+    },
+    {
+      "start": 9109,
+      "end": 9149,
+      "text": "/*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */"
+    },
+    {
+      "start": 9152,
+      "end": 9190,
+      "text": "/*!40101 SET SQL_MODE=@OLD_SQL_MODE */"
+    },
+    {
+      "start": 9192,
+      "end": 9250,
+      "text": "/*!40014 SET FOREIGN_KEY_CHECKS=@OLD_FOREIGN_KEY_CHECKS */"
+    },
+    {
+      "start": 9252,
+      "end": 9300,
+      "text": "/*!40014 SET UNIQUE_CHECKS=@OLD_UNIQUE_CHECKS */"
+    },
+    {
+      "start": 9302,
+      "end": 9364,
+      "text": "/*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */"
+    },
+    {
+      "start": 9366,
+      "end": 9430,
+      "text": "/*!40101 SET CHARACTER_SET_RESULTS=@OLD_CHARACTER_SET_RESULTS */"
+    },
+    {
+      "start": 9432,
+      "end": 9494,
+      "text": "/*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */"
+    },
+    {
+      "start": 9496,
+      "end": 9548,
+      "text": "/*M!100616 SET NOTE_VERBOSITY=@OLD_NOTE_VERBOSITY */"
+    }
+  ]
+}

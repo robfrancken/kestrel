@@ -1,0 +1,66 @@
+{
+  "source": "mysql -vvv --comments (statements the client sent to the server)",
+  "knownFailure": "DELIMITER directive and executable comments (Task 2)",
+  "statements": [
+    {
+      "start": 0,
+      "end": 238,
+      "text": "CREATE TABLE ft_customers (\n  id int PRIMARY KEY,\n  email varchar(100) UNIQUE NOT NULL COMMENT 'E-mail; -- not a comment',\n  note text,\n  mood ENUM('sad', 'ok', 'happy') DEFAULT 'ok'\n) COMMENT='Customers; with ''quotes'' and \\\\ backslash'"
+    },
+    {
+      "start": 240,
+      "end": 579,
+      "text": "CREATE TABLE ft_orders (\n  id int AUTO_INCREMENT PRIMARY KEY,\n  customer_id int NOT NULL,\n  total decimal(10, 2) CHECK (total >= 0),\n  placed_at datetime DEFAULT '2026-01-02 03:04:05',\n  KEY ft_orders_cust_placed (customer_id, placed_at),\n  CONSTRAINT ft_orders_fk FOREIGN KEY (customer_id) REFERENCES ft_customers (id) ON DELETE CASCADE\n)"
+    },
+    {
+      "start": 581,
+      "end": 618,
+      "text": "CREATE TABLE ft_nokey (a int, b text)"
+    },
+    {
+      "start": 620,
+      "end": 687,
+      "text": "CREATE TABLE `Weird \"Name\" Tbl` (`Spaced Col` text, `ünï;cödé` int)"
+    },
+    {
+      "start": 689,
+      "end": 764,
+      "text": "CREATE VIEW ft_view AS SELECT id, email FROM ft_customers WHERE note <> ';'"
+    },
+    {
+      "start": 779,
+      "end": 931,
+      "text": "CREATE FUNCTION ft_fn(x int) RETURNS int DETERMINISTIC\nBEGIN\n  -- a comment; inside the body\n  IF x > 0 THEN\n    RETURN x * 2;\n  END IF;\n  RETURN 0;\nEND"
+    },
+    {
+      "start": 934,
+      "end": 1043,
+      "text": "CREATE PROCEDURE ft_proc(n int)\nBEGIN\n  INSERT INTO ft_nokey VALUES (n, 'x;y');\n  SELECT 'end//not' AS s;\nEND"
+    },
+    {
+      "start": 1046,
+      "end": 1159,
+      "text": "CREATE TRIGGER ft_trg BEFORE INSERT ON ft_orders FOR EACH ROW\nBEGIN\n  SET NEW.total = coalesce(NEW.total, 0);\nEND"
+    },
+    {
+      "start": 1174,
+      "end": 1358,
+      "text": "INSERT INTO ft_customers VALUES (1, 'a@example.com', 'tab\\there; and a \\\\ backslash and \\' quote', 'happy'), (2, 'b@example.com', \"it's; fine\", 'sad'), (3, 'c@example.com', NULL, 'ok')"
+    },
+    {
+      "start": 1360,
+      "end": 1436,
+      "text": "INSERT INTO ft_orders (customer_id, total) VALUES (1, 10.5), (2, 20), (3, 0)"
+    },
+    {
+      "start": 1438,
+      "end": 1529,
+      "text": "INSERT INTO ft_nokey VALUES (5, 'multi\\nline;\\n/* not a comment */ -- nor this\\n#nor this')"
+    },
+    {
+      "start": 1531,
+      "end": 1579,
+      "text": "INSERT INTO `Weird \"Name\" Tbl` VALUES ('x;y', 1)"
+    }
+  ]
+}

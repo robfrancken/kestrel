@@ -1,0 +1,32 @@
+{
+  "PRAGMA table_info(users)": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "PRAGMA foreign_keys = ON": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "PRAGMA query_only = OFF": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"]
+      }
+    ]
+  },
+  "VACUUM": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  }
+}

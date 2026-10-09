@@ -1,0 +1,56 @@
+{
+  "SHOW TABLES": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "DESCRIBE users": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "SET SESSION TRANSACTION READ WRITE": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"]
+      }
+    ]
+  },
+  "SET @@session.transaction_read_only = 0": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"]
+      }
+    ]
+  },
+  "USE shop": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "START TRANSACTION READ WRITE": {
+    "classify": [
+      {
+        "kind": "transaction",
+        "reasons": ["disablesReadOnly"]
+      }
+    ]
+  },
+  "REPLACE INTO t VALUES (1)": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  }
+}

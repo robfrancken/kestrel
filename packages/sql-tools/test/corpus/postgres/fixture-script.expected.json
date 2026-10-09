@@ -1,0 +1,131 @@
+{
+  "source": "mysql -vvv --comments (statements the client sent to the server)",
+  "knownFailure": "psql meta-commands, COPY … FROM stdin data, BEGIN ATOMIC and parenthesised rule actions (Task 2)",
+  "statements": [
+    {
+      "start": 0,
+      "end": 22,
+      "text": "CREATE SCHEMA ft_other"
+    },
+    {
+      "start": 24,
+      "end": 74,
+      "text": "CREATE TYPE ft_mood AS ENUM ('sad', 'ok', 'happy')"
+    },
+    {
+      "start": 76,
+      "end": 107,
+      "text": "CREATE SEQUENCE ft_seq START 10"
+    },
+    {
+      "start": 109,
+      "end": 235,
+      "text": "CREATE TABLE ft_customers (\n  id integer PRIMARY KEY,\n  email text UNIQUE NOT NULL,\n  note text,\n  mood ft_mood DEFAULT 'ok'\n)"
+    },
+    {
+      "start": 237,
+      "end": 314,
+      "text": "COMMENT ON TABLE ft_customers IS 'Customers; with a semicolon and ''quotes'''"
+    },
+    {
+      "start": 316,
+      "end": 396,
+      "text": "COMMENT ON COLUMN ft_customers.email IS 'E-mail -- not a comment /* nor this */'"
+    },
+    {
+      "start": 398,
+      "end": 609,
+      "text": "CREATE TABLE ft_orders (\n  id serial PRIMARY KEY,\n  customer_id integer NOT NULL REFERENCES ft_customers (id) ON DELETE CASCADE,\n  total numeric(10, 2) CHECK (total >= 0),\n  placed_at timestamptz DEFAULT now()\n)"
+    },
+    {
+      "start": 611,
+      "end": 683,
+      "text": "CREATE INDEX ft_orders_cust_placed ON ft_orders (customer_id, placed_at)"
+    },
+    {
+      "start": 685,
+      "end": 722,
+      "text": "CREATE TABLE ft_nokey (a int, b text)"
+    },
+    {
+      "start": 724,
+      "end": 790,
+      "text": "CREATE TABLE ft_other.ft_customers (id int PRIMARY KEY, name text)"
+    },
+    {
+      "start": 792,
+      "end": 861,
+      "text": "CREATE TABLE \"Weird \"\"Name\"\" Tbl\" (\"Spaced Col\" text, \"ünï;cödé\" int)"
+    },
+    {
+      "start": 863,
+      "end": 938,
+      "text": "CREATE VIEW ft_view AS SELECT id, email FROM ft_customers WHERE note <> ';'"
+    },
+    {
+      "start": 940,
+      "end": 1054,
+      "text": "CREATE MATERIALIZED VIEW ft_matview AS SELECT customer_id, sum(total) AS total FROM ft_orders GROUP BY customer_id"
+    },
+    {
+      "start": 1056,
+      "end": 1266,
+      "text": "CREATE FUNCTION ft_fn(x int) RETURNS int LANGUAGE plpgsql AS $$\nBEGIN\n  -- a comment; inside the body\n  IF x > 0 THEN\n    RETURN x * 2;\n  END IF;\n  RETURN 'a;b'::text = 'x' AND $tag$ nested $tag$ = 'y';\nEND;\n$$"
+    },
+    {
+      "start": 1268,
+      "end": 1393,
+      "text": "CREATE FUNCTION ft_atomic(a int, b int) RETURNS int LANGUAGE sql\nBEGIN ATOMIC\n  SELECT CASE WHEN a > b THEN a ELSE b END;\nEND"
+    },
+    {
+      "start": 1395,
+      "end": 1512,
+      "text": "CREATE PROCEDURE ft_proc(n int) LANGUAGE plpgsql AS $body$\nBEGIN\n  INSERT INTO ft_nokey VALUES (n, 'x;y');\nEND\n$body$"
+    },
+    {
+      "start": 1514,
+      "end": 1642,
+      "text": "CREATE FUNCTION ft_trg_fn() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.total := coalesce(NEW.total, 0); RETURN NEW; END $$"
+    },
+    {
+      "start": 1644,
+      "end": 1734,
+      "text": "CREATE TRIGGER ft_trg BEFORE INSERT ON ft_orders FOR EACH ROW EXECUTE FUNCTION ft_trg_fn()"
+    },
+    {
+      "start": 1736,
+      "end": 1880,
+      "text": "CREATE RULE ft_nokey_log AS ON DELETE TO ft_nokey DO ALSO (INSERT INTO ft_nokey VALUES (0, 'deleted'); INSERT INTO ft_nokey VALUES (1, 'twice'))"
+    },
+    {
+      "start": 1882,
+      "end": 2055,
+      "text": "INSERT INTO ft_customers VALUES (1, 'a@example.com', E'tab\\there; and a \\\\ backslash', 'happy'), (2, 'b@example.com', 'it''s; fine', 'sad'), (3, 'c@example.com', NULL, 'ok')"
+    },
+    {
+      "start": 2057,
+      "end": 2133,
+      "text": "INSERT INTO ft_orders (customer_id, total) VALUES (1, 10.5), (2, 20), (3, 0)"
+    },
+    {
+      "start": 2135,
+      "end": 2201,
+      "text": "INSERT INTO ft_nokey VALUES (5, E'multi\\nline;\\n\\\\.\\nnot the end')"
+    },
+    {
+      "start": 2203,
+      "end": 2256,
+      "text": "INSERT INTO ft_other.ft_customers VALUES (1, 'other')"
+    },
+    {
+      "start": 2258,
+      "end": 2308,
+      "text": "INSERT INTO \"Weird \"\"Name\"\" Tbl\" VALUES ('x;y', 1)"
+    },
+    {
+      "start": 2310,
+      "end": 2346,
+      "text": "REFRESH MATERIALIZED VIEW ft_matview"
+    }
+  ]
+}

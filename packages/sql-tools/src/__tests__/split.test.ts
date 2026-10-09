@@ -33,31 +33,7 @@ describe('splitStatements', () => {
     expect(texts('')).toEqual([]);
   });
 
-  it.each<[SqlDialect, string, string[]]>([
-    ['postgres', "SELECT ';' AS a; SELECT 2", ["SELECT ';' AS a", 'SELECT 2']],
-    ['postgres', "SELECT 'it''s; fine'; SELECT 2", ["SELECT 'it''s; fine'", 'SELECT 2']],
-    ['postgres', 'SELECT 1 AS "a;b"; SELECT 2', ['SELECT 1 AS "a;b"', 'SELECT 2']],
-    ['postgres', 'SELECT 1 -- a; comment\n; SELECT 2', ['SELECT 1 -- a; comment', 'SELECT 2']],
-    ['postgres', 'SELECT /* a; b */ 1; SELECT 2', ['SELECT /* a; b */ 1', 'SELECT 2']],
-    ['postgres', "SELECT E'a\\';b'; SELECT 2", ["SELECT E'a\\';b'", 'SELECT 2']],
-    [
-      'postgres',
-      'CREATE FUNCTION f() RETURNS int AS $$ SELECT 1; $$ LANGUAGE sql; SELECT 2',
-      ['CREATE FUNCTION f() RETURNS int AS $$ SELECT 1; $$ LANGUAGE sql', 'SELECT 2'],
-    ],
-    ['postgres', 'SELECT $body$ ; $body$; SELECT 2', ['SELECT $body$ ; $body$', 'SELECT 2']],
-    ['mysql', "SELECT 'a\\';b'; SELECT 2", ["SELECT 'a\\';b'", 'SELECT 2']],
-    ['mysql', 'SELECT `a;b` FROM t; SELECT 2', ['SELECT `a;b` FROM t', 'SELECT 2']],
-    ['mysql', 'SELECT 1 # a; comment\n; SELECT 2', ['SELECT 1 # a; comment', 'SELECT 2']],
-    ['mysql', 'SELECT "a;b"; SELECT 2', ['SELECT "a;b"', 'SELECT 2']],
-    ['sqlite', 'SELECT [a;b] FROM t; SELECT 2', ['SELECT [a;b] FROM t', 'SELECT 2']],
-  ])('does not split inside quotes or comments (%s: %s)', (dialect, sql, expected) => {
-    expect(texts(sql, dialect)).toEqual(expected);
-  });
-
-  it('treats an unterminated string as running to the end', () => {
-    expect(texts("SELECT 'abc; SELECT 2")).toEqual(["SELECT 'abc; SELECT 2"]);
-  });
+  // Statement ends hidden in quotes and comments are corpus cases (test/corpus/*/quoting.cases.sql).
 });
 
 describe('statementAt', () => {
