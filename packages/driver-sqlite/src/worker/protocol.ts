@@ -1,3 +1,6 @@
+import type { CellValue, ColumnMeta } from '@suite/contracts';
+import type { ExecuteResult } from '@suite/driver-api';
+
 // The messages between a SqliteSession (main thread) and its worker thread (WP 1.3 item 2). Types only: the worker
 // runs this file's importers directly under Node, so nothing here may need compiling.
 
@@ -29,11 +32,20 @@ export type QueryParam = string | number | null;
 export type QueryRow = Record<string, unknown>;
 
 export type ToWorker =
-  { type: 'query'; id: number; sql: string; params: QueryParam[] } | { type: 'close'; id: number };
+  | { type: 'query'; id: number; sql: string; params: QueryParam[] }
+  /** Runs one statement. `command` is its first keyword(s), worked out on the main thread. */
+  | { type: 'execute'; id: number; sql: string; batchSize: number; command: string | null }
+  /** The main thread consumed the last `rows` batch; `stop` ends the stream early. */
+  | { type: 'ack'; id: number; stop: boolean }
+  | { type: 'close'; id: number };
 
 export type FromWorker =
   | { type: 'opened'; version: string }
   | { type: 'openFailed'; error: WorkerError }
   | { type: 'queried'; id: number; rows: QueryRow[] }
+  | { type: 'columns'; id: number; columns: ColumnMeta[] }
+  /** A batch of rows; the worker sends the next one only after the main thread's `ack`. */
+  | { type: 'rows'; id: number; rows: CellValue[][] }
+  | { type: 'executed'; id: number; result: ExecuteResult; inTransaction: boolean }
   | { type: 'closed'; id: number }
   | { type: 'failed'; id: number; error: WorkerError; inTransaction: boolean };

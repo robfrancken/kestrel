@@ -4,6 +4,8 @@ import { parentPort, workerData } from 'node:worker_threads';
 
 import Database from 'better-sqlite3';
 
+import { columnMetas } from '../columns.ts';
+import { mapRow } from '../values.ts';
 import type { FromWorker, OpenOptions, ToWorker, WorkerError } from './protocol';
 
 // The worker thread behind one SqliteSession (WP 1.3 item 2). It owns one better-sqlite3 database and answers the
@@ -53,8 +55,100 @@ try {
 
 post({ type: 'opened', version: String(db.prepare('SELECT sqlite_version()').pluck().get()) });
 
+/** Commands whose row count `changes()` reports, and those that also set the last insert rowid. */
+const DML = new Set(['INSERT', 'UPDATE', 'DELETE', 'REPLACE']);
+const INSERTS = new Set(['INSERT', 'REPLACE']);
+/** Statements that manage transactions themselves, or that SQLite won't run (or ignores) inside one. */
+const NO_WRAP = new Set([
+  'BEGIN',
+  'COMMIT',
+  'END',
+  'ROLLBACK',
+  'SAVEPOINT',
+  'RELEASE',
+  'VACUUM',
+  'PRAGMA',
+  'ATTACH',
+  'DETACH',
+]);
+
+const acks = new Map<number, (stop: boolean) => void>();
+const nextAck = (id: number): Promise<boolean> => new Promise((resolve) => acks.set(id, resolve));
+
+const scalar = (sql: string): unknown => db.prepare(sql).pluck().get();
+
+/**
+ * Runs one statement (WP 1.3 item 3). Readers stream in batches, each waiting for the main thread's ack. A write
+ * outside a transaction runs inside BEGIN … COMMIT, so a cancel (which ends this thread before COMMIT can run) never
+ * leaves a half-reported write committed.
+ */
+async function execute(message: Extract<ToWorker, { type: 'execute' }>): Promise<void> {
+  const { id, command } = message;
+  const verb = command?.split(' ')[0] ?? '';
+  let wrapped = false;
+  try {
+    const stmt = db.prepare(message.sql);
+    stmt.safeIntegers(true);
+    const writes = !stmt.readonly;
+    wrapped = writes && !db.inTransaction && !NO_WRAP.has(verb);
+    if (wrapped) db.exec('BEGIN');
+    let rowsAffected: number | null = null;
+    let lastInsertId: string | null = null;
+    if (stmt.reader) {
+      stmt.raw(true);
+      const rows = stmt.iterate() as IterableIterator<unknown[]>;
+      let next = rows.next();
+      const columns = columnMetas(stmt.columns(), next.done ? undefined : next.value);
+      const kinds = columns.map((column) => column.kind);
+      post({ type: 'columns', id, columns });
+      let batch: ReturnType<typeof mapRow>[] = [];
+      while (!next.done) {
+        batch.push(mapRow(next.value, kinds));
+        next = rows.next();
+        if (batch.length >= message.batchSize || (next.done && batch.length > 0)) {
+          post({ type: 'rows', id, rows: batch });
+          batch = [];
+          if (await nextAck(id)) {
+            rows.return?.();
+            break;
+          }
+        }
+      }
+      if (writes && DML.has(verb)) {
+        rowsAffected = Number(scalar('SELECT changes()'));
+        if (INSERTS.has(verb)) lastInsertId = String(scalar('SELECT last_insert_rowid()'));
+      }
+    } else {
+      const info = stmt.run();
+      if (DML.has(verb)) {
+        rowsAffected = Number(info.changes);
+        if (INSERTS.has(verb)) lastInsertId = String(info.lastInsertRowid);
+      }
+    }
+    if (wrapped) db.exec('COMMIT');
+    post({
+      type: 'executed',
+      id,
+      result: { returnedRows: stmt.reader, rowsAffected, command, lastInsertId },
+      inTransaction: db.inTransaction,
+    });
+  } catch (error) {
+    if (wrapped && db.inTransaction) db.exec('ROLLBACK');
+    post({ type: 'failed', id, error: errorOf(error), inTransaction: db.inTransaction });
+  }
+}
+
 port.on('message', (message: ToWorker) => {
   switch (message.type) {
+    case 'execute':
+      void execute(message);
+      return;
+    case 'ack': {
+      const resolve = acks.get(message.id);
+      acks.delete(message.id);
+      resolve?.(message.stop);
+      return;
+    }
     case 'query':
       try {
         const stmt = db.prepare(message.sql);

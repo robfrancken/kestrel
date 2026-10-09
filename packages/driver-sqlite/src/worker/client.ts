@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
 
 import { ftError, type FtErrorException } from '@suite/contracts';
+import type { ExecuteOptions, ExecuteResult } from '@suite/driver-api';
 
 import { openError, queryError } from '../errors';
 import type { FromWorker, OpenOptions, QueryParam, QueryRow, ToWorker } from './protocol';
@@ -32,7 +33,12 @@ type Reply = Extract<FromWorker, { id: number }>;
 interface Pending {
   resolve(reply: Reply): void;
   reject(error: FtErrorException): void;
+  /** Receives a streaming request's `columns` and `rows` messages. */
+  stream?(message: Reply): void;
 }
+
+/** Messages that are part of a stream, not its end. */
+const STREAMING = new Set<Reply['type']>(['columns', 'rows']);
 
 const lost = () => ftError('CONNECTION_LOST', 'The SQLite session is closed');
 
@@ -41,6 +47,8 @@ export class WorkerClient {
   private nextId = 1;
   private queue: Promise<unknown> = Promise.resolve();
   private failure: FtErrorException | null = null;
+  /** `db.inTransaction` as the worker last reported it. */
+  inTransaction = false;
   /** Resolves when the thread has exited. */
   readonly exited: Promise<void>;
 
@@ -52,6 +60,12 @@ export class WorkerClient {
     worker.on('message', (message: FromWorker) => {
       if (!('id' in message)) return;
       const waiting = this.pending.get(message.id);
+      if (STREAMING.has(message.type)) {
+        waiting?.stream?.(message);
+        return;
+      }
+      if (message.type === 'executed' || message.type === 'failed')
+        this.inTransaction = message.inTransaction;
       this.pending.delete(message.id);
       waiting?.resolve(message);
     });
@@ -108,6 +122,42 @@ export class WorkerClient {
     return reply.type === 'queried' ? reply.rows : [];
   }
 
+  /**
+   * Runs one statement, passing its columns and row batches on. Each batch is acknowledged only after `onRows`
+   * settles, and the worker waits for that before reading on: the backpressure. When `onRows` fails, the stream
+   * stops and the call rejects with that failure.
+   */
+  async execute(
+    sql: string,
+    command: string | null,
+    options: Pick<ExecuteOptions, 'batchSize' | 'onColumns' | 'onRows'>,
+  ): Promise<ExecuteResult> {
+    let consumerError: { error: unknown } | null = null;
+    const reply = await this.request(
+      (id) => ({ type: 'execute', id, sql, command, batchSize: Math.max(1, Math.trunc(options.batchSize)) }),
+      (message) => {
+        if (message.type === 'columns') {
+          options.onColumns(message.columns);
+          return;
+        }
+        if (message.type !== 'rows') return;
+        const ack = (stop: boolean) => {
+          if (this.running) this.worker.postMessage({ type: 'ack', id: message.id, stop } satisfies ToWorker);
+        };
+        options.onRows(message.rows).then(
+          () => ack(false),
+          (error: unknown) => {
+            consumerError = { error };
+            ack(true);
+          },
+        );
+      },
+    );
+    if (consumerError) throw (consumerError as { error: unknown }).error;
+    if (reply.type !== 'executed') throw ftError('INTERNAL', 'The SQLite worker answered out of turn');
+    return reply.result;
+  }
+
   /** Closes the database cleanly and ends the thread. */
   async close(): Promise<void> {
     if (!this.running) return;
@@ -125,14 +175,14 @@ export class WorkerClient {
   }
 
   /** Sends one request after the previous one finished. Rejects with the mapped error when the worker reports one. */
-  private request(build: (id: number) => ToWorker): Promise<Reply> {
+  private request(build: (id: number) => ToWorker, stream?: (message: Reply) => void): Promise<Reply> {
     if (this.failure) return Promise.reject(lost());
     // A request already queued when the client stops gets the stop's reason (CANCELLED for a cancel).
     const run = async (): Promise<Reply> => {
       if (this.failure) throw this.failure;
       const id = this.nextId++;
       const reply = await new Promise<Reply>((resolve, reject) => {
-        this.pending.set(id, { resolve, reject });
+        this.pending.set(id, stream ? { resolve, reject, stream } : { resolve, reject });
         this.worker.postMessage(build(id));
       });
       if (reply.type === 'failed') throw queryError(reply.error);

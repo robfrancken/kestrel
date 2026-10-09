@@ -2,11 +2,13 @@ import { ftError } from '@suite/contracts';
 import type {
   ConnectParams,
   DriverSession,
+  ExecuteOptions,
   ExecuteResult,
   Introspector,
   ServerInfo,
 } from '@suite/driver-api';
 
+import { commandOf } from './execute';
 import { openOptions } from './options';
 import { WorkerClient } from './worker/client';
 import type { OpenOptions, QueryParam, QueryRow } from './worker/protocol';
@@ -56,12 +58,16 @@ export class SqliteSession implements DriverSession {
     return this.require().then((client) => client.query(sql, params));
   }
 
-  execute(): Promise<ExecuteResult> {
-    return Promise.reject(notYet('Running statements'));
+  /** Runs exactly one statement in the worker, streaming its rows with backpressure (spec 02 §7.3). */
+  async execute(sql: string, options: ExecuteOptions): Promise<ExecuteResult> {
+    if (options.signal.aborted) throw ftError('CANCELLED', 'The statement was cancelled');
+    const client = await this.require();
+    return client.execute(sql, commandOf(sql), options);
   }
 
+  /** From `db.inTransaction` after the last statement. SQLite has no failed-transaction state. */
   transactionState(): 'idle' | 'active' | 'failed' | 'unknown' {
-    return 'idle';
+    return this.client?.inTransaction ? 'active' : 'idle';
   }
 
   currentDatabase(): Promise<string | null> {
