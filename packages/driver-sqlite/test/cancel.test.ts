@@ -128,6 +128,30 @@ describe('cancel', () => {
     expect(session.transactionState()).toBe('active');
   });
 
+  it('cancels a statement that is still waiting for its new worker after an earlier cancel', async () => {
+    const session = await open();
+    const first = settle(session.execute(ENDLESS_ROWS, options()));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await sqliteDescriptor.cancel(session, () => Promise.reject(new Error('unused')));
+    expect(await first).toMatchObject({ code: 'CANCELLED' });
+    // The worker is gone; this call has to start a new one, and the cancel lands while it does.
+    const second = settle(session.execute(ENDLESS_ROWS, options()));
+    await sqliteDescriptor.cancel(session, () => Promise.reject(new Error('unused')));
+    expect(await second).toMatchObject({ code: 'CANCELLED' });
+    expect(await count(session, 'SELECT 3')).toBe(3);
+  });
+
+  it('starts one worker for calls that arrive together after a cancel', async () => {
+    const session = await open();
+    const first = settle(session.execute(ENDLESS_ROWS, options()));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await sqliteDescriptor.cancel(session, () => Promise.reject(new Error('unused')));
+    await first;
+    await Promise.all([session.execute('BEGIN', options()), session.execute('SELECT 1', options())]);
+    expect(session.transactionState()).toBe('active');
+    await session.execute('ROLLBACK', options());
+  });
+
   it('rejects a session that is not SQLite with INVALID_INPUT', async () => {
     await expect(
       sqliteDescriptor.cancel({} as never, () => Promise.reject(new Error('unused'))),

@@ -225,6 +225,38 @@ describe('SqliteSession.execute', () => {
     expect(rowsOf(await exec(session, 'SELECT 2'))).toEqual([[2]]);
   });
 
+  it('rejects with the error when onColumns throws, without an uncaught exception', async () => {
+    const session = await open();
+    const boom = new Error('store full');
+    await expect(
+      session.execute('WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n) SELECT x FROM n', {
+        signal: signal(),
+        batchSize: 10,
+        onColumns: () => {
+          throw boom;
+        },
+        onRows: () => Promise.resolve(),
+      }),
+    ).rejects.toBe(boom);
+    expect(rowsOf(await exec(session, 'SELECT 4'))).toEqual([[4]]);
+  });
+
+  it('rejects with the error when onRows throws synchronously', async () => {
+    const session = await open();
+    const boom = new Error('sync failure');
+    await expect(
+      session.execute('SELECT 1 UNION ALL SELECT 2', {
+        signal: signal(),
+        batchSize: 1,
+        onColumns: () => undefined,
+        onRows: () => {
+          throw boom;
+        },
+      }),
+    ).rejects.toBe(boom);
+    expect(rowsOf(await exec(session, 'SELECT 5'))).toEqual([[5]]);
+  });
+
   it('commits a write outside a transaction, as autocommit would', async () => {
     const session = await open();
     await exec(session, 'CREATE TABLE t (a)');

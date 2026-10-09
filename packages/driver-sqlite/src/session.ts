@@ -36,6 +36,8 @@ export class SqliteSession implements DriverSession {
   private notice: ((message: string) => void) | null = null;
   /** Counts cancels, so a call that was still starting its worker when one came gives up too. */
   private generation = 0;
+  /** The worker being started after a cancel, shared by every call that needs it. */
+  private starting: { promise: Promise<WorkerClient>; controller: AbortController } | null = null;
 
   constructor(
     private readonly options: OpenOptions,
@@ -84,9 +86,12 @@ export class SqliteSession implements DriverSession {
    * nothing, so an idle transaction survives a stray cancel. `:memory:` databases start empty again.
    */
   cancel(): void {
-    const client = this.client;
-    if (!client || this.busy === 0) return;
+    if (this.busy === 0) return;
+    // Calls still waiting for a worker give up too (busyWith compares generations).
     this.generation++;
+    this.starting?.controller.abort();
+    const client = this.client;
+    if (!client) return;
     if (client.inTransaction) this.notice?.(ROLLED_BACK);
     this.client = null;
     client.terminate(cancelled());
@@ -112,17 +117,34 @@ export class SqliteSession implements DriverSession {
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
+    this.starting?.controller.abort();
     const client = this.client;
     this.client = null;
     await client?.close();
   }
 
   /** The running worker, restarting one when a cancel ended the last. */
-  private async require(): Promise<WorkerClient> {
-    if (this.closed) throw ftError('CONNECTION_LOST', 'The SQLite session is closed');
-    if (!this.client?.running)
-      this.client = await WorkerClient.start(this.options, new AbortController().signal);
-    return this.client;
+  private require(): Promise<WorkerClient> {
+    if (this.closed) return Promise.reject(ftError('CONNECTION_LOST', 'The SQLite session is closed'));
+    if (this.client?.running) return Promise.resolve(this.client);
+    // Calls that arrive together share one start, so they run on one worker (one database for :memory:).
+    if (!this.starting) {
+      const controller = new AbortController();
+      const promise = WorkerClient.start(this.options, controller.signal)
+        .then((client) => {
+          if (this.closed) {
+            client.terminate(ftError('CONNECTION_LOST', 'The SQLite session is closed'));
+            throw ftError('CONNECTION_LOST', 'The SQLite session is closed');
+          }
+          this.client = client;
+          return client;
+        })
+        .finally(() => {
+          this.starting = null;
+        });
+      this.starting = { promise, controller };
+    }
+    return this.starting.promise;
   }
 
   /** Runs `work` on the worker, counted as busy so a cancel knows there is something to stop. */

@@ -136,21 +136,34 @@ export class WorkerClient {
     const reply = await this.request(
       (id) => ({ type: 'execute', id, sql, command, batchSize: Math.max(1, Math.trunc(options.batchSize)) }),
       (message) => {
+        // The callbacks run inside the worker's message listener: a throw here must become this call's rejection,
+        // never an uncaught exception on the core's thread.
         if (message.type === 'columns') {
-          options.onColumns(message.columns);
+          try {
+            options.onColumns(message.columns);
+          } catch (error) {
+            consumerError = { error };
+          }
           return;
         }
         if (message.type !== 'rows') return;
         const ack = (stop: boolean) => {
           if (this.running) this.worker.postMessage({ type: 'ack', id: message.id, stop } satisfies ToWorker);
         };
-        options.onRows(message.rows).then(
-          () => ack(false),
-          (error: unknown) => {
-            consumerError = { error };
-            ack(true);
-          },
-        );
+        // After a failed callback the stream only needs stopping.
+        if (consumerError) {
+          ack(true);
+          return;
+        }
+        Promise.resolve()
+          .then(() => options.onRows(message.rows))
+          .then(
+            () => ack(false),
+            (error: unknown) => {
+              consumerError = { error };
+              ack(true);
+            },
+          );
       },
     );
     if (consumerError) throw (consumerError as { error: unknown }).error;
