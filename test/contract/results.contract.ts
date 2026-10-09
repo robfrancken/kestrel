@@ -3,11 +3,11 @@ import { expect } from 'vitest';
 
 import { contract, nextEvent } from './_harness';
 
-// results.* (spec 02 §5.11). Owner: WP 1.6. Results are created by the query runner (1.6c) and table pages (1.6d), so
-// on the core the cases that need a result stay mock-only until 1.6c; packages/core/test/results/ covers them with
-// results made through services.results.create.
+// results.* (spec 02 §5.11). Owner: WP 1.6. Results come from running a query, which on the core needs a live
+// connection: the cases that need a result stay mock-only until the SQLite driver lands (WP 1.3) and are switched on
+// at C1. packages/core/test/results/ and test/query/ cover them with FakeDriver meanwhile.
 
-const RUNNER = '1.6c';
+const RUNNER = '1.3';
 
 /** Runs a query on the mock's SQLite fixture and returns its finished result. */
 async function customers(core: CoreClient): Promise<string> {
