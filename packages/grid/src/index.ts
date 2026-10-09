@@ -3,3 +3,6 @@ export { default as DataGrid } from './DataGrid.vue';
 
 // WP 0.2: the grid's contract types (spec 02 §9.4).
 export type { GridColumn, GridEditState, GridMenuItem, GridTarget, RowSource } from './types';
+
+// The grid's own text, for the owner to localize (`labels` prop).
+export type { GridLabels } from './labels';

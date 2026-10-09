@@ -1,8 +1,16 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue';
+import type { SortSpec } from '@suite/contracts';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, watchEffect } from 'vue';
 
 import CellView from './cells/CellView.vue';
-import { layoutColumns, type LaidColumn } from './columns';
+import { formatCell } from './cells/format';
+import { layoutColumns, type ColumnState, type LaidColumn } from './columns';
+import { autosizeWidth, canvasMeasure } from './header/autosize';
+import ColumnMenu from './header/ColumnMenu.vue';
+import HeaderCell from './header/HeaderCell.vue';
+import { moveColumn } from './header/reorder';
+import { nextSort, sortIndicator } from './header/sort';
+import { DEFAULT_LABELS, type GridLabels } from './labels';
 import type { RowSource } from './types';
 import { useColumnVirtualizer } from './virtual/columns';
 import { createFetchWindow } from './virtual/fetch-window';
@@ -22,9 +30,29 @@ const props = withDefaults(
     rowNumbers?: boolean;
     /** Shade every other row (WP 1.9 item 1). */
     alternateRows?: boolean;
+    sort?: SortSpec[];
+    /** The grid's own text, localized by the owner; English defaults. */
+    labels?: Partial<GridLabels>;
   }>(),
-  { density: undefined, nullText: 'NULL', rowNumbers: false, alternateRows: false },
+  {
+    density: undefined,
+    nullText: 'NULL',
+    rowNumbers: false,
+    alternateRows: false,
+    sort: () => [],
+    labels: () => ({}),
+  },
 );
+
+const emit = defineEmits<{
+  'sort-change': [{ sort: SortSpec[] }];
+  'header-filter': [{ column: string }];
+  'column-resize': [{ column: string; width: number }];
+  'column-reorder': [{ order: string[] }];
+  'column-visibility': [{ hidden: string[] }];
+}>();
+
+const labels = computed<GridLabels>(() => ({ ...DEFAULT_LABELS, ...props.labels }));
 
 const ROW_HEIGHT: Record<Density, number> = { compact: 24, comfortable: 28 };
 const HEADER_HEIGHT: Record<Density, number> = { compact: 28, comfortable: 32 };
@@ -49,7 +77,31 @@ const density = computed<Density>(() => props.density ?? documentDensity.value);
 const rowHeight = computed(() => ROW_HEIGHT[density.value]);
 const headerHeight = computed(() => HEADER_HEIGHT[density.value]);
 
-const layout = computed(() => layoutColumns(props.source.columns.value));
+// Column changes made in the header (WP 1.9 item 3). The grid emits them for the owner to persist and shows them
+// at once from this local state, without mutating its columns; new columns from the owner reset it.
+const columnState = shallowRef<ColumnState>({});
+watch(
+  () => props.source.columns.value,
+  () => (columnState.value = {}),
+);
+const hiddenKeys = computed<ReadonlySet<string>>(
+  () =>
+    columnState.value.hidden ??
+    new Set(props.source.columns.value.filter((column) => column.hidden).map((column) => column.key)),
+);
+const columnOrder = computed<string[]>(() => [
+  ...(columnState.value.order ?? props.source.columns.value.map((column) => column.key)),
+]);
+const orderedColumns = computed(() => {
+  const byKey = new Map(props.source.columns.value.map((column) => [column.key, column]));
+  return columnOrder.value.flatMap((key) => byKey.get(key) ?? []);
+});
+
+const layout = computed(() =>
+  layoutColumns(props.source.columns.value, {
+    state: { ...columnState.value, hidden: hiddenKeys.value },
+  }),
+);
 const gutterWidth = computed(() =>
   props.rowNumbers ? Math.max(40, String(props.source.rowCount.value).length * 8 + 16) : 0,
 );
@@ -120,6 +172,53 @@ onBeforeUnmount(() => {
   densityObserver?.disconnect();
 });
 
+function onSort(column: string, additive: boolean): void {
+  emit('sort-change', { sort: nextSort(props.sort, column, additive) });
+}
+
+function onResize(column: string, width: number, done: boolean): void {
+  columnState.value = { ...columnState.value, widths: { ...columnState.value.widths, [column]: width } };
+  if (done) emit('column-resize', { column, width });
+}
+
+let measure: ((text: string) => number) | null = null;
+/** Header actions (icons, sort indicator, filter and menu buttons) next to the header text. */
+const HEADER_CHROME = 56;
+function onAutosize(laid: LaidColumn): void {
+  measure ??= canvasMeasure(
+    `12px ${getComputedStyle(viewport.value ?? document.body).fontFamily || 'monospace'}`,
+  );
+  const samples = rows.value.flatMap((row) =>
+    row.cells ? [formatCell(row.cells[laid.index], laid.column, { nullText: props.nullText }).text] : [],
+  );
+  const header = `${laid.column.name} ${laid.column.typeName}`;
+  const width = autosizeWidth(header, samples, (text) =>
+    text === header ? measure!(text) + HEADER_CHROME : measure!(text),
+  );
+  onResize(laid.key, width, true);
+}
+
+let dragging: string | null = null;
+function startDrag(column: string): void {
+  dragging = column;
+}
+function onDrop(target: string, side: 'before' | 'after'): void {
+  const key = dragging;
+  dragging = null;
+  if (!key || key === target) return;
+  const order = moveColumn(columnOrder.value, key, target, side);
+  columnState.value = { ...columnState.value, order };
+  emit('column-reorder', { order });
+}
+
+function setVisible(column: string, visible: boolean): void {
+  const hidden = new Set(hiddenKeys.value);
+  if (visible) hidden.delete(column);
+  else hidden.add(column);
+  columnState.value = { ...columnState.value, hidden };
+  emit('column-visibility', { hidden: columnOrder.value.filter((key) => hidden.has(key)) });
+}
+
 // Per-column renderers: a `cell-<column key>` slot gets { value, row, column } and replaces CellView.
 const slots =
   defineSlots<Record<string, (scope: { value: unknown; row: number; column: unknown }) => unknown>>();
@@ -143,28 +242,60 @@ const px = (value: number) => `${value}px`;
         <div data-part="header" class="grid-header" role="row" :style="{ width: px(totalWidth) }">
           <div class="grid-frozen grid-header-frozen" :style="{ width: px(frozenWidth) }">
             <div v-if="rowNumbers" class="grid-gutter-head" :style="{ width: px(gutterWidth) }"></div>
-            <div
+            <HeaderCell
               v-for="column in pinnedColumns"
               :key="column.key"
-              role="columnheader"
-              class="grid-header-cell"
-              :data-column="column.key"
-              :style="{ left: px(column.left), width: px(column.width) }"
+              :column="column.column"
+              :left="column.left"
+              :width="column.width"
+              :sort="sortIndicator(sort, column.key)"
+              :labels="labels"
+              @sort="onSort(column.key, $event)"
+              @filter="emit('header-filter', { column: column.key })"
+              @resize="(width, done) => onResize(column.key, width, done)"
+              @autosize="onAutosize(column)"
+              @dragstart="startDrag(column.key)"
+              @drop="onDrop(column.key, $event)"
             >
-              {{ column.column.name }}
-            </div>
+              <template #menu>
+                <ColumnMenu
+                  :column="column.key"
+                  :columns="orderedColumns"
+                  :hidden="hiddenKeys"
+                  :labels="labels"
+                  @hide="setVisible($event, false)"
+                  @toggle="(key, visible) => setVisible(key, visible)"
+                />
+              </template>
+            </HeaderCell>
           </div>
           <div class="grid-header-scroll" :style="{ width: px(layout.scrollingWidth) }">
-            <div
+            <HeaderCell
               v-for="column in scrollingColumns"
               :key="column.key"
-              role="columnheader"
-              class="grid-header-cell"
-              :data-column="column.key"
-              :style="{ left: px(column.left), width: px(column.width) }"
+              :column="column.column"
+              :left="column.left"
+              :width="column.width"
+              :sort="sortIndicator(sort, column.key)"
+              :labels="labels"
+              @sort="onSort(column.key, $event)"
+              @filter="emit('header-filter', { column: column.key })"
+              @resize="(width, done) => onResize(column.key, width, done)"
+              @autosize="onAutosize(column)"
+              @dragstart="startDrag(column.key)"
+              @drop="onDrop(column.key, $event)"
             >
-              {{ column.column.name }}
-            </div>
+              <template #menu>
+                <ColumnMenu
+                  :column="column.key"
+                  :columns="orderedColumns"
+                  :hidden="hiddenKeys"
+                  :labels="labels"
+                  @hide="setVisible($event, false)"
+                  @toggle="(key, visible) => setVisible(key, visible)"
+                />
+              </template>
+            </HeaderCell>
           </div>
         </div>
         <div class="grid-body" :style="{ height: px(rowsHeight) }">
@@ -316,20 +447,6 @@ const px = (value: number) => `${value}px`;
   position: relative;
   flex: none;
   height: 100%;
-}
-
-.grid-header-cell {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  display: flex;
-  align-items: center;
-  padding: 0 8px;
-  overflow: hidden;
-  font-family: system-ui, sans-serif;
-  font-weight: 600;
-  white-space: nowrap;
-  border-right: 1px solid var(--grid-gridline);
 }
 
 .grid-gutter-head {

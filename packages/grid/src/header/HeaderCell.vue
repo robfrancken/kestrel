@@ -1,0 +1,230 @@
+<script setup lang="ts">
+import { ArrowDown, ArrowUp, KeyRound, Link, ListFilter } from '@lucide/vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
+
+import type { GridLabels } from '../labels';
+import type { GridColumn } from '../types';
+import { resizedWidth } from './resize';
+import type { SortIndicator } from './sort';
+
+// One header cell (WP 1.9 item 3): name, subtle type name, key icons and sort indicator; click to sort,
+// Shift+click to add to the sort, a filter button, a resize handle (double-click autosizes), drag to reorder and
+// the column menu (the `menu` slot). It only emits: DataGrid owns the state.
+const props = defineProps<{
+  column: GridColumn;
+  left: number;
+  width: number;
+  sort: SortIndicator | null;
+  labels: GridLabels;
+}>();
+const emit = defineEmits<{
+  sort: [additive: boolean];
+  filter: [];
+  resize: [width: number, done: boolean];
+  autosize: [];
+  dragstart: [];
+  drop: [side: 'before' | 'after'];
+}>();
+
+const resizing = ref(false);
+let stopResize: (() => void) | null = null;
+
+function startResize(event: PointerEvent): void {
+  if (event.button !== 0) return;
+  const startX = event.clientX;
+  const startWidth = props.width;
+  let width = startWidth;
+  resizing.value = true;
+  const move = (e: PointerEvent) => {
+    width = resizedWidth(startWidth, startX, e.clientX);
+    emit('resize', width, false);
+  };
+  const up = (e: PointerEvent) => {
+    width = resizedWidth(startWidth, startX, e.clientX);
+    stop();
+    emit('resize', width, true);
+  };
+  const stop = () => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', up);
+    resizing.value = false;
+    stopResize = null;
+  };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+  stopResize = stop;
+}
+onBeforeUnmount(() => stopResize?.());
+
+function onDragStart(event: DragEvent): void {
+  if (resizing.value) {
+    event.preventDefault();
+    return;
+  }
+  event.dataTransfer?.setData('text/plain', props.column.key);
+  if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+  emit('dragstart');
+}
+
+function sideOf(event: DragEvent): 'before' | 'after' {
+  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  return event.clientX < rect.left + rect.width / 2 ? 'before' : 'after';
+}
+
+const ariaSort = computed(() =>
+  props.sort ? (props.sort.direction === 'asc' ? 'ascending' : 'descending') : undefined,
+);
+</script>
+
+<template>
+  <div
+    data-testid="grid.header.cell"
+    role="columnheader"
+    class="grid-header-cell"
+    :data-column="column.key"
+    :aria-sort="ariaSort"
+    :draggable="!resizing"
+    :style="{ left: `${left}px`, width: `${width}px` }"
+    @click="emit('sort', $event.shiftKey)"
+    @dragstart="onDragStart"
+    @dragover.prevent
+    @drop.prevent="emit('drop', sideOf($event))"
+  >
+    <KeyRound
+      v-if="column.isPrimaryKey"
+      data-icon="primary-key"
+      class="grid-header-icon"
+      :size="11"
+      :aria-label="labels.primaryKey"
+    />
+    <Link
+      v-if="column.foreignKey"
+      data-icon="foreign-key"
+      class="grid-header-icon"
+      :size="11"
+      :aria-label="labels.foreignKey"
+    />
+    <span data-part="name" class="grid-header-name">{{ column.name }}</span>
+    <span data-part="type" class="grid-header-type">{{ column.typeName }}</span>
+    <span v-if="sort" class="grid-header-sort" :data-sort="sort.direction">
+      <ArrowUp v-if="sort.direction === 'asc'" :size="11" aria-hidden="true" />
+      <ArrowDown v-else :size="11" aria-hidden="true" />
+      <span v-if="sort.position">{{ sort.position }}</span>
+    </span>
+    <span class="grid-header-actions">
+      <button
+        type="button"
+        data-testid="grid.header.filter"
+        class="grid-header-button"
+        :aria-label="labels.filter"
+        @click.stop="emit('filter')"
+      >
+        <ListFilter :size="12" aria-hidden="true" />
+      </button>
+      <slot name="menu" />
+    </span>
+    <div
+      data-testid="grid.header.resize"
+      class="grid-header-resize"
+      role="separator"
+      aria-orientation="vertical"
+      :aria-label="labels.resize"
+      @pointerdown.stop="startResize"
+      @click.stop
+      @dblclick.stop="emit('autosize')"
+    ></div>
+  </div>
+</template>
+
+<style scoped>
+.grid-header-cell {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 0 4px 0 8px;
+  overflow: hidden;
+  font-family: system-ui, sans-serif;
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+  border-right: 1px solid var(--grid-gridline);
+}
+
+.grid-header-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+.grid-header-type {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 10px;
+  color: var(--muted-foreground);
+  text-overflow: ellipsis;
+}
+
+.grid-header-icon {
+  flex: none;
+  color: var(--muted-foreground);
+}
+
+.grid-header-sort {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.grid-header-actions {
+  display: inline-flex;
+  flex: none;
+  opacity: 0;
+}
+
+.grid-header-cell:hover .grid-header-actions,
+.grid-header-actions:focus-within {
+  opacity: 1;
+}
+
+.grid-header-resize {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  bottom: 0;
+  z-index: 1;
+  width: 6px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.grid-header-resize:hover {
+  background: var(--grid-selection-border);
+}
+</style>
+
+<style>
+/* Shared with ColumnMenu's trigger, which renders inside this cell. */
+.grid-header-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  color: var(--muted-foreground);
+  background: transparent;
+  border: 0;
+  border-radius: 3px;
+}
+
+.grid-header-button:hover {
+  color: var(--foreground);
+  background: var(--grid-row-hover);
+}
+</style>

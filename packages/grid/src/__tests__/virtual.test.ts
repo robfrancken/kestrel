@@ -104,7 +104,11 @@ describe('<DataGrid> virtualization (WP 1.9 item 1)', () => {
     const wrapper = await render(source);
     const header = wrapper.get('[data-part="header"]');
     expect(header.classes()).toContain('grid-header');
-    expect(header.findAll('[role="columnheader"]').map((cell) => cell.text())).toEqual(['c0', 'c1', 'c2']);
+    expect(header.findAll('[role="columnheader"] [data-part="name"]').map((cell) => cell.text())).toEqual([
+      'c0',
+      'c1',
+      'c2',
+    ]);
   });
 
   it('keeps pinned columns in their own pane while scrolling sideways', async () => {

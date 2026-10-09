@@ -202,7 +202,7 @@ test('pinned columns and the header stay aligned while scrolling fast both ways'
 });
 
 test('memory stays flat while scrolling the whole dataset (criterion 2)', async ({ page }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(360_000);
   await open(page, '?latency=5');
   const cdp = await page.context().newCDPSession(page);
   const heap = async (): Promise<number> => {
@@ -214,11 +214,12 @@ test('memory stays flat while scrolling the whole dataset (criterion 2)', async 
     const height = await page.locator(VIEWPORT).evaluate((viewport) => viewport.scrollHeight);
     for (let step = 0; step <= 100; step++) await scrollAndSettle(page, (height * step) / 100);
   };
-  // The first pass fills the source's bounded cache; the second must not grow the heap any further.
+  // Two warm-up passes fill the source's bounded cache and let the heap settle (measured: it rises once, by the
+  // second pass, then stays flat). A leak grows on every pass, so three more must not grow it.
+  await passOverEverything();
   await passOverEverything();
   const warm = await heap();
-  await passOverEverything();
-  await passOverEverything();
+  for (let pass = 0; pass < 3; pass++) await passOverEverything();
   const after = await heap();
   const growth = after - warm;
   console.log(`[grid spike] heap warm ${warm} after ${after} growth ${growth}`);

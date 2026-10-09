@@ -37,7 +37,7 @@ second while sweeping the full width sideways and back), on an Apple Silicon Mac
 | Main-thread CPU per frame (trace thread time)                   | 6.3–7.8 ms      | ≤ 10 ms  |
 | Longest main-thread task, CPU time                              | 11–19 ms        | ≤ 50 ms  |
 | Longest main-thread task, wall clock (runs without a stall)     | none over 50 ms | ≤ 50 ms  |
-| Heap growth over two more full passes of the dataset            | 0.4 MB          | < 2 MB   |
+| Heap growth over three full passes, after two warm-up passes    | −0.4 to 0.4 MB  | < 2 MB   |
 | Pinned rows and header misaligned during 120 fast two-way jumps | 0               | 0        |
 
 The machine was running other agents and builds during the spike (load average 35–65 on 8 cores). In some runs

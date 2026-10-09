@@ -12,6 +12,7 @@
     "test:web": "playwright test -c playwright.config.ts"
   },
   "dependencies": {
+    "@lucide/vue": "^1.49.0",
     "@suite/contracts": "workspace:*",
     "@suite/ui-kit": "workspace:*",
     "@tanstack/vue-virtual": "^3.13.39",
