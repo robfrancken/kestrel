@@ -1,6 +1,5 @@
 {
   "source": "mysql -vvv --comments (statements the client sent to the server)",
-  "knownFailure": "DELIMITER directive and executable comments (Task 2)",
   "statements": [
     {
       "start": 0,

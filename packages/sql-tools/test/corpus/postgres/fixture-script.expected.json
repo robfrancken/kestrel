@@ -1,6 +1,5 @@
 {
   "source": "mysql -vvv --comments (statements the client sent to the server)",
-  "knownFailure": "psql meta-commands, COPY … FROM stdin data, BEGIN ATOMIC and parenthesised rule actions (Task 2)",
   "statements": [
     {
       "start": 0,

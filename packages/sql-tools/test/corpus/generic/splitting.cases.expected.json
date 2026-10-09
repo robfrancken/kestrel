@@ -1,0 +1,50 @@
+{
+  "statements and ranges": {
+    "statements": ["SELECT 1", "SELECT 2"],
+    "at": [
+      {
+        "after": "SELECT 1; ",
+        "text": null
+      },
+      {
+        "after": "SELECT 1;  ",
+        "text": "SELECT 2"
+      }
+    ]
+  },
+  "semicolon in a string": {
+    "statements": ["SELECT 'a;b''c'", "SELECT 2"]
+  },
+  "semicolon in a quoted identifier": {
+    "statements": ["SELECT \"a;b\" FROM t", "SELECT 2"]
+  },
+  "semicolon in comments": {
+    "statements": ["SELECT 1 -- a; b\n/* c; d */", "SELECT 2"]
+  },
+  "backslash is literal in strings": {
+    "statements": ["SELECT 'a\\'", "SELECT 2"]
+  },
+  "dollar signs are not quotes": {
+    "statements": ["SELECT $$", "$$"]
+  },
+  "BEGIN is not a block": {
+    "statements": ["BEGIN", "SELECT 1", "COMMIT"]
+  },
+  "CRLF line endings": {
+    "sql": "SELECT 1; -- one\r\nSELECT 2;\r\n\r\nSELECT 3\r\n",
+    "statements": ["SELECT 1", "SELECT 2", "SELECT 3"],
+    "at": [
+      {
+        "after": "-- one",
+        "text": "SELECT 1"
+      },
+      {
+        "after": "SELECT 2;\r\n",
+        "text": null
+      }
+    ]
+  },
+  "unterminated quoted identifier runs to the end": {
+    "statements": ["SELECT \"a; SELECT 2"]
+  }
+}

@@ -1,0 +1,86 @@
+{
+  "double dash without a space is not a comment": {
+    "statements": ["SELECT 1--1", "SELECT 2"]
+  },
+  "double dash and a space is a comment": {
+    "statements": ["SELECT 1 -- x; y", "SELECT 2"]
+  },
+  "double dash and a tab is a comment": {
+    "statements": ["SELECT 1 --\tx; y", "SELECT 2"]
+  },
+  "double dash at the end of a line is a comment": {
+    "statements": ["SELECT 1 --", "SELECT 2"]
+  },
+  "hash comment on a line of its own": {
+    "statements": ["SELECT 1", "SELECT 2"]
+  },
+  "block comments do not nest": {
+    "statements": ["SELECT /* a /* b */ 1", "SELECT 2"]
+  },
+  "backslash-escaped double quote": {
+    "statements": ["SELECT \"a\\\";b\"", "SELECT 2"]
+  },
+  "escaped backslash before the closing quote": {
+    "statements": ["SELECT 'a\\\\'", "SELECT 2"]
+  },
+  "doubled backtick": {
+    "statements": ["SELECT `a``;b` FROM t", "SELECT 2"]
+  },
+  "dollar quotes are not special": {
+    "statements": ["SELECT $$", "$$"]
+  },
+  "DELIMITER //": {
+    "statements": ["CREATE PROCEDURE p() BEGIN SELECT 1; SELECT 2; END", "SELECT 3"]
+  },
+  "DELIMITER $$ right after END": {
+    "statements": ["CREATE FUNCTION f() RETURNS int BEGIN RETURN 1; END"]
+  },
+  "lower-case delimiter ;;": {
+    "statements": ["SELECT 1", "SELECT 2", "SELECT 3"]
+  },
+  "the delimiter inside a string or comment does not end a statement": {
+    "statements": ["SELECT '//' AS a, \"x//\" AS b /* // */ -- //"]
+  },
+  "semicolons are plain text under another delimiter": {
+    "statements": ["CREATE TRIGGER t BEFORE INSERT ON a FOR EACH ROW BEGIN SET NEW.x = 1; SET NEW.y = 2; END"]
+  },
+  "last statement before the end without a delimiter": {
+    "statements": ["SELECT 1"]
+  },
+  "DELIMITER with leading whitespace and a trailing comment line": {
+    "statements": ["SELECT 1", "SELECT 2"]
+  },
+  "executable comment statements": {
+    "statements": [
+      "/*!40101 SET NAMES utf8mb4 */",
+      "/*!50003 CREATE*/ /*!50017 DEFINER=`root`@`%`*/ /*!50003 TRIGGER t BEFORE INSERT ON a FOR EACH ROW SET NEW.x = 1 */",
+      "SELECT 1"
+    ]
+  },
+  "plain comment statements are dropped": {
+    "statements": []
+  },
+  "CREATE PROCEDURE without DELIMITER splits at each semicolon": {
+    "statements": ["CREATE PROCEDURE p() BEGIN SELECT 1", "END"]
+  },
+  "statementAt on a DELIMITER line": {
+    "statements": ["SELECT 1"],
+    "at": [
+      {
+        "offset": 3,
+        "text": null
+      },
+      {
+        "after": "SELECT 1//",
+        "text": "SELECT 1"
+      },
+      {
+        "after": "DELIMITER ;",
+        "text": null
+      }
+    ]
+  },
+  "MariaDB executable comments": {
+    "statements": ["/*M!100100 SET @x = 1 */", "/*!999999\\- enable the sandbox mode */\nSELECT 2"]
+  }
+}

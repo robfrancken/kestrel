@@ -1,0 +1,83 @@
+{
+  "nested block comment": { "statements": ["SELECT /* outer /* inner; */ still; */ 1", "SELECT 2"] },
+  "unterminated nested block comment runs to the end": { "statements": ["SELECT 1 /* a /* b */ ; SELECT 2"] },
+  "line comment without a space": { "statements": ["SELECT 1 --x; still a comment", "SELECT 2"] },
+  "hash is an operator, not a comment": { "statements": ["SELECT 1 # 2", "SELECT 2"] },
+  "dollar quote containing another tag": { "statements": ["SELECT $a$ $$;$$ $a$", "SELECT 2"] },
+  "dollar quote spanning lines": {
+    "statements": ["DO $$\nBEGIN\n  RAISE NOTICE 'one;';\nEND\n$$", "SELECT 2"]
+  },
+  "unterminated dollar quote runs to the end": { "statements": ["SELECT $x$ abc; SELECT 2"] },
+  "dollar signs inside an identifier are not a quote": { "statements": ["SELECT a$$b", "SELECT 2"] },
+  "positional parameters are not dollar quotes": { "statements": ["SELECT $1", "SELECT $2"] },
+  "tag may not start with a digit": { "statements": ["SELECT $1$", "SELECT 2"] },
+  "E string ending in an escaped backslash": { "statements": ["SELECT E'a\\\\'", "SELECT 2"] },
+  "lower-case e string": { "statements": ["SELECT e'x\\';y'", "SELECT 2"] },
+  "backslash is literal in a standard string": { "statements": ["SELECT 'a\\'", "SELECT 2"] },
+  "U& string": { "statements": ["SELECT U&'d\\0061t;a'", "SELECT 2"] },
+  "doubled quote in a quoted identifier": { "statements": ["SELECT 1 AS \"a\"\";b\"", "SELECT 2"] },
+  "BEGIN ATOMIC body": {
+    "statements": [
+      "CREATE FUNCTION f() RETURNS int LANGUAGE sql BEGIN ATOMIC SELECT 1; SELECT 2; END",
+      "SELECT 3"
+    ]
+  },
+  "BEGIN ATOMIC with CASE … END inside": {
+    "statements": [
+      "CREATE PROCEDURE p(a int) LANGUAGE sql\nBEGIN ATOMIC\n  INSERT INTO t VALUES (CASE WHEN a > 0 THEN a ELSE 0 END);\n  UPDATE t SET b = CASE a WHEN 1 THEN 'x;' END;\nEND",
+      "SELECT 3"
+    ]
+  },
+  "begin atomic in lower case": {
+    "statements": ["create function f() returns int language sql begin atomic select 1; end", "select 2"]
+  },
+  "BEGIN as a transaction": { "statements": ["BEGIN", "SELECT 1", "COMMIT"] },
+  "BEGIN with options": { "statements": ["BEGIN ISOLATION LEVEL SERIALIZABLE", "SELECT 1", "END"] },
+  "semicolons inside parentheses": {
+    "statements": [
+      "CREATE RULE r AS ON DELETE TO t DO ALSO (INSERT INTO log VALUES (1); INSERT INTO log VALUES (2))",
+      "SELECT 3"
+    ]
+  },
+  "unbalanced closing parenthesis": { "statements": ["SELECT 1)", "SELECT 2"] },
+  "COPY FROM stdin data is skipped": {
+    "statements": ["COPY t (a, b) FROM stdin", "SELECT 2"],
+    "at": [
+      { "after": "it's", "text": null },
+      { "after": "stdin;", "text": "COPY t (a, b) FROM stdin" }
+    ]
+  },
+  "COPY FROM STDIN with options": { "statements": ["COPY t FROM STDIN WITH (FORMAT csv)", "SELECT 2"] },
+  "COPY data without an end marker runs to the end": { "statements": ["COPY t FROM stdin"] },
+  "COPY TO STDOUT has no data": { "statements": ["COPY t TO STDOUT", "SELECT 2"] },
+  "COPY FROM a file has no data": { "statements": ["COPY t FROM '/tmp/x.csv'", "SELECT 2"] },
+  "psql meta-commands are statements of their own": {
+    "statements": ["\\connect other", "SELECT 1", "\\set ON_ERROR_STOP on", "SELECT 2"]
+  },
+  "backslash later in a statement is not a meta-command": { "statements": ["SELECT 1 \\", "SELECT 2"] },
+  "empty statements between delimiters": { "statements": ["SELECT 1", "SELECT 2"] },
+  "only comments and whitespace": { "statements": [] },
+  "statementAt rules": {
+    "statements": ["SELECT 1", "SELECT 2", "SELECT 3"],
+    "at": [
+      { "offset": 0, "text": "SELECT 1" },
+      { "after": "SELECT 1;", "text": "SELECT 1" },
+      { "after": "SELECT 1; ", "text": "SELECT 1" },
+      { "after": "about one", "text": "SELECT 1" },
+      { "before": "SELECT 2", "text": "SELECT 2" },
+      { "after": "SELECT 2;", "text": "SELECT 2" },
+      { "after": "SELECT 2;\n", "text": null },
+      { "after": "-- about th", "text": null },
+      { "after": "SELECT 3 ", "text": "SELECT 3" },
+      { "after": "SELECT 3   ", "text": "SELECT 3" }
+    ]
+  },
+  "statementAt with two statements on a line": {
+    "statements": ["SELECT 1", "SELECT 2"],
+    "at": [
+      { "after": "SELECT 1;", "text": "SELECT 1" },
+      { "after": "SELECT 1; ", "text": "SELECT 2" },
+      { "after": "SELECT 2;  /* trail", "text": "SELECT 2" }
+    ]
+  }
+}

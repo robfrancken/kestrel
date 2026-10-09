@@ -1,12 +1,20 @@
 import { ftError } from '@suite/contracts';
 
+import { Lexer } from './lexer';
 import { significant, tokenize } from './tokenize';
-import type { SqlDialect, StatementRange, Token } from './types';
+import type { SqlDialect, StatementRange } from './types';
 
-// Placeholder splitter (WP 0.2): splits on `;` outside strings, quoted identifiers and comments. A range starts at
-// the statement's first token that is not whitespace or a comment (a comment after the previous statement's `;`
-// belongs to that line, not to the next statement) and ends before trailing whitespace. Statements that are only
-// whitespace or comments are dropped. WP 1.4 adds DELIMITER, BEGIN … END bodies and the rest of its list.
+// The splitter (spec 02 §8, WP 1.4 item 1). It reads tokens from the shared incremental lexer, so a statement ends only
+// at a delimiter outside strings, quoted identifiers and comments, and the same code serves the one-shot split and the
+// stream. On top of the lexer it knows:
+// - Postgres: `;` inside parentheses (psql's rule, for multi-action rules), `BEGIN ATOMIC … END` bodies (with
+//   `CASE … END` inside), psql meta-command lines (`\connect …`: a statement of their own), and the data lines that
+//   follow `COPY … FROM STDIN` up to `\.` (part of no statement).
+// - MySQL/MariaDB: the client-side `DELIMITER` directive. Its line is part of no statement, and statements then end
+//   with the active delimiter.
+// - SQLite: `CREATE TRIGGER … BEGIN … END` bodies (with `CASE … END` inside).
+// A range starts at the statement's first token that is not whitespace or a comment, and ends after its last token
+// that is not whitespace, before the delimiter. Statements that are only whitespace or comments are dropped.
 
 interface Piece {
   range: StatementRange;
@@ -14,40 +22,170 @@ interface Piece {
   delimiterEnd: number;
 }
 
-function pieceOf(sql: string, tokens: Token[], base: number, delimiterEnd: number | null): Piece | null {
-  const first = significant(tokens)[0];
-  const last = tokens.findLast((token) => token.type !== 'whitespace');
-  if (!first || !last) return null;
-  const range = { start: base + first.start, end: base + last.end, text: sql.slice(first.start, last.end) };
-  return { range, delimiterEnd: delimiterEnd === null ? range.end : base + delimiterEnd };
-}
+class Splitter {
+  private readonly lexer: Lexer;
+  private readonly postgres: boolean;
+  private readonly mysql: boolean;
+  private readonly sqlite: boolean;
+  /** Absolute offset of the next token. */
+  position = 0;
 
-/** Splits `sql` into pieces. Returns the pieces ended by `;` and, separately, the tokens after the last one. */
-function cut(
-  sql: string,
-  dialect: SqlDialect,
-  base: number,
-): { pieces: Piece[]; rest: Token[]; restStart: number } {
-  const pieces: Piece[] = [];
-  let current: Token[] = [];
-  let restStart = 0;
-  for (const token of tokenize(sql, dialect)) {
-    if (token.type === 'punctuation' && token.text === ';') {
-      const piece = pieceOf(sql, current, base, token.end);
-      if (piece) pieces.push(piece);
-      current = [];
-      restStart = token.end;
-    } else {
-      current.push(token);
-    }
+  // The open statement.
+  private start = -1;
+  private lastEnd = -1;
+  private words = 0;
+  private first = '';
+  private second = '';
+  private previous = '';
+  private parens = 0;
+  private blocks = 0;
+  private trigger = false;
+  private copyStdin = false;
+
+  constructor(dialect: SqlDialect) {
+    this.lexer = new Lexer(dialect, true);
+    this.postgres = dialect === 'postgres';
+    this.mysql = dialect === 'mysql' || dialect === 'mariadb';
+    this.sqlite = dialect === 'sqlite';
   }
-  return { pieces, rest: current, restStart };
+
+  /** The earliest absolute offset whose text is still needed. */
+  get keepFrom(): number {
+    return this.start >= 0 ? this.start : this.lexer.keepFrom(this.position);
+  }
+
+  /** Splits the window `text` (starting at absolute `base`) as far as it can. `final` means no input follows. */
+  run(text: string, base: number, final: boolean): Piece[] {
+    const lexer = this.lexer;
+    lexer.feed(text, base, final);
+    const out: Piece[] = [];
+    while (this.position < lexer.windowEnd) {
+      if (!lexer.next(this.position)) break;
+      const { start, end, type } = lexer;
+      if (lexer.isCopyData || type === 'whitespace') {
+        this.position = end;
+        continue;
+      }
+      if (type === 'comment') {
+        if (this.start >= 0) this.lastEnd = end;
+        this.position = end;
+        continue;
+      }
+      if (lexer.isDelimiter && this.parens === 0 && this.blocks === 0) {
+        this.finish(out, end);
+        this.position = end;
+        continue;
+      }
+      if (this.start < 0) {
+        const directive = this.directive(out, start, end, type);
+        if (directive === 'wait') break;
+        if (directive === 'done') continue;
+      }
+      if (this.start < 0) this.start = start;
+      this.lastEnd = end;
+      this.track(start, end, type);
+      this.position = end;
+    }
+    if (final && this.position >= lexer.windowEnd) this.finish(out, null);
+    return out;
+  }
+
+  /**
+   * Handles a client directive at a statement's start: a psql meta-command line (Postgres) or `DELIMITER` (MySQL).
+   * Returns 'wait' when it may be one but the rest of its line hasn't arrived (`position` stays put).
+   */
+  private directive(out: Piece[], start: number, end: number, type: string): 'no' | 'done' | 'wait' {
+    const lexer = this.lexer;
+    const meta = this.postgres && type === 'other' && lexer.slice(start, end) === '\\';
+    const delimiter =
+      this.mysql &&
+      end - start === 9 &&
+      type === 'keyword' &&
+      lexer.slice(start, end).toUpperCase() === 'DELIMITER';
+    if (!meta && !delimiter) return 'no';
+    const lineEnd = lexer.lineEnd(end);
+    if (lineEnd === -1) return 'wait';
+    const line = lexer.slice(start, lineEnd);
+    if (meta) {
+      const text = line.trimEnd();
+      out.push({ range: { start, end: start + text.length, text }, delimiterEnd: start + text.length });
+    } else {
+      const rest = line.slice(9);
+      // `DELIMITER` must be followed by whitespace to be the directive; otherwise it's ordinary text.
+      if (rest !== '' && !/^[ \t\r]/.test(rest)) return 'no';
+      const next = rest.trim().split(/\s+/)[0];
+      if (next) lexer.delimiter = next;
+    }
+    this.position = lineEnd;
+    return 'done';
+  }
+
+  /** Follows the words and brackets that decide whether a delimiter ends the statement. */
+  private track(start: number, end: number, type: string): void {
+    if (type === 'punctuation' && this.postgres) {
+      const char = this.lexer.slice(start, end);
+      if (char === '(') this.parens++;
+      else if (char === ')') this.parens = Math.max(0, this.parens - 1);
+      return;
+    }
+    if (type !== 'keyword' && type !== 'identifier') return;
+    if (end - start > 9) {
+      this.words++;
+      this.previous = '';
+      return;
+    }
+    const word = this.lexer.slice(start, end).toUpperCase();
+    this.words++;
+    if (this.words === 1) this.first = word;
+    else if (this.words === 2) this.second = word;
+    if (this.postgres) {
+      if (word === 'ATOMIC' && this.previous === 'BEGIN') this.blocks++;
+      else if (this.blocks > 0 && word === 'CASE') this.blocks++;
+      else if (this.blocks > 0 && word === 'END') this.blocks--;
+      if (this.first === 'COPY' && this.parens === 0 && word === 'STDIN' && this.previous === 'FROM') {
+        this.copyStdin = true;
+      }
+    } else if (this.sqlite) {
+      if (
+        this.first === 'CREATE' &&
+        word === 'TRIGGER' &&
+        (this.words === 2 || (this.words === 3 && (this.second === 'TEMP' || this.second === 'TEMPORARY')))
+      ) {
+        this.trigger = true;
+      } else if (this.trigger && (word === 'BEGIN' || word === 'CASE')) {
+        this.blocks++;
+      } else if (this.trigger && word === 'END' && this.blocks > 0) {
+        this.blocks--;
+      }
+    }
+    this.previous = word;
+  }
+
+  private finish(out: Piece[], delimiterEnd: number | null): void {
+    if (this.start >= 0) {
+      const range = {
+        start: this.start,
+        end: this.lastEnd,
+        text: this.lexer.slice(this.start, this.lastEnd),
+      };
+      out.push({ range, delimiterEnd: delimiterEnd ?? range.end });
+      if (this.copyStdin && delimiterEnd !== null) this.lexer.copyPending = true;
+    }
+    this.start = -1;
+    this.lastEnd = -1;
+    this.words = 0;
+    this.first = '';
+    this.second = '';
+    this.previous = '';
+    this.parens = 0;
+    this.blocks = 0;
+    this.trigger = false;
+    this.copyStdin = false;
+  }
 }
 
 function pieces(sql: string, dialect: SqlDialect): Piece[] {
-  const { pieces: ended, rest } = cut(sql, dialect, 0);
-  const last = pieceOf(sql, rest, 0, null);
-  return last ? [...ended, last] : ended;
+  return new Splitter(dialect).run(sql, 0, true);
 }
 
 export function splitStatements(sql: string, dialect: SqlDialect): StatementRange[] {
@@ -71,31 +209,39 @@ export function statementAt(sql: string, offset: number, dialect: SqlDialect): S
 }
 
 /**
- * Splits a script that arrives in chunks (SQL files, restores). Offsets are absolute across chunks. The placeholder
- * keeps the unfinished statement in memory and re-reads it on every push; WP 1.4 makes it incremental.
+ * Splits a script that arrives in chunks (SQL files, restores). Offsets are absolute across chunks, and the result
+ * equals `splitStatements` on the whole text. Each chunk is read once; the stream keeps only the unfinished statement
+ * (or the unfinished token between statements), so memory is bounded by the largest statement.
  */
 export function createStatementStream(dialect: SqlDialect): {
   push(chunk: string): StatementRange[];
   end(): StatementRange[];
 } {
+  const splitter = new Splitter(dialect);
   let buffer = '';
   let base = 0;
   let ended = false;
+  const step = (final: boolean): StatementRange[] => {
+    const out = splitter.run(buffer, base, final);
+    const keep = Math.min(splitter.keepFrom, base + buffer.length);
+    if (keep > base) {
+      buffer = buffer.slice(keep - base);
+      base = keep;
+    }
+    return out.map((piece) => piece.range);
+  };
   return {
     push(chunk) {
       if (ended) throw ftError('INTERNAL', 'The statement stream has ended');
       buffer += chunk;
-      const { pieces: complete, restStart } = cut(buffer, dialect, base);
-      buffer = buffer.slice(restStart);
-      base += restStart;
-      return complete.map((piece) => piece.range);
+      return step(false);
     },
     end() {
       if (ended) return [];
       ended = true;
-      const last = pieceOf(buffer, tokenize(buffer, dialect), base, null);
+      const out = step(true);
       buffer = '';
-      return last ? [last.range] : [];
+      return out;
     },
   };
 }

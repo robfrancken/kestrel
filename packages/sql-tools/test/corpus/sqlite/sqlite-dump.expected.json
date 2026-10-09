@@ -1,6 +1,5 @@
 {
   "source": "sqlite3.complete_statement (Python), line by line",
-  "knownFailure": "CREATE TRIGGER … BEGIN … END bodies (Task 2)",
   "statements": [
     {
       "start": 0,

@@ -1,6 +1,5 @@
 {
   "source": "psql -L (statements psql sent to the server), plus the psql meta-command lines as statements of their own",
-  "knownFailure": "psql meta-commands, COPY … FROM stdin data, BEGIN ATOMIC and parenthesised rule actions (Task 2)",
   "statements": [
     {
       "start": 35,
