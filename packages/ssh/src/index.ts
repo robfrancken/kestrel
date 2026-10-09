@@ -1,29 +1,39 @@
-import { ftError, type SshConfigHost, type SshHop } from '@suite/contracts';
+import os from 'node:os';
+import path from 'node:path';
 
+import type { SshConfigHost, SshHop } from '@suite/contracts';
+
+import { listConfigHostsWith, resolveHopsWith } from './config/resolve';
+import { currentSystem } from './config/system';
+import { fingerprintSha256 as fingerprint } from './known-hosts/fingerprint';
+import { matchKnownHost as match } from './known-hosts/match';
+import { readKnownHostsFile } from './known-hosts/parse';
+import { openTunnel as open } from './tunnel/tunnel';
 import type { OpenSshKnownHost, ResolvedSshHop, SshTunnel, SshTunnelOptions } from './types';
 
-// @suite/ssh: SSH tunnels, ssh-config resolution and known-hosts checks (spec 02 §6.5). WP 0.2 ships the API
-// with stubs: the two readers return nothing, everything else fails with UNSUPPORTED until WP 1.5. The signatures
-// are spelled out as types so WP 1.5 replaces bodies, not shapes.
+// @suite/ssh: SSH tunnels, ssh-config resolution and known-hosts checks (spec 02 §6.5). WP 0.2 froze the API; WP 1.5
+// implements it in config/, known-hosts/, auth/ and tunnel/. The signatures are spelled out as types and frozen.
 
 export type { OpenSshKnownHost, ResolvedSshHop, SshEvent, SshTunnel, SshTunnelOptions } from './types';
 
-const notYet = (what: string) => ftError('UNSUPPORTED', `${what} is not implemented yet (WP 1.5)`);
-
-export const openTunnel: (options: SshTunnelOptions) => Promise<SshTunnel> = () =>
-  Promise.reject(notYet('SSH tunnels'));
+/** Opens a chain of 1–5 hops and a local forward on 127.0.0.1 shared by every socket (spec 01 §4.8). */
+export const openTunnel: (options: SshTunnelOptions) => Promise<SshTunnel> = open;
 
 /** Applies ~/.ssh/config (with Include), expands ProxyJump chains, fills defaults (OS user, port 22, default keys, agent). */
-export const resolveHops: (
-  hops: SshHop[],
-  options?: { configPath?: string },
-) => Promise<ResolvedSshHop[]> = () => Promise.reject(notYet('Resolving SSH hops'));
+export const resolveHops: (hops: SshHop[], options?: { configPath?: string }) => Promise<ResolvedSshHop[]> = (
+  hops,
+  options = {},
+) => resolveHopsWith(hops, { ...options, system: currentSystem() });
 
-export const listConfigHosts: (options?: { configPath?: string }) => Promise<SshConfigHost[]> = () =>
-  Promise.resolve([]);
+/** Every concrete (non-wildcard) Host alias with its resolved fields, for autocomplete. */
+export const listConfigHosts: (options?: { configPath?: string }) => Promise<SshConfigHost[]> = (
+  options = {},
+) => listConfigHostsWith({ ...options, system: currentSystem() });
 
-export const readOpenSshKnownHosts: (options?: { path?: string }) => Promise<OpenSshKnownHost[]> = () =>
-  Promise.resolve([]);
+/** Entries of `~/.ssh/known_hosts` (or `path`), including hashed ones; read-only. */
+export const readOpenSshKnownHosts: (options?: { path?: string }) => Promise<OpenSshKnownHost[]> = (
+  options = {},
+) => readKnownHostsFile(options.path ?? path.join(os.homedir(), '.ssh', 'known_hosts'));
 
 export const matchKnownHost: (
   entries: OpenSshKnownHost[],
@@ -31,11 +41,7 @@ export const matchKnownHost: (
   port: number,
   keyType: string,
   keyBase64: string,
-) => 'match' | 'mismatch' | 'revoked' | 'unknown' = () => {
-  throw notYet('Matching known hosts');
-};
+) => 'match' | 'mismatch' | 'revoked' | 'unknown' = match;
 
 /** 'SHA256:…', as OpenSSH prints it. */
-export const fingerprintSha256: (keyBase64: string) => string = () => {
-  throw notYet('SSH key fingerprints');
-};
+export const fingerprintSha256: (keyBase64: string) => string = fingerprint;
