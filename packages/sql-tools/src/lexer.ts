@@ -18,7 +18,7 @@ const KEYWORDS = new Set(
 );
 
 const WORD = /[\p{L}_][\p{L}\p{N}_$]*/uy;
-const NUMBER = /(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/y;
+const NUMBER = /0[xX][\da-fA-F]+|0[bB][01]+|0[oO][0-7]+|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/y;
 const OPERATOR = /::|<>|<=|>=|!=|\|\||->>|->|[-+*/%<>=~!^&|]/y;
 const NAMED_PARAMETER = /[:@$][\p{L}_][\p{L}\p{N}_]*|\?\d*/uy;
 const MYSQL_VARIABLE = /@@?[\p{L}_][\p{L}\p{N}_.$]*/uy;
@@ -386,7 +386,9 @@ export class Lexer {
     if (isDigit(char)) {
       const end = this.run(at + 1, isDigit);
       const next = this.code(end);
-      if (next !== 46 && next !== 69 && next !== 101) return this.token('number', end);
+      // `1.5`, `1e3` and `0x1F` (also `0b`, `0o`) go to the regex.
+      const prefixed = end === at + 1 && char === 48 && /[xXbBoO]/.test(String.fromCharCode(next));
+      if (next !== 46 && next !== 69 && next !== 101 && !prefixed) return this.token('number', end);
     } else if (isWordStart(char)) {
       const end = this.run(at + 1, isWordPart);
       if (this.code(end) < 0x80) return this.word(at, end - at);

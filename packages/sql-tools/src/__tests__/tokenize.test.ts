@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { tokenize, type SqlDialect, type Token } from '../index';
 
-// Tests of the WP 0.2 placeholder. WP 1.4 owns this package and may rewrite them; the API pins live in api.test.ts.
+// The API pins live in api.test.ts.
 
 const typed = (sql: string, dialect: SqlDialect = 'postgres'): [Token['type'], string][] =>
   tokenize(sql, dialect)
@@ -63,5 +63,158 @@ describe('tokenize', () => {
       ['punctuation', ','],
       ['number', '.5'],
     ]);
+  });
+
+  it.each<[SqlDialect, string, [Token['type'], string][]]>([
+    [
+      'postgres',
+      'SELECT 0x1F, 0b101, 0o17',
+      [
+        ['keyword', 'SELECT'],
+        ['number', '0x1F'],
+        ['punctuation', ','],
+        ['number', '0b101'],
+        ['punctuation', ','],
+        ['number', '0o17'],
+      ],
+    ],
+    [
+      'mysql',
+      'SELECT 0xFF',
+      [
+        ['keyword', 'SELECT'],
+        ['number', '0xFF'],
+      ],
+    ],
+    [
+      'postgres',
+      'a /* x /* y */ z */ b',
+      [
+        ['identifier', 'a'],
+        ['comment', '/* x /* y */ z */'],
+        ['identifier', 'b'],
+      ],
+    ],
+    [
+      'mysql',
+      'a /* x /* y */ b',
+      [
+        ['identifier', 'a'],
+        ['comment', '/* x /* y */'],
+        ['identifier', 'b'],
+      ],
+    ],
+    [
+      'mysql',
+      'a--b -- c',
+      [
+        ['identifier', 'a'],
+        ['operator', '-'],
+        ['operator', '-'],
+        ['identifier', 'b'],
+        ['comment', '-- c'],
+      ],
+    ],
+    [
+      'postgres',
+      'a--b',
+      [
+        ['identifier', 'a'],
+        ['comment', '--b'],
+      ],
+    ],
+    [
+      'postgres',
+      'a # b',
+      [
+        ['identifier', 'a'],
+        ['other', '#'],
+        ['identifier', 'b'],
+      ],
+    ],
+    [
+      'mysql',
+      '/*!40101 SET x */',
+      [
+        ['other', '/*!40101'],
+        ['keyword', 'SET'],
+        ['identifier', 'x'],
+        ['other', '*/'],
+      ],
+    ],
+    [
+      'mariadb',
+      '/*M!100100 SET x */',
+      [
+        ['other', '/*M!100100'],
+        ['keyword', 'SET'],
+        ['identifier', 'x'],
+        ['other', '*/'],
+      ],
+    ],
+    ['mysql', '/*M!100100 SET x */', [['comment', '/*M!100100 SET x */']]],
+    [
+      'postgres',
+      '$1, $$a$$, $q$b$q$, a$$b',
+      [
+        ['parameter', '$1'],
+        ['punctuation', ','],
+        ['string', '$$a$$'],
+        ['punctuation', ','],
+        ['string', '$q$b$q$'],
+        ['punctuation', ','],
+        ['identifier', 'a$$b'],
+      ],
+    ],
+    [
+      'sqlite',
+      '?, ?2, :a, @b, $c',
+      [
+        ['parameter', '?'],
+        ['punctuation', ','],
+        ['parameter', '?2'],
+        ['punctuation', ','],
+        ['parameter', ':a'],
+        ['punctuation', ','],
+        ['parameter', '@b'],
+        ['punctuation', ','],
+        ['parameter', '$c'],
+      ],
+    ],
+    [
+      'mysql',
+      '@a, @@global.x, ?',
+      [
+        ['identifier', '@a'],
+        ['punctuation', ','],
+        ['identifier', '@@global.x'],
+        ['punctuation', ','],
+        ['parameter', '?'],
+      ],
+    ],
+    [
+      'sqlite',
+      '[a b], `c`, "d"',
+      [
+        ['quotedIdentifier', '[a b]'],
+        ['punctuation', ','],
+        ['quotedIdentifier', '`c`'],
+        ['punctuation', ','],
+        ['quotedIdentifier', '"d"'],
+      ],
+    ],
+    [
+      'postgres',
+      "'it''s', E'\\n', e'x'",
+      [
+        ['string', "'it''s'"],
+        ['punctuation', ','],
+        ['string', "E'\\n'"],
+        ['punctuation', ','],
+        ['string', "e'x'"],
+      ],
+    ],
+  ])('reads %s tokens: %s', (dialect, sql, expected) => {
+    expect(typed(sql, dialect)).toEqual(expected);
   });
 });
