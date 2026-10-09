@@ -1,4 +1,19 @@
-import { defineHandlers, pendingHandlers } from '../server/handlers';
+import { ftError } from '@suite/contracts';
 
-// WP 0.2 stub (spec 02 §6.4). WP 1.6 owns this file and replaces it with the real handlers.
-export default defineHandlers(pendingHandlers('1.6', ['safety.classify', 'safety.level']));
+import { summarize } from '../runtime/safety';
+import { defineHandlers } from '../server/handlers';
+
+// safety.* (spec 02 §5.15). Classification splits with the connection's driver dialect: the open connection's, which
+// knows the server version, or else the driver's dialect for an unknown server.
+export default defineHandlers({
+  'safety.classify'({ connectionId, sql }, { services }) {
+    const config = services.store.connections.get(connectionId);
+    if (!config) throw ftError('NOT_FOUND', `Connection ${connectionId} not found`);
+    const dialect = services.connections.info(connectionId)
+      ? services.connections.dialect(connectionId)
+      : services.drivers.get(config.engine).createDialect(null);
+    return { statements: summarize(sql, dialect.sqlToolsDialect) };
+  },
+
+  'safety.level': ({ connectionId }, { services }) => services.safety.effectiveLevel(connectionId),
+});

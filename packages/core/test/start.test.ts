@@ -126,13 +126,11 @@ describe('startCore', () => {
 
   it('wires stub services that fail with UNSUPPORTED, and a working memory store', async () => {
     const { services } = start();
-    // WP 1.6a: connections are real now; an unknown connection is NOT_FOUND. The safety gate is still a stub.
+    // WP 1.6: connections and the safety gate are real now; an unknown connection is NOT_FOUND.
     await expect(services.connections.open('c', { id: 'x', windowId: null })).rejects.toMatchObject({
       code: 'NOT_FOUND',
     });
-    expect(() => services.safety.effectiveLevel('c')).toThrow(
-      expect.objectContaining({ code: 'UNSUPPORTED' }),
-    );
+    expect(() => services.safety.effectiveLevel('c')).toThrow(expect.objectContaining({ code: 'NOT_FOUND' }));
     expect(services.jobs.list()).toEqual([]);
     expect(services.store.settings.get()['grid.nullText']).toBe('NULL');
     await expect(services.main.main.secrets.status()).rejects.toMatchObject({ code: 'UNSUPPORTED' });
