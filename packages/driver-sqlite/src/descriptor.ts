@@ -1,7 +1,8 @@
-import { ftError, type DriverCapabilities, type DriverInfo } from '@suite/contracts';
+import type { DriverCapabilities, DriverInfo } from '@suite/contracts';
 import type { DriverDescriptor, ServerInfo } from '@suite/driver-api';
 
 import { cancelSqlite } from './cancel';
+import { createSqliteDialect } from './dialect';
 import { connectSqlite } from './session';
 import { parseSqliteUrl } from './url';
 
@@ -9,8 +10,6 @@ import { parseSqliteUrl } from './url';
 
 /** `RETURNING` arrived in SQLite 3.35.0. */
 const RETURNING_SINCE = 3_035_000;
-
-const notYet = (what: string) => ftError('UNSUPPORTED', `${what} is not implemented yet (WP 1.3)`);
 
 export const sqliteInfo: DriverInfo = {
   engine: 'sqlite',
@@ -79,9 +78,7 @@ export function capabilitiesFor(server: ServerInfo): DriverCapabilities {
 export const sqliteDescriptor: DriverDescriptor = {
   info: sqliteInfo,
   parseUrl: parseSqliteUrl,
-  createDialect: () => {
-    throw notYet('The SQLite dialect');
-  },
+  createDialect: () => createSqliteDialect(),
   connect: connectSqlite,
   cancel: cancelSqlite,
   capabilitiesFor,
