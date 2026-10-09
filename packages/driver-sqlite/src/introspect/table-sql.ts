@@ -18,6 +18,8 @@ export interface TableSqlFacts {
   checks: { name: string | null; expression: string }[];
   foreignKeyNames: { name: string | null; columns: string[] }[];
   uniqueNames: { name: string | null; columns: string[] }[];
+  /** Whether the rowid alias was declared AUTOINCREMENT. */
+  autoincrement: boolean;
 }
 
 const QUOTES: Record<string, string> = { '"': '"', '`': '`', '[': ']', "'": "'" };
@@ -100,6 +102,7 @@ export function parseTableSql(sql: string): TableSqlFacts {
     checks: [],
     foreignKeyNames: [],
     uniqueNames: [],
+    autoincrement: false,
   };
   const { first, items } = bodyItems(sql);
   const tableComment = isBlockComment(first) ? first : null;
@@ -133,6 +136,8 @@ export function parseTableSql(sql: string): TableSqlFacts {
         const { text, next } = parenthesised(sql, code, i + 1);
         columnFacts.generated = { expression: text, stored: word(code[next]) === 'STORED' };
         i = next - 1;
+      } else if (keyword === 'AUTOINCREMENT') {
+        facts.autoincrement = true;
       } else if (keyword === 'COLLATE' && column !== null) {
         columnFacts.collation = unquote(code[i + 1]?.text ?? '');
         i++;
@@ -167,9 +172,8 @@ export function parseIndexSql(sql: string): { items: string[]; where: string | n
   }
   const text = items.map((item) => {
     let end = item.length;
-    // Drop the order and collation that follow the key itself.
+    // Drop the order that follows the key; a COLLATE stays, as part of the key.
     while (end > 1 && ['ASC', 'DESC'].includes(word(item[end - 1]))) end--;
-    if (end > 2 && word(item[end - 2]) === 'COLLATE') end -= 2;
     const first = item[0];
     const last = item[end - 1];
     return first && last ? sql.slice(first.start, last.end) : '';

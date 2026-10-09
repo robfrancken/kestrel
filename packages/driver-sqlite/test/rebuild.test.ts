@@ -46,8 +46,35 @@ async function rows(session: SqliteSession, sql: string): Promise<unknown[][]> {
   return out;
 }
 
-async function rebuild(change: TableChange): Promise<SqliteSession> {
-  const session = await connectSqlite(params({ file: seedFile(SCHEMA) }), signal());
+/** The rebuild's statements for `change` on players, in a database seeded with SCHEMA and `extra`. */
+async function plan(
+  change: TableChange,
+  extra = '',
+): Promise<{ session: SqliteSession; statements: string[] }> {
+  const session = await connectSqlite(params({ file: seedFile(SCHEMA + extra) }), signal());
+  sessions.push(session);
+  const current = await session.introspector.table(players);
+  return {
+    session,
+    statements: dialect.structure({ kind: 'alterTable', ref: players, changes: [change] }, current)
+      .statements,
+  };
+}
+
+/** Runs statements until one fails; returns that failure, or null when all ran. */
+async function runUntilFailure(session: SqliteSession, statements: string[]): Promise<unknown> {
+  for (const sql of statements) {
+    const error = await rows(session, sql).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    if (error) return error;
+  }
+  return null;
+}
+
+async function rebuild(change: TableChange, extra = ''): Promise<SqliteSession> {
+  const session = await connectSqlite(params({ file: seedFile(SCHEMA + extra) }), signal());
   sessions.push(session);
   const current = await session.introspector.table(players);
   const { statements, transactional, warnings } = dialect.structure(
@@ -183,5 +210,68 @@ describe('table rebuild', () => {
       [2, 'Bob', 3],
       [3, 'Cy', 7],
     ]);
+  });
+
+  it('stops before COMMIT when the new table breaks a foreign key', async () => {
+    const { session, statements } = await plan(
+      {
+        kind: 'addForeignKey',
+        foreignKey: {
+          name: 'players_team_fk',
+          columns: ['team_id'],
+          referencedSchema: null,
+          referencedTable: 'teams',
+          referencedColumns: ['id'],
+          onUpdate: 'noAction',
+          onDelete: 'noAction',
+        },
+      },
+      "INSERT INTO players VALUES (4, 99, 'Orphan', 1);",
+    );
+    expect(await runUntilFailure(session, statements)).toMatchObject({ code: 'QUERY_ERROR' });
+    expect(session.transactionState()).toBe('active');
+    await rows(session, 'ROLLBACK');
+    expect((await session.introspector.table(players)).foreignKeys).toEqual([]);
+  });
+
+  it('stops before COMMIT when another table loses the key it references', async () => {
+    const { session, statements } = await plan(
+      { kind: 'setPrimaryKey', columns: null },
+      'CREATE TABLE awards (id INTEGER PRIMARY KEY, player_id INTEGER REFERENCES players (id));',
+    );
+    expect(await runUntilFailure(session, statements)).toMatchObject({ code: 'QUERY_ERROR' });
+    await rows(session, 'ROLLBACK');
+    expect((await session.introspector.table(players)).primaryKey).toEqual(['id']);
+  });
+
+  it('keeps an index key collation', async () => {
+    const session = await rebuild(
+      { kind: 'addCheck', name: null, expression: 'score >= 0' },
+      'CREATE UNIQUE INDEX players_name_nocase ON players (name COLLATE NOCASE);',
+    );
+    await expect(rows(session, "INSERT INTO players (name) VALUES ('ANN')")).rejects.toMatchObject({
+      code: 'QUERY_ERROR',
+    });
+  });
+
+  it('keeps AUTOINCREMENT, so ids are never reused', async () => {
+    const session = await connectSqlite(
+      params({
+        file: seedFile(
+          'CREATE TABLE counters (id INTEGER PRIMARY KEY AUTOINCREMENT, v INTEGER); ' +
+            'INSERT INTO counters (v) VALUES (1), (2); DELETE FROM counters WHERE id = 2;',
+        ),
+      }),
+      signal(),
+    );
+    sessions.push(session);
+    const ref = { ...players, name: 'counters' };
+    const { statements } = dialect.structure(
+      { kind: 'alterTable', ref, changes: [{ kind: 'addCheck', name: null, expression: 'v > 0' }] },
+      await session.introspector.table(ref),
+    );
+    for (const sql of statements) await rows(session, sql);
+    await rows(session, 'INSERT INTO counters (v) VALUES (3)');
+    expect(await rows(session, 'SELECT id FROM counters ORDER BY id')).toEqual([[1], [3]]);
   });
 });

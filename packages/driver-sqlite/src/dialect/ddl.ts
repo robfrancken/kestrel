@@ -25,6 +25,8 @@ export interface TableModel {
   comment: string | null;
   withoutRowid: boolean;
   strict: boolean;
+  /** Whether the rowid alias is written AUTOINCREMENT (ids never reused); only kept from an existing table. */
+  autoincrement?: boolean;
 }
 
 export interface ModelColumn extends ColumnDefinition {
@@ -73,11 +75,11 @@ const madeUp = (table: string, name: string | null): boolean =>
 const named = (table: string, name: string | null): string =>
   madeUp(table, name) || name === null ? '' : `CONSTRAINT ${quoteIdentifier(name)} `;
 
-export function columnSql(column: ModelColumn, inlinePrimaryKey: boolean): string {
+export function columnSql(column: ModelColumn, inlinePrimaryKey: boolean, autoincrement = false): string {
   const parts = [quoteIdentifier(column.name)];
   if (column.dataType.trim() !== '') parts.push(column.dataType.trim());
   if (!column.nullable) parts.push('NOT NULL');
-  if (inlinePrimaryKey) parts.push('PRIMARY KEY');
+  if (inlinePrimaryKey) parts.push(autoincrement ? 'PRIMARY KEY AUTOINCREMENT' : 'PRIMARY KEY');
   const dflt = column.generated ? null : defaultSql(column.default);
   if (dflt !== null) parts.push(`DEFAULT ${dflt}`);
   if (column.generated)
@@ -104,7 +106,9 @@ export function createTableSql(model: TableModel, as = model.name): string {
   const pk = model.primaryKey ?? [];
   const inline =
     pk.length === 1 && model.columns.some((c) => c.name === pk[0] && c.autoIncrement) ? pk[0] : null;
-  const items = model.columns.map((column) => columnSql(column, column.name === inline));
+  const items = model.columns.map((column) =>
+    columnSql(column, column.name === inline, model.autoincrement === true),
+  );
   if (pk.length > 0 && inline === null) items.push(`PRIMARY KEY (${pk.map(quoteIdentifier).join(', ')})`);
   for (const unique of model.uniques)
     items.push(`${named(model.name, unique.name)}UNIQUE (${unique.columns.map(quoteIdentifier).join(', ')})`);

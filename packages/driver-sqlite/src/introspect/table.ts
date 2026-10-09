@@ -110,7 +110,8 @@ async function indexesOf(
     indexes.push({
       name,
       columns: keys.map((key, i) =>
-        int(key['cid']) === -2
+        // An expression key, or a column key with its own COLLATE: both are kept as written, so a rebuild keeps them.
+        int(key['cid']) === -2 || /\bCOLLATE\b/i.test(parsed.items[i] ?? '')
           ? {
               name: null,
               expression: parsed.items[i] ?? null,
@@ -211,6 +212,7 @@ export async function tableStructure(
   if (!isView) {
     tableInfo['Without rowid'] = withoutRowid ? 'yes' : 'no';
     tableInfo['Strict'] = int(shape?.['strict']) === 1 ? 'yes' : 'no';
+    tableInfo['Autoincrement'] = facts.autoincrement ? 'yes' : 'no';
   }
   return {
     ref: { ...ref, database: null, schema: null, kind: isView ? 'view' : 'table' },

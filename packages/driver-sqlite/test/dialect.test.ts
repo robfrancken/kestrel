@@ -370,11 +370,52 @@ describe('structure', () => {
     expect(statements).toContain('INSERT INTO "new_people" ("id", "nick") SELECT "id", "nick" FROM "people"');
     expect(statements).toContain('DROP TABLE "people"');
     expect(statements).toContain('ALTER TABLE "new_people" RENAME TO "people"');
-    expect(statements.slice(-3)).toEqual([
-      'PRAGMA foreign_key_check("people")',
+    expect(statements.slice(-5)).toEqual([
+      'CREATE TEMP TABLE "suite_foreign_key_check" ("violations" INTEGER CHECK ("violations" = 0))',
+      'INSERT INTO temp."suite_foreign_key_check" SELECT count(*) FROM pragma_foreign_key_check',
+      'DROP TABLE temp."suite_foreign_key_check"',
       'COMMIT',
       'PRAGMA foreign_keys = ON',
     ]);
+  });
+
+  it('refuses a rename that would ride a rebuild when something else uses the column', () => {
+    const base = { ...tableStructure(), ref: ref('people') };
+    const changes = (name: string) => [
+      { kind: 'renameColumn' as const, name, newName: 'renamed' },
+      { kind: 'addCheck' as const, name: null, expression: 'id > 0' },
+    ];
+    const used: TableStructure[] = [
+      { ...base, checks: [{ name: 'c', expression: 'length(nick) > 1' }] },
+      {
+        ...base,
+        triggers: [
+          {
+            name: 't',
+            timing: 'AFTER',
+            events: ['UPDATE'],
+            definition: 'CREATE TRIGGER t AFTER UPDATE ON people BEGIN SELECT NEW.nick; END',
+            enabled: true,
+          },
+        ],
+      },
+      { ...base, referencedBy: [{ schema: null, table: 'child', name: 'fk', columns: ['person_nick'] }] },
+    ];
+    for (const current of used)
+      expect(() =>
+        dialect.structure({ kind: 'alterTable', ref: ref('people'), changes: changes('nick') }, current),
+      ).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }));
+    // The same rename on its own is a native ALTER TABLE, which rewrites every reference itself.
+    expect(
+      dialect.structure(
+        {
+          kind: 'alterTable',
+          ref: ref('people'),
+          changes: [{ kind: 'renameColumn', name: 'nick', newName: 'n' }],
+        },
+        used[0] ?? base,
+      ).transactional,
+    ).toBe(true);
   });
 
   it('rebuilds a column that is indexed instead of dropping it natively', () => {

@@ -67,11 +67,43 @@ function nativeChange(current: TableStructure, change: TableChange): string | nu
   }
 }
 
+/**
+ * A rename inside a rebuild only renames the column in the copy: the text of checks, generated and index
+ * expressions, triggers and other tables' foreign keys would still use the old name. A native RENAME COLUMN rewrites
+ * all of them, so when something uses the column the user is asked to rename it on its own first.
+ */
+function refuseRidingRename(current: TableStructure, change: TableChange): void {
+  const from =
+    change.kind === 'renameColumn' ? change.name : change.kind === 'alterColumn' ? change.name : null;
+  const to =
+    change.kind === 'renameColumn'
+      ? change.newName
+      : change.kind === 'alterColumn'
+        ? change.column.name
+        : null;
+  if (from === null || from === to) return;
+  const used =
+    current.referencedBy.length > 0 ||
+    current.checks.some((c) => mentions(c.expression, from)) ||
+    current.columns.some((c) => mentions(c.generated?.expression, from)) ||
+    current.indexes.some(
+      (i) => mentions(i.where, from) || i.columns.some((c) => mentions(c.expression, from)),
+    ) ||
+    current.triggers.some((t) => mentions(t.definition, from));
+  if (used)
+    throw ftError(
+      'INVALID_INPUT',
+      `Rename the column ${from} on its own first: this change rebuilds ${current.ref.name}, and a rebuild can't ` +
+        'update the checks, expressions, triggers or foreign keys that use the old name',
+    );
+}
+
 function alterTable(current: TableStructure | null, changes: TableChange[]): StructureResult {
   if (!current) throw ftError('INVALID_INPUT', 'Changing a SQLite table needs its current structure');
   const native = changes.map((change) => nativeChange(current, change));
   if (native.every((sql): sql is string => sql !== null))
     return { statements: native, warnings: [], transactional: true };
+  for (const change of changes) refuseRidingRename(current, change);
   return {
     statements: rebuildStatements(current, changes),
     warnings: [rebuildWarning(current.ref.name)],

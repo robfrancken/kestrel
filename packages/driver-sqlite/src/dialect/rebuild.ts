@@ -3,6 +3,8 @@ import { ftError, type IndexDefinition, type TableChange, type TableStructure } 
 import { createIndexSql, createTableSql, indexName, type ModelColumn, type TableModel } from './ddl';
 import { quoteIdentifier } from './quote';
 
+const FK_CHECK = quoteIdentifier('suite_foreign_key_check');
+
 // The table rebuild of sqlite.org/lang_altertable.html#otheralter (WP 1.3 item 8), for every change ALTER TABLE
 // can't make. The statements manage their own transaction, and PRAGMA foreign_keys can't change inside one, so a
 // rebuild is never wrapped in another (`transactional: false`).
@@ -48,6 +50,7 @@ export function modelOf(current: TableStructure): RebuildModel {
     })),
     comment: current.comment,
     withoutRowid: current.info['Without rowid'] === 'yes',
+    autoincrement: current.info['Autoincrement'] === 'yes',
     strict: current.info['Strict'] === 'yes',
     triggers: current.triggers.map((t) => t.definition),
   };
@@ -149,6 +152,14 @@ export function rebuildStatements(current: TableStructure, changes: TableChange[
       `INSERT INTO ${quoteIdentifier(temp)} (${copied.map((c) => quoteIdentifier(c.name)).join(', ')}) ` +
         `SELECT ${copied.map((c) => quoteIdentifier(c.from ?? '')).join(', ')} FROM ${quoteIdentifier(table)}`,
     );
+  if (model.autoincrement) {
+    // DROP TABLE forgets the table's AUTOINCREMENT counter: carry it over, so ids stay never-reused.
+    const name = (n: string) => `'${n.replaceAll("'", "''")}'`;
+    statements.push(
+      `DELETE FROM sqlite_sequence WHERE name = ${name(temp)}`,
+      `INSERT INTO sqlite_sequence (name, seq) SELECT ${name(temp)}, seq FROM sqlite_sequence WHERE name = ${name(table)}`,
+    );
+  }
   statements.push(
     `DROP TABLE ${quoteIdentifier(table)}`,
     // Views that name the table stay as they are: the legacy rename neither checks nor rewrites them.
@@ -157,7 +168,11 @@ export function rebuildStatements(current: TableStructure, changes: TableChange[
     'PRAGMA legacy_alter_table = OFF',
     ...model.indexes.map((index) => createIndexSql(table, { ...index, name: indexName(table, index) })),
     ...model.triggers,
-    `PRAGMA foreign_key_check(${quoteIdentifier(table)})`,
+    // Step 8, made to stop the rebuild: a whole-database check (which also fails on a "foreign key mismatch")
+    // whose count must be 0, or the INSERT fails its CHECK before COMMIT.
+    `CREATE TEMP TABLE ${FK_CHECK} ("violations" INTEGER CHECK ("violations" = 0))`,
+    `INSERT INTO temp.${FK_CHECK} SELECT count(*) FROM pragma_foreign_key_check`,
+    `DROP TABLE temp.${FK_CHECK}`,
     'COMMIT',
     'PRAGMA foreign_keys = ON',
   );
@@ -166,4 +181,6 @@ export function rebuildStatements(current: TableStructure, changes: TableChange[
 
 export const rebuildWarning = (table: string): string =>
   `Rebuilds ${table}: SQLite's ALTER TABLE can't make this change, so the table is copied into a new one and ` +
-  'its indexes and triggers are recreated (the 12-step procedure). It runs in its own transaction.';
+  'its indexes and triggers are recreated (the 12-step procedure). It runs in its own transaction and stops ' +
+  'before COMMIT if a foreign key would break. If a step fails, run ROLLBACK and reconnect: foreign key ' +
+  'enforcement stays off on that session until then.';
