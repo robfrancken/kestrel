@@ -44,14 +44,21 @@ function startResize(event: PointerEvent): void {
     stop();
     emit('resize', width, true);
   };
+  // The browser took the pointer (a touch scroll, a system gesture): put the width back, emit nothing.
+  const cancel = () => {
+    stop();
+    emit('resize', startWidth, false);
+  };
   const stop = () => {
     window.removeEventListener('pointermove', move);
     window.removeEventListener('pointerup', up);
+    window.removeEventListener('pointercancel', cancel);
     resizing.value = false;
     stopResize = null;
   };
   window.addEventListener('pointermove', move);
   window.addEventListener('pointerup', up);
+  window.addEventListener('pointercancel', cancel);
   stopResize = stop;
 }
 onBeforeUnmount(() => stopResize?.());

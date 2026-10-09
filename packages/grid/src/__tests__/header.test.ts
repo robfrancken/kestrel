@@ -92,6 +92,22 @@ describe('<DataGrid> column header (WP 1.9 item 3)', () => {
     expect(cols[1]!.width).toBe(100);
   });
 
+  it('a cancelled resize restores the width and lets the header drag again', async () => {
+    const { wrapper } = await grid();
+    const handle = header(wrapper, 'c1').get('[data-testid="grid.header.resize"]');
+    await handle.trigger('pointerdown', { clientX: 500, button: 0, pointerId: 1 });
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 560, pointerId: 1 }));
+    await nextTick();
+    window.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1 }));
+    await nextTick();
+    expect(header(wrapper, 'c1').attributes('style')).toContain('width: 100px');
+    expect(header(wrapper, 'c1').attributes('draggable')).toBe('true');
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 700, pointerId: 1 }));
+    await nextTick();
+    expect(header(wrapper, 'c1').attributes('style')).toContain('width: 100px');
+    expect(wrapper.emitted('column-resize')).toBeUndefined();
+  });
+
   it('double-clicking the resize handle autosizes from the visible rows', async () => {
     const { wrapper } = await grid();
     await header(wrapper, 'c1').get('[data-testid="grid.header.resize"]').trigger('dblclick');
