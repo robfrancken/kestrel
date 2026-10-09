@@ -16,13 +16,42 @@ export function openError(error: WorkerError, file: string): FtErrorException {
   return ftError('IO_ERROR', `Could not open ${file}: ${error.message}`, extras);
 }
 
-/** Maps an error from running a statement. */
-export function queryError(error: WorkerError): FtErrorException {
+export const LOCKED_HINT = 'database is locked by another process';
+
+type Position = { offset: number; line: number; column: number };
+
+/** A 0-based offset into `sql` as an editor position: 1-based line and column. */
+function at(sql: string, offset: number): Position {
+  const before = sql.slice(0, offset);
+  const lineStart = before.lastIndexOf('\n') + 1;
+  return { offset, line: before.split('\n').length, column: offset - lineStart + 1 };
+}
+
+/**
+ * Where a syntax error is, from the snippet SQLite quotes (`near "x": syntax error`, `unrecognized token: "x"`),
+ * looked up in the statement; `incomplete input` points at its end. Undefined when the message names no place.
+ */
+export function positionOf(message: string, sql: string): Position | undefined {
+  if (/^incomplete input/.test(message)) return at(sql, sql.trimEnd().length);
+  const snippet = /^(?:near|unrecognized token:) "(.*)"(?::|$)/s.exec(message)?.[1];
+  if (!snippet) return undefined;
+  let offset = sql.indexOf(snippet);
+  if (offset === -1) offset = sql.toLowerCase().indexOf(snippet.toLowerCase());
+  return offset === -1 ? undefined : at(sql, offset);
+}
+
+/** Maps an error from running `sql`. */
+export function queryError(error: WorkerError, sql: string): FtErrorException {
   const extras = error.sqliteCode ? { engineCode: error.sqliteCode } : {};
   switch (primary(error.sqliteCode)) {
     case 'SQLITE_READONLY':
       return ftError('READ_ONLY_VIOLATION', error.message, extras);
-    default:
-      return ftError('QUERY_ERROR', error.message, extras);
+    case 'SQLITE_BUSY':
+    case 'SQLITE_LOCKED':
+      return ftError('QUERY_ERROR', error.message, { ...extras, hint: LOCKED_HINT, retryable: true });
+    default: {
+      const position = positionOf(error.message, sql);
+      return ftError('QUERY_ERROR', error.message, position ? { ...extras, position } : extras);
+    }
   }
 }

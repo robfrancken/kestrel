@@ -22,6 +22,9 @@ export function versionNumber(version: string): number | null {
   return Number(match[1]) * 1_000_000 + Number(match[2]) * 1000 + Number(match[3]);
 }
 
+const cancelled = () => ftError('CANCELLED', 'The statement was cancelled');
+const ROLLED_BACK = 'The statement was cancelled, so the open transaction was rolled back.';
+
 const notYet = (what: string) => ftError('UNSUPPORTED', `${what} is not implemented yet (WP 1.3)`);
 
 /** Until introspection lands, every call says so. */
@@ -34,6 +37,11 @@ export class SqliteSession implements DriverSession {
   readonly introspector: Introspector = pendingIntrospector;
   private client: WorkerClient | null;
   private closed = false;
+  /** Calls in flight, and the `onNotice` of the statement among them. */
+  private busy = 0;
+  private notice: ((message: string) => void) | null = null;
+  /** Counts cancels, so a call that was still starting its worker when one came gives up too. */
+  private generation = 0;
 
   constructor(
     private readonly options: OpenOptions,
@@ -55,14 +63,34 @@ export class SqliteSession implements DriverSession {
 
   /** Runs a catalog query in the worker and returns every row. */
   run(sql: string, params: QueryParam[] = []): Promise<QueryRow[]> {
-    return this.require().then((client) => client.query(sql, params));
+    return this.busyWith(null, (client) => client.query(sql, params));
   }
 
   /** Runs exactly one statement in the worker, streaming its rows with backpressure (spec 02 §7.3). */
   async execute(sql: string, options: ExecuteOptions): Promise<ExecuteResult> {
-    if (options.signal.aborted) throw ftError('CANCELLED', 'The statement was cancelled');
-    const client = await this.require();
-    return client.execute(sql, commandOf(sql), options);
+    if (options.signal.aborted) throw cancelled();
+    const onAbort = () => this.cancel();
+    options.signal.addEventListener('abort', onAbort, { once: true });
+    try {
+      const notice = options.onNotice ? (message: string) => options.onNotice?.(message) : null;
+      return await this.busyWith(notice, (client) => client.execute(sql, commandOf(sql), options));
+    } finally {
+      options.signal.removeEventListener('abort', onAbort);
+    }
+  }
+
+  /**
+   * Cancels whatever is running (WP 1.3 item 4): the worker is terminated and the next call starts a new one. An open
+   * transaction is lost with it, which the running statement's `onNotice` hears about. With nothing running this does
+   * nothing, so an idle transaction survives a stray cancel. `:memory:` databases start empty again.
+   */
+  cancel(): void {
+    const client = this.client;
+    if (!client || this.busy === 0) return;
+    this.generation++;
+    if (client.inTransaction) this.notice?.(ROLLED_BACK);
+    this.client = null;
+    client.terminate(cancelled());
   }
 
   /** From `db.inTransaction` after the last statement. SQLite has no failed-transaction state. */
@@ -96,6 +124,24 @@ export class SqliteSession implements DriverSession {
     if (!this.client?.running)
       this.client = await WorkerClient.start(this.options, new AbortController().signal);
     return this.client;
+  }
+
+  /** Runs `work` on the worker, counted as busy so a cancel knows there is something to stop. */
+  private async busyWith<T>(
+    notice: ((message: string) => void) | null,
+    work: (client: WorkerClient) => Promise<T>,
+  ): Promise<T> {
+    const generation = this.generation;
+    this.busy++;
+    if (notice) this.notice = notice;
+    try {
+      const client = await this.require();
+      if (generation !== this.generation) throw cancelled();
+      return await work(client);
+    } finally {
+      this.busy--;
+      if (notice && this.notice === notice) this.notice = null;
+    }
   }
 }
 

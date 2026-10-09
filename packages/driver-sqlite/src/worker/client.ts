@@ -181,11 +181,12 @@ export class WorkerClient {
     const run = async (): Promise<Reply> => {
       if (this.failure) throw this.failure;
       const id = this.nextId++;
+      const message = build(id);
       const reply = await new Promise<Reply>((resolve, reject) => {
         this.pending.set(id, stream ? { resolve, reject, stream } : { resolve, reject });
-        this.worker.postMessage(build(id));
+        this.worker.postMessage(message);
       });
-      if (reply.type === 'failed') throw queryError(reply.error);
+      if (reply.type === 'failed') throw queryError(reply.error, 'sql' in message ? message.sql : '');
       return reply;
     };
     const next = this.queue.then(run, run);

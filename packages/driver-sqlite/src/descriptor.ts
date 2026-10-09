@@ -1,6 +1,7 @@
 import { ftError, type DriverCapabilities, type DriverInfo } from '@suite/contracts';
 import type { DriverDescriptor, ServerInfo } from '@suite/driver-api';
 
+import { cancelSqlite } from './cancel';
 import { connectSqlite } from './session';
 import { parseSqliteUrl } from './url';
 
@@ -82,6 +83,6 @@ export const sqliteDescriptor: DriverDescriptor = {
     throw notYet('The SQLite dialect');
   },
   connect: connectSqlite,
-  cancel: () => Promise.reject(notYet('Cancelling SQLite queries')),
+  cancel: cancelSqlite,
   capabilitiesFor,
 };
