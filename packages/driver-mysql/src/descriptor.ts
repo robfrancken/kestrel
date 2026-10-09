@@ -1,10 +1,15 @@
-import { ftError, type DriverCapabilities, type DriverInfo } from '@suite/contracts';
+import type { DriverInfo } from '@suite/contracts';
 import type { DriverDescriptor } from '@suite/driver-api';
 
-// WP 0.2 stub: real `info` for MySQL and MariaDB (spec 02 §2.2, 00 §3, WP 1.2 item 1); everything else rejects
-// UNSUPPORTED until WP 1.2. One package, two engine ids.
+import { cancelMysql } from './cancel';
+import { mysqlCapabilitiesFor, staticCapabilities } from './capabilities';
+import { connectMysql } from './connect';
+import { createMysqlDialect } from './dialect';
+import { flavorOf, type Flavor } from './flavor';
+import { parseMysqlUrl } from './url';
 
-const notYet = (what: string) => ftError('UNSUPPORTED', `${what} is not implemented yet (WP 1.2)`);
+// The MySQL and MariaDB descriptors (spec 02 §7.1, WP 1.2 item 1): one package, two engine ids. The dialect is
+// built from the session's server facts: flavour, version and NO_BACKSLASH_ESCAPES at connect.
 
 const fields: DriverInfo['fields'] = [
   { key: 'host', label: 'Host', kind: 'text', required: true, group: 'main', placeholder: 'localhost' },
@@ -40,33 +45,13 @@ const fields: DriverInfo['fields'] = [
   },
 ];
 
-const capabilities = (flavor: 'mysql' | 'mariadb'): DriverCapabilities => ({
-  schemas: false,
-  multipleDatabases: true,
-  databaseSwitchInSession: true,
-  transactionalDdl: false,
-  returning: flavor === 'mariadb' ? 'insertDelete' : 'none',
-  cancel: true,
-  explain: true,
-  columnReorder: true,
-  objectKinds:
-    flavor === 'mariadb'
-      ? ['database', 'table', 'view', 'function', 'procedure', 'trigger', 'sequence', 'index']
-      : ['database', 'table', 'view', 'function', 'procedure', 'trigger', 'index'],
-  backup:
-    flavor === 'mariadb'
-      ? { kind: 'external', dump: ['mariadb-dump', 'mysqldump'], restore: ['mariadb', 'mysql'] }
-      : { kind: 'external', dump: ['mysqldump'], restore: ['mysql'] },
-  identifierMaxLength: 64,
-});
-
 export const mysqlInfo: DriverInfo = {
   engine: 'mysql',
   displayName: 'MySQL',
   icon: 'mysql',
   defaultPort: 3306,
   fields,
-  capabilities: capabilities('mysql'),
+  capabilities: staticCapabilities('mysql', 'none'),
   urlSchemes: ['mysql'],
   fileExtensions: [],
 };
@@ -77,27 +62,28 @@ export const mariadbInfo: DriverInfo = {
   icon: 'mariadb',
   defaultPort: 3306,
   fields,
-  capabilities: capabilities('mariadb'),
+  capabilities: staticCapabilities('mariadb', 'insertDelete'),
   urlSchemes: ['mariadb'],
   fileExtensions: [],
 };
 
-function stub(info: DriverInfo, name: string): DriverDescriptor {
+function descriptorFor(info: DriverInfo, flavor: Flavor): DriverDescriptor {
   return {
     info,
-    parseUrl: () => {
-      throw notYet(`Reading ${name} URLs`);
-    },
-    createDialect: () => {
-      throw notYet(`The ${name} dialect`);
-    },
-    connect: () => Promise.reject(notYet(`Connecting to ${name}`)),
-    cancel: () => Promise.reject(notYet(`Cancelling ${name} queries`)),
-    capabilitiesFor: () => {
-      throw notYet(`${name} server capabilities`);
-    },
+    parseUrl: (url) => parseMysqlUrl(url, flavor),
+    createDialect: (server) =>
+      createMysqlDialect({
+        flavor: flavorOf(server, flavor),
+        version: server?.versionNumber ?? null,
+        noBackslashEscapes: /\bNO_BACKSLASH_ESCAPES\b/i.test(
+          (server as { sqlMode?: string } | null)?.sqlMode ?? '',
+        ),
+      }),
+    connect: (params, signal) => connectMysql(params, signal, flavor),
+    cancel: cancelMysql,
+    capabilitiesFor: (server) => mysqlCapabilitiesFor(server, flavor),
   };
 }
 
-export const mysqlDescriptor: DriverDescriptor = stub(mysqlInfo, 'MySQL');
-export const mariadbDescriptor: DriverDescriptor = stub(mariadbInfo, 'MariaDB');
+export const mysqlDescriptor: DriverDescriptor = descriptorFor(mysqlInfo, 'mysql');
+export const mariadbDescriptor: DriverDescriptor = descriptorFor(mariadbInfo, 'mariadb');

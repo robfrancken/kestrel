@@ -1,0 +1,153 @@
+import { ftError, isFtError, type FtError, type FtErrorCode, type FtErrorException } from '@suite/contracts';
+
+// Native errors → FtError (spec 02 §3, WP 1.2 item 8). Messages are the server's or the socket's own text, which
+// never contains the password.
+
+/** A mysql2 error: a server error carries `errno` and `sqlState`; a socket or protocol error only `code`. */
+interface NativeError {
+  message?: unknown;
+  code?: unknown;
+  errno?: unknown;
+  sqlState?: unknown;
+}
+
+/** Raised by the guarded RSA auth plugins when the server wants its public key and retrieval isn't allowed. */
+export class PublicKeyRetrievalRefused extends Error {
+  constructor(plugin: string) {
+    super(`The server asked to send its RSA public key for ${plugin} over an unencrypted connection.`);
+  }
+}
+
+const ERRNO_CODES: Record<number, FtErrorCode> = {
+  1044: 'AUTH_FAILED', // access denied to the database at login
+  1045: 'AUTH_FAILED',
+  1049: 'DATABASE_NOT_FOUND',
+  1317: 'CANCELLED', // ER_QUERY_INTERRUPTED: KILL QUERY
+  1698: 'AUTH_FAILED',
+  1792: 'READ_ONLY_VIOLATION', // ER_CANT_EXECUTE_IN_READ_ONLY_TRANSACTION
+  1969: 'TIMEOUT', // MariaDB ER_STATEMENT_TIMEOUT (max_statement_time)
+  3024: 'TIMEOUT', // MySQL ER_QUERY_TIMEOUT (max_execution_time)
+};
+const SYNTAX_ERROR = 1064;
+
+const SOCKET_CODES: Record<string, FtErrorCode> = {
+  ECONNREFUSED: 'CONNECTION_REFUSED',
+  ENOTFOUND: 'CONNECTION_REFUSED',
+  EAI_AGAIN: 'CONNECTION_REFUSED',
+  EHOSTUNREACH: 'CONNECTION_REFUSED',
+  ENETUNREACH: 'CONNECTION_REFUSED',
+  ENOENT: 'CONNECTION_REFUSED',
+  ETIMEDOUT: 'CONNECTION_TIMEOUT',
+  ECONNRESET: 'CONNECTION_LOST',
+  EPIPE: 'CONNECTION_LOST',
+  PROTOCOL_CONNECTION_LOST: 'CONNECTION_LOST',
+  HANDSHAKE_SSL_ERROR: 'TLS_ERROR',
+  HANDSHAKE_NO_SSL_SUPPORT: 'TLS_ERROR',
+};
+
+const RETRYABLE: ReadonlySet<FtErrorCode> = new Set([
+  'CONNECTION_REFUSED',
+  'CONNECTION_TIMEOUT',
+  'CONNECTION_LOST',
+]);
+
+export const PUBLIC_KEY_HINT =
+  "Use TLS (TLS mode 'require' or stricter), or turn on Allow public key retrieval in the connection's advanced " +
+  'options. Fetching the key over an unencrypted connection lets a man-in-the-middle pose as the server and read ' +
+  'the password, so allow it only on networks you trust.';
+
+const text = (value: unknown): string | undefined =>
+  typeof value === 'string' && value !== '' ? value : undefined;
+
+function isTlsError(code: string | undefined, message: string): boolean {
+  if (code && (/^ERR_(TLS|SSL)_/.test(code) || /CERT|SIGNATURE|ISSUER/.test(code))) return true;
+  return /certificate|\bTLS\b|\bSSL\b|self[- ]signed|secure connection/i.test(message);
+}
+
+const native = (error: unknown): NativeError => (typeof error === 'object' && error !== null ? error : {});
+
+/** The engine extras of a server error: errno as engineCode, SQLSTATE in detail. */
+export function serverExtras(error: unknown): Partial<Omit<FtError, 'code' | 'message'>> {
+  const n = native(error);
+  const extras: Partial<Omit<FtError, 'code' | 'message'>> = {};
+  if (typeof n.errno === 'number') extras.engineCode = String(n.errno);
+  const sqlState = text(n.sqlState);
+  if (sqlState) extras.detail = `SQLSTATE ${sqlState}`;
+  return extras;
+}
+
+/** Errors raised while connecting or by a broken connection. */
+export function mapConnectionError(error: unknown): FtErrorException {
+  if (isFtError(error)) return error as FtErrorException;
+  if (error instanceof PublicKeyRetrievalRefused)
+    return ftError('AUTH_FAILED', error.message, { hint: PUBLIC_KEY_HINT });
+  const n = native(error);
+  const message = text(n.message) ?? 'The connection to the server failed.';
+  const code = text(n.code);
+  const errno = typeof n.errno === 'number' && text(n.sqlState) ? n.errno : undefined;
+  let mapped: FtErrorCode | undefined = errno !== undefined ? ERRNO_CODES[errno] : undefined;
+  if (!mapped && code) mapped = SOCKET_CODES[code];
+  if (!mapped && isTlsError(code, message)) mapped = 'TLS_ERROR';
+  if (!mapped && errno !== undefined) mapped = 'QUERY_ERROR';
+  mapped ??= 'INTERNAL';
+  return ftError(mapped, message, { ...serverExtras(error), retryable: RETRYABLE.has(mapped) });
+}
+
+export type SyntaxPosition = { offset: number; line: number; column: number } | { line: number };
+
+/** Where each line starts, in UTF-16 offsets. A line ends at \n (so \r\n works too). */
+function lineStarts(sql: string): number[] {
+  const starts = [0];
+  for (let i = 0; i < sql.length; i++) if (sql[i] === '\n') starts.push(i + 1);
+  return starts;
+}
+
+function lineOf(starts: number[], offset: number): number {
+  let line = 1;
+  while (line < starts.length && (starts[line] ?? Infinity) <= offset) line++;
+  return line;
+}
+
+/**
+ * The position of a 1064 syntax error, from "… near '<snippet>' at line N". The server quotes up to 80 characters
+ * from where parsing failed; MySQL names the line where the snippet starts, MariaDB the line where the lexer
+ * stopped, so the occurrence whose span covers line N wins, then the first one. An empty snippet means the
+ * statement ended too early. When the snippet isn't in the statement, only the line is known.
+ */
+export function syntaxErrorPosition(sql: string, message: string): SyntaxPosition | null {
+  const match = /near '([\s\S]*)' at line (\d+)\s*$/.exec(message);
+  if (!match) return null;
+  const snippet = match[1] ?? '';
+  const line = Number(match[2]);
+  const starts = lineStarts(sql);
+  const at = (offset: number) => {
+    const l = lineOf(starts, offset);
+    return { offset, line: l, column: offset - (starts[l - 1] ?? 0) + 1 };
+  };
+  if (snippet === '') return at(sql.replace(/[\s;]+$/, '').length);
+  const found: number[] = [];
+  for (let i = sql.indexOf(snippet); i !== -1; i = sql.indexOf(snippet, i + 1)) found.push(i);
+  if (found.length === 0) return { line };
+  const covering = found.find((offset) => {
+    const first = lineOf(starts, offset);
+    const last = lineOf(starts, offset + snippet.length - 1);
+    return first <= line && line <= last;
+  });
+  return at(covering ?? found[0] ?? 0);
+}
+
+/** Errors from running `statement`. */
+export function mapQueryError(error: unknown, statement: string): FtErrorException {
+  if (isFtError(error)) return error as FtErrorException;
+  const n = native(error);
+  const errno = typeof n.errno === 'number' && text(n.sqlState) ? n.errno : undefined;
+  if (errno === undefined) return mapConnectionError(error);
+  const message = text(n.message) ?? 'The statement failed.';
+  const extras = serverExtras(error);
+  if (errno === SYNTAX_ERROR) {
+    const position = syntaxErrorPosition(statement, message);
+    if (position && 'offset' in position) extras.position = position;
+    else if (position) extras.data = { line: position.line };
+  }
+  return ftError(ERRNO_CODES[errno] ?? 'QUERY_ERROR', message, extras);
+}
