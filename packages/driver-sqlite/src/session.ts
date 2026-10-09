@@ -1,0 +1,101 @@
+import { ftError } from '@suite/contracts';
+import type {
+  ConnectParams,
+  DriverSession,
+  ExecuteResult,
+  Introspector,
+  ServerInfo,
+} from '@suite/driver-api';
+
+import { openOptions } from './options';
+import { WorkerClient } from './worker/client';
+import type { OpenOptions, QueryParam, QueryRow } from './worker/protocol';
+
+// One SQLite session (spec 02 §7.3, WP 1.3 item 2): a worker thread that owns one better-sqlite3 database.
+
+/** '3.45.1' → 3045001, the way SQLITE_VERSION_NUMBER counts. */
+export function versionNumber(version: string): number | null {
+  const match = /^(\d+)\.(\d+)\.(\d+)/.exec(version);
+  if (!match) return null;
+  return Number(match[1]) * 1_000_000 + Number(match[2]) * 1000 + Number(match[3]);
+}
+
+const notYet = (what: string) => ftError('UNSUPPORTED', `${what} is not implemented yet (WP 1.3)`);
+
+/** Until introspection lands, every call says so. */
+const pendingIntrospector: Introspector = new Proxy({} as Introspector, {
+  get: (_target, name) => () => Promise.reject(notYet(`Introspection (${String(name)})`)),
+});
+
+export class SqliteSession implements DriverSession {
+  readonly server: ServerInfo;
+  readonly introspector: Introspector = pendingIntrospector;
+  private client: WorkerClient | null;
+  private closed = false;
+
+  constructor(
+    private readonly options: OpenOptions,
+    client: WorkerClient,
+  ) {
+    this.client = client;
+    this.server = { version: client.version, versionNumber: versionNumber(client.version), flavor: null };
+  }
+
+  /** The current worker's thread id, which changes when a cancel restarts it. */
+  get backendId(): string | null {
+    return this.client ? String(this.client.threadId) : null;
+  }
+
+  /** The current worker; null after a cancel until the next call starts a new one. */
+  get worker(): WorkerClient | null {
+    return this.client;
+  }
+
+  /** Runs a catalog query in the worker and returns every row. */
+  run(sql: string, params: QueryParam[] = []): Promise<QueryRow[]> {
+    return this.require().then((client) => client.query(sql, params));
+  }
+
+  execute(): Promise<ExecuteResult> {
+    return Promise.reject(notYet('Running statements'));
+  }
+
+  transactionState(): 'idle' | 'active' | 'failed' | 'unknown' {
+    return 'idle';
+  }
+
+  currentDatabase(): Promise<string | null> {
+    return Promise.resolve('main');
+  }
+
+  currentSchema(): Promise<string | null> {
+    return Promise.resolve(null);
+  }
+
+  isAlive(): boolean {
+    return !this.closed;
+  }
+
+  async close(): Promise<void> {
+    if (this.closed) return;
+    this.closed = true;
+    const client = this.client;
+    this.client = null;
+    await client?.close();
+  }
+
+  /** The running worker, restarting one when a cancel ended the last. */
+  private async require(): Promise<WorkerClient> {
+    if (this.closed) throw ftError('CONNECTION_LOST', 'The SQLite session is closed');
+    if (!this.client?.running)
+      this.client = await WorkerClient.start(this.options, new AbortController().signal);
+    return this.client;
+  }
+}
+
+/** Opens a session: validates the params, starts the worker and opens the file in it. */
+export async function connectSqlite(params: ConnectParams, signal: AbortSignal): Promise<SqliteSession> {
+  const options = openOptions(params);
+  const client = await WorkerClient.start(options, signal);
+  return new SqliteSession(options, client);
+}

@@ -22,6 +22,8 @@ export default defineConfig({
         input: {
           index: resolve(__dirname, 'src/main/index.ts'),
           core: resolve(__dirname, 'src/core-entry.ts'),
+          // One worker thread per SQLite session (WP 1.3); @suite/driver-sqlite finds it next to the core bundle.
+          'sqlite-worker': resolve(__dirname, '../../packages/driver-sqlite/src/worker/worker.ts'),
         },
       },
     },

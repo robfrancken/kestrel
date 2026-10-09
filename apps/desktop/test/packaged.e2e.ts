@@ -4,6 +4,7 @@ import path from 'node:path';
 
 import { _electron as electron, expect, test } from '@playwright/test';
 import { brand } from '@suite/brand';
+import { CONTRACT_VERSION, type ConnectionDraft, type TestResult } from '@suite/contracts';
 
 import { appEnv } from './app-env';
 import { mainHook } from './launch';
@@ -39,6 +40,26 @@ function packagedExecutable(): string {
   return found;
 }
 
+/** A new SQLite file, opened by `connections.test` over a raw core port: the driver's worker thread must start. */
+const sqliteDraft = (file: string): ConnectionDraft => ({
+  name: 'packaged sqlite',
+  engine: 'sqlite',
+  groupId: null,
+  color: null,
+  environment: 'local',
+  safeMode: 'default',
+  host: null,
+  port: null,
+  socketPath: null,
+  database: null,
+  user: null,
+  file,
+  ssl: { mode: 'disable', caFile: null, certFile: null, keyFile: null },
+  ssh: null,
+  options: { create: 'true' },
+  secretPolicy: {},
+});
+
 test('the packaged app runs the Vue renderer and loads better-sqlite3 in the core, which answers it', async () => {
   const dataDir = mkdtempSync(path.join(tmpdir(), 'suite-packaged-'));
   const app = await electron.launch({
@@ -50,6 +71,30 @@ test('the packaged app runs the Vue renderer and loads better-sqlite3 in the cor
     await expectShellOrPendingCore(page);
     // The core loads better-sqlite3 before it serves anything (core-entry.ts), so an answer proves both.
     await expectCoreReachable(page);
+    // WP 1.3: a SQLite session runs in a worker thread inside the core's utility process, loaded from the asar.
+    const file = path.join(dataDir, 'packaged.sqlite');
+    const result = await page.evaluate(
+      async ({ draft, contractVersion }) => {
+        const suite = (
+          window as unknown as { suite: { connectCore(): Promise<MessagePort>; windowId: string } }
+        ).suite;
+        const port = await suite.connectCore();
+        return new Promise<unknown>((resolve) => {
+          port.onmessage = (event: MessageEvent<{ t: string; id?: number; ok?: boolean }>) => {
+            if (event.data.t === 'res' && event.data.id === 1) {
+              port.close();
+              resolve(event.data);
+            }
+          };
+          port.postMessage({ t: 'hello', contractVersion, role: 'client', windowId: suite.windowId });
+          port.postMessage({ t: 'req', id: 1, method: 'connections.test', params: { draft } });
+        });
+      },
+      { draft: sqliteDraft(file), contractVersion: CONTRACT_VERSION },
+    );
+    expect(result).toMatchObject({ ok: true, result: { ok: true } });
+    expect((result as { result: TestResult }).result.serverVersion).toMatch(/^3\.\d+\.\d+/);
+    expect(existsSync(file)).toBe(true);
     // A production build has DevTools off unless SUITE_DEBUG=1 (spec 01 §7).
     const [windowId] = await mainHook(app, 'windowIds');
     expect((await mainHook(app, 'webPreferences', windowId ?? '')).devTools).toBe(false);

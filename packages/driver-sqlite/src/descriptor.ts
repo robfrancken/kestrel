@@ -1,6 +1,7 @@
 import { ftError, type DriverCapabilities, type DriverInfo } from '@suite/contracts';
 import type { DriverDescriptor, ServerInfo } from '@suite/driver-api';
 
+import { connectSqlite } from './session';
 import { parseSqliteUrl } from './url';
 
 // The SQLite descriptor (spec 02 §7.1, WP 1.3 item 1).
@@ -80,7 +81,7 @@ export const sqliteDescriptor: DriverDescriptor = {
   createDialect: () => {
     throw notYet('The SQLite dialect');
   },
-  connect: () => Promise.reject(notYet('Opening SQLite files')),
+  connect: connectSqlite,
   cancel: () => Promise.reject(notYet('Cancelling SQLite queries')),
   capabilitiesFor,
 };
