@@ -1,0 +1,73 @@
+{
+  "connections": {
+    "category": "Connections",
+    "command": {
+      "new": "New connection",
+      "edit": "Edit connection",
+      "open": "Open connection",
+      "openInNewWindow": "Open in new window",
+      "manageKnownHosts": "Manage known SSH hosts"
+    },
+    "welcome": {
+      "new": "New connection",
+      "newGroup": "New group",
+      "import": "Import…",
+      "export": "Export…",
+      "importExternal": "Import from other apps…",
+      "search": "Search connections by name, host or database",
+      "noMatches": "No connections match your search.",
+      "emptyTitle": "No connections yet",
+      "emptyBody": "Connections you save appear here, grouped the way you like."
+    },
+    "recent": {
+      "title": "Recent"
+    },
+    "tree": {
+      "label": "Saved connections",
+      "expand": "Expand group",
+      "collapse": "Collapse group",
+      "actions": "Actions for {name}",
+      "connect": "Connect",
+      "edit": "Edit…",
+      "duplicate": "Duplicate",
+      "moveTo": "Move to group",
+      "export": "Export…",
+      "delete": "Delete…",
+      "newConnectionHere": "New connection in this group",
+      "newSubgroup": "New group inside",
+      "rename": "Rename…",
+      "deleteGroup": "Delete group…",
+      "justNow": "just now",
+      "neverUsed": "never used",
+      "deleteTitle": "Delete connection?",
+      "deleteMessage": "Delete {name} ({environment})? Its saved passwords are deleted too.",
+      "deleteConfirm": "Delete connection",
+      "deleteFailed": "Could not delete the connection",
+      "duplicateFailed": "Could not duplicate the connection",
+      "moveFailed": "Could not move it; nothing changed"
+    },
+    "group": {
+      "newTitle": "New group",
+      "renameTitle": "Rename group",
+      "name": "Group name",
+      "saveFailed": "Could not save the group",
+      "deleteTitle": "Delete group?",
+      "deleteMessage": "Delete the group {name}? Its connections and groups move up a level.",
+      "deleteConfirm": "Delete group",
+      "deleteFailed": "Could not delete the group"
+    },
+    "file": {
+      "exportTitle": "Export connections",
+      "importTitle": "Import connections",
+      "path": "File path",
+      "exported": "Exported {count} connections",
+      "exportedOne": "Exported 1 connection",
+      "noSecrets": "Passwords and passphrases are never exported.",
+      "imported": "Imported {count} connections",
+      "importedOne": "Imported 1 connection",
+      "skipped": "Skipped {name}: {reason}",
+      "exportFailed": "Could not export connections",
+      "importFailed": "Could not import connections"
+    }
+  }
+}
