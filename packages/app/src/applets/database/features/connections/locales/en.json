@@ -93,7 +93,9 @@
       "importUrl": "Import from URL",
       "importUrlApply": "Fill in",
       "urlPlaceholder": "postgresql://user{'@'}host:5432/database",
-      "weakSecrets": "This computer has no keyring, so {brand} can't protect saved passwords well. New passwords are asked for every time unless you choose to store them."
+      "weakSecrets": "This computer has no keyring, so {brand} can't protect saved passwords well. New passwords are asked for every time unless you choose to store them.",
+      "test": "Test",
+      "testing": "Testing…"
     },
     "field": {
       "host": "Host",
@@ -167,6 +169,43 @@
         "password": "Password",
         "keyboardInteractive": "Keyboard-interactive"
       }
+    },
+    "test": {
+      "ok": "Connected: {version}",
+      "failed": "The connection failed.",
+      "steps": {
+        "sshHop": "SSH hop {n}",
+        "tcp": "TCP connection",
+        "tls": "TLS",
+        "auth": "Authentication",
+        "ready": "Ready"
+      },
+      "status": {
+        "ok": "succeeded",
+        "error": "failed",
+        "skipped": "skipped"
+      },
+      "hints": {
+        "hostKey": "The server's SSH host key changed. If you expected that, remove the old key in known hosts and try again.",
+        "auth": "Check the user name and password.",
+        "tls": "Check the TLS mode and the CA certificate."
+      }
+    },
+    "opening": {
+      "title": "Opening {name}",
+      "failed": "Could not open {name}",
+      "retry": "Try again",
+      "edit": "Edit connection",
+      "stateDetail": "{state} — {detail}"
+    },
+    "state": {
+      "closed": "Closed",
+      "opening": "Starting…",
+      "sshConnecting": "Opening the SSH tunnel…",
+      "connecting": "Connecting…",
+      "ready": "Connected",
+      "reconnecting": "Reconnecting…",
+      "error": "Failed"
     }
   }
 }

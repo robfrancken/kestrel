@@ -1,4 +1,4 @@
-import type { ConnectionDraft } from '@suite/contracts';
+import type { ConnectionDraft, ConnectionState, FtError } from '@suite/contracts';
 import { defineStore } from 'pinia';
 import { shallowRef } from 'vue';
 
@@ -16,9 +16,19 @@ export interface FormRequest {
   quickConnect?: boolean;
 }
 
+/** A connection being opened in this window, or the error that stopped it. */
+export interface OpeningState {
+  connectionId: string;
+  name: string;
+  state: ConnectionState;
+  detail: string | null;
+  error: FtError | null;
+}
+
 export const useConnectionsUiStore = defineStore('connections.ui', () => {
   const form = shallowRef<FormRequest | null>(null);
   const knownHosts = shallowRef(false);
+  const opening = shallowRef<OpeningState | null>(null);
 
   const openForm = (request: FormRequest): void => {
     form.value = request;
@@ -27,5 +37,5 @@ export const useConnectionsUiStore = defineStore('connections.ui', () => {
     form.value = null;
   };
 
-  return { form, knownHosts, openForm, closeForm };
+  return { form, knownHosts, opening, openForm, closeForm };
 });

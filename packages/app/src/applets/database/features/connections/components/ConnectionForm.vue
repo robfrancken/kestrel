@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { toFtError, type ConnectionDraft, type FtError } from '@suite/contracts';
+import { toFtError, type ConnectionDraft, type FtError, type TestResult } from '@suite/contracts';
 import {
   CommonAlert,
   CommonAlertDescription,
@@ -30,6 +30,7 @@ import EnginePicker from './form/EnginePicker.vue';
 import IdentitySection from './form/IdentitySection.vue';
 import SshSection from './form/SshSection.vue';
 import TlsSection from './form/TlsSection.vue';
+import TestSteps from './TestSteps.vue';
 
 // The connection form, for creating and editing (WP 1.11 scope item 2). Save goes through connections.save and the
 // result goes into the shell's connections store.
@@ -51,6 +52,9 @@ const urlText = shallowRef('');
 const urlError = shallowRef<string | null>(null);
 const saveError = shallowRef<FtError | null>(null);
 const saving = shallowRef(false);
+const testing = shallowRef(false);
+const testResult = shallowRef<TestResult | null>(null);
+const testError = shallowRef<FtError | null>(null);
 
 watch(
   () => ui.form,
@@ -58,6 +62,8 @@ watch(
     loadError.value = null;
     saveError.value = null;
     warnings.value = request?.warnings ?? [];
+    testResult.value = null;
+    testError.value = null;
     urlOpen.value = false;
     urlText.value = '';
     urlError.value = null;
@@ -108,6 +114,29 @@ function outgoing(): ConnectionDraft {
     ...(original ? { id: original.id, order: original.order } : {}),
     ...(Object.keys(secrets).length > 0 ? { secrets } : {}),
   };
+}
+
+/** Tries the form as it is, with the secrets typed so far (WP 1.11 scope item 3). Nothing is saved. */
+async function test(): Promise<void> {
+  if (!store.draft || !valid.value || testing.value) return;
+  testing.value = true;
+  testResult.value = null;
+  testError.value = null;
+  try {
+    const typed = bag.typed();
+    const original = store.original;
+    testResult.value = await ctx.core.connections.test({
+      draft: {
+        ...plain(store.draft),
+        ...(original ? { id: original.id, order: original.order } : {}),
+        ...(Object.keys(typed).length > 0 ? { secrets: typed } : {}),
+      },
+    });
+  } catch (error) {
+    testError.value = toFtError(error);
+  } finally {
+    testing.value = false;
+  }
 }
 
 async function save(): Promise<void> {
@@ -196,9 +225,18 @@ async function save(): Promise<void> {
           <CommonSeparator />
           <SshSection :errors="errors" />
         </template>
+        <TestSteps :result="testResult" :error="testError" />
         <ErrorBlock v-if="saveError" :error="saveError" data-testid="connections.form.saveError" />
       </form>
       <CommonDialogFooter>
+        <CommonButton
+          variant="outline"
+          class="mr-auto"
+          :disabled="!valid || testing"
+          data-testid="connections.form.test"
+          @click="test"
+          >{{ testing ? t('connections.form.testing') : t('connections.form.test') }}</CommonButton
+        >
         <CommonButton variant="outline" data-testid="connections.form.cancel" @click="ui.closeForm()">{{
           t('connections.form.cancel')
         }}</CommonButton>

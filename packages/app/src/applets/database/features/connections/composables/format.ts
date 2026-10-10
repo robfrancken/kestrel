@@ -26,3 +26,10 @@ export function relativeTime(iso: string | null, now: Date, justNow: string): st
     if (Math.abs(seconds) >= size) return format.format(Math.round(seconds / size), unit);
   return justNow;
 }
+
+/** "120 ms", "3.4 s" (spec 03 §8). */
+export function formatDuration(ms: number): string {
+  const format = (value: number, digits: number): string =>
+    value.toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: digits });
+  return ms < 1000 ? `${format(Math.round(ms), 0)} ms` : `${format(ms / 1000, 1)} s`;
+}

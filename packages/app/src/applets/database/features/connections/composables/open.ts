@@ -1,8 +1,12 @@
-import type { PlatformService, FeatureContext } from '../../../../../shell/types';
+import { toFtError } from '@suite/contracts';
+
 import { useConnectionsStore } from '../../../../../shell/stores/connections';
 import { useWorkspaceStore } from '../../../../../shell/stores/workspace';
+import type { FeatureContext, PlatformService } from '../../../../../shell/types';
+import { useConnectionsUiStore } from '../stores/ui';
 
-// Opening a saved connection (WP 1.11 scope item 4): in this window, or in a new one.
+// Opening a saved connection (WP 1.11 scope item 4): in this window, with progress from `connection.state` and
+// errors with retry and edit, or in a new window.
 
 /** The shell's platform also opens windows (spec 02 §10 `window.newWindow`); FeatureContext's type leaves it out. */
 function canOpenWindows(
@@ -11,18 +15,36 @@ function canOpenWindows(
   return typeof (platform as { newWindow?: unknown }).newWindow === 'function';
 }
 
+/** Resolves true once the connection is open (or a new window was asked for), false after showing the error. */
 export async function openConnection(
   ctx: FeatureContext,
   connectionId: string,
   options: { newWindow?: boolean } = {},
-): Promise<void> {
+): Promise<boolean> {
   if (options.newWindow) {
     if (canOpenWindows(ctx.platform)) ctx.platform.newWindow({ connectionId });
-    return;
+    return true;
   }
+  const ui = useConnectionsUiStore();
   const connections = useConnectionsStore();
-  const info = await ctx.core.connections.open({ id: connectionId });
-  connections.opened(info);
-  useWorkspaceStore().setActiveConnection(connectionId);
-  await connections.refresh(ctx.core);
+  const name = connections.byId(connectionId)?.name ?? connectionId;
+  ui.opening = { connectionId, name, state: 'opening', detail: null, error: null };
+  const off = ctx.core.on('connection.state', (event) => {
+    if (event.connectionId !== connectionId || ui.opening?.connectionId !== connectionId) return;
+    ui.opening = { ...ui.opening, state: event.state, detail: event.detail ?? null };
+  });
+  try {
+    const info = await ctx.core.connections.open({ id: connectionId });
+    connections.opened(info);
+    useWorkspaceStore().setActiveConnection(connectionId);
+    if (ui.opening?.connectionId === connectionId) ui.opening = null;
+    // lastUsedAt changed: the recents strip reads it.
+    void connections.refresh(ctx.core).catch(() => undefined);
+    return true;
+  } catch (error) {
+    ui.opening = { connectionId, name, state: 'error', detail: null, error: toFtError(error) };
+    return false;
+  } finally {
+    off();
+  }
 }

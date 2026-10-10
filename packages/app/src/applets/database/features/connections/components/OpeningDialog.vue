@@ -1,0 +1,72 @@
+<script setup lang="ts">
+import {
+  CommonButton,
+  CommonDialog,
+  CommonDialogContent,
+  CommonDialogDescription,
+  CommonDialogFooter,
+  CommonDialogHeader,
+  CommonDialogTitle,
+  CommonSpinner,
+} from '@suite/ui-kit';
+import { useI18n } from 'vue-i18n';
+
+import ErrorBlock from '../../../../../shared/components/ErrorBlock.vue';
+import { useShell } from '../../../../../shell/use-shell';
+import { useConnectionsUiStore } from '../stores/ui';
+
+// Progress while a connection opens (from `connection.state`), and the error with retry and edit actions
+// (WP 1.11 scope item 4).
+const ui = useConnectionsUiStore();
+const ctx = useShell();
+const { t } = useI18n();
+
+function retry(): void {
+  const id = ui.opening?.connectionId;
+  if (id) void ctx.commands.execute('connections.open', { connectionId: id });
+}
+
+function edit(): void {
+  const id = ui.opening?.connectionId;
+  ui.opening = null;
+  if (id) void ctx.commands.execute('connections.edit', { connectionId: id });
+}
+</script>
+
+<template>
+  <CommonDialog :open="ui.opening !== null" @update:open="(open: boolean) => !open && (ui.opening = null)">
+    <CommonDialogContent v-if="ui.opening" class="sm:max-w-md" data-testid="connections.opening">
+      <CommonDialogHeader>
+        <CommonDialogTitle>{{
+          ui.opening.error
+            ? t('connections.opening.failed', { name: ui.opening.name })
+            : t('connections.opening.title', { name: ui.opening.name })
+        }}</CommonDialogTitle>
+        <CommonDialogDescription
+          v-if="!ui.opening.error"
+          class="flex items-center gap-2"
+          data-testid="connections.opening.state"
+        >
+          <CommonSpinner class="size-3.5" />
+          {{
+            ui.opening.detail
+              ? t('connections.opening.stateDetail', {
+                  state: t(`connections.state.${ui.opening.state}`),
+                  detail: ui.opening.detail,
+                })
+              : t(`connections.state.${ui.opening.state}`)
+          }}
+        </CommonDialogDescription>
+      </CommonDialogHeader>
+      <ErrorBlock v-if="ui.opening.error" :error="ui.opening.error" data-testid="connections.opening.error" />
+      <CommonDialogFooter v-if="ui.opening.error">
+        <CommonButton variant="outline" data-testid="connections.opening.edit" @click="edit">{{
+          t('connections.opening.edit')
+        }}</CommonButton>
+        <CommonButton data-testid="connections.opening.retry" @click="retry">{{
+          t('connections.opening.retry')
+        }}</CommonButton>
+      </CommonDialogFooter>
+    </CommonDialogContent>
+  </CommonDialog>
+</template>
