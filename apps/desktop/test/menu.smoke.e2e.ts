@@ -32,8 +32,20 @@ const model = (label: string): MenuModel => ({
   ],
 });
 
-async function sendModel(page: Page, label: string): Promise<void> {
+/**
+ * The app shell in the window sends its own MenuModel shortly after it starts (debounced). Wait for that first, so
+ * it can't replace the test's model between `setModel` and the assertions.
+ */
+async function shellMenuReady(app: ElectronApplication, windowId: string): Promise<void> {
+  await expect.poll(() => mainHook(app, 'menuItem', 'app.newWindow', windowId)).not.toBeNull();
+}
+
+async function sendModel(page: Page, label: string, app?: ElectronApplication): Promise<void> {
   await page.waitForFunction(() => typeof window.suite === 'object');
+  if (app) {
+    const windowId = await page.evaluate(() => window.suite.windowId);
+    await shellMenuReady(app, process.platform === 'darwin' ? '' : windowId);
+  }
   await page.evaluate((m) => {
     window.received = [];
     window.suite.menu.onCommand((commandId, args) => window.received?.push([commandId, args]));
@@ -54,7 +66,7 @@ async function withApp(run: (app: ElectronApplication, page: Page) => Promise<vo
 
 test('a MenuModel becomes native menu items, and a click reaches the window with onCommand', async () => {
   await withApp(async (app, page) => {
-    await sendModel(page, 'Say hello');
+    await sendModel(page, 'Say hello', app);
     const [windowId] = await mainHook(app, 'windowIds');
     await expect
       .poll(() => mainHook(app, 'menuItem', 'test.hello', windowId ?? ''))
@@ -69,11 +81,11 @@ test('a MenuModel becomes native menu items, and a click reaches the window with
 test('the menu follows the focused window, and clicks go to it', async () => {
   test.skip(process.platform !== 'darwin', 'Only macOS has one application menu shared by every window.');
   await withApp(async (app, first) => {
-    await sendModel(first, 'First');
+    await sendModel(first, 'First', app);
     const secondPage = app.waitForEvent('window');
     const secondId = await mainHook(app, 'newWindow', {});
     const second = await secondPage;
-    await sendModel(second, 'Second');
+    await sendModel(second, 'Second', app);
     await mainHook(app, 'focusWindow', secondId);
     await expect.poll(() => mainHook(app, 'menuItem', 'test.hello', '')).toMatchObject({ label: 'Second' });
     await mainHook(app, 'clickMenuItem', 'test.hello', '');
@@ -86,7 +98,7 @@ test('the menu follows the focused window, and clicks go to it', async () => {
 
 test('the platform chrome: macOS app menu, auto-hidden menu bars elsewhere', async () => {
   await withApp(async (app, page) => {
-    await sendModel(page, 'Hello');
+    await sendModel(page, 'Hello', app);
     const [windowId] = await mainHook(app, 'windowIds');
     if (process.platform === 'darwin') {
       const appMenu = await app.evaluate(({ Menu }) =>
