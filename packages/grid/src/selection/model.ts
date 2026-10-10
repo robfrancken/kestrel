@@ -232,3 +232,39 @@ export function selectedRanges(state: SelectionState, columns: readonly LaidColu
   }
   return out;
 }
+
+/** Whether a range covers `row` across every column: a row picked from the gutter, or select all. */
+export function isRowSelected(state: SelectionState, row: number, colCount: number): boolean {
+  return state.ranges.some(
+    (r) => r.colStart === 0 && r.colEnd >= colCount && row >= r.rowStart && row < r.rowEnd,
+  );
+}
+
+/** The rows that whole-row ranges cover, ascending: what Delete removes. */
+export function selectedWholeRows(state: SelectionState, colCount: number): number[] {
+  const rows = new Set<number>();
+  for (const r of state.ranges) {
+    if (r.colStart !== 0 || r.colEnd < colCount) continue;
+    for (let row = r.rowStart; row < r.rowEnd; row++) rows.add(row);
+  }
+  return [...rows].sort((a, b) => a - b);
+}
+
+const samePos = (a: CellPos | null, b: CellPos | null) =>
+  a === b || (!!a && !!b && a.row === b.row && a.col === b.col);
+
+export function sameSelection(a: SelectionState, b: SelectionState): boolean {
+  return (
+    samePos(a.active, b.active) &&
+    a.ranges.length === b.ranges.length &&
+    a.ranges.every((r, i) => {
+      const o = b.ranges[i]!;
+      return (
+        r.rowStart === o.rowStart &&
+        r.rowEnd === o.rowEnd &&
+        r.colStart === o.colStart &&
+        r.colEnd === o.colEnd
+      );
+    })
+  );
+}

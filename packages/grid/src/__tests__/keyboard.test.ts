@@ -1,0 +1,278 @@
+import type { VueWrapper } from '@vue/test-utils';
+import { describe, expect, it, vi } from 'vitest';
+
+import { gridKeyAction, type KeyInput, type Platform } from '../selection/keyboard';
+import { scrollIntoView } from '../selection/scroll-into-view';
+import { makeColumns, makeSource, render, useGridHarness } from './helpers';
+
+// WP 1.9 item 5 and acceptance criterion 4: the grid keys of 03 §7.2, with Mod = ⌘ on macOS and Ctrl elsewhere.
+
+useGridHarness();
+
+const key = (k: string, mods: Partial<Omit<KeyInput, 'key'>> = {}): KeyInput => ({
+  key: k,
+  shiftKey: false,
+  ctrlKey: false,
+  metaKey: false,
+  altKey: false,
+  ...mods,
+});
+
+describe('gridKeyAction', () => {
+  const platforms: [Platform, Partial<KeyInput>, Partial<KeyInput>][] = [
+    ['mac', { metaKey: true }, { ctrlKey: true }],
+    ['other', { ctrlKey: true }, { metaKey: true }],
+  ];
+
+  for (const [platform, mod, foreign] of platforms) {
+    describe(platform, () => {
+      it('arrows step, Shift extends, Mod jumps to the edge', () => {
+        expect(gridKeyAction(key('ArrowDown'), platform)).toEqual({
+          type: 'move',
+          motion: { kind: 'step', rows: 1, cols: 0 },
+          extend: false,
+        });
+        expect(gridKeyAction(key('ArrowLeft', { shiftKey: true }), platform)).toEqual({
+          type: 'move',
+          motion: { kind: 'step', rows: 0, cols: -1 },
+          extend: true,
+        });
+        expect(gridKeyAction(key('ArrowUp', mod), platform)).toEqual({
+          type: 'move',
+          motion: { kind: 'edge', rows: -1, cols: 0 },
+          extend: false,
+        });
+        expect(gridKeyAction(key('ArrowRight', { ...mod, shiftKey: true }), platform)).toEqual({
+          type: 'move',
+          motion: { kind: 'edge', rows: 0, cols: 1 },
+          extend: true,
+        });
+      });
+
+      it('Page Up/Down, Home/End and Mod+Home/End', () => {
+        expect(gridKeyAction(key('PageDown'), platform)).toMatchObject({
+          motion: { kind: 'page', pages: 1 },
+        });
+        expect(gridKeyAction(key('PageUp', { shiftKey: true }), platform)).toMatchObject({
+          motion: { kind: 'page', pages: -1 },
+          extend: true,
+        });
+        expect(gridKeyAction(key('Home'), platform)).toMatchObject({ motion: { kind: 'home' } });
+        expect(gridKeyAction(key('End'), platform)).toMatchObject({ motion: { kind: 'end' } });
+        expect(gridKeyAction(key('Home', mod), platform)).toMatchObject({ motion: { kind: 'first' } });
+        expect(gridKeyAction(key('End', mod), platform)).toMatchObject({ motion: { kind: 'last' } });
+      });
+
+      it('Tab and Shift+Tab move along the row; Mod+Tab is left to the app', () => {
+        expect(gridKeyAction(key('Tab'), platform)).toEqual({
+          type: 'move',
+          motion: { kind: 'tab', forward: true },
+          extend: false,
+        });
+        expect(gridKeyAction(key('Tab', { shiftKey: true }), platform)).toMatchObject({
+          motion: { kind: 'tab', forward: false },
+        });
+        expect(gridKeyAction(key('Tab', { ctrlKey: true }), platform)).toBeNull();
+      });
+
+      it('Mod+A, Mod+C and Mod+V', () => {
+        expect(gridKeyAction(key('a', mod), platform)).toEqual({ type: 'select-all' });
+        expect(gridKeyAction(key('c', mod), platform)).toEqual({ type: 'copy' });
+        expect(gridKeyAction(key('V', mod), platform)).toEqual({ type: 'paste' });
+        expect(gridKeyAction(key('a', foreign), platform)).toBeNull();
+        expect(gridKeyAction(key('a'), platform)).toBeNull();
+      });
+
+      it('Enter and F2 edit; Mod+Enter is left to the app (query.run)', () => {
+        expect(gridKeyAction(key('Enter'), platform)).toEqual({ type: 'edit' });
+        expect(gridKeyAction(key('F2'), platform)).toEqual({ type: 'edit' });
+        expect(gridKeyAction(key('Enter', mod), platform)).toBeNull();
+      });
+
+      it('Escape, Delete, Backspace, Space and the context-menu keys', () => {
+        expect(gridKeyAction(key('Escape'), platform)).toEqual({ type: 'escape' });
+        expect(gridKeyAction(key('Delete'), platform)).toEqual({ type: 'delete' });
+        expect(gridKeyAction(key('Backspace'), platform)).toEqual({ type: 'delete' });
+        expect(gridKeyAction(key(' '), platform)).toEqual({ type: 'open-cell' });
+        expect(gridKeyAction(key('F10', { shiftKey: true }), platform)).toEqual({ type: 'context-menu' });
+        expect(gridKeyAction(key('ContextMenu'), platform)).toEqual({ type: 'context-menu' });
+      });
+
+      it('keys with Alt or the other platform modifier are not grid keys', () => {
+        expect(gridKeyAction(key('ArrowDown', { altKey: true }), platform)).toBeNull();
+        expect(gridKeyAction(key('ArrowDown', foreign), platform)).toBeNull();
+        expect(gridKeyAction(key('x'), platform)).toBeNull();
+      });
+    });
+  }
+});
+
+describe('scrollIntoView', () => {
+  const viewport = { scrollTop: 1000, scrollLeft: 500, height: 300, width: 600 };
+  const insets = { top: 30, left: 100 };
+
+  it('leaves a visible cell alone', () => {
+    expect(scrollIntoView(viewport, { top: 1100, bottom: 1124, left: 700, right: 800 }, insets)).toEqual({
+      top: 1000,
+      left: 500,
+    });
+  });
+
+  it('scrolls so a cell above or left of the window sits just below the header and right of the frozen pane', () => {
+    expect(scrollIntoView(viewport, { top: 900, bottom: 924, left: 450, right: 550 }, insets)).toEqual({
+      top: 870,
+      left: 350,
+    });
+  });
+
+  it('scrolls so a cell below or right of the window sits at the bottom or right edge', () => {
+    expect(scrollIntoView(viewport, { top: 1400, bottom: 1424, left: 1200, right: 1300 }, insets)).toEqual({
+      top: 1124,
+      left: 700,
+    });
+  });
+
+  it('never scrolls sideways for a pinned cell', () => {
+    expect(scrollIntoView(viewport, { top: 1100, bottom: 1124, left: null, right: null }, insets)).toEqual({
+      top: 1000,
+      left: 500,
+    });
+  });
+});
+
+describe('<DataGrid> keyboard', () => {
+  async function setup(props: Record<string, unknown> = {}) {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
+    const columns = makeColumns(5, 1);
+    const { source, load } = makeSource(10_000, columns);
+    load(0, 200);
+    const wrapper = await render(source, props);
+    const viewport = wrapper.get('[data-testid="grid.viewport"]');
+    const press = async (k: string, mods: Partial<KeyInput> = {}) => {
+      const event = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...mods });
+      viewport.element.dispatchEvent(event);
+      await wrapper.vm.$nextTick();
+      return event;
+    };
+    return { wrapper, viewport, press };
+  }
+
+  const changes = (wrapper: VueWrapper) =>
+    (wrapper.emitted('selection-change') ?? []).map((args) => args[0]) as {
+      ranges: unknown[];
+      active: { row: number; column: string } | null;
+    }[];
+
+  it('the first arrow selects the first cell; arrows move the active cell and emit selection-change once each', async () => {
+    const { wrapper, press } = await setup();
+    await press('ArrowDown');
+    expect(changes(wrapper)).toEqual([
+      { ranges: [{ rowStart: 0, rowEnd: 1, colStart: 0, colEnd: 1 }], active: { row: 0, column: 'c0' } },
+    ]);
+    await press('ArrowRight');
+    await press('ArrowDown');
+    expect(changes(wrapper).at(-1)).toEqual({
+      ranges: [{ rowStart: 1, rowEnd: 2, colStart: 1, colEnd: 2 }],
+      active: { row: 1, column: 'c1' },
+    });
+    expect(changes(wrapper)).toHaveLength(3);
+    // At the top edge nothing changes and nothing is emitted.
+    await press('ArrowUp');
+    await press('ArrowUp');
+    expect(changes(wrapper)).toHaveLength(4);
+  });
+
+  it('handled keys prevent the browser default; the grid keeps focus', async () => {
+    const { press } = await setup();
+    expect((await press('ArrowDown')).defaultPrevented).toBe(true);
+    expect((await press('PageDown')).defaultPrevented).toBe(true);
+    expect((await press('x')).defaultPrevented).toBe(false);
+  });
+
+  it('Tab at the last cell lets focus leave the grid', async () => {
+    const { press } = await setup();
+    await press('ArrowDown');
+    await press('End', { ctrlKey: true });
+    expect((await press('Tab')).defaultPrevented).toBe(false);
+    expect((await press('Tab', { shiftKey: true })).defaultPrevented).toBe(true);
+  });
+
+  it('Mod+arrow jumps to the last row and scrolls it into view', async () => {
+    const { wrapper, viewport, press } = await setup();
+    await press('ArrowDown');
+    await press('ArrowDown', { ctrlKey: true });
+    expect(changes(wrapper).at(-1)?.active).toEqual({ row: 9_999, column: 'c0' });
+    const element = viewport.element as HTMLElement;
+    // Header 28 px + 10,000 rows × 24 px − a 240 px viewport.
+    expect(element.scrollTop).toBe(28 + 10_000 * 24 - 240);
+  });
+
+  it('Mod+A selects everything', async () => {
+    const { wrapper, press } = await setup();
+    await press('a', { ctrlKey: true });
+    expect(changes(wrapper).at(-1)?.ranges).toEqual([
+      { rowStart: 0, rowEnd: 10_000, colStart: 0, colEnd: 5 },
+    ]);
+  });
+
+  it('Escape collapses the selection; a second Escape is left to the owner', async () => {
+    const { wrapper, press } = await setup();
+    await press('ArrowDown');
+    await press('ArrowDown', { shiftKey: true });
+    expect((await press('Escape')).defaultPrevented).toBe(true);
+    expect(changes(wrapper).at(-1)?.ranges).toEqual([{ rowStart: 0, rowEnd: 1, colStart: 0, colEnd: 1 }]);
+    expect((await press('Escape')).defaultPrevented).toBe(false);
+  });
+
+  it('Space emits open-cell for the active cell', async () => {
+    const { wrapper, press } = await setup();
+    await press('ArrowDown');
+    await press('ArrowRight');
+    await press(' ');
+    expect(wrapper.emitted('open-cell')).toEqual([[{ row: 0, column: 'c1' }]]);
+  });
+
+  it('Delete and Backspace emit delete-rows only for whole selected rows', async () => {
+    const { wrapper, press } = await setup({ rowNumbers: true });
+    await press('ArrowDown');
+    await press('Delete');
+    expect(wrapper.emitted('delete-rows')).toBeUndefined();
+    await wrapper
+      .get('[data-pane="pinned"] [data-row="2"] [data-gutter]')
+      .trigger('pointerdown', { button: 0 });
+    await wrapper.get('[data-pane="pinned"] [data-row="4"] [data-gutter]').trigger('pointerdown', {
+      button: 0,
+      shiftKey: true,
+    });
+    await press('Backspace');
+    expect(wrapper.emitted('delete-rows')).toEqual([[{ rows: [2, 3, 4] }]]);
+  });
+
+  it('Enter and F2 do nothing yet (editing is 1.9c)', async () => {
+    const { wrapper, press } = await setup();
+    await press('ArrowDown');
+    await press('Enter');
+    await press('F2');
+    expect(Object.keys(wrapper.emitted())).not.toContain('edit');
+  });
+
+  it('ignores keys aimed at controls inside the grid, such as the header buttons', async () => {
+    const { wrapper } = await setup();
+    const button = wrapper.get('[data-testid="grid.header.filter"]').element;
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    expect(wrapper.emitted('selection-change')).toBeUndefined();
+  });
+
+  it('uses ⌘ as Mod on macOS', async () => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
+    const columns = makeColumns(3);
+    const { source, load } = makeSource(50, columns);
+    load(0, 50);
+    const wrapper = await render(source);
+    const viewport = wrapper.get('[data-testid="grid.viewport"]').element;
+    viewport.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true }));
+    expect(wrapper.emitted('selection-change')).toBeUndefined();
+    viewport.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', metaKey: true, bubbles: true }));
+    expect(wrapper.emitted('selection-change')).toHaveLength(1);
+  });
+});

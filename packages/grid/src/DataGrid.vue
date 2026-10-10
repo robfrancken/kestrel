@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { SortSpec } from '@suite/contracts';
+import type { RowRange, SortSpec } from '@suite/contracts';
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, watchEffect } from 'vue';
 
 import CellView from './cells/CellView.vue';
@@ -12,6 +12,27 @@ import { moveColumn } from './header/reorder';
 import { nextSort, sortIndicator } from './header/sort';
 import { DEFAULT_LABELS, type GridLabels } from './labels';
 import type { RowSource } from './types';
+import { detectPlatform, gridKeyAction, hasMod } from './selection/keyboard';
+import {
+  clampSelection,
+  clickCell,
+  collapseSelection,
+  dragTo,
+  EMPTY_SELECTION,
+  isCellSelected,
+  isRowSelected,
+  move,
+  sameSelection,
+  selectAll,
+  selectColumns,
+  selectedRanges,
+  selectedWholeRows,
+  selectRows,
+  type CellPos,
+  type SelectionBounds,
+  type SelectionState,
+} from './selection/model';
+import { scrollIntoView } from './selection/scroll-into-view';
 import { useColumnVirtualizer } from './virtual/columns';
 import { createFetchWindow } from './virtual/fetch-window';
 import { useRowVirtualizer } from './virtual/rows';
@@ -50,6 +71,9 @@ const emit = defineEmits<{
   'column-resize': [{ column: string; width: number }];
   'column-reorder': [{ order: string[] }];
   'column-visibility': [{ hidden: string[] }];
+  'selection-change': [{ ranges: RowRange[]; active: { row: number; column: string } | null }];
+  'delete-rows': [{ rows: number[] }];
+  'open-cell': [{ row: number; column: string }];
 }>();
 
 const labels = computed<GridLabels>(() => ({ ...DEFAULT_LABELS, ...props.labels }));
@@ -112,8 +136,8 @@ const rowsHeight = computed(() => props.source.rowCount.value * rowHeight.value)
 /** Pinned columns with their left offset inside the frozen pane. */
 const pinnedColumns = computed(() => {
   let left = gutterWidth.value;
-  return layout.value.pinned.map((laid) => {
-    const placed = { ...laid, left };
+  return layout.value.pinned.map((laid, pos) => {
+    const placed = { ...laid, left, pos };
     left += laid.width;
     return placed;
   });
@@ -135,10 +159,11 @@ const columnVirtualizer = useColumnVirtualizer(viewport, {
 /** The scrolling columns in the DOM, with their left offset inside the scrolling pane. */
 const scrollingColumns = computed(() => {
   const all = layout.value.scrolling;
-  const placed: (LaidColumn & { left: number })[] = [];
+  const pinnedCount = layout.value.pinned.length;
+  const placed: (LaidColumn & { left: number; pos: number })[] = [];
   for (const item of columnVirtualizer.value.getVirtualItems()) {
     const laid = all[item.index];
-    if (laid) placed.push({ ...laid, left: item.start - frozenWidth.value });
+    if (laid) placed.push({ ...laid, left: item.start - frozenWidth.value, pos: pinnedCount + item.index });
   }
   return placed;
 });
@@ -169,6 +194,7 @@ watch(
 );
 onBeforeUnmount(() => {
   fetchWindow.dispose();
+  stopSelecting();
   densityObserver?.disconnect();
 });
 
@@ -219,6 +245,204 @@ function setVisible(column: string, visible: boolean): void {
   emit('column-visibility', { hidden: columnOrder.value.filter((key) => hidden.has(key)) });
 }
 
+// Selection (WP 1.9 items 4 and 5). One shallow state object for the whole grid: cells read it while they
+// render, so a change re-renders the visible window once and nothing is watched per cell (03 §12). Columns are
+// display positions among the visible columns; events name columns by key and ranges by source index.
+const platform = detectPlatform();
+const displayColumns = computed<LaidColumn[]>(() => [...layout.value.pinned, ...layout.value.scrolling]);
+const selection = shallowRef<SelectionState>(EMPTY_SELECTION);
+
+function viewportSize(): { width: number; height: number } {
+  const el = viewport.value;
+  return {
+    width: el ? el.clientWidth || el.offsetWidth : 0,
+    height: el ? el.clientHeight || el.offsetHeight : 0,
+  };
+}
+
+function bounds(): SelectionBounds {
+  const pageRows = Math.floor((viewportSize().height - headerHeight.value) / rowHeight.value) - 1;
+  return {
+    rowCount: props.source.rowCount.value,
+    colCount: displayColumns.value.length,
+    pageRows: Math.max(1, pageRows),
+  };
+}
+
+const cellRef = (pos: CellPos) => ({ row: pos.row, column: displayColumns.value[pos.col]?.key ?? '' });
+
+function setSelection(next: SelectionState): boolean {
+  if (sameSelection(next, selection.value)) {
+    selection.value = next;
+    return false;
+  }
+  selection.value = next;
+  emit('selection-change', {
+    ranges: selectedRanges(next, displayColumns.value),
+    active: next.active ? cellRef(next.active) : null,
+  });
+  return true;
+}
+
+const isSelected = (row: number, col: number) => isCellSelected(selection.value, row, col);
+const isActive = (row: number, col: number) =>
+  selection.value.active?.row === row && selection.value.active.col === col;
+const rowSelected = (row: number) => isRowSelected(selection.value, row, displayColumns.value.length);
+
+// Hiding, showing or reordering columns moves display positions: keep the active cell on its column.
+watch(
+  () => displayColumns.value.map((laid) => laid.key).join('\u0000'),
+  (_, before) => {
+    const active = selection.value.active;
+    if (!active) return;
+    const key = before.split('\u0000')[active.col];
+    const col = displayColumns.value.findIndex((laid) => laid.key === key);
+    setSelection(col < 0 ? EMPTY_SELECTION : clickCell(EMPTY_SELECTION, { row: active.row, col }, NO_MODS));
+  },
+);
+watch(
+  () => props.source.rowCount.value,
+  () => setSelection(clampSelection(selection.value, bounds())),
+);
+
+const NO_MODS = { shift: false, mod: false };
+
+/** Scrolls the cell at `pos` into view through the viewport; the virtualizers follow the scroll. */
+function reveal(pos: CellPos): void {
+  const el = viewport.value;
+  if (!el) return;
+  const top = headerHeight.value + pos.row * rowHeight.value;
+  let left: number | null = null;
+  let right: number | null = null;
+  const pinnedCount = layout.value.pinned.length;
+  if (pos.col >= pinnedCount) {
+    left = frozenWidth.value;
+    const scrolling = layout.value.scrolling;
+    for (let i = 0; i < pos.col - pinnedCount; i++) left += scrolling[i]?.width ?? 0;
+    right = left + (scrolling[pos.col - pinnedCount]?.width ?? 0);
+  }
+  const size = viewportSize();
+  const next = scrollIntoView(
+    { scrollTop: el.scrollTop, scrollLeft: el.scrollLeft, ...size },
+    { top, bottom: top + rowHeight.value, left, right },
+    { top: headerHeight.value, left: frozenWidth.value },
+  );
+  if (next.top !== el.scrollTop) el.scrollTop = next.top;
+  if (next.left !== el.scrollLeft) el.scrollLeft = next.left;
+}
+
+function onKeydown(event: KeyboardEvent): void {
+  // Keys aimed at a control inside the grid (a header button, a menu) belong to that control.
+  if (event.target !== viewport.value) return;
+  const action = gridKeyAction(event, platform);
+  if (!action) return;
+  const state = selection.value;
+  switch (action.type) {
+    case 'move': {
+      const next = move(state, action.motion, action.extend, bounds());
+      // Tab past the last cell (Shift+Tab before the first) leaves the grid: no keyboard trap.
+      if (
+        action.motion.kind === 'tab' &&
+        state.active &&
+        next.active?.row === state.active.row &&
+        next.active.col === state.active.col
+      )
+        return;
+      event.preventDefault();
+      setSelection(next);
+      const corner = action.extend ? next.focus : next.active;
+      if (corner) reveal(corner);
+      return;
+    }
+    case 'select-all':
+      event.preventDefault();
+      setSelection(selectAll(state, bounds()));
+      return;
+    case 'escape': {
+      const next = collapseSelection(state);
+      // Nothing to collapse: Escape is the owner's (close a panel, leave the grid).
+      if (sameSelection(next, state)) return;
+      event.preventDefault();
+      setSelection(next);
+      return;
+    }
+    case 'delete': {
+      const rows = selectedWholeRows(state, displayColumns.value.length);
+      if (!rows.length) return;
+      event.preventDefault();
+      emit('delete-rows', { rows });
+      return;
+    }
+    case 'open-cell':
+      if (!state.active) return;
+      event.preventDefault();
+      emit('open-cell', cellRef(state.active));
+      return;
+    default:
+      // Enter and F2 (editing) arrive with WP 1.9c.
+      return;
+  }
+}
+
+/** The cell or gutter under a pointer event, from the data attributes of the rendered rows. */
+function hitTest(target: EventTarget | null): { row: number; col: number | null } | null {
+  if (!(target instanceof Element)) return null;
+  const rowEl = target.closest<HTMLElement>('[data-row]');
+  if (!rowEl) return null;
+  const row = Number(rowEl.dataset['row']);
+  if (target.closest('[data-gutter]')) return { row, col: null };
+  const key = target.closest<HTMLElement>('[role="gridcell"]')?.dataset['column'];
+  const col = key === undefined ? -1 : displayColumns.value.findIndex((laid) => laid.key === key);
+  return col < 0 ? null : { row, col };
+}
+
+let selecting = false;
+function stopSelecting(): void {
+  selecting = false;
+  window.removeEventListener('pointerup', stopSelecting);
+  window.removeEventListener('pointercancel', stopSelecting);
+}
+
+function onPointerdown(event: PointerEvent): void {
+  const hit = hitTest(event.target);
+  if (!hit) return;
+  const mods = { shift: event.shiftKey, mod: hasMod(event, platform) };
+  if (event.button === 2) {
+    // A right-click inside the selection keeps it for the context menu; elsewhere it picks the cell or row.
+    const inside =
+      hit.col === null ? rowSelected(hit.row) : isCellSelected(selection.value, hit.row, hit.col);
+    if (!inside)
+      setSelection(
+        hit.col === null
+          ? selectRows(selection.value, hit.row, NO_MODS, bounds())
+          : clickCell(selection.value, { row: hit.row, col: hit.col }, NO_MODS),
+      );
+    return;
+  }
+  if (event.button !== 0) return;
+  if (hit.col === null) {
+    setSelection(selectRows(selection.value, hit.row, mods, bounds()));
+    return;
+  }
+  setSelection(clickCell(selection.value, { row: hit.row, col: hit.col }, mods));
+  selecting = true;
+  window.addEventListener('pointerup', stopSelecting);
+  window.addEventListener('pointercancel', stopSelecting);
+}
+
+function onPointermove(event: PointerEvent): void {
+  if (!selecting) return;
+  const hit = hitTest(event.target);
+  if (hit && hit.col !== null) setSelection(dragTo(selection.value, { row: hit.row, col: hit.col }));
+}
+
+function onSelectColumn(key: string, extend: boolean): void {
+  const col = displayColumns.value.findIndex((laid) => laid.key === key);
+  if (col < 0) return;
+  setSelection(selectColumns(selection.value, col, { shift: extend, mod: false }, bounds()));
+  viewport.value?.focus();
+}
+
 // Per-column renderers: a `cell-<column key>` slot gets { value, row, column } and replaces CellView.
 const slots =
   defineSlots<Record<string, (scope: { value: unknown; row: number; column: unknown }) => unknown>>();
@@ -237,7 +461,7 @@ const px = (value: number) => `${value}px`;
     :aria-colcount="layout.pinned.length + layout.scrolling.length"
     :style="{ '--grid-row-height': px(rowHeight), '--grid-header-height': px(headerHeight) }"
   >
-    <div ref="viewport" data-testid="grid.viewport" class="grid-viewport" tabindex="0">
+    <div ref="viewport" data-testid="grid.viewport" class="grid-viewport" tabindex="0" @keydown="onKeydown">
       <div class="grid-canvas" :style="{ width: px(totalWidth), height: px(headerHeight + rowsHeight) }">
         <div data-part="header" class="grid-header" role="row" :style="{ width: px(totalWidth) }">
           <div class="grid-frozen grid-header-frozen" :style="{ width: px(frozenWidth) }">
@@ -251,6 +475,7 @@ const px = (value: number) => `${value}px`;
               :sort="sortIndicator(sort, column.key)"
               :labels="labels"
               @sort="onSort(column.key, $event)"
+              @select="onSelectColumn(column.key, $event)"
               @filter="emit('header-filter', { column: column.key })"
               @resize="(width, done) => onResize(column.key, width, done)"
               @autosize="onAutosize(column)"
@@ -279,6 +504,7 @@ const px = (value: number) => `${value}px`;
               :sort="sortIndicator(sort, column.key)"
               :labels="labels"
               @sort="onSort(column.key, $event)"
+              @select="onSelectColumn(column.key, $event)"
               @filter="emit('header-filter', { column: column.key })"
               @resize="(width, done) => onResize(column.key, width, done)"
               @autosize="onAutosize(column)"
@@ -298,7 +524,12 @@ const px = (value: number) => `${value}px`;
             </HeaderCell>
           </div>
         </div>
-        <div class="grid-body" :style="{ height: px(rowsHeight) }">
+        <div
+          class="grid-body"
+          :style="{ height: px(rowsHeight) }"
+          @pointerdown="onPointerdown"
+          @pointermove="onPointermove"
+        >
           <div data-pane="pinned" class="grid-frozen grid-pane" :style="{ width: px(frozenWidth) }">
             <div
               v-for="row in rows"
@@ -309,7 +540,14 @@ const px = (value: number) => `${value}px`;
               :data-placeholder="row.cells ? undefined : ''"
               :style="{ transform: `translateY(${row.top}px)` }"
             >
-              <div v-if="rowNumbers" data-gutter class="grid-gutter" :style="{ width: px(gutterWidth) }">
+              <div
+                v-if="rowNumbers"
+                data-gutter
+                data-testid="grid.gutter"
+                class="grid-gutter"
+                :data-selected="rowSelected(row.index) ? '' : undefined"
+                :style="{ width: px(gutterWidth) }"
+              >
                 {{ row.index + 1 }}
               </div>
               <template v-if="row.cells">
@@ -317,8 +555,12 @@ const px = (value: number) => `${value}px`;
                   v-for="column in pinnedColumns"
                   :key="column.key"
                   role="gridcell"
+                  data-testid="grid.cell"
                   class="grid-cell"
                   :data-column="column.key"
+                  :aria-selected="isSelected(row.index, column.pos)"
+                  :data-selected="isSelected(row.index, column.pos) ? '' : undefined"
+                  :data-active="isActive(row.index, column.pos) ? '' : undefined"
                   :style="{ left: px(column.left), width: px(column.width) }"
                 >
                   <slot
@@ -361,8 +603,12 @@ const px = (value: number) => `${value}px`;
                   v-for="column in scrollingColumns"
                   :key="column.key"
                   role="gridcell"
+                  data-testid="grid.cell"
                   class="grid-cell"
                   :data-column="column.key"
+                  :aria-selected="isSelected(row.index, column.pos)"
+                  :data-selected="isSelected(row.index, column.pos) ? '' : undefined"
+                  :data-active="isActive(row.index, column.pos) ? '' : undefined"
                   :style="{ left: px(column.left), width: px(column.width) }"
                 >
                   <slot
@@ -456,6 +702,7 @@ const px = (value: number) => `${value}px`;
 
 .grid-body {
   display: flex;
+  user-select: none;
 }
 
 .grid-pane {
@@ -490,6 +737,19 @@ const px = (value: number) => `${value}px`;
   overflow: hidden;
   white-space: nowrap;
   border-right: 1px solid var(--grid-gridline);
+}
+
+.grid-cell[data-selected] {
+  background: var(--grid-selection);
+}
+
+.grid-cell[data-active] {
+  box-shadow: inset 0 0 0 2px var(--grid-active-cell);
+}
+
+.grid-gutter[data-selected] {
+  color: var(--foreground);
+  background: var(--grid-selection);
 }
 
 .grid-skeleton::after {

@@ -4,10 +4,11 @@ import { computed, onBeforeUnmount, ref } from 'vue';
 
 import type { GridLabels } from '../labels';
 import type { GridColumn } from '../types';
+import { detectPlatform, hasMod } from '../selection/keyboard';
 import { resizedWidth } from './resize';
 import type { SortIndicator } from './sort';
 
-// One header cell (WP 1.9 item 3): name, subtle type name, key icons and sort indicator; click to sort,
+// One header cell (WP 1.9 items 3 and 4): name, subtle type name, key icons and sort indicator; click to sort,
 // Shift+click to add to the sort, a filter button, a resize handle (double-click autosizes), drag to reorder and
 // the column menu (the `menu` slot). It only emits: DataGrid owns the state.
 const props = defineProps<{
@@ -19,12 +20,20 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   sort: [additive: boolean];
+  /** Mod+click: select the column (Mod+Shift+click extends the column selection). */
+  select: [extend: boolean];
   filter: [];
   resize: [width: number, done: boolean];
   autosize: [];
   dragstart: [];
   drop: [side: 'before' | 'after'];
 }>();
+
+const platform = detectPlatform();
+function onClick(event: MouseEvent): void {
+  if (hasMod(event, platform)) emit('select', event.shiftKey);
+  else emit('sort', event.shiftKey);
+}
 
 const resizing = ref(false);
 let stopResize: (() => void) | null = null;
@@ -92,7 +101,7 @@ const ariaSort = computed(() =>
     :aria-sort="ariaSort"
     :draggable="!resizing"
     :style="{ left: `${left}px`, width: `${width}px` }"
-    @click="emit('sort', $event.shiftKey)"
+    @click="onClick"
     @dragstart="onDragStart"
     @dragover.prevent
     @drop.prevent="emit('drop', sideOf($event))"
