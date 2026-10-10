@@ -11,6 +11,7 @@ import {
 } from './composables/confirm-queue';
 import { SAFETY_CONTEXT } from './composables/context';
 import { createSafetyController, statusMenuOpen, type SafetyController } from './composables/safety';
+import { watchWindowTitle } from './composables/window-title';
 
 // WP 2.6: safe-mode UX and environment cues (SAFE-1 UI, SAFE-2, SAFE-4). The feature replaces the shell's basic
 // executionConfirm with the rich dialog; other features read the level from the `safety.level` context key.
@@ -61,6 +62,13 @@ export default defineFeature({
   ],
   statusBarItems: [
     {
+      id: 'safety.environment',
+      align: 'left',
+      order: 5,
+      component: () => import('./components/EnvironmentStatus.vue'),
+      when: (c) => c['connection.id'] !== null,
+    },
+    {
       id: 'safety.mode',
       align: 'left',
       order: 10,
@@ -83,7 +91,9 @@ export default defineFeature({
     const safety = createSafetyController(ctx, lowerQueue);
     controller = safety;
     const unmount = mountDialogs(ctx, queue, lowerQueue);
+    const stopTitle = watchWindowTitle(ctx);
     return () => {
+      stopTitle();
       queue.cancelAll();
       lowerQueue.cancelAll();
       unmount();

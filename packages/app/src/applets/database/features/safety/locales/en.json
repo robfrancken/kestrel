@@ -98,6 +98,17 @@
       "typedConfirmation": "Type the connection name for destructive statements on production",
       "typedConfirmationHint": "Asks you to type the connection name before a destructive statement runs on a production connection.",
       "saveFailed": "Couldn't save the safety settings"
+    },
+    "environment": {
+      "production": "PRODUCTION",
+      "tooltip": "Environment: {environment}"
+    },
+    "title": {
+      "suite": "{brand}",
+      "connection": "{connection} — {product}",
+      "production": "{title} — production",
+      "readOnly": "{title} (read-only)",
+      "product": "{brand} Database"
     }
   }
 }
