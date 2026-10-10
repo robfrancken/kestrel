@@ -22,6 +22,30 @@
       "trigger": "Choose visible schemas",
       "title": "Visible schemas",
       "system": "system"
+    },
+    "tree": {
+      "loading": "Loading…",
+      "empty": "No objects",
+      "failed": "Couldn't load: {message}"
+    },
+    "filter": {
+      "placeholder": "Filter objects",
+      "label": "Filter objects by name"
+    },
+    "kind": {
+      "database": "Databases",
+      "schema": "Schemas",
+      "table": "Tables",
+      "partition": "Partitions",
+      "view": "Views",
+      "materializedView": "Materialized views",
+      "foreignTable": "Foreign tables",
+      "function": "Functions",
+      "procedure": "Procedures",
+      "trigger": "Triggers",
+      "sequence": "Sequences",
+      "type": "Types",
+      "index": "Indexes"
     }
   }
 }

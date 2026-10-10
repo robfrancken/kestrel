@@ -15,10 +15,12 @@ import {
   testIds,
   waitFor,
   type TestApp,
+  useLayoutStub,
 } from './helpers';
 
 // WP 2.1 items 1 (sidebar panel, header, database switcher, schema filter) and acceptance criterion 2.
 
+useLayoutStub();
 let app: TestApp | null = null;
 afterEach(() => {
   app?.unmount();

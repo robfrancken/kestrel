@@ -5,6 +5,7 @@ import { computed, ref, shallowRef, watch } from 'vue';
 import { useConnectionsStore } from '../../../../../shell/stores/connections';
 import { useWorkspaceStore } from '../../../../../shell/stores/workspace';
 import type { FeatureContext } from '../../../../../shell/types';
+import { createDebouncedSearch } from '../composables/filter';
 
 // The explorer's state for the active connection (WP 2.1). The top level is a list of scopes: the visible schemas
 // of the chosen database where the engine has schemas, the databases where it has several but no schemas, or the
@@ -51,6 +52,10 @@ export const useExplorerStore = defineStore('explorer', () => {
   const selected = ref<string | null>(null);
   const switcherOpen = ref(false);
   const topError = shallowRef<FtError | null>(null);
+  /** The filter box's text. */
+  const filter = ref('');
+  /** schema.search hits in big schemas: scope key → name → highlights. */
+  const searchHits = shallowRef<ReadonlyMap<string, ReadonlyMap<string, number[]>>>(new Map());
   /** Bumped by every top-level load, so a stale load never overwrites a newer one. */
   let generation = 0;
 
@@ -124,6 +129,7 @@ export const useExplorerStore = defineStore('explorer', () => {
     open.value = new Map();
     selected.value = null;
     topError.value = null;
+    searchHits.value = new Map();
   }
 
   async function loadDatabases(): Promise<void> {
@@ -278,6 +284,34 @@ export const useExplorerStore = defineStore('explorer', () => {
   );
 
   /** Binds the store to the shell; returns the function that unbinds it. */
+  /** Above this many objects in a loaded scope, the filter also asks schema.search (spec WP 2.1 item 3). */
+  const SEARCH_THRESHOLD = 5000;
+  const search = createDebouncedSearch(
+    async (text, signal) => {
+      const id = connectionId.value;
+      const big = new Set(
+        [...objects.value].filter(([, nodes]) => nodes.length > SEARCH_THRESHOLD).map(([k]) => k),
+      );
+      if (id === null || big.size === 0) return new Map<string, Map<string, number[]>>();
+      const { items } = await core().schema.search({ connectionId: id, query: text, limit: 500 }, { signal });
+      const hits = new Map<string, Map<string, number[]>>();
+      for (const item of items) {
+        const key = scopeKey(item.ref.database, item.ref.schema);
+        if (!big.has(key)) continue;
+        const names = hits.get(key) ?? new Map<string, number[]>();
+        names.set(item.ref.name, item.highlights);
+        hits.set(key, names);
+      }
+      return hits;
+    },
+    (hits) => (searchHits.value = hits ?? new Map()),
+  );
+
+  function setFilter(text: string): void {
+    filter.value = text;
+    search.set(text);
+  }
+
   function bind(context: FeatureContext): () => void {
     ctx = context;
     const stop = watch(
@@ -287,6 +321,7 @@ export const useExplorerStore = defineStore('explorer', () => {
     );
     return () => {
       stop();
+      search.dispose();
       ctx = null;
     };
   }
@@ -313,6 +348,9 @@ export const useExplorerStore = defineStore('explorer', () => {
     selected,
     switcherOpen,
     topError,
+    filter,
+    searchHits,
+    setFilter,
     info,
     capabilities,
     config,

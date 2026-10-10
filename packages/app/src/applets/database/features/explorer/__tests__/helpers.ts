@@ -1,5 +1,6 @@
 import type { StorageLike } from '@suite/mock-core';
 import { flushPromises } from '@vue/test-utils';
+import { afterEach, beforeEach, vi } from 'vitest';
 
 import type { FeatureEntry } from '../../../../../shell/registry';
 import { fixtureCatalog, fixtureFeature } from '../../../../../shell/__tests__/fixtures/everything';
@@ -98,4 +99,15 @@ export async function eventually(check: () => void | Promise<void>, timeoutMs = 
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
   }
+}
+
+/** happy-dom has no layout: give elements a 260 × 2000 px box (the fixture schemas fit; 10,000 rows don't) so the tree's virtualizer sees a window. */
+export function useLayoutStub(): void {
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(2000);
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(260);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
 }
