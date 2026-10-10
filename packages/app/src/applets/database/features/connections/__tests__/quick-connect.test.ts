@@ -15,6 +15,14 @@ import {
 // WP 1.11 scope item 7: quick connect from a URL or a SQLite file path.
 
 let app: TestApp | null = null;
+
+async function until(check: () => boolean, timeoutMs = 5000): Promise<void> {
+  const started = Date.now();
+  while (!check()) {
+    if (Date.now() - started > timeoutMs) throw new Error('timed out');
+    await settle(10);
+  }
+}
 afterEach(() => {
   app?.unmount();
   app = null;
@@ -45,7 +53,6 @@ describe('connections.quickConnect', () => {
   it('opens a saved SQLite connection for a file path', async () => {
     app = await mountConnections();
     await app.shell.commands.execute('connections.quickConnect', { url: '~/Projects/shop/local.sqlite' });
-    await settle(20);
     expect(app.shell.workspace.activeConnectionId).toBe(CONNECTION_IDS.localSqlite);
     expect(app.mock.state.connections.size).toBe(4);
   });
@@ -53,7 +60,6 @@ describe('connections.quickConnect', () => {
   it('creates and opens a connection for a new SQLite file (opening a local file is the confirmation)', async () => {
     app = await mountConnections();
     await app.shell.commands.execute('connections.quickConnect', { url: '/data/new.sqlite' });
-    await settle(20);
     const created = [...app.mock.state.connections.values()].find((c) => c.file === '/data/new.sqlite');
     expect(created).toMatchObject({ engine: 'sqlite', name: 'new.sqlite' });
     expect(app.shell.workspace.activeConnectionId).toBe(created?.id);
@@ -64,8 +70,7 @@ describe('connections.quickConnect', () => {
     void app.shell.commands.execute('connections.quickConnect');
     await type(await waitFor('shell.dialog.input'), '~/Projects/shop/local.sqlite');
     await click('shell.dialog.confirm');
-    await settle(20);
-    expect(app.shell.workspace.activeConnectionId).toBe(CONNECTION_IDS.localSqlite);
+    await until(() => app?.shell.workspace.activeConnectionId === CONNECTION_IDS.localSqlite);
   });
 
   it('explains a URL it cannot read', async () => {
