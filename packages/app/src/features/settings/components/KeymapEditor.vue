@@ -149,7 +149,10 @@ const testid = (row: KeymapRow, part: string): string => `settings.keymap.row.${
       >
         <div class="flex min-w-0 flex-col">
           <span class="truncate">
-            <span v-if="row.category" class="text-muted-foreground" :data-testid="testid(row, 'category')"
+            <span
+              v-if="row.category"
+              class="text-muted-foreground mr-1"
+              :data-testid="testid(row, 'category')"
               >{{ t('settings.keymap.category', { category: label(row.category) }) }}
             </span>
             <span :data-testid="testid(row, 'title')">{{ label(row.title) }}</span>
