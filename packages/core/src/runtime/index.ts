@@ -10,6 +10,7 @@ import { createSafetyGate } from './safety';
 import { createSchemaService } from './schema/service';
 import { createSecretBroker } from './secrets';
 import { defaultSshApi, type SshApi } from './ssh-api';
+import { createTableService } from './table';
 
 /** What the runtime gets to build on. */
 export type RuntimeDeps = Omit<CoreServices, 'secrets' | 'connections' | 'results' | 'safety' | 'jobs'>;
@@ -56,6 +57,7 @@ export function createRuntime(deps: RuntimeDeps, overrides: RuntimeOverrides = {
   registerServices(connections, {
     queries: createQueryRunner({ connections, results, safety, store, events, logger, ...now }),
     schema,
+    table: createTableService({ connections, results, safety, schema }),
   });
   return { secrets, connections, results, safety };
 }

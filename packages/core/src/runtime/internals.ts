@@ -6,6 +6,7 @@ import type { PromptManager } from './prompts';
 import type { QueryRunner } from './query/runner';
 import type { SchemaService } from './schema/service';
 import type { SshApi } from './ssh-api';
+import type { TableService } from './table';
 
 /**
  * What the runtime's handlers need beyond the frozen CoreServices interface (spec 02 §6.3): the prompt manager, the
@@ -19,6 +20,8 @@ export interface RuntimeInternals {
   queries: QueryRunner;
   /** schema.* and the introspection caches (1.6d). */
   schema: SchemaService;
+  /** table.* (1.6d). */
+  table: TableService;
   /** Drops cached structure for a connection (after DDL; used by 1.6c and 1.6d). */
   invalidate(connectionId: string): void;
   connectionState(connectionId: string): { state: ConnectionState; error: FtError | null };
@@ -29,7 +32,7 @@ export interface RuntimeInternals {
 }
 
 /** The services createRuntime builds after the connection manager. */
-export type DataServices = Pick<RuntimeInternals, 'queries' | 'schema'>;
+export type DataServices = Pick<RuntimeInternals, 'queries' | 'schema' | 'table'>;
 
 const registry = new WeakMap<ConnectionManager, Omit<RuntimeInternals, keyof DataServices>>();
 const dataServices = new WeakMap<ConnectionManager, DataServices>();
@@ -74,6 +77,9 @@ export function runtimeInternals(services: { connections: ConnectionManager }): 
     },
     get schema() {
       return data().schema;
+    },
+    get table() {
+      return data().table;
     },
   };
 }
