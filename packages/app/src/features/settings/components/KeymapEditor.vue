@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// Filled in by a later task of WP 2.7.
+// The keymap editor (WP 2.7 item 4). Completed in a later task of WP 2.7.
 </script>
 
 <template>
-  <div data-testid="settings.KeymapEditor" />
+  <div data-testid="settings.keymap" data-setting-key="keymap.overrides" />
 </template>

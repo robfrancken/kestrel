@@ -1,23 +1,69 @@
 <script setup lang="ts">
+import { RotateCcw } from '@lucide/vue';
 import type { SettingKey } from '@suite/contracts';
-import { computed } from 'vue';
+import { CommonButton, CommonLabel } from '@suite/ui-kit';
+import { computed, useId } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 import { useSettingText } from '../../composables/search';
+import { useSetting } from '../../composables/setting';
+import SettingControl from './SettingControl.vue';
 
-// One setting: its label, description and control (WP 2.7 item 2).
+// One setting: label, description, its schema-driven control, "Reset to default" and an inline error
+// (WP 2.7 item 2, acceptance criterion 2).
 const props = defineProps<{ settingKey: SettingKey }>();
 const text = useSettingText();
+const { t } = useI18n();
+const setting = useSetting(props.settingKey);
+const id = `settings-${useId()}`;
+const base = `settings.setting.${props.settingKey}`;
 const label = computed(() => text.label(props.settingKey));
 const description = computed(() => text.description(props.settingKey));
+// A record or object has no single control a label can point at.
+const single = !['record', 'object'].includes(setting.descriptor.kind);
 </script>
 
 <template>
   <div
-    class="flex flex-col gap-1"
-    :data-testid="`settings.setting.${settingKey}`"
+    class="grid grid-cols-[1fr_auto] items-start gap-x-6 gap-y-1 border-b pb-4 last:border-b-0"
+    :data-testid="base"
     :data-setting-key="settingKey"
   >
-    <span class="font-medium">{{ label }}</span>
-    <p v-if="description" class="text-muted-foreground text-xs">{{ description }}</p>
+    <div class="flex min-w-0 flex-col gap-1">
+      <CommonLabel v-if="single" :for="id" :data-testid="`${base}.label`">{{ label }}</CommonLabel>
+      <span v-else :id="`${id}-label`" class="text-sm font-medium" :data-testid="`${base}.label`">{{
+        label
+      }}</span>
+      <p v-if="description" :id="`${id}-description`" class="text-muted-foreground text-xs">
+        {{ description }}
+      </p>
+    </div>
+    <CommonButton
+      variant="ghost"
+      :disabled="setting.isDefault.value"
+      :aria-label="t('settings.resetLabel', { name: label })"
+      :data-testid="`${base}.reset`"
+      @click="setting.reset()"
+    >
+      <RotateCcw />{{ t('settings.reset') }}
+    </CommonButton>
+    <div class="col-span-2" :aria-describedby="description ? `${id}-description` : undefined">
+      <SettingControl
+        :id="id"
+        :testid="`${base}.control`"
+        :descriptor="setting.descriptor"
+        :model-value="setting.value.value"
+        :invalid="setting.error.value !== null"
+        @update="setting.apply($event)"
+      />
+    </div>
+    <p
+      v-if="setting.error.value"
+      role="alert"
+      class="text-destructive col-span-2 text-xs"
+      :data-testid="`${base}.error`"
+    >
+      {{ setting.error.value }}
+    </p>
   </div>
 </template>

@@ -49,6 +49,7 @@
       "readOnly": "Read-only",
       "confirmWrites": "Confirm writes",
       "confirmDestructive": "Confirm destructive statements",
+      "confirmAll": "Confirm every statement",
       "off": "Off"
     },
     "field": {
@@ -78,7 +79,10 @@
           "label": "Theme",
           "description": "System follows your operating system's light or dark mode."
         },
-        "density": { "label": "Density", "description": "Compact fits more rows and controls on screen." },
+        "density": {
+          "label": "Density",
+          "description": "Compact fits more rows and controls on screen."
+        },
         "uiFontSize": {
           "label": "Interface font size",
           "description": "Text size of menus, lists and dialogs, in pixels."
@@ -105,10 +109,22 @@
           "label": "Editor font family",
           "description": "Leave empty to use the system monospace font."
         },
-        "fontSize": { "label": "Editor font size", "description": "In pixels." },
-        "tabSize": { "label": "Tab size", "description": "Spaces per indentation level." },
-        "lineNumbers": { "label": "Line numbers", "description": "Show line numbers in the SQL editor." },
-        "wordWrap": { "label": "Word wrap", "description": "Wrap long lines instead of scrolling sideways." },
+        "fontSize": {
+          "label": "Editor font size",
+          "description": "In pixels."
+        },
+        "tabSize": {
+          "label": "Tab size",
+          "description": "Spaces per indentation level."
+        },
+        "lineNumbers": {
+          "label": "Line numbers",
+          "description": "Show line numbers in the SQL editor."
+        },
+        "wordWrap": {
+          "label": "Word wrap",
+          "description": "Wrap long lines instead of scrolling sideways."
+        },
         "autocomplete": {
           "label": "Autocomplete",
           "description": "Suggest keywords, tables and columns as you type."
@@ -123,11 +139,26 @@
           "label": "Grid font family",
           "description": "Leave empty to use the system monospace font."
         },
-        "fontSize": { "label": "Grid font size", "description": "In pixels." },
-        "nullText": { "label": "NULL text", "description": "What a NULL cell shows." },
-        "pageSize": { "label": "Page size", "description": "Rows loaded per page when browsing a table." },
-        "rowNumbers": { "label": "Row numbers", "description": "Show a row number column." },
-        "alternateRows": { "label": "Alternate row shading", "description": "Shade every other row." }
+        "fontSize": {
+          "label": "Grid font size",
+          "description": "In pixels."
+        },
+        "nullText": {
+          "label": "NULL text",
+          "description": "What a NULL cell shows."
+        },
+        "pageSize": {
+          "label": "Page size",
+          "description": "Rows loaded per page when browsing a table."
+        },
+        "rowNumbers": {
+          "label": "Row numbers",
+          "description": "Show a row number column."
+        },
+        "alternateRows": {
+          "label": "Alternate row shading",
+          "description": "Shade every other row."
+        }
       },
       "query": {
         "maxResultRows": {
@@ -199,6 +230,31 @@
           "description": "How much detail goes into the local log files. Secrets are never logged."
         }
       }
+    },
+    "keymap": {
+      "search": "Search by command or shortcut",
+      "resetAll": "Reset all shortcuts",
+      "resetAllTitle": "Reset all keyboard shortcuts?",
+      "resetAllMessage": "Every shortcut goes back to its default. Your changes are removed.",
+      "resetAllConfirm": "Reset all shortcuts",
+      "notBound": "Not bound",
+      "source": {
+        "default": "Default",
+        "user": "Custom"
+      },
+      "record": "Change",
+      "recordLabel": "Change the shortcut of {command}",
+      "recorderLabel": "Press the new shortcut",
+      "recorderHint": "Press the new shortcut, or Escape to cancel",
+      "unbind": "Unbind",
+      "unbindLabel": "Remove the shortcut of {command}",
+      "resetLabel": "Reset the shortcut of {command}",
+      "conflict": "{key} is already used by {others}. Give it to {command} instead?",
+      "reassign": "Use it for {command}",
+      "cancel": "Cancel",
+      "alsoBound": "Same shortcut as {others}.",
+      "keep": "Keep it for {command}",
+      "empty": "No commands match."
     }
   }
 }
