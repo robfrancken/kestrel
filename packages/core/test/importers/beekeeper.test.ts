@@ -118,7 +118,9 @@ describe('Beekeeper Studio importer', () => {
     const writer = new Database(file);
     writer.pragma('journal_mode = WAL');
     writer.pragma('wal_autocheckpoint = 0');
-    writer.exec("INSERT INTO saved_connection (id, name, connectionType, host) VALUES (7, 'Fresh', 'postgresql', 'h')");
+    writer.exec(
+      "INSERT INTO saved_connection (id, name, connectionType, host) VALUES (7, 'Fresh', 'postgresql', 'h')",
+    );
     try {
       const names = (await read(file)).candidates.map((c) => c.name);
       expect(names).toContain('Fresh');
