@@ -133,7 +133,9 @@ export async function commit(
           const key = keyAfter(change, generated, result.lastInsertId);
           if (key) row = await reselect(deps, session, ref, key);
         }
-        results.push({ index: i, rowsAffected: result.rowsAffected ?? 0, row });
+        // A row-returning statement (MariaDB's INSERT … RETURNING) may report no count: it affected what it returned.
+        const rowsAffected = result.rowsAffected ?? (result.returnedRows ? rows.length : 0);
+        results.push({ index: i, rowsAffected, row });
       }
       index = generated.statements.length;
       await runCollecting(session, 'COMMIT', 'grid');

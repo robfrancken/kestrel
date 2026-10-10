@@ -27,12 +27,10 @@ const change: fc.Arbitrary<TableChange> = fc.oneof(
   existing.map((n): TableChange => ({ kind: 'dropColumn', name: n })),
   fc.tuple(existing, name).map(([n, newName]): TableChange => ({ kind: 'renameColumn', name: n, newName })),
   fc.option(fc.string({ maxLength: 20 })).map((comment): TableChange => ({ kind: 'setComment', comment })),
-  fc
-    .tuple(fc.option(name), existing, fc.boolean())
-    .map(([n, col, unique]): TableChange => ({
-      kind: 'addIndex',
-      index: { name: n, columns: [{ name: col }], unique },
-    })),
+  fc.tuple(fc.option(name), existing, fc.boolean()).map(([n, col, unique]): TableChange => ({
+    kind: 'addIndex',
+    index: { name: n, columns: [{ name: col }], unique },
+  })),
 );
 
 const operation: fc.Arbitrary<StructureOperation> = fc.oneof(

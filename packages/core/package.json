@@ -26,6 +26,7 @@
     "uuid": "^14.0.2"
   },
   "devDependencies": {
+    "@suite/test-env": "workspace:*",
     "@types/better-sqlite3": "^9.6.0",
     "fast-check": "^4.10.2"
   }
