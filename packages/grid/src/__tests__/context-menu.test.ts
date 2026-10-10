@@ -62,7 +62,7 @@ describe('<DataGrid> context menu', () => {
     expect(contextMenu).toHaveBeenLastCalledWith({ kind: 'empty' });
   });
 
-  it('renders the owner items, separators, submenus, disabled and destructive items, then the built-in copy items', async () => {
+  it('renders the owner items, separators, submenus, disabled and destructive items, then the built-in editing and copy items', async () => {
     const run = vi.fn();
     const { wrapper } = await setup(() => [
       { type: 'item', id: 'edit', label: 'Edit row', shortcut: 'Enter', run },
@@ -73,13 +73,22 @@ describe('<DataGrid> context menu', () => {
     ]);
     await rightClick(wrapper, '[data-row="2"] [role="gridcell"][data-column="c1"]');
     expect(menu()).not.toBeNull();
-    expect(menuItems()).toEqual(['edit', 'locked', 'drop', 'grid.copy', 'grid.copyWithHeaders']);
+    expect(menuItems()).toEqual([
+      'edit',
+      'locked',
+      'drop',
+      'grid.editCell',
+      'grid.setNull',
+      'grid.setDefault',
+      'grid.copy',
+      'grid.copyWithHeaders',
+    ]);
     const byId = (id: string) =>
       document.body.querySelector<HTMLElement>(`[data-testid="grid.menu.item"][data-id="${id}"]`)!;
     expect(byId('locked').hasAttribute('data-disabled')).toBe(true);
     expect(byId('drop').dataset['variant']).toBe('destructive');
     expect(byId('edit').textContent).toContain('Enter');
-    expect(document.body.querySelectorAll('[data-testid="grid.menu.separator"]').length).toBe(2);
+    expect(document.body.querySelectorAll('[data-testid="grid.menu.separator"]').length).toBe(3);
     expect(document.body.querySelectorAll('[data-testid="grid.menu.submenu"]').length).toBe(2);
     byId('edit').click();
     await settle();

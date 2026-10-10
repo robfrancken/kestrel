@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { RowRange, SortSpec } from '@suite/contracts';
+import type { CellValue, EditValue, RowRange, SortSpec } from '@suite/contracts';
 import {
   computed,
   nextTick,
@@ -17,6 +17,9 @@ import { ariaColIndex, ariaRowIndex, cellId } from './a11y/aria';
 import CellView from './cells/CellView.vue';
 import { parseClipboard } from './clipboard/parse';
 import { formatCell } from './cells/format';
+import CellEditor from './editing/CellEditor.vue';
+import { createEditController, selectedCells } from './editing/controller';
+import type { EditMove } from './editing/editor';
 import { layoutColumns, type ColumnState, type LaidColumn } from './columns';
 import { autosizeWidth, canvasMeasure } from './header/autosize';
 import ColumnMenu from './header/ColumnMenu.vue';
@@ -26,7 +29,7 @@ import { nextSort, sortIndicator } from './header/sort';
 import { DEFAULT_LABELS, type GridLabels } from './labels';
 import { builtinItems, menuFor, type CopyFormat } from './menu/builtin';
 import GridContextMenu from './menu/GridContextMenu.vue';
-import type { GridMenuItem, GridTarget, RowSource } from './types';
+import type { GridColumn, GridEditState, GridMenuItem, GridTarget, RowSource } from './types';
 import { detectPlatform, gridKeyAction, hasMod } from './selection/keyboard';
 import {
   clampSelection,
@@ -71,6 +74,10 @@ const props = withDefaults(
     labels?: Partial<GridLabels>;
     /** The owner's context-menu items for a target; the grid appends its copy items (WP 1.9 item 9). */
     contextMenu?: (target: GridTarget) => GridMenuItem[];
+    /** Staged edits the owner applied (WP 1.9 item 6); pass a new object when they change. */
+    editState?: GridEditState;
+    /** No editing at all: no editor opens and no edit, set-null or insert-row is emitted. */
+    readOnly?: boolean;
   }>(),
   {
     density: undefined,
@@ -80,6 +87,8 @@ const props = withDefaults(
     sort: () => [],
     labels: () => ({}),
     contextMenu: undefined,
+    editState: undefined,
+    readOnly: false,
   },
 );
 
@@ -95,6 +104,9 @@ const emit = defineEmits<{
   copy: [{ ranges: RowRange[]; format: CopyFormat; includeHeaders: boolean }];
   paste: [{ anchor: { row: number; column: string }; matrix: string[][] }];
   'follow-fk': [{ row: number; column: string }];
+  edit: [{ row: number; column: string; value: EditValue }];
+  'set-null': [{ cells: { row: number; column: string }[] }];
+  'insert-row': [{ after: number | null }];
 }>();
 
 const labels = computed<GridLabels>(() => ({ ...DEFAULT_LABELS, ...props.labels }));
@@ -292,6 +304,66 @@ function bounds(): SelectionBounds {
 
 const cellRef = (pos: CellPos) => ({ row: pos.row, column: displayColumns.value[pos.col]?.key ?? '' });
 
+// Editing (WP 1.9 item 6). The controller decides what may be edited and what a commit emits; the owner stages
+// the change and passes editState back. A staged value (even a staged NULL) wins over the source's.
+const sourceIndex = computed(() => new Map(props.source.columns.value.map((column, i) => [column.key, i])));
+
+function cellValue(row: number, column: GridColumn): CellValue | undefined {
+  const staged = props.editState?.valueAt(row, column.key);
+  if (staged !== undefined) return staged;
+  const index = sourceIndex.value.get(column.key);
+  return index === undefined ? undefined : props.source.getRow(row)?.[index];
+}
+
+const editor = createEditController({
+  readOnly: () => props.readOnly,
+  column: (col) => displayColumns.value[col]?.column,
+  value: cellValue,
+  deleted: (row) => props.editState?.deleted.has(row) ?? false,
+  emitEdit: (row, column, value) => emit('edit', { row, column, value }),
+  emitSetNull: (cells) => emit('set-null', { cells }),
+  finished: finishEdit,
+});
+
+function startEdit(pos: CellPos, initialText?: string): boolean {
+  if (!editor.canEdit(pos)) return false;
+  const active = selection.value.active;
+  if (active?.row !== pos.row || active.col !== pos.col)
+    setSelection(clickCell(selection.value, pos, NO_MODS));
+  reveal(pos);
+  return editor.start(pos, initialText);
+}
+
+/** After a commit or cancel the grid takes focus back; Tab and Shift+Tab move on as they do outside an edit. */
+function finishEdit(step: EditMove): void {
+  if (step !== 'none') {
+    const next = move(selection.value, { kind: 'tab', forward: step === 'next' }, false, bounds());
+    setSelection(next);
+    if (next.active) reveal(next.active);
+  }
+  viewport.value?.focus();
+}
+
+/** The selected cells for a bulk action; empty when the selection is too big to act on. */
+const bulkCells = () => selectedCells(selection.value.ranges) ?? [];
+
+/** Where the open editor sits: its pane, and its box inside that pane. */
+const editorBox = computed(() => {
+  const target = editor.editing.value;
+  if (!target) return null;
+  const top = target.row * rowHeight.value;
+  const pinnedCount = layout.value.pinned.length;
+  if (target.col < pinnedCount) {
+    const column = pinnedColumns.value[target.col];
+    return column ? { pane: 'pinned', top, left: column.left, width: column.width } : null;
+  }
+  let left = 0;
+  const scrolling = layout.value.scrolling;
+  for (let i = 0; i < target.col - pinnedCount; i++) left += scrolling[i]?.width ?? 0;
+  const width = scrolling[target.col - pinnedCount]?.width ?? 0;
+  return { pane: 'scroll', top, left, width };
+});
+
 function setSelection(next: SelectionState): boolean {
   if (sameSelection(next, selection.value)) {
     selection.value = next;
@@ -477,9 +549,32 @@ function onContextmenu(event: MouseEvent): void {
     copy,
     selectColumn: (column) => onSelectColumn(column, false),
     follow: (row, column) => emit('follow-fk', { row, column }),
+    editing: target.kind === 'cell' ? editingMenu(target) : undefined,
   });
   menuItems.value = menuFor(owner, builtin);
   if (!menuItems.value.length) event.preventDefault();
+}
+
+let pendingEdit: CellPos | null = null;
+function onMenuClosed(): void {
+  viewport.value?.focus();
+  const pos = pendingEdit;
+  pendingEdit = null;
+  if (pos) startEdit(pos);
+}
+
+function editingMenu(target: { row: number; column: string }) {
+  const pos = { row: target.row, col: displayColumns.value.findIndex((laid) => laid.key === target.column) };
+  const cells = bulkCells();
+  return {
+    canEdit: editor.canEdit(pos),
+    canSetNull: editor.nullable(cells).length > 0,
+    canSetDefault: editor.editable(cells).length > 0,
+    // The editor opens once the menu has closed and handed focus back, so the menu's focus return can't close it.
+    edit: () => (pendingEdit = pos),
+    setNull: () => editor.setNull(bulkCells()),
+    setDefault: () => editor.setDefault(bulkCells()),
+  };
 }
 
 /** Shift+F10: open the menu at the active cell, as a right-click there would. */
@@ -609,7 +704,7 @@ const px = (value: number) => `${value}px`;
     :data-density="density"
     :style="{ '--grid-row-height': px(rowHeight), '--grid-header-height': px(headerHeight) }"
   >
-    <GridContextMenu :items="menuItems" @closed="viewport?.focus()">
+    <GridContextMenu :items="menuItems" @closed="onMenuClosed">
       <div
         ref="viewport"
         data-testid="grid.viewport"
@@ -780,6 +875,16 @@ const px = (value: number) => `${value}px`;
                   ></div>
                 </template>
               </div>
+              <CellEditor
+                v-if="editor.editing.value && editorBox?.pane === 'pinned'"
+                :target="editor.editing.value"
+                :labels="labels"
+                :left="editorBox.left"
+                :top="editorBox.top"
+                :width="editorBox.width"
+                @commit="editor.commit"
+                @cancel="editor.cancel"
+              />
             </div>
             <div data-pane="scroll" class="grid-pane" :style="{ width: px(layout.scrollingWidth) }">
               <div
@@ -845,6 +950,16 @@ const px = (value: number) => `${value}px`;
                   ></div>
                 </template>
               </div>
+              <CellEditor
+                v-if="editor.editing.value && editorBox?.pane === 'scroll'"
+                :target="editor.editing.value"
+                :labels="labels"
+                :left="editorBox.left"
+                :top="editorBox.top"
+                :width="editorBox.width"
+                @commit="editor.commit"
+                @cancel="editor.cancel"
+              />
             </div>
           </div>
         </div>
