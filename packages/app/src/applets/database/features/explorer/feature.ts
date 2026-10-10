@@ -1,5 +1,5 @@
 import type { ObjectKind, ObjectRef } from '@suite/contracts';
-import { ListTree } from '@lucide/vue';
+import { FileCode, ListTree } from '@lucide/vue';
 
 import { useConnectionsStore } from '../../../../shell/stores/connections';
 import { defineFeature, type FeatureContext, type MenuContext } from '../../../../shell/types';
@@ -56,6 +56,14 @@ const copyCommand = (id: string, which: 'name' | 'qualified' | 'quoted') => ({
 
 export default defineFeature({
   id: 'explorer',
+  tabTypes: [
+    {
+      type: 'ddl',
+      component: () => import('./components/DdlTab.vue'),
+      icon: FileCode,
+      title: (tab) => (tab.payload as { ref?: ObjectRef } | null)?.ref?.name ?? tab.title,
+    },
+  ],
   panels: [
     {
       id: 'explorer.tree',

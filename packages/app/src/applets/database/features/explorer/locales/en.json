@@ -55,6 +55,28 @@
     },
     "menu": {
       "failed": "The action failed"
+    },
+    "ddl": {
+      "title": "{kind} {name}",
+      "copy": "Copy",
+      "copied": "DDL copied",
+      "openInQuery": "Open in new query tab",
+      "refresh": "Refresh"
+    },
+    "kindOne": {
+      "database": "Database",
+      "schema": "Schema",
+      "table": "Table",
+      "partition": "Partition",
+      "view": "View",
+      "materializedView": "Materialized view",
+      "foreignTable": "Foreign table",
+      "function": "Function",
+      "procedure": "Procedure",
+      "trigger": "Trigger",
+      "sequence": "Sequence",
+      "type": "Type",
+      "index": "Index"
     }
   }
 }

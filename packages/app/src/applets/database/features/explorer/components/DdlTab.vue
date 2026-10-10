@@ -1,0 +1,107 @@
+<script setup lang="ts">
+import type { FtError, ObjectRef } from '@suite/contracts';
+import { SqlEditor, type EditorSettings } from '@suite/sql-editor';
+import { CommonButton, CommonSpinner } from '@suite/ui-kit';
+import { Copy, RefreshCw, SquareTerminal } from '@lucide/vue';
+import { computed, onMounted, shallowRef } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import ErrorBlock from '../../../../../shared/components/ErrorBlock.vue';
+import { useConnectionsStore } from '../../../../../shell/stores/connections';
+import { useSettingsStore } from '../../../../../shell/stores/settings';
+import { useCore, useShell } from '../../../../../shell/use-shell';
+import { dialectOf } from '../composables/clipboard';
+
+// The DDL viewer (tab type 'ddl', WP 2.1 item 6, spec NAV-4): schema.ddl in a read-only SqlEditor, with Copy,
+// "Open in new query tab" (query.newTab, hidden until that command exists) and Refresh.
+const props = defineProps<{ tab: { id: string; payload: { ref: ObjectRef } } }>();
+const core = useCore();
+const shell = useShell();
+const settings = useSettingsStore();
+const connections = useConnectionsStore();
+const { t } = useI18n();
+
+const sql = shallowRef('');
+const loading = shallowRef(true);
+const error = shallowRef<FtError | null>(null);
+const ref = computed(() => props.tab.payload.ref);
+const dialect = computed(() => dialectOf(connections.byId(ref.value.connectionId)?.engine));
+const canOpenInQuery = computed(() => shell.commands.exists('query.newTab'));
+const editorSettings = computed<EditorSettings>(() => ({
+  fontFamily: settings.get('editor.fontFamily'),
+  fontSize: settings.get('editor.fontSize'),
+  tabSize: settings.get('editor.tabSize'),
+  lineNumbers: settings.get('editor.lineNumbers'),
+  wordWrap: settings.get('editor.wordWrap'),
+  autocomplete: false,
+}));
+
+async function load(): Promise<void> {
+  loading.value = true;
+  error.value = null;
+  try {
+    // The tab payload is reactive: send a plain copy.
+    sql.value = (await core.schema.ddl({ ref: { ...ref.value } })).sql;
+  } catch (caught) {
+    error.value = caught as FtError;
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function copy(): Promise<void> {
+  await shell.platform.clipboard.writeText(sql.value);
+  shell.toasts.show({ kind: 'success', title: t('explorer.ddl.copied') });
+}
+
+function openInQuery(): void {
+  void shell.commands.execute('query.newTab', { sql: sql.value, connectionId: ref.value.connectionId });
+}
+
+onMounted(load);
+</script>
+
+<template>
+  <div class="flex h-full min-h-0 flex-col" data-testid="explorer.ddl">
+    <div class="flex items-center gap-1 border-b px-2 py-1">
+      <span class="truncate text-sm font-medium" data-testid="explorer.ddl.title">
+        {{ t('explorer.ddl.title', { name: ref.name, kind: t(`explorer.kindOne.${ref.kind}`) }) }}
+      </span>
+      <div class="ml-auto flex items-center gap-1">
+        <CommonButton
+          variant="ghost"
+          size="sm"
+          :disabled="loading"
+          data-testid="explorer.ddl.copy"
+          @click="copy"
+        >
+          <Copy class="size-3.5" />{{ t('explorer.ddl.copy') }}
+        </CommonButton>
+        <CommonButton
+          v-if="canOpenInQuery"
+          variant="ghost"
+          size="sm"
+          :disabled="loading"
+          data-testid="explorer.ddl.openInQuery"
+          @click="openInQuery"
+        >
+          <SquareTerminal class="size-3.5" />{{ t('explorer.ddl.openInQuery') }}
+        </CommonButton>
+        <CommonButton variant="ghost" size="sm" data-testid="explorer.ddl.refresh" @click="load">
+          <RefreshCw class="size-3.5" />{{ t('explorer.ddl.refresh') }}
+        </CommonButton>
+      </div>
+    </div>
+    <ErrorBlock v-if="error" class="m-3" :error="error" />
+    <div
+      v-else-if="loading && sql === ''"
+      class="flex flex-1 items-center justify-center"
+      data-testid="explorer.ddl.loading"
+    >
+      <CommonSpinner />
+    </div>
+    <div v-else class="min-h-0 flex-1" data-testid="explorer.ddl.editor">
+      <SqlEditor :model-value="sql" :dialect="dialect" :settings="editorSettings" read-only class="h-full" />
+    </div>
+  </div>
+</template>
