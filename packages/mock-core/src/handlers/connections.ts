@@ -155,11 +155,57 @@ export default defineMockHandlers({
     return { candidates: structuredClone(found.candidates) };
   },
   'connections.external.import': ({ items, groupId }, { mock }) => {
+    if (groupId !== null && !mock.groups.has(groupId))
+      throw ftError('INVALID_INPUT', `Group ${groupId} not found`);
+    // Like the core: a new group named after each source (unless one is chosen), " (imported)" on taken names.
+    const labels: Record<ExternalSource, string> = {
+      tableplus: 'TablePlus',
+      dbeaver: 'DBeaver',
+      beekeeper: 'Beekeeper Studio',
+      sequelAce: 'Sequel Ace',
+    };
+    const uniqueName = (names: Set<string>, name: string): string => {
+      let candidate = name;
+      for (let n = 1; names.has(candidate); n++)
+        candidate = n === 1 ? `${name} (imported)` : `${name} (imported ${n})`;
+      return candidate;
+    };
+    const taken = new Set([...mock.connections.values()].map((c) => c.name));
+    const roots = new Map<ExternalSource, string>();
+    const root = (source: ExternalSource): string => {
+      const existing = roots.get(source);
+      if (existing !== undefined) return existing;
+      const top = [...mock.groups.values()].filter((g) => g.parentId === null);
+      const group = {
+        id: mock.id(),
+        name: uniqueName(new Set(top.map((g) => g.name)), labels[source]),
+        parentId: null,
+        order: Math.max(-1, ...top.map((g) => g.order)) + 1,
+        collapsed: false,
+      };
+      mock.groups.set(group.id, group);
+      roots.set(source, group.id);
+      return group.id;
+    };
     const imported: string[] = [];
     const skipped: { key: string; reason: string }[] = [];
     for (const { key, draft } of items) {
+      const source = (Object.keys(FIXTURE_EXTERNAL) as ExternalSource[]).find((s) =>
+        FIXTURE_EXTERNAL[s].candidates.some((c) => c.key === key),
+      );
+      if (source === undefined) {
+        skipped.push({ key, reason: 'This connection was not read from another app' });
+        continue;
+      }
+      if (!driverInfo(draft.engine)) {
+        skipped.push({ key, reason: `${draft.engine} connections are not supported` });
+        continue;
+      }
       try {
-        imported.push(saveDraft(mock, { ...draft, groupId }).id);
+        const name = uniqueName(taken, draft.name);
+        const fields = omit(draft, 'id', 'order');
+        imported.push(saveDraft(mock, { ...fields, name, groupId: groupId ?? root(source) }).id);
+        taken.add(name);
       } catch (error) {
         skipped.push({ key, reason: (error as Error).message });
       }
