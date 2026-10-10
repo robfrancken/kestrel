@@ -3,9 +3,10 @@ import {
   type CellValue,
   type ColumnMeta,
   type ObjectRef,
+  type SafetyOrigin,
   type StatementSummary,
 } from '@suite/contracts';
-import type { ExecuteOptions, SqlDialect } from '@suite/driver-api';
+import type { ExecuteOptions, ExecuteResult, SqlDialect } from '@suite/driver-api';
 import { classify } from '@suite/sql-tools';
 
 import type { InternalSessionKey, SafetyGate } from '../../services';
@@ -66,4 +67,37 @@ export function collect(signal: AbortSignal = new AbortController().signal): {
       },
     },
   };
+}
+
+const locks = new WeakMap<RuntimeSession, Promise<unknown>>();
+
+/**
+ * Runs `task` alone on `session`: an edit commit or a structure apply holds the session from BEGIN to COMMIT, so
+ * another one can't slip its statements into the transaction.
+ */
+export function exclusive<T>(session: RuntimeSession, task: () => Promise<T>): Promise<T> {
+  const before = locks.get(session) ?? Promise.resolve();
+  const run = before.then(task, task);
+  locks.set(
+    session,
+    run.catch(() => undefined),
+  );
+  return run;
+}
+
+/** Runs one statement and keeps its rows (small results only). */
+export async function runCollecting(
+  session: RuntimeSession,
+  sql: string,
+  origin: SafetyOrigin,
+  signal?: AbortSignal,
+): Promise<{ result: ExecuteResult; columns: ColumnMeta[] | null; rows: CellValue[][] }> {
+  const { collected, options } = collect(signal);
+  const result = await session.execute(sql, { ...options, origin });
+  return { result, columns: collected.columns, rows: collected.rows };
+}
+
+/** Ends a transaction that failed; the error that ended it is what the caller reports. */
+export async function rollbackQuietly(session: RuntimeSession, origin: SafetyOrigin): Promise<void> {
+  await runCollecting(session, 'ROLLBACK', origin).catch(() => undefined);
 }

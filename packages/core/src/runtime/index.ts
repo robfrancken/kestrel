@@ -2,6 +2,7 @@ import { brand } from '@suite/brand';
 
 import type { CoreServices } from '../services';
 import { createConnectionManager } from './connection-manager';
+import { createEditsService } from './edits';
 import { registerServices } from './internals';
 import { createPromptManager } from './prompts';
 import { createQueryRunner } from './query/runner';
@@ -58,6 +59,7 @@ export function createRuntime(deps: RuntimeDeps, overrides: RuntimeOverrides = {
     queries: createQueryRunner({ connections, results, safety, store, events, logger, ...now }),
     schema,
     table: createTableService({ connections, results, safety, schema }),
+    edits: createEditsService({ connections, safety, schema }),
   });
   return { secrets, connections, results, safety };
 }

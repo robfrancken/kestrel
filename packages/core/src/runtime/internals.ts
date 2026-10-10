@@ -2,6 +2,7 @@ import { ftError, type ConnectionState, type FtError } from '@suite/contracts';
 
 import type { ConnectionManager, OriginPort } from '../services';
 import type { RuntimeConnectionManager } from './connection-manager';
+import type { EditsService } from './edits';
 import type { PromptManager } from './prompts';
 import type { QueryRunner } from './query/runner';
 import type { SchemaService } from './schema/service';
@@ -22,6 +23,8 @@ export interface RuntimeInternals {
   schema: SchemaService;
   /** table.* (1.6d). */
   table: TableService;
+  /** edits.* (1.6d). */
+  edits: EditsService;
   /** Drops cached structure for a connection (after DDL; used by 1.6c and 1.6d). */
   invalidate(connectionId: string): void;
   connectionState(connectionId: string): { state: ConnectionState; error: FtError | null };
@@ -32,7 +35,7 @@ export interface RuntimeInternals {
 }
 
 /** The services createRuntime builds after the connection manager. */
-export type DataServices = Pick<RuntimeInternals, 'queries' | 'schema' | 'table'>;
+export type DataServices = Pick<RuntimeInternals, 'queries' | 'schema' | 'table' | 'edits'>;
 
 const registry = new WeakMap<ConnectionManager, Omit<RuntimeInternals, keyof DataServices>>();
 const dataServices = new WeakMap<ConnectionManager, DataServices>();
@@ -80,6 +83,9 @@ export function runtimeInternals(services: { connections: ConnectionManager }): 
     },
     get table() {
       return data().table;
+    },
+    get edits() {
+      return data().edits;
     },
   };
 }

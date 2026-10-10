@@ -1,4 +1,10 @@
-import { defineHandlers, pendingHandlers } from '../server/handlers';
+import { runtimeInternals } from '../runtime/internals';
+import { defineHandlers } from '../server/handlers';
 
-// WP 0.2 stub (spec 02 §6.4). WP 1.6 owns this file and replaces it with the real handlers.
-export default defineHandlers(pendingHandlers('1.6', ['edits.preview', 'edits.commit']));
+// edits.* (spec 02 §5.13): the preview shows the exact statements; commit runs exactly those, in one transaction.
+export default defineHandlers({
+  'edits.preview': ({ ref, changes }, { services }) => runtimeInternals(services).edits.preview(ref, changes),
+
+  'edits.commit': ({ ref, changes, confirmationToken }, { services }) =>
+    runtimeInternals(services).edits.commit(ref, changes, confirmationToken),
+});
