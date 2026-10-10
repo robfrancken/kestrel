@@ -1,0 +1,62 @@
+{
+  "safety": {
+    "environmentName": {
+      "local": "local",
+      "development": "development",
+      "testing": "testing",
+      "staging": "staging",
+      "production": "production"
+    },
+    "kind": {
+      "read": "READ",
+      "write": "WRITE",
+      "ddl": "DDL",
+      "transaction": "TRANSACTION",
+      "session": "SESSION",
+      "unknown": "UNKNOWN"
+    },
+    "reason": {
+      "missingWhere": "No WHERE clause: affects every row",
+      "drop": "Drops the object and everything in it",
+      "truncate": "Empties the table: removes every row",
+      "alterDrop": "Removes a column or constraint and its data",
+      "deleteAll": "Deletes every row in the table",
+      "disablesReadOnly": "Turns off read-only mode for this session",
+      "unknownStatement": "Not a statement {brand} recognises, so it is treated as a write"
+    },
+    "confirm": {
+      "heading": {
+        "editor": "Run {count} statement on {connection} ({environment})? | Run {count} statements on {connection} ({environment})?",
+        "app": "Run {count} statement on {connection} ({environment})? | Run {count} statements on {connection} ({environment})?",
+        "grid": "Commit changes to {connection} ({environment})?",
+        "structure": "Apply structure changes to {connection} ({environment})?",
+        "import": "Import data into {connection} ({environment})?",
+        "sqlFile": "Run the SQL file on {connection} ({environment})?",
+        "restore": "Restore a backup to {connection} ({environment})?"
+      },
+      "action": {
+        "editor": "Run {count} statement | Run {count} statements",
+        "app": "Run {count} statement | Run {count} statements",
+        "grid": "Commit changes",
+        "structure": "Apply changes",
+        "import": "Import",
+        "sqlFile": "Run file",
+        "restore": "Restore"
+      },
+      "origin": {
+        "editor": "From the SQL editor. Safe mode on this connection asks before these statements run.",
+        "app": "Safe mode on this connection asks before these statements run.",
+        "grid": "These statements save your edits from the data grid.",
+        "structure": "These statements apply your changes from the structure editor.",
+        "import": "These statements write the imported rows.",
+        "sqlFile": "These statements come from the SQL file you chose.",
+        "restore": "These statements come from the backup you are restoring."
+      },
+      "statements": "Statements to run",
+      "destructive": "Destructive",
+      "typedExplanation": "This is a production connection and at least one statement can't be undone. Type {name} to confirm.",
+      "typedLabel": "Connection name",
+      "cancel": "Cancel"
+    }
+  }
+}

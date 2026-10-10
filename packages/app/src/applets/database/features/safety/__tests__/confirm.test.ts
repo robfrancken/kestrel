@@ -1,0 +1,214 @@
+import { afterEach, describe, expect, it } from 'vitest';
+
+import {
+  byTestId,
+  mountTestApp,
+  settle,
+  waitFor,
+  type TestApp,
+} from '../../../../../shell/__tests__/harness';
+import feature from '../feature';
+import catalog from '../locales/en.json';
+import { confirmation, destructiveOnProduction, ORIGINS, statement } from './fixtures/origins';
+
+// WP 2.6 item 1: the rich executionConfirm dialog (acceptance criteria 1, 2 and 7).
+
+let app: TestApp | null = null;
+afterEach(() => {
+  app?.unmount();
+  app = null;
+});
+
+async function mountSafety(): Promise<TestApp> {
+  app = await mountTestApp({ features: [{ feature, applet: 'database' }], catalogs: [catalog] });
+  return app;
+}
+
+const confirmService = (a: TestApp) => a.shell.services.get('executionConfirm');
+const text = (id: string): string => byTestId(id)?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+const all = (id: string): HTMLElement[] => [
+  ...document.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`),
+];
+
+async function type(id: string, value: string): Promise<void> {
+  const input = (await waitFor(id)) as HTMLInputElement;
+  input.value = value;
+  input.dispatchEvent(new Event('input'));
+  await settle();
+}
+
+const key = (el: Element, k: string): void =>
+  void el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+
+/** Records how the promise settled without awaiting it. */
+function track(promise: Promise<boolean>): { value: boolean | undefined } {
+  const state: { value: boolean | undefined } = { value: undefined };
+  void promise.then((v) => (state.value = v));
+  return state;
+}
+
+describe('safety executionConfirm', () => {
+  it('replaces the shell default: the basic dialog never shows', async () => {
+    const a = await mountSafety();
+    void confirmService(a).confirm(confirmation());
+    await waitFor('safety.confirm.dialog');
+    expect(byTestId('shell.dialog')).toBeNull();
+    expect(a.shell.dialogs.queue.value).toHaveLength(0);
+  });
+
+  it('names the connection and environment in the heading, with the badge', async () => {
+    const a = await mountSafety();
+    void confirmService(a).confirm(destructiveOnProduction());
+    await waitFor('safety.confirm.dialog');
+    expect(text('safety.confirm.heading')).toBe('Run 3 statements on prod-eu (production)?');
+    const badge = byTestId('safety.confirm.environment');
+    expect(badge?.textContent?.trim()).toBe('Production');
+    expect(badge?.getAttribute('style')).toContain('--env-production');
+  });
+
+  it('lists each statement with highlighting, a kind chip and reasons in plain words', async () => {
+    const a = await mountSafety();
+    void confirmService(a).confirm(destructiveOnProduction());
+    await waitFor('safety.confirm.dialog');
+    const statements = all('safety.confirm.statement');
+    expect(statements).toHaveLength(3);
+    expect(all('safety.confirm.kind').map((el) => el.textContent?.trim())).toEqual(['READ', 'WRITE', 'DDL']);
+    expect(statements[1]?.querySelector('[data-token="keyword"]')?.textContent).toBe('DELETE');
+    const reasons = all('safety.confirm.reason').map((el) => el.textContent?.trim());
+    expect(reasons).toContain('No WHERE clause: affects every row');
+    expect(reasons).toContain('Drops the object and everything in it');
+  });
+
+  it('shows TRANSACTION, SESSION and UNKNOWN chips', async () => {
+    const a = await mountSafety();
+    void confirmService(a).confirm(
+      confirmation({
+        statements: [
+          statement('BEGIN', 'transaction', [], 0),
+          statement('SET search_path TO app', 'session', [], 1),
+          statement('VACUUM', 'unknown', ['unknownStatement'], 2),
+        ],
+      }),
+    );
+    await waitFor('safety.confirm.dialog');
+    expect(all('safety.confirm.kind').map((el) => el.textContent?.trim())).toEqual([
+      'TRANSACTION',
+      'SESSION',
+      'UNKNOWN',
+    ]);
+  });
+
+  it('requires the exact connection name before the confirm button enables', async () => {
+    const a = await mountSafety();
+    const answer = track(confirmService(a).confirm(destructiveOnProduction()));
+    await waitFor('safety.confirm.typedName');
+    expect(text('safety.confirm.typedExplanation')).toContain('prod-eu');
+    const button = byTestId('safety.confirm.confirm') as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    for (const near of ['prod-e', 'prod-eu ', 'PROD-EU', ' prod-eu', 'prod_eu']) {
+      await type('safety.confirm.typedName', near);
+      expect(button.disabled).toBe(true);
+      button.click();
+      button.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      await settle(10);
+      expect(answer.value).toBeUndefined();
+    }
+    await type('safety.confirm.typedName', 'prod-eu');
+    expect(button.disabled).toBe(false);
+    button.click();
+    await settle(10);
+    expect(answer.value).toBe(true);
+  });
+
+  it('focuses Cancel by default', async () => {
+    const a = await mountSafety();
+    void confirmService(a).confirm(destructiveOnProduction());
+    await waitFor('safety.confirm.dialog');
+    await settle(20);
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('safety.confirm.cancel');
+  });
+
+  it('Enter does not confirm a destructive production run without the name', async () => {
+    const a = await mountSafety();
+    const answer = track(confirmService(a).confirm(destructiveOnProduction()));
+    const input = await waitFor('safety.confirm.typedName');
+    await type('safety.confirm.typedName', 'prod-e');
+    key(input, 'Enter');
+    await settle(10);
+    expect(answer.value).toBeUndefined();
+    expect(byTestId('safety.confirm.dialog')).not.toBeNull();
+    key(byTestId('safety.confirm.dialog')!, 'Enter');
+    await settle(10);
+    expect(answer.value).toBeUndefined();
+
+    await type('safety.confirm.typedName', 'prod-eu');
+    key(input, 'Enter');
+    await settle(10);
+    expect(answer.value).toBe(true);
+  });
+
+  it('resolves false on Cancel and on Escape', async () => {
+    const a = await mountSafety();
+    const cancelled = confirmService(a).confirm(confirmation());
+    (await waitFor('safety.confirm.cancel')).click();
+    await expect(cancelled).resolves.toBe(false);
+    await settle(10);
+
+    const escaped = confirmService(a).confirm(confirmation());
+    key(await waitFor('safety.confirm.dialog'), 'Escape');
+    await expect(escaped).resolves.toBe(false);
+  });
+
+  it('resolves true on confirm when no typed name is needed', async () => {
+    const a = await mountSafety();
+    const confirmed = confirmService(a).confirm(confirmation());
+    (await waitFor('safety.confirm.confirm')).click();
+    await expect(confirmed).resolves.toBe(true);
+    await settle(10);
+    expect(byTestId('safety.confirm.dialog')).toBeNull();
+  });
+
+  it('shows queued requests one at a time', async () => {
+    const a = await mountSafety();
+    const first = track(confirmService(a).confirm(confirmation({ connectionName: 'first' })));
+    const second = track(confirmService(a).confirm(confirmation({ connectionName: 'second' })));
+    await waitFor('safety.confirm.dialog');
+    expect(text('safety.confirm.heading')).toContain('first');
+    (await waitFor('safety.confirm.confirm')).click();
+    await settle(20);
+    expect(first.value).toBe(true);
+    expect(second.value).toBeUndefined();
+    expect(text('safety.confirm.heading')).toContain('second');
+  });
+
+  const wording: Record<(typeof ORIGINS)[number], { heading: string; confirm: string }> = {
+    editor: { heading: 'Run 3 statements on prod-eu (production)?', confirm: 'Run 3 statements' },
+    grid: { heading: 'Commit changes to prod-eu (production)?', confirm: 'Commit changes' },
+    structure: { heading: 'Apply structure changes to prod-eu (production)?', confirm: 'Apply changes' },
+    import: { heading: 'Import data into prod-eu (production)?', confirm: 'Import' },
+    sqlFile: { heading: 'Run the SQL file on prod-eu (production)?', confirm: 'Run file' },
+    restore: { heading: 'Restore a backup to prod-eu (production)?', confirm: 'Restore' },
+  };
+  for (const origin of ORIGINS) {
+    it(`uses ${origin} wording and the rich dialog`, async () => {
+      const a = await mountSafety();
+      const answer = confirmService(a).confirm(destructiveOnProduction(origin));
+      await waitFor('safety.confirm.dialog');
+      expect(byTestId('shell.dialog')).toBeNull();
+      expect(text('safety.confirm.heading')).toBe(wording[origin].heading);
+      expect(text('safety.confirm.confirm')).toBe(wording[origin].confirm);
+      expect(text('safety.confirm.origin')).not.toBe('');
+      await type('safety.confirm.typedName', 'prod-eu');
+      (await waitFor('safety.confirm.confirm')).click();
+      await expect(answer).resolves.toBe(true);
+    });
+  }
+
+  it('says one statement in the singular', async () => {
+    const a = await mountSafety();
+    void confirmService(a).confirm(confirmation());
+    await waitFor('safety.confirm.dialog');
+    expect(text('safety.confirm.heading')).toBe('Run 1 statement on staging-shop (staging)?');
+    expect(text('safety.confirm.confirm')).toBe('Run 1 statement');
+  });
+});
