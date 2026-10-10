@@ -192,10 +192,31 @@ export function collapseSelection(state: SelectionState): SelectionState {
   return state.active ? single(state.active) : state;
 }
 
-/** Drops a selection whose active cell no longer exists (fewer rows or columns). */
+/**
+ * Fits a selection to fewer rows or columns (a refresh, deleted rows): ranges are clipped and empty ones
+ * dropped, so Delete and Copy never name rows that are gone. A selection whose active cell is gone is dropped.
+ */
 export function clampSelection(state: SelectionState, bounds: SelectionBounds): SelectionState {
   if (!state.active) return state;
-  return state.active.row < bounds.rowCount && state.active.col < bounds.colCount ? state : EMPTY_SELECTION;
+  if (state.active.row >= bounds.rowCount || state.active.col >= bounds.colCount) return EMPTY_SELECTION;
+  const fits = (pos: CellPos | null) => !pos || (pos.row < bounds.rowCount && pos.col < bounds.colCount);
+  if (
+    fits(state.anchor) &&
+    fits(state.focus) &&
+    state.ranges.every((r) => r.rowEnd <= bounds.rowCount && r.colEnd <= bounds.colCount)
+  )
+    return state;
+  const ranges = state.ranges
+    .map((r) => ({
+      rowStart: r.rowStart,
+      rowEnd: Math.min(r.rowEnd, bounds.rowCount),
+      colStart: r.colStart,
+      colEnd: Math.min(r.colEnd, bounds.colCount),
+    }))
+    .filter((r) => r.rowStart < r.rowEnd && r.colStart < r.colEnd);
+  const fit = (pos: CellPos | null) =>
+    pos && { row: Math.min(pos.row, bounds.rowCount - 1), col: Math.min(pos.col, bounds.colCount - 1) };
+  return { active: state.active, anchor: fit(state.anchor), focus: fit(state.focus), ranges };
 }
 
 export function isCellSelected(state: SelectionState, row: number, col: number): boolean {

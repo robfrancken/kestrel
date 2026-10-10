@@ -249,6 +249,24 @@ describe('<DataGrid> keyboard', () => {
     expect(wrapper.emitted('delete-rows')).toEqual([[{ rows: [2, 3, 4] }]]);
   });
 
+  it('after the rows shrink, Delete emits only rows that still exist', async () => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
+    const { source, load } = makeSource(1_000, makeColumns(3));
+    load(0, 100);
+    const wrapper = await render(source);
+    const viewport = wrapper.get('[data-testid="grid.viewport"]').element;
+    const key = (k: string, init: KeyboardEventInit = {}) =>
+      viewport.dispatchEvent(
+        new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init }),
+      );
+    key('ArrowDown');
+    key('a', { ctrlKey: true });
+    (source.rowCount as { value: number }).value = 3;
+    await wrapper.vm.$nextTick();
+    key('Delete');
+    expect(wrapper.emitted('delete-rows')).toEqual([[{ rows: [0, 1, 2] }]]);
+  });
+
   it('Enter and F2 do nothing yet (editing is 1.9c)', async () => {
     const { wrapper, press } = await setup();
     await press('ArrowDown');

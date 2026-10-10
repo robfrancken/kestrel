@@ -203,6 +203,14 @@ describe('queries', () => {
     expect(isCellSelected(state, 5, 3)).toBe(true);
   });
 
+  it('clampSelection clips ranges to fewer rows and drops the ones left empty', () => {
+    const all = selectAll(at(0, 0), bounds);
+    expect(clampSelection(all, { ...bounds, rowCount: 10 }).ranges).toEqual([range(0, 10, 0, 5)]);
+    const two = clickCell(at(1, 1), { row: 50, col: 2 }, mod);
+    const clipped = clampSelection(clickCell(two, { row: 1, col: 1 }, mod), { ...bounds, rowCount: 20 });
+    expect(clipped.ranges).toEqual([range(1, 2, 1, 2), range(1, 2, 1, 2)]);
+  });
+
   it('clampSelection drops a selection that no longer fits the data', () => {
     const state = at(90, 4);
     expect(clampSelection(state, bounds)).toBe(state);

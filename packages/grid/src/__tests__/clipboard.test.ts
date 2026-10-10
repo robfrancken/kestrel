@@ -90,6 +90,18 @@ describe('detectFormat and parseClipboard', () => {
     expect(parseClipboard('Hello, world')).toEqual({ format: 'tsv', matrix: [['Hello, world']] });
   });
 
+  it('one spreadsheet column of "Last, First" names or decimal commas stays one column', () => {
+    expect(parseClipboard('Smith, John\nDoe, Jane\n')).toEqual({
+      format: 'tsv',
+      matrix: [['Smith, John'], ['Doe, Jane']],
+    });
+    expect(parseClipboard('1,5\n2,5\n')).toEqual({ format: 'tsv', matrix: [['1,5'], ['2,5']] });
+  });
+
+  it('two columns are CSV when a cell is quoted', () => {
+    expect(detectFormat('"a",b\n1,2')).toBe('csv');
+  });
+
   it('lines with different comma counts are one column of text', () => {
     expect(parseClipboard('a, b\nc')).toEqual({ format: 'tsv', matrix: [['a, b'], ['c']] });
   });
