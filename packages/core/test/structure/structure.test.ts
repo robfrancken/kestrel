@@ -262,3 +262,24 @@ describe('structure.apply', () => {
     });
   });
 });
+
+describe('structure: the database an operation targets', () => {
+  it('builds an ALTER from the table in the database the apply runs in', async () => {
+    const setup = await setupData({ descriptor: structureAware, fake: { databases: ['postgres', 'other'] } });
+    await setup.behindTheBack(...ddl({ kind: 'createTable', table: peopleTable() }));
+    const other = await setup.internals.connections.session('conn-1', 'tab:other', { database: 'other' });
+    for (const sql of ddl({
+      kind: 'createTable',
+      table: { ...peopleTable(), columns: peopleTable().columns.slice(0, 2) },
+    }))
+      await other.execute(sql, {
+        origin: 'editor',
+        signal: new AbortController().signal,
+        batchSize: 10,
+        onColumns: () => undefined,
+        onRows: () => Promise.resolve(),
+      });
+    const preview = await setup.internals.structure.preview('conn-1', 'other', addTwo);
+    expect(preview.statements[0]).toMatch(/^-- 2 columns\n/);
+  });
+});

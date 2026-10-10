@@ -1,11 +1,10 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import type { ColumnDefinition, ObjectRef } from '@suite/contracts';
 import { mariadbDescriptor, mysqlDescriptor } from '@suite/driver-mysql';
 import { postgresDescriptor } from '@suite/driver-postgres';
-import { PUBLIC_DATABASES, testCredentials, testDatabaseName } from '@suite/test-env';
 
 import { createMemoryStore, silentLogger } from '../../src';
 import { createRuntime } from '../../src/runtime';
@@ -24,13 +23,35 @@ export interface Server {
   port: number;
 }
 
-export const server = (service: string): Server => {
-  const found = PUBLIC_DATABASES.find((db) => db.service === service);
-  if (!found) throw new Error(`No test server ${service}`);
-  return { label: service, engine: found.engine, port: found.port };
+/** The servers published by test/env (its README), by service name. */
+const SERVERS: Record<string, Server> = {
+  pg14: { label: 'pg14', engine: 'postgres', port: 54314 },
+  mysql80: { label: 'mysql80', engine: 'mysql', port: 33080 },
+  mariadb118: { label: 'mariadb118', engine: 'mariadb', port: 33118 },
 };
 
-const credentials = testCredentials();
+export const server = (service: string): Server => {
+  const found = SERVERS[service];
+  if (!found) throw new Error(`No test server ${service}`);
+  return found;
+};
+
+/** Test-only credentials from test/env/.env (read directly: @suite/test-env is plain JS without types). */
+function credential(key: string): string {
+  const text = readFileSync(new URL('../../../../test/env/.env', import.meta.url), 'utf8');
+  for (const line of text.split(/\r?\n/)) {
+    const [name, ...value] = line.trim().split('=');
+    if (name === key) return value.join('=').trim();
+  }
+  throw new Error(`test/env/.env is missing ${key}`);
+}
+
+/** ft_<yyMMddHHmm><4 random>_<suite>, the name test/env's cleanup recognises (its README). */
+function testDatabaseName(suite: string): string {
+  const stamp = new Date().toISOString().replace(/\D/g, '').slice(2, 12);
+  const random = Math.random().toString(36).slice(2, 6).padEnd(4, '0');
+  return `ft_${stamp}${random}_${suite}`;
+}
 
 const run = () => ({
   origin: 'editor' as const,
@@ -58,7 +79,7 @@ export async function liveDatabase(target: Server) {
       keyFile: null,
     },
   };
-  const password = target.engine === 'postgres' ? credentials.pgPassword : credentials.mysqlPassword;
+  const password = credential(target.engine === 'postgres' ? 'FT_PG_PASSWORD' : 'FT_MYSQL_PASSWORD');
   for (const [id, db] of [
     ['admin', target.engine === 'postgres' ? 'postgres' : null],
     ['db', database],

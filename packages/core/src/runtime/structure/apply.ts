@@ -32,7 +32,7 @@ export async function apply(
   confirmationToken?: string,
 ): Promise<ApplyResult> {
   const { connections, events, safety } = deps;
-  const generated = await generate(deps, connectionId, op);
+  const generated = await generate(deps, connectionId, database, op);
   const requestKey = previewKey(connectionId, database, op);
   deps.previews.check(requestKey, statementsDigest(generated.statements));
   const gate = await safety.check({

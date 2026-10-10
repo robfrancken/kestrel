@@ -402,9 +402,6 @@ importers:
         specifier: ^14.0.2
         version: 14.0.2
     devDependencies:
-      '@suite/test-env':
-        specifier: workspace:*
-        version: link:../../test/env
       '@types/better-sqlite3':
         specifier: ^9.6.0
         version: 9.6.0

@@ -36,12 +36,19 @@ export const previewKey = (connectionId: string, database: string | null, op: St
 export async function generate(
   deps: StructureDeps,
   connectionId: string,
+  database: string | null,
   op: StructureOperation,
 ): Promise<GeneratedStructure> {
   const { connections, schema } = deps;
   const dialect = connections.dialect(connectionId);
   const current =
-    op.kind === 'alterTable' ? await schema.table({ ...op.ref, connectionId }, { fresh: true }) : null;
+    op.kind === 'alterTable'
+      ? // The table in the database the statements will run in.
+        await schema.table(
+          { ...op.ref, connectionId, database: database ?? op.ref.database },
+          { fresh: true },
+        )
+      : null;
   const built = dialect.structure(op, current);
   const transactionalDdl = connections.ready(connectionId).capabilities?.transactionalDdl === true;
   return {
@@ -64,7 +71,7 @@ export async function preview(
   transactional: boolean;
   confirmation: ConfirmationRequired | null;
 }> {
-  const generated = await generate(deps, connectionId, op);
+  const generated = await generate(deps, connectionId, database, op);
   const confirmation = deps.safety.confirmationFor({
     connectionId,
     sessionKey: 'browse',
