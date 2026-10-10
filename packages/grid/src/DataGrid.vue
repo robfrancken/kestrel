@@ -3,6 +3,7 @@ import type { RowRange, SortSpec } from '@suite/contracts';
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, watchEffect } from 'vue';
 
 import CellView from './cells/CellView.vue';
+import { parseClipboard } from './clipboard/parse';
 import { formatCell } from './cells/format';
 import { layoutColumns, type ColumnState, type LaidColumn } from './columns';
 import { autosizeWidth, canvasMeasure } from './header/autosize';
@@ -42,6 +43,7 @@ import { useRowVirtualizer } from './virtual/rows';
 // DOM holds only the visible window; rows are read from the RowSource on every render and never copied (03 §12).
 
 type Density = 'compact' | 'comfortable';
+type CopyFormat = 'tsv' | 'csv' | 'json' | 'markdown' | 'sqlInsert';
 
 const props = withDefaults(
   defineProps<{
@@ -74,6 +76,8 @@ const emit = defineEmits<{
   'selection-change': [{ ranges: RowRange[]; active: { row: number; column: string } | null }];
   'delete-rows': [{ rows: number[] }];
   'open-cell': [{ row: number; column: string }];
+  copy: [{ ranges: RowRange[]; format: CopyFormat; includeHeaders: boolean }];
+  paste: [{ anchor: { row: number; column: string }; matrix: string[][] }];
 }>();
 
 const labels = computed<GridLabels>(() => ({ ...DEFAULT_LABELS, ...props.labels }));
@@ -378,10 +382,40 @@ function onKeydown(event: KeyboardEvent): void {
       event.preventDefault();
       emit('open-cell', cellRef(state.active));
       return;
+    case 'copy':
+      if (!state.ranges.length) return;
+      event.preventDefault();
+      copy('tsv', false);
+      return;
+    case 'paste':
+      if (!state.active) return;
+      event.preventDefault();
+      void paste(state.active);
+      return;
     default:
       // Enter and F2 (editing) arrive with WP 1.9c.
       return;
   }
+}
+
+/** Copy (WP 1.9 item 7): the owner formats the selected ranges and writes the clipboard. */
+function copy(format: CopyFormat, includeHeaders: boolean): void {
+  const ranges = selectedRanges(selection.value, displayColumns.value);
+  if (ranges.length) emit('copy', { ranges, format, includeHeaders });
+}
+
+/** Paste (WP 1.9 item 7): the only time the grid reads the clipboard, and only its text. */
+async function paste(at: CellPos): Promise<void> {
+  const anchor = cellRef(at);
+  let text: string;
+  try {
+    text = await navigator.clipboard.readText();
+  } catch {
+    // Clipboard access refused or unavailable: nothing to paste.
+    return;
+  }
+  const { matrix } = parseClipboard(text);
+  if (matrix.length) emit('paste', { anchor, matrix });
 }
 
 /** The cell or gutter under a pointer event, from the data attributes of the rendered rows. */
