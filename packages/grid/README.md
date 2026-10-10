@@ -6,7 +6,7 @@ and emits events; the owning feature decides what they do.
 ```bash
 pnpm --filter @suite/grid dev        # the demo: 1,000,000 × 20 synthetic rows
 pnpm vitest run --project grid       # unit and component tests
-pnpm --filter @suite/grid test:web   # Chromium: performance, alignment, memory, header, screenshots
+pnpm --filter @suite/grid test:web   # Chromium: performance, alignment, memory, screenshots, axe, keyboard
 ```
 
 The demo has controls for the dataset size, fetch latency, density, row numbers and theme, and shows the last
@@ -14,16 +14,77 @@ event the grid emitted. The browser tests drive it through the query string: `?r
 `?cacheRows=`, `?rowNumbers=1`, `?theme=dark` and `?density=comfortable`. `test:web` saves light and dark,
 compact and comfortable screenshots to `test-results/grid/`.
 
-## Props and events (this slice)
+## Props and events
 
 Props: `source`, `sort`, `density` (default: follow `data-density` on `<html>`), `nullText`, `rowNumbers`,
-`alternateRows`, and `labels` (the grid's own text, English by default, for the owner to localize). A
-`cell-<column key>` slot replaces a column's renderer and gets `{ value, row, column }`.
+`alternateRows`, `contextMenu` (`(target: GridTarget) => GridMenuItem[]`), and `labels` (the grid's own text,
+English by default, for the owner to localize). A `cell-<column key>` slot replaces a column's renderer and gets
+`{ value, row, column }`.
 
-Events: `sort-change`, `header-filter`, `column-resize`, `column-reorder`, `column-visibility`. The grid shows
-header changes at once from local state and never mutates its columns; the owner persists them, and new columns
-from the owner replace the local state. Colours come only from theme tokens (`--grid-*` and the shadcn tokens);
+Events: `sort-change`, `header-filter`, `column-resize`, `column-reorder`, `column-visibility`, `selection-change`,
+`copy`, `paste`, `delete-rows`, `open-cell` and `follow-fk` (payloads in spec 02 §9.4). The grid shows header
+changes at once from local state and never mutates its columns; the owner persists them, and new columns from the
+owner replace the local state. Colours come only from theme tokens (`--grid-*` and the shadcn tokens);
 `src/__tests__/theme.test.ts` fails on a hard-coded colour.
+
+## Selection
+
+`src/selection/model.ts` is pure: an active cell, an anchor, and a list of ranges (normalized, end-exclusive like
+`RowRange`). Columns are display positions among the visible columns (pinned first), so hidden columns are never
+reachable and every motion moves on screen. `selection-change` reports ranges in source column indexes: a display
+range over reordered, hidden or pinned columns splits into one `RowRange` per consecutive run.
+
+- Click selects a cell; Shift+click and drag extend from the active cell; Mod+click adds a range.
+- The gutter selects rows (Shift extends, Mod adds). Mod+click on a header selects the column (Mod+Shift+click
+  extends); a plain click still sorts. The header's context menu has "Select column".
+- A right-click inside the selection keeps it; elsewhere it picks the cell or row first.
+- Selection renders from one shallow state object read by the visible cells (`aria-selected`, `data-selected`,
+  `data-active`); nothing is watched per cell.
+
+## Keys
+
+Mod is ⌘ on macOS and Ctrl elsewhere (03 §7.2). Keys with Alt or the other platform's modifier pass through to
+the app.
+
+| Key                            | Action                                                                                      |
+| ------------------------------ | ------------------------------------------------------------------------------------------- |
+| Arrows, Page Up/Down, Home/End | Move the active cell; the grid scrolls it into view                                         |
+| Mod+Arrows, Mod+Home/End       | Jump to the first or last row or column, or the grid's corners                              |
+| Shift + any of the above       | Extend the selection's far corner; the active cell stays                                    |
+| Tab / Shift+Tab                | Next or previous cell, wrapping rows; past the grid's ends focus leaves the grid            |
+| Mod+A                          | Select all                                                                                  |
+| Mod+C                          | Emit `copy` (TSV, no headers); the owner formats and writes the clipboard                   |
+| Mod+V                          | Read clipboard text, parse TSV or CSV, emit `paste` at the active cell                      |
+| Delete / Backspace             | Emit `delete-rows` when whole rows are selected (cell clearing arrives with editing)        |
+| Space                          | Emit `open-cell` (row detail)                                                               |
+| Escape                         | Collapse the selection to the active cell; with nothing to collapse, the key is the owner's |
+| Shift+F10, context-menu key    | Open the context menu at the active cell                                                    |
+| Enter / F2                     | Reserved for editing (WP 1.9c)                                                              |
+
+Mod+V is the only time the grid reads the clipboard. Paste parsing (`src/clipboard/`) handles quoted cells with
+embedded delimiters, line breaks and doubled quotes, CRLF, and one trailing line break. A tab outside quotes
+means TSV; without one, the text is CSV only when several lines have the same comma-separated cell count, so a
+single line of prose with a comma stays one cell.
+
+## Context menu and foreign keys
+
+Right-click (or Shift+F10) asks `contextMenu(target)` for the cell, gutter, header or empty target and shows the
+owner's items, a separator, then the grid's: Copy, Copy with headers, Copy as (CSV, JSON, Markdown, SQL INSERT,
+with headers), "Select column" on a header, and "Open referenced row" on a non-NULL foreign-key cell. With no
+items, no menu opens. Closing the menu returns focus to the grid. Foreign-key cells also show an arrow button
+that emits `follow-fk` without changing the selection.
+
+## Accessibility
+
+The focused scroll element is the WAI-ARIA `grid`: `aria-rowcount` and `aria-colcount` give the virtual size,
+`aria-multiselectable` is set, and `aria-activedescendant` names the active cell while it is rendered (a jump
+scrolls it in first). Rows carry `aria-rowindex` (the header row is 1) and cells `aria-colindex` in display
+order. A row's pinned and scrolling parts are two ARIA rows with the same `aria-rowindex`: the panes keep the
+cells in separate DOM parents, and axe doesn't accept `aria-owns` to rejoin them. Placeholder rows are
+`aria-busy`; the row-number gutter is `aria-hidden`. Sort changes the owner applies are announced in a polite
+live region. `test/browser/a11y.spec.ts` runs axe-core on the demo (light, dark, with a selection, and on the open
+menu) and fails on serious or critical violations; `test/browser/keyboard.spec.ts` operates the demo by keyboard
+alone.
 
 ## Layout
 

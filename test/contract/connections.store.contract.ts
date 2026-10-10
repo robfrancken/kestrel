@@ -61,36 +61,30 @@ contract('connections.store', ({ test }) => {
     await expect(core.connections.get({ id: 'no-such-id' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
-  test(
-    'stores secrets write-only: storedSecrets lists them, no response contains them, null deletes one',
-    async ({ core }) => {
-      const saved = await core.connections.save({
-        draft: draft({ secrets: { dbPassword: PASSWORD, 'sshPassword:0': PASSWORD } }),
-      });
-      expect(saved.storedSecrets).toEqual(['dbPassword', 'sshPassword:0']);
-      const responses = [saved, await core.connections.get({ id: saved.id }), await core.connections.list()];
-      for (const response of responses) expect(JSON.stringify(response)).not.toContain(PASSWORD);
-      const updated = await core.connections.save({
-        draft: { ...draft({ secrets: { 'sshPassword:0': null } }), id: saved.id },
-      });
-      expect(updated.storedSecrets).toEqual(['dbPassword']);
-    },
-    { mockOnly: '1.6' },
-  );
+  test('stores secrets write-only: storedSecrets lists them, no response contains them, null deletes one', async ({
+    core,
+  }) => {
+    const saved = await core.connections.save({
+      draft: draft({ secrets: { dbPassword: PASSWORD, 'sshPassword:0': PASSWORD } }),
+    });
+    expect(saved.storedSecrets).toEqual(['dbPassword', 'sshPassword:0']);
+    const responses = [saved, await core.connections.get({ id: saved.id }), await core.connections.list()];
+    for (const response of responses) expect(JSON.stringify(response)).not.toContain(PASSWORD);
+    const updated = await core.connections.save({
+      draft: { ...draft({ secrets: { 'sshPassword:0': null } }), id: saved.id },
+    });
+    expect(updated.storedSecrets).toEqual(['dbPassword']);
+  });
 
-  test(
-    'duplicates with stored secrets, and deletes',
-    async ({ core }) => {
-      const saved = await core.connections.save({ draft: draft({ secrets: { dbPassword: PASSWORD } }) });
-      const copy = await core.connections.duplicate({ id: saved.id });
-      expect(copy.id).not.toBe(saved.id);
-      expect(copy.name).toBe('Contract copy');
-      expect(copy.storedSecrets).toEqual(['dbPassword']);
-      await core.connections.delete({ id: saved.id });
-      await expect(core.connections.get({ id: saved.id })).rejects.toMatchObject({ code: 'NOT_FOUND' });
-    },
-    { mockOnly: '1.6' },
-  );
+  test('duplicates with stored secrets, and deletes', async ({ core }) => {
+    const saved = await core.connections.save({ draft: draft({ secrets: { dbPassword: PASSWORD } }) });
+    const copy = await core.connections.duplicate({ id: saved.id });
+    expect(copy.id).not.toBe(saved.id);
+    expect(copy.name).toBe('Contract copy');
+    expect(copy.storedSecrets).toEqual(['dbPassword']);
+    await core.connections.delete({ id: saved.id });
+    await expect(core.connections.get({ id: saved.id })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
 
   test('duplicates a connection without secrets, deletes it, and moves one into a group', async ({
     core,
@@ -107,21 +101,17 @@ contract('connections.store', ({ test }) => {
     expect(await core.connections.get({ id: saved.id })).toMatchObject({ groupId: group.id, order: 7 });
   });
 
-  test(
-    'parses a connection URL through its driver',
-    async ({ core }) => {
-      const { draft: parsed } = await core.connections.parseUrl({
-        url: 'postgres://me@db.example.com:6543/shop',
-      });
-      expect(parsed).toMatchObject({
-        engine: 'postgres',
-        host: 'db.example.com',
-        port: 6543,
-        database: 'shop',
-      });
-    },
-    { mockOnly: '1.1' },
-  );
+  test('parses a connection URL through its driver', async ({ core }) => {
+    const { draft: parsed } = await core.connections.parseUrl({
+      url: 'postgres://me@db.example.com:6543/shop',
+    });
+    expect(parsed).toMatchObject({
+      engine: 'postgres',
+      host: 'db.example.com',
+      port: 6543,
+      database: 'shop',
+    });
+  });
 
   test('rejects a URL no driver handles', async ({ core }) => {
     await expect(core.connections.parseUrl({ url: 'gopher://x/y' })).rejects.toMatchObject({

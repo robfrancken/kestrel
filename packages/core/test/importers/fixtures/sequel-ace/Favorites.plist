@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Synthetic fixture in the format of Sequel Ace 4.x / 5.x: Data/Favorites.plist. -->
+<plist version="1.0">
+<dict>
+  <key>Favorites Root</key>
+  <dict>
+    <key>Name</key><string>FAVORITES</string>
+    <key>IsExpanded</key><true/>
+    <key>Children</key>
+    <array>
+      <dict>
+        <key>id</key><integer>101</integer>
+        <key>name</key><string>Local MySQL</string>
+        <key>type</key><integer>0</integer>
+        <key>host</key><string>127.0.0.1</string>
+        <key>port</key><string>3306</string>
+        <key>user</key><string>root</string>
+        <key>database</key><string>app</string>
+        <key>colorIndex</key><integer>3</integer>
+        <key>useSSL</key><integer>0</integer>
+        <key>allowDataLocalInfile</key><integer>1</integer>
+      </dict>
+      <dict>
+        <key>Name</key><string>Clients</string>
+        <key>IsExpanded</key><true/>
+        <key>Children</key>
+        <array>
+          <dict>
+            <key>id</key><integer>102</integer>
+            <key>name</key><string>Client via SSH</string>
+            <key>type</key><integer>2</integer>
+            <key>host</key><string>db.internal</string>
+            <key>port</key><string></string>
+            <key>user</key><string>client</string>
+            <key>database</key><string>crm</string>
+            <key>sshHost</key><string>ssh.example.com</string>
+            <key>sshPort</key><string>2200</string>
+            <key>sshUser</key><string>tunnel</string>
+            <key>sshKeyLocationEnabled</key><integer>1</integer>
+            <key>sshKeyLocation</key><string>/Users/me/.ssh/client_key</string>
+            <key>colorIndex</key><integer>-1</integer>
+          </dict>
+          <dict>
+            <key>id</key><integer>103</integer>
+            <key>name</key><string>Client TLS</string>
+            <key>type</key><integer>0</integer>
+            <key>host</key><string>tls.example.com</string>
+            <key>port</key><string>3306</string>
+            <key>user</key><string>tls</string>
+            <key>useSSL</key><integer>1</integer>
+            <key>sslCACertFileLocationEnabled</key><integer>1</integer>
+            <key>sslCACertFileLocation</key><string>/certs/ca.pem</string>
+            <key>sslCertificateFileLocationEnabled</key><integer>1</integer>
+            <key>sslCertificateFileLocation</key><string>/certs/client.pem</string>
+            <key>sslKeyFileLocationEnabled</key><integer>0</integer>
+            <key>sslKeyFileLocation</key><string>/certs/ignored.key</string>
+          </dict>
+          <dict>
+            <key>id</key><integer>104</integer>
+            <key>name</key><string>Socket</string>
+            <key>type</key><integer>1</integer>
+            <key>socket</key><string>/tmp/mysql.sock</string>
+            <key>user</key><string>root</string>
+          </dict>
+          <dict>
+            <key>id</key><integer>105</integer>
+            <key>name</key><string>Future type</string>
+            <key>type</key><integer>9</integer>
+            <key>host</key><string>x.example.com</string>
+          </dict>
+        </array>
+      </dict>
+    </array>
+  </dict>
+</dict>
+</plist>

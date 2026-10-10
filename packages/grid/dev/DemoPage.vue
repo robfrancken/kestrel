@@ -3,7 +3,7 @@ import type { SortSpec } from '@suite/contracts';
 import { CommonButton, CommonCheckbox, CommonNativeSelect, CommonNativeSelectOption } from '@suite/ui-kit';
 import { computed, ref, shallowRef, watch, watchEffect } from 'vue';
 
-import { DataGrid } from '../src/index';
+import { DataGrid, type GridMenuItem, type GridTarget } from '../src/index';
 import { createSyntheticSource } from './synthetic-source';
 
 // The demo harness (WP 1.9 item 12): `pnpm --filter @suite/grid dev`. The browser tests drive it through its
@@ -43,6 +43,12 @@ watchEffect(() => {
 
 function log(name: string, payload: unknown): void {
   lastEvent.value = `${name} ${JSON.stringify(payload)}`;
+}
+
+// One owner item per target, so the menu shows how the owner's items sit above the grid's copy items.
+function contextMenu(target: GridTarget): GridMenuItem[] {
+  if (target.kind !== 'cell' && target.kind !== 'gutter') return [];
+  return [{ type: 'item', id: 'demo.openRow', label: 'Open row', run: () => log('menu', target) }];
 }
 
 function onSort(event: { sort: SortSpec[] }): void {
@@ -86,11 +92,18 @@ function onSort(event: { sort: SortSpec[] }): void {
         :sort="sort"
         :row-numbers="rowNumbers"
         alternate-rows
+        :context-menu="contextMenu"
         @sort-change="onSort"
         @header-filter="log('header-filter', $event)"
         @column-resize="log('column-resize', $event)"
         @column-reorder="log('column-reorder', $event)"
         @column-visibility="log('column-visibility', $event)"
+        @selection-change="log('selection-change', $event)"
+        @copy="log('copy', $event)"
+        @paste="log('paste', $event)"
+        @delete-rows="log('delete-rows', $event)"
+        @open-cell="log('open-cell', $event)"
+        @follow-fk="log('follow-fk', $event)"
       />
     </div>
   </div>

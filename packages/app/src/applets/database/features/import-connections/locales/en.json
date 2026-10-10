@@ -1,0 +1,66 @@
+{
+  "import-connections": {
+    "command": "Import connections from other apps…",
+    "category": "Connections",
+    "title": "Import connections",
+    "stepOf": "Step {step} of 5 · {title}",
+    "steps": {
+      "source": "Choose an app",
+      "candidates": "Choose connections",
+      "passwords": "Passwords",
+      "group": "Where to put them",
+      "summary": "Done"
+    },
+    "sources": {
+      "tableplus": "TablePlus",
+      "dbeaver": "DBeaver",
+      "beekeeper": "Beekeeper Studio",
+      "sequelAce": "Sequel Ace"
+    },
+    "source": {
+      "intro": "{brand} looked for connections saved by these apps on this computer. It only reads their files and never changes them, and nothing leaves this computer.",
+      "unreadable": "Found, but couldn't be read",
+      "notFound": "Not found",
+      "chooseFile": "Choose file…",
+      "pathPrompt": "Path to the {source} file",
+      "pathLabel": "File path",
+      "countNone": "No connections",
+      "countOne": "1 connection",
+      "countMany": "{count} connections"
+    },
+    "candidates": {
+      "intro": "Select the connections to import.",
+      "none": "{source} has no saved connections.",
+      "selected": "{selected} of {total} selected",
+      "file": "File: {file}",
+      "socket": "Socket: {socket}",
+      "ssh": "via SSH",
+      "unsupported": "Can't be imported"
+    },
+    "passwords": {
+      "toggle": "Also import saved passwords",
+      "possible": "{source} saves passwords in a file it encrypts with a key that anyone can look up. {brand} can read them and keep them encrypted in its own secret store. You'll never see them, and they're only used to connect.",
+      "notPossible": "{source} keeps passwords in the system keychain, which {brand} can't read. You'll be asked for each password the first time you connect.",
+      "off": "Passwords won't be imported. You'll be asked for each password the first time you connect."
+    },
+    "group": {
+      "label": "Put the imported connections in",
+      "new": "A new group named “{source}”",
+      "folders": "Folders from {source} become groups inside it."
+    },
+    "summary": {
+      "skipped": "Not imported",
+      "needPassword": "These will ask for a password when they connect:",
+      "importedNone": "No connections were imported",
+      "importedOne": "Imported 1 connection",
+      "importedMany": "Imported {count} connections",
+      "skippedItem": "{name}: {reason}"
+    },
+    "back": "Back",
+    "next": "Next",
+    "import": "Import",
+    "cancel": "Cancel",
+    "done": "Done",
+    "loading": "Reading…"
+  }
+}

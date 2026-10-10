@@ -1,0 +1,93 @@
+{
+  "folders": {
+    "Prod": {},
+    "Prod/EU": { "parent": "Prod" }
+  },
+  "connections": {
+    "postgres-jdbc-1": {
+      "provider": "postgresql",
+      "driver": "postgres-jdbc",
+      "name": "Warehouse",
+      "save-password": true,
+      "folder": "Prod/EU",
+      "configuration": {
+        "host": "warehouse.example.com",
+        "port": "5433",
+        "database": "dwh",
+        "url": "jdbc:postgresql://warehouse.example.com:5433/dwh",
+        "configurationType": "MANUAL",
+        "type": "prod",
+        "auth-model": "native",
+        "handlers": {
+          "postgre_ssl": {
+            "type": "CONFIG",
+            "enabled": true,
+            "save-password": false,
+            "properties": {
+              "sslMode": "verify-full",
+              "ssl.ca.cert": "/certs/root.crt",
+              "ssl.client.cert": "/certs/client.crt",
+              "ssl.client.key": "/certs/client.key"
+            }
+          }
+        }
+      }
+    },
+    "mysql8-2": {
+      "provider": "mysql",
+      "driver": "mysql8",
+      "name": "Shop over SSH",
+      "save-password": true,
+      "configuration": {
+        "host": "10.0.0.5",
+        "port": "3306",
+        "database": "shop",
+        "type": "dev",
+        "handlers": {
+          "ssh_tunnel": {
+            "type": "TUNNEL",
+            "enabled": true,
+            "save-password": true,
+            "properties": {
+              "host": "bastion.example.com",
+              "port": 22,
+              "authType": "PUBLIC_KEY",
+              "keyPath": "/home/me/.ssh/id_rsa",
+              "implementation": "sshj"
+            }
+          }
+        }
+      }
+    },
+    "mariaDB-3": {
+      "provider": "mysql",
+      "driver": "mariaDB",
+      "name": "Legacy Maria",
+      "save-password": false,
+      "configuration": {
+        "host": "legacy.example.com",
+        "port": "3306",
+        "database": "legacy",
+        "user": "reader",
+        "type": "test",
+        "bootstrap": { "autocommit": false }
+      }
+    },
+    "sqlite_jdbc-4": {
+      "provider": "generic",
+      "driver": "sqlite_jdbc",
+      "name": "Notes file",
+      "configuration": {
+        "database": "/home/me/notes.db",
+        "url": "jdbc:sqlite:/home/me/notes.db",
+        "type": "dev"
+      }
+    },
+    "oracle_thin-5": {
+      "provider": "oracle",
+      "driver": "oracle_thin",
+      "name": "ERP",
+      "configuration": { "host": "erp.example.com", "port": "1521", "database": "ORCL", "type": "prod" }
+    }
+  }
+}

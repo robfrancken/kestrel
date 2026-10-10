@@ -1,0 +1,144 @@
+<script setup lang="ts">
+import {
+  CommonAlertDialog,
+  CommonAlertDialogCancel,
+  CommonAlertDialogContent,
+  CommonAlertDialogDescription,
+  CommonAlertDialogFooter,
+  CommonAlertDialogHeader,
+  CommonAlertDialogTitle,
+  CommonBadge,
+  CommonButton,
+  CommonInput,
+  CommonLabel,
+} from '@suite/ui-kit';
+import { computed, shallowRef, watch } from 'vue';
+
+import type { ConfirmQueue, ExecutionRequest, Pending } from '../composables/confirm-queue';
+import { useSafetyContext } from '../composables/context';
+import { actionKey, headingKey, originKey } from '../composables/reasons';
+import StatementList from './StatementList.vue';
+
+// The rich executionConfirm dialog (WP 2.6 item 1, SAFE-1, SAFE-2). Default focus is Cancel; with
+// `requireTypedName`, nothing confirms (button, Enter, double-click) until the exact connection name is typed.
+const props = defineProps<{ queue: ConfirmQueue<ExecutionRequest> }>();
+const ctx = useSafetyContext();
+const t = (key: string, params?: Record<string, unknown>): string => ctx.i18n.t(key, params);
+
+const current = computed<Pending<ExecutionRequest> | null>(() => props.queue.items.value[0] ?? null);
+const typed = shallowRef('');
+
+watch(
+  current,
+  (item, previous) => {
+    if (item?.id === previous?.id) return;
+    typed.value = '';
+    ctx.context.set('focus', item ? 'dialog' : 'other');
+  },
+  { immediate: true },
+);
+
+const request = computed(() => current.value?.request ?? null);
+const params = computed(() => {
+  const r = request.value;
+  return r
+    ? {
+        count: r.statements.length,
+        connection: r.connectionName,
+        environment: t(`safety.environmentName.${r.environment}`),
+      }
+    : {};
+});
+const canConfirm = computed(
+  () =>
+    request.value !== null &&
+    (!request.value.requireTypedName || typed.value === request.value.connectionName),
+);
+const destructive = computed(
+  () =>
+    request.value !== null &&
+    (request.value.environment === 'production' ||
+      request.value.statements.some((s) => s.classification.destructive)),
+);
+
+function answer(ok: boolean): void {
+  const item = current.value;
+  if (!item) return;
+  props.queue.answer(item.id, ok && canConfirm.value);
+}
+
+function confirm(): void {
+  if (canConfirm.value) answer(true);
+}
+
+// Closing (Escape, Cancel) answers "no", only if the same request is still showing once the click handlers ran.
+function dismissed(): void {
+  const id = current.value?.id;
+  queueMicrotask(() => {
+    if (id !== undefined && current.value?.id === id) answer(false);
+  });
+}
+
+function focusCancel(event: Event): void {
+  event.preventDefault();
+  document.querySelector<HTMLElement>('[data-testid="safety.confirm.cancel"]')?.focus();
+}
+</script>
+
+<template>
+  <CommonAlertDialog :open="current !== null" @update:open="(open: boolean) => !open && dismissed()">
+    <CommonAlertDialogContent
+      v-if="current && request"
+      :key="current.id"
+      class="sm:max-w-2xl"
+      data-testid="safety.confirm.dialog"
+      @open-auto-focus="focusCancel"
+    >
+      <CommonAlertDialogHeader>
+        <CommonAlertDialogTitle class="flex flex-wrap items-center gap-2">
+          <span data-testid="safety.confirm.heading">{{ t(headingKey(request.origin), params) }}</span>
+          <CommonBadge
+            class="border-transparent font-medium"
+            :style="{
+              background: `var(--env-${request.environment})`,
+              color: `var(--env-${request.environment}-foreground)`,
+            }"
+            data-testid="safety.confirm.environment"
+            >{{ t(`shell.environment.${request.environment}`) }}</CommonBadge
+          >
+        </CommonAlertDialogTitle>
+        <CommonAlertDialogDescription data-testid="safety.confirm.origin">{{
+          t(originKey(request.origin))
+        }}</CommonAlertDialogDescription>
+      </CommonAlertDialogHeader>
+      <StatementList :statements="request.statements" :t="t" />
+      <div v-if="request.requireTypedName" class="grid gap-1.5">
+        <p class="text-sm" data-testid="safety.confirm.typedExplanation">
+          {{ t('safety.confirm.typedExplanation', { name: request.connectionName }) }}
+        </p>
+        <CommonLabel for="safety-confirm-typed">{{ t('safety.confirm.typedLabel') }}</CommonLabel>
+        <CommonInput
+          id="safety-confirm-typed"
+          v-model="typed"
+          autocomplete="off"
+          spellcheck="false"
+          :placeholder="request.connectionName"
+          data-testid="safety.confirm.typedName"
+          @keydown.enter.prevent="confirm()"
+        />
+      </div>
+      <CommonAlertDialogFooter>
+        <CommonAlertDialogCancel data-testid="safety.confirm.cancel" @click="answer(false)">{{
+          t('safety.confirm.cancel')
+        }}</CommonAlertDialogCancel>
+        <CommonButton
+          :variant="destructive ? 'destructive' : 'default'"
+          :disabled="!canConfirm"
+          data-testid="safety.confirm.confirm"
+          @click="confirm()"
+          >{{ t(actionKey(request.origin), params) }}</CommonButton
+        >
+      </CommonAlertDialogFooter>
+    </CommonAlertDialogContent>
+  </CommonAlertDialog>
+</template>

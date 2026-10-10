@@ -1,0 +1,296 @@
+{
+  "settings": {
+    "title": "Settings",
+    "description": "Change how {brand} looks and behaves. Changes apply immediately.",
+    "category": "Settings",
+    "command": {
+      "open": "Open settings",
+      "toggleTheme": "Toggle light and dark theme"
+    },
+    "search": {
+      "placeholder": "Search settings",
+      "label": "Search settings by name or key",
+      "empty": "No settings match “{query}”."
+    },
+    "sectionsLabel": "Sections",
+    "reset": "Reset to default",
+    "resetLabel": "Reset {name} to its default",
+    "error": {
+      "invalid": "This value isn't allowed. {detail}",
+      "range": "Enter a whole number from {min} to {max}.",
+      "min": "Enter a whole number of at least {min}.",
+      "number": "Enter a whole number.",
+      "notLoaded": "Settings aren't loaded yet. Try again in a moment."
+    },
+    "section": {
+      "general": "General",
+      "editor": "Editor",
+      "grid": "Data grid",
+      "connections": "Connections",
+      "history": "History",
+      "keymap": "Keyboard shortcuts",
+      "privacy": "Privacy and diagnostics"
+    },
+    "option": {
+      "system": "System",
+      "light": "Light",
+      "dark": "Dark",
+      "compact": "Compact",
+      "comfortable": "Comfortable",
+      "stable": "Stable",
+      "beta": "Beta",
+      "upper": "UPPER CASE",
+      "lower": "lower case",
+      "preserve": "Keep as typed",
+      "error": "Errors only",
+      "warn": "Warnings and errors",
+      "info": "Information",
+      "debug": "Debug (verbose)",
+      "readOnly": "Read-only",
+      "confirmWrites": "Confirm writes",
+      "confirmDestructive": "Confirm destructive statements",
+      "confirmAll": "Confirm every statement",
+      "off": "Off"
+    },
+    "field": {
+      "local": "Local",
+      "development": "Development",
+      "testing": "Testing",
+      "staging": "Staging",
+      "production": "Production"
+    },
+    "record": {
+      "name": "Name",
+      "value": "Value",
+      "add": "Add entry",
+      "remove": "Remove {name}",
+      "empty": "No entries yet."
+    },
+    "history": {
+      "clear": "Clear all history",
+      "clearTitle": "Clear all history?",
+      "clearMessage": "This deletes the query history of every connection. It can't be undone.",
+      "clearConfirm": "Clear history",
+      "cleared": "Query history cleared"
+    },
+    "setting": {
+      "appearance": {
+        "theme": {
+          "label": "Theme",
+          "description": "System follows your operating system's light or dark mode."
+        },
+        "density": {
+          "label": "Density",
+          "description": "Compact fits more rows and controls on screen."
+        },
+        "uiFontSize": {
+          "label": "Interface font size",
+          "description": "Text size of menus, lists and dialogs, in pixels."
+        }
+      },
+      "startup": {
+        "restoreTabs": {
+          "label": "Restore tabs on startup",
+          "description": "Reopen the tabs you had open when {brand} last closed."
+        }
+      },
+      "updates": {
+        "autoCheck": {
+          "label": "Check for updates",
+          "description": "Ask GitHub for a newer version when {brand} starts."
+        },
+        "channel": {
+          "label": "Update channel",
+          "description": "Beta gets new features earlier, with more risk of bugs."
+        }
+      },
+      "editor": {
+        "fontFamily": {
+          "label": "Editor font family",
+          "description": "Leave empty to use the system monospace font."
+        },
+        "fontSize": {
+          "label": "Editor font size",
+          "description": "In pixels."
+        },
+        "tabSize": {
+          "label": "Tab size",
+          "description": "Spaces per indentation level."
+        },
+        "lineNumbers": {
+          "label": "Line numbers",
+          "description": "Show line numbers in the SQL editor."
+        },
+        "wordWrap": {
+          "label": "Word wrap",
+          "description": "Wrap long lines instead of scrolling sideways."
+        },
+        "autocomplete": {
+          "label": "Autocomplete",
+          "description": "Suggest keywords, tables and columns as you type."
+        },
+        "formatKeywordCase": {
+          "label": "Keyword case when formatting",
+          "description": "How Format SQL writes keywords such as SELECT."
+        }
+      },
+      "grid": {
+        "fontFamily": {
+          "label": "Grid font family",
+          "description": "Leave empty to use the system monospace font."
+        },
+        "fontSize": {
+          "label": "Grid font size",
+          "description": "In pixels."
+        },
+        "nullText": {
+          "label": "NULL text",
+          "description": "What a NULL cell shows."
+        },
+        "pageSize": {
+          "label": "Page size",
+          "description": "Rows loaded per page when browsing a table."
+        },
+        "rowNumbers": {
+          "label": "Row numbers",
+          "description": "Show a row number column."
+        },
+        "alternateRows": {
+          "label": "Alternate row shading",
+          "description": "Shade every other row."
+        }
+      },
+      "query": {
+        "maxResultRows": {
+          "label": "Maximum result rows",
+          "description": "Stop reading a result after this many rows. 0 means no limit."
+        },
+        "stopOnError": {
+          "label": "Stop on error",
+          "description": "When running several statements, stop at the first one that fails."
+        },
+        "statementTimeoutSeconds": {
+          "label": "Statement timeout",
+          "description": "Cancel a statement after this many seconds. 0 means no timeout."
+        },
+        "confirmCloseWithTransaction": {
+          "label": "Confirm closing a tab with an open transaction",
+          "description": "Ask before closing a tab whose transaction hasn't been committed or rolled back."
+        }
+      },
+      "history": {
+        "maxEntries": {
+          "label": "Maximum entries",
+          "description": "Oldest entries are removed beyond this. 0 means no limit."
+        },
+        "retentionDays": {
+          "label": "Keep history for",
+          "description": "Days to keep entries. 0 keeps them forever."
+        }
+      },
+      "connections": {
+        "connectTimeoutSeconds": {
+          "label": "Connect timeout",
+          "description": "Seconds to wait for a database or SSH host to answer."
+        },
+        "sshKeepaliveSeconds": {
+          "label": "SSH keepalive",
+          "description": "Seconds between keepalive messages on SSH tunnels."
+        },
+        "maxSessions": {
+          "label": "Maximum sessions per connection",
+          "description": "Database sessions one connection may open at once."
+        }
+      },
+      "safety": {
+        "defaultLevels": {
+          "label": "Default safe mode per environment",
+          "description": "Used by connections whose safe mode is set to default."
+        },
+        "typedConfirmationForProduction": {
+          "label": "Type the connection name on production",
+          "description": "Destructive statements on production ask you to type the connection's name."
+        }
+      },
+      "transfer": {
+        "toolPaths": {
+          "label": "Tool paths",
+          "description": "Where to find tools such as pg_dump, by tool name."
+        }
+      },
+      "keymap": {
+        "overrides": {
+          "label": "Keyboard shortcuts",
+          "description": "Your changes to the default shortcuts."
+        }
+      },
+      "privacy": {
+        "logLevel": {
+          "label": "Log level",
+          "description": "How much detail goes into the local log files. Secrets are never logged."
+        }
+      }
+    },
+    "keymap": {
+      "search": "Search by command or shortcut",
+      "resetAll": "Reset all shortcuts",
+      "resetAllTitle": "Reset all keyboard shortcuts?",
+      "resetAllMessage": "Every shortcut goes back to its default. Your changes are removed.",
+      "resetAllConfirm": "Reset all shortcuts",
+      "notBound": "Not bound",
+      "source": {
+        "default": "Default",
+        "user": "Custom"
+      },
+      "record": "Change",
+      "recordLabel": "Change the shortcut of {command}",
+      "recorderLabel": "Press the new shortcut",
+      "recorderHint": "Press the new shortcut, or Escape to cancel",
+      "unbind": "Unbind",
+      "unbindLabel": "Remove the shortcut of {command}",
+      "resetLabel": "Reset the shortcut of {command}",
+      "conflict": "{key} is already used by {others}. Give it to {command} instead?",
+      "reassign": "Use it for {command}",
+      "cancel": "Cancel",
+      "alsoBound": "Same shortcut as {others}.",
+      "keep": "Keep it for {command}",
+      "empty": "No commands match.",
+      "category": "{category}:"
+    },
+    "export": {
+      "button": "Export settings",
+      "fileName": "settings.json",
+      "done": "Settings exported"
+    },
+    "import": {
+      "button": "Import settings",
+      "done": "Settings imported",
+      "doneCount": "{count} settings changed",
+      "error": {
+        "title": "Settings weren't imported",
+        "notJson": "The file isn't valid JSON. Nothing was changed.",
+        "notSettings": "The file isn't a {brand} settings file. Nothing was changed.",
+        "version": "The file is from a newer settings version ({detail}). Update {brand} and try again. Nothing was changed.",
+        "invalidValue": "Some values aren't allowed: {detail}. Nothing was changed.",
+        "unknownKey": "The file has settings {brand} doesn't know: {detail}. Nothing was changed.",
+        "apply": "Some settings couldn't be applied: {detail}"
+      }
+    },
+    "privacy": {
+      "statement": "{brand} has no telemetry. It connects only to your databases, your SSH hosts, and GitHub to check for updates (if enabled).",
+      "logsTitle": "Logs",
+      "logsPath": "Log files are in {path}",
+      "openLogs": "Open logs folder",
+      "diagnosticsTitle": "Diagnostics",
+      "diagnosticsHint": "Text for bug reports. Passwords and other secrets are removed.",
+      "copyDiagnostics": "Copy diagnostics",
+      "copied": "Diagnostics copied to the clipboard",
+      "copyFailed": "Couldn't copy diagnostics",
+      "secretTitle": "Secret storage",
+      "secretBackend": "Passwords and keys are encrypted with {backend}.",
+      "secretWeak": "This storage is weak: no system keyring was found, so secrets are only obfuscated on disk. Install and unlock a keyring (such as GNOME Keyring or KWallet), then restart {brand}.",
+      "secretUnavailable": "No secret storage is available, so passwords can't be saved. You'll be asked for them each time you connect.",
+      "loading": "Loading…"
+    }
+  }
+}
