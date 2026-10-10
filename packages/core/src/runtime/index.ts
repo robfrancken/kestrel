@@ -11,6 +11,7 @@ import { createSafetyGate } from './safety';
 import { createSchemaService } from './schema/service';
 import { createSecretBroker } from './secrets';
 import { defaultSshApi, type SshApi } from './ssh-api';
+import { createStructureService } from './structure';
 import { createTableService } from './table';
 
 /** What the runtime gets to build on. */
@@ -60,6 +61,7 @@ export function createRuntime(deps: RuntimeDeps, overrides: RuntimeOverrides = {
     schema,
     table: createTableService({ connections, results, safety, schema }),
     edits: createEditsService({ connections, safety, schema }),
+    structure: createStructureService({ connections, safety, schema, events }),
   });
   return { secrets, connections, results, safety };
 }

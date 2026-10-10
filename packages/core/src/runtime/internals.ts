@@ -7,6 +7,7 @@ import type { PromptManager } from './prompts';
 import type { QueryRunner } from './query/runner';
 import type { SchemaService } from './schema/service';
 import type { SshApi } from './ssh-api';
+import type { StructureService } from './structure';
 import type { TableService } from './table';
 
 /**
@@ -25,6 +26,8 @@ export interface RuntimeInternals {
   table: TableService;
   /** edits.* (1.6d). */
   edits: EditsService;
+  /** structure.* (1.6d). */
+  structure: StructureService;
   /** Drops cached structure for a connection (after DDL; used by 1.6c and 1.6d). */
   invalidate(connectionId: string): void;
   connectionState(connectionId: string): { state: ConnectionState; error: FtError | null };
@@ -35,7 +38,7 @@ export interface RuntimeInternals {
 }
 
 /** The services createRuntime builds after the connection manager. */
-export type DataServices = Pick<RuntimeInternals, 'queries' | 'schema' | 'table' | 'edits'>;
+export type DataServices = Pick<RuntimeInternals, 'queries' | 'schema' | 'table' | 'edits' | 'structure'>;
 
 const registry = new WeakMap<ConnectionManager, Omit<RuntimeInternals, keyof DataServices>>();
 const dataServices = new WeakMap<ConnectionManager, DataServices>();
@@ -86,6 +89,9 @@ export function runtimeInternals(services: { connections: ConnectionManager }): 
     },
     get edits() {
       return data().edits;
+    },
+    get structure() {
+      return data().structure;
     },
   };
 }
