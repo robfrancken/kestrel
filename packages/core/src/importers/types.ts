@@ -22,6 +22,8 @@ export interface Importer {
   readonly source: ExternalSource;
   /** The app's name, also the name of the group its connections are imported into. */
   readonly label: string;
+  /** Whether `read` can import passwords: the source stores them in a form that can be read (DBeaver only). */
+  readonly readsSecrets: boolean;
   /** The file this source keeps its connections in on `env.platform`, or null when the app doesn't run there. */
   defaultPath(env: ImportEnvironment): string | null;
   /**

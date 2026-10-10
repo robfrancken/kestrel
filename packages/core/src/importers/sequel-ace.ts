@@ -77,6 +77,7 @@ function mapFavorite(favorite: Record<string, unknown>, warnings: string[]): Con
 export const sequelAce: Importer = {
   source: SOURCE,
   label: LABEL,
+  readsSecrets: false,
 
   defaultPath(env: ImportEnvironment): string | null {
     if (env.platform !== 'darwin') return null;

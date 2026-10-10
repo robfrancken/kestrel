@@ -1,6 +1,13 @@
+import { createDecipheriv } from 'node:crypto';
 import path from 'node:path';
 
-import { ftError, type ConnectionDraft, type EngineId, type SslConfig } from '@suite/contracts';
+import {
+  ftError,
+  type ConnectionDraft,
+  type EngineId,
+  type SecretKey,
+  type SslConfig,
+} from '@suite/contracts';
 
 import { CandidateList, emptyDraft, flag, hop, isRecord, port, readSourceFile, text } from './common';
 import { appDataDir, xdgDataDir } from './paths';
@@ -19,7 +26,11 @@ import type { ImportEnvironment, Importer, ImportResult } from './types';
 //       handlers: { ssh_tunnel: { enabled, properties: { host, port, authType ('PASSWORD' | 'PUBLIC_KEY' | 'AGENT'),
 //         keyPath, user? } }, postgre_ssl | mysql_ssl: { enabled, properties: { sslMode, ssl.ca.cert,
 //         ssl.client.cert, ssl.client.key, ssl.require, ssl.verify.server } } } } } }
-// User names and passwords live in credentials-config.json next to it (see secrets below).
+// User names and passwords live in credentials-config.json next to it, encrypted with DBeaver's documented default
+// key (AES-128-CBC, key babb4a9f774ab853c96c2d653dfe544a, the IV in the first 16 bytes). Decrypted it is
+//   { "<connection id>": { "#connection": { user, password }, "network/ssh_tunnel": { user, password } } }
+// where the tunnel's password is the key passphrase for PUBLIC_KEY auth. It is read only when the user opts in; a
+// file protected by a DBeaver master password (Enterprise) doesn't decrypt and becomes a warning.
 
 const SOURCE = 'dbeaver';
 const LABEL = 'DBeaver';
@@ -134,10 +145,58 @@ function mapConnection(id: string, connection: Record<string, unknown>, warnings
 
 const MISSING_USER =
   'DBeaver keeps user names with its saved passwords. Import saved passwords to bring them over, or enter the user name after importing.';
+const UNREADABLE_CREDENTIALS =
+  "DBeaver's saved credentials could not be decrypted (a master password may protect them); enter the password after importing.";
+
+const CREDENTIALS_KEY = Buffer.from('babb4a9f774ab853c96c2d653dfe544a', 'hex');
+
+type Credentials = Record<string, unknown>;
+
+/**
+ * The decrypted credentials-config.json next to `file`: an empty object when there is none, null when it can't be
+ * decrypted. Called only when the user opted in to importing secrets.
+ */
+async function readCredentials(file: string): Promise<Credentials | null> {
+  let data: Buffer;
+  try {
+    data = await readSourceFile(path.join(path.dirname(file), 'credentials-config.json'));
+  } catch (error) {
+    return (error as { code?: unknown }).code === 'NOT_FOUND' ? {} : null;
+  }
+  try {
+    const decipher = createDecipheriv('aes-128-cbc', CREDENTIALS_KEY, data.subarray(0, 16));
+    const json = Buffer.concat([decipher.update(data.subarray(16)), decipher.final()]).toString('utf8');
+    const parsed = JSON.parse(json) as unknown;
+    return isRecord(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Fills in user names from the credentials, and returns the connection's secrets. */
+function applyCredentials(draft: ConnectionDraft, entry: unknown): Partial<Record<SecretKey, string>> {
+  const secrets: Partial<Record<SecretKey, string>> = {};
+  if (!isRecord(entry)) return secrets;
+  const db = isRecord(entry['#connection']) ? entry['#connection'] : {};
+  draft.user ??= text(db['user']);
+  const password = typeof db['password'] === 'string' ? db['password'] : '';
+  if (password !== '') secrets.dbPassword = password;
+
+  const tunnel = isRecord(entry['network/ssh_tunnel']) ? entry['network/ssh_tunnel'] : {};
+  const sshHop = draft.ssh?.hops[0];
+  if (sshHop) {
+    sshHop.user ??= text(tunnel['user']);
+    const sshPassword = typeof tunnel['password'] === 'string' ? tunnel['password'] : '';
+    if (sshPassword !== '' && sshHop.auth === 'password') secrets['sshPassword:0'] = sshPassword;
+    if (sshPassword !== '' && sshHop.auth === 'key') secrets['sshPassphrase:0'] = sshPassword;
+  }
+  return secrets;
+}
 
 export const dbeaver: Importer = {
   source: SOURCE,
   label: LABEL,
+  readsSecrets: true,
 
   defaultPath(env: ImportEnvironment): string | null {
     const base =
@@ -149,7 +208,7 @@ export const dbeaver: Importer = {
     return path.join(base, 'DBeaverData', 'workspace6', 'General', '.dbeaver', 'data-sources.json');
   },
 
-  async read(file: string): Promise<ImportResult> {
+  async read(file: string, { includeSecrets }): Promise<ImportResult> {
     const data = await readSourceFile(file);
     let parsed: unknown;
     try {
@@ -161,14 +220,20 @@ export const dbeaver: Importer = {
     }
     if (!isRecord(parsed) || !isRecord(parsed['connections']))
       throw ftError('INVALID_INPUT', `${path.basename(file)} is not a DBeaver data-sources.json`);
+    // Never touched without opt-in (spec wp/2.8: secrets only with explicit opt-in).
+    const credentials = includeSecrets ? await readCredentials(file) : {};
 
     const list = new CandidateList();
     for (const [id, connection] of Object.entries(parsed['connections'])) {
       if (!isRecord(connection)) continue;
       const warnings: string[] = [];
       const draft = mapConnection(id, connection, warnings);
-      const sshUserMissing = draft.ssh?.hops.some((h) => h.user === null) ?? false;
-      if (draft.engine !== 'sqlite' && (draft.user === null || sshUserMissing)) warnings.push(MISSING_USER);
+      const secrets = credentials === null ? {} : applyCredentials(draft, credentials[id]);
+      if (draft.engine !== 'sqlite') {
+        if (credentials === null) warnings.push(UNREADABLE_CREDENTIALS);
+        const sshUserMissing = draft.ssh?.hops.some((h) => h.user === null) ?? false;
+        if (!includeSecrets && (draft.user === null || sshUserMissing)) warnings.push(MISSING_USER);
+      }
       const folder = text(connection['folder']);
       list.add({
         source: SOURCE,
@@ -176,6 +241,7 @@ export const dbeaver: Importer = {
         id,
         draft,
         warnings,
+        secrets,
         engineLabel: text(connection['provider']) ?? undefined,
       });
     }

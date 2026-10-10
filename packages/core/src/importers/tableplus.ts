@@ -123,6 +123,7 @@ function mapEntry(entry: Record<string, unknown>, warnings: string[]): Connectio
 export const tableplus: Importer = {
   source: SOURCE,
   label: LABEL,
+  readsSecrets: false,
 
   defaultPath(env: ImportEnvironment): string | null {
     if (env.platform === 'darwin')

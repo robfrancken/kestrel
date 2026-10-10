@@ -127,6 +127,7 @@ function open(file: string): Database.Database {
 export const beekeeper: Importer = {
   source: SOURCE,
   label: LABEL,
+  readsSecrets: false,
 
   defaultPath(env: ImportEnvironment): string | null {
     return path.join(appDataDir(env), 'beekeeper-studio', 'app.db');
