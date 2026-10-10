@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { ArrowRight } from '@lucide/vue';
 import type { RowRange, SortSpec } from '@suite/contracts';
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, watchEffect } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, watchEffect } from 'vue';
 
 import CellView from './cells/CellView.vue';
 import { parseClipboard } from './clipboard/parse';
@@ -12,7 +13,9 @@ import HeaderCell from './header/HeaderCell.vue';
 import { moveColumn } from './header/reorder';
 import { nextSort, sortIndicator } from './header/sort';
 import { DEFAULT_LABELS, type GridLabels } from './labels';
-import type { RowSource } from './types';
+import { builtinItems, menuFor, type CopyFormat } from './menu/builtin';
+import GridContextMenu from './menu/GridContextMenu.vue';
+import type { GridMenuItem, GridTarget, RowSource } from './types';
 import { detectPlatform, gridKeyAction, hasMod } from './selection/keyboard';
 import {
   clampSelection,
@@ -43,7 +46,6 @@ import { useRowVirtualizer } from './virtual/rows';
 // DOM holds only the visible window; rows are read from the RowSource on every render and never copied (03 §12).
 
 type Density = 'compact' | 'comfortable';
-type CopyFormat = 'tsv' | 'csv' | 'json' | 'markdown' | 'sqlInsert';
 
 const props = withDefaults(
   defineProps<{
@@ -56,6 +58,8 @@ const props = withDefaults(
     sort?: SortSpec[];
     /** The grid's own text, localized by the owner; English defaults. */
     labels?: Partial<GridLabels>;
+    /** The owner's context-menu items for a target; the grid appends its copy items (WP 1.9 item 9). */
+    contextMenu?: (target: GridTarget) => GridMenuItem[];
   }>(),
   {
     density: undefined,
@@ -64,6 +68,7 @@ const props = withDefaults(
     alternateRows: false,
     sort: () => [],
     labels: () => ({}),
+    contextMenu: undefined,
   },
 );
 
@@ -78,6 +83,7 @@ const emit = defineEmits<{
   'open-cell': [{ row: number; column: string }];
   copy: [{ ranges: RowRange[]; format: CopyFormat; includeHeaders: boolean }];
   paste: [{ anchor: { row: number; column: string }; matrix: string[][] }];
+  'follow-fk': [{ row: number; column: string }];
 }>();
 
 const labels = computed<GridLabels>(() => ({ ...DEFAULT_LABELS, ...props.labels }));
@@ -392,6 +398,10 @@ function onKeydown(event: KeyboardEvent): void {
       event.preventDefault();
       void paste(state.active);
       return;
+    case 'context-menu':
+      event.preventDefault();
+      void openMenuAtActive();
+      return;
     default:
       // Enter and F2 (editing) arrive with WP 1.9c.
       return;
@@ -416,6 +426,75 @@ async function paste(at: CellPos): Promise<void> {
   }
   const { matrix } = parseClipboard(text);
   if (matrix.length) emit('paste', { anchor, matrix });
+}
+
+// The context menu (WP 1.9 item 9). The items are decided when the contextmenu event reaches the grid, before
+// CommonContextMenu opens; with none, the event is cancelled and no menu opens.
+const menuItems = shallowRef<GridMenuItem[]>([]);
+
+function menuTarget(event: MouseEvent): GridTarget {
+  const target = event.target;
+  const active = selection.value.active;
+  // The context-menu key and Shift+F10 aim at the focused grid itself: the active cell is the target.
+  if (target === viewport.value) return active ? { kind: 'cell', ...cellRef(active) } : { kind: 'empty' };
+  if (!(target instanceof Element)) return { kind: 'empty' };
+  const header = target.closest<HTMLElement>('[role="columnheader"]')?.dataset['column'];
+  if (header !== undefined) return { kind: 'header', column: header };
+  const hit = hitTest(target);
+  if (!hit) return { kind: 'empty' };
+  if (hit.col === null) return { kind: 'gutter', row: hit.row };
+  return { kind: 'cell', ...cellRef({ row: hit.row, col: hit.col }) };
+}
+
+/** The value behind a cell target, for "follow foreign key": only a non-NULL value has a row to open. */
+function canFollow(target: GridTarget): boolean {
+  if (target.kind !== 'cell') return false;
+  const laid = displayColumns.value.find((column) => column.key === target.column);
+  if (!laid?.column.foreignKey) return false;
+  const value = props.source.getRow(target.row)?.[laid.index];
+  return value !== null && value !== undefined;
+}
+
+function onContextmenu(event: MouseEvent): void {
+  const target = menuTarget(event);
+  const owner = props.contextMenu?.(target) ?? [];
+  const builtin = builtinItems(target, {
+    labels: labels.value,
+    platform,
+    hasSelection: selection.value.ranges.length > 0,
+    canFollow: canFollow(target),
+    copy,
+    selectColumn: (column) => onSelectColumn(column, false),
+    follow: (row, column) => emit('follow-fk', { row, column }),
+  });
+  menuItems.value = menuFor(owner, builtin);
+  if (!menuItems.value.length) event.preventDefault();
+}
+
+/** Shift+F10: open the menu at the active cell, as a right-click there would. */
+async function openMenuAtActive(): Promise<void> {
+  const active = selection.value.active;
+  const el = viewport.value;
+  if (!el) return;
+  let anchor: Element = el;
+  if (active) {
+    reveal(active);
+    await nextTick();
+    const key = displayColumns.value[active.col]?.key;
+    anchor =
+      el.querySelector(
+        `[data-row="${active.row}"] [role="gridcell"][data-column="${CSS.escape(key ?? '')}"]`,
+      ) ?? el;
+  }
+  const rect = anchor.getBoundingClientRect();
+  anchor.dispatchEvent(
+    new MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      clientX: rect.left + Math.min(16, rect.width / 2),
+      clientY: rect.top + rect.height,
+    }),
+  );
 }
 
 /** The cell or gutter under a pointer event, from the data attributes of the rendered rows. */
@@ -495,184 +574,219 @@ const px = (value: number) => `${value}px`;
     :aria-colcount="layout.pinned.length + layout.scrolling.length"
     :style="{ '--grid-row-height': px(rowHeight), '--grid-header-height': px(headerHeight) }"
   >
-    <div ref="viewport" data-testid="grid.viewport" class="grid-viewport" tabindex="0" @keydown="onKeydown">
-      <div class="grid-canvas" :style="{ width: px(totalWidth), height: px(headerHeight + rowsHeight) }">
-        <div data-part="header" class="grid-header" role="row" :style="{ width: px(totalWidth) }">
-          <div class="grid-frozen grid-header-frozen" :style="{ width: px(frozenWidth) }">
-            <div v-if="rowNumbers" class="grid-gutter-head" :style="{ width: px(gutterWidth) }"></div>
-            <HeaderCell
-              v-for="column in pinnedColumns"
-              :key="column.key"
-              :column="column.column"
-              :left="column.left"
-              :width="column.width"
-              :sort="sortIndicator(sort, column.key)"
-              :labels="labels"
-              @sort="onSort(column.key, $event)"
-              @select="onSelectColumn(column.key, $event)"
-              @filter="emit('header-filter', { column: column.key })"
-              @resize="(width, done) => onResize(column.key, width, done)"
-              @autosize="onAutosize(column)"
-              @dragstart="startDrag(column.key)"
-              @drop="onDrop(column.key, $event)"
-            >
-              <template #menu>
-                <ColumnMenu
-                  :column="column.key"
-                  :columns="orderedColumns"
-                  :hidden="hiddenKeys"
-                  :labels="labels"
-                  @hide="setVisible($event, false)"
-                  @toggle="(key, visible) => setVisible(key, visible)"
-                />
-              </template>
-            </HeaderCell>
-          </div>
-          <div class="grid-header-scroll" :style="{ width: px(layout.scrollingWidth) }">
-            <HeaderCell
-              v-for="column in scrollingColumns"
-              :key="column.key"
-              :column="column.column"
-              :left="column.left"
-              :width="column.width"
-              :sort="sortIndicator(sort, column.key)"
-              :labels="labels"
-              @sort="onSort(column.key, $event)"
-              @select="onSelectColumn(column.key, $event)"
-              @filter="emit('header-filter', { column: column.key })"
-              @resize="(width, done) => onResize(column.key, width, done)"
-              @autosize="onAutosize(column)"
-              @dragstart="startDrag(column.key)"
-              @drop="onDrop(column.key, $event)"
-            >
-              <template #menu>
-                <ColumnMenu
-                  :column="column.key"
-                  :columns="orderedColumns"
-                  :hidden="hiddenKeys"
-                  :labels="labels"
-                  @hide="setVisible($event, false)"
-                  @toggle="(key, visible) => setVisible(key, visible)"
-                />
-              </template>
-            </HeaderCell>
-          </div>
-        </div>
-        <div
-          class="grid-body"
-          :style="{ height: px(rowsHeight) }"
-          @pointerdown="onPointerdown"
-          @pointermove="onPointermove"
-        >
-          <div data-pane="pinned" class="grid-frozen grid-pane" :style="{ width: px(frozenWidth) }">
-            <div
-              v-for="row in rows"
-              :key="row.index"
-              class="grid-row"
-              :class="{ 'is-alt': alternateRows && row.index % 2 === 1 }"
-              :data-row="row.index"
-              :data-placeholder="row.cells ? undefined : ''"
-              :style="{ transform: `translateY(${row.top}px)` }"
-            >
-              <div
-                v-if="rowNumbers"
-                data-gutter
-                data-testid="grid.gutter"
-                class="grid-gutter"
-                :data-selected="rowSelected(row.index) ? '' : undefined"
-                :style="{ width: px(gutterWidth) }"
+    <GridContextMenu :items="menuItems" @closed="viewport?.focus()">
+      <div
+        ref="viewport"
+        data-testid="grid.viewport"
+        class="grid-viewport"
+        tabindex="0"
+        @keydown="onKeydown"
+        @contextmenu="onContextmenu"
+      >
+        <div class="grid-canvas" :style="{ width: px(totalWidth), height: px(headerHeight + rowsHeight) }">
+          <div data-part="header" class="grid-header" role="row" :style="{ width: px(totalWidth) }">
+            <div class="grid-frozen grid-header-frozen" :style="{ width: px(frozenWidth) }">
+              <div v-if="rowNumbers" class="grid-gutter-head" :style="{ width: px(gutterWidth) }"></div>
+              <HeaderCell
+                v-for="column in pinnedColumns"
+                :key="column.key"
+                :column="column.column"
+                :left="column.left"
+                :width="column.width"
+                :sort="sortIndicator(sort, column.key)"
+                :labels="labels"
+                @sort="onSort(column.key, $event)"
+                @select="onSelectColumn(column.key, $event)"
+                @filter="emit('header-filter', { column: column.key })"
+                @resize="(width, done) => onResize(column.key, width, done)"
+                @autosize="onAutosize(column)"
+                @dragstart="startDrag(column.key)"
+                @drop="onDrop(column.key, $event)"
               >
-                {{ row.index + 1 }}
-              </div>
-              <template v-if="row.cells">
-                <div
-                  v-for="column in pinnedColumns"
-                  :key="column.key"
-                  role="gridcell"
-                  data-testid="grid.cell"
-                  class="grid-cell"
-                  :data-column="column.key"
-                  :aria-selected="isSelected(row.index, column.pos)"
-                  :data-selected="isSelected(row.index, column.pos) ? '' : undefined"
-                  :data-active="isActive(row.index, column.pos) ? '' : undefined"
-                  :style="{ left: px(column.left), width: px(column.width) }"
-                >
-                  <slot
-                    v-if="slotFor(column.key)"
-                    :name="`cell-${column.key}`"
-                    :value="row.cells[column.index]"
-                    :row="row.index"
-                    :column="column.column"
+                <template #menu>
+                  <ColumnMenu
+                    :column="column.key"
+                    :columns="orderedColumns"
+                    :hidden="hiddenKeys"
+                    :labels="labels"
+                    @hide="setVisible($event, false)"
+                    @toggle="(key, visible) => setVisible(key, visible)"
                   />
-                  <CellView
-                    v-else
-                    :value="row.cells[column.index]"
-                    :column="column.column"
-                    :null-text="nullText"
+                </template>
+              </HeaderCell>
+            </div>
+            <div class="grid-header-scroll" :style="{ width: px(layout.scrollingWidth) }">
+              <HeaderCell
+                v-for="column in scrollingColumns"
+                :key="column.key"
+                :column="column.column"
+                :left="column.left"
+                :width="column.width"
+                :sort="sortIndicator(sort, column.key)"
+                :labels="labels"
+                @sort="onSort(column.key, $event)"
+                @select="onSelectColumn(column.key, $event)"
+                @filter="emit('header-filter', { column: column.key })"
+                @resize="(width, done) => onResize(column.key, width, done)"
+                @autosize="onAutosize(column)"
+                @dragstart="startDrag(column.key)"
+                @drop="onDrop(column.key, $event)"
+              >
+                <template #menu>
+                  <ColumnMenu
+                    :column="column.key"
+                    :columns="orderedColumns"
+                    :hidden="hiddenKeys"
+                    :labels="labels"
+                    @hide="setVisible($event, false)"
+                    @toggle="(key, visible) => setVisible(key, visible)"
                   />
-                </div>
-              </template>
-              <template v-else>
-                <div
-                  v-for="column in pinnedColumns"
-                  :key="column.key"
-                  class="grid-cell grid-skeleton"
-                  :style="{ left: px(column.left), width: px(column.width) }"
-                ></div>
-              </template>
+                </template>
+              </HeaderCell>
             </div>
           </div>
-          <div data-pane="scroll" class="grid-pane" :style="{ width: px(layout.scrollingWidth) }">
-            <div
-              v-for="row in rows"
-              :key="row.index"
-              class="grid-row"
-              :class="{ 'is-alt': alternateRows && row.index % 2 === 1 }"
-              :data-row="row.index"
-              :data-placeholder="row.cells ? undefined : ''"
-              :style="{ transform: `translateY(${row.top}px)` }"
-            >
-              <template v-if="row.cells">
+          <div
+            class="grid-body"
+            :style="{ height: px(rowsHeight) }"
+            @pointerdown="onPointerdown"
+            @pointermove="onPointermove"
+          >
+            <div data-pane="pinned" class="grid-frozen grid-pane" :style="{ width: px(frozenWidth) }">
+              <div
+                v-for="row in rows"
+                :key="row.index"
+                class="grid-row"
+                :class="{ 'is-alt': alternateRows && row.index % 2 === 1 }"
+                :data-row="row.index"
+                :data-placeholder="row.cells ? undefined : ''"
+                :style="{ transform: `translateY(${row.top}px)` }"
+              >
                 <div
-                  v-for="column in scrollingColumns"
-                  :key="column.key"
-                  role="gridcell"
-                  data-testid="grid.cell"
-                  class="grid-cell"
-                  :data-column="column.key"
-                  :aria-selected="isSelected(row.index, column.pos)"
-                  :data-selected="isSelected(row.index, column.pos) ? '' : undefined"
-                  :data-active="isActive(row.index, column.pos) ? '' : undefined"
-                  :style="{ left: px(column.left), width: px(column.width) }"
+                  v-if="rowNumbers"
+                  data-gutter
+                  data-testid="grid.gutter"
+                  class="grid-gutter"
+                  :data-selected="rowSelected(row.index) ? '' : undefined"
+                  :style="{ width: px(gutterWidth) }"
                 >
-                  <slot
-                    v-if="slotFor(column.key)"
-                    :name="`cell-${column.key}`"
-                    :value="row.cells[column.index]"
-                    :row="row.index"
-                    :column="column.column"
-                  />
-                  <CellView
-                    v-else
-                    :value="row.cells[column.index]"
-                    :column="column.column"
-                    :null-text="nullText"
-                  />
+                  {{ row.index + 1 }}
                 </div>
-              </template>
-              <template v-else>
-                <div
-                  v-for="column in scrollingColumns"
-                  :key="column.key"
-                  class="grid-cell grid-skeleton"
-                  :style="{ left: px(column.left), width: px(column.width) }"
-                ></div>
-              </template>
+                <template v-if="row.cells">
+                  <div
+                    v-for="column in pinnedColumns"
+                    :key="column.key"
+                    role="gridcell"
+                    data-testid="grid.cell"
+                    class="grid-cell"
+                    :data-column="column.key"
+                    :aria-selected="isSelected(row.index, column.pos)"
+                    :data-selected="isSelected(row.index, column.pos) ? '' : undefined"
+                    :data-active="isActive(row.index, column.pos) ? '' : undefined"
+                    :style="{ left: px(column.left), width: px(column.width) }"
+                  >
+                    <slot
+                      v-if="slotFor(column.key)"
+                      :name="`cell-${column.key}`"
+                      :value="row.cells[column.index]"
+                      :row="row.index"
+                      :column="column.column"
+                    />
+                    <CellView
+                      v-else
+                      :value="row.cells[column.index]"
+                      :column="column.column"
+                      :null-text="nullText"
+                    />
+                    <button
+                      v-if="column.column.foreignKey && row.cells[column.index] != null"
+                      type="button"
+                      tabindex="-1"
+                      data-testid="grid.cell.followFk"
+                      class="grid-follow"
+                      :aria-label="labels.followForeignKey"
+                      :title="labels.followForeignKey"
+                      @pointerdown.stop
+                      @click.stop="emit('follow-fk', { row: row.index, column: column.key })"
+                    >
+                      <ArrowRight :size="11" aria-hidden="true" />
+                    </button>
+                  </div>
+                </template>
+                <template v-else>
+                  <div
+                    v-for="column in pinnedColumns"
+                    :key="column.key"
+                    class="grid-cell grid-skeleton"
+                    :style="{ left: px(column.left), width: px(column.width) }"
+                  ></div>
+                </template>
+              </div>
+            </div>
+            <div data-pane="scroll" class="grid-pane" :style="{ width: px(layout.scrollingWidth) }">
+              <div
+                v-for="row in rows"
+                :key="row.index"
+                class="grid-row"
+                :class="{ 'is-alt': alternateRows && row.index % 2 === 1 }"
+                :data-row="row.index"
+                :data-placeholder="row.cells ? undefined : ''"
+                :style="{ transform: `translateY(${row.top}px)` }"
+              >
+                <template v-if="row.cells">
+                  <div
+                    v-for="column in scrollingColumns"
+                    :key="column.key"
+                    role="gridcell"
+                    data-testid="grid.cell"
+                    class="grid-cell"
+                    :data-column="column.key"
+                    :aria-selected="isSelected(row.index, column.pos)"
+                    :data-selected="isSelected(row.index, column.pos) ? '' : undefined"
+                    :data-active="isActive(row.index, column.pos) ? '' : undefined"
+                    :style="{ left: px(column.left), width: px(column.width) }"
+                  >
+                    <slot
+                      v-if="slotFor(column.key)"
+                      :name="`cell-${column.key}`"
+                      :value="row.cells[column.index]"
+                      :row="row.index"
+                      :column="column.column"
+                    />
+                    <CellView
+                      v-else
+                      :value="row.cells[column.index]"
+                      :column="column.column"
+                      :null-text="nullText"
+                    />
+                    <button
+                      v-if="column.column.foreignKey && row.cells[column.index] != null"
+                      type="button"
+                      tabindex="-1"
+                      data-testid="grid.cell.followFk"
+                      class="grid-follow"
+                      :aria-label="labels.followForeignKey"
+                      :title="labels.followForeignKey"
+                      @pointerdown.stop
+                      @click.stop="emit('follow-fk', { row: row.index, column: column.key })"
+                    >
+                      <ArrowRight :size="11" aria-hidden="true" />
+                    </button>
+                  </div>
+                </template>
+                <template v-else>
+                  <div
+                    v-for="column in scrollingColumns"
+                    :key="column.key"
+                    class="grid-cell grid-skeleton"
+                    :style="{ left: px(column.left), width: px(column.width) }"
+                  ></div>
+                </template>
+              </div>
             </div>
           </div>
         </div>
       </div>
-    </div>
+    </GridContextMenu>
   </div>
 </template>
 
@@ -784,6 +898,26 @@ const px = (value: number) => `${value}px`;
 .grid-gutter[data-selected] {
   color: var(--foreground);
   background: var(--grid-selection);
+}
+
+.grid-follow {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-left: 4px;
+  padding: 0;
+  color: var(--muted-foreground);
+  background: transparent;
+  border: 0;
+  border-radius: 3px;
+}
+
+.grid-follow:hover {
+  color: var(--foreground);
+  background: var(--grid-row-hover);
 }
 
 .grid-skeleton::after {

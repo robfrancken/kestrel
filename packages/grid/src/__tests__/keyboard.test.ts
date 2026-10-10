@@ -95,7 +95,8 @@ describe('gridKeyAction', () => {
         expect(gridKeyAction(key('Backspace'), platform)).toEqual({ type: 'delete' });
         expect(gridKeyAction(key(' '), platform)).toEqual({ type: 'open-cell' });
         expect(gridKeyAction(key('F10', { shiftKey: true }), platform)).toEqual({ type: 'context-menu' });
-        expect(gridKeyAction(key('ContextMenu'), platform)).toEqual({ type: 'context-menu' });
+        // The context-menu key fires a native contextmenu event at the focused grid; the menu handles that.
+        expect(gridKeyAction(key('ContextMenu'), platform)).toBeNull();
       });
 
       it('keys with Alt or the other platform modifier are not grid keys', () => {

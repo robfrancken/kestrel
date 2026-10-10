@@ -8,6 +8,16 @@ export interface GridLabels {
   resize: string;
   primaryKey: string;
   foreignKey: string;
+  /** The foreign-key arrow button and menu item. */
+  followForeignKey: string;
+  copy: string;
+  copyWithHeaders: string;
+  copyAs: string;
+  copyCsv: string;
+  copyJson: string;
+  copyMarkdown: string;
+  copySqlInsert: string;
+  selectColumn: string;
 }
 
 export const DEFAULT_LABELS: GridLabels = {
@@ -18,4 +28,13 @@ export const DEFAULT_LABELS: GridLabels = {
   resize: 'Resize column',
   primaryKey: 'Primary key',
   foreignKey: 'Foreign key',
+  followForeignKey: 'Open referenced row',
+  copy: 'Copy',
+  copyWithHeaders: 'Copy with headers',
+  copyAs: 'Copy as',
+  copyCsv: 'CSV',
+  copyJson: 'JSON',
+  copyMarkdown: 'Markdown',
+  copySqlInsert: 'SQL INSERT',
+  selectColumn: 'Select column',
 };

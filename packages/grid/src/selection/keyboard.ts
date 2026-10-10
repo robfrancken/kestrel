@@ -26,7 +26,7 @@ export type GridKeyAction =
   | { type: 'delete' }
   /** Space: row detail. */
   | { type: 'open-cell' }
-  /** Shift+F10 or the context-menu key. */
+  /** Shift+F10. (The context-menu key fires a native contextmenu event at the focused grid instead.) */
   | { type: 'context-menu' };
 
 export function detectPlatform(): Platform {
@@ -80,8 +80,6 @@ export function gridKeyAction(event: KeyInput, platform: Platform): GridKeyActio
       return mod || shift ? null : { type: 'open-cell' };
     case 'F10':
       return shift && !mod ? { type: 'context-menu' } : null;
-    case 'ContextMenu':
-      return { type: 'context-menu' };
   }
   if (!mod || shift) return null;
   switch (event.key.toLowerCase()) {
