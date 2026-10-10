@@ -1,0 +1,27 @@
+{
+  "explorer": {
+    "category": "Explorer",
+    "panel": {
+      "title": "Objects",
+      "notConnected": "Open a connection to browse its objects.",
+      "loadFailed": "Couldn't load the objects"
+    },
+    "command": {
+      "switchDatabase": "Switch database"
+    },
+    "header": {
+      "database": "Database: {name}",
+      "switchDatabase": "Switch database"
+    },
+    "switcher": {
+      "placeholder": "Find a database…",
+      "empty": "No database matches.",
+      "failed": "Couldn't switch the database"
+    },
+    "schemaFilter": {
+      "trigger": "Choose visible schemas",
+      "title": "Visible schemas",
+      "system": "system"
+    }
+  }
+}
