@@ -2,11 +2,12 @@ import { brand } from '@suite/brand';
 
 import type { CoreServices } from '../services';
 import { createConnectionManager } from './connection-manager';
-import { registerQueries } from './internals';
+import { registerServices } from './internals';
 import { createPromptManager } from './prompts';
 import { createQueryRunner } from './query/runner';
 import { createResultStore } from './results/store';
 import { createSafetyGate } from './safety';
+import { createSchemaService } from './schema/service';
 import { createSecretBroker } from './secrets';
 import { defaultSshApi, type SshApi } from './ssh-api';
 
@@ -23,8 +24,8 @@ export interface RuntimeOverrides {
 
 /**
  * The connection runtime: secrets, connections and sessions, results and the safety gate (spec 01 §4.1–4.5).
- * WP 1.6a builds secrets, prompts, connections and sessions, 1.6b the result store and 1.6c the safety gate
- * and the query runner.
+ * WP 1.6a builds secrets, prompts, connections and sessions, 1.6b the result store, 1.6c the safety gate
+ * and the query runner, and 1.6d the schema caches, table browsing, edits and structure changes.
  */
 export function createRuntime(deps: RuntimeDeps, overrides: RuntimeOverrides = {}): Runtime {
   const { store, main, drivers, events, logger } = deps;
@@ -44,9 +45,17 @@ export function createRuntime(deps: RuntimeDeps, overrides: RuntimeOverrides = {
   const now = overrides.now ? { now: overrides.now } : {};
   const results = createResultStore({ paths: deps.paths, logger });
   const safety = createSafetyGate({ store, ...now });
-  registerQueries(
-    connections,
-    createQueryRunner({ connections, results, safety, store, events, logger, ...now }),
-  );
+  const invalidateRuntime = connections.invalidate.bind(connections);
+  const schema = createSchemaService({ connections, events, invalidateRuntime });
+  // Every path that reports DDL (the query runner, RuntimeInternals.invalidate) goes through the manager's
+  // invalidate: the schema caches are dropped with the runtime's own.
+  connections.invalidate = (connectionId) => {
+    invalidateRuntime(connectionId);
+    schema.invalidate(connectionId);
+  };
+  registerServices(connections, {
+    queries: createQueryRunner({ connections, results, safety, store, events, logger, ...now }),
+    schema,
+  });
   return { secrets, connections, results, safety };
 }

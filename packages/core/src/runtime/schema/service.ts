@@ -1,0 +1,267 @@
+import {
+  ftError,
+  type CompletionSchema,
+  type DataTypeSpec,
+  type ObjectKind,
+  type ObjectRef,
+  type SchemaInfo,
+  type SchemaNode,
+  type TableStructure,
+} from '@suite/contracts';
+import type { Introspector } from '@suite/driver-api';
+
+import type { EventBus } from '../../services';
+import type { RuntimeConnectionManager } from '../connection-manager';
+import type { ConnectionRuntime } from '../connection-runtime';
+import { SchemaCache, type DropScope, type EntryLevel } from './cache';
+
+// schema.* (spec 01 §4.4, 02 §5.8): introspection through the connection's `meta` session (origin `app`, so every
+// call is a console entry), cached per open connection. The caches go with the connection: they hang off its runtime,
+// so a reopened connection starts empty. refresh drops a scope; invalidate (after DDL from any path) drops it all.
+
+export interface SchemaService {
+  databases(connectionId: string): Promise<string[]>;
+  schemas(connectionId: string, database: string | null): Promise<SchemaInfo[]>;
+  objects(
+    connectionId: string,
+    database: string | null,
+    schema: string | null,
+    kinds?: ObjectKind[],
+  ): Promise<SchemaNode[]>;
+  /** Tables and views. `fresh` reads the catalog again and replaces the cached entry. */
+  table(ref: ObjectRef, opts?: { fresh?: boolean }): Promise<TableStructure>;
+  ddl(ref: ObjectRef): Promise<string>;
+  completion(connectionId: string, database: string | null, schema: string | null): Promise<CompletionSchema>;
+  /** Built-in types from the dialect, then the database's user-defined ones. */
+  types(connectionId: string, database: string | null): Promise<DataTypeSpec[]>;
+  /** schema.refresh: drops the scope (all of it when no database is given) and emits schema.invalidated. */
+  refresh(connectionId: string, scope: { database?: string | null; schema?: string | null }): void;
+  /** Drops every cached entry of a connection, if it is open. Emits nothing: the caller reports the DDL. */
+  invalidate(connectionId: string): void;
+  /** The cache of an open connection (NOT_FOUND when it isn't open), for the search index. */
+  cacheOf(connectionId: string): { runtime: ConnectionRuntime; cache: SchemaCache };
+}
+
+export interface SchemaServiceDeps {
+  connections: RuntimeConnectionManager;
+  events: EventBus;
+  /** Drops the connection runtime's own structure cache (ConnectionManager.structure). */
+  invalidateRuntime(connectionId: string): void;
+}
+
+const TABLE_KINDS: ReadonlySet<ObjectKind> = new Set([
+  'table',
+  'view',
+  'materializedView',
+  'partition',
+  'foreignTable',
+]);
+
+const dotted = (schema: string | null, name: string): string => (schema ? `${schema}.${name}` : name);
+
+/** Drivers receive '' as the connection id and never read it (spec 02 §2.3). */
+const forDriver = (ref: ObjectRef): ObjectRef => ({ ...ref, connectionId: '' });
+
+export function createSchemaService(deps: SchemaServiceDeps): SchemaService {
+  const { connections, events } = deps;
+  const caches = new WeakMap<ConnectionRuntime, SchemaCache>();
+
+  function cacheOf(connectionId: string): { runtime: ConnectionRuntime; cache: SchemaCache } {
+    const runtime = connections.ready(connectionId);
+    let cache = caches.get(runtime);
+    if (!cache) {
+      cache = new SchemaCache();
+      caches.set(runtime, cache);
+    }
+    return { runtime, cache };
+  }
+
+  const databaseOf = (runtime: ConnectionRuntime, database: string | null): string | null =>
+    database ?? runtime.defaultDatabase();
+  /** A null schema means the session's current one: the same cache entry as naming it. */
+  const schemaOf = (runtime: ConnectionRuntime, schema: string | null): string | null =>
+    schema ?? runtime.info?.currentSchema ?? null;
+
+  /** Loads through the cache, introspecting on the `meta` session of `database`. */
+  function cached<T>(
+    connectionId: string,
+    key: (runtime: ConnectionRuntime) => {
+      key: unknown[];
+      level: EntryLevel;
+      database: string | null;
+      schema: string | null;
+      label: string;
+    },
+    run: (introspector: Introspector) => Promise<T>,
+  ): Promise<T> {
+    try {
+      const { runtime, cache } = cacheOf(connectionId);
+      const entry = key(runtime);
+      return cache.get(JSON.stringify(entry.key), entry, async () => {
+        const meta = await connections.session(connectionId, 'meta', { database: entry.database });
+        return meta.introspect(entry.label, run);
+      });
+    } catch (error) {
+      return Promise.reject(error instanceof Error ? error : new Error(String(error)));
+    }
+  }
+
+  const tableKey = (runtime: ConnectionRuntime, ref: ObjectRef) => {
+    const database = databaseOf(runtime, ref.database);
+    const schema = schemaOf(runtime, ref.schema);
+    return {
+      key: ['table', database, schema, ref.name, ref.kind, ref.signature ?? null],
+      level: 'schema' as const,
+      database,
+      schema,
+      label: `Structure of ${dotted(ref.schema, ref.name)}`,
+    };
+  };
+
+  const service: SchemaService = {
+    databases: (connectionId) =>
+      cached(
+        connectionId,
+        (runtime) => ({
+          key: ['databases'],
+          level: 'connection',
+          database: runtime.defaultDatabase(),
+          schema: null,
+          label: 'Databases',
+        }),
+        (i) => i.databases(),
+      ),
+
+    schemas: (connectionId, database) =>
+      cached(
+        connectionId,
+        (runtime) => {
+          const db = databaseOf(runtime, database);
+          return {
+            key: ['schemas', db],
+            level: 'database',
+            database: db,
+            schema: null,
+            label: `Schemas${db === null ? '' : ` of ${db}`}`,
+          };
+        },
+        (i) => i.schemas(database),
+      ),
+
+    async objects(connectionId, database, schema, kinds) {
+      const all = await cached(
+        connectionId,
+        (runtime) => {
+          const db = databaseOf(runtime, database);
+          const scope = schemaOf(runtime, schema);
+          return {
+            key: ['objects', db, scope],
+            level: 'schema',
+            database: db,
+            schema: scope,
+            label: `Objects in ${scope ?? db ?? 'the database'}`,
+          };
+        },
+        (i) => i.objects({ database, schema }),
+      );
+      return all
+        .filter((node) => !kinds || kinds.includes(node.ref.kind))
+        .map((node) => ({ ...node, ref: { ...node.ref, connectionId } }));
+    },
+
+    async table(ref, opts = {}) {
+      if (!TABLE_KINDS.has(ref.kind))
+        throw ftError('INVALID_INPUT', `schema.table describes tables and views, not ${ref.kind}s`);
+      if (opts.fresh) {
+        const { runtime, cache } = cacheOf(ref.connectionId);
+        cache.delete(JSON.stringify(tableKey(runtime, ref).key));
+      }
+      const structure = await cached(
+        ref.connectionId,
+        (runtime) => tableKey(runtime, ref),
+        (i) => i.table(forDriver(ref)),
+      );
+      return { ...structuredClone(structure), ref: { ...structure.ref, connectionId: ref.connectionId } };
+    },
+
+    ddl: (ref) =>
+      cached(
+        ref.connectionId,
+        (runtime) => {
+          const database = databaseOf(runtime, ref.database);
+          const schema = schemaOf(runtime, ref.schema);
+          return {
+            key: ['ddl', database, schema, ref.name, ref.kind, ref.signature ?? null],
+            level: 'schema',
+            database,
+            schema,
+            label: `DDL of ${dotted(ref.schema, ref.name)}`,
+          };
+        },
+        (i) => i.ddl(forDriver(ref)),
+      ),
+
+    completion: (connectionId, database, schema) =>
+      cached(
+        connectionId,
+        (runtime) => {
+          const db = databaseOf(runtime, database);
+          const scope = schemaOf(runtime, schema);
+          return {
+            key: ['completion', db, scope],
+            level: 'schema',
+            database: db,
+            schema: scope,
+            label: `Completion data for ${scope ?? db ?? 'the database'}`,
+          };
+        },
+        (i) => i.completion({ database, schema }),
+      ),
+
+    async types(connectionId, database) {
+      const builtIn = connections.dialect(connectionId).typeCatalog();
+      const user = await cached(
+        connectionId,
+        (runtime) => {
+          const db = databaseOf(runtime, database);
+          return {
+            key: ['types', db],
+            level: 'database',
+            database: db,
+            schema: null,
+            label: `Types${db === null ? '' : ` in ${db}`}`,
+          };
+        },
+        (i) => i.types(database),
+      );
+      return [...builtIn, ...user.map((type) => ({ ...type, userDefined: true }))];
+    },
+
+    refresh(connectionId, { database, schema }) {
+      const { runtime, cache } = cacheOf(connectionId);
+      const named = schema ?? null;
+      let scope: DropScope = {};
+      if (database != null || named !== null)
+        scope = {
+          database: databaseOf(runtime, database ?? null),
+          ...(named === null ? {} : { schema: named }),
+        };
+      cache.drop(scope);
+      deps.invalidateRuntime(connectionId);
+      events.broadcast('schema.invalidated', {
+        connectionId,
+        database: database ?? null,
+        schema: named,
+        ref: null,
+      });
+    },
+
+    invalidate(connectionId) {
+      const runtime = connections.info(connectionId) ? connections.ready(connectionId) : null;
+      if (runtime) caches.get(runtime)?.drop();
+    },
+
+    cacheOf,
+  };
+  return service;
+}
