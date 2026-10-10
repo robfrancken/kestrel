@@ -106,6 +106,22 @@ describe('connections.open', () => {
   });
 });
 
+describe('a changed host key (Review Focus 2)', () => {
+  it('explains how to remove the old key and links to the known-hosts manager', async () => {
+    app = await mountConnections();
+    overrideCore(app, {
+      'connections.open': () => {
+        throw ftError('SSH_HOST_KEY_MISMATCH', 'The host key for bastion.eu.example.com has changed');
+      },
+    });
+    await app.shell.commands.execute('connections.open', { connectionId: stagingShop });
+    expect((await waitFor('connections.opening.hint')).textContent).toContain('remove the old key');
+    expect(byTestId('connections.opening.acceptKey')).toBeNull();
+    await click('connections.opening.manageKnownHosts');
+    expect(useConnectionsUiStore().knownHosts).toBe(true);
+  });
+});
+
 describe('environment and color (criterion 5)', () => {
   it('shows the chosen environment in the list and the color as the window accent after opening', async () => {
     app = await mountConnections();

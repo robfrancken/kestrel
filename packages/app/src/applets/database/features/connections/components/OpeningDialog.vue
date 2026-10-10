@@ -29,6 +29,12 @@ function retry(): void {
   if (id) void ctx.commands.execute('connections.open', { connectionId: id });
 }
 
+// A changed host key is never accepted from here: the user removes the old key on purpose (spec 01 §4.8).
+function manageKnownHosts(): void {
+  ui.opening = null;
+  void ctx.commands.execute('connections.manageKnownHosts');
+}
+
 function edit(): void {
   const id = ui.opening?.connectionId;
   ui.opening = null;
@@ -65,6 +71,20 @@ function edit(): void {
         </CommonDialogDescription>
       </CommonDialogHeader>
       <ErrorBlock v-if="ui.opening.error" :error="ui.opening.error" data-testid="connections.opening.error" />
+      <div
+        v-if="ui.opening.error?.code === 'SSH_HOST_KEY_MISMATCH'"
+        class="text-muted-foreground grid gap-2 text-sm"
+        data-testid="connections.opening.hint"
+      >
+        <p>{{ t('connections.opening.hostKeyChanged') }}</p>
+        <CommonButton
+          variant="outline"
+          class="justify-self-start"
+          data-testid="connections.opening.manageKnownHosts"
+          @click="manageKnownHosts"
+          >{{ t('connections.command.manageKnownHosts') }}</CommonButton
+        >
+      </div>
       <CommonDialogFooter v-if="ui.opening.error">
         <CommonButton variant="outline" data-testid="connections.opening.edit" @click="edit">{{
           t('connections.opening.edit')

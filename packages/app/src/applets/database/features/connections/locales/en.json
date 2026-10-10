@@ -198,7 +198,8 @@
       "failed": "Could not open {name}",
       "retry": "Try again",
       "edit": "Edit connection",
-      "stateDetail": "{state} — {detail}"
+      "stateDetail": "{state} — {detail}",
+      "hostKeyChanged": "The server's SSH host key is not the one saved for it. That can mean someone is intercepting the connection. If the server's administrator confirms the key changed, remove the old key in known hosts, then connect again and check the new fingerprint."
     },
     "state": {
       "closed": "Closed",
