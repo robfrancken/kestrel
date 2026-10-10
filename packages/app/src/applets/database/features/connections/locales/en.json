@@ -68,6 +68,64 @@
       "skipped": "Skipped {name}: {reason}",
       "exportFailed": "Could not export connections",
       "importFailed": "Could not import connections"
+    },
+    "form": {
+      "newTitle": "New connection",
+      "editTitle": "Edit connection",
+      "description": "Saved connections appear on the welcome screen. Passwords are stored in your system's secret storage.",
+      "engine": "Database engine",
+      "name": "Name",
+      "group": "Group",
+      "noGroup": "No group",
+      "environment": "Environment",
+      "safeMode": "Safe mode",
+      "safeModeDefault": "Use environment default",
+      "color": "Color",
+      "colorNone": "No color (use the environment's)",
+      "advanced": "Advanced",
+      "browse": "Browse…",
+      "chooseFile": "Choose a file",
+      "notSet": "Not set",
+      "cancel": "Cancel",
+      "save": "Save",
+      "saved": "Saved {name}",
+      "requiredMark": "*"
+    },
+    "field": {
+      "host": "Host",
+      "port": "Port",
+      "socketPath": "Socket path",
+      "database": "Database",
+      "user": "User",
+      "password": "Password",
+      "file": "Database file"
+    },
+    "tls": {
+      "title": "TLS",
+      "mode": "Mode",
+      "caFile": "CA certificate",
+      "certFile": "Client certificate",
+      "keyFile": "Client key",
+      "modes": {
+        "disable": "Off",
+        "prefer": "Prefer (use TLS when the server offers it)",
+        "require": "Require",
+        "verify-ca": "Require and verify the CA",
+        "verify-full": "Require and verify the CA and host name"
+      }
+    },
+    "safeMode": {
+      "off": "Off",
+      "confirmDestructive": "Confirm destructive statements",
+      "confirmWrites": "Confirm all writes",
+      "confirmAll": "Confirm every statement",
+      "readOnly": "Read-only"
+    },
+    "validation": {
+      "required": "Required.",
+      "port": "Enter a port between 1 and 65535.",
+      "number": "Enter a number.",
+      "hopHost": "Enter a host or an SSH config alias."
     }
   }
 }

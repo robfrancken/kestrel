@@ -29,6 +29,15 @@ function connectionIdOf(args: { connectionId?: string } | undefined, active: str
 export default defineFeature({
   id: 'connections',
   welcomeView: () => import('./components/WelcomeView.vue'),
+  // Shows nothing itself: it hosts the feature's dialogs while a connection is open (see ConnectionsOverlay.vue).
+  statusBarItems: [
+    {
+      id: 'connections.overlay',
+      align: 'right',
+      order: 1000,
+      component: () => import('./components/ConnectionsOverlay.vue'),
+    },
+  ],
   commands: [
     {
       id: 'connections.new',

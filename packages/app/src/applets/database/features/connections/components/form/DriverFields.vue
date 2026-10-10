@@ -1,0 +1,123 @@
+<script setup lang="ts">
+import type { ConnectionFieldSpec } from '@suite/contracts';
+import {
+  CommonButton,
+  CommonCheckbox,
+  CommonInput,
+  CommonLabel,
+  CommonNativeSelect,
+  CommonNativeSelectOption,
+} from '@suite/ui-kit';
+import { ChevronDown, ChevronRight } from '@lucide/vue';
+import { computed, shallowRef } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import { fieldValue, setFieldValue, useConnectionDraftStore } from '../../stores/draft';
+import FileInput from './FileInput.vue';
+
+// The engine's own fields, rendered from DriverInfo.fields: main ones, then an "Advanced" group (WP 1.11 scope item
+// 2). The password field is a secret and has its own section.
+const props = defineProps<{ errors: Record<string, string> }>();
+const store = useConnectionDraftStore();
+const i18n = useI18n();
+const { t } = i18n;
+const advanced = shallowRef(false);
+
+const fields = computed(() => (store.driver?.fields ?? []).filter((f) => f.kind !== 'password'));
+const main = computed(() => fields.value.filter((f) => f.group === 'main'));
+const extra = computed(() => fields.value.filter((f) => f.group === 'advanced'));
+
+// Known keys are translated; the driver's English label is the fallback (DriverInfo.fields).
+const label = (field: ConnectionFieldSpec): string =>
+  i18n.te(`connections.field.${field.key}`) ? t(`connections.field.${field.key}`) : field.label;
+const value = (field: ConnectionFieldSpec): string | number | null =>
+  store.draft ? fieldValue(store.draft, field.key) : null;
+const set = (field: ConnectionFieldSpec, next: string | number | null): void => {
+  if (store.draft) setFieldValue(store.draft, field.key, next);
+};
+const inputId = (field: ConnectionFieldSpec): string => `connections-form-${field.key.replace('.', '-')}`;
+</script>
+
+<template>
+  <div class="grid gap-3">
+    <template
+      v-for="group in [main, ...(advanced ? [extra] : [])]"
+      :key="group === main ? 'main' : 'advanced'"
+    >
+      <div v-for="field in group" :key="field.key" class="grid gap-1">
+        <div v-if="field.kind === 'boolean'" class="flex items-center gap-2">
+          <CommonCheckbox
+            :id="inputId(field)"
+            :model-value="value(field) === 'true'"
+            :data-testid="`connections.form.field.${field.key}`"
+            @update:model-value="(v) => set(field, v === true ? 'true' : 'false')"
+          />
+          <CommonLabel :for="inputId(field)">{{ label(field) }}</CommonLabel>
+        </div>
+        <template v-else>
+          <CommonLabel :for="inputId(field)"
+            >{{ label(field)
+            }}<span v-if="field.required" aria-hidden="true">
+              {{ t('connections.form.requiredMark') }}</span
+            ></CommonLabel
+          >
+          <FileInput
+            v-if="field.kind === 'file'"
+            :id="inputId(field)"
+            :test-id="`connections.form.field.${field.key}`"
+            :model-value="value(field) === null ? null : String(value(field))"
+            :placeholder="field.placeholder"
+            :invalid="props.errors[field.key] !== undefined"
+            @update:model-value="(v) => set(field, v)"
+          />
+          <CommonNativeSelect
+            v-else-if="field.kind === 'select'"
+            :id="inputId(field)"
+            :model-value="value(field) ?? ''"
+            :data-testid="`connections.form.field.${field.key}`"
+            @change="(e: Event) => set(field, (e.target as HTMLSelectElement).value || null)"
+          >
+            <CommonNativeSelectOption value="">{{ t('connections.form.notSet') }}</CommonNativeSelectOption>
+            <CommonNativeSelectOption
+              v-for="choice in field.choices ?? []"
+              :key="choice.value"
+              :value="choice.value"
+              >{{ choice.label }}</CommonNativeSelectOption
+            >
+          </CommonNativeSelect>
+          <CommonInput
+            v-else
+            :id="inputId(field)"
+            :type="field.kind === 'number' ? 'number' : 'text'"
+            :model-value="value(field) === null || Number.isNaN(value(field)) ? '' : String(value(field))"
+            :placeholder="field.placeholder"
+            :aria-invalid="props.errors[field.key] !== undefined || undefined"
+            :data-testid="`connections.form.field.${field.key}`"
+            @update:model-value="(v) => set(field, String(v))"
+          />
+        </template>
+        <p v-if="field.help" class="text-muted-foreground text-xs">{{ field.help }}</p>
+        <p
+          v-if="props.errors[field.key]"
+          class="text-destructive text-xs"
+          :data-testid="`connections.form.error.${field.key}`"
+        >
+          {{ t(props.errors[field.key] ?? '') }}
+        </p>
+      </div>
+    </template>
+    <CommonButton
+      v-if="extra.length > 0"
+      type="button"
+      variant="ghost"
+      class="justify-self-start"
+      :aria-expanded="advanced"
+      data-testid="connections.form.advanced"
+      @click="advanced = !advanced"
+    >
+      <ChevronDown v-if="advanced" class="size-3.5" />
+      <ChevronRight v-else class="size-3.5" />
+      {{ t('connections.form.advanced') }}
+    </CommonButton>
+  </div>
+</template>
