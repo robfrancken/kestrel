@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { toFtError, type FtError } from '@suite/contracts';
+import { toFtError, type ConnectionDraft, type FtError } from '@suite/contracts';
 import {
+  CommonAlert,
+  CommonAlertDescription,
   CommonButton,
+  CommonInput,
   CommonDialog,
   CommonDialogContent,
   CommonDialogDescription,
@@ -17,12 +20,15 @@ import ErrorBlock from '../../../../../shared/components/ErrorBlock.vue';
 import { useConnectionsStore } from '../../../../../shell/stores/connections';
 import { plain } from '../../../../../shell/stores/workspace';
 import { useCore, useShell } from '../../../../../shell/use-shell';
+import { createSecretBag, provideSecretBag } from '../composables/secrets';
+import { importUrl } from '../composables/url-paste';
 import { validateDraft } from '../composables/validation';
 import { useConnectionDraftStore } from '../stores/draft';
 import { useConnectionsUiStore } from '../stores/ui';
 import DriverFields from './form/DriverFields.vue';
 import EnginePicker from './form/EnginePicker.vue';
 import IdentitySection from './form/IdentitySection.vue';
+import SshSection from './form/SshSection.vue';
 import TlsSection from './form/TlsSection.vue';
 
 // The connection form, for creating and editing (WP 1.11 scope item 2). Save goes through connections.save and the
@@ -34,7 +40,15 @@ const core = useCore();
 const ctx = useShell();
 const { t } = useI18n();
 
+// Typed secrets live here, for this form only (composables/secrets.ts).
+const bag = createSecretBag();
+provideSecretBag(bag);
+
 const loadError = shallowRef<FtError | null>(null);
+const warnings = shallowRef<string[]>([]);
+const urlOpen = shallowRef(false);
+const urlText = shallowRef('');
+const urlError = shallowRef<string | null>(null);
 const saveError = shallowRef<FtError | null>(null);
 const saving = shallowRef(false);
 
@@ -43,12 +57,20 @@ watch(
   async (request) => {
     loadError.value = null;
     saveError.value = null;
+    warnings.value = request?.warnings ?? [];
+    urlOpen.value = false;
+    urlText.value = '';
+    urlError.value = null;
+    bag.reset();
     if (!request) {
       store.reset();
       return;
     }
     try {
-      await store.start(core, request);
+      await store.start(ctx.core, request);
+      // Quick connect and URL imports hand over a password; it goes to the bag, never the store.
+      const password = request.initial?.secrets?.dbPassword;
+      if (password) bag.set('dbPassword', password);
     } catch (error) {
       loadError.value = toFtError(error);
     }
@@ -61,15 +83,40 @@ const valid = computed(() => store.draft !== null && Object.keys(errors.value).l
 const editing = computed(() => store.original !== null);
 const usesTls = computed(() => store.driver?.defaultPort !== null && store.driver !== null);
 
+async function applyUrl(url: string): Promise<void> {
+  urlError.value = null;
+  try {
+    warnings.value = await importUrl(core, store, bag, url);
+    urlOpen.value = false;
+    urlText.value = '';
+  } catch (error) {
+    urlError.value = toFtError(error).message;
+    urlOpen.value = true;
+  }
+}
+
+/** The draft as the core wants it, with the secrets to write. */
+function outgoing(): ConnectionDraft {
+  const original = store.original;
+  const secrets = bag.toDraft({
+    stored: original?.storedSecrets ?? [],
+    policyOf: (key) => store.policyOf(key),
+    stillValid: (key) => store.stillValid(key),
+  });
+  return {
+    ...plain(store.draft as NonNullable<typeof store.draft>),
+    ...(original ? { id: original.id, order: original.order } : {}),
+    ...(Object.keys(secrets).length > 0 ? { secrets } : {}),
+  };
+}
+
 async function save(): Promise<void> {
   if (!store.draft || !valid.value || saving.value) return;
   saving.value = true;
   saveError.value = null;
   try {
-    const original = store.original;
-    const config = await core.connections.save({
-      draft: { ...plain(store.draft), ...(original ? { id: original.id, order: original.order } : {}) },
-    });
+    const config = await core.connections.save({ draft: outgoing() });
+    bag.reset();
     connections.upsert(config);
     ctx.toasts.show({ kind: 'success', title: t('connections.form.saved', { name: config.name }) });
     ui.closeForm();
@@ -97,13 +144,57 @@ async function save(): Promise<void> {
         data-testid="connections.form.body"
         @submit.prevent="save"
       >
-        <EnginePicker />
+        <div class="flex items-start gap-2">
+          <EnginePicker />
+          <CommonButton
+            type="button"
+            variant="ghost"
+            class="ml-auto"
+            :aria-expanded="urlOpen"
+            data-testid="connections.form.importUrl"
+            @click="urlOpen = !urlOpen"
+            >{{ t('connections.form.importUrl') }}</CommonButton
+          >
+        </div>
+        <div v-if="urlOpen" class="grid gap-1">
+          <div class="flex gap-1.5">
+            <CommonInput
+              v-model="urlText"
+              class="flex-1"
+              :placeholder="t('connections.form.urlPlaceholder')"
+              :aria-label="t('connections.form.importUrl')"
+              data-testid="connections.form.importUrl.input"
+              @keydown.enter.prevent="applyUrl(urlText)"
+            />
+            <CommonButton
+              type="button"
+              data-testid="connections.form.importUrl.apply"
+              @click="applyUrl(urlText)"
+              >{{ t('connections.form.importUrlApply') }}</CommonButton
+            >
+          </div>
+          <p v-if="urlError" class="text-destructive text-xs" data-testid="connections.form.importUrl.error">
+            {{ urlError }}
+          </p>
+        </div>
+        <CommonAlert v-if="warnings.length > 0" data-testid="connections.form.warnings">
+          <CommonAlertDescription>
+            <ul class="list-disc pl-4">
+              <li v-for="warning in warnings" :key="warning">{{ warning }}</li>
+            </ul>
+          </CommonAlertDescription>
+        </CommonAlert>
+        <CommonAlert v-if="store.weak" variant="destructive" data-testid="connections.form.weakSecrets">
+          <CommonAlertDescription>{{ t('connections.form.weakSecrets') }}</CommonAlertDescription>
+        </CommonAlert>
         <IdentitySection :errors="errors" />
         <CommonSeparator />
-        <DriverFields :errors="errors" />
+        <DriverFields :errors="errors" @import-url="applyUrl" />
         <template v-if="usesTls">
           <CommonSeparator />
           <TlsSection />
+          <CommonSeparator />
+          <SshSection :errors="errors" />
         </template>
         <ErrorBlock v-if="saveError" :error="saveError" data-testid="connections.form.saveError" />
       </form>

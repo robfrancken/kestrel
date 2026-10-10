@@ -3,13 +3,29 @@ import type {
   ConnectionDraft,
   ConnectionFieldSpec,
   DriverInfo,
+  SecretKey,
+  SecretPolicy,
+  SshConfigHost,
+  SshHop,
   SslConfig,
 } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import { defineStore } from 'pinia';
 import { computed, ref, shallowRef } from 'vue';
 
+import { hopOf, withHop } from '../composables/secrets';
 import type { FormRequest } from './ui';
+
+export const MAX_HOPS = 5;
+
+export const blankHop = (): SshHop => ({
+  alias: null,
+  host: null,
+  port: null,
+  user: null,
+  auth: 'auto',
+  keyFile: null,
+});
 
 // The connection form's draft (WP 1.11 scope item 2). Secret values never live here: SecretField keeps what the user
 // types outside any store and the form adds it to the draft only when it calls the core (Task 3).
@@ -123,15 +139,28 @@ export const useConnectionDraftStore = defineStore('connections.draft', () => {
   const original = shallowRef<ConnectionConfig | null>(null);
   const drivers = shallowRef<DriverInfo[]>([]);
   const driver = computed(() => drivers.value.find((d) => d.engine === draft.value?.engine) ?? null);
+  /** The secret store can't protect secrets (Linux without a keyring): new secrets default to "ask". */
+  const weak = shallowRef(false);
+  const sshHosts = shallowRef<SshConfigHost[]>([]);
+  /** For each hop on screen, its index when the form opened (null = added since): stored hop secrets follow it. */
+  const hopOrigins = ref<(number | null)[]>([]);
 
   async function start(core: CoreClient, request: FormRequest): Promise<void> {
     draft.value = null;
     original.value = null;
-    if (drivers.value.length === 0) drivers.value = await core.drivers.list();
+    const [list, info, hosts] = await Promise.all([
+      drivers.value.length === 0 ? core.drivers.list() : Promise.resolve(drivers.value),
+      core.app.info(),
+      core.ssh.configHosts().catch(() => []),
+    ]);
+    drivers.value = list;
+    weak.value = info.secretStorage.weak || !info.secretStorage.available;
+    sshHosts.value = hosts;
     if (request.connectionId !== null) {
       const config = await core.connections.get({ id: request.connectionId });
       original.value = config;
       draft.value = draftFromConfig(config);
+      hopOrigins.value = (config.ssh?.hops ?? []).map((_, i) => i);
       return;
     }
     const engine = request.initial?.engine;
@@ -151,7 +180,54 @@ export const useConnectionDraftStore = defineStore('connections.draft', () => {
       ssl: initial.ssl ?? blank.ssl,
       options: { ...blank.options, ...initial.options },
     };
+    hopOrigins.value = (draft.value.ssh?.hops ?? []).map(() => null);
   }
+
+  const policyOf = (key: SecretKey): SecretPolicy =>
+    draft.value?.secretPolicy[key] ?? (weak.value ? 'ask' : 'store');
+
+  /** Whether a stored secret still belongs where it was saved (a hop secret whose hop moved does not). */
+  const stillValid = (key: SecretKey): boolean => {
+    const hop = hopOf(key);
+    return hop === null || hopOrigins.value[hop] === hop;
+  };
+
+  const isStored = (key: SecretKey): boolean =>
+    (original.value?.storedSecrets.includes(key) ?? false) && stillValid(key);
+
+  /** Reorders hops: `order[newIndex]` is the old index, -1 for a new hop. Returns `order` for the secret bag. */
+  function permute(order: number[]): number[] {
+    const d = draft.value;
+    if (!d) return order;
+    const hops = d.ssh?.hops ?? [];
+    const next = order.map((from) => (from === -1 ? blankHop() : (hops[from] ?? blankHop())));
+    d.ssh = next.length === 0 ? null : { hops: next };
+    hopOrigins.value = order.map((from) => (from === -1 ? null : (hopOrigins.value[from] ?? null)));
+    const policy: Partial<Record<SecretKey, SecretPolicy>> = {};
+    for (const [key, value] of Object.entries(d.secretPolicy) as [SecretKey, SecretPolicy][]) {
+      const hop = hopOf(key);
+      if (hop === null) policy[key] = value;
+      else if (order.includes(hop)) policy[withHop(key, order.indexOf(hop))] = value;
+    }
+    d.secretPolicy = policy;
+    return order;
+  }
+
+  const hopCount = (): number => draft.value?.ssh?.hops.length ?? 0;
+  const identity = (): number[] => Array.from({ length: hopCount() }, (_, i) => i);
+
+  const addHop = (): number[] => (hopCount() >= MAX_HOPS ? identity() : permute([...identity(), -1]));
+  const removeHop = (index: number): number[] => permute(identity().filter((i) => i !== index));
+  function moveHop(index: number, delta: -1 | 1): number[] {
+    const order = identity();
+    const to = index + delta;
+    if (to < 0 || to >= order.length) return order;
+    [order[index], order[to]] = [to, index];
+    return permute(order);
+  }
+  /** Turns SSH on (one empty hop) or off (no hops). */
+  const setSsh = (on: boolean): number[] =>
+    on ? (hopCount() === 0 ? permute([-1]) : identity()) : permute([]);
 
   function setEngine(engine: string): void {
     const to = drivers.value.find((d) => d.engine === engine);
@@ -162,7 +238,26 @@ export const useConnectionDraftStore = defineStore('connections.draft', () => {
   function reset(): void {
     draft.value = null;
     original.value = null;
+    hopOrigins.value = [];
   }
 
-  return { draft, original, drivers, driver, start, setEngine, reset };
+  return {
+    draft,
+    original,
+    drivers,
+    driver,
+    weak,
+    sshHosts,
+    hopOrigins,
+    start,
+    setEngine,
+    reset,
+    policyOf,
+    stillValid,
+    isStored,
+    addHop,
+    removeHop,
+    moveHop,
+    setSsh,
+  };
 });

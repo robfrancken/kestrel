@@ -1,5 +1,6 @@
 import type { StorageLike } from '@suite/mock-core';
 import { flushPromises } from '@vue/test-utils';
+import { vi } from 'vitest';
 
 import type { FeatureEntry } from '../../../../../shell/registry';
 import type { FeatureDefinition } from '../../../../../shell/types';
@@ -12,6 +13,8 @@ import {
 } from '../../../../../shell/__tests__/harness';
 import feature from '../feature';
 import catalog from '../locales/en.json';
+
+vi.setConfig({ testTimeout: 30_000 });
 
 // Mounts the app with the connections feature (and any extra test features) on a fresh mock core.
 
@@ -30,7 +33,13 @@ export async function mountConnections(
     catalogs: [catalog, ...(options.catalogs ?? [])],
     ...(options.storage ? { storage: options.storage } : {}),
   });
-  await waitFor('connections.welcome');
+  try {
+    // Lazy components load slowly while every test file transforms in parallel.
+    await waitFor('connections.welcome', 15_000);
+  } catch (error) {
+    app.unmount();
+    throw error;
+  }
   await settle();
   return app;
 }
@@ -40,17 +49,53 @@ export async function mountConnections(
  * (The typed client is a proxy, so calls are observed on the transport.)
  */
 export function watchCalls(app: TestApp, fail: string[] = []): string[] {
-  const calls: string[] = [];
+  const methods: string[] = [];
+  hookRequests(app, fail, (method) => methods.push(method));
+  return methods;
+}
+
+/** Like watchCalls, with each request's params. The array fills in as requests go out. */
+export function watchRequests(app: TestApp, fail: string[] = []): { method: string; params: unknown }[] {
+  const calls: { method: string; params: unknown }[] = [];
+  hookRequests(app, fail, (method, params) => calls.push({ method, params }));
+  return calls;
+}
+
+function hookRequests(app: TestApp, fail: string[], record: (method: string, params: unknown) => void): void {
   const transport = app.transport();
   const send = transport.send.bind(transport);
   transport.send = (message) => {
     if (message.t === 'req') {
-      calls.push(message.method);
+      record(message.method, message.params);
       if (fail.includes(message.method)) return send({ ...message, params: { broken: true } });
     }
     send(message);
   };
-  return calls;
+}
+
+/** Answers some core methods in the feature's own client (FeatureContext.core), e.g. a weak secret store. */
+export function overrideCore(
+  app: TestApp,
+  answers: Record<string, (params: unknown) => unknown>,
+): () => void {
+  const ctx = app.shell.featureContext;
+  const real = ctx.core;
+  const wrap = (target: object, path: string): unknown =>
+    new Proxy(target, {
+      get(obj, prop: string) {
+        const name = path === '' ? prop : `${path}.${prop}`;
+        const answer = answers[name];
+        if (answer) return (params: unknown) => Promise.resolve().then(() => answer(params));
+        const value: unknown = Reflect.get(obj, prop);
+        return value !== null && (typeof value === 'object' || typeof value === 'function') && path === ''
+          ? wrap(value, name)
+          : value;
+      },
+    });
+  ctx.core = wrap(real, '') as typeof real;
+  return () => {
+    ctx.core = real;
+  };
 }
 
 /** Sets an input's value the way typing does. */

@@ -89,7 +89,11 @@
       "cancel": "Cancel",
       "save": "Save",
       "saved": "Saved {name}",
-      "requiredMark": "*"
+      "requiredMark": "*",
+      "importUrl": "Import from URL",
+      "importUrlApply": "Fill in",
+      "urlPlaceholder": "postgresql://user{'@'}host:5432/database",
+      "weakSecrets": "This computer has no keyring, so {brand} can't protect saved passwords well. New passwords are asked for every time unless you choose to store them."
     },
     "field": {
       "host": "Host",
@@ -126,6 +130,43 @@
       "port": "Enter a port between 1 and 65535.",
       "number": "Enter a number.",
       "hopHost": "Enter a host or an SSH config alias."
+    },
+    "secret": {
+      "saved": "Saved — type to replace",
+      "savedBadge": "Saved",
+      "entered": "Entered",
+      "cleared": "Will be deleted when you save",
+      "asked": "Asked when connecting",
+      "clear": "Delete the saved value",
+      "undo": "Undo",
+      "policy": "When to ask",
+      "store": "Store",
+      "ask": "Ask every time"
+    },
+    "ssh": {
+      "title": "SSH tunnel",
+      "enabled": "Connect through SSH",
+      "summary": "via {route}",
+      "hop": "Hop {n}",
+      "add": "Add hop",
+      "up": "Move hop up",
+      "down": "Move hop down",
+      "remove": "Remove hop",
+      "alias": "SSH config alias",
+      "host": "Host",
+      "port": "Port",
+      "user": "User",
+      "auth": "Authentication",
+      "keyFile": "Private key file",
+      "passphrase": "Key passphrase",
+      "password": "SSH password",
+      "authMethods": {
+        "auto": "Automatic (like OpenSSH)",
+        "agent": "SSH agent",
+        "key": "Private key",
+        "password": "Password",
+        "keyboardInteractive": "Keyboard-interactive"
+      }
     }
   }
 }

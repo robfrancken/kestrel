@@ -13,17 +13,29 @@ import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { fieldValue, setFieldValue, useConnectionDraftStore } from '../../stores/draft';
+import { looksLikeUrl } from '../../composables/url-paste';
 import FileInput from './FileInput.vue';
+import SecretField from './SecretField.vue';
 
 // The engine's own fields, rendered from DriverInfo.fields: main ones, then an "Advanced" group (WP 1.11 scope item
 // 2). The password field is a secret and has its own section.
 const props = defineProps<{ errors: Record<string, string> }>();
+const emit = defineEmits<{ importUrl: [url: string] }>();
+
+// A connection URL pasted into the host field fills the whole form instead (WP 1.11 scope item 2).
+function onPaste(event: ClipboardEvent, field: ConnectionFieldSpec): void {
+  if (field.key !== 'host') return;
+  const text = event.clipboardData?.getData('text') ?? '';
+  if (!looksLikeUrl(text)) return;
+  event.preventDefault();
+  emit('importUrl', text);
+}
 const store = useConnectionDraftStore();
 const i18n = useI18n();
 const { t } = i18n;
 const advanced = shallowRef(false);
 
-const fields = computed(() => (store.driver?.fields ?? []).filter((f) => f.kind !== 'password'));
+const fields = computed(() => store.driver?.fields ?? []);
 const main = computed(() => fields.value.filter((f) => f.group === 'main'));
 const extra = computed(() => fields.value.filter((f) => f.group === 'advanced'));
 
@@ -45,7 +57,8 @@ const inputId = (field: ConnectionFieldSpec): string => `connections-form-${fiel
       :key="group === main ? 'main' : 'advanced'"
     >
       <div v-for="field in group" :key="field.key" class="grid gap-1">
-        <div v-if="field.kind === 'boolean'" class="flex items-center gap-2">
+        <SecretField v-if="field.kind === 'password'" secret-key="dbPassword" :label="label(field)" />
+        <div v-else-if="field.kind === 'boolean'" class="flex items-center gap-2">
           <CommonCheckbox
             :id="inputId(field)"
             :model-value="value(field) === 'true'"
@@ -94,6 +107,7 @@ const inputId = (field: ConnectionFieldSpec): string => `connections-form-${fiel
             :aria-invalid="props.errors[field.key] !== undefined || undefined"
             :data-testid="`connections.form.field.${field.key}`"
             @update:model-value="(v) => set(field, String(v))"
+            @paste="onPaste($event, field)"
           />
         </template>
         <p v-if="field.help" class="text-muted-foreground text-xs">{{ field.help }}</p>
