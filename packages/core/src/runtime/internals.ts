@@ -2,9 +2,13 @@ import { ftError, type ConnectionState, type FtError } from '@suite/contracts';
 
 import type { ConnectionManager, OriginPort } from '../services';
 import type { RuntimeConnectionManager } from './connection-manager';
+import type { EditsService } from './edits';
 import type { PromptManager } from './prompts';
 import type { QueryRunner } from './query/runner';
+import type { SchemaService } from './schema/service';
 import type { SshApi } from './ssh-api';
+import type { StructureService } from './structure';
+import type { TableService } from './table';
 
 /**
  * What the runtime's handlers need beyond the frozen CoreServices interface (spec 02 §6.3): the prompt manager, the
@@ -16,6 +20,14 @@ export interface RuntimeInternals {
   ssh: SshApi;
   /** query.run and query.cancel (1.6c). */
   queries: QueryRunner;
+  /** schema.* and the introspection caches (1.6d). */
+  schema: SchemaService;
+  /** table.* (1.6d). */
+  table: TableService;
+  /** edits.* (1.6d). */
+  edits: EditsService;
+  /** structure.* (1.6d). */
+  structure: StructureService;
   /** Drops cached structure for a connection (after DDL; used by 1.6c and 1.6d). */
   invalidate(connectionId: string): void;
   connectionState(connectionId: string): { state: ConnectionState; error: FtError | null };
@@ -25,8 +37,11 @@ export interface RuntimeInternals {
   debugState(): unknown[];
 }
 
-const registry = new WeakMap<ConnectionManager, Omit<RuntimeInternals, 'queries'>>();
-const queryRunners = new WeakMap<ConnectionManager, QueryRunner>();
+/** The services createRuntime builds after the connection manager. */
+export type DataServices = Pick<RuntimeInternals, 'queries' | 'schema' | 'table' | 'edits' | 'structure'>;
+
+const registry = new WeakMap<ConnectionManager, Omit<RuntimeInternals, keyof DataServices>>();
+const dataServices = new WeakMap<ConnectionManager, DataServices>();
 
 export function registerInternals(
   connections: RuntimeConnectionManager,
@@ -44,24 +59,39 @@ export function registerInternals(
   });
 }
 
-/** Adds the query runner, which createRuntime builds after the connection manager. */
-export function registerQueries(connections: ConnectionManager, queries: QueryRunner): void {
-  queryRunners.set(connections, queries);
+/** Adds the query runner and the data services, which createRuntime builds after the connection manager. */
+export function registerServices(connections: ConnectionManager, services: DataServices): void {
+  dataServices.set(connections, services);
 }
 
 export function runtimeInternals(services: { connections: ConnectionManager }): RuntimeInternals {
   const internals = registry.get(services.connections);
   if (!internals) throw ftError('INTERNAL', 'The connection runtime was not created by createRuntime');
+  const data = (): DataServices => {
+    const found = dataServices.get(services.connections);
+    if (!found) throw ftError('INTERNAL', 'The query runner was not created by createRuntime');
+    return found;
+  };
   return {
     ...internals,
     async releaseOrigin(origin) {
-      queryRunners.get(services.connections)?.releaseOrigin(origin);
+      dataServices.get(services.connections)?.queries.releaseOrigin(origin);
       await internals.releaseOrigin(origin);
     },
     get queries() {
-      const queries = queryRunners.get(services.connections);
-      if (!queries) throw ftError('INTERNAL', 'The query runner was not created by createRuntime');
-      return queries;
+      return data().queries;
+    },
+    get schema() {
+      return data().schema;
+    },
+    get table() {
+      return data().table;
+    },
+    get edits() {
+      return data().edits;
+    },
+    get structure() {
+      return data().structure;
     },
   };
 }

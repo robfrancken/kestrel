@@ -68,15 +68,7 @@ describe('startCore', () => {
       code: 'UNSUPPORTED',
       message: 'jobs.list is not implemented yet (WP 2.5)',
     });
-    await expect(
-      core.table.sql({
-        ref: { connectionId: 'c', database: null, schema: null, name: 't', kind: 'table' },
-        filters: null,
-        sort: [],
-        offset: 0,
-        limit: 1,
-      }),
-    ).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+    await expect(core.connections.external.detect()).rejects.toMatchObject({ code: 'UNSUPPORTED' });
   });
 
   it('validates params before any handler runs', async () => {

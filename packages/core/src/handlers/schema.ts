@@ -1,16 +1,31 @@
-import { defineHandlers, pendingHandlers } from '../server/handlers';
+import { runtimeInternals } from '../runtime/internals';
+import { defineHandlers } from '../server/handlers';
 
-// WP 0.2 stub (spec 02 §6.4). WP 1.6 owns this file and replaces it with the real handlers.
-export default defineHandlers(
-  pendingHandlers('1.6', [
-    'schema.databases',
-    'schema.schemas',
-    'schema.objects',
-    'schema.table',
-    'schema.ddl',
-    'schema.search',
-    'schema.completion',
-    'schema.types',
-    'schema.refresh',
-  ]),
-);
+// schema.* (spec 02 §5.8): cached introspection through the connection's meta session.
+export default defineHandlers({
+  'schema.databases': ({ connectionId }, { services }) =>
+    runtimeInternals(services).schema.databases(connectionId),
+
+  'schema.schemas': ({ connectionId, database }, { services }) =>
+    runtimeInternals(services).schema.schemas(connectionId, database),
+
+  'schema.objects': ({ connectionId, database, schema, kinds }, { services }) =>
+    runtimeInternals(services).schema.objects(connectionId, database, schema, kinds),
+
+  'schema.table': ({ ref }, { services }) => runtimeInternals(services).schema.table(ref),
+
+  'schema.ddl': async ({ ref }, { services }) => ({ sql: await runtimeInternals(services).schema.ddl(ref) }),
+
+  'schema.completion': ({ connectionId, database, schema }, { services }) =>
+    runtimeInternals(services).schema.completion(connectionId, database, schema),
+
+  'schema.types': ({ connectionId, database }, { services }) =>
+    runtimeInternals(services).schema.types(connectionId, database),
+
+  'schema.refresh': ({ connectionId, database, schema }, { services }) => {
+    runtimeInternals(services).schema.refresh(connectionId, { database, schema });
+  },
+
+  'schema.search': ({ connectionId, query, kinds, limit }, { services }) =>
+    runtimeInternals(services).schema.search(connectionId, query, kinds, limit),
+});

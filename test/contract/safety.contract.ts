@@ -3,10 +3,7 @@ import { expect } from 'vitest';
 
 import { contract } from './_harness';
 
-// safety.* (spec 02 §5.15). Owner: WP 1.6. Classifying needs the driver's dialect, which the core's built-in drivers
-// provide from WP 1.3 on; packages/core/test/safety covers it with FakeDriver meanwhile.
-
-const LIVE = { mockOnly: '1.3' };
+// safety.* (spec 02 §5.15). Owner: WP 1.6. Classifying uses the driver's dialect (the built-in drivers' since WP 1.3).
 
 const draft = (extra: Partial<ConnectionDraft> = {}): ConnectionDraft => ({
   name: 'Safety',
@@ -55,25 +52,21 @@ contract('safety', ({ test }) => {
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
-  test(
-    'splits and classifies a script with offsets in the text',
-    async ({ core }) => {
-      const saved = await core.connections.save({ draft: draft() });
-      const { statements } = await core.safety.classify({
-        connectionId: saved.id,
-        sql: 'SELECT 1; DROP TABLE t',
-      });
-      expect(statements).toMatchObject([
-        { index: 0, sql: 'SELECT 1', start: 0, end: 8, classification: { kind: 'read', destructive: false } },
-        {
-          index: 1,
-          sql: 'DROP TABLE t',
-          start: 10,
-          end: 22,
-          classification: { kind: 'ddl', destructive: true },
-        },
-      ]);
-    },
-    LIVE,
-  );
+  test('splits and classifies a script with offsets in the text', async ({ core }) => {
+    const saved = await core.connections.save({ draft: draft() });
+    const { statements } = await core.safety.classify({
+      connectionId: saved.id,
+      sql: 'SELECT 1; DROP TABLE t',
+    });
+    expect(statements).toMatchObject([
+      { index: 0, sql: 'SELECT 1', start: 0, end: 8, classification: { kind: 'read', destructive: false } },
+      {
+        index: 1,
+        sql: 'DROP TABLE t',
+        start: 10,
+        end: 22,
+        classification: { kind: 'ddl', destructive: true },
+      },
+    ]);
+  });
 });
