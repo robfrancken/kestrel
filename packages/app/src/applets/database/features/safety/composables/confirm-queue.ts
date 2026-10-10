@@ -1,27 +1,36 @@
-import type { ConfirmationRequired, SafetyOrigin } from '@suite/contracts';
+import type { ConfirmationRequired, EnvironmentTag, SafeModeLevel, SafetyOrigin } from '@suite/contracts';
 import { shallowRef, type ShallowRef } from 'vue';
 
-// executionConfirm requests wait here; ConfirmDialog.vue shows the first one and answers it.
+// Requests for the feature's dialogs wait here; each dialog shows the first one of its queue and answers it.
 
 export type ExecutionRequest = ConfirmationRequired & { origin: SafetyOrigin };
 
-export interface PendingConfirm {
+/** Lowering safe mode on a production connection (WP 2.6 item 2). */
+export interface LowerLevelRequest {
+  connectionName: string;
+  environment: EnvironmentTag;
+  from: SafeModeLevel;
+  to: SafeModeLevel;
+  requireTypedName: boolean;
+}
+
+export interface Pending<R> {
   id: number;
-  request: ExecutionRequest;
+  request: R;
   resolve(ok: boolean): void;
 }
 
-export interface ConfirmQueue {
-  readonly items: Readonly<ShallowRef<readonly PendingConfirm[]>>;
-  push(request: ExecutionRequest): Promise<boolean>;
+export interface ConfirmQueue<R> {
+  readonly items: Readonly<ShallowRef<readonly Pending<R>[]>>;
+  push(request: R): Promise<boolean>;
   /** Answers a request once and removes it; a second answer for the same id is ignored. */
   answer(id: number, ok: boolean): void;
   /** Answers everything with false (the feature is being torn down). */
   cancelAll(): void;
 }
 
-export function createConfirmQueue(): ConfirmQueue {
-  const items = shallowRef<readonly PendingConfirm[]>([]);
+export function createConfirmQueue<R>(): ConfirmQueue<R> {
+  const items = shallowRef<readonly Pending<R>[]>([]);
   let next = 1;
   return {
     items,

@@ -1,14 +1,28 @@
+import { ShieldCheck } from '@lucide/vue';
+import type { SafeModeLevel } from '@suite/contracts';
 import { createApp } from 'vue';
 
 import { defineFeature, type FeatureContext } from '../../../../shell/types';
-import { createConfirmQueue } from './composables/confirm-queue';
+import {
+  createConfirmQueue,
+  type ConfirmQueue,
+  type ExecutionRequest,
+  type LowerLevelRequest,
+} from './composables/confirm-queue';
 import { SAFETY_CONTEXT } from './composables/context';
+import { createSafetyController, statusMenuOpen, type SafetyController } from './composables/safety';
 
 // WP 2.6: safe-mode UX and environment cues (SAFE-1 UI, SAFE-2, SAFE-4). The feature replaces the shell's basic
 // executionConfirm with the rich dialog; other features read the level from the `safety.level` context key.
 
+let controller: SafetyController | null = null;
+
 /** Mounts the feature's dialogs in a small app of their own on <body>; they portal like any other overlay. */
-function mountDialogs(ctx: FeatureContext, queue: ReturnType<typeof createConfirmQueue>): () => void {
+function mountDialogs(
+  ctx: FeatureContext,
+  queue: ConfirmQueue<ExecutionRequest>,
+  lowerQueue: ConfirmQueue<LowerLevelRequest>,
+): () => void {
   const el = document.createElement('div');
   el.dataset['testid'] = 'safety.host';
   document.body.append(el);
@@ -16,7 +30,7 @@ function mountDialogs(ctx: FeatureContext, queue: ReturnType<typeof createConfir
   let disposed = false;
   void import('./components/SafetyHost.vue').then(({ default: SafetyHost }) => {
     if (disposed) return;
-    app = createApp(SafetyHost, { queue });
+    app = createApp(SafetyHost, { queue, lowerQueue });
     app.provide(SAFETY_CONTEXT, ctx);
     app.mount(el);
   });
@@ -29,13 +43,53 @@ function mountDialogs(ctx: FeatureContext, queue: ReturnType<typeof createConfir
 
 export default defineFeature({
   id: 'safety',
+  commands: [
+    {
+      id: 'safety.changeLevel',
+      title: 'safety.command.changeLevel',
+      category: 'safety.category',
+      icon: ShieldCheck,
+      when: (c) => c['connection.id'] !== null,
+      run: (args: { level?: SafeModeLevel | 'default'; connectionId?: string } | undefined) => {
+        if (!args?.level) {
+          statusMenuOpen.value = true;
+          return false;
+        }
+        return controller?.changeLevel(args.level, args.connectionId) ?? false;
+      },
+    },
+  ],
+  statusBarItems: [
+    {
+      id: 'safety.mode',
+      align: 'left',
+      order: 10,
+      component: () => import('./components/SafeModeStatus.vue'),
+      when: (c) => c['connection.id'] !== null,
+    },
+  ],
+  settingsSections: [
+    {
+      id: 'safety',
+      title: 'safety.settings.title',
+      order: 40,
+      component: () => import('./components/SafetySettings.vue'),
+    },
+  ],
   setup(ctx) {
-    const queue = createConfirmQueue();
+    const queue = createConfirmQueue<ExecutionRequest>();
+    const lowerQueue = createConfirmQueue<LowerLevelRequest>();
     ctx.services.register('executionConfirm', { confirm: (request) => queue.push(request) });
-    const unmount = mountDialogs(ctx, queue);
+    const safety = createSafetyController(ctx, lowerQueue);
+    controller = safety;
+    const unmount = mountDialogs(ctx, queue, lowerQueue);
     return () => {
       queue.cancelAll();
+      lowerQueue.cancelAll();
       unmount();
+      safety.dispose();
+      if (controller === safety) controller = null;
+      statusMenuOpen.value = false;
     };
   },
 });

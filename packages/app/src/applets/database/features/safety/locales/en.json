@@ -57,6 +57,47 @@
       "typedExplanation": "This is a production connection and at least one statement can't be undone. Type {name} to confirm.",
       "typedLabel": "Connection name",
       "cancel": "Cancel"
+    },
+    "category": "Safety",
+    "command": {
+      "changeLevel": "Change safe mode level"
+    },
+    "level": {
+      "off": "Off",
+      "confirmDestructive": "Confirm destructive",
+      "confirmWrites": "Confirm writes",
+      "confirmAll": "Confirm all",
+      "readOnly": "Read-only"
+    },
+    "status": {
+      "label": "Safe mode: {level}. Change safe mode",
+      "menuTitle": "Safe mode",
+      "environmentDefault": "Environment default ({level})"
+    },
+    "help": {
+      "title": "How safe mode works",
+      "off": "Everything runs without asking.",
+      "confirmDestructive": "Asks before statements that drop, truncate or change every row.",
+      "confirmWrites": "Asks before anything that changes data or structure.",
+      "confirmAll": "Asks before every statement you run from the editor or a SQL file.",
+      "readOnly": "Only reads run. Changes are refused, and the session itself is read-only.",
+      "production": "On production, destructive statements also need the connection name typed."
+    },
+    "lower": {
+      "heading": "Lower safe mode on {connection} ({environment})?",
+      "message": "Safe mode goes from {from} to {to}. Statements will run with fewer checks.",
+      "typedExplanation": "Turning safe mode off on production removes every check. Type {name} to confirm.",
+      "confirm": "Change to {level}"
+    },
+    "settings": {
+      "title": "Safety",
+      "defaultsTitle": "Default safe mode per environment",
+      "defaultsHint": "Connections set to \"Environment default\" use these levels.",
+      "environment": "Environment",
+      "level": "Safe mode",
+      "typedConfirmation": "Type the connection name for destructive statements on production",
+      "typedConfirmationHint": "Asks you to type the connection name before a destructive statement runs on a production connection.",
+      "saveFailed": "Couldn't save the safety settings"
     }
   }
 }

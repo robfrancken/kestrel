@@ -14,18 +14,18 @@ import {
 } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
 
-import type { ConfirmQueue, PendingConfirm } from '../composables/confirm-queue';
+import type { ConfirmQueue, ExecutionRequest, Pending } from '../composables/confirm-queue';
 import { useSafetyContext } from '../composables/context';
 import { actionKey, headingKey, originKey } from '../composables/reasons';
 import StatementList from './StatementList.vue';
 
 // The rich executionConfirm dialog (WP 2.6 item 1, SAFE-1, SAFE-2). Default focus is Cancel; with
 // `requireTypedName`, nothing confirms (button, Enter, double-click) until the exact connection name is typed.
-const props = defineProps<{ queue: ConfirmQueue }>();
+const props = defineProps<{ queue: ConfirmQueue<ExecutionRequest> }>();
 const ctx = useSafetyContext();
 const t = (key: string, params?: Record<string, unknown>): string => ctx.i18n.t(key, params);
 
-const current = computed<PendingConfirm | null>(() => props.queue.items.value[0] ?? null);
+const current = computed<Pending<ExecutionRequest> | null>(() => props.queue.items.value[0] ?? null);
 const typed = shallowRef('');
 
 watch(
