@@ -1,4 +1,4 @@
-import type { ExternalSource, ImportCandidate } from '@suite/contracts';
+import type { ConnectionConfig, ExternalSource, ImportCandidate } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import { computed, ref, shallowRef } from 'vue';
 
@@ -26,20 +26,34 @@ export interface Summary {
   needPassword: string[];
 }
 
-/** What the import did, in the user's terms. `items` are the candidates sent, in order. */
+/** Whether a saved connection will ask for a password when it connects (spec 01 §4.7: 'ask', or nothing stored). */
+function asksForPassword(config: ConnectionConfig): boolean {
+  const stored = new Set(config.storedSecrets);
+  if (Object.values(config.secretPolicy).includes('ask')) return true;
+  if (config.engine !== 'sqlite' && !stored.has('dbPassword')) return true;
+  return (config.ssh?.hops ?? []).some(
+    (hop, i) => hop.auth === 'password' && !stored.has(`sshPassword:${i}`),
+  );
+}
+
+/**
+ * What the import did, in the user's terms. `items` are the candidates sent, in order; `saved` the connections as
+ * stored afterwards, so names include " (imported)" and passwords reflect what was really stored.
+ */
 export function summarize(
   items: readonly ImportCandidate[],
   result: { imported: string[]; skipped: { key: string; reason: string }[] },
+  saved: readonly ConnectionConfig[],
 ): Summary {
-  const skippedKeys = new Set(result.skipped.map((s) => s.key));
-  const done = items.filter((c) => !skippedKeys.has(c.key));
+  const byId = new Map(saved.map((c) => [c.id, c]));
+  const imported = result.imported.map((id) => ({ id, config: byId.get(id) }));
   return {
-    imported: done.map((c, i) => ({ id: result.imported[i] ?? '', name: c.name })),
+    imported: imported.map(({ id, config }) => ({ id, name: config?.name ?? id })),
     skipped: result.skipped.map((s) => ({
       name: items.find((c) => c.key === s.key)?.name ?? s.key,
       reason: s.reason,
     })),
-    needPassword: done.filter((c) => !c.secretsIncluded && c.engine !== 'sqlite').map((c) => c.name),
+    needPassword: imported.flatMap(({ config }) => (config && asksForPassword(config) ? [config.name] : [])),
   };
 }
 
@@ -159,7 +173,8 @@ export function useImportWizard(core: CoreClient, options: { onImported?: () => 
         items: items.map(({ key, draft }) => ({ key, draft })),
         groupId: groupId.value,
       });
-      summary.value = summarize(items, result);
+      const { connections } = await core.connections.list();
+      summary.value = summarize(items, result, connections);
       step.value = 'summary';
       await options.onImported?.();
     });

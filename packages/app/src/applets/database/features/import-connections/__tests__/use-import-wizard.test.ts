@@ -1,4 +1,4 @@
-import type { ConnectionDraft, ImportCandidate } from '@suite/contracts';
+import type { ConnectionConfig, ConnectionDraft, ImportCandidate } from '@suite/contracts';
 import { createMockCoreClient } from '@suite/mock-core/testing';
 import type { CoreClient } from '@suite/rpc';
 import { describe, expect, it, vi } from 'vitest';
@@ -35,27 +35,62 @@ const candidate = (key: string, name: string, extra: Partial<ImportCandidate> = 
   ...extra,
 });
 
+const saved = (id: string, name: string, extra: Partial<ConnectionConfig> = {}): ConnectionConfig => ({
+  ...draft(name),
+  id,
+  order: 0,
+  storedSecrets: [],
+  createdAt: '',
+  updatedAt: '',
+  lastUsedAt: null,
+  ...extra,
+});
+
 describe('summarize', () => {
-  it('pairs imported ids with their candidates, names the skipped ones, and lists who needs a password', () => {
+  it('names imported connections as saved, names the skipped ones, and lists who will ask for a password', () => {
     const items = [
       candidate('a', 'Alpha'),
       candidate('b', 'Beta', { secretsIncluded: true }),
       candidate('c', 'Gamma'),
       candidate('d', 'File', { engine: 'sqlite', draft: draft('File', 'sqlite') }),
+      candidate('e', 'Tunnel', { secretsIncluded: true }),
     ];
-    const summary = summarize(items, {
-      imported: ['id-a', 'id-b', 'id-d'],
-      skipped: [{ key: 'c', reason: 'No driver' }],
-    });
+    const summary = summarize(
+      items,
+      { imported: ['id-a', 'id-b', 'id-d', 'id-e'], skipped: [{ key: 'c', reason: 'No driver' }] },
+      [
+        saved('id-a', 'Alpha (imported)'),
+        // Its password was dropped (weak secret storage turned it into 'ask').
+        saved('id-b', 'Beta', { secretPolicy: { dbPassword: 'ask' } }),
+        saved('id-d', 'File', { engine: 'sqlite', file: '/x.db', host: null }),
+        // Its database password was stored, but the SSH hop's password wasn't.
+        saved('id-e', 'Tunnel', {
+          storedSecrets: ['dbPassword'],
+          ssh: {
+            hops: [{ alias: null, host: 'b', port: null, user: 'u', auth: 'password', keyFile: null }],
+          },
+        }),
+      ],
+    );
     expect(summary).toEqual({
       imported: [
-        { id: 'id-a', name: 'Alpha' },
+        { id: 'id-a', name: 'Alpha (imported)' },
         { id: 'id-b', name: 'Beta' },
         { id: 'id-d', name: 'File' },
+        { id: 'id-e', name: 'Tunnel' },
       ],
       skipped: [{ name: 'Gamma', reason: 'No driver' }],
-      needPassword: ['Alpha'],
+      needPassword: ['Alpha (imported)', 'Beta', 'Tunnel'],
     });
+  });
+
+  it('counts a connection with every secret stored as not needing a password', () => {
+    const summary = summarize(
+      [candidate('a', 'Alpha', { secretsIncluded: true })],
+      { imported: ['id-a'], skipped: [] },
+      [saved('id-a', 'Alpha', { storedSecrets: ['dbPassword'] })],
+    );
+    expect(summary.needPassword).toEqual([]);
   });
 });
 
@@ -93,10 +128,7 @@ describe('useImportWizard', () => {
     await wizard.runImport();
     expect(onImported).toHaveBeenCalled();
     expect(wizard.step.value).toBe('summary');
-    expect(wizard.summary.value?.imported.map((i) => i.name)).toEqual([
-      'Analytics (TablePlus)',
-      'Legacy MySQL',
-    ]);
+    expect(wizard.summary.value?.imported.map((i) => i.name)).toEqual(['Analytics', 'Legacy MySQL']);
     const { groups, connections } = await core.connections.list();
     const group = groups.find((g) => g.name === 'TablePlus');
     expect(connections.filter((c) => c.groupId === group?.id).map((c) => c.name)).toEqual([
@@ -114,6 +146,11 @@ describe('useImportWizard', () => {
     const importFn = vi.fn(() => Promise.resolve({ imported: ['id-1'], skipped: [] }));
     const core = {
       connections: {
+        list: () =>
+          Promise.resolve({
+            connections: [saved('id-1', 'Warehouse', { storedSecrets: ['dbPassword'] })],
+            groups: [],
+          }),
         external: {
           detect: () =>
             Promise.resolve({ sources: [{ source: 'dbeaver', found: true, path: '/x', count: 1 }] }),
