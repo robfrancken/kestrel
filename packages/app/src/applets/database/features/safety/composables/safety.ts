@@ -1,4 +1,4 @@
-import type { ConnectionConfig, ConnectionDraft, SafeModeLevel } from '@suite/contracts';
+import type { ConnectionConfig, ConnectionDraft, EnvironmentTag, SafeModeLevel } from '@suite/contracts';
 import { shallowRef, watch } from 'vue';
 
 import { useConnectionsStore } from '../../../../../shell/stores/connections';
@@ -16,6 +16,8 @@ export const statusMenuOpen = shallowRef(false);
 export interface SafetyController {
   /** Saves the level on the connection (default: the active one); false if the user cancelled. */
   changeLevel(level: SafeModeLevel | 'default', connectionId?: string): Promise<boolean>;
+  /** Saves `safety.defaultLevels[environment]`; lowering production's asks first. False if the user cancelled. */
+  setDefaultLevel(environment: EnvironmentTag, level: SafeModeLevel): Promise<boolean>;
   dispose(): void;
 }
 
@@ -55,7 +57,9 @@ export function createSafetyController(
     const to = effectiveLevel(level, config.environment, defaults);
     if (config.environment === 'production' && isLowering(from, to)) {
       const ok = await lowerQueue.push({
+        scope: 'connection',
         connectionName: config.name,
+        typedText: config.name,
         environment: config.environment,
         from,
         to,
@@ -69,6 +73,31 @@ export function createSafetyController(
     return true;
   }
 
+  async function setDefaultLevel(environment: EnvironmentTag, level: SafeModeLevel): Promise<boolean> {
+    const defaults = settings.settings['safety.defaultLevels'];
+    const from = defaults[environment];
+    if (from === level) return true;
+    // Every production connection on "Environment default" follows this, so it gets the same check as one does.
+    if (environment === 'production' && isLowering(from, level)) {
+      const name = ctx.i18n.t(`safety.environmentName.${environment}`);
+      const ok = await lowerQueue.push({
+        scope: 'environmentDefault',
+        connectionName: name,
+        typedText: name,
+        environment,
+        from,
+        to: level,
+        requireTypedName: level === 'off' && settings.settings['safety.typedConfirmationForProduction'],
+      });
+      if (!ok) return false;
+    }
+    await settings.set('safety.defaultLevels', {
+      ...settings.settings['safety.defaultLevels'],
+      [environment]: level,
+    });
+    return true;
+  }
+
   // Connections on "default" follow `safety.defaultLevels` (acceptance criterion 5).
   const stop = watch(
     () => settings.settings['safety.defaultLevels'],
@@ -78,5 +107,5 @@ export function createSafetyController(
     },
   );
 
-  return { changeLevel, dispose: stop };
+  return { changeLevel, setDefaultLevel, dispose: stop };
 }

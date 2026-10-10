@@ -28,10 +28,14 @@ function failed(): void {
   shell.toasts.show({ kind: 'error', title: t('safety.settings.saveFailed') });
 }
 
-function setLevel(environment: EnvironmentTag, value: string): void {
+async function setLevel(environment: EnvironmentTag, select: HTMLSelectElement): Promise<void> {
+  const value = select.value;
   if (!LEVELS.includes(value as SafeModeLevel)) return;
-  const levels = { ...settings.settings['safety.defaultLevels'], [environment]: value as SafeModeLevel };
-  settings.set('safety.defaultLevels', levels).catch(failed);
+  // Lowering production's default asks first (safety.setDefaultLevel); on Cancel the select shows the stored value.
+  const saved = await shell.commands
+    .execute('safety.setDefaultLevel', { environment, level: value as SafeModeLevel })
+    .catch(() => (failed(), false));
+  if (saved !== true) select.value = settings.settings['safety.defaultLevels'][environment];
 }
 
 function setTyped(value: boolean): void {
@@ -62,7 +66,7 @@ function setTyped(value: boolean): void {
               :id="`safety-settings-${env}`"
               :model-value="settings.settings['safety.defaultLevels'][env]"
               :data-testid="`safety.settings.level.${env}`"
-              @change="(event: Event) => setLevel(env, (event.target as HTMLSelectElement).value)"
+              @change="(event: Event) => void setLevel(env, event.target as HTMLSelectElement)"
             >
               <CommonNativeSelectOption v-for="level in LEVELS" :key="level" :value="level">{{
                 t(levelKey(level))

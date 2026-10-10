@@ -88,7 +88,8 @@ function focusCancel(event: Event): void {
 <template>
   <CommonAlertDialog :open="current !== null" @update:open="(open: boolean) => !open && dismissed()">
     <CommonAlertDialogContent
-      v-if="request"
+      v-if="current && request"
+      :key="current.id"
       class="sm:max-w-2xl"
       data-testid="safety.confirm.dialog"
       @open-auto-focus="focusCancel"
@@ -97,11 +98,10 @@ function focusCancel(event: Event): void {
         <CommonAlertDialogTitle class="flex flex-wrap items-center gap-2">
           <span data-testid="safety.confirm.heading">{{ t(headingKey(request.origin), params) }}</span>
           <CommonBadge
-            variant="outline"
-            class="font-medium"
+            class="border-transparent font-medium"
             :style="{
-              color: `var(--env-${request.environment})`,
-              borderColor: `var(--env-${request.environment})`,
+              background: `var(--env-${request.environment})`,
+              color: `var(--env-${request.environment}-foreground)`,
             }"
             data-testid="safety.confirm.environment"
             >{{ t(`shell.environment.${request.environment}`) }}</CommonBadge

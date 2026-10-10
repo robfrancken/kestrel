@@ -33,8 +33,7 @@ watch(current, (item, previous) => {
 
 const canConfirm = computed(
   () =>
-    request.value !== null &&
-    (!request.value.requireTypedName || typed.value === request.value.connectionName),
+    request.value !== null && (!request.value.requireTypedName || typed.value === request.value.typedText),
 );
 
 function answer(ok: boolean): void {
@@ -58,10 +57,15 @@ function focusCancel(event: Event): void {
 
 <template>
   <CommonAlertDialog :open="current !== null" @update:open="(open: boolean) => !open && dismissed()">
-    <CommonAlertDialogContent v-if="request" data-testid="safety.lower.dialog" @open-auto-focus="focusCancel">
+    <CommonAlertDialogContent
+      v-if="current && request"
+      :key="current.id"
+      data-testid="safety.lower.dialog"
+      @open-auto-focus="focusCancel"
+    >
       <CommonAlertDialogHeader>
         <CommonAlertDialogTitle data-testid="safety.lower.heading">{{
-          t('safety.lower.heading', {
+          t(request.scope === 'connection' ? 'safety.lower.heading' : 'safety.lower.defaultHeading', {
             connection: request.connectionName,
             environment: t(`safety.environmentName.${request.environment}`),
           })
@@ -72,7 +76,14 @@ function focusCancel(event: Event): void {
       </CommonAlertDialogHeader>
       <div v-if="request.requireTypedName" class="grid gap-1.5">
         <p class="text-sm" data-testid="safety.lower.typedExplanation">
-          {{ t('safety.lower.typedExplanation', { name: request.connectionName }) }}
+          {{
+            t(
+              request.scope === 'connection'
+                ? 'safety.lower.typedExplanation'
+                : 'safety.lower.defaultTypedExplanation',
+              { name: request.typedText },
+            )
+          }}
         </p>
         <CommonLabel for="safety-lower-typed">{{ t('safety.confirm.typedLabel') }}</CommonLabel>
         <CommonInput
@@ -80,7 +91,7 @@ function focusCancel(event: Event): void {
           v-model="typed"
           autocomplete="off"
           spellcheck="false"
-          :placeholder="request.connectionName"
+          :placeholder="request.typedText"
           data-testid="safety.lower.typedName"
           @keydown.enter.prevent="confirm()"
         />

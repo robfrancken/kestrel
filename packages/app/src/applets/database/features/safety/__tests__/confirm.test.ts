@@ -66,6 +66,30 @@ describe('safety executionConfirm', () => {
     expect(badge?.getAttribute('style')).toContain('--env-production');
   });
 
+  it('fills the environment badge so its text meets AA (env colour + its foreground token)', async () => {
+    const a = await mountSafety();
+    void confirmService(a).confirm(confirmation());
+    await waitFor('safety.confirm.dialog');
+    const style = byTestId('safety.confirm.environment')?.getAttribute('style') ?? '';
+    expect(style).toContain('background: var(--env-staging)');
+    expect(style).toContain('color: var(--env-staging-foreground)');
+  });
+
+  it('moves focus back to Cancel for the next queued request', async () => {
+    const a = await mountSafety();
+    void confirmService(a).confirm(confirmation({ connectionName: 'first' }));
+    const second = track(confirmService(a).confirm(confirmation({ connectionName: 'second' })));
+    const confirm = await waitFor('safety.confirm.confirm');
+    confirm.focus();
+    confirm.click();
+    await settle(30);
+    expect(text('safety.confirm.heading')).toContain('second');
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('safety.confirm.cancel');
+    key(document.activeElement!, 'Enter');
+    await settle(10);
+    expect(second.value).not.toBe(true);
+  });
+
   it('lists each statement with highlighting, a kind chip and reasons in plain words', async () => {
     const a = await mountSafety();
     void confirmService(a).confirm(destructiveOnProduction());

@@ -5,9 +5,15 @@ import { shallowRef, type ShallowRef } from 'vue';
 
 export type ExecutionRequest = ConfirmationRequired & { origin: SafetyOrigin };
 
-/** Lowering safe mode on a production connection (WP 2.6 item 2). */
+/**
+ * Lowering safe mode on a production connection, or the default level for production connections (WP 2.6 item 2).
+ * `typedText` is what must be typed when `requireTypedName`: the connection name, or the environment's name.
+ */
 export interface LowerLevelRequest {
+  scope: 'connection' | 'environmentDefault';
+  /** The connection's name; for an environment default, the environment's name. */
   connectionName: string;
+  typedText: string;
   environment: EnvironmentTag;
   from: SafeModeLevel;
   to: SafeModeLevel;

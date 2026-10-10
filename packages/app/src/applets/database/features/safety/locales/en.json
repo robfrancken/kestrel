@@ -60,7 +60,8 @@
     },
     "category": "Safety",
     "command": {
-      "changeLevel": "Change safe mode level"
+      "changeLevel": "Change safe mode level",
+      "setDefaultLevel": "Set the default safe mode for an environment"
     },
     "level": {
       "off": "Off",
@@ -87,7 +88,9 @@
       "heading": "Lower safe mode on {connection} ({environment})?",
       "message": "Safe mode goes from {from} to {to}. Statements will run with fewer checks.",
       "typedExplanation": "Turning safe mode off on production removes every check. Type {name} to confirm.",
-      "confirm": "Change to {level}"
+      "confirm": "Change to {level}",
+      "defaultHeading": "Lower the default safe mode for {environment} connections?",
+      "defaultTypedExplanation": "Every production connection set to \"Environment default\" will run without checks. Type {name} to confirm."
     },
     "settings": {
       "title": "Safety",

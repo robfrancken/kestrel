@@ -1,5 +1,5 @@
 import { ShieldCheck } from '@lucide/vue';
-import type { SafeModeLevel } from '@suite/contracts';
+import type { EnvironmentTag, SafeModeLevel } from '@suite/contracts';
 import { createApp } from 'vue';
 
 import { defineFeature, type FeatureContext } from '../../../../shell/types';
@@ -58,6 +58,15 @@ export default defineFeature({
         }
         return controller?.changeLevel(args.level, args.connectionId) ?? false;
       },
+    },
+    {
+      id: 'safety.setDefaultLevel',
+      title: 'safety.command.setDefaultLevel',
+      category: 'safety.category',
+      palette: false,
+      global: true,
+      run: (args: { environment: EnvironmentTag; level: SafeModeLevel }) =>
+        controller?.setDefaultLevel(args.environment, args.level) ?? false,
     },
   ],
   statusBarItems: [
