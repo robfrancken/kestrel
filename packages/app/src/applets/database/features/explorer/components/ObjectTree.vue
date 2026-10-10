@@ -1,10 +1,19 @@
 <script setup lang="ts">
+import type { ObjectRef } from '@suite/contracts';
+import {
+  CommonContextMenu,
+  CommonContextMenuContent,
+  CommonContextMenuItem,
+  CommonContextMenuSeparator,
+  CommonContextMenuTrigger,
+} from '@suite/ui-kit';
 import { useVirtualizer } from '@tanstack/vue-virtual';
-import { computed, shallowRef, watch } from 'vue';
+import { computed, nextTick, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useSettingsStore } from '../../../../../shell/stores/settings';
-import { useShell } from '../../../../../shell/use-shell';
+import { useShell, useShellInternal } from '../../../../../shell/use-shell';
+import { objectMenu } from '../composables/menu';
 import { substringMatcher } from '../composables/filter';
 import { buildRows, defaultAction, groupKinds, type TreeRow } from '../composables/tree-model';
 import { createTypeahead } from '../composables/typeahead';
@@ -16,7 +25,9 @@ import TreeNode from './TreeNode.vue';
 const store = useExplorerStore();
 const shell = useShell();
 const settings = useSettingsStore();
-const { t } = useI18n();
+const i18n = useI18n();
+const { t } = i18n;
+const internal = useShellInternal();
 
 const scroller = shallowRef<HTMLElement | null>(null);
 const rowHeight = computed(() => (settings.get('appearance.density') === 'comfortable' ? 28 : 24));
@@ -117,6 +128,13 @@ function onKeydown(event: KeyboardEvent): void {
     case 'Enter':
       if (row) activate(row);
       break;
+    case 'ContextMenu':
+      openMenuFromKeyboard();
+      break;
+    case 'F10':
+      if (!event.shiftKey) return;
+      openMenuFromKeyboard();
+      break;
     default: {
       if (event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey || event.key === ' ')
         return;
@@ -140,46 +158,125 @@ function onDblclick(index: number): void {
   if (row?.type === 'object') activate(row);
 }
 
-defineExpose({
-  rows,
-  select,
-  scrollToId: (id: string) => {
-    const index = indexById.value.get(id);
-    if (index !== undefined) select(index);
+// explorer.reveal selects a row that may not be rendered yet: scroll it into view.
+watch(
+  () => store.revealed,
+  async () => {
+    await nextTick();
+    if (current.value >= 0) select(current.value);
   },
+);
+
+// The object context menu (WP 2.1 item 5): one menu for the tree, filled for the row it opened on. Every feature's
+// `objectContext` contributions show, run with source 'menu'.
+const menuRef = shallowRef<ObjectRef | null>(null);
+const refOfRow = (row: TreeRow | undefined): ObjectRef | null => {
+  if (row?.type === 'object') return row.node.ref;
+  if (row?.type === 'scope') return store.refOf(row.scope);
+  return null;
+};
+const menuEntries = computed(() => {
+  const ref = menuRef.value;
+  if (!ref) return [];
+  return objectMenu(internal.registry.menus, {
+    exists: (id) => internal.commands.exists(id),
+    inScope: (id) => internal.commands.inScope(id),
+    context: { ...internal.context.view, target: { ref, connectionId: ref.connectionId } },
+    title: (id, override) => {
+      const key = override ?? internal.commands.get(id)?.title ?? id;
+      return i18n.te(key) ? t(key) : key;
+    },
+  });
 });
+
+function onContextmenu(event: MouseEvent, index: number): void {
+  const row = rows.value[index];
+  const ref = refOfRow(row);
+  if (!row || !ref) {
+    event.preventDefault();
+    event.stopPropagation();
+    return;
+  }
+  store.selected = row.id;
+  menuRef.value = ref;
+}
+
+/** Shift+F10 and the context-menu key open the menu on the selected row. */
+function openMenuFromKeyboard(): void {
+  const row = rows.value[current.value];
+  const ref = refOfRow(row);
+  if (!row || !ref) return;
+  menuRef.value = ref;
+  const element = document.getElementById(`explorer-node-${row.id}`);
+  const box = element?.getBoundingClientRect();
+  scroller.value?.dispatchEvent(
+    new MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      clientX: (box?.left ?? 0) + 16,
+      clientY: box?.bottom ?? 0,
+    }),
+  );
+}
+
+function runEntry(command: string, args: unknown): void {
+  void internal.commands.run(command, args, 'menu').catch((error: unknown) =>
+    shell.toasts.show({
+      kind: 'error',
+      title: t('explorer.menu.failed'),
+      description: error instanceof Error ? error.message : String(error),
+    }),
+  );
+}
 </script>
 
 <template>
-  <div
-    ref="scroller"
-    role="tree"
-    tabindex="0"
-    class="focus-visible:ring-ring min-h-0 flex-1 overflow-auto outline-none focus-visible:ring-1 focus-visible:ring-inset"
-    :aria-label="t('explorer.panel.title')"
-    :aria-activedescendant="
-      store.selected !== null && current >= 0 ? `explorer-node-${store.selected}` : undefined
-    "
-    data-testid="explorer.tree"
-    @keydown="onKeydown"
-  >
-    <div class="relative w-full" :style="{ height: `${virtualizer.getTotalSize()}px` }">
+  <CommonContextMenu>
+    <CommonContextMenuTrigger as-child>
       <div
-        v-for="item in virtualizer.getVirtualItems()"
-        :key="rows[item.index]?.id ?? item.index"
-        role="none"
-        class="absolute top-0 left-0 w-full"
-        :style="{ transform: `translateY(${item.start}px)` }"
-        @click="onClick(item.index)"
-        @dblclick="onDblclick(item.index)"
+        ref="scroller"
+        role="tree"
+        tabindex="0"
+        class="focus-visible:ring-ring min-h-0 flex-1 overflow-auto outline-none focus-visible:ring-1 focus-visible:ring-inset"
+        :aria-label="t('explorer.panel.title')"
+        :aria-activedescendant="
+          store.selected !== null && current >= 0 ? `explorer-node-${store.selected}` : undefined
+        "
+        data-testid="explorer.tree"
+        @keydown="onKeydown"
       >
-        <TreeNode
-          v-if="rows[item.index]"
-          :row="rows[item.index] as TreeRow"
-          :selected="rows[item.index]?.id === store.selected"
-          :size="rowHeight"
-        />
+        <div class="relative w-full" :style="{ height: `${virtualizer.getTotalSize()}px` }">
+          <div
+            v-for="item in virtualizer.getVirtualItems()"
+            :key="rows[item.index]?.id ?? item.index"
+            role="none"
+            class="absolute top-0 left-0 w-full"
+            :style="{ transform: `translateY(${item.start}px)` }"
+            @click="onClick(item.index)"
+            @dblclick="onDblclick(item.index)"
+            @contextmenu="onContextmenu($event, item.index)"
+          >
+            <TreeNode
+              v-if="rows[item.index]"
+              :row="rows[item.index] as TreeRow"
+              :selected="rows[item.index]?.id === store.selected"
+              :size="rowHeight"
+            />
+          </div>
+        </div>
       </div>
-    </div>
-  </div>
+    </CommonContextMenuTrigger>
+    <CommonContextMenuContent class="min-w-48" data-testid="explorer.menu">
+      <template v-for="(entry, i) in menuEntries" :key="i">
+        <CommonContextMenuSeparator v-if="entry === 'separator'" data-testid="explorer.menu.separator" />
+        <CommonContextMenuItem
+          v-else
+          :data-testid="`explorer.menu.item.${entry.command}`"
+          @select="runEntry(entry.command, entry.args)"
+        >
+          {{ entry.label }}
+        </CommonContextMenuItem>
+      </template>
+    </CommonContextMenuContent>
+  </CommonContextMenu>
 </template>

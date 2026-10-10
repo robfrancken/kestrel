@@ -33,6 +33,10 @@ export type TreeRow =
   | (RowBase & { type: 'error'; scopeKey: string; error: FtError })
   | (RowBase & { type: 'empty'; scopeKey: string });
 
+/** The key of a scope: what schema.objects is called with. */
+export const scopeKey = (database: string | null, schema: string | null): string =>
+  `${database ?? ''}\u0000${schema ?? ''}`;
+
 export const objectId = (scope: Scope, ref: ObjectRef): string =>
   `${ref.kind}.${scope.label}.${ref.name}${ref.signature ? `(${ref.signature})` : ''}`;
 export const groupId = (scope: Scope, kind: ObjectKind): string => `group.${scope.label}.${kind}`;

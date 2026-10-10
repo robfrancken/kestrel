@@ -6,6 +6,8 @@ import { useConnectionsStore } from '../../../../../shell/stores/connections';
 import { useWorkspaceStore } from '../../../../../shell/stores/workspace';
 import type { FeatureContext } from '../../../../../shell/types';
 import { createDebouncedSearch } from '../composables/filter';
+import { affectedScopes, type Invalidation } from '../composables/invalidation';
+import { groupId, objectId, scopeKey } from '../composables/tree-model';
 
 // The explorer's state for the active connection (WP 2.1). The top level is a list of scopes: the visible schemas
 // of the chosen database where the engine has schemas, the databases where it has several but no schemas, or the
@@ -22,8 +24,7 @@ export interface Scope {
   isSystem: boolean;
 }
 
-export const scopeKey = (database: string | null, schema: string | null): string =>
-  `${database ?? ''}\u0000${schema ?? ''}`;
+export { scopeKey };
 
 export const schemasKey = (connectionId: string, database: string | null): string =>
   `explorer.schemas:${connectionId}:${database ?? ''}`;
@@ -312,8 +313,71 @@ export const useExplorerStore = defineStore('explorer', () => {
     search.set(text);
   }
 
+  /** Re-reads the schema or database list without closing anything (invalidation). */
+  async function reloadLists(): Promise<void> {
+    const id = connectionId.value;
+    const caps = capabilities.value;
+    if (id === null || !caps) return;
+    if (caps.schemas) {
+      const list = await core().schema.schemas({ connectionId: id, database: database.value });
+      if (connectionId.value === id) schemas.value = list;
+    } else await loadDatabases();
+  }
+
+  /** Reloads only what a schema.invalidated event covers (acceptance criterion 6). */
+  async function invalidated(event: Invalidation): Promise<void> {
+    if (event.connectionId !== connectionId.value) return;
+    const { top, keys } = affectedScopes(event, {
+      database: database.value,
+      schemas: capabilities.value?.schemas === true,
+      loaded: [...objects.value.keys()],
+    });
+    try {
+      if (top) await reloadLists();
+    } catch (error) {
+      topError.value = message(error);
+    }
+    await Promise.all(keys.map((key) => loadScope(key)));
+  }
+
+  /** Bumped by reveal, so the tree scrolls the selected row into view. */
+  const revealed = ref(0);
+
+  /** explorer.reveal: switches database if needed, opens the path to the object and selects it. */
+  async function reveal(target: ObjectRef): Promise<void> {
+    const caps = capabilities.value;
+    if (!caps || target.connectionId !== connectionId.value) return;
+    if (caps.schemas && target.database !== null && target.database !== database.value)
+      await switchDatabase(target.database);
+    if (caps.schemas && target.schema !== null && !visibleSchemaNames.value.includes(target.schema))
+      await setVisibleSchemas([...visibleSchemaNames.value, target.schema]);
+    const key = caps.schemas
+      ? scopeKey(database.value, target.schema)
+      : caps.multipleDatabases
+        ? scopeKey(target.database, null)
+        : scopeKey(database.value, null);
+    const scope = scopes.value.find((s) => s.key === key);
+    if (!scope) return;
+    if (filter.value !== '') setFilter('');
+    setOpen(key, true);
+    if (!objects.value.has(key)) await loadScope(key);
+    const node = (objects.value.get(key) ?? []).find(
+      (n) =>
+        n.ref.name === target.name &&
+        n.ref.kind === target.kind &&
+        (target.signature === undefined || n.ref.signature === target.signature),
+    );
+    if (!node) return;
+    setOpen(groupId(scope, node.ref.kind === 'partition' ? 'table' : node.ref.kind), true);
+    if (node.ref.kind === 'partition' && node.parentName !== undefined)
+      setOpen(objectId(scope, { ...node.ref, name: node.parentName, kind: 'table' }), true);
+    selected.value = objectId(scope, node.ref);
+    revealed.value++;
+  }
+
   function bind(context: FeatureContext): () => void {
     ctx = context;
+    const unlisten = context.core.on('schema.invalidated', (event) => void invalidated(event));
     const stop = watch(
       () => [workspace.activeConnectionId, connections.infos] as const,
       () => void follow(),
@@ -321,6 +385,7 @@ export const useExplorerStore = defineStore('explorer', () => {
     );
     return () => {
       stop();
+      unlisten();
       search.dispose();
       ctx = null;
     };
@@ -365,6 +430,8 @@ export const useExplorerStore = defineStore('explorer', () => {
     openSwitcher,
     setVisibleSchemas,
     refOf,
+    reveal,
+    revealed,
     context: (): FeatureContext | null => ctx,
   };
 });

@@ -7,7 +7,13 @@
       "loadFailed": "Couldn't load the objects"
     },
     "command": {
-      "switchDatabase": "Switch database"
+      "switchDatabase": "Switch database",
+      "refresh": "Refresh objects",
+      "reveal": "Reveal in tree",
+      "showDdl": "Show DDL",
+      "copyName": "Copy name",
+      "copyQualifiedName": "Copy qualified name",
+      "copyQuotedName": "Copy quoted name"
     },
     "header": {
       "database": "Database: {name}",
@@ -46,6 +52,9 @@
       "sequence": "Sequences",
       "type": "Types",
       "index": "Indexes"
+    },
+    "menu": {
+      "failed": "The action failed"
     }
   }
 }
