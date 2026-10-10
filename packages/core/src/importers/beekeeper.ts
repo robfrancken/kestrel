@@ -1,9 +1,11 @@
+import { copyFile, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { ftError, type ConnectionDraft, type EngineId, type SecretKey, type SshHop } from '@suite/contracts';
 import Database from 'better-sqlite3';
 
-import { CandidateList, emptyDraft, flag, hop, port, readSourceFile, text } from './common';
+import { CandidateList, emptyDraft, flag, hop, port, text } from './common';
 import { appDataDir } from './paths';
 import type { ImportEnvironment, Importer, ImportResult } from './types';
 
@@ -18,6 +20,8 @@ import type { ImportEnvironment, Importer, ImportResult } from './types';
 //   connectionFolderId → connection_folder(id, name) in versions with folders.
 //   password, sshPassword, sshKeyfilePassword: encrypted with a key generated per installation. That scheme is not a
 //   documented interface, so passwords are never imported; they are set to 'ask'.
+// The database is read from a temporary copy (with its WAL, which holds Beekeeper's latest writes): opening it in
+// place, even read-only, makes SQLite create -shm/-wal files next to it, or fail where it can't.
 // Columns an older version lacks read as missing.
 
 const SOURCE = 'beekeeper';
@@ -134,43 +138,64 @@ export const beekeeper: Importer = {
   },
 
   async read(file: string): Promise<ImportResult> {
-    await readSourceFile(file); // NOT_FOUND / IO_ERROR as for every source
-    const db = open(file);
+    const dir = await mkdtemp(path.join(tmpdir(), 'suite-beekeeper-'));
     try {
-      const tables = new Set(
-        db
-          .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
-          .all()
-          .map((t) => (t as { name: string }).name),
-      );
-      const folders = new Map<unknown, string>();
-      if (tables.has('connection_folder'))
-        for (const f of db.prepare('SELECT id, name FROM connection_folder').all() as Row[])
-          if (text(f['name']) !== null) folders.set(f['id'], text(f['name']) ?? '');
-
-      const list = new CandidateList();
-      for (const row of db.prepare('SELECT * FROM saved_connection ORDER BY id').all() as Row[]) {
-        const warnings: string[] = [];
-        const ask: SecretKey[] = [];
-        const draft = mapRow(row, ask, warnings);
-        const folder = folders.get(row['connectionFolderId']);
-        list.add({
-          source: SOURCE,
-          folders: folder === undefined ? [] : [folder],
-          id: text(row['id']) ?? '',
-          draft,
-          warnings,
-          ask,
-          engineLabel: text(row['connectionType']) ?? undefined,
-        });
-      }
-      return list;
-    } catch (error) {
-      throw ftError('INVALID_INPUT', `${path.basename(file)} could not be read`, {
-        detail: (error as Error).message,
-      });
+      return readCopy(await copyDatabase(file, dir));
     } finally {
-      db.close();
+      await rm(dir, { recursive: true, force: true });
     }
   },
 };
+
+/** Copies `file` and its WAL, if any, into `dir`. NOT_FOUND / IO_ERROR as for every source. */
+async function copyDatabase(file: string, dir: string): Promise<string> {
+  const copy = path.join(dir, path.basename(file));
+  try {
+    await copyFile(file, copy);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw ftError('NOT_FOUND', `No file at ${file}`);
+    throw ftError('IO_ERROR', `Could not read ${file}`, { detail: (error as Error).message });
+  }
+  await copyFile(`${file}-wal`, `${copy}-wal`).catch(() => undefined);
+  return copy;
+}
+
+function readCopy(file: string): ImportResult {
+  const db = open(file);
+  try {
+    const tables = new Set(
+      db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+        .all()
+        .map((t) => (t as { name: string }).name),
+    );
+    const folders = new Map<unknown, string>();
+    if (tables.has('connection_folder'))
+      for (const f of db.prepare('SELECT id, name FROM connection_folder').all() as Row[])
+        if (text(f['name']) !== null) folders.set(f['id'], text(f['name']) ?? '');
+
+    const list = new CandidateList();
+    for (const row of db.prepare('SELECT * FROM saved_connection ORDER BY id').all() as Row[]) {
+      const warnings: string[] = [];
+      const ask: SecretKey[] = [];
+      const draft = mapRow(row, ask, warnings);
+      const folder = folders.get(row['connectionFolderId']);
+      list.add({
+        source: SOURCE,
+        folders: folder === undefined ? [] : [folder],
+        id: text(row['id']) ?? '',
+        draft,
+        warnings,
+        ask,
+        engineLabel: text(row['connectionType']) ?? undefined,
+      });
+    }
+    return list;
+  } catch (error) {
+    throw ftError('INVALID_INPUT', `${path.basename(file)} could not be read`, {
+      detail: (error as Error).message,
+    });
+  } finally {
+    db.close();
+  }
+}

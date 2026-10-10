@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import Database from 'better-sqlite3';
@@ -101,6 +101,30 @@ describe('Beekeeper Studio importer', () => {
     const file = path.join(tempDir(), 'empty.db');
     new Database(file).close();
     await expect(read(file)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
+
+  it('reads a WAL-mode database without creating files next to it', async () => {
+    const file = beekeeperDb();
+    const db = new Database(file);
+    db.pragma('journal_mode = WAL');
+    db.close();
+    const before = readdirSync(path.dirname(file)).sort();
+    expect((await read(file)).candidates).toHaveLength(6);
+    expect(readdirSync(path.dirname(file)).sort()).toEqual(before);
+  });
+
+  it('sees rows Beekeeper has written to the WAL but not yet checkpointed', async () => {
+    const file = beekeeperDb();
+    const writer = new Database(file);
+    writer.pragma('journal_mode = WAL');
+    writer.pragma('wal_autocheckpoint = 0');
+    writer.exec("INSERT INTO saved_connection (id, name, connectionType, host) VALUES (7, 'Fresh', 'postgresql', 'h')");
+    try {
+      const names = (await read(file)).candidates.map((c) => c.name);
+      expect(names).toContain('Fresh');
+    } finally {
+      writer.close();
+    }
   });
 
   it('opens the database read-only and leaves it untouched', async () => {
