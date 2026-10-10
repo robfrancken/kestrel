@@ -1,4 +1,62 @@
 # connections
 
-The Database applet's welcome view and everything around saved connections (WP 1.11). Filled in as the work
-package lands; see the final section list below.
+Everything the user touches to create, organize, test and open saved connections in {brand} Database, and the
+prompt dialogs the core relies on while connecting (WP 1.11).
+
+## What it does
+
+- **Welcome view** (`welcomeView`): saved connections as a tree of nested groups, with engine, environment badge,
+  color, host/database and when each was last used. Search by name, host or database; a recent-connections strip;
+  collapse state kept in `uiState` (`connections.tree.collapsed`). Drag and drop moves connections and groups in
+  one atomic `connections.move` / `groups.reorder`, and puts everything back if the core refuses.
+  Keyboard: arrows move, Right/Left expand and collapse, Enter connects, F2 edits or renames, Delete deletes,
+  Shift+F10 opens the row's menu. Rows also offer duplicate, move to group, export and delete; groups offer new
+  connection, new subgroup, rename and delete. New group, import and export ({brand} connection files, never with
+  secrets) are on the welcome view's header, with any `welcomeActions` contributions.
+- **Connection form** (create and edit): the engine from `drivers.list`, fields from `DriverInfo.fields` (main and
+  advanced), identity (name, group, color, environment, safe-mode level), TLS, SSH hops (1–5, with
+  `~/.ssh/config` aliases from `ssh.configHosts`), inline validation, URL paste into the host field or
+  "Import from URL" (`connections.parseUrl`), and "Test" (`connections.test`) with each step and hints.
+- **Secrets are write-only.** A stored secret shows only as a "saved" placeholder; typing replaces it, the clear
+  button deletes it (`null`), and an untouched one is not sent. Each secret is "store" or "ask every time"; a weak
+  secret store (`app.info`) shows a warning and defaults to "ask". Typed values live in the form's secret bag
+  (`composables/secrets.ts`), never in a Pinia store, and are forgotten after saving or closing. A stored hop
+  secret whose hop moved is deleted on save (the core keys secrets by hop index).
+- **Opening**: progress from `connection.state`, errors with retry and edit, then the shell's stores
+  (`opened`, `setActiveConnection`); or a new window.
+- **Prompts**: `setup` listens to `prompt.request` and `prompt.cancelled` and shows the host-key, secret and
+  keyboard-interactive dialogs. Every prompt settles: answering, cancelling, closing the dialog, or the core
+  cancelling it. A changed host key never reaches a prompt (the core fails with `SSH_HOST_KEY_MISMATCH`).
+- **Known hosts** manager: {brand}'s entries (removable) and `~/.ssh/known_hosts` (read-only).
+- **Quick connect**: a URL opens the form with an unsaved draft ("Save and connect" confirms); a SQLite file
+  opens its saved connection, or saves a new one and opens it.
+
+The feature's dialogs live in `components/ConnectionsOverlay.vue`, mounted by the welcome view and by an empty
+status bar item (`connections.overlay`) while a connection is open: the shell has no other place for them.
+
+## Commands
+
+| Command                        | Args                                            | Shortcut    |
+| ------------------------------ | ----------------------------------------------- | ----------- |
+| `connections.new`              | `{ groupId?: string }`                          | ⌘N / Ctrl+N |
+| `connections.edit`             | `{ connectionId?: string }` (default: active)   | —           |
+| `connections.open`             | `{ connectionId: string; newWindow?: boolean }` | —           |
+| `connections.openInNewWindow`  | `{ connectionId: string }` (menus)              | —           |
+| `connections.quickConnect`     | `{ url?: string }` (asks when missing)          | —           |
+| `connections.manageKnownHosts` | —                                               | —           |
+
+Menus: `app.file` (new, quick connect), `app.connection` (known hosts), `welcomeActions` (known hosts,
+"Import from other apps…" when `connections.importExternal` exists), `connectionContext` (connect, open in new
+window, edit).
+
+## Services used
+
+`useCore()` / `FeatureContext.core` (drivers, connections, groups, ssh, knownHosts, prompts, uiState, app.info),
+`useConnectionsStore` (`refresh`, `upsert`, `opened`), `useWorkspaceStore().setActiveConnection`,
+`DialogService` (confirm, prompt), `ToastService`, `PlatformService` (file dialogs, `newWindow`), and the shell's
+registry for rendering `welcomeActions` and `connectionContext` contributions (`composables/menus.ts`).
+
+## Tests
+
+`__tests__/` (Vitest, happy-dom, mock core) and `packages/app/test/browser/connections.spec.ts` (Playwright,
+keyboard only, light and dark screenshots in `test-results/`).
