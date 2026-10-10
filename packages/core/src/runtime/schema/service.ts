@@ -14,6 +14,7 @@ import type { EventBus } from '../../services';
 import type { RuntimeConnectionManager } from '../connection-manager';
 import type { ConnectionRuntime } from '../connection-runtime';
 import { SchemaCache, type DropScope, type EntryLevel } from './cache';
+import { search, type SearchItem } from './search';
 
 // schema.* (spec 01 §4.4, 02 §5.8): introspection through the connection's `meta` session (origin `app`, so every
 // call is a console entry), cached per open connection. The caches go with the connection: they hang off its runtime,
@@ -38,6 +39,13 @@ export interface SchemaService {
   refresh(connectionId: string, scope: { database?: string | null; schema?: string | null }): void;
   /** Drops every cached entry of a connection, if it is open. Emits nothing: the caller reports the DDL. */
   invalidate(connectionId: string): void;
+  /** schema.search: ranked fuzzy matches over the current database's objects. */
+  search(
+    connectionId: string,
+    query: string,
+    kinds: ObjectKind[] | undefined,
+    limit: number,
+  ): Promise<{ items: SearchItem[] }>;
   /** The cache of an open connection (NOT_FOUND when it isn't open), for the search index. */
   cacheOf(connectionId: string): { runtime: ConnectionRuntime; cache: SchemaCache };
 }
@@ -259,6 +267,10 @@ export function createSchemaService(deps: SchemaServiceDeps): SchemaService {
     invalidate(connectionId) {
       const runtime = connections.info(connectionId) ? connections.ready(connectionId) : null;
       if (runtime) caches.get(runtime)?.drop();
+    },
+
+    async search(connectionId, query, kinds, limit) {
+      return search(service, connectionId, query, kinds, limit);
     },
 
     cacheOf,

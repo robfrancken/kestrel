@@ -1,5 +1,5 @@
 import { runtimeInternals } from '../runtime/internals';
-import { defineHandlers, pendingHandlers } from '../server/handlers';
+import { defineHandlers } from '../server/handlers';
 
 // schema.* (spec 02 §5.8): cached introspection through the connection's meta session.
 export default defineHandlers({
@@ -26,5 +26,6 @@ export default defineHandlers({
     runtimeInternals(services).schema.refresh(connectionId, { database, schema });
   },
 
-  ...pendingHandlers('1.6', ['schema.search']),
+  'schema.search': ({ connectionId, query, kinds, limit }, { services }) =>
+    runtimeInternals(services).schema.search(connectionId, query, kinds, limit),
 });
