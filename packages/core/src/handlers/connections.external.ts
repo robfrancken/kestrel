@@ -1,6 +1,5 @@
 import {
   ftError,
-  type ConnectionConfig,
   type ConnectionDraft,
   type ConnectionGroup,
   type ExternalSource,
@@ -159,15 +158,18 @@ async function importItems(
         skipped.push({ key, reason: `${draft.engine} connections are not supported` });
         continue;
       }
-      const { id: _id, order: _order, secrets: typed, ...fields } = draft;
+      // A new connection always: never an id or order from the window.
+      const { secrets: typed, ...fields } = draft;
+      delete fields.id;
+      delete fields.order;
       const read = issued.get(key) === destination(draft) ? pending.get(key) : undefined;
       const secrets: Partial<Record<SecretKey, string | null>> = { ...read, ...typed };
       const name = uniqueName(taken, fields.name);
       try {
-        const saved = (await save(
+        const saved = await save(
           { draft: { ...fields, name, groupId: placer.place(source, folders), secrets } },
           ctx,
-        )) as ConnectionConfig;
+        );
         taken.add(name);
         pending.delete(key);
         imported.push(saved.id);
