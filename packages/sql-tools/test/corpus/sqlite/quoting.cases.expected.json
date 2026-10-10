@@ -1,0 +1,5 @@
+{
+  "semicolon in a bracket identifier": {
+    "statements": ["SELECT [a;b] FROM t", "SELECT 2"]
+  }
+}

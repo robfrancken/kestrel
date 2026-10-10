@@ -1,0 +1,29 @@
+{
+  "semicolon in a string": {
+    "statements": ["SELECT ';' AS a", "SELECT 2"]
+  },
+  "doubled quote and semicolon in a string": {
+    "statements": ["SELECT 'it''s; fine'", "SELECT 2"]
+  },
+  "semicolon in a quoted identifier": {
+    "statements": ["SELECT 1 AS \"a;b\"", "SELECT 2"]
+  },
+  "semicolon in a line comment": {
+    "statements": ["SELECT 1 -- a; comment", "SELECT 2"]
+  },
+  "semicolon in a block comment": {
+    "statements": ["SELECT /* a; b */ 1", "SELECT 2"]
+  },
+  "escaped quote in an E string": {
+    "statements": ["SELECT E'a\\';b'", "SELECT 2"]
+  },
+  "semicolon in a $$ body": {
+    "statements": ["CREATE FUNCTION f() RETURNS int AS $$ SELECT 1; $$ LANGUAGE sql", "SELECT 2"]
+  },
+  "semicolon in a tagged dollar quote": {
+    "statements": ["SELECT $body$ ; $body$", "SELECT 2"]
+  },
+  "unterminated string runs to the end": {
+    "statements": ["SELECT 'abc; SELECT 2"]
+  }
+}

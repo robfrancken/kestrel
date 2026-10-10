@@ -4,13 +4,66 @@ SQL splitting, classification, formatting and tokenizing for every {brand} diale
 
 ## Status
 
-WP 0.2 published this API with simple placeholder internals. WP 1.4 replaces the internals without changing the API, and `src/__tests__/api.test.ts` pins that API. The other tests cover the placeholder, and WP 1.4 may rewrite them around its own test corpus.
+WP 1.4 replaced WP 0.2's placeholder internals without changing the API; `src/__tests__/api.test.ts` pins that API. One incremental lexer (`src/lexer.ts`) sits under `tokenize`, the splitter, the stream and the classifier, so they agree on where strings, comments and statements end.
 
-The placeholders' limits:
+## Dialect rules
 
-- **Splitting.** The splitter cuts on `;` outside strings, quoted identifiers, comments and Postgres dollar quotes. It doesn't handle the MySQL `DELIMITER` directive, `BEGIN … END` bodies or nested block comments. A dollar quote is only recognised when it is not directly preceded by an identifier character, which matches PostgreSQL: `AS $$ … $$` works, `AS$$ … $$` does not (PostgreSQL rejects it too, because `$` continues the identifier).
-- **Classification.** The classifier looks only at the first keyword, plus the destructive checks below. Statements it can't place are `unknown`, which the safety gate treats as writes. For example, `SELECT … INTO` is classified as `unknown`. For `destructive` it errs the other way, which is the dangerous direction: a modifying CTE (`WITH … AS (DELETE …)` or `… AS (UPDATE …)`) is classified by its leading keyword, and the inner `DELETE`/`UPDATE` — nested inside the CTE's own parens — is not examined for a missing `WHERE`, so it comes back `destructive: false`. WP 1.6 and 2.6 must not treat `destructive: false` as authoritative until WP 1.4 lands.
-- **Streaming.** The stream keeps the current unfinished statement in memory and re-reads it on every push. `push()` after `end()` throws an `FtError` with code `INTERNAL`. Because the buffer is sliced at every top-level `;`, the cost is O(n²) in the length of a _single_ statement — not of the file — since a long statement spread across many small pushes gets re-tokenized from its start each time; splitting the file into statements first keeps this cheap.
+|                    | Postgres                                                                      | MySQL / MariaDB                                 | SQLite                                     | Generic          |
+| ------------------ | ----------------------------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------ | ---------------- |
+| Strings            | `'…'` (backslash literal), `E'…'` (backslash escapes), `$$…$$`, `$tag$…$tag$` | `'…'` and `"…"`, backslash escapes on           | `'…'`                                      | `'…'`            |
+| Quoted identifiers | `"…"`                                                                         | `` `…` ``                                       | `"…"`, `` `…` ``, `[…]`                    | `"…"`, `` `…` `` |
+| Comments           | `--`, nested `/* */`                                                          | `-- ` (needs whitespace after it), `#`, `/* */` | `--`, `/* */`                              | `--`, `/* */`    |
+| Statement ends     | `;` outside parentheses and `BEGIN ATOMIC … END`                              | the active delimiter (`DELIMITER`)              | `;` outside `CREATE TRIGGER … BEGIN … END` | `;`              |
+
+- **Ranges.** A range starts at the statement's first token that is not whitespace or a comment, and ends after its last token that isn't whitespace, before the delimiter. Statements that are only whitespace or comments are dropped.
+- **MySQL `DELIMITER`.** The directive line belongs to no statement; statements then end with the active delimiter, even right after a word (`END$$`). A routine written without `DELIMITER` splits at each `;`, as the mysql client would.
+- **MySQL executable comments.** `/*!50003 … */` (and MariaDB's `/*M!100100 … */`) are code: the markers are `other` tokens and their content is lexed and classified as SQL.
+- **psql.** A meta-command line at a statement's start (`\connect db`, pg_dump's `\restrict …`) is a statement of its own, so nothing is silently dropped: it classifies as `unknown`, and an importer can recognise and skip it. The data lines after `COPY … FROM STDIN;`, up to `\.`, belong to no statement.
+- **Stream.** `createStatementStream` reads each chunk once and keeps only the unfinished statement (or the unfinished token between statements), so memory is bounded by the largest statement. Its result equals `splitStatements` on the whole text for any chunking. `push()` after `end()` throws an `FtError` with code `INTERNAL`.
+
+## Data-modifying statements and their classification
+
+The classifier never returns `read` for any of these (acceptance criterion 5; `src/__tests__/classify.test.ts` and the corpus classifier cases check each form):
+
+| Form                                                                                                                                                                                                                 | Kind                 | Reasons                                                                                                                                                                     |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `INSERT`, `REPLACE`, `MERGE` (any dialect), `INSERT OR REPLACE` (SQLite)                                                                                                                                             | write                |                                                                                                                                                                             |
+| `UPDATE` / `DELETE`                                                                                                                                                                                                  | write                | `missingWhere` (+ `deleteAll` for `DELETE`) without a `WHERE` of their own, or with a trivially true one (`TRUE`, `1`, `1 = 1`, `'x' = 'x'`, or an `OR` with such a branch) |
+| A data-modifying CTE: `WITH x AS (INSERT/UPDATE/DELETE/MERGE …) …`, or a CTE followed by one                                                                                                                         | write                | the inner statement's reasons                                                                                                                                               |
+| `EXPLAIN ANALYZE <statement>` (Postgres, MySQL)                                                                                                                                                                      | the statement's kind | its reasons; plain `EXPLAIN`, and SQLite's, is `read`                                                                                                                       |
+| `SELECT … INTO table` (Postgres, generic)                                                                                                                                                                            | ddl                  |                                                                                                                                                                             |
+| `SELECT … INTO OUTFILE / DUMPFILE` (MySQL)                                                                                                                                                                           | write                |                                                                                                                                                                             |
+| `SELECT … INTO @var` (MySQL)                                                                                                                                                                                         | session              |                                                                                                                                                                             |
+| `SELECT` calling `nextval`, `setval`, `pg_terminate_backend`, `pg_cancel_backend`, `lo_*`, `dblink_exec` … (Postgres) or `load_extension` (SQLite)                                                                   | unknown              | `unknownStatement`                                                                                                                                                          |
+| `COPY … FROM` (file, `STDIN`, `PROGRAM`), `COPY … TO` a file or program                                                                                                                                              | write                | (`COPY … TO STDOUT` is `read`)                                                                                                                                              |
+| `LOAD DATA`, `LOAD XML`                                                                                                                                                                                              | write                |                                                                                                                                                                             |
+| `VACUUM` (incl. `VACUUM INTO`), `ANALYZE`, `REINDEX`, `CLUSTER`, `REFRESH MATERIALIZED VIEW`, `LOCK`, `UNLOCK TABLES`, `OPTIMIZE`, `REPAIR`                                                                          | write                |                                                                                                                                                                             |
+| `PRAGMA optimize / incremental_vacuum / wal_checkpoint`, and setting a pragma stored in the file (`user_version`, `application_id`, `schema_version`, `journal_mode`, `auto_vacuum`, `page_size`, `writable_schema`) | write                |                                                                                                                                                                             |
+| `CREATE`, `ALTER`, `DROP`, `TRUNCATE`, `RENAME`, `COMMENT ON`, `GRANT`, `REVOKE`, MySQL `SET PASSWORD`                                                                                                               | ddl                  | `drop`, `truncate` (also `ALTER … TRUNCATE PARTITION`), `alterDrop` for any `ALTER … DROP …`                                                                                |
+| `CALL`, `DO`, `EXEC`/`EXECUTE`, `PREPARE`, unlisted pragmas, psql meta-commands, anything unrecognised                                                                                                               | unknown              | `unknownStatement`                                                                                                                                                          |
+
+Statements that turn read-only off get `disablesReadOnly` whatever their kind: `SET`/`ALTER … SET` of `default_transaction_read_only`, `transaction_read_only`, `tx_read_only`, `read_only`, `super_read_only` to off, false, 0, no or `DEFAULT`; `RESET ALL` or `RESET` of one of those; `… READ WRITE` (`SET TRANSACTION`, `SET SESSION CHARACTERISTICS`, `BEGIN`, `START TRANSACTION`); `PRAGMA query_only = OFF`; and `set_config('default_transaction_read_only', 'off', …)`.
+
+Two more rules keep it from being fooled: text holding several statements (a MySQL script under `DELIMITER`, a multi-statement string) has each statement classified and the riskiest result wins; and a MySQL/MariaDB executable comment (`/*!99999 … */`) is classified both as code and as a plain comment (what an older server sees), keeping the riskier reading. Postgres dollar-quote tags and identifiers follow the server's rules (any non-ASCII character, no length limit), so a tag the server accepts can't hide a statement.
+
+The classifier can't see inside user-defined functions or procedures: a plain `SELECT f()` is `read` even if `f` writes. That is why `CALL`, `DO` and `EXECUTE` are `unknown`.
+
+## Testing
+
+- `pnpm vitest run packages/sql-tools`: unit tests, the corpus (`test/corpus`, see its README; at least 300 cases, including real `pg_dump`, `mysqldump`, `mariadb-dump` and SQLite `.dump` output), and the stream property test.
+- `SUITE_BENCH=1 pnpm vitest run packages/sql-tools/test/stream.bench.test.ts`: streams a 1 GB generated dump (≥ 50 MB/s, < 64 MB of heap), splits 1 MB (< 100 ms) and classifies 10,000 statements (< 200 ms), measured in CPU time.
+- `pnpm --filter @suite/sql-tools test:coverage`: requires 100% branch coverage of `src/classify.ts`.
+
+## Library decision (WP 1.4)
+
+WP 1.4 ran the corpus (`test/corpus`, at the time 8 real files and 63 small cases) through two permissive libraries before keeping its own tokenizer. Neither passes, so neither is used:
+
+| Library                        | Licence | Size (min + gzip) | Corpus  | Where it fails                                                                                                                                                          |
+| ------------------------------ | ------- | ----------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sql-query-identifier` 3.2.0   | MIT     | 8.6 KB            | 60 / 71 | All four dumps; MySQL `DELIMITER`; backslash escapes in MySQL strings and Postgres `E''` strings; SQLite `[…]` identifiers and trigger bodies                           |
+| `dbgate-query-splitter` 4.12.0 | MIT     | 4.0 KB            | 62 / 71 | psql `COPY … FROM stdin` data and meta-commands; `BEGIN ATOMIC`; `E''` strings; MySQL `#` comments; MariaDB's sandbox line; SQLite `[…]` identifiers and trigger bodies |
+
+Either would need patching in the places that matter most for safety, and `sql-query-identifier`'s classification is coarser than spec 02 §2.8 (no destructive reasons, no data-modifying CTEs), so the package keeps one tokenizer that the splitter, the classifier and the editor share.
 
 ## API
 
@@ -27,17 +80,17 @@ quoteIdentifier(name, dialect): string;
 tokenize(sql, dialect): Token[];
 ```
 
-- **`splitStatements`.** A range starts at the statement's first token that is not whitespace or a comment, and ends before trailing whitespace and the delimiter. A comment after a `;` on the same line belongs to no statement. Statements that are only whitespace or comments are dropped.
+- **`splitStatements`.** Splits by the dialect rules above. A comment after a `;` on the same line belongs to no statement.
 - **`statementAt`.** Returns the statement whose range, including its delimiter, contains the offset. Otherwise, if the statement ends on the cursor's line and only whitespace or comments follow it there, returns that statement. Otherwise returns `null` — including when the caret sits on a blank line, or on a line of its own right after a statement. A caller that wants a statement to run from any caret position (WP 1.10's "run statement" keybinding) needs a fallback for `null`, not just a dead keybinding.
-- **`createStatementStream`.** Splits a script that arrives in chunks. Offsets are absolute across chunks, and the result equals `splitStatements` on the whole text.
+- **`createStatementStream`.** Splits a script that arrives in chunks (SQL files, restores). Offsets are absolute across chunks, and the result equals `splitStatements` on the whole text.
 - **`classify`.** Returns the kind (`read`, `write`, `ddl`, `transaction`, `session` or `unknown`), whether the statement is destructive, and the reasons:
   - `drop`: `DROP`.
   - `truncate`: `TRUNCATE`.
   - `alterDrop`: `ALTER … DROP`.
-  - `missingWhere`: `UPDATE` or `DELETE` without `WHERE`.
-  - `deleteAll`: `DELETE` without `WHERE`, which also gets `missingWhere`.
+  - `missingWhere`: `UPDATE` or `DELETE` without `WHERE`, or with a trivially true one.
+  - `deleteAll`: the same for `DELETE`, which also gets `missingWhere`.
   - `disablesReadOnly`: a statement that turns off read-only mode.
   - `unknownStatement`: an unrecognised statement. This reason alone doesn't make it destructive.
-- **`formatSql`.** Wraps `sql-formatter` and keeps comments. It throws an `FtError` with code `INVALID_INPUT` when the formatter can't parse the input. The message doesn't quote the SQL.
-- **`quoteIdentifier`.** Uses double quotes for Postgres, SQLite and generic SQL, and backticks for MySQL and MariaDB. Quote characters inside the name are doubled.
-- **`tokenize`.** Returns tokens that cover the input exactly, with no gaps or overlaps.
+- **`formatSql`.** Wraps `sql-formatter` with the dialect's language, keyword case and indent. It throws an `FtError` with code `INVALID_INPUT` when the formatter can't parse the input, and also when the output wouldn't be the same SQL: different statements, a changed token or a lost comment (`sql-formatter` turns a MySQL `DELIMITER //` script into `/ /`). The message doesn't quote the SQL.
+- **`quoteIdentifier`.** Always quotes (spec 02 §7.5): double quotes for Postgres, SQLite and generic SQL, backticks for MySQL and MariaDB. Quote characters inside the name are doubled; a NUL character is refused with `INVALID_INPUT`.
+- **`tokenize`.** Returns tokens that cover the input exactly, with no gaps or overlaps, by the dialect rules above. Numbers include `0x1F`, `0b101` and `0o17`.

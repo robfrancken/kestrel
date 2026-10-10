@@ -1,0 +1,632 @@
+import type { SqlDialect, Token } from './types';
+
+// The one lexer behind `tokenize`, the splitter and the classifier. It is incremental: it reads a window of the input
+// (`feed`), and `next` reports when a token can't be decided without more of it, so the stream can wait for the next
+// chunk and resume at the same token. Long tokens (strings, comments, dollar quotes, COPY data lines) remember how far
+// they got, so a token spread over many chunks is still read once. Offsets are absolute.
+
+const KEYWORDS = new Set(
+  (
+    'ADD ALL ALTER ANALYZE ANALYSE AND AS ASC ATOMIC BEGIN BETWEEN BY CALL CASCADE CASE CHECK CLUSTER COLUMN COMMENT ' +
+    'COMMIT CONSTRAINT COPY CREATE CROSS DATABASE DEFAULT DELETE DELIMITER DESC DESCRIBE DISTINCT DO DROP ELSE END ' +
+    'EXCEPT EXEC EXISTS EXPLAIN FALSE FOR FOREIGN FROM FULL FUNCTION GRANT GROUP HAVING IF IN INDEX INNER INSERT ' +
+    'INTERSECT INTO IS JOIN KEY LEFT LIKE LIMIT LOAD LOCK MERGE NOT NULL OFFSET ON OR ORDER OUTER PRAGMA PRIMARY ' +
+    'PROCEDURE REFERENCES REFRESH REINDEX RELEASE RENAME REPLACE RETURNING REVOKE RIGHT ROLLBACK SAVEPOINT SCHEMA ' +
+    'SELECT SET SHOW START TABLE THEN TO TRANSACTION TRIGGER TRUE TRUNCATE UNION UNIQUE UPDATE USE USING VACUUM ' +
+    'VALUES VIEW WHEN WHERE WITH'
+  ).split(' '),
+);
+
+const WORD = /[\p{L}_][\p{L}\p{N}_$]*/uy;
+const NUMBER = /0[xX][\da-fA-F]+|0[bB][01]+|0[oO][0-7]+|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/y;
+const OPERATOR = /::|<>|<=|>=|!=|\|\||->>|->|[-+*/%<>=~!^&|]/y;
+const NAMED_PARAMETER = /[:@$][\p{L}_][\p{L}\p{N}_]*|\?\d*/uy;
+const MYSQL_VARIABLE = /@@?[\p{L}_][\p{L}\p{N}_.$]*/uy;
+/** Postgres identifiers: ASCII letters, `_` and every non-ASCII character, then digits and `$` too. */
+const PG_WORD = /[A-Za-z_\u0080-\uffff][A-Za-z0-9_$\u0080-\uffff]*/y;
+/** Postgres dollar-quote tag characters (an identifier without `$`; no length limit). */
+const isTagChar = (code: number): boolean =>
+  (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code === 95 || isDigit(code) || code >= 0x80;
+
+/** Thrown inside the lexer when the token at hand needs input beyond the window. */
+const MORE = new Error('more input needed');
+
+const enum Long {
+  Line,
+  Block,
+  Quoted,
+  Bracket,
+  Dollar,
+  CopyLine,
+}
+
+interface Partial {
+  kind: Long;
+  start: number;
+  /** Where scanning resumes. */
+  pos: number;
+  type: Token['type'];
+  depth: number;
+  /** The closing quote character, dollar tag or (for COPY lines) the line's first characters. */
+  close: string;
+  escapes: boolean;
+}
+
+const isSpace = (code: number): boolean =>
+  code === 32 ||
+  (code >= 9 && code <= 13) ||
+  code === 0xa0 ||
+  code === 0xfeff ||
+  (code > 0x7f && /\s/.test(String.fromCharCode(code)));
+const isDigit = (code: number): boolean => code >= 48 && code <= 57;
+const isWordStart = (code: number): boolean =>
+  (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code === 95;
+const isWordPart = (code: number): boolean => isWordStart(code) || isDigit(code) || code === 36;
+
+export class Lexer {
+  readonly mysql: boolean;
+  readonly mariadb: boolean;
+  readonly postgres: boolean;
+  readonly sqlite: boolean;
+  /** The splitter's statement delimiter (MySQL `DELIMITER`); `;` otherwise. */
+  delimiter = ';';
+  /** Set by the splitter after `COPY … FROM STDIN`: data lines start after the next newline. */
+  copyPending = false;
+  private copyData = false;
+  /** Inside a MySQL/MariaDB executable comment (`/*!50003 … *\/`), whose content is code. */
+  private executable = false;
+  private partial: Partial | null = null;
+  private readonly pending: Partial = {
+    kind: Long.Line,
+    start: 0,
+    pos: 0,
+    type: 'comment',
+    depth: 0,
+    close: '',
+    escapes: false,
+  };
+
+  private text = '';
+  private base = 0;
+  /** Absolute end of the window. */
+  private limit = 0;
+  private final = true;
+
+  /** Characters that stop `skipPlain` (ASCII only). */
+  private readonly stops = new Uint8Array(128);
+  /** `skipPlain` state carried to the next window: where its word or number run ended (-1 if none), its start, and
+   * whether it started with a digit. */
+  private plainRunEnd = -1;
+  private plainRunStart = -1;
+  private plainRunDigit = false;
+  /** After `skipPlain`: the end of the last non-whitespace character it skipped, or -1. */
+  plainLast = -1;
+
+  // The last token `next` read.
+  start = 0;
+  end = 0;
+  type: Token['type'] = 'other';
+  /** The token is the active statement delimiter (splitter only). */
+  isDelimiter = false;
+  /** The token is a line of COPY data, which belongs to no statement. */
+  isCopyData = false;
+
+  constructor(
+    dialect: SqlDialect,
+    private readonly splitting: boolean,
+    /** False reads MySQL executable comments (`/*!50003 … *\/`) as plain comments, as an older server would. */
+    private readonly executableComments = true,
+  ) {
+    this.mariadb = dialect === 'mariadb';
+    this.mysql = dialect === 'mysql' || this.mariadb;
+    this.postgres = dialect === 'postgres';
+    this.sqlite = dialect === 'sqlite';
+    for (const char of `'"-/;${this.postgres ? '$()' : '`'}${this.mysql ? '#*' : ''}${this.sqlite ? '[' : ''}`) {
+      this.stops[char.charCodeAt(0)] = 1;
+    }
+  }
+
+  /**
+   * The splitter's fast path inside a statement whose words no longer matter: skips characters that can't start a
+   * token the splitter cares about (a quote, comment, delimiter, parenthesis or dollar quote) and returns where it
+   * stopped, at most the window's end. It keeps the lexer's rules: `$` inside a word doesn't start a dollar quote, and
+   * a word `E` right before `'` starts an `E''` string. Sets `plainLast`.
+   */
+  skipPlain(at: number): number {
+    const text = this.text;
+    const base = this.base;
+    const limit = this.limit;
+    const stops = this.stops;
+    const delimiter = this.delimiter === ';' ? -1 : this.delimiter.charCodeAt(0);
+    // The run of word or number characters the scan is in: where it started, and whether it started with a digit.
+    let run = this.plainRunEnd === at ? this.plainRunStart : -1;
+    let digitRun = run !== -1 && this.plainRunDigit;
+    let last = -1;
+    let i = at;
+    while (i < limit) {
+      const code = text.charCodeAt(i - base);
+      if (code === delimiter) break;
+      if (code < 128) {
+        if (stops[code] === 1) {
+          if (code === 36 && run !== -1) {
+            // `a$$b` is one identifier; after digits (`1e5$$`, `12abc$$`) the lexer decides, from the run's start.
+            if (digitRun) {
+              i = run;
+              break;
+            }
+            last = ++i;
+            continue;
+          }
+          if (code === 42 && !this.executable) {
+            run = -1;
+            last = ++i;
+            continue;
+          }
+          // A word `E` right before `'` starts an `E''` string: the lexer reads it from the `E`.
+          if (
+            code === 39 &&
+            this.postgres &&
+            run === i - 1 &&
+            !digitRun &&
+            (text.charCodeAt(i - 1 - base) | 32) === 101
+          ) {
+            i--;
+          }
+          break;
+        }
+        const lower = code | 32;
+        if ((lower >= 97 && lower <= 122) || code === 95 || isDigit(code)) {
+          if (run === -1) {
+            run = i;
+            digitRun = isDigit(code);
+          }
+        } else {
+          run = -1;
+        }
+        if (code > 32) last = i + 1;
+        i++;
+      } else if (this.postgres) {
+        // Postgres reads every non-ASCII character as an identifier character.
+        if (run === -1) {
+          run = i;
+          digitRun = false;
+        }
+        last = ++i;
+      } else {
+        const point = text.codePointAt(i - base) ?? code;
+        const width = point > 0xffff ? 2 : 1;
+        if (isSpace(code)) {
+          run = -1;
+        } else {
+          if (run === -1) {
+            run = i;
+            digitRun = false;
+          }
+          last = i + width;
+        }
+        i += width;
+      }
+    }
+    this.plainRunEnd = run !== -1 ? i : -1;
+    this.plainRunStart = run;
+    this.plainRunDigit = digitRun;
+    this.plainLast = last;
+    return i;
+  }
+
+  /** Sets the window: `text` starts at absolute offset `base`. `final` means no more input follows it. */
+  feed(text: string, base: number, final: boolean): void {
+    this.text = text;
+    this.base = base;
+    this.final = final;
+    // A trailing high surrogate waits for its pair, so a code point is never cut in two.
+    const last = text.charCodeAt(text.length - 1);
+    this.limit = base + text.length - (!final && last >= 0xd800 && last <= 0xdbff ? 1 : 0);
+  }
+
+  /** Absolute end of the usable window. */
+  get windowEnd(): number {
+    return this.limit;
+  }
+
+  /** The earliest absolute offset the lexer still needs text from, when a token at `at` is pending. */
+  keepFrom(at: number): number {
+    const partial = this.partial;
+    if (!partial) return at;
+    // A comment or a COPY data line belongs to no statement, so only the part still to scan is needed.
+    if (partial.type === 'comment' || partial.kind === Long.CopyLine) return partial.pos;
+    return partial.start;
+  }
+
+  /** The char code at absolute `at`, which must be inside the window. */
+  code0(at: number): number {
+    return this.text.charCodeAt(at - this.base);
+  }
+
+  slice(from: number, to: number): string {
+    return this.text.slice(from - this.base, to - this.base);
+  }
+
+  /** The absolute offset of the next `\n` at or after `from`, the window's end when `final`, or -1 if unknown yet. */
+  lineEnd(from: number): number {
+    const index = this.text.indexOf('\n', from - this.base);
+    if (index !== -1 && index + this.base < this.limit) return index + this.base;
+    return this.final ? this.limit : -1;
+  }
+
+  /** Reads the token at `at` into `start`/`end`/`type`. Returns false when it needs more input (never when final). */
+  next(at: number): boolean {
+    try {
+      this.lex(at);
+      return true;
+    } catch (error) {
+      if (error === MORE) return false;
+      throw error;
+    }
+  }
+
+  /** The char code at absolute `at`; -1 past the end of final input; throws MORE past the window otherwise. */
+  private code(at: number): number {
+    if (at < this.limit) return this.text.charCodeAt(at - this.base);
+    if (this.final) return -1;
+    throw MORE;
+  }
+
+  /** Length of a sticky regex match at `at` (0 if none). A match reaching the window's end needs more input. */
+  private match(pattern: RegExp, at: number): number {
+    pattern.lastIndex = at - this.base;
+    const found = pattern.exec(this.text);
+    if (!found) return 0;
+    const length = found[0].length;
+    if (at + length >= this.limit && !this.final) throw MORE;
+    return length;
+  }
+
+  private token(type: Token['type'], end: number): void {
+    this.type = type;
+    this.end = end;
+  }
+
+  private lex(at: number): void {
+    this.isDelimiter = false;
+    this.isCopyData = false;
+    const partial = this.partial;
+    if (partial) {
+      this.start = partial.start;
+      this.resume(partial);
+      return;
+    }
+    if (this.copyData) {
+      this.start = at;
+      return this.long(Long.CopyLine, at, at, 'other', 0, '', false);
+    }
+    // The splitter has no use for whitespace tokens: skip ASCII whitespace and read the token after it.
+    if (this.splitting && !this.copyPending) {
+      const text = this.text;
+      const base = this.base;
+      const from = at;
+      let code = text.charCodeAt(at - base);
+      while (at < this.limit && (code === 32 || code === 10 || code === 9 || code === 13)) {
+        at++;
+        code = text.charCodeAt(at - base);
+      }
+      if (at >= this.limit) {
+        this.start = from;
+        return this.token('whitespace', at);
+      }
+    }
+    this.start = at;
+    const char = this.code(at);
+
+    if (
+      this.splitting &&
+      this.delimiter !== ';' &&
+      char === this.delimiter.charCodeAt(0) &&
+      this.delimiterAt(at)
+    ) {
+      this.isDelimiter = true;
+      return this.token('punctuation', at + this.delimiter.length);
+    }
+
+    switch (char) {
+      case 32:
+      case 9:
+      case 10:
+      case 13:
+        return this.whitespace(at);
+      case 59: // ;
+        this.isDelimiter = this.splitting && this.delimiter === ';';
+        return this.token('punctuation', at + 1);
+      case 44: // ,
+      case 40: // (
+      case 41: // )
+      case 46: // .
+      case 93: // ]
+      case 123: // {
+      case 125: // }
+        if (char === 46 && isDigit(this.code(at + 1))) break; // .5
+        return this.token('punctuation', at + 1);
+      case 39: // '
+        return this.long(Long.Quoted, at, at + 1, 'string', 0, "'", this.mysql);
+      case 34: // "
+        return this.long(
+          Long.Quoted,
+          at,
+          at + 1,
+          this.mysql ? 'string' : 'quotedIdentifier',
+          0,
+          '"',
+          this.mysql,
+        );
+      case 96: // `
+        if (this.postgres) break;
+        return this.long(Long.Quoted, at, at + 1, 'quotedIdentifier', 0, '`', false);
+      case 91: // [
+        if (!this.sqlite) return this.token('punctuation', at + 1);
+        return this.long(Long.Bracket, at, at + 1, 'quotedIdentifier', 0, ']', false);
+      case 45: // -
+        // `--` comments; MySQL needs whitespace or a control character after them.
+        if (this.code(at + 1) === 45 && (!this.mysql || this.code(at + 2) <= 32)) {
+          return this.long(Long.Line, at, at + 2, 'comment', 0, '', false);
+        }
+        break;
+      case 35: // #
+        if (this.mysql) return this.long(Long.Line, at, at + 1, 'comment', 0, '', false);
+        break;
+      case 47: // /
+        if (this.code(at + 1) === 42) return this.blockComment(at);
+        break;
+      case 42: // *
+        if (this.executable && this.code(at + 1) === 47) {
+          this.executable = false;
+          return this.token('other', at + 2);
+        }
+        break;
+      case 69: // E
+      case 101: // e
+        if (this.postgres && this.code(at + 1) === 39)
+          return this.long(Long.Quoted, at, at + 2, 'string', 0, "'", true);
+        break;
+      case 36: // $
+        if (this.postgres) return this.dollar(at);
+        break;
+      case 64: // @
+        if (this.mysql) {
+          const length = this.match(MYSQL_VARIABLE, at);
+          if (length) return this.token('identifier', at + length);
+        }
+        break;
+    }
+
+    if (char === 63 || (!this.postgres && !this.mysql && (char === 58 || char === 64 || char === 36))) {
+      const length = this.match(NAMED_PARAMETER, at);
+      if (length) return this.token('parameter', at + length);
+    }
+    // ASCII fast paths for numbers and words; the regexes handle the rest.
+    if (isDigit(char)) {
+      const end = this.run(at + 1, isDigit);
+      const next = this.code(end);
+      // `1.5`, `1e3` and `0x1F` (also `0b`, `0o`) go to the regex.
+      const prefixed = end === at + 1 && char === 48 && /[xXbBoO]/.test(String.fromCharCode(next));
+      if (next !== 46 && next !== 69 && next !== 101 && !prefixed) return this.token('number', end);
+    } else if (isWordStart(char)) {
+      const end = this.run(at + 1, isWordPart);
+      if (this.code(end) < 0x80) return this.word(at, end - at);
+    } else if (char > 0x7f && isSpace(char) && !this.postgres) {
+      return this.whitespace(at);
+    }
+    const number = this.match(NUMBER, at);
+    if (number) {
+      // `1e`, `1e+`, `0x` at the window's edge may continue (`1e+5`, `0x1F`): wait for more before deciding.
+      if (!this.final && at + number + 3 > this.limit) throw MORE;
+      return this.token('number', at + number);
+    }
+    const word = this.match(this.postgres ? PG_WORD : WORD, at);
+    if (word) return this.word(at, word);
+    const operator = this.match(OPERATOR, at);
+    if (operator) return this.token('operator', at + operator);
+    if (isSpace(char)) return this.whitespace(at);
+    this.token('other', at + (char >= 0xd800 && char <= 0xdbff && at + 1 < this.limit ? 2 : 1));
+  }
+
+  /** The end of a run of characters that pass `test`, from `at`. */
+  private run(at: number, test: (code: number) => boolean): number {
+    const text = this.text;
+    const base = this.base;
+    let end = at;
+    while (end < this.limit && test(text.charCodeAt(end - base))) end++;
+    return end;
+  }
+
+  private delimiterAt(at: number): boolean {
+    for (let i = 1; i < this.delimiter.length; i++) {
+      if (this.code(at + i) !== this.delimiter.charCodeAt(i)) return false;
+    }
+    return true;
+  }
+
+  /** Whitespace. Right after `COPY … FROM STDIN` it stops after the first newline, where the data starts. */
+  private whitespace(at: number): void {
+    const text = this.text;
+    const base = this.base;
+    let end = at + 1;
+    if (this.copyPending) {
+      while (
+        text.charCodeAt(end - 1 - base) !== 10 &&
+        end < this.limit &&
+        isSpace(text.charCodeAt(end - base))
+      )
+        end++;
+      if (text.charCodeAt(end - 1 - base) === 10) {
+        this.copyPending = false;
+        this.copyData = true;
+      }
+    } else {
+      end = this.run(end, isSpace);
+    }
+    this.token('whitespace', end);
+  }
+
+  /** A block comment, or the opening of a MySQL/MariaDB executable comment (`/*!50003`, MariaDB's `/*M!100100`). */
+  private blockComment(at: number): void {
+    if (this.mysql && this.executableComments && !this.executable) {
+      const third = this.code(at + 2);
+      const versioned = third === 33 ? 3 : this.mariadb && third === 77 && this.code(at + 3) === 33 ? 4 : 0;
+      if (versioned) {
+        let end = at + versioned;
+        while (isDigit(this.code(end))) end++;
+        this.executable = true;
+        return this.token('other', end);
+      }
+    }
+    this.long(Long.Block, at, at + 2, 'comment', 1, '', false);
+  }
+
+  /** Postgres `$`: a positional parameter (`$1`), a dollar quote (`$$`, `$tag$`), or a lone `$`. */
+  private dollar(at: number): void {
+    if (isDigit(this.code(at + 1))) {
+      let end = at + 2;
+      while (isDigit(this.code(end))) end++;
+      return this.token('parameter', end);
+    }
+    let end = at + 1;
+    while (isTagChar(this.code(end))) end++;
+    if (this.code(end) !== 36) return this.token('other', at + 1);
+    this.long(Long.Dollar, at, end + 1, 'string', 0, this.slice(at, end + 1), false);
+  }
+
+  /** A word token. The splitter tells keywords apart itself, so only `tokenize` looks them up. */
+  private word(at: number, length: number): void {
+    // The mysql client ends a statement at its delimiter even inside a word (`END$$`).
+    if (this.splitting && this.delimiter !== ';') {
+      const cut = this.slice(at, at + length).indexOf(this.delimiter);
+      if (cut > 0) length = cut;
+    }
+    const keyword =
+      !this.splitting && length <= 12 && KEYWORDS.has(this.slice(at, at + length).toUpperCase());
+    this.token(keyword ? 'keyword' : 'identifier', at + length);
+  }
+
+  /** Starts a long token. One object is reused for every long token: at most one is pending at a time. */
+  private long(
+    kind: Long,
+    start: number,
+    pos: number,
+    type: Token['type'],
+    depth: number,
+    close: string,
+    escapes: boolean,
+  ): void {
+    const partial = this.pending;
+    partial.kind = kind;
+    partial.start = start;
+    partial.pos = pos;
+    partial.type = type;
+    partial.depth = depth;
+    partial.close = close;
+    partial.escapes = escapes;
+    this.resume(partial);
+  }
+
+  /** Scans a long token from `partial.pos`. Saves its progress and throws MORE when the window runs out. */
+  private resume(partial: Partial): void {
+    const text = this.text;
+    const base = this.base;
+    const limit = this.limit - base;
+    let i = partial.pos - base;
+    const pause = (at: number): never => {
+      partial.pos = at + base;
+      this.partial = partial;
+      throw MORE;
+    };
+    const finish = (end: number): void => {
+      this.partial = null;
+      this.token(partial.type, end + base);
+    };
+    switch (partial.kind) {
+      case Long.Line: {
+        const newline = text.indexOf('\n', i);
+        if (newline !== -1 && newline < limit) return finish(newline);
+        return this.final ? finish(limit) : pause(limit);
+      }
+      case Long.Bracket: {
+        const close = text.indexOf(']', i);
+        if (close !== -1 && close < limit) return finish(close + 1);
+        return this.final ? finish(limit) : pause(limit);
+      }
+      case Long.Dollar: {
+        const close = text.indexOf(partial.close, i);
+        if (close !== -1 && close + partial.close.length <= limit)
+          return finish(close + partial.close.length);
+        return this.final ? finish(limit) : pause(Math.max(i, limit - partial.close.length + 1));
+      }
+      case Long.Block: {
+        let depth = partial.depth;
+        while (i < limit) {
+          const char = text.charCodeAt(i);
+          if (char === 42 || (char === 47 && this.postgres)) {
+            if (i + 1 >= limit) {
+              if (this.final) break;
+              partial.depth = depth;
+              return pause(i);
+            }
+            const next = text.charCodeAt(i + 1);
+            if (char === 42 && next === 47) {
+              i += 2;
+              if (--depth === 0) return finish(i);
+              continue;
+            }
+            if (char === 47 && next === 42) {
+              i += 2;
+              depth++;
+              continue;
+            }
+          }
+          i++;
+        }
+        partial.depth = depth;
+        return this.final ? finish(limit) : pause(limit);
+      }
+      case Long.Quoted: {
+        const quote = partial.close;
+        const code = quote.charCodeAt(0);
+        const escapes = partial.escapes;
+        while (i < limit) {
+          // Without backslash escapes, jump straight to the next quote.
+          if (!escapes) {
+            const next = text.indexOf(quote, i);
+            if (next === -1 || next >= limit) break;
+            i = next;
+          }
+          const char = text.charCodeAt(i);
+          if (char === 92 && escapes) {
+            if (i + 1 >= limit && !this.final) return pause(i);
+            i += 2;
+            continue;
+          }
+          if (char === code) {
+            if (i + 1 >= limit && !this.final) return pause(i);
+            if (i + 1 < limit && text.charCodeAt(i + 1) === code) {
+              i += 2;
+              continue;
+            }
+            return finish(i + 1);
+          }
+          i++;
+        }
+        return this.final ? finish(limit) : pause(limit);
+      }
+      case Long.CopyLine: {
+        this.isCopyData = true;
+        const newline = text.indexOf('\n', i);
+        const found = newline !== -1 && newline < limit;
+        const end = found ? newline + 1 : this.final ? limit : -1;
+        // `close` keeps the line's first characters across windows: enough to recognise the end marker `\.`.
+        partial.close = (partial.close + text.slice(i, end === -1 ? limit : end)).slice(0, 4);
+        if (end === -1) return pause(limit);
+        if (/^\\\.\r?\n?$/.test(partial.close) || !found) this.copyData = false;
+        return finish(end);
+      }
+    }
+  }
+}

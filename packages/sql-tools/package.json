@@ -7,10 +7,14 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p test/tsconfig.json && tsc --noEmit -p tsconfig.json",
+    "test:coverage": "vitest run --config test/vitest.coverage.config.ts --coverage"
   },
   "dependencies": {
     "@suite/contracts": "workspace:*",
     "sql-formatter": "^15.9.0"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "5.0.2"
   }
 }

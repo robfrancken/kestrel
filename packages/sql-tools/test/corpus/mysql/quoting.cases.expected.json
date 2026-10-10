@@ -1,0 +1,14 @@
+{
+  "backslash-escaped quote in a string": {
+    "statements": ["SELECT 'a\\';b'", "SELECT 2"]
+  },
+  "semicolon in backticks": {
+    "statements": ["SELECT `a;b` FROM t", "SELECT 2"]
+  },
+  "semicolon in a hash comment": {
+    "statements": ["SELECT 1 # a; comment", "SELECT 2"]
+  },
+  "semicolon in a double-quoted string": {
+    "statements": ["SELECT \"a;b\"", "SELECT 2"]
+  }
+}

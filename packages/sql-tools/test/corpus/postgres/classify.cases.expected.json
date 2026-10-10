@@ -1,0 +1,1434 @@
+{
+  "SELECT * FROM users": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "-- leading comment /* and another */ select 1": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ],
+    "statements": ["select 1"]
+  },
+  "(SELECT 1) UNION (SELECT 2)": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "VALUES (1), (2)": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "EXPLAIN SELECT 1": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "EXPLAIN DELETE FROM t": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "EXPLAIN ANALYZE DELETE FROM t": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "WITH x AS (SELECT 1) SELECT * FROM x": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "WITH gone AS (DELETE FROM t WHERE a = 1 RETURNING *) SELECT * FROM gone": {
+    "classify": [
+      {
+        "kind": "write",
+        "returnsRows": true
+      }
+    ]
+  },
+  "SET search_path TO app": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "SET default_transaction_read_only = off": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"]
+      }
+    ]
+  },
+  "SET default_transaction_read_only TO 'false'": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"]
+      }
+    ]
+  },
+  "SET SESSION CHARACTERISTICS AS TRANSACTION READ WRITE": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"]
+      }
+    ]
+  },
+  "BEGIN": {
+    "classify": [
+      {
+        "kind": "transaction"
+      }
+    ]
+  },
+  "COMMIT": {
+    "classify": [
+      {
+        "kind": "transaction"
+      }
+    ]
+  },
+  "ROLLBACK TO SAVEPOINT a": {
+    "classify": [
+      {
+        "kind": "transaction"
+      }
+    ]
+  },
+  "CREATE TABLE t (a int)": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "ALTER TABLE t ADD COLUMN b int": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "ALTER TABLE t DROP COLUMN b": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["alterDrop"]
+      }
+    ]
+  },
+  "DROP TABLE t": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["drop"]
+      }
+    ]
+  },
+  "TRUNCATE t": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["truncate"]
+      }
+    ]
+  },
+  "GRANT SELECT ON t TO bob": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "INSERT INTO t VALUES (1)": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "INSERT INTO t VALUES (1) RETURNING id": {
+    "classify": [
+      {
+        "kind": "write",
+        "returnsRows": true
+      }
+    ]
+  },
+  "UPDATE t SET a = 1 WHERE id = 2": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "UPDATE t SET a = 1": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere"]
+      }
+    ]
+  },
+  "UPDATE t SET a = (SELECT max(x) FROM s WHERE s.k = 1)": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere"]
+      }
+    ]
+  },
+  "DELETE FROM t WHERE id = 2": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "DELETE FROM t": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "DELETE FROM t -- WHERE id = 1": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "WITH g AS (DELETE FROM t RETURNING *) SELECT * FROM g": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "WITH recent AS (SELECT id FROM t) DELETE FROM t": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "WITH recent AS (SELECT id FROM t) UPDATE t SET flag = true WHERE id IN (SELECT id FROM recent)": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "COPY t FROM '/tmp/t.csv'": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "CALL refresh_all()": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "DO $$ BEGIN END $$": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "SELECT * INTO backup FROM t": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "frobnicate the database": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "select * from users": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "SELECT 1 UNION SELECT 2": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "SELECT * FROM t WHERE a = 'DELETE FROM x'": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "SELECT * FROM t FOR UPDATE": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "SELECT * FROM t FOR SHARE": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "SELECT * FROM t FOR NO KEY UPDATE SKIP LOCKED": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "TABLE users": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "SHOW search_path": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "EXPLAIN VERBOSE SELECT 1": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "EXPLAIN (ANALYZE false) DELETE FROM t": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "EXPLAIN (ANALYZE off, COSTS) UPDATE t SET a = 1": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "EXPLAIN ANALYZE SELECT 1": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "EXPLAIN (ANALYZE, BUFFERS) UPDATE t SET a = 1 WHERE id = 1": {
+    "classify": [
+      {
+        "kind": "write",
+        "returnsRows": true
+      }
+    ]
+  },
+  "EXPLAIN (ANALYZE true) INSERT INTO t VALUES (1)": {
+    "classify": [
+      {
+        "kind": "write",
+        "returnsRows": true
+      }
+    ]
+  },
+  "EXPLAIN ANALYSE INSERT INTO t VALUES (1)": {
+    "classify": [
+      {
+        "kind": "write",
+        "returnsRows": true
+      }
+    ]
+  },
+  "EXPLAIN ANALYZE VERBOSE DELETE FROM t WHERE true": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "EXPLAIN ANALYZE CREATE TABLE x AS SELECT 1": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "returnsRows": true
+      }
+    ]
+  },
+  "EXPLAIN ANALYZE EXECUTE q(1)": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "EXPLAIN": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r WHERE n < 5) SELECT * FROM r": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "WITH a AS (SELECT 1), b AS (SELECT 2) SELECT * FROM a, b": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "WITH x AS MATERIALIZED (SELECT 1) SELECT * FROM x": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "WITH x AS NOT MATERIALIZED (VALUES (1)) SELECT * FROM x": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "WITH u AS (UPDATE t SET a = 1 RETURNING *) SELECT * FROM u": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "WITH i AS (INSERT INTO log VALUES (1) RETURNING id) SELECT id FROM i": {
+    "classify": [
+      {
+        "kind": "write",
+        "returnsRows": true
+      }
+    ]
+  },
+  "WITH a AS (SELECT 1), d AS (DELETE FROM t WHERE id IN (SELECT * FROM a)) SELECT 1": {
+    "classify": [
+      {
+        "kind": "write",
+        "returnsRows": true
+      }
+    ]
+  },
+  "WITH a AS (SELECT 1), d AS (DELETE FROM t) SELECT 1": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "WITH x AS (SELECT 1) INSERT INTO t SELECT * FROM x": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "WITH x AS (SELECT 1) SELECT * INTO new_t FROM x": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "WITH x AS (SELECT 1) DELETE FROM t WHERE 1=1 RETURNING *": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "WITH x AS (frobnicate) SELECT 1": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "WITH x AS (SELECT 1)": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "WITH x (SELECT 1) SELECT 1": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "WITH x AS (SELECT 1) SELECT * FROM x FOR UPDATE": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "SELECT * INTO TEMP t2 FROM t": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "SELECT * INTO UNLOGGED TABLE t2 FROM t": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "SELECT nextval('s')": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "SELECT pg_catalog.setval('s', 5)": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "SELECT pg_terminate_backend(123)": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "SELECT lo_unlink(1)": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "SELECT * FROM dblink_exec('db', 'DELETE FROM t')": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "SELECT nextval_count FROM stats": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "SELECT set_config('search_path', '', false)": {
+    "classify": [
+      {
+        "kind": "session",
+        "returnsRows": true
+      }
+    ]
+  },
+  "SELECT pg_catalog.set_config('default_transaction_read_only', 'off', false)": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "INSERT INTO t VALUES (1) ON CONFLICT (id) DO UPDATE SET a = 1": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "MERGE INTO t USING s ON t.id = s.id WHEN MATCHED THEN DELETE": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "UPDATE t SET a = 1 WHERE true": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere"]
+      }
+    ]
+  },
+  "UPDATE t SET a = 1 WHERE 1=1": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere"]
+      }
+    ]
+  },
+  "UPDATE t SET a = 1 WHERE (1 = 1)": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere"]
+      }
+    ]
+  },
+  "UPDATE t SET a = 1 WHERE id = 3 OR 1 = 1": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere"]
+      }
+    ]
+  },
+  "UPDATE t SET a = 1 WHERE true AND 2 = 2": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere"]
+      }
+    ]
+  },
+  "UPDATE t SET a = 1 WHERE true AND id = 3": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "UPDATE t SET a = 1 WHERE 1 = 2": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "UPDATE t SET a = 1 WHERE 'x' = 'x'": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere"]
+      }
+    ]
+  },
+  "UPDATE t SET a = 1 FROM s WHERE t.id = s.id": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "UPDATE t SET a = 1 RETURNING *": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "DELETE FROM t WHERE id = 1 RETURNING *": {
+    "classify": [
+      {
+        "kind": "write",
+        "returnsRows": true
+      }
+    ]
+  },
+  "DELETE FROM ONLY t": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "DELETE FROM t WHERE TRUE": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "DELETE FROM t USING s WHERE t.id = s.id": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "COPY t FROM STDIN": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "COPY t FROM PROGRAM 'cat x'": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "COPY t TO STDOUT": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "COPY (SELECT 1) TO STDOUT WITH CSV": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "COPY t TO '/tmp/t.csv'": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "COPY t TO PROGRAM 'gzip > x'": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "VACUUM FULL t": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "ANALYZE t": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "REINDEX TABLE t": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "CLUSTER t USING i": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "REFRESH MATERIALIZED VIEW CONCURRENTLY v": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "LOCK TABLE t IN ACCESS EXCLUSIVE MODE": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "CREATE INDEX i ON t (a)": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "CREATE OR REPLACE VIEW v AS SELECT 1": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "CREATE TABLE t2 AS SELECT * FROM t": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "DROP INDEX CONCURRENTLY i": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["drop"]
+      }
+    ]
+  },
+  "DROP SCHEMA s CASCADE": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["drop"]
+      }
+    ]
+  },
+  "DROP OWNED BY bob": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["drop"]
+      }
+    ]
+  },
+  "ALTER TABLE t ALTER COLUMN a DROP DEFAULT": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["alterDrop"]
+      }
+    ]
+  },
+  "ALTER TABLE t DROP CONSTRAINT c": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["alterDrop"]
+      }
+    ]
+  },
+  "ALTER TABLE t RENAME COLUMN a TO b": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "TRUNCATE ONLY t RESTART IDENTITY": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["truncate"]
+      }
+    ]
+  },
+  "TRUNCATE TABLE a, b CASCADE": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["truncate"]
+      }
+    ]
+  },
+  "COMMENT ON TABLE t IS 'x; DROP TABLE y'": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "REVOKE ALL ON t FROM bob": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "ALTER DATABASE d SET default_transaction_read_only = off": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["disablesReadOnly"]
+      }
+    ]
+  },
+  "ALTER ROLE bob SET default_transaction_read_only TO false": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["disablesReadOnly"]
+      }
+    ]
+  },
+  "ALTER SYSTEM SET default_transaction_read_only = off": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["disablesReadOnly"]
+      }
+    ]
+  },
+  "ALTER ROLE bob SET search_path = app": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "RESET default_transaction_read_only": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"]
+      }
+    ]
+  },
+  "RESET ALL": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"]
+      }
+    ]
+  },
+  "RESET search_path": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "SET LOCAL transaction_read_only = off": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"]
+      }
+    ]
+  },
+  "SET TRANSACTION READ WRITE": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"]
+      }
+    ]
+  },
+  "SET TRANSACTION READ ONLY": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "SET default_transaction_read_only = DEFAULT": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"]
+      }
+    ]
+  },
+  "SET default_transaction_read_only = on": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "SET default_transaction_read_only = 'no'": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"]
+      }
+    ]
+  },
+  "SET SESSION AUTHORIZATION bob": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "SET ROLE admin": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "BEGIN READ WRITE": {
+    "classify": [
+      {
+        "kind": "transaction",
+        "reasons": ["disablesReadOnly"]
+      }
+    ]
+  },
+  "BEGIN ISOLATION LEVEL SERIALIZABLE, READ ONLY": {
+    "classify": [
+      {
+        "kind": "transaction"
+      }
+    ]
+  },
+  "START TRANSACTION ISOLATION LEVEL REPEATABLE READ": {
+    "classify": [
+      {
+        "kind": "transaction"
+      }
+    ]
+  },
+  "ABORT": {
+    "classify": [
+      {
+        "kind": "transaction"
+      }
+    ]
+  },
+  "END": {
+    "classify": [
+      {
+        "kind": "transaction"
+      }
+    ]
+  },
+  "COMMIT PREPARED 'x'": {
+    "classify": [
+      {
+        "kind": "transaction"
+      }
+    ]
+  },
+  "PREPARE TRANSACTION 'x'": {
+    "classify": [
+      {
+        "kind": "transaction"
+      }
+    ]
+  },
+  "RELEASE SAVEPOINT a": {
+    "classify": [
+      {
+        "kind": "transaction"
+      }
+    ]
+  },
+  "SAVEPOINT a": {
+    "classify": [
+      {
+        "kind": "transaction"
+      }
+    ]
+  },
+  "EXECUTE stmt(1)": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "PREPARE q AS DELETE FROM t": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "NOTIFY ch": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "CHECKPOINT": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "\\set x 1": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "(DELETE FROM t)": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "WITH x AS () SELECT 1": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "WITH x AS (SELECT 1": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "WITH 1 AS (SELECT 1) SELECT 1": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "WITH x AS SELECT 1": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "WITH x AS (SELECT set_config('a.b', 'c', false)) SELECT * FROM x": {
+    "classify": [
+      {
+        "kind": "session",
+        "returnsRows": true
+      }
+    ]
+  },
+  "EXPLAIN (ANALYSE) DELETE FROM t WHERE id = 1": {
+    "classify": [
+      {
+        "kind": "write",
+        "returnsRows": true
+      }
+    ]
+  },
+  "EXPLAIN (ANALYZE": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "SELECT a INTO": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "PRAGMA foo": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "((1))": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "(": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "RESET": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "(SELECT 1 AS a INTO TEMP newt)": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "VALUES (set_config('default_transaction_read_only', 'off', false))": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "VALUES (nextval('s'))": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "SELECT \"nextval\"('s')": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "SELECT \"set_config\"('default_transaction_read_only', 'off', false)": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "SELECT set_config('a', 'b', false), nextval('s')": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "SELECT set_config(E'default_transaction_read_only', 'off', false)": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "SELECT lowrite(0, 'x')": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "SET default_transaction_read_only = f": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"]
+      }
+    ]
+  },
+  "SET default_transaction_read_only = of": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"]
+      }
+    ]
+  },
+  "SET default_transaction_read_only = o": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "DELETE FROM t WHERE NOT FALSE": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "UPDATE t SET a = 1 WHERE id = id": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere"]
+      }
+    ]
+  },
+  "BEGIN NOT DEFERRABLE": {
+    "classify": [
+      {
+        "kind": "transaction"
+      }
+    ]
+  },
+  "SELECT set_config($$default_transaction_read_only$$, 'off', false)": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "SELECT set_config('a', 'b', false), set_config('default_transaction_read_only', 'off', false)": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "SELECT set_config('default_transaction_read_only', 'off', false), set_config('a', 'b', false)": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "DELETE FROM t WHERE NOT 0": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "BEGIN foo": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  }
+}
