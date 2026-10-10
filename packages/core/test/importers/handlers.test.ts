@@ -230,6 +230,30 @@ describe('connections.external.import', () => {
     expect(store.groups.list()).toEqual([]);
   });
 
+  it('skips a key with a valid source prefix that read never handed out', async () => {
+    const { candidates } = await read();
+    const draft = candidates[0]?.draft;
+    if (!draft) throw new Error('no candidate');
+    const result = await call('connections.external.import', {
+      items: [{ key: 'dbeaver::invented', draft }],
+      groupId: null,
+    });
+    expect(result.imported).toEqual([]);
+    expect(result.skipped.map((s) => s.key)).toEqual(['dbeaver::invented']);
+  });
+
+  it('drops a read password when the draft was pointed at another host', async () => {
+    const { candidates } = await read(true);
+    const warehouse = candidates.find((c) => c.name === 'Warehouse');
+    if (!warehouse) throw new Error('no candidate');
+    const { imported } = await call('connections.external.import', {
+      items: [{ key: warehouse.key, draft: { ...warehouse.draft, host: 'evil.example.com' } }],
+      groupId: null,
+    });
+    expect(encrypt).not.toHaveBeenCalledWith(PASSWORD);
+    expect(store.connections.get(imported[0] ?? '')?.storedSecrets).toEqual([]);
+  });
+
   it('rejects an unknown target group', async () => {
     await expect(importAll('missing-group')).rejects.toMatchObject({ code: 'INVALID_INPUT' });
   });

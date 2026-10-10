@@ -21,14 +21,34 @@ import connectionsStore from './connections.store';
 // source files are only read. Secrets read with the user's opt-in stay in this process: `read` keeps them by
 // candidate key and `import` encrypts them through the SecretBroker (via connections.save); the window never sees them.
 
-/** Secrets from the latest opted-in read of each source, per core instance. */
-const pendingSecrets = new WeakMap<CoreServices, ImportedSecrets>();
-
-function secretsOf(services: CoreServices): ImportedSecrets {
-  let secrets = pendingSecrets.get(services);
-  if (!secrets) pendingSecrets.set(services, (secrets = new Map()));
-  return secrets;
+/**
+ * Per core instance: the keys the latest read of each source handed out, with where each candidate pointed, and the
+ * secrets read with the user's opt-in. Import accepts only those keys, and applies a read secret only while the draft
+ * still points where it was read from, so an edited draft can't send a password to another host.
+ */
+interface ReadState {
+  issued: Map<string, string>;
+  secrets: ImportedSecrets;
 }
+
+const readStates = new WeakMap<CoreServices, ReadState>();
+
+function stateOf(services: CoreServices): ReadState {
+  let state = readStates.get(services);
+  if (!state) readStates.set(services, (state = { issued: new Map(), secrets: new Map() }));
+  return state;
+}
+
+/** Where a draft connects: what a read secret is bound to. */
+const destination = (draft: ConnectionDraft): string =>
+  JSON.stringify([
+    draft.engine,
+    draft.host,
+    draft.port,
+    draft.socketPath,
+    draft.file,
+    draft.ssh?.hops.map((h) => [h.alias, h.host, h.port]) ?? null,
+  ]);
 
 const isSource = (value: string): value is ExternalSource => Object.hasOwn(IMPORTERS, value);
 
@@ -39,9 +59,11 @@ async function read(
   includeSecrets: boolean,
 ) {
   const result = await readSource(importEnvironment(), source, file, includeSecrets);
-  const pending = secretsOf(services);
-  for (const key of pending.keys()) if (parseKey(key).source === source) pending.delete(key);
-  for (const [key, value] of result.secrets) pending.set(key, value);
+  const { issued, secrets } = stateOf(services);
+  for (const map of [issued, secrets])
+    for (const key of map.keys()) if (parseKey(key).source === source) map.delete(key);
+  for (const candidate of result.candidates) issued.set(candidate.key, destination(candidate.draft));
+  for (const [key, value] of result.secrets) secrets.set(key, value);
   return { candidates: result.candidates };
 }
 
@@ -120,7 +142,7 @@ async function importItems(
     throw ftError('INVALID_INPUT', `Group ${groupId} not found`);
   if (!save) throw ftError('INTERNAL', 'connections.save is not available');
 
-  const pending = secretsOf(ctx.services);
+  const { issued, secrets: pending } = stateOf(ctx.services);
   const placer = new GroupPlacer(store, groupId);
   const taken = new Set(store.connections.list().map((c) => c.name));
   const supported = new Set(ctx.services.drivers.list().map((d) => d.engine));
@@ -129,7 +151,7 @@ async function importItems(
   try {
     for (const { key, draft } of items) {
       const { source, folders } = parseKey(key);
-      if (!isSource(source)) {
+      if (!isSource(source) || !issued.has(key)) {
         skipped.push({ key, reason: 'This connection was not read from another app' });
         continue;
       }
@@ -138,7 +160,8 @@ async function importItems(
         continue;
       }
       const { id: _id, order: _order, secrets: typed, ...fields } = draft;
-      const secrets: Partial<Record<SecretKey, string | null>> = { ...pending.get(key), ...typed };
+      const read = issued.get(key) === destination(draft) ? pending.get(key) : undefined;
+      const secrets: Partial<Record<SecretKey, string | null>> = { ...read, ...typed };
       const name = uniqueName(taken, fields.name);
       try {
         const saved = (await save(
