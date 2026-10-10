@@ -18,6 +18,14 @@ export interface GridLabels {
   copyMarkdown: string;
   copySqlInsert: string;
   selectColumn: string;
+  /** The grid's accessible name. */
+  gridName: string;
+  /** Sort announcements: `{columns}` is replaced by the sorted columns joined with `sortThen`. */
+  sortedBy: string;
+  sortThen: string;
+  sortRemoved: string;
+  ascending: string;
+  descending: string;
 }
 
 export const DEFAULT_LABELS: GridLabels = {
@@ -37,4 +45,10 @@ export const DEFAULT_LABELS: GridLabels = {
   copyMarkdown: 'Markdown',
   copySqlInsert: 'SQL INSERT',
   selectColumn: 'Select column',
+  gridName: 'Data grid',
+  sortedBy: 'Sorted by {columns}',
+  sortThen: ', then ',
+  sortRemoved: 'Sort removed',
+  ascending: 'ascending',
+  descending: 'descending',
 };

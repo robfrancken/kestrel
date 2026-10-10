@@ -180,7 +180,8 @@ const ariaSort = computed(() =>
   min-width: 0;
   overflow: hidden;
   font-size: 10px;
-  color: var(--muted-foreground);
+  /* Muted, but darker than --muted-foreground: 10 px text on the header needs 4.5:1 (axe, WP 1.9 item 10). */
+  color: color-mix(in oklab, var(--muted-foreground) 70%, var(--foreground));
   text-overflow: ellipsis;
 }
 

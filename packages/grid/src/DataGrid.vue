@@ -1,8 +1,19 @@
 <script setup lang="ts">
-import { ArrowRight } from '@lucide/vue';
 import type { RowRange, SortSpec } from '@suite/contracts';
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, watchEffect } from 'vue';
+import {
+  computed,
+  nextTick,
+  useId,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  watch,
+  watchEffect,
+} from 'vue';
 
+import { sortAnnouncement } from './a11y/announce';
+import { ariaColIndex, ariaRowIndex, cellId } from './a11y/aria';
 import CellView from './cells/CellView.vue';
 import { parseClipboard } from './clipboard/parse';
 import { formatCell } from './cells/format';
@@ -556,6 +567,33 @@ function onSelectColumn(key: string, extend: boolean): void {
   viewport.value?.focus();
 }
 
+// Accessibility (WP 1.9 item 10). The focused scroll element is the grid; it points at the active cell with
+// aria-activedescendant while that cell is rendered (a jump scrolls it in first). A row's pinned and scrolling
+// parts are two ARIA rows with the same aria-rowindex: axe and the WAI-ARIA tree need gridcells inside a row
+// element, and the panes keep them in separate DOM parents (aria-owns doesn't reparent them for axe).
+const gridId = useId();
+
+const activeDescendant = computed(() => {
+  const active = selection.value.active;
+  if (!active) return undefined;
+  if (!rows.value.some((row) => row.index === active.row && row.cells)) return undefined;
+  const rendered =
+    active.col < layout.value.pinned.length ||
+    scrollingColumns.value.some((column) => column.pos === active.col);
+  return rendered ? cellId(gridId, active.row, active.col) : undefined;
+});
+
+// Sort changes are announced when the owner applies them (the sort prop), not on the click that asked.
+const announcement = ref('');
+watch(
+  () => props.sort,
+  (sort, before) => {
+    if (JSON.stringify(sort) === JSON.stringify(before)) return;
+    const names = new Map(props.source.columns.value.map((column) => [column.key, column.name]));
+    announcement.value = sortAnnouncement(sort, names, labels.value);
+  },
+);
+
 // Per-column renderers: a `cell-<column key>` slot gets { value, row, column } and replaces CellView.
 const slots =
   defineSlots<Record<string, (scope: { value: unknown; row: number; column: unknown }) => unknown>>();
@@ -567,30 +605,45 @@ const px = (value: number) => `${value}px`;
 <template>
   <div
     data-testid="grid.root"
-    role="grid"
     class="grid-root"
     :data-density="density"
-    :aria-rowcount="source.rowCount.value + 1"
-    :aria-colcount="layout.pinned.length + layout.scrolling.length"
     :style="{ '--grid-row-height': px(rowHeight), '--grid-header-height': px(headerHeight) }"
   >
     <GridContextMenu :items="menuItems" @closed="viewport?.focus()">
       <div
         ref="viewport"
         data-testid="grid.viewport"
+        role="grid"
         class="grid-viewport"
         tabindex="0"
+        aria-multiselectable="true"
+        :aria-label="labels.gridName"
+        :aria-rowcount="source.rowCount.value + 1"
+        :aria-colcount="displayColumns.length"
+        :aria-activedescendant="activeDescendant"
         @keydown="onKeydown"
         @contextmenu="onContextmenu"
       >
         <div class="grid-canvas" :style="{ width: px(totalWidth), height: px(headerHeight + rowsHeight) }">
-          <div data-part="header" class="grid-header" role="row" :style="{ width: px(totalWidth) }">
+          <div
+            data-part="header"
+            class="grid-header"
+            role="row"
+            aria-rowindex="1"
+            :style="{ width: px(totalWidth) }"
+          >
             <div class="grid-frozen grid-header-frozen" :style="{ width: px(frozenWidth) }">
-              <div v-if="rowNumbers" class="grid-gutter-head" :style="{ width: px(gutterWidth) }"></div>
+              <div
+                v-if="rowNumbers"
+                class="grid-gutter-head"
+                aria-hidden="true"
+                :style="{ width: px(gutterWidth) }"
+              ></div>
               <HeaderCell
                 v-for="column in pinnedColumns"
                 :key="column.key"
                 :column="column.column"
+                :aria-colindex="ariaColIndex(column.pos)"
                 :left="column.left"
                 :width="column.width"
                 :sort="sortIndicator(sort, column.key)"
@@ -620,6 +673,7 @@ const px = (value: number) => `${value}px`;
                 v-for="column in scrollingColumns"
                 :key="column.key"
                 :column="column.column"
+                :aria-colindex="ariaColIndex(column.pos)"
                 :left="column.left"
                 :width="column.width"
                 :sort="sortIndicator(sort, column.key)"
@@ -655,16 +709,20 @@ const px = (value: number) => `${value}px`;
               <div
                 v-for="row in rows"
                 :key="row.index"
+                :role="pinnedColumns.length ? 'row' : 'none'"
                 class="grid-row"
                 :class="{ 'is-alt': alternateRows && row.index % 2 === 1 }"
                 :data-row="row.index"
                 :data-placeholder="row.cells ? undefined : ''"
+                :aria-rowindex="ariaRowIndex(row.index)"
+                :aria-busy="row.cells ? undefined : 'true'"
                 :style="{ transform: `translateY(${row.top}px)` }"
               >
                 <div
                   v-if="rowNumbers"
                   data-gutter
                   data-testid="grid.gutter"
+                  aria-hidden="true"
                   class="grid-gutter"
                   :data-selected="rowSelected(row.index) ? '' : undefined"
                   :style="{ width: px(gutterWidth) }"
@@ -674,13 +732,14 @@ const px = (value: number) => `${value}px`;
                 <template v-if="row.cells">
                   <div
                     v-for="column in pinnedColumns"
+                    :id="isActive(row.index, column.pos) ? cellId(gridId, row.index, column.pos) : undefined"
                     :key="column.key"
                     role="gridcell"
                     data-testid="grid.cell"
                     class="grid-cell"
                     :data-column="column.key"
+                    :aria-colindex="ariaColIndex(column.pos)"
                     :aria-selected="isSelected(row.index, column.pos)"
-                    :data-selected="isSelected(row.index, column.pos) ? '' : undefined"
                     :data-active="isActive(row.index, column.pos) ? '' : undefined"
                     :style="{ left: px(column.left), width: px(column.width) }"
                   >
@@ -708,7 +767,7 @@ const px = (value: number) => `${value}px`;
                       @pointerdown.stop
                       @click.stop="emit('follow-fk', { row: row.index, column: column.key })"
                     >
-                      <ArrowRight :size="11" aria-hidden="true" />
+                      →
                     </button>
                   </div>
                 </template>
@@ -726,22 +785,26 @@ const px = (value: number) => `${value}px`;
               <div
                 v-for="row in rows"
                 :key="row.index"
+                :role="scrollingColumns.length ? 'row' : 'none'"
                 class="grid-row"
                 :class="{ 'is-alt': alternateRows && row.index % 2 === 1 }"
                 :data-row="row.index"
                 :data-placeholder="row.cells ? undefined : ''"
+                :aria-rowindex="ariaRowIndex(row.index)"
+                :aria-busy="row.cells ? undefined : 'true'"
                 :style="{ transform: `translateY(${row.top}px)` }"
               >
                 <template v-if="row.cells">
                   <div
                     v-for="column in scrollingColumns"
+                    :id="isActive(row.index, column.pos) ? cellId(gridId, row.index, column.pos) : undefined"
                     :key="column.key"
                     role="gridcell"
                     data-testid="grid.cell"
                     class="grid-cell"
                     :data-column="column.key"
+                    :aria-colindex="ariaColIndex(column.pos)"
                     :aria-selected="isSelected(row.index, column.pos)"
-                    :data-selected="isSelected(row.index, column.pos) ? '' : undefined"
                     :data-active="isActive(row.index, column.pos) ? '' : undefined"
                     :style="{ left: px(column.left), width: px(column.width) }"
                   >
@@ -769,7 +832,7 @@ const px = (value: number) => `${value}px`;
                       @pointerdown.stop
                       @click.stop="emit('follow-fk', { row: row.index, column: column.key })"
                     >
-                      <ArrowRight :size="11" aria-hidden="true" />
+                      →
                     </button>
                   </div>
                 </template>
@@ -787,6 +850,9 @@ const px = (value: number) => `${value}px`;
         </div>
       </div>
     </GridContextMenu>
+    <div data-testid="grid.announcer" class="grid-sr-only" role="status" aria-live="polite">
+      {{ announcement }}
+    </div>
   </div>
 </template>
 
@@ -887,7 +953,7 @@ const px = (value: number) => `${value}px`;
   border-right: 1px solid var(--grid-gridline);
 }
 
-.grid-cell[data-selected] {
+.grid-cell[aria-selected='true'] {
   background: var(--grid-selection);
 }
 
@@ -900,8 +966,20 @@ const px = (value: number) => `${value}px`;
   background: var(--grid-selection);
 }
 
+.grid-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The arrow is a text glyph, not an icon component or SVG: elements per row cost every scrolled frame. */
 .grid-follow {
   display: inline-flex;
+  font-size: 11px;
+  line-height: 1;
   flex: none;
   align-items: center;
   justify-content: center;
@@ -940,7 +1018,8 @@ const px = (value: number) => `${value}px`;
   overflow: hidden;
   line-height: calc(var(--grid-row-height) - 1px);
   text-align: right;
-  color: var(--grid-null);
+  /* Darker than --grid-null: row numbers on the header colour need 4.5:1 (axe, WP 1.9 item 10). */
+  color: color-mix(in oklab, var(--grid-null) 70%, var(--foreground));
   font-variant-numeric: tabular-nums;
   background: var(--grid-header);
   border-right: 1px solid var(--grid-gridline);
