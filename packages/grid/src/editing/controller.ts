@@ -48,6 +48,13 @@ export interface EditController {
   editable(cells: Iterable<CellPos>): CellPos[];
   setNull(cells: Iterable<CellPos>): boolean;
   setDefault(cells: Iterable<CellPos>): boolean;
+  /**
+   * Delete/Backspace on cells (03 §7.2): NULL in nullable columns (one set-null), '' in non-nullable text
+   * columns (one edit each); other cells can't be cleared and are left alone.
+   */
+  clear(cells: Iterable<CellPos>): boolean;
+  /** Whether a paste may start at `pos`: not read-only, and its column editable. */
+  canPaste(pos: CellPos): boolean;
 }
 
 /** Whether a committed value would change what the cell shows. */
@@ -114,6 +121,25 @@ export function createEditController(options: EditControllerOptions): EditContro
         options.emitEdit(row, column, { $default: true });
       }
       return targets.length > 0;
+    },
+    clear(cells) {
+      const targets = editable(cells);
+      const toNull: CellPos[] = [];
+      const toEmpty: CellPos[] = [];
+      for (const pos of targets) {
+        const column = options.column(pos.col);
+        if (column?.nullable !== false) toNull.push(pos);
+        else if (column.kind === 'text') toEmpty.push(pos);
+      }
+      if (toNull.length) options.emitSetNull(toNull.map(ref));
+      for (const pos of toEmpty) {
+        const { row, column } = ref(pos);
+        options.emitEdit(row, column, '');
+      }
+      return toNull.length + toEmpty.length > 0;
+    },
+    canPaste(pos) {
+      return !options.readOnly() && options.column(pos.col)?.editable !== false && !options.deleted(pos.row);
     },
   };
 }

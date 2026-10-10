@@ -461,11 +461,19 @@ function onKeydown(event: KeyboardEvent): void {
     }
     case 'delete': {
       const rows = selectedWholeRows(state, displayColumns.value.length);
-      if (!rows.length) return;
-      event.preventDefault();
-      emit('delete-rows', { rows });
+      if (rows.length) {
+        event.preventDefault();
+        emit('delete-rows', { rows });
+      } else if (editor.clear(bulkCells())) event.preventDefault();
       return;
     }
+    case 'edit':
+      if (state.active && startEdit(state.active)) event.preventDefault();
+      return;
+    case 'type':
+      // The character becomes the editor's first; the keydown is cancelled so it isn't typed twice.
+      if (state.active && startEdit(state.active, action.text)) event.preventDefault();
+      return;
     case 'open-cell':
       if (!state.active) return;
       event.preventDefault();
@@ -477,16 +485,13 @@ function onKeydown(event: KeyboardEvent): void {
       copy('tsv', false);
       return;
     case 'paste':
-      if (!state.active) return;
+      if (!state.active || !editor.canPaste(state.active)) return;
       event.preventDefault();
       void paste(state.active);
       return;
     case 'context-menu':
       event.preventDefault();
       void openMenuAtActive();
-      return;
-    default:
-      // Enter and F2 (editing) arrive with WP 1.9c.
       return;
   }
 }
@@ -549,7 +554,7 @@ function onContextmenu(event: MouseEvent): void {
     copy,
     selectColumn: (column) => onSelectColumn(column, false),
     follow: (row, column) => emit('follow-fk', { row, column }),
-    editing: target.kind === 'cell' ? editingMenu(target) : undefined,
+    editing: editingMenu(target),
   });
   menuItems.value = menuFor(owner, builtin);
   if (!menuItems.value.length) event.preventDefault();
@@ -563,10 +568,14 @@ function onMenuClosed(): void {
   if (pos) startEdit(pos);
 }
 
-function editingMenu(target: { row: number; column: string }) {
-  const pos = { row: target.row, col: displayColumns.value.findIndex((laid) => laid.key === target.column) };
-  const cells = bulkCells();
+function editingMenu(target: GridTarget) {
+  const pos =
+    target.kind === 'cell'
+      ? { row: target.row, col: displayColumns.value.findIndex((laid) => laid.key === target.column) }
+      : { row: -1, col: -1 };
+  const cells = target.kind === 'cell' ? bulkCells() : [];
   return {
+    readOnly: props.readOnly,
     canEdit: editor.canEdit(pos),
     canSetNull: editor.nullable(cells).length > 0,
     canSetDefault: editor.editable(cells).length > 0,
@@ -574,6 +583,10 @@ function editingMenu(target: { row: number; column: string }) {
     edit: () => (pendingEdit = pos),
     setNull: () => editor.setNull(bulkCells()),
     setDefault: () => editor.setDefault(bulkCells()),
+    insertRow: () => {
+      if (props.readOnly) return;
+      if (target.kind === 'cell' || target.kind === 'gutter') emit('insert-row', { after: target.row });
+    },
   };
 }
 

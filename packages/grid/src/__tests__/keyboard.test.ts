@@ -80,7 +80,7 @@ describe('gridKeyAction', () => {
         expect(gridKeyAction(key('c', mod), platform)).toEqual({ type: 'copy' });
         expect(gridKeyAction(key('V', mod), platform)).toEqual({ type: 'paste' });
         expect(gridKeyAction(key('a', foreign), platform)).toBeNull();
-        expect(gridKeyAction(key('a'), platform)).toBeNull();
+        expect(gridKeyAction(key('a'), platform)).toEqual({ type: 'type', text: 'a' });
       });
 
       it('Enter and F2 edit; Mod+Enter is left to the app (query.run)', () => {
@@ -102,7 +102,10 @@ describe('gridKeyAction', () => {
       it('keys with Alt or the other platform modifier are not grid keys', () => {
         expect(gridKeyAction(key('ArrowDown', { altKey: true }), platform)).toBeNull();
         expect(gridKeyAction(key('ArrowDown', foreign), platform)).toBeNull();
-        expect(gridKeyAction(key('x'), platform)).toBeNull();
+        expect(gridKeyAction(key('x'), platform)).toEqual({ type: 'type', text: 'x' });
+        expect(gridKeyAction(key('X', { shiftKey: true }), platform)).toEqual({ type: 'type', text: 'X' });
+        expect(gridKeyAction(key('x', { altKey: true }), platform)).toBeNull();
+        expect(gridKeyAction(key('Shift', { shiftKey: true }), platform)).toBeNull();
       });
     });
   }
@@ -187,7 +190,7 @@ describe('<DataGrid> keyboard', () => {
     const { press } = await setup();
     expect((await press('ArrowDown')).defaultPrevented).toBe(true);
     expect((await press('PageDown')).defaultPrevented).toBe(true);
-    expect((await press('x')).defaultPrevented).toBe(false);
+    expect((await press('F5')).defaultPrevented).toBe(false);
   });
 
   it('Tab at the last cell lets focus leave the grid', async () => {

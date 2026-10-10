@@ -80,6 +80,7 @@ describe('<DataGrid> context menu', () => {
       'grid.editCell',
       'grid.setNull',
       'grid.setDefault',
+      'grid.insertRow',
       'grid.copy',
       'grid.copyWithHeaders',
     ]);

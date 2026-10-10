@@ -23,12 +23,15 @@ export interface BuiltinContext {
 }
 
 export interface EditingContext {
+  readOnly: boolean;
   canEdit: boolean;
   canSetNull: boolean;
   canSetDefault: boolean;
   edit(): void;
   setNull(): void;
   setDefault(): void;
+  /** Insert a row after the target row. */
+  insertRow(): void;
 }
 
 export function builtinItems(target: GridTarget, ctx: BuiltinContext): GridMenuItem[] {
@@ -58,6 +61,17 @@ export function builtinItems(target: GridTarget, ctx: BuiltinContext): GridMenuI
         label: labels.setDefault,
         disabled: !editing.canSetDefault,
         run: () => editing.setDefault(),
+      },
+    );
+  }
+  if ((target.kind === 'cell' || target.kind === 'gutter') && editing) {
+    items.push(
+      {
+        type: 'item',
+        id: 'grid.insertRow',
+        label: labels.insertRow,
+        disabled: editing.readOnly,
+        run: () => editing.insertRow(),
       },
       { type: 'separator' },
     );
