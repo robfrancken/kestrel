@@ -1,0 +1,192 @@
+import { defaultSettings } from '@suite/contracts';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import type { TestApp } from '../../../shell/__tests__/harness';
+import { defineFeature } from '../../../shell/types';
+import { connectionsSection } from '../sections/connections';
+import { editorSection } from '../sections/editor';
+import { generalSection } from '../sections/general';
+import { gridSection } from '../sections/grid';
+import { historySection } from '../sections/history';
+import {
+  byTestId,
+  mountSettingsApp,
+  openSettings,
+  resetDocument,
+  settle,
+  typeInto,
+  waitFor,
+} from './helpers';
+
+// WP 2.7 items 2–3 and acceptance criterion 2: schema-driven controls and the sections this feature owns.
+
+let app: TestApp | null = null;
+afterEach(() => {
+  app?.unmount();
+  app = null;
+  resetDocument();
+});
+
+const row = (key: string, part?: string): HTMLElement | null =>
+  byTestId(part === undefined ? `settings.setting.${key}` : `settings.setting.${key}.${part}`);
+
+/** A section the way WP 2.5 and 2.6 contribute theirs: keys only. */
+const othersFeature = defineFeature({
+  id: 'others',
+  settingsSections: [
+    { id: 'others', title: 'others.title', order: 90, keys: ['transfer.toolPaths', 'safety.defaultLevels'] },
+  ],
+});
+
+describe('owned sections', () => {
+  it('hold the keys the work package lists', () => {
+    expect(generalSection.keys).toEqual([
+      'appearance.theme',
+      'appearance.density',
+      'appearance.uiFontSize',
+      'startup.restoreTabs',
+      'query.confirmCloseWithTransaction',
+      'updates.autoCheck',
+      'updates.channel',
+    ]);
+    expect(editorSection.keys).toEqual([
+      'editor.fontFamily',
+      'editor.fontSize',
+      'editor.tabSize',
+      'editor.lineNumbers',
+      'editor.wordWrap',
+      'editor.autocomplete',
+      'editor.formatKeywordCase',
+    ]);
+    expect(gridSection.keys).toEqual([
+      'grid.fontFamily',
+      'grid.fontSize',
+      'grid.nullText',
+      'grid.pageSize',
+      'grid.rowNumbers',
+      'grid.alternateRows',
+      'query.maxResultRows',
+      'query.stopOnError',
+      'query.statementTimeoutSeconds',
+    ]);
+    expect(connectionsSection.keys).toEqual([
+      'connections.connectTimeoutSeconds',
+      'connections.sshKeepaliveSeconds',
+      'connections.maxSessions',
+    ]);
+    expect(historySection.keys).toEqual(['history.retentionDays', 'history.maxEntries']);
+  });
+
+  it('shows every setting with its label, description and a reset button', async () => {
+    app = await mountSettingsApp();
+    await openSettings(app, 'general');
+    expect(row('appearance.theme')?.textContent).toContain('Theme');
+    expect(row('appearance.theme')?.textContent).toContain('operating system');
+    const reset = row('appearance.theme', 'reset') as HTMLButtonElement;
+    expect(reset.textContent).toContain('Reset to default');
+    expect(reset.disabled).toBe(true);
+    expect(row('appearance.theme', 'control')?.getAttribute('id')).toBe(
+      row('appearance.theme', 'label')?.getAttribute('for'),
+    );
+  });
+});
+
+describe('controls', () => {
+  it('applies a switch immediately through settings.set', async () => {
+    app = await mountSettingsApp();
+    await openSettings(app, 'editor');
+    row('editor.wordWrap', 'control')?.click();
+    await settle();
+    expect(app.shell.settings.get('editor.wordWrap')).toBe(true);
+    expect((await app.shell.core.client.settings.get())['editor.wordWrap']).toBe(true);
+    expect(row('editor.wordWrap', 'control')?.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('applies a select, and density changes live', async () => {
+    app = await mountSettingsApp();
+    await openSettings(app, 'general');
+    await typeInto(row('appearance.density', 'control'), 'comfortable');
+    expect(app.shell.settings.get('appearance.density')).toBe('comfortable');
+    expect(document.documentElement.dataset['density']).toBe('comfortable');
+  });
+
+  it('rejects an out-of-range number inline, keeps the old value, then accepts a valid one', async () => {
+    app = await mountSettingsApp();
+    await openSettings(app, 'general');
+    await typeInto(row('appearance.uiFontSize', 'control'), '99');
+    expect(row('appearance.uiFontSize', 'error')?.textContent).toContain('from 11 to 16');
+    expect(row('appearance.uiFontSize', 'control')?.getAttribute('aria-invalid')).toBe('true');
+    expect(app.shell.settings.get('appearance.uiFontSize')).toBe(13);
+
+    await typeInto(row('appearance.uiFontSize', 'control'), 'abc');
+    expect(row('appearance.uiFontSize', 'error')?.textContent).toContain('whole number');
+
+    await typeInto(row('appearance.uiFontSize', 'control'), '15');
+    expect(row('appearance.uiFontSize', 'error')).toBeNull();
+    expect(app.shell.settings.get('appearance.uiFontSize')).toBe(15);
+    expect(document.documentElement.style.getPropertyValue('--ft-ui-font-size')).toBe('15px');
+  });
+
+  it('applies text, and resets one setting to its default', async () => {
+    app = await mountSettingsApp();
+    await openSettings(app, 'grid');
+    await typeInto(row('grid.nullText', 'control'), '∅');
+    expect(app.shell.settings.get('grid.nullText')).toBe('∅');
+    const reset = row('grid.nullText', 'reset') as HTMLButtonElement;
+    expect(reset.disabled).toBe(false);
+    reset.click();
+    await settle();
+    expect(app.shell.settings.get('grid.nullText')).toBe(defaultSettings()['grid.nullText']);
+    expect((row('grid.nullText', 'control') as HTMLInputElement).value).toBe('NULL');
+  });
+
+  it('edits a string record as key/value rows', async () => {
+    app = await mountSettingsApp({ features: [othersFeature] });
+    await openSettings(app, 'others');
+    expect(row('transfer.toolPaths', 'empty')).not.toBeNull();
+    row('transfer.toolPaths', 'add')?.click();
+    await settle();
+    await typeInto(row('transfer.toolPaths', 'name.0'), 'pg_dump');
+    await typeInto(row('transfer.toolPaths', 'value.0'), '/usr/bin/pg_dump');
+    expect(app.shell.settings.get('transfer.toolPaths')).toEqual({ pg_dump: '/usr/bin/pg_dump' });
+    row('transfer.toolPaths', 'remove.0')?.click();
+    await settle();
+    expect(app.shell.settings.get('transfer.toolPaths')).toEqual({});
+  });
+
+  it('edits an object of enums field by field', async () => {
+    app = await mountSettingsApp({ features: [othersFeature] });
+    await openSettings(app, 'others');
+    expect(row('safety.defaultLevels', 'production')?.textContent).toContain('Read-only');
+    await typeInto(row('safety.defaultLevels', 'local'), 'confirmAll');
+    expect(app.shell.settings.get('safety.defaultLevels').local).toBe('confirmAll');
+    expect(app.shell.settings.get('safety.defaultLevels').production).toBe(
+      defaultSettings()['safety.defaultLevels'].production,
+    );
+  });
+});
+
+describe('history section', () => {
+  const entries = async (a: TestApp): Promise<number> =>
+    (await a.shell.core.client.history.search({ limit: 500 })).length;
+
+  it('clears all history only after confirmation', async () => {
+    app = await mountSettingsApp();
+    const before = await entries(app);
+    expect(before).toBeGreaterThan(0);
+    await openSettings(app, 'history');
+    await waitFor('settings.setting.history.retentionDays');
+    expect(row('history.maxEntries')).not.toBeNull();
+
+    (await waitFor('settings.history.clear')).click();
+    (await waitFor('shell.dialog.cancel')).click();
+    await settle(10);
+    expect(await entries(app)).toBe(before);
+
+    (await waitFor('settings.history.clear')).click();
+    expect((await waitFor('shell.dialog')).textContent).toContain('Clear all history?');
+    (await waitFor('shell.dialog.confirm')).click();
+    await settle(10);
+    expect(await entries(app)).toBe(0);
+  });
+});
