@@ -4,7 +4,14 @@ import path from 'node:path';
 
 import { silentLogger, startCore } from '@suite/core';
 import { createMockCore } from '@suite/mock-core';
-import { createCoreClient, createMemoryPair, type CoreClient } from '@suite/rpc';
+import {
+  createCoreClient,
+  createMainClient,
+  createMainServer,
+  createMemoryPair,
+  type CoreClient,
+  type MainClient,
+} from '@suite/rpc';
 
 // The two implementations every contract file runs against (spec 04 §1): the mock core, and the real core over an
 // in-memory transport. Both validate every result against the catalog (spec 02 §4.5).
@@ -30,6 +37,26 @@ function mockTarget(): Target {
 }
 
 /**
+ * A stand-in for the main process's secret service (WP 1.8's `safeStorage`), so secret flows run on the real core. Its
+ * "ciphertext" is the reversed plaintext with a prefix: clearly not the plaintext, and checkable in tests.
+ */
+function testMainClient(): MainClient {
+  const [client, server] = createMemoryPair();
+  createMainServer({
+    handlers: {
+      'main.secrets.encrypt': ({ plaintext }) => ({
+        ciphertext: `test:${[...plaintext].reverse().join('')}`,
+      }),
+      'main.secrets.decrypt': ({ ciphertext }) => ({
+        plaintext: [...ciphertext.replace(/^test:/, '')].reverse().join(''),
+      }),
+      'main.secrets.status': () => ({ available: true, backend: 'test', weak: false }),
+    },
+  }).connect(server);
+  return createMainClient(client);
+}
+
+/**
  * The real core with a fresh data directory, so WP 1.7's SQLite store (which replaces the memory store behind
  * `openStore`) gets an empty database for every case without changes here.
  */
@@ -39,6 +66,7 @@ function coreTarget(): Target {
     parentPort: null,
     paths: { dataDir, tempDir: path.join(dataDir, 'tmp'), logsDir: path.join(dataDir, 'logs') },
     logger: silentLogger,
+    main: testMainClient(),
     validateResults: true,
   });
   return {
