@@ -1,0 +1,110 @@
+import { writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import { parseKey } from '../../src/importers/common';
+import { dbeaver } from '../../src/importers/dbeaver';
+import { fixture, tempDir } from './helpers';
+
+const read = (file = fixture('dbeaver', 'data-sources.json')) =>
+  dbeaver.read(file, { includeSecrets: false });
+const byName = async (name: string) => (await read()).candidates.find((c) => c.name === name);
+
+describe('DBeaver importer', () => {
+  it('reads every connection in data-sources.json', async () => {
+    const { candidates } = await read();
+    expect(candidates.map((c) => c.name)).toEqual([
+      'Warehouse',
+      'Shop over SSH',
+      'Legacy Maria',
+      'Notes file',
+      'ERP',
+    ]);
+  });
+
+  it('maps a typical connection with its nested folder and connection type', async () => {
+    const warehouse = await byName('Warehouse');
+    expect(warehouse?.draft).toMatchObject({
+      engine: 'postgres',
+      host: 'warehouse.example.com',
+      port: 5433,
+      database: 'dwh',
+      environment: 'production',
+      secretPolicy: { dbPassword: 'ask' },
+    });
+    expect(parseKey(warehouse?.key ?? '')).toEqual({
+      source: 'dbeaver',
+      folders: ['Prod', 'EU'],
+      id: 'postgres-jdbc-1',
+    });
+  });
+
+  it('maps the PostgreSQL SSL handler', async () => {
+    expect((await byName('Warehouse'))?.draft.ssl).toEqual({
+      mode: 'verify-full',
+      caFile: '/certs/root.crt',
+      certFile: '/certs/client.crt',
+      keyFile: '/certs/client.key',
+    });
+  });
+
+  it('maps the SSH tunnel handler', async () => {
+    const shop = await byName('Shop over SSH');
+    expect(shop?.draft).toMatchObject({
+      engine: 'mysql',
+      environment: 'development',
+      ssh: {
+        hops: [
+          {
+            alias: null,
+            host: 'bastion.example.com',
+            port: 22,
+            user: null,
+            auth: 'key',
+            keyFile: '/home/me/.ssh/id_rsa',
+          },
+        ],
+      },
+    });
+  });
+
+  it('warns that the user name lives with the encrypted credentials when they are not imported', async () => {
+    expect((await byName('Shop over SSH'))?.warnings.join(' ')).toMatch(/user name/i);
+  });
+
+  it('maps MariaDB through the MySQL provider, a plain user name and bootstrap settings as a warning', async () => {
+    const legacy = await byName('Legacy Maria');
+    expect(legacy?.draft).toMatchObject({ engine: 'mariadb', user: 'reader', environment: 'testing' });
+    expect(legacy?.warnings.join(' ')).toMatch(/bootstrap/i);
+  });
+
+  it('maps a SQLite file', async () => {
+    expect((await byName('Notes file'))?.draft).toMatchObject({
+      engine: 'sqlite',
+      file: '/home/me/notes.db',
+      host: null,
+      secretPolicy: {},
+    });
+  });
+
+  it('shows an unsupported engine, not importable', async () => {
+    const erp = await byName('ERP');
+    expect(erp).toMatchObject({ engine: 'oracle', supported: false });
+    expect(erp?.warnings[0]).toMatch(/not supported/);
+  });
+
+  it('rejects malformed JSON and a file without connections with INVALID_INPUT', async () => {
+    await expect(read(fixture('dbeaver', 'malformed.txt'))).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    const file = path.join(tempDir(), 'data-sources.json');
+    writeFileSync(file, '{"hello": 1}');
+    await expect(read(file)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
+
+  it('turns a connection without a configuration into a warning, not a crash', async () => {
+    const file = path.join(tempDir(), 'data-sources.json');
+    writeFileSync(file, JSON.stringify({ connections: { odd: { provider: 'postgresql', name: 'Odd' } } }));
+    const [odd] = (await read(file)).candidates;
+    expect(odd?.draft).toMatchObject({ engine: 'postgres', host: null, port: null });
+  });
+});
