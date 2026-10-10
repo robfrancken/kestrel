@@ -1,0 +1,55 @@
+import { SETTING_KEYS, SettingsSchema, type SettingKey, type Settings } from '@suite/contracts';
+
+// Settings export and import (WP 2.7 item 5): an app-level JSON file holding the settings object and nothing else
+// (settings hold no secrets). An import is validated completely against the schema before anything changes.
+
+const FORMAT = 'suite.settings';
+const VERSION = 1;
+
+export type ImportReason =
+  | { code: 'notJson' }
+  | { code: 'notSettings' }
+  | { code: 'version'; detail: string }
+  | { code: 'invalidValue'; detail: string }
+  | { code: 'unknownKey'; detail: string };
+
+export type ImportResult = { ok: true; settings: Partial<Settings> } | { ok: false; reason: ImportReason };
+
+export function exportSettings(settings: Settings): string {
+  return `${JSON.stringify({ format: FORMAT, version: VERSION, settings }, null, 2)}\n`;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+export function parseSettingsFile(text: string): ImportResult {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return { ok: false, reason: { code: 'notJson' } };
+  }
+  if (!isRecord(data) || data['format'] !== FORMAT || !isRecord(data['settings']))
+    return { ok: false, reason: { code: 'notSettings' } };
+  if (data['version'] !== VERSION)
+    return { ok: false, reason: { code: 'version', detail: String(data['version']) } };
+  const entries = Object.entries(data['settings']);
+  const unknown = entries.filter(([key]) => !(SETTING_KEYS as string[]).includes(key)).map(([key]) => key);
+  if (unknown.length > 0) return { ok: false, reason: { code: 'unknownKey', detail: unknown.join(', ') } };
+  const settings: Record<string, unknown> = {};
+  const invalid: string[] = [];
+  for (const [key, value] of entries) {
+    const result = SettingsSchema.shape[key as SettingKey].unwrap().safeParse(value);
+    if (result.success) settings[key] = result.data;
+    else invalid.push(key);
+  }
+  if (invalid.length > 0) return { ok: false, reason: { code: 'invalidValue', detail: invalid.join(', ') } };
+  return { ok: true, settings: settings };
+}
+
+/** The keys whose imported value differs from the current one. */
+export function changedKeys(current: Settings, imported: Partial<Settings>): SettingKey[] {
+  return (Object.keys(imported) as SettingKey[]).filter(
+    (key) => JSON.stringify(imported[key]) !== JSON.stringify(current[key]),
+  );
+}

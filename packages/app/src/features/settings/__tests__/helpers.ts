@@ -1,8 +1,18 @@
 import type { MenuModel, PreloadApi } from '@suite/contracts';
+import { createMockCore } from '@suite/mock-core/testing';
+import { createMemoryPair, type CoreClient, type RpcMessage, type RpcTransport } from '@suite/rpc';
 import type { StorageLike } from '@suite/mock-core';
 
 import { fixtureCatalog, fixtureFeature } from '../../../shell/__tests__/fixtures/everything';
-import { byTestId, mountTestApp, settle, waitFor, type TestApp } from '../../../shell/__tests__/harness';
+import {
+  byTestId,
+  memoryStorage,
+  mountTestApp,
+  settle,
+  waitFor,
+  type TestApp,
+} from '../../../shell/__tests__/harness';
+import { mountApp, type MountedApp } from '../../../shell/mount';
 import type { FeatureDefinition } from '../../../shell/types';
 import settingsFeature from '../feature';
 import settingsCatalog from '../locales/en.json';
@@ -11,6 +21,8 @@ import settingsCatalog from '../locales/en.json';
 // `fixture.settings` section shows that other features' sections are listed).
 
 export { byTestId, settle, waitFor };
+
+type AppInfo = Awaited<ReturnType<CoreClient['app']['info']>>;
 
 export async function mountSettingsApp(
   options: {
@@ -90,4 +102,54 @@ export function fakePreload(platform: PreloadApi['platform'] = 'linux'): {
     },
   };
   return { preload, models, revealed };
+}
+
+/**
+ * Mounts the app with the settings feature on a mock core whose `app.info` answer is patched, to show a secret
+ * storage the mock never reports (the Linux fallback).
+ */
+export async function mountWithAppInfo(
+  patch: Partial<AppInfo>,
+  preload: PreloadApi | null = null,
+): Promise<MountedApp> {
+  const mock = createMockCore({ scenario: 'default', storage: memoryStorage(), validateResults: true });
+  const el = document.createElement('div');
+  document.body.append(el);
+  const patched = (transport: RpcTransport): RpcTransport => {
+    const infoRequests = new Set<number>();
+    return {
+      send(message: RpcMessage) {
+        if (message.t === 'req' && message.method === 'app.info') infoRequests.add(message.id);
+        transport.send(message);
+      },
+      onMessage: (listener) =>
+        transport.onMessage((raw) => {
+          const message = raw as RpcMessage;
+          if (message.t === 'res' && message.ok && infoRequests.delete(message.id))
+            listener({ ...message, result: { ...(message.result as AppInfo), ...patch } });
+          else listener(raw);
+        }),
+      ...(transport.onClose ? { onClose: transport.onClose.bind(transport) } : {}),
+      close: () => transport.close(),
+    };
+  };
+  const mounted = await mountApp(el, {
+    connector: () => {
+      const [client, server] = createMemoryPair();
+      mock.connect(server);
+      return Promise.resolve(patched(client));
+    },
+    preload,
+    features: [settingsFeature],
+    catalogs: [settingsCatalog],
+  });
+  await settle();
+  return {
+    ...mounted,
+    unmount() {
+      mounted.unmount();
+      mock.close();
+      el.remove();
+    },
+  };
 }

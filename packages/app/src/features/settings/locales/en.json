@@ -256,6 +256,41 @@
       "keep": "Keep it for {command}",
       "empty": "No commands match.",
       "category": "{category}:"
+    },
+    "export": {
+      "button": "Export settings",
+      "fileName": "settings.json",
+      "done": "Settings exported"
+    },
+    "import": {
+      "button": "Import settings",
+      "done": "Settings imported",
+      "doneCount": "{count} settings changed",
+      "error": {
+        "title": "Settings weren't imported",
+        "notJson": "The file isn't valid JSON. Nothing was changed.",
+        "notSettings": "The file isn't a {brand} settings file. Nothing was changed.",
+        "version": "The file is from a newer settings version ({detail}). Update {brand} and try again. Nothing was changed.",
+        "invalidValue": "Some values aren't allowed: {detail}. Nothing was changed.",
+        "unknownKey": "The file has settings {brand} doesn't know: {detail}. Nothing was changed.",
+        "apply": "Some settings couldn't be applied: {detail}"
+      }
+    },
+    "privacy": {
+      "statement": "{brand} has no telemetry. It connects only to your databases, your SSH hosts, and GitHub to check for updates (if enabled).",
+      "logsTitle": "Logs",
+      "logsPath": "Log files are in {path}",
+      "openLogs": "Open logs folder",
+      "diagnosticsTitle": "Diagnostics",
+      "diagnosticsHint": "Text for bug reports. Passwords and other secrets are removed.",
+      "copyDiagnostics": "Copy diagnostics",
+      "copied": "Diagnostics copied to the clipboard",
+      "copyFailed": "Couldn't copy diagnostics",
+      "secretTitle": "Secret storage",
+      "secretBackend": "Passwords and keys are encrypted with {backend}.",
+      "secretWeak": "This storage is weak: no system keyring was found, so secrets are only obfuscated on disk. Install and unlock a keyring (such as GNOME Keyring or KWallet), then restart {brand}.",
+      "secretUnavailable": "No secret storage is available, so passwords can't be saved. You'll be asked for them each time you connect.",
+      "loading": "Loading…"
     }
   }
 }

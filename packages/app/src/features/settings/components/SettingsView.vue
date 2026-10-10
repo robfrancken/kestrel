@@ -8,6 +8,7 @@ import { useShellInternal } from '../../../shell/use-shell';
 import { searchSettings, useSettingText } from '../composables/search';
 import { useSettingsUi } from '../composables/state';
 import SettingRow from './controls/SettingRow.vue';
+import ExportImport from './ExportImport.vue';
 import SectionList from './SectionList.vue';
 
 // The settings view (WP 2.7 item 1): every feature's sections (sorted by `order` by the registry), a search box
@@ -41,7 +42,7 @@ function select(id: string): void {
 
 <template>
   <div class="flex min-h-0 flex-1" data-testid="settings.view">
-    <aside class="flex w-56 shrink-0 flex-col gap-3 border-r p-3">
+    <aside class="flex w-56 shrink-0 flex-col gap-3 overflow-y-auto border-r p-3">
       <h2 class="px-2 text-base font-semibold">{{ t('settings.title') }}</h2>
       <CommonInput
         v-model="ui.query.value"
@@ -51,6 +52,9 @@ function select(id: string): void {
         data-testid="settings.search"
       />
       <SectionList :sections="listed" :active="searching ? null : (active?.id ?? null)" @select="select" />
+      <div class="mt-auto">
+        <ExportImport />
+      </div>
     </aside>
     <div class="min-h-0 flex-1 overflow-y-auto p-6" data-testid="settings.content">
       <p
