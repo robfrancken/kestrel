@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import { toFtError, type ConnectionDraft, type FtError, type TestResult } from '@suite/contracts';
+import {
+  toFtError,
+  type ConnectionDraft,
+  type FtError,
+  type SecretKey,
+  type TestResult,
+} from '@suite/contracts';
 import {
   CommonAlert,
   CommonAlertDescription,
@@ -20,6 +26,7 @@ import ErrorBlock from '../../../../../shared/components/ErrorBlock.vue';
 import { useConnectionsStore } from '../../../../../shell/stores/connections';
 import { plain } from '../../../../../shell/stores/workspace';
 import { useCore, useShell } from '../../../../../shell/use-shell';
+import { openConnection } from '../composables/open';
 import { createSecretBag, provideSecretBag } from '../composables/secrets';
 import { importUrl } from '../composables/url-paste';
 import { validateDraft } from '../composables/validation';
@@ -74,9 +81,9 @@ watch(
     }
     try {
       await store.start(ctx.core, request);
-      // Quick connect and URL imports hand over a password; it goes to the bag, never the store.
-      const password = request.initial?.secrets?.dbPassword;
-      if (password) bag.set('dbPassword', password);
+      // Quick connect hands over a password; it goes to the bag, never a store.
+      for (const [key, value] of Object.entries(ui.takeSecrets() ?? {}) as [SecretKey, string][])
+        bag.set(key, value);
     } catch (error) {
       loadError.value = toFtError(error);
     }
@@ -139,8 +146,14 @@ async function test(): Promise<void> {
   }
 }
 
-async function save(): Promise<void> {
-  if (!store.draft || !valid.value || saving.value) return;
+/** Quick connect's confirmation: save, then open in this window. */
+async function saveAndConnect(): Promise<void> {
+  const id = await save();
+  if (id) await openConnection(ctx, id);
+}
+
+async function save(): Promise<string | null> {
+  if (!store.draft || !valid.value || saving.value) return null;
   saving.value = true;
   saveError.value = null;
   try {
@@ -149,8 +162,10 @@ async function save(): Promise<void> {
     connections.upsert(config);
     ctx.toasts.show({ kind: 'success', title: t('connections.form.saved', { name: config.name }) });
     ui.closeForm();
+    return config.id;
   } catch (error) {
     saveError.value = toFtError(error);
+    return null;
   } finally {
     saving.value = false;
   }
@@ -240,9 +255,20 @@ async function save(): Promise<void> {
         <CommonButton variant="outline" data-testid="connections.form.cancel" @click="ui.closeForm()">{{
           t('connections.form.cancel')
         }}</CommonButton>
-        <CommonButton :disabled="!valid || saving" data-testid="connections.form.save" @click="save">{{
-          t('connections.form.save')
-        }}</CommonButton>
+        <CommonButton
+          :variant="ui.form?.quickConnect ? 'outline' : 'default'"
+          :disabled="!valid || saving"
+          data-testid="connections.form.save"
+          @click="save"
+          >{{ t('connections.form.save') }}</CommonButton
+        >
+        <CommonButton
+          v-if="ui.form?.quickConnect"
+          :disabled="!valid || saving"
+          data-testid="connections.form.saveAndConnect"
+          @click="saveAndConnect"
+          >{{ t('connections.form.saveAndConnect') }}</CommonButton
+        >
       </CommonDialogFooter>
     </CommonDialogContent>
   </CommonDialog>

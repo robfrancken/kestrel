@@ -1,8 +1,10 @@
 import { ftError } from '@suite/contracts';
-import { KeyRound, Plug, Plus } from '@lucide/vue';
+import { KeyRound, Link, Plug, Plus } from '@lucide/vue';
 
 import { defineFeature, type FeatureContext, type MenuContext } from '../../../../shell/types';
 import { openConnection } from './composables/open';
+import { listenForPrompts } from './composables/prompts';
+import { quickConnect } from './composables/quick-connect';
 import { useConnectionsUiStore } from './stores/ui';
 
 // The connections feature (WP 1.11): the Database welcome view, the connection form, opening connections, the
@@ -87,6 +89,13 @@ export default defineFeature({
         }),
     },
     {
+      id: 'connections.quickConnect',
+      title: 'connections.command.quickConnect',
+      category: 'connections.category',
+      icon: Link,
+      run: (args) => quickConnect(feature(), (args as { url?: string } | undefined)?.url),
+    },
+    {
       id: 'connections.manageKnownHosts',
       title: 'connections.command.manageKnownHosts',
       category: 'connections.category',
@@ -98,6 +107,7 @@ export default defineFeature({
   ],
   menus: [
     { menu: 'app.file', command: 'connections.new', group: '1-connections', order: 1 },
+    { menu: 'app.file', command: 'connections.quickConnect', group: '1-connections', order: 2 },
     { menu: 'app.connection', command: 'connections.manageKnownHosts', group: '9-ssh' },
     {
       menu: 'welcomeActions',
@@ -134,7 +144,9 @@ export default defineFeature({
   ],
   setup(ctx) {
     shared = ctx;
+    const stopPrompts = listenForPrompts(ctx);
     return () => {
+      stopPrompts();
       if (shared === ctx) shared = null;
     };
   },

@@ -1,4 +1,4 @@
-import type { ConnectionDraft, ConnectionState, FtError } from '@suite/contracts';
+import type { ConnectionDraft, ConnectionState, FtError, SecretKey } from '@suite/contracts';
 import { defineStore } from 'pinia';
 import { shallowRef } from 'vue';
 
@@ -9,8 +9,8 @@ export interface FormRequest {
   /** null = a new connection. */
   connectionId: string | null;
   groupId?: string | null;
-  /** Prefilled values for a new connection (quick connect, URL import). Secrets in it are write-only. */
-  initial?: Partial<ConnectionDraft>;
+  /** Prefilled values for a new connection (quick connect). Never secrets: those go through `openForm`'s handoff. */
+  initial?: Omit<Partial<ConnectionDraft>, 'secrets'>;
   warnings?: string[];
   /** Quick connect: the form's main action connects (after saving nothing) instead of saving. */
   quickConnect?: boolean;
@@ -30,12 +30,21 @@ export const useConnectionsUiStore = defineStore('connections.ui', () => {
   const knownHosts = shallowRef(false);
   const opening = shallowRef<OpeningState | null>(null);
 
-  const openForm = (request: FormRequest): void => {
+  // Secrets handed to the next form (quick connect's password). A plain closure variable, not store state, read once.
+  let handoff: Partial<Record<SecretKey, string>> | undefined;
+
+  const openForm = (request: FormRequest, secrets?: Partial<Record<SecretKey, string>>): void => {
+    handoff = secrets;
     form.value = request;
+  };
+  const takeSecrets = (): Partial<Record<SecretKey, string>> | undefined => {
+    const secrets = handoff;
+    handoff = undefined;
+    return secrets;
   };
   const closeForm = (): void => {
     form.value = null;
   };
 
-  return { form, knownHosts, opening, openForm, closeForm };
+  return { form, knownHosts, opening, openForm, closeForm, takeSecrets };
 });

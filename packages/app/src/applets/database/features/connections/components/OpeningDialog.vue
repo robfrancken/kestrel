@@ -13,11 +13,14 @@ import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '../../../../../shared/components/ErrorBlock.vue';
 import { useShell } from '../../../../../shell/use-shell';
+import { usePromptsStore } from '../composables/prompts';
 import { useConnectionsUiStore } from '../stores/ui';
 
 // Progress while a connection opens (from `connection.state`), and the error with retry and edit actions
 // (WP 1.11 scope item 4).
 const ui = useConnectionsUiStore();
+// A prompt the open is waiting for shows instead of the progress.
+const prompts = usePromptsStore();
 const ctx = useShell();
 const { t } = useI18n();
 
@@ -34,7 +37,10 @@ function edit(): void {
 </script>
 
 <template>
-  <CommonDialog :open="ui.opening !== null" @update:open="(open: boolean) => !open && (ui.opening = null)">
+  <CommonDialog
+    :open="ui.opening !== null && prompts.current === null"
+    @update:open="(open: boolean) => !open && (ui.opening = null)"
+  >
     <CommonDialogContent v-if="ui.opening" class="sm:max-w-md" data-testid="connections.opening">
       <CommonDialogHeader>
         <CommonDialogTitle>{{

@@ -6,7 +6,8 @@
       "edit": "Edit connection",
       "open": "Open connection",
       "openInNewWindow": "Open in new window",
-      "manageKnownHosts": "Manage known SSH hosts"
+      "manageKnownHosts": "Manage known SSH hosts",
+      "quickConnect": "Quick connect…"
     },
     "welcome": {
       "new": "New connection",
@@ -95,7 +96,8 @@
       "urlPlaceholder": "postgresql://user{'@'}host:5432/database",
       "weakSecrets": "This computer has no keyring, so {brand} can't protect saved passwords well. New passwords are asked for every time unless you choose to store them.",
       "test": "Test",
-      "testing": "Testing…"
+      "testing": "Testing…",
+      "saveAndConnect": "Save and connect"
     },
     "field": {
       "host": "Host",
@@ -206,6 +208,48 @@
       "ready": "Connected",
       "reconnecting": "Reconnecting…",
       "error": "Failed"
+    },
+    "quick": {
+      "title": "Quick connect",
+      "label": "Connection URL or database file",
+      "failed": "Could not quick connect",
+      "noDriver": "No driver can open that file."
+    },
+    "knownHosts": {
+      "title": "Known SSH hosts",
+      "description": "Host keys {brand} trusts. Entries from ~/.ssh/known_hosts are read-only here.",
+      "empty": "No known hosts yet.",
+      "port": "port {port}",
+      "openssh": "~/.ssh/known_hosts",
+      "suite": "{brand}",
+      "added": "Added {date}",
+      "readOnly": "Read-only",
+      "remove": "Remove {host}",
+      "removeTitle": "Remove host key?",
+      "removeMessage": "Remove the key for {host} (port {port})? The next connection asks you to check the key again.",
+      "removeConfirm": "Remove key",
+      "removeFailed": "Could not remove the host key"
+    },
+    "prompt": {
+      "cancel": "Cancel",
+      "continue": "Continue",
+      "hostKey": {
+        "title": "Trust this SSH server?",
+        "firstTime": "This is the first time connecting to this server. Check the fingerprint with the server's administrator before you continue.",
+        "host": "Host",
+        "port": "Port",
+        "keyType": "Key type",
+        "fingerprint": "Fingerprint",
+        "verify": "If you can't check it, cancel.",
+        "acceptOnce": "Accept once",
+        "acceptAndSave": "Accept and save"
+      },
+      "secret": {
+        "remember": "Remember it"
+      },
+      "keyboardInteractive": {
+        "title": "The SSH server asks"
+      }
     }
   }
 }

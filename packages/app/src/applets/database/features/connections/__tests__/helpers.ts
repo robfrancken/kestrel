@@ -11,6 +11,7 @@ import {
   waitFor,
   type TestApp,
 } from '../../../../../shell/__tests__/harness';
+import { listenForPrompts } from '../composables/prompts';
 import feature from '../feature';
 import catalog from '../locales/en.json';
 
@@ -134,3 +135,29 @@ export const visibleRows = (): string[] =>
   [...document.querySelectorAll<HTMLElement>('[data-testid^="connections.tree.row."]')].map(
     (el) => el.dataset.testid?.slice('connections.tree.row.'.length) ?? '',
   );
+
+/**
+ * Feeds `prompt.request` / `prompt.cancelled` to the feature's prompt listener directly: the mock core only sends
+ * prompts to the window whose request caused them, and keyboard-interactive auth has no mock path.
+ */
+export function promptEvents(app: TestApp): { emit(event: string, payload: unknown): void; stop(): void } {
+  const listeners = new Map<string, ((payload: unknown) => void)[]>();
+  const ctx = app.shell.featureContext;
+  const core = new Proxy(ctx.core, {
+    get(target, prop: string) {
+      if (prop === 'on')
+        return (event: string, cb: (payload: unknown) => void) => {
+          listeners.set(event, [...(listeners.get(event) ?? []), cb]);
+          return () => undefined;
+        };
+      return Reflect.get(target, prop) as unknown;
+    },
+  });
+  const stop = listenForPrompts({ ...ctx, core });
+  return {
+    emit: (event, payload) => {
+      for (const cb of listeners.get(event) ?? []) cb(payload);
+    },
+    stop,
+  };
+}
