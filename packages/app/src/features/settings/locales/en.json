@@ -254,7 +254,8 @@
       "cancel": "Cancel",
       "alsoBound": "Same shortcut as {others}.",
       "keep": "Keep it for {command}",
-      "empty": "No commands match."
+      "empty": "No commands match.",
+      "category": "{category}:"
     }
   }
 }
