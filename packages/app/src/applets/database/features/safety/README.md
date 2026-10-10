@@ -16,6 +16,7 @@ Safe-mode UX and environment cues for {brand} Database (WP 2.6: SAFE-1 UI, SAFE-
 
 - Ask before running SQL with `ctx.services.get('executionConfirm').confirm({ ...confirmationRequired, origin })`, with the `ConfirmationRequired` the core returned. It resolves `true` only when the user confirmed; then re-run with the token.
 - Read the level from the `safety.level` context key (`readOnly` → disable editing, show a banner). Never import this feature.
+- `safety.setDefaultLevel` with `{ environment, level }` saves an environment's default (the Settings section uses it).
 - `safety.changeLevel` with `{ level, connectionId? }` changes a connection's level (`'default'` = the environment default); without a level it opens the status item's menu.
 
 ## Behaviour
@@ -24,7 +25,7 @@ Safe-mode UX and environment cues for {brand} Database (WP 2.6: SAFE-1 UI, SAFE-
 - **Lowering safe mode** on a production connection asks first; turning it off needs the typed name (while `safety.typedConfirmationForProduction` is on).
 - **Environment badge:** filled with the environment colour (or the connection colour, with black or white text, whichever contrasts more); on production always red and reading "PRODUCTION".
 - **Window title:** `<connection> — {brand} Database`, plus ` — production` and ` (read-only)`; `{brand} Database` without a connection.
-- **Settings:** `safety.defaultLevels` per environment and `safety.typedConfirmationForProduction`; open connections on "default" pick up a change at once.
+- **Settings:** `safety.defaultLevels` per environment and `safety.typedConfirmationForProduction`; open connections on "default" pick up a change at once. Lowering the production default asks first, and turning it off needs "production" typed.
 
 The dialogs run in a small Vue app the feature mounts on `<body>` (features have no overlay contribution point); they get the feature context through `composables/context.ts`.
 
