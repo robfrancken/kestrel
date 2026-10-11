@@ -1,21 +1,81 @@
 # query
 
-The SQL workspace (WP 2.3a): query tabs with drafts that survive reloads and core restarts, running statements with
-streamed per-statement results, messages, sessions and transactions, explain and format.
+The SQL workspace (WP 2.3a): query tabs whose drafts survive reloads and core restarts, running a statement, a
+selection or everything with streamed per-statement results and Messages, cancel, explain, format, error markers,
+session and transaction awareness, local sort and filter, the editor's schema provider, and the menus.
+
+History, saved queries and the console log are WP 2.3b's features; they cooperate with this one only through the
+command ids below.
 
 ## Commands
 
-| Command           | Args                                   | Shortcut |
-| ----------------- | -------------------------------------- | -------- |
-| `query.newTab`    | `{ sql?, connectionId?, run? }`        | Mod+T    |
-| `query.renameTab` | `{ tabId?, title? }` (prompts without) | —        |
+| Command                  | Args                                   | Shortcut (macOS / others) |
+| ------------------------ | -------------------------------------- | ------------------------- |
+| `query.newTab`           | `{ sql?, connectionId?, run? }`        | ⌘T / Ctrl+T               |
+| `query.run`              | `{ tabId? }`: selection, or statement  | ⌘↩ / Ctrl+Enter           |
+| `query.runAll`           | `{ tabId? }`                           | ⇧⌘↩ / Ctrl+Shift+Enter    |
+| `query.cancel`           | `{ tabId? }` (while running)           | ⌘. / Ctrl+.               |
+| `query.explain`          | `{ tabId? }`: runs with `explain`      | ⌥⌘E / Ctrl+Alt+E          |
+| `query.format`           | `{ tabId? }`                           | ⌥⇧F / Shift+Alt+F         |
+| `query.save`             | `{ tabId?, name? }`                    | ⌘S / Ctrl+S (query tabs)  |
+| `query.saveAs`           | `{ tabId?, name? }`                    | —                         |
+| `query.openSaved`        | `{ savedQueryId }`                     | —                         |
+| `query.openHistoryEntry` | `{ historyId }`                        | —                         |
+| `query.renameTab`        | `{ tabId?, title? }` (prompts without) | —                         |
+
+Every command is in the `app.query` menu. `objectContext` gets "New query" (`SELECT * FROM <qualified> LIMIT 100`,
+quoted with `@suite/sql-tools`) and "Open in new query tab" (the same, run at once) for tables and views.
+
+`query.save` updates the saved query a tab was opened from. Otherwise it hands over to `savedQueries.saveDialog
+{ sql, connectionId, tabId, savedQueryId? }` when WP 2.3b registers it, and else asks for a name and saves the query
+for the current connection. Without args, `query.openSaved` and `query.openHistoryEntry` run `savedQueries.show` and
+`history.show` when they exist.
+
+## How it works
+
+- **Tabs and drafts.** Each tab has a controller (`composables/tab-controller.ts`) that outlives its component, so
+  runs and results carry on while another tab is on screen. Text, cursor and selection go to `drafts.save` 300 ms
+  after the last change; a failed save (core restarting) is retried until it lands. A closed tab's text stays in its
+  payload so "Reopen closed tab" brings it back. The split size and orientation live in the tab payload.
+- **Running.** Every run is `query.run` on the tab's session (`tab:<id>`) with `sql` and `sqlOffset`. A
+  `ConfirmationRequired` goes to the `executionConfirm` service and is retried with its token only if confirmed.
+  `READ_ONLY_VIOLATION` and other failures show under the results with an explanation.
+- **Results.** `query.*` events reduce into one run state (`composables/run-events.ts`): a message per statement and a
+  read-only `<DataGrid>` per row-returning statement over `createResultRowSource`. A new run closes the previous
+  results (`results.close`) except pinned ones; closing the tab closes all of them and the session. Sort and the quick
+  filter call `results.view` once the result is complete and are disabled while it streams. Copy goes through
+  `results.copy`; the selected row goes to the `activeRow` service. `resultToolbar` contributions get
+  `{ ...args, resultId }`.
+- **Errors.** Errors with a position become editor markers that clear when their region is edited; "Jump to error"
+  reveals the spot.
+- **Sessions.** The toolbar shows the session's database, schema (both switchable through `sessions.configure`) and
+  transaction state from `session.state`. Closing a tab with an open transaction asks Commit / Roll back / Keep open
+  when `query.confirmCloseWithTransaction` is on.
+- **Autocomplete.** `composables/schema-provider.ts` serves `schema.completion` for the session's scope, cached per
+  connection and scope for the window and dropped on `schema.invalidated`; columns come from `schema.table`.
 
 ## Layout
 
-| Path                            | What                                                               |
-| ------------------------------- | ------------------------------------------------------------------ |
-| `stores/query-tabs.ts`          | The window's tab controllers, keyed by tab id                      |
-| `composables/tab-controller.ts` | One tab: text, cursor, selection, session; outlives its component  |
-| `composables/drafts.ts`         | Autosave through `drafts.save` within 1 s, retried until it lands  |
-| `composables/session.ts`        | The tab's session (`tab:<id>`): database, schema, transaction      |
-| `components/QueryTab.vue`       | Read-only banner, toolbar, editor and results in a persisted split |
+| Path                             | What                                                                               |
+| -------------------------------- | ---------------------------------------------------------------------------------- |
+| `feature.ts`                     | Tab type, commands, menus, the close dialog's host                                 |
+| `stores/query-tabs.ts`           | The window's tab controllers, keyed by tab id                                      |
+| `composables/tab-controller.ts`  | One tab: text, cursor, session, runs, markers                                      |
+| `composables/drafts.ts`          | Draft autosave with retry                                                          |
+| `composables/run.ts`             | The run flow: gate confirmation, cancel, pinning, closing results                  |
+| `composables/run-events.ts`      | `query.*` events → run state; result titles                                        |
+| `composables/result-view.ts`     | Local sort and filter through `results.view`                                       |
+| `composables/session.ts`         | The tab's session                                                                  |
+| `composables/error-markers.ts`   | Markers from error positions; clearing on edit                                     |
+| `composables/schema-provider.ts` | The editor's schema provider                                                       |
+| `composables/entry-points.ts`    | Save, open saved query, open history entry, object SQL                             |
+| `composables/format.ts`          | `formatSql` with the dialect and `editor.formatKeywordCase`                        |
+| `components/`                    | `QueryTab`, `Toolbar`, `ResultsArea`, `ResultTab`, `MessagesTab`, the close dialog |
+
+## Tests
+
+`__tests__/` runs the real app on the mock core in happy-dom (`pnpm vitest run --project app`).
+`packages/app/test/browser/query.spec.ts` runs the flows in Chromium (`pnpm --filter @suite/app test:web`):
+streaming 1,000,000 rows with a live count and cancel (measurements in `test-results/query/streaming.json`), run
+modes, the prod-eu confirmation, read-only rejection, drafts after reload, the transaction close prompt and a
+keyboard-only walkthrough, with light and dark screenshots in `test-results/`.

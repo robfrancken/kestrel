@@ -135,10 +135,10 @@ test('streams 1,000,000 rows with a live count, stays responsive, and cancel sto
     }).observe({ type: 'longtask', buffered: false });
   });
 
-  // Run from the keyboard; the count goes up while it streams.
+  // Run from the keyboard (Run all, so the mock sees its -- mock:rows comment); the count goes up while it streams.
   await focusEditorAt(page, 'end');
   const started = Date.now();
-  await page.keyboard.press('ControlOrMeta+Enter');
+  await page.keyboard.press('ControlOrMeta+Shift+Enter');
   const progress = page.getByTestId('query.results.progress');
   await expect(progress).toBeVisible();
   const counts = new Set<string>();
@@ -156,7 +156,7 @@ test('streams 1,000,000 rows with a live count, stays responsive, and cancel sto
 
   // Cancel mid-stream with the shortcut.
   await focusEditorAt(page, 'end');
-  await page.keyboard.press('ControlOrMeta+Enter');
+  await page.keyboard.press('ControlOrMeta+Shift+Enter');
   await expect(page.getByTestId('query.results.progress')).toContainText('rows');
   await page.keyboard.press('ControlOrMeta+.');
   await expect(page.getByTestId('query.results.summary')).toContainText('Cancelled');
@@ -173,5 +173,168 @@ test('streams 1,000,000 rows with a live count, stays responsive, and cancel sto
     ),
   );
   if (!machineBusy()) expect(Math.max(0, ...longTasks)).toBeLessThanOrEqual(50);
+  expect(errors).toEqual([]);
+});
+
+const setTheme = (page: Page, theme: 'light' | 'dark'): Promise<void> =>
+  page.evaluate(
+    (value) => (window as unknown as TestWindow).__queryTest.shell.settings.set('appearance.theme', value),
+    theme,
+  );
+
+const resultTabs = (page: Page) =>
+  page.locator('[data-testid^="query.results.tab."]:not([data-testid$=".messages"])');
+
+test('runs a statement, a selection and everything, with result and message tabs', async ({
+  page,
+}, testInfo) => {
+  const errors: string[] = [];
+  await openTestApp(page, errors);
+  await openConnection(page, IDS.prodEu);
+  await newQuery(page, 'SELECT * FROM customers;\nSELECT * FROM orders;');
+  await setTheme(page, 'light');
+
+  // The statement at the cursor.
+  await focusEditorAt(page, 'start');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(resultTabs(page)).toHaveCount(1);
+  await expect(resultTabs(page).first()).toContainText('SELECT … customers');
+
+  // A selection: the second line.
+  await focusEditorAt(page, 'end');
+  await page.keyboard.press('Shift+Home');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(resultTabs(page)).toHaveCount(1);
+  await expect(resultTabs(page).first()).toContainText('SELECT … orders');
+
+  // Everything: two result tabs and two messages.
+  await page.keyboard.press('ControlOrMeta+Shift+Enter');
+  await expect(resultTabs(page)).toHaveCount(2);
+  await expect(page.getByTestId('grid.cell').first()).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('query-results-light.png') });
+  await page.getByTestId('query.results.tab.messages').click();
+  await expect(page.locator('[data-testid^="query.messages.row."]')).toHaveCount(2);
+  expect(errors).toEqual([]);
+});
+
+test('asks before a write on prod-eu: cancelling runs nothing, confirming runs it', async ({ page }) => {
+  const errors: string[] = [];
+  await openTestApp(page, errors);
+  await openConnection(page, IDS.prodEu);
+  await newQuery(page, "UPDATE orders SET status = 'paid' WHERE id = 1;");
+  await focusEditorAt(page, 'end');
+
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(page.getByTestId('safety.confirm.dialog')).toBeVisible();
+  await page.getByTestId('safety.confirm.cancel').click();
+  await expect(page.getByTestId('safety.confirm.dialog')).toBeHidden();
+  await expect(page.getByTestId('query.results.summary')).toHaveCount(0);
+
+  await page.getByTestId('query.toolbar.run').click();
+  await expect(page.getByTestId('safety.confirm.dialog')).toBeVisible();
+  await page.getByTestId('safety.confirm.confirm').click();
+  await expect(page.getByTestId('query.results.summary')).toContainText('Finished');
+  await expect(page.getByTestId('query.messages.row.0')).toContainText('1 row affected');
+  expect(errors).toEqual([]);
+});
+
+test('rejects writes on a read-only connection with an explanation', async ({ page }) => {
+  const errors: string[] = [];
+  await openTestApp(page, errors);
+  await page.evaluate(async () => {
+    const { shell } = (window as unknown as TestWindow).__queryTest;
+    const levels = shell.settings.get('safety.defaultLevels') as Record<string, string>;
+    await shell.settings.set('safety.defaultLevels', { ...levels, local: 'readOnly' });
+  });
+  await openConnection(page, IDS.localSqlite);
+  await newQuery(page, 'DELETE FROM orders WHERE id = 1;');
+  await expect(page.getByTestId('query.readOnlyBanner')).toHaveText(
+    'Read-only connection: writes will be rejected',
+  );
+  await focusEditorAt(page, 'end');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(page.getByTestId('query.runError')).toContainText('This connection is read-only');
+  expect(errors).toEqual([]);
+});
+
+test('keeps the draft, cursor and selection through a reload', async ({ page }) => {
+  const errors: string[] = [];
+  await openTestApp(page, errors);
+  await openConnection(page, IDS.localSqlite);
+  await newQuery(page, '');
+  await page.locator('[data-testid="query.editor"] .cm-content').click();
+  await page.keyboard.type('SELECT 1 AS one;\nSELECT 2 AS two;');
+  // Put the cursor after "SELECT 1".
+  await page.keyboard.press('ControlOrMeta+Home');
+  for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(1500);
+
+  await page.reload();
+  await expect(page.getByTestId('shell.root')).toBeVisible();
+  const content = page.locator('[data-testid="query.editor"] .cm-content');
+  await expect(content).toContainText('SELECT 2 AS two;');
+  await content.focus();
+  await page.keyboard.type('0');
+  await expect(content).toContainText('SELECT 10 AS one;');
+  expect(errors).toEqual([]);
+});
+
+test('closing a tab mid-transaction asks, and the choice is honoured', async ({ page }) => {
+  const errors: string[] = [];
+  await openTestApp(page, errors);
+  await openConnection(page, IDS.localSqlite);
+  await newQuery(page, 'BEGIN;');
+  await focusEditorAt(page, 'end');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(page.getByTestId('query.toolbar.transaction')).toHaveText('Transaction open');
+
+  await page.evaluate(
+    () => void (window as unknown as TestWindow).__queryTest.shell.commands.execute('app.closeTab'),
+  );
+  await expect(page.getByTestId('query.closeTransaction')).toBeVisible();
+  // Keep open: the tab stays, still in its transaction.
+  await expect(page.getByTestId('query.closeTransaction.cancel')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('query.closeTransaction')).toBeHidden();
+  await expect(page.getByTestId('query.tab')).toBeVisible();
+
+  await page.evaluate(
+    () => void (window as unknown as TestWindow).__queryTest.shell.commands.execute('app.closeTab'),
+  );
+  await page.getByTestId('query.closeTransaction.rollback').click();
+  await expect(page.getByTestId('query.tab')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('works from the keyboard alone, in light and dark', async ({ page }, testInfo) => {
+  const errors: string[] = [];
+  await openTestApp(page, errors);
+  await openConnection(page, IDS.prodEu);
+  await setTheme(page, 'dark');
+
+  // New tab, type, format, run, explain — all from the keyboard.
+  await page.locator('body').click();
+  await page.keyboard.press('ControlOrMeta+t');
+  const content = page.locator('[data-testid="query.editor"] .cm-content');
+  await expect(content).toBeVisible();
+  await content.focus();
+  await page.keyboard.type('select id, email from customers where id < 50');
+  await page.keyboard.press('Shift+Alt+F');
+  await expect(content).toContainText('SELECT');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(resultTabs(page)).toHaveCount(1);
+  await page.keyboard.press('ControlOrMeta+Alt+e');
+  await expect(resultTabs(page).first()).toContainText('EXPLAIN');
+
+  // Into the results with Tab, across sub-tabs with the arrow keys.
+  const active = resultTabs(page).first();
+  await active.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByTestId('query.results.tab.messages')).toBeFocused();
+  await expect(page.getByTestId('query.messages')).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('query-messages-dark.png') });
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByTestId('grid.root')).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('query-results-dark.png') });
   expect(errors).toEqual([]);
 });

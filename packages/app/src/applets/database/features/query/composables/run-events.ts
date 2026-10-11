@@ -130,7 +130,7 @@ export function createRunTracker(core: CoreClient): RunTracker {
         const message = run.messages.find((m) => m.index === index);
         const entry: ResultEntry = {
           info: result,
-          title: resultTitle(message?.sql ?? ''),
+          title: `${run.explain ? 'EXPLAIN ' : ''}${resultTitle(message?.sql ?? '')}`,
           source: markRaw(createResultRowSource(core, result)),
           pinned: false,
         };
