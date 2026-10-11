@@ -20,6 +20,10 @@ import catalog from '../locales/en.json';
 
 // The explorer on the real shell and the mock core (spec 04 §4).
 
+// These tests mount the whole app; in a full parallel run the first one in a file also compiles the lazily loaded
+// components, which can pass Vitest's 5 s default on a busy machine.
+vi.setConfig({ testTimeout: 20_000 });
+
 export { byTestId, CONNECTION_IDS, memoryStorage, openConnection, settle, waitFor, type TestApp };
 
 export async function mountExplorer(

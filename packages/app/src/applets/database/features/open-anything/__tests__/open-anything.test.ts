@@ -21,6 +21,10 @@ import catalog from '../locales/en.json';
 
 // WP 2.1 items 8 and 9, acceptance criterion 5: Open Anything (Mod+P) and recent objects.
 
+// These tests mount the whole app; in a full parallel run the first one also compiles the lazily loaded
+// components, which can pass Vitest's 5 s default on a busy machine.
+vi.setConfig({ testTimeout: 20_000 });
+
 const SAVED = { topCustomers: '0191f0a0-0000-7000-8000-00000000d001' };
 
 let app: TestApp | null = null;
