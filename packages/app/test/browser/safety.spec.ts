@@ -79,29 +79,35 @@ type TestWindow = Window & {
     };
   };
   __answer?: Promise<boolean>;
+  __opening?: Promise<void>;
 };
 
-/** Opens a fixture connection, answering its SSH host-key and password prompts. */
+/**
+ * Opens a fixture connection. The connections feature (WP 1.11) shows the core's host-key and password prompts, so
+ * the test answers them through those dialogs, the way a user would.
+ */
 async function openConnection(page: Page, id: string): Promise<void> {
-  await page.evaluate(async (connectionId) => {
-    const { shell } = (window as unknown as TestWindow).__safetyTest;
-    const client = shell.core.client;
-    const off = client.on('prompt.request', (request) => {
-      const response =
-        request.kind === 'hostKey'
-          ? { kind: 'hostKey', decision: 'acceptOnce' }
-          : { kind: 'secret', value: 'password', remember: false };
-      void client.prompts.respond({ promptId: request.promptId, response });
-    });
-    try {
-      const info = await client.connections.open({ id: connectionId });
+  await page.evaluate((connectionId) => {
+    const w = window as unknown as TestWindow;
+    const { shell } = w.__safetyTest;
+    w.__opening = shell.core.client.connections.open({ id: connectionId }).then((info) => {
       shell.connections.opened(info);
       shell.workspace.setActiveConnection(connectionId);
-    } finally {
-      off();
-    }
+    });
   }, id);
-  await expect(page.getByTestId('safety.environment.badge')).toBeVisible();
+  const badge = page.getByTestId('safety.environment.badge');
+  const hostKey = page.getByTestId('connections.prompt.hostKey.acceptOnce');
+  const secret = page.getByTestId('connections.prompt.secret.input');
+  for (let answered = 0; answered < 5; answered++) {
+    await expect(hostKey.or(secret).or(badge).first()).toBeVisible();
+    if (await hostKey.isVisible()) await hostKey.click();
+    else if (await secret.isVisible()) {
+      await secret.fill('password');
+      await page.getByTestId('connections.prompt.secret.submit').click();
+    } else break;
+  }
+  await page.evaluate(() => (window as unknown as TestWindow).__opening);
+  await expect(badge).toBeVisible();
 }
 
 /** Asks executionConfirm without waiting; `answer()` reads the result once the dialog is closed. */
