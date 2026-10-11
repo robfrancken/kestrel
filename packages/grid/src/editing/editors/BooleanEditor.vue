@@ -18,8 +18,14 @@ function fromKey(key: string | undefined): boolean | null {
   return null;
 }
 
-const checked = ref(fromKey(props.initialText) ?? props.value === true);
-const finisher = useFinisher(emit, () => ({ ok: true, value: checked.value }));
+const start = props.value === true;
+const checked = ref(fromKey(props.initialText) ?? start);
+const finisher = useFinisher(emit, {
+  validation: () => ({ ok: true, value: checked.value }),
+  // A NULL starts unchecked: committing it untouched keeps NULL.
+  pristine: () => props.initialText === undefined && checked.value === start,
+  original: () => props.value,
+});
 
 function onKeydown(event: KeyboardEvent): void {
   if (finisher.onKeydown(event)) return;

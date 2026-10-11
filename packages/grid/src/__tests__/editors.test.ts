@@ -1,6 +1,6 @@
 import type { CellKind, CellValue } from '@suite/contracts';
 import { mount, type VueWrapper } from '@vue/test-utils';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { nextTick, type Component } from 'vue';
 
 import BooleanEditor from '../editing/editors/BooleanEditor.vue';
@@ -94,11 +94,66 @@ describe('TextEditor', () => {
     expect(commits(wrapper)).toHaveLength(1);
   });
 
-  it('a blur commits a valid value', async () => {
+  it('a blur commits a valid value, without taking focus back', async () => {
     const wrapper = await open(TextEditor, column('text'), 'a');
     await field(wrapper).setValue('b');
     await field(wrapper).trigger('blur');
-    expect(commits(wrapper)).toEqual([['b', 'none']]);
+    expect(commits(wrapper)).toEqual([['b', 'blur']]);
+  });
+
+  it('a blur while the window is in the background keeps the edit open', async () => {
+    const wrapper = await open(DateTimeEditor, column('date'), null);
+    await field(wrapper).setValue('2026-1');
+    const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    await field(wrapper).trigger('blur');
+    hasFocus.mockRestore();
+    expect(commits(wrapper)).toEqual([]);
+    expect(wrapper.emitted('cancel')).toBeUndefined();
+  });
+
+  it('Enter or Escape while an IME is composing belong to the IME', async () => {
+    const wrapper = await open(TextEditor, column('text'), 'a');
+    await key(wrapper, 'Enter', { isComposing: true });
+    await key(wrapper, 'Escape', { isComposing: true });
+    expect(commits(wrapper)).toEqual([]);
+    expect(wrapper.emitted('cancel')).toBeUndefined();
+  });
+});
+
+describe('an untouched editor commits the value it started from', () => {
+  // Opening a NULL cell and pressing Enter must not turn NULL into '', false or the first enum value.
+  it('text', async () => {
+    const wrapper = await open(TextEditor, column('text'), null);
+    await key(wrapper, 'Enter');
+    expect(commits(wrapper)).toEqual([[null, 'none']]);
+  });
+
+  it('boolean', async () => {
+    const wrapper = await open(BooleanEditor, column('boolean'), null);
+    await key(wrapper, 'Tab');
+    expect(commits(wrapper)).toEqual([[null, 'next']]);
+  });
+
+  it('enum, on blur', async () => {
+    const wrapper = await open(EnumEditor, column('enum', { enumValues: ['a', 'b'] }), null);
+    await field(wrapper).trigger('blur');
+    expect(commits(wrapper)).toEqual([[null, 'blur']]);
+  });
+
+  it('a value the validator would reject, unchanged', async () => {
+    const wrapper = await open(DateTimeEditor, column('timestamp'), {
+      $t: 'timestamp',
+      v: 'infinity',
+      tz: false,
+    });
+    await key(wrapper, 'Enter');
+    expect(commits(wrapper)).toEqual([[{ $t: 'timestamp', v: 'infinity', tz: false }, 'none']]);
+  });
+
+  it('but a started-by-typing edit is a change', async () => {
+    const wrapper = await open(TextEditor, column('text'), null, 'q');
+    await key(wrapper, 'Enter');
+    expect(commits(wrapper)).toEqual([['q', 'none']]);
   });
 });
 

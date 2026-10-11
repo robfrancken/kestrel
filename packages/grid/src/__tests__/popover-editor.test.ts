@@ -107,6 +107,37 @@ describe('PopoverEditor', () => {
   });
 });
 
+describe('PopoverEditor outside clicks', () => {
+  const outside = async () => {
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+    await settle();
+  };
+
+  it('an outside click keeps invalid JSON open, with its error', async () => {
+    const wrapper = await open(JSON_COLUMN, { $t: 'json', v: '{}' });
+    await type('{"a": ');
+    await outside();
+    expect(wrapper.emitted('commit')).toBeUndefined();
+    expect(wrapper.emitted('cancel')).toBeUndefined();
+    expect(textarea()).not.toBeNull();
+  });
+
+  it('an outside click commits a valid value without taking focus back', async () => {
+    const wrapper = await open(JSON_COLUMN, { $t: 'json', v: '{}' });
+    await type('[1]');
+    await outside();
+    expect(wrapper.emitted('commit')).toEqual([[{ $t: 'json', v: '[1]' }, 'blur']]);
+  });
+
+  it("Enter while an IME is composing is the IME's", async () => {
+    const wrapper = await open(TEXT_COLUMN, 'a');
+    await press('Enter', { ctrlKey: true, isComposing: true });
+    await press('Escape', { isComposing: true });
+    expect(wrapper.emitted('commit')).toBeUndefined();
+    expect(wrapper.emitted('cancel')).toBeUndefined();
+  });
+});
+
 describe('<DataGrid> popover editing', () => {
   const columns: GridColumn[] = [
     { key: 'id', name: 'id', typeName: 'int4', kind: 'number', nullable: false, width: 100 },

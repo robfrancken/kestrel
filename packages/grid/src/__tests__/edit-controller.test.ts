@@ -164,6 +164,69 @@ describe('finishing an edit', () => {
   });
 });
 
+describe('review fixes', () => {
+  it('opening a NULL cell and pressing Enter stages nothing', async () => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
+    const { source, load } = makeSource(100, COLUMNS, (column, row) =>
+      row === 2 ? null : cellValue(column, row),
+    );
+    load(0, 100);
+    const wrapper = await render(source);
+    await click(wrapper, 2, 'name');
+    await press(viewport(wrapper), 'F2');
+    await press(editorInput()!, 'Enter');
+    expect(wrapper.emitted('edit')).toBeUndefined();
+  });
+
+  it('a blur to a control outside the grid commits and leaves focus there', async () => {
+    const wrapper = await setup();
+    const outside = document.createElement('input');
+    document.body.append(outside);
+    await click(wrapper, 2, 'name');
+    await press(viewport(wrapper), 'Enter');
+    await type('moved');
+    // Chromium cancels a focus move when a blur handler moves focus elsewhere: the grid must not refocus itself.
+    const refocus = vi.spyOn(viewport(wrapper), 'focus');
+    outside.focus();
+    await settle();
+    expect(wrapper.emitted('edit')).toEqual([[{ row: 2, column: 'name', value: 'moved' }]]);
+    expect(refocus).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(outside);
+    outside.remove();
+  });
+
+  it('readOnly: whole rows selected and Delete emits no delete-rows', async () => {
+    const wrapper = await setup({ readOnly: true, rowNumbers: true });
+    await wrapper
+      .get('[data-pane="pinned"] [data-row="3"] [data-gutter]')
+      .trigger('pointerdown', { button: 0 });
+    viewport(wrapper).focus();
+    await press(viewport(wrapper), 'Delete');
+    expect(wrapper.emitted('delete-rows')).toBeUndefined();
+  });
+
+  it('the editor closes, emitting nothing, when the columns or the rows under it change', async () => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
+    const { source, load } = makeSource(1_000, COLUMNS, cellValue);
+    load(0, 1_000);
+    const wrapper = await render(source);
+    await click(wrapper, 2, 'qty');
+    await press(viewport(wrapper), 'Enter');
+    expect(editorInput()).not.toBeNull();
+    (source.columns as { value: GridColumn[] }).value = [...COLUMNS].reverse();
+    await settle();
+    expect(editorInput()).toBeNull();
+
+    await click(wrapper, 2, 'qty');
+    await press(viewport(wrapper), 'Enter');
+    expect(editorInput()).not.toBeNull();
+    (source.rowCount as { value: number }).value = 1;
+    await settle();
+    expect(editorInput()).toBeNull();
+    expect(wrapper.emitted('edit')).toBeUndefined();
+  });
+});
+
 describe('Delete and Backspace on cells', () => {
   it('set NULL in nullable columns and clear non-nullable text; other cells are left alone', async () => {
     const wrapper = await setup();

@@ -41,8 +41,14 @@ describe('validate', () => {
       ok: true,
       value: { $t: 'bigint', v: '123456789012345678901234567890' },
     });
-    expect(validate(col('bigint'), '+0042')).toEqual({ ok: true, value: { $t: 'bigint', v: '42' } });
-    expect(validate(col('bigint'), '-0')).toEqual({ ok: true, value: { $t: 'bigint', v: '0' } });
+    // Inside ±(2^53 − 1) a bigint is a plain number, as the core sends it (02 §2.5); checked by digits, not Number.
+    expect(validate(col('bigint'), '+0042')).toEqual({ ok: true, value: 42 });
+    expect(validate(col('bigint'), '-0')).toEqual({ ok: true, value: 0 });
+    expect(validate(col('bigint'), '-9007199254740991')).toEqual({ ok: true, value: -9007199254740991 });
+    expect(validate(col('bigint'), '9007199254740992')).toEqual({
+      ok: true,
+      value: { $t: 'bigint', v: '9007199254740992' },
+    });
     expect(validate(col('decimal'), '12345678901234567890.123456789')).toEqual({
       ok: true,
       value: { $t: 'decimal', v: '12345678901234567890.123456789' },
@@ -88,6 +94,22 @@ describe('validate', () => {
       ok: true,
       value: { $t: 'timestamp', v: '2026-09-30T13:45:00.5', tz: false },
     });
+    expect(validate(col('timestamp', { typeName: 'timestamp without time zone' }), '2026-09-30')).toEqual({
+      ok: true,
+      value: { $t: 'timestamp', v: '2026-09-30', tz: false },
+    });
+    expect(validate(col('timestamp', { typeName: 'timestamp with time zone' }), '2026-09-30')).toEqual({
+      ok: true,
+      value: { $t: 'timestamp', v: '2026-09-30', tz: true },
+    });
+    // The current value knows best.
+    expect(
+      validate(col('timestamp', { typeName: 'DATETIME' }), '2026-09-30', {
+        $t: 'timestamp',
+        v: 'x',
+        tz: true,
+      }),
+    ).toEqual({ ok: true, value: { $t: 'timestamp', v: '2026-09-30', tz: true } });
     expect(validate(col('timestamp', { typeName: 'DATETIME' }), '2026-09-30')).toEqual({
       ok: true,
       value: { $t: 'timestamp', v: '2026-09-30', tz: false },

@@ -22,8 +22,14 @@ function initial(): string {
   return values.value.includes(current) ? current : (values.value[0] ?? '');
 }
 
-const selected = ref(initial());
-const finisher = useFinisher(emit, () => validate(props.column, selected.value));
+const start = initial();
+const selected = ref(start);
+const finisher = useFinisher(emit, {
+  validation: () => validate(props.column, selected.value),
+  // A NULL starts on the first value: committing it untouched keeps NULL.
+  pristine: () => props.initialText === undefined && selected.value === start,
+  original: () => props.value,
+});
 
 const root = ref<HTMLElement | null>(null);
 onMounted(() => root.value?.querySelector('select')?.focus());

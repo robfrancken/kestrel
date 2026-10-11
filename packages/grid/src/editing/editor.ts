@@ -7,8 +7,11 @@ import type { Validation, ValidationError } from './validate';
 // What every in-cell editor shares (WP 1.9 item 6): its props and events, the keys that finish an edit, and the
 // guard that makes an editor finish exactly once (a blur after Enter or Escape is ignored).
 
-/** Where the active cell goes after a commit: stay, or Tab and Shift+Tab. */
-export type EditMove = 'none' | 'next' | 'previous';
+/**
+ * How an edit finished: stay, Tab and Shift+Tab, or `blur` (focus left for somewhere else, which keeps it: the
+ * grid doesn't take focus back).
+ */
+export type EditMove = 'none' | 'next' | 'previous' | 'blur';
 
 export interface EditorProps {
   column: GridColumn;
@@ -51,19 +54,40 @@ export interface Finisher {
   cancel(): void;
   /** Enter, Tab, Shift+Tab and Escape; returns whether the key was the editor's. */
   onKeydown(event: KeyboardEvent): boolean;
-  /** Focus left the editor: commit a valid value, discard an invalid one. */
+  /**
+   * Focus left the editor: commit a valid value, discard an invalid one. A blur because the window went to the
+   * background is ignored; the editor is still there when the user comes back.
+   */
   onBlur(): void;
+}
+
+export interface FinisherSource {
+  validation(): Validation;
+  /** Nothing typed or toggled: a commit gives back the value the editor started from, so NULL stays NULL. */
+  pristine(): boolean;
+  original(): CellValue | undefined;
+}
+
+/** Whether a key belongs to an IME composition (Chromium sends keyCode 229 for its keys). */
+export function isComposing(event: KeyboardEvent): boolean {
+  return event.isComposing || event.keyCode === 229;
 }
 
 export function useFinisher(
   emit: { (event: 'commit', value: EditValue, move: EditMove): void; (event: 'cancel'): void },
-  validation: () => Validation,
+  source: FinisherSource,
 ): Finisher {
   let done = false;
+  const valid = () => source.pristine() || source.validation().ok;
   const finisher: Finisher = {
     commit(move) {
       if (done) return;
-      const current = validation();
+      if (source.pristine()) {
+        done = true;
+        emit('commit', source.original() ?? null, move);
+        return;
+      }
+      const current = source.validation();
       if (!current.ok) return;
       done = true;
       emit('commit', current.value, move);
@@ -74,6 +98,8 @@ export function useFinisher(
       emit('cancel');
     },
     onKeydown(event) {
+      // Keys while an IME is composing confirm or cancel the composition, not the edit.
+      if (isComposing(event)) return false;
       if (event.altKey || event.ctrlKey || event.metaKey) return false;
       switch (event.key) {
         case 'Enter':
@@ -94,8 +120,9 @@ export function useFinisher(
       return true;
     },
     onBlur() {
-      if (!validation().ok) finisher.cancel();
-      else finisher.commit('none');
+      if (!document.hasFocus()) return;
+      if (valid()) finisher.commit('blur');
+      else finisher.cancel();
     },
   };
   return finisher;

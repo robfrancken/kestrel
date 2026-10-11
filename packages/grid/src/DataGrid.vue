@@ -364,8 +364,12 @@ function startEdit(pos: CellPos, initialText?: string): boolean {
   return editor.start(pos, initialText);
 }
 
-/** After a commit or cancel the grid takes focus back; Tab and Shift+Tab move on as they do outside an edit. */
+/**
+ * After a commit or cancel the grid takes focus back; Tab and Shift+Tab move on as they do outside an edit. After
+ * a blur focus has gone somewhere the user chose, so it stays there.
+ */
 function finishEdit(step: EditMove): void {
+  if (step === 'blur') return;
   if (step !== 'none') {
     const next = move(selection.value, { kind: 'tab', forward: step === 'next' }, false, bounds());
     setSelection(next);
@@ -373,6 +377,13 @@ function finishEdit(step: EditMove): void {
   }
   viewport.value?.focus();
 }
+
+// An edit is tied to a row index and a column: when the source, its columns or the rows shown change under it,
+// that index may name another record, so the edit is dropped.
+watch(
+  () => [props.source, displayColumns.value.map((laid) => laid.key).join('\u0000'), totalRows.value],
+  () => editor.cancel(),
+);
 
 /** The selected cells for a bulk action; empty when the selection is too big to act on. */
 const bulkCells = () => selectedCells(selection.value.ranges) ?? [];
@@ -490,6 +501,7 @@ function onKeydown(event: KeyboardEvent): void {
       return;
     }
     case 'delete': {
+      if (props.readOnly) return;
       const rows = selectedWholeRows(state, displayColumns.value.length);
       if (rows.length) {
         event.preventDefault();

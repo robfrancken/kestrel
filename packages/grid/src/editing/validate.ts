@@ -28,7 +28,20 @@ const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TIME =
   /^(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,6})?)?|24:00(?::00(?:\.0{1,6})?)?)(?:Z|[+-]\d{2}(?::?\d{2})?)?$/;
 const TIMESTAMP = /^(\d{4}-\d{2}-\d{2})(?:[ T](.+))?$/;
-const TIME_ZONE_TYPE = /tz|time zone/i;
+/** timestamptz, timestamptz(3), timestamp with time zone; not "timestamp without time zone". */
+const TIME_ZONE_TYPE = /tz\b|tz\(|with time zone/i;
+/** The largest safe integer's digits: a bigint inside ±(2^53 − 1) is a plain number (02 §2.5). */
+const MAX_SAFE_DIGITS = '9007199254740991';
+
+/** An integer's exact value: a number when it is safe, else a tagged bigint. Decided on the digits, not Number. */
+function integerValue(sign: string, digits: string): EditValue {
+  const text = canonicalInteger(sign, digits);
+  const magnitude = text.replace('-', '');
+  const safe =
+    magnitude.length < MAX_SAFE_DIGITS.length ||
+    (magnitude.length === MAX_SAFE_DIGITS.length && magnitude <= MAX_SAFE_DIGITS);
+  return safe ? parseInt(text, 10) : { $t: 'bigint', v: text };
+}
 
 const OK = (value: EditValue): Validation => ({ ok: true, value });
 const FAIL = (error: ValidationError): Validation => ({ ok: false, error });
@@ -60,7 +73,8 @@ const BOOLEANS: Record<string, boolean> = {
   no: false,
 };
 
-export function validate(column: EditColumn, text: string): Validation {
+/** `current` is the value being edited, when there is one: it decides details the type name can't (a timestamp's tz). */
+export function validate(column: EditColumn, text: string, current?: CellValue): Validation {
   if (column.kind === 'text' || column.kind === 'uuid') return OK(text);
   const trimmed = text.trim();
   if (trimmed === '') return column.nullable === false ? FAIL('required') : OK(null);
@@ -75,7 +89,7 @@ export function validate(column: EditColumn, text: string): Validation {
     }
     case 'bigint': {
       const integer = INTEGER.exec(trimmed);
-      return integer ? OK({ $t: 'bigint', v: canonicalInteger(integer[1]!, integer[2]!) }) : FAIL('integer');
+      return integer ? OK(integerValue(integer[1]!, integer[2]!)) : FAIL('integer');
     }
     case 'decimal':
       return DECIMAL.test(trimmed) ? OK({ $t: 'decimal', v: trimmed }) : FAIL('decimal');
@@ -93,7 +107,11 @@ export function validate(column: EditColumn, text: string): Validation {
       const match = TIMESTAMP.exec(trimmed);
       if (!match || !validDate(match[1]!) || (match[2] !== undefined && !TIME.test(match[2])))
         return FAIL('timestamp');
-      return OK({ $t: 'timestamp', v: trimmed, tz: TIME_ZONE_TYPE.test(column.typeName) });
+      const tz =
+        current !== null && typeof current === 'object' && current.$t === 'timestamp'
+          ? current.tz
+          : TIME_ZONE_TYPE.test(column.typeName);
+      return OK({ $t: 'timestamp', v: trimmed, tz });
     }
     case 'json':
       try {

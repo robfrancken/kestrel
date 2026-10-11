@@ -16,10 +16,15 @@ const props = withDefaults(
 );
 const emit = defineEmits<EditorEmits>();
 
-const text = ref(props.initialText ?? editText(props.value));
-const validation = computed(() => validate(props.column, text.value));
+const start = editText(props.value);
+const text = ref(props.initialText ?? start);
+const validation = computed(() => validate(props.column, text.value, props.value));
 const error = computed(() => (validation.value.ok ? null : errorText(validation.value.error, props.labels)));
-const finisher = useFinisher(emit, () => validation.value);
+const finisher = useFinisher(emit, {
+  validation: () => validation.value,
+  pristine: () => props.initialText === undefined && text.value === start,
+  original: () => props.value,
+});
 
 const root = ref<HTMLElement | null>(null);
 onMounted(() => {
