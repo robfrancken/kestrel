@@ -1,5 +1,5 @@
 import type { TabState } from '@suite/contracts';
-import { markRaw } from 'vue';
+import { markRaw, shallowRef, type ShallowRef } from 'vue';
 
 import { createQueryTab, type QueryTab, type QueryTabDeps } from '../composables/tab-controller';
 
@@ -10,6 +10,8 @@ export const QUERY_TAB_TYPE = 'query';
 
 export interface QueryTabs {
   readonly deps: QueryTabDeps;
+  /** Bumps whenever a controller is created or disposed, so effects that peek at controllers re-run. */
+  readonly revision: ShallowRef<number>;
   /** The tab's controller, created on first use for a query tab that exists. */
   get(tabId: string): QueryTab | null;
   /** The tab's controller if it exists, without creating it. */
@@ -30,8 +32,10 @@ export function queryTabs(): QueryTabs | null {
 
 export function createQueryTabs(deps: QueryTabDeps): QueryTabs {
   const controllers = new Map<string, QueryTab>();
+  const revision = shallowRef(0);
   const registry: QueryTabs = {
     deps,
+    revision,
     get(tabId) {
       const found = controllers.get(tabId);
       if (found) return found;
@@ -42,12 +46,14 @@ export function createQueryTabs(deps: QueryTabDeps): QueryTabs {
     create(tab, initialText) {
       const controller = markRaw(createQueryTab(tab, deps, initialText));
       controllers.set(tab.id, controller);
+      revision.value++;
       return controller;
     },
     async dispose(tabId, closing) {
       const controller = controllers.get(tabId);
       if (!controller) return;
       controllers.delete(tabId);
+      revision.value++;
       await controller.dispose(closing);
     },
     async disposeAll() {

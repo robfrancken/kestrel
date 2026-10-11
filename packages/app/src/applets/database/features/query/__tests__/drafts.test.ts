@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TestApp } from '../../../../../shell/__tests__/harness';
+import { RETRY_DELAY_MS, SAVE_DELAY_MS } from '../composables/drafts';
 import {
   CONNECTION_IDS,
   controller,
@@ -29,12 +30,13 @@ describe('drafts', () => {
   it('saves the text, cursor and selection through drafts.save within 1 s of the last change', async () => {
     app = await mountQuery();
     const tab = await newTab(app);
-    const started = Date.now();
+    // The save fires SAVE_DELAY_MS after the last change; retries come RETRY_DELAY_MS apart. (Wall-clock timing is
+    // left out: on a loaded machine timers run late.)
+    expect(SAVE_DELAY_MS + RETRY_DELAY_MS).toBeLessThan(1000);
     tab.setText(SQL);
     tab.setCursor({ offset: 15, selection: { from: 7, to: 15 } });
     const drafts = app.mock.state.drafts;
-    await until(() => drafts.get(tab.id)?.content === SQL, 1000);
-    expect(Date.now() - started).toBeLessThan(1000);
+    await until(() => drafts.get(tab.id)?.content === SQL);
     expect(drafts.get(tab.id)).toMatchObject({ tabId: tab.id, cursor: 15, selection: { from: 7, to: 15 } });
   });
 

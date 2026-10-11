@@ -366,6 +366,7 @@ export default defineFeature({
     });
     // `query.running` follows the active tab (spec 02 §9.2).
     const stopRunning = watchEffect(() => {
+      void tabs.revision.value;
       const active = ctx.context.get('tab.id');
       const tab = active === null ? null : tabs.peek(active);
       ctx.context.set('query.running', tab?.running.value ?? false);

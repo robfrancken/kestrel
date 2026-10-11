@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { byTestId, type TestApp } from '../../../../../shell/__tests__/harness';
 import {
   CONNECTION_IDS,
+  controller,
   editorText,
   mountQuery,
   newTab,
@@ -112,6 +113,28 @@ describe('run flow', () => {
     expect(tab.run.value?.messages.map((m) => m.status)).toEqual(['cancelled', 'skipped']);
     expect(tab.running.value).toBe(false);
     expect(app.shell.context.get('query.running')).toBe(false);
+  });
+});
+
+describe('query.running', () => {
+  it('follows a tab whose controller is created after the tab is on screen (a restored tab)', async () => {
+    app = await mountQuery();
+    // A restored tab: in the workspace before anything created its controller.
+    const id = app.shell.tabs.open({
+      type: 'query',
+      title: 'Restored',
+      connectionId: CONNECTION_IDS.localSqlite,
+      pinned: false,
+      payload: { split: 50, orientation: 'vertical', savedQueryId: null },
+    });
+    await waitFor('query.toolbar');
+    const tab = await controller(id);
+    tab.setText('-- mock:delay=5000\nSELECT 1 AS a;');
+    await app.shell.commands.execute('query.runAll', { tabId: id });
+    await until(() => tab.running.value);
+    await until(() => app?.shell.context.get('query.running') === true);
+    await app.shell.commands.execute('query.cancel', { tabId: id });
+    await until(() => app?.shell.context.get('query.running') === false);
   });
 });
 
