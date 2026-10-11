@@ -11,7 +11,11 @@
       "runAll": "Run all",
       "cancel": "Cancel run",
       "explain": "Explain",
-      "format": "Format SQL"
+      "format": "Format SQL",
+      "openSaved": "Open saved query",
+      "openHistoryEntry": "Open from history",
+      "save": "Save query",
+      "saveAs": "Save query as…"
     },
     "rename": {
       "title": "Rename query tab",
@@ -94,6 +98,21 @@
       "commit": "Commit and close",
       "rollback": "Roll back and close",
       "cancel": "Keep open"
+    },
+    "menu": {
+      "newQuery": "New query",
+      "openInNewTab": "Open in new query tab"
+    },
+    "save": {
+      "title": "Save query",
+      "asTitle": "Save query as",
+      "name": "Name",
+      "copyName": "{name} (copy)",
+      "saved": "Saved “{name}”",
+      "notFound": "That saved query no longer exists."
+    },
+    "history": {
+      "notFound": "That history entry no longer exists."
     }
   }
 }

@@ -1,4 +1,4 @@
-import { FileCode, ListChecks, Play, Square, Telescope, WandSparkles } from '@lucide/vue';
+import { FileCode, History, ListChecks, Play, Save, Square, Telescope, WandSparkles } from '@lucide/vue';
 import type { TabState } from '@suite/contracts';
 import { v7 as uuidv7 } from 'uuid';
 import { createApp, watchEffect } from 'vue';
@@ -8,6 +8,13 @@ import { useSettingsStore } from '../../../../shell/stores/settings';
 import { useWorkspaceStore } from '../../../../shell/stores/workspace';
 import { defineFeature, type FeatureContext, type TabOf } from '../../../../shell/types';
 import { createClosePrompt, type ClosePrompt } from './composables/close-prompt';
+import {
+  findHistoryEntry,
+  findSavedQuery,
+  isQueryable,
+  objectQueryArgs,
+  saveTab,
+} from './composables/entry-points';
 import { formatTab } from './composables/format';
 import { createSchemaCache } from './composables/schema-provider';
 import { DEFAULT_PAYLOAD, type QueryTab, type QueryTabPayload } from './composables/tab-controller';
@@ -168,6 +175,91 @@ export default defineFeature({
       },
     },
     {
+      id: 'query.openSaved',
+      title: 'query.command.openSaved',
+      category: 'query.category',
+      icon: FileCode,
+      when: (c) => c['connection.id'] !== null,
+      run: async (args: { savedQueryId?: string } | undefined) => {
+        const ctx = feature;
+        const tabs = queryTabs();
+        if (!ctx || !tabs) return null;
+        // Without an id, show the saved-queries panel when it exists.
+        if (!args?.savedQueryId) {
+          if (ctx.commands.exists('savedQueries.show')) await ctx.commands.execute('savedQueries.show');
+          return null;
+        }
+        const saved = await findSavedQuery(ctx, args.savedQueryId);
+        if (!saved) {
+          ctx.toasts.show({ kind: 'error', title: ctx.i18n.t('query.save.notFound') });
+          return null;
+        }
+        const open = ctx.tabs.find(
+          (t) =>
+            t.type === QUERY_TAB_TYPE && (t.payload as Partial<QueryTabPayload>).savedQueryId === saved.id,
+        );
+        if (open) {
+          ctx.tabs.open(open, { replaceId: open.id });
+          return open.id;
+        }
+        return openQueryTab(ctx, tabs, {
+          sql: saved.sql,
+          title: saved.name,
+          savedQueryId: saved.id,
+          ...(saved.connectionId ? { connectionId: saved.connectionId } : {}),
+        });
+      },
+    },
+    {
+      id: 'query.openHistoryEntry',
+      title: 'query.command.openHistoryEntry',
+      category: 'query.category',
+      icon: History,
+      when: (c) => c['connection.id'] !== null,
+      run: async (args: { historyId?: string } | undefined) => {
+        const ctx = feature;
+        const tabs = queryTabs();
+        if (!ctx || !tabs) return null;
+        if (!args?.historyId) {
+          if (ctx.commands.exists('history.show')) await ctx.commands.execute('history.show');
+          return null;
+        }
+        const entry = await findHistoryEntry(ctx, args.historyId);
+        if (!entry) {
+          ctx.toasts.show({ kind: 'error', title: ctx.i18n.t('query.history.notFound') });
+          return null;
+        }
+        return openQueryTab(ctx, tabs, { sql: entry.sql, connectionId: entry.connectionId });
+      },
+    },
+    {
+      id: 'query.save',
+      title: 'query.command.save',
+      category: 'query.category',
+      icon: Save,
+      keybinding: { key: 'Mod+S' },
+      when: onQueryTab,
+      run: (args: { tabId?: string; name?: string } | undefined) => {
+        const tab = target(args);
+        return feature && tab
+          ? saveTab(feature, tab, { asNew: false, ...(args?.name ? { name: args.name } : {}) })
+          : null;
+      },
+    },
+    {
+      id: 'query.saveAs',
+      title: 'query.command.saveAs',
+      category: 'query.category',
+      icon: Save,
+      when: onQueryTab,
+      run: (args: { tabId?: string; name?: string } | undefined) => {
+        const tab = target(args);
+        return feature && tab
+          ? saveTab(feature, tab, { asNew: true, ...(args?.name ? { name: args.name } : {}) })
+          : null;
+      },
+    },
+    {
       id: 'query.run',
       title: 'query.command.run',
       category: 'query.category',
@@ -225,6 +317,40 @@ export default defineFeature({
     { menu: 'app.query', command: 'query.cancel', group: '2-run', order: 3 },
     { menu: 'app.query', command: 'query.explain', group: '2-run', order: 4 },
     { menu: 'app.query', command: 'query.format', group: '3-edit', order: 1 },
+    { menu: 'app.query', command: 'query.save', group: '4-save', order: 1 },
+    { menu: 'app.query', command: 'query.saveAs', group: '4-save', order: 2 },
+    {
+      menu: 'app.query',
+      command: 'query.openSaved',
+      group: '5-open',
+      order: 1,
+      when: (c) => c.commandExists('savedQueries.show'),
+    },
+    {
+      menu: 'app.query',
+      command: 'query.openHistoryEntry',
+      group: '5-open',
+      order: 2,
+      when: (c) => c.commandExists('history.show'),
+    },
+    {
+      menu: 'objectContext',
+      command: 'query.newTab',
+      title: 'query.menu.newQuery',
+      group: '1-query',
+      order: 1,
+      args: (c) => objectQueryArgs(c, false),
+      when: (c) => isQueryable(c.target?.ref),
+    },
+    {
+      menu: 'objectContext',
+      command: 'query.newTab',
+      title: 'query.menu.openInNewTab',
+      group: '1-query',
+      order: 2,
+      args: (c) => objectQueryArgs(c, true),
+      when: (c) => isQueryable(c.target?.ref),
+    },
   ],
   setup(ctx) {
     feature = ctx;
