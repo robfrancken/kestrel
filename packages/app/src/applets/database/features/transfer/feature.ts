@@ -1,7 +1,8 @@
 import { ftError, type ExportSource, type ObjectRef } from '@suite/contracts';
-import { ArchiveRestore, DatabaseBackup, Download, FileCode, Upload } from '@lucide/vue';
+import { ArchiveRestore, DatabaseBackup, Download, FileCode, ListChecks, Upload } from '@lucide/vue';
 
 import { defineFeature, type FeatureContext } from '../../../../shell/types';
+import { listenForJobs } from './composables/job-events';
 import { useTransferUiStore } from './stores/ui';
 
 // WP 2.5 item 6: export, CSV import, SQL files, backup and restore, and the jobs they run (XFER-1–4). The core does
@@ -84,7 +85,23 @@ export default defineFeature({
       },
     },
   ],
+  panels: [
+    {
+      id: 'jobs',
+      location: 'bottom',
+      title: 'transfer.jobs.title',
+      icon: ListChecks,
+      order: 20,
+      component: () => import('./components/JobsPanel.vue'),
+    },
+  ],
   statusBarItems: [
+    {
+      id: 'transfer.jobs',
+      align: 'right',
+      order: 900,
+      component: () => import('./components/JobsStatus.vue'),
+    },
     {
       id: 'transfer.overlay',
       align: 'right',
@@ -97,7 +114,9 @@ export default defineFeature({
   ],
   setup(ctx) {
     shared = ctx;
+    const stopJobs = listenForJobs(ctx);
     return () => {
+      stopJobs();
       useTransferUiStore().close();
       if (shared === ctx) shared = null;
     };

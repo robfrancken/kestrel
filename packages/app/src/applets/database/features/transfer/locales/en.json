@@ -190,6 +190,34 @@
       "replaceConfirm": "Replace",
       "start": "Restore",
       "openStart": "Open"
+    },
+    "unit": {
+      "rows": "rows",
+      "statements": "statements",
+      "bytes": "bytes"
+    },
+    "toast": {
+      "ok": "{title}: done",
+      "error": "{title}: failed",
+      "cancelled": "{title}: cancelled"
+    },
+    "jobs": {
+      "title": "Jobs",
+      "empty": "No imports, exports or backups yet",
+      "running": "{count} job running | {count} jobs running",
+      "reveal": "Reveal in folder",
+      "showLog": "Show log",
+      "hideLog": "Hide log",
+      "clear": "Clear finished",
+      "cancelFailed": "Could not cancel the job",
+      "progress": "{processed} of {total} {unit}",
+      "progressOpen": "{processed} {unit}",
+      "status": {
+        "running": "Running",
+        "ok": "Done",
+        "error": "Failed",
+        "cancelled": "Cancelled"
+      }
     }
   }
 }
