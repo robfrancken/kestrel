@@ -287,6 +287,63 @@ describe('startImportCsv', () => {
     ]);
   });
 
+  it('creates a new table in the connection the target names, opening it first', async () => {
+    const t = setupTransfer();
+    const file = path.join(t.dir, 'in.csv');
+    writeFileSync(file, 'n,label\n1,one\n2,two\n');
+    const table: TableDefinition = {
+      database: null,
+      schema: null,
+      name: 'fresh',
+      columns: [
+        {
+          name: 'n',
+          dataType: 'INTEGER',
+          nullable: false,
+          default: { kind: 'none' },
+          autoIncrement: false,
+          comment: null,
+          collation: null,
+        },
+        {
+          name: 'label',
+          dataType: 'TEXT',
+          nullable: true,
+          default: { kind: 'none' },
+          autoIncrement: false,
+          comment: null,
+          collation: null,
+        },
+      ],
+      primaryKey: ['n'],
+      indexes: [],
+      foreignKeys: [],
+      checks: [],
+      uniques: [],
+      comment: null,
+      options: {},
+    };
+    const started = await startImportCsv(
+      t.core.services,
+      {
+        filePath: file,
+        target: { kind: 'new', table, connectionId: 'conn-1' },
+        mapping: [
+          { source: 0, target: 'n' },
+          { source: 1, target: 'label' },
+        ],
+        options: OPTIONS,
+      },
+      t.origin,
+    );
+    if (!('jobId' in started)) throw new Error('expected a job');
+    expect((await t.finished(started.jobId)).status).toBe('ok');
+    expect(rowsOf(t.dbFile, 'SELECT * FROM fresh ORDER BY n')).toEqual([
+      { n: 1, label: 'one' },
+      { n: 2, label: 'two' },
+    ]);
+  });
+
   it('batches rows into multi-row INSERTs, capped by batchRows and statement size', async () => {
     const t = setupTransfer({ init: PEOPLE_TABLE });
     const inserts: string[] = [];
