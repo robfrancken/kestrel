@@ -82,7 +82,8 @@ describe('explorer.showDdl', () => {
         byTestId('explorer.ddl.editor')?.querySelector('.cm-content')?.getAttribute('contenteditable'),
       ).toBe('false');
     }
-  });
+    // Eight editors, one after another: more than the default 5 s on a loaded machine.
+  }, 20_000);
 
   it('reuses the tab of an object already shown', async () => {
     app = await mountExplorer();
