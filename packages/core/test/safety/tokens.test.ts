@@ -68,6 +68,13 @@ describe('createTokenIssuer', () => {
     const flipped = victim.slice(0, -1) + (victim.endsWith('A') ? 'B' : 'A');
     expect(a.redeem(flipped, binding())).toBe(false);
     expect(a.redeem(victim, binding())).toBe(false);
+    // Another spelling of the same signature: the last character's spare bits change, the bytes don't.
+    const respelled = a.issue(binding());
+    const last = respelled.at(-1) ?? 'A';
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    const index = alphabet.indexOf(last);
+    expect(a.redeem(respelled.slice(0, -1) + alphabet[index ^ 1], binding())).toBe(false);
+    expect(a.redeem(respelled, binding())).toBe(false);
     for (const garbage of ['', 'x', 'a.b.c', '..', token + '.extra'])
       expect(a.redeem(garbage, binding())).toBe(false);
     expect(a.redeem(token, binding())).toBe(true);

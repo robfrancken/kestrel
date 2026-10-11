@@ -66,6 +66,9 @@ export function createTokenIssuer(deps: { now?: () => Date } = {}): TokenIssuer 
       if (String(expiresAt) !== expiry || expiresAt <= now().getTime()) return false;
       const expected = mac(nonce, expiresAt, binding);
       const given = Buffer.from(signature, 'base64url');
+      // Only the exact encoding counts: base64url decoding ignores the last character's spare bits, so other
+      // spellings of the same signature would otherwise pass.
+      if (given.toString('base64url') !== signature) return false;
       return given.length === expected.length && timingSafeEqual(given, expected);
     },
   };
