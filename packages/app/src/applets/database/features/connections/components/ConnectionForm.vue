@@ -1,0 +1,275 @@
+<script setup lang="ts">
+import {
+  toFtError,
+  type ConnectionDraft,
+  type FtError,
+  type SecretKey,
+  type TestResult,
+} from '@suite/contracts';
+import {
+  CommonAlert,
+  CommonAlertDescription,
+  CommonButton,
+  CommonInput,
+  CommonDialog,
+  CommonDialogContent,
+  CommonDialogDescription,
+  CommonDialogFooter,
+  CommonDialogHeader,
+  CommonDialogTitle,
+  CommonSeparator,
+} from '@suite/ui-kit';
+import { computed, shallowRef, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import ErrorBlock from '../../../../../shared/components/ErrorBlock.vue';
+import { useConnectionsStore } from '../../../../../shell/stores/connections';
+import { plain } from '../../../../../shell/stores/workspace';
+import { useCore, useShell } from '../../../../../shell/use-shell';
+import { openConnection } from '../composables/open';
+import { createSecretBag, provideSecretBag } from '../composables/secrets';
+import { importUrl } from '../composables/url-paste';
+import { validateDraft } from '../composables/validation';
+import { useConnectionDraftStore } from '../stores/draft';
+import { useConnectionsUiStore } from '../stores/ui';
+import DriverFields from './form/DriverFields.vue';
+import EnginePicker from './form/EnginePicker.vue';
+import IdentitySection from './form/IdentitySection.vue';
+import SshSection from './form/SshSection.vue';
+import TlsSection from './form/TlsSection.vue';
+import TestSteps from './TestSteps.vue';
+
+// The connection form, for creating and editing (WP 1.11 scope item 2). Save goes through connections.save and the
+// result goes into the shell's connections store.
+const ui = useConnectionsUiStore();
+const store = useConnectionDraftStore();
+const connections = useConnectionsStore();
+const core = useCore();
+const ctx = useShell();
+const { t } = useI18n();
+
+// Typed secrets live here, for this form only (composables/secrets.ts).
+const bag = createSecretBag();
+provideSecretBag(bag);
+
+const loadError = shallowRef<FtError | null>(null);
+const warnings = shallowRef<string[]>([]);
+const urlOpen = shallowRef(false);
+const urlText = shallowRef('');
+const urlError = shallowRef<string | null>(null);
+const saveError = shallowRef<FtError | null>(null);
+const saving = shallowRef(false);
+const testing = shallowRef(false);
+const testResult = shallowRef<TestResult | null>(null);
+const testError = shallowRef<FtError | null>(null);
+
+watch(
+  () => ui.form,
+  async (request) => {
+    loadError.value = null;
+    saveError.value = null;
+    warnings.value = request?.warnings ?? [];
+    testResult.value = null;
+    testError.value = null;
+    urlOpen.value = false;
+    urlText.value = '';
+    urlError.value = null;
+    bag.reset();
+    if (!request) {
+      store.reset();
+      return;
+    }
+    try {
+      await store.start(ctx.core, request);
+      // Quick connect hands over a password; it goes to the bag, never a store.
+      for (const [key, value] of Object.entries(ui.takeSecrets() ?? {}) as [SecretKey, string][])
+        bag.set(key, value);
+    } catch (error) {
+      loadError.value = toFtError(error);
+    }
+  },
+  { immediate: true },
+);
+
+const errors = computed(() => (store.draft && store.driver ? validateDraft(store.draft, store.driver) : {}));
+const valid = computed(() => store.draft !== null && Object.keys(errors.value).length === 0);
+const editing = computed(() => store.original !== null);
+const usesTls = computed(() => store.driver?.defaultPort !== null && store.driver !== null);
+
+async function applyUrl(url: string): Promise<void> {
+  urlError.value = null;
+  try {
+    warnings.value = await importUrl(core, store, bag, url);
+    urlOpen.value = false;
+    urlText.value = '';
+  } catch (error) {
+    urlError.value = toFtError(error).message;
+    urlOpen.value = true;
+  }
+}
+
+/** The draft as the core wants it, with the secrets to write. */
+function outgoing(): ConnectionDraft {
+  const original = store.original;
+  const secrets = bag.toDraft({
+    stored: original?.storedSecrets ?? [],
+    policyOf: (key) => store.policyOf(key),
+    stillValid: (key) => store.stillValid(key),
+  });
+  return {
+    ...plain(store.draft as NonNullable<typeof store.draft>),
+    ...(original ? { id: original.id, order: original.order } : {}),
+    ...(Object.keys(secrets).length > 0 ? { secrets } : {}),
+  };
+}
+
+/** Tries the form as it is, with the secrets typed so far (WP 1.11 scope item 3). Nothing is saved. */
+async function test(): Promise<void> {
+  if (!store.draft || !valid.value || testing.value) return;
+  testing.value = true;
+  testResult.value = null;
+  testError.value = null;
+  try {
+    const typed = bag.typed();
+    const original = store.original;
+    testResult.value = await ctx.core.connections.test({
+      draft: {
+        ...plain(store.draft),
+        ...(original ? { id: original.id, order: original.order } : {}),
+        ...(Object.keys(typed).length > 0 ? { secrets: typed } : {}),
+      },
+    });
+  } catch (error) {
+    testError.value = toFtError(error);
+  } finally {
+    testing.value = false;
+  }
+}
+
+/** Quick connect's confirmation: save, then open in this window. */
+async function saveAndConnect(): Promise<void> {
+  const id = await save();
+  if (id) await openConnection(ctx, id);
+}
+
+async function save(): Promise<string | null> {
+  if (!store.draft || !valid.value || saving.value) return null;
+  saving.value = true;
+  saveError.value = null;
+  try {
+    const config = await core.connections.save({ draft: outgoing() });
+    bag.reset();
+    connections.upsert(config);
+    ctx.toasts.show({ kind: 'success', title: t('connections.form.saved', { name: config.name }) });
+    ui.closeForm();
+    return config.id;
+  } catch (error) {
+    saveError.value = toFtError(error);
+    return null;
+  } finally {
+    saving.value = false;
+  }
+}
+</script>
+
+<template>
+  <CommonDialog :open="ui.form !== null" @update:open="(open: boolean) => !open && ui.closeForm()">
+    <CommonDialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-2xl" data-testid="connections.form">
+      <CommonDialogHeader>
+        <CommonDialogTitle>{{
+          editing ? t('connections.form.editTitle') : t('connections.form.newTitle')
+        }}</CommonDialogTitle>
+        <CommonDialogDescription>{{ t('connections.form.description') }}</CommonDialogDescription>
+      </CommonDialogHeader>
+      <ErrorBlock v-if="loadError" :error="loadError" />
+      <form
+        v-else-if="store.draft"
+        class="grid gap-4"
+        data-testid="connections.form.body"
+        @submit.prevent="save"
+      >
+        <div class="flex items-start gap-2">
+          <EnginePicker />
+          <CommonButton
+            type="button"
+            variant="ghost"
+            class="ml-auto"
+            :aria-expanded="urlOpen"
+            data-testid="connections.form.importUrl"
+            @click="urlOpen = !urlOpen"
+            >{{ t('connections.form.importUrl') }}</CommonButton
+          >
+        </div>
+        <div v-if="urlOpen" class="grid gap-1">
+          <div class="flex gap-1.5">
+            <CommonInput
+              v-model="urlText"
+              class="flex-1"
+              :placeholder="t('connections.form.urlPlaceholder')"
+              :aria-label="t('connections.form.importUrl')"
+              data-testid="connections.form.importUrl.input"
+              @keydown.enter.prevent="applyUrl(urlText)"
+            />
+            <CommonButton
+              type="button"
+              data-testid="connections.form.importUrl.apply"
+              @click="applyUrl(urlText)"
+              >{{ t('connections.form.importUrlApply') }}</CommonButton
+            >
+          </div>
+          <p v-if="urlError" class="text-destructive text-xs" data-testid="connections.form.importUrl.error">
+            {{ urlError }}
+          </p>
+        </div>
+        <CommonAlert v-if="warnings.length > 0" data-testid="connections.form.warnings">
+          <CommonAlertDescription>
+            <ul class="list-disc pl-4">
+              <li v-for="warning in warnings" :key="warning">{{ warning }}</li>
+            </ul>
+          </CommonAlertDescription>
+        </CommonAlert>
+        <CommonAlert v-if="store.weak" variant="destructive" data-testid="connections.form.weakSecrets">
+          <CommonAlertDescription>{{ t('connections.form.weakSecrets') }}</CommonAlertDescription>
+        </CommonAlert>
+        <IdentitySection :errors="errors" />
+        <CommonSeparator />
+        <DriverFields :errors="errors" @import-url="applyUrl" />
+        <template v-if="usesTls">
+          <CommonSeparator />
+          <TlsSection />
+          <CommonSeparator />
+          <SshSection :errors="errors" />
+        </template>
+        <TestSteps :result="testResult" :error="testError" />
+        <ErrorBlock v-if="saveError" :error="saveError" data-testid="connections.form.saveError" />
+      </form>
+      <CommonDialogFooter>
+        <CommonButton
+          variant="outline"
+          class="mr-auto"
+          :disabled="!valid || testing"
+          data-testid="connections.form.test"
+          @click="test"
+          >{{ testing ? t('connections.form.testing') : t('connections.form.test') }}</CommonButton
+        >
+        <CommonButton variant="outline" data-testid="connections.form.cancel" @click="ui.closeForm()">{{
+          t('connections.form.cancel')
+        }}</CommonButton>
+        <CommonButton
+          :variant="ui.form?.quickConnect ? 'outline' : 'default'"
+          :disabled="!valid || saving"
+          data-testid="connections.form.save"
+          @click="save"
+          >{{ t('connections.form.save') }}</CommonButton
+        >
+        <CommonButton
+          v-if="ui.form?.quickConnect"
+          :disabled="!valid || saving"
+          data-testid="connections.form.saveAndConnect"
+          @click="saveAndConnect"
+          >{{ t('connections.form.saveAndConnect') }}</CommonButton
+        >
+      </CommonDialogFooter>
+    </CommonDialogContent>
+  </CommonDialog>
+</template>

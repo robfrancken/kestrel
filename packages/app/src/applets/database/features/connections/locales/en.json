@@ -1,0 +1,256 @@
+{
+  "connections": {
+    "category": "Connections",
+    "command": {
+      "new": "New connection",
+      "edit": "Edit connection",
+      "open": "Open connection",
+      "openInNewWindow": "Open in new window",
+      "manageKnownHosts": "Manage known SSH hosts",
+      "quickConnect": "Quick connect…"
+    },
+    "welcome": {
+      "new": "New connection",
+      "newGroup": "New group",
+      "import": "Import…",
+      "export": "Export…",
+      "importExternal": "Import from other apps…",
+      "search": "Search connections by name, host or database",
+      "noMatches": "No connections match your search.",
+      "emptyTitle": "No connections yet",
+      "emptyBody": "Connections you save appear here, grouped the way you like."
+    },
+    "recent": {
+      "title": "Recent"
+    },
+    "tree": {
+      "label": "Saved connections",
+      "expand": "Expand group",
+      "collapse": "Collapse group",
+      "actions": "Actions for {name}",
+      "connect": "Connect",
+      "edit": "Edit…",
+      "duplicate": "Duplicate",
+      "moveTo": "Move to group",
+      "export": "Export…",
+      "delete": "Delete…",
+      "newConnectionHere": "New connection in this group",
+      "newSubgroup": "New group inside",
+      "rename": "Rename…",
+      "deleteGroup": "Delete group…",
+      "justNow": "just now",
+      "neverUsed": "never used",
+      "deleteTitle": "Delete connection?",
+      "deleteMessage": "Delete {name} ({environment})? Its saved passwords are deleted too.",
+      "deleteConfirm": "Delete connection",
+      "deleteFailed": "Could not delete the connection",
+      "duplicateFailed": "Could not duplicate the connection",
+      "moveFailed": "Could not move it; nothing changed"
+    },
+    "group": {
+      "newTitle": "New group",
+      "renameTitle": "Rename group",
+      "name": "Group name",
+      "saveFailed": "Could not save the group",
+      "deleteTitle": "Delete group?",
+      "deleteMessage": "Delete the group {name}? Its connections and groups move up a level.",
+      "deleteConfirm": "Delete group",
+      "deleteFailed": "Could not delete the group"
+    },
+    "file": {
+      "exportTitle": "Export connections",
+      "importTitle": "Import connections",
+      "path": "File path",
+      "exported": "Exported {count} connections",
+      "exportedOne": "Exported 1 connection",
+      "noSecrets": "Passwords and passphrases are never exported.",
+      "imported": "Imported {count} connections",
+      "importedOne": "Imported 1 connection",
+      "skipped": "Skipped {name}: {reason}",
+      "exportFailed": "Could not export connections",
+      "importFailed": "Could not import connections"
+    },
+    "form": {
+      "newTitle": "New connection",
+      "editTitle": "Edit connection",
+      "description": "Saved connections appear on the welcome screen. Passwords are stored in your system's secret storage.",
+      "engine": "Database engine",
+      "name": "Name",
+      "group": "Group",
+      "noGroup": "No group",
+      "environment": "Environment",
+      "safeMode": "Safe mode",
+      "safeModeDefault": "Use environment default",
+      "color": "Color",
+      "colorNone": "No color (use the environment's)",
+      "advanced": "Advanced",
+      "browse": "Browse…",
+      "chooseFile": "Choose a file",
+      "notSet": "Not set",
+      "cancel": "Cancel",
+      "save": "Save",
+      "saved": "Saved {name}",
+      "requiredMark": "*",
+      "importUrl": "Import from URL",
+      "importUrlApply": "Fill in",
+      "urlPlaceholder": "postgresql://user{'@'}host:5432/database",
+      "weakSecrets": "This computer has no keyring, so {brand} can't protect saved passwords well. New passwords are asked for every time unless you choose to store them.",
+      "test": "Test",
+      "testing": "Testing…",
+      "saveAndConnect": "Save and connect"
+    },
+    "field": {
+      "host": "Host",
+      "port": "Port",
+      "socketPath": "Socket path",
+      "database": "Database",
+      "user": "User",
+      "password": "Password",
+      "file": "Database file"
+    },
+    "tls": {
+      "title": "TLS",
+      "mode": "Mode",
+      "caFile": "CA certificate",
+      "certFile": "Client certificate",
+      "keyFile": "Client key",
+      "modes": {
+        "disable": "Off",
+        "prefer": "Prefer (use TLS when the server offers it)",
+        "require": "Require",
+        "verify-ca": "Require and verify the CA",
+        "verify-full": "Require and verify the CA and host name"
+      }
+    },
+    "safeMode": {
+      "off": "Off",
+      "confirmDestructive": "Confirm destructive statements",
+      "confirmWrites": "Confirm all writes",
+      "confirmAll": "Confirm every statement",
+      "readOnly": "Read-only"
+    },
+    "validation": {
+      "required": "Required.",
+      "port": "Enter a port between 1 and 65535.",
+      "number": "Enter a number.",
+      "hopHost": "Enter a host or an SSH config alias."
+    },
+    "secret": {
+      "saved": "Saved — type to replace",
+      "savedBadge": "Saved",
+      "entered": "Entered",
+      "cleared": "Will be deleted when you save",
+      "asked": "Asked when connecting",
+      "clear": "Delete the saved value",
+      "undo": "Undo",
+      "policy": "When to ask",
+      "store": "Store",
+      "ask": "Ask every time"
+    },
+    "ssh": {
+      "title": "SSH tunnel",
+      "enabled": "Connect through SSH",
+      "summary": "via {route}",
+      "hop": "Hop {n}",
+      "add": "Add hop",
+      "up": "Move hop up",
+      "down": "Move hop down",
+      "remove": "Remove hop",
+      "alias": "SSH config alias",
+      "host": "Host",
+      "port": "Port",
+      "user": "User",
+      "auth": "Authentication",
+      "keyFile": "Private key file",
+      "passphrase": "Key passphrase",
+      "password": "SSH password",
+      "authMethods": {
+        "auto": "Automatic (like OpenSSH)",
+        "agent": "SSH agent",
+        "key": "Private key",
+        "password": "Password",
+        "keyboardInteractive": "Keyboard-interactive"
+      }
+    },
+    "test": {
+      "ok": "Connected: {version}",
+      "failed": "The connection failed.",
+      "steps": {
+        "sshHop": "SSH hop {n}",
+        "tcp": "TCP connection",
+        "tls": "TLS",
+        "auth": "Authentication",
+        "ready": "Ready"
+      },
+      "status": {
+        "ok": "succeeded",
+        "error": "failed",
+        "skipped": "skipped"
+      },
+      "hints": {
+        "hostKey": "The server's SSH host key changed. If you expected that, remove the old key in known hosts and try again.",
+        "auth": "Check the user name and password.",
+        "tls": "Check the TLS mode and the CA certificate."
+      }
+    },
+    "opening": {
+      "title": "Opening {name}",
+      "failed": "Could not open {name}",
+      "retry": "Try again",
+      "edit": "Edit connection",
+      "stateDetail": "{state} — {detail}",
+      "hostKeyChanged": "The server's SSH host key is not the one saved for it. That can mean someone is intercepting the connection. If the server's administrator confirms the key changed, remove the old key in known hosts, then connect again and check the new fingerprint."
+    },
+    "state": {
+      "closed": "Closed",
+      "opening": "Starting…",
+      "sshConnecting": "Opening the SSH tunnel…",
+      "connecting": "Connecting…",
+      "ready": "Connected",
+      "reconnecting": "Reconnecting…",
+      "error": "Failed"
+    },
+    "quick": {
+      "title": "Quick connect",
+      "label": "Connection URL or database file",
+      "failed": "Could not quick connect",
+      "noDriver": "No driver can open that file."
+    },
+    "knownHosts": {
+      "title": "Known SSH hosts",
+      "description": "Host keys {brand} trusts. Entries from ~/.ssh/known_hosts are read-only here.",
+      "empty": "No known hosts yet.",
+      "port": "port {port}",
+      "openssh": "~/.ssh/known_hosts",
+      "suite": "{brand}",
+      "added": "Added {date}",
+      "readOnly": "Read-only",
+      "remove": "Remove {host}",
+      "removeTitle": "Remove host key?",
+      "removeMessage": "Remove the key for {host} (port {port})? The next connection asks you to check the key again.",
+      "removeConfirm": "Remove key",
+      "removeFailed": "Could not remove the host key"
+    },
+    "prompt": {
+      "cancel": "Cancel",
+      "continue": "Continue",
+      "hostKey": {
+        "title": "Trust this SSH server?",
+        "firstTime": "This is the first time connecting to this server. Check the fingerprint with the server's administrator before you continue.",
+        "host": "Host",
+        "port": "Port",
+        "keyType": "Key type",
+        "fingerprint": "Fingerprint",
+        "verify": "If you can't check it, cancel.",
+        "acceptOnce": "Accept once",
+        "acceptAndSave": "Accept and save"
+      },
+      "secret": {
+        "remember": "Remember it"
+      },
+      "keyboardInteractive": {
+        "title": "The SSH server asks"
+      }
+    }
+  }
+}
