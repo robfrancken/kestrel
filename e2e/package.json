@@ -1,0 +1,5 @@
+{
+  "//": "Playwright loads e2e/ as CommonJS, like apps/desktop/test: the workspace packages import JSON without import attributes.",
+  "private": true,
+  "type": "commonjs"
+}

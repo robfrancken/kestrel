@@ -1,0 +1,155 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+
+import { _electron as electron, test as base, type ElectronApplication, type Page } from '@playwright/test';
+import { brand } from '@suite/brand';
+import type { CoreClient } from '@suite/rpc';
+
+import type { MainTestHooks } from '../../apps/desktop/src/main/test-hooks';
+import { connectCoreClient } from './core-client';
+import { freshDataDir, removeDataDir } from './data-dir';
+
+// The launcher (WP 2.9 item 1): the built app (`pnpm build`), or the packaged one with E2E_PACKAGED=1 (`pnpm
+// package`), started per test with its own SUITE_DATA_DIR and SUITE_TEST=1, handed over once the welcome view is
+// interactive.
+
+const desktopDir = path.resolve(__dirname, '../../apps/desktop');
+
+/** The main entry `pnpm build` writes. */
+export const mainEntry = path.join(desktopDir, 'out/main/index.js');
+
+/** The unpacked app electron-builder leaves next to the installer (see apps/desktop/test/packaged.e2e.ts). */
+export function packagedExecutable(): string {
+  const dist = path.join(desktopDir, 'dist');
+  const candidates =
+    process.platform === 'darwin'
+      ? ['mac-arm64', 'mac', 'mac-universal'].flatMap((dir) =>
+          [`${brand.executableName}.app`, `${brand.name}.app`].map((bundle) =>
+            path.join(dist, dir, bundle, 'Contents', 'MacOS', bundle.replace(/\.app$/, '')),
+          ),
+        )
+      : process.platform === 'win32'
+        ? ['win-unpacked', 'win-arm64-unpacked'].map((dir) =>
+            path.join(dist, dir, `${brand.executableName}.exe`),
+          )
+        : ['linux-unpacked', 'linux-arm64-unpacked'].map((dir) => path.join(dist, dir, brand.executableName));
+  const found = candidates.find((candidate) => existsSync(candidate));
+  if (!found)
+    throw new Error(`No packaged app found; run "pnpm package" first. Looked for:\n${candidates.join('\n')}`);
+  return found;
+}
+
+/**
+ * The environment the app runs with. Tools built on Electron often export ELECTRON_RUN_AS_NODE=1, which would start
+ * Electron as plain Node.
+ */
+export function appEnv(dataDir: string): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value !== undefined && key !== 'ELECTRON_RUN_AS_NODE') env[key] = value;
+  }
+  env['SUITE_DATA_DIR'] = dataDir;
+  env['SUITE_TEST'] = '1';
+  return env;
+}
+
+/**
+ * Quits the app, and kills it if it hasn't exited after `graceMs`: a hung quit must not eat the test's time, nor
+ * leave a core process behind.
+ */
+export async function closeApp(app: ElectronApplication, graceMs = 20_000): Promise<void> {
+  const child = app.process();
+  let timer: NodeJS.Timeout | undefined;
+  const timedOut = new Promise<'timeout'>((resolve) => {
+    timer = setTimeout(() => resolve('timeout'), graceMs);
+  });
+  const outcome = await Promise.race([app.close().then(() => 'closed' as const), timedOut]);
+  clearTimeout(timer);
+  if (outcome === 'timeout' && child.exitCode === null) child.kill('SIGKILL');
+}
+
+export function launchApp(dataDir: string): Promise<ElectronApplication> {
+  const env = appEnv(dataDir);
+  if (process.env['E2E_PACKAGED'] === '1')
+    return electron.launch({ executablePath: packagedExecutable(), env });
+  if (!existsSync(mainEntry)) throw new Error(`No built app at ${mainEntry}; run "pnpm build" first.`);
+  return electron.launch({ args: [mainEntry], env });
+}
+
+/** Resolves once the welcome view has set its `welcome-interactive` mark (04 §6). */
+export async function waitForWelcome(page: Page): Promise<void> {
+  await page.waitForFunction(() => performance.getEntriesByName('welcome-interactive').length > 0);
+}
+
+type HookName = keyof MainTestHooks;
+export type MainHook = <K extends HookName>(
+  name: K,
+  ...args: Parameters<MainTestHooks[K]>
+) => Promise<Awaited<ReturnType<MainTestHooks[K]>>>;
+
+/** Calls one of the main process's test hooks (`globalThis.suiteMainTest`, present only with SUITE_TEST=1). */
+export function mainHookFor(app: ElectronApplication): MainHook {
+  return (name, ...args) =>
+    app.evaluate(
+      async (_electron, [hook, hookArgs]) => {
+        const hooks = (
+          globalThis as unknown as { suiteMainTest?: Record<string, (...a: unknown[]) => unknown> }
+        ).suiteMainTest;
+        if (!hooks) throw new Error('The main process has no test hooks; launch with SUITE_TEST=1.');
+        const fn = hooks[hook];
+        if (!fn) throw new Error(`No main test hook "${hook}".`);
+        return (await fn(...hookArgs)) as never;
+      },
+      [name, args] as [string, unknown[]],
+    );
+}
+
+export interface AppFixtures {
+  /** This test's SUITE_DATA_DIR, removed after the test. */
+  dataDir: string;
+  app: ElectronApplication;
+  /** The first window, with the welcome view interactive. */
+  page: Page;
+  /** A typed core client over a window port of `page`, for seeding and assertions. */
+  core: CoreClient;
+  mainHook: MainHook;
+}
+
+export const test = base.extend<AppFixtures>({
+  // eslint-disable-next-line no-empty-pattern -- Playwright requires the destructuring pattern.
+  dataDir: async ({}, use) => {
+    const dataDir = freshDataDir();
+    try {
+      await use(dataDir);
+    } finally {
+      removeDataDir(dataDir);
+    }
+  },
+  app: async ({ dataDir }, use) => {
+    const app = await launchApp(dataDir);
+    try {
+      await use(app);
+    } finally {
+      await closeApp(app);
+    }
+  },
+  page: async ({ app }, use) => {
+    const page = await app.firstWindow();
+    await waitForWelcome(page);
+    await use(page);
+  },
+  core: async ({ page }, use) => {
+    const core = await connectCoreClient(page);
+    try {
+      await core.ready;
+      await use(core);
+    } finally {
+      core.close();
+    }
+  },
+  mainHook: async ({ app }, use) => {
+    await use(mainHookFor(app));
+  },
+});
+
+export { expect } from '@playwright/test';

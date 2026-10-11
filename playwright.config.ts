@@ -11,7 +11,8 @@ export default defineConfig({
     { name: 'packaged', testDir: './apps/desktop/test', testMatch: /packaged\.e2e\.ts$/ },
     // WP 0.4 adds browser flow tests against the mock core here (`pnpm test:web`).
     { name: 'browser', testDir: './packages/app/test/browser', use: { browserName: 'chromium' } },
-    // WP 2.9 adds the desktop end-to-end suite here (`pnpm test:e2e`).
-    { name: 'e2e', testDir: './e2e' },
+    // The desktop end-to-end suite (WP 2.9, `pnpm test:e2e`).
+    // The launch takes a few seconds per test, and longer on a busy CI runner.
+    { name: 'e2e', testDir: './e2e', timeout: 120_000 },
   ],
 });
