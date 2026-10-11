@@ -1,0 +1,45 @@
+{
+  "version": "1.2.0",
+  "description": "Free and open-source desktop developer tools.",
+  "homepage": "https://github.com/acme/tools",
+  "license": "MIT",
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/acme/tools/releases/download/v1.2.0/acme-tools-1.2.0-win.exe#/dl.7z",
+      "hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "installer": {
+        "script": [
+          "Expand-7zipArchive \"$dir\\`$PLUGINSDIR\\app-64.7z\" \"$dir\"",
+          "Remove-Item \"$dir\\`$*\", \"$dir\\Uninst*\" -Recurse -Force"
+        ]
+      }
+    },
+    "arm64": {
+      "url": "https://github.com/acme/tools/releases/download/v1.2.0/acme-tools-1.2.0-win.exe#/dl.7z",
+      "hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "installer": {
+        "script": [
+          "Expand-7zipArchive \"$dir\\`$PLUGINSDIR\\app-arm64.7z\" \"$dir\"",
+          "Remove-Item \"$dir\\`$*\", \"$dir\\Uninst*\" -Recurse -Force"
+        ]
+      }
+    }
+  },
+  "shortcuts": [["acme-tools.exe", "Acme Tools"]],
+  "checkver": {
+    "github": "https://github.com/acme/tools"
+  },
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "https://github.com/acme/tools/releases/download/v$version/acme-tools-$version-win.exe#/dl.7z"
+      },
+      "arm64": {
+        "url": "https://github.com/acme/tools/releases/download/v$version/acme-tools-$version-win.exe#/dl.7z"
+      }
+    },
+    "hash": {
+      "url": "$baseurl/SHA256SUMS.txt"
+    }
+  }
+}
