@@ -1,0 +1,196 @@
+import { existsSync, readdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+import type { BackupOptions, RestoreOptions } from '@suite/contracts';
+import Database from 'better-sqlite3';
+import { describe, expect, it } from 'vitest';
+
+import { startBackup } from '../../src/transfer/backup';
+import { startRestore } from '../../src/transfer/restore';
+import { toolStatuses } from '../../src/transfer/tools/status';
+import { setupTransfer } from './setup';
+
+// Backup and restore as jobs (WP 2.5 item 5, acceptance criteria 6 and 7), on SQLite; the engines' tools run in the
+// integration tests.
+
+const BACKUP: BackupOptions = {
+  format: 'plain',
+  schemaOnly: false,
+  dataOnly: false,
+  includeTables: [],
+  excludeTables: [],
+  noOwner: false,
+  noPrivileges: false,
+  singleTransaction: true,
+  routines: false,
+  triggers: true,
+  events: false,
+  extraArgs: [],
+};
+const RESTORE: RestoreOptions = { clean: false, createDatabase: false, stopOnError: true, extraArgs: [] };
+
+function rows(file: string, sql: string): unknown[] {
+  const db = new Database(file, { readonly: true });
+  try {
+    return db.prepare(sql).all();
+  } finally {
+    db.close();
+  }
+}
+
+const DATA = `CREATE TABLE t (n INTEGER, s TEXT); INSERT INTO t VALUES (1, 'one'), (2, 'two');`;
+
+describe('transfer.tools', () => {
+  it('lists no tools for SQLite (its backup is built in)', async () => {
+    const t = setupTransfer();
+    expect(await toolStatuses(t.core.services, 'conn-1')).toEqual([]);
+  });
+
+  it("reports each Postgres tool's path and version from transfer.toolPaths", async () => {
+    const t = setupTransfer({ config: { engine: 'postgres', id: 'conn-1', file: null } });
+    const fake = path.join(t.dir, 'pg_dump');
+    writeFileSync(fake, '#!/bin/sh\necho "pg_dump (PostgreSQL) 16.4"\n', { mode: 0o755 });
+    t.core.services.store.settings.set('transfer.toolPaths', { pg_dump: fake });
+    const statuses = await toolStatuses(t.core.services, 'conn-1', { pathEnv: '', platform: 'linux' });
+    expect(statuses.map((s) => s.name)).toEqual(['pg_dump', 'pg_restore', 'psql']);
+    expect(statuses[0]).toEqual({
+      name: 'pg_dump',
+      path: fake,
+      version: 'pg_dump (PostgreSQL) 16.4',
+      // The connection isn't open, so the server's version is unknown.
+      compatible: null,
+    });
+    expect(statuses[1]).toMatchObject({ name: 'pg_restore', compatible: null });
+  });
+});
+
+describe('SQLite backup', () => {
+  it('copies the database while the connection has it open, with progress in bytes', async () => {
+    const t = setupTransfer({ init: DATA });
+    await t.core.services.connections.open('conn-1', t.origin);
+    const target = path.join(t.dir, 'backup.db');
+    const { jobId } = await startBackup(
+      t.core.services,
+      { connectionId: 'conn-1', database: null, filePath: target, options: BACKUP },
+      t.origin,
+    );
+    const done = await t.finished(jobId);
+    expect(done).toMatchObject({ status: 'ok', outputPath: target });
+    expect(rows(target, 'SELECT * FROM t ORDER BY n')).toEqual([
+      { n: 1, s: 'one' },
+      { n: 2, s: 'two' },
+    ]);
+    const info = t.core.services.jobs.list()[0];
+    expect(info).toMatchObject({ kind: 'backup', unit: 'bytes' });
+    expect(info?.processed).toBeGreaterThan(0);
+    expect(info?.processed).toBe(info?.total);
+  });
+
+  it('fails with IO_ERROR before starting when the folder does not exist', async () => {
+    const t = setupTransfer({ init: DATA });
+    await expect(
+      startBackup(
+        t.core.services,
+        { connectionId: 'conn-1', database: null, filePath: path.join(t.dir, 'no', 'b.db'), options: BACKUP },
+        t.origin,
+      ),
+    ).rejects.toMatchObject({ code: 'IO_ERROR' });
+  });
+});
+
+describe('SQLite restore', () => {
+  function backupFile(dir: string): string {
+    const file = path.join(dir, 'backup.db');
+    const db = new Database(file);
+    db.exec(`CREATE TABLE t (n INTEGER, s TEXT); INSERT INTO t VALUES (9, 'restored');`);
+    db.close();
+    return file;
+  }
+
+  it('replaces the file when no session uses it, after confirming', async () => {
+    const t = setupTransfer({ init: DATA });
+    const file = backupFile(t.dir);
+    const first = await startRestore(
+      t.core.services,
+      { connectionId: 'conn-1', database: null, filePath: file, options: RESTORE },
+      t.origin,
+    );
+    if (!('status' in first)) throw new Error('expected a confirmation');
+    expect(first.statements).toHaveLength(1);
+    expect(first.statements[0]?.sql).toContain(t.dbFile);
+    expect(first.statements[0]?.sql).toContain(file);
+    expect(first.statements[0]?.classification).toMatchObject({ kind: 'write', destructive: true });
+    const second = await startRestore(
+      t.core.services,
+      {
+        connectionId: 'conn-1',
+        database: null,
+        filePath: file,
+        options: RESTORE,
+        confirmationToken: first.token,
+      },
+      t.origin,
+    );
+    if (!('jobId' in second)) throw new Error('expected a job');
+    expect((await t.finished(second.jobId)).status).toBe('ok');
+    expect(rows(t.dbFile, 'SELECT * FROM t')).toEqual([{ n: 9, s: 'restored' }]);
+    expect(readdirSync(t.dir).filter((f) => f.endsWith('.part'))).toEqual([]);
+  });
+
+  it('refuses while the connection is open', async () => {
+    const t = setupTransfer({ init: DATA });
+    await t.core.services.connections.open('conn-1', t.origin);
+    await expect(
+      startRestore(
+        t.core.services,
+        { connectionId: 'conn-1', database: null, filePath: backupFile(t.dir), options: RESTORE },
+        t.origin,
+      ),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
+
+  it('refuses a file that is not a SQLite database, leaving the target alone', async () => {
+    const t = setupTransfer({ init: DATA, config: { safeMode: 'off' } });
+    const bogus = path.join(t.dir, 'bogus.db');
+    writeFileSync(bogus, 'not a database at all, just text that is long enough to look like a header');
+    const started = await startRestore(
+      t.core.services,
+      { connectionId: 'conn-1', database: null, filePath: bogus, options: RESTORE },
+      t.origin,
+    );
+    if (!('jobId' in started)) throw new Error('expected a job');
+    expect(await t.finished(started.jobId)).toMatchObject({
+      status: 'error',
+      error: { code: 'INVALID_INPUT' },
+    });
+    expect(rows(t.dbFile, 'SELECT count(*) AS n FROM t')).toEqual([{ n: 2 }]);
+    expect(existsSync(t.dbFile)).toBe(true);
+  });
+
+  it('is rejected at the readOnly level', async () => {
+    const t = setupTransfer({ init: DATA, config: { safeMode: 'readOnly' } });
+    await expect(
+      startRestore(
+        t.core.services,
+        { connectionId: 'conn-1', database: null, filePath: backupFile(t.dir), options: RESTORE },
+        t.origin,
+      ),
+    ).rejects.toMatchObject({ code: 'READ_ONLY_VIOLATION' });
+  });
+
+  it('fails with IO_ERROR for a missing backup file', async () => {
+    const t = setupTransfer({ init: DATA });
+    await expect(
+      startRestore(
+        t.core.services,
+        {
+          connectionId: 'conn-1',
+          database: null,
+          filePath: path.join(t.dir, 'missing.db'),
+          options: RESTORE,
+        },
+        t.origin,
+      ),
+    ).rejects.toMatchObject({ code: 'IO_ERROR' });
+  });
+});

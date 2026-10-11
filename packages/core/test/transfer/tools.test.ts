@@ -1,0 +1,459 @@
+import { existsSync, readdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+import type { BackupOptions, RestoreOptions } from '@suite/contracts';
+import Database from 'better-sqlite3';
+import { describe, expect, it } from 'vitest';
+
+import { mysqlDumpArgs } from '../../src/transfer/backup/mysql';
+import { pgDumpArgs } from '../../src/transfer/backup/postgres';
+import { backupSqlite } from '../../src/transfer/backup/sqlite';
+import { mysqlRestoreArgs } from '../../src/transfer/restore/mysql';
+import { isCustomDump, pgRestoreArgs, psqlArgs } from '../../src/transfer/restore/postgres';
+import {
+  compatibility,
+  commonLocations,
+  locateTool,
+  parseVersion,
+  serverMajor,
+  type ToolFileSystem,
+} from '../../src/transfer/tools/detect';
+import { runTool } from '../../src/transfer/tools/run';
+import { setupTransfer } from './setup';
+
+// Backup and restore tools (WP 2.5 item 5): detection, versions, arguments, the runner, and SQLite's online backup.
+
+function fakeFs(files: string[]): ToolFileSystem {
+  const set = new Set(files);
+  return {
+    isFile: (p) => set.has(p),
+    list: (dir) => {
+      const prefix =
+        dir.endsWith('/') || dir.endsWith('\\') ? dir : `${dir}${dir.includes('\\') ? '\\' : '/'}`;
+      return [
+        ...new Set(
+          files.filter((f) => f.startsWith(prefix)).map((f) => f.slice(prefix.length).split(/[\\/]/)[0]!),
+        ),
+      ];
+    },
+  };
+}
+
+describe('locateTool', () => {
+  const base = { toolPaths: {}, pathEnv: '/usr/bin:/bin', platform: 'darwin' as const };
+
+  it('prefers the transfer.toolPaths setting', () => {
+    const fs = fakeFs(['/custom/pg_dump', '/usr/bin/pg_dump']);
+    expect(locateTool('pg_dump', { ...base, toolPaths: { pg_dump: '/custom/pg_dump' }, fs })).toBe(
+      '/custom/pg_dump',
+    );
+  });
+
+  it('ignores a configured path that does not exist, then searches PATH', () => {
+    const fs = fakeFs(['/usr/bin/pg_dump']);
+    expect(locateTool('pg_dump', { ...base, toolPaths: { pg_dump: '/gone/pg_dump' }, fs })).toBe(
+      '/usr/bin/pg_dump',
+    );
+  });
+
+  it('falls back to Postgres.app and Homebrew on macOS, newest version first', () => {
+    const fs = fakeFs([
+      '/Applications/Postgres.app/Contents/Versions/15/bin/pg_dump',
+      '/Applications/Postgres.app/Contents/Versions/17/bin/pg_dump',
+      '/opt/homebrew/opt/libpq/bin/psql',
+    ]);
+    expect(locateTool('pg_dump', { ...base, fs })).toBe(
+      '/Applications/Postgres.app/Contents/Versions/17/bin/pg_dump',
+    );
+    expect(locateTool('psql', { ...base, fs })).toBe('/opt/homebrew/opt/libpq/bin/psql');
+  });
+
+  it('finds Postgres, MySQL and MariaDB installs on Windows', () => {
+    const fs = fakeFs([
+      'C:\\Program Files\\PostgreSQL\\16\\bin\\pg_dump.exe',
+      'C:\\Program Files\\PostgreSQL\\9.6\\bin\\pg_dump.exe',
+      'C:\\Program Files\\MySQL\\MySQL Server 8.4\\bin\\mysqldump.exe',
+      'C:\\Program Files\\MariaDB 11.4\\bin\\mariadb-dump.exe',
+    ]);
+    const win = {
+      toolPaths: {},
+      pathEnv: '',
+      platform: 'win32' as const,
+      fs,
+      programFiles: 'C:\\Program Files',
+    };
+    expect(locateTool('pg_dump', win)).toBe('C:\\Program Files\\PostgreSQL\\16\\bin\\pg_dump.exe');
+    expect(locateTool('mysqldump', win)).toBe(
+      'C:\\Program Files\\MySQL\\MySQL Server 8.4\\bin\\mysqldump.exe',
+    );
+    expect(locateTool('mariadb-dump', win)).toBe('C:\\Program Files\\MariaDB 11.4\\bin\\mariadb-dump.exe');
+  });
+
+  it('finds the Debian layout on Linux', () => {
+    const fs = fakeFs(['/usr/lib/postgresql/14/bin/pg_restore', '/usr/lib/postgresql/16/bin/pg_restore']);
+    expect(locateTool('pg_restore', { ...base, platform: 'linux', pathEnv: '', fs })).toBe(
+      '/usr/lib/postgresql/16/bin/pg_restore',
+    );
+  });
+
+  it('returns null when the tool is nowhere', () => {
+    expect(locateTool('pg_dump', { ...base, fs: fakeFs([]) })).toBeNull();
+  });
+
+  it('lists macOS install locations', () => {
+    expect(commonLocations('darwin', fakeFs([]))).toEqual(
+      expect.arrayContaining(['/opt/homebrew/bin', '/usr/local/bin', '/opt/homebrew/opt/libpq/bin']),
+    );
+  });
+});
+
+describe('versions', () => {
+  it.each([
+    ['pg_dump (PostgreSQL) 17.5', 17],
+    ['pg_dump (PostgreSQL) 9.6.24', 9],
+    ['mysqldump  Ver 9.3.0 for macos14.7 on arm64 (Homebrew)', 9],
+    ['mariadb-dump from 11.8.2-MariaDB, client 10.19 for Linux (x86_64)', 11],
+    ['nonsense', null],
+  ])('parses %j', (text, major) => {
+    expect(parseVersion(text)).toEqual({ text, major });
+  });
+
+  it('reads the server major from the version number', () => {
+    expect(serverMajor('postgres', 170002)).toBe(17);
+    expect(serverMajor('postgres', 90624)).toBe(9);
+    expect(serverMajor('mysql', 80040)).toBe(8);
+    expect(serverMajor('postgres', null)).toBeNull();
+  });
+
+  it("needs pg_dump and pg_restore at least the server's major", () => {
+    const old = compatibility('pg_dump', 16, 17);
+    expect(old.compatible).toBe(false);
+    expect(old.note).toContain('17');
+    expect(compatibility('pg_dump', 17, 17)).toEqual({ compatible: true });
+    expect(compatibility('pg_restore', 18, 14)).toEqual({ compatible: true });
+    expect(compatibility('pg_dump', null, 17)).toEqual({ compatible: null });
+    expect(compatibility('psql', 12, 17)).toEqual({ compatible: true });
+    expect(compatibility('mysqldump', 9, 8)).toEqual({ compatible: true });
+  });
+});
+
+const endpoint = {
+  host: '127.0.0.1',
+  port: 6543,
+  socketPath: null,
+  user: 'alice',
+  password: 'pw-SECRET-42',
+  database: 'shop',
+  ssl: { mode: 'verify-full' as const, caFile: '/ca.crt', certFile: null, keyFile: null },
+};
+
+const backupOptions: BackupOptions = {
+  format: 'plain',
+  schemaOnly: false,
+  dataOnly: false,
+  includeTables: [],
+  excludeTables: [],
+  noOwner: false,
+  noPrivileges: false,
+  singleTransaction: true,
+  routines: true,
+  triggers: true,
+  events: true,
+  extraArgs: [],
+};
+
+const restoreOptions: RestoreOptions = {
+  clean: false,
+  createDatabase: false,
+  stopOnError: true,
+  extraArgs: [],
+};
+
+describe('argument builders never carry the password', () => {
+  it('pg_dump: connection, format and every option', () => {
+    const args = pgDumpArgs(
+      endpoint,
+      'shop',
+      {
+        ...backupOptions,
+        format: 'custom',
+        schemaOnly: true,
+        includeTables: ['public.a', 'b'],
+        excludeTables: ['c'],
+        noOwner: true,
+        noPrivileges: true,
+        extraArgs: ['--quote-all-identifiers'],
+      },
+      '/out/x.dump',
+    );
+    expect(args).toEqual([
+      '--host',
+      '127.0.0.1',
+      '--port',
+      '6543',
+      '--username',
+      'alice',
+      '--dbname',
+      'shop',
+      '--no-password',
+      '--file',
+      '/out/x.dump',
+      '--format',
+      'custom',
+      '--verbose',
+      '--schema-only',
+      '--table',
+      'public.a',
+      '--table',
+      'b',
+      '--exclude-table',
+      'c',
+      '--no-owner',
+      '--no-privileges',
+      '--quote-all-identifiers',
+    ]);
+    expect(args.join(' ')).not.toContain('SECRET');
+  });
+
+  it('mysqldump: the option file first, then the options and the database', () => {
+    const args = mysqlDumpArgs(
+      '/tmp/opt.cnf',
+      endpoint,
+      'shop',
+      {
+        ...backupOptions,
+        dataOnly: true,
+        excludeTables: ['logs'],
+        triggers: false,
+        includeTables: ['a', 'b'],
+      },
+      '/out/x.sql',
+    );
+    expect(args).toEqual([
+      '--defaults-extra-file=/tmp/opt.cnf',
+      '--result-file=/out/x.sql',
+      '--single-transaction',
+      '--routines',
+      '--skip-triggers',
+      '--events',
+      '--no-create-info',
+      '--ignore-table=shop.logs',
+      'shop',
+      'a',
+      'b',
+    ]);
+    expect(args.join(' ')).not.toContain('SECRET');
+  });
+
+  it('mysqldump against MySQL leaves GTID_PURGED out, so the dump restores into another database', () => {
+    const args = mysqlDumpArgs('/tmp/o.cnf', endpoint, 'shop', backupOptions, '/out/x.sql', {
+      gtidPurgedOff: true,
+    });
+    expect(args).toContain('--set-gtid-purged=OFF');
+    expect(args.indexOf('--set-gtid-purged=OFF')).toBeLessThan(args.indexOf('shop'));
+    expect(mysqlDumpArgs('/tmp/o.cnf', endpoint, 'shop', backupOptions, '/out/x.sql')).not.toContain(
+      '--set-gtid-purged=OFF',
+    );
+  });
+
+  it('pg_restore and psql', () => {
+    expect(
+      pgRestoreArgs(endpoint, 'shop', {
+        clean: true,
+        createDatabase: true,
+        stopOnError: true,
+        extraArgs: [],
+      }),
+    ).toEqual([
+      '--host',
+      '127.0.0.1',
+      '--port',
+      '6543',
+      '--username',
+      'alice',
+      '--dbname',
+      'shop',
+      '--no-password',
+      '--verbose',
+      '--clean',
+      '--if-exists',
+      '--create',
+      '--exit-on-error',
+    ]);
+    expect(psqlArgs(endpoint, 'shop', restoreOptions)).toEqual([
+      '--host',
+      '127.0.0.1',
+      '--port',
+      '6543',
+      '--username',
+      'alice',
+      '--dbname',
+      'shop',
+      '--no-password',
+      '--no-psqlrc',
+      '--quiet',
+      '--set',
+      'ON_ERROR_STOP=1',
+    ]);
+  });
+
+  it('mysql client: --force without stopOnError', () => {
+    expect(mysqlRestoreArgs('/tmp/o.cnf', 'shop', { ...restoreOptions, stopOnError: false })).toEqual([
+      '--defaults-extra-file=/tmp/o.cnf',
+      '--force',
+      'shop',
+    ]);
+  });
+
+  it('tells a custom-format dump by its PGDMP header', () => {
+    const { dir } = setupTransfer();
+    writeFileSync(path.join(dir, 'a.dump'), Buffer.from('PGDMP\x01\x0e'));
+    writeFileSync(path.join(dir, 'b.sql'), '-- plain\n');
+    expect(isCustomDump(path.join(dir, 'a.dump'))).toBe(true);
+    expect(isCustomDump(path.join(dir, 'b.sql'))).toBe(false);
+  });
+});
+
+describe('runTool', () => {
+  it('streams output lines, pipes the input file and reports its bytes', async () => {
+    const { dir } = setupTransfer();
+    const input = path.join(dir, 'in.txt');
+    writeFileSync(input, 'hello\n'.repeat(1000));
+    const lines: string[] = [];
+    let piped = 0;
+    await runTool({
+      command: process.execPath,
+      args: ['-e', 'let n=0;process.stdin.on("data",c=>n+=c.length).on("end",()=>{console.error("got "+n)})'],
+      env: {},
+      input,
+      signal: new AbortController().signal,
+      secrets: [],
+      onOutput: (line) => lines.push(line),
+      onInput: (bytes) => (piped = bytes),
+    });
+    expect(lines).toContain('got 6000');
+    expect(piped).toBe(6000);
+  });
+
+  it('fails with TOOL_FAILED, the last output scrubbed of secrets', async () => {
+    await expect(
+      runTool({
+        command: process.execPath,
+        args: ['-e', 'console.error("auth failed for pw-SECRET-42"); process.exit(3)'],
+        env: {},
+        signal: new AbortController().signal,
+        secrets: ['pw-SECRET-42'],
+        onOutput: () => undefined,
+      }),
+    ).rejects.toSatisfy((error: { code: string; message: string; detail?: string }) => {
+      return (
+        error.code === 'TOOL_FAILED' &&
+        !JSON.stringify(error).includes('SECRET') &&
+        (error.detail ?? '').includes('auth failed for ***')
+      );
+    });
+  });
+
+  it('fails with TOOL_NOT_FOUND for a missing program', async () => {
+    await expect(
+      runTool({
+        command: '/no/such/tool',
+        args: [],
+        env: {},
+        signal: new AbortController().signal,
+        secrets: [],
+        onOutput: () => undefined,
+      }),
+    ).rejects.toMatchObject({ code: 'TOOL_NOT_FOUND' });
+  });
+
+  it('is cancelled by the signal, killing the process', async () => {
+    const controller = new AbortController();
+    const running = runTool({
+      command: process.execPath,
+      args: ['-e', 'setInterval(() => {}, 1000)'],
+      env: {},
+      signal: controller.signal,
+      secrets: [],
+      onOutput: () => undefined,
+    });
+    setTimeout(() => controller.abort(), 200);
+    const at = Date.now();
+    await expect(running).rejects.toMatchObject({ code: 'CANCELLED' });
+    expect(Date.now() - at).toBeLessThan(2000);
+  });
+
+  it('does not pass an inherited PGPASSWORD or MYSQL_PWD on', async () => {
+    process.env['PGPASSWORD'] = 'inherited';
+    try {
+      const lines: string[] = [];
+      await runTool({
+        command: process.execPath,
+        args: ['-e', 'console.log(String(process.env.PGPASSWORD) + " " + String(process.env.EXTRA))'],
+        env: { EXTRA: 'yes' },
+        signal: new AbortController().signal,
+        secrets: [],
+        onOutput: (l) => lines.push(l),
+      });
+      expect(lines).toEqual(['undefined yes']);
+    } finally {
+      delete process.env['PGPASSWORD'];
+    }
+  });
+});
+
+describe('backupSqlite', () => {
+  it('copies a database that is open and being written, with page progress', async () => {
+    const { dir } = setupTransfer();
+    const source = path.join(dir, 'src.db');
+    const db = new Database(source);
+    db.exec('CREATE TABLE t (n INTEGER, s TEXT)');
+    const insert = db.prepare('INSERT INTO t VALUES (?, ?)');
+    db.transaction(() => {
+      for (let i = 0; i < 20_000; i++) insert.run(i, 'x'.repeat(100));
+    })();
+    const target = path.join(dir, 'copy.db');
+    const progress: [number, number][] = [];
+    try {
+      await backupSqlite(source, target, new AbortController().signal, (done, total) =>
+        progress.push([done, total]),
+      );
+    } finally {
+      db.close();
+    }
+    const copy = new Database(target, { readonly: true });
+    try {
+      expect(copy.prepare('SELECT count(*) AS n FROM t').get()).toEqual({ n: 20_000 });
+      expect(copy.pragma('integrity_check', { simple: true })).toBe('ok');
+    } finally {
+      copy.close();
+    }
+    expect(progress.length).toBeGreaterThan(0);
+    const [done, total] = progress.at(-1)!;
+    expect(done).toBe(total);
+    expect(readdirParts(dir)).toEqual([]);
+  });
+
+  it('removes the partial copy when cancelled', async () => {
+    const { dir } = setupTransfer();
+    const source = path.join(dir, 'src.db');
+    const db = new Database(source);
+    db.exec('CREATE TABLE t (s TEXT)');
+    const insert = db.prepare('INSERT INTO t VALUES (?)');
+    db.transaction(() => {
+      for (let i = 0; i < 50_000; i++) insert.run('y'.repeat(200));
+    })();
+    db.close();
+    const controller = new AbortController();
+    const target = path.join(dir, 'copy.db');
+    await expect(
+      backupSqlite(source, target, controller.signal, () => controller.abort()),
+    ).rejects.toMatchObject({ code: 'CANCELLED' });
+    expect(existsSync(target)).toBe(false);
+    expect(readdirParts(dir)).toEqual([]);
+  });
+});
+
+function readdirParts(dir: string): string[] {
+  return readdirSync(dir).filter((f) => f.endsWith('.part'));
+}
