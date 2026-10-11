@@ -18,8 +18,14 @@ export const SUMMARY_STATEMENTS = 1000;
  */
 export const SUMMARY_SQL_CHARS = 2000;
 
+/**
+ * The text shown for a statement, as a copy: a slice of the statement (or of the chunk it came in) keeps all of it
+ * alive in V8, so a dump's first 1,000 statements would stay in memory.
+ */
 const shown = (sql: string): string =>
-  sql.length > SUMMARY_SQL_CHARS ? `${sql.slice(0, SUMMARY_SQL_CHARS)}…` : sql;
+  Buffer.from(sql.length > SUMMARY_SQL_CHARS ? `${sql.slice(0, SUMMARY_SQL_CHARS)}…` : sql, 'utf8').toString(
+    'utf8',
+  );
 
 export interface FileStatement {
   range: StatementRange;

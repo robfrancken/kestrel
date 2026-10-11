@@ -1,5 +1,7 @@
 import { appendFileSync, utimesSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import v8 from 'node:v8';
+import vm from 'node:vm';
 
 import Database from 'better-sqlite3';
 import { describe, expect, it, vi } from 'vitest';
@@ -66,6 +68,23 @@ describe('summarizeSqlFile', () => {
     expect(first?.classification).toMatchObject({ kind: 'write', destructive: true });
     expect(first?.end).toBe(long.length);
     expect(second?.sql).toBe('SELECT 1');
+  });
+
+  it('keeps no long statement alive through its shortened text', async () => {
+    v8.setFlagsFromString('--expose-gc');
+    const gc = vm.runInNewContext('gc') as () => void;
+    const { dir } = setupTransfer();
+    const file = path.join(dir, 'big.sql');
+    const statement = `INSERT INTO t VALUES ('${'y'.repeat(100_000)}');\n`;
+    writeFileSync(file, statement.repeat(300));
+    gc();
+    const before = process.memoryUsage().heapUsed;
+    const summary = await summarizeSqlFile(file, 'sqlite');
+    gc();
+    const retained = process.memoryUsage().heapUsed - before;
+    expect(summary.statements).toHaveLength(300);
+    // 300 shortened texts are ~600 KB; holding the 30 MB of statements behind them would show.
+    expect(retained).toBeLessThan(5 * 1024 * 1024);
   });
 
   it('reads a small file whole', async () => {
