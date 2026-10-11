@@ -90,9 +90,10 @@ describe('<DataGrid> edit-state overlay', () => {
     const dirty = cell(wrapper, 1, 'b');
     expect(dirty.text()).toBe('staged');
     expect(dirty.attributes('data-dirty')).toBe('');
-    expect(dirty.find('[data-testid="grid.cell.dirty"]').exists()).toBe(true);
+    // The corner marker is the cell's ::after (no element per cell); the CSS is checked in the browser.
+    expect(dirty.findAll('*').length).toBe(1);
     expect(cell(wrapper, 1, 'a').attributes('data-dirty')).toBeUndefined();
-    expect(cell(wrapper, 1, 'a').find('[data-testid="grid.cell.dirty"]').exists()).toBe(false);
+    expect(cell(wrapper, 1, 'a').findAll('*').length).toBe(1);
   });
 
   it('a staged NULL shows as NULL', async () => {

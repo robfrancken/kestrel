@@ -102,7 +102,9 @@ test('each editor kind emits its edit and the overlay shows it (criterion 5)', a
     const edited = await editText(page, 1, column, text);
     await expect(lastEvent(page)).toHaveText(event('edit', { row: 1, column, value }));
     await expect(edited).toHaveAttribute('data-dirty', '');
-    await expect(edited.getByTestId('grid.cell.dirty')).toBeAttached();
+    // The corner marker: a triangle drawn by the cell's ::after.
+    const marker = await edited.evaluate((el) => getComputedStyle(el, '::after').borderTopWidth);
+    expect(marker).toBe('7px');
   }
   await expect(cell(page, 1, 'big')).toHaveText('123456789012345678901234567890');
 

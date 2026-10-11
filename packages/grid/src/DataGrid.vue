@@ -914,12 +914,6 @@ const px = (value: number) => `${value}px`;
                     >
                       →
                     </button>
-                    <span
-                      v-if="isDirty(row, column.key)"
-                      data-testid="grid.cell.dirty"
-                      class="grid-dirty-mark"
-                      aria-hidden="true"
-                    ></span>
                   </div>
                 </template>
                 <template v-else>
@@ -1002,12 +996,6 @@ const px = (value: number) => `${value}px`;
                     >
                       →
                     </button>
-                    <span
-                      v-if="isDirty(row, column.key)"
-                      data-testid="grid.cell.dirty"
-                      class="grid-dirty-mark"
-                      aria-hidden="true"
-                    ></span>
                   </div>
                 </template>
                 <template v-else>
@@ -1139,7 +1127,9 @@ const px = (value: number) => `${value}px`;
   background: var(--grid-dirty);
 }
 
-.grid-dirty-mark {
+/* The corner marker is a pseudo-element: an element (or a v-if placeholder) per cell costs every scrolled frame. */
+.grid-cell[data-dirty]::after {
+  content: '';
   position: absolute;
   top: 0;
   right: 0;
