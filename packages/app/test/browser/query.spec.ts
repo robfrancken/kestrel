@@ -123,6 +123,8 @@ function machineBusy(): boolean {
 test('streams 1,000,000 rows with a live count, stays responsive, and cancel stops a stream', async ({
   page,
 }) => {
+  // The first test of the file also waits for Vite to optimise dependencies.
+  test.setTimeout(240_000);
   const errors: string[] = [];
   await openTestApp(page, errors, 'huge');
   await openConnection(page, IDS.localSqlite);
@@ -143,7 +145,7 @@ test('streams 1,000,000 rows with a live count, stays responsive, and cancel sto
   const progress = page.getByTestId('query.results.progress');
   await expect(progress).toBeVisible();
   const counts = new Set<string>();
-  while (await progress.isVisible().catch(() => false)) {
+  while (Date.now() - started < 60_000 && (await progress.isVisible().catch(() => false))) {
     counts.add((await progress.innerText().catch(() => '')).trim());
     await page.waitForTimeout(50);
   }

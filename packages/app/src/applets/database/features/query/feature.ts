@@ -355,8 +355,11 @@ export default defineFeature({
   setup(ctx) {
     feature = ctx;
     const schema = createSchemaCache(ctx.core);
-    const closePrompt = createClosePrompt();
-    const unmountDialog = mountCloseDialog(ctx, closePrompt);
+    // The dialog's app is mounted the first time a tab closes mid-transaction, not at startup.
+    let unmountDialog: (() => void) | null = null;
+    const closePrompt: ClosePrompt = createClosePrompt(() => {
+      unmountDialog ??= mountCloseDialog(ctx, closePrompt);
+    });
     const tabs = createQueryTabs({
       ctx,
       settings: useSettingsStore(),
@@ -373,7 +376,7 @@ export default defineFeature({
     });
     return () => {
       stopRunning();
-      unmountDialog();
+      unmountDialog?.();
       schema.dispose();
       void tabs.disposeAll();
       releaseQueryTabs(tabs);

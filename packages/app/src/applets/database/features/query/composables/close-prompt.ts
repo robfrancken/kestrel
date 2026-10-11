@@ -17,7 +17,8 @@ export interface ClosePrompt {
   answer(choice: CloseChoice): void;
 }
 
-export function createClosePrompt(): ClosePrompt {
+/** `onAsk` runs before each question, so the dialog can be mounted the first time it is needed. */
+export function createClosePrompt(onAsk?: () => void): ClosePrompt {
   const pending = shallowRef<ClosePromptRequest | null>(null);
   const queue: ClosePromptRequest[] = [];
   let next = 1;
@@ -28,6 +29,7 @@ export function createClosePrompt(): ClosePrompt {
     pending,
     ask: (tabTitle) =>
       new Promise((resolve) => {
+        onAsk?.();
         queue.push({ id: next++, tabTitle, resolve });
         if (queue.length === 1) show();
       }),
