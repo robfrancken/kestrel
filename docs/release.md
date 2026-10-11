@@ -10,7 +10,7 @@ How to cut a release, which secrets the release workflow uses, how to roll one b
 | Windows | One NSIS installer for x64 and arm64 (`<exe>-<version>-win.exe`) | Yes                                   |
 | Linux   | AppImage, `.deb` and `.rpm`, x64 and arm64                       | AppImage yes; deb and rpm notify only |
 
-`<exe>` is `executableName` from `packages/brand/brand.json`. Every release also carries `SHA256SUMS.txt`, the `latest*.yml` / `beta*.yml` update feeds electron-updater reads, and `.blockmap` files for differential downloads.
+`<exe>` is `executableName` from `packages/brand/brand.json`. Every release also carries `SHA256SUMS.txt`, the `latest*.yml` update feeds electron-updater reads, and `.blockmap` files for differential downloads.
 
 Installs open `.sqlite`, `.sqlite3`, `.db` and `.db3` files on every OS (the open-request path from WP 1.8).
 
@@ -22,7 +22,7 @@ The version comes from the tag; `apps/desktop/package.json` stays at `0.0.0`.
 
 1. Make sure `main` is green locally (`pnpm test`, `pnpm lint`, `pnpm typecheck`) and holds everything you want to ship.
 2. Tag and push: `git tag v1.2.0 && git push origin v1.2.0`.
-3. The workflow builds macOS, Windows and Linux in parallel, writes `SHA256SUMS.txt` and creates a **draft** GitHub Release whose notes group the PR titles since the previous tag (Features, Fixes, Other changes). The same titles refresh the What's new excerpt bundled into the app (`apps/desktop/build/whats-new.md`).
+3. The workflow builds macOS, Windows and Linux in parallel, writes `SHA256SUMS.txt` and creates a **draft** GitHub Release whose notes group the PR titles since the previous tag (Features, Fixes, Other changes); a stable release's notes start at the previous stable tag, so they include everything its betas shipped. The same titles refresh the What's new excerpt bundled into the app (`apps/desktop/build/whats-new.md`).
 4. Download an installer or two from the draft, install, and smoke-test.
 5. Edit the notes if you want, then **Publish release**. Installed apps on the stable channel see it at their next check (startup, then every 6 hours).
 6. Publishing triggers the `manifests` and `winget` jobs: they push the Homebrew cask and the Scoop manifest, and open a winget pull request. Each step is skipped when its token is missing.
@@ -31,7 +31,9 @@ The version comes from the tag; `apps/desktop/package.json` stays at `0.0.0`.
 
 Tag `v1.2.0-beta.1` (then `-beta.2`, and so on). The draft is marked **prerelease**. Publish it the same way: only installs whose `updates.channel` setting is `beta` pick it up, and the package-manager jobs skip prereleases.
 
-A stable release also writes `beta*.yml`, so beta installs move on to it once it's newer than their beta.
+GitHub releases carry only `latest*.yml`: a beta install looks for `beta*.yml`, gets a 404 and reads `latest*.yml` from the newest release, prerelease or not. So beta installs move on to a stable release once it's newer than their beta. Keep `latest*.yml` in every release, betas included.
+
+An install built from a beta tag still follows the `updates.channel` setting, which defaults to `stable`: switch it to `beta` before testing beta-to-beta updates.
 
 ## Secrets and variables
 

@@ -73,9 +73,8 @@ jobs:
       - name: Refresh the What's new excerpt from the PR titles
         shell: bash
         run: |
-          previous=$(git describe --tags --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || true)
-          node packaging/release-notes.mjs ${previous:+--from "$previous"} --to "$GITHUB_REF_NAME" \
-            --notes "$RUNNER_TEMP/notes.md" --whats-new apps/desktop/build/whats-new.md
+          node packaging/release-notes.mjs --to "$GITHUB_REF_NAME" --notes "$RUNNER_TEMP/notes.md" \
+            --whats-new apps/desktop/build/whats-new.md
       - name: App Store Connect API key
         if: matrix.platform == 'mac' && env.HAS_APPLE_API_KEY == 'true'
         shell: bash
@@ -129,9 +128,7 @@ jobs:
         run: sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt
       - name: Notes from the PR titles
         run: |
-          previous=$(git describe --tags --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || true)
-          node packaging/release-notes.mjs ${previous:+--from "$previous"} --to "$GITHUB_REF_NAME" \
-            --notes "$RUNNER_TEMP/notes.md"
+          node packaging/release-notes.mjs --to "$GITHUB_REF_NAME" --notes "$RUNNER_TEMP/notes.md"
       - name: Draft the GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}

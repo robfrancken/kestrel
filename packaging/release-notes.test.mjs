@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { releaseNotes, whatsNewExcerpt } from './release-notes.mjs';
+import { previousTag, releaseNotes, whatsNewExcerpt } from './release-notes.mjs';
 
 // `git log --first-parent --format=%s%n%b`: merge commits carry the PR title in their body; squash merges in their
 // subject.
@@ -66,5 +66,27 @@ describe('whatsNewExcerpt', () => {
 
   it('returns null when there are no features or fixes', () => {
     assert.equal(whatsNewExcerpt(releaseNotes('docs: typo')), null);
+  });
+});
+
+describe('previousTag', () => {
+  const tags = ['v1.0.0', 'v1.0.1', 'v1.1.0-beta.1', 'v1.1.0-beta.2', 'v1.1.0', 'v1.2.0-beta.1'];
+
+  it('skips betas for a stable release, so its notes cover everything since the last stable', () => {
+    assert.equal(previousTag('v1.1.0', tags), 'v1.0.1');
+  });
+
+  it('takes the tag just before a beta, beta or not', () => {
+    assert.equal(previousTag('v1.1.0-beta.2', tags), 'v1.1.0-beta.1');
+    assert.equal(previousTag('v1.1.0-beta.1', tags), 'v1.0.1');
+    assert.equal(previousTag('v1.2.0-beta.1', tags), 'v1.1.0');
+  });
+
+  it('returns null for a ref that is not a version tag', () => {
+    assert.equal(previousTag('HEAD', tags), null);
+  });
+
+  it('returns null for the first release', () => {
+    assert.equal(previousTag('v1.0.0', tags), null);
   });
 });

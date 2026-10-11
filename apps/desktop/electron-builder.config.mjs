@@ -96,8 +96,6 @@ export function builderConfig(brand, env = {}, repository = undefined) {
       : release
         ? [{ provider: 'github', owner: release.owner, repo: release.repo }]
         : null,
-    // A stable release also writes beta.yml, so beta-channel installs move on to it.
-    generateUpdatesFilesForAllChannels: true,
     mac: {
       target: [
         { target: 'dmg', arch: BOTH_ARCHES },
@@ -118,6 +116,8 @@ export function builderConfig(brand, env = {}, repository = undefined) {
       perMachine: false,
       allowElevation: true,
       allowToChangeInstallationDirectory: true,
+      // Without `${arch}` electron-builder makes only the combined x64 + arm64 installer, not per-arch ones too.
+      artifactName: `${brand.executableName}-\${version}-win.\${ext}`,
     },
     linux: {
       target: [

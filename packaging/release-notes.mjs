@@ -1,7 +1,9 @@
 // Release notes from Conventional Commit PR titles (WP 3.4 item 5.2), and the short "What's new" excerpt the app
 // shows after an update (apps/desktop/build/whats-new.md). The release workflow runs:
 //
-//   node packaging/release-notes.mjs --from <previous tag> --to <tag> --notes notes.md [--whats-new <file>]
+//   node packaging/release-notes.mjs --to <tag> --notes notes.md [--whats-new <file>] [--from <previous tag>]
+//
+// Without --from, the range starts at previousTag(): for a stable tag, the previous stable one.
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -32,6 +34,40 @@ export function releaseNotes(gitLog) {
   const blocks = [...sections].filter(([, items]) => items.length > 0);
   if (blocks.length === 0) return 'No changes.\n';
   return `${blocks.map(([heading, items]) => `## ${heading}\n\n${items.join('\n')}\n`).join('\n')}`;
+}
+
+/** `v1.2.0-beta.3` → [[1, 2, 0], ['beta', 3]]; anything else → null. */
+function parseTag(tag) {
+  const match = /^v?(\d+)\.(\d+)\.(\d+)(?:-(.+))?$/.exec(tag);
+  if (!match) return null;
+  const pre = match[4]?.split('.').map((part) => (/^\d+$/.test(part) ? Number(part) : part)) ?? null;
+  return [match.slice(1, 4).map(Number), pre];
+}
+
+function compareTags(a, b) {
+  const [coreA, preA] = parseTag(a);
+  const [coreB, preB] = parseTag(b);
+  for (let i = 0; i < 3; i += 1) if (coreA[i] !== coreB[i]) return coreA[i] - coreB[i];
+  if (!preA || !preB) return preA ? -1 : preB ? 1 : 0;
+  for (let i = 0; i < Math.max(preA.length, preB.length); i += 1) {
+    if (preA[i] === undefined) return -1;
+    if (preB[i] === undefined) return 1;
+    if (preA[i] !== preB[i]) return preA[i] < preB[i] ? -1 : 1;
+  }
+  return 0;
+}
+
+/**
+ * The tag a release's notes start from: the highest older tag, skipping prereleases when `tag` is stable, so a
+ * stable release lists everything since the previous stable one (not just since its last beta). Null for the first.
+ */
+export function previousTag(tag, tags) {
+  if (!parseTag(tag)) return null;
+  const stable = !parseTag(tag)[1];
+  const older = tags.filter(
+    (other) => parseTag(other) && compareTags(other, tag) < 0 && (!stable || !parseTag(other)[1]),
+  );
+  return older.sort(compareTags).at(-1) ?? null;
 }
 
 /** Features and fixes as a plain list for the What's new dialog, at most `max` items; null when there are none. */
@@ -65,7 +101,9 @@ function main() {
   });
   if (!values.to || !values.notes)
     throw new Error('Usage: release-notes.mjs [--from <tag>] --to <tag> --notes <file> [--whats-new <file>]');
-  const range = values.from ? `${values.from}..${values.to}` : values.to;
+  const tags = execFileSync('git', ['tag', '--list', 'v*'], { encoding: 'utf8' }).split('\n').filter(Boolean);
+  const from = values.from ?? previousTag(values.to, tags);
+  const range = from ? `${from}..${values.to}` : values.to;
   const log = execFileSync('git', ['log', '--first-parent', '--format=%s%n%b', range], { encoding: 'utf8' });
   const notes = releaseNotes(log);
   writeFileSync(values.notes, notes);

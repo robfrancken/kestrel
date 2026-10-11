@@ -87,6 +87,10 @@ describe('electron-builder config', () => {
     expect(built.dmg.background).toBe('build/background.png');
   });
 
+  it('builds one Windows installer for both architectures, not one per architecture as well', () => {
+    expect(builderConfig(brand, {}).nsis.artifactName).toBe('acme-tools-${version}-win.${ext}');
+  });
+
   it('names artifacts with the version, OS and architecture', () => {
     expect(builderConfig(brand, {}).artifactName).toBe('acme-tools-${version}-${os}-${arch}.${ext}');
   });
@@ -159,8 +163,8 @@ describe('electron-builder config', () => {
       expect(builderConfig(brand, {}).publish).toBeNull();
     });
 
-    it('writes update files for every channel so beta users also get stable releases', () => {
-      expect(builderConfig(githubBrand, {}).generateUpdatesFilesForAllChannels).toBe(true);
+    it('leaves channel files to GitHub prereleases (electron-builder ignores per-channel files for GitHub)', () => {
+      expect(builderConfig(githubBrand, {})).not.toHaveProperty('generateUpdatesFilesForAllChannels');
     });
   });
 
