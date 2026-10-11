@@ -55,25 +55,45 @@ async function stream(
 ): Promise<void> {
   const session = await jobSession(services, connectionId, job, database);
   const release = closeSessionOnAbort(services, connectionId, job);
-  // Set from the driver's callback; a holder, so the type isn't narrowed to null.
-  const pending: { columns: Promise<void> | null } = { columns: null };
+  // The driver reports the columns synchronously; they go to the sink with the first rows (or after the last
+  // statement, for no rows), so no sink promise is ever left unawaited. A sink failure is rethrown as itself, not as
+  // whatever the driver makes of an error thrown from its callback.
+  let names: string[] | null = null;
+  let columnsSent = false;
+  // A holder, so the type isn't narrowed by the assignment in the callback.
+  const failed: { sink: { error: unknown } | null } = { sink: null };
+  const deliver = async (rows: CellValue[][] | null): Promise<void> => {
+    if (!columnsSent && names) {
+      columnsSent = true;
+      await sink.columns(names);
+    }
+    if (rows) await sink.rows(rows);
+  };
   try {
     throwIfCancelled(job.signal);
-    await session.execute(sql, {
-      origin: 'app',
-      signal: job.signal,
-      batchSize: DRIVER_BATCH_ROWS,
-      onColumns: (meta) => {
-        pending.columns = sink.columns(meta.map((c) => c.name));
-      },
-      onRows: async (rows) => {
-        throwIfCancelled(job.signal);
-        if (pending.columns) await pending.columns;
-        await sink.rows(rows);
-      },
-    });
+    try {
+      await session.execute(sql, {
+        origin: 'app',
+        signal: job.signal,
+        batchSize: DRIVER_BATCH_ROWS,
+        onColumns: (meta) => {
+          names = meta.map((c) => c.name);
+        },
+        onRows: async (rows) => {
+          throwIfCancelled(job.signal);
+          try {
+            await deliver(rows);
+          } catch (error) {
+            failed.sink = { error };
+            throw error;
+          }
+        },
+      });
+    } catch (error) {
+      throw failed.sink ? failed.sink.error : error;
+    }
     throwIfCancelled(job.signal);
-    if (pending.columns) await pending.columns;
+    await deliver(null);
   } finally {
     release();
   }

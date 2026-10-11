@@ -258,12 +258,14 @@ describe('argument builders never carry the password', () => {
 
   it('pg_restore and psql', () => {
     expect(
-      pgRestoreArgs(endpoint, 'shop', {
-        clean: true,
-        createDatabase: true,
-        stopOnError: true,
-        extraArgs: [],
-      }),
+      // The target database is created by the job, never with --create (which restores into the archive's own
+      // database); the archive is a file argument, since pg_restore needs to seek in it.
+      pgRestoreArgs(
+        endpoint,
+        'shop',
+        { clean: true, createDatabase: true, stopOnError: true, extraArgs: [] },
+        '/in/x.dump',
+      ),
     ).toEqual([
       '--host',
       '127.0.0.1',
@@ -277,8 +279,8 @@ describe('argument builders never carry the password', () => {
       '--verbose',
       '--clean',
       '--if-exists',
-      '--create',
       '--exit-on-error',
+      '/in/x.dump',
     ]);
     expect(psqlArgs(endpoint, 'shop', restoreOptions)).toEqual([
       '--host',

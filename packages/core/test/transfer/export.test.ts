@@ -6,6 +6,7 @@ import { postgresDescriptor } from '@suite/driver-postgres';
 import { describe, expect, it, vi } from 'vitest';
 
 import { startExport } from '../../src/transfer/export/export';
+import { resolveSource } from '../../src/transfer/export/sources';
 import { createExportFormatter, createTempFileWriter } from '../../src/transfer/export/writer';
 import { setupTransfer } from './setup';
 
@@ -363,5 +364,34 @@ describe('startExport sources', () => {
         t.origin,
       ),
     ).rejects.toMatchObject({ code: 'IO_ERROR' });
+  });
+});
+
+describe('export sources', () => {
+  it('a sink that fails on the columns fails the feed, never as an unhandled rejection', async () => {
+    const t = setupTransfer();
+    await t.core.services.connections.open('conn-1', t.origin);
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => unhandled.push(reason);
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      const [unit] = await resolveSource(t.core.services, {
+        kind: 'query',
+        connectionId: 'conn-1',
+        database: null,
+        sql: 'WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 200000) SELECT i FROM n',
+      });
+      const job = { jobId: 'feed-test', signal: new AbortController().signal, progress: () => undefined };
+      await expect(
+        unit!.feed(job, {
+          columns: () => Promise.reject(new Error('disk full')),
+          rows: () => new Promise((r) => setTimeout(r, 1)),
+        }),
+      ).rejects.toThrow('disk full');
+      await new Promise((r) => setTimeout(r, 50));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
   });
 });

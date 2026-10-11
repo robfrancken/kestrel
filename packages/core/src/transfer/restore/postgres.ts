@@ -5,8 +5,8 @@ import type { RestoreOptions } from '@suite/contracts';
 import { pgConnectionArgs } from '../backup/postgres';
 import type { ToolEndpoint } from '../tools/secrets';
 
-// Postgres restore (WP 2.5 item 5): custom-format dumps with pg_restore (clean, create, stop on error), plain SQL
-// with psql. Both read the dump from stdin, so the job can report progress in bytes.
+// Postgres restore (WP 2.5 item 5): custom-format dumps with pg_restore (clean, stop on error; the job creates the
+// database), plain SQL with psql reading stdin, so the job reports progress in bytes.
 
 /** Whether `file` is a pg_dump custom-format archive (it starts with "PGDMP"). */
 export function isCustomDump(file: string): boolean {
@@ -19,16 +19,21 @@ export function isCustomDump(file: string): boolean {
   }
 }
 
+/**
+ * pg_restore into `database`. Never --create: that restores into the database named inside the archive, not the
+ * target the confirmation names, so the job creates the target itself. The archive is a file argument because
+ * pg_restore seeks in it (a pipe fails when the restore order differs from the archive order).
+ */
 export function pgRestoreArgs(
   endpoint: ToolEndpoint,
   database: string | null,
   options: RestoreOptions,
+  archive: string,
 ): string[] {
   const args = [...pgConnectionArgs(endpoint, database), '--verbose'];
   if (options.clean) args.push('--clean', '--if-exists');
-  if (options.createDatabase) args.push('--create');
   if (options.stopOnError) args.push('--exit-on-error');
-  return [...args, ...options.extraArgs];
+  return [...args, ...options.extraArgs, archive];
 }
 
 export function psqlArgs(endpoint: ToolEndpoint, database: string | null, options: RestoreOptions): string[] {

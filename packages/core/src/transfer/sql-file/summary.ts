@@ -110,3 +110,19 @@ export async function summarizeSqlFile(filePath: string, dialect: SqlDialect): P
   }
   return { statements, complete, size: info.size, mtimeMs: info.mtimeMs };
 }
+
+/**
+ * The confirmation's closing entry when the file goes on past the summary. The statements after it are not
+ * classified up front, so the gate treats them as possibly destructive: it confirms at every level that confirms
+ * anything, and asks for the typed name on production. (At readOnly the job checks each later statement instead.)
+ */
+export function moreStatementsNotShown(index: number): StatementSummary {
+  const sql = `-- … more statements not shown (the file goes on past statement ${SUMMARY_STATEMENTS.toLocaleString('en')})`;
+  return {
+    index,
+    sql,
+    start: 0,
+    end: 0,
+    classification: { kind: 'unknown', destructive: true, reasons: ['unknownStatement'], returnsRows: false },
+  };
+}

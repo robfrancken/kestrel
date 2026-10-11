@@ -41,6 +41,13 @@ const BACKUP: BackupOptions = {
 };
 const RESTORE: RestoreOptions = { clean: false, createDatabase: true, stopOnError: true, extraArgs: [] };
 
+/**
+ * FT_TOOL_PATHS (JSON, tool name → path) points the cases at particular tools, e.g. ones that match the servers'
+ * versions when the machine's own don't.
+ */
+const toolPathsFromEnv = (): Record<string, string> =>
+  JSON.parse(process.env['FT_TOOL_PATHS'] ?? '{}') as Record<string, string>;
+
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup().catch(() => undefined);
@@ -117,6 +124,7 @@ describe.each([server('pg14'), server('mysql80'), mysql9])('backup → restore o
     it(`restores a ${format} backup into a new database with the same rows and structure`, async (ctx) => {
       const t = await liveTransfer(target);
       cleanups.push(t.cleanup);
+      t.store.settings.set('transfer.toolPaths', toolPathsFromEnv());
       const tools = await toolStatuses(t.services, 'db');
       const needed =
         target.engine === 'postgres'
@@ -160,15 +168,13 @@ describe.each([server('pg14'), server('mysql80'), mysql9])('backup → restore o
             : `DROP DATABASE IF EXISTS \`${restoredName}\``,
         ),
       );
-      // pg_restore --create recreates the dump's own database; into a new name, the database is made first.
-      if (format === 'custom') await t.sql(`CREATE DATABASE "${restoredName}"`);
       const restore = await startRestore(
         t.services,
         {
           connectionId: 'db',
           database: restoredName,
           filePath: file,
-          options: { ...RESTORE, createDatabase: format !== 'custom', stopOnError: !newerTools },
+          options: { ...RESTORE, stopOnError: !newerTools },
         },
         windowA,
       );
@@ -212,6 +218,7 @@ describe('backup → restore through bastion-a → bastion-b → pg-private', ()
     store.connections.save(connectionConfig({ ...base, id: 'admin', database: 'postgres' }));
     store.connections.save(connectionConfig({ ...base, id: 'src', database: stamp }));
     store.connections.save(connectionConfig({ ...base, id: 'dst', database: `${stamp}_r` }));
+    store.settings.set('transfer.toolPaths', toolPathsFromEnv());
     for (const id of ['admin', 'src', 'dst'])
       store.secrets.set(id, 'dbPassword', { ciphertext: 'enc:suite', backend: 'test' });
 

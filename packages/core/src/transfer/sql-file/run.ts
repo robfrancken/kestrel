@@ -6,7 +6,7 @@ import { classify } from '@suite/sql-tools';
 
 import type { CoreServices, InternalSessionKey, OriginPort } from '../../services';
 import { closeSessionOnAbort, ensureOpen, jobSession, plural, throwIfCancelled } from '../common';
-import { fileStatements, summarizeSqlFile, type SqlFileSummary } from './summary';
+import { fileStatements, moreStatementsNotShown, summarizeSqlFile, type SqlFileSummary } from './summary';
 
 // transfer.runSqlFile (WP 2.5 item 4): the confirmation covers the first 1,000 statements and its token is bound to the
 // file's path, size and modification time; then every statement runs in order on the job session.
@@ -40,10 +40,15 @@ export async function startRunSqlFile(
   await ensureOpen(services, connectionId, origin);
   const dialect = services.connections.dialect(connectionId).sqlToolsDialect;
   const summary = await summarizeSqlFile(filePath, dialect);
+  const readOnly = services.safety.effectiveLevel(connectionId).level === 'readOnly';
+  const statements =
+    summary.complete || readOnly
+      ? summary.statements
+      : [...summary.statements, moreStatementsNotShown(summary.statements.length)];
   const gate = await services.safety.check({
     connectionId,
     sessionKey: fileKey(filePath, summary),
-    statements: summary.statements,
+    statements,
     origin: 'sqlFile',
     ...(params.confirmationToken === undefined ? {} : { confirmationToken: params.confirmationToken }),
   });
@@ -56,8 +61,7 @@ export async function startRunSqlFile(
     'runSqlFile',
     { connectionId, title: `Run ${path.basename(filePath)}`, origin },
     async (job) => {
-      // The gate saw the first statements only; at readOnly every later one must read too.
-      const readOnly = services.safety.effectiveLevel(connectionId).level === 'readOnly';
+      // At readOnly the gate saw the first statements only, so every later one must read too.
       const session = await jobSession(services, connectionId, job, params.database);
       const release = closeSessionOnAbort(services, connectionId, job);
       const errors: { line: number; message: string }[] = [];

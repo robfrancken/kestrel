@@ -182,6 +182,29 @@ describe('startRunSqlFile', () => {
     expect(count(t.dbFile, 't')).toBe(0);
   });
 
+  it('a file longer than the summary confirms as destructive, so a DROP past statement 1,000 is not waved through', async () => {
+    const t = setupTransfer({ init: 'CREATE TABLE t (n int);' });
+    const file = path.join(t.dir, 'seed.sql');
+    writeFileSync(file, `${'INSERT INTO t VALUES (1);\n'.repeat(1000)}DROP TABLE t;`);
+    // Development defaults to confirmDestructive: the first 1,000 statements alone would be allowed.
+    const first = await startRunSqlFile(t.core.services, params(file), t.origin);
+    if (!('status' in first)) throw new Error('expected a confirmation');
+    expect(first.statements).toHaveLength(1001);
+    expect(first.statements.at(-1)).toMatchObject({
+      sql: expect.stringContaining('not shown') as string,
+      classification: { destructive: true },
+    });
+  });
+
+  it('on production, a file longer than the summary needs the typed name', async () => {
+    const t = setupTransfer({ init: 'CREATE TABLE t (n int);', config: { environment: 'production' } });
+    const file = path.join(t.dir, 'seed.sql');
+    writeFileSync(file, `${'INSERT INTO t VALUES (1);\n'.repeat(1000)}DROP TABLE t;`);
+    const first = await startRunSqlFile(t.core.services, params(file), t.origin);
+    if (!('status' in first)) throw new Error('expected a confirmation');
+    expect(first.requireTypedName).toBe(true);
+  });
+
   it('stopOnError stops at the first error', async () => {
     const t = setupTransfer({ init: 'CREATE TABLE t (n int);' });
     const file = path.join(t.dir, 'run.sql');
@@ -218,7 +241,7 @@ describe('startRunSqlFile', () => {
   });
 
   it('stops within 2 s on cancel', async () => {
-    const t = setupTransfer({ init: 'CREATE TABLE t (n int);' });
+    const t = setupTransfer({ init: 'CREATE TABLE t (n int);', config: { safeMode: 'off' } });
     const file = path.join(t.dir, 'run.sql');
     writeFileSync(file, 'INSERT INTO t VALUES (1);\n'.repeat(200_000));
     const started = await startRunSqlFile(t.core.services, params(file), t.origin);

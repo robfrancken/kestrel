@@ -14,7 +14,7 @@ import { runtimeInternals } from '../../runtime/internals';
 import type { CoreServices, InternalSessionKey, OriginPort } from '../../services';
 import { jobSession } from '../common';
 import { ioError } from '../io';
-import { summarizeSqlFile } from '../sql-file/summary';
+import { moreStatementsNotShown, summarizeSqlFile } from '../sql-file/summary';
 import { runToolInJob, toolTempDir } from '../tools/job';
 import { pgEnvironment, withMysqlOptionFile } from '../tools/secrets';
 import { chooseTool, configOf, toolsOf } from '../tools/status';
@@ -107,13 +107,12 @@ export async function startRestore(
     config.engine === 'postgres' ? [custom ? 'pg_restore' : 'psql'] : restore,
   );
 
-  // pg_restore --create makes the database itself; for plain files the job creates it first.
-  const create =
-    options.createDatabase && !custom
-      ? config.engine === 'postgres'
-        ? `CREATE DATABASE ${dialect.quoteIdentifier(database)}`
-        : `CREATE DATABASE IF NOT EXISTS ${dialect.quoteIdentifier(database)}`
-      : null;
+  // The job creates the target database first (pg_restore --create would restore into the archive's own database).
+  const create = options.createDatabase
+    ? config.engine === 'postgres'
+      ? `CREATE DATABASE ${dialect.quoteIdentifier(database)}`
+      : `CREATE DATABASE IF NOT EXISTS ${dialect.quoteIdentifier(database)}`
+    : null;
   const statements = [
     namingStatement(`-- Restore ${filePath} into database ${database} of ${config.name}`, options.clean),
   ];
@@ -125,10 +124,13 @@ export async function startRestore(
       end: create.length,
       classification: classify(create, dialect.sqlToolsDialect),
     });
-  if (!custom)
-    statements.push(
-      ...(await summarizeSqlFile(filePath, dialect.sqlToolsDialect)).statements.slice(0, SHOWN_STATEMENTS),
-    );
+  if (!custom) {
+    const summary = await summarizeSqlFile(filePath, dialect.sqlToolsDialect);
+    statements.push(...summary.statements.slice(0, SHOWN_STATEMENTS));
+    // The tools run the whole file: what isn't shown counts as possibly destructive.
+    if (!summary.complete || summary.statements.length > SHOWN_STATEMENTS)
+      statements.push(moreStatementsNotShown(0));
+  }
   const allowed = await gate(statements, database);
   if ('status' in allowed) return allowed;
 
@@ -151,9 +153,12 @@ export async function startRestore(
           {
             name: tool.name,
             command: tool.path,
-            args: custom ? pgRestoreArgs(endpoint, database, options) : psqlArgs(endpoint, database, options),
+            args: custom
+              ? pgRestoreArgs(endpoint, database, options, filePath)
+              : psqlArgs(endpoint, database, options),
             env: pgEnvironment(endpoint),
-            input: filePath,
+            // pg_restore reads the archive itself (it seeks); psql reads stdin, which gives progress in bytes.
+            ...(custom ? {} : { input: filePath }),
             secrets: [endpoint.password],
           },
           { total: file.size },
