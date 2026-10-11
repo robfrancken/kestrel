@@ -106,6 +106,32 @@ describe('tool status', () => {
   });
 });
 
+describe('dialog state', () => {
+  it('keeps what the user typed when the connection store updates', async () => {
+    const a = await openBackup(CONNECTION_IDS.prodEu);
+    await type('transfer.backup.path', '/backups/kept.sql');
+    const info = await a.shell.core.client.connections.open({ id: CONNECTION_IDS.prodEu });
+    a.shell.connections.opened(info);
+    await settle(20);
+    expect((byTestId('transfer.backup.path') as HTMLInputElement).value).toBe('/backups/kept.sql');
+    expect(byTestId('transfer.tools.pg_dump')).not.toBeNull();
+  });
+
+  for (const kind of ['runSqlFile', 'restore'] as const) {
+    it(`keeps the ${kind} path when the connection store updates`, async () => {
+      app = await mountTransfer(CONNECTION_IDS.prodEu);
+      void run(app, `transfer.${kind}`, {});
+      const id = kind === 'runSqlFile' ? 'transfer.sqlFile.path' : 'transfer.restore.path';
+      await waitFor(id);
+      await type(id, '/x/kept.sql');
+      const info = await app.shell.core.client.connections.open({ id: CONNECTION_IDS.prodEu });
+      app.shell.connections.opened(info);
+      await settle(20);
+      expect((byTestId(id) as HTMLInputElement).value).toBe('/x/kept.sql');
+    });
+  }
+});
+
 describe('backup', () => {
   it('offers the Postgres options', async () => {
     await openBackup(CONNECTION_IDS.prodEu);

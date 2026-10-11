@@ -17,7 +17,7 @@ const openLogs = shallowRef<ReadonlySet<string>>(new Set());
 const cancelling = shallowRef<ReadonlySet<string>>(new Set());
 
 const STATUS_VARIANT = {
-  running: 'secondary',
+  running: 'outline',
   ok: 'outline',
   error: 'destructive',
   cancelled: 'outline',

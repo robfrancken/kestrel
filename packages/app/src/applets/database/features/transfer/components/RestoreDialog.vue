@@ -54,8 +54,10 @@ const busy = shallowRef(false);
 const error = shallowRef<FtError | null>(null);
 
 watch(
-  () => [target.value?.connectionId, ui.opened] as const,
-  ([id]) => {
+  // A string key: the target object is rebuilt whenever the connections store changes, which is no reason to reset.
+  () => `${ui.opened}:${target.value?.connectionId ?? ''}`,
+  () => {
+    const id = target.value?.connectionId;
     options.value = defaultRestoreOptions();
     method.value = 'tool';
     sqliteMode.value = 'open';

@@ -1,7 +1,7 @@
-import { ftError, type ExportSource, type ObjectRef } from '@suite/contracts';
+import { ftError, type ExportSource, type ObjectKind, type ObjectRef } from '@suite/contracts';
 import { ArchiveRestore, DatabaseBackup, Download, FileCode, ListChecks, Upload } from '@lucide/vue';
 
-import { defineFeature, type FeatureContext } from '../../../../shell/types';
+import { defineFeature, type FeatureContext, type MenuContext } from '../../../../shell/types';
 import { listenForJobs } from './composables/job-events';
 import { useTransferUiStore } from './stores/ui';
 
@@ -24,6 +24,30 @@ function connectionOf(given: string | undefined): string {
 }
 
 const hasConnection = (c: { 'connection.id': string | null }): boolean => c['connection.id'] !== null;
+
+/** Objects whose rows can be exported. */
+const ROW_SOURCES: readonly ObjectKind[] = ['table', 'view', 'materializedView', 'foreignTable', 'partition'];
+
+const targetRef = (c: MenuContext): ObjectRef | null => c.target?.ref ?? null;
+const exportable = (c: MenuContext): boolean => ROW_SOURCES.includes(targetRef(c)?.kind ?? 'database');
+const tableSource = (c: MenuContext): { source: ExportSource } | undefined => {
+  const ref = targetRef(c);
+  return ref ? { source: { kind: 'table', ref, filters: null, sort: [] } } : undefined;
+};
+
+/**
+ * The result behind a result toolbar: the menu context names only the tab, so the result comes from the shell's
+ * active row when it belongs to that tab.
+ */
+function resultOf(c: MenuContext): string | null {
+  const tabId = c.target?.tabId ?? c['tab.id'];
+  if (!shared || !tabId) return null;
+  const row = shared.services.get('activeRow').get();
+  return row?.source === 'result' && row.tabId === tabId ? row.resultId : null;
+}
+
+const onConnection = (c: MenuContext): { connectionId: string } | undefined =>
+  c['connection.id'] ? { connectionId: c['connection.id'] } : undefined;
 
 export default defineFeature({
   id: 'transfer',
@@ -83,6 +107,65 @@ export default defineFeature({
         const given = (args as { connectionId?: string } | undefined)?.connectionId;
         useTransferUiStore().open({ kind: 'restore', connectionId: connectionOf(given) });
       },
+    },
+  ],
+  menus: [
+    {
+      menu: 'objectContext',
+      command: 'transfer.export',
+      args: tableSource,
+      when: exportable,
+      group: '5-transfer',
+      order: 1,
+    },
+    {
+      menu: 'objectContext',
+      command: 'transfer.importCsv',
+      args: (c) => ({ ref: targetRef(c) }),
+      when: (c) => targetRef(c)?.kind === 'table',
+      group: '5-transfer',
+      order: 2,
+    },
+    {
+      menu: 'tableToolbar',
+      command: 'transfer.export',
+      args: tableSource,
+      when: exportable,
+      group: '5-transfer',
+    },
+    {
+      menu: 'resultToolbar',
+      command: 'transfer.export',
+      args: (c) => {
+        const resultId = resultOf(c);
+        return resultId ? { source: { kind: 'result', resultId } } : undefined;
+      },
+      when: (c) => resultOf(c) !== null,
+      group: '5-transfer',
+    },
+    {
+      menu: 'app.file',
+      command: 'transfer.runSqlFile',
+      args: onConnection,
+      when: hasConnection,
+      group: '5-transfer',
+      order: 1,
+    },
+    {
+      menu: 'app.file',
+      command: 'transfer.backup',
+      args: onConnection,
+      when: hasConnection,
+      group: '5-transfer',
+      order: 2,
+    },
+    {
+      menu: 'app.file',
+      command: 'transfer.restore',
+      args: onConnection,
+      when: hasConnection,
+      group: '5-transfer',
+      order: 3,
     },
   ],
   panels: [

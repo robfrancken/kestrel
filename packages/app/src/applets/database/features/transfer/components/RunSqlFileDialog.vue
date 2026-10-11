@@ -40,7 +40,8 @@ const error = shallowRef<FtError | null>(null);
 const summary = shallowRef<string | null>(null);
 
 watch(
-  () => [target.value?.connectionId, ui.opened] as const,
+  // A string key: the target object is rebuilt whenever the connections store changes, which is no reason to reset.
+  () => `${ui.opened}:${target.value?.connectionId ?? ''}`,
   () => {
     path.value = '';
     stopOnError.value = true;
