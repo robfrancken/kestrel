@@ -26,6 +26,7 @@ import { useFeature, useT } from '../composables/context';
 import { describeChange } from '../composables/describe';
 import { createStagedEditor, useStagedStore, type StagedEditor } from '../stores/staged';
 import { isRelation, plain, type StructurePayload } from '../types';
+import CreateTable from './CreateTable.vue';
 import ReviewDialog from './ReviewDialog.vue';
 import ColumnsSection from './sections/ColumnsSection.vue';
 import ConstraintsSection from './sections/ConstraintsSection.vue';
@@ -157,7 +158,8 @@ onBeforeUnmount(() => unsubscribe?.());
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col" data-testid="structure.tab">
+  <CreateTable v-if="tab.payload.mode === 'create'" :tab="{ ...tab, payload: tab.payload }" />
+  <div v-else class="flex h-full min-h-0 flex-col" data-testid="structure.tab">
     <div v-if="error" class="p-4">
       <p class="mb-2 text-sm">{{ t('structure.tab.loadFailed', { name: ref?.name ?? '' }) }}</p>
       <ErrorBlock :error="error" />

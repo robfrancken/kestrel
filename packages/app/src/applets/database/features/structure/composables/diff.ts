@@ -7,6 +7,7 @@ import type {
   IndexDef,
   IndexDefinition,
   TableChange,
+  TableDefinition,
   TableStructure,
 } from '@suite/contracts';
 
@@ -427,4 +428,32 @@ export function diffDraft(
   if (textOrNull(draft.comment) !== textOrNull(base.comment))
     out.push({ id: 'comment', change: { kind: 'setComment', comment: textOrNull(draft.comment) } });
   return out;
+}
+
+/** The create-mode draft as the TableDefinition of a createTable operation (WP 2.4 item 4). */
+export function tableDefinition(
+  draft: TableDraft,
+  table: { database: string | null; schema: string | null; name: string; options: Record<string, string> },
+): TableDefinition {
+  const columns = draft.columns.filter((c) => !c.dropped);
+  const primaryKey = columns.filter((c) => c.primaryKey).map((c) => c.name.trim());
+  return {
+    database: table.database,
+    schema: table.schema,
+    name: table.name.trim(),
+    columns: columns.map(columnDefinition),
+    primaryKey: primaryKey.length > 0 ? primaryKey : null,
+    indexes: draft.indexes.filter((i) => !i.dropped).map(indexDefinition),
+    foreignKeys: draft.foreignKeys.filter((fk) => !fk.dropped).map(fkDefinition),
+    checks: draft.checks
+      .filter((c) => !c.dropped)
+      .map((c) => ({ name: textOrNull(c.name), expression: c.expression.trim() })),
+    uniques: draft.uniques
+      .filter((u) => !u.dropped)
+      .map((u) => ({ name: textOrNull(u.name), columns: [...u.columns] })),
+    comment: textOrNull(draft.comment),
+    options: Object.fromEntries(
+      Object.entries(table.options).flatMap(([key, value]) => (value.trim() ? [[key, value.trim()]] : [])),
+    ),
+  };
 }

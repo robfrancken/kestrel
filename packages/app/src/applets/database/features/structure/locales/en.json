@@ -25,7 +25,8 @@
       "constraints": "Constraints",
       "triggers": "Triggers",
       "ddl": "DDL",
-      "info": "Info"
+      "info": "Info",
+      "options": "Options"
     },
     "columns": {
       "primaryKey": "Primary key",
@@ -219,6 +220,22 @@
       "failedPartly": "Applied {executed} of {total} statements before this error. The structure has been reloaded.",
       "applied": "Applied {count} statements to {name}",
       "appliedOne": "Applied 1 statement to {name}"
+    },
+    "create": {
+      "name": "Table name",
+      "inSchema": "in schema {schema}",
+      "review": "Review CREATE TABLE",
+      "reviewTitle": "Create table {name}",
+      "created": "Created table {name}",
+      "option": {
+        "engine": "Storage engine",
+        "charset": "Character set",
+        "collate": "Collation",
+        "default": "Server default",
+        "strict": "STRICT (enforce column types)",
+        "withoutRowid": "WITHOUT ROWID",
+        "none": "This engine has no table options here."
+      }
     }
   }
 }
