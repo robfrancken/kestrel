@@ -17,6 +17,7 @@ import { ariaColIndex, ariaRowIndex, cellId } from './a11y/aria';
 import CellView from './cells/CellView.vue';
 import { parseClipboard } from './clipboard/parse';
 import { formatCell } from './cells/format';
+import { markFirstRows } from './first-rows-mark';
 import CellEditor from './editing/CellEditor.vue';
 import { createEditController, selectedCells } from './editing/controller';
 import type { EditMove } from './editing/editor';
@@ -118,6 +119,18 @@ const ROW_OVERSCAN = 8;
 const COLUMN_OVERSCAN = 2;
 /** Rows fetched beyond each edge of the visible range, so a steady scroll finds them already cached. */
 const FETCH_OVERSCAN = 100;
+
+// A performance mark when each source first paints rows, for benchmarks and E2E waits (04 §6).
+let stopFirstRowsMark: (() => void) | null = null;
+watch(
+  () => props.source,
+  (source) => {
+    stopFirstRowsMark?.();
+    stopFirstRowsMark = markFirstRows(source);
+  },
+  { immediate: true },
+);
+onBeforeUnmount(() => stopFirstRowsMark?.());
 
 // Without a density prop the grid follows the app's data-density on <html> (03 §3).
 const documentDensity = ref<Density>(readDocumentDensity());

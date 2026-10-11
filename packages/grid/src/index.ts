@@ -6,3 +6,6 @@ export type { GridColumn, GridEditState, GridMenuItem, GridTarget, RowSource } f
 
 // The grid's own text, for the owner to localize (`labels` prop).
 export type { GridLabels } from './labels';
+
+// The performance mark a grid sets when it first paints rows (04 §6).
+export { FIRST_ROWS_MARK } from './first-rows-mark';
