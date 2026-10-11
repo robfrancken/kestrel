@@ -61,3 +61,23 @@ test('a second instance with the same data directory exits and leaves the first 
     removeDataDir(dataDir);
   }
 });
+
+test('styles the app components: Tailwind scans the app package, so dialogs fit the window', async () => {
+  test.setTimeout(180_000);
+  const dataDir = freshDataDir();
+  const app = await launch(dataDir);
+  try {
+    const page = await app.firstWindow();
+    await expectCoreReachable(page);
+    await page.getByTestId('connections.welcome.new').click();
+    const form = page.getByTestId('connections.form');
+    await expect(form).toBeVisible();
+    const box = await form.boundingBox();
+    const height = await page.evaluate(() => window.innerHeight);
+    expect(box?.y).toBeGreaterThanOrEqual(0);
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(height);
+  } finally {
+    await app.close();
+    removeDataDir(dataDir);
+  }
+});

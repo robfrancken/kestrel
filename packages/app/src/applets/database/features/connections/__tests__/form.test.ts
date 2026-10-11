@@ -119,6 +119,17 @@ describe('validation and saving', () => {
     expect(byTestId('connections.form.error.port')?.textContent).toContain('1 and 65535');
   });
 
+  it("opens without errors and shows a field's error once the user leaves it", async () => {
+    app = await mountConnections();
+    await openNew();
+    expect(byTestId('connections.form.error.name')).toBeNull();
+    expect(byTestId('connections.form.error.host')).toBeNull();
+    input('connections.form.name').dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    await settle();
+    expect(byTestId('connections.form.error.name')?.textContent).toContain('Required');
+    expect(byTestId('connections.form.error.host')).toBeNull();
+  });
+
   it('creates a connection through connections.save and updates the shell store', async () => {
     app = await mountConnections();
     await openNew();

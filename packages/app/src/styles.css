@@ -1,0 +1,7 @@
+/* The app's stylesheet: the ui-kit's theme and Tailwind layers, plus the sources Tailwind scans for class names.
+   Tailwind only detects sources under the build's own root, so a host that bundles the app from elsewhere (the
+   desktop renderer) would otherwise miss every class that only the app's components use. */
+@import '@suite/ui-kit/styles.css';
+@source '.';
+@source '../../grid/src';
+@source '../../sql-editor/src';

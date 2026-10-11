@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { createMockCoreClient } from '@suite/mock-core/testing';
 import { blankDraft } from '../stores/draft';
-import { validateDraft } from '../composables/validation';
+import { fieldKeyOf, validateDraft } from '../composables/validation';
 
 // WP 1.11 scope item 2 (validation): required fields and ranges, from the driver's field specs.
 
@@ -70,5 +70,19 @@ describe('validateDraft', () => {
         driver('postgres'),
       ),
     ).toEqual({ 'ssh.0.port': 'connections.validation.port' });
+  });
+});
+
+describe('fieldKeyOf', () => {
+  it('maps form controls to their validation keys', () => {
+    expect(fieldKeyOf('connections.form.name')).toBe('name');
+    expect(fieldKeyOf('connections.form.field.host')).toBe('host');
+    expect(fieldKeyOf('connections.form.field.options.charset')).toBe('options.charset');
+    expect(fieldKeyOf('connections.form.ssh.1.alias')).toBe('ssh.1.host');
+    expect(fieldKeyOf('connections.form.ssh.1.host')).toBe('ssh.1.host');
+    expect(fieldKeyOf('connections.form.ssh.0.port')).toBe('ssh.0.port');
+    expect(fieldKeyOf('connections.form.ssh.0.user')).toBeNull();
+    expect(fieldKeyOf('connections.form.save')).toBeNull();
+    expect(fieldKeyOf(undefined)).toBeNull();
   });
 });
