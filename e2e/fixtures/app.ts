@@ -6,7 +6,13 @@ import { brand } from '@suite/brand';
 import type { CoreClient } from '@suite/rpc';
 
 import type { MainTestHooks } from '../../apps/desktop/src/main/test-hooks';
-import { detectAvailable, unmetRequirements, type Requirement } from '../requires';
+import {
+  detectAvailable,
+  enforcedRequirements,
+  requiredFromEnv,
+  unmetRequirements,
+  type Requirement,
+} from '../requires';
 import { testDatabases, type TestDatabases } from '../seed/databases';
 import { collectAfterClose, collectFromRunningApp, startTrace, videoDir } from './artifacts';
 import { reconnectingCoreClient } from './core-client';
@@ -176,7 +182,10 @@ export const test = base.extend<AppOptions & AppFixtures, AppWorkerOptions>({
   ],
   requirementsMet: [
     async ({ requires, available }, use, testInfo) => {
-      const reason = unmetRequirements(requires, new Set(available));
+      const offered = new Set(available);
+      const broken = enforcedRequirements(requires, offered, requiredFromEnv());
+      if (broken) throw new Error(broken);
+      const reason = unmetRequirements(requires, offered);
       testInfo.skip(reason !== null, reason ?? '');
       await use();
     },

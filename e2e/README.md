@@ -1,10 +1,110 @@
 # Desktop end-to-end tests
 
-Playwright drives the real Electron app (`_electron`) against real databases (WP 2.9).
+Playwright drives the real Electron app (`_electron`) against real databases (WP 2.9). Each test gets a fresh app
+with its own data directory, its own databases, and a typed core client for seeding and assertions.
 
-```bash
-pnpm build && pnpm test:e2e                      # the built app
-pnpm package && E2E_PACKAGED=1 pnpm test:e2e     # the packaged app
+```
+e2e/
+  fixtures/     app.ts (the `test` to import), the core-client bridge, artifacts, data directories
+  seed/         connections, per-test databases, fixture SQL, SSH host keys
+  pages/        page objects, one per area
+  requires.ts   what a spec needs from the machine
+  specs/        the flows (no fixed sleeps: lint enforces it)
+  self-tests/   tests of the harness itself
 ```
 
-The full guide arrives with the smoke specs.
+## Run it locally
+
+```bash
+pnpm build && pnpm test:e2e                      # the built app (two workers)
+pnpm package && E2E_PACKAGED=1 pnpm test:e2e     # the packaged app
+pnpm test:e2e e2e/specs                          # only the flows
+pnpm test:e2e --workers=4 --headed               # Playwright's flags pass through
+pnpm test:env:up                                 # Postgres, MySQL, MariaDB and the SSH bastions (Docker)
+```
+
+Without Docker, specs that need a server or SSH are skipped and say why. To use natively installed servers instead
+(what the macOS and Windows CI jobs do), point the specs at them:
+
+```bash
+E2E_POSTGRES_URL=postgres://postgres:secret@127.0.0.1:5432 \
+E2E_MYSQL_URL=mysql://root:secret@127.0.0.1:3306 pnpm test:e2e
+```
+
+| Variable                                               | Effect                                                                           |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| `E2E_PACKAGED=1`                                       | Run the app `pnpm package` built instead of `pnpm build`'s                       |
+| `E2E_POSTGRES_URL`, `E2E_MYSQL_URL`, `E2E_MARIADB_URL` | Servers to use instead of the Docker ones                                        |
+| `E2E_REQUIRE=postgres,ssh`                             | Fail, rather than skip, specs whose listed requirements are missing (CI sets it) |
+| `E2E_QUARANTINE=1`                                     | Also run `@quarantine` tests                                                     |
+| `E2E_SELFTEST_FAIL=1`                                  | Run the self-test that fails on purpose, to look at its artifacts                |
+
+A failed test keeps its artifacts in `test-results/<test>/`: the app's trace (`pnpm exec playwright show-trace
+test-results/…/app-trace.zip`), a screenshot and a video of every window, and the app's `main.log` and `core.log`.
+CI uploads them.
+
+## Write a spec
+
+```ts
+import { expect, reloadApp, test } from '../fixtures/app';
+import { pagesFor } from '../pages';
+import { sqliteConnection } from '../seed/connections';
+import { loadFixture } from '../seed/fixtures';
+
+test.use({ requires: ['postgres'] }); // skipped, with the reason, where Postgres isn't available
+
+test('opens a seeded table', async ({ page, core, dataDir, databases }) => {
+  const { welcome, explorer } = pagesFor(page);
+  const connection = await sqliteConnection(core, dataDir, { name: 'shop' });
+  await loadFixture(core, connection.id, 'sqlite');
+  const pg = await databases.create('postgres'); // a fresh ft_… database, dropped after the test
+  await loadFixture(core, pg.connection.id, 'postgres');
+  await reloadApp(page); // the UI reads connections at start-up
+  await welcome.connect('shop');
+  await explorer.expectConnected('shop');
+});
+```
+
+- **Fixtures** (`fixtures/app.ts`): `page` (the first window, welcome view interactive), `core` (a typed
+  `@suite/rpc` client over a window port, with result validation), `app` (the `ElectronApplication`), `mainHook`
+  (the main process's test hooks, e.g. `clipboardText`), `dataDir`, and `databases` (per-test databases).
+- **Seed through `core`, then act through the page objects.** Seeding helpers save connections with safe mode off
+  and stored passwords; pass your own draft fields to test the safety gate or prompts. The UI doesn't hear about
+  connections saved after it started: call `reloadApp(page)` before you use them in the UI.
+- **Requirements:** `sqlite`, `postgres`, `mysql`, `mariadb`, `ssh`. Linux CI has them all; macOS and Windows CI
+  have `sqlite`, `postgres` and `mysql`.
+- **Fixture data:** `ft_customers` (3 rows) and `ft_orders` (3 rows) on every engine, named like the drivers'
+  conformance objects.
+- **Isolation:** never share files, connections or databases between tests; tests run in parallel.
+- **No fixed sleeps.** Wait for a condition: `await expect(locator).toBeVisible()`, `await expect.poll(fn)`.
+  `waitForTimeout`, `setTimeout` and `sleep` fail lint in `e2e/specs/`.
+
+## Page objects
+
+`pagesFor(page)` returns one of each: `shell` (tabs, palette, sidebar and panels, status bar), `welcome`, `form`
+(the connection form), `explorer`, `openAnything`, `grid`, `editor`, `confirm` (the shell's dialog), `reviewSql`
+(the safety gate's confirmation), `prompts` (host key, secret, keyboard-interactive), `jobs` and `settings`.
+
+- Find elements by `data-testid` (`page.getByTestId`) or by role (`getByRole`), never by CSS class or DOM shape.
+  Where a component offers neither, the page object reads the closest stable attribute in one method and specs
+  call that method (the grid's ARIA indexes, CodeMirror's lint marker).
+- Methods are user actions (`newConnection`, `connect`, `edit`, `run`) and wait for their own outcome, so specs
+  read as steps. Return locators for anything a spec asserts on.
+- One file per area in `pages/`; add the class to `pages/index.ts`. Missing test ids belong in the component, in
+  the work package that owns it.
+
+## Flaky tests
+
+CI retries a failed test once. A test that is still flaky gets the `@quarantine` tag and a tracking issue:
+
+```ts
+test('…', { tag: '@quarantine', annotation: { type: 'issue', description: 'https://github.com/…/issues/123' } }, …);
+```
+
+Quarantined tests are skipped (a test tagged without an issue link fails), and run nightly for information
+(`E2E_QUARANTINE=1`). Fix the cause and remove the tag.
+
+## CI
+
+`.github/workflows/e2e.yml` runs on pull requests labelled `e2e`, pushes to `main` and nightly, on Linux (Docker
+environment, under `xvfb-run`), macOS and Windows (Postgres 18 and MySQL 8.4 from setup actions).

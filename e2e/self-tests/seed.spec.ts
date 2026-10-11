@@ -1,5 +1,5 @@
 import { expect, test } from '../fixtures/app';
-import { unmetRequirements } from '../requires';
+import { enforcedRequirements, requiredFromEnv, unmetRequirements } from '../requires';
 import {
   mysqlConnection,
   postgresConnection,
@@ -62,6 +62,13 @@ test.describe('requirements', () => {
     expect(unmetRequirements(['postgres', 'ssh'], available)).toBe(
       'Needs ssh, which is not available here (see e2e/README.md).',
     );
+  });
+
+  test('listed in E2E_REQUIRE fail instead of skipping', () => {
+    const available = new Set(['sqlite'] as const);
+    expect(requiredFromEnv({ E2E_REQUIRE: 'postgres, ssh' })).toEqual(['postgres', 'ssh']);
+    expect(enforcedRequirements(['mysql'], available, ['postgres'])).toBeNull();
+    expect(enforcedRequirements(['postgres'], available, ['postgres'])).toMatch(/E2E_REQUIRE lists postgres/);
   });
 });
 

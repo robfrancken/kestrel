@@ -1,0 +1,127 @@
+name: e2e
+
+# Desktop end-to-end tests on three OSes (WP 2.9, spec 04 §5): pull requests labelled `e2e`, pushes to main, and
+# nightly. Linux runs everything against the Docker test environment; macOS and Windows run SQLite plus Postgres 18
+# and MySQL 8.4 installed by setup actions, and skip the SSH specs (04 §2.5).
+
+on:
+  pull_request:
+    types: [labeled, opened, synchronize, reopened]
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+jobs:
+  e2e:
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'e2e')
+    name: e2e (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Get the pinned Electron version
+        id: electron-version
+        run: node -e "const fs=require('node:fs'); const v=require('./apps/desktop/package.json').devDependencies.electron; fs.appendFileSync(process.env.GITHUB_OUTPUT, 'version=' + v + '\n');"
+      - name: Cache Electron binary (Linux)
+        if: runner.os == 'Linux'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/electron
+          key: electron-${{ runner.os }}-${{ steps.electron-version.outputs.version }}
+      - name: Cache Electron binary (macOS)
+        if: runner.os == 'macOS'
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/electron
+          key: electron-${{ runner.os }}-${{ steps.electron-version.outputs.version }}
+      - name: Cache Electron binary (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/cache@v4
+        with:
+          path: ~\AppData\Local\electron\Cache
+          key: electron-${{ runner.os }}-${{ steps.electron-version.outputs.version }}
+      - run: pnpm install --frozen-lockfile
+
+      # Databases: the Docker environment on Linux, native installs elsewhere.
+      - name: Start the Docker test environment (Linux)
+        if: runner.os == 'Linux'
+        run: pnpm test:env:up && pnpm test:env:check
+      - name: Install Postgres 18 (macOS, Windows)
+        if: runner.os != 'Linux'
+        uses: ikalnytskyi/action-setup-postgres@v8
+        with:
+          postgres-version: '18'
+          username: postgres
+          password: e2e-postgres
+          port: 5432
+      - name: Install MySQL 8.4 (macOS, Windows)
+        if: runner.os != 'Linux'
+        uses: shogo82148/actions-setup-mysql@v1
+        with:
+          mysql-version: '8.4'
+          root-password: e2e-mysql
+      - name: Point the specs at the native databases (macOS, Windows)
+        if: runner.os != 'Linux'
+        shell: bash
+        run: |
+          {
+            echo 'E2E_POSTGRES_URL=postgres://postgres:e2e-postgres@127.0.0.1:5432'
+            echo 'E2E_MYSQL_URL=mysql://root:e2e-mysql@127.0.0.1:3306'
+            echo 'E2E_REQUIRE=postgres,mysql'
+          } >> "$GITHUB_ENV"
+      - name: Require every engine and SSH (Linux)
+        if: runner.os == 'Linux'
+        run: echo 'E2E_REQUIRE=postgres,mysql,mariadb,ssh' >> "$GITHUB_ENV"
+
+      - name: Allow Electron's sandbox on Ubuntu runners
+        if: runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: pnpm build
+      - name: Run the end-to-end tests (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a pnpm test:e2e
+      - name: Run the end-to-end tests
+        if: runner.os != 'Linux'
+        run: pnpm test:e2e
+      # Quarantined tests run nightly for information only (e2e/README.md, "Flaky tests").
+      - name: Run the quarantined tests (nightly, Linux)
+        if: github.event_name == 'schedule' && runner.os == 'Linux'
+        continue-on-error: true
+        env:
+          E2E_QUARANTINE: '1'
+        run: xvfb-run -a pnpm test:e2e --grep @quarantine --pass-with-no-tests
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: e2e-${{ runner.os }}
+          path: |
+            test-results/
+            playwright-report/
+          retention-days: 14
+      - name: Stop the Docker test environment (Linux)
+        if: always() && runner.os == 'Linux'
+        run: pnpm test:env:down

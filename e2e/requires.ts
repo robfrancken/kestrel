@@ -21,6 +21,28 @@ export function unmetRequirements(
   return `Needs ${missing.join(', ')}, which ${verb} not available here (see e2e/README.md).`;
 }
 
+/**
+ * Requirements listed in E2E_REQUIRE (`postgres,ssh`) must be met: CI sets it where they're installed, so a broken
+ * environment fails the run instead of skipping specs. Returns the error message, or null.
+ */
+export function enforcedRequirements(
+  needs: readonly Requirement[],
+  available: ReadonlySet<Requirement>,
+  required: readonly string[],
+): string | null {
+  const missing = needs.filter((need) => !available.has(need) && required.includes(need));
+  return missing.length === 0
+    ? null
+    : `E2E_REQUIRE lists ${missing.join(', ')}, but this machine doesn't offer it: check the test environment.`;
+}
+
+export function requiredFromEnv(env: Record<string, string | undefined> = process.env): string[] {
+  return (env['E2E_REQUIRE'] ?? '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
 function reachable(host: string, port: number, timeoutMs = 1500): Promise<boolean> {
   return new Promise((resolve) => {
     const socket = connect({ host, port });
