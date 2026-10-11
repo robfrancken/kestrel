@@ -74,7 +74,16 @@ const GOLDEN: [string, ExportFormat, ExportOptions, { sqlDialect?: boolean }?][]
 describe('export formats (golden files)', () => {
   for (const [file, format, options, extra] of GOLDEN) {
     it(`${format} ${JSON.stringify(options)} matches ${file}`, async () => {
-      await expect(render(format, options, extra)).toMatchFileSnapshot(`golden/${file}.golden`);
+      const text = render(format, options, extra);
+      if (options.lineEnding === 'crlf') {
+        // The repository stores text with LF (.gitattributes), so the golden holds LF and the CRLFs are counted:
+        // one per line written, header included when there is one.
+        const lines = SAMPLES.length + (options.header === false ? 0 : 1);
+        expect(text.match(/\r\n/g)).toHaveLength(lines);
+        await expect(text.replaceAll('\r\n', '\n')).toMatchFileSnapshot(`golden/${file}.golden`);
+      } else {
+        await expect(text).toMatchFileSnapshot(`golden/${file}.golden`);
+      }
     });
   }
 
