@@ -149,6 +149,12 @@ describe('electron-builder config', () => {
       ]);
     });
 
+    it('points at a generic update server instead when SUITE_UPDATE_URL is set (local update tests)', () => {
+      expect(builderConfig(githubBrand, { SUITE_UPDATE_URL: 'http://localhost:8765' }).publish).toEqual([
+        { provider: 'generic', url: 'http://localhost:8765' },
+      ]);
+    });
+
     it('publishes nothing when no GitHub repository can be found', () => {
       expect(builderConfig(brand, {}).publish).toBeNull();
     });

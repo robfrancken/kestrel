@@ -90,7 +90,12 @@ export function builderConfig(brand, env = {}, repository = undefined) {
       { ext: ['sqlite', 'sqlite3'], name: 'SQLite Database', role: 'Editor', mimeType: SQLITE_MIME },
       { ext: ['db', 'db3'], name: 'SQLite Database', role: 'Editor', mimeType: SQLITE_MIME },
     ],
-    publish: release ? [{ provider: 'github', owner: release.owner, repo: release.repo }] : null,
+    // SUITE_UPDATE_URL points a build at a local update server instead (docs/release.md, testing updates).
+    publish: env.SUITE_UPDATE_URL
+      ? [{ provider: 'generic', url: env.SUITE_UPDATE_URL }]
+      : release
+        ? [{ provider: 'github', owner: release.owner, repo: release.repo }]
+        : null,
     // A stable release also writes beta.yml, so beta-channel installs move on to it.
     generateUpdatesFilesForAllChannels: true,
     mac: {
