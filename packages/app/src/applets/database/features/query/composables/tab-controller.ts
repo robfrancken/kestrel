@@ -1,14 +1,23 @@
 import type { Draft, TabState } from '@suite/contracts';
-import type { CursorChangeEvent, RunEvent, SqlEditorApi } from '@suite/sql-editor';
+import type {
+  CursorChangeEvent,
+  ErrorMarker,
+  RunEvent,
+  SchemaProvider,
+  SqlEditorApi,
+} from '@suite/sql-editor';
 import type { SqlDialect } from '@suite/sql-tools';
 import { effectScope, nextTick, shallowRef, watch, type ShallowRef } from 'vue';
 
 import type { useConnectionsStore } from '../../../../../shell/stores/connections';
 import type { useSettingsStore } from '../../../../../shell/stores/settings';
 import type { FeatureContext } from '../../../../../shell/types';
+import type { CloseChoice, ClosePrompt } from './close-prompt';
 import { createDraftSaver } from './drafts';
+import { markersFromMessages, updateMarkers } from './error-markers';
 import { createRunFlow, type RunFlow, type RunOptions, type RunOutcome } from './run';
 import { createRunTracker, type RunState, type StatementMessage } from './run-events';
+import type { SchemaCache } from './schema-provider';
 import { createTabSession, type TabSession } from './session';
 
 // One query tab's state (WP 2.3 item 1). It outlives the tab's component, which mounts only while the tab is on
@@ -30,6 +39,8 @@ export interface QueryTabDeps {
   ctx: FeatureContext;
   settings: ReturnType<typeof useSettingsStore>;
   connections: ReturnType<typeof useConnectionsStore>;
+  schema: SchemaCache;
+  closePrompt: ClosePrompt;
 }
 
 export interface QueryTab {
@@ -51,6 +62,12 @@ export interface QueryTab {
   readonly pinned: RunFlow['pinned'];
   readonly flow: RunFlow;
   readonly views: RunFlow['views'];
+  /** Markers for errors with a position (WP 2.3 item 5). */
+  readonly errorMarkers: ShallowRef<ErrorMarker[]>;
+  /** Autocomplete for the session's database and schema (WP 2.3 item 10). */
+  readonly schemaProvider: SchemaProvider;
+  /** Asks before closing mid-transaction; false keeps the tab open (WP 2.3 item 6). */
+  canClose(title: string): Promise<boolean>;
   /** Shows a statement's error (or the statement) in the editor. */
   jumpToMessage(message: StatementMessage): void;
   /** An editor `run` event. */
@@ -91,6 +108,22 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
   const running = shallowRef(false);
   const session = createTabSession(core, connectionId, id);
   const tracker = createRunTracker(core);
+  const errorMarkers = shallowRef<ErrorMarker[]>([]);
+  /** How to end an open transaction when the tab closes, as the user chose. */
+  let closeTransaction: Exclude<CloseChoice, 'cancel'> | null = null;
+  let markerRun: string | null = null;
+  tracker.onStatementFinished((message, state) => {
+    if (markerRun !== state.runId) {
+      markerRun = state.runId;
+      errorMarkers.value = [];
+    }
+    const added = markersFromMessages([message], text.value);
+    if (added.length > 0) errorMarkers.value = [...errorMarkers.value, ...added];
+  });
+  const schemaProvider = deps.schema.provider(connectionId, () => ({
+    database: session.state.value?.database ?? null,
+    schema: session.state.value?.schema ?? null,
+  }));
   const flow = createRunFlow({
     core,
     services: ctx.services,
@@ -190,11 +223,23 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
     pinned: flow.pinned,
     flow,
     views: flow.views,
+    errorMarkers,
+    schemaProvider,
+    async canClose(title) {
+      const transaction = session.state.value?.transaction;
+      const open = transaction === 'active' || transaction === 'failed';
+      if (!open || !deps.settings.get('query.confirmCloseWithTransaction')) return true;
+      const choice = await deps.closePrompt.ask(title);
+      if (choice === 'cancel') return false;
+      closeTransaction = choice;
+      return true;
+    },
     jumpToMessage(message) {
-      const offset = message.error?.position?.offset;
-      if (offset === undefined) editor.value?.revealRange(message.from, message.to);
-      else editor.value?.revealRange(offset, offset);
-      editor.value?.focus();
+      const marker = markersFromMessages([message], text.value)[0];
+      if (marker) editor.value?.revealRange(marker.from, marker.to);
+      else editor.value?.revealRange(message.from, message.to);
+      // Focus after the reveal has rendered, so the selection change doesn't land inside the editor's update.
+      setTimeout(() => editor.value?.focus(), 0);
     },
     runEvent: (event, options) => flow.run(event.sql, event.sqlOffset, options),
     session: session.state,
@@ -204,6 +249,7 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
     payload,
     setText(value) {
       if (value === text.value) return;
+      errorMarkers.value = updateMarkers(errorMarkers.value, text.value, value);
       text.value = value;
       saver.schedule();
     },
@@ -234,7 +280,11 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
       // Kept in the closed tab's payload for "Reopen closed tab".
       patchPayload({ closedText: text.value });
       await flow.cancel().catch(() => undefined);
-      await Promise.allSettled([core.drafts.delete({ tabId: id }), session.close(), flow.closeAll()]);
+      await Promise.allSettled([
+        core.drafts.delete({ tabId: id }),
+        session.close(closeTransaction ?? undefined),
+        flow.closeAll(),
+      ]);
     },
   };
 }

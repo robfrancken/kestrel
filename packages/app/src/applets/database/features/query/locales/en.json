@@ -87,6 +87,13 @@
         "cancelled": "Cancelled",
         "skipped": "Skipped"
       }
+    },
+    "closeTransaction": {
+      "title": "Close the tab with an open transaction?",
+      "message": "“{tab}” has a transaction that is still open. Commit it, roll it back, or keep the tab open.",
+      "commit": "Commit and close",
+      "rollback": "Roll back and close",
+      "cancel": "Keep open"
     }
   }
 }

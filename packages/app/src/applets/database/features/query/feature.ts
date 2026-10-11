@@ -1,13 +1,15 @@
 import { FileCode, ListChecks, Play, Square, Telescope, WandSparkles } from '@lucide/vue';
 import type { TabState } from '@suite/contracts';
 import { v7 as uuidv7 } from 'uuid';
-import { watchEffect } from 'vue';
+import { createApp, watchEffect } from 'vue';
 
 import { useConnectionsStore } from '../../../../shell/stores/connections';
 import { useSettingsStore } from '../../../../shell/stores/settings';
 import { useWorkspaceStore } from '../../../../shell/stores/workspace';
 import { defineFeature, type FeatureContext, type TabOf } from '../../../../shell/types';
+import { createClosePrompt, type ClosePrompt } from './composables/close-prompt';
 import { formatTab } from './composables/format';
+import { createSchemaCache } from './composables/schema-provider';
 import { DEFAULT_PAYLOAD, type QueryTab, type QueryTabPayload } from './composables/tab-controller';
 import {
   createQueryTabs,
@@ -27,6 +29,28 @@ export interface NewTabArgs {
 }
 
 let feature: FeatureContext | null = null;
+
+/** Mounts the close-mid-transaction dialog in a small app of its own on <body>; it portals like any overlay. */
+function mountCloseDialog(ctx: FeatureContext, prompt: ClosePrompt): () => void {
+  const el = document.createElement('div');
+  el.dataset['testid'] = 'query.host';
+  document.body.append(el);
+  let app: ReturnType<typeof createApp> | null = null;
+  let disposed = false;
+  void import('./components/CloseTransactionDialog.vue').then(({ default: CloseTransactionDialog }) => {
+    if (disposed) return;
+    app = createApp(CloseTransactionDialog, {
+      prompt,
+      t: (key: string, params?: Record<string, unknown>) => ctx.i18n.t(key, params),
+    });
+    app.mount(el);
+  });
+  return () => {
+    disposed = true;
+    app?.unmount();
+    el.remove();
+  };
+}
 
 const isQuery = (tab: TabState | null): tab is TabState => tab?.type === QUERY_TAB_TYPE;
 
@@ -96,6 +120,10 @@ export default defineFeature({
       component: () => import('./components/QueryTab.vue'),
       icon: FileCode,
       title: (tab: TabOf<QueryTabPayload>) => tab.title,
+      async canClose(tab) {
+        const controller = queryTabs()?.peek(tab.id);
+        return controller ? controller.canClose(tab.title) : true;
+      },
       async onClose(tab) {
         const tabs = queryTabs();
         const controller = tabs?.get(tab.id);
@@ -200,7 +228,16 @@ export default defineFeature({
   ],
   setup(ctx) {
     feature = ctx;
-    const tabs = createQueryTabs({ ctx, settings: useSettingsStore(), connections: useConnectionsStore() });
+    const schema = createSchemaCache(ctx.core);
+    const closePrompt = createClosePrompt();
+    const unmountDialog = mountCloseDialog(ctx, closePrompt);
+    const tabs = createQueryTabs({
+      ctx,
+      settings: useSettingsStore(),
+      connections: useConnectionsStore(),
+      schema,
+      closePrompt,
+    });
     // `query.running` follows the active tab (spec 02 §9.2).
     const stopRunning = watchEffect(() => {
       const active = ctx.context.get('tab.id');
@@ -209,6 +246,8 @@ export default defineFeature({
     });
     return () => {
       stopRunning();
+      unmountDialog();
+      schema.dispose();
       void tabs.disposeAll();
       releaseQueryTabs(tabs);
       feature = null;

@@ -95,6 +95,8 @@ function onLayout(sizes: number[]): void {
             :model-value="controller.text.value"
             :dialect="controller.dialect()"
             :settings="editorSettings"
+            :schema-provider="controller.schemaProvider"
+            :error-markers="controller.errorMarkers.value"
             :keymap="editorKeymap"
             :no-statement-hint="t('query.editor.noStatement')"
             @update:model-value="controller.setText($event)"
