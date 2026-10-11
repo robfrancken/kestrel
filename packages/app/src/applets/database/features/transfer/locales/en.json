@@ -189,7 +189,8 @@
       "replaceMessage": "The database file of {connection} will be replaced with {file}. Its current contents are lost.",
       "replaceConfirm": "Replace",
       "start": "Restore",
-      "openStart": "Open"
+      "openStart": "Open",
+      "sqliteInUse": "This database file is open, so it can’t be replaced now. Close the connection first, or open the backup as a new connection."
     },
     "unit": {
       "rows": "rows",

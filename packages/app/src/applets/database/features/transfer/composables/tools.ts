@@ -70,10 +70,10 @@ export function useTools(ctx: FeatureContext, connectionId: () => string | null)
 
   async function setPath(name: string): Promise<void> {
     const title = ctx.i18n.t('transfer.tools.choose', { name });
-    // Without a native dialog (browser mode) the path is typed.
-    const picked =
-      (await ctx.platform.openFile({ title }))?.[0] ??
-      (await ctx.dialogs.prompt({ title, label: ctx.i18n.t('transfer.tools.pathLabel', { name }) }));
+    // Under Electron, null means the user cancelled the picker. In browser mode there is no picker: the path is typed.
+    const picked = ctx.platform.isElectron
+      ? (await ctx.platform.openFile({ title }))?.[0]
+      : await ctx.dialogs.prompt({ title, label: ctx.i18n.t('transfer.tools.pathLabel', { name }) });
     const path = picked?.trim();
     if (!path) return;
     try {

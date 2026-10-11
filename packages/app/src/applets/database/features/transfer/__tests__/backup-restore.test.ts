@@ -65,6 +65,7 @@ describe('tool status', () => {
   it('marks a missing tool and sets its path through transfer.toolPaths', async () => {
     const a = await openBackup(CONNECTION_IDS.devMaria);
     expect(text('transfer.tools.mysqldump')).toContain('Not found');
+    Object.assign(a.shell.platform, { isElectron: true });
     vi.spyOn(a.shell.platform, 'openFile').mockResolvedValue(['/opt/mysql/bin/mysqldump']);
     const calls = watchRequests(a);
     await click('transfer.tools.mysqldump.setPath');
@@ -78,7 +79,6 @@ describe('tool status', () => {
 
   it('asks for the path in a prompt where there is no file dialog', async () => {
     const a = await openBackup(CONNECTION_IDS.devMaria);
-    vi.spyOn(a.shell.platform, 'openFile').mockResolvedValue(null);
     const prompt = vi.spyOn(a.shell.featureContext.dialogs, 'prompt').mockResolvedValue('/usr/bin/mysqldump');
     const calls = watchRequests(a);
     await click('transfer.tools.mysqldump.setPath');
@@ -88,6 +88,18 @@ describe('tool status', () => {
       key: 'transfer.toolPaths',
       value: { mysqldump: '/usr/bin/mysqldump' },
     });
+  });
+
+  it('does nothing when the native picker is cancelled (no fallback prompt under Electron)', async () => {
+    const a = await openBackup(CONNECTION_IDS.devMaria);
+    Object.assign(a.shell.platform, { isElectron: true });
+    vi.spyOn(a.shell.platform, 'openFile').mockResolvedValue(null);
+    const prompt = vi.spyOn(a.shell.featureContext.dialogs, 'prompt');
+    const calls = watchRequests(a);
+    await click('transfer.tools.mysqldump.setPath');
+    await settle(30);
+    expect(prompt).not.toHaveBeenCalled();
+    expect(paramsOf(calls, 'settings.set')).toHaveLength(0);
   });
 
   it('guides the user to set a path when the backup tool is missing, and keeps Back up disabled', async () => {
@@ -289,6 +301,35 @@ describe('restore', () => {
   });
 });
 
+describe('restore into an open SQLite file', () => {
+  it('explains the core refusing to replace a file in use, and offers to open the backup instead', async () => {
+    const a = await openRestore(CONNECTION_IDS.localSqlite);
+    vi.spyOn(a.shell.featureContext.dialogs, 'confirm').mockResolvedValue(true);
+    overrideCore(a, {
+      'transfer.restore': () => {
+        throw {
+          code: 'INVALID_INPUT',
+          message: 'The database file is in use by an open session',
+          retryable: false,
+        };
+      },
+    });
+    const execute = vi.spyOn(a.shell.featureContext.commands, 'execute').mockResolvedValue(undefined);
+    await type('transfer.restore.path', '/backups/shop-copy.sqlite');
+    await click('transfer.restore.sqlite.replace');
+    await click('transfer.restore.start');
+    await settle(30);
+    expect(text('transfer.restore.sqliteInUse')).toContain('open');
+    expect(byTestId('transfer.restore.dialog')).not.toBeNull();
+    await click('transfer.restore.sqliteInUse.openInstead');
+    expect(checked('transfer.restore.sqlite.open')).toBe('true');
+    expect(byTestId('transfer.restore.sqliteInUse')).toBeNull();
+    await click('transfer.restore.start');
+    await settle(30);
+    expect(execute).toHaveBeenCalledWith('connections.quickConnect', { url: '/backups/shop-copy.sqlite' });
+  });
+});
+
 describe('settings section', () => {
   it('declares transfer.toolPaths', () => {
     const section = feature.settingsSections?.find((s) => s.id === 'transfer');
@@ -296,7 +337,10 @@ describe('settings section', () => {
   });
 
   it('renders the tool paths control in Settings', async () => {
-    app = await mountTestApp({ features: discoverFeatures(), catalogs: discoverFeatureLocales() });
+    // Only the settings feature and this one: other features' lazy dialogs (safety's) would still be loading at
+    // teardown.
+    const features = discoverFeatures().filter((e) => ['settings', 'transfer'].includes(e.feature.id));
+    app = await mountTestApp({ features, catalogs: discoverFeatureLocales() });
     await app.shell.featureContext.commands.execute('settings.open', { section: 'transfer' });
     await waitFor('settings.section.transfer', 15_000);
     await settle(20);

@@ -52,6 +52,8 @@ const sqliteMode = shallowRef<'open' | 'replace'>('open');
 const path = shallowRef('');
 const busy = shallowRef(false);
 const error = shallowRef<FtError | null>(null);
+/** The core refused to replace a SQLite file an open session uses (INVALID_INPUT). */
+const inUse = shallowRef(false);
 
 watch(
   // A string key: the target object is rebuilt whenever the connections store changes, which is no reason to reset.
@@ -64,6 +66,7 @@ watch(
     path.value = '';
     busy.value = false;
     error.value = null;
+    inUse.value = false;
     tools.tools.value = [];
     if (id) void tools.load();
   },
@@ -95,6 +98,11 @@ const FLAGS = computed(() =>
     ? (['clean', 'createDatabase', 'stopOnError'] as const)
     : (['stopOnError'] as const),
 );
+
+function openInstead(): void {
+  inUse.value = false;
+  sqliteMode.value = 'open';
+}
 
 function set<K extends keyof RestoreOptions>(key: K, value: RestoreOptions[K]): void {
   options.value = { ...options.value, [key]: value };
@@ -148,10 +156,14 @@ async function start(): Promise<void> {
   if (!canStart.value) return;
   busy.value = true;
   error.value = null;
+  inUse.value = false;
   try {
     if (await run()) ui.close();
   } catch (e) {
-    error.value = toFtError(e);
+    const failure = toFtError(e);
+    if (sqlite.value && sqliteMode.value === 'replace' && failure.code === 'INVALID_INPUT')
+      inUse.value = true;
+    else error.value = failure;
   } finally {
     busy.value = false;
   }
@@ -251,6 +263,20 @@ async function start(): Promise<void> {
           />
         </template>
         <p v-if="summary" class="text-sm" data-testid="transfer.restore.summary">{{ summary }}</p>
+        <CommonAlert v-if="inUse" variant="destructive" data-testid="transfer.restore.sqliteInUse">
+          <CommonAlertDescription class="grid gap-2">
+            <span>{{ t('transfer.restore.sqliteInUse') }}</span>
+            <CommonButton
+              type="button"
+              size="sm"
+              variant="outline"
+              class="justify-self-start"
+              data-testid="transfer.restore.sqliteInUse.openInstead"
+              @click="openInstead"
+              >{{ t('transfer.restore.sqliteOpen') }}</CommonButton
+            >
+          </CommonAlertDescription>
+        </CommonAlert>
         <SafetyError
           v-if="error"
           :error="error"
