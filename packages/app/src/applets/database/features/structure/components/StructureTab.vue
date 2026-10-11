@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import type { DataTypeSpec, EventPayload, FtError, TableStructure } from '@suite/contracts';
+import type {
+  DataTypeSpec,
+  EventPayload,
+  FtError,
+  StructureOperation,
+  TableStructure,
+} from '@suite/contracts';
 import { isFtError } from '@suite/contracts';
 import {
   CommonAlert,
@@ -20,6 +26,7 @@ import { useFeature, useT } from '../composables/context';
 import { describeChange } from '../composables/describe';
 import { createStagedEditor, useStagedStore, type StagedEditor } from '../stores/staged';
 import { isRelation, plain, type StructurePayload } from '../types';
+import ReviewDialog from './ReviewDialog.vue';
 import ColumnsSection from './sections/ColumnsSection.vue';
 import ConstraintsSection from './sections/ConstraintsSection.vue';
 import DdlSection from './sections/DdlSection.vue';
@@ -53,6 +60,12 @@ const sections = computed(() =>
     : ['columns', 'ddl', 'info'],
 );
 const changes = computed(() => editor.value?.changes.value ?? []);
+const reviewing = shallowRef(false);
+const operation = computed<StructureOperation | null>(() =>
+  ref.value ? { kind: 'alterTable', ref: ref.value, changes: changes.value.map((c) => c.change) } : null,
+);
+/** After an apply the next load starts the editor over from the new structure. */
+let resetOnLoad = false;
 
 let loads = 0;
 async function load(): Promise<void> {
@@ -73,8 +86,11 @@ async function load(): Promise<void> {
       const capabilities = feature.context.get('connection.capabilities');
       editor.value = createStagedEditor(table, { columnReorder: capabilities?.columnReorder ?? false });
       staged.set(props.tab.id, editor.value);
-    } else if (editor.value.changes.value.length === 0) editor.value.reset(table);
-    else stale.value = true;
+    } else if (resetOnLoad || editor.value.changes.value.length === 0) {
+      resetOnLoad = false;
+      stale.value = false;
+      editor.value.reset(table);
+    } else stale.value = true;
   } catch (cause) {
     if (mine !== loads) return;
     error.value = isFtError(cause) ? cause : { code: 'INTERNAL', message: String(cause), retryable: false };
@@ -87,6 +103,26 @@ async function loadTypes(): Promise<void> {
   types.value = await feature.core.schema
     .types({ connectionId: target.connectionId, database: target.database })
     .catch(() => []);
+}
+
+function applied(executed: number): void {
+  reviewing.value = false;
+  feature.toasts.show({
+    kind: 'success',
+    title:
+      executed === 1
+        ? t('structure.review.appliedOne', { name: ref.value?.name ?? '' })
+        : t('structure.review.applied', { count: executed, name: ref.value?.name ?? '' }),
+  });
+  resetOnLoad = true;
+  void load();
+}
+
+/** Part of a failed apply may have run: start over from what the table is now. */
+function failed(executed: number | null): void {
+  if (executed === 0) return;
+  resetOnLoad = true;
+  void load();
 }
 
 function discardAll(): void {
@@ -153,7 +189,12 @@ onBeforeUnmount(() => unsubscribe?.());
             >
               {{ t('structure.toolbar.discard') }}
             </CommonButton>
-            <CommonButton size="sm" :disabled="changes.length === 0" data-testid="structure.toolbar.review">
+            <CommonButton
+              size="sm"
+              :disabled="changes.length === 0"
+              data-testid="structure.toolbar.review"
+              @click="reviewing = true"
+            >
               {{
                 changes.length === 1
                   ? t('structure.toolbar.reviewOne')
@@ -185,6 +226,16 @@ onBeforeUnmount(() => unsubscribe?.());
           /></CommonTabsContent>
         </div>
       </CommonTabs>
+      <ReviewDialog
+        v-if="reviewing && operation && ref"
+        :op="operation"
+        :target="{ connectionId: ref.connectionId, database: ref.database }"
+        :title="t('structure.review.title', { name: ref.name })"
+        :destructive="changes.some((c) => c.change.kind.startsWith('drop'))"
+        @close="reviewing = false"
+        @applied="applied"
+        @failed="failed"
+      />
       <section
         v-if="changes.length > 0"
         class="max-h-48 overflow-auto border-t px-3 py-2"

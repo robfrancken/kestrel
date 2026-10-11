@@ -202,6 +202,23 @@
       "title": "Close {name} with pending changes?",
       "message": "The staged structure changes haven't been applied and will be lost.",
       "confirm": "Discard changes"
+    },
+    "review": {
+      "title": "Review changes to {name}",
+      "description": "These statements will run exactly as shown.",
+      "loading": "Generating the SQL…",
+      "transactional": "Runs in one transaction: if a statement fails, nothing is applied.",
+      "stepByStep": "Runs one statement at a time: if one fails, the ones before it stay applied.",
+      "typedName": "This is a production connection: you'll type {name} to confirm.",
+      "apply": "Apply {count} statements",
+      "applyOne": "Apply 1 statement",
+      "cancel": "Cancel",
+      "close": "Close",
+      "failed": "The change failed.",
+      "failedNothing": "The change failed and nothing was applied.",
+      "failedPartly": "Applied {executed} of {total} statements before this error. The structure has been reloaded.",
+      "applied": "Applied {count} statements to {name}",
+      "appliedOne": "Applied 1 statement to {name}"
     }
   }
 }
