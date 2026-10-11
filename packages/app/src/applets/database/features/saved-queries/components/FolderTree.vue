@@ -1,0 +1,271 @@
+<script setup lang="ts">
+import { CommonButton, CommonNativeSelect, CommonNativeSelectOption } from '@suite/ui-kit';
+import {
+  ChevronDown,
+  ChevronRight,
+  ExternalLink,
+  FileCode,
+  Folder,
+  FolderInput,
+  FolderOpen,
+  Pencil,
+  Trash2,
+} from '@lucide/vue';
+import { useVirtualList } from '@vueuse/core';
+import { computed, ref, toRef } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import type { TreeRow } from '../composables/library';
+
+// The saved-query tree as a flat, virtualized list of rows (role tree). Rows are draggable: drop a query or folder on
+// a folder to move it inside, on a query to put it just before that query. From the keyboard: Enter opens, F2
+// renames, Delete deletes, and "Move to folder" shows a folder select.
+const props = defineProps<{
+  rows: TreeRow[];
+  folders: { id: string; label: string }[];
+  canOpen: boolean;
+  scopeLabel: (connectionId: string | null) => string;
+}>();
+const emit = defineEmits<{
+  toggle: [folderId: string];
+  open: [queryId: string];
+  renameQuery: [queryId: string];
+  renameFolder: [folderId: string];
+  deleteQuery: [queryId: string];
+  deleteFolder: [folderId: string];
+  /** `beforeQueryId`: drop position; null = last in the folder. */
+  drop: [
+    item: { kind: 'query' | 'folder'; id: string },
+    folderId: string | null,
+    beforeQueryId: string | null,
+  ];
+}>();
+const { t } = useI18n();
+
+const ROW_HEIGHT = 28;
+const ROOT = '__root__';
+const { list, containerProps, wrapperProps } = useVirtualList(toRef(props, 'rows'), {
+  itemHeight: ROW_HEIGHT,
+  overscan: 20,
+});
+
+const dragging = ref<{ kind: 'query' | 'folder'; id: string } | null>(null);
+const over = ref<string | null>(null);
+const moving = ref<string | null>(null);
+
+const nameOf = (row: TreeRow): string =>
+  row.node.kind === 'folder' ? row.node.folder.name : row.node.query.name;
+
+function onDragStart(event: DragEvent, row: TreeRow): void {
+  dragging.value = { kind: row.node.kind, id: row.node.id };
+  event.dataTransfer?.setData('text/plain', nameOf(row));
+  if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+}
+
+function onDragOver(event: DragEvent, row: TreeRow): void {
+  if (!dragging.value || dragging.value.id === row.node.id) return;
+  event.preventDefault();
+  event.stopPropagation();
+  over.value = row.node.id;
+}
+
+function onDrop(event: DragEvent, row: TreeRow): void {
+  event.preventDefault();
+  event.stopPropagation();
+  const item = dragging.value;
+  dragging.value = null;
+  over.value = null;
+  if (!item || item.id === row.node.id) return;
+  if (row.node.kind === 'folder') emit('drop', item, row.node.id, null);
+  else emit('drop', item, row.node.query.folderId, item.kind === 'query' ? row.node.id : null);
+}
+
+function onRootDragOver(event: DragEvent): void {
+  if (dragging.value) event.preventDefault();
+}
+
+function onRootDrop(event: DragEvent): void {
+  event.preventDefault();
+  const item = dragging.value;
+  dragging.value = null;
+  over.value = null;
+  if (item) emit('drop', item, null, null);
+}
+
+function onDragEnd(): void {
+  dragging.value = null;
+  over.value = null;
+}
+
+function onKeydown(event: KeyboardEvent, row: TreeRow): void {
+  if (event.target !== event.currentTarget) return;
+  const { node } = row;
+  if (event.key === 'Enter') {
+    if (node.kind === 'query' && props.canOpen) emit('open', node.id);
+    else if (node.kind === 'folder') emit('toggle', node.id);
+  } else if (event.key === 'F2') {
+    if (node.kind === 'query') emit('renameQuery', node.id);
+    else emit('renameFolder', node.id);
+  } else if (event.key === 'Delete' || event.key === 'Backspace') {
+    if (node.kind === 'query') emit('deleteQuery', node.id);
+    else emit('deleteFolder', node.id);
+  } else if (node.kind === 'folder' && event.key === 'ArrowRight' && !row.expanded) {
+    emit('toggle', node.id);
+  } else if (node.kind === 'folder' && event.key === 'ArrowLeft' && row.expanded) {
+    emit('toggle', node.id);
+  } else return;
+  event.preventDefault();
+}
+
+function moveTo(queryId: string, value: unknown): void {
+  moving.value = null;
+  if (typeof value !== 'string' || value === '') return;
+  emit('drop', { kind: 'query', id: queryId }, value === ROOT ? null : value, null);
+}
+
+const moveLabel = computed(() => (row: TreeRow) => t('saved-queries.query.moveTo', { name: nameOf(row) }));
+</script>
+
+<template>
+  <div
+    v-bind="containerProps"
+    class="min-h-0 flex-1"
+    data-testid="saved-queries.root"
+    @dragover="onRootDragOver"
+    @drop="onRootDrop"
+  >
+    <div v-bind="wrapperProps" role="tree" :aria-label="t('saved-queries.panel.tree')">
+      <div
+        v-for="{ data: row } in list"
+        :key="row.node.id"
+        role="treeitem"
+        tabindex="0"
+        :aria-level="row.depth + 1"
+        :aria-expanded="row.node.kind === 'folder' ? row.expanded : undefined"
+        :draggable="true"
+        class="group hover:bg-accent/50 focus-visible:ring-ring flex items-center gap-1 pr-1 text-xs outline-none focus-visible:ring-2"
+        :class="{ 'bg-accent': over === row.node.id }"
+        :style="{ height: `${ROW_HEIGHT}px`, paddingLeft: `${4 + row.depth * 14}px` }"
+        :data-testid="`saved-queries.${row.node.kind}.${row.node.id}`"
+        @dragstart="onDragStart($event, row)"
+        @dragover="onDragOver($event, row)"
+        @drop="onDrop($event, row)"
+        @dragend="onDragEnd"
+        @keydown="onKeydown($event, row)"
+      >
+        <template v-if="row.node.kind === 'folder'">
+          <CommonButton
+            size="icon"
+            variant="ghost"
+            class="size-5"
+            tabindex="-1"
+            :aria-label="
+              t(row.expanded ? 'saved-queries.folder.collapse' : 'saved-queries.folder.expand', {
+                name: row.node.folder.name,
+              })
+            "
+            :data-testid="`saved-queries.folder.${row.node.id}.toggle`"
+            @click="emit('toggle', row.node.id)"
+          >
+            <ChevronDown v-if="row.expanded" class="size-3.5" />
+            <ChevronRight v-else class="size-3.5" />
+          </CommonButton>
+          <FolderOpen v-if="row.expanded" class="text-muted-foreground size-3.5 shrink-0" />
+          <Folder v-else class="text-muted-foreground size-3.5 shrink-0" />
+          <span class="min-w-0 flex-1 truncate font-medium">{{ row.node.folder.name }}</span>
+          <CommonButton
+            size="icon"
+            variant="ghost"
+            class="size-6"
+            :aria-label="t('saved-queries.folder.rename')"
+            :title="t('saved-queries.folder.rename')"
+            :data-testid="`saved-queries.folder.${row.node.id}.rename`"
+            @click="emit('renameFolder', row.node.id)"
+          >
+            <Pencil class="size-3.5" />
+          </CommonButton>
+          <CommonButton
+            size="icon"
+            variant="ghost"
+            class="size-6"
+            :aria-label="t('saved-queries.folder.delete')"
+            :title="t('saved-queries.folder.delete')"
+            :data-testid="`saved-queries.folder.${row.node.id}.delete`"
+            @click="emit('deleteFolder', row.node.id)"
+          >
+            <Trash2 class="size-3.5" />
+          </CommonButton>
+        </template>
+        <template v-else>
+          <FileCode class="text-muted-foreground ml-5 size-3.5 shrink-0" />
+          <span class="min-w-0 flex-1 truncate" :title="row.node.query.sql">{{ row.node.query.name }}</span>
+          <CommonNativeSelect
+            v-if="moving === row.node.id"
+            class="h-6 py-0 text-xs"
+            model-value=""
+            :aria-label="moveLabel(row)"
+            :data-testid="`saved-queries.query.${row.node.id}.moveTo`"
+            @update:model-value="moveTo(row.node.id, $event)"
+            @keydown.escape.stop="moving = null"
+          >
+            <CommonNativeSelectOption value="" disabled>{{ moveLabel(row) }}</CommonNativeSelectOption>
+            <CommonNativeSelectOption :value="ROOT">{{
+              t('saved-queries.topLevel')
+            }}</CommonNativeSelectOption>
+            <CommonNativeSelectOption v-for="option in folders" :key="option.id" :value="option.id">
+              {{ option.label }}
+            </CommonNativeSelectOption>
+          </CommonNativeSelect>
+          <span v-else class="text-muted-foreground max-w-24 shrink-0 truncate">
+            {{ scopeLabel(row.node.query.connectionId) }}
+          </span>
+          <CommonButton
+            v-if="canOpen"
+            size="icon"
+            variant="ghost"
+            class="size-6"
+            :aria-label="t('saved-queries.query.open')"
+            :title="t('saved-queries.query.open')"
+            :data-testid="`saved-queries.query.${row.node.id}.open`"
+            @click="emit('open', row.node.id)"
+          >
+            <ExternalLink class="size-3.5" />
+          </CommonButton>
+          <CommonButton
+            size="icon"
+            variant="ghost"
+            class="size-6"
+            :aria-label="t('saved-queries.query.move')"
+            :title="t('saved-queries.query.move')"
+            :data-testid="`saved-queries.query.${row.node.id}.move`"
+            @click="moving = moving === row.node.id ? null : row.node.id"
+          >
+            <FolderInput class="size-3.5" />
+          </CommonButton>
+          <CommonButton
+            size="icon"
+            variant="ghost"
+            class="size-6"
+            :aria-label="t('saved-queries.query.rename')"
+            :title="t('saved-queries.query.rename')"
+            :data-testid="`saved-queries.query.${row.node.id}.rename`"
+            @click="emit('renameQuery', row.node.id)"
+          >
+            <Pencil class="size-3.5" />
+          </CommonButton>
+          <CommonButton
+            size="icon"
+            variant="ghost"
+            class="size-6"
+            :aria-label="t('saved-queries.query.delete')"
+            :title="t('saved-queries.query.delete')"
+            :data-testid="`saved-queries.query.${row.node.id}.delete`"
+            @click="emit('deleteQuery', row.node.id)"
+          >
+            <Trash2 class="size-3.5" />
+          </CommonButton>
+        </template>
+      </div>
+    </div>
+  </div>
+</template>
