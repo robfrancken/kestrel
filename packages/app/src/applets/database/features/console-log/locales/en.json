@@ -1,0 +1,50 @@
+{
+  "console-log": {
+    "category": "Console",
+    "command": {
+      "toggle": "Toggle console log"
+    },
+    "panel": {
+      "title": "Console",
+      "list": "Statements sent to the database"
+    },
+    "filter": {
+      "origin": "Origin",
+      "anyOrigin": "All origins",
+      "status": "Status",
+      "anyStatus": "Any status"
+    },
+    "origin": {
+      "editor": "Editor",
+      "grid": "Grid",
+      "structure": "Structure",
+      "import": "Import",
+      "sqlFile": "SQL file",
+      "restore": "Restore",
+      "app": "App"
+    },
+    "status": {
+      "ok": "Succeeded",
+      "error": "Failed",
+      "cancelled": "Cancelled"
+    },
+    "count": "{count} statements",
+    "countOne": "1 statement",
+    "rowsOne": "1 row",
+    "rowsMany": "{count} rows",
+    "affectedOne": "1 row affected",
+    "affectedMany": "{count} rows affected",
+    "duration": {
+      "ms": "{value} ms",
+      "s": "{value} s"
+    },
+    "copy": "Copy SQL",
+    "copied": "SQL copied",
+    "clear": "Clear console",
+    "empty": {
+      "title": "No statements yet",
+      "description": "Every statement {brand} sends to this connection appears here.",
+      "noMatch": "No statements match these filters."
+    }
+  }
+}
