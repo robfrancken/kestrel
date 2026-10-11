@@ -1,5 +1,4 @@
 import {
-  isFtError,
   toFtError,
   type CsvImportOptions,
   type CsvPreview,
@@ -321,6 +320,3 @@ export function createImportWizard(ctx: FeatureContext, target: WizardTarget): I
     start,
   };
 }
-
-export const isReadOnlyError = (error: unknown): boolean =>
-  isFtError(error) && error.code === 'READ_ONLY_VIOLATION';

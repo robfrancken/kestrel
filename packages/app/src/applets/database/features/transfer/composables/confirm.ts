@@ -11,14 +11,16 @@ type Answer = { jobId: string } | ConfirmationRequired;
 const needsConfirmation = (answer: Answer): answer is ConfirmationRequired =>
   'status' in answer && answer.status === 'needsConfirmation';
 
-/** Resolves with the started job's id, or null when the user declined. */
+/** Resolves with the started job's id, or null when the user declined. `onAsk` sees the request before it shows. */
 export async function submitConfirmed(
   ctx: FeatureContext,
   origin: SafetyOrigin,
   call: (confirmationToken?: string) => Promise<Answer>,
+  onAsk?: (request: ConfirmationRequired) => void,
 ): Promise<string | null> {
   const first = await call();
   if (!needsConfirmation(first)) return first.jobId;
+  onAsk?.(first);
   const confirmed = await ctx.services.get('executionConfirm').confirm({ ...first, origin });
   if (!confirmed) return null;
   const second = await call(first.token);

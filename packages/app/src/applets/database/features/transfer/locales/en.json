@@ -3,7 +3,8 @@
     "category": "Transfer",
     "command": {
       "export": "Export…",
-      "importCsv": "Import CSV…"
+      "importCsv": "Import CSV…",
+      "runSqlFile": "Run SQL file…"
     },
     "cancel": "Cancel",
     "path": {
@@ -70,7 +71,8 @@
     },
     "readOnly": {
       "title": "This connection is read-only",
-      "import": "Safe mode is set to read-only, so nothing can be written here. Change the connection’s safe mode to import."
+      "import": "Safe mode is set to read-only, so nothing can be written here. Change the connection’s safe mode to import.",
+      "sqlFile": "Safe mode is set to read-only, so statements that write are rejected. Change the connection’s safe mode to run this file."
     },
     "import": {
       "title": "Import CSV",
@@ -111,6 +113,28 @@
       "emptyAsNull": "Empty as NULL",
       "trim": "Trim spaces",
       "start": "Import"
+    },
+    "target": {
+      "connection": "On {connection}",
+      "withDatabase": "On {connection}, database {database}"
+    },
+    "kind": {
+      "read": "READ",
+      "write": "WRITE",
+      "ddl": "DDL",
+      "transaction": "TRANSACTION",
+      "session": "SESSION",
+      "unknown": "UNKNOWN"
+    },
+    "summary": {
+      "statements": "{count} statement: {kinds}. | {count} statements: {kinds}.",
+      "destructive": "{count} destructive. | {count} destructive."
+    },
+    "sqlFile": {
+      "title": "Run SQL file",
+      "file": "SQL file",
+      "stopOnError": "Stop at the first error",
+      "start": "Run"
     }
   }
 }

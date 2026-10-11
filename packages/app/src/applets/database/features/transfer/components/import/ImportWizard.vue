@@ -1,8 +1,5 @@
 <script setup lang="ts">
 import {
-  CommonAlert,
-  CommonAlertDescription,
-  CommonAlertTitle,
   CommonButton,
   CommonDialog,
   CommonDialogContent,
@@ -14,17 +11,12 @@ import {
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import ErrorBlock from '../../../../../../shared/components/ErrorBlock.vue';
 import { useConnectionsStore } from '../../../../../../shell/stores/connections';
 import { useShell } from '../../../../../../shell/use-shell';
-import {
-  createImportWizard,
-  IMPORT_STEPS,
-  isReadOnlyError,
-  type ImportWizard,
-} from '../../composables/import-wizard';
+import { createImportWizard, IMPORT_STEPS, type ImportWizard } from '../../composables/import-wizard';
 import { useJobsStore } from '../../stores/jobs';
 import { useTransferUiStore } from '../../stores/ui';
+import SafetyError from '../SafetyError.vue';
 import FileStep from './FileStep.vue';
 import MappingStep from './MappingStep.vue';
 import OptionsStep from './OptionsStep.vue';
@@ -65,7 +57,6 @@ watch(
 const step = computed(() => wizard.value?.step.value ?? 'file');
 const stepNumber = computed(() => IMPORT_STEPS.indexOf(step.value) + 1);
 const error = computed(() => wizard.value?.error.value ?? null);
-const readOnly = computed(() => isReadOnlyError(error.value));
 const canContinue = computed(() => wizard.value?.canContinue.value ?? false);
 const busy = computed(() => wizard.value?.busy.value ?? false);
 
@@ -102,11 +93,12 @@ async function primary(): Promise<void> {
         <TargetStep v-else-if="step === 'target'" :wizard="wizard" />
         <MappingStep v-else-if="step === 'mapping'" :wizard="wizard" />
         <OptionsStep v-else :wizard="wizard" />
-        <CommonAlert v-if="readOnly" variant="destructive" data-testid="transfer.import.readOnly">
-          <CommonAlertTitle>{{ t('transfer.readOnly.title') }}</CommonAlertTitle>
-          <CommonAlertDescription>{{ t('transfer.readOnly.import') }}</CommonAlertDescription>
-        </CommonAlert>
-        <ErrorBlock v-else-if="error" :error="error" data-testid="transfer.import.error" />
+        <SafetyError
+          v-if="error"
+          :error="error"
+          test-id="transfer.import"
+          :read-only-text="t('transfer.readOnly.import')"
+        />
         <CommonDialogFooter>
           <CommonButton
             type="button"

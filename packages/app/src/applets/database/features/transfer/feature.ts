@@ -1,5 +1,5 @@
 import { ftError, type ExportSource, type ObjectRef } from '@suite/contracts';
-import { Download, Upload } from '@lucide/vue';
+import { Download, FileCode, Upload } from '@lucide/vue';
 
 import { defineFeature, type FeatureContext } from '../../../../shell/types';
 import { useTransferUiStore } from './stores/ui';
@@ -48,6 +48,17 @@ export default defineFeature({
       run: (args) => {
         const ref = (args as { ref?: ObjectRef } | undefined)?.ref ?? null;
         useTransferUiStore().open({ kind: 'importCsv', connectionId: connectionOf(ref?.connectionId), ref });
+      },
+    },
+    {
+      id: 'transfer.runSqlFile',
+      title: 'transfer.command.runSqlFile',
+      category: 'transfer.category',
+      icon: FileCode,
+      when: hasConnection,
+      run: (args) => {
+        const given = (args as { connectionId?: string } | undefined)?.connectionId;
+        useTransferUiStore().open({ kind: 'runSqlFile', connectionId: connectionOf(given) });
       },
     },
   ],
