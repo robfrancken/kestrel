@@ -4,11 +4,12 @@ import { CommonButton, CommonCheckbox, CommonNativeSelect, CommonNativeSelectOpt
 import { computed, ref, shallowRef, watch, watchEffect } from 'vue';
 
 import { DataGrid, type GridMenuItem, type GridTarget } from '../src/index';
+import { useDemoEditState } from './edit-state';
 import { createSyntheticSource } from './synthetic-source';
 
 // The demo harness (WP 1.9 item 12): `pnpm --filter @suite/grid dev`. The browser tests drive it through its
 // data-testids and the query string: ?rows=, ?latency= (ms), ?cacheRows=, ?rowNumbers=1, ?theme=dark,
-// ?density=comfortable.
+// ?density=comfortable, ?readOnly=1. Edits the grid emits are staged in a local edit state (the playground).
 const query = new URLSearchParams(window.location.search);
 const numberParam = (name: string): number | undefined => {
   const raw = query.get(name);
@@ -26,6 +27,7 @@ const dark = ref(query.get('theme') === 'dark');
 const density = ref<'compact' | 'comfortable'>(
   query.get('density') === 'comfortable' ? 'comfortable' : 'compact',
 );
+const readOnly = ref(query.get('readOnly') === '1');
 const sort = shallowRef<SortSpec[]>([]);
 const lastEvent = ref('');
 
@@ -33,7 +35,11 @@ const lastEvent = ref('');
 const source = computed(() =>
   createSyntheticSource({ rows: rows.value, latencyMs: latency.value, cacheRows }),
 );
-watch(source, () => (sort.value = []));
+const edits = useDemoEditState(computed(() => source.value.rowCount.value));
+watch(source, () => {
+  sort.value = [];
+  edits.discard();
+});
 
 // Theme and density live on <html>, as in the app (03 §3); the grid follows data-density.
 watchEffect(() => {
@@ -79,6 +85,19 @@ function onSort(event: { sort: SortSpec[] }): void {
         <CommonCheckbox v-model="rowNumbers" data-testid="demo.rowNumbers" />
         Row numbers
       </label>
+      <label class="flex items-center gap-1.5">
+        <CommonCheckbox v-model="readOnly" data-testid="demo.readOnly" />
+        Read-only
+      </label>
+      <CommonButton
+        variant="outline"
+        size="sm"
+        data-testid="demo.discard"
+        :disabled="edits.pending.value === 0"
+        @click="edits.discard()"
+      >
+        Discard {{ edits.pending.value }} changes
+      </CommonButton>
       <CommonButton variant="outline" size="sm" data-testid="demo.theme" @click="dark = !dark">
         {{ dark ? 'Light theme' : 'Dark theme' }}
       </CommonButton>
@@ -93,6 +112,8 @@ function onSort(event: { sort: SortSpec[] }): void {
         :row-numbers="rowNumbers"
         alternate-rows
         :context-menu="contextMenu"
+        :edit-state="edits.editState.value"
+        :read-only="readOnly"
         @sort-change="onSort"
         @header-filter="log('header-filter', $event)"
         @column-resize="log('column-resize', $event)"
@@ -101,7 +122,22 @@ function onSort(event: { sort: SortSpec[] }): void {
         @selection-change="log('selection-change', $event)"
         @copy="log('copy', $event)"
         @paste="log('paste', $event)"
-        @delete-rows="log('delete-rows', $event)"
+        @delete-rows="
+          log('delete-rows', $event);
+          edits.deleteRows($event);
+        "
+        @edit="
+          log('edit', $event);
+          edits.edit($event);
+        "
+        @set-null="
+          log('set-null', $event);
+          edits.setNull($event);
+        "
+        @insert-row="
+          log('insert-row', $event);
+          edits.insertRow();
+        "
         @open-cell="log('open-cell', $event)"
         @follow-fk="log('follow-fk', $event)"
       />

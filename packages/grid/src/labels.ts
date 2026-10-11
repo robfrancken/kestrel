@@ -26,6 +26,25 @@ export interface GridLabels {
   sortRemoved: string;
   ascending: string;
   descending: string;
+  /** Editing (WP 1.9 item 6): menu items, the popover editor and inline validation errors. */
+  editCell: string;
+  setNull: string;
+  setDefault: string;
+  insertRow: string;
+  save: string;
+  cancel: string;
+  /** The in-cell editor's accessible name: `{column}` is replaced by the column name. */
+  editorName: string;
+  required: string;
+  invalidNumber: string;
+  invalidInteger: string;
+  invalidDecimal: string;
+  invalidBoolean: string;
+  invalidEnum: string;
+  invalidDate: string;
+  invalidTime: string;
+  invalidTimestamp: string;
+  invalidJson: string;
 }
 
 export const DEFAULT_LABELS: GridLabels = {
@@ -51,4 +70,21 @@ export const DEFAULT_LABELS: GridLabels = {
   sortRemoved: 'Sort removed',
   ascending: 'ascending',
   descending: 'descending',
+  editCell: 'Edit cell',
+  setNull: 'Set NULL',
+  setDefault: 'Set DEFAULT',
+  insertRow: 'Insert row',
+  save: 'Save',
+  cancel: 'Cancel',
+  editorName: 'Edit {column}',
+  required: 'A value is required',
+  invalidNumber: 'Enter a number',
+  invalidInteger: 'Enter a whole number',
+  invalidDecimal: 'Enter a decimal number',
+  invalidBoolean: 'Enter true or false',
+  invalidEnum: 'Choose one of the listed values',
+  invalidDate: 'Enter a date as YYYY-MM-DD',
+  invalidTime: 'Enter a time as HH:MM:SS',
+  invalidTimestamp: 'Enter a date and time as YYYY-MM-DD HH:MM:SS',
+  invalidJson: 'Enter valid JSON',
 };
