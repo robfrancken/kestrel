@@ -1,0 +1,69 @@
+{
+  "history": {
+    "category": "History",
+    "command": {
+      "show": "Show query history"
+    },
+    "panel": {
+      "title": "History"
+    },
+    "search": {
+      "label": "Search history",
+      "placeholder": "Search history…"
+    },
+    "filter": {
+      "connection": "Connection",
+      "allConnections": "All connections",
+      "status": "Status",
+      "anyStatus": "Any status",
+      "range": "Date",
+      "ranges": {
+        "any": "Any time",
+        "today": "Today",
+        "week": "Last 7 days",
+        "month": "Last 30 days"
+      }
+    },
+    "status": {
+      "ok": "Succeeded",
+      "error": "Failed",
+      "cancelled": "Cancelled"
+    },
+    "entry": {
+      "open": "Open in new tab",
+      "insert": "Insert at cursor",
+      "insertNewTab": "Open in new tab with this SQL",
+      "copy": "Copy SQL",
+      "delete": "Delete from history",
+      "meta": "{connection} · {when} · {figures}",
+      "separator": " · ",
+      "rowsOne": "1 row",
+      "rowsMany": "{count} rows",
+      "affectedOne": "1 row affected",
+      "affectedMany": "{count} rows affected"
+    },
+    "duration": {
+      "ms": "{value} ms",
+      "s": "{value} s"
+    },
+    "clear": {
+      "connection": "Clear this connection's history",
+      "all": "Clear all history",
+      "connectionTitle": "Clear history",
+      "connectionMessage": "Delete every history entry for {name}? This can't be undone.",
+      "allTitle": "Clear all history",
+      "allMessage": "Delete every history entry for every connection? This can't be undone.",
+      "confirm": "Clear history"
+    },
+    "copied": "SQL copied",
+    "loadMore": "Load more",
+    "loading": "Loading…",
+    "end": "End of history",
+    "empty": {
+      "title": "No history yet",
+      "description": "Statements you run appear here.",
+      "noMatch": "No statements match these filters."
+    },
+    "error": "Couldn't load history: {message}"
+  }
+}
