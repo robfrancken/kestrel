@@ -6,7 +6,12 @@
     },
     "command": {
       "newTab": "New query tab",
-      "renameTab": "Rename query tab"
+      "renameTab": "Rename query tab",
+      "run": "Run statement",
+      "runAll": "Run all",
+      "cancel": "Cancel run",
+      "explain": "Explain",
+      "format": "Format SQL"
     },
     "rename": {
       "title": "Rename query tab",
@@ -43,6 +48,9 @@
       "active": "Transaction open",
       "failed": "Transaction failed",
       "unknown": "Transaction unknown"
+    },
+    "error": {
+      "readOnly": "This connection is read-only, so {brand} rejected the write. Change the safe-mode level to run it."
     }
   }
 }

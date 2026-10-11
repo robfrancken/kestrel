@@ -1,12 +1,14 @@
-import { FileCode } from '@lucide/vue';
+import { FileCode, ListChecks, Play, Square, Telescope, WandSparkles } from '@lucide/vue';
 import type { TabState } from '@suite/contracts';
 import { v7 as uuidv7 } from 'uuid';
+import { watchEffect } from 'vue';
 
 import { useConnectionsStore } from '../../../../shell/stores/connections';
 import { useSettingsStore } from '../../../../shell/stores/settings';
 import { useWorkspaceStore } from '../../../../shell/stores/workspace';
 import { defineFeature, type FeatureContext, type TabOf } from '../../../../shell/types';
-import { DEFAULT_PAYLOAD, type QueryTabPayload } from './composables/tab-controller';
+import { formatTab } from './composables/format';
+import { DEFAULT_PAYLOAD, type QueryTab, type QueryTabPayload } from './composables/tab-controller';
 import {
   createQueryTabs,
   QUERY_TAB_TYPE,
@@ -71,8 +73,17 @@ export async function openQueryTab(
   const controller = tabs.create(tab, args.sql ?? '');
   ctx.tabs.open(tab);
   await controller.ready;
+  if (args.run) void controller.flow.runAll();
   return tab.id;
 }
+
+/** The query tab a command acts on: the one named in its args, or the active one. */
+function target(args: { tabId?: string } | undefined): QueryTab | null {
+  const tabId = tabArg(args);
+  return tabId === null ? null : (queryTabs()?.get(tabId) ?? null);
+}
+
+const onQueryTab = (c: { 'tab.type': string | null }): boolean => c['tab.type'] === QUERY_TAB_TYPE;
 
 const tabArg = (args: { tabId?: string } | undefined): string | null =>
   args?.tabId ?? (isQuery(feature?.tabs.active() ?? null) ? (feature?.tabs.active()?.id ?? null) : null);
@@ -128,16 +139,76 @@ export default defineFeature({
         if (title?.trim()) ctx.tabs.update(tabId, { title: title.trim() });
       },
     },
+    {
+      id: 'query.run',
+      title: 'query.command.run',
+      category: 'query.category',
+      icon: Play,
+      keybinding: { key: 'Mod+Enter' },
+      when: onQueryTab,
+      run: (args: { tabId?: string } | undefined) => target(args)?.flow.runStatement(),
+    },
+    {
+      id: 'query.runAll',
+      title: 'query.command.runAll',
+      category: 'query.category',
+      icon: ListChecks,
+      keybinding: { key: 'Mod+Shift+Enter' },
+      when: onQueryTab,
+      run: (args: { tabId?: string } | undefined) => target(args)?.flow.runAll(),
+    },
+    {
+      id: 'query.cancel',
+      title: 'query.command.cancel',
+      category: 'query.category',
+      icon: Square,
+      keybinding: { key: 'Mod+.' },
+      when: (c) => onQueryTab(c) && c['query.running'],
+      run: (args: { tabId?: string } | undefined) => target(args)?.flow.cancel(),
+    },
+    {
+      id: 'query.explain',
+      title: 'query.command.explain',
+      category: 'query.category',
+      icon: Telescope,
+      keybinding: { key: 'Mod+Alt+E' },
+      when: onQueryTab,
+      run: (args: { tabId?: string } | undefined) => target(args)?.flow.runStatement({ explain: true }),
+    },
+    {
+      id: 'query.format',
+      title: 'query.command.format',
+      category: 'query.category',
+      icon: WandSparkles,
+      keybinding: { key: 'Shift+Alt+F' },
+      when: onQueryTab,
+      run: (args: { tabId?: string } | undefined) => {
+        const tab = target(args);
+        if (tab) formatTab(tab);
+      },
+    },
   ],
   menus: [
     { menu: 'app.file', command: 'query.newTab', group: '1-new' },
     { menu: 'app.query', command: 'query.newTab', group: '1-tab' },
     { menu: 'app.query', command: 'query.renameTab', group: '1-tab' },
+    { menu: 'app.query', command: 'query.run', group: '2-run', order: 1 },
+    { menu: 'app.query', command: 'query.runAll', group: '2-run', order: 2 },
+    { menu: 'app.query', command: 'query.cancel', group: '2-run', order: 3 },
+    { menu: 'app.query', command: 'query.explain', group: '2-run', order: 4 },
+    { menu: 'app.query', command: 'query.format', group: '3-edit', order: 1 },
   ],
   setup(ctx) {
     feature = ctx;
     const tabs = createQueryTabs({ ctx, settings: useSettingsStore(), connections: useConnectionsStore() });
+    // `query.running` follows the active tab (spec 02 §9.2).
+    const stopRunning = watchEffect(() => {
+      const active = ctx.context.get('tab.id');
+      const tab = active === null ? null : tabs.peek(active);
+      ctx.context.set('query.running', tab?.running.value ?? false);
+    });
     return () => {
+      stopRunning();
       void tabs.disposeAll();
       releaseQueryTabs(tabs);
       feature = null;

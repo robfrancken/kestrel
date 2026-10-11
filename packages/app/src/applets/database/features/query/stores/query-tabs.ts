@@ -12,6 +12,8 @@ export interface QueryTabs {
   readonly deps: QueryTabDeps;
   /** The tab's controller, created on first use for a query tab that exists. */
   get(tabId: string): QueryTab | null;
+  /** The tab's controller if it exists, without creating it. */
+  peek(tabId: string): QueryTab | null;
   /** Creates the controller of a tab being opened, with its starting text. */
   create(tab: TabState, initialText?: string): QueryTab;
   /** Disposes a tab's controller; `closing` also deletes its draft and closes its session. */
@@ -36,6 +38,7 @@ export function createQueryTabs(deps: QueryTabDeps): QueryTabs {
       const tab = deps.ctx.tabs.find((t) => t.id === tabId && t.type === QUERY_TAB_TYPE);
       return tab ? registry.create(tab) : null;
     },
+    peek: (tabId) => controllers.get(tabId) ?? null,
     create(tab, initialText) {
       const controller = markRaw(createQueryTab(tab, deps, initialText));
       controllers.set(tab.id, controller);

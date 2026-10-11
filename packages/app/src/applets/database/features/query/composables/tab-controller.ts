@@ -1,5 +1,5 @@
 import type { Draft, TabState } from '@suite/contracts';
-import type { CursorChangeEvent, SqlEditorApi } from '@suite/sql-editor';
+import type { CursorChangeEvent, RunEvent, SqlEditorApi } from '@suite/sql-editor';
 import type { SqlDialect } from '@suite/sql-tools';
 import { effectScope, nextTick, shallowRef, watch, type ShallowRef } from 'vue';
 
@@ -7,6 +7,8 @@ import type { useConnectionsStore } from '../../../../../shell/stores/connection
 import type { useSettingsStore } from '../../../../../shell/stores/settings';
 import type { FeatureContext } from '../../../../../shell/types';
 import { createDraftSaver } from './drafts';
+import { createRunFlow, type RunFlow, type RunOptions, type RunOutcome } from './run';
+import { createRunTracker, type RunState } from './run-events';
 import { createTabSession, type TabSession } from './session';
 
 // One query tab's state (WP 2.3 item 1). It outlives the tab's component, which mounts only while the tab is on
@@ -43,6 +45,13 @@ export interface QueryTab {
   readonly editor: ShallowRef<SqlEditorApi | null>;
   /** Whether a run is in progress (WP 2.3 item 3). */
   readonly running: ShallowRef<boolean>;
+  /** The last run's progress, messages and results. */
+  readonly run: ShallowRef<RunState | null>;
+  readonly failure: RunFlow['failure'];
+  readonly pinned: RunFlow['pinned'];
+  readonly flow: RunFlow;
+  /** An editor `run` event. */
+  runEvent(event: RunEvent, options?: RunOptions): Promise<RunOutcome>;
   readonly session: TabSession['state'];
   readonly sessionHandle: TabSession;
   readonly deps: QueryTabDeps;
@@ -78,6 +87,20 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
   const loaded = shallowRef(false);
   const running = shallowRef(false);
   const session = createTabSession(core, connectionId, id);
+  const tracker = createRunTracker(core);
+  const flow = createRunFlow({
+    core,
+    services: ctx.services,
+    settings: deps.settings,
+    connectionId,
+    sessionKey: session.key,
+    tracker,
+    running,
+    text: () => text.value,
+    cursor: () => cursor.value,
+    selection: () => selection.value,
+    dialect: () => dialectOf(connections.byId(connectionId)?.engine),
+  });
   /** A restored cursor and selection waiting for the editor. */
   let restore: { cursor: number; selection: { from: number; to: number } | null } | null = null;
 
@@ -159,6 +182,11 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
     selection,
     editor,
     running,
+    run: tracker.state,
+    failure: flow.failure,
+    pinned: flow.pinned,
+    flow,
+    runEvent: (event, options) => flow.run(event.sql, event.sqlOffset, options),
     session: session.state,
     sessionHandle: session,
     deps,
@@ -186,6 +214,7 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
     async dispose(closing) {
       scope.stop();
       session.dispose();
+      tracker.dispose();
       if (typeof window !== 'undefined') window.removeEventListener('pagehide', onPageHide);
       saver.dispose();
       if (!closing) {
@@ -194,7 +223,8 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
       }
       // Kept in the closed tab's payload for "Reopen closed tab".
       patchPayload({ closedText: text.value });
-      await Promise.allSettled([core.drafts.delete({ tabId: id }), session.close()]);
+      await flow.cancel().catch(() => undefined);
+      await Promise.allSettled([core.drafts.delete({ tabId: id }), session.close(), flow.closeAll()]);
     },
   };
 }
