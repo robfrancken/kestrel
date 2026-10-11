@@ -36,7 +36,11 @@
     "test:env:status": "pnpm --filter @suite/test-env run status",
     "test:env:check": "pnpm --filter @suite/test-env run check",
     "test:env:swap-host-key": "pnpm --filter @suite/test-env run swap-host-key",
-    "licenses:check": "node scripts/check-licenses.mjs"
+    "licenses:check": "node scripts/check-licenses.mjs",
+    "docs:dev": "pnpm --filter @suite/docs-site dev",
+    "docs:build": "pnpm --filter @suite/docs-site build",
+    "docs:test": "pnpm --filter @suite/docs-site test",
+    "docs:screenshots": "node scripts/placeholder.mjs \"docs:screenshots (docs site screenshots)\" 3.5"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -1,0 +1,91 @@
+import { brand, withBrand } from './brand';
+import { defineConfig } from 'vitepress';
+
+import { brandPageData, brandPlugin } from './brand-plugin';
+
+// The docs site (WP 3.5). Every name comes from @suite/brand; pages write {brand} (see brand-plugin.ts).
+// DOCS_BASE is the path the site is served under: '/<repo>/' on GitHub Pages, '/' on a custom domain.
+
+export default defineConfig({
+  title: brand.name,
+  description: withBrand('{brand}: free, open-source desktop developer tools for macOS, Windows and Linux.'),
+  base: process.env['DOCS_BASE'] ?? '/',
+  lang: 'en-GB',
+  cleanUrls: true,
+  lastUpdated: false,
+  // Outside .vitepress so ESLint (which lints dot-folders) skips the pre-bundled dependencies.
+  cacheDir: 'node_modules/.vitepress-cache',
+  srcExclude: ['**/README.md', '__tests__/**', 'scripts/**', '.toy-driver/**'],
+  markdown: {
+    config: (md) => {
+      md.use(brandPlugin, { name: brand.name });
+    },
+  },
+  transformPageData: (pageData) => brandPageData(pageData, brand.name),
+  themeConfig: {
+    search: { provider: 'local' },
+    socialLinks: [{ icon: 'github', link: brand.website }],
+    nav: [
+      { text: 'Install', link: '/install' },
+      { text: 'Guide', link: '/getting-started' },
+      { text: 'Shortcuts', link: '/shortcuts' },
+      { text: 'FAQ', link: '/faq' },
+      { text: 'Contributing', link: '/contributing/architecture' },
+    ],
+    sidebar: {
+      '/contributing/': [
+        {
+          text: 'Contributing',
+          items: [
+            { text: 'Architecture', link: '/contributing/architecture' },
+            { text: 'Development setup', link: '/contributing/setup' },
+            { text: 'Work packages', link: '/contributing/work-packages' },
+            { text: 'Writing a feature', link: '/contributing/writing-a-feature' },
+            { text: 'Writing a driver', link: '/contributing/driver-guide' },
+            { text: 'Releases', link: '/contributing/release' },
+          ],
+        },
+      ],
+      '/': [
+        {
+          text: 'Start',
+          items: [
+            { text: 'Install', link: '/install' },
+            { text: 'Getting started', link: '/getting-started' },
+          ],
+        },
+        {
+          text: 'User guide',
+          items: [
+            { text: 'Connections and SSH', link: '/guide/connections-and-ssh' },
+            { text: 'Navigation', link: '/guide/navigation' },
+            { text: 'Data grid and editing', link: '/guide/data-grid' },
+            { text: 'SQL editor', link: '/guide/sql-editor' },
+            { text: 'Structure', link: '/guide/structure' },
+            { text: 'Safety', link: '/guide/safety' },
+            { text: 'Import, export and backup', link: '/guide/import-export-backup' },
+            { text: 'Settings', link: '/guide/settings' },
+            { text: 'Keyboard shortcuts', link: '/shortcuts' },
+          ],
+        },
+        {
+          text: withBrand('Switching to {brand}'),
+          items: [
+            { text: 'From TablePlus', link: '/migrate/tableplus' },
+            { text: 'From DBeaver', link: '/migrate/dbeaver' },
+            { text: 'From Beekeeper Studio', link: '/migrate/beekeeper-studio' },
+            { text: 'From Sequel Ace', link: '/migrate/sequel-ace' },
+          ],
+        },
+        {
+          text: 'Help',
+          items: [
+            { text: 'FAQ', link: '/faq' },
+            { text: 'Troubleshooting', link: '/troubleshooting' },
+          ],
+        },
+      ],
+    },
+    footer: { message: withBrand('{brand} is free and open source, under the MIT licence.') },
+  },
+});
