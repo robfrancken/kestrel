@@ -55,9 +55,21 @@ const empty: TableStructure = {
 // Every column is new, so every engine can order them.
 const editor = createStagedEditor(empty, { columnReorder: true });
 editor.addColumn();
-staged.set(props.tab.id, editor);
 
 const name = shallowRef('');
+// Closing asks only once something was entered: the starter column alone isn't work to lose.
+staged.set(
+  props.tab.id,
+  editor,
+  () =>
+    name.value.trim() !== '' ||
+    editor.draft.columns.some((c) => c.name.trim() !== '' || typeText(c.type) !== '') ||
+    editor.draft.columns.length > 1 ||
+    [editor.draft.indexes, editor.draft.foreignKeys, editor.draft.checks, editor.draft.uniques].some(
+      (list) => list.length > 0,
+    ) ||
+    editor.draft.comment.trim() !== '',
+);
 const options = reactive<Record<string, string>>({});
 const section = shallowRef('columns');
 const types = shallowRef<DataTypeSpec[]>([]);

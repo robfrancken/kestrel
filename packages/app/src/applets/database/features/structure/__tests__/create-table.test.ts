@@ -49,6 +49,25 @@ describe('create table', () => {
     expect(byTestId('structure.toolbar.review')?.hasAttribute('disabled')).toBe(true);
   });
 
+  it('closes an untouched create tab without asking, and asks once something is entered', async () => {
+    const opened = await startCreate(CONNECTION_IDS.localSqlite, 'main', null);
+    const first = opened.shell.tabs.active()?.id ?? '';
+    expect(await opened.shell.tabs.close(first)).toBe(true);
+    expect(byTestId('shell.dialog')).toBeNull();
+
+    await opened.shell.featureContext.commands.execute('structure.createTable', {
+      database: 'main',
+      schema: null,
+    });
+    await waitFor('structure.create', 20_000);
+    await type('structure.create.name', 'draft');
+    const second = opened.shell.tabs.active()?.id ?? '';
+    const closing = opened.shell.tabs.close(second);
+    await waitFor('shell.dialog');
+    await click('shell.dialog.cancel');
+    expect(await closing).toBe(false);
+  });
+
   it('shows engine-specific table options', async () => {
     await startCreate(CONNECTION_IDS.localSqlite, 'main', null);
     await showSection('options');

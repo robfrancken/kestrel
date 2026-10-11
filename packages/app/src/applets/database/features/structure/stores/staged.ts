@@ -222,18 +222,22 @@ export function createStagedEditor(
 
 /** The editors of the open structure tabs, by tab id (spec 03 §6: per-tab state, disposed with the tab). */
 export const useStagedStore = defineStore('structure.staged', () => {
-  const editors = shallowRef(new Map<string, StagedEditor>());
+  const editors = shallowRef(new Map<string, { editor: StagedEditor; dirty: () => boolean }>());
   return {
-    get: (tabId: string): StagedEditor | undefined => editors.value.get(tabId),
-    set(tabId: string, editor: StagedEditor): void {
-      editors.value = new Map(editors.value).set(tabId, editor);
+    get: (tabId: string): StagedEditor | undefined => editors.value.get(tabId)?.editor,
+    /** `dirty` overrides "has staged changes" (create mode counts the table name and its starter column). */
+    set(tabId: string, editor: StagedEditor, dirty?: () => boolean): void {
+      editors.value = new Map(editors.value).set(tabId, {
+        editor,
+        dirty: dirty ?? (() => editor.changes.value.length > 0),
+      });
     },
     dispose(tabId: string): void {
       const next = new Map(editors.value);
       next.delete(tabId);
       editors.value = next;
     },
-    /** Whether the tab has staged changes (asked before closing it). */
-    dirty: (tabId: string): boolean => (editors.value.get(tabId)?.changes.value.length ?? 0) > 0,
+    /** Whether closing the tab would lose work (asked before closing it). */
+    dirty: (tabId: string): boolean => editors.value.get(tabId)?.dirty() ?? false,
   };
 });
