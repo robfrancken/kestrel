@@ -16,7 +16,7 @@
     "test:contract": "tsc --noEmit -p test/contract && vitest run --config test/contract/_harness/vitest.config.ts",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:web": "pnpm -r --if-present run test:web",
-    "test:e2e": "tsc --noEmit -p e2e && playwright test --project e2e",
+    "test:e2e": "tsc --noEmit -p e2e && playwright test --project e2e --workers=2",
     "ui:add": "pnpm --filter @suite/ui-kit ui:add",
     "ui:wrap": "pnpm --filter @suite/ui-kit ui:wrap",
     "ui:check": "pnpm --filter @suite/ui-kit ui:check",

@@ -6,6 +6,8 @@ import { brand } from '@suite/brand';
 import type { CoreClient } from '@suite/rpc';
 
 import type { MainTestHooks } from '../../apps/desktop/src/main/test-hooks';
+import { detectAvailable, unmetRequirements, type Requirement } from '../requires';
+import { testDatabases, type TestDatabases } from '../seed/databases';
 import { connectCoreClient } from './core-client';
 import { freshDataDir, removeDataDir } from './data-dir';
 
@@ -104,7 +106,19 @@ export function mainHookFor(app: ElectronApplication): MainHook {
     );
 }
 
+export interface AppOptions {
+  /** What the test needs from the machine; it is skipped, with the reason, where any of it is unavailable. */
+  requires: Requirement[];
+}
+
+export interface AppWorkerOptions {
+  /** What this machine offers, probed once per worker. Self-tests override it. */
+  available: Requirement[];
+}
+
 export interface AppFixtures {
+  /** Skips the test before anything starts when `requires` isn't met. */
+  requirementsMet: void;
   /** This test's SUITE_DATA_DIR, removed after the test. */
   dataDir: string;
   app: ElectronApplication;
@@ -113,11 +127,29 @@ export interface AppFixtures {
   /** A typed core client over a window port of `page`, for seeding and assertions. */
   core: CoreClient;
   mainHook: MainHook;
+  /** Per-test databases on the server engines, dropped after the test. */
+  databases: TestDatabases;
 }
 
-export const test = base.extend<AppFixtures>({
-  // eslint-disable-next-line no-empty-pattern -- Playwright requires the destructuring pattern.
-  dataDir: async ({}, use) => {
+export const test = base.extend<AppOptions & AppFixtures, AppWorkerOptions>({
+  requires: [[], { option: true }],
+  available: [
+    // eslint-disable-next-line no-empty-pattern -- Playwright requires the destructuring pattern.
+    async ({}, use) => {
+      await use(await detectAvailable());
+    },
+    { option: true, scope: 'worker' },
+  ],
+  requirementsMet: [
+    async ({ requires, available }, use, testInfo) => {
+      const reason = unmetRequirements(requires, new Set(available));
+      testInfo.skip(reason !== null, reason ?? '');
+      await use();
+    },
+    { auto: true },
+  ],
+  dataDir: async ({ requirementsMet }, use) => {
+    void requirementsMet;
     const dataDir = freshDataDir();
     try {
       await use(dataDir);
@@ -145,6 +177,14 @@ export const test = base.extend<AppFixtures>({
       await use(core);
     } finally {
       core.close();
+    }
+  },
+  databases: async ({ core }, use) => {
+    const databases = testDatabases(core);
+    try {
+      await use(databases);
+    } finally {
+      await databases.dropAll();
     }
   },
   mainHook: async ({ app }, use) => {
