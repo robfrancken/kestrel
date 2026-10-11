@@ -19,6 +19,38 @@ export interface ExportParams {
   filePath: string;
 }
 
+const WINDOWS_RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)$/i;
+
+/** A table name as a file name: no path separators or characters Windows refuses, never `.`/`..` or a device name. */
+function fileSafe(name: string): string {
+  // eslint-disable-next-line no-control-regex
+  const safe = name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_');
+  if (/^\.*$/.test(safe)) return '_';
+  return WINDOWS_RESERVED.test(safe) ? `_${safe}` : safe;
+}
+
+/**
+ * One file name per table for a several-table export: the table's name, the schema added when two tables share a
+ * name, then a counter, so no file replaces another.
+ */
+export function exportFileNames(
+  refs: { schema: string | null; name: string }[],
+  extension: string,
+): string[] {
+  const counts = new Map<string, number>();
+  for (const ref of refs) counts.set(ref.name, (counts.get(ref.name) ?? 0) + 1);
+  const used = new Set<string>();
+  return refs.map((ref, i) => {
+    const qualified =
+      i > 0 && (counts.get(ref.name) ?? 0) > 1 && ref.schema ? `${ref.schema}.${ref.name}` : ref.name;
+    const base = fileSafe(qualified);
+    let name = `${base}.${extension}`;
+    for (let n = 2; used.has(name.toLowerCase()); n++) name = `${base}-${n}.${extension}`;
+    used.add(name.toLowerCase());
+    return name;
+  });
+}
+
 function connectionsOf(source: ExportSource): string[] {
   switch (source.kind) {
     case 'table':
@@ -95,9 +127,10 @@ export async function startExport(
   await requireFolder(several ? filePath : path.dirname(filePath));
   for (const connectionId of connectionsOf(source)) await ensureOpen(services, connectionId, origin);
   const units = await resolveSource(services, source);
-  const targets = several
-    ? units.map((u) => path.join(filePath, `${u.tableName}.${EXTENSIONS[params.format]}`))
-    : [filePath];
+  const targets =
+    source.kind === 'tables'
+      ? exportFileNames(source.refs, EXTENSIONS[params.format]).map((name) => path.join(filePath, name))
+      : [filePath];
   const known = units.map((u) => u.total);
   const total = known.every((t) => t !== null) ? known.reduce<number>((a, b) => a + (b ?? 0), 0) : null;
   const connectionId = units[0]?.connectionId ?? '';

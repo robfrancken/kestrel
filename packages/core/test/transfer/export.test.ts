@@ -5,7 +5,7 @@ import type { CellValue, ExportFormat, ExportOptions } from '@suite/contracts';
 import { postgresDescriptor } from '@suite/driver-postgres';
 import { describe, expect, it, vi } from 'vitest';
 
-import { startExport } from '../../src/transfer/export/export';
+import { exportFileNames, startExport } from '../../src/transfer/export/export';
 import { resolveSource } from '../../src/transfer/export/sources';
 import { createExportFormatter, createTempFileWriter } from '../../src/transfer/export/writer';
 import { setupTransfer } from './setup';
@@ -393,5 +393,28 @@ describe('export sources', () => {
     } finally {
       process.off('unhandledRejection', onUnhandled);
     }
+  });
+});
+
+describe('exportFileNames', () => {
+  const ref = (schema: string | null, name: string) => ({ schema, name });
+
+  it('names each file after its table', () => {
+    expect(exportFileNames([ref('public', 'users'), ref('public', 'orders')], 'csv')).toEqual([
+      'users.csv',
+      'orders.csv',
+    ]);
+  });
+
+  it('adds the schema when two tables share a name, then a counter', () => {
+    expect(
+      exportFileNames([ref('public', 'users'), ref('audit', 'users'), ref('audit', 'users')], 'csv'),
+    ).toEqual(['users.csv', 'audit.users.csv', 'audit.users-2.csv']);
+  });
+
+  it('keeps every file inside the folder and valid on Windows', () => {
+    expect(
+      exportFileNames([ref(null, '../x'), ref(null, 'a:b*c?"<>|'), ref(null, '..'), ref(null, 'CON')], 'sql'),
+    ).toEqual(['.._x.sql', 'a_b_c_____.sql', '_.sql', '_CON.sql']);
   });
 });

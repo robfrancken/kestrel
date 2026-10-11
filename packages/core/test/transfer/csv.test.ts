@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import type { CsvImportOptions, TableDefinition } from '@suite/contracts';
@@ -368,6 +368,38 @@ describe('startImportCsv', () => {
     expect(errors[1]).toMatch(/^3,.*NOT NULL.*,2,\\N$/);
     expect(errors[2]).toMatch(/^5,.*2 columns.*,4$/);
   });
+
+  it('stops within 2 s on cancel, rolling the transaction back and leaving no files', async () => {
+    const t = setupTransfer({ init: PEOPLE_TABLE });
+    const file = path.join(t.dir, 'big.csv');
+    const lines = ['id,name'];
+    for (let i = 1; i <= 200_000; i++) lines.push(`${i},name ${i}`);
+    writeFileSync(file, `${lines.join('\n')}\n`);
+    const started = await startImportCsv(
+      t.core.services,
+      {
+        filePath: file,
+        target: { kind: 'existing', ref: peopleRef },
+        mapping: [
+          { source: 0, target: 'id' },
+          { source: 1, target: 'name' },
+        ],
+        options: { ...OPTIONS, batchRows: 100, onError: 'skip' },
+      },
+      t.origin,
+    );
+    if (!('jobId' in started)) throw new Error('expected a job');
+    await vi.waitFor(() => expect(t.core.services.jobs.list()[0]?.processed).toBeGreaterThan(0), {
+      timeout: 10_000,
+    });
+    const at = Date.now();
+    t.core.services.jobs.cancel(started.jobId);
+    expect((await t.finished(started.jobId)).status).toBe('cancelled');
+    expect(Date.now() - at).toBeLessThan(2000);
+    await vi.waitFor(() => expect(rowsOf(t.dbFile, 'SELECT count(*) AS n FROM people')).toEqual([{ n: 0 }]));
+    expect(existsSync(`${file}.errors.csv`)).toBe(false);
+    expect(readdirSync(t.dir).filter((f) => f.endsWith('.part'))).toEqual([]);
+  }, 30_000);
 
   it('asks for confirmation on production and runs with the token', async () => {
     const t = setupTransfer({ init: PEOPLE_TABLE, config: { environment: 'production' } });

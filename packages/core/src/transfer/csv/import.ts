@@ -17,7 +17,7 @@ import { runtimeInternals } from '../../runtime/internals';
 import type { CoreServices, InternalSessionKey, JobHandle, ManagedSession, OriginPort } from '../../services';
 import { ensureOpen, jobSession, plural, throwIfCancelled } from '../common';
 import { createExportFormatter } from '../export/writer';
-import { createTempFileWriter, removeQuietly } from '../io';
+import { createTempFileWriter, removeQuietly, type TempFileWriter } from '../io';
 import { readCsv } from './parse';
 import { readLayout } from './preview';
 
@@ -202,7 +202,8 @@ async function importRows(
   const skip = options.onError === 'skip';
   const { format } = await readLayout(filePath, options, 1);
   const reader = readCsv(filePath, format, options);
-  const bad: BadRow[] = [];
+  const errorsFile = `${filePath}.errors.csv`;
+  const bad = createErrorsLog(errorsFile, width, header ? await columnNames(filePath, options) : null);
   let imported = 0;
   let read = 0;
   let batch: { tuple: string; row: { line: number; raw: string[] } }[] = [];
@@ -267,9 +268,10 @@ async function importRows(
           throwIfCancelled(job.signal);
           const error = await attempt(`${prefix} ${row.tuple}`);
           if (error === null) imported++;
-          else bad.push({ line: row.row.line, error: message(error), raw: row.row.raw });
+          else bad.add({ line: row.row.line, error: message(error), raw: row.row.raw });
         }
     }
+    await bad.drain();
     job.progress({ processed: read, unit: 'rows' });
   }
 
@@ -287,7 +289,7 @@ async function importRows(
       if (record.raw.length !== width) {
         const error = `Expected ${width} columns, found ${record.raw.length}`;
         if (!skip) throw ftError('INVALID_INPUT', `Line ${record.line}: ${error}`);
-        bad.push({ line: record.line, error, raw: record.raw });
+        bad.add({ line: record.line, error, raw: record.raw });
         continue;
       }
       const tuple = tupleOf(record.values);
@@ -298,22 +300,20 @@ async function importRows(
       if (batch.length >= options.batchRows) await flush();
     }
     await flush();
+    await bad.drain();
     if (transaction) await exec('COMMIT');
   } catch (error) {
     reader.close();
+    await bad.abort();
     if (transaction) await exec('ROLLBACK').catch(() => undefined);
     throw error;
   }
   job.progress({ processed: read, total: read, unit: 'rows' });
 
-  const errorsFile = `${filePath}.errors.csv`;
-  if (bad.length === 0) {
-    await removeQuietly(errorsFile);
-    return { summary: `${plural(imported, 'row')} imported into ${plan.ref.name}` };
-  }
-  await writeErrors(errorsFile, bad, width, header ? await columnNames(filePath, params.options) : null);
+  const skipped = await bad.finish();
+  if (skipped === 0) return { summary: `${plural(imported, 'row')} imported into ${plan.ref.name}` };
   return {
-    summary: `${plural(imported, 'row')} imported into ${plan.ref.name}, ${bad.length} skipped (see ${path.basename(errorsFile)})`,
+    summary: `${plural(imported, 'row')} imported into ${plan.ref.name}, ${skipped} skipped (see ${path.basename(errorsFile)})`,
   };
 }
 
@@ -321,24 +321,50 @@ async function columnNames(filePath: string, options: CsvImportOptions): Promise
   return (await readLayout(filePath, options, 1)).columns;
 }
 
-/** `<file>.errors.csv`: the line, the error, then the row's fields as read. */
-async function writeErrors(
-  file: string,
-  bad: BadRow[],
-  width: number,
-  names: string[] | null,
-): Promise<void> {
+interface ErrorsLog {
+  add(row: BadRow): void;
+  /** Writes the rows added since the last drain, in line order. */
+  drain(): Promise<void>;
+  /** Commits the file (or removes a stale one when nothing went wrong); resolves with the rows written. */
+  finish(): Promise<number>;
+  /** Removes the partial file. */
+  abort(): Promise<void>;
+}
+
+/**
+ * `<file>.errors.csv`: the line, the error, then the row's fields as read. Bad rows are written as each batch settles,
+ * so a file full of them never sits in memory; the file is created with the first one.
+ */
+function createErrorsLog(file: string, width: number, names: string[] | null): ErrorsLog {
   const columns = ['line', 'error', ...(names ?? Array.from({ length: width }, (_, i) => `column${i + 1}`))];
   const formatter = createExportFormatter('csv', { nullText: '' }, { columns, tableName: 'errors' });
-  const writer = await createTempFileWriter(file);
-  try {
-    await writer.write(formatter.begin());
-    const ordered = [...bad].sort((a, b) => a.line - b.line);
-    await writer.write(formatter.rows(ordered.map((b) => [b.line, b.error, ...b.raw])));
-    await writer.write(formatter.end());
-    await writer.commit();
-  } catch (error) {
-    await writer.abort();
-    throw error;
-  }
+  let writer: TempFileWriter | null = null;
+  let pending: BadRow[] = [];
+  let written = 0;
+  return {
+    add: (row) => pending.push(row),
+    async drain() {
+      if (pending.length === 0) return;
+      const rows = pending.sort((a, b) => a.line - b.line);
+      pending = [];
+      if (!writer) {
+        writer = await createTempFileWriter(file);
+        await writer.write(formatter.begin());
+      }
+      await writer.write(formatter.rows(rows.map((b) => [b.line, b.error, ...b.raw])));
+      written += rows.length;
+    },
+    async finish() {
+      if (!writer) {
+        await removeQuietly(file);
+        return 0;
+      }
+      await writer.write(formatter.end());
+      await writer.commit();
+      return written;
+    },
+    async abort() {
+      await writer?.abort();
+    },
+  };
 }

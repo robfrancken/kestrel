@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import type { BackupOptions, RestoreOptions } from '@suite/contracts';
 import Database from 'better-sqlite3';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { startBackup } from '../../src/transfer/backup';
 import { startRestore } from '../../src/transfer/restore';
@@ -85,6 +85,32 @@ describe('SQLite backup', () => {
     expect(info?.processed).toBeGreaterThan(0);
     expect(info?.processed).toBe(info?.total);
   });
+
+  it('stops within 2 s on cancel and leaves no partial file', async () => {
+    const t = setupTransfer({
+      init: `CREATE TABLE big (s TEXT);
+        WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 200000)
+        INSERT INTO big SELECT printf('%.500c', 'x') FROM n;`,
+    });
+    const target = path.join(t.dir, 'backup.db');
+    const { jobId } = await startBackup(
+      t.core.services,
+      { connectionId: 'conn-1', database: null, filePath: target, options: BACKUP },
+      t.origin,
+    );
+    await vi.waitFor(() => expect(t.core.services.jobs.list()[0]?.processed).toBeGreaterThan(0), {
+      timeout: 10_000,
+      interval: 5,
+    });
+    const at = Date.now();
+    t.core.services.jobs.cancel(jobId);
+    const done = await t.finished(jobId);
+    expect(Date.now() - at).toBeLessThan(2000);
+    // A backup that completed before the cancel landed is reported ok; otherwise nothing is left behind.
+    if (done.status === 'cancelled') expect(existsSync(target)).toBe(false);
+    else expect(done.status).toBe('ok');
+    await vi.waitFor(() => expect(readdirSync(t.dir).filter((f) => f.endsWith('.part'))).toEqual([]));
+  }, 30_000);
 
   it('fails with IO_ERROR before starting when the folder does not exist', async () => {
     const t = setupTransfer({ init: DATA });
