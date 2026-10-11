@@ -12,7 +12,7 @@ import {
   Trash2,
 } from '@lucide/vue';
 import { useVirtualList } from '@vueuse/core';
-import { computed, ref, toRef } from 'vue';
+import { computed, nextTick, ref, toRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import type { TreeRow } from '../composables/library';
@@ -117,11 +117,24 @@ function onKeydown(event: KeyboardEvent, row: TreeRow): void {
   event.preventDefault();
 }
 
-function moveTo(queryId: string, value: unknown): void {
+/** "Move to folder": shows a folder select in the row and focuses it. */
+async function toggleMove(row: TreeRow): Promise<void> {
+  moving.value = moving.value === row.node.id ? null : row.node.id;
+  if (moving.value === null) return;
+  await nextTick();
+  document
+    .querySelector<HTMLSelectElement>(`[data-testid="saved-queries.${row.node.kind}.${row.node.id}.moveTo"]`)
+    ?.focus();
+}
+
+function moveTo(row: TreeRow, value: unknown): void {
   moving.value = null;
   if (typeof value !== 'string' || value === '') return;
-  emit('drop', { kind: 'query', id: queryId }, value === ROOT ? null : value, null);
+  emit('drop', { kind: row.node.kind, id: row.node.id }, value === ROOT ? null : value, null);
 }
+
+/** A folder can't move into itself; the library also refuses its subfolders. */
+const targetsFor = (row: TreeRow) => props.folders.filter((f) => f.id !== row.node.id);
 
 const moveLabel = computed(() => (row: TreeRow) => t('saved-queries.query.moveTo', { name: nameOf(row) }));
 </script>
@@ -173,6 +186,34 @@ const moveLabel = computed(() => (row: TreeRow) => t('saved-queries.query.moveTo
           <FolderOpen v-if="row.expanded" class="text-muted-foreground size-3.5 shrink-0" />
           <Folder v-else class="text-muted-foreground size-3.5 shrink-0" />
           <span class="min-w-0 flex-1 truncate font-medium">{{ row.node.folder.name }}</span>
+          <CommonNativeSelect
+            v-if="moving === row.node.id"
+            class="h-6 py-0 text-xs"
+            model-value=""
+            :aria-label="moveLabel(row)"
+            :data-testid="`saved-queries.${row.node.kind}.${row.node.id}.moveTo`"
+            @update:model-value="moveTo(row, $event)"
+            @keydown.escape.stop="moving = null"
+          >
+            <CommonNativeSelectOption value="" disabled>{{ moveLabel(row) }}</CommonNativeSelectOption>
+            <CommonNativeSelectOption :value="ROOT">{{
+              t('saved-queries.topLevel')
+            }}</CommonNativeSelectOption>
+            <CommonNativeSelectOption v-for="option in targetsFor(row)" :key="option.id" :value="option.id">
+              {{ option.label }}
+            </CommonNativeSelectOption>
+          </CommonNativeSelect>
+          <CommonButton
+            size="icon"
+            variant="ghost"
+            class="size-6"
+            :aria-label="t('saved-queries.folder.move')"
+            :title="t('saved-queries.folder.move')"
+            :data-testid="`saved-queries.folder.${row.node.id}.move`"
+            @click="toggleMove(row)"
+          >
+            <FolderInput class="size-3.5" />
+          </CommonButton>
           <CommonButton
             size="icon"
             variant="ghost"
@@ -204,15 +245,15 @@ const moveLabel = computed(() => (row: TreeRow) => t('saved-queries.query.moveTo
             class="h-6 py-0 text-xs"
             model-value=""
             :aria-label="moveLabel(row)"
-            :data-testid="`saved-queries.query.${row.node.id}.moveTo`"
-            @update:model-value="moveTo(row.node.id, $event)"
+            :data-testid="`saved-queries.${row.node.kind}.${row.node.id}.moveTo`"
+            @update:model-value="moveTo(row, $event)"
             @keydown.escape.stop="moving = null"
           >
             <CommonNativeSelectOption value="" disabled>{{ moveLabel(row) }}</CommonNativeSelectOption>
             <CommonNativeSelectOption :value="ROOT">{{
               t('saved-queries.topLevel')
             }}</CommonNativeSelectOption>
-            <CommonNativeSelectOption v-for="option in folders" :key="option.id" :value="option.id">
+            <CommonNativeSelectOption v-for="option in targetsFor(row)" :key="option.id" :value="option.id">
               {{ option.label }}
             </CommonNativeSelectOption>
           </CommonNativeSelect>
@@ -238,7 +279,7 @@ const moveLabel = computed(() => (row: TreeRow) => t('saved-queries.query.moveTo
             :aria-label="t('saved-queries.query.move')"
             :title="t('saved-queries.query.move')"
             :data-testid="`saved-queries.query.${row.node.id}.move`"
-            @click="moving = moving === row.node.id ? null : row.node.id"
+            @click="toggleMove(row)"
           >
             <FolderInput class="size-3.5" />
           </CommonButton>

@@ -12,7 +12,7 @@ through `savedQueries.list`, so nothing here is imported by it.
   `savedQueries.move` call; a folder move is one `savedQueries.saveFolder`. Both change the tree at once and put it
   back, with an error toast, if the core rejects them. A folder can't move into itself or its own subfolder.
 - **Keyboard:** Tab to a row; Enter opens a query or toggles a folder, ←/→ collapse and expand, F2 renames,
-  Delete deletes (after confirmation), and "Move to folder" shows a folder select.
+  Delete deletes (after confirmation), and "Move to folder" (queries and folders) shows a focused folder select.
 - **Delete a folder:** its queries and subfolders move to the folder above (the core does this).
 
 ## Commands

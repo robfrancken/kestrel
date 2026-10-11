@@ -305,6 +305,38 @@ describe('history panel', () => {
     expect(byTestId(`history.entry.${FIRST}.copy`)).not.toBeNull();
   });
 
+  it('shows a statement run while the panel is open', async () => {
+    await openPanel();
+    const sql = 'SELECT fresh_statement';
+    app!.mock.state.history.push({
+      id: 'fresh-1',
+      connectionId: CONNECTION_IDS.localSqlite,
+      connectionName: 'local.sqlite',
+      database: null,
+      sql,
+      executedAt: '2026-10-11T10:00:00.000Z',
+      durationMs: 1,
+      status: 'ok',
+      rowCount: 1,
+      rowsAffected: null,
+      errorMessage: null,
+      origin: 'editor',
+    });
+    app!.mock.state.console({
+      connectionId: CONNECTION_IDS.localSqlite,
+      sessionKey: 'tab:1',
+      origin: 'editor',
+      sql,
+      startedAt: '2026-10-11T10:00:00.000Z',
+      durationMs: 1,
+      status: 'ok',
+      rowCount: 1,
+      rowsAffected: null,
+      error: null,
+    });
+    await waitFor('history.entry.fresh-1', 3000);
+  });
+
   it('loads the next page from the list end', async () => {
     await openPanel();
     expect(byTestId('history.loadMore')).toBeNull();

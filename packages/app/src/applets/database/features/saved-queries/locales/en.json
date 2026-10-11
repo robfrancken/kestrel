@@ -30,6 +30,7 @@
       "expand": "Expand {name}",
       "collapse": "Collapse {name}",
       "rename": "Rename folder",
+      "move": "Move folder",
       "delete": "Delete folder"
     },
     "topLevel": "Top level",

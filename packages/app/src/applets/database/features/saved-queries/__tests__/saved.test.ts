@@ -199,6 +199,21 @@ describe('saved-queries panel', () => {
     expect((await list()).queries.find((q) => q.id === TOP)?.folderId).toBe(MONTHLY);
   });
 
+  it('moves a folder from the keyboard, focusing the folder select', async () => {
+    await openPanel();
+    await click(`saved-queries.folder.${MONTHLY}.move`);
+    const select = await waitFor(`saved-queries.folder.${MONTHLY}.moveTo`);
+    expect(document.activeElement).toBe(select);
+    await choose(`saved-queries.folder.${MONTHLY}.moveTo`, '__root__');
+    expect((await list()).folders.find((f) => f.id === MONTHLY)?.parentId).toBeNull();
+  });
+
+  it('focuses the query move select when it opens', async () => {
+    await openPanel();
+    await click(`saved-queries.query.${TOP}.move`);
+    expect(document.activeElement).toBe(await waitFor(`saved-queries.query.${TOP}.moveTo`));
+  });
+
   it('drags a folder into another folder', async () => {
     await openPanel();
     await click('saved-queries.newFolder');

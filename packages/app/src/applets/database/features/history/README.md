@@ -10,6 +10,7 @@ Searchable query history (WP 2.3 item 7, SQL-7): a right panel over the core's `
   end, or with "Load more" from the keyboard. The cursor is `before`, an `executedAt` that the core compares strictly,
   so the next page is asked for from 1 ms after the last entry, widened by the entries already shown at that
   timestamp, and duplicates are dropped by id. Nothing is skipped unless more than 500 entries share one timestamp.
+- **New statements** appear while the panel is open: a `console.entry` from anything but the app's introspection refreshes the list (debounced 500 ms) when it is scrolled to the top.
 - **Per entry:** open in a new tab, insert at cursor, copy SQL, delete (`history.delete`).
 - **Clear** the active connection's history or everything (`history.clear`), after a confirmation.
 

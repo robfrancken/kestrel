@@ -2,7 +2,7 @@
 import type { HistoryEntry as Entry } from '@suite/contracts';
 import { CommonButton, CommonInput, CommonNativeSelect, CommonNativeSelectOption } from '@suite/ui-kit';
 import { Eraser, Trash2 } from '@lucide/vue';
-import { useVirtualList } from '@vueuse/core';
+import { useDebounceFn, useVirtualList } from '@vueuse/core';
 import { computed, onBeforeUnmount, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -72,8 +72,12 @@ const filtered = computed(
     filters.value.range !== 'any',
 );
 
+/** While the list is scrolled to the top, newly run statements are added; further down, the view stays put. */
+let atTop = true;
+
 function onScroll(event: Event): void {
   const el = event.target as HTMLElement;
+  atTop = el.scrollTop < ROW_HEIGHT;
   if (el.scrollHeight - el.scrollTop - el.clientHeight < PREFETCH_PX) void history.loadMore();
 }
 
@@ -113,8 +117,20 @@ async function clear(scope: 'connection' | 'all'): Promise<void> {
   await history.refresh();
 }
 
+// The core records history for every statement it runs and has no history event (spec 02 §5.16), so a console entry
+// from anything but the app's own introspection means there may be a new entry.
+const refreshSoon = useDebounceFn(() => {
+  if (atTop) void history.refresh();
+}, 500);
+const off = core.on('console.entry', (entry) => {
+  if (entry.origin !== 'app') void refreshSoon();
+});
+
 onMounted(() => void history.refresh());
-onBeforeUnmount(() => history.dispose());
+onBeforeUnmount(() => {
+  off();
+  history.dispose();
+});
 </script>
 
 <template>
