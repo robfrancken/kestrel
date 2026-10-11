@@ -86,10 +86,14 @@ The grid never applies an edit. It emits `edit { row, column, value }` (an `Edit
   `bigint`, JSON keeps the raw text the user typed (it is only parsed to check it), and dates and times are never
   parsed into a `Date`. Empty input outside text is NULL in a nullable column and an error otherwise; in a text
   column it is the empty string.
-- **Finishing:** Enter commits and stays, Tab and Shift+Tab commit and move, Escape cancels, a click outside
-  commits a valid value and discards an invalid one. Each edit finishes once; a value equal to the cell's emits
-  nothing. Focus returns to the grid with the edited cell active (or the next one, for Tab). The editor sits in its
-  pane outside the virtualized rows, so it survives its row scrolling out and back.
+- **Finishing:** Enter commits and stays, Tab and Shift+Tab commit and move, Escape cancels. Each edit finishes
+  once; an editor nobody typed in commits the value it started from, so a NULL stays NULL, and a value equal to
+  the cell's emits nothing. Focus returns to the grid with the edited cell active (or the next one, for Tab).
+  Clicking elsewhere commits a valid value (an invalid one is discarded, except in the popover, which stays open
+  with its error) and leaves focus where the user clicked; the window going to the background leaves the edit
+  open. Keys during IME composition belong to the IME. The editor sits in its pane outside the virtualized rows,
+  so it survives its row scrolling out and back; it closes, emitting nothing, when the source, its columns or the
+  number of rows change under it.
 - **Menu:** on a cell, "Edit cell", "Set NULL" (one `set-null` for the selected editable, nullable cells), "Set
   DEFAULT" (one `edit` with `{ $default: true }` per selected editable cell) and "Insert row" (also on the gutter;
   `after` is the row). They stay in the menu, disabled, where they don't apply. Bulk actions act on at most 10,000
@@ -97,7 +101,7 @@ The grid never applies an edit. It emits `edit { row, column, value }` (an `Edit
 - **Delete / Backspace** on cells emits one `set-null` for the nullable ones and an `edit` with `''` for
   non-nullable text cells; other cells are left alone.
 - **Read-only:** with `readOnly`, or on a column with `editable: false`, no editor opens by any path (Enter, F2,
-  typing, the menu), nothing is cleared, Set NULL and Set DEFAULT skip the cell, and Mod+V emits no `paste` when
+  typing, the menu), nothing is cleared (a read-only grid emits no `delete-rows` either), Set NULL and Set DEFAULT skip the cell, and Mod+V emits no `paste` when
   the active cell can't be edited. Deleted rows can't be edited either.
 
 ## Edit-state overlay
