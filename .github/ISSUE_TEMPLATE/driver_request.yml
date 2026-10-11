@@ -1,0 +1,40 @@
+name: Database engine request
+description: Ask for {brand} to support another database engine.
+labels: [driver]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        {brand} supports PostgreSQL, MySQL, MariaDB and SQLite today. Drivers are self-contained packages, and the
+        [driver guide](https://robfrancken.github.io/FreeTable/contributing/driver-guide) explains how to write one.
+  - type: input
+    id: engine
+    attributes:
+      label: Engine
+      placeholder: DuckDB
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions you use
+      placeholder: 1.2 and later
+  - type: textarea
+    id: why
+    attributes:
+      label: How do you use it?
+      description: What you'd do with it in {brand}, and anything the engine does differently (schemas, types, how you connect).
+    validations:
+      required: true
+  - type: input
+    id: client
+    attributes:
+      label: Node.js client library
+      description: A maintained library with a permissive licence (MIT, Apache-2.0, BSD or ISC), if you know one.
+      placeholder: '@duckdb/node-api (MIT)'
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Contributing
+      options:
+        - label: I'd like to help write the driver.
