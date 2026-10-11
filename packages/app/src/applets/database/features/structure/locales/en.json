@@ -15,7 +15,8 @@
     "tab": {
       "newTable": "New table",
       "loading": "Loading structure…",
-      "loadFailed": "Couldn't load the structure of {name}"
+      "loadFailed": "Couldn't load the structure of {name}",
+      "stale": "This table changed elsewhere while you had pending changes. Review them against the new structure, or discard all to reload."
     },
     "section": {
       "columns": "Columns",
@@ -44,7 +45,15 @@
       "yes": "Yes",
       "no": "No",
       "pk": "PK",
-      "empty": "No columns."
+      "empty": "No columns.",
+      "add": "Add column",
+      "move": "Move",
+      "moveUp": "Move up",
+      "moveDown": "Move down",
+      "drop": "Drop",
+      "dropOf": "Drop column {name}",
+      "restoreOf": "Keep column {name}",
+      "primaryKeyOf": "Primary key: {name}"
     },
     "indexes": {
       "name": "Name",
@@ -52,8 +61,23 @@
       "unique": "Unique",
       "method": "Method",
       "where": "Where",
-      "primary": "(primary key)",
-      "empty": "No indexes."
+      "primary": "primary key",
+      "empty": "No indexes.",
+      "add": "Add index",
+      "drop": "Drop index",
+      "restore": "Keep index",
+      "autoName": "Automatic",
+      "column": "Column {n}",
+      "expression": "Expression…",
+      "order": "Order",
+      "orderDefault": "Default",
+      "asc": "Ascending",
+      "desc": "Descending",
+      "removeColumn": "Remove column",
+      "addColumn": "Column",
+      "concurrently": "Concurrently",
+      "ofConstraint": "backs a unique constraint",
+      "fixed": "{name} · {columns} · {role}"
     },
     "foreignKeys": {
       "name": "Name",
@@ -70,7 +94,16 @@
         "cascade": "Cascade",
         "setNull": "Set null",
         "setDefault": "Set default"
-      }
+      },
+      "add": "Add foreign key",
+      "drop": "Drop foreign key",
+      "restore": "Keep foreign key",
+      "chooseTable": "Choose a table",
+      "chooseColumn": "Choose a column",
+      "localColumn": "Column {n}",
+      "referencedColumn": "Referenced column {n}",
+      "removeColumn": "Remove column pair",
+      "addColumn": "Column pair"
     },
     "constraints": {
       "checks": "Checks",
@@ -79,7 +112,11 @@
       "expression": "Expression",
       "columns": "Columns",
       "noChecks": "No check constraints.",
-      "noUniques": "No unique constraints."
+      "noUniques": "No unique constraints.",
+      "addCheck": "Add check",
+      "addUnique": "Add unique constraint",
+      "drop": "Drop constraint",
+      "restore": "Keep constraint"
     },
     "triggers": {
       "name": "Name",
@@ -102,6 +139,69 @@
         "rows": "Rows",
         "size": "Size"
       }
+    },
+    "toolbar": {
+      "review": "Review {count} changes",
+      "reviewOne": "Review 1 change",
+      "discard": "Discard all"
+    },
+    "pending": {
+      "title": "Pending changes",
+      "heading": "Pending changes ({count})",
+      "undo": "Undo: {change}",
+      "state": "Change",
+      "marker": {
+        "added": "Added",
+        "changed": "Changed",
+        "dropped": "Dropped"
+      }
+    },
+    "typePicker": {
+      "choose": "Choose a type",
+      "builtIn": "Built-in",
+      "userDefined": "User-defined",
+      "length": "Length",
+      "precision": "Precision",
+      "scale": "Scale",
+      "current": "Current"
+    },
+    "default": {
+      "none": "No default",
+      "null": "NULL",
+      "literal": "Value",
+      "expression": "Expression",
+      "literalValue": "Default value",
+      "expressionValue": "Default expression"
+    },
+    "change": {
+      "addColumn": "Add column {name} {type} {details}",
+      "alterColumn": "Change column {name}: {details}",
+      "dropColumn": "Drop column {name}",
+      "renameColumn": "Rename column {name} to {newName}",
+      "addIndex": "Add index {name} on ({columns})",
+      "addUniqueIndex": "Add unique index {name} on ({columns})",
+      "dropIndex": "Drop index {name}",
+      "addForeignKey": "Add foreign key {name}: ({columns}) references {table} ({referenced})",
+      "dropForeignKey": "Drop foreign key {name}",
+      "addCheck": "Add check {name}: {expression}",
+      "dropCheck": "Drop check {name}",
+      "addUnique": "Add unique constraint {name} on ({columns})",
+      "dropUnique": "Drop unique constraint {name}",
+      "setPrimaryKey": "Set primary key ({columns})",
+      "dropPrimaryKey": "Remove the primary key",
+      "setComment": "Set table comment: {comment}",
+      "clearComment": "Remove the table comment",
+      "default": "default {value}",
+      "first": "first",
+      "after": "after {column}",
+      "autoIncrement": "auto increment",
+      "comment": "comment {comment}",
+      "unnamed": "(automatic name)"
+    },
+    "close": {
+      "title": "Close {name} with pending changes?",
+      "message": "The staged structure changes haven't been applied and will be lost.",
+      "confirm": "Discard changes"
     }
   }
 }

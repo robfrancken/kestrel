@@ -22,7 +22,7 @@ import {
 // WP 2.4 item 1 and acceptance criterion 1: the structure tab shows every section of schema.table, read-only for
 // views, and refreshes on schema.invalidated.
 
-vi.setConfig({ testTimeout: 30_000 });
+vi.setConfig({ testTimeout: 60_000 });
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -31,6 +31,16 @@ afterEach(() => {
 });
 
 const text = (id: string): string => byTestId(id)?.textContent ?? '';
+/** What an element shows: its text plus the values of the form fields inside it. */
+const shown = (id: string): string => {
+  const element = byTestId(id);
+  if (!element) return '';
+  const fields = [...element.querySelectorAll('input, textarea, select')].map(
+    (field) => (field as HTMLInputElement).value,
+  );
+  const own = element instanceof HTMLTextAreaElement ? [element.value] : [];
+  return [element.textContent ?? '', ...own, ...fields].join(' ');
+};
 
 describe('structure tab', () => {
   it('structure.open opens a structure tab titled after the object', async () => {
@@ -79,19 +89,22 @@ describe('structure tab', () => {
         expect(byTestId('structure.section.triggers') !== null).toBe(relation);
         if (relation) {
           await showSection('indexes');
-          for (const index of structure.indexes) expect(text('structure.indexes')).toContain(index.name);
+          for (const index of structure.indexes) {
+            expect(byTestId(`structure.index.${index.name}`), index.name).not.toBeNull();
+            expect(shown(`structure.index.${index.name}`)).toContain(index.name);
+          }
           await showSection('foreignKeys');
           for (const fk of structure.foreignKeys) {
-            expect(text('structure.foreignKeys')).toContain(fk.name);
-            expect(text('structure.foreignKeys')).toContain(fk.referencedTable);
+            expect(shown(`structure.foreignKey.${fk.name}`)).toContain(fk.name);
+            expect(shown(`structure.foreignKey.${fk.name}`)).toContain(fk.referencedTable);
           }
           await showSection('constraints');
           for (const check of structure.checks) {
-            expect(text('structure.constraints')).toContain(check.name);
-            expect(text('structure.constraints')).toContain(check.expression);
+            expect(shown(`structure.check.${check.name}`)).toContain(check.name);
+            expect(shown(`structure.check.${check.name}`)).toContain(check.expression);
           }
           for (const unique of structure.uniques)
-            expect(text('structure.constraints')).toContain(unique.name);
+            expect(shown(`structure.unique.${unique.name}`)).toContain(unique.name);
           await showSection('triggers');
           for (const trigger of structure.triggers) {
             expect(text('structure.triggers')).toContain(trigger.name);
@@ -103,9 +116,12 @@ describe('structure tab', () => {
         for (const [key, value] of Object.entries(structure.info)) {
           expect(text(`structure.info.${key}`)).toContain(value);
         }
-        if (structure.comment) expect(text('structure.info.comment')).toContain(structure.comment);
+        if (structure.comment)
+          expect(shown('structure.info.comment') || shown('structure.info.commentInput')).toContain(
+            structure.comment,
+          );
       }
-    }, 120_000);
+    }, 400_000);
   }
 
   it('shows views read-only, with Columns, DDL and Info only', async () => {

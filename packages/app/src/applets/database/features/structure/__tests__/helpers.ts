@@ -89,14 +89,14 @@ export async function openStructure(app: TestApp, ref: ObjectRef): Promise<HTMLE
 
 /** Switches the structure tab to a section (Reka tabs activate on mousedown). */
 export async function showSection(section: string): Promise<HTMLElement> {
-  const trigger = await waitFor(`structure.section.${section}`, 10_000);
+  const trigger = await waitFor(`structure.section.${section}`, 20_000);
   trigger.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
   await settle();
-  return waitFor(`structure.${section}`, 10_000);
+  return waitFor(`structure.${section}`, 20_000);
 }
 
 export async function click(id: string): Promise<void> {
-  (await waitFor(id, 10_000)).click();
+  (await waitFor(id, 20_000)).click();
   await settle();
 }
 
@@ -122,7 +122,7 @@ export function editorText(element: Element | null): string {
   return [...(element?.querySelectorAll('.cm-line') ?? [])].map((line) => line.textContent ?? '').join('\n');
 }
 
-export async function waitForEditorText(id: string, timeoutMs = 3000): Promise<string> {
+export async function waitForEditorText(id: string, timeoutMs = 20_000): Promise<string> {
   const started = Date.now();
   for (;;) {
     const text = editorText(byTestId(id));

@@ -1,18 +1,24 @@
 <script setup lang="ts">
-import type { EventPayload, FtError, TableStructure } from '@suite/contracts';
+import type { DataTypeSpec, EventPayload, FtError, TableStructure } from '@suite/contracts';
 import { isFtError } from '@suite/contracts';
 import {
+  CommonAlert,
+  CommonAlertDescription,
+  CommonButton,
   CommonSpinner,
   CommonTabs,
   CommonTabsContent,
   CommonTabsList,
   CommonTabsTrigger,
 } from '@suite/ui-kit';
+import { Undo2 } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted, shallowRef } from 'vue';
 
 import ErrorBlock from '../../../../../shared/components/ErrorBlock.vue';
 import type { TabOf } from '../../../../../shell/types';
 import { useFeature, useT } from '../composables/context';
+import { describeChange } from '../composables/describe';
+import { createStagedEditor, useStagedStore, type StagedEditor } from '../stores/staged';
 import { isRelation, plain, type StructurePayload } from '../types';
 import ColumnsSection from './sections/ColumnsSection.vue';
 import ConstraintsSection from './sections/ConstraintsSection.vue';
@@ -22,23 +28,31 @@ import IndexesSection from './sections/IndexesSection.vue';
 import InfoSection from './sections/InfoSection.vue';
 import TriggersSection from './sections/TriggersSection.vue';
 
-// The structure tab (WP 2.4 item 1): one sub-tab per section of schema.table, plus the DDL and Info. Views and
+// The structure tab (WP 2.4 items 1–2): one sub-tab per section of schema.table, plus the DDL and Info. Tables are
+// edited in place: edits are staged, listed with an undo each, and reviewed as SQL before anything runs. Views and
 // materialized views show Columns, DDL and Info, read-only. The tab reloads when schema.invalidated names its table.
 const props = defineProps<{ tab: TabOf<StructurePayload> }>();
 const feature = useFeature();
 const t = useT();
+const staged = useStagedStore();
 
 const ref = computed(() => (props.tab.payload.mode === 'edit' ? plain(props.tab.payload.ref) : null));
 const structure = shallowRef<TableStructure | null>(null);
 const ddl = shallowRef('');
 const error = shallowRef<FtError | null>(null);
 const section = shallowRef('columns');
+const types = shallowRef<DataTypeSpec[]>([]);
+const editor = shallowRef<StagedEditor | null>(null);
+/** The table changed elsewhere while edits were staged: they stay until the user discards them. */
+const stale = shallowRef(false);
 
+const editable = computed(() => ref.value !== null && isRelation(ref.value));
 const sections = computed(() =>
-  ref.value && !isRelation(ref.value)
-    ? ['columns', 'ddl', 'info']
-    : ['columns', 'indexes', 'foreignKeys', 'constraints', 'triggers', 'ddl', 'info'],
+  editable.value
+    ? ['columns', 'indexes', 'foreignKeys', 'constraints', 'triggers', 'ddl', 'info']
+    : ['columns', 'ddl', 'info'],
 );
+const changes = computed(() => editor.value?.changes.value ?? []);
 
 let loads = 0;
 async function load(): Promise<void> {
@@ -54,10 +68,31 @@ async function load(): Promise<void> {
     structure.value = table;
     ddl.value = definition.sql;
     error.value = null;
+    if (!editable.value) return;
+    if (!editor.value) {
+      const capabilities = feature.context.get('connection.capabilities');
+      editor.value = createStagedEditor(table, { columnReorder: capabilities?.columnReorder ?? false });
+      staged.set(props.tab.id, editor.value);
+    } else if (editor.value.changes.value.length === 0) editor.value.reset(table);
+    else stale.value = true;
   } catch (cause) {
     if (mine !== loads) return;
     error.value = isFtError(cause) ? cause : { code: 'INTERNAL', message: String(cause), retryable: false };
   }
+}
+
+async function loadTypes(): Promise<void> {
+  const target = ref.value;
+  if (!target || !editable.value) return;
+  types.value = await feature.core.schema
+    .types({ connectionId: target.connectionId, database: target.database })
+    .catch(() => []);
+}
+
+function discardAll(): void {
+  editor.value?.discardAll();
+  if (stale.value && structure.value) editor.value?.reset(structure.value);
+  stale.value = false;
 }
 
 /** Whether a schema.invalidated event can have changed this tab's table. */
@@ -80,6 +115,7 @@ onMounted(() => {
     if (affects(event)) void load();
   });
   void load();
+  void loadTypes();
 });
 onBeforeUnmount(() => unsubscribe?.());
 </script>
@@ -93,35 +129,93 @@ onBeforeUnmount(() => unsubscribe?.());
     <div v-else-if="!structure" class="text-muted-foreground flex items-center gap-2 p-4 text-sm">
       <CommonSpinner /> {{ t('structure.tab.loading') }}
     </div>
-    <CommonTabs v-else v-model="section" class="flex min-h-0 flex-1 flex-col">
+    <template v-else>
       <span class="hidden" data-testid="structure.loaded" :data-ref="structure.ref.name" />
-      <CommonTabsList class="mx-2 mt-2 self-start">
-        <CommonTabsTrigger
-          v-for="id in sections"
-          :key="id"
-          :value="id"
-          :data-testid="`structure.section.${id}`"
-        >
-          {{ t(`structure.section.${id}`) }}
-        </CommonTabsTrigger>
-      </CommonTabsList>
-      <div class="min-h-0 flex-1 overflow-auto p-2">
-        <CommonTabsContent value="columns"
-          ><ColumnsSection :structure="structure" :editor="null"
-        /></CommonTabsContent>
-        <CommonTabsContent value="indexes"
-          ><IndexesSection :structure="structure" :editor="null"
-        /></CommonTabsContent>
-        <CommonTabsContent value="foreignKeys"
-          ><ForeignKeysSection :structure="structure" :editor="null"
-        /></CommonTabsContent>
-        <CommonTabsContent value="constraints"
-          ><ConstraintsSection :structure="structure" :editor="null"
-        /></CommonTabsContent>
-        <CommonTabsContent value="triggers"><TriggersSection :structure="structure" /></CommonTabsContent>
-        <CommonTabsContent value="ddl"><DdlSection :sql="ddl" /></CommonTabsContent>
-        <CommonTabsContent value="info"><InfoSection :structure="structure" /></CommonTabsContent>
-      </div>
-    </CommonTabs>
+      <CommonTabs v-model="section" class="flex min-h-0 flex-1 flex-col">
+        <div class="mx-2 mt-2 flex items-center gap-2">
+          <CommonTabsList class="self-start">
+            <CommonTabsTrigger
+              v-for="id in sections"
+              :key="id"
+              :value="id"
+              :data-testid="`structure.section.${id}`"
+            >
+              {{ t(`structure.section.${id}`) }}
+            </CommonTabsTrigger>
+          </CommonTabsList>
+          <div v-if="editor" class="ml-auto flex items-center gap-2" data-testid="structure.toolbar">
+            <CommonButton
+              size="sm"
+              variant="ghost"
+              :disabled="changes.length === 0 && !stale"
+              data-testid="structure.toolbar.discard"
+              @click="discardAll"
+            >
+              {{ t('structure.toolbar.discard') }}
+            </CommonButton>
+            <CommonButton size="sm" :disabled="changes.length === 0" data-testid="structure.toolbar.review">
+              {{
+                changes.length === 1
+                  ? t('structure.toolbar.reviewOne')
+                  : t('structure.toolbar.review', { count: changes.length })
+              }}
+            </CommonButton>
+          </div>
+        </div>
+        <CommonAlert v-if="stale" class="mx-2 mt-2 w-auto" data-testid="structure.stale">
+          <CommonAlertDescription>{{ t('structure.tab.stale') }}</CommonAlertDescription>
+        </CommonAlert>
+        <div class="min-h-0 flex-1 overflow-auto p-2">
+          <CommonTabsContent value="columns">
+            <ColumnsSection :structure="structure" :editor="editor" :types="types" />
+          </CommonTabsContent>
+          <CommonTabsContent value="indexes">
+            <IndexesSection :structure="structure" :editor="editor" />
+          </CommonTabsContent>
+          <CommonTabsContent value="foreignKeys">
+            <ForeignKeysSection :structure="structure" :editor="editor" />
+          </CommonTabsContent>
+          <CommonTabsContent value="constraints">
+            <ConstraintsSection :structure="structure" :editor="editor" />
+          </CommonTabsContent>
+          <CommonTabsContent value="triggers"><TriggersSection :structure="structure" /></CommonTabsContent>
+          <CommonTabsContent value="ddl"><DdlSection :sql="ddl" /></CommonTabsContent>
+          <CommonTabsContent value="info"
+            ><InfoSection :structure="structure" :editor="editor"
+          /></CommonTabsContent>
+        </div>
+      </CommonTabs>
+      <section
+        v-if="changes.length > 0"
+        class="max-h-48 overflow-auto border-t px-3 py-2"
+        :aria-label="t('structure.pending.title')"
+        data-testid="structure.pending"
+      >
+        <h3 class="mb-1 text-sm font-medium">
+          {{ t('structure.pending.heading', { count: changes.length }) }}
+        </h3>
+        <ol class="flex flex-col gap-0.5 text-sm">
+          <li
+            v-for="(staged_, i) in changes"
+            :key="`${staged_.id}-${staged_.change.kind}`"
+            class="flex items-center gap-2"
+            data-testid="structure.pending.item"
+            :data-change-id="staged_.id"
+            :data-change-kind="staged_.change.kind"
+          >
+            <CommonButton
+              size="icon-xs"
+              variant="ghost"
+              :aria-label="t('structure.pending.undo', { change: describeChange(staged_.change, t) })"
+              :data-testid="`structure.pending.undo.${i}`"
+              @click="editor?.undo(staged_.id)"
+            >
+              <Undo2 class="size-3.5" />
+            </CommonButton>
+            <span class="font-mono text-xs">{{ describeChange(staged_.change, t) }}</span>
+          </li>
+        </ol>
+      </section>
+    </template>
   </div>
 </template>

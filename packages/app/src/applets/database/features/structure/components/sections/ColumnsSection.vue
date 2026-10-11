@@ -1,31 +1,62 @@
 <script setup lang="ts">
-import type { ColumnDef, TableStructure } from '@suite/contracts';
+import type { ColumnDef, DataTypeSpec, TableStructure } from '@suite/contracts';
 import {
+  CommonButton,
+  CommonCheckbox,
+  CommonInput,
   CommonTable,
   CommonTableBody,
   CommonTableCell,
   CommonTableHead,
   CommonTableHeader,
   CommonTableRow,
+  CommonToggle,
 } from '@suite/ui-kit';
-import { KeyRound } from '@lucide/vue';
+import { ArrowDown, ArrowUp, GripVertical, KeyRound, Plus, Trash2, Undo2 } from '@lucide/vue';
+import { shallowRef } from 'vue';
 
 import { useT } from '../../composables/context';
+import type { ColumnDraft } from '../../composables/diff';
+import type { StagedEditor } from '../../stores/staged';
+import DefaultEditor from '../DefaultEditor.vue';
+import TypePicker from '../TypePicker.vue';
+import ChangeMarker from './ChangeMarker.vue';
 
-// Columns (WP 2.4 item 1): name, type, nullable, default, auto-increment or identity, comment and collation.
-// Generated columns are shown with their expression and are always read-only in v1.
-defineProps<{ structure: TableStructure; editor: null }>();
+// Columns (WP 2.4 items 1–2): name, type, nullable, default, auto-increment or identity, comment and collation.
+// With an editor the rows are forms; generated columns stay read-only in v1. The key toggle edits the primary key,
+// and new columns can be moved (drag, or the arrow buttons) where the engine can place columns.
+const props = withDefaults(
+  defineProps<{ structure: TableStructure; editor: StagedEditor | null; types?: readonly DataTypeSpec[] }>(),
+  { types: () => [] },
+);
 const t = useT();
 
 function increment(column: ColumnDef): string {
   if (column.identity) return t(`structure.columns.identity.${column.identity}`);
   return column.autoIncrement ? t('structure.columns.yes') : '';
 }
+
+const rowId = (column: ColumnDraft): string => column.original ?? column.key;
+const state = (column: ColumnDraft) => props.editor?.stateOf('column', column.key) ?? 'unchanged';
+const generatedOf = (column: ColumnDraft) =>
+  props.structure.columns.find((c) => c.name === column.original)?.generated ?? null;
+
+function remove(column: ColumnDraft): void {
+  if (!props.editor) return;
+  if (column.original === null) props.editor.undo(`column:${column.key}:add`);
+  else column.dropped = !column.dropped;
+}
+
+const dragging = shallowRef<string | null>(null);
+function drop(index: number): void {
+  if (dragging.value && props.editor) props.editor.moveColumn(dragging.value, index);
+  dragging.value = null;
+}
 </script>
 
 <template>
   <div data-testid="structure.columns">
-    <CommonTable>
+    <CommonTable v-if="!editor">
       <CommonTableHeader>
         <CommonTableRow>
           <CommonTableHead class="w-8"
@@ -79,5 +110,191 @@ function increment(column: ColumnDef): string {
         </CommonTableRow>
       </CommonTableBody>
     </CommonTable>
+
+    <template v-else>
+      <CommonTable>
+        <CommonTableHeader>
+          <CommonTableRow>
+            <CommonTableHead class="w-16"
+              ><span class="sr-only">{{ t('structure.pending.state') }}</span></CommonTableHead
+            >
+            <CommonTableHead v-if="editor.columnReorder" class="w-14"
+              ><span class="sr-only">{{ t('structure.columns.move') }}</span></CommonTableHead
+            >
+            <CommonTableHead class="w-8"
+              ><span class="sr-only">{{ t('structure.columns.primaryKey') }}</span></CommonTableHead
+            >
+            <CommonTableHead>{{ t('structure.columns.name') }}</CommonTableHead>
+            <CommonTableHead>{{ t('structure.columns.type') }}</CommonTableHead>
+            <CommonTableHead>{{ t('structure.columns.nullable') }}</CommonTableHead>
+            <CommonTableHead>{{ t('structure.columns.default') }}</CommonTableHead>
+            <CommonTableHead>{{ t('structure.columns.autoIncrement') }}</CommonTableHead>
+            <CommonTableHead>{{ t('structure.columns.comment') }}</CommonTableHead>
+            <CommonTableHead>{{ t('structure.columns.collation') }}</CommonTableHead>
+            <CommonTableHead class="w-8"
+              ><span class="sr-only">{{ t('structure.columns.drop') }}</span></CommonTableHead
+            >
+          </CommonTableRow>
+        </CommonTableHeader>
+        <CommonTableBody>
+          <CommonTableRow
+            v-for="(column, index) in editor.draft.columns"
+            :key="column.key"
+            :data-testid="`structure.column.${rowId(column)}`"
+            :data-change="state(column)"
+            :data-type="column.type.raw ?? column.type.base"
+            :data-generated="column.generated ? 'true' : 'false'"
+            :class="{
+              'bg-[var(--grid-inserted)]': state(column) === 'added',
+              'bg-[var(--grid-dirty)]': state(column) === 'changed',
+              'bg-[var(--grid-deleted)] line-through': state(column) === 'dropped',
+            }"
+            @dragover.prevent
+            @drop.prevent="drop(index)"
+          >
+            <CommonTableCell>
+              <ChangeMarker :state="state(column)" :test-id="`structure.column.${rowId(column)}.marker`" />
+            </CommonTableCell>
+            <CommonTableCell v-if="editor.columnReorder">
+              <div v-if="column.original === null" class="flex items-center">
+                <span
+                  draggable="true"
+                  class="text-muted-foreground cursor-grab"
+                  :data-testid="`structure.column.${rowId(column)}.drag`"
+                  @dragstart="dragging = column.key"
+                  @dragend="dragging = null"
+                >
+                  <GripVertical class="size-4" aria-hidden="true" />
+                </span>
+                <CommonButton
+                  size="icon-xs"
+                  variant="ghost"
+                  :aria-label="t('structure.columns.moveUp')"
+                  :disabled="index === 0"
+                  :data-testid="`structure.column.${rowId(column)}.up`"
+                  @click="editor.moveColumn(column.key, index - 1)"
+                  ><ArrowUp class="size-3.5"
+                /></CommonButton>
+                <CommonButton
+                  size="icon-xs"
+                  variant="ghost"
+                  :aria-label="t('structure.columns.moveDown')"
+                  :disabled="index === editor.draft.columns.length - 1"
+                  :data-testid="`structure.column.${rowId(column)}.down`"
+                  @click="editor.moveColumn(column.key, index + 1)"
+                  ><ArrowDown class="size-3.5"
+                /></CommonButton>
+              </div>
+            </CommonTableCell>
+            <template v-if="column.generated">
+              <CommonTableCell />
+              <CommonTableCell class="font-mono">{{ column.name }}</CommonTableCell>
+              <CommonTableCell class="font-mono">{{ column.type.raw }}</CommonTableCell>
+              <CommonTableCell>{{
+                column.nullable ? t('structure.columns.yes') : t('structure.columns.no')
+              }}</CommonTableCell>
+              <CommonTableCell class="font-mono" colspan="5">{{
+                t('structure.columns.generated', { expression: generatedOf(column)?.expression ?? '' })
+              }}</CommonTableCell>
+            </template>
+            <template v-else>
+              <CommonTableCell>
+                <CommonToggle
+                  size="sm"
+                  :model-value="column.primaryKey"
+                  :disabled="column.dropped"
+                  :aria-label="t('structure.columns.primaryKeyOf', { name: column.name })"
+                  :data-testid="`structure.column.${rowId(column)}.pk`"
+                  @update:model-value="(on: boolean) => (column.primaryKey = on)"
+                >
+                  <KeyRound class="size-3.5" aria-hidden="true" />
+                </CommonToggle>
+              </CommonTableCell>
+              <CommonTableCell>
+                <CommonInput
+                  v-model="column.name"
+                  class="h-7 min-w-28 font-mono text-xs"
+                  :disabled="column.dropped"
+                  :aria-label="t('structure.columns.name')"
+                  :data-testid="`structure.column.${rowId(column)}.name`"
+                />
+              </CommonTableCell>
+              <CommonTableCell>
+                <TypePicker
+                  v-model="column.type"
+                  :types="types"
+                  :label="t('structure.columns.type')"
+                  :test-id="`structure.column.${rowId(column)}.type`"
+                />
+              </CommonTableCell>
+              <CommonTableCell>
+                <CommonCheckbox
+                  :model-value="column.nullable"
+                  :aria-label="t('structure.columns.nullable')"
+                  :data-testid="`structure.column.${rowId(column)}.nullable`"
+                  @update:model-value="(on) => (column.nullable = on === true)"
+                />
+              </CommonTableCell>
+              <CommonTableCell>
+                <DefaultEditor
+                  v-model="column.default"
+                  :label="t('structure.columns.default')"
+                  :test-id="`structure.column.${rowId(column)}.default`"
+                />
+              </CommonTableCell>
+              <CommonTableCell>
+                <CommonCheckbox
+                  :model-value="column.autoIncrement"
+                  :aria-label="t('structure.columns.autoIncrement')"
+                  :data-testid="`structure.column.${rowId(column)}.autoIncrement`"
+                  @update:model-value="(on) => (column.autoIncrement = on === true)"
+                />
+              </CommonTableCell>
+              <CommonTableCell>
+                <CommonInput
+                  v-model="column.comment"
+                  class="h-7 min-w-24 text-xs"
+                  :aria-label="t('structure.columns.comment')"
+                  :data-testid="`structure.column.${rowId(column)}.comment`"
+                />
+              </CommonTableCell>
+              <CommonTableCell>
+                <CommonInput
+                  v-model="column.collation"
+                  class="h-7 w-28 font-mono text-xs"
+                  :aria-label="t('structure.columns.collation')"
+                  :data-testid="`structure.column.${rowId(column)}.collation`"
+                />
+              </CommonTableCell>
+              <CommonTableCell>
+                <CommonButton
+                  size="icon-xs"
+                  variant="ghost"
+                  :aria-label="
+                    column.dropped
+                      ? t('structure.columns.restoreOf', { name: column.name })
+                      : t('structure.columns.dropOf', { name: column.name })
+                  "
+                  :data-testid="`structure.column.${rowId(column)}.drop`"
+                  @click="remove(column)"
+                >
+                  <Undo2 v-if="column.dropped" class="size-3.5" />
+                  <Trash2 v-else class="size-3.5" />
+                </CommonButton>
+              </CommonTableCell>
+            </template>
+          </CommonTableRow>
+        </CommonTableBody>
+      </CommonTable>
+      <CommonButton
+        size="sm"
+        variant="outline"
+        class="mt-2"
+        data-testid="structure.columns.add"
+        @click="editor.addColumn()"
+      >
+        <Plus class="size-3.5" /> {{ t('structure.columns.add') }}
+      </CommonButton>
+    </template>
   </div>
 </template>
