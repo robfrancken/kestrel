@@ -8,6 +8,7 @@ import type { CoreClient } from '@suite/rpc';
 import type { MainTestHooks } from '../../apps/desktop/src/main/test-hooks';
 import { detectAvailable, unmetRequirements, type Requirement } from '../requires';
 import { testDatabases, type TestDatabases } from '../seed/databases';
+import { collectAfterClose, collectFromRunningApp, startTrace, videoDir } from './artifacts';
 import { reconnectingCoreClient } from './core-client';
 import { freshDataDir, removeDataDir } from './data-dir';
 
@@ -70,12 +71,17 @@ export async function closeApp(app: ElectronApplication, graceMs = 20_000): Prom
   if (outcome === 'timeout' && child.exitCode === null) child.kill('SIGKILL');
 }
 
-export function launchApp(dataDir: string): Promise<ElectronApplication> {
+/** Starts the app; `recordVideoDir` records every window there (the fixture keeps the videos of failed tests). */
+export function launchApp(
+  dataDir: string,
+  options: { recordVideoDir?: string } = {},
+): Promise<ElectronApplication> {
   const env = appEnv(dataDir);
+  const recordVideo = options.recordVideoDir ? { recordVideo: { dir: options.recordVideoDir } } : {};
   if (process.env['E2E_PACKAGED'] === '1')
-    return electron.launch({ executablePath: packagedExecutable(), env });
+    return electron.launch({ executablePath: packagedExecutable(), env, ...recordVideo });
   if (!existsSync(mainEntry)) throw new Error(`No built app at ${mainEntry}; run "pnpm build" first.`);
-  return electron.launch({ args: [mainEntry], env });
+  return electron.launch({ args: [mainEntry], env, ...recordVideo });
 }
 
 /** Resolves once the welcome view has set its `welcome-interactive` mark (04 §6). */
@@ -112,6 +118,26 @@ export function mainHookFor(app: ElectronApplication): MainHook {
     );
 }
 
+export const QUARANTINE_TAG = '@quarantine';
+
+/**
+ * Flake control (WP 2.9 item 6): a flaky test is tagged `@quarantine` with an `issue` annotation linking the tracking
+ * issue. It is skipped unless E2E_QUARANTINE=1 (the nightly run sets it). Returns the skip reason, null for a test that
+ * isn't quarantined, and throws for a quarantined test without an issue link.
+ */
+export function quarantineReason(
+  tags: readonly string[],
+  annotations: readonly { type: string; description?: string }[],
+): string | null {
+  if (!tags.includes(QUARANTINE_TAG)) return null;
+  const issue = annotations.find((a) => a.type === 'issue' && /^https:\/\/\S+$/.test(a.description ?? ''));
+  if (!issue?.description)
+    throw new Error(
+      `A ${QUARANTINE_TAG} test needs a tracking issue: { annotation: { type: 'issue', description: 'https://…' } }.`,
+    );
+  return `Quarantined, see ${issue.description} (run with E2E_QUARANTINE=1).`;
+}
+
 export interface AppOptions {
   /** What the test needs from the machine; it is skipped, with the reason, where any of it is unavailable. */
   requires: Requirement[];
@@ -125,6 +151,8 @@ export interface AppWorkerOptions {
 export interface AppFixtures {
   /** Skips the test before anything starts when `requires` isn't met. */
   requirementsMet: void;
+  /** Enforces the quarantine rule (see `quarantineReason`). */
+  quarantine: void;
   /** This test's SUITE_DATA_DIR, removed after the test. */
   dataDir: string;
   app: ElectronApplication;
@@ -154,8 +182,18 @@ export const test = base.extend<AppOptions & AppFixtures, AppWorkerOptions>({
     },
     { auto: true },
   ],
-  dataDir: async ({ requirementsMet }, use) => {
+  quarantine: [
+    // eslint-disable-next-line no-empty-pattern -- Playwright requires the destructuring pattern.
+    async ({}, use, testInfo) => {
+      const reason = quarantineReason(testInfo.tags, testInfo.annotations);
+      testInfo.skip(reason !== null && process.env['E2E_QUARANTINE'] !== '1', reason ?? '');
+      await use();
+    },
+    { auto: true },
+  ],
+  dataDir: async ({ requirementsMet, quarantine }, use) => {
     void requirementsMet;
+    void quarantine;
     const dataDir = freshDataDir();
     try {
       await use(dataDir);
@@ -163,12 +201,15 @@ export const test = base.extend<AppOptions & AppFixtures, AppWorkerOptions>({
       removeDataDir(dataDir);
     }
   },
-  app: async ({ dataDir }, use) => {
-    const app = await launchApp(dataDir);
+  app: async ({ dataDir }, use, testInfo) => {
+    const app = await launchApp(dataDir, { recordVideoDir: videoDir(testInfo) });
     try {
+      await startTrace(app);
       await use(app);
     } finally {
+      await collectFromRunningApp(app, testInfo);
       await closeApp(app);
+      await collectAfterClose(dataDir, testInfo);
     }
   },
   page: async ({ app }, use) => {

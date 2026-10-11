@@ -54,6 +54,23 @@ export default defineConfig([
     rules: { '@intlify/vue-i18n/no-raw-text': 'warn' },
   },
   {
+    // End-to-end specs wait for conditions, never for time (WP 2.9 flake control).
+    files: ['e2e/specs/**/*.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...['waitForTimeout', 'setTimeout', 'sleep'].flatMap((name) =>
+          [`CallExpression[callee.name='${name}']`, `CallExpression[callee.property.name='${name}']`].map(
+            (selector) => ({
+              selector,
+              message: `No fixed sleeps in e2e specs (${name}): wait for a condition with expect(…) or expect.poll.`,
+            }),
+          ),
+        ),
+      ],
+    },
+  },
+  {
     // JavaScript files and the virtual probe files used by tools/eslint-plugin/test/config.test.js.
     files: ['**/*.{js,mjs,cjs}', '**/__lint_probe__*'],
     extends: [tseslint.configs.disableTypeChecked],

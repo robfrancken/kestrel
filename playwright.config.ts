@@ -11,8 +11,9 @@ export default defineConfig({
     { name: 'packaged', testDir: './apps/desktop/test', testMatch: /packaged\.e2e\.ts$/ },
     // WP 0.4 adds browser flow tests against the mock core here (`pnpm test:web`).
     { name: 'browser', testDir: './packages/app/test/browser', use: { browserName: 'chromium' } },
-    // The desktop end-to-end suite (WP 2.9, `pnpm test:e2e`).
-    // The launch takes a few seconds per test, and longer on a busy CI runner.
-    { name: 'e2e', testDir: './e2e', timeout: 120_000 },
+    // The desktop end-to-end suite (WP 2.9, `pnpm test:e2e`). The app fixture (e2e/fixtures) records the app's
+    // trace, screenshots, videos and logs and attaches them to failed tests; Playwright's own `use` options don't
+    // reach an Electron app. A launch takes a few seconds per test, longer on a busy CI runner.
+    { name: 'e2e', testDir: './e2e', timeout: 120_000, retries: process.env['CI'] ? 1 : 0 },
   ],
 });
