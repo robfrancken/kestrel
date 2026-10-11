@@ -1,0 +1,161 @@
+import { expect, test, type Page } from '@playwright/test';
+
+import { openApp, startMockApp, type MockApp } from './_harness';
+
+// WP 2.1 acceptance criteria 1, 2 and 7 in a real browser on the mock core: the `huge` scenario's 10,000-table
+// schema loads in < 300 ms, scrolls with no long task over 50 ms and filters within 100 ms; a keyboard-only
+// walkthrough; light and dark screenshots in test-results/.
+
+let app: MockApp;
+test.beforeAll(async () => {
+  app = await startMockApp();
+});
+test.afterAll(async () => {
+  await app.close();
+});
+
+/** Opens prod-eu from Open Anything, keyboard only, trusting its first SSH hop's host key when asked. */
+async function openProdEu(page: Page): Promise<void> {
+  await page.keyboard.press('ControlOrMeta+P');
+  await expect(page.getByTestId('openAnything.input')).toBeFocused();
+  await page.keyboard.type('prod-eu');
+  await expect(
+    page.getByTestId('openAnything.item.connection.0191f0a0-0000-7000-8000-000000000001'),
+  ).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('shell.dialog.confirm')).toBeVisible();
+  await page.getByTestId('shell.dialog.confirm').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('explorer.header.name')).toHaveText('prod-eu');
+}
+
+test('a 10,000-table schema loads, scrolls and filters within budget', async ({ page }, testInfo) => {
+  const errors: string[] = [];
+  await openApp(page, app, { scenario: 'huge', errors });
+  await openProdEu(page);
+  await expect(page.getByTestId('explorer.node.schema.bulk')).toBeVisible();
+
+  // Load: from the click to the 10,000-row group on screen, measured in the page.
+  const loadMs = await page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        const started = performance.now();
+        const done = (): boolean => {
+          const group = document.querySelector('[data-testid="explorer.node.group.bulk.table"]');
+          if (!group?.textContent?.includes('10,000')) return false;
+          resolve(performance.now() - started);
+          return true;
+        };
+        const observer = new MutationObserver(() => done() && observer.disconnect());
+        observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+        (document.querySelector('[data-testid="explorer.node.schema.bulk"]') as HTMLElement).click();
+      }),
+  );
+
+  // Scroll through every row, recording long tasks.
+  const longTasks = await page.evaluate(async () => {
+    const found: number[] = [];
+    const observer = new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) found.push(entry.duration);
+    });
+    observer.observe({ type: 'longtask', buffered: false });
+    const tree = document.querySelector('[data-testid="explorer.tree"]') as HTMLElement;
+    for (let i = 0; i < 120; i++) {
+      tree.scrollTop += tree.scrollHeight / 120;
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    observer.disconnect();
+    return found;
+  });
+  // The last row of the tree (public sorts after bulk), and only a window of rows in the DOM.
+  await expect(page.getByTestId('explorer.node.type.public.product_status')).toBeVisible();
+  expect(await page.locator('[role="treeitem"]').count()).toBeLessThan(200);
+
+  // Filter: from the keystroke to the one matching row.
+  const filterMs = await page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        const input = document.querySelector('[data-testid="explorer.filter"]') as HTMLInputElement;
+        const started = performance.now();
+        const done = (): boolean => {
+          const rows = document.querySelectorAll('[data-testid^="explorer.node.table.bulk."]');
+          if (rows.length !== 1) return false;
+          resolve(performance.now() - started);
+          return true;
+        };
+        const observer = new MutationObserver(() => done() && observer.disconnect());
+        observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+        input.value = 'table_04242';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }),
+  );
+  await expect(page.getByTestId('explorer.node.table.bulk.table_04242')).toBeVisible();
+
+  testInfo.annotations.push({
+    type: 'performance',
+    description: `load ${loadMs.toFixed(0)} ms, longest task while scrolling ${Math.max(0, ...longTasks).toFixed(0)} ms, filter ${filterMs.toFixed(0)} ms`,
+  });
+  console.log(testInfo.annotations.at(-1)?.description);
+  expect(loadMs).toBeLessThan(300);
+  expect(longTasks.filter((d) => d > 50)).toEqual([]);
+  expect(filterMs).toBeLessThan(100);
+  expect(errors).toEqual([]);
+});
+
+test('keyboard-only walkthrough, the database switch survives a reload, light and dark screenshots', async ({
+  page,
+}, testInfo) => {
+  const errors: string[] = [];
+  await openApp(page, app, { errors });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await openProdEu(page);
+  await expect(page.getByTestId('explorer.node.table.public.orders')).toBeVisible();
+
+  // Tree: focus it, move and open with the keyboard.
+  await page.getByTestId('explorer.tree').focus();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.type('ord');
+  await expect(page.getByTestId('explorer.node.table.public.order_items')).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByTestId('explorer.node.table.public.orders')).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+
+  // Context menu from the keyboard, then Show DDL (no table browser yet, so Enter opens the DDL too).
+  await page.keyboard.press('Shift+F10');
+  await expect(page.getByTestId('explorer.menu.item.explorer.showDdl')).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('explorer-menu-light.png') });
+  await page.keyboard.press('Escape');
+  await page.getByTestId('explorer.tree').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('explorer.ddl.editor')).toContainText('CREATE TABLE');
+  await page.screenshot({ path: testInfo.outputPath('explorer-ddl-light.png') });
+
+  // Database switcher (Mod+K).
+  await page.getByTestId('explorer.tree').focus();
+  await page.keyboard.press('ControlOrMeta+K');
+  await expect(page.getByTestId('explorer.switcher')).toBeVisible();
+  await page.keyboard.type('postgres');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('explorer.header.database')).toContainText('postgres');
+  await expect(page.getByTestId('explorer.node.schema.analytics')).toHaveCount(0);
+
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.evaluate(() => document.documentElement.classList.add('dark'));
+  await page.screenshot({ path: testInfo.outputPath('explorer-dark.png') });
+
+  // The choice survives a reload (the workspace keeps ConnectionTabs.database).
+  await page.reload();
+  await expect(page.getByTestId('shell.root')).toBeVisible();
+  await openProdEu(page);
+  await expect(page.getByTestId('explorer.header.database')).toContainText('postgres');
+  expect(errors).toEqual([]);
+});
