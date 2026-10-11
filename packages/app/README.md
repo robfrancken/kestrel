@@ -14,7 +14,7 @@ pnpm vitest run --project app             # unit and component tests
 ## Mounting
 
 ```ts
-import '@suite/ui-kit/styles.css';
+import '@suite/app/styles.css'; // the ui-kit's styles, and every source Tailwind must scan for class names
 import { mountApp } from '@suite/app';
 
 await mountApp('#app'); // uses window.suite (spec 02 §10) when present, else the mock core

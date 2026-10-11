@@ -29,7 +29,7 @@ import { useCore, useShell } from '../../../../../shell/use-shell';
 import { openConnection } from '../composables/open';
 import { createSecretBag, provideSecretBag } from '../composables/secrets';
 import { importUrl } from '../composables/url-paste';
-import { validateDraft } from '../composables/validation';
+import { fieldKeyOf, validateDraft } from '../composables/validation';
 import { useConnectionDraftStore } from '../stores/draft';
 import { useConnectionsUiStore } from '../stores/ui';
 import DriverFields from './form/DriverFields.vue';
@@ -62,6 +62,8 @@ const saving = shallowRef(false);
 const testing = shallowRef(false);
 const testResult = shallowRef<TestResult | null>(null);
 const testError = shallowRef<FtError | null>(null);
+// Fields the user has typed in or left; only their errors show (validation.ts, fieldKeyOf).
+const touched = shallowRef<ReadonlySet<string>>(new Set());
 
 watch(
   () => ui.form,
@@ -74,6 +76,7 @@ watch(
     urlOpen.value = false;
     urlText.value = '';
     urlError.value = null;
+    touched.value = new Set();
     bag.reset();
     if (!request) {
       store.reset();
@@ -92,9 +95,18 @@ watch(
 );
 
 const errors = computed(() => (store.draft && store.driver ? validateDraft(store.draft, store.driver) : {}));
+const shownErrors = computed(() =>
+  Object.fromEntries(Object.entries(errors.value).filter(([key]) => touched.value.has(key))),
+);
 const valid = computed(() => store.draft !== null && Object.keys(errors.value).length === 0);
 const editing = computed(() => store.original !== null);
 const usesTls = computed(() => store.driver?.defaultPort !== null && store.driver !== null);
+
+function touch(event: Event): void {
+  const control = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-testid]') : null;
+  const key = fieldKeyOf(control?.dataset['testid']);
+  if (key !== null && !touched.value.has(key)) touched.value = new Set([...touched.value, key]);
+}
 
 async function applyUrl(url: string): Promise<void> {
   urlError.value = null;
@@ -187,6 +199,8 @@ async function save(): Promise<string | null> {
         class="grid gap-4"
         data-testid="connections.form.body"
         @submit.prevent="save"
+        @input="touch"
+        @focusout="touch"
       >
         <div class="flex items-start gap-2">
           <EnginePicker />
@@ -231,14 +245,14 @@ async function save(): Promise<string | null> {
         <CommonAlert v-if="store.weak" variant="destructive" data-testid="connections.form.weakSecrets">
           <CommonAlertDescription>{{ t('connections.form.weakSecrets') }}</CommonAlertDescription>
         </CommonAlert>
-        <IdentitySection :errors="errors" />
+        <IdentitySection :errors="shownErrors" />
         <CommonSeparator />
-        <DriverFields :errors="errors" @import-url="applyUrl" />
+        <DriverFields :errors="shownErrors" @import-url="applyUrl" />
         <template v-if="usesTls">
           <CommonSeparator />
           <TlsSection />
           <CommonSeparator />
-          <SshSection :errors="errors" />
+          <SshSection :errors="shownErrors" />
         </template>
         <TestSteps :result="testResult" :error="testError" />
         <ErrorBlock v-if="saveError" :error="saveError" data-testid="connections.form.saveError" />

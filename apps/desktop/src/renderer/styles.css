@@ -1,3 +1,3 @@
-/* The ui-kit's theme and Tailwind layers, which the app shell expects (packages/app/README.md, Mounting). The
-   desktop package doesn't depend on the ui-kit (spec 01 §3.1); electron.vite.config.ts resolves this through @suite/app. */
-@import '@suite/ui-kit/styles.css';
+/* The app shell's stylesheet: the ui-kit's theme and Tailwind layers, and the app's sources for Tailwind to scan
+   (packages/app/README.md, Mounting). */
+@import '@suite/app/styles.css';

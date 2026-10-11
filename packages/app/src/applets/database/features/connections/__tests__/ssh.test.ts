@@ -101,6 +101,8 @@ describe('SSH hops', () => {
     await newPostgres();
     await click('connections.form.ssh.enabled');
     expect(input('connections.form.save').disabled).toBe(true);
+    expect(byTestId('connections.form.error.ssh.0.host')).toBeNull();
+    await type(input('connections.form.ssh.0.host'), '');
     expect(byTestId('connections.form.error.ssh.0.host')).not.toBeNull();
     await type(input('connections.form.ssh.0.host'), 'bastion');
     expect(input('connections.form.save').disabled).toBe(false);

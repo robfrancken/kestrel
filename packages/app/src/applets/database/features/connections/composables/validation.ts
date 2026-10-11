@@ -32,3 +32,16 @@ export function validateDraft(draft: FormDraft, driver: DriverInfo): ValidationE
   }
   return errors;
 }
+
+/**
+ * The validation key of the form control with this test id, or null. The form shows a field's error only once the
+ * user has typed in it or left it, so a new form doesn't open covered in "Required." messages.
+ */
+export function fieldKeyOf(testId: string | undefined): string | null {
+  if (!testId) return null;
+  if (testId === 'connections.form.name') return 'name';
+  if (testId.startsWith('connections.form.field.')) return testId.slice('connections.form.field.'.length);
+  const hop = /^connections\.form\.ssh\.(\d+)\.(host|alias|port)$/.exec(testId);
+  if (hop) return `ssh.${hop[1]}.${hop[2] === 'port' ? 'port' : 'host'}`;
+  return null;
+}
