@@ -1,0 +1,96 @@
+<script setup lang="ts">
+import type { SecretKey, SecretPolicy } from '@suite/contracts';
+import {
+  CommonBadge,
+  CommonButton,
+  CommonInput,
+  CommonLabel,
+  CommonNativeSelect,
+  CommonNativeSelectOption,
+} from '@suite/ui-kit';
+import { X } from '@lucide/vue';
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import { useSecretBag } from '../../composables/secrets';
+import { useConnectionDraftStore } from '../../stores/draft';
+
+// A write-only secret (WP 1.11 scope item 2, Review Focus 1). A stored value shows only as a "saved" placeholder:
+// typing replaces it, the clear button deletes it, and leaving it alone keeps it. What the user types goes to the
+// form's secret bag, never into reactive state; the input is uncontrolled.
+const props = defineProps<{ secretKey: SecretKey; label: string }>();
+const store = useConnectionDraftStore();
+const bag = useSecretBag();
+const { t } = useI18n();
+
+const id = computed(() => `connections-secret-${props.secretKey.replace(':', '-')}`);
+const testId = computed(() => `connections.form.secret.${props.secretKey}`);
+const status = computed(() => bag.status[props.secretKey]);
+const saved = computed(() => store.isStored(props.secretKey) && status.value === undefined);
+const policy = computed(() => store.policyOf(props.secretKey));
+const placeholder = computed(() =>
+  policy.value === 'ask'
+    ? t('connections.secret.asked')
+    : status.value === 'typed'
+      ? t('connections.secret.entered')
+      : status.value === 'cleared'
+        ? t('connections.secret.cleared')
+        : saved.value
+          ? t('connections.secret.saved')
+          : '',
+);
+
+function onInput(event: Event): void {
+  bag.set(props.secretKey, (event.target as HTMLInputElement).value);
+}
+
+function setPolicy(event: Event): void {
+  if (!store.draft) return;
+  const value = (event.target as HTMLSelectElement).value as SecretPolicy;
+  store.draft.secretPolicy = { ...store.draft.secretPolicy, [props.secretKey]: value };
+}
+</script>
+
+<template>
+  <div class="grid gap-1">
+    <div class="flex items-center gap-2">
+      <CommonLabel :for="id">{{ label }}</CommonLabel>
+      <CommonBadge v-if="saved" variant="secondary" :data-testid="`${testId}.saved`">{{
+        t('connections.secret.savedBadge')
+      }}</CommonBadge>
+    </div>
+    <div class="flex gap-1.5">
+      <CommonInput
+        :id="id"
+        :key="bag.generation.value"
+        type="password"
+        autocomplete="new-password"
+        class="flex-1"
+        :disabled="policy === 'ask'"
+        :placeholder="placeholder"
+        :data-testid="testId"
+        @input="onInput"
+      />
+      <CommonButton
+        v-if="saved || status !== undefined"
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        :aria-label="saved ? t('connections.secret.clear') : t('connections.secret.undo')"
+        :data-testid="`${testId}.clear`"
+        @click="saved ? bag.clear(secretKey) : bag.forget(secretKey)"
+      >
+        <X class="size-3.5" />
+      </CommonButton>
+      <CommonNativeSelect
+        :model-value="policy"
+        :aria-label="t('connections.secret.policy')"
+        :data-testid="`${testId}.policy`"
+        @change="setPolicy"
+      >
+        <CommonNativeSelectOption value="store">{{ t('connections.secret.store') }}</CommonNativeSelectOption>
+        <CommonNativeSelectOption value="ask">{{ t('connections.secret.ask') }}</CommonNativeSelectOption>
+      </CommonNativeSelect>
+    </div>
+  </div>
+</template>

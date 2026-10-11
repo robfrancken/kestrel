@@ -1,0 +1,326 @@
+import type { ObjectRef } from '@suite/contracts';
+import { flushPromises } from '@vue/test-utils';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { fixtureCatalog, fixtureFeature } from '../../../../../shell/__tests__/fixtures/everything';
+import {
+  byTestId,
+  CONNECTION_IDS,
+  memoryStorage,
+  mountTestApp,
+  openConnection,
+  settle,
+  waitFor,
+  type TestApp,
+} from '../../../../../shell/__tests__/harness';
+import { defineFeature, type FeatureDefinition } from '../../../../../shell/types';
+import { pushRecent, recentKey } from '../composables/recent';
+import { createLatestSearch, objectAction } from '../composables/sources';
+import openAnything from '../feature';
+import catalog from '../locales/en.json';
+
+// WP 2.1 items 8 and 9, acceptance criterion 5: Open Anything (Mod+P) and recent objects.
+
+// These tests mount the whole app; in a full parallel run the first one also compiles the lazily loaded
+// components, which can pass Vitest's 5 s default on a busy machine.
+vi.setConfig({ testTimeout: 20_000 });
+
+const SAVED = { topCustomers: '0191f0a0-0000-7000-8000-00000000d001' };
+
+let app: TestApp | null = null;
+afterEach(() => {
+  app?.unmount();
+  app = null;
+  vi.useRealTimers();
+});
+
+const calls: { id: string; args: unknown }[] = [];
+const recorder = (ids: string[]): FeatureDefinition =>
+  defineFeature({
+    id: 'recorder',
+    commands: ids.map((id) => ({
+      id,
+      title: 'fixture.hello',
+      palette: false,
+      run: (args: unknown) => void calls.push({ id, args }),
+    })),
+  });
+
+async function mount(commands: string[] = [], storage = memoryStorage()): Promise<TestApp> {
+  calls.length = 0;
+  const a = await mountTestApp({
+    storage,
+    features: [
+      { feature: openAnything, applet: 'database' },
+      { feature: fixtureFeature, applet: 'database' },
+      ...(commands.length ? [{ feature: recorder(commands), applet: 'database' }] : []),
+    ],
+    catalogs: [catalog, fixtureCatalog],
+  });
+  const client = a.shell.core.client;
+  client.on('prompt.request', (request) => {
+    if (request.kind === 'hostKey')
+      void client.prompts.respond({
+        promptId: request.promptId,
+        response: { kind: 'hostKey', decision: 'acceptOnce' },
+      });
+  });
+  return a;
+}
+
+const modP = (): void =>
+  void document.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'p', code: 'KeyP', ctrlKey: true, bubbles: true, cancelable: true }),
+  );
+const input = (): HTMLInputElement => byTestId('openAnything.input') as HTMLInputElement;
+async function type(text: string): Promise<void> {
+  input().value = text;
+  input().dispatchEvent(new Event('input', { bubbles: true }));
+  await flushPromises();
+}
+const press = (key: string, extra: KeyboardEventInit = {}): void =>
+  void input().dispatchEvent(
+    new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...extra }),
+  );
+const items = (): string[] =>
+  [...document.querySelectorAll('[data-testid^="openAnything.item."]')].map(
+    (el) => el.getAttribute('data-testid') ?? '',
+  );
+
+async function eventually(check: () => void | Promise<void>, timeoutMs = 2000): Promise<void> {
+  const started = Date.now();
+  for (;;) {
+    await flushPromises();
+    try {
+      await check();
+      return;
+    } catch (error) {
+      if (Date.now() - started > timeoutMs) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+  }
+}
+
+async function openPalette(): Promise<void> {
+  modP();
+  await waitFor('openAnything.input');
+}
+
+describe('Open Anything', () => {
+  it('opens with Mod+P and lists connections without one open', async () => {
+    app = await mount();
+    await openPalette();
+    expect(items()).toContain(`openAnything.item.connection.${CONNECTION_IDS.prodEu}`);
+  });
+
+  it('finds a table by fuzzy input, with highlights from schema.search', async () => {
+    app = await mount(['tableBrowser.open']);
+    await openConnection(app, CONNECTION_IDS.prodEu);
+    await openPalette();
+    await type('ordit');
+    await eventually(() => expect(items()[0]).toBe('openAnything.item.object.public.order_items'));
+    const marks = [
+      ...(byTestId('openAnything.item.object.public.order_items')?.querySelectorAll('mark') ?? []),
+    ];
+    expect(marks.map((m) => m.textContent).join('')).toBe('ordit');
+    press('Enter');
+    await settle();
+    expect(calls).toEqual([
+      {
+        id: 'tableBrowser.open',
+        args: {
+          ref: {
+            connectionId: CONNECTION_IDS.prodEu,
+            database: 'shop',
+            schema: 'public',
+            name: 'order_items',
+            kind: 'table',
+          },
+        },
+      },
+    ]);
+    expect(byTestId('openAnything.input')).toBeNull();
+  });
+
+  it('finds a saved query and opens it with query.openSaved', async () => {
+    app = await mount(['query.openSaved']);
+    await openConnection(app, CONNECTION_IDS.prodEu);
+    await openPalette();
+    await type('top cust');
+    await eventually(() => expect(items()[0]).toBe(`openAnything.item.savedQuery.${SAVED.topCustomers}`));
+    press('Enter');
+    await settle();
+    expect(calls).toEqual([{ id: 'query.openSaved', args: { savedQueryId: SAVED.topCustomers } }]);
+  });
+
+  it('falls back to query.newTab with the SQL when query.openSaved does not exist', async () => {
+    app = await mount(['query.newTab']);
+    await openConnection(app, CONNECTION_IDS.prodEu);
+    await openPalette();
+    await type('top cust');
+    await eventually(() => expect(items()[0]).toBe(`openAnything.item.savedQuery.${SAVED.topCustomers}`));
+    press('Enter');
+    await settle();
+    expect(calls).toEqual([
+      {
+        id: 'query.newTab',
+        args: { sql: 'SELECT * FROM customers LIMIT 20;', connectionId: CONNECTION_IDS.prodEu },
+      },
+    ]);
+  });
+
+  it('opens a connection with connections.open, and in a new window with Mod+Enter', async () => {
+    app = await mount(['connections.open']);
+    await openPalette();
+    await type('staging');
+    await eventually(() =>
+      expect(items()[0]).toBe(`openAnything.item.connection.${CONNECTION_IDS.stagingShop}`),
+    );
+    press('Enter');
+    await settle();
+    await openPalette();
+    await type('staging');
+    await eventually(() =>
+      expect(items()[0]).toBe(`openAnything.item.connection.${CONNECTION_IDS.stagingShop}`),
+    );
+    press('Enter', { ctrlKey: true });
+    await settle();
+    expect(calls).toEqual([
+      { id: 'connections.open', args: { connectionId: CONNECTION_IDS.stagingShop, newWindow: false } },
+      { id: 'connections.open', args: { connectionId: CONNECTION_IDS.stagingShop, newWindow: true } },
+    ]);
+  });
+
+  it('opens the connection in this window when connections.open does not exist yet', async () => {
+    app = await mount();
+    await openPalette();
+    await type('local.sq');
+    await eventually(() =>
+      expect(items()[0]).toBe(`openAnything.item.connection.${CONNECTION_IDS.localSqlite}`),
+    );
+    press('Enter');
+    await eventually(() => expect(app?.shell.workspace.activeConnectionId).toBe(CONNECTION_IDS.localSqlite));
+    expect(app.shell.connections.infos[CONNECTION_IDS.localSqlite]).toBeDefined();
+  });
+
+  it('switches to the command palette when the query starts with >', async () => {
+    app = await mount();
+    await openPalette();
+    await type('>');
+    await eventually(() => expect(app?.shell.palette.value).toBe(true));
+    expect(byTestId('openAnything.input')).toBeNull();
+  });
+
+  it('opens routines with explorer.showDdl', async () => {
+    app = await mount(['explorer.showDdl', 'tableBrowser.open']);
+    await openConnection(app, CONNECTION_IDS.prodEu);
+    await openPalette();
+    await type('order_tot');
+    await eventually(() =>
+      expect(items()[0]).toBe('openAnything.item.object.public.order_total(order_id integer)'),
+    );
+    press('Enter');
+    await settle();
+    expect(calls.map((c) => c.id)).toEqual(['explorer.showDdl']);
+  });
+});
+
+describe('recent objects', () => {
+  it('shows objects opened from the palette or in a tab first while the query is empty, and keeps them', async () => {
+    const storage = memoryStorage();
+    app = await mount(['tableBrowser.open'], storage);
+    await openConnection(app, CONNECTION_IDS.prodEu);
+    await openPalette();
+    await type('ordit');
+    await eventually(() => expect(items()[0]).toBe('openAnything.item.object.public.order_items'));
+    press('Enter');
+    await settle();
+
+    // A tab whose payload names an object counts as opening it.
+    const customers: ObjectRef = {
+      connectionId: CONNECTION_IDS.prodEu,
+      database: 'shop',
+      schema: 'public',
+      name: 'customers',
+      kind: 'table',
+    };
+    app.shell.tabs.open({
+      type: 'fixture.note',
+      title: 'customers',
+      connectionId: CONNECTION_IDS.prodEu,
+      pinned: false,
+      payload: { text: 'x', ref: customers },
+    });
+    const key = recentKey(CONNECTION_IDS.prodEu);
+    await eventually(async () =>
+      expect(
+        ((await app?.shell.core.client.uiState.get({ key }))?.value as ObjectRef[]).map((r) => r.name),
+      ).toEqual(['customers', 'order_items']),
+    );
+
+    await openPalette();
+    expect(items().slice(0, 2)).toEqual([
+      'openAnything.item.recent.public.customers',
+      'openAnything.item.recent.public.order_items',
+    ]);
+  });
+
+  it('pushRecent puts the newest first, without duplicates, capped', () => {
+    const r = (name: string): ObjectRef => ({
+      connectionId: 'c',
+      database: 'd',
+      schema: 's',
+      name,
+      kind: 'table',
+    });
+    expect(pushRecent([r('a'), r('b')], r('b'), 20).map((x) => x.name)).toEqual(['b', 'a']);
+    expect(pushRecent([r('a'), r('b')], r('c'), 2).map((x) => x.name)).toEqual(['c', 'a']);
+  });
+});
+
+describe('search requests', () => {
+  it('debounces to 100 ms and never lets a stale response overwrite a fresh one', async () => {
+    vi.useFakeTimers();
+    const resolvers = new Map<string, (value: string) => void>();
+    const searched: string[] = [];
+    const aborted: string[] = [];
+    const applied: (string | null)[] = [];
+    const search = createLatestSearch<string>(
+      (text, signal) =>
+        new Promise((resolve) => {
+          searched.push(text);
+          signal.addEventListener('abort', () => aborted.push(text));
+          resolvers.set(text, resolve);
+        }),
+      (value) => void applied.push(value),
+    );
+    search.set('o');
+    search.set('or');
+    await vi.advanceTimersByTimeAsync(99);
+    expect(searched).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(searched).toEqual(['or']);
+    search.set('ord');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(aborted).toEqual(['or']);
+    resolvers.get('ord')?.('fresh');
+    resolvers.get('or')?.('stale');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(applied).toEqual(['fresh']);
+  });
+
+  it('objectAction opens data where it can, else the DDL viewer', () => {
+    const ref: ObjectRef = { connectionId: 'c', database: 'd', schema: 's', name: 't', kind: 'view' };
+    expect(objectAction(ref, (id) => id === 'tableBrowser.open', false)).toEqual({
+      command: 'tableBrowser.open',
+      args: { ref },
+    });
+    expect(objectAction(ref, (id) => id === 'tableBrowser.open', true)).toEqual({
+      command: 'tableBrowser.open',
+      args: { ref, newTab: true },
+    });
+    expect(objectAction(ref, (id) => id === 'explorer.showDdl', false)?.command).toBe('explorer.showDdl');
+    expect(objectAction({ ...ref, kind: 'sequence' }, () => true, false)?.command).toBe('explorer.showDdl');
+    expect(objectAction(ref, () => false, false)).toBeNull();
+  });
+});

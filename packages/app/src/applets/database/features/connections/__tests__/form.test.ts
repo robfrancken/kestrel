@@ -1,0 +1,178 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { useConnectionsStore } from '../../../../../shell/stores/connections';
+import { useConnectionsUiStore } from '../stores/ui';
+import {
+  byTestId,
+  click,
+  CONNECTION_IDS,
+  GROUP_IDS,
+  mountConnections,
+  settle,
+  type,
+  waitFor,
+  type TestApp,
+} from './helpers';
+
+// WP 1.11 scope item 2: the engine picker, driver fields, identity, TLS, validation, create and edit.
+
+let app: TestApp | null = null;
+afterEach(() => {
+  app?.unmount();
+  app = null;
+});
+
+const input = (id: string): HTMLInputElement => {
+  const el = byTestId(id);
+  if (!el) throw new Error(`No ${id}`);
+  return el as HTMLInputElement;
+};
+
+async function openNew(): Promise<void> {
+  await click('connections.welcome.new');
+  await waitFor('connections.form.body');
+}
+
+async function fillPostgres(): Promise<void> {
+  await type(input('connections.form.name'), 'analytics');
+  await type(input('connections.form.field.host'), 'db.example.com');
+  await type(input('connections.form.field.user'), 'reporter');
+}
+
+describe('engine and fields', () => {
+  it('offers the engines from drivers.list and renders their fields', async () => {
+    app = await mountConnections();
+    await openNew();
+    for (const engine of ['postgres', 'mysql', 'mariadb', 'sqlite'])
+      expect(byTestId(`connections.form.engine.${engine}`)).not.toBeNull();
+    expect(byTestId('connections.form.engine.postgres')?.getAttribute('aria-checked')).toBe('true');
+    expect(input('connections.form.field.port').value).toBe('5432');
+    expect(byTestId('connections.form.field.database')).not.toBeNull();
+    expect(byTestId('connections.form.field.options.search_path')).toBeNull();
+    await click('connections.form.advanced');
+    expect(byTestId('connections.form.field.options.search_path')).not.toBeNull();
+
+    await click('connections.form.engine.mysql');
+    expect(input('connections.form.field.port').value).toBe('3306');
+    expect(input('connections.form.field.options.charset').value).toBe('utf8mb4');
+
+    await click('connections.form.engine.sqlite');
+    expect(byTestId('connections.form.field.file')).not.toBeNull();
+    expect(byTestId('connections.form.field.host')).toBeNull();
+    expect(byTestId('connections.form.tls.mode')).toBeNull();
+  });
+
+  it('picks files through the platform dialogs', async () => {
+    app = await mountConnections();
+    const openFile = vi.spyOn(app.shell.platform, 'openFile').mockResolvedValue(['/data/shop.sqlite']);
+    await openNew();
+    await click('connections.form.engine.sqlite');
+    await click('connections.form.field.file.browse');
+    expect(openFile).toHaveBeenCalled();
+    expect(input('connections.form.field.file').value).toBe('/data/shop.sqlite');
+  });
+});
+
+describe('identity', () => {
+  it('has name, group, color, environment and safe mode (default: the environment default)', async () => {
+    app = await mountConnections();
+    await openNew();
+    const group = input('connections.form.group') as unknown as HTMLSelectElement;
+    expect([...group.options].map((o) => o.value)).toEqual(['', GROUP_IDS.local, GROUP_IDS.shop]);
+    const safeMode = input('connections.form.safeMode') as unknown as HTMLSelectElement;
+    expect(safeMode.value).toBe('default');
+    expect(safeMode.selectedOptions[0]?.textContent).toContain('Use environment default');
+    expect(byTestId('connections.form.color.none')?.getAttribute('aria-checked')).toBe('true');
+  });
+});
+
+describe('TLS', () => {
+  it('sets the mode and the CA, certificate and key files', async () => {
+    app = await mountConnections();
+    vi.spyOn(app.shell.platform, 'openFile').mockResolvedValue(['/certs/ca.pem']);
+    await openNew();
+    await fillPostgres();
+    await type(input('connections.form.tls.mode'), 'verify-full');
+    await click('connections.form.tls.caFile.browse');
+    await type(input('connections.form.tls.certFile'), '/certs/client.pem');
+    await type(input('connections.form.tls.keyFile'), '/certs/client.key');
+    await click('connections.form.save');
+    const saved = [...app.mock.state.connections.values()].find((c) => c.name === 'analytics');
+    expect(saved?.ssl).toEqual({
+      mode: 'verify-full',
+      caFile: '/certs/ca.pem',
+      certFile: '/certs/client.pem',
+      keyFile: '/certs/client.key',
+    });
+  });
+});
+
+describe('validation and saving', () => {
+  it('keeps save disabled until the form is valid, with inline errors', async () => {
+    app = await mountConnections();
+    await openNew();
+    expect(input('connections.form.save').disabled).toBe(true);
+    await fillPostgres();
+    expect(input('connections.form.save').disabled).toBe(false);
+    await type(input('connections.form.field.port'), '70000');
+    expect(input('connections.form.save').disabled).toBe(true);
+    expect(byTestId('connections.form.error.port')?.textContent).toContain('1 and 65535');
+  });
+
+  it("opens without errors and shows a field's error once the user leaves it", async () => {
+    app = await mountConnections();
+    await openNew();
+    expect(byTestId('connections.form.error.name')).toBeNull();
+    expect(byTestId('connections.form.error.host')).toBeNull();
+    input('connections.form.name').dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    await settle();
+    expect(byTestId('connections.form.error.name')?.textContent).toContain('Required');
+    expect(byTestId('connections.form.error.host')).toBeNull();
+  });
+
+  it('creates a connection through connections.save and updates the shell store', async () => {
+    app = await mountConnections();
+    await openNew();
+    await fillPostgres();
+    await type(input('connections.form.group'), GROUP_IDS.shop);
+    await type(input('connections.form.environment'), 'staging');
+    await type(input('connections.form.safeMode'), 'confirmWrites');
+    await click('connections.form.color.#7c3aed');
+    await click('connections.form.save');
+    const saved = [...app.mock.state.connections.values()].find((c) => c.name === 'analytics');
+    expect(saved).toMatchObject({
+      engine: 'postgres',
+      host: 'db.example.com',
+      port: 5432,
+      user: 'reporter',
+      groupId: GROUP_IDS.shop,
+      environment: 'staging',
+      safeMode: 'confirmWrites',
+      color: '#7c3aed',
+    });
+    expect(useConnectionsStore().byId(saved?.id ?? null)?.name).toBe('analytics');
+    expect(useConnectionsUiStore().form).toBeNull();
+    await settle();
+    expect(byTestId(`connections.tree.row.${saved?.id ?? ''}`)).not.toBeNull();
+  });
+
+  it('edits an existing connection in place', async () => {
+    app = await mountConnections();
+    useConnectionsUiStore().openForm({ connectionId: CONNECTION_IDS.stagingShop });
+    await waitFor('connections.form');
+    await settle();
+    expect(input('connections.form.name').value).toBe('staging-shop');
+    expect(byTestId('connections.form.engine.mysql')?.getAttribute('aria-checked')).toBe('true');
+    expect(input('connections.form.field.host').value).toBe('staging-db.example.com');
+    expect(input('connections.form.tls.mode').value).toBe('verify-full');
+    expect(input('connections.form.tls.caFile').value).toBe('~/certs/staging-ca.pem');
+    await click('connections.form.advanced');
+    expect(input('connections.form.field.options.charset').value).toBe('utf8mb4');
+    await type(input('connections.form.name'), 'staging');
+    await click('connections.form.save');
+    const saved = app.mock.state.connections.get(CONNECTION_IDS.stagingShop);
+    expect(saved?.name).toBe('staging');
+    expect(saved?.storedSecrets).toEqual(['dbPassword']);
+    expect(app.mock.state.connections.size).toBe(4);
+  });
+});

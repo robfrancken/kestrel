@@ -1,0 +1,168 @@
+import { expect, test, type Page } from '@playwright/test';
+
+import { openApp, runFromPalette, startMockApp, type MockApp } from './_harness';
+
+// WP 1.11 acceptance criteria 1, 6 and 7, keyboard only: focus moves with locator.focus() or keys, and actions run
+// with Enter, Space or the tree's own keys; nothing is clicked. Light and dark screenshots go to test-results/.
+
+// The first page load waits for Vite to optimise dependencies.
+test.describe.configure({ timeout: 180_000 });
+
+let app: MockApp;
+test.beforeAll(async () => {
+  app = await startMockApp();
+});
+test.afterAll(async () => {
+  await app.close();
+});
+
+const PROD_EU = '0191f0a0-0000-7000-8000-000000000001';
+const SHOP = '0191f0a0-0000-7000-8000-00000000a001';
+
+/** Focuses an element and presses a key on it. */
+async function press(page: Page, testId: string, key = 'Enter'): Promise<void> {
+  const target = page.getByTestId(testId);
+  await target.focus();
+  await page.keyboard.press(key);
+}
+
+/** Focuses a field and types into it from the keyboard. */
+async function typeInto(page: Page, testId: string, text: string): Promise<void> {
+  await page.getByTestId(testId).focus();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.type(text);
+}
+
+const rowOf = (page: Page, name: string) =>
+  page.locator('[data-testid^="connections.tree.row."]').filter({ hasText: name }).first();
+
+async function rowId(page: Page, name: string): Promise<string> {
+  const testId = await rowOf(page, name).getAttribute('data-testid');
+  return testId?.slice('connections.tree.row.'.length) ?? '';
+}
+
+/** Opens a row's menu with Shift+F10 and picks an item. */
+async function rowMenu(page: Page, name: string, item: string): Promise<void> {
+  await rowOf(page, name).focus();
+  await page.keyboard.press('Shift+F10');
+  await press(page, `connections.tree.menuItem.${item}`);
+}
+
+test('creates, tests, edits, duplicates, moves and deletes a connection with two SSH hops', async ({
+  page,
+}, testInfo) => {
+  const errors: string[] = [];
+  await openApp(page, app, { errors });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(page.getByTestId('connections.welcome')).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('connections-welcome-light.png') });
+
+  // Create: Postgres, a stored password, two hops (the second an ssh-config alias, its passphrase "ask").
+  await press(page, 'connections.welcome.new');
+  await expect(page.getByTestId('connections.form.body')).toBeVisible();
+  await expect(page.getByTestId('connections.form.engine.postgres')).toHaveAttribute('aria-checked', 'true');
+  await typeInto(page, 'connections.form.name', 'shop-eu');
+  await press(page, 'connections.form.color.#7c3aed');
+  await page.getByTestId('connections.form.environment').selectOption('production');
+  await typeInto(page, 'connections.form.field.host', 'db-eu-private.internal');
+  await typeInto(page, 'connections.form.field.database', 'shop');
+  await typeInto(page, 'connections.form.field.user', 'shop_rw');
+  await typeInto(page, 'connections.form.secret.dbPassword', 'browser-s3cret');
+  await press(page, 'connections.form.ssh.enabled', 'Space');
+  await typeInto(page, 'connections.form.ssh.0.host', 'bastion-a.example.com');
+  await typeInto(page, 'connections.form.ssh.0.user', 'deploy');
+  await press(page, 'connections.form.ssh.add');
+  await typeInto(page, 'connections.form.ssh.1.alias', 'bastion-eu');
+  await page.getByTestId('connections.form.ssh.1.auth').selectOption('key');
+  await page.getByTestId('connections.form.secret.sshPassphrase:1.policy').selectOption('ask');
+  await expect(page.getByTestId('connections.form.ssh.summary')).toHaveText(
+    'via bastion-a.example.com → bastion-eu',
+  );
+
+  // Test: every step shows.
+  await press(page, 'connections.form.test');
+  const result = page.getByTestId('connections.test.result');
+  await expect(result).toContainText('Connected');
+  await expect(result).toContainText('SSH hop 1');
+  await expect(result).toContainText('SSH hop 2');
+  await expect(result).toContainText('Ready');
+  await page.screenshot({ path: testInfo.outputPath('connections-form-light.png') });
+
+  // Save.
+  await press(page, 'connections.form.save');
+  await expect(page.getByTestId('connections.form')).toBeHidden();
+  const row = rowOf(page, 'shop-eu');
+  await expect(row).toContainText('Production');
+  await expect(row.getByTestId('shared.connectionColorDot')).toHaveCSS(
+    'background-color',
+    'rgb(124, 58, 237)',
+  );
+
+  // Edit again: the stored password shows only as "saved"; the passphrase is asked for.
+  await row.focus();
+  await page.keyboard.press('F2');
+  await expect(page.getByTestId('connections.form.body')).toBeVisible();
+  const password = page.getByTestId('connections.form.secret.dbPassword');
+  await expect(password).toHaveValue('');
+  await expect(password).toHaveAttribute('placeholder', /Saved/);
+  await expect(page.getByTestId('connections.form.secret.dbPassword.saved')).toBeVisible();
+  await expect(page.getByTestId('connections.form.secret.sshPassphrase:1.policy')).toHaveValue('ask');
+  expect(await page.content()).not.toContain('browser-s3cret');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('connections.form')).toBeHidden();
+
+  // Duplicate, move the copy into a group, delete it.
+  await rowMenu(page, 'shop-eu', 'duplicate');
+  await expect(rowOf(page, 'shop-eu copy')).toBeVisible();
+  await rowOf(page, 'shop-eu copy').focus();
+  await page.keyboard.press('Shift+F10');
+  await page.getByTestId('connections.tree.menuItem.moveTo').focus();
+  await page.keyboard.press('ArrowRight');
+  await press(page, `connections.tree.menuItem.moveTo.${SHOP}`);
+  const copyId = await rowId(page, 'shop-eu copy');
+  await expect(page.getByTestId(`connections.tree.row.${copyId}`)).toHaveAttribute('aria-level', '2');
+  await rowOf(page, 'shop-eu copy').focus();
+  await page.keyboard.press('Delete');
+  await expect(page.getByTestId('shell.dialog')).toContainText('shop-eu copy');
+  await press(page, 'shell.dialog.confirm');
+  await expect(rowOf(page, 'shop-eu copy')).toHaveCount(0);
+
+  // The tree and recents in dark mode.
+  await runFromPalette(page, 'toggle theme');
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await page.screenshot({ path: testInfo.outputPath('connections-welcome-dark.png') });
+  await press(page, 'connections.welcome.new');
+  await expect(page.getByTestId('connections.form.body')).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('connections-form-dark.png') });
+  await page.keyboard.press('Escape');
+  expect(errors).toEqual([]);
+});
+
+test('exports and imports a connection file without secrets', async ({ page }) => {
+  const errors: string[] = [];
+  await openApp(page, app, { errors });
+  await expect(page.getByTestId('connections.welcome')).toBeVisible();
+
+  await rowMenu(page, 'prod-eu', 'export');
+  await typeInto(page, 'shell.dialog.input', '/exports/prod-eu.json');
+  await press(page, 'shell.dialog.confirm');
+  await expect(page.getByText('Exported 1 connection')).toBeVisible();
+
+  await press(page, 'connections.welcome.import');
+  await typeInto(page, 'shell.dialog.input', '/exports/prod-eu.json');
+  await press(page, 'shell.dialog.confirm');
+  await expect(page.getByText('Imported 1 connection')).toBeVisible();
+
+  // The copy has the settings but no stored password: the file carried none.
+  const rows = page.locator('[data-testid^="connections.tree.row."]').filter({ hasText: 'prod-eu' });
+  await expect(rows).toHaveCount(2);
+  const ids = await rows.evaluateAll((els) => els.map((el) => el.getAttribute('data-testid') ?? ''));
+  const imported =
+    ids.map((id) => id.slice('connections.tree.row.'.length)).find((id) => id !== PROD_EU) ?? '';
+  await page.getByTestId(`connections.tree.row.${imported}`).focus();
+  await page.keyboard.press('F2');
+  await expect(page.getByTestId('connections.form.body')).toBeVisible();
+  await expect(page.getByTestId('connections.form.field.host')).toHaveValue('db-eu-private.internal');
+  await expect(page.getByTestId('connections.form.secret.dbPassword.saved')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

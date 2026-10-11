@@ -1,4 +1,4 @@
-import '@suite/ui-kit/styles.css';
+import './styles.css';
 
 import { mountApp } from './index';
 

@@ -1,0 +1,85 @@
+<script setup lang="ts">
+import type { FtError, TestResult, TestStep } from '@suite/contracts';
+import { CommonButton } from '@suite/ui-kit';
+import { CircleCheck, CircleMinus, CircleX } from '@lucide/vue';
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import ErrorBlock from '../../../../../shared/components/ErrorBlock.vue';
+import { useShell } from '../../../../../shell/use-shell';
+import { formatDuration } from '../composables/format';
+
+// The steps of connections.test (WP 1.11 scope item 3): every SSH hop, TCP, TLS, auth and ready, each with its
+// status, duration and error, and a hint for the errors people can fix themselves.
+const props = defineProps<{ result: TestResult | null; error: FtError | null }>();
+const ctx = useShell();
+const { t } = useI18n();
+
+const HINTS: Record<string, string> = {
+  SSH_HOST_KEY_MISMATCH: 'connections.test.hints.hostKey',
+  AUTH_FAILED: 'connections.test.hints.auth',
+  TLS_ERROR: 'connections.test.hints.tls',
+};
+
+const label = (step: TestStep): string =>
+  step.step === 'sshHop'
+    ? t('connections.test.steps.sshHop', { n: (step.hop ?? 0) + 1 })
+    : t(`connections.test.steps.${step.step}`);
+const failure = computed(() => props.result?.steps.find((s) => s.status === 'error')?.error ?? null);
+const hint = computed(() => (failure.value ? (HINTS[failure.value.code] ?? null) : null));
+</script>
+
+<template>
+  <ErrorBlock v-if="error" :error="error" data-testid="connections.test.error" />
+  <section v-else-if="result" class="grid gap-2 rounded-md border p-3" data-testid="connections.test.result">
+    <p class="text-sm font-medium" :class="result.ok ? 'text-[var(--env-development)]' : 'text-destructive'">
+      {{
+        result.ok
+          ? t('connections.test.ok', { version: result.serverVersion ?? '' })
+          : t('connections.test.failed')
+      }}
+    </p>
+    <ol class="grid gap-1 text-sm">
+      <li
+        v-for="(step, index) in result.steps"
+        :key="index"
+        class="grid grid-cols-[auto_1fr_auto] items-start gap-2"
+        :data-status="step.status"
+        :data-testid="`connections.test.step.${index}`"
+      >
+        <CircleCheck v-if="step.status === 'ok'" class="mt-0.5 size-4 text-[var(--env-development)]" />
+        <CircleX v-else-if="step.status === 'error'" class="text-destructive mt-0.5 size-4" />
+        <CircleMinus v-else class="text-muted-foreground mt-0.5 size-4" />
+        <span>
+          {{ label(step) }}
+          <span class="sr-only">{{ t(`connections.test.status.${step.status}`) }}</span>
+          <span
+            v-if="step.status === 'error'"
+            class="text-destructive block font-mono text-xs whitespace-pre-wrap"
+            >{{ step.error?.message ?? step.message ?? '' }}</span
+          >
+          <span v-else-if="step.status === 'skipped'" class="text-muted-foreground text-xs">
+            {{ t('connections.test.status.skipped') }}</span
+          >
+        </span>
+        <span class="text-muted-foreground text-xs tabular-nums">{{ formatDuration(step.durationMs) }}</span>
+      </li>
+    </ol>
+    <div
+      v-if="hint"
+      class="text-muted-foreground flex flex-wrap items-center gap-2 text-sm"
+      data-testid="connections.test.hint"
+    >
+      {{ t(hint) }}
+      <CommonButton
+        v-if="failure?.code === 'SSH_HOST_KEY_MISMATCH'"
+        type="button"
+        variant="link"
+        class="h-auto p-0"
+        data-testid="connections.test.manageKnownHosts"
+        @click="ctx.commands.execute('connections.manageKnownHosts')"
+        >{{ t('connections.command.manageKnownHosts') }}</CommonButton
+      >
+    </div>
+  </section>
+</template>
