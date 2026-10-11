@@ -98,6 +98,8 @@ export interface RunTracker {
   begin(runId: string, statements: StatementSummary[], sqlOffset: number, explain: boolean): void;
   /** Called when a run finishes. */
   onFinished(listener: (state: RunState) => void): void;
+  /** Called when a result opens. */
+  onResultOpened(listener: (entry: ResultEntry) => void): void;
   /** Called with each statement as it finishes. */
   onStatementFinished(listener: (message: StatementMessage, state: RunState) => void): void;
   dispose(): void;
@@ -109,6 +111,7 @@ export function createRunTracker(core: CoreClient): RunTracker {
   const buffer: QueryEvent[] = [];
   const finishedListeners: ((state: RunState) => void)[] = [];
   const statementListeners: ((message: StatementMessage, state: RunState) => void)[] = [];
+  const resultListeners: ((entry: ResultEntry) => void)[] = [];
 
   const patchMessage = (run: RunState, index: number, patch: Partial<StatementMessage>): RunState => ({
     ...run,
@@ -132,6 +135,7 @@ export function createRunTracker(core: CoreClient): RunTracker {
           pinned: false,
         };
         state.value = { ...run, results: [...run.results, markRaw(entry)] };
+        for (const listener of resultListeners) listener(entry);
         return;
       }
       case 'query.statementFinished': {
@@ -222,6 +226,7 @@ export function createRunTracker(core: CoreClient): RunTracker {
     },
     onFinished: (listener) => void finishedListeners.push(listener),
     onStatementFinished: (listener) => void statementListeners.push(listener),
+    onResultOpened: (listener) => void resultListeners.push(listener),
     dispose() {
       for (const off of offs) off();
     },

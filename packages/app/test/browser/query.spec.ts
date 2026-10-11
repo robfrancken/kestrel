@@ -1,0 +1,177 @@
+/// <reference types="node" />
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { cpus, loadavg } from 'node:os';
+import { fileURLToPath } from 'node:url';
+
+import { expect, test, type Page } from '@playwright/test';
+
+import { startMockApp, type MockApp } from './_harness';
+
+// WP 2.3a in Chromium against the mock core: streaming a 1,000,000-row result with a live count and cancel, and no
+// long main-thread task while it streams (acceptance criterion 2, a preview of PERF-7). No connections UI exists
+// yet, so the page's entry script is swapped for one that mounts the same app and hands the test its shell;
+// connections open the way the connections feature will.
+
+const IDS = {
+  prodEu: '0191f0a0-0000-7000-8000-000000000001',
+  localSqlite: '0191f0a0-0000-7000-8000-000000000004',
+};
+const styles = fileURLToPath(new URL('../../../ui-kit/src/styles.css', import.meta.url));
+const resultsDir = fileURLToPath(new URL('../../../../test-results/query/', import.meta.url));
+
+// The first page load waits for Vite to optimise dependencies.
+test.describe.configure({ timeout: 120_000 });
+
+let app: MockApp;
+test.beforeAll(async () => {
+  app = await startMockApp();
+});
+test.afterAll(async () => {
+  await app.close();
+});
+
+type TestWindow = Window & {
+  __queryTest: {
+    shell: {
+      core: {
+        client: {
+          on(event: 'prompt.request', cb: (payload: { promptId: string; kind: string }) => void): () => void;
+          connections: { open(params: { id: string }): Promise<unknown> };
+          prompts: { respond(params: { promptId: string; response: unknown }): Promise<void> };
+        };
+      };
+      connections: { opened(info: unknown): void };
+      workspace: { setActiveConnection(id: string | null): void };
+      settings: { set(key: string, value: unknown): Promise<void>; get(key: string): unknown };
+      commands: { execute(id: string, args?: unknown): Promise<unknown> };
+    };
+  };
+  __longTasks?: number[];
+};
+
+async function openTestApp(page: Page, errors: string[], scenario = 'default'): Promise<void> {
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => {
+    // The dev server's HMR socket can't connect to a document served through page.route; that's not the app.
+    if (message.type() === 'error' && !/WebSocket connection to|\[vite\]/.test(message.text()))
+      errors.push(message.text());
+  });
+  await page.route(
+    (url) => url.pathname === '/' || url.pathname === '/index.html',
+    async (route) => {
+      const response = await route.fetch();
+      const html = (await response.text()).replace(
+        /<script type="module" src="[^"]*main\.ts"><\/script>/,
+        `<script type="module">
+          import '/@fs${styles}';
+          import { mountApp } from '/src/index.ts';
+          window.__queryTest = await mountApp('#app');
+        </script>`,
+      );
+      await route.fulfill({ response, body: html });
+    },
+  );
+  await page.goto(`${app.url}?scenario=${scenario}`);
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await expect(page.getByTestId('shell.root')).toBeVisible();
+  await page.waitForFunction(() => '__queryTest' in window);
+}
+
+/** Opens a fixture connection, answering its SSH host-key and password prompts. */
+async function openConnection(page: Page, id: string): Promise<void> {
+  await page.evaluate(async (connectionId) => {
+    const { shell } = (window as unknown as TestWindow).__queryTest;
+    const client = shell.core.client;
+    const off = client.on('prompt.request', (request) => {
+      const response =
+        request.kind === 'hostKey'
+          ? { kind: 'hostKey', decision: 'acceptOnce' }
+          : { kind: 'secret', value: 'password', remember: false };
+      void client.prompts.respond({ promptId: request.promptId, response });
+    });
+    try {
+      const info = await client.connections.open({ id: connectionId });
+      shell.connections.opened(info);
+      shell.workspace.setActiveConnection(connectionId);
+    } finally {
+      off();
+    }
+  }, id);
+}
+
+/** Opens a query tab with `sql` and waits for its editor. */
+async function newQuery(page: Page, sql: string): Promise<void> {
+  await page.evaluate(
+    (text) =>
+      (window as unknown as TestWindow).__queryTest.shell.commands.execute('query.newTab', { sql: text }),
+    sql,
+  );
+  await expect(page.locator('[data-testid="query.editor"] .cm-content')).toBeVisible();
+}
+
+async function focusEditorAt(page: Page, position: 'start' | 'end'): Promise<void> {
+  await page.locator('[data-testid="query.editor"] .cm-content').click();
+  await page.keyboard.press(position === 'end' ? 'ControlOrMeta+End' : 'ControlOrMeta+Home');
+}
+
+function machineBusy(): boolean {
+  return (loadavg()[0] ?? 0) > cpus().length && process.env['QUERY_PERF_STRICT'] !== '1';
+}
+
+test('streams 1,000,000 rows with a live count, stays responsive, and cancel stops a stream', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  await openTestApp(page, errors, 'huge');
+  await openConnection(page, IDS.localSqlite);
+  await newQuery(page, '-- mock:rows=1000000\nSELECT * FROM generated;');
+
+  await page.evaluate(() => {
+    const w = window as unknown as TestWindow;
+    w.__longTasks = [];
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) w.__longTasks?.push(entry.duration);
+    }).observe({ type: 'longtask', buffered: false });
+  });
+
+  // Run from the keyboard; the count goes up while it streams.
+  await focusEditorAt(page, 'end');
+  const started = Date.now();
+  await page.keyboard.press('ControlOrMeta+Enter');
+  const progress = page.getByTestId('query.results.progress');
+  await expect(progress).toBeVisible();
+  const counts = new Set<string>();
+  while (await progress.isVisible().catch(() => false)) {
+    counts.add((await progress.innerText().catch(() => '')).trim());
+    await page.waitForTimeout(50);
+  }
+  const streamMs = Date.now() - started;
+  await expect(page.getByTestId('query.results.summary')).toContainText('Finished');
+  await expect(page.locator('[data-testid$=".count"]').first()).toContainText('1,000,000 rows');
+  expect(counts.size).toBeGreaterThan(2);
+  // The grid shows rows while and after streaming.
+  await expect(page.getByTestId('grid.cell').first()).toBeVisible();
+  const longTasks = await page.evaluate(() => (window as unknown as TestWindow).__longTasks ?? []);
+
+  // Cancel mid-stream with the shortcut.
+  await focusEditorAt(page, 'end');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(page.getByTestId('query.results.progress')).toContainText('rows');
+  await page.keyboard.press('ControlOrMeta+.');
+  await expect(page.getByTestId('query.results.summary')).toContainText('Cancelled');
+  const cancelledCount = await page.locator('[data-testid$=".count"]').first().innerText();
+  expect(cancelledCount).not.toContain('1,000,000');
+
+  mkdirSync(resultsDir, { recursive: true });
+  writeFileSync(
+    `${resultsDir}streaming.json`,
+    JSON.stringify(
+      { rows: 1_000_000, streamMs, liveCounts: counts.size, longTasksMs: longTasks, loadavg: loadavg()[0] },
+      null,
+      2,
+    ),
+  );
+  if (!machineBusy()) expect(Math.max(0, ...longTasks)).toBeLessThanOrEqual(50);
+  expect(errors).toEqual([]);
+});

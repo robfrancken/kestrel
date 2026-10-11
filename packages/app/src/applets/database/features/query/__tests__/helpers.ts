@@ -1,5 +1,6 @@
 import type { StorageLike } from '@suite/mock-core';
 import { flushPromises } from '@vue/test-utils';
+import { vi } from 'vitest';
 
 import {
   CONNECTION_IDS,
@@ -7,6 +8,7 @@ import {
   mountTestApp,
   openConnection,
   settle,
+  waitFor as waitForTestId,
   type TestApp,
 } from '../../../../../shell/__tests__/harness';
 import type { QueryTab } from '../composables/tab-controller';
@@ -70,8 +72,16 @@ export async function controller(tabId: string): Promise<QueryTab> {
   return tab;
 }
 
+// Lazy tab components and CodeMirror can take seconds to load on a busy machine: wait generously.
+const WAIT_MS = 15_000;
+vi.setConfig({ testTimeout: 60_000 });
+
+/** Resolves with the element once it appears. */
+export const waitFor = (id: string, timeoutMs = WAIT_MS): Promise<HTMLElement> =>
+  waitForTestId(id, timeoutMs);
+
 /** Waits until `check` passes, polling every 10 ms. */
-export async function until(check: () => boolean, timeoutMs = 3000): Promise<void> {
+export async function until(check: () => boolean, timeoutMs = WAIT_MS): Promise<void> {
   const started = Date.now();
   while (!check()) {
     if (Date.now() - started > timeoutMs) throw new Error('Timed out waiting for a condition');

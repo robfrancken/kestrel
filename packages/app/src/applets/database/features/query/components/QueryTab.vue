@@ -7,10 +7,10 @@ import { useI18n } from 'vue-i18n';
 
 import type { TabOf } from '../../../../../shell/types';
 import { useShell } from '../../../../../shell/use-shell';
-import ErrorBlock from '../../../../../shared/components/ErrorBlock.vue';
 import { formatTab } from '../composables/format';
 import type { QueryTabPayload } from '../composables/tab-controller';
 import { queryTabs } from '../stores/query-tabs';
+import ResultsArea from './ResultsArea.vue';
 import Toolbar from './Toolbar.vue';
 
 // The query tab (WP 2.3 items 1–2): a read-only banner, the toolbar, and the editor over the results in a split
@@ -106,13 +106,8 @@ function onLayout(sizes: number[]): void {
       </CommonResizablePanel>
       <CommonResizableHandle with-handle data-testid="query.split.handle" />
       <CommonResizablePanel :min-size="10">
-        <div class="flex h-full min-h-0 flex-col" data-testid="query.results">
-          <div v-if="controller.failure.value" class="grid gap-2 p-3" data-testid="query.runError">
-            <p v-if="controller.failure.value.code === 'READ_ONLY_VIOLATION'" class="text-sm">
-              {{ t('query.error.readOnly') }}
-            </p>
-            <ErrorBlock :error="controller.failure.value" />
-          </div>
+        <div class="h-full min-h-0" data-testid="query.results">
+          <ResultsArea :tab="controller" />
         </div>
       </CommonResizablePanel>
     </CommonResizablePanelGroup>

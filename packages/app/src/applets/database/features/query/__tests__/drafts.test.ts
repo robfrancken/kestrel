@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { waitFor, type TestApp } from '../../../../../shell/__tests__/harness';
+import type { TestApp } from '../../../../../shell/__tests__/harness';
 import {
   CONNECTION_IDS,
   controller,
@@ -11,6 +11,7 @@ import {
   openAccepting,
   settle,
   until,
+  waitFor,
 } from './helpers';
 
 // WP 2.3 item 1 and acceptance criterion 5: drafts save within 1 s and survive a reload and a core restart, with the

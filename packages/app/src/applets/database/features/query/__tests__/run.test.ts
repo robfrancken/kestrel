@@ -2,8 +2,17 @@ import type { ConfirmationRequired, SafetyOrigin } from '@suite/contracts';
 import { formatSql } from '@suite/sql-tools';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { byTestId, waitFor, type TestApp } from '../../../../../shell/__tests__/harness';
-import { CONNECTION_IDS, editorText, mountQuery, newTab, openAccepting, settle, until } from './helpers';
+import { byTestId, type TestApp } from '../../../../../shell/__tests__/harness';
+import {
+  CONNECTION_IDS,
+  editorText,
+  mountQuery,
+  newTab,
+  openAccepting,
+  settle,
+  until,
+  waitFor,
+} from './helpers';
 
 // WP 2.3 item 3 (SQL-3), acceptance criteria 1 and 4: run, run all, cancel, explain and format, with every run
 // going through query.run and the gate's confirmation.

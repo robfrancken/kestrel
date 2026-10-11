@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { byTestId, waitFor, type TestApp } from '../../../../../shell/__tests__/harness';
-import { CONNECTION_IDS, editorText, mountQuery, newTab, settle, until } from './helpers';
+import { byTestId, type TestApp } from '../../../../../shell/__tests__/harness';
+import { CONNECTION_IDS, editorText, mountQuery, newTab, settle, until, waitFor } from './helpers';
 
 // WP 2.3 items 1–2: the query tab, its title and split, and the toolbar.
 

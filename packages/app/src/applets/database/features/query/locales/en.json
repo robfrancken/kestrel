@@ -51,6 +51,42 @@
     },
     "error": {
       "readOnly": "This connection is read-only, so {brand} rejected the write. Change the safe-mode level to run it."
+    },
+    "results": {
+      "label": "Results",
+      "messages": "Messages",
+      "pin": "Pin result",
+      "unpin": "Unpin result",
+      "running": "Running…",
+      "runningRows": "Running… {n} row | Running… {n} rows",
+      "finished": {
+        "ok": "Finished",
+        "error": "Finished with errors",
+        "cancelled": "Cancelled",
+        "running": "Running"
+      },
+      "summary": "{status} · {duration}"
+    },
+    "result": {
+      "filter": "Filter rows",
+      "streaming": "Streaming…",
+      "streamingHint": "Sorting and filtering are available once every row has arrived",
+      "rows": "{n} row | {n} rows",
+      "truncated": "Showing first {n} rows (limit from settings)",
+      "copyFailed": "Couldn't copy the rows"
+    },
+    "messages": {
+      "empty": "Run a statement to see its messages here.",
+      "jump": "Jump to error",
+      "rowsAffected": "{n} row affected | {n} rows affected",
+      "status": {
+        "pending": "Waiting",
+        "running": "Running",
+        "ok": "Done",
+        "error": "Error",
+        "cancelled": "Cancelled",
+        "skipped": "Skipped"
+      }
     }
   }
 }

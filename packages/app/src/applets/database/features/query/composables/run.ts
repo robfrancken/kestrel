@@ -5,6 +5,7 @@ import { shallowRef, type ShallowRef } from 'vue';
 
 import type { useSettingsStore } from '../../../../../shell/stores/settings';
 import type { ServiceRegistry } from '../../../../../shell/types';
+import { createResultView, type ResultView } from './result-view';
 import type { ResultEntry, RunTracker } from './run-events';
 
 // The run flow (WP 2.3 item 3, SQL-3). Every run goes through query.run on the tab's session; a
@@ -36,6 +37,13 @@ export interface RunFlow {
   readonly failure: ShallowRef<FtError | null>;
   /** Pinned results of earlier runs, kept when a new run starts. */
   readonly pinned: ShallowRef<ResultEntry[]>;
+  /** The sub-tab on show: 'messages' or a result id. */
+  readonly active: ShallowRef<string>;
+  /** Sort and filter state per result id, created when a result is first shown. */
+  readonly views: Map<string, ResultView>;
+  /** Shows a sub-tab: 'messages' or a result id. */
+  select(id: string): void;
+  viewOf(entry: ResultEntry): ResultView;
   run(sql: string, sqlOffset: number, options?: RunOptions): Promise<RunOutcome>;
   /** The selection, or else the statement at the cursor. */
   runStatement(options?: RunOptions): Promise<RunOutcome>;
@@ -50,14 +58,27 @@ export function createRunFlow(deps: RunFlowDeps): RunFlow {
   const { core, tracker, running } = deps;
   const failure = shallowRef<FtError | null>(null);
   const pinned = shallowRef<ResultEntry[]>([]);
+  const active = shallowRef('messages');
+  const views = new Map<string, ResultView>();
 
-  tracker.onFinished(() => {
+  // The first result of a run comes to the front; a run with an error or no results shows Messages.
+  tracker.onResultOpened((entry) => {
+    const state = tracker.state.value;
+    if (state?.results[0] === entry || state?.results.length === 1) active.value = entry.info.resultId;
+  });
+  tracker.onFinished((state) => {
     running.value = false;
+    if (state.results.length === 0 || state.messages.some((m) => m.status === 'error'))
+      active.value = 'messages';
   });
 
   async function close(entries: ResultEntry[]): Promise<void> {
     if (entries.length === 0) return;
-    for (const entry of entries) entry.source.dispose();
+    for (const entry of entries) {
+      entry.source.dispose();
+      views.get(entry.info.resultId)?.dispose();
+      views.delete(entry.info.resultId);
+    }
     await core.results.close({ resultIds: entries.map((e) => e.info.resultId) }).catch(() => undefined);
   }
 
@@ -114,6 +135,19 @@ export function createRunFlow(deps: RunFlowDeps): RunFlow {
   return {
     failure,
     pinned,
+    active,
+    views,
+    select(id) {
+      active.value = id;
+    },
+    viewOf(entry) {
+      let view = views.get(entry.info.resultId);
+      if (!view) {
+        view = createResultView(core, entry);
+        views.set(entry.info.resultId, view);
+      }
+      return view;
+    },
     run,
     runStatement(options) {
       const text = deps.text();
@@ -141,6 +175,7 @@ export function createRunFlow(deps: RunFlowDeps): RunFlow {
         // An earlier run's result that is no longer pinned goes away now.
         pinned.value = pinned.value.filter((r) => r !== kept);
         void close([kept]);
+        if (active.value === resultId) active.value = 'messages';
       }
     },
     async closeAll() {

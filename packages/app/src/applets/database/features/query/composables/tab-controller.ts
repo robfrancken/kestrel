@@ -8,7 +8,7 @@ import type { useSettingsStore } from '../../../../../shell/stores/settings';
 import type { FeatureContext } from '../../../../../shell/types';
 import { createDraftSaver } from './drafts';
 import { createRunFlow, type RunFlow, type RunOptions, type RunOutcome } from './run';
-import { createRunTracker, type RunState } from './run-events';
+import { createRunTracker, type RunState, type StatementMessage } from './run-events';
 import { createTabSession, type TabSession } from './session';
 
 // One query tab's state (WP 2.3 item 1). It outlives the tab's component, which mounts only while the tab is on
@@ -50,6 +50,9 @@ export interface QueryTab {
   readonly failure: RunFlow['failure'];
   readonly pinned: RunFlow['pinned'];
   readonly flow: RunFlow;
+  readonly views: RunFlow['views'];
+  /** Shows a statement's error (or the statement) in the editor. */
+  jumpToMessage(message: StatementMessage): void;
   /** An editor `run` event. */
   runEvent(event: RunEvent, options?: RunOptions): Promise<RunOutcome>;
   readonly session: TabSession['state'];
@@ -186,6 +189,13 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
     failure: flow.failure,
     pinned: flow.pinned,
     flow,
+    views: flow.views,
+    jumpToMessage(message) {
+      const offset = message.error?.position?.offset;
+      if (offset === undefined) editor.value?.revealRange(message.from, message.to);
+      else editor.value?.revealRange(offset, offset);
+      editor.value?.focus();
+    },
     runEvent: (event, options) => flow.run(event.sql, event.sqlOffset, options),
     session: session.state,
     sessionHandle: session,
