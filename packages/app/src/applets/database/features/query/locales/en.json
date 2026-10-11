@@ -1,0 +1,48 @@
+{
+  "query": {
+    "category": "Query",
+    "tab": {
+      "title": "Query {n}"
+    },
+    "command": {
+      "newTab": "New query tab",
+      "renameTab": "Rename query tab"
+    },
+    "rename": {
+      "title": "Rename query tab",
+      "label": "Name"
+    },
+    "readOnlyBanner": "Read-only connection: writes will be rejected",
+    "editor": {
+      "noStatement": "No statement at the cursor"
+    },
+    "toolbar": {
+      "label": "Query actions",
+      "run": "Run",
+      "runAll": "Run all",
+      "cancel": "Cancel",
+      "explain": "Explain",
+      "format": "Format",
+      "save": "Save query",
+      "saveUpdate": "Save",
+      "saveAs": "Save as…",
+      "database": "Database",
+      "schema": "Schema",
+      "databaseFailed": "Couldn't switch the database"
+    },
+    "safeMode": {
+      "off": "Safe mode off",
+      "confirmDestructive": "Confirm destructive",
+      "confirmWrites": "Confirm writes",
+      "confirmAll": "Confirm all",
+      "readOnly": "Read-only",
+      "unknown": "Safe mode"
+    },
+    "transaction": {
+      "idle": "No transaction",
+      "active": "Transaction open",
+      "failed": "Transaction failed",
+      "unknown": "Transaction unknown"
+    }
+  }
+}
