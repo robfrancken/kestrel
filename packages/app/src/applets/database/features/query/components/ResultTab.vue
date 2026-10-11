@@ -151,6 +151,7 @@ onBeforeUnmount(() => {
       <DataGrid
         :key="view.info.value.resultId"
         :source="source"
+        read-only
         :sort="view.sort.value"
         :null-text="settings.settings['grid.nullText']"
         :row-numbers="settings.settings['grid.rowNumbers']"

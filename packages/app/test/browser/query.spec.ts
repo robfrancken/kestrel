@@ -16,7 +16,6 @@ const IDS = {
   prodEu: '0191f0a0-0000-7000-8000-000000000001',
   localSqlite: '0191f0a0-0000-7000-8000-000000000004',
 };
-const styles = fileURLToPath(new URL('../../../ui-kit/src/styles.css', import.meta.url));
 const resultsDir = fileURLToPath(new URL('../../../../test-results/query/', import.meta.url));
 
 // The first page load waits for Vite to optimise dependencies.
@@ -35,9 +34,7 @@ type TestWindow = Window & {
     shell: {
       core: {
         client: {
-          on(event: 'prompt.request', cb: (payload: { promptId: string; kind: string }) => void): () => void;
           connections: { open(params: { id: string }): Promise<unknown> };
-          prompts: { respond(params: { promptId: string; response: unknown }): Promise<void> };
         };
       };
       connections: { opened(info: unknown): void };
@@ -47,6 +44,7 @@ type TestWindow = Window & {
     };
   };
   __longTasks?: number[];
+  __opening?: Promise<void>;
 };
 
 async function openTestApp(page: Page, errors: string[], scenario = 'default'): Promise<void> {
@@ -63,7 +61,7 @@ async function openTestApp(page: Page, errors: string[], scenario = 'default'): 
       const html = (await response.text()).replace(
         /<script type="module" src="[^"]*main\.ts"><\/script>/,
         `<script type="module">
-          import '/@fs${styles}';
+          import '/src/styles.css';
           import { mountApp } from '/src/index.ts';
           window.__queryTest = await mountApp('#app');
         </script>`,
@@ -78,26 +76,29 @@ async function openTestApp(page: Page, errors: string[], scenario = 'default'): 
   await page.waitForFunction(() => '__queryTest' in window);
 }
 
-/** Opens a fixture connection, answering its SSH host-key and password prompts. */
+/** Opens a fixture connection, answering its SSH host-key and password prompts in the connections dialogs. */
 async function openConnection(page: Page, id: string): Promise<void> {
-  await page.evaluate(async (connectionId) => {
-    const { shell } = (window as unknown as TestWindow).__queryTest;
-    const client = shell.core.client;
-    const off = client.on('prompt.request', (request) => {
-      const response =
-        request.kind === 'hostKey'
-          ? { kind: 'hostKey', decision: 'acceptOnce' }
-          : { kind: 'secret', value: 'password', remember: false };
-      void client.prompts.respond({ promptId: request.promptId, response });
-    });
-    try {
-      const info = await client.connections.open({ id: connectionId });
+  await page.evaluate((connectionId) => {
+    const w = window as unknown as TestWindow;
+    const { shell } = w.__queryTest;
+    w.__opening = shell.core.client.connections.open({ id: connectionId }).then((info) => {
       shell.connections.opened(info);
       shell.workspace.setActiveConnection(connectionId);
-    } finally {
-      off();
-    }
+    });
   }, id);
+  const opened = page.getByTestId('shell.tabContent');
+  const hostKey = page.getByTestId('connections.prompt.hostKey.acceptOnce');
+  const secret = page.getByTestId('connections.prompt.secret.input');
+  for (let answered = 0; answered < 5; answered++) {
+    await expect(hostKey.or(secret).or(opened).first()).toBeVisible();
+    if (await hostKey.isVisible()) await hostKey.click();
+    else if (await secret.isVisible()) {
+      await secret.fill('password');
+      await page.getByTestId('connections.prompt.secret.submit').click();
+    } else break;
+  }
+  await page.evaluate(() => (window as unknown as TestWindow).__opening);
+  await expect(hostKey.or(secret)).toHaveCount(0);
 }
 
 /** Opens a query tab with `sql` and waits for its editor. */
