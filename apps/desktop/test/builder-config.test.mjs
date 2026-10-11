@@ -2,16 +2,34 @@ import { describe, expect, it } from 'vitest';
 
 import brandFile from '@suite/brand/brand.json' with { type: 'json' };
 
-import config, { builderConfig } from '../electron-builder.config.mjs';
+import config, { builderConfig, resolveRepository } from '../electron-builder.config.mjs';
+
+const brand = { name: 'Acme Tools', appId: 'dev.acme.tools', executableName: 'acme-tools' };
+const githubBrand = { ...brand, website: 'https://github.com/acme/tools' };
+
+const MAC_SIGNING = {
+  CSC_LINK: 'base64-p12',
+  CSC_KEY_PASSWORD: 'secret',
+  APPLE_API_KEY: '/tmp/key.p8',
+  APPLE_API_KEY_ID: 'KEYID',
+  APPLE_API_ISSUER: 'issuer-uuid',
+};
+const AZURE_SIGNING = {
+  AZURE_TENANT_ID: 'tenant',
+  AZURE_CLIENT_ID: 'client',
+  AZURE_CLIENT_SECRET: 'secret',
+  SUITE_AZURE_SIGNING_ENDPOINT: 'https://weu.codesigning.azure.net',
+  SUITE_AZURE_SIGNING_ACCOUNT: 'acme-account',
+  SUITE_AZURE_SIGNING_PROFILE: 'acme-profile',
+  SUITE_WIN_PUBLISHER_NAME: 'Acme Contributors',
+};
+
+const targetsOf = (platform) =>
+  Object.fromEntries(platform.target.map((entry) => [entry.target, [...entry.arch].sort()]));
 
 describe('electron-builder config', () => {
   it('takes every product name from the brand it is given', () => {
-    const built = builderConfig({
-      name: 'Acme Tools',
-      appId: 'dev.acme.tools',
-      executableName: 'acme-tools',
-    });
-    expect(built).toMatchObject({
+    expect(builderConfig(brand)).toMatchObject({
       appId: 'dev.acme.tools',
       productName: 'Acme Tools',
       executableName: 'acme-tools',
@@ -25,5 +43,137 @@ describe('electron-builder config', () => {
       productName: brandFile.name,
       executableName: brandFile.executableName,
     });
+  });
+
+  it('builds DMG and ZIP for both Mac architectures with the hardened runtime and entitlements', () => {
+    const { mac } = builderConfig(brand, {});
+    expect(targetsOf(mac)).toEqual({ dmg: ['arm64', 'x64'], zip: ['arm64', 'x64'] });
+    expect(mac).toMatchObject({
+      hardenedRuntime: true,
+      entitlements: 'build/entitlements.mac.plist',
+      entitlementsInherit: 'build/entitlements.mac.plist',
+    });
+  });
+
+  it('builds an NSIS installer for x64 and arm64, per-user by default with an all-users option', () => {
+    const built = builderConfig(brand, {});
+    expect(targetsOf(built.win)).toEqual({ nsis: ['arm64', 'x64'] });
+    expect(built.nsis).toMatchObject({ oneClick: false, perMachine: false, allowElevation: true });
+  });
+
+  it('builds AppImage, deb and rpm for x64 and arm64 with a desktop entry and the SQLite MIME type', () => {
+    const { linux } = builderConfig(brand, {});
+    expect(targetsOf(linux)).toEqual({
+      AppImage: ['arm64', 'x64'],
+      deb: ['arm64', 'x64'],
+      rpm: ['arm64', 'x64'],
+    });
+    expect(linux.mimeTypes).toContain('application/vnd.sqlite3');
+    expect(linux.desktop?.entry).toMatchObject({ Name: 'Acme Tools', Categories: 'Development;Database;' });
+  });
+
+  it('associates the four SQLite extensions with the app', () => {
+    const associations = builderConfig(brand, {}).fileAssociations;
+    expect(associations.flatMap((entry) => entry.ext).sort()).toEqual(['db', 'db3', 'sqlite', 'sqlite3']);
+    for (const entry of associations) {
+      expect(entry).toMatchObject({ role: 'Editor', mimeType: 'application/vnd.sqlite3' });
+    }
+  });
+
+  it('names artifacts with the version, OS and architecture', () => {
+    expect(builderConfig(brand, {}).artifactName).toBe('acme-tools-${version}-${os}-${arch}.${ext}');
+  });
+
+  describe('with no signing secrets', () => {
+    it('builds unsigned without throwing: no Mac identity, no notarization, no Windows signing', () => {
+      const built = builderConfig(brand, {});
+      expect(built.mac.identity).toBeNull();
+      expect(built.mac.notarize).toBe(false);
+      expect(built.win.azureSignOptions).toBeUndefined();
+      expect(built.win.signtoolOptions).toBeUndefined();
+    });
+
+    it('never turns update signature verification off', () => {
+      expect(builderConfig(brand, {}).win.verifyUpdateCodeSignature).not.toBe(false);
+      expect(builderConfig(brand, AZURE_SIGNING).win.verifyUpdateCodeSignature).not.toBe(false);
+    });
+  });
+
+  describe('with signing secrets', () => {
+    it('signs with the CSC certificate and notarizes when the App Store Connect API key is present', () => {
+      const { mac } = builderConfig(brand, MAC_SIGNING);
+      expect(mac).not.toHaveProperty('identity');
+      expect(mac.notarize).toBe(true);
+    });
+
+    it('signs without notarizing when only the certificate is present', () => {
+      const { mac } = builderConfig(brand, { CSC_LINK: 'x', CSC_KEY_PASSWORD: 'y' });
+      expect(mac).not.toHaveProperty('identity');
+      expect(mac.notarize).toBe(false);
+    });
+
+    it('signs Windows builds with Azure Trusted Signing when its settings are present', () => {
+      expect(builderConfig(brand, AZURE_SIGNING).win.azureSignOptions).toEqual({
+        endpoint: 'https://weu.codesigning.azure.net',
+        codeSigningAccountName: 'acme-account',
+        certificateProfileName: 'acme-profile',
+        publisherName: 'Acme Contributors',
+      });
+    });
+
+    it('leaves Windows unsigned when only part of the Azure settings is present', () => {
+      const { SUITE_AZURE_SIGNING_PROFILE: _dropped, ...partial } = AZURE_SIGNING;
+      expect(builderConfig(brand, partial).win.azureSignOptions).toBeUndefined();
+    });
+  });
+
+  describe('publish', () => {
+    it('publishes to GitHub Releases, owner and repo from the env first', () => {
+      const built = builderConfig(githubBrand, { SUITE_RELEASE_OWNER: 'fork', SUITE_RELEASE_REPO: 'mirror' });
+      expect(built.publish).toEqual([{ provider: 'github', owner: 'fork', repo: 'mirror' }]);
+    });
+
+    it('falls back to the repository field, then the brand website', () => {
+      expect(builderConfig(githubBrand, {}, 'github:org/from-field').publish).toEqual([
+        { provider: 'github', owner: 'org', repo: 'from-field' },
+      ]);
+      expect(builderConfig(githubBrand, {}).publish).toEqual([
+        { provider: 'github', owner: 'acme', repo: 'tools' },
+      ]);
+    });
+
+    it('publishes nothing when no GitHub repository can be found', () => {
+      expect(builderConfig(brand, {}).publish).toBeNull();
+    });
+
+    it('writes update files for every channel so beta users also get stable releases', () => {
+      expect(builderConfig(githubBrand, {}).generateUpdatesFilesForAllChannels).toBe(true);
+    });
+  });
+
+  it('bundles the What’s new excerpt next to the app', () => {
+    expect(builderConfig(brand, {}).extraResources).toContainEqual({
+      from: 'build/whats-new.md',
+      to: 'whats-new.md',
+    });
+  });
+});
+
+describe('resolveRepository', () => {
+  it.each([
+    ['https://github.com/a/b', { owner: 'a', repo: 'b' }],
+    ['https://github.com/a/b.git', { owner: 'a', repo: 'b' }],
+    ['git+https://github.com/a/b.git', { owner: 'a', repo: 'b' }],
+    ['git@github.com:a/b.git', { owner: 'a', repo: 'b' }],
+    ['github:a/b', { owner: 'a', repo: 'b' }],
+    ['a/b', { owner: 'a', repo: 'b' }],
+    [
+      { type: 'git', url: 'https://github.com/a/b.git' },
+      { owner: 'a', repo: 'b' },
+    ],
+    ['https://gitlab.com/a/b', null],
+    [undefined, null],
+  ])('%j → %j', (input, expected) => {
+    expect(resolveRepository(input)).toEqual(expected);
   });
 });

@@ -1,12 +1,76 @@
-// Unsigned local packaging for WP 0.1. WP 3.4 adds signing, notarization, auto-update and more targets.
-// The product's names come from packages/brand/brand.json (suite foundation design §3.1).
+// Release packaging (WP 3.4): installers for every target, env-driven signing, file associations and the GitHub
+// Releases publish settings electron-updater reads. Builds with no signing secrets (local builds, forks) come out
+// unsigned instead of failing. The product's names come from packages/brand/brand.json (suite foundation design
+// §3.1); the GitHub owner and repo come from the env, the root package.json `repository` field or the brand website.
 import { readFileSync } from 'node:fs';
 
+const SQLITE_MIME = 'application/vnd.sqlite3';
+const ENTITLEMENTS = 'build/entitlements.mac.plist';
+const BOTH_ARCHES = ['x64', 'arm64'];
+
+/** True when every one of the env vars is set to a non-empty value. */
+const hasAll = (env, names) => names.every((name) => Boolean(env[name]?.trim()));
+
 /**
- * @param {{ name: string, appId: string, executableName: string }} brand
+ * `owner/repo` from a package.json `repository` field or a GitHub URL; null for anything that isn't GitHub.
+ * @param {string | { url?: string } | undefined} repository
+ * @returns {{ owner: string, repo: string } | null}
+ */
+export function resolveRepository(repository) {
+  const raw = typeof repository === 'string' ? repository : repository?.url;
+  if (!raw) return null;
+  const match =
+    /^(?:git\+)?(?:https?:\/\/|git@)github\.com[/:]([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(raw) ??
+    /^(?:github:)?([\w.-]+)\/([\w.-]+?)(?:\.git)?$/.exec(raw);
+  return match ? { owner: match[1], repo: match[2] } : null;
+}
+
+/** The release repository: SUITE_RELEASE_OWNER/REPO, else the repository field, else the brand's GitHub website. */
+function releaseRepository(brand, env, repository) {
+  if (env.SUITE_RELEASE_OWNER && env.SUITE_RELEASE_REPO)
+    return { owner: env.SUITE_RELEASE_OWNER, repo: env.SUITE_RELEASE_REPO };
+  return resolveRepository(repository) ?? resolveRepository(brand.website);
+}
+
+/** macOS: Developer ID from CSC_LINK, notarized with an App Store Connect API key (spec WP 3.4 item 3). */
+function macSigning(env) {
+  const signed = hasAll(env, ['CSC_LINK']);
+  const notarize = signed && hasAll(env, ['APPLE_API_KEY', 'APPLE_API_KEY_ID', 'APPLE_API_ISSUER']);
+  // `identity: null` skips signing entirely; leaving it out lets electron-builder use the CSC_LINK certificate.
+  return signed ? { notarize } : { identity: null, notarize: false };
+}
+
+/** Windows: Azure Trusted Signing when its account settings and Entra ID credentials are all present. */
+function winSigning(env) {
+  const names = [
+    'SUITE_AZURE_SIGNING_ENDPOINT',
+    'SUITE_AZURE_SIGNING_ACCOUNT',
+    'SUITE_AZURE_SIGNING_PROFILE',
+    'SUITE_WIN_PUBLISHER_NAME',
+    'AZURE_TENANT_ID',
+    'AZURE_CLIENT_ID',
+    'AZURE_CLIENT_SECRET',
+  ];
+  if (!hasAll(env, names)) return {};
+  return {
+    azureSignOptions: {
+      endpoint: env.SUITE_AZURE_SIGNING_ENDPOINT,
+      codeSigningAccountName: env.SUITE_AZURE_SIGNING_ACCOUNT,
+      certificateProfileName: env.SUITE_AZURE_SIGNING_PROFILE,
+      // electron-updater checks an update's signature against this name before installing it.
+      publisherName: env.SUITE_WIN_PUBLISHER_NAME,
+    },
+  };
+}
+
+/**
+ * @param {{ name: string, appId: string, executableName: string, website?: string }} brand
+ * @param {Record<string, string | undefined>} [env]
+ * @param {string | { url?: string }} [repository] the root package.json `repository` field
  * @returns {import('electron-builder').Configuration}
  */
-export function builderConfig(brand) {
+export function builderConfig(brand, env = {}, repository = undefined) {
+  const release = releaseRepository(brand, env, repository);
   return {
     appId: brand.appId,
     productName: brand.name,
@@ -15,17 +79,63 @@ export function builderConfig(brand) {
     extraMetadata: { productName: brand.name, author: `${brand.name} contributors` },
     directories: { output: 'dist', buildResources: 'build' },
     files: ['out/**/*', 'package.json'],
+    extraResources: [{ from: 'build/whats-new.md', to: 'whats-new.md' }],
     asarUnpack: ['**/*.node'],
     // better-sqlite3 ships N-API prebuilds for every platform, so nothing needs compiling here.
     npmRebuild: false,
-    publish: null,
-    mac: { target: ['dmg'], category: 'public.app-category.developer-tools', identity: null },
-    win: { target: ['nsis'] },
-    linux: { target: ['AppImage'], category: 'Development' },
-    nsis: { oneClick: false, perMachine: false },
+    artifactName: `${brand.executableName}-\${version}-\${os}-\${arch}.\${ext}`,
+    fileAssociations: [
+      { ext: ['sqlite', 'sqlite3'], name: 'SQLite Database', role: 'Editor', mimeType: SQLITE_MIME },
+      { ext: ['db', 'db3'], name: 'SQLite Database', role: 'Editor', mimeType: SQLITE_MIME },
+    ],
+    publish: release ? [{ provider: 'github', owner: release.owner, repo: release.repo }] : null,
+    // A stable release also writes beta.yml, so beta-channel installs move on to it.
+    generateUpdatesFilesForAllChannels: true,
+    mac: {
+      target: [
+        { target: 'dmg', arch: BOTH_ARCHES },
+        { target: 'zip', arch: BOTH_ARCHES },
+      ],
+      category: 'public.app-category.developer-tools',
+      hardenedRuntime: true,
+      gatekeeperAssess: false,
+      entitlements: ENTITLEMENTS,
+      entitlementsInherit: ENTITLEMENTS,
+      ...macSigning(env),
+    },
+    dmg: { sign: false },
+    win: { target: [{ target: 'nsis', arch: BOTH_ARCHES }], ...winSigning(env) },
+    // Per-user by default; the installer offers an all-users install, which asks for elevation.
+    nsis: {
+      oneClick: false,
+      perMachine: false,
+      allowElevation: true,
+      allowToChangeInstallationDirectory: true,
+    },
+    linux: {
+      target: [
+        { target: 'AppImage', arch: BOTH_ARCHES },
+        { target: 'deb', arch: BOTH_ARCHES },
+        { target: 'rpm', arch: BOTH_ARCHES },
+      ],
+      category: 'Development',
+      mimeTypes: [SQLITE_MIME],
+      desktop: {
+        entry: {
+          Name: brand.name,
+          Comment: 'Developer tools',
+          Categories: 'Development;Database;',
+          StartupWMClass: brand.executableName,
+        },
+      },
+    },
   };
 }
 
+const readJson = (relative) => JSON.parse(readFileSync(new URL(relative, import.meta.url), 'utf8'));
+
 export default builderConfig(
-  JSON.parse(readFileSync(new URL('../../packages/brand/brand.json', import.meta.url), 'utf8')),
+  readJson('../../packages/brand/brand.json'),
+  process.env,
+  readJson('../../package.json').repository,
 );
