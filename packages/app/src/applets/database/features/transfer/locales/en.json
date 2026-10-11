@@ -2,7 +2,8 @@
   "transfer": {
     "category": "Transfer",
     "command": {
-      "export": "Export…"
+      "export": "Export…",
+      "importCsv": "Import CSV…"
     },
     "cancel": "Cancel",
     "path": {
@@ -20,7 +21,8 @@
       "comma": "Comma (,)",
       "semicolon": "Semicolon (;)",
       "tab": "Tab",
-      "pipe": "Pipe (|)"
+      "pipe": "Pipe (|)",
+      "auto": "Detect"
     },
     "source": {
       "table": "Table {name}",
@@ -57,6 +59,58 @@
         "tableName": "Table name",
         "includeCreate": "Include CREATE TABLE"
       }
+    },
+    "back": "Back",
+    "next": "Next",
+    "encoding": {
+      "auto": "Detect",
+      "utf8": "UTF-8",
+      "utf16le": "UTF-16 LE",
+      "latin1": "Latin-1"
+    },
+    "readOnly": {
+      "title": "This connection is read-only",
+      "import": "Safe mode is set to read-only, so nothing can be written here. Change the connection’s safe mode to import."
+    },
+    "import": {
+      "title": "Import CSV",
+      "stepOf": "Step {step} of {total}: {title}",
+      "steps": {
+        "file": "File",
+        "preview": "Preview",
+        "target": "Target table",
+        "mapping": "Columns",
+        "options": "Options"
+      },
+      "file": "CSV file",
+      "encoding": "Encoding",
+      "delimiter": "Delimiter",
+      "header": "First row",
+      "headerAuto": "Detect",
+      "headerYes": "Column names",
+      "headerNo": "Data",
+      "detected": "Detected {encoding}, {delimiter}, first row: {header}",
+      "estimate": "· about {rows} rows",
+      "targetNew": "New table",
+      "targetExisting": "Existing table",
+      "table": "Table",
+      "newName": "Table name",
+      "columns": "Columns of the new table",
+      "columnName": "Column",
+      "columnType": "Type",
+      "columnNullable": "Nullable",
+      "skip": "Skip",
+      "batchRows": "Rows per batch",
+      "onError": "On a bad row",
+      "abort": "Stop and roll back",
+      "skipRows": "Skip the row",
+      "skipNote": "Skipped rows are written to an .errors.csv file next to the CSV.",
+      "nullText": "NULL as",
+      "nullPlaceholder": "Nothing reads as NULL",
+      "transaction": "In one transaction",
+      "emptyAsNull": "Empty as NULL",
+      "trim": "Trim spaces",
+      "start": "Import"
     }
   }
 }

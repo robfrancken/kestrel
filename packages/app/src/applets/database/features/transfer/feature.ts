@@ -1,5 +1,5 @@
-import { ftError, type ExportSource } from '@suite/contracts';
-import { Download } from '@lucide/vue';
+import { ftError, type ExportSource, type ObjectRef } from '@suite/contracts';
+import { Download, Upload } from '@lucide/vue';
 
 import { defineFeature, type FeatureContext } from '../../../../shell/types';
 import { useTransferUiStore } from './stores/ui';
@@ -15,6 +15,15 @@ export function transferContext(): FeatureContext {
   return shared;
 }
 
+/** The connection a command works on: the one it was given, else the active one. */
+function connectionOf(given: string | undefined): string {
+  const id = given ?? transferContext().context.get('connection.id');
+  if (!id) throw ftError('INVALID_INPUT', 'Open a connection first');
+  return id;
+}
+
+const hasConnection = (c: { 'connection.id': string | null }): boolean => c['connection.id'] !== null;
+
 export default defineFeature({
   id: 'transfer',
   commands: [
@@ -28,6 +37,17 @@ export default defineFeature({
         const source = (args as { source?: ExportSource } | undefined)?.source;
         if (!source) throw ftError('INVALID_INPUT', 'Nothing to export was given');
         useTransferUiStore().open({ kind: 'export', source });
+      },
+    },
+    {
+      id: 'transfer.importCsv',
+      title: 'transfer.command.importCsv',
+      category: 'transfer.category',
+      icon: Upload,
+      when: hasConnection,
+      run: (args) => {
+        const ref = (args as { ref?: ObjectRef } | undefined)?.ref ?? null;
+        useTransferUiStore().open({ kind: 'importCsv', connectionId: connectionOf(ref?.connectionId), ref });
       },
     },
   ],
