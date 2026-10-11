@@ -1,4 +1,4 @@
-import type { ConfirmationRequired } from '@suite/contracts';
+import { ftError, type ConfirmationRequired } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { discoverFeatureLocales, discoverFeatures } from '../../../../../shell/registry';
@@ -307,11 +307,7 @@ describe('restore into an open SQLite file', () => {
     vi.spyOn(a.shell.featureContext.dialogs, 'confirm').mockResolvedValue(true);
     overrideCore(a, {
       'transfer.restore': () => {
-        throw {
-          code: 'INVALID_INPUT',
-          message: 'The database file is in use by an open session',
-          retryable: false,
-        };
+        throw ftError('INVALID_INPUT', 'The database file is in use by an open session');
       },
     });
     const execute = vi.spyOn(a.shell.featureContext.commands, 'execute').mockResolvedValue(undefined);
