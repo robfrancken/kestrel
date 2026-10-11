@@ -1,0 +1,241 @@
+import type { TableStructure } from '@suite/contracts';
+import { mount } from '@vue/test-utils';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import ColumnsSection from '../components/sections/ColumnsSection.vue';
+import { STRUCTURE_CONTEXT } from '../composables/context';
+import catalog from '../locales/en.json';
+import {
+  byTestId,
+  CONNECTION_IDS,
+  eventually,
+  findRef,
+  fixtureRelations,
+  mountStructure,
+  openStructure,
+  settle,
+  showSection,
+  waitForEditorText,
+  type TestApp,
+} from './helpers';
+
+// WP 2.4 item 1 and acceptance criterion 1: the structure tab shows every section of schema.table, read-only for
+// views, and refreshes on schema.invalidated.
+
+vi.setConfig({ testTimeout: 30_000 });
+
+let app: TestApp | null = null;
+afterEach(() => {
+  app?.unmount();
+  app = null;
+});
+
+const text = (id: string): string => byTestId(id)?.textContent ?? '';
+
+describe('structure tab', () => {
+  it('structure.open opens a structure tab titled after the object', async () => {
+    app = await mountStructure();
+    const ref = await findRef(app, CONNECTION_IDS.localSqlite, 'customers');
+    await openStructure(app, ref);
+    const active = app.shell.tabs.active();
+    expect(active?.type).toBe('structure');
+    expect(active?.title).toBe('customers');
+    expect(active?.payload).toMatchObject({ mode: 'edit', ref: { name: 'customers' } });
+
+    // Opening the same object again focuses the existing tab.
+    await app.shell.featureContext.commands.execute('structure.open', { ref });
+    await settle();
+    expect(app.shell.workspace.activeBucket?.tabs.filter((t) => t.type === 'structure')).toHaveLength(1);
+  });
+
+  for (const [label, connectionId] of [
+    ['SQLite', CONNECTION_IDS.localSqlite],
+    ['Postgres', CONNECTION_IDS.prodEu],
+  ] as const) {
+    it(`shows every section for every ${label} fixture table and view`, async () => {
+      app = await mountStructure(connectionId);
+      const core = app.shell.featureContext.core;
+      const refs = await fixtureRelations(app, connectionId);
+      expect(refs.length).toBeGreaterThan(10);
+      for (const ref of refs) {
+        const structure: TableStructure = await core.schema.table({ ref });
+        await openStructure(app, ref);
+        expect(byTestId('structure.loaded')?.getAttribute('data-ref')).toBe(ref.name);
+
+        const columns = await showSection('columns');
+        for (const column of structure.columns) {
+          const row = byTestId(`structure.column.${column.name}`);
+          expect(row, `${ref.name}.${column.name}`).not.toBeNull();
+          expect(row?.getAttribute('data-type')).toBe(column.dataType);
+        }
+        expect(columns.querySelectorAll('[data-testid^="structure.column."][data-type]')).toHaveLength(
+          structure.columns.length,
+        );
+
+        const relation = ref.kind === 'table';
+        expect(byTestId('structure.section.indexes') !== null).toBe(relation);
+        expect(byTestId('structure.section.foreignKeys') !== null).toBe(relation);
+        expect(byTestId('structure.section.constraints') !== null).toBe(relation);
+        expect(byTestId('structure.section.triggers') !== null).toBe(relation);
+        if (relation) {
+          await showSection('indexes');
+          for (const index of structure.indexes) expect(text('structure.indexes')).toContain(index.name);
+          await showSection('foreignKeys');
+          for (const fk of structure.foreignKeys) {
+            expect(text('structure.foreignKeys')).toContain(fk.name);
+            expect(text('structure.foreignKeys')).toContain(fk.referencedTable);
+          }
+          await showSection('constraints');
+          for (const check of structure.checks) {
+            expect(text('structure.constraints')).toContain(check.name);
+            expect(text('structure.constraints')).toContain(check.expression);
+          }
+          for (const unique of structure.uniques)
+            expect(text('structure.constraints')).toContain(unique.name);
+          await showSection('triggers');
+          for (const trigger of structure.triggers) {
+            expect(text('structure.triggers')).toContain(trigger.name);
+            expect(text('structure.triggers')).toContain(trigger.timing);
+          }
+        }
+
+        await showSection('info');
+        for (const [key, value] of Object.entries(structure.info)) {
+          expect(text(`structure.info.${key}`)).toContain(value);
+        }
+        if (structure.comment) expect(text('structure.info.comment')).toContain(structure.comment);
+      }
+    }, 120_000);
+  }
+
+  it('shows views read-only, with Columns, DDL and Info only', async () => {
+    app = await mountStructure(CONNECTION_IDS.prodEu);
+    await openStructure(app, await findRef(app, CONNECTION_IDS.prodEu, 'active_products'));
+    expect(byTestId('structure.section.columns')).not.toBeNull();
+    expect(byTestId('structure.section.ddl')).not.toBeNull();
+    expect(byTestId('structure.section.info')).not.toBeNull();
+    expect(byTestId('structure.section.indexes')).toBeNull();
+    const columns = await showSection('columns');
+    expect(columns.querySelector('input, select, textarea, button[data-testid*="drop"]')).toBeNull();
+    expect(byTestId('structure.toolbar.review')).toBeNull();
+    expect(byTestId('structure.columns.add')).toBeNull();
+  });
+
+  it('shows the DDL in a read-only SQL editor', async () => {
+    app = await mountStructure();
+    const ref = await findRef(app, CONNECTION_IDS.localSqlite, 'orders');
+    const { sql } = await app.shell.featureContext.core.schema.ddl({ ref });
+    await openStructure(app, ref);
+    await showSection('ddl');
+    const shown = await waitForEditorText('structure.ddl');
+    expect(shown).toBe(sql);
+    expect(byTestId('structure.ddl')?.querySelector('.cm-content')?.getAttribute('contenteditable')).toBe(
+      'false',
+    );
+  });
+
+  it('refreshes an open structure tab when schema.invalidated names its table', async () => {
+    app = await mountStructure();
+    const ref = await findRef(app, CONNECTION_IDS.localSqlite, 'customers');
+    await openStructure(app, ref);
+    await showSection('columns');
+    expect(byTestId('structure.column.nickname')).toBeNull();
+    const core = app.shell.featureContext.core;
+    const op = {
+      kind: 'alterTable' as const,
+      ref,
+      changes: [
+        {
+          kind: 'addColumn' as const,
+          column: {
+            name: 'nickname',
+            dataType: 'TEXT',
+            nullable: true,
+            default: { kind: 'none' as const },
+            autoIncrement: false,
+            comment: null,
+            collation: null,
+          },
+        },
+      ],
+    };
+    const preview = await core.structure.preview({
+      connectionId: ref.connectionId,
+      database: ref.database,
+      op,
+    });
+    await core.structure.apply({
+      connectionId: ref.connectionId,
+      database: ref.database,
+      op,
+      ...(preview.confirmation ? { confirmationToken: preview.confirmation.token } : {}),
+    });
+    await eventually(() => expect(byTestId('structure.column.nickname')).not.toBeNull());
+  });
+});
+
+describe('Columns section', () => {
+  it('shows generated columns read-only, with their expression', () => {
+    const structure: TableStructure = {
+      ref: { connectionId: 'c', database: 'main', schema: null, name: 't', kind: 'table' },
+      columns: [
+        {
+          name: 'total',
+          ordinal: 1,
+          dataType: 'numeric',
+          baseType: 'numeric',
+          length: null,
+          precision: null,
+          scale: null,
+          nullable: true,
+          default: null,
+          autoIncrement: false,
+          identity: null,
+          generated: { expression: 'price * qty', stored: true },
+          comment: null,
+          collation: null,
+          enumValues: null,
+          isPrimaryKey: false,
+          foreignKey: null,
+        },
+      ],
+      primaryKey: null,
+      indexes: [],
+      foreignKeys: [],
+      referencedBy: [],
+      checks: [],
+      uniques: [],
+      triggers: [],
+      comment: null,
+      info: {},
+      definition: null,
+    };
+    const t = (key: string): string => key;
+    const wrapper = mount(ColumnsSection, {
+      props: { structure, editor: null },
+      global: {
+        provide: {
+          [STRUCTURE_CONTEXT as symbol]: {
+            i18n: { t: (key: string, params?: Record<string, unknown>) => translate(key, params) ?? t(key) },
+          },
+        },
+      },
+    });
+    const row = wrapper.find('[data-testid="structure.column.total"]');
+    expect(row.attributes('data-generated')).toBe('true');
+    expect(row.text()).toContain('price * qty');
+    expect(row.find('input').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});
+
+/** A tiny translator over the feature's catalog, for components mounted without the shell. */
+function translate(key: string, params: Record<string, unknown> = {}): string | null {
+  let node: unknown = catalog;
+  for (const part of key.split('.')) node = (node as Record<string, unknown> | undefined)?.[part];
+  if (typeof node !== 'string') return null;
+  return node.replace(/\{(\w+)\}/g, (_, name: string) => {
+    const value = params[name];
+    return typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+  });
+}

@@ -1,0 +1,107 @@
+{
+  "structure": {
+    "category": "Structure",
+    "command": {
+      "open": "Open structure",
+      "createTable": "Create table…",
+      "drop": "Drop…",
+      "truncate": "Truncate…",
+      "rename": "Rename…",
+      "createSchema": "Create schema…",
+      "createDatabase": "Create database…",
+      "editDefinition": "Edit definition",
+      "toolbar": "Structure"
+    },
+    "tab": {
+      "newTable": "New table",
+      "loading": "Loading structure…",
+      "loadFailed": "Couldn't load the structure of {name}"
+    },
+    "section": {
+      "columns": "Columns",
+      "indexes": "Indexes",
+      "foreignKeys": "Foreign keys",
+      "constraints": "Constraints",
+      "triggers": "Triggers",
+      "ddl": "DDL",
+      "info": "Info"
+    },
+    "columns": {
+      "primaryKey": "Primary key",
+      "name": "Name",
+      "type": "Type",
+      "nullable": "Nullable",
+      "default": "Default",
+      "autoIncrement": "Auto increment",
+      "comment": "Comment",
+      "collation": "Collation",
+      "generated": "Generated: {expression}",
+      "generatedStored": "Generated (stored): {expression}",
+      "identity": {
+        "always": "Identity (always)",
+        "byDefault": "Identity (by default)"
+      },
+      "yes": "Yes",
+      "no": "No",
+      "pk": "PK",
+      "empty": "No columns."
+    },
+    "indexes": {
+      "name": "Name",
+      "columns": "Columns",
+      "unique": "Unique",
+      "method": "Method",
+      "where": "Where",
+      "primary": "(primary key)",
+      "empty": "No indexes."
+    },
+    "foreignKeys": {
+      "name": "Name",
+      "columns": "Columns",
+      "references": "References",
+      "onUpdate": "On update",
+      "onDelete": "On delete",
+      "referencedBy": "Referenced by",
+      "referencedByItem": "{table} ({columns}) · {name}",
+      "empty": "No foreign keys.",
+      "action": {
+        "noAction": "No action",
+        "restrict": "Restrict",
+        "cascade": "Cascade",
+        "setNull": "Set null",
+        "setDefault": "Set default"
+      }
+    },
+    "constraints": {
+      "checks": "Checks",
+      "uniques": "Unique constraints",
+      "name": "Name",
+      "expression": "Expression",
+      "columns": "Columns",
+      "noChecks": "No check constraints.",
+      "noUniques": "No unique constraints."
+    },
+    "triggers": {
+      "name": "Name",
+      "timing": "Timing",
+      "events": "Events",
+      "enabled": "Enabled",
+      "definition": "Definition",
+      "edit": "Edit definition",
+      "empty": "No triggers."
+    },
+    "info": {
+      "comment": "Comment",
+      "noComment": "No comment",
+      "key": {
+        "owner": "Owner",
+        "engine": "Engine",
+        "collation": "Collation",
+        "tablespace": "Tablespace",
+        "estimatedRows": "Estimated rows",
+        "rows": "Rows",
+        "size": "Size"
+      }
+    }
+  }
+}
