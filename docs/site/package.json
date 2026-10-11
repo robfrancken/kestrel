@@ -5,14 +5,17 @@
   "type": "module",
   "scripts": {
     "dev": "vitepress dev",
-    "build": "vitepress build",
+    "build": "pnpm commands && vitepress build",
     "preview": "vitepress preview",
+    "commands": "vitest run --update __tests__/export-commands.test.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {
     "@suite/app": "workspace:*",
     "@suite/brand": "workspace:*",
+    "@vitejs/plugin-vue": "^6.0.9",
+    "happy-dom": "^20.14.6",
     "vitepress": "^1.6.4"
   }
 }

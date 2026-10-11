@@ -40,7 +40,8 @@
     "docs:dev": "pnpm --filter @suite/docs-site dev",
     "docs:build": "pnpm --filter @suite/docs-site build",
     "docs:test": "pnpm --filter @suite/docs-site test",
-    "docs:screenshots": "node scripts/placeholder.mjs \"docs:screenshots (docs site screenshots)\" 3.5"
+    "docs:screenshots": "node scripts/placeholder.mjs \"docs:screenshots (docs site screenshots)\" 3.5",
+    "docs:commands": "pnpm --filter @suite/docs-site commands"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

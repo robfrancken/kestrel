@@ -46,3 +46,16 @@ export function brandPageData<T>(value: T, name: string): T {
     ) as T;
   return value;
 }
+
+/** A Vite plugin that replaces {brand} in the generated data pages import (.generated/*.json) at build time. */
+export function brandData(name: string): {
+  name: string;
+  enforce: 'pre';
+  transform(code: string, id: string): string | null;
+} {
+  return {
+    name: 'docs-brand-data',
+    enforce: 'pre',
+    transform: (code, id) => (/[\\/]\.generated[\\/][^\\/]+\.json$/.test(id) ? fill(code, name) : null),
+  };
+}

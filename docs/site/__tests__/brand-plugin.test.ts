@@ -2,7 +2,7 @@ import { brand } from '@suite/brand';
 import { createMarkdownRenderer } from 'vitepress';
 import { describe, expect, it } from 'vitest';
 
-import { brandPageData, brandPlugin } from '../.vitepress/brand-plugin';
+import { brandData, brandPageData, brandPlugin } from '../.vitepress/brand-plugin';
 import config from '../.vitepress/config';
 
 const NAME = 'Acme Tools';
@@ -69,6 +69,22 @@ describe('brandPageData', () => {
 
   it('keeps an escaped {!brand} literal', () => {
     expect(brandPageData({ title: 'The {!brand} token' }, NAME).title).toBe('The {brand} token');
+  });
+});
+
+describe('brandData', () => {
+  // The shortcuts page imports .generated/commands.json, which writes {brand} like the pages do.
+  const plugin = brandData(NAME);
+  const transform = (code: string, id: string): string | null => plugin.transform(code, id);
+
+  it('replaces {brand} in generated data files', () => {
+    expect(transform('{"title":"Quit {brand}"}', '/x/docs/site/.generated/commands.json')).toBe(
+      '{"title":"Quit Acme Tools"}',
+    );
+  });
+
+  it('leaves other modules alone', () => {
+    expect(transform('{"title":"Quit {brand}"}', '/x/docs/site/data.json')).toBeNull();
   });
 });
 

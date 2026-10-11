@@ -1,7 +1,7 @@
 import { brand, withBrand } from './brand';
 import { defineConfig } from 'vitepress';
 
-import { brandPageData, brandPlugin } from './brand-plugin';
+import { brandData, brandPageData, brandPlugin } from './brand-plugin';
 
 // The docs site (WP 3.5). Every name comes from @suite/brand; pages write {brand} (see brand-plugin.ts).
 // DOCS_BASE is the path the site is served under: '/<repo>/' on GitHub Pages, '/' on a custom domain.
@@ -21,6 +21,7 @@ export default defineConfig({
       md.use(brandPlugin, { name: brand.name });
     },
   },
+  vite: { plugins: [brandData(brand.name)] },
   transformPageData: (pageData) => brandPageData(pageData, brand.name),
   themeConfig: {
     search: { provider: 'local' },
