@@ -8,7 +8,7 @@ import type { CoreClient } from '@suite/rpc';
 import type { MainTestHooks } from '../../apps/desktop/src/main/test-hooks';
 import { detectAvailable, unmetRequirements, type Requirement } from '../requires';
 import { testDatabases, type TestDatabases } from '../seed/databases';
-import { connectCoreClient } from './core-client';
+import { reconnectingCoreClient } from './core-client';
 import { freshDataDir, removeDataDir } from './data-dir';
 
 // The launcher (WP 2.9 item 1): the built app (`pnpm build`), or the packaged one with E2E_PACKAGED=1 (`pnpm
@@ -81,6 +81,12 @@ export function launchApp(dataDir: string): Promise<ElectronApplication> {
 /** Resolves once the welcome view has set its `welcome-interactive` mark (04 §6). */
 export async function waitForWelcome(page: Page): Promise<void> {
   await page.waitForFunction(() => performance.getEntriesByName('welcome-interactive').length > 0);
+}
+
+/** Reloads the window and waits for the welcome view again, so the UI reads what a test seeded. */
+export async function reloadApp(page: Page): Promise<void> {
+  await page.reload();
+  await waitForWelcome(page);
 }
 
 type HookName = keyof MainTestHooks;
@@ -171,7 +177,7 @@ export const test = base.extend<AppOptions & AppFixtures, AppWorkerOptions>({
     await use(page);
   },
   core: async ({ page }, use) => {
-    const core = await connectCoreClient(page);
+    const core = reconnectingCoreClient(page);
     try {
       await core.ready;
       await use(core);
