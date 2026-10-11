@@ -1,0 +1,134 @@
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import Database from 'better-sqlite3';
+import { afterEach, beforeEach, expect, vi } from 'vitest';
+
+import { contract } from './_harness';
+
+// connections.external.* (WP 2.8). The core target reads a fixture home (SUITE_IMPORT_HOME) holding the same sources
+// the mock ships: TablePlus and Beekeeper Studio found, DBeaver and Sequel Ace not.
+
+const FIXTURES = path.join(import.meta.dirname, '../../packages/core/test/importers/fixtures');
+
+let home: string;
+
+beforeEach(() => {
+  home = mkdtempSync(path.join(tmpdir(), 'ft-contract-home-'));
+  const support = path.join(home, 'Library', 'Application Support');
+  mkdirSync(path.join(support, 'com.tinyapp.TablePlus', 'Data'), { recursive: true });
+  copyFileSync(
+    path.join(FIXTURES, 'tableplus', 'Connections.plist'),
+    path.join(support, 'com.tinyapp.TablePlus', 'Data', 'Connections.plist'),
+  );
+  mkdirSync(path.join(support, 'beekeeper-studio'), { recursive: true });
+  const db = new Database(path.join(support, 'beekeeper-studio', 'app.db'));
+  db.exec(readFileSync(path.join(FIXTURES, 'beekeeper', 'app.sql'), 'utf8'));
+  db.close();
+  vi.stubEnv('SUITE_IMPORT_HOME', home);
+  vi.stubEnv('SUITE_IMPORT_PLATFORM', 'darwin');
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  rmSync(home, { recursive: true, force: true });
+});
+
+contract('connections.external', ({ test }) => {
+  test('detect lists every source, with a path and a count for the ones found', async ({ core }) => {
+    const { sources } = await core.connections.external.detect();
+    expect(sources.map((s) => s.source)).toEqual(['tableplus', 'dbeaver', 'beekeeper', 'sequelAce']);
+    const found = Object.fromEntries(sources.map((s) => [s.source, s]));
+    for (const source of ['tableplus', 'beekeeper']) {
+      expect(found[source]?.found).toBe(true);
+      expect(found[source]?.path).toEqual(expect.any(String));
+      expect(found[source]?.count).toBeGreaterThan(0);
+    }
+    for (const source of ['dbeaver', 'sequelAce'])
+      expect(found[source]).toEqual({ source, found: false, path: null, count: null });
+  });
+
+  test('read returns candidates with unique keys, no secrets, and unsupported engines marked', async ({
+    core,
+  }) => {
+    const { candidates } = await core.connections.external.read({
+      source: 'tableplus',
+      includeSecrets: false,
+    });
+    expect(candidates.length).toBeGreaterThan(1);
+    expect(new Set(candidates.map((c) => c.key)).size).toBe(candidates.length);
+    for (const candidate of candidates) {
+      expect(candidate.draft.secrets).toBeUndefined();
+      expect(candidate.secretsIncluded).toBe(false);
+    }
+    const unsupported = candidates.find((c) => !c.supported);
+    expect(unsupported?.warnings.length).toBeGreaterThan(0);
+  });
+
+  test('read rejects NOT_FOUND for a source that is not on this computer', async ({ core }) => {
+    await expect(
+      core.connections.external.read({ source: 'sequelAce', includeSecrets: false }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
+  test('import saves into a new group named after the source and skips unsupported engines', async ({
+    core,
+  }) => {
+    const { candidates } = await core.connections.external.read({
+      source: 'tableplus',
+      includeSecrets: false,
+    });
+    const { imported, skipped } = await core.connections.external.import({
+      items: candidates.map(({ key, draft }) => ({ key, draft })),
+      groupId: null,
+    });
+    expect(imported).toHaveLength(candidates.filter((c) => c.supported).length);
+    expect(skipped.map((s) => s.key)).toEqual(candidates.filter((c) => !c.supported).map((c) => c.key));
+
+    const { connections, groups } = await core.connections.list();
+    const group = groups.find((g) => g.name === 'TablePlus' && g.parentId === null);
+    expect(group).toBeDefined();
+    const ids = new Set<string | null | undefined>([
+      group?.id,
+      ...groups.filter((g) => g.parentId === group?.id).map((g) => g.id),
+    ]);
+    for (const id of imported) expect(ids.has(connections.find((c) => c.id === id)?.groupId)).toBe(true);
+  });
+
+  test('import appends " (imported)" when a name is taken', async ({ core }) => {
+    const { candidates } = await core.connections.external.read({
+      source: 'beekeeper',
+      includeSecrets: false,
+    });
+    const first = candidates.find((c) => c.supported);
+    if (!first) throw new Error('no supported candidate');
+    const items = [{ key: first.key, draft: first.draft }];
+    await core.connections.external.import({ items, groupId: null });
+    const { imported } = await core.connections.external.import({ items, groupId: null });
+    expect((await core.connections.get({ id: imported[0] ?? '' })).name).toBe(
+      `${first.draft.name} (imported)`,
+    );
+  });
+
+  test('import into a chosen group', async ({ core }) => {
+    const group = await core.groups.save({
+      group: { name: 'Chosen', parentId: null, order: 0, collapsed: false },
+    });
+    const { candidates } = await core.connections.external.read({
+      source: 'beekeeper',
+      includeSecrets: false,
+    });
+    const first = candidates.find((c) => c.supported);
+    if (!first) throw new Error('no supported candidate');
+    const { imported } = await core.connections.external.import({
+      items: [{ key: first.key, draft: first.draft }],
+      groupId: group.id,
+    });
+    const { groupId } = await core.connections.get({ id: imported[0] ?? '' });
+    const { groups } = await core.connections.list();
+    // The chosen group, or a folder the source had, rebuilt below it.
+    const parentId = groups.find((g) => g.id === groupId)?.parentId;
+    expect(groupId === group.id || parentId === group.id).toBe(true);
+  });
+});

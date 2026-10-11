@@ -154,7 +154,8 @@ describe('results.copy', () => {
     await expect(
       client.results.copy({ resultId: id, ranges: [range(0, 300)], format: 'tsv', includeHeaders: false }),
     ).rejects.toMatchObject({ code: 'INVALID_INPUT', hint: expect.stringMatching(/export/i) as unknown });
-  });
+    // Builds ~60 MB of row data on purpose; give it room on a busy machine.
+  }, 30_000);
 
   it('refuses ranges outside the result or backwards', async () => {
     const id = await result();

@@ -53,16 +53,14 @@ test('a request on the first launch waits until the window subscribes', async ()
     const page = await app.firstWindow();
     await page.waitForFunction(() => typeof window.suite === 'object');
     const [windowId] = await mainHook(app, 'windowIds');
-    const delivered = await mainHook(app, 'openRequestDeliveries');
-    // The shell may already have subscribed (and taken it); otherwise it is waiting for this window.
-    if (delivered.length === 0) {
-      expect(await mainHook(app, 'pendingOpenRequests', windowId ?? '')).toEqual([{ kind: 'url', url }]);
-      await subscribe(page);
-      await expect.poll(() => page.evaluate(() => window.openRequests)).toEqual([{ kind: 'url', url }]);
-    }
-    expect(await mainHook(app, 'openRequestDeliveries')).toEqual([
-      { windowId, request: { kind: 'url', url } },
-    ]);
+    // The app shell subscribes on its own, and may do so before or after this test does; either way the request
+    // must reach this window exactly once and never stay pending. (Checking "pending, then delivered" in two steps
+    // raced with the shell's subscription.)
+    await subscribe(page);
+    await expect
+      .poll(() => mainHook(app, 'openRequestDeliveries'))
+      .toEqual([{ windowId, request: { kind: 'url', url } }]);
+    expect(await mainHook(app, 'pendingOpenRequests', windowId ?? '')).toEqual([]);
   } finally {
     await app.close();
     removeDataDir(dataDir);

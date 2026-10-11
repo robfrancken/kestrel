@@ -1,4 +1,11 @@
-import { defineHandlers, pendingHandlers } from '../server/handlers';
+import { runtimeInternals } from '../runtime/internals';
+import { defineHandlers } from '../server/handlers';
 
-// WP 0.2 stub (spec 02 §6.4). WP 1.6 owns this file and replaces it with the real handlers.
-export default defineHandlers(pendingHandlers('1.6', ['structure.preview', 'structure.apply']));
+// structure.* (spec 02 §5.14): preview the DDL, then apply exactly what was previewed.
+export default defineHandlers({
+  'structure.preview': ({ connectionId, database, op }, { services }) =>
+    runtimeInternals(services).structure.preview(connectionId, database, op),
+
+  'structure.apply': ({ connectionId, database, op, confirmationToken }, { services }) =>
+    runtimeInternals(services).structure.apply(connectionId, database, op, confirmationToken),
+});

@@ -19,6 +19,7 @@
     "@suite/rpc": "workspace:*",
     "@suite/sql-tools": "workspace:*",
     "@suite/ssh": "workspace:*",
+    "@xmldom/xmldom": "^0.8.15",
     "better-sqlite3": "^13.0.3",
     "csv-parse": "^7.0.3",
     "csv-stringify": "^6.9.0",
@@ -26,6 +27,7 @@
     "uuid": "^14.0.2"
   },
   "devDependencies": {
-    "@types/better-sqlite3": "^9.6.0"
+    "@types/better-sqlite3": "^9.6.0",
+    "fast-check": "^4.10.2"
   }
 }
