@@ -80,6 +80,13 @@ describe('electron-builder config', () => {
     }
   });
 
+  it('uses the icons and DMG background rendered from build/icon.svg', () => {
+    const built = builderConfig(brand, {});
+    expect(built.icon).toBe('build/icon.png');
+    expect(built.linux.icon).toBe('build/icons');
+    expect(built.dmg.background).toBe('build/background.png');
+  });
+
   it('names artifacts with the version, OS and architecture', () => {
     expect(builderConfig(brand, {}).artifactName).toBe('acme-tools-${version}-${os}-${arch}.${ext}');
   });
@@ -122,7 +129,7 @@ describe('electron-builder config', () => {
     });
 
     it('leaves Windows unsigned when only part of the Azure settings is present', () => {
-      const { SUITE_AZURE_SIGNING_PROFILE: _dropped, ...partial } = AZURE_SIGNING;
+      const partial = { ...AZURE_SIGNING, SUITE_AZURE_SIGNING_PROFILE: undefined };
       expect(builderConfig(brand, partial).win.azureSignOptions).toBeUndefined();
     });
   });

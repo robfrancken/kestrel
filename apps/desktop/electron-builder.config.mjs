@@ -83,6 +83,8 @@ export function builderConfig(brand, env = {}, repository = undefined) {
     asarUnpack: ['**/*.node'],
     // better-sqlite3 ships N-API prebuilds for every platform, so nothing needs compiling here.
     npmRebuild: false,
+    // Rendered from build/icon.svg by build/render-icons.mjs; electron-builder derives .icns and .ico from it.
+    icon: 'build/icon.png',
     artifactName: `${brand.executableName}-\${version}-\${os}-\${arch}.\${ext}`,
     fileAssociations: [
       { ext: ['sqlite', 'sqlite3'], name: 'SQLite Database', role: 'Editor', mimeType: SQLITE_MIME },
@@ -103,7 +105,7 @@ export function builderConfig(brand, env = {}, repository = undefined) {
       entitlementsInherit: ENTITLEMENTS,
       ...macSigning(env),
     },
-    dmg: { sign: false },
+    dmg: { sign: false, background: 'build/background.png' },
     win: { target: [{ target: 'nsis', arch: BOTH_ARCHES }], ...winSigning(env) },
     // Per-user by default; the installer offers an all-users install, which asks for elevation.
     nsis: {
@@ -119,6 +121,7 @@ export function builderConfig(brand, env = {}, repository = undefined) {
         { target: 'rpm', arch: BOTH_ARCHES },
       ],
       category: 'Development',
+      icon: 'build/icons',
       mimeTypes: [SQLITE_MIME],
       desktop: {
         entry: {
