@@ -9,20 +9,23 @@ pnpm vitest run --project grid       # unit and component tests
 pnpm --filter @suite/grid test:web   # Chromium: performance, alignment, memory, screenshots, axe, keyboard
 ```
 
-The demo has controls for the dataset size, fetch latency, density, row numbers and theme, and shows the last
-event the grid emitted. The browser tests drive it through the query string: `?rows=`, `?latency=` (ms),
-`?cacheRows=`, `?rowNumbers=1`, `?theme=dark` and `?density=comfortable`. `test:web` saves light and dark,
+The demo has controls for the dataset size, fetch latency, density, row numbers, read-only and theme, and shows
+the last event the grid emitted. It is also the edit-state playground: it stages every `edit`, `set-null`,
+`insert-row` and `delete-rows` in a local `GridEditState` (`dev/edit-state.ts`), as an owner would, so the overlay
+can be tried; "Discard changes" clears it. The browser tests drive it through the query string: `?rows=`,
+`?latency=` (ms), `?cacheRows=`, `?rowNumbers=1`, `?readOnly=1`, `?theme=dark` and `?density=comfortable`. `test:web` saves light and dark,
 compact and comfortable screenshots to `test-results/grid/`.
 
 ## Props and events
 
-Props: `source`, `sort`, `density` (default: follow `data-density` on `<html>`), `nullText`, `rowNumbers`,
+Props: `source`, `editState`, `readOnly`, `sort`, `density` (default: follow `data-density` on `<html>`), `nullText`, `rowNumbers`,
 `alternateRows`, `contextMenu` (`(target: GridTarget) => GridMenuItem[]`), and `labels` (the grid's own text,
 English by default, for the owner to localize). A `cell-<column key>` slot replaces a column's renderer and gets
 `{ value, row, column }`.
 
 Events: `sort-change`, `header-filter`, `column-resize`, `column-reorder`, `column-visibility`, `selection-change`,
-`copy`, `paste`, `delete-rows`, `open-cell` and `follow-fk` (payloads in spec 02 §9.4). The grid shows header
+`edit`, `set-null`, `insert-row`, `copy`, `paste`, `delete-rows`, `open-cell` and `follow-fk` (payloads in spec 02
+§9.4). The grid shows header
 changes at once from local state and never mutates its columns; the owner persists them, and new columns from the
 owner replace the local state. Colours come only from theme tokens (`--grid-*` and the shadcn tokens);
 `src/__tests__/theme.test.ts` fails on a hard-coded colour.
@@ -55,21 +58,67 @@ the app.
 | Mod+A                          | Select all                                                                                  |
 | Mod+C                          | Emit `copy` (TSV, no headers); the owner formats and writes the clipboard                   |
 | Mod+V                          | Read clipboard text, parse TSV or CSV, emit `paste` at the active cell                      |
-| Delete / Backspace             | Emit `delete-rows` when whole rows are selected (cell clearing arrives with editing)        |
+| Delete / Backspace             | Whole rows selected: emit `delete-rows`. Otherwise clear the selected cells (see Editing)   |
 | Space                          | Emit `open-cell` (row detail)                                                               |
 | Escape                         | Collapse the selection to the active cell; with nothing to collapse, the key is the owner's |
+| Enter / F2                     | Edit the active cell                                                                        |
+| A printable character          | Edit the active cell, starting from that character                                          |
 | Shift+F10, context-menu key    | Open the context menu at the active cell                                                    |
-| Enter / F2                     | Reserved for editing (WP 1.9c)                                                              |
 
 Mod+V is the only time the grid reads the clipboard. Paste parsing (`src/clipboard/`) handles quoted cells with
 embedded delimiters, line breaks and doubled quotes, CRLF, and one trailing line break. A tab outside quotes
 means TSV; without one, the text is CSV only when several lines have the same comma-separated cell count, so a
 single line of prose with a comma stays one cell.
 
+## Editing
+
+The grid never applies an edit. It emits `edit { row, column, value }` (an `EditValue`), `set-null { cells }`,
+`insert-row { after }` and `delete-rows { rows }`; the owner stages the change and passes a new `editState` back.
+
+- **Editors by kind** (`src/editing/`): one-line text (text, uuid, interval, other); numbers, right-aligned
+  (number, bigint, decimal); a switch for booleans; a native select of `enumValues` for enums; date, time and
+  timestamp as the raw text the database stores. JSON, and text longer than 100 characters or with a line break,
+  open a popover editor (a `CommonTextarea`): Enter adds a line, Mod+Enter or Save commits. Binary, arrays and
+  large values are edited in the row detail panel, not in the grid.
+- **Validation** (`validate.ts`, pure) turns the typed text into the `EditValue` for the column's kind, or an
+  error shown under the editor that blocks the commit. Values are never coerced lossily: bigint and decimal stay
+  exact text and never pass through `Number`, an integer too big for a double in a `number` column becomes a
+  `bigint`, JSON keeps the raw text the user typed (it is only parsed to check it), and dates and times are never
+  parsed into a `Date`. Empty input outside text is NULL in a nullable column and an error otherwise; in a text
+  column it is the empty string.
+- **Finishing:** Enter commits and stays, Tab and Shift+Tab commit and move, Escape cancels, a click outside
+  commits a valid value and discards an invalid one. Each edit finishes once; a value equal to the cell's emits
+  nothing. Focus returns to the grid with the edited cell active (or the next one, for Tab). The editor sits in its
+  pane outside the virtualized rows, so it survives its row scrolling out and back.
+- **Menu:** on a cell, "Edit cell", "Set NULL" (one `set-null` for the selected editable, nullable cells), "Set
+  DEFAULT" (one `edit` with `{ $default: true }` per selected editable cell) and "Insert row" (also on the gutter;
+  `after` is the row). They stay in the menu, disabled, where they don't apply. Bulk actions act on at most 10,000
+  selected cells; a bigger selection disables them.
+- **Delete / Backspace** on cells emits one `set-null` for the nullable ones and an `edit` with `''` for
+  non-nullable text cells; other cells are left alone.
+- **Read-only:** with `readOnly`, or on a column with `editable: false`, no editor opens by any path (Enter, F2,
+  typing, the menu), nothing is cleared, Set NULL and Set DEFAULT skip the cell, and Mod+V emits no `paste` when
+  the active cell can't be edited. Deleted rows can't be edited either.
+
+## Edit-state overlay
+
+`editState` (`GridEditState`) is drawn over the source's rows (`src/editing/overlay.ts`), and every state has a sign
+besides colour (03 §9):
+
+- **Dirty cells** (`dirty`): the `--grid-dirty` background and a corner marker (`data-dirty`).
+- **Inserted rows** are the rows after `rowCount`: the grid shows `rowCount + inserted.length` rows, and row
+  `rowCount + i` is the owner's inserted row `i`, so number them `rowCount`, `rowCount + 1`, … They get a `+` in the
+  gutter (the gutter shows whenever there are inserted rows, even without row numbers), the `--grid-inserted`
+  background, and their staged values. Their unset cells render empty and edit from NULL.
+- **Deleted rows** (`deleted`): struck through, with the `--grid-deleted` background.
+- **Staged values:** `valueAt(row, key)` replaces the source's value (a staged NULL shows as NULL) in dirty cells
+  and inserted rows. The grid asks `valueAt` only for those cells, so a clean row costs one Map lookup. Pass a new
+  `editState` object when staged edits change; the visible rows re-render from it.
+
 ## Context menu and foreign keys
 
 Right-click (or Shift+F10) asks `contextMenu(target)` for the cell, gutter, header or empty target and shows the
-owner's items, a separator, then the grid's: Copy, Copy with headers, Copy as (CSV, JSON, Markdown, SQL INSERT,
+owner's items, a separator, then the grid's: the editing items (see Editing), Copy, Copy with headers, Copy as (CSV, JSON, Markdown, SQL INSERT,
 with headers), "Select column" on a header, and "Open referenced row" on a non-NULL foreign-key cell. With no
 items, no menu opens. Closing the menu returns focus to the grid. Foreign-key cells also show an arrow button
 that emits `follow-fk` without changing the selection.

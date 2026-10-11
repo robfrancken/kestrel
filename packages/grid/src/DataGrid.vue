@@ -20,6 +20,7 @@ import { formatCell } from './cells/format';
 import CellEditor from './editing/CellEditor.vue';
 import { createEditController, selectedCells } from './editing/controller';
 import type { EditMove } from './editing/editor';
+import { displayRowCount, overlayValue, rowOverlay, type RowOverlay } from './editing/overlay';
 import { layoutColumns, type ColumnState, type LaidColumn } from './columns';
 import { autosizeWidth, canvasMeasure } from './header/autosize';
 import ColumnMenu from './header/ColumnMenu.vue';
@@ -159,12 +160,16 @@ const layout = computed(() =>
     state: { ...columnState.value, hidden: hiddenKeys.value },
   }),
 );
+// Rows shown: the source's, then the owner's inserted rows (editState). Inserted rows need the gutter for their
+// "+", so it shows whenever there are any, even without row numbers.
+const totalRows = computed(() => displayRowCount(props.source.rowCount.value, props.editState));
+const showGutter = computed(() => props.rowNumbers || (props.editState?.inserted.length ?? 0) > 0);
 const gutterWidth = computed(() =>
-  props.rowNumbers ? Math.max(40, String(props.source.rowCount.value).length * 8 + 16) : 0,
+  showGutter.value ? Math.max(40, String(totalRows.value).length * 8 + 16) : 0,
 );
 const frozenWidth = computed(() => gutterWidth.value + layout.value.pinnedWidth);
 const totalWidth = computed(() => frozenWidth.value + layout.value.scrollingWidth);
-const rowsHeight = computed(() => props.source.rowCount.value * rowHeight.value);
+const rowsHeight = computed(() => totalRows.value * rowHeight.value);
 
 /** Pinned columns with their left offset inside the frozen pane. */
 const pinnedColumns = computed(() => {
@@ -178,7 +183,7 @@ const pinnedColumns = computed(() => {
 
 const viewport = ref<HTMLElement | null>(null);
 const rowVirtualizer = useRowVirtualizer(viewport, {
-  count: () => props.source.rowCount.value,
+  count: () => totalRows.value,
   rowHeight: () => rowHeight.value,
   headerHeight: () => headerHeight.value,
   overscan: ROW_OVERSCAN,
@@ -201,16 +206,40 @@ const scrollingColumns = computed(() => {
   return placed;
 });
 
-/** The rows in the DOM. Reading `version` here re-renders them when the source's cache changes. */
-const rows = computed(() => {
+interface RenderRow {
+  index: number;
+  top: number;
+  /** The source's row; an empty row for an inserted one; undefined while loading. */
+  cells: readonly CellValue[] | undefined;
+  overlay: RowOverlay;
+}
+
+const INSERTED_ROW: readonly CellValue[] = Object.freeze([]);
+
+/**
+ * The rows in the DOM. Reading `version` here re-renders them when the source's cache changes; a new editState
+ * re-renders them too, and its overlay (dirty, inserted, deleted) is worked out once per row.
+ */
+const rows = computed<RenderRow[]>(() => {
   void props.source.version.value;
   const offset = headerHeight.value;
-  return rowVirtualizer.value.getVirtualItems().map((item) => ({
-    index: item.index,
-    top: item.start - offset,
-    cells: props.source.getRow(item.index),
-  }));
+  const state = props.editState;
+  const rowCount = props.source.rowCount.value;
+  return rowVirtualizer.value.getVirtualItems().map((item) => {
+    const overlay = rowOverlay(state, item.index, rowCount);
+    return {
+      index: item.index,
+      top: item.start - offset,
+      cells: overlay.inserted ? INSERTED_ROW : props.source.getRow(item.index),
+      overlay,
+    };
+  });
 });
+
+/** What a rendered cell shows: its staged value where the overlay has one. */
+const shown = (row: RenderRow, column: LaidColumn): CellValue | undefined =>
+  overlayValue(props.editState, row.overlay, row.index, column.key, row.cells?.[column.index]);
+const isDirty = (row: RenderRow, key: string) => row.overlay.dirty?.has(key) ?? false;
 
 const fetchWindow = createFetchWindow({
   ensureRange: (start, end) => props.source.ensureRange(start, end),
@@ -248,7 +277,7 @@ function onAutosize(laid: LaidColumn): void {
     `12px ${getComputedStyle(viewport.value ?? document.body).fontFamily || 'monospace'}`,
   );
   const samples = rows.value.flatMap((row) =>
-    row.cells ? [formatCell(row.cells[laid.index], laid.column, { nullText: props.nullText }).text] : [],
+    row.cells ? [formatCell(shown(row, laid), laid.column, { nullText: props.nullText }).text] : [],
   );
   const header = `${laid.column.name} ${laid.column.typeName}`;
   const width = autosizeWidth(header, samples, (text) =>
@@ -296,7 +325,7 @@ function viewportSize(): { width: number; height: number } {
 function bounds(): SelectionBounds {
   const pageRows = Math.floor((viewportSize().height - headerHeight.value) / rowHeight.value) - 1;
   return {
-    rowCount: props.source.rowCount.value,
+    rowCount: totalRows.value,
     colCount: displayColumns.value.length,
     pageRows: Math.max(1, pageRows),
   };
@@ -309,10 +338,11 @@ const cellRef = (pos: CellPos) => ({ row: pos.row, column: displayColumns.value[
 const sourceIndex = computed(() => new Map(props.source.columns.value.map((column, i) => [column.key, i])));
 
 function cellValue(row: number, column: GridColumn): CellValue | undefined {
-  const staged = props.editState?.valueAt(row, column.key);
-  if (staged !== undefined) return staged;
+  const overlay = rowOverlay(props.editState, row, props.source.rowCount.value);
   const index = sourceIndex.value.get(column.key);
-  return index === undefined ? undefined : props.source.getRow(row)?.[index];
+  // An inserted row's unset cell is NULL to edit (it renders empty).
+  const base = overlay.inserted ? null : index === undefined ? undefined : props.source.getRow(row)?.[index];
+  return overlayValue(props.editState, overlay, row, column.key, base);
 }
 
 const editor = createEditController({
@@ -394,7 +424,7 @@ watch(
   },
 );
 watch(
-  () => props.source.rowCount.value,
+  () => totalRows.value,
   () => setSelection(clampSelection(selection.value, bounds())),
 );
 
@@ -726,7 +756,7 @@ const px = (value: number) => `${value}px`;
         tabindex="0"
         aria-multiselectable="true"
         :aria-label="labels.gridName"
-        :aria-rowcount="source.rowCount.value + 1"
+        :aria-rowcount="totalRows + 1"
         :aria-colcount="displayColumns.length"
         :aria-activedescendant="activeDescendant"
         @keydown="onKeydown"
@@ -742,7 +772,7 @@ const px = (value: number) => `${value}px`;
           >
             <div class="grid-frozen grid-header-frozen" :style="{ width: px(frozenWidth) }">
               <div
-                v-if="rowNumbers"
+                v-if="showGutter"
                 class="grid-gutter-head"
                 aria-hidden="true"
                 :style="{ width: px(gutterWidth) }"
@@ -819,15 +849,21 @@ const px = (value: number) => `${value}px`;
                 :key="row.index"
                 :role="pinnedColumns.length ? 'row' : 'none'"
                 class="grid-row"
-                :class="{ 'is-alt': alternateRows && row.index % 2 === 1 }"
+                :class="{
+                  'is-alt': alternateRows && row.index % 2 === 1,
+                  'is-inserted': row.overlay.inserted,
+                  'is-deleted': row.overlay.deleted,
+                }"
                 :data-row="row.index"
+                :data-inserted="row.overlay.inserted ? '' : undefined"
+                :data-deleted="row.overlay.deleted ? '' : undefined"
                 :data-placeholder="row.cells ? undefined : ''"
                 :aria-rowindex="ariaRowIndex(row.index)"
                 :aria-busy="row.cells ? undefined : 'true'"
                 :style="{ transform: `translateY(${row.top}px)` }"
               >
                 <div
-                  v-if="rowNumbers"
+                  v-if="showGutter"
                   data-gutter
                   data-testid="grid.gutter"
                   aria-hidden="true"
@@ -835,7 +871,7 @@ const px = (value: number) => `${value}px`;
                   :data-selected="rowSelected(row.index) ? '' : undefined"
                   :style="{ width: px(gutterWidth) }"
                 >
-                  {{ row.index + 1 }}
+                  {{ row.overlay.inserted ? '+' : row.index + 1 }}
                 </div>
                 <template v-if="row.cells">
                   <div
@@ -849,23 +885,24 @@ const px = (value: number) => `${value}px`;
                     :aria-colindex="ariaColIndex(column.pos)"
                     :aria-selected="isSelected(row.index, column.pos)"
                     :data-active="isActive(row.index, column.pos) ? '' : undefined"
+                    :data-dirty="isDirty(row, column.key) ? '' : undefined"
                     :style="{ left: px(column.left), width: px(column.width) }"
                   >
                     <slot
                       v-if="slotFor(column.key)"
                       :name="`cell-${column.key}`"
-                      :value="row.cells[column.index]"
+                      :value="shown(row, column)"
                       :row="row.index"
                       :column="column.column"
                     />
                     <CellView
                       v-else
-                      :value="row.cells[column.index]"
+                      :value="shown(row, column)"
                       :column="column.column"
                       :null-text="nullText"
                     />
                     <button
-                      v-if="column.column.foreignKey && row.cells[column.index] != null"
+                      v-if="column.column.foreignKey && shown(row, column) != null"
                       type="button"
                       tabindex="-1"
                       data-testid="grid.cell.followFk"
@@ -877,6 +914,12 @@ const px = (value: number) => `${value}px`;
                     >
                       →
                     </button>
+                    <span
+                      v-if="isDirty(row, column.key)"
+                      data-testid="grid.cell.dirty"
+                      class="grid-dirty-mark"
+                      aria-hidden="true"
+                    ></span>
                   </div>
                 </template>
                 <template v-else>
@@ -905,8 +948,14 @@ const px = (value: number) => `${value}px`;
                 :key="row.index"
                 :role="scrollingColumns.length ? 'row' : 'none'"
                 class="grid-row"
-                :class="{ 'is-alt': alternateRows && row.index % 2 === 1 }"
+                :class="{
+                  'is-alt': alternateRows && row.index % 2 === 1,
+                  'is-inserted': row.overlay.inserted,
+                  'is-deleted': row.overlay.deleted,
+                }"
                 :data-row="row.index"
+                :data-inserted="row.overlay.inserted ? '' : undefined"
+                :data-deleted="row.overlay.deleted ? '' : undefined"
                 :data-placeholder="row.cells ? undefined : ''"
                 :aria-rowindex="ariaRowIndex(row.index)"
                 :aria-busy="row.cells ? undefined : 'true'"
@@ -924,23 +973,24 @@ const px = (value: number) => `${value}px`;
                     :aria-colindex="ariaColIndex(column.pos)"
                     :aria-selected="isSelected(row.index, column.pos)"
                     :data-active="isActive(row.index, column.pos) ? '' : undefined"
+                    :data-dirty="isDirty(row, column.key) ? '' : undefined"
                     :style="{ left: px(column.left), width: px(column.width) }"
                   >
                     <slot
                       v-if="slotFor(column.key)"
                       :name="`cell-${column.key}`"
-                      :value="row.cells[column.index]"
+                      :value="shown(row, column)"
                       :row="row.index"
                       :column="column.column"
                     />
                     <CellView
                       v-else
-                      :value="row.cells[column.index]"
+                      :value="shown(row, column)"
                       :column="column.column"
                       :null-text="nullText"
                     />
                     <button
-                      v-if="column.column.foreignKey && row.cells[column.index] != null"
+                      v-if="column.column.foreignKey && shown(row, column) != null"
                       type="button"
                       tabindex="-1"
                       data-testid="grid.cell.followFk"
@@ -952,6 +1002,12 @@ const px = (value: number) => `${value}px`;
                     >
                       →
                     </button>
+                    <span
+                      v-if="isDirty(row, column.key)"
+                      data-testid="grid.cell.dirty"
+                      class="grid-dirty-mark"
+                      aria-hidden="true"
+                    ></span>
                   </div>
                 </template>
                 <template v-else>
@@ -1069,6 +1125,30 @@ const px = (value: number) => `${value}px`;
   background: var(--grid-row-alt);
 }
 
+/* The edit-state overlay (03 §9): each state has a non-colour sign too — a corner marker on dirty cells, a "+"
+   in the gutter of inserted rows, strike-through on deleted rows. */
+.grid-row.is-inserted {
+  background: var(--grid-inserted);
+}
+
+.grid-row.is-deleted {
+  background: var(--grid-deleted);
+}
+
+.grid-cell[data-dirty] {
+  background: var(--grid-dirty);
+}
+
+.grid-dirty-mark {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 0;
+  height: 0;
+  border-top: 7px solid color-mix(in oklab, var(--grid-dirty), var(--foreground) 45%);
+  border-left: 7px solid transparent;
+}
+
 .grid-cell {
   position: absolute;
   top: 0;
@@ -1170,6 +1250,11 @@ const px = (value: number) => `${value}px`;
 
 .grid-root .grid-value.is-number {
   font-variant-numeric: tabular-nums;
+}
+
+.grid-root .grid-row.is-deleted .grid-value,
+.grid-root .grid-row.is-deleted .grid-gutter {
+  text-decoration: line-through;
 }
 
 .grid-root .grid-value.is-null {
