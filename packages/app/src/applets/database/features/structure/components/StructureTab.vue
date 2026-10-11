@@ -18,7 +18,7 @@ import {
   CommonTabsTrigger,
 } from '@suite/ui-kit';
 import { Undo2 } from '@lucide/vue';
-import { computed, onBeforeUnmount, onMounted, shallowRef } from 'vue';
+import { computed, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue';
 
 import ErrorBlock from '../../../../../shared/components/ErrorBlock.vue';
 import type { TabOf } from '../../../../../shell/types';
@@ -155,6 +155,21 @@ onMounted(() => {
   void loadTypes();
 });
 onBeforeUnmount(() => unsubscribe?.());
+
+// The tab's object changed (a rename moved it to the new name): start over with the new object.
+watch(
+  () => JSON.stringify(ref.value),
+  (next, previous) => {
+    if (next === previous) return;
+    editor.value = null;
+    staged.dispose(props.tab.id);
+    structure.value = null;
+    error.value = null;
+    stale.value = false;
+    void load();
+    void loadTypes();
+  },
+);
 </script>
 
 <template>

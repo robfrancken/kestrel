@@ -132,6 +132,9 @@ describe('object operations', () => {
     const tab = app.shell.tabs.active();
     expect(tab?.title).toBe('vouchers');
     expect((tab?.payload as { ref: ObjectRef }).ref.name).toBe('vouchers');
+    // The tab shows the renamed table, not an error about the old name.
+    await eventually(() => expect(byTestId('structure.loaded')?.getAttribute('data-ref')).toBe('vouchers'));
+    expect(byTestId('structure.tab')?.textContent).not.toContain("Couldn't load");
   });
 
   it('creates a schema where the engine has schemas', async () => {
