@@ -236,6 +236,72 @@
         "withoutRowid": "WITHOUT ROWID",
         "none": "This engine has no table options here."
       }
+    },
+    "pick": {
+      "title": "Which object?",
+      "label": "Object name",
+      "notFound": "No object named {name} was found."
+    },
+    "kind": {
+      "table": "table",
+      "view": "view",
+      "materializedView": "materialized view",
+      "partition": "partition",
+      "foreignTable": "foreign table",
+      "function": "function",
+      "procedure": "procedure",
+      "trigger": "trigger",
+      "sequence": "sequence",
+      "type": "type",
+      "index": "index",
+      "schema": "schema",
+      "database": "database",
+      "event": "event",
+      "extension": "extension"
+    },
+    "environment": {
+      "local": "local",
+      "development": "development",
+      "testing": "testing",
+      "staging": "staging",
+      "production": "production"
+    },
+    "drop": {
+      "title": "Drop {kind} {name} on {connection} ({environment})?",
+      "confirm": "Drop {kind}",
+      "cascade": "Cascade: also drop the objects that depend on it",
+      "done": "Dropped {kind} {name}"
+    },
+    "truncate": {
+      "title": "Truncate {kind} {name} on {connection} ({environment})?",
+      "confirm": "Delete all rows",
+      "restartIdentity": "Restart identity: reset the table's sequences",
+      "cascade": "Cascade: also truncate tables that reference it",
+      "done": "Truncated {name}"
+    },
+    "rename": {
+      "title": "Rename {kind} {name} on {connection} ({environment})",
+      "label": "New name",
+      "confirm": "Rename",
+      "done": "Renamed {name} to {newName}"
+    },
+    "createSchema": {
+      "title": "Create a schema in {database} on {connection} ({environment})",
+      "label": "Schema name",
+      "confirm": "Create schema",
+      "done": "Created schema {name}"
+    },
+    "createDatabase": {
+      "title": "Create a database on {connection} ({environment})",
+      "label": "Database name",
+      "confirm": "Create database",
+      "done": "Created database {name}",
+      "option": {
+        "encoding": "Encoding",
+        "lc_collate": "Collation",
+        "charset": "Character set",
+        "collate": "Collation"
+      }
     }
   }
 }

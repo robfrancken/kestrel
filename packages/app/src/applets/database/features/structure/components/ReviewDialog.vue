@@ -9,7 +9,7 @@ import {
   CommonDialogHeader,
   CommonDialogTitle,
 } from '@suite/ui-kit';
-import { computed, onMounted, shallowRef } from 'vue';
+import { computed, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue';
 
 import { createStructureApply, type ApplyOutcome, type PreviewState } from '../composables/apply';
 import { useFeature, useT } from '../composables/context';
@@ -17,12 +17,19 @@ import ReviewPanel from './ReviewPanel.vue';
 
 // "Review changes" (WP 2.4 item 3): structure.preview of the staged operation, then Apply with the preview's token.
 // Editing is impossible while it is open, and a new review is needed after any edit (the operation is compared).
-const props = defineProps<{
-  op: StructureOperation;
-  target: { connectionId: string; database: string | null };
-  title: string;
-  destructive?: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    op: StructureOperation;
+    target: { connectionId: string; database: string | null };
+    title: string;
+    destructive?: boolean;
+    /** False while the operation is incomplete (no name yet): nothing is previewed. */
+    ready?: boolean;
+    /** The apply button's label; default "Apply N statements". */
+    confirmLabel?: string;
+  }>(),
+  { destructive: false, ready: true, confirmLabel: '' },
+);
 const emit = defineEmits<{
   close: [];
   applied: [executed: number];
@@ -43,6 +50,12 @@ const shown = shallowRef<PreviewState | null>(null);
 const count = computed(() => review.state.value?.statements.length ?? 0);
 
 async function load(): Promise<void> {
+  if (!props.ready) {
+    review.reset();
+    shown.value = null;
+    loading.value = false;
+    return;
+  }
   loading.value = true;
   previewError.value = null;
   try {
@@ -54,11 +67,15 @@ async function load(): Promise<void> {
   }
 }
 
+/** While executionConfirm shows (in the shell's own dialog layer), this dialog steps aside. */
+const confirming = shallowRef(false);
+
 async function apply(): Promise<void> {
   busy.value = true;
   failure.value = null;
   try {
-    const outcome = await review.apply(props.op);
+    confirming.value = review.state.value?.confirmation?.requireTypedName === true;
+    const outcome = await review.apply(props.op).finally(() => (confirming.value = false));
     if (outcome.status === 'applied') emit('applied', outcome.executed);
     else if (outcome.status === 'stale') await load();
     else if (outcome.status === 'failed') {
@@ -70,11 +87,23 @@ async function apply(): Promise<void> {
   }
 }
 
+// Options change the operation: preview it again (debounced), so what's shown is always what would run.
+let timer: ReturnType<typeof setTimeout> | null = null;
+watch(
+  () => [JSON.stringify(props.op), props.ready],
+  () => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => void load(), 150);
+  },
+);
 onMounted(() => void load());
+onBeforeUnmount(() => {
+  if (timer) clearTimeout(timer);
+});
 </script>
 
 <template>
-  <CommonDialog :open="true" @update:open="(open: boolean) => !open && emit('close')">
+  <CommonDialog :open="!confirming" @update:open="(open: boolean) => !open && !confirming && emit('close')">
     <CommonDialogContent class="flex max-h-[85vh] flex-col gap-3 sm:max-w-3xl" data-testid="structure.review">
       <CommonDialogHeader>
         <CommonDialogTitle>{{ title }}</CommonDialogTitle>
@@ -89,11 +118,14 @@ onMounted(() => void load());
         <CommonButton
           v-if="!failure"
           :variant="destructive ? 'destructive' : 'default'"
-          :disabled="loading || busy || count === 0"
+          :disabled="!ready || loading || busy || count === 0 || !review.isCurrent(op)"
           data-testid="structure.review.apply"
           @click="apply"
         >
-          {{ count === 1 ? t('structure.review.applyOne') : t('structure.review.apply', { count }) }}
+          {{
+            confirmLabel ||
+            (count === 1 ? t('structure.review.applyOne') : t('structure.review.apply', { count }))
+          }}
         </CommonButton>
       </CommonDialogFooter>
     </CommonDialogContent>

@@ -1,14 +1,86 @@
-import type { ObjectRef } from '@suite/contracts';
+import type { ObjectKind, ObjectRef } from '@suite/contracts';
 import { Grid2x2Plus, TableProperties } from '@lucide/vue';
 
-import { defineFeature, type ContextKeys, type FeatureContext, type TabOf } from '../../../../shell/types';
 import { useConnectionsStore } from '../../../../shell/stores/connections';
+import {
+  defineFeature,
+  type ContextKeys,
+  type FeatureContext,
+  type MenuContext,
+  type TabOf,
+} from '../../../../shell/types';
+import { editableDefinition, rewriteDefinition } from './composables/definition';
+import { closeDialog, openDialog } from './composables/dialog-host';
+import { connectionLabel, type ConnectionLabel } from './composables/labels';
 import { useStagedStore } from './stores/staged';
-import { sameObject, type StructurePayload } from './types';
+import { hasStructure, plain, sameObject, type StructurePayload } from './types';
 
-// The structure editor (WP 2.4): view and change table structure through forms, previewed as exact SQL first.
+// The structure editor (WP 2.4): view and change table structure through forms, previewed as exact SQL first;
+// create tables; drop, truncate and rename objects, schemas and databases; edit view and routine definitions in a
+// query tab. Other features reach it through these command ids (spec 03 §7.1).
 
 let feature: FeatureContext | null = null;
+
+const RENAMEABLE: ReadonlySet<ObjectKind> = new Set([
+  'table',
+  'view',
+  'materializedView',
+  'partition',
+  'foreignTable',
+  'sequence',
+]);
+const TRUNCATABLE: ReadonlySet<ObjectKind> = new Set(['table', 'partition']);
+
+/** Where a command without arguments acts: the active connection's current database and schema. */
+function activeLocation(): { connectionId: string; database: string | null; schema: string | null } | null {
+  const info = useConnectionsStore().activeInfo;
+  if (!info) return null;
+  return { connectionId: info.connectionId, database: info.currentDatabase, schema: info.currentSchema };
+}
+
+function activeConnection(ctx: FeatureContext, connectionId: string): ConnectionLabel {
+  const config = useConnectionsStore().byId(connectionId);
+  return connectionLabel(
+    (key, params) => ctx.i18n.t(key, params),
+    config?.name ?? connectionId,
+    config?.environment ?? 'local',
+  );
+}
+
+/**
+ * The object a command acts on: its `ref` argument; else the active structure tab's object (palette); else one the
+ * user names, found with schema.search.
+ */
+async function resolveRef(
+  ctx: FeatureContext,
+  args: { ref?: ObjectRef } | undefined,
+  accept: (kind: ObjectKind) => boolean,
+): Promise<ObjectRef | null> {
+  if (args?.ref) return plain(args.ref);
+  const tab = ctx.tabs.active();
+  const payload = tab?.type === 'structure' ? (tab.payload as StructurePayload) : null;
+  if (payload?.mode === 'edit' && accept(payload.ref.kind)) return plain(payload.ref);
+  const here = activeLocation();
+  if (!here) return null;
+  const name = await ctx.dialogs.prompt({
+    title: ctx.i18n.t('structure.pick.title'),
+    label: ctx.i18n.t('structure.pick.label'),
+  });
+  if (!name?.trim()) return null;
+  const { items } = await ctx.core.schema.search({
+    connectionId: here.connectionId,
+    query: name.trim(),
+    limit: 20,
+  });
+  const candidates = items.filter((item) => accept(item.ref.kind));
+  const exact = candidates.find((item) => item.ref.name.toLowerCase() === name.trim().toLowerCase());
+  const found = (exact ?? candidates[0])?.ref;
+  if (!found) {
+    ctx.toasts.show({ kind: 'error', title: ctx.i18n.t('structure.pick.notFound', { name: name.trim() }) });
+    return null;
+  }
+  return plain(found);
+}
 
 function openStructure(ctx: FeatureContext, ref: ObjectRef): string {
   const existing = ctx.tabs.find(
@@ -23,13 +95,6 @@ function openStructure(ctx: FeatureContext, ref: ObjectRef): string {
     { type: 'structure', title: ref.name, connectionId: ref.connectionId, pinned: false, payload },
     { activate: true },
   );
-}
-
-/** Where a command without arguments acts: the active connection's current database and schema. */
-function activeLocation(): { connectionId: string; database: string | null; schema: string | null } | null {
-  const info = useConnectionsStore().activeInfo;
-  if (!info) return null;
-  return { connectionId: info.connectionId, database: info.currentDatabase, schema: info.currentSchema };
 }
 
 function openCreateTable(
@@ -56,7 +121,32 @@ function openCreateTable(
   );
 }
 
+async function showDialog(
+  ctx: FeatureContext,
+  load: () => Promise<{ default: object }>,
+  props: Record<string, unknown>,
+): Promise<void> {
+  const { default: component } = await load();
+  openDialog(ctx, component, props);
+}
+
+async function editDefinition(ctx: FeatureContext, args: { ref?: ObjectRef } | undefined): Promise<void> {
+  const ref = await resolveRef(ctx, args, editableDefinition);
+  if (!ref) return;
+  const { sql } = await ctx.core.schema.ddl({ ref });
+  const engine = ctx.context.get('connection.engine');
+  await ctx.commands.execute('query.newTab', {
+    sql: engine ? rewriteDefinition(sql, ref, engine) : sql,
+    connectionId: ref.connectionId,
+  });
+}
+
 const connected = (ctx: ContextKeys): boolean => ctx['connection.id'] !== null;
+/** Whether a query tab can be opened (WP 2.3). Asks the registry: a menu's context may be a plain copy. */
+const canOpenQuery = (): boolean => feature?.commands.exists('query.newTab') ?? false;
+const targetRef = (ctx: MenuContext): ObjectRef | undefined => ctx.target?.ref;
+const targetKind = (ctx: MenuContext): ObjectKind | undefined => targetRef(ctx)?.kind;
+const refArgs = (ctx: MenuContext): { ref: ObjectRef | undefined } => ({ ref: targetRef(ctx) });
 
 export default defineFeature({
   id: 'structure',
@@ -87,8 +177,14 @@ export default defineFeature({
       title: 'structure.command.open',
       category: 'structure.category',
       icon: TableProperties,
-      palette: false,
-      run: (args: { ref: ObjectRef }) => (feature ? openStructure(feature, args.ref) : undefined),
+      when: connected,
+      run: async (args: { ref?: ObjectRef } | undefined) => {
+        if (!feature) return undefined;
+        const ref = await resolveRef(feature, args, (kind) =>
+          hasStructure({ connectionId: '', database: null, schema: null, name: '', kind }),
+        );
+        return ref ? openStructure(feature, ref) : undefined;
+      },
     },
     {
       id: 'structure.createTable',
@@ -99,10 +195,177 @@ export default defineFeature({
       run: (args: { database?: string | null; schema?: string | null } | undefined) =>
         feature ? openCreateTable(feature, args ?? {}) : undefined,
     },
+    {
+      id: 'structure.drop',
+      title: 'structure.command.drop',
+      category: 'structure.category',
+      when: connected,
+      run: async (args: { ref?: ObjectRef } | undefined) => {
+        const ctx = feature;
+        if (!ctx) return;
+        const ref = await resolveRef(ctx, args, () => true);
+        if (!ref) return;
+        await showDialog(ctx, () => import('./components/ops/DropDialog.vue'), {
+          target: ref,
+          connection: activeConnection(ctx, ref.connectionId),
+          engine: ctx.context.get('connection.engine'),
+        });
+      },
+    },
+    {
+      id: 'structure.truncate',
+      title: 'structure.command.truncate',
+      category: 'structure.category',
+      when: connected,
+      run: async (args: { ref?: ObjectRef } | undefined) => {
+        const ctx = feature;
+        if (!ctx) return;
+        const ref = await resolveRef(ctx, args, (kind) => TRUNCATABLE.has(kind));
+        if (!ref) return;
+        await showDialog(ctx, () => import('./components/ops/TruncateDialog.vue'), {
+          target: ref,
+          connection: activeConnection(ctx, ref.connectionId),
+          engine: ctx.context.get('connection.engine'),
+        });
+      },
+    },
+    {
+      id: 'structure.rename',
+      title: 'structure.command.rename',
+      category: 'structure.category',
+      when: connected,
+      run: async (args: { ref?: ObjectRef } | undefined) => {
+        const ctx = feature;
+        if (!ctx) return;
+        const ref = await resolveRef(ctx, args, (kind) => RENAMEABLE.has(kind));
+        if (!ref) return;
+        await showDialog(ctx, () => import('./components/ops/RenameDialog.vue'), {
+          target: ref,
+          connection: activeConnection(ctx, ref.connectionId),
+        });
+      },
+    },
+    {
+      id: 'structure.createSchema',
+      title: 'structure.command.createSchema',
+      category: 'structure.category',
+      when: (ctx) => connected(ctx) && ctx['connection.capabilities']?.schemas === true,
+      run: async (args: { database?: string | null } | undefined) => {
+        const ctx = feature;
+        const here = activeLocation();
+        if (!ctx || !here) return;
+        await showDialog(ctx, () => import('./components/ops/CreateSchemaDialog.vue'), {
+          connectionId: here.connectionId,
+          database: args?.database === undefined ? here.database : args.database,
+          connection: activeConnection(ctx, here.connectionId),
+        });
+      },
+    },
+    {
+      id: 'structure.createDatabase',
+      title: 'structure.command.createDatabase',
+      category: 'structure.category',
+      when: (ctx) => connected(ctx) && ctx['connection.capabilities']?.multipleDatabases === true,
+      run: async () => {
+        const ctx = feature;
+        const here = activeLocation();
+        if (!ctx || !here) return;
+        await showDialog(ctx, () => import('./components/ops/CreateDatabaseDialog.vue'), {
+          connectionId: here.connectionId,
+          connection: activeConnection(ctx, here.connectionId),
+          engine: ctx.context.get('connection.engine'),
+        });
+      },
+    },
+    {
+      id: 'structure.editDefinition',
+      title: 'structure.command.editDefinition',
+      category: 'structure.category',
+      // Opens a query tab, so it exists only once the query feature does.
+      when: (ctx) => connected(ctx) && canOpenQuery(),
+      run: (args: { ref?: ObjectRef } | undefined) => (feature ? editDefinition(feature, args) : undefined),
+    },
+  ],
+  menus: [
+    {
+      menu: 'objectContext',
+      command: 'structure.open',
+      group: '1-structure',
+      order: 1,
+      args: refArgs,
+      when: (ctx) => {
+        const ref = targetRef(ctx);
+        return ref !== undefined && hasStructure(ref);
+      },
+    },
+    {
+      menu: 'objectContext',
+      command: 'structure.editDefinition',
+      group: '1-structure',
+      order: 2,
+      args: refArgs,
+      when: (ctx) => canOpenQuery() && editableDefinition(targetKind(ctx) ?? 'database'),
+    },
+    {
+      menu: 'objectContext',
+      command: 'structure.createTable',
+      group: '1-structure',
+      order: 3,
+      args: (ctx) => {
+        const ref = targetRef(ctx);
+        return ref?.kind === 'schema'
+          ? { database: ref.database, schema: ref.name }
+          : { database: ref?.name ?? null, schema: null };
+      },
+      when: (ctx) => targetKind(ctx) === 'schema' || targetKind(ctx) === 'database',
+    },
+    {
+      menu: 'objectContext',
+      command: 'structure.createSchema',
+      group: '1-structure',
+      order: 4,
+      args: (ctx) => ({ database: targetRef(ctx)?.name ?? null }),
+      when: (ctx) => targetKind(ctx) === 'database' && ctx['connection.capabilities']?.schemas === true,
+    },
+    {
+      menu: 'objectContext',
+      command: 'structure.rename',
+      group: '7-change',
+      order: 1,
+      args: refArgs,
+      when: (ctx) => RENAMEABLE.has(targetKind(ctx) ?? 'database'),
+    },
+    {
+      menu: 'objectContext',
+      command: 'structure.truncate',
+      group: '7-change',
+      order: 2,
+      args: refArgs,
+      when: (ctx) => TRUNCATABLE.has(targetKind(ctx) ?? 'database'),
+    },
+    {
+      menu: 'objectContext',
+      command: 'structure.drop',
+      group: '7-change',
+      order: 3,
+      args: refArgs,
+      when: (ctx) => targetRef(ctx) !== undefined,
+    },
+    {
+      menu: 'tableToolbar',
+      command: 'structure.open',
+      title: 'structure.command.toolbar',
+      args: refArgs,
+      when: (ctx) => {
+        const ref = targetRef(ctx);
+        return ref !== undefined && hasStructure(ref);
+      },
+    },
   ],
   setup(ctx) {
     feature = ctx;
     return () => {
+      closeDialog();
       feature = null;
     };
   },
