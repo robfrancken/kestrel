@@ -1,0 +1,160 @@
+import { randomUUID } from 'node:crypto';
+
+import { ftError, isFtError, toFtError, type FtError, type JobInfo, type JobKind } from '@suite/contracts';
+
+import type { CoreServices, JobHandle, JobManager, OriginPort } from '../services';
+import { createThrottle, type Throttle } from './throttle';
+
+// The job manager (spec 01 §4.9, 02 §6.3): each job runs on its own `job:<id>` session, reports progress at most 4
+// times per second and finishes exactly once; cancel aborts its signal, and the job's code closes what it holds.
+
+export type JobManagerDeps = Pick<CoreServices, 'connections' | 'events' | 'logger'>;
+
+export interface JobManagerOptions {
+  /** Minimum gap between job.progress events; default 250 ms (4 per second). */
+  progressIntervalMs?: number;
+  /** How long a cancelled job may take to stop before it is reported cancelled anyway; default 1,500 ms. */
+  cancelGraceMs?: number;
+  /** Finished jobs kept for jobs.list; default 100. */
+  keepFinished?: number;
+}
+
+export const jobSessionKey = (jobId: string): `job:${string}` => `job:${jobId}`;
+
+interface Job {
+  info: JobInfo;
+  origin: OriginPort;
+  controller: AbortController;
+  throttle: Throttle<{ message?: string }>;
+  done: boolean;
+}
+
+export function createJobManager(deps: JobManagerDeps, options: JobManagerOptions = {}): JobManager {
+  const { connections, events, logger } = deps;
+  const interval = options.progressIntervalMs ?? 250;
+  const grace = options.cancelGraceMs ?? 1500;
+  const keep = options.keepFinished ?? 100;
+  const jobs = new Map<string, Job>();
+
+  function prune(): void {
+    const finished = [...jobs.values()].filter((j) => j.done);
+    for (const job of finished.slice(0, Math.max(0, finished.length - keep))) jobs.delete(job.info.jobId);
+  }
+
+  function finish(
+    job: Job,
+    outcome:
+      | { status: 'ok'; summary: string | null; outputPath: string | null }
+      | { status: 'error'; error: FtError }
+      | { status: 'cancelled' },
+  ): void {
+    if (job.done) return;
+    job.done = true;
+    job.throttle.flush();
+    job.info.status = outcome.status;
+    const { jobId, connectionId } = job.info;
+    connections
+      .closeSession(connectionId, jobSessionKey(jobId), outcome.status === 'ok' ? 'commit' : 'rollback')
+      .catch((error: unknown) =>
+        logger.warn('Closing a job session failed', {
+          jobId,
+          code: isFtError(error) ? error.code : undefined,
+        }),
+      )
+      .finally(() => {
+        events.toOrigin(job.origin, 'job.finished', {
+          jobId,
+          status: outcome.status,
+          error: outcome.status === 'error' ? outcome.error : null,
+          summary: outcome.status === 'ok' ? outcome.summary : null,
+          outputPath: outcome.status === 'ok' ? outcome.outputPath : null,
+        });
+        logger.info('Job finished', { jobId, kind: job.info.kind, status: outcome.status });
+        prune();
+      });
+  }
+
+  return {
+    start(kind: JobKind, meta, run) {
+      const jobId = randomUUID();
+      const info: JobInfo = {
+        jobId,
+        kind,
+        connectionId: meta.connectionId,
+        title: meta.title,
+        startedAt: new Date().toISOString(),
+        status: 'running',
+        processed: 0,
+        total: null,
+        unit:
+          kind === 'runSqlFile' ? 'statements' : kind === 'backup' || kind === 'restore' ? 'bytes' : 'rows',
+      };
+      const job: Job = {
+        info,
+        origin: meta.origin,
+        controller: new AbortController(),
+        done: false,
+        throttle: createThrottle(interval, ({ message }) =>
+          events.toOrigin(meta.origin, 'job.progress', {
+            jobId,
+            processed: info.processed,
+            total: info.total,
+            unit: info.unit,
+            ...(message === undefined ? {} : { message }),
+          }),
+        ),
+      };
+      jobs.set(jobId, job);
+      logger.info('Job started', { jobId, kind, connectionId: meta.connectionId });
+
+      const handle: JobHandle = {
+        jobId,
+        signal: job.controller.signal,
+        progress(p) {
+          if (job.done) return;
+          info.processed = p.processed;
+          if (p.total !== undefined) info.total = p.total;
+          info.unit = p.unit;
+          job.throttle.push(p.message === undefined ? {} : { message: p.message });
+        },
+      };
+
+      // Run on a later tick, so the caller has the JobInfo before any event about it.
+      void Promise.resolve()
+        .then(() => {
+          if (job.controller.signal.aborted) throw ftError('CANCELLED', 'The job was cancelled');
+          return run(handle);
+        })
+        .then(
+          (result) =>
+            job.controller.signal.aborted
+              ? finish(job, { status: 'cancelled' })
+              : finish(job, {
+                  status: 'ok',
+                  summary: result.summary ?? null,
+                  outputPath: result.outputPath ?? null,
+                }),
+          (error: unknown) => {
+            if (job.controller.signal.aborted) return finish(job, { status: 'cancelled' });
+            if (!isFtError(error))
+              logger.error('A job threw a non-FtError', {
+                jobId,
+                name: error instanceof Error ? error.name : typeof error,
+              });
+            finish(job, { status: 'error', error: toFtError(error) });
+          },
+        );
+      return { ...info };
+    },
+
+    list: () => [...jobs.values()].map((j) => ({ ...j.info })),
+
+    cancel(jobId) {
+      const job = jobs.get(jobId);
+      if (!job) throw ftError('NOT_FOUND', `Job ${jobId} not found`);
+      if (job.done || job.controller.signal.aborted) return;
+      job.controller.abort(ftError('CANCELLED', 'The job was cancelled'));
+      setTimeout(() => finish(job, { status: 'cancelled' }), grace).unref();
+    },
+  };
+}
