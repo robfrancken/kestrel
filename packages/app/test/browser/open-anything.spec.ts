@@ -32,8 +32,7 @@ test('finds and opens a connection, a table and a saved query; > switches to com
   await expect(page.getByTestId(`openAnything.item.connection.${PROD_EU}`)).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('open-anything-connection-light.png') });
   await page.keyboard.press('Enter');
-  await page.getByTestId('shell.dialog.confirm').focus();
-  await page.keyboard.press('Enter');
+  await answerOpenPrompts(page);
   await expect(page.getByTestId('explorer.header.name')).toHaveText('prod-eu');
 
   await palette(page, 'ordit');
@@ -63,3 +62,21 @@ test('finds and opens a connection, a table and a saved query; > switches to com
   await expect(page.getByTestId('openAnything.input')).toBeHidden();
   expect(errors).toEqual([]);
 });
+
+/** Answers the connection prompts that opening prod-eu raises (host key, password) from the keyboard. */
+async function answerOpenPrompts(page: Page): Promise<void> {
+  const header = page.getByTestId('explorer.header.name');
+  const hostKey = page.getByTestId('connections.prompt.hostKey.acceptOnce');
+  const secret = page.getByTestId('connections.prompt.secret.input');
+  for (let answered = 0; answered < 5; answered++) {
+    await expect(hostKey.or(secret).or(header).first()).toBeVisible({ timeout: 30_000 });
+    if (await hostKey.isVisible()) {
+      await hostKey.focus();
+      await page.keyboard.press('Enter');
+    } else if (await secret.isVisible()) {
+      await secret.focus();
+      await page.keyboard.type('password');
+      await page.keyboard.press('Enter');
+    } else break;
+  }
+}
