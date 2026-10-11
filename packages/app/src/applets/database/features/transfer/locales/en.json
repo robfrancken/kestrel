@@ -1,0 +1,62 @@
+{
+  "transfer": {
+    "category": "Transfer",
+    "command": {
+      "export": "Export…"
+    },
+    "cancel": "Cancel",
+    "path": {
+      "browse": "Browse…",
+      "placeholder": "/path/to/file"
+    },
+    "format": {
+      "csv": "CSV",
+      "tsv": "TSV",
+      "json": "JSON (array)",
+      "ndjson": "NDJSON (one object per line)",
+      "sql": "SQL INSERT statements"
+    },
+    "delimiter": {
+      "comma": "Comma (,)",
+      "semicolon": "Semicolon (;)",
+      "tab": "Tab",
+      "pipe": "Pipe (|)"
+    },
+    "source": {
+      "table": "Table {name}",
+      "filters": "{count} filter | {count} filters",
+      "sort": "Sorted by {by}",
+      "tables": "{count} table, one file each | {count} tables, one file each",
+      "query": "Query",
+      "result": "The current result"
+    },
+    "export": {
+      "title": "Export data",
+      "format": "Format",
+      "file": "Save to",
+      "directory": "Save into folder",
+      "start": "Export",
+      "ndjson": "NDJSON has no options: one JSON object per line.",
+      "csv": {
+        "delimiter": "Delimiter",
+        "quote": "Quote",
+        "escape": "Escape",
+        "header": "Header row",
+        "nullText": "NULL as",
+        "nullPlaceholder": "Empty",
+        "lineEnding": "Line endings",
+        "lf": "LF (macOS, Linux)",
+        "crlf": "CRLF (Windows)",
+        "bom": "Byte order mark (for Excel)"
+      },
+      "json": {
+        "pretty": "Pretty-print"
+      },
+      "sql": {
+        "rowsPerInsert": "Rows per INSERT",
+        "tableName": "Table name",
+        "includeCreate": "Include CREATE TABLE"
+      }
+    }
+  }
+}
