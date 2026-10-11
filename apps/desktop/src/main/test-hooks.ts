@@ -41,6 +41,8 @@ export interface MainTestHooks {
     plaintext: string;
     status: { available: boolean; backend: string; weak: boolean };
   }>;
+  /** Every process's type, pid and working set in KB (`app.getAppMetrics()`), for PERF-2 and PERF-6 (04 §6). */
+  appMetrics(): { type: string; pid: number; workingSetKb: number }[];
 }
 
 export function isTestBuild(env: Record<string, string | undefined> = process.env): boolean {
