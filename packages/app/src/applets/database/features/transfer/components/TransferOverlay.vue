@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import BackupDialog from './BackupDialog.vue';
 import ExportDialog from './ExportDialog.vue';
 import ImportWizard from './import/ImportWizard.vue';
+import RestoreDialog from './RestoreDialog.vue';
 import RunSqlFileDialog from './RunSqlFileDialog.vue';
 
 // The feature's dialogs, mounted by an empty status bar item: the shell has no other place a feature can put a
@@ -12,4 +14,6 @@ import RunSqlFileDialog from './RunSqlFileDialog.vue';
   <ExportDialog />
   <ImportWizard />
   <RunSqlFileDialog />
+  <BackupDialog />
+  <RestoreDialog />
 </template>

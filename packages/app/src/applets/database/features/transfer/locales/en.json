@@ -4,7 +4,9 @@
     "command": {
       "export": "Export…",
       "importCsv": "Import CSV…",
-      "runSqlFile": "Run SQL file…"
+      "runSqlFile": "Run SQL file…",
+      "backup": "Back up…",
+      "restore": "Restore…"
     },
     "cancel": "Cancel",
     "path": {
@@ -72,7 +74,8 @@
     "readOnly": {
       "title": "This connection is read-only",
       "import": "Safe mode is set to read-only, so nothing can be written here. Change the connection’s safe mode to import.",
-      "sqlFile": "Safe mode is set to read-only, so statements that write are rejected. Change the connection’s safe mode to run this file."
+      "sqlFile": "Safe mode is set to read-only, so statements that write are rejected. Change the connection’s safe mode to run this file.",
+      "restore": "Safe mode is set to read-only, so nothing can be restored here. Change the connection’s safe mode to restore."
     },
     "import": {
       "title": "Import CSV",
@@ -135,6 +138,58 @@
       "file": "SQL file",
       "stopOnError": "Stop at the first error",
       "start": "Run"
+    },
+    "settings": {
+      "title": "Import and export"
+    },
+    "tools": {
+      "title": "Tools",
+      "used": "Used",
+      "notFound": "Not found",
+      "incompatible": "Too old for this server",
+      "setPath": "Set path…",
+      "choose": "Choose {name}",
+      "pathLabel": "Path to {name}",
+      "missing": "{name} was not found. Install it, or set its path above."
+    },
+    "backup": {
+      "title": "Back up database",
+      "format": "Format",
+      "plain": "Plain SQL",
+      "custom": "Custom archive (pg_restore)",
+      "schemaOnly": "Schema only",
+      "dataOnly": "Data only",
+      "noOwner": "No owner",
+      "noPrivileges": "No privileges",
+      "singleTransaction": "Single transaction",
+      "routines": "Routines",
+      "triggers": "Triggers",
+      "events": "Events",
+      "noData": "No data (schema only)",
+      "include": "Only these tables",
+      "exclude": "Leave out these tables",
+      "tablesPlaceholder": "orders, customers",
+      "file": "Save to",
+      "start": "Back up"
+    },
+    "restore": {
+      "title": "Restore backup",
+      "file": "Backup file",
+      "method": "Run with",
+      "methodTool": "The client tool ({tool})",
+      "methodRunner": "The built-in SQL file runner",
+      "clean": "Drop objects first",
+      "createDatabase": "Create the database",
+      "stopOnError": "Stop at the first error",
+      "summary": "Restores {file} into {connection}, database {database}.",
+      "openSummary": "Opens {file} as a new connection; nothing is changed.",
+      "sqliteOpen": "Open the backup as a new connection",
+      "sqliteReplace": "Replace this database file with the backup",
+      "replaceTitle": "Replace the database file?",
+      "replaceMessage": "The database file of {connection} will be replaced with {file}. Its current contents are lost.",
+      "replaceConfirm": "Replace",
+      "start": "Restore",
+      "openStart": "Open"
     }
   }
 }

@@ -95,3 +95,28 @@ export const all = (prefix: string): HTMLElement[] => [
 ];
 
 export const checked = (id: string): string | null => byTestId(id)?.getAttribute('aria-checked') ?? null;
+
+/** Answers some core methods in the feature's own client (FeatureContext.core), e.g. a missing tool. */
+export function overrideCore(
+  app: TestApp,
+  answers: Record<string, (params: unknown) => unknown>,
+): () => void {
+  const ctx = app.shell.featureContext;
+  const real = ctx.core;
+  const wrap = (target: object, path: string): unknown =>
+    new Proxy(target, {
+      get(obj, prop: string) {
+        const name = path === '' ? prop : `${path}.${prop}`;
+        const answer = answers[name];
+        if (answer) return (params: unknown) => Promise.resolve().then(() => answer(params));
+        const value: unknown = Reflect.get(obj, prop);
+        return value !== null && (typeof value === 'object' || typeof value === 'function') && path === ''
+          ? wrap(value, name)
+          : value;
+      },
+    });
+  ctx.core = wrap(real, '') as typeof real;
+  return () => {
+    ctx.core = real;
+  };
+}

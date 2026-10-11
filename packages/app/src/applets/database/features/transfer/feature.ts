@@ -1,5 +1,5 @@
 import { ftError, type ExportSource, type ObjectRef } from '@suite/contracts';
-import { Download, FileCode, Upload } from '@lucide/vue';
+import { ArchiveRestore, DatabaseBackup, Download, FileCode, Upload } from '@lucide/vue';
 
 import { defineFeature, type FeatureContext } from '../../../../shell/types';
 import { useTransferUiStore } from './stores/ui';
@@ -61,6 +61,28 @@ export default defineFeature({
         useTransferUiStore().open({ kind: 'runSqlFile', connectionId: connectionOf(given) });
       },
     },
+    {
+      id: 'transfer.backup',
+      title: 'transfer.command.backup',
+      category: 'transfer.category',
+      icon: DatabaseBackup,
+      when: hasConnection,
+      run: (args) => {
+        const given = (args as { connectionId?: string } | undefined)?.connectionId;
+        useTransferUiStore().open({ kind: 'backup', connectionId: connectionOf(given) });
+      },
+    },
+    {
+      id: 'transfer.restore',
+      title: 'transfer.command.restore',
+      category: 'transfer.category',
+      icon: ArchiveRestore,
+      when: hasConnection,
+      run: (args) => {
+        const given = (args as { connectionId?: string } | undefined)?.connectionId;
+        useTransferUiStore().open({ kind: 'restore', connectionId: connectionOf(given) });
+      },
+    },
   ],
   statusBarItems: [
     {
@@ -69,6 +91,9 @@ export default defineFeature({
       order: 1001,
       component: () => import('./components/TransferOverlay.vue'),
     },
+  ],
+  settingsSections: [
+    { id: 'transfer', title: 'transfer.settings.title', order: 55, keys: ['transfer.toolPaths'] },
   ],
   setup(ctx) {
     shared = ctx;

@@ -1,0 +1,273 @@
+<script setup lang="ts">
+import { toFtError, type FtError, type RestoreOptions } from '@suite/contracts';
+import {
+  CommonAlert,
+  CommonAlertDescription,
+  CommonButton,
+  CommonCheckbox,
+  CommonDialog,
+  CommonDialogContent,
+  CommonDialogDescription,
+  CommonDialogFooter,
+  CommonDialogHeader,
+  CommonDialogTitle,
+  CommonLabel,
+  CommonNativeSelect,
+  CommonNativeSelectOption,
+  CommonRadioGroup,
+  CommonRadioGroupItem,
+} from '@suite/ui-kit';
+import { computed, shallowRef, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import ErrorBlock from '../../../../../shared/components/ErrorBlock.vue';
+import { useShell } from '../../../../../shell/use-shell';
+import { defaultRestoreOptions, isPlainSql } from '../composables/backup-options';
+import { submitConfirmed } from '../composables/confirm';
+import { connectionTarget } from '../composables/target';
+import { restoreTools, toolReady, useTools } from '../composables/tools';
+import { useJobsStore } from '../stores/jobs';
+import { useTransferUiStore } from '../stores/ui';
+import PathInput from './PathInput.vue';
+import SafetyError from './SafetyError.vue';
+import ToolStatus from './ToolStatus.vue';
+
+// Restore a backup into the connection (WP 2.5 item 6). Writes go through the safety gate (origin `restore`, or
+// `sqlFile` when the user runs a plain dump with the SQL-file runner). SQLite opens the backup as a new connection,
+// or replaces the database file after a destructive confirmation.
+const ui = useTransferUiStore();
+const jobs = useJobsStore();
+const ctx = useShell();
+const { t } = useI18n();
+
+const target = computed(() =>
+  ui.dialog?.kind === 'restore' ? connectionTarget(ui.dialog.connectionId) : null,
+);
+const engine = computed(() => target.value?.engine ?? null);
+const sqlite = computed(() => engine.value === 'sqlite');
+const tools = useTools(ctx, () => target.value?.connectionId ?? null);
+const options = shallowRef<RestoreOptions>(defaultRestoreOptions());
+const method = shallowRef<'tool' | 'runner'>('tool');
+const sqliteMode = shallowRef<'open' | 'replace'>('open');
+const path = shallowRef('');
+const busy = shallowRef(false);
+const error = shallowRef<FtError | null>(null);
+
+watch(
+  () => [target.value?.connectionId, ui.opened] as const,
+  ([id]) => {
+    options.value = defaultRestoreOptions();
+    method.value = 'tool';
+    sqliteMode.value = 'open';
+    path.value = '';
+    busy.value = false;
+    error.value = null;
+    tools.tools.value = [];
+    if (id) void tools.load();
+  },
+  { immediate: true },
+);
+
+const plain = computed(() => isPlainSql(path.value));
+// The SQL-file runner reads plain dumps only; custom archives need pg_restore.
+const usesRunner = computed(() => !sqlite.value && plain.value && method.value === 'runner');
+const needed = computed(() =>
+  sqlite.value || usesRunner.value ? [] : restoreTools(engine.value, plain.value),
+);
+const ready = computed(() => !tools.loading.value && toolReady(tools.tools.value, needed.value));
+const canStart = computed(
+  () => target.value !== null && path.value.trim() !== '' && ready.value && !busy.value,
+);
+
+const methodChoice = computed({
+  get: () => method.value,
+  set: (v: string) => (method.value = v === 'runner' ? 'runner' : 'tool'),
+});
+const sqliteChoice = computed({
+  get: () => sqliteMode.value,
+  set: (v: string) => (sqliteMode.value = v === 'replace' ? 'replace' : 'open'),
+});
+
+const FLAGS = computed(() =>
+  engine.value === 'postgres'
+    ? (['clean', 'createDatabase', 'stopOnError'] as const)
+    : (['stopOnError'] as const),
+);
+
+function set<K extends keyof RestoreOptions>(key: K, value: RestoreOptions[K]): void {
+  options.value = { ...options.value, [key]: value };
+}
+
+const summary = computed(() => {
+  const current = target.value;
+  if (!current || !path.value.trim()) return null;
+  if (sqlite.value && sqliteMode.value === 'open')
+    return t('transfer.restore.openSummary', { file: path.value.trim() });
+  return t('transfer.restore.summary', {
+    file: path.value.trim(),
+    connection: current.name,
+    database: current.database ?? current.name,
+  });
+});
+
+async function run(): Promise<boolean> {
+  const current = target.value;
+  if (!current) return false;
+  const filePath = path.value.trim();
+  if (sqlite.value && sqliteMode.value === 'open') {
+    await ctx.commands.execute('connections.quickConnect', { url: filePath });
+    return true;
+  }
+  if (sqlite.value) {
+    const replace = await ctx.dialogs.confirm({
+      title: t('transfer.restore.replaceTitle'),
+      message: t('transfer.restore.replaceMessage', { connection: current.name, file: filePath }),
+      confirmLabel: t('transfer.restore.replaceConfirm'),
+      destructive: true,
+    });
+    if (!replace) return false;
+  }
+  const base = { connectionId: current.connectionId, database: current.database, filePath };
+  const token = (confirmationToken?: string): { confirmationToken?: string } =>
+    confirmationToken ? { confirmationToken } : {};
+  const jobId = usesRunner.value
+    ? await submitConfirmed(ctx, 'sqlFile', (c) =>
+        ctx.core.transfer.runSqlFile({ ...base, stopOnError: options.value.stopOnError, ...token(c) }),
+      )
+    : await submitConfirmed(ctx, 'restore', (c) =>
+        ctx.core.transfer.restore({ ...base, options: options.value, ...token(c) }),
+      );
+  if (jobId === null) return false;
+  await jobs.started(ctx.core);
+  return true;
+}
+
+async function start(): Promise<void> {
+  if (!canStart.value) return;
+  busy.value = true;
+  error.value = null;
+  try {
+    if (await run()) ui.close();
+  } catch (e) {
+    error.value = toFtError(e);
+  } finally {
+    busy.value = false;
+  }
+}
+</script>
+
+<template>
+  <CommonDialog :open="target !== null" @update:open="(open: boolean) => !open && ui.close()">
+    <CommonDialogContent v-if="target" class="sm:max-w-xl" data-testid="transfer.restore.dialog">
+      <CommonDialogHeader>
+        <CommonDialogTitle>{{ t('transfer.restore.title') }}</CommonDialogTitle>
+        <CommonDialogDescription data-testid="transfer.restore.target">{{
+          target.database
+            ? t('transfer.target.withDatabase', { connection: target.name, database: target.database })
+            : t('transfer.target.connection', { connection: target.name })
+        }}</CommonDialogDescription>
+      </CommonDialogHeader>
+      <form class="grid gap-4" @submit.prevent="start">
+        <div class="grid gap-1">
+          <CommonLabel for="transfer-restore-path">{{ t('transfer.restore.file') }}</CommonLabel>
+          <PathInput
+            id="transfer-restore-path"
+            v-model="path"
+            test-id="transfer.restore.path"
+            mode="open"
+            :title="t('transfer.restore.title')"
+          />
+        </div>
+        <CommonRadioGroup v-if="sqlite" v-model="sqliteChoice" class="grid gap-2">
+          <div class="flex items-center gap-2">
+            <CommonRadioGroupItem
+              id="transfer-restore-open"
+              value="open"
+              data-testid="transfer.restore.sqlite.open"
+            />
+            <CommonLabel for="transfer-restore-open">{{ t('transfer.restore.sqliteOpen') }}</CommonLabel>
+          </div>
+          <div class="flex items-center gap-2">
+            <CommonRadioGroupItem
+              id="transfer-restore-replace"
+              value="replace"
+              data-testid="transfer.restore.sqlite.replace"
+            />
+            <CommonLabel for="transfer-restore-replace">{{
+              t('transfer.restore.sqliteReplace')
+            }}</CommonLabel>
+          </div>
+        </CommonRadioGroup>
+        <template v-else>
+          <div v-if="plain" class="grid gap-1">
+            <CommonLabel for="transfer-restore-method">{{ t('transfer.restore.method') }}</CommonLabel>
+            <CommonNativeSelect
+              id="transfer-restore-method"
+              v-model="methodChoice"
+              class="w-full"
+              data-testid="transfer.restore.method"
+            >
+              <CommonNativeSelectOption value="tool">{{
+                t('transfer.restore.methodTool', { tool: restoreTools(engine, true).join(' / ') })
+              }}</CommonNativeSelectOption>
+              <CommonNativeSelectOption value="runner">{{
+                t('transfer.restore.methodRunner')
+              }}</CommonNativeSelectOption>
+            </CommonNativeSelect>
+          </div>
+          <div class="grid grid-cols-2 gap-x-4 gap-y-2">
+            <div v-for="flag in FLAGS" :key="flag" class="flex items-center gap-2">
+              <CommonCheckbox
+                :id="`transfer-restore-${flag}`"
+                :model-value="options[flag]"
+                :disabled="usesRunner && flag !== 'stopOnError'"
+                :data-testid="`transfer.restore.${flag}`"
+                @update:model-value="(v) => set(flag, v === true)"
+              />
+              <CommonLabel :for="`transfer-restore-${flag}`">{{ t(`transfer.restore.${flag}`) }}</CommonLabel>
+            </div>
+          </div>
+          <ToolStatus
+            v-if="tools.tools.value.length > 0"
+            :tools="tools.tools.value"
+            :needed="needed"
+            @set-path="(name) => tools.setPath(name)"
+          />
+          <CommonAlert
+            v-if="!ready && !tools.loading.value"
+            variant="destructive"
+            data-testid="transfer.restore.toolMissing"
+          >
+            <CommonAlertDescription>{{
+              t('transfer.tools.missing', { name: needed.join(' / ') })
+            }}</CommonAlertDescription>
+          </CommonAlert>
+          <ErrorBlock
+            v-if="tools.error.value"
+            :error="tools.error.value"
+            data-testid="transfer.restore.toolsError"
+          />
+        </template>
+        <p v-if="summary" class="text-sm" data-testid="transfer.restore.summary">{{ summary }}</p>
+        <SafetyError
+          v-if="error"
+          :error="error"
+          test-id="transfer.restore"
+          :read-only-text="t('transfer.readOnly.restore')"
+        />
+        <CommonDialogFooter>
+          <CommonButton
+            type="button"
+            variant="outline"
+            data-testid="transfer.restore.cancel"
+            @click="ui.close()"
+            >{{ t('transfer.cancel') }}</CommonButton
+          >
+          <CommonButton type="submit" :disabled="!canStart" data-testid="transfer.restore.start">{{
+            sqlite && sqliteChoice === 'open' ? t('transfer.restore.openStart') : t('transfer.restore.start')
+          }}</CommonButton>
+        </CommonDialogFooter>
+      </form>
+    </CommonDialogContent>
+  </CommonDialog>
+</template>
