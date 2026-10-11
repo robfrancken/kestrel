@@ -7,8 +7,8 @@
 > **Status:** early development. Nothing is released yet, and the product name isn't final: `{brand}` stands in for it.
 
 <p align="center">
-  <img src="docs/site/public/screenshots/data-grid-light.png" alt="A table open in the data grid" width="49%">
-  <img src="docs/site/public/screenshots/data-grid-dark.png" alt="The same table in the dark theme" width="49%">
+  <img src="docs/site/public/screenshots/explorer-light.png" alt="A production connection open, with its tables in the object tree" width="49%">
+  <img src="docs/site/public/screenshots/safety-confirm-dark.png" alt="Safe mode asking before a destructive statement runs on production, in the dark theme" width="49%">
 </p>
 
 ## Features

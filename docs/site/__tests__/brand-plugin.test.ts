@@ -36,8 +36,9 @@ describe('brandPlugin', () => {
     );
     expect(html).not.toContain('Acme Tools');
     expect(html).not.toContain('{!brand}');
-    // Rendered as entities so the browser shows "{brand}" and nothing else substitutes it later.
-    expect(html.match(/&#123;brand&#125;/g)).toHaveLength(3);
+    // Split by an empty <wbr> element: the reader sees "{brand}", but Vue (which decodes HTML entities when it
+    // compiles a page) can't turn it back into a literal placeholder in the built site.
+    expect(html.match(/\{<wbr>brand\}/g)).toHaveLength(3);
   });
 });
 

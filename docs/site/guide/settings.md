@@ -1,0 +1,100 @@
+# Settings
+
+Open settings with <kbd>⌘,</kbd> on macOS or <kbd>Ctrl+,</kbd> on Windows and Linux, or from the **File** menu. Changes apply straight away; there's no Save button.
+
+<Screenshot name="settings" alt="The settings window with the General section open" />
+
+- **Search settings** at the top of the list finds a setting by its name or its key, across every section.
+- Each setting changed from its default has **Reset to default** next to it.
+- **Export settings** and **Import settings**, at the bottom of the list, save your settings to a `settings.json` file and load them on another computer. An import changes nothing if any value in the file is wrong, and tells you which one.
+
+## General
+
+| Setting                                            | What it does                                                                                       |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| **Theme**                                          | **System**, **Light** or **Dark**. System follows your operating system's light or dark mode.      |
+| **Density**                                        | **Compact** fits more rows and controls on screen; **Comfortable** gives them more room.           |
+| **Interface font size**                            | Text size of menus, lists and dialogs, in pixels.                                                  |
+| **Restore tabs on startup**                        | Reopen the tabs you had open when {brand} last closed.                                             |
+| **Confirm closing a tab with an open transaction** | Ask before closing a tab whose transaction hasn't been committed or rolled back.                   |
+| **Check for updates**                              | Ask GitHub for a newer version when {brand} starts. Turn it off and {brand} never contacts GitHub. |
+| **Update channel**                                 | **Stable** or **Beta**. Beta gets new features earlier, with more risk of bugs.                    |
+
+To switch between light and dark quickly, run **Toggle light and dark theme** from the command palette.
+
+## Editor
+
+| Setting                          | What it does                                                                                          |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| **Editor font family**           | Leave empty to use the system monospace font.                                                         |
+| **Editor font size**             | In pixels.                                                                                            |
+| **Tab size**                     | Spaces per indentation level.                                                                         |
+| **Line numbers**                 | Show line numbers in the SQL editor.                                                                  |
+| **Word wrap**                    | Wrap long lines instead of scrolling sideways.                                                        |
+| **Autocomplete**                 | Suggest keywords, tables and columns as you type.                                                     |
+| **Keyword case when formatting** | How Format SQL writes keywords such as `SELECT`: **UPPER CASE**, **lower case** or **Keep as typed**. |
+
+## Data grid
+
+| Setting                   | What it does                                                        |
+| ------------------------- | ------------------------------------------------------------------- |
+| **Grid font family**      | Leave empty to use the system monospace font.                       |
+| **Grid font size**        | In pixels.                                                          |
+| **NULL text**             | What a NULL cell shows.                                             |
+| **Page size**             | Rows loaded per page when browsing a table (1,000 by default).      |
+| **Row numbers**           | Show a row number column.                                           |
+| **Alternate row shading** | Shade every other row.                                              |
+| **Maximum result rows**   | Stop reading a query result after this many rows. 0 means no limit. |
+| **Stop on error**         | When running several statements, stop at the first one that fails.  |
+| **Statement timeout**     | Cancel a statement after this many seconds. 0 means no timeout.     |
+
+## Connections
+
+| Setting                             | What it does                                                                                      |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------- |
+| **Connect timeout**                 | Seconds to wait for a database or SSH host to answer.                                             |
+| **SSH keepalive**                   | Seconds between keepalive messages on SSH tunnels. A tunnel that misses three replies reconnects. |
+| **Maximum sessions per connection** | Database sessions one connection may open at once.                                                |
+
+## History
+
+| Setting              | What it does                                              |
+| -------------------- | --------------------------------------------------------- |
+| **Keep history for** | Days to keep query history. 0 keeps it forever.           |
+| **Maximum entries**  | Oldest entries are removed beyond this. 0 means no limit. |
+
+**Clear all history** deletes the query history of every connection. It asks first, and it can't be undone.
+
+## Safety
+
+| Setting                                                               | What it does                                                                              |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| **Default safe mode per environment**                                 | The level used by connections whose safe mode is **Use environment default**.             |
+| **Type the connection name for destructive statements on production** | Asks you to type the connection's name before a destructive statement runs on production. |
+
+[Safety](./safety.md) explains the levels.
+
+## Keyboard shortcuts
+
+Every action in {brand} is a command, and every command can have a shortcut. This section lists them all, with their current keys. The [keyboard shortcuts page](../shortcuts.md) lists the defaults.
+
+- **Search by command or shortcut** filters the list.
+- **Change** records a new shortcut: press the keys, or Escape to cancel.
+- If the keys already belong to another command, {brand} says so. Choose **Use it for …** to move the shortcut, or **Keep it for …** to leave it where it was.
+- **Unbind** removes a command's shortcut. **Reset** puts back its default.
+- **Reset all shortcuts** puts every shortcut back to its default.
+
+Shortcuts you've changed are marked **Custom**. They are saved with your settings, so **Export settings** takes them along.
+
+## Privacy and diagnostics
+
+{brand} has no telemetry. It connects only to your databases, your SSH hosts and, if **Check for updates** is on, GitHub.
+
+| Setting or action    | What it does                                                                                                                                               |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Log level**        | How much detail goes into the local log files: **Errors only**, **Warnings and errors**, **Information** or **Debug (verbose)**. Secrets are never logged. |
+| **Open logs folder** | Shows the log files in your file manager. Logs stay on your computer.                                                                                      |
+| **Copy diagnostics** | Copies text for a bug report: versions, your operating system, the secret storage in use, and recent log lines. Passwords and other secrets are removed.   |
+| **Secret storage**   | Shows how saved passwords and keys are encrypted: the macOS keychain, Windows DPAPI, or your Linux keyring.                                                |
+
+If the Linux secret storage is weak or missing, this section says so and what to do. See [secret storage on Linux](../troubleshooting.md#secret-storage-on-linux).

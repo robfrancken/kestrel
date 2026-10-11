@@ -409,6 +409,23 @@
       ]
     },
     {
+      "id": "consoleLog.toggle",
+      "title": "Toggle console log",
+      "category": "Console",
+      "applet": "database",
+      "keys": {
+        "mac": "⇧⌘L",
+        "win": "Ctrl+Shift+L",
+        "linux": "Ctrl+Shift+L"
+      },
+      "menus": [
+        {
+          "menu": "app.view",
+          "title": null
+        }
+      ]
+    },
+    {
       "id": "explorer.switchDatabase",
       "title": "Switch database",
       "category": "Explorer",
@@ -523,6 +540,23 @@
       ]
     },
     {
+      "id": "history.show",
+      "title": "Show query history",
+      "category": "History",
+      "applet": "database",
+      "keys": {
+        "mac": "⇧⌘H",
+        "win": "Ctrl+Shift+H",
+        "linux": "Ctrl+Shift+H"
+      },
+      "menus": [
+        {
+          "menu": "app.view",
+          "title": null
+        }
+      ]
+    },
+    {
       "id": "connections.importExternal",
       "title": "Import connections from other apps…",
       "category": "Connections",
@@ -567,6 +601,35 @@
       "id": "safety.setDefaultLevel",
       "title": "Set the default safe mode for an environment",
       "category": "Safety",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "savedQueries.show",
+      "title": "Show saved queries",
+      "category": "Saved queries",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.view",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "savedQueries.saveDialog",
+      "title": "Save query…",
+      "category": "Saved queries",
       "applet": "database",
       "keys": {
         "mac": null,

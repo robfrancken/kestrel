@@ -2,14 +2,15 @@ import type { MarkdownRenderer } from 'vitepress';
 
 // Pages write {brand}, never the product name (`pnpm brand:check`). This markdown-it plugin puts the name from
 // @suite/brand in its place at build time: in text, headings, link text, inline code, code blocks and raw HTML.
-// To show the placeholder itself (contributor docs explaining it), write {!brand}: it renders as "{brand}",
-// encoded as HTML entities so nothing later substitutes it and the built site holds no literal "{brand}".
+// To show the placeholder itself (contributor docs explaining it), write {!brand}: it renders as "{brand}", split by
+// an empty <wbr> element. HTML entities wouldn't do: Vue decodes them when it compiles the page, so the built site
+// would hold a literal "{brand}" again.
 
 const PLACEHOLDER = '{brand}';
 const ESCAPED = '{!brand}';
 // Survives markdown-it's escaping and the syntax highlighter untouched; swapped for entities after rendering.
 const KEEP = 'BRANDPLACEHOLDERKEEP';
-const KEEP_HTML = '&#123;brand&#125;';
+const KEEP_HTML = '{<wbr>brand}';
 
 type Token = ReturnType<MarkdownRenderer['parse']>[number];
 
