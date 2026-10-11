@@ -47,6 +47,29 @@ export function sqlInsertFormatter(options: FormatOptions): RowFormatter {
   const { dialect } = options;
   const identifier = dialect ? (name: string) => dialect.quoteIdentifier(name) : quoteIdentifier;
   const literal = dialect ? (value: CellValue) => dialect.literal(value) : genericLiteral;
-  const prefix = `INSERT INTO ${identifier(options.tableName ?? 'result')} (${options.columns.map(identifier).join(', ')}) VALUES (`;
-  return lineFormatter([], (row: CellValue[]) => `${prefix}${row.map(literal).join(', ')});`);
+  const nl = options.newline ?? '\n';
+  const perInsert = Math.max(1, Math.trunc(options.rowsPerInsert ?? 1));
+  const prefix = `INSERT INTO ${identifier(options.tableName ?? 'result')} (${options.columns.map(identifier).join(', ')}) VALUES`;
+  const tuple = (row: CellValue[]): string => `(${row.map(literal).join(', ')})`;
+  if (perInsert === 1) return lineFormatter([], (row: CellValue[]) => `${prefix} ${tuple(row)};`, nl);
+  // Several rows per statement: rows are held until a statement is full, so batches don't change the output.
+  let held: string[] = [];
+  let statements = 0;
+  const statement = (): string => {
+    const text = `${statements++ === 0 ? '' : nl}${prefix}${nl}  ${held.join(`,${nl}  `)};`;
+    held = [];
+    return text;
+  };
+  return {
+    begin: () => '',
+    rows(rows) {
+      let text = '';
+      for (const row of rows) {
+        held.push(tuple(row));
+        if (held.length === perInsert) text += statement();
+      }
+      return text;
+    },
+    end: () => (held.length > 0 ? statement() : ''),
+  };
 }
