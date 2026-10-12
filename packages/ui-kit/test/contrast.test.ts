@@ -57,3 +57,29 @@ describe('environment badge contrast (WP 0.3 acceptance criterion 6, spec 03 §3
     });
   }
 });
+
+/** Relative luminance of a grey `oklch(L 0 0)`: with no chroma, OKLab's lightness cubed is the luminance. */
+function greyLuminance(value: string): number {
+  const match = /^oklch\(([\d.]+) 0 0\)$/.exec(value);
+  if (!match?.[1]) throw new Error(`Expected a grey oklch(L 0 0), got "${value}"`);
+  return Number(match[1]) ** 3;
+}
+
+const greyContrast = (a: string, b: string): number => {
+  const [hi, lo] = [greyLuminance(a), greyLuminance(b)].sort((x, y) => y - x) as [number, number];
+  return (hi + 0.05) / (lo + 0.05);
+};
+
+// WP 3.6, A11Y-7: muted text (shortcut hints, details, the grid's NULL) was 4.3:1 on --muted in the light theme.
+describe('muted text contrast', () => {
+  for (const [theme, tokens] of [
+    ['light', light],
+    ['dark', dark],
+  ] as const) {
+    it(`--muted-foreground meets 4.5:1 on --background and --muted in the ${theme} theme`, () => {
+      const text = tokens.get('--muted-foreground') ?? '';
+      expect(greyContrast(text, tokens.get('--background') ?? '')).toBeGreaterThanOrEqual(4.5);
+      expect(greyContrast(text, tokens.get('--muted') ?? '')).toBeGreaterThanOrEqual(4.5);
+    });
+  }
+});
