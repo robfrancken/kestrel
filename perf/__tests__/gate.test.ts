@@ -162,12 +162,24 @@ describe('summarize', () => {
     expect(summary.results[0]).toMatchObject({ id: 'PERF-4', verdict: 'skipped', reason: 'needs postgres' });
   });
 
+  it('keeps a benchmark’s own skip as skipped even when the run demands its requirements', () => {
+    const summary = summarize(
+      [{ id: 'PERF-4', status: 'skipped', reason: 'needs the table browser (WP 2.2)', samples: [] }],
+      { os: 'macos', baselines: null, required: ['postgres'] },
+    );
+    expect(summary.passed).toBe(true);
+    expect(summary.results[0]).toMatchObject({ verdict: 'skipped' });
+  });
+
   it('fails a skipped benchmark whose requirement the run demands', () => {
-    const summary = summarize([{ id: 'PERF-4', status: 'skipped', reason: 'needs postgres', samples: [] }], {
-      os: 'macos',
-      baselines: null,
-      required: ['postgres'],
-    });
+    const summary = summarize(
+      [{ id: 'PERF-4', status: 'skipped', reason: 'needs postgres', missing: 'postgres', samples: [] }],
+      {
+        os: 'macos',
+        baselines: null,
+        required: ['postgres'],
+      },
+    );
     expect(summary.passed).toBe(false);
     expect(summary.results[0]).toMatchObject({ verdict: 'error' });
   });

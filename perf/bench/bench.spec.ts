@@ -29,7 +29,7 @@ for (const bench of BENCHMARKS) {
     for (const need of budgetFor(bench.id).needs) {
       const reason = await missing(need);
       if (reason === null) continue;
-      record({ ...outcome, status: 'skipped', reason });
+      record({ ...outcome, status: 'skipped', reason, missing: need });
       return;
     }
     try {

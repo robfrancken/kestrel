@@ -36,6 +36,8 @@ export interface BenchOutcome {
   id: string;
   status: 'ok' | 'skipped' | 'error';
   reason?: string;
+  /** The requirement whose absence skipped it; a benchmark's own skips (e.g. a feature not on main) have none. */
+  missing?: Requirement;
   samples: Sample[];
   /** Anything else a run wants in the report (trace paths, file sizes, counts). */
   details?: unknown[];

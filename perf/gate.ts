@@ -85,7 +85,8 @@ export function summarize(
         failures: [],
       } satisfies Omit<MetricResult, 'verdict'>;
       if (outcome.status !== 'ok') {
-        const demanded = budget.needs.some((need) => options.required?.includes(need));
+        const demanded =
+          outcome.missing !== undefined && (options.required?.includes(outcome.missing) ?? false);
         const verdict = outcome.status === 'error' || demanded ? 'error' : 'skipped';
         results.push({ ...empty, verdict, reason: outcome.reason ?? outcome.status });
         continue;

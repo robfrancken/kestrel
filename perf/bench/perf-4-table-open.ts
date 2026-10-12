@@ -1,5 +1,6 @@
 import { ensurePostgresBig, BIG_TABLE } from '../datasets/postgres-big';
 import { Explorer } from '../../e2e/pages';
+import { firstSettled } from '../race';
 import { coreQuery, postgresInUi, withApp, type Benchmark } from './harness';
 
 // PERF-4 (04 §6): from `tableBrowser.open` to the first grid paint, on the local 1,000,000-row `ft_perf_big`
@@ -25,7 +26,7 @@ export const perf4: Benchmark = {
       });
       await explorer.node(BIG_TABLE).dblclick();
       // Without the table browser (WP 2.2) the explorer's default action shows the DDL instead.
-      const opened = await Promise.race([
+      const opened = await firstSettled([
         page
           .waitForFunction(() => performance.getEntriesByName('grid-first-rows').length > 0)
           .then(() => 'grid' as const),
