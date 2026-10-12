@@ -27,20 +27,23 @@ const active = computed(
 
 <template>
   <div class="bg-background flex h-full min-h-0 flex-col" :data-testid="`shell.panel.${location}`">
-    <div class="flex h-8 shrink-0 items-center gap-1 border-b px-1" role="tablist">
-      <CommonButton
-        v-for="panel in panels"
-        :key="panel.id"
-        size="sm"
-        :variant="panel.id === active?.id ? 'secondary' : 'ghost'"
-        role="tab"
-        :aria-selected="panel.id === active?.id"
-        :data-testid="`shell.panel.${location}.tab.${panel.id}`"
-        @click="shell.panels.open(panel.id)"
-      >
-        <component :is="panel.icon" class="size-3.5" />
-        {{ t(panel.title) }}
-      </CommonButton>
+    <div class="flex h-8 shrink-0 items-center gap-1 border-b px-1">
+      <!-- Only tabs in the tab list; Close sits beside it (WP 3.6, A11Y-2). -->
+      <div class="flex min-w-0 flex-1 items-center gap-1" role="tablist" :aria-label="t('shell.panel.tabs')">
+        <CommonButton
+          v-for="panel in panels"
+          :key="panel.id"
+          size="sm"
+          :variant="panel.id === active?.id ? 'secondary' : 'ghost'"
+          role="tab"
+          :aria-selected="panel.id === active?.id"
+          :data-testid="`shell.panel.${location}.tab.${panel.id}`"
+          @click="shell.panels.open(panel.id)"
+        >
+          <component :is="panel.icon" class="size-3.5" />
+          {{ t(panel.title) }}
+        </CommonButton>
+      </div>
       <CommonButton
         class="ml-auto"
         size="icon"

@@ -54,7 +54,8 @@
       "closeFailed": "Couldn't close the tab"
     },
     "panel": {
-      "close": "Close panel"
+      "close": "Close panel",
+      "tabs": "Panels"
     },
     "reconnecting": "Reconnecting to the core…",
     "mismatch": "This window and the core are different versions. Please restart {brand}.",

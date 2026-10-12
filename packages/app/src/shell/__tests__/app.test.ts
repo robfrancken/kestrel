@@ -92,6 +92,18 @@ describe('extension points (criterion 1)', () => {
   });
 });
 
+describe('panel tab lists (WP 3.6, A11Y-2)', () => {
+  it('hold only tabs; Close sits beside the list', async () => {
+    app = await mountTestApp();
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    app.shell.panels.open('fixture.log');
+    await waitFor('shell.panel.bottom.fixture.log');
+    const lists = [...document.querySelectorAll('[data-testid^="shell.panel."] [role="tablist"]')];
+    expect(lists.length).toBeGreaterThan(0);
+    for (const list of lists) expect(list.querySelectorAll('button:not([role="tab"])')).toHaveLength(0);
+  });
+});
+
 describe('palette and keybindings (criterion 2)', () => {
   // WP 3.6, A11Y-3: a combobox needs aria-expanded (axe aria-required-attr) and a name.
   it('marks its input as an expanded, named combobox', async () => {

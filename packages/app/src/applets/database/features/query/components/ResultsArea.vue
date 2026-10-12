@@ -74,33 +74,22 @@ function onKey(event: KeyboardEvent): void {
         :aria-label="t('query.results.label')"
         @keydown="onKey"
       >
-        <div v-for="entry in entries" :key="entry.info.resultId" class="flex shrink-0 items-center">
-          <CommonButton
-            variant="ghost"
-            class="h-6 rounded-sm text-xs"
-            :class="active === entry.info.resultId ? 'bg-accent' : ''"
-            role="tab"
-            :aria-selected="active === entry.info.resultId"
-            :tabindex="active === entry.info.resultId ? 0 : -1"
-            :data-tab-id="entry.info.resultId"
-            :data-testid="`query.results.tab.${entry.info.resultId}`"
-            @click="select(entry.info.resultId)"
-          >
-            {{ entry.title }}
-          </CommonButton>
-          <CommonButton
-            variant="ghost"
-            size="icon-xs"
-            :aria-label="entry.pinned ? t('query.results.unpin') : t('query.results.pin')"
-            :aria-pressed="entry.pinned"
-            :title="entry.pinned ? t('query.results.unpin') : t('query.results.pin')"
-            :data-testid="`query.results.pin.${entry.info.resultId}`"
-            @click="tab.flow.setPinned(entry.info.resultId, !entry.pinned)"
-          >
-            <PinOff v-if="entry.pinned" class="size-3" aria-hidden="true" />
-            <Pin v-else class="size-3" aria-hidden="true" />
-          </CommonButton>
-        </div>
+        <CommonButton
+          v-for="entry in entries"
+          :key="entry.info.resultId"
+          variant="ghost"
+          class="h-6 shrink-0 rounded-sm text-xs"
+          :class="active === entry.info.resultId ? 'bg-accent' : ''"
+          role="tab"
+          :aria-selected="active === entry.info.resultId"
+          :tabindex="active === entry.info.resultId ? 0 : -1"
+          :data-tab-id="entry.info.resultId"
+          :data-testid="`query.results.tab.${entry.info.resultId}`"
+          @click="select(entry.info.resultId)"
+        >
+          <Pin v-if="entry.pinned" class="size-3" aria-hidden="true" />
+          {{ entry.title }}
+        </CommonButton>
         <CommonButton
           variant="ghost"
           class="h-6 shrink-0 rounded-sm text-xs"
@@ -115,6 +104,20 @@ function onKey(event: KeyboardEvent): void {
           {{ t('query.results.messages') }}
         </CommonButton>
       </div>
+      <!-- Pin the shown result; outside the tab list, which holds only tabs (WP 3.6, A11Y-2). -->
+      <CommonButton
+        v-if="activeEntry"
+        variant="ghost"
+        size="icon-xs"
+        :aria-label="activeEntry.pinned ? t('query.results.unpin') : t('query.results.pin')"
+        :aria-pressed="activeEntry.pinned"
+        :title="activeEntry.pinned ? t('query.results.unpin') : t('query.results.pin')"
+        :data-testid="`query.results.pin.${activeEntry.info.resultId}`"
+        @click="tab.flow.setPinned(activeEntry.info.resultId, !activeEntry.pinned)"
+      >
+        <PinOff v-if="activeEntry.pinned" class="size-3" aria-hidden="true" />
+        <Pin v-else class="size-3" aria-hidden="true" />
+      </CommonButton>
       <div class="text-muted-foreground flex shrink-0 items-center gap-2 px-2 text-xs tabular-nums">
         <template v-if="running">
           <span role="status" data-testid="query.results.progress">

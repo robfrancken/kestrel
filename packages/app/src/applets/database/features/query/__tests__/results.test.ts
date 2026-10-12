@@ -218,6 +218,17 @@ describe('results area', () => {
     expect(active?.values[0]).toBe(3);
   });
 
+  // WP 3.6, A11Y-2: a tab list holds only tabs; the pin button for the shown result sits beside it.
+  it('keeps the pin button out of the results tab list', async () => {
+    app = await mountQuery();
+    const tab = await newTab(app, { sql: 'SELECT 1 AS a;\nSELECT 2 AS b;' });
+    await runAll(app, tab);
+    const [first] = tab.run.value?.results ?? [];
+    await waitFor(`query.results.pin.${first?.info.resultId}`);
+    const list = document.querySelector('[data-testid="query.resultsArea"] [role="tablist"]');
+    expect(list?.querySelectorAll('button:not([role="tab"])')).toHaveLength(0);
+  });
+
   it('closes previous results on a new run unless pinned', async () => {
     app = await mountQuery();
     const tab = await newTab(app, { sql: 'SELECT 1 AS a;\nSELECT 2 AS b;' });
