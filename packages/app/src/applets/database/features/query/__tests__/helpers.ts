@@ -65,6 +65,8 @@ export async function newTab(
 }
 
 export async function controller(tabId: string): Promise<QueryTab> {
+  // A restored tab gets its controller only once its connection has reopened, which can lag on a busy machine.
+  await until(() => queryTabs()?.get(tabId) !== undefined).catch(() => undefined);
   const tab = queryTabs()?.get(tabId);
   if (!tab) throw new Error(`No query tab ${tabId}`);
   await tab.ready;
