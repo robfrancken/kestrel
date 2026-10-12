@@ -224,6 +224,36 @@ async function probeRenderer(app: ElectronApplication, page: Page, base: string)
       kb: Math.round(script.length / 1024),
     }))
     .sort((a, b) => b.kb - a.kb);
+  // What may promote composited layers at idle (each has tiles here and textures in the GPU process): running
+  // animations and elements whose style asks for a layer.
+  const layerHints = await page.evaluate(() => {
+    const describe = (element: Element): string =>
+      `${element.tagName.toLowerCase()}${element.getAttribute('data-testid') ? `[${element.getAttribute('data-testid')}]` : ''}.${[...element.classList].slice(0, 4).join('.')}`;
+    const animations = document.getAnimations().map((animation) => {
+      const target = (animation.effect as KeyframeEffect | null)?.target;
+      return `${(animation as CSSAnimation).animationName ?? animation.constructor.name} ${animation.playState} on ${target ? describe(target) : '?'}`;
+    });
+    const styled: string[] = [];
+    for (const element of document.querySelectorAll('*')) {
+      const style = getComputedStyle(element);
+      const reasons = [
+        style.willChange !== 'auto' ? `will-change:${style.willChange}` : '',
+        style.backdropFilter !== 'none' ? `backdrop-filter:${style.backdropFilter}` : '',
+        /matrix3d|translateZ|translate3d/.test(style.transform) ? `transform:${style.transform}` : '',
+        style.position === 'fixed' ? 'fixed' : '',
+      ].filter(Boolean);
+      // A scroller with something to scroll gets its own composited layer on a high-DPI screen.
+      if (
+        /(auto|scroll)/.test(`${style.overflowY} ${style.overflowX}`) &&
+        (element.scrollHeight > element.clientHeight || element.scrollWidth > element.clientWidth)
+      )
+        reasons.push(
+          `scroller ${element.clientWidth}x${element.clientHeight} of ${element.scrollWidth}x${element.scrollHeight}`,
+        );
+      if (reasons.length > 0) styled.push(`${describe(element)} ${reasons.join(' ')}`);
+    }
+    return { animations, styled };
+  });
   let snapshotBytes = 0;
   if (snapshots)
     snapshotBytes = await writeSnapshot(
@@ -241,6 +271,7 @@ async function probeRenderer(app: ElectronApplication, page: Page, base: string)
     heapUsedAfterGcMb: mb(afterGc.usedSize),
     heapTotalAfterGcMb: mb(afterGc.totalSize),
     dom,
+    layerHints,
     loadedAssets: scriptKb,
     loadedAssetsKb: scriptKb.reduce((sum, script) => sum + (script.kb ?? 0), 0),
     snapshotBytes,

@@ -30,6 +30,41 @@ type OutputItem =
       modules: Record<string, { renderedLength: number }>;
     };
 
+/** The part of Rollup's plugin context the "why" report reads. */
+interface PluginContextLike {
+  getModuleIds(): IterableIterator<string>;
+  getModuleInfo(id: string): { importers: readonly string[]; isEntry: boolean } | null;
+}
+
+// BUNDLE_WHY=zod,sql-formatter: for each package, the static import chain from an entry to it (who pulls it in).
+const why = (process.env['BUNDLE_WHY'] ?? '').split(',').filter(Boolean);
+const whyChains: string[] = [];
+const short = (id: string): string =>
+  id.replace(/^.*node_modules\//, '').replace(/^.*\/(packages|apps)\//, '');
+
+function importChains(context: PluginContextLike, name: string): string[] {
+  const target = [...context.getModuleIds()].find((id) => id.includes(`node_modules/${name}/`));
+  if (!target) return [`${name}: not in the bundle`];
+  // Breadth-first from the package back to an entry, through static importers only.
+  const previous = new Map<string, string | null>([[target, null]]);
+  const queue = [target];
+  while (queue.length > 0) {
+    const id = queue.shift()!;
+    const info = context.getModuleInfo(id);
+    if (info?.isEntry) {
+      const chain: string[] = [];
+      for (let at: string | null = id; at; at = previous.get(at) ?? null) chain.push(short(at));
+      return [`${name}: ${chain.join('\n    → ')}`];
+    }
+    for (const importer of info?.importers ?? [])
+      if (!previous.has(importer)) {
+        previous.set(importer, id);
+        queue.push(importer);
+      }
+  }
+  return [`${name}: no static chain from an entry (dynamic only)`];
+}
+
 interface ChunkInfo {
   file: string;
   isEntry: boolean;
@@ -66,7 +101,8 @@ try {
       ...((renderer['plugins'] as unknown[]) ?? []),
       {
         name: 'perf2-bundle-report',
-        generateBundle(_options: unknown, bundle: Record<string, OutputItem>) {
+        generateBundle(this: PluginContextLike, _options: unknown, bundle: Record<string, OutputItem>) {
+          for (const name of why) whyChains.push(...importChains(this, name));
           for (const chunk of Object.values(bundle)) {
             if (chunk.type !== 'chunk') continue;
             chunks.push({
@@ -134,6 +170,7 @@ const report = chunks
     };
   });
 
+for (const chain of whyChains) console.log(`\n${chain}`);
 const out = process.argv[2];
 if (out) writeFileSync(out, JSON.stringify({ chunks: report }, null, 2));
 const kb = (n: number): string => `${n} KB`.padStart(8);
