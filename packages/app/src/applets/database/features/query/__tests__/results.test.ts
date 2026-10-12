@@ -66,6 +66,8 @@ describe('results area', () => {
     await waitFor('query.messages');
     expect(text('query.messages.row.0')).toContain('SELECT 1 AS a');
     expect(text('query.messages.row.0')).toContain('checked 3 rows');
+    // #73: a statement that returned rows says so, not "affected".
+    expect(text('query.messages.row.0')).not.toContain('affected');
     expect(text('query.messages.row.1')).toContain('1 row affected');
     expect(text('query.messages.row.1')).toMatch(/\d+ ms/);
     expect(byTestId('query.messages.row.2')?.getAttribute('data-status')).toBe('error');

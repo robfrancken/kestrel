@@ -91,6 +91,7 @@
       "empty": "Run a statement to see its messages here.",
       "jump": "Jump to error",
       "rowsAffected": "{n} row affected | {n} rows affected",
+      "rowsReturned": "{n} row returned | {n} rows returned",
       "status": {
         "pending": "Waiting",
         "running": "Running",

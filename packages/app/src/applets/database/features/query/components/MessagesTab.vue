@@ -34,8 +34,9 @@ const tone: Record<MessageStatus, string> = {
 
 function details(m: StatementMessage): string[] {
   const parts: string[] = [];
-  if (m.rowsAffected !== null)
-    parts.push(t('query.messages.rowsAffected', { n: formatCount(m.rowsAffected) }, m.rowsAffected));
+  // A statement that opened a result returned its rows; only writes affect them (#73).
+  const key = m.resultId !== null ? 'query.messages.rowsReturned' : 'query.messages.rowsAffected';
+  if (m.rowsAffected !== null) parts.push(t(key, { n: formatCount(m.rowsAffected) }, m.rowsAffected));
   if (m.durationMs !== null && m.status !== 'skipped') parts.push(formatDuration(m.durationMs));
   return parts;
 }
