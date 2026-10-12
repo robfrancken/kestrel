@@ -298,3 +298,107 @@ describe('<DataGrid> keyboard', () => {
     expect(wrapper.emitted('selection-change')).toHaveLength(1);
   });
 });
+
+describe('<DataGrid> keyboard past the browser height cap (C2 fix G4)', () => {
+  const HEADER = 28;
+  const ROW = 24;
+
+  async function setup() {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
+    const { source, load } = makeSource(1_000_000, makeColumns(5, 1));
+    load(0, 200);
+    load(499_000, 501_000);
+    load(999_000, 1_000_000);
+    const wrapper = await render(source);
+    const viewport = wrapper.get('[data-testid="grid.viewport"]');
+    const element = viewport.element as HTMLElement;
+    const settle = async () => {
+      // A real browser reports a programmatic scroll with a scroll event.
+      element.dispatchEvent(new Event('scroll'));
+      await wrapper.vm.$nextTick();
+      await wrapper.vm.$nextTick();
+    };
+    const press = async (k: string, mods: Partial<KeyInput> = {}) => {
+      viewport.element.dispatchEvent(
+        new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...mods }),
+      );
+      await settle();
+    };
+    const active = () => {
+      const id = viewport.attributes('aria-activedescendant');
+      const cell = id ? document.getElementById(id) : null;
+      return cell ? Number(cell.closest<HTMLElement>('[data-row]')!.dataset['row']) : null;
+    };
+    /** The row's top and bottom edges in the viewport's coordinates, as the browser would place them. */
+    const edges = (row: number) => {
+      const el = wrapper.get(`[data-pane="scroll"] [data-row="${row}"]`).element as HTMLElement;
+      const top =
+        HEADER + Number(/translateY\((-?[\d.]+)px\)/.exec(el.style.transform)![1]) - element.scrollTop;
+      return { top, bottom: top + ROW };
+    };
+    return { wrapper, element, press, settle, active, edges };
+  }
+
+  it('Mod+End reaches the last row and shows it whole; Mod+Home goes back to the first', async () => {
+    const { element, press, active, edges } = await setup();
+    await press('ArrowDown');
+    await press('End', { ctrlKey: true });
+    expect(active()).toBe(999_999);
+    expect(edges(999_999).bottom).toBe(240);
+    expect(element.scrollTop).toBeLessThanOrEqual(8_000_000);
+    await press('Home', { ctrlKey: true });
+    expect(active()).toBe(0);
+    expect(element.scrollTop).toBe(0);
+    expect(edges(0).top).toBe(HEADER);
+  });
+
+  it('moving up from the end keeps the active row exactly below the header', async () => {
+    const { press, active, edges } = await setup();
+    await press('ArrowDown');
+    await press('End', { ctrlKey: true });
+    for (let i = 0; i < 12; i++) await press('ArrowUp');
+    expect(active()).toBe(999_987);
+    expect(edges(999_987).top).toBe(HEADER);
+  });
+
+  it('Page Down and Page Up move by a page and keep the active row in view', async () => {
+    const { element, press, settle, active, edges } = await setup();
+    await press('ArrowDown');
+    // Scroll to the middle of the scrollbar, then click into the rows shown there.
+    element.scrollTop = Math.round((8_000_000 + HEADER - 240) / 2);
+    await settle();
+    const rows = [...element.querySelectorAll<HTMLElement>('[data-pane="scroll"] [data-row]')].map((row) =>
+      Number(row.dataset['row']),
+    );
+    const start = rows.find((row) => edges(row).top >= HEADER)!;
+    expect(Math.abs(start - 500_000)).toBeLessThan(100);
+    const cell = element.querySelector<HTMLElement>(
+      `[data-pane="scroll"] [data-row="${start}"] [role="gridcell"]`,
+    )!;
+    cell.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true }));
+    window.dispatchEvent(new PointerEvent('pointerup'));
+    await settle();
+    const page = Math.floor((240 - HEADER) / ROW) - 1;
+    await press('PageDown');
+    expect(active()).toBe(start + page);
+    expect(edges(start + page).bottom).toBeLessThanOrEqual(240);
+    expect(edges(start + page).top).toBeGreaterThanOrEqual(HEADER);
+    await press('PageUp');
+    await press('PageUp');
+    expect(active()).toBe(start - page);
+    expect(edges(start - page).top).toBe(HEADER);
+  });
+
+  it('the editor overlay sits on its row at the end of the rows', async () => {
+    const { wrapper, press, edges } = await setup();
+    await press('ArrowDown');
+    await press('End', { ctrlKey: true });
+    await press('ArrowLeft', { ctrlKey: true });
+    await press('F2');
+    const editor = document.body.querySelector<HTMLElement>('[data-testid="grid.editor"]')!;
+    expect(editor).not.toBeNull();
+    const row = wrapper.get('[data-pane="pinned"] [data-row="999999"]').element as HTMLElement;
+    expect(editor.style.top).toBe(/translateY\((-?[\d.]+)px\)/.exec(row.style.transform)![1] + 'px');
+    expect(edges(999_999).bottom).toBe(240);
+  });
+});
