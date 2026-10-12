@@ -8,7 +8,7 @@ second one is `baselines/macos.json`. Reproduce with the command shown.
 
 ## PERF-2: idle memory is about twice the budget
 
-- **Budget:** ≤ 300 MB across all processes, one window, one open connection, after 10 s idle (00 §6).
+- **Budget:** ≤ 300 MB across all processes, one window, one open connection, after 10 s idle (00 §6). Raised to ≤ 450 MB for 1.0 on 2026-10-12 (coordinator decision, delegated by the maintainer); #62 keeps the profiling work open.
 - **Measured:** median **622 MB**, p95 624 MB (the other pass: median 615 MB, runs 519–624 MB).
 - **Where it goes** (one run): main process 172 MB, renderer 183 MB, core and network utility processes 175 MB,
   GPU 84 MB. Every process is above what the budget leaves for it; no single one explains the gap.
