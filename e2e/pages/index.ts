@@ -1,0 +1,45 @@
+import type { Page } from '@playwright/test';
+
+import { ConnectionForm } from './connection-form';
+import { ConfirmDialog, Prompts, ReviewSqlDialog } from './dialogs';
+import { Editor } from './editor';
+import { Explorer } from './explorer';
+import { Grid } from './grid';
+import { JobsPanel } from './jobs';
+import { OpenAnything } from './open-anything';
+import { Settings } from './settings';
+import { Shell } from './shell';
+import { Welcome } from './welcome';
+
+export {
+  ConfirmDialog,
+  ConnectionForm,
+  Editor,
+  Explorer,
+  Grid,
+  JobsPanel,
+  OpenAnything,
+  Prompts,
+  ReviewSqlDialog,
+};
+export { Settings, Shell, Welcome };
+
+/** One of each page object for a window. */
+export function pagesFor(page: Page) {
+  return {
+    shell: new Shell(page),
+    welcome: new Welcome(page),
+    form: new ConnectionForm(page),
+    explorer: new Explorer(page),
+    openAnything: new OpenAnything(page),
+    grid: new Grid(page),
+    editor: new Editor(page),
+    confirm: new ConfirmDialog(page),
+    reviewSql: new ReviewSqlDialog(page),
+    prompts: new Prompts(page),
+    jobs: new JobsPanel(page),
+    settings: new Settings(page),
+  };
+}
+
+export type Pages = ReturnType<typeof pagesFor>;
