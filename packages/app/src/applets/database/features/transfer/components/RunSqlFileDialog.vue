@@ -1,0 +1,143 @@
+<script setup lang="ts">
+import { toFtError, type FtError } from '@suite/contracts';
+import {
+  CommonButton,
+  CommonCheckbox,
+  CommonDialog,
+  CommonDialogContent,
+  CommonDialogDescription,
+  CommonDialogFooter,
+  CommonDialogHeader,
+  CommonDialogTitle,
+  CommonLabel,
+} from '@suite/ui-kit';
+import { computed, shallowRef, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import { useShell } from '../../../../../shell/use-shell';
+import { submitConfirmed } from '../composables/confirm';
+import { summarizeStatements } from '../composables/summary';
+import { connectionTarget } from '../composables/target';
+import { useJobsStore } from '../stores/jobs';
+import { useTransferUiStore } from '../stores/ui';
+import PathInput from './PathInput.vue';
+import SafetyError from './SafetyError.vue';
+
+// Run a SQL file of any size (WP 2.5 item 6). The core summarizes the file's statements; executionConfirm shows
+// them, and the summary stays visible here while it asks. The job runs on in the jobs panel.
+const ui = useTransferUiStore();
+const jobs = useJobsStore();
+const ctx = useShell();
+const { t } = useI18n();
+
+const target = computed(() =>
+  ui.dialog?.kind === 'runSqlFile' ? connectionTarget(ui.dialog.connectionId) : null,
+);
+const path = shallowRef('');
+const stopOnError = shallowRef(true);
+const busy = shallowRef(false);
+const error = shallowRef<FtError | null>(null);
+const summary = shallowRef<string | null>(null);
+
+watch(
+  // A string key: the target object is rebuilt whenever the connections store changes, which is no reason to reset.
+  () => `${ui.opened}:${target.value?.connectionId ?? ''}`,
+  () => {
+    path.value = '';
+    stopOnError.value = true;
+    busy.value = false;
+    error.value = null;
+    summary.value = null;
+  },
+  { immediate: true },
+);
+
+const FILTERS = [{ name: 'SQL', extensions: ['sql'] }];
+const canStart = computed(() => target.value !== null && path.value.trim() !== '' && !busy.value);
+
+async function start(): Promise<void> {
+  const current = target.value;
+  if (!current || !canStart.value) return;
+  busy.value = true;
+  error.value = null;
+  summary.value = null;
+  try {
+    const params = {
+      connectionId: current.connectionId,
+      database: current.database,
+      filePath: path.value.trim(),
+      stopOnError: stopOnError.value,
+    };
+    const jobId = await submitConfirmed(
+      ctx,
+      'sqlFile',
+      (confirmationToken) =>
+        ctx.core.transfer.runSqlFile({ ...params, ...(confirmationToken ? { confirmationToken } : {}) }),
+      (request) => (summary.value = summarizeStatements(request.statements, t)),
+    );
+    if (jobId !== null) {
+      ui.close();
+      await jobs.started(ctx.core);
+    }
+  } catch (e) {
+    error.value = toFtError(e);
+  } finally {
+    busy.value = false;
+  }
+}
+</script>
+
+<template>
+  <CommonDialog :open="target !== null" @update:open="(open: boolean) => !open && ui.close()">
+    <CommonDialogContent v-if="target" class="sm:max-w-xl" data-testid="transfer.sqlFile.dialog">
+      <CommonDialogHeader>
+        <CommonDialogTitle>{{ t('transfer.sqlFile.title') }}</CommonDialogTitle>
+        <CommonDialogDescription data-testid="transfer.sqlFile.target">{{
+          target.database
+            ? t('transfer.target.withDatabase', { connection: target.name, database: target.database })
+            : t('transfer.target.connection', { connection: target.name })
+        }}</CommonDialogDescription>
+      </CommonDialogHeader>
+      <form class="grid gap-4" @submit.prevent="start">
+        <div class="grid gap-1">
+          <CommonLabel for="transfer-sql-file-path">{{ t('transfer.sqlFile.file') }}</CommonLabel>
+          <PathInput
+            id="transfer-sql-file-path"
+            v-model="path"
+            test-id="transfer.sqlFile.path"
+            mode="open"
+            :title="t('transfer.sqlFile.title')"
+            :filters="FILTERS"
+          />
+        </div>
+        <div class="flex items-center gap-2">
+          <CommonCheckbox
+            id="transfer-sql-file-stop"
+            v-model="stopOnError"
+            data-testid="transfer.sqlFile.stopOnError"
+          />
+          <CommonLabel for="transfer-sql-file-stop">{{ t('transfer.sqlFile.stopOnError') }}</CommonLabel>
+        </div>
+        <p v-if="summary" class="text-sm" data-testid="transfer.sqlFile.summary">{{ summary }}</p>
+        <SafetyError
+          v-if="error"
+          :error="error"
+          test-id="transfer.sqlFile"
+          :read-only-text="t('transfer.readOnly.sqlFile')"
+        />
+        <CommonDialogFooter>
+          <CommonButton
+            type="button"
+            variant="outline"
+            data-testid="transfer.sqlFile.cancel"
+            @click="ui.close()"
+            >{{ t('transfer.cancel') }}</CommonButton
+          >
+          <CommonButton type="submit" :disabled="!canStart" data-testid="transfer.sqlFile.start">{{
+            t('transfer.sqlFile.start')
+          }}</CommonButton>
+        </CommonDialogFooter>
+      </form>
+    </CommonDialogContent>
+  </CommonDialog>
+</template>
