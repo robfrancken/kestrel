@@ -280,10 +280,44 @@ describe('<DataGrid> virtualization (WP 1.9 item 1)', () => {
     await wheel(wrapper, { deltaY: -1_000_000 });
     expect(firstShown(wrapper)).toBe(0);
 
+    // Below the cap the grid adds no wheel listener at all: a non-passive one would delay every native scroll.
+    const listen = vi.spyOn(HTMLElement.prototype, 'addEventListener');
     const small = makeSource(10_000, makeColumns(5));
     small.load(0, 100);
     const plain = await render(small.source);
     expect((await wheel(plain, { deltaY: 48 })).defaultPrevented).toBe(false);
+    const plainViewport = plain.get('[data-testid="grid.viewport"]').element;
+    expect(
+      listen.mock.calls.filter(([type], i) => type === 'wheel' && listen.mock.contexts[i] === plainViewport),
+    ).toEqual([]);
+  });
+
+  it('keeps the rows on screen while more rows stream in past the cap (after a scrollbar drag)', async () => {
+    const firstRow = (wrapper: VueWrapper) => {
+      const viewport = wrapper.get('[data-testid="grid.viewport"]').element as HTMLElement;
+      return Math.min(
+        ...rowsIn(wrapper, 'scroll')
+          .filter((row) => 28 + rowCanvasTop(row.element) - viewport.scrollTop >= 28)
+          .map((row) => Number(row.attributes('data-row'))),
+      );
+    };
+    for (const [from, to] of [
+      [1_000_000, 2_000_000],
+      // Crossing the cap: 300,000 rows fit (7,200,000 px), 1,000,000 don't.
+      [300_000, 1_000_000],
+    ] as const) {
+      const { source } = makeSource(from, makeColumns(5));
+      const wrapper = await render(source);
+      await scrollTo(wrapper, 3_000_000);
+      const before = firstRow(wrapper);
+      (source.rowCount as { value: number }).value = to;
+      await nextTick();
+      await scrollTo(
+        wrapper,
+        (wrapper.get('[data-testid="grid.viewport"]').element as HTMLElement).scrollTop,
+      );
+      expect(firstRow(wrapper)).toBe(before);
+    }
   });
 
   it('keeps no row data of its own', async () => {

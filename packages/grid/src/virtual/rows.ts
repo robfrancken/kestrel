@@ -30,11 +30,15 @@ export function useRowVirtualizer(scrollElement: Ref<HTMLElement | null>, option
     };
   };
   const map = createScrollMap(geometry);
+  const scaled = computed(() => isScaled(geometry()));
   /** Added to a row's full-size position to place it in the canvas: the scroll position minus the offset. */
   const shift = ref(0);
   let report: ((offset: number, isScrolling: boolean) => void) | null = null;
+  /** The offset last reported to the virtualizer. */
+  let current = 0;
   const sync = (scrollTop: number, isScrolling: boolean) => {
     const offset = map.toOffset(scrollTop);
+    current = offset;
     shift.value = Math.round(scrollTop - offset);
     report?.(offset, isScrolling);
   };
@@ -60,9 +64,14 @@ export function useRowVirtualizer(scrollElement: Ref<HTMLElement | null>, option
   );
   // The virtualizer caches sizes per item: a density change must drop them.
   watch(options.rowHeight, () => virtualizer.value.measure());
-  // A new row count or row height changes the mapping of the current scroll position.
-  watch([options.count, options.rowHeight, options.headerHeight], () => {
-    if (scrollElement.value) sync(scrollElement.value.scrollTop, false);
+  // A new row count or row height changes the mapping of the current scroll position. Past the cap (before or
+  // after) the content stays where it is and the scrollbar moves: rows streaming in would otherwise slide the
+  // rows on screen forward with every batch.
+  watch([options.count, options.rowHeight, options.headerHeight, scaled], (_, [, , , wasScaled]) => {
+    const el = scrollElement.value;
+    if (!el) return;
+    if (scaled.value || wasScaled) scrollToOffset(current);
+    else sync(el.scrollTop, false);
   });
 
   const scrollToOffset = (offset: number): void => {
@@ -89,10 +98,11 @@ export function useRowVirtualizer(scrollElement: Ref<HTMLElement | null>, option
     if (event.deltaX) el.scrollLeft += event.deltaX * unit;
     scrollToOffset(map.toOffset(el.scrollTop) + event.deltaY * unit);
   };
-  // Non-passive: the handler cancels the native scroll. Only past the cap does it ever cancel one.
+  // Non-passive: the handler cancels the native scroll. Only past the cap is it there at all: a non-passive
+  // listener makes every wheel gesture wait for the main thread.
   watchEffect((onCleanup) => {
     const el = scrollElement.value;
-    if (!el) return;
+    if (!el || !scaled.value) return;
     el.addEventListener('wheel', onWheel, { passive: false });
     onCleanup(() => el.removeEventListener('wheel', onWheel));
   });
@@ -103,7 +113,7 @@ export function useRowVirtualizer(scrollElement: Ref<HTMLElement | null>, option
     /** The rows canvas height: the rows' own height, capped at what the browser allows. */
     canvasHeight: computed(() => rowsHeight(geometry())),
     /** Whether the rows are past the cap and scroll through the scaled mapping. */
-    scaled: computed(() => isScaled(geometry())),
+    scaled,
     /** The offset in the full-size content at the top of the viewport. */
     offset: () => map.toOffset(scrollElement.value?.scrollTop ?? 0),
     /** Scrolls so `offset` is at the top of the viewport, exactly, even past the cap. */

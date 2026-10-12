@@ -51,7 +51,7 @@ async function expectLastRowShown(page: Page, rows: number): Promise<void> {
     .locator('[data-pane="scroll"] [data-row]')
     .evaluateAll((els) => Math.max(...els.map((el) => Number(el.getAttribute('aria-rowindex')))));
   expect(rendered).toBe(rows + 1);
-  const fits = await page.locator(VIEWPORT).evaluate((viewport, index) => {
+  const fits = await page.locator(VIEWPORT).evaluate((viewport: HTMLElement, index) => {
     const row = viewport.querySelector(`[data-pane="scroll"] [data-row="${index}"]`)!.getBoundingClientRect();
     const box = viewport.getBoundingClientRect();
     // Rects are in zoomed pixels, clientHeight in the element's own: scale it to the rect.
@@ -86,7 +86,7 @@ for (const [rows, zoom] of [
     const box = (await page.locator(VIEWPORT).boundingBox())!;
     const bar = await page
       .locator(VIEWPORT)
-      .evaluate((viewport) => viewport.offsetWidth - viewport.clientWidth);
+      .evaluate((viewport: HTMLElement) => viewport.offsetWidth - viewport.clientWidth);
     expect(bar).toBeGreaterThan(0);
     // The thumb sits at the top of the track; drag it past the bottom of the viewport.
     const x = box.x + box.width - bar / 2;

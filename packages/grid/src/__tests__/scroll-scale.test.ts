@@ -102,6 +102,17 @@ describe('scaled scrolling', () => {
     expect(Math.abs(virtualOffset(above, top) - virtualOffset(below, top))).toBeLessThanOrEqual(24);
   });
 
+  it('treats the last pixel of a fractional scroll range as the end', () => {
+    // A 600.4 px viewport reports clientHeight 600: the browser stops 0.4 px short of the computed range, which
+    // past the cap is 0.4 × ratio px of rows (36 px at 30,000,000 rows).
+    for (const rowCount of [1_000_000, 30_000_000]) {
+      const g = geometry(rowCount);
+      const end = maxScrollTop(g);
+      expect(virtualOffset(g, end - 0.4)).toBe(virtualOffset(g, end));
+      expect(lastVisibleRow(g, end - 0.6)).toBe(rowCount - 1);
+    }
+  });
+
   it('clamps out-of-range scroll positions and offsets', () => {
     const g = geometry(1_000_000);
     expect(virtualOffset(g, -50)).toBe(0);

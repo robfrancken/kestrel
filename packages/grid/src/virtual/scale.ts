@@ -37,6 +37,9 @@ const clamp = (value: number, max: number) => Math.min(Math.max(0, value), max);
 export function virtualOffset(g: ScrollGeometry, scrollTop: number): number {
   if (!isScaled(g)) return scrollTop;
   const { real, virtual } = extents(g);
+  // clientHeight is rounded: in a fractional-height viewport the browser stops up to a pixel short of `real`,
+  // which past the cap would hide `ratio` px of the last rows. The last pixel counts as the end.
+  if (scrollTop > real - 1) return virtual;
   return real > 0 ? (clamp(scrollTop, real) * virtual) / real : 0;
 }
 
