@@ -124,6 +124,15 @@ test('a scripted 10 s scroll holds ≥ 55 fps with no main-thread task over 50 m
     });
     observer.observe({ type: 'longtask' });
     const maxLeft = viewport.scrollWidth - viewport.clientWidth;
+    // Past the browser's height cap the scrollbar is scaled (C2 fix G4): one scrollbar pixel shows `ratio` pixels of
+    // rows. The fling is defined in rows, so it moves the scrollbar 1/ratio as far.
+    const rowCount = Number(viewport.getAttribute('aria-rowcount')) - 1;
+    const row = viewport.querySelector<HTMLElement>('[data-pane="scroll"] [data-row]')!.offsetHeight;
+    const header = viewport.querySelector<HTMLElement>('[data-part="header"]')!.offsetHeight;
+    const ratio = Math.max(
+      1,
+      (rowCount * row + header - viewport.clientHeight) / (viewport.scrollHeight - viewport.clientHeight),
+    );
     const stamps: number[] = [];
     await new Promise<void>((resolve) => {
       let start = -1;
@@ -132,7 +141,7 @@ test('a scripted 10 s scroll holds ≥ 55 fps with no main-thread task over 50 m
         const t = now - start;
         stamps.push(now);
         // A fast, steady fling down (about 170 rows a second) while sweeping sideways and back.
-        viewport.scrollTop = t * 4;
+        viewport.scrollTop = (t * 4) / ratio;
         viewport.scrollLeft = ((1 - Math.cos((t / 5_000) * Math.PI * 2)) / 2) * maxLeft;
         if (t < 10_000) requestAnimationFrame(tick);
         else resolve();
