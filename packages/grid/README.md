@@ -31,7 +31,10 @@ with the `pinnable` prop: an owner that sets it must pass the pins back in its c
 changes at once from local state and never mutates its columns; the owner persists them, and new columns from the
 owner replace the local state. Text uses `--ft-grid-font-family` (default `--ft-font-mono`) and
 `--ft-grid-font-size` (default 12 px) from `<html>`, which the app sets from the grid font settings; row and header
-heights follow the font size and the density (`src/metrics.ts`: 24/28 px rows at 12 px). Colours come only from theme tokens (`--grid-*` and the shadcn tokens);
+heights follow the font size and the density (`src/metrics.ts`: 24/28 px rows at 12 px). The header has two lines (WP 1.9 §3):
+key icons, the name, the sort indicator and the filter and menu buttons, then the type name below in a smaller muted
+style, so long names truncate later; its height (39/43 px at 12 px) is two lines plus the density's padding, and the
+row virtualizer, the frozen panes and the scroll mapping all take it from `gridMetrics`. Autosize fits the wider line. Colours come only from theme tokens (`--grid-*` and the shadcn tokens);
 `src/__tests__/theme.test.ts` fails on a hard-coded colour.
 
 ## Selection
@@ -153,9 +156,29 @@ virtualized with `@tanstack/vue-virtual`, so the DOM holds only the visible wind
 are read from `RowSource.getRow` on every render and never copied; `RowSource.version` is the only reactive
 signal. `ensureRange` is called at most once per animation frame, for the visible rows plus 100 on each side.
 
-Chromium caps an element's height at about 33,554,000 px, so a single scroll element holds up to about
-1,390,000 rows at the compact row height (24 px) and 1,190,000 at the comfortable one (28 px), fewer with a
-bigger grid font.
+### Results taller than the browser allows (scaled scrolling)
+
+Chromium caps an element's height at 2^25 layout pixels, which page zoom and device scaling divide: 33,554,428 CSS
+px at 1×, 16,777,216 at 2× (a Retina screen in the app, where 1,000,000 rows of 24 px used to stop at row
+699,058; issue #69). **Decision: scaled scrolling** (`src/virtual/scale.ts`), keeping TanStack Virtual:
+
+- The rows canvas is capped at `MAX_SCROLL_HEIGHT` (8,000,000 px: safe up to 4× zoom times device scaling).
+  Below the cap nothing changes. Past it the scroll position maps linearly to an offset in the full-size content,
+  exact at both ends, and the row virtualizer is fed that offset (`src/virtual/rows.ts` wraps its
+  `observeElementOffset`). Rows render at their real height around the viewport; only the scrollbar's resolution
+  changes (one scrollbar pixel is 3 px of rows at 1,000,000 rows, 90 px at 30,000,000).
+- Keyboard and programmatic scrolling (`reveal`: arrows, Page Up/Down, Mod+Home/End, selection follow) work in
+  full-size offsets. The scroll map remembers the exact offset it scrolled to while the browser stays at the
+  scroll position it gave out, so a jump lands on the row, not up to half a scrollbar pixel off.
+- Past the cap the grid takes the wheel (a non-passive listener that cancels nothing below the cap) and moves the
+  content 1:1; the native wheel would move it `ratio` times as far. Ctrl+wheel stays the browser's zoom.
+- The rows sit in a block that moves with the scroll position; a row's own transform changes only every 1,000
+  rows, so a scroll frame writes one style, not one per row (per-row writes cost about 30% more CPU per frame).
+
+`test/browser/scroll-scale.spec.ts` drags the scrollbar to the bottom and presses Mod+End with 1,000,000 rows
+(at 1× and at 2× zoom) and 30,000,000 rows, and checks the last row is shown whole with `aria-rowindex` =
+rowCount + 1. The perf spec's fling is defined in rows (about 170 a second), so past the cap it moves the
+scrollbar `1 / ratio` as far.
 
 ## Day-one spike: DOM or canvas
 

@@ -1,7 +1,7 @@
 import path from 'node:path';
 
 import { expect, reloadApp, test } from '../fixtures/app';
-import { pagesFor } from '../pages';
+import { Editor, Grid, pagesFor } from '../pages';
 import {
   databaseEndpoint,
   draft,
@@ -9,10 +9,9 @@ import {
   sqliteConnection,
   sshPostgresConnection,
 } from '../seed/connections';
-import { loadFixture, querySql } from '../seed/fixtures';
+import { loadFixture, querySql, runSql } from '../seed/fixtures';
 
-// Every page object against the real app, at least once (WP 2.9 acceptance criterion 4). Areas whose UI hasn't
-// merged yet are `fixme` with the work package that brings it.
+// Every page object against the real app, at least once (WP 2.9 acceptance criterion 4).
 
 test('welcome, the connection form and the confirmation dialog: create, then delete, a SQLite connection', async ({
   page,
@@ -180,6 +179,45 @@ test('review-SQL dialog on committing edits', async ({ page, core, dataDir }) =>
   ]);
 });
 
-// Pending UIs: the page objects exist; these flows run once the work package lands.
-test.fixme('editor: typing, running and the error marker (needs the query workspace, WP 2.3a)', () => {});
-test.fixme('jobs panel (needs the transfer UI, WP 2.5b)', () => {});
+test('editor: typing, running and the error marker', async ({ page, core, dataDir }) => {
+  const { welcome, explorer, shell } = pagesFor(page);
+  const connection = await sqliteConnection(core, dataDir, { name: 'shop' });
+  await loadFixture(core, connection.id, 'sqlite');
+  await reloadApp(page);
+  await welcome.connect('shop');
+  await explorer.expectConnected('shop');
+  await shell.runCommand('New query', 'query.newTab');
+  const editor = new Editor(page);
+  await editor.type('SELECT name FROM ft_customers WHERE id = 2');
+  expect(await editor.text()).toContain('WHERE id = 2');
+  await editor.run();
+  const results = new Grid(page, page.getByTestId('grid.root').last());
+  await results.waitForRows();
+  await expect.poll(() => results.cellText(0, 'name')).toBe('Grace');
+  await editor.type('SELECT 1;\nSELECT name FORM ft_customers;');
+  await editor.runAll();
+  await editor.expectErrorMarker();
+});
+
+test('jobs panel: a running export is listed and can be cancelled', async ({ page, core, dataDir }) => {
+  const { welcome, explorer, jobs, transfer } = pagesFor(page);
+  const connection = await sqliteConnection(core, dataDir, { name: 'shop' });
+  await runSql(
+    core,
+    connection.id,
+    `CREATE TABLE ft_big (id INTEGER PRIMARY KEY, payload TEXT);
+     INSERT INTO ft_big WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM s WHERE i < 2000000)
+     SELECT i, printf('%.*c', 200, 'x') FROM s`,
+    { timeoutMs: 300_000 },
+  );
+  await reloadApp(page);
+  await welcome.connect('shop');
+  await explorer.expectConnected('shop');
+  await explorer.filter('ft_big');
+  await explorer.menu('ft_big', 'transfer.export');
+  await transfer.exportTo('csv', path.join(dataDir, 'big.csv'));
+  await jobs.open();
+  await expect(jobs.job('big.csv')).toBeVisible();
+  await jobs.cancel('big.csv');
+  await expect.poll(async () => (await core.jobs.list()).at(-1)?.status).toBe('cancelled');
+});

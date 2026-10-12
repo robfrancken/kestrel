@@ -8,7 +8,7 @@ export interface HopFields {
   host?: string;
   port?: number;
   user?: string;
-  auth?: 'password' | 'key' | 'agent' | 'keyboard-interactive';
+  auth?: 'auto' | 'password' | 'key' | 'agent' | 'keyboardInteractive';
   keyFile?: string;
 }
 
@@ -33,6 +33,14 @@ export class ConnectionForm {
 
   async name(name: string): Promise<void> {
     await this.page.getByTestId('connections.form.name').fill(name);
+  }
+
+  /** The environment tags the form offers. */
+  async environments(): Promise<string[]> {
+    return this.page
+      .getByTestId('connections.form.environment')
+      .getByRole('option')
+      .evaluateAll((options) => options.map((option) => (option as HTMLOptionElement).value));
   }
 
   async environment(environment: string): Promise<void> {
@@ -81,6 +89,16 @@ export class ConnectionForm {
     }
   }
 
+  /** Clicks "Test" without waiting: an SSH test asks for host keys first. */
+  async startTest(): Promise<void> {
+    await this.page.getByTestId('connections.form.test').click();
+  }
+
+  /** The test's outcome, once shown: its steps or its error. */
+  testOutcome(): Locator {
+    return this.testResult.or(this.testError).first();
+  }
+
   /** Runs "Test" and waits for its outcome; returns the result panel. */
   async test(): Promise<Locator> {
     await this.page.getByTestId('connections.form.test').click();
@@ -96,5 +114,55 @@ export class ConnectionForm {
   async cancel(): Promise<void> {
     await this.page.getByTestId('connections.form.cancel').click();
     await expect(this.dialog).toBeHidden();
+  }
+
+  /** Pastes a connection URL (or a file path) into "Paste a URL" and applies it. */
+  async pasteUrl(url: string): Promise<void> {
+    const input = this.page.getByTestId('connections.form.importUrl.input');
+    if (!(await input.isVisible())) await this.page.getByTestId('connections.form.importUrl').click();
+    await input.fill(url);
+    await this.page.getByTestId('connections.form.importUrl.apply').click();
+    await expect(input).toBeHidden();
+  }
+
+  /** The engine radio that is checked. */
+  selectedEngine(): Locator {
+    return this.dialog.locator('[data-testid^="connections.form.engine."][aria-checked="true"]');
+  }
+
+  async tls(
+    mode: string,
+    files: { caFile?: string; certFile?: string; keyFile?: string } = {},
+  ): Promise<void> {
+    await this.page.getByTestId('connections.form.tls.mode').selectOption(mode);
+    for (const [key, value] of Object.entries(files))
+      await this.page.getByTestId(`connections.form.tls.${key}`).fill(value);
+  }
+
+  tlsMode(): Locator {
+    return this.page.getByTestId('connections.form.tls.mode');
+  }
+
+  async color(color: string): Promise<void> {
+    await this.page.getByTestId(`connections.form.color.${color}`).click();
+  }
+
+  /** The test result's steps, in order. */
+  testSteps(): Locator {
+    return this.testResult.locator('[data-testid^="connections.test.step."]');
+  }
+
+  /** The "saved" marker of a stored secret, shown instead of its value. */
+  secretSaved(key = 'dbPassword'): Locator {
+    return this.page.getByTestId(`connections.form.secret.${key}.saved`);
+  }
+
+  secret(key = 'dbPassword'): Locator {
+    return this.page.getByTestId(`connections.form.secret.${key}`);
+  }
+
+  /** The warning shown when the OS has no proper secret store (Linux `basic_text`). */
+  weakSecretsWarning(): Locator {
+    return this.page.getByTestId('connections.form.weakSecrets');
   }
 }

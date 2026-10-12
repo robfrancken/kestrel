@@ -8,7 +8,8 @@ import { detectPlatform, hasMod } from '../selection/keyboard';
 import { resizedWidth } from './resize';
 import type { SortIndicator } from './sort';
 
-// One header cell (WP 1.9 items 3 and 4): name, subtle type name, key icons and sort indicator; click to sort,
+// One header cell (WP 1.9 items 3 and 4, §3): key icons, name and sort indicator on one line, the subtle type name
+// on its own line below, so long names truncate later; click to sort,
 // Shift+click to add to the sort, a filter button, a resize handle (double-click autosizes), drag to reorder and
 // the column menu (the `menu` slot). It only emits: DataGrid owns the state.
 const props = defineProps<{
@@ -106,39 +107,41 @@ const ariaSort = computed(() =>
     @dragover.prevent
     @drop.prevent="emit('drop', sideOf($event))"
   >
-    <KeyRound
-      v-if="column.isPrimaryKey"
-      data-icon="primary-key"
-      class="grid-header-icon"
-      :size="11"
-      :aria-label="labels.primaryKey"
-    />
-    <Link
-      v-if="column.foreignKey"
-      data-icon="foreign-key"
-      class="grid-header-icon"
-      :size="11"
-      :aria-label="labels.foreignKey"
-    />
-    <span data-part="name" class="grid-header-name">{{ column.name }}</span>
+    <div data-part="title" class="grid-header-title">
+      <KeyRound
+        v-if="column.isPrimaryKey"
+        data-icon="primary-key"
+        class="grid-header-icon"
+        :size="11"
+        :aria-label="labels.primaryKey"
+      />
+      <Link
+        v-if="column.foreignKey"
+        data-icon="foreign-key"
+        class="grid-header-icon"
+        :size="11"
+        :aria-label="labels.foreignKey"
+      />
+      <span data-part="name" class="grid-header-name">{{ column.name }}</span>
+      <span v-if="sort" class="grid-header-sort" :data-sort="sort.direction">
+        <ArrowUp v-if="sort.direction === 'asc'" :size="11" aria-hidden="true" />
+        <ArrowDown v-else :size="11" aria-hidden="true" />
+        <span v-if="sort.position">{{ sort.position }}</span>
+      </span>
+      <span class="grid-header-actions">
+        <button
+          type="button"
+          data-testid="grid.header.filter"
+          class="grid-header-button"
+          :aria-label="labels.filter"
+          @click.stop="emit('filter')"
+        >
+          <ListFilter :size="12" aria-hidden="true" />
+        </button>
+        <slot name="menu" />
+      </span>
+    </div>
     <span data-part="type" class="grid-header-type">{{ column.typeName }}</span>
-    <span v-if="sort" class="grid-header-sort" :data-sort="sort.direction">
-      <ArrowUp v-if="sort.direction === 'asc'" :size="11" aria-hidden="true" />
-      <ArrowDown v-else :size="11" aria-hidden="true" />
-      <span v-if="sort.position">{{ sort.position }}</span>
-    </span>
-    <span class="grid-header-actions">
-      <button
-        type="button"
-        data-testid="grid.header.filter"
-        class="grid-header-button"
-        :aria-label="labels.filter"
-        @click.stop="emit('filter')"
-      >
-        <ListFilter :size="12" aria-hidden="true" />
-      </button>
-      <slot name="menu" />
-    </span>
     <div
       data-testid="grid.header.resize"
       class="grid-header-resize"
@@ -158,8 +161,8 @@ const ariaSort = computed(() =>
   top: 0;
   bottom: 0;
   display: flex;
-  gap: 4px;
-  align-items: center;
+  flex-direction: column;
+  justify-content: center;
   padding: 0 4px 0 8px;
   overflow: hidden;
   font-family: system-ui, sans-serif;
@@ -169,17 +172,26 @@ const ariaSort = computed(() =>
   border-right: 1px solid var(--grid-gridline);
 }
 
+.grid-header-title {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
+}
+
 .grid-header-name {
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
   font-weight: 600;
   text-overflow: ellipsis;
 }
 
 .grid-header-type {
-  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   font-size: calc(10em / 12);
+  line-height: 1.3;
   /* Muted, but darker than --muted-foreground: 10 px text on the header needs 4.5:1 (axe, WP 1.9 item 10). */
   color: color-mix(in oklab, var(--muted-foreground) 70%, var(--foreground));
   text-overflow: ellipsis;
@@ -201,6 +213,8 @@ const ariaSort = computed(() =>
 .grid-header-actions {
   display: inline-flex;
   flex: none;
+  /* The buttons sit at the end of the name line. */
+  margin-left: auto;
   opacity: 0;
 }
 

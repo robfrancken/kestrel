@@ -1,0 +1,5 @@
+{
+  "//": "The traceability scripts run with Node's type stripping (`node e2e/traceability/generate.ts`), as ES modules; Playwright never loads them (playwright.config.ts matches *.spec.ts only).",
+  "private": true,
+  "type": "module"
+}

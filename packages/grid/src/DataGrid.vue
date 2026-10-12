@@ -121,6 +121,8 @@ const labels = computed<GridLabels>(() => ({ ...DEFAULT_LABELS, ...props.labels 
 
 const ROW_OVERSCAN = 8;
 const COLUMN_OVERSCAN = 2;
+/** Past the browser's height cap, rows are placed in blocks of this many (see rowBlock). */
+const ROW_BLOCK = 1_000;
 /** Rows fetched beyond each edge of the visible range, so a steady scroll finds them already cached. */
 const FETCH_OVERSCAN = 100;
 
@@ -202,7 +204,6 @@ const gutterWidth = computed(() =>
 );
 const frozenWidth = computed(() => gutterWidth.value + layout.value.pinnedWidth);
 const totalWidth = computed(() => frozenWidth.value + layout.value.scrollingWidth);
-const rowsHeight = computed(() => totalRows.value * rowHeight.value);
 
 /** Pinned columns with their left offset inside the frozen pane. */
 const pinnedColumns = computed(() => {
@@ -215,7 +216,14 @@ const pinnedColumns = computed(() => {
 });
 
 const viewport = ref<HTMLElement | null>(null);
-const rowVirtualizer = useRowVirtualizer(viewport, {
+const {
+  virtualizer: rowVirtualizer,
+  shift: rowShift,
+  canvasHeight: rowsHeight,
+  scaled: rowsScaled,
+  offset: rowsOffset,
+  scrollToOffset,
+} = useRowVirtualizer(viewport, {
   count: () => totalRows.value,
   rowHeight: () => rowHeight.value,
   headerHeight: () => headerHeight.value,
@@ -239,6 +247,22 @@ const scrollingColumns = computed(() => {
   return placed;
 });
 
+/**
+ * Past the browser's height cap the rows' place in the canvas moves with every scroll (rowShift): the rows sit in
+ * a block, positioned from its first row, and the block alone moves. A row's own transform changes only when the
+ * block starts at another multiple of ROW_BLOCK, so a scroll frame writes one style, not one per row. Below the
+ * cap the block is the whole canvas: rows are placed from row 0, as without it.
+ */
+const rowBlock = computed(() => {
+  if (!rowsScaled.value) return 0;
+  const first = rowVirtualizer.value.getVirtualItems()[0]?.index ?? 0;
+  return first - (first % ROW_BLOCK);
+});
+const blockStyle = computed(() => {
+  const top = rowBlock.value * rowHeight.value + rowShift.value;
+  return top ? { transform: `translateY(${top}px)` } : undefined;
+});
+
 interface RenderRow {
   index: number;
   top: number;
@@ -255,7 +279,7 @@ const INSERTED_ROW: readonly CellValue[] = Object.freeze([]);
  */
 const rows = computed<RenderRow[]>(() => {
   void props.source.version.value;
-  const offset = headerHeight.value;
+  const offset = headerHeight.value + rowBlock.value * rowHeight.value;
   const state = props.editState;
   const rowCount = props.source.rowCount.value;
   return rowVirtualizer.value.getVirtualItems().map((item) => {
@@ -308,8 +332,10 @@ function onResize(column: string, width: number, done: boolean): void {
 
 /** Text measurement in the cells' font; made again when the grid font changes. */
 let measure: { font: string; width: (text: string) => number } | null = null;
-/** Header actions (icons, sort indicator, filter and menu buttons) next to the header text. */
+/** Header actions (icons, sort indicator, filter and menu buttons) next to the column name. */
 const HEADER_CHROME = 56;
+/** The type name's line is set at 10/12 of the font size (WP 1.9 §3). */
+const TYPE_SCALE = 10 / 12;
 function onAutosize(laid: LaidColumn): void {
   const family = getComputedStyle(viewport.value ?? document.body).fontFamily || 'monospace';
   const font = `${documentFontSize.value}px ${family}`;
@@ -318,10 +344,12 @@ function onAutosize(laid: LaidColumn): void {
   const samples = rows.value.flatMap((row) =>
     row.cells ? [formatCell(shown(row, laid), laid.column, { nullText: props.nullText }).text] : [],
   );
-  const header = `${laid.column.name} ${laid.column.typeName}`;
+  // The header has two lines: the name with its actions, and the smaller type name below; the wider one counts.
+  const header = laid.column.name;
+  const headerWidth = Math.max(width(header) + HEADER_CHROME, width(laid.column.typeName) * TYPE_SCALE);
   onResize(
     laid.key,
-    autosizeWidth(header, samples, (text) => (text === header ? width(text) + HEADER_CHROME : width(text))),
+    autosizeWidth(header, samples, (text) => (text === header ? headerWidth : width(text))),
     true,
   );
 }
@@ -441,7 +469,7 @@ const bulkCells = () => selectedCells(selection.value.ranges) ?? [];
 const editorBox = computed(() => {
   const target = editor.editing.value;
   if (!target) return null;
-  const top = target.row * rowHeight.value;
+  const top = target.row * rowHeight.value + rowShift.value;
   const pinnedCount = layout.value.pinned.length;
   if (target.col < pinnedCount) {
     const column = pinnedColumns.value[target.col];
@@ -490,7 +518,10 @@ watch(
 
 const NO_MODS = { shift: false, mod: false };
 
-/** Scrolls the cell at `pos` into view through the viewport; the virtualizers follow the scroll. */
+/**
+ * Scrolls the cell at `pos` into view through the viewport; the virtualizers follow the scroll. Vertically it
+ * works in the full-size content (rowsOffset), which past the browser's height cap is taller than the canvas.
+ */
 function reveal(pos: CellPos): void {
   const el = viewport.value;
   if (!el) return;
@@ -505,12 +536,13 @@ function reveal(pos: CellPos): void {
     right = left + (scrolling[pos.col - pinnedCount]?.width ?? 0);
   }
   const size = viewportSize();
+  const offset = rowsOffset();
   const next = scrollIntoView(
-    { scrollTop: el.scrollTop, scrollLeft: el.scrollLeft, ...size },
+    { scrollTop: offset, scrollLeft: el.scrollLeft, ...size },
     { top, bottom: top + rowHeight.value, left, right },
     { top: headerHeight.value, left: frozenWidth.value },
   );
-  if (next.top !== el.scrollTop) el.scrollTop = next.top;
+  if (next.top !== offset) scrollToOffset(next.top);
   if (next.left !== el.scrollLeft) el.scrollLeft = next.left;
 }
 
@@ -912,86 +944,90 @@ const px = (value: number) => `${value}px`;
             @pointermove="onPointermove"
           >
             <div data-pane="pinned" class="grid-frozen grid-pane" :style="{ width: px(frozenWidth) }">
-              <div
-                v-for="row in rows"
-                :key="row.index"
-                :role="pinnedColumns.length ? 'row' : 'none'"
-                class="grid-row"
-                :class="{
-                  'is-alt': alternateRows && row.index % 2 === 1,
-                  'is-inserted': row.overlay.inserted,
-                  'is-deleted': row.overlay.deleted,
-                }"
-                :data-row="row.index"
-                :data-inserted="row.overlay.inserted ? '' : undefined"
-                :data-deleted="row.overlay.deleted ? '' : undefined"
-                :data-placeholder="row.cells ? undefined : ''"
-                :aria-rowindex="ariaRowIndex(row.index)"
-                :aria-busy="row.cells ? undefined : 'true'"
-                :style="{ transform: `translateY(${row.top}px)` }"
-              >
+              <div class="grid-block" :style="blockStyle">
                 <div
-                  v-if="showGutter"
-                  data-gutter
-                  data-testid="grid.gutter"
-                  aria-hidden="true"
-                  class="grid-gutter"
-                  :data-selected="rowSelected(row.index) ? '' : undefined"
-                  :style="{ width: px(gutterWidth) }"
+                  v-for="row in rows"
+                  :key="row.index"
+                  :role="pinnedColumns.length ? 'row' : 'none'"
+                  class="grid-row"
+                  :class="{
+                    'is-alt': alternateRows && row.index % 2 === 1,
+                    'is-inserted': row.overlay.inserted,
+                    'is-deleted': row.overlay.deleted,
+                  }"
+                  :data-row="row.index"
+                  :data-inserted="row.overlay.inserted ? '' : undefined"
+                  :data-deleted="row.overlay.deleted ? '' : undefined"
+                  :data-placeholder="row.cells ? undefined : ''"
+                  :aria-rowindex="ariaRowIndex(row.index)"
+                  :aria-busy="row.cells ? undefined : 'true'"
+                  :style="{ transform: `translateY(${row.top}px)` }"
                 >
-                  {{ row.overlay.inserted ? '+' : row.index + 1 }}
-                </div>
-                <template v-if="row.cells">
                   <div
-                    v-for="column in pinnedColumns"
-                    :id="isActive(row.index, column.pos) ? cellId(gridId, row.index, column.pos) : undefined"
-                    :key="column.key"
-                    role="gridcell"
-                    data-testid="grid.cell"
-                    class="grid-cell"
-                    :data-column="column.key"
-                    :aria-colindex="ariaColIndex(column.pos)"
-                    :aria-selected="isSelected(row.index, column.pos)"
-                    :data-active="isActive(row.index, column.pos) ? '' : undefined"
-                    :data-dirty="isDirty(row, column.key) ? '' : undefined"
-                    :style="{ left: px(column.left), width: px(column.width) }"
+                    v-if="showGutter"
+                    data-gutter
+                    data-testid="grid.gutter"
+                    aria-hidden="true"
+                    class="grid-gutter"
+                    :data-selected="rowSelected(row.index) ? '' : undefined"
+                    :style="{ width: px(gutterWidth) }"
                   >
-                    <slot
-                      v-if="slotFor(column.key)"
-                      :name="`cell-${column.key}`"
-                      :value="shown(row, column)"
-                      :row="row.index"
-                      :column="column.column"
-                    />
-                    <CellView
-                      v-else
-                      :value="shown(row, column)"
-                      :column="column.column"
-                      :null-text="nullText"
-                    />
-                    <button
-                      v-if="column.column.foreignKey && shown(row, column) != null"
-                      type="button"
-                      tabindex="-1"
-                      data-testid="grid.cell.followFk"
-                      class="grid-follow"
-                      :aria-label="labels.followForeignKey"
-                      :title="labels.followForeignKey"
-                      @pointerdown.stop
-                      @click.stop="emit('follow-fk', { row: row.index, column: column.key })"
-                    >
-                      →
-                    </button>
+                    {{ row.overlay.inserted ? '+' : row.index + 1 }}
                   </div>
-                </template>
-                <template v-else>
-                  <div
-                    v-for="column in pinnedColumns"
-                    :key="column.key"
-                    class="grid-cell grid-skeleton"
-                    :style="{ left: px(column.left), width: px(column.width) }"
-                  ></div>
-                </template>
+                  <template v-if="row.cells">
+                    <div
+                      v-for="column in pinnedColumns"
+                      :id="
+                        isActive(row.index, column.pos) ? cellId(gridId, row.index, column.pos) : undefined
+                      "
+                      :key="column.key"
+                      role="gridcell"
+                      data-testid="grid.cell"
+                      class="grid-cell"
+                      :data-column="column.key"
+                      :aria-colindex="ariaColIndex(column.pos)"
+                      :aria-selected="isSelected(row.index, column.pos)"
+                      :data-active="isActive(row.index, column.pos) ? '' : undefined"
+                      :data-dirty="isDirty(row, column.key) ? '' : undefined"
+                      :style="{ left: px(column.left), width: px(column.width) }"
+                    >
+                      <slot
+                        v-if="slotFor(column.key)"
+                        :name="`cell-${column.key}`"
+                        :value="shown(row, column)"
+                        :row="row.index"
+                        :column="column.column"
+                      />
+                      <CellView
+                        v-else
+                        :value="shown(row, column)"
+                        :column="column.column"
+                        :null-text="nullText"
+                      />
+                      <button
+                        v-if="column.column.foreignKey && shown(row, column) != null"
+                        type="button"
+                        tabindex="-1"
+                        data-testid="grid.cell.followFk"
+                        class="grid-follow"
+                        :aria-label="labels.followForeignKey"
+                        :title="labels.followForeignKey"
+                        @pointerdown.stop
+                        @click.stop="emit('follow-fk', { row: row.index, column: column.key })"
+                      >
+                        →
+                      </button>
+                    </div>
+                  </template>
+                  <template v-else>
+                    <div
+                      v-for="column in pinnedColumns"
+                      :key="column.key"
+                      class="grid-cell grid-skeleton"
+                      :style="{ left: px(column.left), width: px(column.width) }"
+                    ></div>
+                  </template>
+                </div>
               </div>
               <CellEditor
                 v-if="editor.editing.value && editorBox?.pane === 'pinned'"
@@ -1005,75 +1041,79 @@ const px = (value: number) => `${value}px`;
               />
             </div>
             <div data-pane="scroll" class="grid-pane" :style="{ width: px(layout.scrollingWidth) }">
-              <div
-                v-for="row in rows"
-                :key="row.index"
-                :role="scrollingColumns.length ? 'row' : 'none'"
-                class="grid-row"
-                :class="{
-                  'is-alt': alternateRows && row.index % 2 === 1,
-                  'is-inserted': row.overlay.inserted,
-                  'is-deleted': row.overlay.deleted,
-                }"
-                :data-row="row.index"
-                :data-inserted="row.overlay.inserted ? '' : undefined"
-                :data-deleted="row.overlay.deleted ? '' : undefined"
-                :data-placeholder="row.cells ? undefined : ''"
-                :aria-rowindex="ariaRowIndex(row.index)"
-                :aria-busy="row.cells ? undefined : 'true'"
-                :style="{ transform: `translateY(${row.top}px)` }"
-              >
-                <template v-if="row.cells">
-                  <div
-                    v-for="column in scrollingColumns"
-                    :id="isActive(row.index, column.pos) ? cellId(gridId, row.index, column.pos) : undefined"
-                    :key="column.key"
-                    role="gridcell"
-                    data-testid="grid.cell"
-                    class="grid-cell"
-                    :data-column="column.key"
-                    :aria-colindex="ariaColIndex(column.pos)"
-                    :aria-selected="isSelected(row.index, column.pos)"
-                    :data-active="isActive(row.index, column.pos) ? '' : undefined"
-                    :data-dirty="isDirty(row, column.key) ? '' : undefined"
-                    :style="{ left: px(column.left), width: px(column.width) }"
-                  >
-                    <slot
-                      v-if="slotFor(column.key)"
-                      :name="`cell-${column.key}`"
-                      :value="shown(row, column)"
-                      :row="row.index"
-                      :column="column.column"
-                    />
-                    <CellView
-                      v-else
-                      :value="shown(row, column)"
-                      :column="column.column"
-                      :null-text="nullText"
-                    />
-                    <button
-                      v-if="column.column.foreignKey && shown(row, column) != null"
-                      type="button"
-                      tabindex="-1"
-                      data-testid="grid.cell.followFk"
-                      class="grid-follow"
-                      :aria-label="labels.followForeignKey"
-                      :title="labels.followForeignKey"
-                      @pointerdown.stop
-                      @click.stop="emit('follow-fk', { row: row.index, column: column.key })"
+              <div class="grid-block" :style="blockStyle">
+                <div
+                  v-for="row in rows"
+                  :key="row.index"
+                  :role="scrollingColumns.length ? 'row' : 'none'"
+                  class="grid-row"
+                  :class="{
+                    'is-alt': alternateRows && row.index % 2 === 1,
+                    'is-inserted': row.overlay.inserted,
+                    'is-deleted': row.overlay.deleted,
+                  }"
+                  :data-row="row.index"
+                  :data-inserted="row.overlay.inserted ? '' : undefined"
+                  :data-deleted="row.overlay.deleted ? '' : undefined"
+                  :data-placeholder="row.cells ? undefined : ''"
+                  :aria-rowindex="ariaRowIndex(row.index)"
+                  :aria-busy="row.cells ? undefined : 'true'"
+                  :style="{ transform: `translateY(${row.top}px)` }"
+                >
+                  <template v-if="row.cells">
+                    <div
+                      v-for="column in scrollingColumns"
+                      :id="
+                        isActive(row.index, column.pos) ? cellId(gridId, row.index, column.pos) : undefined
+                      "
+                      :key="column.key"
+                      role="gridcell"
+                      data-testid="grid.cell"
+                      class="grid-cell"
+                      :data-column="column.key"
+                      :aria-colindex="ariaColIndex(column.pos)"
+                      :aria-selected="isSelected(row.index, column.pos)"
+                      :data-active="isActive(row.index, column.pos) ? '' : undefined"
+                      :data-dirty="isDirty(row, column.key) ? '' : undefined"
+                      :style="{ left: px(column.left), width: px(column.width) }"
                     >
-                      →
-                    </button>
-                  </div>
-                </template>
-                <template v-else>
-                  <div
-                    v-for="column in scrollingColumns"
-                    :key="column.key"
-                    class="grid-cell grid-skeleton"
-                    :style="{ left: px(column.left), width: px(column.width) }"
-                  ></div>
-                </template>
+                      <slot
+                        v-if="slotFor(column.key)"
+                        :name="`cell-${column.key}`"
+                        :value="shown(row, column)"
+                        :row="row.index"
+                        :column="column.column"
+                      />
+                      <CellView
+                        v-else
+                        :value="shown(row, column)"
+                        :column="column.column"
+                        :null-text="nullText"
+                      />
+                      <button
+                        v-if="column.column.foreignKey && shown(row, column) != null"
+                        type="button"
+                        tabindex="-1"
+                        data-testid="grid.cell.followFk"
+                        class="grid-follow"
+                        :aria-label="labels.followForeignKey"
+                        :title="labels.followForeignKey"
+                        @pointerdown.stop
+                        @click.stop="emit('follow-fk', { row: row.index, column: column.key })"
+                      >
+                        →
+                      </button>
+                    </div>
+                  </template>
+                  <template v-else>
+                    <div
+                      v-for="column in scrollingColumns"
+                      :key="column.key"
+                      class="grid-cell grid-skeleton"
+                      :style="{ left: px(column.left), width: px(column.width) }"
+                    ></div>
+                  </template>
+                </div>
               </div>
               <CellEditor
                 v-if="editor.editing.value && editorBox?.pane === 'scroll'"
@@ -1166,6 +1206,12 @@ const px = (value: number) => `${value}px`;
   contain: strict;
 }
 
+.grid-block {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+}
 .grid-row {
   position: absolute;
   top: 0;

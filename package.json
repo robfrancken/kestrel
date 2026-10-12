@@ -17,6 +17,8 @@
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:web": "pnpm -r --if-present run test:web",
     "test:e2e": "tsc --noEmit -p e2e && playwright test --project e2e --workers=2",
+    "e2e:trace": "tsc --noEmit -p e2e/traceability && node e2e/traceability/generate.ts",
+    "e2e:trace:check": "tsc --noEmit -p e2e/traceability && node e2e/traceability/check.ts",
     "perf": "tsc --noEmit -p perf && node perf/run.ts",
     "perf:baseline": "node perf/baseline.ts",
     "perf:gate": "node perf/check.ts",
