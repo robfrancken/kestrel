@@ -192,6 +192,8 @@ export class MockState {
     if (open?.state !== 'ready')
       throw ftError('NOT_FOUND', `Connection ${connectionId} is not open`, {
         hint: 'Open the connection first.',
+        // Lets a window reopen the connection and retry (spec 01 §9), like the real core.
+        data: { reason: 'notOpen', connectionId },
       });
     return open;
   }

@@ -490,6 +490,27 @@
       ]
     },
     {
+      "id": "connections.close",
+      "title": "Close connection",
+      "category": "Connections",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.connection",
+          "title": null
+        },
+        {
+          "menu": "connectionContext",
+          "title": null
+        }
+      ]
+    },
+    {
       "id": "connections.quickConnect",
       "title": "Quick connect…",
       "category": "Connections",

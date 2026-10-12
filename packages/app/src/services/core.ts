@@ -7,6 +7,9 @@ import { readonly, shallowRef, type Ref } from 'vue';
 // while reconnecting wait instead of failing. Calls in flight when the transport dropped fail with CORE_RESTARTED.
 // Once the connection can't come back (closed, a version mismatch, or a connector that fails for good), waiting and
 // later calls reject with that reason instead of hanging.
+// A call on a connection the core doesn't have open (an app restart, a core restart) asks the `reopen` hook to open
+// it again, then retries once (spec 01 §9: connections reopen when next used). Nothing ran on the failed call, so the
+// retry can't run a statement twice.
 
 /** Opens a fresh transport to the core: the window port under Electron, an in-memory pair in mock mode. */
 export type CoreConnector = () => Promise<RpcTransport>;
@@ -37,9 +40,26 @@ type Callable = (...args: unknown[]) => unknown;
 
 const DELAYS_MS = [100, 250, 500, 1000, 2000, 5000];
 
+/** The connection a "not open" error names (spec 01 §9), or null for any other error. */
+export function notOpenConnection(error: unknown): string | null {
+  if (!isFtError(error) || error.code !== 'NOT_FOUND' || error.data?.reason !== 'notOpen') return null;
+  const id = error.data.connectionId;
+  return typeof id === 'string' ? id : null;
+}
+
+export interface CoreConnectionOptions {
+  windowId?: string;
+  validateResults?: boolean;
+  /**
+   * Opens a connection the core no longer has. Resolves true to retry the failed call, false to fail it as it
+   * failed; a rejection fails it with that error. Calls that fail together share one reopen.
+   */
+  reopen?: (connectionId: string) => Promise<boolean>;
+}
+
 export function createCoreConnection(
   connector: CoreConnector,
-  options: { windowId?: string; validateResults?: boolean } = {},
+  options: CoreConnectionOptions = {},
 ): CoreConnection {
   const status = shallowRef<CoreStatus>('connecting');
   let current: CoreClient | null = null;
@@ -51,6 +71,18 @@ export function createCoreConnection(
   const readyWaiters: { resolve: () => void; reject: (error: FtErrorException) => void }[] = [];
   const subscriptions = new Set<Subscription>();
   const reconnectListeners = new Set<() => void>();
+  const reopening = new Map<string, Promise<boolean>>();
+
+  const reopen = (connectionId: string): Promise<boolean> => {
+    const hook = options.reopen;
+    if (!hook) return Promise.resolve(false);
+    let pending = reopening.get(connectionId);
+    if (!pending) {
+      pending = hook(connectionId).finally(() => reopening.delete(connectionId));
+      reopening.set(connectionId, pending);
+    }
+    return pending;
+  };
 
   const whenReady = (): Promise<void> => {
     if (final) return Promise.reject(new FtErrorException(final));
@@ -126,15 +158,24 @@ export function createCoreConnection(
       get: (_target, prop) =>
         typeof prop === 'string' && prop !== 'then' ? call([...path, prop]) : undefined,
       apply: async (_target, _this, args: unknown[]) => {
-        // The client can be replaced between "ready" and this continuation (a reconnect): wait again.
-        let target: CoreClient | null = null;
-        while (!target) {
-          await whenReady();
-          target = current;
+        const invoke = async (): Promise<unknown> => {
+          // The client can be replaced between "ready" and this continuation (a reconnect): wait again.
+          let target: CoreClient | null = null;
+          while (!target) {
+            await whenReady();
+            target = current;
+          }
+          let node: unknown = target;
+          for (const key of path) node = (node as Record<string, unknown>)[key];
+          return (node as Callable)(...args);
+        };
+        try {
+          return await invoke();
+        } catch (error) {
+          const connectionId = notOpenConnection(error);
+          if (connectionId === null || !(await reopen(connectionId))) throw error;
+          return invoke();
         }
-        let node: unknown = target;
-        for (const key of path) node = (node as Record<string, unknown>)[key];
-        return (node as Callable)(...args);
       },
     });
 

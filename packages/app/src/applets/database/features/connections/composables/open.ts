@@ -19,7 +19,7 @@ function canOpenWindows(
 export async function openConnection(
   ctx: FeatureContext,
   connectionId: string,
-  options: { newWindow?: boolean } = {},
+  options: { newWindow?: boolean; background?: boolean } = {},
 ): Promise<boolean> {
   if (options.newWindow) {
     if (canOpenWindows(ctx.platform)) ctx.platform.newWindow({ connectionId });
@@ -28,7 +28,8 @@ export async function openConnection(
   const ui = useConnectionsUiStore();
   const connections = useConnectionsStore();
   const name = connections.byId(connectionId)?.name ?? connectionId;
-  ui.opening = { connectionId, name, state: 'opening', detail: null, error: null };
+  const background = options.background === true;
+  ui.opening = { connectionId, name, state: 'opening', detail: null, error: null, background };
   const off = ctx.core.on('connection.state', (event) => {
     if (event.connectionId !== connectionId || ui.opening?.connectionId !== connectionId) return;
     ui.opening = { ...ui.opening, state: event.state, detail: event.detail ?? null };
@@ -42,7 +43,8 @@ export async function openConnection(
     void connections.refresh(ctx.core).catch(() => undefined);
     return true;
   } catch (error) {
-    ui.opening = { connectionId, name, state: 'error', detail: null, error: toFtError(error) };
+    // A background open's error waits like its progress did, so it doesn't take focus either.
+    ui.opening = { connectionId, name, state: 'error', detail: null, error: toFtError(error), background };
     return false;
   } finally {
     off();

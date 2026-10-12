@@ -5,6 +5,10 @@ import { describe, expect, it } from 'vitest';
 import { createManagedSession } from '../../src/runtime/managed-session';
 import { recordingEvents } from './fakes';
 
+/** A write the FakeDriver understands (it refuses writes on a read-only session). */
+const write = (n: number): string =>
+  `CREATE SCHEMA s${n}\n-- fake:${JSON.stringify({ op: 'createSchema', name: `s${n}` })}`;
+
 const params = {
   host: null,
   port: null,
@@ -198,5 +202,119 @@ describe('managed session', () => {
     expect(sent).toEqual(['ROLLBACK']);
     expect(session.state()).toMatchObject({ open: false, transaction: 'idle' });
     expect(fake.server.openSessions()).toBe(0);
+  });
+});
+
+// C2 gap 18 (SAFE-3, spec 01 §4.5 item 6): switching a connection to read-only reaches its open sessions.
+describe('managed session: read-only follows the connection', () => {
+  /** A session whose desired read-only mode is `mode.on`; SET statements are recorded, not run. */
+  async function readOnlySetup(
+    statements: ((on: boolean, openedReadOnly: boolean) => string[] | null) | null,
+    initialReadOnly?: boolean,
+    startOn = false,
+  ) {
+    const fake = createFakeDriver();
+    const events = recordingEvents();
+    const mode = { on: startOn };
+    const sent: string[] = [];
+    const connects: boolean[] = [];
+    const connect = async (): Promise<DriverSession> => {
+      connects.push(mode.on);
+      const driver = await fake.descriptor.connect(
+        { ...params, readOnly: mode.on },
+        new AbortController().signal,
+      );
+      const execute = driver.execute.bind(driver);
+      driver.execute = (sql, o) => {
+        sent.push(sql);
+        return sql.startsWith('SET ')
+          ? Promise.resolve({ returnedRows: false, rowsAffected: null, command: 'SET', lastInsertId: null })
+          : execute(sql, o);
+      };
+      return driver;
+    };
+    const session = createManagedSession({
+      connectionId: 'conn-1',
+      key: 'tab:t1',
+      database: 'postgres',
+      driver: await connect(),
+      connect,
+      events,
+      readOnly: () => mode.on,
+      readOnlyStatements: statements,
+      ...(initialReadOnly === undefined ? {} : { initialReadOnly }),
+    });
+    const entries = () => events.of('console.entry').map((e) => e.payload as ConsoleEntry);
+    return { fake, mode, sent, connects, session, entries };
+  }
+
+  it("runs the engine's statements before the next statement, once per switch", async () => {
+    const env = await readOnlySetup((on) => [on ? 'SET RO' : 'SET RW']);
+    await env.session.execute('SELECT 1 AS a', opts());
+    env.mode.on = true;
+    await env.session.execute('SELECT 1 AS a', opts());
+    await env.session.execute('SELECT 1 AS a', opts());
+    env.mode.on = false;
+    await env.session.execute('SELECT 1 AS a', opts());
+    expect(env.sent).toEqual([
+      'SELECT 1 AS a',
+      'SET RO',
+      'SELECT 1 AS a',
+      'SELECT 1 AS a',
+      'SET RW',
+      'SELECT 1 AS a',
+    ]);
+    expect(env.connects).toEqual([false]);
+    expect(env.entries().find((e) => e.sql === 'SET RO')).toMatchObject({ origin: 'app', status: 'ok' });
+  });
+
+  it('waits for the end of a transaction before switching, so a rollback cannot undo it (review I1)', async () => {
+    const env = await readOnlySetup((on) => [on ? 'SET RO' : 'SET RW']);
+    await env.session.execute('BEGIN', opts());
+    env.mode.on = true;
+    await env.session.execute('SELECT 1 AS a', opts());
+    await env.session.execute('ROLLBACK', opts());
+    await env.session.execute('SELECT 1 AS a', opts());
+    expect(env.sent).toEqual(['BEGIN', 'SELECT 1 AS a', 'ROLLBACK', 'SET RO', 'SELECT 1 AS a']);
+  });
+
+  it('starts from the read-only mode its driver was connected with (review I3)', async () => {
+    // The level turned read-only while the driver was connecting writable.
+    const env = await readOnlySetup((on) => [on ? 'SET RO' : 'SET RW'], false, true);
+    await env.session.execute('SELECT 1 AS a', opts());
+    expect(env.sent).toEqual(['SET RO', 'SELECT 1 AS a']);
+  });
+
+  it('switches by statement when it can, and reconnects only when the engine says so (review I2)', async () => {
+    // Opened read-only (SQLite opens the file read-only): only a reconnect makes it writable; after that, a
+    // statement switches it.
+    const env = await readOnlySetup(
+      (on, opened) => (on ? ['SET RO'] : opened ? null : ['SET RW']),
+      true,
+      true,
+    );
+    env.mode.on = false;
+    await env.session.execute('SELECT 1 AS a', opts());
+    env.mode.on = true;
+    await env.session.execute('SELECT 1 AS a', opts());
+    env.mode.on = false;
+    await env.session.execute('SELECT 1 AS a', opts());
+    expect(env.connects).toEqual([true, false]);
+    expect(env.sent).toEqual(['SELECT 1 AS a', 'SET RO', 'SELECT 1 AS a', 'SET RW', 'SELECT 1 AS a']);
+  });
+
+  it('reconnects for engines without such statements, but not inside a transaction', async () => {
+    const env = await readOnlySetup(null);
+    await env.session.execute('BEGIN', opts());
+    env.mode.on = true;
+    await env.session.execute(write(1), opts());
+    expect(env.connects).toEqual([false]);
+    await env.session.execute('COMMIT', opts());
+    // The next statement runs on a session reconnected read-only.
+    await expect(env.session.execute(write(2), opts())).rejects.toMatchObject({
+      code: 'READ_ONLY_VIOLATION',
+    });
+    expect(env.connects).toEqual([false, true]);
+    expect(env.fake.server.openSessions()).toBe(1);
   });
 });

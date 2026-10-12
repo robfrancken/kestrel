@@ -1,4 +1,4 @@
-import { ftError } from '@suite/contracts';
+import { ftError, FtErrorException } from '@suite/contracts';
 import type { Pinia } from 'pinia';
 import { computed, shallowRef, watch, watchEffect, type ComputedRef, type Ref } from 'vue';
 
@@ -21,7 +21,7 @@ import { autosaveWorkspace, loadWorkspace } from './persistence';
 import { buildRegistry, type FeatureEntry, type Registry } from './registry';
 import { useConnectionsStore } from './stores/connections';
 import { useSettingsStore } from './stores/settings';
-import { useWorkspaceStore } from './stores/workspace';
+import { DATABASE_APPLET, useWorkspaceStore } from './stores/workspace';
 import type {
   AppletDefinition,
   ContextKeys,
@@ -47,6 +47,8 @@ export interface ShellOptions {
   pinia: Pinia;
   /** Validate every core result (tests). */
   validateResults?: boolean;
+  /** A connection to open once started: a window opened for it ("Open in new window", main's `?connectionId=`). */
+  connectionId?: string | null;
 }
 
 export interface Shell {
@@ -87,6 +89,7 @@ export function createShell(options: ShellOptions): Shell {
   const core = createCoreConnection(options.connector, {
     windowId: platform.windowId,
     ...(options.validateResults ? { validateResults: true } : {}),
+    reopen: (connectionId) => reopenConnection(connectionId),
   });
 
   const applets = options.applets ?? [];
@@ -150,6 +153,50 @@ export function createShell(options: ShellOptions): Shell {
   };
 
   const disposers: (() => void)[] = [];
+
+  const reopening = new Map<string, Promise<boolean>>();
+  /** Opens a connection in this window, through the connections feature when it is there (its prompts and errors). */
+  async function openInWindow(connectionId: string): Promise<void> {
+    if (commands.exists('connections.open')) {
+      await commands.execute('connections.open', { connectionId });
+      return;
+    }
+    connections.opened(await core.client.connections.open({ id: connectionId }));
+    workspace.setActiveConnection(connectionId);
+  }
+
+  /**
+   * Opens the window's connection again after the core lost it (an app restart, a core restart; spec 01 §9), through
+   * the connections feature when it is there, so its progress, prompts and errors show. Only the connection on screen
+   * reopens: when that fails the window goes back to its welcome view, and nothing retries behind the user's back.
+   */
+  function reopenConnection(connectionId: string, background = false): Promise<boolean> {
+    if (workspace.activeConnectionId !== connectionId) return Promise.resolve(false);
+    let pending = reopening.get(connectionId);
+    if (pending) return pending;
+    pending = (async () => {
+      try {
+        if (commands.exists('connections.open')) {
+          const opened = await commands.execute('connections.open', {
+            connectionId,
+            ...(background ? { background: true } : {}),
+          });
+          // The feature has shown why; the calls waiting on it fail with the same reason.
+          const failure = connections.states[connectionId]?.error;
+          if (opened === false)
+            throw failure
+              ? new FtErrorException(failure)
+              : ftError('CONNECTION_LOST', `Connection ${connectionId} could not be reopened`);
+        } else connections.opened(await core.client.connections.open({ id: connectionId }));
+        return true;
+      } catch (error) {
+        if (workspace.activeConnectionId === connectionId) workspace.setActiveConnection(null);
+        throw error;
+      }
+    })().finally(() => reopening.delete(connectionId));
+    reopening.set(connectionId, pending);
+    return pending;
+  }
 
   async function refreshFromCore(): Promise<void> {
     await connections.refresh(core.client);
@@ -240,6 +287,29 @@ export function createShell(options: ShellOptions): Shell {
       const dispose = feature.setup?.(featureContext);
       if (dispose) disposers.push(dispose);
     }
+
+    // A window opened for a connection opens it; a reload of that window keeps the connection it has since shown.
+    const requested = options.connectionId ?? null;
+    if (requested !== null && workspace.activeConnectionId === null)
+      void openInWindow(requested).catch(() => undefined);
+
+    // A restored window shows a connection the core hasn't opened: showing it is using it, so it reopens now.
+    disposers.push(
+      watch(
+        () =>
+          [
+            workspace.activeApplet,
+            workspace.activeConnectionId,
+            workspace.activeConnectionId !== null &&
+              connections.infos[workspace.activeConnectionId] !== undefined,
+          ] as const,
+        ([applet, id, known]) => {
+          if (applet === DATABASE_APPLET && id !== null && !known)
+            void reopenConnection(id, true).catch(() => undefined);
+        },
+        { immediate: true },
+      ),
+    );
   }
 
   return {

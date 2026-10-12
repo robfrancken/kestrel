@@ -16,10 +16,13 @@ import type { SshEvent, SshTunnel } from '@suite/ssh';
 import type { EventBus, InternalSessionKey, Logger } from '../services';
 import { createManagedSession, type RuntimeSession } from './managed-session';
 import type { Sealed } from './sealed';
+import { readOnlyStatements } from './session-read-only';
 
 /** What a runtime needs to open driver sessions: params for a database, built from the sealed password. */
 export interface RuntimeConnector {
   params(database: string | null): Promise<ConnectParams>;
+  /** Whether sessions are read-only now: the connection's effective level, read when it's asked (SAFE-3). */
+  readOnly(): boolean;
 }
 
 export interface ConnectionRuntimeDeps {
@@ -28,6 +31,16 @@ export interface ConnectionRuntimeDeps {
   events: EventBus;
   logger: Logger;
 }
+
+/**
+ * A call on a connection the core doesn't have open (it was closed, or the core restarted). `data.reason` lets a
+ * window tell this apart from a missing connection, reopen it and retry the call once (spec 01 §9).
+ */
+export const notOpenError = (connectionId: string) =>
+  ftError('NOT_FOUND', `Connection ${connectionId} is not open`, {
+    hint: 'Open the connection first.',
+    data: { reason: 'notOpen', connectionId },
+  });
 
 const isTabKey = (key: InternalSessionKey): boolean => key.startsWith('tab:');
 const isWindowKey = (key: InternalSessionKey): key is SessionKey => key === 'browse' || isTabKey(key);
@@ -155,11 +168,13 @@ export class ConnectionRuntime {
   private async create(key: InternalSessionKey, database: string | null, maxSessions: number) {
     await this.makeRoom(maxSessions);
     const connector = this.connector;
-    if (!connector) throw ftError('NOT_FOUND', `Connection ${this.connectionId} is not open`);
+    if (!connector) throw notOpenError(this.connectionId);
     // A switching engine connects to the default database, then USEs the one asked for.
     const connectTo = this.switchesInSession ? this.config.database : database;
     const connect = async (): Promise<DriverSession> =>
       this.descriptor.connect(await connector.params(connectTo), new AbortController().signal);
+    // Read in the same tick as connect() builds its params: the mode this driver has.
+    const initialReadOnly = connector.readOnly();
     const driver = await connect();
     const session = createManagedSession({
       connectionId: this.connectionId,
@@ -169,6 +184,9 @@ export class ConnectionRuntime {
       driver,
       connect,
       events: this.deps.events,
+      readOnly: () => connector.readOnly(),
+      readOnlyStatements: readOnlyStatements(this.config.engine),
+      initialReadOnly,
     });
     try {
       this.assertOpen();
@@ -187,7 +205,7 @@ export class ConnectionRuntime {
 
   /** A session finished connecting after the connection closed: it must not outlive it. */
   private assertOpen(): void {
-    if (this.closing) throw ftError('NOT_FOUND', `Connection ${this.connectionId} is not open`);
+    if (this.closing) throw notOpenError(this.connectionId);
   }
 
   /** At the limit, closes the least recently used idle `tab:` session (never meta, browse, busy or in a transaction). */

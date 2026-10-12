@@ -185,3 +185,36 @@ describe('keyboard-interactive prompt', () => {
     await waitFor('connections.prompt.keyboardInteractive', 5000);
   });
 });
+
+describe("prompts and another feature's dialog (C2 gap 2 follow-up)", () => {
+  function otherDialog(): HTMLElement {
+    const other = document.createElement('div');
+    other.setAttribute('role', 'dialog');
+    other.dataset.testid = 'someone.else';
+    document.body.append(other);
+    return other;
+  }
+
+  it('a background open waits while another dialog is open, so focus stays where the user put it', async () => {
+    app = await mountConnections();
+    const other = otherDialog();
+    const done = app.shell.commands.execute('connections.open', { connectionId: devMaria, background: true });
+    await settle(300);
+    expect(byTestId('connections.prompt.secret')).toBeNull();
+    expect(byTestId('connections.opening')).toBeNull();
+    other.remove();
+    await waitFor('connections.prompt.secret', 5000);
+    await click('connections.prompt.secret.cancel');
+    await done;
+  });
+
+  it("an open the user started asks at once, even from another feature's dialog", async () => {
+    app = await mountConnections();
+    const other = otherDialog();
+    const done = open(devMaria);
+    await waitFor('connections.prompt.secret', 5000);
+    await click('connections.prompt.secret.cancel');
+    await done;
+    other.remove();
+  });
+});

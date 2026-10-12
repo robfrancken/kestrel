@@ -184,6 +184,20 @@ describe('tabs and layout persist (criteria 3 and 4)', () => {
     ]);
   });
 
+  it('reopens the restored connection, which the new core has not opened (C2 gap 2)', async () => {
+    const storage = memoryStorage();
+    app = await mountTestApp({ storage });
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    await settle(650);
+    app.unmount();
+
+    app = await mountTestApp({ storage });
+    await settle(50);
+    expect(app.shell.workspace.activeConnectionId).toBe(CONNECTION_IDS.localSqlite);
+    expect(app.shell.connections.infos[CONNECTION_IDS.localSqlite]).toMatchObject({ engine: 'sqlite' });
+    expect(app.mock.state.open.get(CONNECTION_IDS.localSqlite)?.state).toBe('ready');
+  });
+
   it('starts without tabs when startup.restoreTabs is off', async () => {
     const storage = memoryStorage();
     app = await mountTestApp({ storage });

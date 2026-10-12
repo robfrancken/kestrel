@@ -1,0 +1,27 @@
+import type { EngineId } from '@suite/contracts';
+
+// Read-only for sessions that are already open (spec 01 §4.5 item 6, SAFE-3). A new session gets read-only from its
+// connect params; an open one, when the connection's level changes, from these statements before its next statement.
+// Switching in place keeps the session's own state (temp tables, an in-memory SQLite database). `null` reconnects the
+// session instead: an engine without such statements, or a SQLite session whose file was opened read-only.
+
+/**
+ * The statements that turn an open session's read-only mode on or off (`openedReadOnly`: its driver was connected
+ * read-only), or null to reconnect it.
+ */
+export type ReadOnlyStatements = (on: boolean, openedReadOnly: boolean) => string[] | null;
+
+export function readOnlyStatements(engine: EngineId): ReadOnlyStatements | null {
+  switch (engine) {
+    case 'postgres':
+      return (on) => [`SET SESSION CHARACTERISTICS AS TRANSACTION ${on ? 'READ ONLY' : 'READ WRITE'}`];
+    case 'mysql':
+    case 'mariadb':
+      return (on) => [`SET SESSION TRANSACTION ${on ? 'READ ONLY' : 'READ WRITE'}`];
+    case 'sqlite':
+      return (on, openedReadOnly) =>
+        on ? ['PRAGMA query_only = ON'] : openedReadOnly ? null : ['PRAGMA query_only = OFF'];
+    default:
+      return null;
+  }
+}
