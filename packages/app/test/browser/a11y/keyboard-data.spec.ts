@@ -33,7 +33,10 @@ test('keyboard only: filter a table, edit a cell, review and commit', async ({ p
   // Into the grid: arrows move, Enter edits, Enter saves.
   await tabTo(page, 'tableBrowser.grid');
   await expectFocusRing(page);
+  // The first arrow selects the first cell; the second moves to the next column (a text column).
   await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expectFocusRing(page);
   await page.keyboard.press('Enter');
   await page.keyboard.press('ControlOrMeta+A');
   await page.keyboard.type('Keyboard');

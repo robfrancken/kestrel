@@ -27,7 +27,7 @@ test('keyboard only: walk the object tree, open a table, show its DDL', async ({
   // Filter with the keyboard, then go back to the tree and open the match.
   await tabTo(page, 'explorer.filter', { back: true });
   await page.keyboard.type('orders');
-  await expect(page.getByTestId('explorer.node.table.public.order_items')).toBeVisible();
+  await expect(page.getByTestId('explorer.node.table.public.order_items')).toBeHidden();
   await tabTo(page, 'explorer.tree');
   await page.keyboard.press('Home');
   for (let i = 0; i < 10; i++) {

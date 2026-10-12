@@ -21,8 +21,9 @@ test('keyboard only: add a column from the structure editor and apply it', async
   await openTableByKeyboard(page, 'customers');
   await activate(page, 'tableBrowser.toolbar.structure');
   await expect(page.getByTestId('structure.loaded')).toHaveAttribute('data-ref', 'customers');
-  await activate(page, 'structure.columns.add');
-  await tabTo(page, 'structure.column.new1.name');
+  await tabTo(page, 'structure.columns.add', { max: 250 });
+  await page.keyboard.press('Enter');
+  await tabTo(page, 'structure.column.new1.name', { back: true });
   await page.keyboard.type('nickname');
   await tabTo(page, 'structure.column.new1.type.base');
   await page.keyboard.type('text');

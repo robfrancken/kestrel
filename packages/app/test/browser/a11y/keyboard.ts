@@ -6,12 +6,23 @@ import { expect, type Locator, type Page } from '@playwright/test';
 const isFocused = (target: Locator): Promise<boolean> =>
   target.evaluate((el) => el === document.activeElement || el.contains(document.activeElement));
 
-/** Presses Tab (or Shift+Tab) until `testId` holds the focus; fails if it can't be reached in `max` presses. */
+/** Whether the focus is in a widget that keeps Tab for itself: the SQL editor (indent) or a grid (next cell). */
+const tabIsTaken = (page: Page): Promise<boolean> =>
+  page.evaluate(() => {
+    const el = document.activeElement;
+    return !!el && (el.classList.contains('cm-content') || el.getAttribute('role') === 'grid');
+  });
+
+/**
+ * Presses Tab (or Shift+Tab) until `testId` holds the focus; fails if it can't be reached in `max` presses. In the
+ * SQL editor or a grid, Tab is theirs: Escape first, then Tab leaves them (their documented way out).
+ */
 export async function tabTo(page: Page, testId: string, options: { back?: boolean; max?: number } = {}) {
   const target = page.getByTestId(testId).first();
   await expect(target).toBeVisible();
   for (let i = 0; i < (options.max ?? 80); i++) {
     if (await isFocused(target)) return;
+    if (await tabIsTaken(page)) await page.keyboard.press('Escape');
     await page.keyboard.press(options.back ? 'Shift+Tab' : 'Tab');
   }
   throw new Error(`Could not reach ${testId} with ${options.back ? 'Shift+Tab' : 'Tab'}`);
