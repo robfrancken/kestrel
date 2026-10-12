@@ -38,7 +38,8 @@ Engine differences come only from `DriverCapabilities`, never engine ids.
 The menu shows every feature's `objectContext` contributions, sorted by `group`, then `order`, with separators
 between groups. A contribution whose command isn't registered, isn't active in this applet or whose `when` says no is
 left out. The menu context's `target` is `{ ref, connectionId }`; a schema or database row passes a ref of kind
-`schema` or `database`. The explorer's own groups:
+`schema` or `database`. Mod+click, Shift+click and Shift+arrows select several objects; the menu opened on one of
+them adds `refs` (every selected object, in tree order) and shows only the contributions marked `multiple: true`. The explorer's own groups:
 
 | Group          | Items                                     |
 | -------------- | ----------------------------------------- |

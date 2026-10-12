@@ -54,7 +54,8 @@
       "index": "Indexes"
     },
     "menu": {
-      "failed": "The action failed"
+      "failed": "The action failed",
+      "noActions": "No actions for the selected objects"
     },
     "ddl": {
       "title": "{kind} {name}",

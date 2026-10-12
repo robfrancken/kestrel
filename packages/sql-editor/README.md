@@ -27,7 +27,7 @@ import { SqlEditor, type RunEvent, type SqlEditorApi } from '@suite/sql-editor';
 
 Events: `update:modelValue`, `run` (`{ mode: 'statement' | 'selection' | 'all', sql, sqlOffset }`),
 `cursor-change` (`{ offset, selection }`) and `format`. Exposed methods (`SqlEditorApi`): `focus()`,
-`setCursor(offset)`, `revealRange(from, to)`, `format()`, `formatWith(fn)` and `insertText(text)`.
+`setCursor(offset)`, `revealRange(from, to)`, `format()`, `formatWith(fn)`, `insertText(text)` and `exec(commandId)` (runs one of the editor's own commands by its `keymap` id, e.g. `editor.find`, so the host can offer it in a palette).
 
 - **Offsets** are UTF-16 document positions, which is what CodeMirror and `@suite/sql-tools` use.
 - **Run.** `sqlOffset` is where `sql` starts in the document. The statement at the cursor follows

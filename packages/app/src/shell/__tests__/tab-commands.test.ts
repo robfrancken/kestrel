@@ -1,0 +1,71 @@
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { CONNECTION_IDS, mountTestApp, openConnection, settle, type TestApp } from './harness';
+
+// C2 gap 10 (APP-4): bulk tab closing and pinning are commands, so they're in the palette and can be bound.
+
+let app: TestApp | null = null;
+afterEach(() => {
+  app?.unmount();
+  app = null;
+});
+
+async function withTabs(count: number): Promise<{ app: TestApp; ids: string[] }> {
+  const mounted = await mountTestApp();
+  await openConnection(mounted, CONNECTION_IDS.localSqlite);
+  const ids = Array.from({ length: count }, (_, i) =>
+    mounted.shell.tabs.open({
+      type: 'fixture.note',
+      title: `n${i}`,
+      connectionId: CONNECTION_IDS.localSqlite,
+      pinned: false,
+      payload: { text: String(i) },
+    }),
+  );
+  await settle();
+  return { app: mounted, ids };
+}
+
+const titles = (a: TestApp): string[] => a.shell.workspace.tabs.map((t) => t.title);
+
+describe('tab commands', () => {
+  it('are in the palette and the Window menu, enabled only with a tab open', async () => {
+    app = await mountTestApp();
+    for (const id of ['app.closeOtherTabs', 'app.closeTabsToRight', 'app.closeAllTabs', 'app.togglePinTab']) {
+      const command = app.shell.registry.commands.get(id);
+      expect(command, id).toBeDefined();
+      expect(command?.palette ?? true, id).toBe(true);
+      expect(command?.when?.({ ...app.shell.context.view, 'tab.id': null }), id).toBe(false);
+      expect(
+        app.shell.registry.menus.some((m) => m.menu === 'app.window' && m.command === id),
+        id,
+      ).toBe(true);
+    }
+  });
+
+  it('close the others, the ones to the right, or all of them, on the active tab or the one given', async () => {
+    const opened = await withTabs(4);
+    app = opened.app;
+    const [a, b, c] = opened.ids as [string, string, string, string];
+    app.shell.tabs.activate(b);
+    await app.shell.commands.execute('app.closeTabsToRight');
+    expect(titles(app)).toEqual(['n0', 'n1']);
+    await app.shell.commands.execute('app.closeOtherTabs', { tabId: a });
+    expect(titles(app)).toEqual(['n0']);
+    expect(c).toBeDefined();
+  });
+
+  it('pins and unpins, and closing all keeps pinned tabs', async () => {
+    const opened = await withTabs(3);
+    app = opened.app;
+    const [, b] = opened.ids as [string, string, string];
+    await app.shell.commands.execute('app.togglePinTab', { tabId: b });
+    expect(app.shell.workspace.tabs[0]).toMatchObject({ id: b, pinned: true });
+    await app.shell.commands.execute('app.closeAllTabs');
+    expect(titles(app)).toEqual(['n1']);
+    await app.shell.commands.execute('app.togglePinTab', { tabId: b });
+    expect(app.shell.workspace.tabs[0]?.pinned).toBe(false);
+    await app.shell.commands.execute('app.closeAllTabs');
+    expect(titles(app)).toEqual([]);
+  });
+});

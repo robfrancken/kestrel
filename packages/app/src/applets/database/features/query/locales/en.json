@@ -15,7 +15,14 @@
       "openSaved": "Open saved query",
       "openHistoryEntry": "Open from history",
       "save": "Save query",
-      "saveAs": "Save query as…"
+      "saveAs": "Save query as…",
+      "export": "Export results…",
+      "toggleComment": "Toggle comment",
+      "find": "Find",
+      "replace": "Replace",
+      "addNextOccurrence": "Add next occurrence",
+      "undo": "Undo",
+      "redo": "Redo"
     },
     "rename": {
       "title": "Rename query tab",

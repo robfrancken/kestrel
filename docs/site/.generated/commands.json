@@ -52,6 +52,74 @@
       ]
     },
     {
+      "id": "app.closeOtherTabs",
+      "title": "Close other tabs",
+      "category": "Tabs",
+      "applet": null,
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.window",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "app.closeTabsToRight",
+      "title": "Close tabs to the right",
+      "category": "Tabs",
+      "applet": null,
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.window",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "app.closeAllTabs",
+      "title": "Close all tabs",
+      "category": "Tabs",
+      "applet": null,
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.window",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "app.togglePinTab",
+      "title": "Pin or unpin tab",
+      "category": "Tabs",
+      "applet": null,
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.window",
+          "title": null
+        }
+      ]
+    },
+    {
       "id": "app.reopenClosedTab",
       "title": "Reopen closed tab",
       "category": "Tabs",
@@ -166,6 +234,57 @@
       "menus": [
         {
           "menu": "app.view",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "app.openDocs",
+      "title": "Documentation",
+      "category": "Help",
+      "applet": null,
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.help",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "app.showShortcuts",
+      "title": "Keyboard shortcuts",
+      "category": "Help",
+      "applet": null,
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.help",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "app.reportIssue",
+      "title": "Report an issue…",
+      "category": "Help",
+      "applet": null,
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.help",
           "title": null
         }
       ]
@@ -404,6 +523,108 @@
         },
         {
           "menu": "welcomeActions",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "connections.duplicate",
+      "title": "Duplicate connection",
+      "category": "Connections",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.connection",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "connections.delete",
+      "title": "Delete connection…",
+      "category": "Connections",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.connection",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "connections.moveToGroup",
+      "title": "Move connection to group…",
+      "category": "Connections",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.connection",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "connections.newGroup",
+      "title": "New connection group…",
+      "category": "Connections",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.file",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "connections.exportFile",
+      "title": "Export connections…",
+      "category": "Connections",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.file",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "connections.importFile",
+      "title": "Import connections…",
+      "category": "Connections",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.file",
           "title": null
         }
       ]
@@ -785,6 +1006,115 @@
       ]
     },
     {
+      "id": "query.export",
+      "title": "Export results…",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "query.toggleComment",
+      "title": "Toggle comment",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": "⌘/",
+        "win": "Ctrl+/",
+        "linux": "Ctrl+/"
+      },
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "query.find",
+      "title": "Find",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": "⌘F",
+        "win": "Ctrl+F",
+        "linux": "Ctrl+F"
+      },
+      "menus": [
+        {
+          "menu": "app.edit",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "query.replace",
+      "title": "Replace",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": "⌥⌘F",
+        "win": "Ctrl+H",
+        "linux": "Ctrl+H"
+      },
+      "menus": [
+        {
+          "menu": "app.edit",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "query.addNextOccurrence",
+      "title": "Add next occurrence",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": "⌘D",
+        "win": "Ctrl+D",
+        "linux": "Ctrl+D"
+      },
+      "menus": [
+        {
+          "menu": "app.edit",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "query.undo",
+      "title": "Undo",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": "⌘Z",
+        "win": "Ctrl+Z",
+        "linux": "Ctrl+Z"
+      },
+      "menus": []
+    },
+    {
+      "id": "query.redo",
+      "title": "Redo",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": "⇧⌘Z",
+        "win": "Ctrl+Y",
+        "linux": "Ctrl+Y"
+      },
+      "menus": []
+    },
+    {
       "id": "rowDetail.toggle",
       "title": "Toggle row detail",
       "category": "Row",
@@ -952,6 +1282,10 @@
         {
           "menu": "objectContext",
           "title": null
+        },
+        {
+          "menu": "app.connection",
+          "title": null
         }
       ]
     },
@@ -965,7 +1299,16 @@
         "win": null,
         "linux": null
       },
-      "menus": []
+      "menus": [
+        {
+          "menu": "objectContext",
+          "title": null
+        },
+        {
+          "menu": "app.connection",
+          "title": null
+        }
+      ]
     },
     {
       "id": "structure.editDefinition",
@@ -1089,6 +1432,10 @@
           "title": null
         },
         {
+          "menu": "objectContext",
+          "title": "Export selected tables…"
+        },
+        {
           "menu": "tableToolbar",
           "title": null
         },
@@ -1194,6 +1541,23 @@
         "linux": null
       },
       "menus": []
+    },
+    {
+      "id": "settings.copyDiagnostics",
+      "title": "Copy diagnostics",
+      "category": "Settings",
+      "applet": null,
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.help",
+          "title": null
+        }
+      ]
     }
   ]
 }

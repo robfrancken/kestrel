@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { KeybindingSpec } from '@suite/contracts';
 import { SqlEditor, type EditorSettings, type SqlEditorApi } from '@suite/sql-editor';
 import { CommonResizableHandle, CommonResizablePanel, CommonResizablePanelGroup } from '@suite/ui-kit';
 import { computed, onBeforeUnmount, useTemplateRef, watch } from 'vue';
@@ -7,6 +6,7 @@ import { useI18n } from 'vue-i18n';
 
 import type { TabOf } from '../../../../../shell/types';
 import { useShell } from '../../../../../shell/use-shell';
+import { editorKeymapFor } from '../composables/editor-keys';
 import { formatTab } from '../composables/format';
 import type { QueryTabPayload } from '../composables/tab-controller';
 import { queryTabs } from '../stores/query-tabs';
@@ -37,20 +37,10 @@ const editorSettings = computed<EditorSettings>(() => {
   };
 });
 
-const EDITOR_COMMANDS = ['query.run', 'query.runAll', 'query.format'];
 /** The user's overrides of the editor's own keys (spec 02 §9.5: command id → key, '' unbinds). */
-const editorKeymap = computed(() => {
-  const overrides: Record<string, KeybindingSpec | null> = settings?.settings['keymap.overrides'] ?? {};
-  const platformKey = { darwin: 'mac', win32: 'win', linux: 'linux' }[shell.platform.platform] as
-    'mac' | 'win' | 'linux';
-  const keymap: Record<string, string> = {};
-  for (const id of EDITOR_COMMANDS) {
-    if (!(id in overrides)) continue;
-    const spec = overrides[id];
-    keymap[id] = spec ? (spec[platformKey] ?? spec.key ?? '') : '';
-  }
-  return Object.keys(keymap).length > 0 ? keymap : undefined;
-});
+const editorKeymap = computed(() =>
+  editorKeymapFor(settings?.settings['keymap.overrides'] ?? {}, shell.platform.platform),
+);
 
 const editor = useTemplateRef<SqlEditorApi>('editor');
 watch(editor, (api) => controller?.attachEditor(api ?? null));

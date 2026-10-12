@@ -1,3 +1,4 @@
+import { brand } from '@suite/brand';
 import { ftError } from '@suite/contracts';
 
 import type { ShellTabs } from '../services/tabs';
@@ -15,6 +16,16 @@ export interface AppFeatureDeps {
   applets: readonly AppletDefinition[];
   /** Shows an applet; throws NOT_FOUND for an id that isn't registered. */
   switchApplet(appletId: string): void;
+  openExternal(url: string): Promise<void>;
+  /** Runs another feature's command (Help → Keyboard shortcuts opens settings). */
+  execute(commandId: string, args?: unknown): Promise<unknown>;
+}
+
+/** Where a bug report goes: the repository's new-issue page when the website is a GitHub repository. */
+function issueUrl(website: string): string {
+  return /^https:\/\/github\.com\/[^/]+\/[^/]+\/?$/.test(website)
+    ? `${website.replace(/\/$/, '')}/issues/new`
+    : website;
 }
 
 /** Switching commands (spec 03 §7.1–7.2): by id, by position (⌥⌘1–9 / Ctrl+Alt+1–9) and "Go to" palette entries. */
@@ -56,6 +67,9 @@ export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
     if (!tab) throw ftError('NOT_FOUND', 'No tab is open');
     return tab.id;
   };
+  /** The tab a tab command acts on: the one in its args (the tab strip's menu), else the active one. */
+  const tabOf = (args: unknown): string => (args as { tabId?: string } | undefined)?.tabId ?? active();
+  const hasTab = (c: { 'tab.id': string | null }): boolean => c['tab.id'] !== null;
   return {
     id: 'app',
     commands: [
@@ -81,6 +95,38 @@ export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
         keybinding: { key: 'Mod+W' },
         when: (c) => c['tab.id'] !== null,
         run: () => deps.tabs.close(active()),
+      },
+      {
+        id: 'app.closeOtherTabs',
+        title: 'shell.command.closeOtherTabs',
+        category: 'shell.category.tabs',
+        when: hasTab,
+        run: (args) => deps.tabs.closeOthers(tabOf(args)),
+      },
+      {
+        id: 'app.closeTabsToRight',
+        title: 'shell.command.closeTabsToRight',
+        category: 'shell.category.tabs',
+        when: hasTab,
+        run: (args) => deps.tabs.closeToRight(tabOf(args)),
+      },
+      {
+        id: 'app.closeAllTabs',
+        title: 'shell.command.closeAllTabs',
+        category: 'shell.category.tabs',
+        when: hasTab,
+        run: () => deps.tabs.closeAll(),
+      },
+      {
+        id: 'app.togglePinTab',
+        title: 'shell.command.togglePinTab',
+        category: 'shell.category.tabs',
+        when: hasTab,
+        run: (args) => {
+          const tabId = tabOf(args);
+          const tab = deps.tabs.find((t) => t.id === tabId);
+          if (tab) deps.tabs.update(tabId, { pinned: !tab.pinned });
+        },
       },
       {
         id: 'app.reopenClosedTab',
@@ -133,6 +179,25 @@ export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
         category: 'shell.category.view',
         run: () => deps.toggleTheme(),
       },
+      {
+        id: 'app.openDocs',
+        title: 'shell.command.openDocs',
+        category: 'shell.category.help',
+        run: () => deps.openExternal(brand.website),
+      },
+      {
+        id: 'app.showShortcuts',
+        title: 'shell.command.showShortcuts',
+        category: 'shell.category.help',
+        when: (c) => c.commandExists('settings.open'),
+        run: () => deps.execute('settings.open', { section: 'keymap' }),
+      },
+      {
+        id: 'app.reportIssue',
+        title: 'shell.command.reportIssue',
+        category: 'shell.category.help',
+        run: () => deps.openExternal(issueUrl(brand.website)),
+      },
       ...appletCommands(deps),
     ],
     menus: [
@@ -144,8 +209,15 @@ export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
       { menu: 'app.view', command: 'app.toggleRightPanel', group: '2-layout', order: 1 },
       { menu: 'app.view', command: 'app.toggleBottomPanel', group: '2-layout', order: 2 },
       { menu: 'app.view', command: 'app.toggleTheme', group: '3-theme' },
+      { menu: 'app.help', command: 'app.openDocs', group: '1-docs', order: 1 },
+      { menu: 'app.help', command: 'app.showShortcuts', group: '1-docs', order: 2 },
+      { menu: 'app.help', command: 'app.reportIssue', group: '5-report', order: 1 },
       { menu: 'app.window', command: 'app.nextTab', group: '5-tabs' },
       { menu: 'app.window', command: 'app.previousTab', group: '5-tabs', order: 1 },
+      { menu: 'app.window', command: 'app.togglePinTab', group: '6-tabs', order: 1 },
+      { menu: 'app.window', command: 'app.closeOtherTabs', group: '6-tabs', order: 2 },
+      { menu: 'app.window', command: 'app.closeTabsToRight', group: '6-tabs', order: 3 },
+      { menu: 'app.window', command: 'app.closeAllTabs', group: '6-tabs', order: 4 },
     ],
   };
 }

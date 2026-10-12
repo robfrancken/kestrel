@@ -109,6 +109,35 @@ describe('managed session', () => {
     ]);
   });
 
+  it('records database and schema switches with origin app (SQL-12)', async () => {
+    const { session, entries } = await setup();
+    Object.assign(session.driver, { useDatabase: () => Promise.resolve() });
+    await session.useDatabase('shop');
+    await session.setSchema('public');
+    expect(entries()).toEqual([
+      expect.objectContaining({
+        origin: 'app',
+        sessionKey: 'tab:t1',
+        sql: '-- Use database shop',
+        status: 'ok',
+      }),
+      expect.objectContaining({
+        origin: 'app',
+        sessionKey: 'tab:t1',
+        sql: '-- Set schema public',
+        status: 'ok',
+      }),
+    ]);
+  });
+
+  it('records a failed switch as an error entry', async () => {
+    const { session, entries } = await setup();
+    await expect(session.useDatabase('shop')).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+    expect(entries()).toEqual([
+      expect.objectContaining({ origin: 'app', sql: '-- Use database shop', status: 'error' }),
+    ]);
+  });
+
   it('is busy while a statement runs, and runs concurrent statements one after the other', async () => {
     const { session } = await setup();
     const order: string[] = [];

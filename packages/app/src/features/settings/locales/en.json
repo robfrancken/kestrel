@@ -5,7 +5,8 @@
     "category": "Settings",
     "command": {
       "open": "Open settings",
-      "toggleTheme": "Toggle light and dark theme"
+      "toggleTheme": "Toggle light and dark theme",
+      "copyDiagnostics": "Copy diagnostics"
     },
     "search": {
       "placeholder": "Search settings",

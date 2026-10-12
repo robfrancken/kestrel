@@ -329,6 +329,16 @@ export default defineFeature({
     },
     {
       menu: 'objectContext',
+      command: 'structure.createDatabase',
+      group: '1-structure',
+      order: 5,
+      when: (ctx) =>
+        targetKind(ctx) === 'database' && ctx['connection.capabilities']?.multipleDatabases === true,
+    },
+    { menu: 'app.connection', command: 'structure.createDatabase', group: '5-structure', order: 1 },
+    { menu: 'app.connection', command: 'structure.createSchema', group: '5-structure', order: 2 },
+    {
+      menu: 'objectContext',
       command: 'structure.rename',
       group: '7-change',
       order: 1,

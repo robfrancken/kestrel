@@ -17,14 +17,20 @@ const registry = buildRegistry([
     toggleTheme: () => Promise.resolve(),
     applets: [],
     switchApplet: () => undefined,
+    openExternal: () => Promise.resolve(),
+    execute: () => Promise.resolve(),
   }),
   {
     id: 'x',
     menus: [
       { menu: 'app.query', command: 'missing.command' },
       { menu: 'app.help', command: 'x.help', title: 'x.helpTitle' },
+      { menu: 'app.edit', command: 'x.find', group: '9-find' },
     ],
-    commands: [{ id: 'x.help', title: 'x.t', when: () => false, run: () => undefined }],
+    commands: [
+      { id: 'x.help', title: 'x.t', when: () => false, run: () => undefined },
+      { id: 'x.find', title: 'x.find', keybinding: { key: 'Mod+F' }, editorKey: true, run: () => undefined },
+    ],
   },
 ]);
 const context = createContextKeys('darwin', (id) => registry.commands.has(id));
@@ -65,9 +71,44 @@ describe('the native menu model', () => {
 
   it('hides entries for unregistered commands and empty menus, and disables commands whose when fails', () => {
     expect(model.menus.find((m) => m.id === 'app.query')).toBeUndefined();
-    expect(model.menus.find((m) => m.id === 'app.help')?.items).toEqual([
-      { type: 'command', commandId: 'x.help', label: '<x.helpTitle>', accelerator: null, enabled: false },
-    ]);
+    expect(model.menus.find((m) => m.id === 'app.help')?.items).toContainEqual({
+      type: 'command',
+      commandId: 'x.help',
+      label: '<x.helpTitle>',
+      accelerator: null,
+      enabled: false,
+    });
+  });
+
+  it('fills the Help menu: documentation, shortcuts and reporting an issue (APP-5)', () => {
+    const help = model.menus.find((m) => m.id === 'app.help')?.items ?? [];
+    const ids = help.flatMap((i) => (i.type === 'command' ? [i.commandId] : []));
+    expect(ids).toEqual(expect.arrayContaining(['app.openDocs', 'app.showShortcuts', 'app.reportIssue']));
+  });
+
+  it('adds Quit to File and About to Help on Windows and Linux only; macOS has them in the app menu', () => {
+    const build = (platform: 'darwin' | 'win32' | 'linux') =>
+      buildMenuModel({ registry, commands, keymap, context: context.view, platform, t: (k) => k });
+    for (const platform of ['win32', 'linux'] as const) {
+      const menus = build(platform).menus;
+      expect(menus.find((m) => m.id === 'app.file')?.items.at(-1), platform).toEqual({
+        type: 'role',
+        role: 'quit',
+      });
+      expect(menus.find((m) => m.id === 'app.help')?.items.at(-1), platform).toEqual({
+        type: 'role',
+        role: 'about',
+      });
+    }
+    const mac = build('darwin').menus.flatMap((m) => m.items);
+    expect(mac).not.toContainEqual({ type: 'role', role: 'quit' });
+    expect(mac).not.toContainEqual({ type: 'role', role: 'about' });
+  });
+
+  it('gives editor-owned keys no accelerator, so the native menu never takes the key from the editor', () => {
+    const find = model.menus.find((m) => m.id === 'app.edit')?.items.find((i) => i.type === 'command');
+    expect(find).toMatchObject({ commandId: 'x.find', accelerator: null });
+    expect(keymap.chordFor('x.find')).not.toBeNull();
   });
 
   it('sends at most every 100 ms, and only when the model changed', () => {

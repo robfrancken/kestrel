@@ -10,6 +10,7 @@ import type {
 import type { Introspector } from '@suite/driver-api';
 
 import { ddlOf } from './introspect/ddl';
+import { builtinFunctions } from './introspect/functions';
 import { databaseInfo } from './introspect/info';
 import { listObjects, storedObject } from './introspect/objects';
 import { int, text, type Run } from './introspect/run';
@@ -67,7 +68,7 @@ export class SqliteIntrospector implements Introspector {
       defaultSchema: null,
       schemas: [],
       tables: [...tables.values()],
-      functions: [],
+      functions: (await builtinFunctions(this.run)).map((name) => ({ schema: null, name, signature: null })),
       truncated: false,
     };
   }

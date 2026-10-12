@@ -175,8 +175,14 @@ export default defineMockHandlers({
   'transfer.restore': ({ connectionId, filePath, options, confirmationToken }, { mock, origin }) => {
     const engine = asMockEngine(mock.connection(connectionId).engine);
     // SQLite restores by replacing the file, which the core does only while no session uses it (INVALID_INPUT when
-    // open); the mock simulates either way. The others restore through the open connection's endpoint.
+    // open). The others restore through the open connection's endpoint.
     if (engine !== 'sqlite') mock.ready(connectionId);
+    else if (mock.open.has(connectionId)) {
+      const { name } = mock.connection(connectionId);
+      throw ftError('INVALID_INPUT', `${name} is open`, {
+        hint: 'Close the connection to replace its file, or open the backup as a new connection.',
+      });
+    }
     const statements = summarize(
       `${options.clean ? 'DROP TABLE IF EXISTS restored_rows;\n' : ''}CREATE TABLE restored_rows (id integer);\nINSERT INTO restored_rows VALUES (1);`,
       engine,

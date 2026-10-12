@@ -49,7 +49,7 @@ function setTyped(value: boolean): void {
       <h3 class="text-sm font-medium">{{ t('safety.settings.defaultsTitle') }}</h3>
       <p class="text-muted-foreground text-xs">{{ t('safety.settings.defaultsHint') }}</p>
     </div>
-    <CommonTable>
+    <CommonTable data-setting-key="safety.defaultLevels">
       <CommonTableHeader>
         <CommonTableRow>
           <CommonTableHead>{{ t('safety.settings.environment') }}</CommonTableHead>
@@ -76,7 +76,7 @@ function setTyped(value: boolean): void {
         </CommonTableRow>
       </CommonTableBody>
     </CommonTable>
-    <div class="flex items-start gap-3">
+    <div class="flex items-start gap-3" data-setting-key="safety.typedConfirmationForProduction">
       <CommonSwitch
         id="safety-settings-typed"
         :model-value="settings.settings['safety.typedConfirmationForProduction']"
