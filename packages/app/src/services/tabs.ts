@@ -14,6 +14,8 @@ export interface ShellTabs extends TabService {
   move(tabId: string, toIndex: number): void;
   closeOthers(tabId: string): Promise<void>;
   closeToRight(tabId: string): Promise<void>;
+  /** Closes every unpinned tab of the active connection. */
+  closeAll(): Promise<void>;
   reopenClosed(): string | null;
   next(): void;
   previous(): void;
@@ -113,6 +115,9 @@ export function createTabService(workspace: Workspace, registry: Registry): Shel
       const index = workspace.tabs.findIndex((t) => t.id === tabId);
       if (index < 0) return;
       for (const tab of workspace.tabs.slice(index + 1)) if (!tab.pinned) await close(tab.id);
+    },
+    async closeAll() {
+      for (const tab of [...workspace.tabs]) if (!tab.pinned) await close(tab.id);
     },
     reopenClosed() {
       const connectionId = workspace.activeConnectionId;

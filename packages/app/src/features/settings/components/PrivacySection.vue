@@ -26,18 +26,8 @@ const logsPath = computed(() => {
   return `${info.value.dataDir.replace(/[\\/]+$/, '')}${sep}logs`;
 });
 
-async function copyDiagnostics(): Promise<void> {
-  try {
-    const { text } = await core.app.diagnostics();
-    await shell.platform.clipboard.writeText(text);
-    shell.toasts.show({ kind: 'success', title: t('settings.privacy.copied') });
-  } catch (cause) {
-    shell.toasts.show({
-      kind: 'error',
-      title: t('settings.privacy.copyFailed'),
-      ...(cause instanceof Error ? { description: cause.message } : {}),
-    });
-  }
+function copyDiagnostics(): void {
+  void shell.commands.execute('settings.copyDiagnostics');
 }
 </script>
 

@@ -56,6 +56,9 @@ export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
     if (!tab) throw ftError('NOT_FOUND', 'No tab is open');
     return tab.id;
   };
+  /** The tab a tab command acts on: the one in its args (the tab strip's menu), else the active one. */
+  const tabOf = (args: unknown): string => (args as { tabId?: string } | undefined)?.tabId ?? active();
+  const hasTab = (c: { 'tab.id': string | null }): boolean => c['tab.id'] !== null;
   return {
     id: 'app',
     commands: [
@@ -81,6 +84,38 @@ export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
         keybinding: { key: 'Mod+W' },
         when: (c) => c['tab.id'] !== null,
         run: () => deps.tabs.close(active()),
+      },
+      {
+        id: 'app.closeOtherTabs',
+        title: 'shell.command.closeOtherTabs',
+        category: 'shell.category.tabs',
+        when: hasTab,
+        run: (args) => deps.tabs.closeOthers(tabOf(args)),
+      },
+      {
+        id: 'app.closeTabsToRight',
+        title: 'shell.command.closeTabsToRight',
+        category: 'shell.category.tabs',
+        when: hasTab,
+        run: (args) => deps.tabs.closeToRight(tabOf(args)),
+      },
+      {
+        id: 'app.closeAllTabs',
+        title: 'shell.command.closeAllTabs',
+        category: 'shell.category.tabs',
+        when: hasTab,
+        run: () => deps.tabs.closeAll(),
+      },
+      {
+        id: 'app.togglePinTab',
+        title: 'shell.command.togglePinTab',
+        category: 'shell.category.tabs',
+        when: hasTab,
+        run: (args) => {
+          const tabId = tabOf(args);
+          const tab = deps.tabs.find((t) => t.id === tabId);
+          if (tab) deps.tabs.update(tabId, { pinned: !tab.pinned });
+        },
       },
       {
         id: 'app.reopenClosedTab',
@@ -146,6 +181,10 @@ export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
       { menu: 'app.view', command: 'app.toggleTheme', group: '3-theme' },
       { menu: 'app.window', command: 'app.nextTab', group: '5-tabs' },
       { menu: 'app.window', command: 'app.previousTab', group: '5-tabs', order: 1 },
+      { menu: 'app.window', command: 'app.togglePinTab', group: '6-tabs', order: 1 },
+      { menu: 'app.window', command: 'app.closeOtherTabs', group: '6-tabs', order: 2 },
+      { menu: 'app.window', command: 'app.closeTabsToRight', group: '6-tabs', order: 3 },
+      { menu: 'app.window', command: 'app.closeAllTabs', group: '6-tabs', order: 4 },
     ],
   };
 }
