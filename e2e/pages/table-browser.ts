@@ -201,4 +201,9 @@ export class TableBrowser {
   rowField(key: string, part?: string): Locator {
     return this.page.getByTestId(`rowDetail.field.${key}${part ? `.${part}` : ''}`);
   }
+
+  /** A toolbar button another feature contributes, by command id (`transfer.export`…). */
+  contribution(commandId: string): Locator {
+    return this.page.getByTestId(`tableBrowser.toolbar.contribution.${commandId}`).filter({ visible: true });
+  }
 }

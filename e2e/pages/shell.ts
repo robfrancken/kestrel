@@ -243,4 +243,11 @@ export class Shell {
     const entries = this.page.getByTestId('console-log.entry');
     return text === undefined ? entries : entries.filter({ hasText: text });
   }
+
+  /** An action of the result toolbar on screen, by its command id (`transfer.export`…). */
+  resultAction(commandId: string): Locator {
+    return this.queryTab()
+      .locator(`[data-testid^="query.result."][data-testid$=".action.${commandId}"]`)
+      .filter({ visible: true });
+  }
 }
