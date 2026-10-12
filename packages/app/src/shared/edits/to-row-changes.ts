@@ -7,11 +7,23 @@ import type { EditColumn, Staged } from './store';
 // row deleted and re-inserted with the same unique value doesn't collide. Deleted rows send no update; inserted
 // rows that were deleted were already dropped from the snapshot.
 
+/** Where a change came from: a source row, or an inserted row's temporary id. */
+export type ChangeOrigin = { row: number; id: null } | { row: null; id: string };
+
 export function toRowChanges(
   staged: Staged,
   columns: readonly EditColumn[],
   keyColumns: readonly string[],
 ): RowChange[] {
+  return toRowChangesWithOrigin(staged, columns, keyColumns).map((entry) => entry.change);
+}
+
+/** Like toRowChanges, with each change's origin, to map commit results back to rows. */
+export function toRowChangesWithOrigin(
+  staged: Staged,
+  columns: readonly EditColumn[],
+  keyColumns: readonly string[],
+): { change: RowChange; origin: ChangeOrigin }[] {
   const index = new Map(columns.map((column, i) => [column.key, i]));
   const nameOf = new Map(columns.map((column) => [column.key, column.name]));
   const keyIndexes = keyColumns.map((name) => {
@@ -37,13 +49,20 @@ export function toRowChanges(
     return out;
   };
 
-  const changes: RowChange[] = [];
+  const changes: { change: RowChange; origin: ChangeOrigin }[] = [];
   for (const row of [...staged.deleted].sort((a, b) => a - b))
-    changes.push({ op: 'delete', key: keyOf(row) });
+    changes.push({ change: { op: 'delete', key: keyOf(row) }, origin: { row, id: null } });
   for (const [row, cells] of [...staged.updates].sort(([a], [b]) => a - b)) {
     if (staged.deleted.has(row) || cells.size === 0) continue;
-    changes.push({ op: 'update', key: keyOf(row), set: byName(cells) });
+    changes.push({
+      change: { op: 'update', key: keyOf(row), set: byName(cells) },
+      origin: { row, id: null },
+    });
   }
-  for (const inserted of staged.inserted) changes.push({ op: 'insert', values: byName(inserted.values) });
+  for (const inserted of staged.inserted)
+    changes.push({
+      change: { op: 'insert', values: byName(inserted.values) },
+      origin: { row: null, id: inserted.id },
+    });
   return changes;
 }

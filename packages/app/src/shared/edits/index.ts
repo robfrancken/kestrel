@@ -13,7 +13,16 @@ export type {
   Staged,
 } from './store';
 export { parseCellText, type ParsedCell, type PasteError, type PasteErrorCode } from './paste';
-export { toRowChanges } from './to-row-changes';
+export { toRowChanges, toRowChangesWithOrigin, type ChangeOrigin } from './to-row-changes';
+export {
+  createEditCommit,
+  type CommitOutcome,
+  type EditCommit,
+  type EditTarget,
+  type ReviewState,
+} from './commit';
+export { default as ReviewDialog } from './ReviewDialog.vue';
+export type { ReviewLabels } from './review';
 export { validateStaged, type EditWarning } from './validate';
 
 const stores = new Map<string, EditStore>();
