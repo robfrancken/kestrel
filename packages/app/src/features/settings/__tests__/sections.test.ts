@@ -57,6 +57,9 @@ describe('owned sections', () => {
       'editor.wordWrap',
       'editor.autocomplete',
       'editor.formatKeywordCase',
+      // How statements run belongs with the editor, not the grid (#74).
+      'query.stopOnError',
+      'query.statementTimeoutSeconds',
     ]);
     expect(gridSection.keys).toEqual([
       'grid.fontFamily',
@@ -66,8 +69,6 @@ describe('owned sections', () => {
       'grid.rowNumbers',
       'grid.alternateRows',
       'query.maxResultRows',
-      'query.stopOnError',
-      'query.statementTimeoutSeconds',
     ]);
     expect(connectionsSection.keys).toEqual([
       'connections.connectTimeoutSeconds',
