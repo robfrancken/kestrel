@@ -1,14 +1,53 @@
+import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 
 import tailwindcss from '@tailwindcss/vite';
 import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'electron-vite';
+import type { Plugin } from 'vite';
+
+/**
+ * Runtime dependencies the core needs only once a session uses their driver or an SSH tunnel (PERF-2, #62): instead
+ * of a top-level require(), the bundle gets stand-ins from src/shared/lazy-module.ts that require the module on first
+ * use. A SQLite-only session never loads them (about 9 MB of private memory, 20 MB of working set).
+ */
+const LAZY_DEPENDENCIES = ['pg', 'pg-cursor', 'mysql2', 'ssh2'];
+
+function lazyDependencies(): Plugin {
+  const prefix = '\0lazy-dependency:';
+  const helper = resolve(__dirname, 'src/shared/lazy-module.ts');
+  const requireFromApp = createRequire(resolve(__dirname, 'package.json'));
+  return {
+    name: 'suite:lazy-dependencies',
+    enforce: 'pre',
+    resolveId: (id) => (LAZY_DEPENDENCIES.includes(id) ? `${prefix}${id}` : null),
+    load(id) {
+      if (!id.startsWith(prefix)) return null;
+      const name = id.slice(prefix.length);
+      // Named exports, read from the module at build time; each is a stand-in too (`import { Client } from 'ssh2'`).
+      const names = Object.keys(requireFromApp(name) as object).filter(
+        (key) => key !== 'default' && /^[A-Za-z_$][\w$]*$/.test(key),
+      );
+      return [
+        `import { lazyExport, lazyModule } from ${JSON.stringify(helper)};`,
+        `const load = () => require(${JSON.stringify(name)});`,
+        'export default /* @__PURE__ */ lazyModule(load);',
+        ...names.map(
+          (key) => `export const ${key} = /* @__PURE__ */ lazyExport(load, ${JSON.stringify(key)});`,
+        ),
+      ].join('\n');
+    },
+  };
+}
 
 // Workspace packages are devDependencies, so electron-vite bundles them.
 // Runtime `dependencies` (native or large modules) stay external and ship in node_modules.
 export default defineConfig({
   main: {
+    plugins: [lazyDependencies()],
     build: {
+      // The lazy ones are left to the plugin above, which requires them at run time itself.
+      externalizeDeps: { exclude: LAZY_DEPENDENCIES },
       rollupOptions: {
         input: {
           index: resolve(__dirname, 'src/main/index.ts'),
