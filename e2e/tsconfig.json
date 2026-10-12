@@ -5,5 +5,7 @@
     "types": ["node"],
     "allowJs": true
   },
-  "include": ["**/*.ts"]
+  "include": ["**/*.ts"],
+  "//": "e2e/traceability runs as ES modules under Node's type stripping and has its own tsconfig (WP 3.2).",
+  "exclude": ["traceability"]
 }

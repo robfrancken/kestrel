@@ -1,0 +1,11 @@
+# Requirements checked by hand (WP 3.2), where automation is impractical: OS secret-store prompts, real signing,
+# VoiceOver… `pnpm e2e:trace` lists them in e2e/TRACEABILITY.md. Each entry:
+#
+# - id: CONN-6             # the requirement ID (00-product §4)
+#   title: …               # what the check proves
+#   steps:                 # concrete steps someone else can follow
+#     - …
+#   verified: 2026-10-12   # the date it was last walked
+#   version: 0.1.0         # the app version it was walked on
+#   os: [macOS]            # where it was walked: macOS, Windows, Linux
+[]

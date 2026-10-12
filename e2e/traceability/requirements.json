@@ -1,0 +1,440 @@
+[
+  {
+    "id": "CONN-1",
+    "area": "Connections",
+    "title": "Saved connections",
+    "text": "Saved connections: create, edit, duplicate, delete. Fields depend on the engine. Connections sit in nested groups with drag-and-drop ordering, and can be searched."
+  },
+  {
+    "id": "CONN-2",
+    "area": "Connections",
+    "title": "Each connection has a color and an environment tag",
+    "text": "Each connection has a color and an environment tag: `local`, `development`, `testing`, `staging` or `production`."
+  },
+  {
+    "id": "CONN-3",
+    "area": "Connections",
+    "title": "Pasting a connection URL fills the form",
+    "text": "Pasting a connection URL fills the form: `postgres://`, `postgresql://`, `mysql://`, `mariadb://`, `sqlite://`, or a file path. Query parameters such as `sslmode` are included."
+  },
+  {
+    "id": "CONN-4",
+    "area": "Connections",
+    "title": "TLS modes `disable`, `prefer`, `require`, `verify-ca` and `verify-full`, with CA, client certificate and client key files",
+    "text": "TLS modes `disable`, `prefer`, `require`, `verify-ca` and `verify-full`, with CA, client certificate and client key files."
+  },
+  {
+    "id": "CONN-5",
+    "area": "Connections",
+    "title": "SSH tunnels",
+    "text": "SSH tunnels:"
+  },
+  {
+    "id": "CONN-6",
+    "area": "Connections",
+    "title": "Secrets",
+    "text": "Secrets:"
+  },
+  {
+    "id": "CONN-7",
+    "area": "Connections",
+    "title": "Test connection reports each step",
+    "text": "Test connection reports each step: every SSH hop, TCP, TLS, authentication."
+  },
+  {
+    "id": "CONN-8",
+    "area": "Connections",
+    "title": "Several connections can be open at once, one per window",
+    "text": "Several connections can be open at once, one per window. Each connection has many tabs. Multiple windows are supported."
+  },
+  {
+    "id": "CONN-9",
+    "area": "Connections",
+    "title": "Import saved connections from TablePlus, DBeaver, Beekeeper Studio and Sequel Ace",
+    "text": "Import saved connections from TablePlus, DBeaver, Beekeeper Studio and Sequel Ace. Export and import {brand} connection files, which never contain secrets."
+  },
+  {
+    "id": "CONN-10",
+    "area": "Connections",
+    "title": "Open from the command line",
+    "text": "Open from the command line (`suite <url|file>`) or by opening `.sqlite`, `.sqlite3`, `.db` or `.db3` files. A URL opens a prefilled connection form; it never connects silently."
+  },
+  {
+    "id": "NAV-1",
+    "area": "Navigation",
+    "title": "Sidebar object tree",
+    "text": "Sidebar object tree:"
+  },
+  {
+    "id": "NAV-2",
+    "area": "Navigation",
+    "title": "Open Anything",
+    "text": "Open Anything (`Mod+P`): fuzzy search across objects, saved queries, connections and commands. `Mod` means ⌘ on macOS and Ctrl elsewhere."
+  },
+  {
+    "id": "NAV-3",
+    "area": "Navigation",
+    "title": "Object context menus",
+    "text": "Object context menus: open data, open structure, new query, show DDL, copy name, export, import, truncate, drop, rename, refresh."
+  },
+  {
+    "id": "NAV-4",
+    "area": "Navigation",
+    "title": "Show DDL for tables, views, materialized views, functions, procedures, triggers and sequences",
+    "text": "Show DDL for tables, views, materialized views, functions, procedures, triggers and sequences."
+  },
+  {
+    "id": "NAV-5",
+    "area": "Navigation",
+    "title": "Switch the window's database",
+    "text": "Switch the window's database (`Mod+K`) and visible schemas."
+  },
+  {
+    "id": "DATA-1",
+    "area": "Data grid and table browsing",
+    "title": "Virtualized grid that stays smooth with 1,000,000-row results",
+    "text": "Virtualized grid that stays smooth with 1,000,000-row results (see PERF-6)."
+  },
+  {
+    "id": "DATA-2",
+    "area": "Data grid and table browsing",
+    "title": "Table browsing uses server-side pagination",
+    "text": "Table browsing uses server-side pagination. Page size is configurable (default 1,000). Row counts are estimated first, with an exact count on request."
+  },
+  {
+    "id": "DATA-3",
+    "area": "Data grid and table browsing",
+    "title": "Sort by one or more columns",
+    "text": "Sort by one or more columns. The server sorts table data; query results are sorted locally."
+  },
+  {
+    "id": "DATA-4",
+    "area": "Data grid and table browsing",
+    "title": "Filter builder",
+    "text": "Filter builder:"
+  },
+  {
+    "id": "DATA-5",
+    "area": "Data grid and table browsing",
+    "title": "Columns can be resized, reordered, hidden and pinned",
+    "text": "Columns can be resized, reordered, hidden and pinned. The layout is remembered per table."
+  },
+  {
+    "id": "DATA-6",
+    "area": "Data grid and table browsing",
+    "title": "Staged editing",
+    "text": "Staged editing:"
+  },
+  {
+    "id": "DATA-7",
+    "area": "Data grid and table browsing",
+    "title": "Jump from a foreign-key cell to the referenced row",
+    "text": "Jump from a foreign-key cell to the referenced row."
+  },
+  {
+    "id": "DATA-8",
+    "area": "Data grid and table browsing",
+    "title": "Row detail panel",
+    "text": "Row detail panel:"
+  },
+  {
+    "id": "DATA-9",
+    "area": "Data grid and table browsing",
+    "title": "Copy the selection as TSV, CSV, JSON, Markdown or SQL `INSERT`, with or without headers",
+    "text": "Copy the selection as TSV, CSV, JSON, Markdown or SQL `INSERT`, with or without headers."
+  },
+  {
+    "id": "DATA-10",
+    "area": "Data grid and table browsing",
+    "title": "Values are shown faithfully",
+    "text": "Values are shown faithfully:"
+  },
+  {
+    "id": "DATA-11",
+    "area": "Data grid and table browsing",
+    "title": "Tables without a primary key or unique key are read-only, and the UI shows why",
+    "text": "Tables without a primary key or unique key are read-only, and the UI shows why."
+  },
+  {
+    "id": "SQL-1",
+    "area": "SQL editor and query workspace",
+    "title": "Query tabs per connection",
+    "text": "Query tabs per connection. Drafts are saved continuously and restored after a restart or crash."
+  },
+  {
+    "id": "SQL-2",
+    "area": "SQL editor and query workspace",
+    "title": "Syntax highlighting per dialect",
+    "text": "Syntax highlighting per dialect. Autocomplete covers keywords, schemas, tables, columns (alias-aware) and functions."
+  },
+  {
+    "id": "SQL-3",
+    "area": "SQL editor and query workspace",
+    "title": "Run the current statement or selection",
+    "text": "Run the current statement or selection (`Mod+Enter`), or run everything (`Mod+Shift+Enter`)."
+  },
+  {
+    "id": "SQL-4",
+    "area": "SQL editor and query workspace",
+    "title": "One result tab per statement that returns rows, plus a messages tab showing rows affected, notices and timings",
+    "text": "One result tab per statement that returns rows, plus a messages tab showing rows affected, notices and timings."
+  },
+  {
+    "id": "SQL-5",
+    "area": "SQL editor and query workspace",
+    "title": "Results stream in, with a live row count and elapsed time",
+    "text": "Results stream in, with a live row count and elapsed time. A running query can be cancelled."
+  },
+  {
+    "id": "SQL-6",
+    "area": "SQL editor and query workspace",
+    "title": "Errors show the database message and mark the position in the editor",
+    "text": "Errors show the database message and mark the position in the editor."
+  },
+  {
+    "id": "SQL-7",
+    "area": "SQL editor and query workspace",
+    "title": "Query history records every statement run",
+    "text": "Query history records every statement run. It is searchable, filterable by connection, and entries can be reopened."
+  },
+  {
+    "id": "SQL-8",
+    "area": "SQL editor and query workspace",
+    "title": "Saved queries, organized in folders, either global or tied to a connection",
+    "text": "Saved queries, organized in folders, either global or tied to a connection."
+  },
+  {
+    "id": "SQL-9",
+    "area": "SQL editor and query workspace",
+    "title": "Format SQL for the current dialect",
+    "text": "Format SQL for the current dialect."
+  },
+  {
+    "id": "SQL-10",
+    "area": "SQL editor and query workspace",
+    "title": "Editor basics",
+    "text": "Editor basics: find and replace, multiple cursors, comment toggle, configurable shortcuts."
+  },
+  {
+    "id": "SQL-11",
+    "area": "SQL editor and query workspace",
+    "title": "Each tab has its own session, with a database/schema selector and a transaction indicator",
+    "text": "Each tab has its own session, with a database/schema selector and a transaction indicator. Closing a tab with an open transaction asks what to do."
+  },
+  {
+    "id": "SQL-12",
+    "area": "SQL editor and query workspace",
+    "title": "A console log shows every statement the app sends, including introspection queries and GUI edits",
+    "text": "A console log shows every statement the app sends, including introspection queries and GUI edits."
+  },
+  {
+    "id": "SQL-13",
+    "area": "SQL editor and query workspace",
+    "title": "Text `EXPLAIN` for the current statement",
+    "text": "Text `EXPLAIN` for the current statement."
+  },
+  {
+    "id": "SQL-14",
+    "area": "SQL editor and query workspace",
+    "title": "Query results can be sorted locally and filtered with a quick text filter",
+    "text": "Query results can be sorted locally and filtered with a quick text filter."
+  },
+  {
+    "id": "SQL-15",
+    "area": "SQL editor and query workspace",
+    "title": "Query results are editable when they map to one table and include its key columns",
+    "text": "Query results are editable when they map to one table and include its key columns."
+  },
+  {
+    "id": "STRUCT-1",
+    "area": "Structure",
+    "title": "View a table's structure",
+    "text": "View a table's structure: columns, indexes, foreign keys, check and unique constraints, triggers, comment, and engine-specific details."
+  },
+  {
+    "id": "STRUCT-2",
+    "area": "Structure",
+    "title": "Edit structure with forms",
+    "text": "Edit structure with forms:"
+  },
+  {
+    "id": "STRUCT-3",
+    "area": "Structure",
+    "title": "Create tables with the same editor",
+    "text": "Create tables with the same editor. Drop, truncate and rename objects. Create and drop schemas and databases."
+  },
+  {
+    "id": "STRUCT-4",
+    "area": "Structure",
+    "title": "Edit views, functions, procedures and triggers by opening their definition in a query tab",
+    "text": "Edit views, functions, procedures and triggers by opening their definition in a query tab."
+  },
+  {
+    "id": "STRUCT-5",
+    "area": "Structure",
+    "title": "For SQLite changes that `ALTER TABLE` cannot express, use SQLite's documented table-rebuild procedure and show a warning in the preview",
+    "text": "For SQLite changes that `ALTER TABLE` cannot express, use SQLite's documented table-rebuild procedure and show a warning in the preview."
+  },
+  {
+    "id": "SAFE-1",
+    "area": "Safety",
+    "title": "Safe mode levels per connection",
+    "text": "Safe mode levels per connection: `off`, `confirmDestructive`, `confirmWrites`, `confirmAll` and `readOnly`. The default comes from the environment tag (02 §2.8 lists the defaults)."
+  },
+  {
+    "id": "SAFE-2",
+    "area": "Safety",
+    "title": "Confirmation dialogs list the exact statements with their classification",
+    "text": "Confirmation dialogs list the exact statements with their classification. Destructive statements on `production` require typing the connection name."
+  },
+  {
+    "id": "SAFE-3",
+    "area": "Safety",
+    "title": "The core enforces safe mode on every path",
+    "text": "The core enforces safe mode on every path: editor, grid edits, structure changes, imports, SQL files and restores. `readOnly` also makes the database session read-only where the engine supports it."
+  },
+  {
+    "id": "SAFE-4",
+    "area": "Safety",
+    "title": "Environment cues",
+    "text": "Environment cues: the window accent and badges use the connection color, or the environment color if none is set. A production connection is unmistakable."
+  },
+  {
+    "id": "SAFE-5",
+    "area": "Safety",
+    "title": "Every write the GUI generates shows its exact SQL before it runs, and what you review is exactly what runs",
+    "text": "Every write the GUI generates shows its exact SQL before it runs, and what you review is exactly what runs."
+  },
+  {
+    "id": "XFER-1",
+    "area": "Import, export, backup",
+    "title": "Export to CSV, TSV, JSON, NDJSON or SQL `INSERT`",
+    "text": "Export to CSV, TSV, JSON, NDJSON or SQL `INSERT`:"
+  },
+  {
+    "id": "XFER-2",
+    "area": "Import, export, backup",
+    "title": "Import CSV/TSV into an existing or new table, with preview, column mapping, type inference, a transaction option and an error policy",
+    "text": "Import CSV/TSV into an existing or new table, with preview, column mapping, type inference, a transaction option and an error policy."
+  },
+  {
+    "id": "XFER-3",
+    "area": "Import, export, backup",
+    "title": "Run a SQL file of any size",
+    "text": "Run a SQL file of any size. It is streamed, shows progress and can stop on the first error."
+  },
+  {
+    "id": "XFER-4",
+    "area": "Import, export, backup",
+    "title": "Backup and restore",
+    "text": "Backup and restore:"
+  },
+  {
+    "id": "APP-1",
+    "area": "Application",
+    "title": "A welcome view shows saved connections, groups and recent connections",
+    "text": "A welcome view shows saved connections, groups and recent connections."
+  },
+  {
+    "id": "APP-2",
+    "area": "Application",
+    "title": "Tabs can be reordered and closed in bulk, and are restored on restart",
+    "text": "Tabs can be reordered and closed in bulk, and are restored on restart. Multiple windows remember their layout."
+  },
+  {
+    "id": "APP-3",
+    "area": "Application",
+    "title": "Themes",
+    "text": "Themes: system, light, dark. Editor and grid fonts are configurable. Compact and comfortable densities."
+  },
+  {
+    "id": "APP-4",
+    "area": "Application",
+    "title": "Keyboard-first",
+    "text": "Keyboard-first: every action is a command in the command palette. Shortcuts are rebindable, with platform-native defaults."
+  },
+  {
+    "id": "APP-5",
+    "area": "Application",
+    "title": "Native application menu on every platform",
+    "text": "Native application menu on every platform. On Windows and Linux the menu bar can be hidden and shown with Alt."
+  },
+  {
+    "id": "APP-6",
+    "area": "Application",
+    "title": "Auto-update from GitHub Releases, with stable and beta channels",
+    "text": "Auto-update from GitHub Releases, with stable and beta channels. It can be turned off."
+  },
+  {
+    "id": "APP-7",
+    "area": "Application",
+    "title": "No telemetry",
+    "text": "No telemetry. Local logs redact secrets. \"Copy diagnostics\" produces text for bug reports."
+  },
+  {
+    "id": "APP-8",
+    "area": "Application",
+    "title": "A settings UI covers every setting",
+    "text": "A settings UI covers every setting."
+  },
+  {
+    "id": "APP-9",
+    "area": "Application",
+    "title": "If the core process crashes, it restarts automatically",
+    "text": "If the core process crashes, it restarts automatically. Open tabs and drafts are kept."
+  },
+  {
+    "id": "PERF-1",
+    "area": "Performance",
+    "title": "Cold start to an interactive welcome view",
+    "text": "Cold start to an interactive welcome view: ≤ 2.0 s"
+  },
+  {
+    "id": "PERF-2",
+    "area": "Performance",
+    "title": "Idle memory across all processes",
+    "text": "Idle memory across all processes (one window, one open connection): ≤ 300 MB"
+  },
+  {
+    "id": "PERF-3",
+    "area": "Performance",
+    "title": "App overhead before the first rows appear",
+    "text": "App overhead before the first rows appear: ≤ 100 ms after the driver receives the first batch"
+  },
+  {
+    "id": "PERF-4",
+    "area": "Performance",
+    "title": "Opening a table tab",
+    "text": "Opening a table tab (first page of 1,000 rows, local database): ≤ 300 ms"
+  },
+  {
+    "id": "PERF-5",
+    "area": "Performance",
+    "title": "Scrolling a 1,000,000 × 20 result for 10 s",
+    "text": "Scrolling a 1,000,000 × 20 result for 10 s: average ≥ 55 fps, no renderer main-thread task > 50 ms"
+  },
+  {
+    "id": "PERF-6",
+    "area": "Performance",
+    "title": "Core memory while holding a 1,000,000-row result",
+    "text": "Core memory while holding a 1,000,000-row result: ≤ 400 MB (spilling to disk works)"
+  },
+  {
+    "id": "PERF-7",
+    "area": "Performance",
+    "title": "Renderer input latency while a 1,000,000-row result streams in",
+    "text": "Renderer input latency while a 1,000,000-row result streams in: p95 ≤ 100 ms"
+  },
+  {
+    "id": "PERF-8",
+    "area": "Performance",
+    "title": "Exporting 1,000,000 rows × 10 columns to CSV from a local Postgres",
+    "text": "Exporting 1,000,000 rows × 10 columns to CSV from a local Postgres: ≥ 50,000 rows/s"
+  },
+  {
+    "id": "PERF-9",
+    "area": "Performance",
+    "title": "Installer size per platform",
+    "text": "Installer size per platform: tracked, target ≤ 150 MB. Not a release gate."
+  }
+]

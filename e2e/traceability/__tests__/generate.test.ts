@@ -1,0 +1,313 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import { extractRequirements } from '../extract-requirements.ts';
+import {
+  buildMatrix,
+  oses,
+  parseManualChecks,
+  perfBenchIds,
+  renderMarkdown,
+  requiresAt,
+  specTestsFromList,
+  type PlaywrightList,
+} from '../generate.ts';
+
+const fixture = (name: string): string =>
+  readFileSync(path.join(import.meta.dirname, 'fixtures', name), 'utf8');
+
+describe('extractRequirements', () => {
+  const requirements = extractRequirements(fixture('product.md'));
+
+  it('lists the §4 bullets and the §6 budget rows, in order, and nothing else', () => {
+    expect(requirements.map((r) => r.id)).toEqual(['CONN-1', 'CONN-5', 'SAFE-2', 'PERF-1', 'PERF-9']);
+  });
+
+  it('keeps a short title and the full first line', () => {
+    expect(requirements[0]).toEqual({
+      id: 'CONN-1',
+      area: 'Connections',
+      title: 'Saved connections',
+      text: 'Saved connections: create, edit, duplicate, delete.',
+    });
+    expect(requirements[1]?.title).toBe('SSH tunnels');
+    expect(requirements[2]?.title).toBe('Confirmation dialogs list the exact statements');
+    expect(requirements[3]).toMatchObject({
+      area: 'Performance',
+      title: 'Cold start to an interactive welcome view',
+    });
+  });
+});
+
+const SPEC_SOURCE = `import { test } from '../fixtures/app';
+
+test('sqlite only', { tag: ['@CONN-1'] }, async () => {});
+
+test.describe('servers', () => {
+  test.use({ requires: ['postgres'] });
+
+  test('postgres', { tag: '@CONN-1' }, async () => {});
+
+  test.describe('through ssh', () => {
+    test.use({ requires: ['ssh'] });
+    test('ssh', { tag: ['@CONN-5', '@SAFE-2'] }, async () => {});
+  });
+});
+`;
+
+const LIST: PlaywrightList = {
+  config: { rootDir: '/repo' },
+  suites: [
+    {
+      title: 'e2e/specs/connections.spec.ts',
+      file: 'e2e/specs/connections.spec.ts',
+      specs: [
+        {
+          title: 'sqlite only',
+          tags: ['CONN-1'],
+          file: 'e2e/specs/connections.spec.ts',
+          line: 3,
+          tests: [{ annotations: [] }],
+        },
+      ],
+      suites: [
+        {
+          title: 'servers',
+          file: 'e2e/specs/connections.spec.ts',
+          specs: [
+            {
+              title: 'postgres',
+              tags: ['CONN-1'],
+              file: 'e2e/specs/connections.spec.ts',
+              line: 8,
+              tests: [{ annotations: [] }],
+            },
+          ],
+          suites: [
+            {
+              title: 'through ssh',
+              file: 'e2e/specs/connections.spec.ts',
+              specs: [
+                {
+                  title: 'ssh',
+                  tags: ['CONN-5', 'SAFE-2', 'quarantine'],
+                  file: 'e2e/specs/connections.spec.ts',
+                  line: 12,
+                  tests: [
+                    { annotations: [{ type: 'fail', description: 'Host key prompt never shows (#90)' }] },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+    {
+      title: 'e2e/self-tests/launch.spec.ts',
+      file: 'e2e/self-tests/launch.spec.ts',
+      specs: [
+        {
+          title: 'self',
+          tags: ['CONN-1'],
+          file: 'e2e/self-tests/launch.spec.ts',
+          line: 1,
+          tests: [{ annotations: [] }],
+        },
+      ],
+    },
+  ],
+};
+
+describe('requiresAt', () => {
+  it('collects test.use requires from the file and every enclosing describe', () => {
+    expect(requiresAt(SPEC_SOURCE, 3)).toEqual([]);
+    expect(requiresAt(SPEC_SOURCE, 8)).toEqual(['postgres']);
+    expect(requiresAt(SPEC_SOURCE, 12)).toEqual(['postgres', 'ssh']);
+  });
+});
+
+describe('oses', () => {
+  it('runs SQLite, Postgres and MySQL everywhere, SSH and MariaDB on Linux only', () => {
+    expect(oses([])).toEqual(['macOS', 'Windows', 'Linux']);
+    expect(oses(['postgres', 'mysql'])).toEqual(['macOS', 'Windows', 'Linux']);
+    expect(oses(['postgres', 'ssh'])).toEqual(['Linux']);
+    expect(oses(['mariadb'])).toEqual(['Linux']);
+  });
+});
+
+describe('specTestsFromList', () => {
+  const tests = specTestsFromList(LIST, () => SPEC_SOURCE);
+
+  it('takes only e2e/specs, with requirement tags, requires and expected failures', () => {
+    expect(tests).toEqual([
+      {
+        file: 'e2e/specs/connections.spec.ts',
+        line: 3,
+        title: 'sqlite only',
+        ids: ['CONN-1'],
+        requires: [],
+        fails: null,
+        fixme: false,
+      },
+      {
+        file: 'e2e/specs/connections.spec.ts',
+        line: 8,
+        title: 'servers › postgres',
+        ids: ['CONN-1'],
+        requires: ['postgres'],
+        fails: null,
+        fixme: false,
+      },
+      {
+        file: 'e2e/specs/connections.spec.ts',
+        line: 12,
+        title: 'servers › through ssh › ssh',
+        ids: ['CONN-5', 'SAFE-2'],
+        requires: ['postgres', 'ssh'],
+        fails: 'Host key prompt never shows (#90)',
+        fixme: false,
+      },
+    ]);
+  });
+});
+
+describe('parseManualChecks', () => {
+  it('reads the list of manual checks', () => {
+    const checks = parseManualChecks(`
+- id: CONN-6
+  title: The OS secret store
+  steps:
+    - Save a connection with a password.
+    - Look in Keychain Access.
+  verified: 2026-10-12
+  version: 0.1.0
+  os: [macOS]
+`);
+    expect(checks).toEqual([
+      {
+        id: 'CONN-6',
+        title: 'The OS secret store',
+        steps: ['Save a connection with a password.', 'Look in Keychain Access.'],
+        verified: '2026-10-12',
+        version: '0.1.0',
+        os: ['macOS'],
+      },
+    ]);
+  });
+
+  it('accepts an empty file', () => {
+    expect(parseManualChecks('[]\n')).toEqual([]);
+    expect(parseManualChecks('# nothing yet\n')).toEqual([]);
+  });
+
+  it('rejects an entry without steps, a date or a version', () => {
+    expect(() =>
+      parseManualChecks(
+        '- id: CONN-6\n  title: x\n  steps: []\n  verified: 2026-10-12\n  version: 0.1.0\n  os: [macOS]\n',
+      ),
+    ).toThrow(/CONN-6.*steps/);
+    expect(() =>
+      parseManualChecks('- id: CONN-6\n  title: x\n  steps: [a]\n  version: 0.1.0\n  os: [macOS]\n'),
+    ).toThrow(/CONN-6.*verified/);
+  });
+});
+
+describe('perfBenchIds', () => {
+  it('maps perf/bench/perf-<n>-*.ts files to PERF IDs', () => {
+    expect(perfBenchIds(['perf-1-cold-start.ts', 'harness.ts', 'perf-9-installer-size.ts'])).toEqual(
+      new Map([
+        ['PERF-1', 'perf/bench/perf-1-cold-start.ts'],
+        ['PERF-9', 'perf/bench/perf-9-installer-size.ts'],
+      ]),
+    );
+  });
+});
+
+describe('buildMatrix and renderMarkdown', () => {
+  const requirements = extractRequirements(fixture('product.md'));
+  const matrix = buildMatrix({
+    requirements,
+    tests: specTestsFromList(LIST, () => SPEC_SOURCE),
+    manual: [
+      {
+        id: 'CONN-5',
+        title: 'Pageant',
+        steps: ['Start Pageant.', 'Connect.'],
+        verified: '2026-10-12',
+        version: '0.1.0',
+        os: ['Windows'],
+      },
+    ],
+    perf: new Map([['PERF-1', 'perf/bench/perf-1-cold-start.ts']]),
+  });
+
+  it('merges specs, manual checks and benchmarks per requirement', () => {
+    const conn1 = matrix.rows.find((row) => row.requirement.id === 'CONN-1');
+    expect(conn1?.tests).toHaveLength(2);
+    expect(conn1?.oses).toEqual(['macOS', 'Windows', 'Linux']);
+    const conn5 = matrix.rows.find((row) => row.requirement.id === 'CONN-5');
+    expect(conn5?.oses).toEqual(['Windows', 'Linux']);
+    expect(conn5?.manual?.title).toBe('Pageant');
+    expect(matrix.uncovered).toEqual(['PERF-9']);
+    expect(matrix.unknownIds).toEqual([]);
+  });
+
+  it('reports tags that name no requirement', () => {
+    const unknown = buildMatrix({
+      requirements,
+      tests: [
+        {
+          file: 'e2e/specs/x.spec.ts',
+          line: 1,
+          title: 't',
+          ids: ['CONN-99'],
+          requires: [],
+          fails: null,
+          fixme: false,
+        },
+      ],
+      manual: [],
+      perf: new Map(),
+    });
+    expect(unknown.unknownIds).toEqual(['CONN-99']);
+  });
+
+  it('does not count a fixme test as coverage', () => {
+    const fixme = buildMatrix({
+      requirements,
+      tests: [
+        {
+          file: 'e2e/specs/x.spec.ts',
+          line: 1,
+          title: 't',
+          ids: ['CONN-1'],
+          requires: [],
+          fails: null,
+          fixme: true,
+        },
+      ],
+      manual: [],
+      perf: new Map(),
+    });
+    expect(fixme.uncovered).toContain('CONN-1');
+  });
+
+  it('renders the table, the expected failures and the manual steps', () => {
+    const markdown = renderMarkdown(matrix);
+    expect(markdown).toContain(
+      '| CONN-1 | Saved connections | `connections.spec.ts` (2) | macOS, Windows, Linux |  |',
+    );
+    expect(markdown).toContain(
+      '| PERF-1 | Cold start to an interactive welcome view | benchmark `perf/bench/perf-1-cold-start.ts` |',
+    );
+    expect(markdown).toMatch(/\| PERF-9 \| Installer size per platform \| \*\*missing\*\* \|/);
+    expect(markdown).toContain('Host key prompt never shows (#90)');
+    expect(markdown).toContain('[CONN-5: Pageant](#manual-conn-5)');
+    expect(markdown).toContain('1. Start Pageant.\n2. Connect.');
+    expect(markdown).toContain('Last verified 2026-10-12 on 0.1.0 (Windows).');
+    expect(renderMarkdown(matrix)).toBe(markdown);
+  });
+});
