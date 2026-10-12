@@ -243,6 +243,36 @@ describe('the object context menu', () => {
     expect(selected()).toEqual([first, second]);
   });
 
+  it('keeps the remaining object selected when Mod+click leaves one', async () => {
+    app = await mountExplorer();
+    await openInExplorer(app, CONNECTION_IDS.prodEu);
+    await waitFor('explorer.node.table.public.orders');
+    const [first, second] = testIds('explorer.node.table.public.') as [string, string];
+    await click(first);
+    for (const id of [second, second]) {
+      (await waitFor(id)).dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }),
+      );
+      await settle();
+    }
+    expect(byTestId(first)?.getAttribute('aria-selected')).toBe('true');
+    expect(byTestId(second)?.getAttribute('aria-selected')).toBe('false');
+  });
+
+  it('says so when no action applies to the selected objects', async () => {
+    app = await mountExplorer();
+    await openInExplorer(app, CONNECTION_IDS.prodEu);
+    await waitFor('explorer.node.table.public.orders');
+    const [first, second] = testIds('explorer.node.table.public.') as [string, string];
+    await click(first);
+    (await waitFor(second)).dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }),
+    );
+    await settle();
+    await openMenuOn(second);
+    expect(byTestId('explorer.menu.none')?.textContent).toContain('No actions');
+  });
+
   it('offers no Show DDL on a schema', async () => {
     app = await mountExplorer();
     await openInExplorer(app, CONNECTION_IDS.prodEu);

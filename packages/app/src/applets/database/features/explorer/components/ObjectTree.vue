@@ -114,8 +114,9 @@ function toggle(index: number): void {
   const next = objects.includes(row.id) ? objects.filter((id) => id !== row.id) : [...objects, row.id];
   const order = (id: string): number => indexById.value.get(id) ?? 0;
   mark(next.sort((a, b) => order(a) - order(b)));
-  store.selected = row.id;
-  anchor = row.id;
+  // Down to one object: that one is the selection, not the row just deselected.
+  store.selected = next.length === 1 ? (next[0] ?? row.id) : row.id;
+  anchor = store.selected;
 }
 
 function activate(row: TreeRow): void {
@@ -347,6 +348,13 @@ function runEntry(command: string, args: unknown): void {
           {{ entry.label }}
         </CommonContextMenuItem>
       </template>
+      <CommonContextMenuItem
+        v-if="menuEntries.length === 0 && menuRefs.length > 1"
+        disabled
+        data-testid="explorer.menu.none"
+      >
+        {{ t('explorer.menu.noActions') }}
+      </CommonContextMenuItem>
     </CommonContextMenuContent>
   </CommonContextMenu>
 </template>

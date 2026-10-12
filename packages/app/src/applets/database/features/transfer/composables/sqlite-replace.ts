@@ -43,7 +43,13 @@ export async function withConnectionClosed(
     finished.add(event.jobId);
     if (event.jobId === jobId) void reopen();
   });
-  await ctx.core.connections.close({ id: connectionId });
+  try {
+    await ctx.core.connections.close({ id: connectionId });
+  } catch (error) {
+    // Still open: nothing to reopen, only the listener to drop.
+    stop();
+    throw error;
+  }
   try {
     jobId = await start();
   } catch (error) {
