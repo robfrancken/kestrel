@@ -26,7 +26,7 @@ import { defaultRestoreOptions, isPlainSql } from '../composables/backup-options
 import { submitConfirmed } from '../composables/confirm';
 import { isOpen, withConnectionClosed } from '../composables/sqlite-replace';
 import { connectionTarget } from '../composables/target';
-import { restoreTools, toolReady, useTools } from '../composables/tools';
+import { restoreTools, toolProblem, toolReady, useTools } from '../composables/tools';
 import { useJobsStore } from '../stores/jobs';
 import { useTransferUiStore } from '../stores/ui';
 import PathInput from './PathInput.vue';
@@ -179,11 +179,21 @@ async function start(): Promise<void> {
     busy.value = false;
   }
 }
+const toolAlert = computed(() => {
+  const problem = toolProblem(tools.tools.value, needed.value);
+  return problem.kind === 'unsuitable'
+    ? t('transfer.tools.unsuitable', { name: problem.name, note: problem.note })
+    : t('transfer.tools.missing', { name: needed.value.join(' / ') });
+});
 </script>
 
 <template>
   <CommonDialog :open="target !== null" @update:open="(open: boolean) => !open && ui.close()">
-    <CommonDialogContent v-if="target" class="sm:max-w-xl" data-testid="transfer.restore.dialog">
+    <CommonDialogContent
+      v-if="target"
+      class="sm:max-w-xl max-h-[calc(100vh-2rem)] overflow-y-auto"
+      data-testid="transfer.restore.dialog"
+    >
       <CommonDialogHeader>
         <CommonDialogTitle>{{ t('transfer.restore.title') }}</CommonDialogTitle>
         <CommonDialogDescription data-testid="transfer.restore.target">{{
@@ -192,7 +202,7 @@ async function start(): Promise<void> {
             : t('transfer.target.connection', { connection: target.name })
         }}</CommonDialogDescription>
       </CommonDialogHeader>
-      <form class="grid gap-4" @submit.prevent="start">
+      <form class="grid min-w-0 gap-4" @submit.prevent="start">
         <div class="grid gap-1">
           <CommonLabel for="transfer-restore-path">{{ t('transfer.restore.file') }}</CommonLabel>
           <PathInput
@@ -263,9 +273,7 @@ async function start(): Promise<void> {
             variant="destructive"
             data-testid="transfer.restore.toolMissing"
           >
-            <CommonAlertDescription>{{
-              t('transfer.tools.missing', { name: needed.join(' / ') })
-            }}</CommonAlertDescription>
+            <CommonAlertDescription>{{ toolAlert }}</CommonAlertDescription>
           </CommonAlert>
           <ErrorBlock
             v-if="tools.error.value"
@@ -273,7 +281,9 @@ async function start(): Promise<void> {
             data-testid="transfer.restore.toolsError"
           />
         </template>
-        <p v-if="summary" class="text-sm" data-testid="transfer.restore.summary">{{ summary }}</p>
+        <p v-if="summary" class="text-sm [overflow-wrap:anywhere]" data-testid="transfer.restore.summary">
+          {{ summary }}
+        </p>
         <CommonAlert v-if="inUse" variant="destructive" data-testid="transfer.restore.sqliteInUse">
           <CommonAlertDescription class="grid gap-2">
             <span>{{ t('transfer.restore.sqliteInUse') }}</span>

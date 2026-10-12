@@ -301,16 +301,10 @@ test(
   },
 );
 
-test.fail(
+test(
   'the object tree follows a rename or drop made from its own menu',
   {
     tag: ['@STRUCT-3', '@NAV-1'],
-    annotation: {
-      type: 'bug',
-      description:
-        'After renaming or dropping a table, schema or database through the structure dialogs, the change runs ' +
-        'but the explorer tree keeps the old object until a manual refresh.',
-    },
   },
   async ({ page, core, dataDir }) => {
     await openSqlite(page, core, dataDir);

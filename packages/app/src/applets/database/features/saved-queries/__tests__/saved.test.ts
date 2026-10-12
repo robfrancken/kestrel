@@ -12,6 +12,7 @@ import {
   type TestApp,
 } from '../../../../../shell/__tests__/harness';
 import { defineFeature } from '../../../../../shell/types';
+import { attach } from '../composables/host';
 import { buildTree, createLibrary } from '../composables/library';
 import feature from '../feature';
 import catalog from '../locales/en.json';
@@ -152,6 +153,36 @@ const drag = async (from: string, to: string): Promise<void> => {
 const list = () => app!.shell.core.client.savedQueries.list();
 
 describe('saved-queries panel', () => {
+  // WP 3.6, CONS-1: a library that failed to load looked like an empty one.
+  it('shows a load failure with Retry, not the empty state', async () => {
+    await mount();
+    // A library over a savedQueries.list that fails until `failing` is cleared.
+    const ctx = app!.shell.featureContext;
+    let failing = true;
+    const real = ctx.core.savedQueries;
+    const api = new Proxy(real, {
+      get: (target, prop) =>
+        prop === 'list'
+          ? () => (failing ? Promise.reject(new Error('disk is gone')) : target.list())
+          : (Reflect.get(target, prop) as unknown),
+    });
+    attach({
+      ...ctx,
+      core: new Proxy(ctx.core, {
+        get: (t, p) => (p === 'savedQueries' ? api : (Reflect.get(t, p) as unknown)),
+      }),
+    });
+    await app!.shell.featureContext.commands.execute('savedQueries.show');
+    await settle(50);
+    const error = await waitFor('saved-queries.error');
+    expect(error.textContent).toContain('disk is gone');
+    expect(byTestId('saved-queries.empty')).toBeNull();
+    failing = false;
+    await click('saved-queries.error.retry');
+    await waitFor(`saved-queries.query.${TOP}`);
+    expect(byTestId('saved-queries.error')).toBeNull();
+  });
+
   it('lists folders and queries from savedQueries.list', async () => {
     await openPanel();
     expect(byTestId(`saved-queries.folder.${REPORTS}`)?.textContent).toContain('Reports');

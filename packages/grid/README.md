@@ -56,21 +56,21 @@ range over reordered, hidden or pinned columns splits into one `RowRange` per co
 Mod is ⌘ on macOS and Ctrl elsewhere (03 §7.2). Keys with Alt or the other platform's modifier pass through to
 the app.
 
-| Key                            | Action                                                                                      |
-| ------------------------------ | ------------------------------------------------------------------------------------------- |
-| Arrows, Page Up/Down, Home/End | Move the active cell; the grid scrolls it into view                                         |
-| Mod+Arrows, Mod+Home/End       | Jump to the first or last row or column, or the grid's corners                              |
-| Shift + any of the above       | Extend the selection's far corner; the active cell stays                                    |
-| Tab / Shift+Tab                | Next or previous cell, wrapping rows; past the grid's ends focus leaves the grid            |
-| Mod+A                          | Select all                                                                                  |
-| Mod+C                          | Emit `copy` (TSV, no headers); the owner formats and writes the clipboard                   |
-| Mod+V                          | Read clipboard text, parse TSV or CSV, emit `paste` at the active cell                      |
-| Delete / Backspace             | Whole rows selected: emit `delete-rows`. Otherwise clear the selected cells (see Editing)   |
-| Space                          | Emit `open-cell` (row detail)                                                               |
-| Escape                         | Collapse the selection to the active cell; with nothing to collapse, the key is the owner's |
-| Enter / F2                     | Edit the active cell                                                                        |
-| A printable character          | Edit the active cell, starting from that character                                          |
-| Shift+F10, context-menu key    | Open the context menu at the active cell                                                    |
+| Key                            | Action                                                                                                   |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| Arrows, Page Up/Down, Home/End | Move the active cell; the grid scrolls it into view                                                      |
+| Mod+Arrows, Mod+Home/End       | Jump to the first or last row or column, or the grid's corners                                           |
+| Shift + any of the above       | Extend the selection's far corner; the active cell stays                                                 |
+| Tab / Shift+Tab                | Next or previous cell, wrapping rows; past the grid's ends, or right after Escape, focus leaves the grid |
+| Mod+A                          | Select all                                                                                               |
+| Mod+C                          | Emit `copy` (TSV, no headers); the owner formats and writes the clipboard                                |
+| Mod+V                          | Read clipboard text, parse TSV or CSV, emit `paste` at the active cell                                   |
+| Delete / Backspace             | Whole rows selected: emit `delete-rows`. Otherwise clear the selected cells (see Editing)                |
+| Space                          | Emit `open-cell` (row detail)                                                                            |
+| Escape                         | Collapse the selection to the active cell; with nothing to collapse, the key is the owner's              |
+| Enter / F2                     | Edit the active cell                                                                                     |
+| A printable character          | Edit the active cell, starting from that character                                                       |
+| Shift+F10, context-menu key    | Open the context menu at the active cell                                                                 |
 
 Mod+V is the only time the grid reads the clipboard. Paste parsing (`src/clipboard/`) handles quoted cells with
 embedded delimiters, line breaks and doubled quotes, CRLF, and one trailing line break. A tab outside quotes

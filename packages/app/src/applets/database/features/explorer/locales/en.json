@@ -17,6 +17,7 @@
     },
     "header": {
       "database": "Database: {name}",
+      "chooseDatabase": "Choose a database",
       "switchDatabase": "Switch database"
     },
     "switcher": {

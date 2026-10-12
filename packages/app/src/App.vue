@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { CommonSonner } from '@suite/ui-kit';
 import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 import DevGallery from './dev/DevGallery.vue';
 import { useDevGalleryRoute } from './dev/route';
@@ -16,6 +17,11 @@ import { useShellInternal } from './shell/use-shell';
 
 const shell = useShellInternal();
 const gallery = useDevGalleryRoute();
+const { t } = useI18n();
+const appletTitle = computed(() => {
+  const applet = shell.registry.applets.find((a) => a.id === shell.workspace.activeApplet);
+  return applet ? t(applet.title) : '';
+});
 // Database shows its connection workspace once a connection is active (spec 01 §5.1). A later applet shows its
 // welcome view until its own spec defines its workspace.
 const showWorkspace = computed(
@@ -33,13 +39,18 @@ const showWorkspace = computed(
     <DevGallery v-if="gallery" />
     <div v-else class="flex min-h-0 flex-1">
       <AppletSwitcher v-if="shell.registry.applets.length > 1" />
-      <div
+      <!-- The main landmark; a workspace gets the applet's title as its level-one heading, as the welcome view
+           has one of its own (WP 3.6, A11Y-9, A11Y-10). -->
+      <main
         class="flex min-h-0 min-w-0 flex-1 flex-col"
         :data-testid="`shell.applet.${shell.workspace.activeApplet}`"
       >
-        <ShellLayout v-if="showWorkspace" />
+        <template v-if="showWorkspace">
+          <h1 class="sr-only">{{ appletTitle }}</h1>
+          <ShellLayout />
+        </template>
         <WelcomeHost v-else />
-      </div>
+      </main>
     </div>
     <CommandPalette />
     <DialogHost />

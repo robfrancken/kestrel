@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonButton, CommonInput } from '@suite/ui-kit';
+import { CommonAlert, CommonAlertDescription, CommonButton, CommonInput } from '@suite/ui-kit';
 import { FolderPlus } from '@lucide/vue';
 import { refDebounced } from '@vueuse/core';
 import { computed, onMounted, ref } from 'vue';
@@ -149,8 +149,27 @@ onMounted(() => void library.load());
         <FolderPlus class="size-3.5" />
       </CommonButton>
     </div>
+    <!-- A failed load isn't an empty library (WP 3.6, CONS-1). -->
+    <CommonAlert
+      v-if="library.error.value"
+      variant="destructive"
+      class="m-2"
+      data-testid="saved-queries.error"
+    >
+      <CommonAlertDescription class="grid gap-2">
+        <span>{{ t('saved-queries.loadFailed', { message: library.error.value }) }}</span>
+        <CommonButton
+          size="sm"
+          variant="outline"
+          class="justify-self-start"
+          data-testid="saved-queries.error.retry"
+          @click="library.load()"
+          >{{ t('saved-queries.retry') }}</CommonButton
+        >
+      </CommonAlertDescription>
+    </CommonAlert>
     <div
-      v-if="library.loaded.value && rows.length === 0"
+      v-else-if="library.loaded.value && rows.length === 0"
       class="min-h-0 flex-1"
       data-testid="saved-queries.empty"
     >

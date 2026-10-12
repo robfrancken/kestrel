@@ -133,7 +133,21 @@ describe('versions', () => {
     expect(compatibility('pg_restore', 18, 14)).toEqual({ compatible: true });
     expect(compatibility('pg_dump', null, 17)).toEqual({ compatible: null });
     expect(compatibility('psql', 12, 17)).toEqual({ compatible: true });
-    expect(compatibility('mysqldump', 9, 8)).toEqual({ compatible: true });
+    expect(compatibility('mysql', 9, 8, 'mysql')).toEqual({ compatible: true });
+  });
+
+  // #82: mysqldump 9 dumps a MySQL 8.4 server with options the server rejects.
+  it("needs mysqldump no newer than a MySQL server's major", () => {
+    const newer = compatibility('mysqldump', 9, 8, 'mysql');
+    expect(newer.compatible).toBe(false);
+    expect(newer.note).toBe(
+      'mysqldump 9 is newer than the server (8); install mysqldump 8, or set its path.',
+    );
+    expect(compatibility('mysqldump', 8, 8, 'mysql')).toEqual({ compatible: true });
+    expect(compatibility('mysqldump', 8, 9, 'mysql')).toEqual({ compatible: true });
+    expect(compatibility('mysqldump', null, 8, 'mysql')).toEqual({ compatible: null });
+    // MariaDB numbers its majors on another scale; the rule is MySQL's.
+    expect(compatibility('mysqldump', 11, 10, 'mariadb')).toEqual({ compatible: true });
   });
 });
 

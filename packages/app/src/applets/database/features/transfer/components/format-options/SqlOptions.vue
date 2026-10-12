@@ -4,7 +4,9 @@ import { useI18n } from 'vue-i18n';
 
 import type { SqlState } from '../../composables/export-options';
 
-// SQL INSERTs: rows per statement, an optional CREATE TABLE, and the table name to write.
+// SQL INSERTs: rows per statement, an optional CREATE TABLE, and the table name to write. Several tables each write
+// into their own name, so they get no name field (#80).
+withDefaults(defineProps<{ tableName?: boolean }>(), { tableName: true });
 const model = defineModel<SqlState>({ required: true });
 const { t } = useI18n();
 
@@ -31,7 +33,7 @@ function setRows(value: string | number): void {
         @update:model-value="setRows"
       />
     </div>
-    <div class="grid gap-1">
+    <div v-if="tableName" class="grid gap-1">
       <CommonLabel for="transfer-export-table-name">{{ t('transfer.export.sql.tableName') }}</CommonLabel>
       <CommonInput
         id="transfer-export-table-name"

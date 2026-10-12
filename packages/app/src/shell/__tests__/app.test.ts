@@ -92,7 +92,59 @@ describe('extension points (criterion 1)', () => {
   });
 });
 
+describe('landmarks (WP 3.6, A11Y-9, A11Y-10)', () => {
+  it('puts the applet in a main landmark with one level-one heading, on the welcome view and in a workspace', async () => {
+    app = await mountTestApp();
+    expect(document.querySelectorAll('main')).toHaveLength(1);
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    expect(document.querySelectorAll('main')).toHaveLength(1);
+    expect(document.querySelectorAll('h1')).toHaveLength(1);
+  });
+});
+
+describe('tab strip (WP 3.6, A11Y-4)', () => {
+  it('has no focusable control inside a tab; its close button is for the mouse, Mod+W for the keyboard', async () => {
+    app = await mountTestApp();
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    const id = app.shell.tabs.open({
+      type: 'fixture.note',
+      title: 'x',
+      connectionId: CONNECTION_IDS.localSqlite,
+      pinned: false,
+      payload: { text: 'x' },
+    });
+    await settle();
+    const tab = byTestId(`shell.tab.${id}`);
+    expect(tab?.querySelectorAll('button, input, a[href], [tabindex]:not([tabindex="-1"])')).toHaveLength(0);
+    byTestId(`shell.tab.${id}.close`)?.click();
+    await settle();
+    expect(app.shell.workspace.tabs.map((t) => t.id)).not.toContain(id);
+  });
+});
+
+describe('panel tab lists (WP 3.6, A11Y-2)', () => {
+  it('hold only tabs; Close sits beside the list', async () => {
+    app = await mountTestApp();
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    app.shell.panels.open('fixture.log');
+    await waitFor('shell.panel.bottom.fixture.log');
+    const lists = [...document.querySelectorAll('[data-testid^="shell.panel."] [role="tablist"]')];
+    expect(lists.length).toBeGreaterThan(0);
+    for (const list of lists) expect(list.querySelectorAll('button:not([role="tab"])')).toHaveLength(0);
+  });
+});
+
 describe('palette and keybindings (criterion 2)', () => {
+  // WP 3.6, A11Y-3: a combobox needs aria-expanded (axe aria-required-attr) and a name.
+  it('marks its input as an expanded, named combobox', async () => {
+    app = await mountTestApp();
+    key('P', { code: 'KeyP', ctrlKey: true, shiftKey: true });
+    await settle();
+    const input = byTestId('shell.palette.input');
+    expect(input?.getAttribute('aria-expanded')).toBe('true');
+    expect(input?.getAttribute('aria-label')).toBeTruthy();
+  });
+
   it('lists commands with shortcuts, filters fuzzily, and runs the chosen one', async () => {
     app = await mountTestApp();
     key('P', { code: 'KeyP', ctrlKey: true, shiftKey: true });
@@ -310,6 +362,13 @@ describe('accent (criterion 6)', () => {
     app.shell.workspace.setActiveConnection(null);
     await settle();
     expect(document.documentElement.style.getPropertyValue('--accent-window')).toBe('');
+  });
+
+  it('draws the strip 4 px tall, as 03 §3 says, so it can be noticed', async () => {
+    app = await mountTestApp();
+    const strip = byTestId('shell.accent');
+    // 4 px exactly: Tailwind's h-1 is 0.25rem, which is 3.5 px at the app's 14 px root size.
+    expect(strip?.classList.contains('h-[4px]')).toBe(true);
   });
 });
 

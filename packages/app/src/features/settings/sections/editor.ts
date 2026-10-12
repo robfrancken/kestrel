@@ -1,6 +1,6 @@
 import type { SettingsSectionDefinition } from '../../../shell/types';
 
-// Editor (WP 2.7 item 3).
+// Editor (WP 2.7 item 3), with how its statements run (#74).
 export const editorSection: SettingsSectionDefinition = {
   id: 'editor',
   title: 'settings.section.editor',
@@ -13,5 +13,7 @@ export const editorSection: SettingsSectionDefinition = {
     'editor.wordWrap',
     'editor.autocomplete',
     'editor.formatKeywordCase',
+    'query.stopOnError',
+    'query.statementTimeoutSeconds',
   ],
 };

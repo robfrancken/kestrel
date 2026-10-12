@@ -48,6 +48,21 @@ function onDrop(target: TabState): void {
 }
 
 function onKeydown(event: KeyboardEvent, index: number): void {
+  // Shift+F10 and the context-menu key open the tab's menu, as a right-click does (WP 3.6, A11Y-13).
+  if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+    event.preventDefault();
+    const element = event.currentTarget as HTMLElement;
+    const box = element.getBoundingClientRect();
+    element.dispatchEvent(
+      new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        clientX: box.left + 8,
+        clientY: box.bottom,
+      }),
+    );
+    return;
+  }
   const tabs = shell.workspace.tabs;
   const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
   if (step === 0) return;
@@ -92,17 +107,18 @@ function onKeydown(event: KeyboardEvent, index: number): void {
             <Pin v-if="tab.pinned" class="size-3" :data-testid="`shell.tab.${tab.id}.pinned`" />
             <component :is="iconOf(tab)" v-else-if="iconOf(tab)" class="size-3.5" />
             <span class="truncate">{{ titleOf(tab) }}</span>
-            <CommonButton
+            <!-- For the mouse only: a button inside a tab is a nested control (WP 3.6, A11Y-4). The keyboard
+                 closes the tab with Mod+W or its context menu. -->
+            <span
               v-if="!tab.pinned"
-              size="icon-xs"
-              variant="ghost"
-              class="opacity-60 group-hover:opacity-100"
-              :aria-label="t('shell.tabs.close')"
+              aria-hidden="true"
+              class="hover:bg-accent inline-flex size-5 items-center justify-center rounded-sm opacity-60 group-hover:opacity-100"
+              :title="t('shell.tabs.close')"
               :data-testid="`shell.tab.${tab.id}.close`"
               @click.stop="closing(shell.tabs.close(tab.id))"
             >
               <X class="size-3" />
-            </CommonButton>
+            </span>
           </div>
         </CommonContextMenuTrigger>
         <CommonContextMenuContent>

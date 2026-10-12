@@ -29,7 +29,7 @@ const { t } = useI18n();
       <EnvironmentBadge class="ml-auto shrink-0" :environment="store.config.environment" />
     </div>
     <div class="text-muted-foreground truncate text-xs" data-testid="explorer.header.version">
-      {{ store.info.serverVersion }}
+      {{ store.serverVersion }}
     </div>
     <div class="flex items-center gap-1">
       <DatabaseSwitcher v-if="store.capabilities?.multipleDatabases">
@@ -40,7 +40,12 @@ const { t } = useI18n();
           :aria-label="t('explorer.header.switchDatabase')"
           data-testid="explorer.header.database"
         >
-          <span class="truncate">{{ t('explorer.header.database', { name: store.database ?? '' }) }}</span>
+          <span v-if="store.database !== null" class="truncate">{{
+            t('explorer.header.database', { name: store.database })
+          }}</span>
+          <span v-else class="text-muted-foreground truncate" data-testid="explorer.header.noDatabase">{{
+            t('explorer.header.chooseDatabase')
+          }}</span>
           <ChevronDown class="ml-auto size-3.5" />
         </CommonButton>
       </DatabaseSwitcher>

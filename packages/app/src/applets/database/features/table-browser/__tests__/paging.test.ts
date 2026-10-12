@@ -231,6 +231,31 @@ describe('toolbar', () => {
     expect(byTestId('tableBrowser.toolbar.pending')).toBeNull();
   });
 
+  // #79: the contributions see the applied filters and sort, as plain data that can cross the message port.
+  it("gives the contributions the table's filters and sort", async () => {
+    const seen: unknown[] = [];
+    const capture = defineFeature({
+      id: 'capture-fixture',
+      commands: [{ id: 'transfer.export', title: 'fixture.openNote', run: () => undefined }],
+      menus: [
+        {
+          menu: 'tableToolbar',
+          command: 'transfer.export',
+          args: (ctx) => void seen.push(ctx.target),
+        },
+      ],
+    });
+    app = await mountTable({ features: [{ feature: capture, applet: 'database' }] });
+    const controller = await openTable(app, sqliteRef('orders'));
+    await controller.quickFilter('id', 'lte', 10);
+    await controller.setSort([{ column: 'id', direction: 'desc' }]);
+    await settle();
+    const target = seen.at(-1) as { filters?: unknown; sort?: unknown };
+    expect(target.filters).toMatchObject({ type: 'group' });
+    expect(target.sort).toEqual([{ column: 'id', direction: 'desc' }]);
+    expect(() => structuredClone(target)).not.toThrow();
+  });
+
   it('hides Structure when structure.open is missing', async () => {
     app = await mountTable();
     await openTable(app, sqliteRef('orders'));

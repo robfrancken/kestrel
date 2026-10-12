@@ -204,6 +204,23 @@ describe('<DataGrid> keyboard', () => {
     expect((await press('Tab', { shiftKey: true })).defaultPrevented).toBe(true);
   });
 
+  // WP 3.6, A11Y-11: Tab walks every cell, so a big grid had no practical way out by keyboard. Escape, then Tab
+  // (or Shift+Tab), leaves it from any cell, as Escape then Tab leaves the SQL editor.
+  it('Escape then Tab leaves the grid from any cell; another key in between moves again', async () => {
+    const { press } = await setup();
+    await press('ArrowDown');
+    await press('ArrowRight');
+    await press('Escape');
+    expect((await press('Tab')).defaultPrevented).toBe(false);
+    await press('Escape');
+    // A real Shift+Tab sends Shift's own keydown first; it mustn't cancel the way out.
+    await press('Shift', { shiftKey: true });
+    expect((await press('Tab', { shiftKey: true })).defaultPrevented).toBe(false);
+    await press('Escape');
+    await press('ArrowRight');
+    expect((await press('Tab')).defaultPrevented).toBe(true);
+  });
+
   it('Mod+arrow jumps to the last row and scrolls it into view', async () => {
     const { wrapper, viewport, press } = await setup();
     await press('ArrowDown');

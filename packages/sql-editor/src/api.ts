@@ -37,6 +37,8 @@ export interface SqlEditorProps {
   noStatementHint?: string;
   /** CodeMirror phrases (search panel and so on), for localization. */
   phrases?: Record<string, string>;
+  /** The text area's accessible name (WP 3.6, A11Y-5); the host passes it localized. */
+  label?: string;
 }
 
 /** What a template ref to <SqlEditor> exposes. */

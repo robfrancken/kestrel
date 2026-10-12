@@ -38,7 +38,9 @@ const severalExportable = (c: MenuContext): boolean => {
 };
 const tableSource = (c: MenuContext): { source: ExportSource } | undefined => {
   const ref = targetRef(c);
-  return ref ? { source: { kind: 'table', ref, filters: null, sort: [] } } : undefined;
+  return ref
+    ? { source: { kind: 'table', ref, filters: c.target?.filters ?? null, sort: c.target?.sort ?? [] } }
+    : undefined;
 };
 
 /** The result a result toolbar names, when it names one; otherwise the toolbar adds `resultId` to the args itself. */

@@ -93,6 +93,20 @@ describe('completion sources', () => {
     expect(labels(await complete('SELECT order_t|'))).toContain('order_total');
   });
 
+  // WP 3.6 final review: a built-in (no schema) whose name is a reserved word inserts bare, not as `left`(…),
+  // which MySQL would read as a stored function.
+  it('inserts built-in functions by their bare name, even reserved words', async () => {
+    const schema: CompletionSchema = {
+      ...SCHEMA,
+      defaultSchema: 'shop',
+      schemas: ['shop'],
+      tables: [],
+      functions: [{ schema: null, name: 'left', signature: null }],
+    };
+    const result = await complete('SELECT lef|', { dialect: 'mysql', schemaProvider: provider(schema) });
+    expect(applied(result, 'left')).toBe('left');
+  });
+
   it('offers the tables of a schema after "schema."', async () => {
     const result = await complete('SELECT * FROM analytics.|');
     expect(labels(result)).toEqual(['daily_sales']);

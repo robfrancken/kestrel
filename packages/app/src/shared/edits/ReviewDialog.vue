@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { FtError } from '@suite/contracts';
-import { SqlEditor, type EditorSettings } from '@suite/sql-editor';
+import type { EditorSettings } from '@suite/sql-editor';
 import type { SqlDialect } from '@suite/sql-tools';
 import {
   CommonButton,
@@ -14,6 +14,7 @@ import {
 import { computed } from 'vue';
 
 import ErrorBlock from '../components/ErrorBlock.vue';
+import SqlPreview from '../components/SqlPreview.vue';
 import type { ReviewLabels } from './review';
 
 // "Review & commit" (WP 2.2 item 6, SAFE-5): the exact statements edits.preview returned, read-only, then Commit or
@@ -55,13 +56,13 @@ const sql = computed(() => props.statements.join('\n'));
       <p v-if="loading" class="text-muted-foreground text-sm" data-testid="edits.review.loading">
         {{ labels.loading }}
       </p>
-      <div
+      <SqlPreview
         v-else-if="statements.length > 0"
-        class="min-h-0 overflow-auto rounded-md border"
-        data-testid="edits.review.sql"
-      >
-        <SqlEditor :model-value="sql" :dialect="dialect" :settings="settings ?? DEFAULT_SETTINGS" read-only />
-      </div>
+        :sql="sql"
+        :dialect="dialect"
+        :settings="settings ?? DEFAULT_SETTINGS"
+        test-id="edits.review.sql"
+      />
       <div v-if="warnings.length > 0" class="text-sm" data-testid="edits.review.warnings">
         <p class="font-medium">{{ labels.warnings }}</p>
         <ul class="list-disc pl-5">

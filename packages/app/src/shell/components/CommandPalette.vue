@@ -101,6 +101,8 @@ function onKeydown(event: KeyboardEvent): void {
         class="rounded-none border-0 border-b shadow-none focus-visible:ring-0"
         :placeholder="t('shell.palette.placeholder')"
         role="combobox"
+        aria-expanded="true"
+        :aria-label="t('shell.palette.title')"
         aria-controls="shell-palette-list"
         :aria-activedescendant="flat[highlighted] ? `shell-palette-${flat[highlighted]?.index}` : undefined"
         data-testid="shell.palette.input"

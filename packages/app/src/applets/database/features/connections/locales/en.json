@@ -262,6 +262,7 @@
       "keyboardInteractive": {
         "title": "The SSH server asks"
       }
-    }
+    },
+    "menuFailed": "Couldn't run {action}"
   }
 }

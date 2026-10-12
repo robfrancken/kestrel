@@ -172,6 +172,16 @@ describe('console panel', () => {
     expect(rows()).toHaveLength(2);
   });
 
+  // WP 3.6, CONS-2: "No statements yet" contradicted "No statements match these filters".
+  it('says no matches, not "yet", when the filters hide every statement', async () => {
+    await openPanel();
+    await emit({ sql: 'SELECT editor', origin: 'editor' });
+    await choose('console-log.filter.origin', 'grid');
+    const empty = await waitFor('console-log.empty');
+    expect(empty.textContent).toContain('No matches');
+    expect(empty.textContent).not.toContain('yet');
+  });
+
   it('copies the SQL of an entry', async () => {
     await openPanel();
     await emit({ sql: 'SELECT copy_me' });

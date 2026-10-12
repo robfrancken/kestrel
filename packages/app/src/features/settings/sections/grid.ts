@@ -1,6 +1,6 @@
 import type { SettingsSectionDefinition } from '../../../shell/types';
 
-// Data grid (WP 2.7 item 3), with the query limits that decide what the grid receives.
+// Data grid (WP 2.7 item 3), with the result limit that decides what the grid receives.
 export const gridSection: SettingsSectionDefinition = {
   id: 'grid',
   title: 'settings.section.grid',
@@ -13,7 +13,5 @@ export const gridSection: SettingsSectionDefinition = {
     'grid.rowNumbers',
     'grid.alternateRows',
     'query.maxResultRows',
-    'query.stopOnError',
-    'query.statementTimeoutSeconds',
   ],
 };
