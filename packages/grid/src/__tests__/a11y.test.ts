@@ -36,6 +36,20 @@ async function afterScroll(wrapper: VueWrapper) {
 }
 
 describe('grid semantics', () => {
+  // WP 3.6, A11Y-1: a pane part with no cells of its own is role="none", which allows no aria-rowindex.
+  it('gives a presentational row part no row attributes', async () => {
+    // Row numbers and no pinned columns: the pinned pane holds only the gutter.
+    const { source, load } = makeSource(100, makeColumns(5, 0));
+    load(0, 100);
+    const wrapper = await render(source, { rowNumbers: true });
+    const parts = wrapper.findAll('.grid-row[role="none"]');
+    expect(parts.length).toBeGreaterThan(0);
+    for (const part of parts) {
+      expect(part.attributes('aria-rowindex')).toBeUndefined();
+      expect(part.attributes('aria-busy')).toBeUndefined();
+    }
+  });
+
   it('the focusable scroll element is the grid, with the virtual size and a name', async () => {
     const { grid } = await setup();
     expect(grid.attributes('data-testid')).toBe('grid.viewport');

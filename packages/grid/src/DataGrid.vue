@@ -802,7 +802,8 @@ function onSelectColumn(key: string, extend: boolean): void {
 // Accessibility (WP 1.9 item 10). The focused scroll element is the grid; it points at the active cell with
 // aria-activedescendant while that cell is rendered (a jump scrolls it in first). A row's pinned and scrolling
 // parts are two ARIA rows with the same aria-rowindex: axe and the WAI-ARIA tree need gridcells inside a row
-// element, and the panes keep them in separate DOM parents (aria-owns doesn't reparent them for axe).
+// element, and the panes keep them in separate DOM parents (aria-owns doesn't reparent them for axe). A part with
+// no columns of its own is role="none" and carries no row attributes (WP 3.6, A11Y-1).
 const gridId = useId();
 
 const activeDescendant = computed(() => {
@@ -959,8 +960,8 @@ const px = (value: number) => `${value}px`;
                   :data-inserted="row.overlay.inserted ? '' : undefined"
                   :data-deleted="row.overlay.deleted ? '' : undefined"
                   :data-placeholder="row.cells ? undefined : ''"
-                  :aria-rowindex="ariaRowIndex(row.index)"
-                  :aria-busy="row.cells ? undefined : 'true'"
+                  :aria-rowindex="pinnedColumns.length ? ariaRowIndex(row.index) : undefined"
+                  :aria-busy="pinnedColumns.length && !row.cells ? 'true' : undefined"
                   :style="{ transform: `translateY(${row.top}px)` }"
                 >
                   <div
@@ -1056,8 +1057,8 @@ const px = (value: number) => `${value}px`;
                   :data-inserted="row.overlay.inserted ? '' : undefined"
                   :data-deleted="row.overlay.deleted ? '' : undefined"
                   :data-placeholder="row.cells ? undefined : ''"
-                  :aria-rowindex="ariaRowIndex(row.index)"
-                  :aria-busy="row.cells ? undefined : 'true'"
+                  :aria-rowindex="scrollingColumns.length ? ariaRowIndex(row.index) : undefined"
+                  :aria-busy="scrollingColumns.length && !row.cells ? 'true' : undefined"
                   :style="{ transform: `translateY(${row.top}px)` }"
                 >
                   <template v-if="row.cells">
