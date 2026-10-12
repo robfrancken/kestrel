@@ -3,7 +3,8 @@ import type { CommandRegistry } from './commands';
 import { chordFromEvent, isGlobalChord, type Keymap } from './keybindings';
 
 // Keyboard dispatch (WP 0.4 item 6). Typing in an input or an editor never triggers single-key bindings; chords
-// with Ctrl, Cmd or Alt, and function keys, work everywhere.
+// with Ctrl, Cmd or Alt, and function keys, work everywhere. Editor-internal keys (`editorKey`) belong to the SQL
+// editor and are never dispatched here.
 
 const MODIFIER_KEYS = new Set(['shift', 'control', 'meta', 'alt', 'os']);
 
@@ -22,7 +23,9 @@ export function installKeyboard(
     const id = deps
       .keymap()
       .commandsFor(chord)
-      .find((candidate) => deps.commands.enabled(candidate));
+      .find(
+        (candidate) => deps.commands.enabled(candidate) && deps.commands.get(candidate)?.editorKey !== true,
+      );
     if (id === undefined) return;
     const typing = isTypingTarget(event.target) || deps.context.focus === 'editor';
     if (typing && !isGlobalChord(chord)) return;

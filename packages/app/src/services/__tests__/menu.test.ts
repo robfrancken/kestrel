@@ -23,8 +23,12 @@ const registry = buildRegistry([
     menus: [
       { menu: 'app.query', command: 'missing.command' },
       { menu: 'app.help', command: 'x.help', title: 'x.helpTitle' },
+      { menu: 'app.edit', command: 'x.find', group: '9-find' },
     ],
-    commands: [{ id: 'x.help', title: 'x.t', when: () => false, run: () => undefined }],
+    commands: [
+      { id: 'x.help', title: 'x.t', when: () => false, run: () => undefined },
+      { id: 'x.find', title: 'x.find', keybinding: { key: 'Mod+F' }, editorKey: true, run: () => undefined },
+    ],
   },
 ]);
 const context = createContextKeys('darwin', (id) => registry.commands.has(id));
@@ -68,6 +72,12 @@ describe('the native menu model', () => {
     expect(model.menus.find((m) => m.id === 'app.help')?.items).toEqual([
       { type: 'command', commandId: 'x.help', label: '<x.helpTitle>', accelerator: null, enabled: false },
     ]);
+  });
+
+  it('gives editor-owned keys no accelerator, so the native menu never takes the key from the editor', () => {
+    const find = model.menus.find((m) => m.id === 'app.edit')?.items.find((i) => i.type === 'command');
+    expect(find).toMatchObject({ commandId: 'x.find', accelerator: null });
+    expect(keymap.chordFor('x.find')).not.toBeNull();
   });
 
   it('sends at most every 100 ms, and only when the model changed', () => {

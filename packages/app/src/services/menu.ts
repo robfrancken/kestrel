@@ -52,7 +52,8 @@ export function buildMenuModel(deps: {
         if (items.length > 0 && entry.group !== group) items.push({ type: 'separator' });
         group = entry.group;
         const command = commands.get(entry.command);
-        const chord = keymap.chordFor(entry.command);
+        // An editor-owned key (`editorKey`) shows no accelerator: Electron would take the key from the editor.
+        const chord = command?.editorKey ? null : keymap.chordFor(entry.command);
         const args = entry.args?.(context);
         items.push({
           type: 'command',

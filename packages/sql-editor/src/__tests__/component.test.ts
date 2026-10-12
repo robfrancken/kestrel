@@ -115,6 +115,18 @@ describe('<SqlEditor> component shell', () => {
     expect(typeof apiOf(wrapper).revealRange).toBe('function');
   });
 
+  it('runs its own editor commands through exec, so the app can offer them as commands (SQL-10)', async () => {
+    const { wrapper, view } = await mountEditor({ modelValue: 'SELECT 1;' });
+    const api = apiOf(wrapper);
+    expect(api.exec('editor.toggleComment')).toBe(true);
+    expect(view.state.doc.toString()).toBe('-- SELECT 1;');
+    expect(api.exec('editor.undo')).toBe(true);
+    expect(view.state.doc.toString()).toBe('SELECT 1;');
+    expect(api.exec('editor.find')).toBe(true);
+    expect(view.dom.querySelector('.cm-search')).not.toBeNull();
+    expect(api.exec('editor.nope')).toBe(false);
+  });
+
   it('emits cursor-change with the offset and selection', async () => {
     const { wrapper, view } = await mountEditor({ modelValue: 'SELECT 1;' });
     view.dispatch({ selection: { anchor: 2, head: 5 } });

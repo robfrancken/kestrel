@@ -72,6 +72,12 @@ export interface CommandDefinition<A> {
   category?: string;
   icon?: Component;
   keybinding?: KeybindingSpec;
+  /**
+   * The focused SQL editor handles this command's key itself (an editor-internal key, spec 03 §7.2), so the app's
+   * keyboard dispatch leaves it alone. It still shows in the palette and the keymap editor and can be rebound; the
+   * owner passes the user's override to the editor's `keymap` prop.
+   */
+  editorKey?: boolean;
   when?(ctx: ContextKeys): boolean;
   /** Default true. */
   palette?: boolean;
