@@ -31,8 +31,8 @@ second one is `baselines/macos.json`. Reproduce with the command shown.
 
 - **Reproduce:** `pnpm build && pnpm perf -- --only PERF-2`. The per-process split is in the report JSON:
   `outcomes[].details[].footprintMbByType` and `mbByType` for the working set.
-- **Still open:** the renderer's start-up chunk and the composited layers (renderer + GPU). Both wait for WP 3.6
-  (perf/MEMORY.md items 7 and 8).
+- **After WP 3.6 (items 7–8):** lazy formatter and dialogs: −6 MB of renderer, total about 188 MB in the probe.
+  The composited layers turned out to be one painted screen at 2×: nothing to fix (perf/MEMORY.md).
 
 ## PERF-3: the first rows reach the screen about 250 ms after the driver delivers them
 

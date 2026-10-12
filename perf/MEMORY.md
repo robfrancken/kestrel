@@ -81,6 +81,34 @@ the item targets.)
   run back to back, shows no difference: PERF-1 818/1,210 ms old vs 828/1,022 ms new; PERF-8 113k/51k old vs
   110k/120k rows/s new. The baseline was recorded at load 7.
 
+## Items 7 and 8, after WP 3.6 (2026-10-13)
+
+- **Item 7, smaller renderer start-up chunk: −6 MB in two steps** (renderer 67 → 65 → 63 MB; total 196 → 190 → 188).
+  `BUNDLE_WHY=<package> node perf/memory/bundle-report.ts` prints the import chain that puts a package in the entry
+  chunk.
+  - **sql-formatter** (≈ 200 KB unminified with nearley) was in the entry only because the query feature's
+    `query.format` command imported `formatTab` statically. It now imports it on first use (`QueryTab.vue`, already a
+    lazy chunk, keeps its own import).
+  - **The transfer overlay** (a status-bar item, so mounted from start-up) loaded all five of its dialogs. **The
+    connections overlay** (mounted by the welcome view) loaded the connection form and the known-hosts manager. Each
+    of those now loads the first time it opens and stays mounted after that. The opening dialog and the prompts stay
+    eager: connecting needs them at once.
+  - JS parsed at idle: about 1.1 → 0.94 MB (entry chunk 0.86 → 0.79 MB, minified).
+  - **Left in the entry:** zod (through `@suite/contracts`, which is frozen; a contracts PR would have to split the
+    schemas out of what the renderer imports at start), reka-ui, Vue, tailwind-merge (`ui-kit`'s `cn()`), vue-i18n,
+    vue-sonner (the shell's toasts) and every feature's `feature.ts` (the registry needs their commands and menus at
+    start).
+- **PERF-1 with item 7:** an A/B on PERF-1 alone, run back to back, read 1,212 vs 1,122 ms and 1,027 vs 972 ms with
+  vs without. Each "with" run happened to start at a higher load (40 vs 24, 60 vs 42); the differences are inside
+  this machine's noise. PERF-1 stays within its 2,000 ms budget. Item 7 only removes start-up work: the first open
+  of a dialog now reads one small local chunk.
+- **Item 8, composited layers: nothing to fix.** The probe now lists what could promote layers at idle (running
+  animations, `will-change`, `backdrop-filter`, 3D transforms, fixed elements, scrollers with something to scroll).
+  On the welcome-plus-explorer view the list is empty. The renderer's 15.4 MB of cc tile memory is exactly one
+  2400 × 1600 RGBA surface: one screen of the 1200 × 800 window at 2×, the minimum for a page painted everywhere. The
+  floor's blank page reads 3.9 MB only because Chromium doesn't store solid-colour tiles. The GPU process's extra
+  over the floor is the textures for that same surface.
+
 ## How it was measured
 
 All the tools are under `perf/memory/` (measuring only; nothing in the app changes):
