@@ -59,6 +59,26 @@ export class Shell {
     await expect(tab).toHaveCount(0);
   }
 
+  /** Runs an action of a tab's context menu: `close`, `closeOthers`, `closeToRight`… */
+  async tabMenu(tab: Locator, action: string): Promise<void> {
+    const testId = await tab.getAttribute('data-testid');
+    if (!testId) throw new Error('The tab has no test id.');
+    await tab.click({ button: 'right' });
+    await this.page.getByTestId(`${testId}.menu.${action}`).click();
+  }
+
+  /** Drags a tab onto another, reordering them. */
+  async dragTab(tab: Locator, onto: Locator): Promise<void> {
+    await tab.dragTo(onto);
+  }
+
+  /** The palette's items whose text matches, after typing `query`. */
+  async paletteItems(query: string): Promise<Locator> {
+    await this.openPalette();
+    await this.paletteInput.fill(query);
+    return this.palette.locator('[data-testid^="shell.palette.item."]');
+  }
+
   async openPalette(): Promise<void> {
     await this.page.keyboard.press('ControlOrMeta+Shift+P');
     await expect(this.paletteInput).toBeFocused();

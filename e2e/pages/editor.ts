@@ -99,4 +99,12 @@ export class Editor {
     await this.page.keyboard.press('Escape');
     await expect(findField).toBeHidden();
   }
+
+  /** The editor text's computed font size and family. */
+  async font(): Promise<{ size: string; family: string }> {
+    return this.content.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return { size: style.fontSize, family: style.fontFamily };
+    });
+  }
 }

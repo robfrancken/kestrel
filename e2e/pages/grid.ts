@@ -189,4 +189,11 @@ export class Grid {
       .evaluateAll((rows) => rows.map((row) => Number(row.getAttribute('aria-rowindex'))));
     return indexes.filter((index) => index >= 2).map((index) => index - 2);
   }
+
+  /** A data cell's computed font size, and its row's height. */
+  async metrics(row: number, column: string): Promise<{ fontSize: string; rowHeight: number }> {
+    const cell = await this.cell(row, column);
+    const fontSize = await cell.evaluate((el) => getComputedStyle(el).fontSize);
+    return { fontSize, rowHeight: (await this.row(row).boundingBox())?.height ?? 0 };
+  }
 }
