@@ -1,0 +1,22 @@
+id	value
+null	
+true	true
+false	false
+number	42.5
+nonFinite	NaN
+text	He said "hi", then left;\nnew line\ttab ünïcödé ✓
+emptyText	
+backslash	C:\\path
+bigint	9223372036854775807
+decimal	12345.678900
+date	2026-09-30
+time	13:45:00.123456+02
+timestamp	2026-09-30 13:45:00
+timestamptz	2026-09-30 13:45:00+00
+interval	1 day 02:00:00
+json	{"a":[1,2],"b":"x"}
+binary	\\xdeadbe
+bytes	\\x0102ff
+array	[1,"two",null]
+large	long text…
+other	(1,2)

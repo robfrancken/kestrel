@@ -1,0 +1,26 @@
+INSERT INTO "renamed" ("id", "value") VALUES
+  ('null', NULL),
+  ('true', TRUE),
+  ('false', FALSE),
+  ('number', 42.5);
+INSERT INTO "renamed" ("id", "value") VALUES
+  ('nonFinite', 'NaN'),
+  ('text', 'He said "hi", then left;
+new line	tab ünïcödé ✓'),
+  ('emptyText', ''),
+  ('backslash', E'C:\\path');
+INSERT INTO "renamed" ("id", "value") VALUES
+  ('bigint', 9223372036854775807),
+  ('decimal', 12345.678900),
+  ('date', '2026-09-30'),
+  ('time', '13:45:00.123456+02');
+INSERT INTO "renamed" ("id", "value") VALUES
+  ('timestamp', '2026-09-30 13:45:00'),
+  ('timestamptz', '2026-09-30 13:45:00+00'),
+  ('interval', '1 day 02:00:00'),
+  ('json', '{"a":[1,2],"b":"x"}');
+INSERT INTO "renamed" ("id", "value") VALUES
+  ('binary', E'\\xdeadbe'::bytea),
+  ('bytes', E'\\x0102ff'::bytea),
+  ('array', '{1,"two",NULL}'),
+  ('other', '(1,2)');

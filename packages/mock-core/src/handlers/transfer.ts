@@ -101,8 +101,9 @@ export default defineMockHandlers({
     sample: SAMPLE,
     inferred: [
       { name: 'id', dataType: 'integer' },
-      { name: 'name', dataType: 'varchar(255)' },
-      { name: 'email', dataType: 'varchar(255)' },
+      // Text that is not a number, boolean, date or JSON infers as `text` (WP 2.5 item 3), as the core does.
+      { name: 'name', dataType: 'text' },
+      { name: 'email', dataType: 'text' },
       { name: 'signed_up', dataType: 'date' },
     ],
     rowEstimate: 1200,
@@ -172,8 +173,10 @@ export default defineMockHandlers({
     };
   },
   'transfer.restore': ({ connectionId, filePath, options, confirmationToken }, { mock, origin }) => {
-    mock.ready(connectionId);
     const engine = asMockEngine(mock.connection(connectionId).engine);
+    // SQLite restores by replacing the file, which the core does only while no session uses it (INVALID_INPUT when
+    // open); the mock simulates either way. The others restore through the open connection's endpoint.
+    if (engine !== 'sqlite') mock.ready(connectionId);
     const statements = summarize(
       `${options.clean ? 'DROP TABLE IF EXISTS restored_rows;\n' : ''}CREATE TABLE restored_rows (id integer);\nINSERT INTO restored_rows VALUES (1);`,
       engine,

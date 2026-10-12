@@ -1,7 +1,14 @@
 import { createCoreClient, createMemoryPair, type ElectronPortLike, type RpcTransport } from '@suite/rpc';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { createMemoryStore, silentLogger, startCore, type CoreHandle, type ParentPortLike } from '../src';
+import {
+  createMemoryStore,
+  pendingHandlers,
+  silentLogger,
+  startCore,
+  type CoreHandle,
+  type ParentPortLike,
+} from '../src';
 
 const paths = { dataDir: '/nowhere/data', tempDir: '/nowhere/tmp', logsDir: '/nowhere/logs' };
 const handles: CoreHandle[] = [];
@@ -62,9 +69,10 @@ describe('startCore', () => {
     expect(drivers.map((d) => d.engine)).toEqual(['mysql', 'mariadb', 'postgres', 'sqlite']);
   });
 
-  it('answers other methods with UNSUPPORTED naming the owning WP', async () => {
-    const core = connectedClient(start());
-    await expect(core.jobs.list()).rejects.toMatchObject({
+  // Every catalog method has a handler since WP 2.5, so the stub is checked directly.
+  it('answers stubbed methods with UNSUPPORTED naming the owning WP', async () => {
+    const stub = pendingHandlers('2.5', ['jobs.list'])['jobs.list'] as () => Promise<never>;
+    await expect(stub()).rejects.toMatchObject({
       code: 'UNSUPPORTED',
       message: 'jobs.list is not implemented yet (WP 2.5)',
     });

@@ -1,0 +1,371 @@
+import { createHash } from 'node:crypto';
+import path from 'node:path';
+
+import {
+  ftError,
+  isFtError,
+  type ConfirmationRequired,
+  type CsvImportOptions,
+  type ImportTarget,
+  type ObjectRef,
+  type StatementSummary,
+} from '@suite/contracts';
+import type { Dialect } from '@suite/driver-api';
+import { classify } from '@suite/sql-tools';
+
+import { runtimeInternals } from '../../runtime/internals';
+import type { CoreServices, InternalSessionKey, JobHandle, ManagedSession, OriginPort } from '../../services';
+import { ensureOpen, jobSession, plural, throwIfCancelled } from '../common';
+import { createExportFormatter } from '../export/writer';
+import { createTempFileWriter, removeQuietly, type TempFileWriter } from '../io';
+import { readCsv } from './parse';
+import { readLayout } from './preview';
+
+// transfer.importCsv (WP 2.5 item 3): into an existing table through a column mapping, or a new table created first
+// through `structure`; gated with origin `import`; batched multi-row INSERTs capped by statement size, optionally in
+// one transaction; `onError: 'abort'` rolls back, `'skip'` writes the bad rows to `<file>.errors.csv`.
+
+/** The largest INSERT the import sends, in characters (well under every engine's packet and statement limits). */
+export const MAX_STATEMENT_CHARS = 1024 * 1024;
+
+export interface ImportParams {
+  filePath: string;
+  target: ImportTarget;
+  mapping: { source: number; target: string }[];
+  options: CsvImportOptions;
+  confirmationToken?: string;
+}
+
+const run = (signal: AbortSignal) => ({
+  origin: 'import' as const,
+  signal,
+  batchSize: 100,
+  onColumns: () => undefined,
+  onRows: () => Promise.resolve(),
+});
+
+/** The one connection the window has open, for a new table (its target names no connection). */
+function connectionOfWindow(services: CoreServices, origin: OriginPort): string {
+  const internals = runtimeInternals(services);
+  const open = services.store.connections
+    .list()
+    .map((c) => c.id)
+    .filter((id) => {
+      if (!services.connections.info(id)) return false;
+      try {
+        return internals.connections.ready(id).origins.has(origin.id);
+      } catch {
+        return false;
+      }
+    });
+  if (open.length !== 1)
+    throw ftError(
+      'INVALID_INPUT',
+      open.length === 0
+        ? 'Open the connection to import into'
+        : 'Several connections are open in this window',
+    );
+  return open[0]!;
+}
+
+/** Engines that store booleans as integers: true/false become 1/0 in boolean-like columns. */
+const NUMERIC_BOOLEANS = new Set(['mysql', 'mariadb', 'sqlite']);
+const BOOLEAN_TYPE = /^(bool|boolean|tinyint\(1\)|bit|bit\(1\))$/i;
+
+interface Plan {
+  connectionId: string;
+  database: string | null;
+  ref: ObjectRef;
+  /** DDL to run first (a new table). */
+  create: string[];
+  /** Target column names, in mapping order, and which take numeric booleans. */
+  columns: string[];
+  numericBoolean: boolean[];
+  dialect: Dialect;
+}
+
+async function planImport(services: CoreServices, params: ImportParams, origin: OriginPort): Promise<Plan> {
+  const { target, mapping } = params;
+  if (mapping.length === 0) throw ftError('INVALID_INPUT', 'Map at least one column');
+  if (new Set(mapping.map((m) => m.target)).size !== mapping.length)
+    throw ftError('INVALID_INPUT', 'Each table column can take one CSV column only');
+  let connectionId: string;
+  let ref: ObjectRef;
+  let types: Map<string, string>;
+  let create: string[] = [];
+  if (target.kind === 'existing') {
+    connectionId = target.ref.connectionId;
+    await ensureOpen(services, connectionId, origin);
+    ref = target.ref;
+    const structure = await services.connections.structure(ref);
+    types = new Map(structure.columns.map((c) => [c.name, c.dataType]));
+  } else {
+    connectionId = target.connectionId ?? connectionOfWindow(services, origin);
+    if (target.connectionId) await ensureOpen(services, connectionId, origin);
+    const { table } = target;
+    ref = { connectionId, database: table.database, schema: table.schema, name: table.name, kind: 'table' };
+    types = new Map(table.columns.map((c) => [c.name, c.dataType]));
+    create = services.connections
+      .dialect(connectionId)
+      .structure({ kind: 'createTable', table }, null).statements;
+  }
+  for (const m of mapping)
+    if (!types.has(m.target)) throw ftError('INVALID_INPUT', `${ref.name} has no column ${m.target}`);
+  const dialect = services.connections.dialect(connectionId);
+  const engine = dialect.engine;
+  return {
+    connectionId,
+    database: ref.database,
+    ref,
+    create,
+    columns: mapping.map((m) => m.target),
+    numericBoolean: mapping.map(
+      (m) => NUMERIC_BOOLEANS.has(engine) && BOOLEAN_TYPE.test(types.get(m.target) ?? ''),
+    ),
+    dialect,
+  };
+}
+
+function summaries(plan: Plan, sqls: string[]): StatementSummary[] {
+  return sqls.map((sql, index) => ({
+    index,
+    sql,
+    start: 0,
+    end: sql.length,
+    classification: classify(sql, plan.dialect.sqlToolsDialect),
+  }));
+}
+
+function insertPrefix(plan: Plan): string {
+  return `INSERT INTO ${plan.dialect.qualify(plan.ref)} (${plan.columns.map((c) => plan.dialect.quoteIdentifier(c)).join(', ')}) VALUES`;
+}
+
+/** The gate's session key: bound to the file, so a token confirms an import of this file only. */
+const gateKey = (filePath: string): InternalSessionKey =>
+  `job:import:${createHash('sha256').update(path.resolve(filePath)).digest('hex').slice(0, 16)}`;
+
+interface BadRow {
+  line: number;
+  error: string;
+  raw: string[];
+}
+
+/** Checks the request and the safety gate, then starts the import job. */
+export async function startImportCsv(
+  services: CoreServices,
+  params: ImportParams,
+  origin: OriginPort,
+): Promise<{ jobId: string } | ConfirmationRequired> {
+  const { options, filePath } = params;
+  const layout = await readLayout(filePath, options, 21);
+  for (const m of params.mapping)
+    if (m.source >= layout.columns.length)
+      throw ftError('INVALID_INPUT', `The file has no column ${m.source + 1}`);
+  const plan = await planImport(services, params, origin);
+  const prefix = insertPrefix(plan);
+  const statements = summaries(plan, [...plan.create, `${prefix} (…)`]);
+  const gate = await services.safety.check({
+    connectionId: plan.connectionId,
+    sessionKey: gateKey(filePath),
+    statements,
+    origin: 'import',
+    ...(params.confirmationToken === undefined ? {} : { confirmationToken: params.confirmationToken }),
+  });
+  if ('status' in gate) return gate;
+
+  const width = layout.columns.length;
+  const info = services.jobs.start(
+    'importCsv',
+    { connectionId: plan.connectionId, title: `Import ${path.basename(filePath)}`, origin },
+    async (job) => {
+      const session = await jobSession(services, plan.connectionId, job, plan.database);
+      for (const sql of plan.create) await session.execute(sql, run(job.signal));
+      if (plan.create.length > 0) runtimeInternals(services).invalidate(plan.connectionId);
+      return importRows(services, session, plan, prefix, params, layout.header, width, job);
+    },
+  );
+  return { jobId: info.jobId };
+}
+
+async function importRows(
+  services: CoreServices,
+  session: ManagedSession,
+  plan: Plan,
+  prefix: string,
+  params: ImportParams,
+  header: boolean,
+  width: number,
+  job: JobHandle,
+): Promise<{ summary: string }> {
+  const { options, mapping, filePath } = params;
+  const exec = (sql: string) => session.execute(sql, run(job.signal));
+  const transaction = options.useTransaction;
+  const skip = options.onError === 'skip';
+  const { format } = await readLayout(filePath, options, 1);
+  const reader = readCsv(filePath, format, options);
+  const errorsFile = `${filePath}.errors.csv`;
+  const bad = createErrorsLog(errorsFile, width, header ? await columnNames(filePath, options) : null);
+  let imported = 0;
+  let read = 0;
+  let batch: { tuple: string; row: { line: number; raw: string[] } }[] = [];
+  let batchChars = 0;
+
+  const tupleOf = (values: (string | null)[]): string =>
+    `(${mapping
+      .map((m, i) => {
+        let value = values[m.source] ?? null;
+        if (value !== null && plan.numericBoolean[i]) {
+          if (/^true$/i.test(value)) value = '1';
+          else if (/^false$/i.test(value)) value = '0';
+        }
+        return plan.dialect.literal(value);
+      })
+      .join(', ')})`;
+
+  const message = (error: unknown): string =>
+    isFtError(error) ? error.message : 'The row could not be inserted';
+
+  const asError = (error: unknown): Error => (error instanceof Error ? error : new Error(String(error)));
+
+  /** Runs `sql`, inside a savepoint when a failure must not end the transaction; resolves with its error, if any. */
+  async function attempt(sql: string): Promise<Error | null> {
+    if (!(skip && transaction)) {
+      try {
+        await exec(sql);
+        return null;
+      } catch (error) {
+        return asError(error);
+      }
+    }
+    await exec('SAVEPOINT ft_import');
+    try {
+      await exec(sql);
+      await exec('RELEASE SAVEPOINT ft_import');
+      return null;
+    } catch (error) {
+      await exec('ROLLBACK TO SAVEPOINT ft_import');
+      await exec('RELEASE SAVEPOINT ft_import');
+      return asError(error);
+    }
+  }
+
+  async function flush(): Promise<void> {
+    if (batch.length === 0) return;
+    const rows = batch;
+    batch = [];
+    batchChars = 0;
+    throwIfCancelled(job.signal);
+    const sql = `${prefix} ${rows.map((r) => r.tuple).join(', ')}`;
+    if (!skip) {
+      await exec(sql);
+      imported += rows.length;
+    } else {
+      const failed = await attempt(sql);
+      if (failed === null) imported += rows.length;
+      else if (!isFtError(failed) || failed.code === 'CANCELLED') throw failed;
+      else
+        // Find the bad rows one by one.
+        for (const row of rows) {
+          throwIfCancelled(job.signal);
+          const error = await attempt(`${prefix} ${row.tuple}`);
+          if (error === null) imported++;
+          else bad.add({ line: row.row.line, error: message(error), raw: row.row.raw });
+        }
+    }
+    await bad.drain();
+    job.progress({ processed: read, unit: 'rows' });
+  }
+
+  if (transaction) await exec('BEGIN');
+  try {
+    let first = true;
+    for await (const record of reader.records) {
+      if (first && header) {
+        first = false;
+        continue;
+      }
+      first = false;
+      throwIfCancelled(job.signal);
+      read++;
+      if (record.raw.length !== width) {
+        const error = `Expected ${width} columns, found ${record.raw.length}`;
+        if (!skip) throw ftError('INVALID_INPUT', `Line ${record.line}: ${error}`);
+        bad.add({ line: record.line, error, raw: record.raw });
+        continue;
+      }
+      const tuple = tupleOf(record.values);
+      if (batch.length > 0 && batchChars + tuple.length + 2 > MAX_STATEMENT_CHARS - prefix.length)
+        await flush();
+      batch.push({ tuple, row: { line: record.line, raw: record.raw } });
+      batchChars += tuple.length + 2;
+      if (batch.length >= options.batchRows) await flush();
+    }
+    await flush();
+    await bad.drain();
+    if (transaction) await exec('COMMIT');
+  } catch (error) {
+    reader.close();
+    await bad.abort();
+    if (transaction) await exec('ROLLBACK').catch(() => undefined);
+    throw error;
+  }
+  job.progress({ processed: read, total: read, unit: 'rows' });
+
+  const skipped = await bad.finish();
+  if (skipped === 0) return { summary: `${plural(imported, 'row')} imported into ${plan.ref.name}` };
+  return {
+    summary: `${plural(imported, 'row')} imported into ${plan.ref.name}, ${skipped} skipped (see ${path.basename(errorsFile)})`,
+  };
+}
+
+async function columnNames(filePath: string, options: CsvImportOptions): Promise<string[]> {
+  return (await readLayout(filePath, options, 1)).columns;
+}
+
+interface ErrorsLog {
+  add(row: BadRow): void;
+  /** Writes the rows added since the last drain, in line order. */
+  drain(): Promise<void>;
+  /** Commits the file (or removes a stale one when nothing went wrong); resolves with the rows written. */
+  finish(): Promise<number>;
+  /** Removes the partial file. */
+  abort(): Promise<void>;
+}
+
+/**
+ * `<file>.errors.csv`: the line, the error, then the row's fields as read. Bad rows are written as each batch settles,
+ * so a file full of them never sits in memory; the file is created with the first one.
+ */
+function createErrorsLog(file: string, width: number, names: string[] | null): ErrorsLog {
+  const columns = ['line', 'error', ...(names ?? Array.from({ length: width }, (_, i) => `column${i + 1}`))];
+  const formatter = createExportFormatter('csv', { nullText: '' }, { columns, tableName: 'errors' });
+  let writer: TempFileWriter | null = null;
+  let pending: BadRow[] = [];
+  let written = 0;
+  return {
+    add: (row) => pending.push(row),
+    async drain() {
+      if (pending.length === 0) return;
+      const rows = pending.sort((a, b) => a.line - b.line);
+      pending = [];
+      if (!writer) {
+        writer = await createTempFileWriter(file);
+        await writer.write(formatter.begin());
+      }
+      await writer.write(formatter.rows(rows.map((b) => [b.line, b.error, ...b.raw])));
+      written += rows.length;
+    },
+    async finish() {
+      if (!writer) {
+        await removeQuietly(file);
+        return 0;
+      }
+      await writer.write(formatter.end());
+      await writer.commit();
+      return written;
+    },
+    async abort() {
+      await writer?.abort();
+    },
+  };
+}
