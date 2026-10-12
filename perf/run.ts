@@ -24,7 +24,7 @@ function runBenchmarks(ids: string[], runs: number): Promise<BenchOutcome[]> {
   return new Promise((resolve, reject) => {
     const child = spawn(
       process.execPath,
-      [cli, 'test', '--config', path.join('perf', 'playwright.config.ts')],
+      [cli, 'test', '--config', path.join('perf', 'bench', 'playwright.config.ts')],
       {
         cwd: repoRoot,
         stdio: 'inherit',
