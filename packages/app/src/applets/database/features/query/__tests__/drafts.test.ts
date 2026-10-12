@@ -26,6 +26,11 @@ afterEach(() => {
 
 const SQL = 'SELECT id, name\nFROM customers\nWHERE id > 10;';
 
+// Unmounting closes the mock core at once, so a layout save still waiting out its debounce would be lost: wait for the
+// core to hold the tab before "reloading".
+const untilLayoutSaved = (target: TestApp, tabId: string): Promise<void> =>
+  until(() => [...target.mock.state.workspaces.values()].some((w) => JSON.stringify(w).includes(tabId)));
+
 describe('drafts', () => {
   it('saves the text, cursor and selection through drafts.save within 1 s of the last change', async () => {
     app = await mountQuery();
@@ -48,6 +53,7 @@ describe('drafts', () => {
     tab.setText(SQL);
     tab.setCursor({ offset: 7, selection: { from: 7, to: 15 } });
     await until(() => app?.mock.state.drafts.get(tab.id)?.selection?.to === 15, 1000);
+    await untilLayoutSaved(app, tab.id);
     app.unmount();
     await settle(50);
 
@@ -75,6 +81,7 @@ describe('drafts', () => {
     expect(tab.text.value).toBe(SQL);
     app.setCoreDown(false);
     await until(() => app?.mock.state.drafts.get(tab.id)?.content === SQL, 3000);
+    await untilLayoutSaved(app, tab.id);
 
     app.unmount();
     app = await mountQuery({ storage, open: false });
