@@ -42,6 +42,20 @@ export class ReviewSqlDialog {
     return (await this.statements.allInnerTexts()).map((text) => text.trim());
   }
 
+  /** The confirm button: disabled until the typed name matches, on production. */
+  confirmButton(): Locator {
+    return this.page.getByTestId('safety.confirm.confirm');
+  }
+
+  typedName(): Locator {
+    return this.page.getByTestId('safety.confirm.typedName');
+  }
+
+  /** Each statement's classification label, in order. */
+  kinds(): Locator {
+    return this.root.getByTestId('safety.confirm.kind');
+  }
+
   async confirm(typedName?: string): Promise<void> {
     await expect(this.root).toBeVisible();
     if (typedName !== undefined) await this.page.getByTestId('safety.confirm.typedName').fill(typedName);
@@ -77,6 +91,14 @@ export class EditsReview {
     await expect(this.root).toBeHidden();
   }
 
+  /** Commits from the keyboard: focus the button, press Enter. */
+  async commitWithKeyboard(): Promise<void> {
+    await expect(this.root).toBeVisible();
+    await this.page.getByTestId('edits.review.commit').focus();
+    await this.page.keyboard.press('Enter');
+    await expect(this.root).toBeHidden();
+  }
+
   async discard(): Promise<void> {
     await this.page.getByTestId('edits.review.discard').click();
     await expect(this.root).toBeHidden();
@@ -109,6 +131,23 @@ export class Prompts {
     if (options.remember) await this.page.getByTestId('connections.prompt.secret.remember').click();
     await this.page.getByTestId('connections.prompt.secret.submit').click();
     await expect(this.secret).toBeHidden();
+  }
+
+  /**
+   * Answers one keyboard-interactive round, choosing each answer from its prompt's text ("Password:",
+   * "Verification code:"…). Returns without waiting for the dialog to close: a server may ask another round at once.
+   */
+  async answerKeyboardInteractiveBy(answer: (prompt: string) => string): Promise<void> {
+    await expect(this.keyboardInteractive).toBeVisible();
+    const answers = this.keyboardInteractive.locator(
+      '[data-testid^="connections.prompt.keyboardInteractive.answer."]',
+    );
+    for (let index = 0; index < (await answers.count()); index++) {
+      const input = this.page.getByTestId(`connections.prompt.keyboardInteractive.answer.${index}`);
+      const label = await input.evaluate((el) => (el as HTMLInputElement).labels?.[0]?.textContent ?? '');
+      await input.fill(answer(label));
+    }
+    await this.page.getByTestId('connections.prompt.keyboardInteractive.submit').click();
   }
 
   async answerKeyboardInteractive(answers: string[]): Promise<void> {

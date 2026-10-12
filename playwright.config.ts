@@ -14,6 +14,13 @@ export default defineConfig({
     // The desktop end-to-end suite (WP 2.9, `pnpm test:e2e`). The app fixture (e2e/fixtures) records the app's
     // trace, screenshots, videos and logs and attaches them to failed tests; Playwright's own `use` options don't
     // reach an Electron app. A launch takes a few seconds per test, longer on a busy CI runner.
-    { name: 'e2e', testDir: './e2e', timeout: 120_000, retries: process.env['CI'] ? 1 : 0 },
+    {
+      name: 'e2e',
+      testDir: './e2e',
+      // Only specs: e2e/traceability/__tests__ holds Vitest tests (WP 3.2).
+      testMatch: '**/*.spec.ts',
+      timeout: 120_000,
+      retries: process.env['CI'] ? 1 : 0,
+    },
   ],
 });
