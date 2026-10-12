@@ -1,0 +1,5 @@
+{
+  "//": "The bare Electron app the PERF-2 probe measures as a floor (perf/memory/MEMORY.md).",
+  "private": true,
+  "type": "commonjs"
+}
