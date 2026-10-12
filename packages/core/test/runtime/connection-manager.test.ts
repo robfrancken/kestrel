@@ -32,6 +32,8 @@ interface SetupOptions {
   ssh?: FakeSshOptions;
   maxSessions?: number;
   switchInSession?: boolean;
+  /** The database a session reports when it connected without one (the server's default; SQLite's `main`). */
+  defaultDatabase?: string;
 }
 
 function setup(options: SetupOptions = {}) {
@@ -51,6 +53,18 @@ function setup(options: SetupOptions = {}) {
           switched.push(name);
           return Promise.resolve();
         };
+        return session;
+      },
+    };
+  }
+  if (options.defaultDatabase) {
+    const base = descriptor;
+    const defaultDatabase = options.defaultDatabase;
+    descriptor = {
+      ...base,
+      async connect(params, signal) {
+        const session: DriverSession = await base.connect(params, signal);
+        if (params.database === null) session.currentDatabase = () => Promise.resolve(defaultDatabase);
         return session;
       },
     };
@@ -192,6 +206,20 @@ describe('connection manager: sessions', () => {
     expect(other).not.toBe(tab);
     expect(other.database).toBe('other');
     expect(fake.server.openSessions()).toBe(3);
+  });
+
+  it('reuses the meta session for the current database when the connection names none (PERF-2, #62)', async () => {
+    // SQLite connections, and server connections saved without a database, connect to the default one; the explorer
+    // then asks for `meta` on the current database by name. That is the same session, not a second connection.
+    const { manager, fake } = setup({ config: { database: null }, defaultDatabase: 'postgres' });
+    await manager.open('conn-1', windowA);
+    const meta = await manager.session('conn-1', 'meta');
+    expect(await manager.session('conn-1', 'meta', { database: 'postgres' })).toBe(meta);
+    expect(await manager.session('conn-1', 'meta', { database: null })).toBe(meta);
+    expect(fake.server.openSessions()).toBe(1);
+    const other = await manager.session('conn-1', 'meta', { database: 'other' });
+    expect(other).not.toBe(meta);
+    expect(fake.server.openSessions()).toBe(2);
   });
 
   it('switches the database inside the session when the engine can', async () => {
