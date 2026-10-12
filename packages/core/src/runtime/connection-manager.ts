@@ -22,7 +22,7 @@ import type {
   OriginPort,
 } from '../services';
 import type { AppStore } from '../store/types';
-import { ConnectionRuntime } from './connection-runtime';
+import { ConnectionRuntime, notOpenError } from './connection-runtime';
 import { registerInternals } from './internals';
 import { effectiveLevel } from './levels';
 import { createManagedSession, type RuntimeSession } from './managed-session';
@@ -91,10 +91,10 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
 
   const ready = (connectionId: string): ConnectionRuntime => {
     const runtime = runtimes.get(connectionId);
-    if (!runtime?.info || (runtime.state !== 'ready' && runtime.state !== 'reconnecting'))
-      throw ftError('NOT_FOUND', `Connection ${connectionId} is not open`, {
-        hint: 'Open the connection first.',
-      });
+    if (!runtime?.info || (runtime.state !== 'ready' && runtime.state !== 'reconnecting')) {
+      if (!runtime) configOf(connectionId);
+      throw notOpenError(connectionId);
+    }
     return runtime;
   };
 

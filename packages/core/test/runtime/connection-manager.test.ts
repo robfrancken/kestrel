@@ -252,6 +252,22 @@ describe('connection manager: sessions', () => {
     const { manager } = setup();
     await expect(manager.session('conn-1', 'tab:t1')).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
+
+  it('marks "not open" so a window can reopen and retry (C2 gap 2)', async () => {
+    const { manager } = setup();
+    const notOpen = { code: 'NOT_FOUND', data: { reason: 'notOpen', connectionId: 'conn-1' } };
+    await expect(manager.session('conn-1', 'tab:t1')).rejects.toMatchObject(notOpen);
+    expect(() => manager.dialect('conn-1')).toThrow(expect.objectContaining(notOpen));
+    // An unknown connection is plain NOT_FOUND: there is nothing to reopen.
+    expect(() => manager.ready('nope')).toThrow(expect.objectContaining({ code: 'NOT_FOUND' }));
+    let unknown: unknown;
+    try {
+      manager.ready('nope');
+    } catch (error) {
+      unknown = error;
+    }
+    expect((unknown as { data?: unknown }).data).toBeUndefined();
+  });
 });
 
 describe('connection manager: SSH', () => {

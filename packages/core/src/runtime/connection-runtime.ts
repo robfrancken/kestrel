@@ -29,6 +29,16 @@ export interface ConnectionRuntimeDeps {
   logger: Logger;
 }
 
+/**
+ * A call on a connection the core doesn't have open (it was closed, or the core restarted). `data.reason` lets a
+ * window tell this apart from a missing connection, reopen it and retry the call once (spec 01 §9).
+ */
+export const notOpenError = (connectionId: string) =>
+  ftError('NOT_FOUND', `Connection ${connectionId} is not open`, {
+    hint: 'Open the connection first.',
+    data: { reason: 'notOpen', connectionId },
+  });
+
 const isTabKey = (key: InternalSessionKey): boolean => key.startsWith('tab:');
 const isWindowKey = (key: InternalSessionKey): key is SessionKey => key === 'browse' || isTabKey(key);
 
@@ -155,7 +165,7 @@ export class ConnectionRuntime {
   private async create(key: InternalSessionKey, database: string | null, maxSessions: number) {
     await this.makeRoom(maxSessions);
     const connector = this.connector;
-    if (!connector) throw ftError('NOT_FOUND', `Connection ${this.connectionId} is not open`);
+    if (!connector) throw notOpenError(this.connectionId);
     // A switching engine connects to the default database, then USEs the one asked for.
     const connectTo = this.switchesInSession ? this.config.database : database;
     const connect = async (): Promise<DriverSession> =>
@@ -187,7 +197,7 @@ export class ConnectionRuntime {
 
   /** A session finished connecting after the connection closed: it must not outlive it. */
   private assertOpen(): void {
-    if (this.closing) throw ftError('NOT_FOUND', `Connection ${this.connectionId} is not open`);
+    if (this.closing) throw notOpenError(this.connectionId);
   }
 
   /** At the limit, closes the least recently used idle `tab:` session (never meta, browse, busy or in a transaction). */
