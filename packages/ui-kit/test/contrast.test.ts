@@ -81,5 +81,22 @@ describe('muted text contrast', () => {
       expect(greyContrast(text, tokens.get('--background') ?? '')).toBeGreaterThanOrEqual(4.5);
       expect(greyContrast(text, tokens.get('--muted') ?? '')).toBeGreaterThanOrEqual(4.5);
     });
+
+    // A11Y-8: the grid's NULL text, on the background and the alternate rows. A selected row's tint is lighter
+    // than --grid-row-alt in light and darker in dark, so these two bound it.
+    it(`--grid-null meets 4.5:1 on --background and --grid-row-alt in the ${theme} theme`, () => {
+      const text = tokens.get('--grid-null') ?? '';
+      expect(greyContrast(text, tokens.get('--background') ?? '')).toBeGreaterThanOrEqual(4.5);
+      const alt = tokens.get('--grid-row-alt');
+      if (alt?.endsWith(' 0 0)')) expect(greyContrast(text, alt)).toBeGreaterThanOrEqual(4.5);
+      // A selected alternate row in light: --grid-selection over --grid-row-alt composites to #dbe8fb (measured by axe).
+      if (theme === 'light') {
+        const [hi, lo] = [luminance('#dbe8fb'), greyLuminance(text)].sort((x, y) => y - x) as [
+          number,
+          number,
+        ];
+        expect((hi + 0.05) / (lo + 0.05)).toBeGreaterThanOrEqual(4.5);
+      }
+    });
   }
 });
