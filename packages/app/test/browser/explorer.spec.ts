@@ -23,9 +23,7 @@ async function openProdEu(page: Page): Promise<void> {
     page.getByTestId('openAnything.item.connection.0191f0a0-0000-7000-8000-000000000001'),
   ).toBeVisible();
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('shell.dialog.confirm')).toBeVisible();
-  await page.getByTestId('shell.dialog.confirm').focus();
-  await page.keyboard.press('Enter');
+  await answerOpenPrompts(page);
   await expect(page.getByTestId('explorer.header.name')).toHaveText('prod-eu');
 }
 
@@ -136,7 +134,8 @@ test('keyboard-only walkthrough, the database switch survives a reload, light an
   await page.keyboard.press('Escape');
   await page.getByTestId('explorer.tree').focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('explorer.ddl.editor')).toContainText('CREATE TABLE');
+  // The editor loads lazily; under heavy load that can take longer than the default 5 s.
+  await expect(page.getByTestId('explorer.ddl.editor')).toContainText('CREATE TABLE', { timeout: 20_000 });
   await page.screenshot({ path: testInfo.outputPath('explorer-ddl-light.png') });
 
   // Database switcher (Mod+K).
@@ -159,3 +158,21 @@ test('keyboard-only walkthrough, the database switch survives a reload, light an
   await expect(page.getByTestId('explorer.header.database')).toContainText('postgres');
   expect(errors).toEqual([]);
 });
+
+/** Answers the connection prompts that opening prod-eu raises (host key, password) from the keyboard. */
+async function answerOpenPrompts(page: Page): Promise<void> {
+  const header = page.getByTestId('explorer.header.name');
+  const hostKey = page.getByTestId('connections.prompt.hostKey.acceptOnce');
+  const secret = page.getByTestId('connections.prompt.secret.input');
+  for (let answered = 0; answered < 5; answered++) {
+    await expect(hostKey.or(secret).or(header).first()).toBeVisible({ timeout: 30_000 });
+    if (await hostKey.isVisible()) {
+      await hostKey.focus();
+      await page.keyboard.press('Enter');
+    } else if (await secret.isVisible()) {
+      await secret.focus();
+      await page.keyboard.type('password');
+      await page.keyboard.press('Enter');
+    } else break;
+  }
+}

@@ -1,0 +1,70 @@
+{
+  "saved-queries": {
+    "category": "Saved queries",
+    "command": {
+      "show": "Show saved queries",
+      "saveDialog": "Save query…"
+    },
+    "panel": {
+      "title": "Saved",
+      "tree": "Saved queries"
+    },
+    "search": {
+      "label": "Search saved queries",
+      "placeholder": "Search saved queries…"
+    },
+    "newFolder": "New folder",
+    "newFolderPrompt": {
+      "title": "New folder",
+      "label": "Folder name"
+    },
+    "global": "All connections",
+    "query": {
+      "open": "Open in new tab",
+      "rename": "Rename",
+      "move": "Move to folder",
+      "moveTo": "Move {name} to",
+      "delete": "Delete"
+    },
+    "folder": {
+      "expand": "Expand {name}",
+      "collapse": "Collapse {name}",
+      "rename": "Rename folder",
+      "move": "Move folder",
+      "delete": "Delete folder"
+    },
+    "topLevel": "Top level",
+    "rename": {
+      "queryTitle": "Rename saved query",
+      "folderTitle": "Rename folder",
+      "label": "Name"
+    },
+    "delete": {
+      "queryTitle": "Delete saved query",
+      "queryMessage": "Delete the saved query “{name}”? This can't be undone.",
+      "folderTitle": "Delete folder",
+      "folderMessage": "Delete the folder “{name}”? Its queries and folders move to the folder above.",
+      "confirm": "Delete"
+    },
+    "empty": {
+      "title": "No saved queries",
+      "description": "Save a query from a query tab to keep it here.",
+      "noMatch": "No saved queries match."
+    },
+    "error": "Couldn't update saved queries: {message}",
+    "save": {
+      "newTitle": "Save query",
+      "updateTitle": "Update saved query",
+      "description": "Saved queries appear in the Saved panel and in Open Anything.",
+      "name": "Name",
+      "folder": "Folder",
+      "scope": "Available in",
+      "scopeGlobal": "All connections",
+      "scopeConnection": "This connection only",
+      "cancel": "Cancel",
+      "confirm": "Save",
+      "saved": "Saved “{name}”",
+      "failed": "Couldn't save the query: {message}"
+    }
+  }
+}

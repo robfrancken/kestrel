@@ -1,0 +1,105 @@
+import { randomBytes } from 'node:crypto';
+import { rename } from 'node:fs/promises';
+import path from 'node:path';
+
+import { ftError, type BackupOptions } from '@suite/contracts';
+
+import type { CoreServices, OriginPort } from '../../services';
+import { throwIfCancelled } from '../common';
+import { ioError, removeQuietly, requireFolder } from '../io';
+import { runToolInJob, toolTempDir } from '../tools/job';
+import { pgEnvironment, withMysqlOptionFile } from '../tools/secrets';
+import { chooseTool, configOf, toolsOf } from '../tools/status';
+import { mysqlDumpArgs } from './mysql';
+import { pgDumpArgs } from './postgres';
+import { backupSqlite } from './sqlite';
+
+// transfer.backup (spec 02 §5.19, WP 2.5 item 5): pg_dump, mysqldump or mariadb-dump through the tool endpoint (the
+// SSH tunnel when there is one), or SQLite's online backup; written to a temporary file renamed into place.
+
+export interface BackupParams {
+  connectionId: string;
+  database: string | null;
+  filePath: string;
+  options: BackupOptions;
+}
+
+const tempNear = (file: string): string =>
+  path.join(path.dirname(file), `.${path.basename(file)}.${randomBytes(6).toString('hex')}.part`);
+
+export async function startBackup(
+  services: CoreServices,
+  params: BackupParams,
+  origin: OriginPort,
+): Promise<{ jobId: string }> {
+  const { connectionId, filePath, options } = params;
+  const config = configOf(services, connectionId);
+  await requireFolder(path.dirname(filePath));
+  const title = `Back up ${config.name} to ${path.basename(filePath)}`;
+
+  if (config.engine === 'sqlite') {
+    const source = config.file;
+    if (!source) throw ftError('INVALID_INPUT', `${config.name} has no database file`);
+    const info = services.jobs.start('backup', { connectionId, title, origin }, async (job) => {
+      const { pages, pageSize } = await backupSqlite(source, filePath, job.signal, (done, total, size) =>
+        job.progress({ processed: done * size, total: total * size, unit: 'bytes' }),
+      );
+      return { summary: `${(pages * pageSize).toLocaleString('en')} bytes backed up`, outputPath: filePath };
+    });
+    return { jobId: info.jobId };
+  }
+
+  const { dump } = toolsOf(config.engine);
+  if (dump.length === 0) throw ftError('UNSUPPORTED', `Backup is not available for ${config.engine}`);
+  const endpoint = await services.connections.toolEndpoint(connectionId, params.database, origin);
+  const tool = await chooseTool(services, connectionId, dump);
+  const database = params.database ?? endpoint.database;
+  if (database === null && config.engine !== 'postgres')
+    throw ftError('INVALID_INPUT', 'Choose the database to back up');
+
+  const info = services.jobs.start('backup', { connectionId, title, origin }, async (job) => {
+    const temp = tempNear(filePath);
+    try {
+      if (config.engine === 'postgres') {
+        await runToolInJob(
+          services,
+          job,
+          {
+            name: tool.name,
+            command: tool.path,
+            args: pgDumpArgs(endpoint, database, options, temp),
+            env: pgEnvironment(endpoint),
+            secrets: [endpoint.password],
+          },
+          { outputFile: temp, total: null },
+        );
+      } else {
+        const client = tool.name.startsWith('mariadb') ? 'mariadb' : 'mysql';
+        await withMysqlOptionFile(await toolTempDir(services), endpoint, client, (optionFile) =>
+          runToolInJob(
+            services,
+            job,
+            {
+              name: tool.name,
+              command: tool.path,
+              args: mysqlDumpArgs(optionFile, endpoint, database!, options, temp, {
+                gtidPurgedOff: tool.name === 'mysqldump' && config.engine === 'mysql',
+              }),
+              env: {},
+              secrets: [endpoint.password],
+            },
+            { outputFile: temp, total: null },
+          ),
+        );
+      }
+      throwIfCancelled(job.signal);
+      await rename(temp, filePath).catch((error: unknown) => {
+        throw ioError(error, `Saving ${filePath}`);
+      });
+    } finally {
+      await removeQuietly(temp);
+    }
+    return { summary: `${database ?? config.name} backed up with ${tool.name}`, outputPath: filePath };
+  });
+  return { jobId: info.jobId };
+}

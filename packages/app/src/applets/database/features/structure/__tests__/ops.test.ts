@@ -1,0 +1,194 @@
+import type { ObjectRef } from '@suite/contracts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  byTestId,
+  click,
+  CONNECTION_IDS,
+  eventually,
+  findRef,
+  mountStructure,
+  openStructure,
+  settle,
+  type,
+  waitFor,
+  waitForEditorText,
+  type TestApp,
+} from './helpers';
+
+// WP 2.4 item 5 (acceptance criterion 4): drop, truncate, rename, create schema and create database, each a dialog
+// with a preview and confirmation; dropping on prod-eu needs the typed connection name.
+
+vi.setConfig({ testTimeout: 60_000 });
+
+let app: TestApp | null = null;
+afterEach(async () => {
+  app?.unmount();
+  app = null;
+  await settle();
+});
+
+async function run(command: string, args: unknown): Promise<string> {
+  await (app as TestApp).shell.featureContext.commands.execute(command, args);
+  await waitFor('structure.review', 20_000);
+  return waitForEditorText('structure.review.statements');
+}
+
+const objects = async (connectionId: string, database: string | null, schema: string | null) =>
+  (await (app as TestApp).shell.featureContext.core.schema.objects({ connectionId, database, schema })).map(
+    (n) => n.ref.name,
+  );
+
+describe('object operations', () => {
+  it('drops a table after the preview, and closes its structure tab', async () => {
+    app = await mountStructure(CONNECTION_IDS.localSqlite);
+    const ref = await findRef(app, CONNECTION_IDS.localSqlite, 'store_hours');
+    await openStructure(app, ref);
+    const sql = await run('structure.drop', { ref });
+    expect(sql).toContain('DROP TABLE');
+    expect(byTestId('structure.review')?.textContent).toContain(
+      'Drop table store_hours on local.sqlite (local)?',
+    );
+    expect(byTestId('structure.drop.cascade')).toBeNull();
+    await click('structure.review.apply');
+    await eventually(() => expect(byTestId('structure.review')).toBeNull());
+    expect(await objects(CONNECTION_IDS.localSqlite, ref.database, ref.schema)).not.toContain('store_hours');
+    await eventually(() =>
+      expect(app?.shell.workspace.activeBucket?.tabs.some((t) => t.type === 'structure')).toBe(false),
+    );
+  });
+
+  it('offers cascade where the engine supports it, and updates the preview', async () => {
+    app = await mountStructure(CONNECTION_IDS.prodEu);
+    const ref = await findRef(app, CONNECTION_IDS.prodEu, 'customers');
+    expect(await run('structure.drop', { ref })).not.toContain('CASCADE');
+    await click('structure.drop.cascade');
+    await eventually(async () =>
+      expect(await waitForEditorText('structure.review.statements')).toContain('CASCADE'),
+    );
+  });
+
+  it('requires the typed connection name to drop on production (prod-eu)', async () => {
+    app = await mountStructure(CONNECTION_IDS.prodEu);
+    const ref = await findRef(app, CONNECTION_IDS.prodEu, 'store_hours');
+    await run('structure.drop', { ref });
+    expect(byTestId('structure.review.typedName')?.textContent).toContain('prod-eu');
+    await click('structure.review.apply');
+    const typed = (await waitFor('shell.dialog.typedName')) as HTMLInputElement;
+    expect(byTestId('shell.dialog.confirm')?.hasAttribute('disabled')).toBe(true);
+    typed.value = 'prod-eu';
+    typed.dispatchEvent(new Event('input'));
+    await settle();
+    await click('shell.dialog.confirm');
+    await eventually(() => expect(byTestId('structure.review')).toBeNull());
+    expect(await objects(CONNECTION_IDS.prodEu, ref.database, ref.schema)).not.toContain('store_hours');
+  });
+
+  it('cancelling the typed-name confirmation drops nothing', async () => {
+    app = await mountStructure(CONNECTION_IDS.prodEu);
+    const ref = await findRef(app, CONNECTION_IDS.prodEu, 'store_hours');
+    await run('structure.drop', { ref });
+    await click('structure.review.apply');
+    await waitFor('shell.dialog.typedName');
+    await click('shell.dialog.cancel');
+    await settle();
+    expect(byTestId('structure.review')).not.toBeNull();
+    expect(await objects(CONNECTION_IDS.prodEu, ref.database, ref.schema)).toContain('store_hours');
+  });
+
+  it('truncates with restart identity and cascade where supported', async () => {
+    app = await mountStructure(CONNECTION_IDS.prodEu);
+    const ref = await findRef(app, CONNECTION_IDS.prodEu, 'carts');
+    expect(await run('structure.truncate', { ref })).toContain('TRUNCATE TABLE');
+    await click('structure.truncate.restartIdentity');
+    await click('structure.truncate.cascade');
+    await eventually(async () =>
+      expect(await waitForEditorText('structure.review.statements')).toContain('RESTART IDENTITY CASCADE'),
+    );
+    app.unmount();
+
+    app = await mountStructure(CONNECTION_IDS.localSqlite);
+    const lite = await findRef(app, CONNECTION_IDS.localSqlite, 'carts');
+    expect(await run('structure.truncate', { ref: lite })).toContain('DELETE FROM');
+    expect(byTestId('structure.truncate.cascade')).toBeNull();
+    await click('structure.review.apply');
+    await eventually(() => expect(byTestId('structure.review')).toBeNull());
+  });
+
+  it('renames a table and retitles its open structure tab', async () => {
+    app = await mountStructure(CONNECTION_IDS.localSqlite);
+    const ref = await findRef(app, CONNECTION_IDS.localSqlite, 'coupons');
+    await openStructure(app, ref);
+    await app.shell.featureContext.commands.execute('structure.rename', { ref });
+    await waitFor('structure.review', 20_000);
+    expect(byTestId('structure.review.apply')?.hasAttribute('disabled')).toBe(true);
+    await type('structure.rename.name', 'vouchers');
+    expect(await waitForEditorText('structure.review.statements')).toContain('vouchers');
+    await click('structure.review.apply');
+    await eventually(() => expect(byTestId('structure.review')).toBeNull());
+    const names = await objects(CONNECTION_IDS.localSqlite, ref.database, ref.schema);
+    expect(names).toContain('vouchers');
+    expect(names).not.toContain('coupons');
+    const tab = app.shell.tabs.active();
+    expect(tab?.title).toBe('vouchers');
+    expect((tab?.payload as { ref: ObjectRef }).ref.name).toBe('vouchers');
+    // The tab shows the renamed table, not an error about the old name.
+    await eventually(() => expect(byTestId('structure.loaded')?.getAttribute('data-ref')).toBe('vouchers'));
+    expect(byTestId('structure.tab')?.textContent).not.toContain("Couldn't load");
+  });
+
+  it('creates a schema where the engine has schemas', async () => {
+    app = await mountStructure(CONNECTION_IDS.prodEu);
+    expect(app.shell.commands.get('structure.createSchema')?.when?.(app.shell.context.view)).toBe(true);
+    await app.shell.featureContext.commands.execute('structure.createSchema', { database: 'shop' });
+    await waitFor('structure.review', 20_000);
+    await type('structure.createSchema.name', 'reporting');
+    expect(await waitForEditorText('structure.review.statements')).toContain('CREATE SCHEMA "reporting"');
+    await click('structure.review.apply');
+    await eventually(() => expect(byTestId('structure.review')).toBeNull());
+    const schemas = await app.shell.featureContext.core.schema.schemas({
+      connectionId: CONNECTION_IDS.prodEu,
+      database: 'shop',
+    });
+    expect(schemas.map((s) => s.name)).toContain('reporting');
+    app.unmount();
+
+    app = await mountStructure(CONNECTION_IDS.stagingShop);
+    expect(app.shell.commands.get('structure.createSchema')?.when?.(app.shell.context.view)).toBe(false);
+  });
+
+  it('creates a database with its options', async () => {
+    app = await mountStructure(CONNECTION_IDS.stagingShop);
+    await app.shell.featureContext.commands.execute('structure.createDatabase', {});
+    await waitFor('structure.review', 20_000);
+    await type('structure.createDatabase.name', 'analytics');
+    await type('structure.createDatabase.charset', 'utf8mb4');
+    await type('structure.createDatabase.collate', 'utf8mb4_bin');
+    expect(await waitForEditorText('structure.review.statements')).toContain('CREATE DATABASE');
+    await click('structure.review.apply');
+    await eventually(() => expect(byTestId('structure.review')).toBeNull());
+    const databases = await app.shell.featureContext.core.schema.databases({
+      connectionId: CONNECTION_IDS.stagingShop,
+    });
+    expect(databases).toContain('analytics');
+    app.unmount();
+
+    app = await mountStructure(CONNECTION_IDS.localSqlite);
+    expect(app.shell.commands.get('structure.createDatabase')?.when?.(app.shell.context.view)).toBe(false);
+  });
+
+  it('drops schemas and databases through dropObject', async () => {
+    app = await mountStructure(CONNECTION_IDS.prodEu);
+    const schemaRef: ObjectRef = {
+      connectionId: CONNECTION_IDS.prodEu,
+      database: 'shop',
+      schema: null,
+      name: 'public',
+      kind: 'schema',
+    };
+    expect(await run('structure.drop', { ref: schemaRef })).toContain('DROP SCHEMA "public"');
+    await click('structure.review.cancel');
+    const databaseRef: ObjectRef = { ...schemaRef, database: null, name: 'shop', kind: 'database' };
+    expect(await run('structure.drop', { ref: databaseRef })).toContain('DROP DATABASE "shop"');
+  });
+});

@@ -68,7 +68,10 @@ export interface CsvPreview {
   rowEstimate: number | null;
 }
 
-export type ImportTarget = { kind: 'existing'; ref: ObjectRef } | { kind: 'new'; table: TableDefinition };
+export type ImportTarget =
+  | { kind: 'existing'; ref: ObjectRef }
+  // connectionId names where to create the table; without it, the one connection open in the calling window.
+  | { kind: 'new'; table: TableDefinition; connectionId?: string };
 
 export interface ToolStatus {
   name: string; // e.g. 'pg_dump'
@@ -173,7 +176,7 @@ export const CsvPreviewSchema = z.object({
 
 export const ImportTargetSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('existing'), ref: ObjectRefSchema }),
-  z.object({ kind: z.literal('new'), table: TableDefinitionSchema }),
+  z.object({ kind: z.literal('new'), table: TableDefinitionSchema, connectionId: z.string().optional() }),
 ]);
 
 export const ToolStatusSchema = z.object({

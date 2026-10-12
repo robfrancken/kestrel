@@ -1,0 +1,96 @@
+[
+  {
+    "id": "null",
+    "value": null
+  },
+  {
+    "id": "true",
+    "value": true
+  },
+  {
+    "id": "false",
+    "value": false
+  },
+  {
+    "id": "number",
+    "value": 42.5
+  },
+  {
+    "id": "nonFinite",
+    "value": "NaN"
+  },
+  {
+    "id": "text",
+    "value": "He said \"hi\", then left;\nnew line\ttab ünïcödé ✓"
+  },
+  {
+    "id": "emptyText",
+    "value": ""
+  },
+  {
+    "id": "backslash",
+    "value": "C:\\path"
+  },
+  {
+    "id": "bigint",
+    "value": "9223372036854775807"
+  },
+  {
+    "id": "decimal",
+    "value": "12345.678900"
+  },
+  {
+    "id": "date",
+    "value": "2026-09-30"
+  },
+  {
+    "id": "time",
+    "value": "13:45:00.123456+02"
+  },
+  {
+    "id": "timestamp",
+    "value": "2026-09-30 13:45:00"
+  },
+  {
+    "id": "timestamptz",
+    "value": "2026-09-30 13:45:00+00"
+  },
+  {
+    "id": "interval",
+    "value": "1 day 02:00:00"
+  },
+  {
+    "id": "json",
+    "value": {
+      "a": [
+        1,
+        2
+      ],
+      "b": "x"
+    }
+  },
+  {
+    "id": "binary",
+    "value": "\\xdeadbe"
+  },
+  {
+    "id": "bytes",
+    "value": "\\x0102ff"
+  },
+  {
+    "id": "array",
+    "value": [
+      1,
+      "two",
+      null
+    ]
+  },
+  {
+    "id": "large",
+    "value": "long text…"
+  },
+  {
+    "id": "other",
+    "value": "(1,2)"
+  }
+]
