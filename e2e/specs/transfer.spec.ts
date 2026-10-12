@@ -105,16 +105,10 @@ test('export an existing query result', { tag: ['@XFER-1'] }, async ({ page, cor
   ]);
 });
 
-test.fail(
+test(
   'export a filtered table from the table browser',
   {
     tag: ['@XFER-1'],
-    annotation: {
-      type: 'bug',
-      description:
-        'With a filter applied, the table browser\'s Export… fails: "The params for "transfer.export" could not be ' +
-        'sent over the port." (INVALID_INPUT), and the dialog stays open.',
-    },
   },
   async ({ page, core, dataDir }) => {
     await openSqlite(page, core, dataDir);
@@ -183,16 +177,10 @@ test(
   },
 );
 
-test.fail(
+test(
   'a SQL export of several tables inserts into each table',
   {
     tag: ['@XFER-1'],
-    annotation: {
-      type: 'bug',
-      description:
-        'Exporting several tables as SQL INSERT writes INSERT INTO "export" (the dialog\'s default table name) in ' +
-        "every file instead of each table's own name.",
-    },
   },
   async ({ page, core, dataDir }) => {
     await openSqlite(page, core, dataDir);
@@ -265,16 +253,10 @@ test(
   },
 );
 
-test.fail(
+test(
   "the import's review can be confirmed with a click",
   {
     tag: ['@XFER-2', '@SAFE-5'],
-    annotation: {
-      type: 'bug',
-      description:
-        'The CSV import wizard\'s dialog overlay covers its "Review the import" dialog, so clicking Import is ' +
-        'intercepted and nothing happens; Enter on the focused button works.',
-    },
   },
   async ({ page, core, dataDir }) => {
     const connection = await openSqlite(page, core, dataDir);
