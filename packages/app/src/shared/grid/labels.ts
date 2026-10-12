@@ -56,7 +56,8 @@ type Translate = (key: string, params?: Record<string, unknown>) => string;
  * so they pass through; `gridName` is the owner's, already filled.
  */
 export function gridLabels(t: Translate, prefix: string, gridName: string): GridLabels {
-  const labels = Object.fromEntries(GRID_LABEL_KEYS.map((key) => [key, t(`${prefix}.${key}`)])) as GridLabels;
+  const labels = {} as Record<keyof GridLabels, string>;
+  for (const key of GRID_LABEL_KEYS) labels[key] = t(`${prefix}.${key}`);
   return {
     ...labels,
     sortedBy: t(`${prefix}.sortedBy`, { columns: '{columns}' }),
