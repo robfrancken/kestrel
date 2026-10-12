@@ -21,7 +21,10 @@ test.afterAll(async () => {
 
 const OUT = fileURLToPath(new URL('../../../../../test-results/a11y/scaling', import.meta.url));
 
-/** Nothing scrolls the page sideways, and nothing visible sticks out past the window's right edge. */
+/**
+ * Nothing scrolls the page sideways, and no visible control is cut off: past the window's right edge, or by an
+ * ancestor that hides its overflow. An ancestor that scrolls (auto, scroll) lets the user reach it, so that's fine.
+ */
 async function expectNoOverflow(page: Page): Promise<void> {
   const problems = await page.evaluate(() => {
     const width = document.documentElement.clientWidth;
@@ -31,19 +34,21 @@ async function expectNoOverflow(page: Page): Promise<void> {
     for (const el of document.querySelectorAll<HTMLElement>('button, input, [role="tab"], [role="dialog"]')) {
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) continue;
-      // Inside a scroll container, sticking out is scrolling, not clipping.
-      let p = el.parentElement;
+      const name = el.getAttribute('data-testid') ?? el.tagName;
+      let clipped = false;
       let scrolls = false;
-      while (p) {
+      for (let p = el.parentElement; p && !scrolls && !clipped; p = p.parentElement) {
         const o = getComputedStyle(p).overflowX;
-        if (o === 'auto' || o === 'scroll' || o === 'hidden') {
-          scrolls = true;
-          break;
+        if (o === 'auto' || o === 'scroll') scrolls = true;
+        else if (o === 'hidden' || o === 'clip') {
+          const box = p.getBoundingClientRect();
+          // Entirely outside is hidden on purpose (an off-screen item); partly cut is a clip.
+          const partly = r.right > box.right + 1 && r.left < box.right - 1;
+          if (partly) clipped = true;
         }
-        p = p.parentElement;
       }
-      if (!scrolls && r.right > width + 1)
-        out.push(`${el.getAttribute('data-testid') ?? el.tagName} past the edge`);
+      if (clipped) out.push(`${name} is cut off`);
+      else if (!scrolls && r.right > width + 1) out.push(`${name} past the edge`);
     }
     return out;
   });
@@ -82,5 +87,12 @@ for (const mode of ['zoom 200%', 'font 16'] as const) {
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('query.editor')).toBeVisible();
     await shot('query');
+    // A dialog at this scale: the export dialog over the table.
+    await page.keyboard.press('ControlOrMeta+Shift+P');
+    await page.keyboard.type('Back up');
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('transfer.backup.dialog')).toBeVisible();
+    await shot('backup-dialog');
+    await page.keyboard.press('Escape');
   });
 }
