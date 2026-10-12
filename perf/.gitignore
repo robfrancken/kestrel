@@ -1,2 +1,0 @@
-# Run output (`pnpm perf`); CI uploads it as an artifact. Baselines live in baselines/ and are committed.
-results/

@@ -7,7 +7,7 @@ import { renderMarkdown, resultsFileName, toJson } from './report.ts';
 import type { BaselineFile, BenchOutcome, Machine, OsKey, PerfReport } from './types.ts';
 
 // The runner (WP 3.3): runs each selected benchmark N times through the harness, gates the samples and writes
-// perf/results/<os>-<timestamp>.json and .md. It never writes perf/baselines/: only `pnpm perf:baseline` does.
+// test-results/perf-results/<os>-<timestamp>.json and .md. It never writes perf/baselines/: only `pnpm perf:baseline` does.
 
 export interface RunOptions {
   /** Benchmark ids to run, or null for all. */
@@ -30,7 +30,7 @@ export interface RunDeps {
 }
 
 const PERF_DIR = import.meta.dirname;
-export const DEFAULT_RESULTS_DIR = path.join(PERF_DIR, 'results');
+export const DEFAULT_RESULTS_DIR = path.join(PERF_DIR, '..', 'test-results', 'perf-results');
 export const DEFAULT_BASELINES_DIR = path.join(PERF_DIR, 'baselines');
 
 function flag(argv: readonly string[], name: string): string | undefined {
@@ -144,7 +144,7 @@ export async function runPerf(
   return { report, jsonPath: `${base}.json`, markdownPath: `${base}.md` };
 }
 
-/** The newest perf/results file for an OS (file names sort by time), or null. */
+/** The newest test-results/perf-results file for an OS (file names sort by time), or null. */
 export function latestResults(dir: string, os: OsKey): string | null {
   if (!existsSync(dir)) return null;
   const files = readdirSync(dir)

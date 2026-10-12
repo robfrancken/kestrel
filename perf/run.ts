@@ -11,7 +11,8 @@ import type { BenchOutcome } from './types.ts';
 
 // `pnpm perf` (WP 3.3): `node perf/run.ts [--only PERF-4,PERF-8] [--runs 5]`. The benchmarks drive the real app
 // through Playwright (perf/bench, which reuses the 2.9 harness); this process runs them once per benchmark id,
-// collects their samples from a file, gates them and writes perf/results/. Exit code 1 when the gate fails.
+// collects their samples from a file, gates them and writes test-results/perf-results/. Exit code 1 when the gate
+// fails.
 
 const require = createRequire(import.meta.url);
 const repoRoot = path.resolve(import.meta.dirname, '..');

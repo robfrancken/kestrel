@@ -82,7 +82,7 @@ jobs:
         with:
           name: perf-${{ runner.os }}
           path: |
-            perf/results/
+            test-results/perf-results/
             test-results/perf/
           retention-days: 30
       - name: Comment the report on the pull request
@@ -91,7 +91,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          report=$(ls perf/results/*.md 2>/dev/null | sort | tail -n 1)
+          report=$(ls test-results/perf-results/*.md 2>/dev/null | sort | tail -n 1)
           if [ -n "$report" ]; then gh pr comment "${{ github.event.pull_request.number }}" --body-file "$report"; fi
       - name: Stop the Docker test environment (Linux)
         if: always() && runner.os == 'Linux'

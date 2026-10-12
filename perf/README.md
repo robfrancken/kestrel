@@ -7,12 +7,12 @@ baselines (WP 3.3).
 pnpm build && pnpm perf                    # every benchmark, 5 runs each
 pnpm perf -- --only PERF-4,PERF-8          # some of them
 pnpm perf -- --runs 1                      # one run each (a quick check, not a measurement)
-pnpm perf:gate [perf/results/<file>.json]  # gate a finished run again (new baselines or factors)
+pnpm perf:gate [results.json]             # gate a finished run again (new baselines or factors)
 pnpm perf:baseline [--force]               # record this OS's baseline from the newest run
 ```
 
-Each run writes `perf/results/<os>-<timestamp>.json` and `.md` (git-ignored; CI uploads them) and exits with 1
-when the gate fails.
+Each run writes `test-results/perf-results/<os>-<timestamp>.json` and `.md` (git-ignored; CI uploads them as
+artifacts) and exits with 1 when the gate fails.
 
 ## The gate
 
