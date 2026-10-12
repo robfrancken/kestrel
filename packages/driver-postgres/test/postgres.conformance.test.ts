@@ -18,6 +18,7 @@ for (const server of SERVERS) {
       tempDir: null,
     },
     databaseName: testDatabaseName(`conformance_${server.label}`),
+    introspectionStatements: true,
     splitStatements: (sql) => splitStatements(sql, 'postgres').map((s) => s.text),
     notice: { sql: `DO $$ BEGIN RAISE NOTICE 'hi'; END $$`, message: 'hi' },
     setTimeZoneSql: (zone) => `SET TIME ZONE '${zone}'`,

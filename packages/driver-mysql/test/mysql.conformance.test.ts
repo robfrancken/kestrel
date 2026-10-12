@@ -19,6 +19,7 @@ for (const server of SERVERS) {
       tempDir: null,
     },
     databaseName: testDatabaseName(`conformance_${server.label}`),
+    introspectionStatements: true,
     splitStatements: (sql) => splitStatements(sql, server.flavor).map((s) => s.text),
     notice: {
       sql: "SELECT CAST('abc' AS SIGNED)",

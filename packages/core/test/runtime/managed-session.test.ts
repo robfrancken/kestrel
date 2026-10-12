@@ -1,5 +1,10 @@
 import type { ConsoleEntry } from '@suite/contracts';
-import { createFakeDriver, type DriverSession, type ExecuteOptions } from '@suite/driver-api';
+import {
+  createFakeDriver,
+  reportStatement,
+  type DriverSession,
+  type ExecuteOptions,
+} from '@suite/driver-api';
 import { describe, expect, it } from 'vitest';
 
 import { createManagedSession } from '../../src/runtime/managed-session';
@@ -104,13 +109,75 @@ describe('managed session', () => {
     await expect(failure).rejects.not.toThrow(/hunter2/);
   });
 
-  it('records introspection with origin app', async () => {
+  it('records each introspection statement under its label, with origin app (SQL-12)', async () => {
     const { session, entries } = await setup('meta');
     const names = await session.introspect('List databases', (i) => i.databases());
     expect(names).toEqual(['postgres']);
     expect(entries()).toEqual([
-      expect.objectContaining({ origin: 'app', sessionKey: 'meta', sql: '-- List databases', status: 'ok' }),
+      expect.objectContaining({
+        origin: 'app',
+        sessionKey: 'meta',
+        sql: "-- List databases\nSELECT fake_introspect('databases')",
+        status: 'ok',
+        rowCount: 1,
+        rowsAffected: null,
+        error: null,
+      }),
     ]);
+  });
+
+  it('records every statement of a multi-call introspection', async () => {
+    const { session, entries } = await setup('meta');
+    await session.introspect('Objects in public', async (i) => {
+      await i.schemas('postgres');
+      return i.objects({ database: 'postgres', schema: 'public' }, ['table']);
+    });
+    expect(entries().map((e) => e.sql)).toEqual([
+      "-- Objects in public\nSELECT fake_introspect('schemas')",
+      "-- Objects in public\nSELECT fake_introspect('objects')",
+    ]);
+  });
+
+  it('records the label alone when the driver reports no statements', async () => {
+    const { session, entries } = await setup('meta');
+    session.driver.introspector.databases = () => Promise.resolve(['x']);
+    await session.introspect('List databases', (i) => i.databases());
+    expect(entries()).toEqual([expect.objectContaining({ sql: '-- List databases', status: 'ok' })]);
+  });
+
+  it('records a failed introspection statement once, as an error', async () => {
+    const { session, entries } = await setup('meta');
+    const ref = {
+      connectionId: 'conn-1',
+      database: 'postgres',
+      schema: 'public',
+      name: 'nope',
+      kind: 'table' as const,
+    };
+    await expect(session.introspect('Structure of nope', (i) => i.table(ref))).rejects.toBeDefined();
+    expect(entries()).toEqual([
+      expect.objectContaining({
+        sql: "-- Structure of nope\nSELECT fake_introspect('table')",
+        status: 'error',
+        error: expect.any(String) as string,
+      }),
+    ]);
+  });
+
+  it('keeps an unknown driver error out of introspection entries', async () => {
+    const { session, entries } = await setup('meta');
+    session.driver.introspector.databases = (o) =>
+      reportStatement(
+        o,
+        'SELECT datname FROM pg_database',
+        () => Promise.reject(new Error('password=hunter2')),
+        () => 0,
+      );
+    await expect(session.introspect('List databases', (i) => i.databases())).rejects.toMatchObject({
+      code: 'INTERNAL',
+    });
+    expect(entries()).toHaveLength(1);
+    expect(JSON.stringify(entries())).not.toMatch(/hunter2/);
   });
 
   it('records database and schema switches with origin app (SQL-12)', async () => {

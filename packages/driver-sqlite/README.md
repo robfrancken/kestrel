@@ -53,7 +53,7 @@ To make sure a cancelled write never lands, a write that runs outside a transact
 
 ## Introspection
 
-Everything comes from `sqlite_schema` and pragma table-valued functions (`table_xinfo`, `index_list`, `index_xinfo`, `foreign_key_list`, `table_list`):
+Everything comes from `sqlite_schema` and pragma table-valued functions (`table_xinfo`, `index_list`, `index_xinfo`, `foreign_key_list`, `table_list`) (each query is reported to `opts.onStatement` for the console log, SQL-12):
 
 - **Objects.** Tables, views, triggers and indexes, without `sqlite_%`.
 - **Columns.** Hidden and generated columns. `autoIncrement` marks a rowid alias (`INTEGER PRIMARY KEY`).

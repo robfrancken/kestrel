@@ -1,7 +1,6 @@
 import type { CompletionSchema, ObjectKind } from '@suite/contracts';
 
-import type { MysqlSession } from '../session';
-import { lit, queryText, str, SYSTEM_DATABASES } from './catalog';
+import { lit, queryText, str, SYSTEM_DATABASES, type CatalogSession } from './catalog';
 import { BUILTIN_FUNCTIONS } from './functions';
 
 // `completion()` (WP 1.2 item 9). Databases play the part of schemas: tables and columns of the current database,
@@ -12,7 +11,7 @@ const MAX_PAYLOAD = 5_000_000;
 const kindOf = (type: string | null): ObjectKind | null =>
   type === 'BASE TABLE' || type === 'SYSTEM VERSIONED' ? 'table' : type?.includes('VIEW') ? 'view' : null;
 
-export async function readCompletion(session: MysqlSession, database: string): Promise<CompletionSchema> {
+export async function readCompletion(session: CatalogSession, database: string): Promise<CompletionSchema> {
   const db = lit(database);
   const databases = (
     await queryText(session, 'SELECT SCHEMA_NAME FROM information_schema.SCHEMATA ORDER BY SCHEMA_NAME')

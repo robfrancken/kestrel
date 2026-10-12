@@ -1,5 +1,7 @@
 import { ftError, type ObjectRef } from '@suite/contracts';
 
+import { reportStatement, type IntrospectOptions } from '@suite/driver-api';
+
 import { mapQueryError } from '../errors';
 import type { MysqlSession } from '../session';
 
@@ -22,7 +24,21 @@ export const lit = (value: string): string => `_utf8mb4 X'${Buffer.from(value, '
 /** A backtick-quoted identifier. */
 export const ident = (name: string): string => `\`${name.replace(/`/g, '``')}\``;
 
-export function queryText(session: MysqlSession, sql: string): Promise<TextRow[]> {
+/** What introspection uses of a session. `introspect` holds the call's options: each query is reported (SQL-12). */
+export type CatalogSession = Pick<MysqlSession, 'server' | 'connection' | 'currentDatabase'> & {
+  readonly introspect?: IntrospectOptions;
+};
+
+export function queryText(session: CatalogSession, sql: string): Promise<TextRow[]> {
+  return reportStatement(
+    session.introspect,
+    sql,
+    () => rawQuery(session, sql),
+    (rows) => rows.length,
+  );
+}
+
+function rawQuery(session: CatalogSession, sql: string): Promise<TextRow[]> {
   return new Promise((resolve, reject) => {
     session.connection.query({ sql, rowsAsArray: true }, (error, rows) => {
       if (error) return reject(mapQueryError(error, sql));
@@ -41,8 +57,15 @@ export const num = (value: string | null | undefined): number | null =>
   value === null || value === undefined || value === '' ? null : Number(value);
 
 /** The database a ref points into: its own, else the session's current one. */
-export async function databaseOf(session: MysqlSession, database: string | null): Promise<string> {
-  const name = database ?? (await session.currentDatabase());
+export async function databaseOf(session: CatalogSession, database: string | null): Promise<string> {
+  const name =
+    database ??
+    (await reportStatement(
+      session.introspect,
+      'SELECT DATABASE()',
+      () => session.currentDatabase(),
+      () => 1,
+    ));
   if (name === null) throw ftError('INVALID_INPUT', 'No database is selected.');
   return name;
 }

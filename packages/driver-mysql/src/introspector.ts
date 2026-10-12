@@ -1,6 +1,6 @@
-import type { Introspector } from '@suite/driver-api';
+import type { IntrospectOptions, Introspector } from '@suite/driver-api';
 
-import { databaseOf } from './introspect/catalog';
+import { databaseOf, type CatalogSession } from './introspect/catalog';
 import { readCompletion } from './introspect/completion';
 import { databaseNodes, listDatabases } from './introspect/databases';
 import { readDdl } from './introspect/ddl';
@@ -10,24 +10,46 @@ import type { MysqlSession } from './session';
 
 // The MySQL and MariaDB introspector (spec 02 §7.4, WP 1.2 item 9): information_schema plus SHOW CREATE, over the
 // session's own connection. A null database means the session's current one; `objects` with no database lists the
-// databases themselves. MySQL has no schemas and no user-defined types.
+// databases themselves. MySQL has no schemas and no user-defined types. Each query is reported to `opts.onStatement`
+// for the console log (SQL-12).
 
 export function createMysqlIntrospector(session: MysqlSession): Introspector {
+  /** The session, reporting each query to `opts.onStatement` when there is one. */
+  const on = (opts?: IntrospectOptions): CatalogSession =>
+    opts?.onStatement
+      ? {
+          server: session.server,
+          connection: session.connection,
+          currentDatabase: () => session.currentDatabase(),
+          introspect: opts,
+        }
+      : session;
   return {
-    databases: () => listDatabases(session),
+    databases: (opts) => listDatabases(on(opts)),
     schemas: () => Promise.resolve([]),
-    async objects(scope, kinds) {
+    async objects(scope, kinds, opts) {
+      const s = on(opts);
       if (scope.database === null || (kinds?.length === 1 && kinds[0] === 'database'))
-        return databaseNodes(session);
-      return listObjects(session, scope.database, kinds);
+        return databaseNodes(s);
+      return listObjects(s, scope.database, kinds);
     },
-    table: async (ref) => readTable(session, await databaseOf(session, ref.database), ref),
-    ddl: async (ref) => readDdl(session, await databaseOf(session, ref.database), ref),
-    completion: async (scope) => readCompletion(session, await databaseOf(session, scope.database)),
+    table: async (ref, opts) => {
+      const s = on(opts);
+      return readTable(s, await databaseOf(s, ref.database), ref);
+    },
+    ddl: async (ref, opts) => {
+      const s = on(opts);
+      return readDdl(s, await databaseOf(s, ref.database), ref);
+    },
+    completion: async (scope, opts) => {
+      const s = on(opts);
+      return readCompletion(s, await databaseOf(s, scope.database));
+    },
     types: () => Promise.resolve([]),
-    async estimateCount(ref) {
+    async estimateCount(ref, opts) {
       if (ref.kind !== 'table') return null;
-      return estimateRows(session, await databaseOf(session, ref.database), ref.name);
+      const s = on(opts);
+      return estimateRows(s, await databaseOf(s, ref.database), ref.name);
     },
   };
 }

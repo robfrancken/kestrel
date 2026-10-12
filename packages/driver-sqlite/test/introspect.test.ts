@@ -1,6 +1,7 @@
 import { statSync } from 'node:fs';
 
 import type { ObjectKind, ObjectRef, TableStructure } from '@suite/contracts';
+import type { IntrospectionStatement } from '@suite/driver-api';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { SqliteIntrospector } from '../src/introspector';
@@ -285,6 +286,13 @@ describe('completion and counts', () => {
     const introspector = new SqliteIntrospector(run, ':memory:', '3.45.0');
     const names = (await introspector.completion()).functions.map((f) => f.name);
     expect(names).toEqual(expect.arrayContaining(['coalesce', 'count', 'row_number', 'json_extract']));
+  });
+
+  it('reports its catalog statements, none failing, before ANALYZE has made sqlite_stat1 (SQL-12)', async () => {
+    const statements: IntrospectionStatement[] = [];
+    await session.introspector.estimateCount(ref('customers'), { onStatement: (s) => statements.push(s) });
+    expect(statements.length).toBeGreaterThan(0);
+    expect(statements.filter((s) => s.status !== 'ok')).toEqual([]);
   });
 
   it('estimates row counts, from sqlite_stat1 after ANALYZE', async () => {
