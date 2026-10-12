@@ -25,12 +25,12 @@
 
 ## The suite
 
-| Applet               | What it does                                 | Status              |
-| -------------------- | -------------------------------------------- | ------------------- |
-| **{brand} Database** | Database client                              | In development (v1) |
-| **{brand} Tinker**   | Run PHP and Laravel code locally or over SSH | Planned             |
-| **{brand} Dev**      | Local PHP development environment            | Planned             |
-| **{brand} Deploy**   | Provision servers and deploy apps            | Planned             |
+| Applet                 | What it does                                 | Status              |
+| ---------------------- | -------------------------------------------- | ------------------- |
+| **{brand} Database**   | Database client                              | In development (v1) |
+| **{brand} Scratchpad** | Run PHP and Laravel code locally or over SSH | Planned             |
+| **{brand} Dev**        | Local PHP development environment            | Planned             |
+| **{brand} Deploy**     | Provision servers and deploy apps            | Planned             |
 
 ## Principles
 

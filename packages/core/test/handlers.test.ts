@@ -53,8 +53,8 @@ describe('handler discovery', () => {
 
   it('throws when an applet folder registers another namespace', () => {
     const one = { default: pendingHandlers('1.7', ['settings.get']) };
-    expect(() => collectHandlers({ '../applets/tinker/handlers/run.ts': one })).toThrow(
-      /applets\/tinker\/handlers\/run\.ts registers settings\.get; applet tinker registers only tinker\.\* methods/,
+    expect(() => collectHandlers({ '../applets/scratchpad/handlers/run.ts': one })).toThrow(
+      /applets\/scratchpad\/handlers\/run\.ts registers settings\.get; applet scratchpad registers only scratchpad\.\* methods/,
     );
   });
 

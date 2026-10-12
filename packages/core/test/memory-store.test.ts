@@ -209,7 +209,7 @@ describe('memory store: saved queries, workspace, drafts, settings, uiState', ()
       windowId: 'w2',
       activeApplet: 'database',
       database: { activeConnectionId: null, connections: [], layout },
-      applets: { tinker: { layout, data: { project: 'shop' } } },
+      applets: { scratchpad: { layout, data: { project: 'shop' } } },
     };
     store.workspace.save(state);
     store.workspace.save({ ...state, windowId: 'w1' });
