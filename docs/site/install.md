@@ -54,6 +54,33 @@ If it closes straight away on Ubuntu 24.04 or later, see [Troubleshooting](./tro
 
 Saved passwords are encrypted with your desktop's keyring, such as GNOME Keyring or KWallet. If there's none, {brand} warns you and asks for passwords each time instead. See [secret storage on Linux](./troubleshooting.md#secret-storage-on-linux).
 
+## Command-line tool
+
+{brand} comes with a command for your terminal. This page writes it as `<command>`; it's the name of {brand}'s executable. Give it a connection URL or a database file:
+
+```sh
+<command> postgres://me@db.example.com/sales
+<command> ./app.sqlite
+```
+
+A URL opens a filled-in connection form and never connects without asking. A file opens straight away. If {brand} is already running, the request goes to its open window. See [From the command line](./guide/connections-and-ssh.md#from-the-command-line).
+
+| System                 | How the command gets on your `PATH`                                                                         |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------- |
+| macOS                  | Choose **{brand} → Install Command-Line Tool…**. **Uninstall Command-Line Tool** removes it.                |
+| Windows                | The installer adds it to your user `PATH`; open a new terminal afterwards. Uninstalling {brand} removes it. |
+| Linux (`.deb`, `.rpm`) | The package installs `/usr/bin/<command>` and removes it when you uninstall.                                |
+| Linux (AppImage)       | Link the AppImage into a folder on your `PATH` yourself, as shown below.                                    |
+
+On macOS the command goes in `/usr/local/bin`. If {brand} can't write there (on a new Mac the folder may not exist), it goes in `~/.local/bin` instead, and {brand} tells you so: add that folder to your `PATH` if your terminal can't find the command.
+
+For the AppImage, keep the file somewhere permanent and link it:
+
+```sh
+mkdir -p ~/.local/bin
+ln -s ~/Applications/<file>.AppImage ~/.local/bin/<command>
+```
+
 ## Updates
 
 {brand} checks GitHub for a new version when it starts, and installs it when you agree. Downloads are checked against their signature before they install. Updates install themselves from the macOS disk image, the Windows installer and the Linux AppImage. If you installed with a package manager, update with it instead.

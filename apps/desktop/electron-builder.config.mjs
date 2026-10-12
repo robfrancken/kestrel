@@ -7,6 +7,8 @@ import { readFileSync } from 'node:fs';
 const SQLITE_MIME = 'application/vnd.sqlite3';
 const ENTITLEMENTS = 'build/entitlements.mac.plist';
 const BOTH_ARCHES = ['x64', 'arm64'];
+// The command-line launcher (CONN-10): build/cli/README.md says how each platform puts it on the PATH.
+const CLI = 'build/cli';
 
 /** True when every one of the env vars is set to a non-empty value. */
 const hasAll = (env, names) => names.every((name) => Boolean(env[name]?.trim()));
@@ -106,16 +108,27 @@ export function builderConfig(brand, env = {}, repository = undefined) {
       gatekeeperAssess: false,
       entitlements: ENTITLEMENTS,
       entitlementsInherit: ENTITLEMENTS,
+      // "Install Command-Line Tool…" links it onto the PATH (src/main/cli-install.ts).
+      extraResources: [{ from: `${CLI}/launcher.sh`, to: `bin/${brand.executableName}` }],
       ...macSigning(env),
     },
     dmg: { sign: false, background: 'build/background.png' },
-    win: { target: [{ target: 'nsis', arch: BOTH_ARCHES }], ...winSigning(env) },
+    win: {
+      target: [{ target: 'nsis', arch: BOTH_ARCHES }],
+      // build/installer.nsh puts resources\bin on the user PATH with user-path.ps1.
+      extraResources: [
+        { from: `${CLI}/launcher.cmd`, to: `bin/${brand.executableName}.cmd` },
+        { from: `${CLI}/user-path.ps1`, to: 'user-path.ps1' },
+      ],
+      ...winSigning(env),
+    },
     // Per-user by default; the installer offers an all-users install, which asks for elevation.
     nsis: {
       oneClick: false,
       perMachine: false,
       allowElevation: true,
       allowToChangeInstallationDirectory: true,
+      include: 'build/installer.nsh',
       // Without `${arch}` electron-builder makes only the combined x64 + arm64 installer, not per-arch ones too.
       artifactName: `${brand.executableName}-\${version}-win.\${ext}`,
     },

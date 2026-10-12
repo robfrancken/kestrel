@@ -2,7 +2,8 @@ import type { MenuModel } from '@suite/contracts';
 import { Menu, type BrowserWindow } from 'electron';
 
 import { IPC } from '../shared/handshake';
-import { buildMenuTemplate } from './menu-template';
+import type { CommandLineTool } from './cli';
+import { buildMenuTemplate, type TemplateOptions } from './menu-template';
 import { t } from './strings';
 
 // Native menus (WP 1.8 item 6, spec 03 §7.3). macOS has one application menu: it shows the focused window's model
@@ -24,9 +25,18 @@ const EMPTY: MenuModel = { menus: [] };
 export function createMenuController(options: {
   platform: NodeJS.Platform;
   appName: string;
+  /** macOS: the Install and Uninstall Command-Line Tool items, when the app bundles the launcher. */
+  commandLineTool?: CommandLineTool | undefined;
 }): MenuController {
   const models = new Map<string, MenuModel>();
   const windowMenus = new Map<string, Menu>();
+  const tool = options.commandLineTool;
+  const commandLineTool: TemplateOptions['commandLineTool'] = tool && {
+    installLabel: tool.installLabel,
+    uninstallLabel: tool.uninstallLabel,
+    install: () => void tool.install(),
+    uninstall: () => void tool.uninstall(),
+  };
   let appMenuOwner: string | null = null;
 
   const build = (window: BrowserWindow, model: MenuModel): Menu =>
@@ -35,6 +45,7 @@ export function createMenuController(options: {
         platform: options.platform,
         appName: options.appName,
         settingsLabel: t('menu.settings'),
+        ...(commandLineTool ? { commandLineTool } : {}),
         dispatch: (commandId, args) => {
           if (!window.isDestroyed()) window.webContents.send(IPC.menuCommand, commandId, args);
         },
@@ -56,7 +67,13 @@ export function createMenuController(options: {
     // Before any window sends a model: the app menu alone (About, Settings, Quit) and the Edit roles.
     Menu.setApplicationMenu(
       Menu.buildFromTemplate(
-        buildMenuTemplate(EMPTY, { platform: 'darwin', appName: options.appName, dispatch: () => undefined }),
+        buildMenuTemplate(EMPTY, {
+          platform: 'darwin',
+          appName: options.appName,
+          settingsLabel: t('menu.settings'),
+          ...(commandLineTool ? { commandLineTool } : {}),
+          dispatch: () => undefined,
+        }),
       ),
     );
   }

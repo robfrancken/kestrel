@@ -1,3 +1,5 @@
+import { readFileSync, statSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
 
 import brandFile from '@suite/brand/brand.json' with { type: 'json' };
@@ -173,6 +175,60 @@ describe('electron-builder config', () => {
       from: 'build/whats-new.md',
       to: 'whats-new.md',
     });
+  });
+});
+
+describe('the command-line launcher (CONN-10)', () => {
+  const build = (file) => new URL(`../build/${file}`, import.meta.url);
+
+  it('bundles the macOS launcher as Resources/bin/<executable>, executable', () => {
+    expect(builderConfig(brand, {}).mac.extraResources).toContainEqual({
+      from: 'build/cli/launcher.sh',
+      to: 'bin/acme-tools',
+    });
+    if (process.platform !== 'win32') expect(statSync(build('cli/launcher.sh')).mode & 0o111).not.toBe(0);
+  });
+
+  it('bundles the Windows shim as resources\\bin\\<executable>.cmd, and the script that edits the user PATH', () => {
+    const { win } = builderConfig(brand, {});
+    expect(win.extraResources).toContainEqual({ from: 'build/cli/launcher.cmd', to: 'bin/acme-tools.cmd' });
+    expect(win.extraResources).toContainEqual({ from: 'build/cli/user-path.ps1', to: 'user-path.ps1' });
+  });
+
+  it('has the NSIS installer add resources\\bin to the user PATH, and the uninstaller remove it', () => {
+    expect(builderConfig(brand, {}).nsis.include).toBe('build/installer.nsh');
+    const script = readFileSync(build('installer.nsh'), 'utf8');
+    const install = /!macro customInstall\b([\s\S]*?)!macroend/.exec(script)?.[1] ?? '';
+    const uninstall = /!macro customUnInstall\b([\s\S]*?)!macroend/.exec(script)?.[1] ?? '';
+    expect(install).toContain('!insertmacro suiteUserPath "-Add"');
+    expect(uninstall).toContain('!insertmacro suiteUserPath "-Remove"');
+    expect(script).toContain(
+      '-File "$INSTDIR\\resources\\user-path.ps1" ${ACTION} "$INSTDIR\\resources\\bin"',
+    );
+  });
+
+  it('edits only the user PATH, keeping it an expandable string', () => {
+    const script = readFileSync(build('cli/user-path.ps1'), 'utf8');
+    expect(script).toContain('CurrentUser');
+    expect(script).toContain('DoNotExpandEnvironmentNames');
+    expect(script).toContain('ExpandString');
+    expect(script).not.toContain('LocalMachine');
+  });
+
+  it('keeps electron-builder’s /usr/bin/<executable> link in the deb and rpm packages', () => {
+    const built = builderConfig(brand, {});
+    expect(built.executableName).toBe('acme-tools');
+    for (const target of ['deb', 'rpm', 'linux']) {
+      expect(built[target]?.afterInstall).toBeUndefined();
+      expect(built[target]?.afterRemove).toBeUndefined();
+    }
+    const template = readFileSync(
+      new URL(import.meta.resolve('app-builder-lib/templates/linux/after-install.tpl')),
+      'utf8',
+    );
+    expect(template).toContain(
+      "ln -sf '/opt/${sanitizedProductName}/${executable}' '/usr/bin/${executable}'",
+    );
   });
 });
 

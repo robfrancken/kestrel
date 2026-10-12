@@ -120,7 +120,7 @@ Double-click a connection, select it and press <kbd>Enter</kbd>, or click it in 
 
 ## From the command line
 
-Start {brand} with a URL or a file path as its argument, and it does the same as Quick connect. If {brand} is already running, the request goes to the open window. A URL always opens a filled-in form first; it never connects silently.
+Run {brand}'s command with a URL or a file path, and it does the same as Quick connect. [Install](../install.md#command-line-tool) says how to put the command on your `PATH`. If {brand} is already running, the request goes to the open window. A URL always opens a filled-in form first; it never connects silently.
 
 Opening `.sqlite`, `.sqlite3`, `.db` and `.db3` files by double-clicking them in your file manager is coming with the installers.
 

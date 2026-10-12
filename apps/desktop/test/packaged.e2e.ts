@@ -1,4 +1,5 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -6,6 +7,7 @@ import { _electron as electron, expect, test } from '@playwright/test';
 import { brand } from '@suite/brand';
 import { CONTRACT_VERSION, type ConnectionDraft, type TestResult } from '@suite/contracts';
 
+import { installCli } from '../src/main/cli-install';
 import { appEnv } from './app-env';
 import { mainHook } from './launch';
 import { expectCoreReachable, expectShellOrPendingCore } from './renderer-checks';
@@ -98,6 +100,58 @@ test('the packaged app runs the Vue renderer and loads better-sqlite3 in the cor
     // A production build has DevTools off unless SUITE_DEBUG=1 (spec 01 §7).
     const [windowId] = await mainHook(app, 'windowIds');
     expect((await mainHook(app, 'webPreferences', windowId ?? '')).devTools).toBe(false);
+  } finally {
+    await app.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+/** The bundled command-line launcher (CONN-10): Resources/bin/<executable> on macOS, resources\\bin\\<executable>.cmd on Windows. */
+function packagedLauncher(executable: string): string {
+  return process.platform === 'darwin'
+    ? path.resolve(executable, '../../Resources/bin', brand.executableName)
+    : path.join(path.dirname(executable), 'resources', 'bin', `${brand.executableName}.cmd`);
+}
+
+test('the installed command-line tool hands a connection URL to the running app, which opens the prefilled form', async () => {
+  test.skip(
+    process.platform === 'linux',
+    'the deb and rpm packages link /usr/bin/<executable> to the app itself',
+  );
+  test.setTimeout(180_000);
+  const dataDir = mkdtempSync(path.join(tmpdir(), 'suite-packaged-cli-'));
+  const executable = packagedExecutable();
+  const launcher = packagedLauncher(executable);
+  expect(existsSync(launcher)).toBe(true);
+  const app = await electron.launch({
+    executablePath: executable,
+    env: appEnv(dataDir, { testBuild: true }),
+  });
+  try {
+    const page = await app.firstWindow();
+    await expectCoreReachable(page);
+    const url = 'postgres://me@db.example.com:5433/sales';
+    let result;
+    if (process.platform === 'darwin') {
+      expect(statSync(launcher).mode & 0o111).not.toBe(0);
+      const [windowId] = await mainHook(app, 'windowIds');
+      expect(await mainHook(app, 'menuItem', 'app.cli.install', windowId ?? '')).toMatchObject({
+        enabled: true,
+      });
+      // As "Install Command-Line Tool…" would, into a folder of the test's own.
+      const installed = await installCli({
+        launcher,
+        name: brand.executableName,
+        dirs: [path.join(dataDir, 'bin')],
+      });
+      result = spawnSync(installed.path, [url], { env: appEnv(dataDir), timeout: 30_000 });
+    } else {
+      result = spawnSync('cmd.exe', ['/d', '/c', launcher, url], { env: appEnv(dataDir), timeout: 30_000 });
+    }
+    expect(result.status).toBe(0);
+    await expect(page.getByTestId('connections.form')).toBeVisible();
+    await expect(page.getByTestId('connections.form.field.host')).toHaveValue('db.example.com');
+    await expect(page.getByTestId('connections.form.field.database')).toHaveValue('sales');
   } finally {
     await app.close();
     rmSync(dataDir, { recursive: true, force: true });

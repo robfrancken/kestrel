@@ -1,0 +1,2 @@
+# cmd.exe scripts keep Windows line endings.
+*.cmd text eol=crlf

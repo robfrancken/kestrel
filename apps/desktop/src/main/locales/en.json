@@ -13,5 +13,16 @@
   "update.available.body": "Click to open its release page and download it.",
   "whatsNew.title": "What’s new in {brand} {version}",
   "whatsNew.ok": "OK",
-  "update.open": "Open"
+  "update.open": "Open",
+  "cli.install": "Install Command-Line Tool…",
+  "cli.uninstall": "Uninstall Command-Line Tool",
+  "cli.installed.title": "Command-line tool installed",
+  "cli.installed.body": "Run “{command} <url or file>” in a terminal to open a connection URL or a database file in {brand}. The command is {path}.",
+  "cli.installed.fallback": "{dir} isn’t writable, so the command went in {folder}. If your terminal can’t find “{command}”, add {folder} to your PATH.",
+  "cli.installFailed.title": "Could not install the command-line tool",
+  "cli.uninstalled.title": "Command-line tool removed",
+  "cli.uninstalled.body": "Removed:\n{paths}",
+  "cli.notInstalled.body": "The “{command}” command isn’t installed.",
+  "cli.uninstallFailed.title": "Could not remove the command-line tool",
+  "cli.uninstallFailed.body": "{brand} isn’t allowed to remove these files. Remove them in a terminal with “sudo rm”:\n{paths}"
 }
