@@ -10,6 +10,7 @@ import ErrorBlock from '../../../../../shared/components/ErrorBlock.vue';
 import { ReviewDialog, type ReviewLabels } from '../../../../../shared/edits';
 import { useSettingsStore } from '../../../../../shell/stores/settings';
 import type { TabOf } from '../../../../../shell/types';
+import { gridLabels } from '../../../../../shared/grid/labels';
 import { useShellInternal } from '../../../../../shell/use-shell';
 import { dialectOf } from '../composables/dialect';
 import { setMenuSource } from '../composables/editing';
@@ -54,54 +55,9 @@ const editDisabledReason = computed(() => {
 });
 const hasSelection = computed(() => editing.selection.value.active !== null);
 
-const GRID_LABEL_KEYS: (keyof GridLabels)[] = [
-  'filter',
-  'columnMenu',
-  'hideColumn',
-  'pinColumn',
-  'unpinColumn',
-  'columns',
-  'resize',
-  'primaryKey',
-  'foreignKey',
-  'followForeignKey',
-  'copy',
-  'copyWithHeaders',
-  'copyAs',
-  'copyCsv',
-  'copyCsvWithHeaders',
-  'copyJson',
-  'copyMarkdown',
-  'copySqlInsert',
-  'selectColumn',
-  'sortThen',
-  'sortRemoved',
-  'ascending',
-  'descending',
-  'editCell',
-  'setNull',
-  'setDefault',
-  'insertRow',
-  'save',
-  'cancel',
-  'required',
-  'invalidNumber',
-  'invalidInteger',
-  'invalidDecimal',
-  'invalidBoolean',
-  'invalidEnum',
-  'invalidDate',
-  'invalidTime',
-  'invalidTimestamp',
-  'invalidJson',
-];
-const labels = computed<Partial<GridLabels>>(() => ({
-  ...Object.fromEntries(GRID_LABEL_KEYS.map((key) => [key, t(`tableBrowser.grid.${key}`)])),
-  // The grid fills these placeholders itself.
-  sortedBy: t('tableBrowser.grid.sortedBy', { columns: '{columns}' }),
-  editorName: t('tableBrowser.grid.editorName', { column: '{column}' }),
-  gridName: t('tableBrowser.grid.gridName', { table: table.value }),
-}));
+const labels = computed<GridLabels>(() =>
+  gridLabels(t, 'tableBrowser.grid', t('tableBrowser.grid.gridName', { table: table.value })),
+);
 
 const pending = computed(() => edits.pending.value);
 const reviewLabels = computed<ReviewLabels>(() => ({

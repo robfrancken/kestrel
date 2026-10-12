@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { GRID_LABEL_KEYS } from '../../../../../shared/grid/labels';
 import { byTestId, type TestApp } from '../../../../../shell/__tests__/harness';
 import { defineFeature } from '../../../../../shell/types';
 import type { QueryTab } from '../composables/tab-controller';
@@ -36,7 +37,9 @@ function emitFromGrid(resultId: string, event: string, payload: unknown): void {
 }
 
 /** The columns the result's grid is showing. */
-function gridColumnsOf(resultId: string): { key: string; width?: number; hidden?: boolean; pinned?: boolean }[] {
+function gridColumnsOf(
+  resultId: string,
+): { key: string; width?: number; hidden?: boolean; pinned?: boolean }[] {
   const root = document.querySelector(`[data-testid="query.result.${resultId}"] [data-testid="grid.root"]`);
   const instance = (
     root as unknown as {
@@ -64,13 +67,32 @@ describe('result column layout', () => {
     await settle();
     emitFromGrid(id, 'sort-change', { sort: [{ column: first, direction: 'desc' }] });
     await settle(50);
-    const after = (): ReturnType<typeof gridColumnsOf> => gridColumnsOf(tab.run.value?.results[0]?.info.resultId ?? id);
+    const after = (): ReturnType<typeof gridColumnsOf> =>
+      gridColumnsOf(tab.run.value?.results[0]?.info.resultId ?? id);
     await until(() => after()[0]?.key === second);
     const cols = after();
     expect(cols.slice(0, 2).map((c) => c.key)).toEqual([second, first]);
     expect(cols.find((c) => c.key === first)?.width).toBe(250);
     expect(cols.find((c) => c.key === third)?.hidden).toBe(true);
     expect(cols.find((c) => c.key === second)?.pinned).toBe(true);
+  });
+});
+
+// C2 gap 15 (app half): the result grid's own text comes from the query feature's catalog.
+describe('result grid labels', () => {
+  it('passes every grid label, localized', async () => {
+    app = await mountQuery();
+    const tab = await newTab(app, { sql: 'SELECT * FROM customers;' });
+    await runAll(app, tab);
+    const id = tab.run.value?.results[0]?.info.resultId ?? '';
+    await waitFor(`query.result.${id}`);
+    const root = document.querySelector(`[data-testid="query.result.${id}"] [data-testid="grid.root"]`);
+    const labels = (
+      root as unknown as { __vueParentComponent?: { props: { labels: Record<string, string> } } }
+    ).__vueParentComponent?.props.labels;
+    expect(Object.keys(labels ?? {}).sort()).toEqual([...GRID_LABEL_KEYS].sort());
+    expect(labels?.['gridName']).toContain('customers');
+    expect(labels?.['sortedBy']).toContain('{columns}');
   });
 });
 

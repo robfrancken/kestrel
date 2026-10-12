@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { RowRange, SortSpec } from '@suite/contracts';
-import { DataGrid } from '@suite/grid';
+import { DataGrid, type GridLabels } from '@suite/grid';
 import { CommonButton, CommonInput } from '@suite/ui-kit';
 import { computed, onBeforeUnmount, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -12,6 +12,7 @@ import {
   emptyLayout,
   type ColumnLayout,
 } from '../../../../../shared/grid/column-layout';
+import { gridLabels } from '../../../../../shared/grid/labels';
 import type { MenuContext } from '../../../../../shell/types';
 import { useShellInternal } from '../../../../../shell/use-shell';
 import { formatCount } from '../composables/display';
@@ -40,6 +41,10 @@ const gridSource = computed(() => {
   const base = source.value;
   return createViewSource(base, () => applyLayout(base.columns.value, layout.value));
 });
+// The grid's own text, localized (C2 gap 15).
+const labels = computed<GridLabels>(() =>
+  gridLabels(t, 'query.grid', t('query.grid.gridName', { result: props.entry.title })),
+);
 const setLayout = (patch: Partial<ColumnLayout>): void => void (layout.value = { ...layout.value, ...patch });
 const rowCount = computed(() => source.value.rowCount.value);
 const complete = computed(() => view.complete.value);
@@ -204,6 +209,7 @@ onBeforeUnmount(() => {
         :key="view.info.value.resultId"
         :source="gridSource"
         pinnable
+        :labels="labels"
         :read-only="!editing.canEdit.value"
         :edit-state="editing.edits.state.value"
         :sort="view.sort.value"
