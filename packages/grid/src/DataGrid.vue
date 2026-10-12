@@ -546,11 +546,17 @@ function reveal(pos: CellPos): void {
   if (next.left !== el.scrollLeft) el.scrollLeft = next.left;
 }
 
+/** Set by Escape: the next Tab leaves the grid instead of moving the active cell. */
+let tabLeaves = false;
+
 function onKeydown(event: KeyboardEvent): void {
   // Keys aimed at a control inside the grid (a header button, a menu) belong to that control.
   if (event.target !== viewport.value) return;
   const action = gridKeyAction(event, platform);
-  if (!action) return;
+  // Escape, then Tab or Shift+Tab, leaves the grid from any cell: Tab otherwise walks every cell (WP 3.6, A11Y-11).
+  const leaving = tabLeaves && action?.type === 'move' && action.motion.kind === 'tab';
+  tabLeaves = action?.type === 'escape';
+  if (!action || leaving) return;
   const state = selection.value;
   switch (action.type) {
     case 'move': {
