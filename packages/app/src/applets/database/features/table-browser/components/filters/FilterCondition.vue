@@ -65,7 +65,7 @@ const setRaw = (sql: string): void => edit((c) => void (c.rawSql = sql));
     <template v-else>
       <CommonNativeSelect
         :model-value="condition.column ?? ''"
-        class="h-7"
+        class="h-7 py-0 pr-8 pl-2 text-xs"
         :aria-label="t('tableBrowser.filters.column')"
         :data-testid="`tableBrowser.filters.column.${id}`"
         @change="(e: Event) => setColumn((e.target as HTMLSelectElement).value)"
@@ -76,7 +76,7 @@ const setRaw = (sql: string): void => edit((c) => void (c.rawSql = sql));
       </CommonNativeSelect>
       <CommonNativeSelect
         :model-value="condition.operator"
-        class="h-7"
+        class="h-7 py-0 pr-8 pl-2 text-xs"
         :aria-label="t('tableBrowser.filters.operator')"
         :data-testid="`tableBrowser.filters.operator.${id}`"
         @change="(e: Event) => setOperator((e.target as HTMLSelectElement).value as FilterOperator)"

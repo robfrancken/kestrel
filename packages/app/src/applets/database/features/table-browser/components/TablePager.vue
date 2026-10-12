@@ -34,7 +34,7 @@ function onSize(event: Event): void {
 
 <template>
   <nav
-    class="flex items-center gap-1"
+    class="flex shrink-0 items-center gap-1"
     :aria-label="t('tableBrowser.pager.label')"
     data-testid="tableBrowser.pager"
   >
@@ -96,7 +96,7 @@ function onSize(event: Event): void {
     />
     <CommonNativeSelect
       :model-value="String(controller.pageSize.value)"
-      class="h-7"
+      class="h-7 py-0 pr-8 pl-2 text-xs"
       :aria-label="t('tableBrowser.pager.size')"
       data-testid="tableBrowser.pager.size"
       @change="onSize"

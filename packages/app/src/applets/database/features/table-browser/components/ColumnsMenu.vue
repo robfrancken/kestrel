@@ -29,13 +29,13 @@ const columns = computed(() => props.controller.columns.view.value.columns);
   <CommonDropdownMenu>
     <CommonDropdownMenuTrigger as-child>
       <CommonButton
-        size="sm"
+        size="icon-sm"
         variant="ghost"
+        :title="t('tableBrowser.toolbar.columns')"
         :aria-label="t('tableBrowser.toolbar.columns')"
         data-testid="tableBrowser.toolbar.columns"
       >
         <Columns3 class="size-4" />
-        <span class="hidden lg:inline">{{ t('tableBrowser.toolbar.columns') }}</span>
       </CommonButton>
     </CommonDropdownMenuTrigger>
     <CommonDropdownMenuContent

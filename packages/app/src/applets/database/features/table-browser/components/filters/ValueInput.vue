@@ -99,7 +99,7 @@ const testId = computed(() => `tableBrowser.filters.value.${props.condition.id}`
     v-else-if="picks"
     ref="input"
     :model-value="first"
-    class="h-7"
+    class="h-7 py-0 pr-8 pl-2 text-xs"
     :aria-label="t('tableBrowser.filters.value')"
     :data-testid="testId"
     @change="

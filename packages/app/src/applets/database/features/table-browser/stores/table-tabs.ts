@@ -268,6 +268,13 @@ export function createTableTab(ctx: FeatureContext, tabId: string, initial: unkn
       elapsedMs.value = Math.round(performance.now() - started);
       previousSource?.dispose();
       if (previous) void ctx.core.results.close({ resultIds: [previous.resultId] }).catch(() => undefined);
+      // A short page is the last one, so it gives the exact total; it beats any estimate still on its way.
+      if (info.rowCount < pageSize.value) {
+        counts++;
+        counting.value = false;
+        count.value = { count: payload.value.page * pageSize.value + info.rowCount, exact: true };
+        return;
+      }
       // A full page where the estimate says the table ends: only an exact count tells whether more pages follow.
       const estimate = count.value;
       if (

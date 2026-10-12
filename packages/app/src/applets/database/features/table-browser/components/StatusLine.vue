@@ -38,7 +38,10 @@ async function copySql(): Promise<void> {
 </script>
 
 <template>
-  <div class="flex min-w-0 items-center gap-3 text-xs" data-testid="tableBrowser.status">
+  <div
+    class="flex min-w-0 flex-1 items-center gap-3 overflow-hidden text-xs"
+    data-testid="tableBrowser.status"
+  >
     <span class="whitespace-nowrap tabular-nums" data-testid="tableBrowser.status.range">{{ range }}</span>
     <span class="whitespace-nowrap tabular-nums" data-testid="tableBrowser.status.count">{{ count }}</span>
     <CommonButton
@@ -59,13 +62,13 @@ async function copySql(): Promise<void> {
     <CommonButton
       size="xs"
       variant="ghost"
-      class="text-muted-foreground block min-w-0 truncate font-mono font-normal"
+      class="text-muted-foreground min-w-0 shrink justify-start font-mono font-normal"
       :title="controller.sql.value"
       :aria-label="t('tableBrowser.status.copySql')"
       data-testid="tableBrowser.status.sql"
       @click="copySql"
     >
-      {{ controller.sql.value }}
+      <span class="truncate">{{ controller.sql.value }}</span>
     </CommonButton>
   </div>
 </template>

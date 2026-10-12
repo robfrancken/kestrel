@@ -24,7 +24,7 @@ defineOptions({ inheritAttrs: false });
       <!-- A disabled button gets no pointer events: the wrapper keeps the tooltip reachable. -->
       <span class="inline-flex" :tabindex="disabled && disabledReason ? 0 : undefined">
         <CommonButton
-          size="sm"
+          size="icon-sm"
           variant="ghost"
           :disabled="disabled"
           :aria-label="label"
@@ -33,7 +33,6 @@ defineOptions({ inheritAttrs: false });
           @click="$emit('click')"
         >
           <component :is="icon" v-if="icon" class="size-4" />
-          <span class="hidden lg:inline">{{ label }}</span>
         </CommonButton>
       </span>
     </CommonTooltipTrigger>

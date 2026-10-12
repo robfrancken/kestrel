@@ -44,7 +44,7 @@ const setOp = (value: string): void => edit((g) => void (g.op = value === 'or' ?
       />
       <CommonNativeSelect
         :model-value="group.op"
-        class="h-7"
+        class="h-7 py-0 pr-8 pl-2 text-xs"
         :aria-label="t('tableBrowser.filters.groupOp')"
         :data-testid="`tableBrowser.filters.groupOp.${group.id}`"
         @change="(e: Event) => setOp((e.target as HTMLSelectElement).value)"
