@@ -84,6 +84,9 @@ export default defineConfig({
     root: resolve(__dirname, 'src/renderer'),
     plugins: [vue(), tailwindcss()],
     build: {
+      // electron-vite leaves the renderer unminified; minified, the start-up chunks are half the size, and so is
+      // what the renderer keeps of them in memory (the source and the web cache's copy; PERF-2, #62).
+      minify: 'esbuild',
       rollupOptions: {
         input: { index: resolve(__dirname, 'src/renderer/index.html') },
       },
