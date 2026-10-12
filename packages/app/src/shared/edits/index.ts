@@ -22,7 +22,7 @@ export {
   type ReviewState,
 } from './commit';
 export { default as ReviewDialog } from './ReviewDialog.vue';
-export type { ReviewLabels } from './review';
+export { createReview, type ReviewController, type ReviewLabels } from './review';
 export { validateStaged, type EditWarning } from './validate';
 
 const stores = new Map<string, EditStore>();

@@ -1,0 +1,48 @@
+{
+  "tableBrowser": {
+    "category": "Table",
+    "command": {
+      "open": "Open data",
+      "refresh": "Refresh data"
+    },
+    "toolbar": {
+      "label": "Table toolbar",
+      "refresh": "Refresh",
+      "filters": "Filters",
+      "columns": "Columns",
+      "addRow": "Add row",
+      "duplicate": "Duplicate",
+      "delete": "Delete",
+      "structure": "Structure",
+      "pending": "{count} change | {count} changes",
+      "review": "Review & commit",
+      "discard": "Discard"
+    },
+    "status": {
+      "range": "Rows {first}–{last}",
+      "empty": "No rows",
+      "estimate": "About {count} rows",
+      "exact": "{count} row | {count} rows",
+      "countExactly": "Count exactly",
+      "counting": "Counting…",
+      "ms": "{value} ms",
+      "seconds": "{value} s",
+      "copySql": "Copy SQL",
+      "sqlCopied": "SQL copied"
+    },
+    "pager": {
+      "label": "Pages",
+      "first": "First page",
+      "previous": "Previous page",
+      "next": "Next page",
+      "last": "Last page",
+      "position": "Page {page} of {pages}",
+      "positionUnknown": "Page {page}",
+      "jump": "Go to page",
+      "size": "Rows per page"
+    },
+    "tab": {
+      "loading": "Loading rows…"
+    }
+  }
+}

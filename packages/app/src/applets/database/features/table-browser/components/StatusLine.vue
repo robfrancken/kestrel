@@ -1,0 +1,71 @@
+<script setup lang="ts">
+import { CommonButton } from '@suite/ui-kit';
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import { useShell } from '../../../../../shell/use-shell';
+import { formatCount, formatDuration } from '../composables/format';
+import type { TableTabController } from '../stores/table-tabs';
+
+// The status line (WP 2.2 item 1): the rows shown, the count (an estimate first, "Count exactly" on demand), how
+// long the page took, and the exact SQL that ran: hover shows it, a click copies it.
+const props = defineProps<{ controller: TableTabController }>();
+const { t } = useI18n();
+const shell = useShell();
+
+const range = computed(() => {
+  const shown = props.controller.result.value?.rowCount ?? 0;
+  if (shown === 0) return t('tableBrowser.status.empty');
+  const first = props.controller.page.value * props.controller.pageSize.value + 1;
+  return t('tableBrowser.status.range', { first: formatCount(first), last: formatCount(first + shown - 1) });
+});
+const count = computed(() => {
+  const counted = props.controller.count.value;
+  if (!counted) return '';
+  return counted.exact
+    ? t('tableBrowser.status.exact', { count: formatCount(counted.count) }, counted.count)
+    : t('tableBrowser.status.estimate', { count: formatCount(counted.count) });
+});
+const elapsed = computed(() => {
+  const ms = props.controller.elapsedMs.value;
+  return ms === null ? '' : formatDuration(ms, t);
+});
+
+async function copySql(): Promise<void> {
+  await shell.platform.clipboard.writeText(props.controller.sql.value);
+  shell.toasts.show({ kind: 'success', title: t('tableBrowser.status.sqlCopied') });
+}
+</script>
+
+<template>
+  <div class="flex min-w-0 items-center gap-3 text-xs" data-testid="tableBrowser.status">
+    <span class="whitespace-nowrap tabular-nums" data-testid="tableBrowser.status.range">{{ range }}</span>
+    <span class="whitespace-nowrap tabular-nums" data-testid="tableBrowser.status.count">{{ count }}</span>
+    <CommonButton
+      v-if="controller.count.value && !controller.count.value.exact"
+      size="xs"
+      variant="link"
+      :disabled="controller.counting.value"
+      data-testid="tableBrowser.status.countExactly"
+      @click="controller.countExactly()"
+    >
+      {{
+        controller.counting.value ? t('tableBrowser.status.counting') : t('tableBrowser.status.countExactly')
+      }}
+    </CommonButton>
+    <span class="whitespace-nowrap tabular-nums" data-testid="tableBrowser.status.elapsed">{{
+      elapsed
+    }}</span>
+    <CommonButton
+      size="xs"
+      variant="ghost"
+      class="text-muted-foreground block min-w-0 truncate font-mono font-normal"
+      :title="controller.sql.value"
+      :aria-label="t('tableBrowser.status.copySql')"
+      data-testid="tableBrowser.status.sql"
+      @click="copySql"
+    >
+      {{ controller.sql.value }}
+    </CommonButton>
+  </div>
+</template>
