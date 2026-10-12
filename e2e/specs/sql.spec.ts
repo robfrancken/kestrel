@@ -36,6 +36,16 @@ test(
         await expect
           .poll(async () => (await core.drafts.get({ tabId: tabId ?? '' }))?.content ?? '')
           .toContain(text);
+      // The tab layout is saved too, at most 500 ms after it changes (02 §5.18): wait for it before the crash.
+      await expect
+        .poll(async () => {
+          const windows = await core.workspace.listWindows();
+          const saved = JSON.stringify(
+            await Promise.all(windows.map((windowId) => core.workspace.load({ windowId }))),
+          );
+          return [firstTab, secondTab].every((id) => id !== undefined && saved.includes(id));
+        })
+        .toBe(true);
       core.close();
     } finally {
       // A crash, not a quit: nothing gets a chance to flush.
