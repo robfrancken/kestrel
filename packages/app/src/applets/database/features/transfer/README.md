@@ -44,7 +44,7 @@ Without a `connectionId`, a command uses the active connection.
 - **Backup and restore:** the dialogs list the tools from `transfer.tools`. "Set path…" uses the open dialog, or a prompt in browser mode, then writes `transfer.toolPaths` and asks the core again. If the tool the job needs is missing, or too old for the server, the dialog says so and Start stays disabled.
   - Backup options depend on the engine. Postgres: plain or custom format, schema only, data only, no owner, no privileges, include and exclude tables. MySQL/MariaDB: single transaction, routines, triggers, events, no data, include and exclude tables. SQLite needs only a file.
   - Restore shows a summary that names the target and the file. Postgres offers clean, create and stop-on-error. A plain `.sql` dump can run with the client tool or with the built-in SQL-file runner (`transfer.runSqlFile`).
-  - For SQLite, restore opens the backup as a new connection (`connections.quickConnect`), or replaces the file after a destructive confirmation.
+  - For SQLite, restore opens the backup as a new connection (`connections.quickConnect`), or replaces the file after a destructive confirmation. The core replaces a file only while no session uses it, so an open connection is closed first (the confirmation says so) and reopened when the job finishes, fails or never starts; if the core still refuses, the dialog explains why and offers to open the backup instead.
 - **Jobs:** `jobs.list` loads when the feature starts and again whenever a dialog starts a job. `job.progress` and `job.finished` keep the list current. An event for a job the window hasn't listed yet reloads the list first. Finished jobs stay listed (the last 50) until "Clear finished".
 
 ## Tests
