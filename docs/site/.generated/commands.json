@@ -639,6 +639,141 @@
       "menus": []
     },
     {
+      "id": "structure.open",
+      "title": "Open structure",
+      "category": "Structure",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "objectContext",
+          "title": null
+        },
+        {
+          "menu": "tableToolbar",
+          "title": "Structure"
+        }
+      ]
+    },
+    {
+      "id": "structure.createTable",
+      "title": "Create table…",
+      "category": "Structure",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "objectContext",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "structure.drop",
+      "title": "Drop…",
+      "category": "Structure",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "objectContext",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "structure.truncate",
+      "title": "Truncate…",
+      "category": "Structure",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "objectContext",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "structure.rename",
+      "title": "Rename…",
+      "category": "Structure",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "objectContext",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "structure.createSchema",
+      "title": "Create schema…",
+      "category": "Structure",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "objectContext",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "structure.createDatabase",
+      "title": "Create database…",
+      "category": "Structure",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "structure.editDefinition",
+      "title": "Edit definition",
+      "category": "Structure",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "objectContext",
+          "title": null
+        }
+      ]
+    },
+    {
       "id": "settings.open",
       "title": "Open settings",
       "category": "Settings",

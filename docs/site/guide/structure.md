@@ -1,4 +1,4 @@
-<!-- verify-after-merge: WP 2.4 -->
+<!-- verify-after-merge: WP 2.3 (Edit definition opens a query tab) -->
 
 # Structure
 
