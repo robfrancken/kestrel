@@ -93,6 +93,29 @@ test('opens a seeded table', async ({ page, core, dataDir, databases }) => {
 - One file per area in `pages/`; add the class to `pages/index.ts`. Missing test ids belong in the component, in
   the work package that owns it.
 
+## Coverage
+
+Every requirement in 00-product §4, and every performance budget in §6, maps to specs here, a perf benchmark
+(`perf/bench/perf-<n>-*.ts`, WP 3.3) or a manual check. [`TRACEABILITY.md`](TRACEABILITY.md) is the matrix (WP 3.2).
+
+- **Tag each test with the IDs it proves**, as worded in 00 §4: `test('…', { tag: ['@CONN-5'] }, …)`. Declare
+  what it needs with `requires`, as above; the matrix derives the OSes from it (SSH and MariaDB run on Linux only).
+  A need `requires` can't express, such as the Docker environment's TLS certificates, goes in an `os` annotation:
+  `annotation: { type: 'os', description: 'Linux' }`.
+- **A spec that finds a product bug** is written anyway and marked `test.fail(title, { tag, annotation: { type:
+'bug', description: '…' } }, …)`; the matrix lists it under "Expected failures". When the bug is fixed the test
+  passes, the run fails, and the `fail` comes off. An intermittent bug gets `test.fixme` with the same annotation,
+  since an expected failure that sometimes passes would fail the run.
+- **Manual checks** are the exception, for what can't be automated (an OS secret-store item, signing, VoiceOver).
+  They live in [`manual-checks.yaml`](manual-checks.yaml) with concrete steps, the date and version they were walked
+  on, and the OSes.
+- `requirements.json` (in `traceability/`) is the ID list, extracted from 00-product.md with
+  `node e2e/traceability/extract-requirements.ts <path>`; update it when the spec's requirements change.
+- `pnpm e2e:trace` regenerates the matrix. `pnpm e2e:trace:check` fails when an ID has no spec, manual check or
+  benchmark, when a tag names no requirement, or when the committed matrix is out of date; CI runs it.
+- Shared steps (open a seeded connection, stub native file dialogs, record what the app copies, launch a second app
+  with its own arguments or environment) are in `specs/helpers.ts`.
+
 ## Flaky tests
 
 CI retries a failed test once. A test that is still flaky gets the `@quarantine` tag and a tracking issue:
@@ -107,4 +130,5 @@ Quarantined tests are skipped (a test tagged without an issue link fails), and r
 ## CI
 
 `.github/workflows/e2e.yml` runs on pull requests labelled `e2e`, pushes to `main` and nightly, on Linux (Docker
-environment, under `xvfb-run`), macOS and Windows (Postgres 18 and MySQL 8.4 from setup actions).
+environment, under `xvfb-run`), macOS and Windows (Postgres 18 and MySQL 8.4 from setup actions), in two shards per
+OS. A separate job runs `pnpm e2e:trace:check` and uploads the matrix.

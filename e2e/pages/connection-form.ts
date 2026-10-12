@@ -160,4 +160,9 @@ export class ConnectionForm {
   secret(key = 'dbPassword'): Locator {
     return this.page.getByTestId(`connections.form.secret.${key}`);
   }
+
+  /** The warning shown when the OS has no proper secret store (Linux `basic_text`). */
+  weakSecretsWarning(): Locator {
+    return this.page.getByTestId('connections.form.weakSecrets');
+  }
 }

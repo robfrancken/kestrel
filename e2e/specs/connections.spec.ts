@@ -366,3 +366,24 @@ test(
     }
   },
 );
+
+test(
+  'secrets are encrypted through the OS secret store; a weak Linux backend is detected and the form warns',
+  { tag: ['@CONN-6'] },
+  async ({ page, mainHook }) => {
+    const plaintext = `round-trip-${Date.now()}`;
+    const { ciphertext, plaintext: back, status } = await mainHook('secretsRoundTrip', plaintext);
+    expect(status.available).toBe(true);
+    expect(back).toBe(plaintext);
+    expect(Buffer.from(ciphertext, 'base64').toString('utf8')).not.toContain(plaintext);
+    if (process.platform === 'darwin') expect(status.backend).toBe('keychain');
+    if (process.platform === 'win32') expect(status.backend).toBe('dpapi');
+
+    const { welcome, form } = pagesFor(page);
+    await welcome.newConnection();
+    await form.engine('postgres');
+    if (status.weak) await expect(form.weakSecretsWarning()).toBeVisible();
+    else await expect(form.weakSecretsWarning()).toHaveCount(0);
+    await form.cancel();
+  },
+);
