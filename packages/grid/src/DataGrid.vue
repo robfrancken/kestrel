@@ -260,7 +260,11 @@ const fetchWindow = createFetchWindow({
   overscan: FETCH_OVERSCAN,
 });
 watchEffect(() => {
-  const range = rowVirtualizer.value.range;
+  const virtualizer = rowVirtualizer.value;
+  // `range` is computed lazily by getVirtualItems(); this effect runs before the template calls it, and `range`
+  // isn't reactive, so read it through getVirtualItems() or a grid whose layout never changes never fetches rows.
+  virtualizer.getVirtualItems();
+  const range = virtualizer.range;
   if (range) fetchWindow.update(range.startIndex, range.endIndex + 1);
 });
 watch(

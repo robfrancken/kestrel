@@ -34,9 +34,7 @@ test('launch, create a SQLite connection in the form, connect and see its tables
   await expect(explorer.node('ft_orders')).toBeVisible();
 });
 
-// The table half passes since WP 2.2; in the built app the query result grid (WP 2.3a) renders its row without cells,
-// so the last step can't read the result yet (WP 3.2).
-test.fixme('open a table, edit a cell, commit, run a query and see the results (query result grid shows no cells, WP 3.2)', async ({
+test('open a table, edit a cell, commit, run a query and see the results', async ({
   page,
   core,
   dataDir,
