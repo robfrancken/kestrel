@@ -1,4 +1,5 @@
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 import { _electron as electron, expect, type ElectronApplication, type Page } from '@playwright/test';
@@ -20,6 +21,7 @@ import { Editor, Explorer, Grid, Shell, Welcome } from '../../e2e/pages';
 import { postgresConnection } from '../../e2e/seed/connections';
 import { plainCell, runSql } from '../../e2e/seed/fixtures';
 import type { QueryFn } from '../datasets/types';
+import { footprintFromTrace, parsePhysFootprint } from '../footprint';
 import type { Requirement, Sample } from '../types';
 
 // What every benchmark shares (WP 3.3): launching the app with the 2.9 harness's pieces, a core client for
@@ -60,9 +62,13 @@ export interface RunningApp {
   close(): Promise<void>;
 }
 
-/** Starts the app (built, or packaged with E2E_PACKAGED=1) with a fresh data dir, ready at the welcome view. */
-export async function launch(): Promise<RunningApp> {
-  const dataDir = freshDataDir();
+/**
+ * Starts the app (built, or packaged with E2E_PACKAGED=1), ready at the welcome view: with a fresh data dir that
+ * close() removes, or with `dataDir`, which close() leaves alone.
+ */
+export async function launch(options: { dataDir?: string } = {}): Promise<RunningApp> {
+  const owned = options.dataDir === undefined;
+  const dataDir = options.dataDir ?? freshDataDir();
   const env = appEnv(dataDir);
   let app: ElectronApplication | null = null;
   try {
@@ -88,15 +94,97 @@ export async function launch(): Promise<RunningApp> {
       async close() {
         core.close();
         await closeApp(running);
-        removeDataDir(dataDir);
+        if (owned) removeDataDir(dataDir);
       },
     };
   } catch (error) {
     if (app) await closeApp(app);
-    removeDataDir(dataDir);
+    if (owned) removeDataDir(dataDir);
     throw error;
   }
 }
+
+/**
+ * Quits the app and starts it again on the same data dir, as a user would: nothing of the first session (its
+ * page, its seeding sessions in the core) is left. The returned app owns the data dir from then on.
+ */
+export async function relaunch(running: RunningApp): Promise<RunningApp> {
+  running.core.close();
+  await closeApp(running.app);
+  try {
+    const next = await launch({ dataDir: running.dataDir });
+    return {
+      ...next,
+      async close() {
+        await next.close();
+        removeDataDir(running.dataDir);
+      },
+    };
+  } catch (error) {
+    removeDataDir(running.dataDir);
+    throw error;
+  }
+}
+
+/** Opens a saved connection from the welcome view and waits until the explorer shows it. */
+export async function connectFromWelcome(page: Page, name: string): Promise<void> {
+  await new Welcome(page).connect(name);
+  await new Explorer(page).expectConnected(name);
+}
+
+export interface Footprint {
+  /** MB, summed over `pids`. */
+  totalMb: number;
+  byPid: Record<number, number>;
+  /** Where the numbers came from: Chromium's memory-infra trace, or macOS `footprint` as the fallback. */
+  source: 'memory-infra' | 'phys_footprint';
+}
+
+/**
+ * The private footprint of each process in `pids` (PERF-2, 04 §6): one detailed memory-infra dump through the main
+ * process's contentTracing, written next to the app's data; macOS `footprint` when the trace misses a process.
+ */
+export async function privateFootprint(
+  app: ElectronApplication,
+  pids: number[],
+  dataDir: string,
+): Promise<Footprint> {
+  const file = path.join(dataDir, 'perf-memory-trace.json');
+  let byPid: Record<number, number> = {};
+  try {
+    await app.evaluate(async ({ contentTracing }, target) => {
+      await contentTracing.startRecording({
+        included_categories: ['disabled-by-default-memory-infra'],
+        excluded_categories: ['*'],
+        memory_dump_config: { triggers: [{ mode: 'detailed', periodic_interval_ms: 1000 }] },
+      });
+      // Long enough for one periodic dump of every process.
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+      await contentTracing.stopRecording(target);
+    }, file);
+    byPid = footprintFromTrace(JSON.parse(readFileSync(file, 'utf8')) as unknown[], pids);
+  } catch (error) {
+    if (process.platform !== 'darwin') throw error;
+  }
+  if (pids.every((pid) => byPid[pid] !== undefined))
+    return { totalMb: sum(Object.values(byPid)), byPid, source: 'memory-infra' };
+  if (process.platform !== 'darwin')
+    throw new Error(
+      `The memory-infra trace has no private footprint for pids ${pids.filter((pid) => byPid[pid] === undefined).join(', ')}`,
+    );
+  const text = execFileSync(
+    'footprint',
+    pids.flatMap((pid) => ['-p', String(pid)]),
+    {
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+    },
+  );
+  const fallback = parsePhysFootprint(text);
+  return { totalMb: sum(pids.map((pid) => fallback[pid] ?? 0)), byPid: fallback, source: 'phys_footprint' };
+}
+
+const sum = (values: number[]): number => values.reduce((total, value) => total + value, 0);
 
 /** Runs `use` on a freshly launched app and always closes it. */
 export async function withApp<T>(use: (running: RunningApp) => Promise<T>): Promise<T> {
@@ -128,8 +216,7 @@ export function coreQuery(core: CoreClient, connectionId: string, timeoutMs = 60
 /** Reloads the window so the UI reads what was seeded, then opens a saved connection from the welcome view. */
 export async function connectInUi(page: Page, name: string): Promise<void> {
   await reloadApp(page);
-  await new Welcome(page).connect(name);
-  await new Explorer(page).expectConnected(name);
+  await connectFromWelcome(page, name);
 }
 
 /** A Postgres connection to the server's `postgres` database, opened in the UI. */

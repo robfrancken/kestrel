@@ -23,7 +23,11 @@ describe('budgets', () => {
       'PERF-9',
     ]);
     expect(coldStart).toMatchObject({ budget: 2000, unit: 'ms', direction: 'lower' });
-    expect(budgetFor('PERF-2').metrics[0]).toMatchObject({ budget: 450, unit: 'MB' });
+    // PERF-2: the private footprint is gated; the working set is reported only (00 §6, 2026-10-13).
+    expect(budgetFor('PERF-2').metrics).toMatchObject([
+      { key: 'value', budget: 200, unit: 'MB', direction: 'lower', gated: true },
+      { key: 'working-set', unit: 'MB', direction: 'lower', gated: false },
+    ]);
     expect(budgetFor('PERF-3').metrics[0]).toMatchObject({ budget: 100, unit: 'ms' });
     expect(budgetFor('PERF-4').metrics[0]).toMatchObject({ budget: 300, unit: 'ms' });
     expect(fps).toMatchObject({ budget: 55, direction: 'higher' });

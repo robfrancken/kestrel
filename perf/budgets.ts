@@ -32,14 +32,23 @@ export const BUDGETS: PerfBudget[] = [
     metrics: [
       {
         key: 'value',
-        label: 'Idle memory',
+        label: 'Idle memory (private footprint)',
         unit: 'MB',
         direction: 'lower',
-        // 300 MB until 2026-10-12; raised for 1.0 because five Electron processes sit near it before app code runs
-        // (#62 tracks profiling and bringing it back down).
-        budget: 450,
+        // Gated on the private footprint since 2026-10-13 (was the working set: ≤ 300 MB, then 450 for 1.0). The
+        // working set counts the shared Electron framework once per process and moves ~140 MB between runs on its
+        // own (perf/MEMORY.md, #62).
+        budget: 200,
         gated: true,
-        noise: 10,
+        noise: 5,
+      },
+      {
+        key: 'working-set',
+        label: 'Idle memory (working set, reported)',
+        unit: 'MB',
+        direction: 'lower',
+        budget: 450,
+        gated: false,
       },
     ],
   },
