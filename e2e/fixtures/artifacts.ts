@@ -53,9 +53,13 @@ export async function collectAfterClose(dataDir: string, testInfo: TestInfo): Pr
     for (const file of readdirSync(videos).filter((name) => name.endsWith('.webm')))
       await testInfo.attach(`video: ${file}`, { path: path.join(videos, file), contentType: 'video/webm' });
   }
+  await attachLogs(dataDir, testInfo);
+}
+
+/** The app's main and core logs, from its data directory. */
+export async function attachLogs(dataDir: string, testInfo: TestInfo): Promise<void> {
   const logs = path.join(dataDir, 'logs');
-  if (existsSync(logs)) {
-    for (const file of readdirSync(logs).filter((name) => name.endsWith('.log')))
-      await testInfo.attach(`log: ${file}`, { path: path.join(logs, file), contentType: 'text/plain' });
-  }
+  if (!existsSync(logs)) return;
+  for (const file of readdirSync(logs).filter((name) => name.endsWith('.log')))
+    await testInfo.attach(`log: ${file}`, { path: path.join(logs, file), contentType: 'text/plain' });
 }

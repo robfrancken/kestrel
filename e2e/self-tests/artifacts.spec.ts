@@ -1,9 +1,9 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { expect, test } from '../fixtures/app';
+import { expect, launchForTest, test } from '../fixtures/app';
 
 // A failing spec leaves a trace, a video, screenshots and the app's logs (WP 2.9 acceptance criterion 2). The first
 // test fails on purpose and runs only with E2E_SELFTEST_FAIL=1; the second runs it in a child Playwright and reads
@@ -82,4 +82,12 @@ test('a failing spec attaches the app trace, a video, screenshots and the logs',
   } finally {
     rmSync(outputDir, { recursive: true, force: true });
   }
+});
+
+test('an app that fails to start still has its logs attached', async ({ dataDir }, testInfo) => {
+  mkdirSync(path.join(dataDir, 'logs'));
+  writeFileSync(path.join(dataDir, 'logs', 'main.log'), '{"msg":"Starting"}\n');
+  const failingLaunch = (): Promise<never> => Promise.reject(new Error('The app did not start.'));
+  await expect(launchForTest(dataDir, testInfo, failingLaunch)).rejects.toThrow('The app did not start.');
+  expect(testInfo.attachments.map((attachment) => attachment.name)).toContain('log: main.log');
 });

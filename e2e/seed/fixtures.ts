@@ -70,8 +70,9 @@ export async function runSql(
   core: CoreClient,
   connectionId: string,
   sql: string,
-  options: { database?: string | null; sessionKey?: `tab:${string}` } = {},
+  options: { database?: string | null; sessionKey?: `tab:${string}`; timeoutMs?: number } = {},
 ): Promise<StatementOutcome[]> {
+  const timeoutMs = options.timeoutMs ?? 120_000;
   const finished = new Map<
     string,
     {
@@ -107,8 +108,21 @@ export async function runSql(
       throw new Error(
         `The safety gate asked to confirm this seeding SQL; use a connection with safe mode off:\n${sql}`,
       );
-    if (!doneRuns.has(started.runId))
-      await new Promise<void>((resolve) => runDone.set(started.runId, resolve));
+    if (!doneRuns.has(started.runId)) {
+      // A run whose end never arrives (the port went away, the core hung) fails the test instead of hanging it.
+      let timer: NodeJS.Timeout | undefined;
+      try {
+        await new Promise<void>((resolve, reject) => {
+          runDone.set(started.runId, resolve);
+          timer = setTimeout(
+            () => reject(new Error(`The SQL did not finish within ${timeoutMs} ms:\n${sql}`)),
+            timeoutMs,
+          );
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+    }
     const statements = (finished.get(started.runId) ?? []).sort((a, b) => a.index - b.index);
     const outcomes: StatementOutcome[] = [];
     for (const statement of statements) {

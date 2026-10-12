@@ -13,9 +13,11 @@ on:
     - cron: '17 3 * * *'
   workflow_dispatch:
 
+# A push to main must not cancel a nightly run (three green nightlies in a row is the acceptance bar); only a newer
+# commit on the same pull request cancels the older run.
 concurrency:
-  group: e2e-${{ github.ref }}
-  cancel-in-progress: true
+  group: e2e-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read

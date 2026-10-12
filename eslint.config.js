@@ -59,14 +59,20 @@ export default defineConfig([
     rules: {
       'no-restricted-syntax': [
         'error',
-        ...['waitForTimeout', 'setTimeout', 'sleep'].flatMap((name) =>
-          [`CallExpression[callee.name='${name}']`, `CallExpression[callee.property.name='${name}']`].map(
-            (selector) => ({
-              selector,
-              message: `No fixed sleeps in e2e specs (${name}): wait for a condition with expect(…) or expect.poll.`,
-            }),
-          ),
-        ),
+        ...[
+          ['waitForTimeout', "CallExpression[callee.property.name='waitForTimeout']"],
+          ['setTimeout', "CallExpression[callee.name='setTimeout']"],
+          // globalThis.setTimeout and the like, but not Playwright's test.setTimeout (a test's time limit).
+          [
+            'setTimeout',
+            "CallExpression[callee.property.name='setTimeout']:not([callee.object.name='test'])",
+          ],
+          ['sleep', "CallExpression[callee.name='sleep']"],
+          ['sleep', "CallExpression[callee.property.name='sleep']"],
+        ].map(([name, selector]) => ({
+          selector,
+          message: `No fixed sleeps in e2e specs (${name}): wait for a condition with expect(…) or expect.poll.`,
+        })),
       ],
     },
   },

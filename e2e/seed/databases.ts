@@ -81,10 +81,16 @@ export function testDatabases(core: CoreClient): TestDatabases {
       return { name: database.name, connection };
     },
     async dropAll() {
+      // Best effort: one database that can't be dropped doesn't keep the others (the janitor removes leftovers
+      // after 24 hours); the first error is reported once every drop was tried.
+      const errors: Error[] = [];
       for (const { database, connectionId } of created.splice(0).reverse()) {
         await core.connections.close({ id: connectionId }).catch(() => undefined);
-        await database.drop();
+        await database.drop().catch((error: unknown) => {
+          errors.push(error instanceof Error ? error : new Error(String(error)));
+        });
       }
+      if (errors[0]) throw errors[0];
     },
   };
 }

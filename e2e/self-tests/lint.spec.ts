@@ -45,3 +45,18 @@ test('waiting for a condition passes lint', async () => {
   );
   expect(messages).toEqual([]);
 });
+
+test("Playwright's test.setTimeout and page.setDefaultTimeout are not sleeps", async () => {
+  test.setTimeout(120_000);
+  const messages = await lintSpec(
+    [
+      "import { test } from '@playwright/test';",
+      "test('slow', async ({ page }) => {",
+      '  test.setTimeout(180_000);',
+      '  page.setDefaultTimeout(10_000);',
+      '});',
+      '',
+    ].join('\n'),
+  );
+  expect(messages).toEqual([]);
+});

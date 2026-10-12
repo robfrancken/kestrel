@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Frame, Page } from '@playwright/test';
 import type { PreloadApi } from '@suite/contracts';
 import { createCoreClient, type CoreClient, type RpcMessage, type RpcTransport } from '@suite/rpc';
 
@@ -11,28 +11,36 @@ const BINDING = '__suiteE2eCoreMessage';
 interface BridgeWindow {
   suite?: PreloadApi;
   __suiteE2ePorts?: Map<string, MessagePort>;
-  [BINDING]?: (bridgeId: string, message: unknown) => Promise<void>;
+  [BINDING]?: (bridgeId: string, message: unknown, portClosed?: boolean) => Promise<void>;
 }
 
 type Listener = (message: unknown) => void;
 
 const pageListeners = new WeakMap<Page, Map<string, Set<Listener>>>();
+const pageClosers = new WeakMap<Page, Map<string, () => void>>();
 let nextBridge = 0;
 
 async function listenersFor(page: Page): Promise<Map<string, Set<Listener>>> {
   let listeners = pageListeners.get(page);
   if (!listeners) {
     const created = new Map<string, Set<Listener>>();
+    const closers = new Map<string, () => void>();
     listeners = created;
     pageListeners.set(page, created);
-    await page.exposeFunction(BINDING, (bridgeId: string, message: unknown) => {
-      for (const listener of created.get(bridgeId) ?? []) listener(message);
+    pageClosers.set(page, closers);
+    await page.exposeFunction(BINDING, (bridgeId: string, message: unknown, portClosed?: boolean) => {
+      if (portClosed) closers.get(bridgeId)?.();
+      else for (const listener of created.get(bridgeId) ?? []) listener(message);
     });
   }
   return listeners;
 }
 
-/** Opens a window port in `page` and returns a typed core client over it. Close it when done. */
+/**
+ * Opens a window port in `page` and returns a typed core client over it. Close it when done. The client closes
+ * itself, rejecting pending calls with CORE_RESTARTED, when the port goes away: the page navigates, closes or
+ * crashes, the core side closes the port, or a message can no longer be delivered.
+ */
 export async function connectCoreClient(page: Page): Promise<CoreClient> {
   const bridgeId = `bridge-${process.pid}-${nextBridge++}`;
   const listeners = await listenersFor(page);
@@ -46,8 +54,29 @@ export async function connectCoreClient(page: Page): Promise<CoreClient> {
     win.__suiteE2ePorts ??= new Map();
     win.__suiteE2ePorts.set(id, port);
     port.onmessage = (event: MessageEvent) => void win.__suiteE2eCoreMessage?.(id, event.data);
+    port.addEventListener('close', () => void win.__suiteE2eCoreMessage?.(id, null, true));
     return win.suite.windowId;
   }, bridgeId);
+
+  // The port is gone: tell the client once, which rejects its pending calls.
+  const closeListeners = new Set<() => void>();
+  let gone = false;
+  const onNavigated = (frame: Frame): void => {
+    if (frame === page.mainFrame()) portGone();
+  };
+  function portGone(): void {
+    if (gone) return;
+    gone = true;
+    page.off('framenavigated', onNavigated);
+    page.off('close', portGone);
+    page.off('crash', portGone);
+    pageClosers.get(page)?.delete(bridgeId);
+    for (const listener of [...closeListeners]) listener();
+  }
+  page.on('framenavigated', onNavigated);
+  page.on('close', portGone);
+  page.on('crash', portGone);
+  pageClosers.get(page)?.set(bridgeId, portGone);
 
   // page.evaluate calls may overlap; chaining them keeps the messages in order, as a port would.
   let outbox: Promise<void> = Promise.resolve();
@@ -55,22 +84,31 @@ export async function connectCoreClient(page: Page): Promise<CoreClient> {
   const transport: RpcTransport = {
     send(message: RpcMessage) {
       outbox = outbox
-        .then(() =>
-          page.evaluate(
-            ([id, payload]) =>
-              (window as unknown as BridgeWindow).__suiteE2ePorts?.get(id)?.postMessage(payload),
+        .then(async () => {
+          const delivered = await page.evaluate(
+            ([id, payload]) => {
+              const port = (window as unknown as BridgeWindow).__suiteE2ePorts?.get(id);
+              port?.postMessage(payload);
+              return port !== undefined;
+            },
             [bridgeId, message] as const,
-          ),
-        )
-        .catch(() => undefined);
+          );
+          if (!delivered) portGone();
+        })
+        .catch(portGone);
     },
     onMessage(listener) {
       own.add(listener);
       return () => own.delete(listener);
     },
+    onClose(listener) {
+      closeListeners.add(listener);
+      return () => closeListeners.delete(listener);
+    },
     close() {
       if (closed) return;
       closed = true;
+      portGone();
       listeners.delete(bridgeId);
       outbox = outbox
         .then(() =>
@@ -90,11 +128,12 @@ type Handler = (payload: never) => void;
 
 /**
  * A core client that survives reloads of `page`: a reload closes the window port, so the next call opens a new one.
- * Event subscriptions move to the new port; events sent while the page reloads are lost. Seed, then `reloadApp()` so
+ * Event subscriptions move to the new port as soon as the page has reloaded; events sent during the reload are lost. Seed, then `reloadApp()` so
  * the UI reads what was seeded.
  */
 export function reconnectingCoreClient(page: Page): CoreClient {
   let current: Promise<CoreClient> | null = null;
+  let generation = 0;
   const subscriptions = new Set<{ event: string; handler: Handler; off: (() => void) | null }>();
 
   const subscribe = (
@@ -104,11 +143,15 @@ export function reconnectingCoreClient(page: Page): CoreClient {
     entry.off = (client.on as (event: string, handler: Handler) => () => void)(entry.event, entry.handler);
   };
   const client = (): Promise<CoreClient> => {
-    current ??= (async () => {
+    if (current) return current;
+    const mine = ++generation;
+    current = (async () => {
       await page.waitForFunction(() => (window as unknown as BridgeWindow).suite !== undefined);
       const fresh = await connectCoreClient(page);
       await fresh.ready;
-      for (const entry of subscriptions) if (entry.off === null) subscribe(fresh, entry);
+      // A reload while this was connecting made it stale: its subscriptions belong to the next client.
+      if (mine === generation)
+        for (const entry of subscriptions) if (entry.off === null) subscribe(fresh, entry);
       return fresh;
     })();
     return current;
@@ -117,7 +160,10 @@ export function reconnectingCoreClient(page: Page): CoreClient {
     if (frame !== page.mainFrame() || !current) return;
     const stale = current;
     current = null;
+    generation += 1;
     for (const entry of subscriptions) entry.off = null;
+    // Reconnect now, not at the next call, so subscribers hear events while the test drives the UI.
+    if (subscriptions.size > 0) void client().catch(() => undefined);
     void stale.then((old) => old.close()).catch(() => undefined);
   });
 

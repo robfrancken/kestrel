@@ -1,7 +1,13 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 
-import { _electron as electron, test as base, type ElectronApplication, type Page } from '@playwright/test';
+import {
+  _electron as electron,
+  test as base,
+  type ElectronApplication,
+  type Page,
+  type TestInfo,
+} from '@playwright/test';
 import { brand } from '@suite/brand';
 import type { CoreClient } from '@suite/rpc';
 
@@ -14,7 +20,7 @@ import {
   type Requirement,
 } from '../requires';
 import { testDatabases, type TestDatabases } from '../seed/databases';
-import { collectAfterClose, collectFromRunningApp, startTrace, videoDir } from './artifacts';
+import { attachLogs, collectAfterClose, collectFromRunningApp, startTrace, videoDir } from './artifacts';
 import { reconnectingCoreClient } from './core-client';
 import { freshDataDir, removeDataDir } from './data-dir';
 
@@ -88,6 +94,23 @@ export function launchApp(
     return electron.launch({ executablePath: packagedExecutable(), env, ...recordVideo });
   if (!existsSync(mainEntry)) throw new Error(`No built app at ${mainEntry}; run "pnpm build" first.`);
   return electron.launch({ args: [mainEntry], env, ...recordVideo });
+}
+
+/**
+ * Launches the app for a test. A launch that fails (a crash at start-up, a core that won't boot) attaches the app's
+ * logs before the error propagates, since the data directory holding them is removed right after.
+ */
+export async function launchForTest(
+  dataDir: string,
+  testInfo: TestInfo,
+  launch: typeof launchApp = launchApp,
+): Promise<ElectronApplication> {
+  try {
+    return await launch(dataDir, { recordVideoDir: videoDir(testInfo) });
+  } catch (error) {
+    await attachLogs(dataDir, testInfo);
+    throw error;
+  }
 }
 
 /** Resolves once the welcome view has set its `welcome-interactive` mark (04 §6). */
@@ -211,7 +234,7 @@ export const test = base.extend<AppOptions & AppFixtures, AppWorkerOptions>({
     }
   },
   app: async ({ dataDir }, use, testInfo) => {
-    const app = await launchApp(dataDir, { recordVideoDir: videoDir(testInfo) });
+    const app = await launchForTest(dataDir, testInfo);
     try {
       await startTrace(app);
       await use(app);
