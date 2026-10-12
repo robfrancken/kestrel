@@ -35,6 +35,8 @@ export interface MountOptions {
   catalogs?: Record<string, unknown>[];
   /** Validate every core result (tests). */
   validateResults?: boolean;
+  /** The connection this window opens (spec 01 §5.1, "Open in new window"). Default: `?connectionId=` in the URL. */
+  connectionId?: string | null;
 }
 
 export interface MountedApp {
@@ -95,6 +97,10 @@ export async function mountApp(el: Element | string, options: MountOptions = {})
     catalogs: options.catalogs ?? discoverFeatureLocales(),
     pinia,
     ...(options.validateResults ? { validateResults: true } : {}),
+    connectionId:
+      options.connectionId === undefined
+        ? new URLSearchParams(window.location.search).get('connectionId')
+        : options.connectionId,
   });
   const app = createApp(App);
   app.use(pinia);

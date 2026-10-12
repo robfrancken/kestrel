@@ -19,6 +19,23 @@ contract('connections.runtime', ({ test }) => {
     });
   });
 
+  test('marks a call on a saved connection that is not open, so a window can reopen it', async ({
+    core,
+    target,
+  }) => {
+    const id = await sqliteConnection(core, target);
+    await expect(core.schema.databases({ connectionId: id })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+      data: { reason: 'notOpen', connectionId: id },
+    });
+    await core.connections.open({ id });
+    await core.connections.close({ id });
+    await expect(core.schema.databases({ connectionId: id })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+      data: { reason: 'notOpen', connectionId: id },
+    });
+  });
+
   test('opens a connection, broadcasting its states, and closes it', async ({ core, target }) => {
     const id = await sqliteConnection(core, target);
     expect(await core.connections.state({ id })).toEqual({ state: 'closed', error: null });

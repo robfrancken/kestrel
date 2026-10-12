@@ -22,10 +22,11 @@ import type {
   OriginPort,
 } from '../services';
 import type { AppStore } from '../store/types';
-import { ConnectionRuntime } from './connection-runtime';
+import { ConnectionRuntime, notOpenError } from './connection-runtime';
 import { registerInternals } from './internals';
 import { effectiveLevel } from './levels';
 import { createManagedSession, type RuntimeSession } from './managed-session';
+import { readOnlyStatements } from './session-read-only';
 import { buildConnectParams } from './params';
 import type { PromptManager } from './prompts';
 import { seal, unseal } from './sealed';
@@ -91,10 +92,10 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
 
   const ready = (connectionId: string): ConnectionRuntime => {
     const runtime = runtimes.get(connectionId);
-    if (!runtime?.info || (runtime.state !== 'ready' && runtime.state !== 'reconnecting'))
-      throw ftError('NOT_FOUND', `Connection ${connectionId} is not open`, {
-        hint: 'Open the connection first.',
-      });
+    if (!runtime?.info || (runtime.state !== 'ready' && runtime.state !== 'reconnecting')) {
+      if (!runtime) configOf(connectionId);
+      throw notOpenError(connectionId);
+    }
     return runtime;
   };
 
@@ -159,14 +160,18 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
       runtime.password = seal(await secrets.get(config.id, 'dbPassword', origin, attempt));
       stillWanted();
       const level = effectiveLevel(config, settings());
+      // The level as it is now: a connection switched to read-only while open reaches its sessions (SAFE-3).
+      const readOnlyNow = (): boolean =>
+        effectiveLevel(store.connections.get(config.id) ?? config, settings()).level === 'readOnly';
       const connector = {
+        readOnly: readOnlyNow,
         params: (database: string | null) =>
           buildConnectParams(
             { ...config, database },
             {
               password: unseal(runtime.password),
               endpoint: tunnel ? { host: tunnel.localHost, port: tunnel.localPort } : null,
-              readOnly: level.level === 'readOnly',
+              readOnly: readOnlyNow(),
               settings: settings(),
               applicationName: deps.applicationName,
               readFile,
@@ -174,6 +179,7 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
           ),
       };
       runtime.connector = connector;
+      const metaReadOnly = readOnlyNow();
       const driver = await descriptor.connect(await connector.params(config.database), attempt);
       runtime.server = driver.server;
       runtime.capabilities = descriptor.capabilitiesFor(driver.server);
@@ -186,6 +192,9 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
         connect: async () =>
           descriptor.connect(await connector.params(config.database), new AbortController().signal),
         events,
+        readOnly: readOnlyNow,
+        readOnlyStatements: readOnlyStatements(config.engine),
+        initialReadOnly: metaReadOnly,
       });
       runtime.adopt(meta);
       stillWanted();

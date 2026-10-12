@@ -13,6 +13,7 @@ import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '../../../../../shared/components/ErrorBlock.vue';
 import { useShell } from '../../../../../shell/use-shell';
+import { useOtherDialogOpen } from '../composables/other-dialog';
 import { usePromptsStore } from '../composables/prompts';
 import { useConnectionsUiStore } from '../stores/ui';
 
@@ -21,6 +22,8 @@ import { useConnectionsUiStore } from '../stores/ui';
 const ui = useConnectionsUiStore();
 // A prompt the open is waiting for shows instead of the progress.
 const prompts = usePromptsStore();
+// A background open waits while another feature's dialog is open (Open Anything, the palette), like its prompts.
+const otherDialog = useOtherDialogOpen(() => ui.opening?.background === true);
 const ctx = useShell();
 const { t } = useI18n();
 
@@ -44,7 +47,7 @@ function edit(): void {
 
 <template>
   <CommonDialog
-    :open="ui.opening !== null && prompts.current === null"
+    :open="ui.opening !== null && prompts.current === null && !(ui.opening.background && otherDialog)"
     @update:open="(open: boolean) => !open && (ui.opening = null)"
   >
     <CommonDialogContent v-if="ui.opening" class="sm:max-w-md" data-testid="connections.opening">

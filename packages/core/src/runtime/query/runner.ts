@@ -20,7 +20,7 @@ import { tokenize } from '@suite/sql-tools';
 import type { EventBus, Logger, OriginPort, ResultStore, ResultWriter, SafetyGate } from '../../services';
 import type { AppStore } from '../../store/types';
 import type { RuntimeConnectionManager } from '../connection-manager';
-import type { ConnectionRuntime } from '../connection-runtime';
+import { notOpenError, type ConnectionRuntime } from '../connection-runtime';
 import { decideEditability, fromRelation, joinsSources, resultSource } from '../editability';
 import type { RuntimeSession } from '../managed-session';
 import { summarize } from '../safety';
@@ -505,7 +505,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
     const cancelled = runtime.descriptor
       .cancel(session.driver, async () => {
         const connector = runtime.connector;
-        if (!connector) throw ftError('NOT_FOUND', `Connection ${run.connectionId} is not open`);
+        if (!connector) throw notOpenError(run.connectionId);
         const aux = await runtime.descriptor.connect(await connector.params(session.database), giveUp.signal);
         if (!stillRunning()) {
           await aux.close().catch(() => undefined);

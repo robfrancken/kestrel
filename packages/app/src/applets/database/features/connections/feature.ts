@@ -9,12 +9,14 @@ import {
   Plug,
   Plus,
   Trash2,
+  Unplug,
   Upload,
 } from '@lucide/vue';
 
 import { useConnectionsStore } from '../../../../shell/stores/connections';
 import { defineFeature, type FeatureContext, type MenuContext } from '../../../../shell/types';
 import { connectionActions } from './composables/actions';
+import { closeConnection } from './composables/close';
 import { openConnection } from './composables/open';
 import { listenForPrompts } from './composables/prompts';
 import { quickConnect } from './composables/quick-connect';
@@ -34,6 +36,9 @@ const targetConnection = (ctx: MenuContext): { connectionId: string | undefined 
   connectionId: ctx.target?.connectionId,
 });
 const hasTarget = (ctx: MenuContext): boolean => ctx.target?.connectionId !== undefined;
+/** The row is the connection this window shows. */
+const targetIsOpenHere = (ctx: MenuContext): boolean =>
+  hasTarget(ctx) && ctx.target?.connectionId === ctx['connection.id'];
 
 function connectionIdOf(args: { connectionId?: string } | undefined, active: string | null): string {
   const id = args?.connectionId ?? active;
@@ -118,9 +123,14 @@ export default defineFeature({
       icon: Plug,
       palette: false,
       run: (args) => {
-        const { connectionId, newWindow } = (args ?? {}) as { connectionId?: string; newWindow?: boolean };
+        const { connectionId, newWindow, background } = (args ?? {}) as {
+          connectionId?: string;
+          newWindow?: boolean;
+          background?: boolean;
+        };
         return openConnection(feature(), connectionIdOf({ connectionId }, null), {
           newWindow: newWindow === true,
+          background: background === true,
         });
       },
     },
@@ -133,6 +143,19 @@ export default defineFeature({
         openConnection(feature(), connectionIdOf(args as { connectionId?: string } | undefined, null), {
           newWindow: true,
         }),
+    },
+    {
+      id: 'connections.close',
+      title: 'connections.command.close',
+      category: 'connections.category',
+      icon: Unplug,
+      // From the palette and the Connection menu it closes the window's connection; menus may pass the row's.
+      when: (context) => context['connection.id'] !== null,
+      run: (args, { context }) =>
+        closeConnection(
+          feature(),
+          connectionIdOf(args as { connectionId?: string } | undefined, context['connection.id']),
+        ),
     },
     {
       id: 'connections.quickConnect',
@@ -211,6 +234,7 @@ export default defineFeature({
   menus: [
     { menu: 'app.file', command: 'connections.new', group: '1-connections', order: 1 },
     { menu: 'app.file', command: 'connections.quickConnect', group: '1-connections', order: 2 },
+    { menu: 'app.connection', command: 'connections.close', group: '1-connection' },
     { menu: 'app.file', command: 'connections.newGroup', group: '1-connections', order: 3 },
     { menu: 'app.file', command: 'connections.importFile', group: '6-connections-file', order: 1 },
     { menu: 'app.file', command: 'connections.exportFile', group: '6-connections-file', order: 2 },
@@ -241,6 +265,14 @@ export default defineFeature({
       when: hasTarget,
       group: '1-open',
       order: 2,
+    },
+    {
+      menu: 'connectionContext',
+      command: 'connections.close',
+      args: targetConnection,
+      when: targetIsOpenHere,
+      group: '1-open',
+      order: 3,
     },
     {
       menu: 'connectionContext',

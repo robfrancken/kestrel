@@ -1,17 +1,23 @@
 <script setup lang="ts">
 import { useShell } from '../../../../../../shell/use-shell';
+import { useOtherDialogOpen } from '../../composables/other-dialog';
 import { answerPrompt, usePromptsStore } from '../../composables/prompts';
+import { useConnectionsUiStore } from '../../stores/ui';
 import HostKeyPrompt from './HostKeyPrompt.vue';
 import KeyboardInteractivePrompt from './KeyboardInteractivePrompt.vue';
 import SecretPrompt from './SecretPrompt.vue';
 
-// Shows the oldest open prompt; keyed by its id so each prompt gets a fresh dialog.
+// Shows the oldest open prompt; keyed by its id so each prompt gets a fresh dialog. A prompt of a connection the app
+// opens on its own waits while another feature's dialog is open, so it never takes focus from what the user is doing.
 const prompts = usePromptsStore();
+const ui = useConnectionsUiStore();
+const waits = (): boolean => prompts.current !== null && ui.opening?.background === true;
+const otherDialog = useOtherDialogOpen(waits);
 const ctx = useShell();
 </script>
 
 <template>
-  <template v-if="prompts.current">
+  <template v-if="prompts.current && !(waits() && otherDialog)">
     <HostKeyPrompt
       v-if="prompts.current.kind === 'hostKey'"
       :key="prompts.current.promptId"

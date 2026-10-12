@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import { expect, test } from '@playwright/test';
 
+import { connectCoreClient } from '../../../e2e/fixtures/core-client';
 import { freshDataDir, launch, mainHook, removeDataDir } from './launch';
 
 // WP 1.8 item 1 and acceptance criterion 2 (window part): window ids, state restore, and workspace clean-up.
@@ -88,6 +89,47 @@ test('newWindow passes the connection id to the new window', async () => {
     await expect.poll(() => mainHook(app, 'windowUrl', id)).toContain('connectionId=');
     const url = await mainHook(app, 'windowUrl', id);
     expect(new URL(url).searchParams.get('connectionId')).toBe('conn-42');
+  } finally {
+    await app.close();
+    removeDataDir(dataDir);
+  }
+});
+
+test('a window opened for a connection shows that connection (C2 gap 1, CONN-8)', async () => {
+  const dataDir = freshDataDir();
+  const app = await launch(dataDir);
+  try {
+    const first = await app.firstWindow();
+    const core = await connectCoreClient(first);
+    const saved = await core.connections.save({
+      draft: {
+        name: 'new-window',
+        engine: 'sqlite',
+        groupId: null,
+        color: null,
+        environment: 'local',
+        safeMode: 'off',
+        host: null,
+        port: null,
+        socketPath: null,
+        database: null,
+        user: null,
+        file: path.join(dataDir, 'new-window.sqlite'),
+        ssl: { mode: 'disable', caFile: null, certFile: null, keyFile: null },
+        ssh: null,
+        options: { create: 'true' },
+        secretPolicy: {},
+      },
+    });
+    core.close();
+    const id = await mainHook(app, 'newWindow', { connectionId: saved.id });
+    await expect
+      .poll(() => app.windows().some((page) => page.url().includes(`connectionId=${saved.id}`)))
+      .toBe(true);
+    const page = app.windows().find((candidate) => candidate.url().includes(`connectionId=${saved.id}`));
+    if (!page) throw new Error(`No page for window ${id}`);
+    await expect(page.getByTestId('explorer.header.name')).toHaveText('new-window', { timeout: 15_000 });
+    await expect(page.getByTestId('connections.welcome')).toHaveCount(0);
   } finally {
     await app.close();
     removeDataDir(dataDir);

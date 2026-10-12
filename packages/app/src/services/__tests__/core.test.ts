@@ -1,5 +1,5 @@
 import { CONTRACT_VERSION, ftError } from '@suite/contracts';
-import { createMockCore, type MockCore } from '@suite/mock-core/testing';
+import { CONNECTION_IDS, createMockCore, type MockCore } from '@suite/mock-core/testing';
 import { createMemoryPair, type RpcTransport } from '@suite/rpc';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -75,5 +75,73 @@ describe('createCoreConnection', () => {
     expect(connection.status.value).toBe('failed');
     expect(attempts).toBe(1);
     await expect(waiting).rejects.toMatchObject({ code: 'CORE_RESTARTED', message: 'gone' });
+  });
+});
+
+// C2 gap 2 (spec 01 §9): a call on a connection the core no longer has open reopens it once and retries.
+describe('createCoreConnection: reopening a connection the core lost', () => {
+  const { localSqlite } = CONNECTION_IDS;
+
+  /** A reopen hook that opens through the same connection, counting its calls. */
+  function opener(answer: 'open' | 'decline' | 'nothing' | Error = 'open') {
+    const calls: string[] = [];
+    const reopen = async (connectionId: string): Promise<boolean> => {
+      calls.push(connectionId);
+      if (answer instanceof Error) throw answer;
+      if (answer === 'decline') return false;
+      if (answer === 'open') await connection?.client.connections.open({ id: connectionId });
+      return true;
+    };
+    return { calls, reopen };
+  }
+
+  it('reopens and retries the call once', async () => {
+    const hook = opener();
+    connection = createCoreConnection(mockConnector(), { reopen: hook.reopen });
+    await connection.start();
+    await expect(connection.client.schema.databases({ connectionId: localSqlite })).resolves.toContain(
+      'main',
+    );
+    expect(hook.calls).toEqual([localSqlite]);
+  });
+
+  it('shares one reopen between calls that fail together', async () => {
+    const hook = opener();
+    connection = createCoreConnection(mockConnector(), { reopen: hook.reopen });
+    await connection.start();
+    const { client } = connection;
+    const calls = [1, 2, 3].map(() => client.schema.databases({ connectionId: localSqlite }));
+    await expect(Promise.all(calls)).resolves.toHaveLength(3);
+    expect(hook.calls).toEqual([localSqlite]);
+  });
+
+  it('rejects with the reopen failure, and with the first error when the hook declines', async () => {
+    const cancelled = ftError('PROMPT_CANCELLED', 'No password entered');
+    connection = createCoreConnection(mockConnector(), { reopen: opener(cancelled).reopen });
+    await connection.start();
+    await expect(connection.client.schema.databases({ connectionId: localSqlite })).rejects.toMatchObject({
+      code: 'PROMPT_CANCELLED',
+    });
+    connection.close();
+    connection = createCoreConnection(mockConnector(), { reopen: opener('decline').reopen });
+    await connection.start();
+    await expect(connection.client.schema.databases({ connectionId: localSqlite })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+      data: { reason: 'notOpen' },
+    });
+  });
+
+  it('retries only once, and leaves other errors alone', async () => {
+    const hook = opener('nothing');
+    connection = createCoreConnection(mockConnector(), { reopen: hook.reopen });
+    await connection.start();
+    await expect(connection.client.schema.databases({ connectionId: localSqlite })).rejects.toMatchObject({
+      data: { reason: 'notOpen' },
+    });
+    expect(hook.calls).toHaveLength(1);
+    await expect(connection.client.schema.databases({ connectionId: 'no-such' })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    expect(hook.calls).toHaveLength(1);
   });
 });
