@@ -4,7 +4,7 @@ import type { GridMenuItem, GridTarget } from '../types';
 
 // The grid's own context-menu items (WP 1.9 items 6–9), appended after the owner's items: edit the cell, Set NULL
 // and Set DEFAULT on the selection; copy in the default format, with headers, or in another format; select a
-// column from its header; follow a foreign key (the keyboard path to the cell's arrow button). Editing items stay
+// column from its header; CSV comes without and with headers (DATA-9); follow a foreign key (the keyboard path to the cell's arrow button). Editing items stay
 // in the menu but disabled where the grid can't edit, so the menu doesn't change shape between cells.
 
 export type CopyFormat = 'tsv' | 'csv' | 'json' | 'markdown' | 'sqlInsert';
@@ -93,11 +93,12 @@ export function builtinItems(target: GridTarget, ctx: BuiltinContext): GridMenuI
     });
   }
   if (ctx.hasSelection) {
-    const copyAs = (format: CopyFormat, label: string): GridMenuItem => ({
+    // JSON, Markdown and INSERT always name the columns; CSV may or may not have a header line.
+    const copyAs = (format: CopyFormat, label: string, includeHeaders = true, id = format): GridMenuItem => ({
       type: 'item',
-      id: `grid.copyAs.${format}`,
+      id: `grid.copyAs.${id}`,
       label,
-      run: () => ctx.copy(format, true),
+      run: () => ctx.copy(format, includeHeaders),
     });
     items.push(
       {
@@ -117,7 +118,8 @@ export function builtinItems(target: GridTarget, ctx: BuiltinContext): GridMenuI
         type: 'submenu',
         label: labels.copyAs,
         items: [
-          copyAs('csv', labels.copyCsv),
+          copyAs('csv', labels.copyCsv, false),
+          copyAs('csv', labels.copyCsvWithHeaders, true, 'csvWithHeaders'),
           copyAs('json', labels.copyJson),
           copyAs('markdown', labels.copyMarkdown),
           copyAs('sqlInsert', labels.copySqlInsert),

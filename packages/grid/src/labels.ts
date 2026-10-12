@@ -17,6 +17,7 @@ export interface GridLabels {
   copyWithHeaders: string;
   copyAs: string;
   copyCsv: string;
+  copyCsvWithHeaders: string;
   copyJson: string;
   copyMarkdown: string;
   copySqlInsert: string;
@@ -65,6 +66,7 @@ export const DEFAULT_LABELS: GridLabels = {
   copyWithHeaders: 'Copy with headers',
   copyAs: 'Copy as',
   copyCsv: 'CSV',
+  copyCsvWithHeaders: 'CSV with headers',
   copyJson: 'JSON',
   copyMarkdown: 'Markdown',
   copySqlInsert: 'SQL INSERT',

@@ -122,6 +122,30 @@ describe('<DataGrid> context menu', () => {
     expect(wrapper.emitted('copy')?.[0]?.[0]).toMatchObject({ format: 'markdown', includeHeaders: true });
   });
 
+  it('"Copy as" offers CSV without and with headers (DATA-9)', async () => {
+    const { wrapper } = await setup();
+    const openCopyAs = async () => {
+      await rightClick(wrapper, '[data-row="2"] [role="gridcell"][data-column="c1"]');
+      const trigger = document.body.querySelector<HTMLElement>('[data-testid="grid.menu.submenu"]')!;
+      trigger.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }));
+      trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      trigger.click();
+      await settle();
+    };
+    await openCopyAs();
+    const plain = document.body.querySelector<HTMLElement>('[data-id="grid.copyAs.csv"]')!;
+    const headed = document.body.querySelector<HTMLElement>('[data-id="grid.copyAs.csvWithHeaders"]')!;
+    expect(plain.textContent).toContain('CSV');
+    expect(headed.textContent).toContain('CSV with headers');
+    plain.click();
+    await settle();
+    expect(wrapper.emitted('copy')?.[0]?.[0]).toMatchObject({ format: 'csv', includeHeaders: false });
+    await openCopyAs();
+    document.body.querySelector<HTMLElement>('[data-id="grid.copyAs.csvWithHeaders"]')!.click();
+    await settle();
+    expect(wrapper.emitted('copy')?.[1]?.[0]).toMatchObject({ format: 'csv', includeHeaders: true });
+  });
+
   it('the header menu offers to select the column', async () => {
     const { wrapper } = await setup();
     await rightClick(wrapper, '[role="columnheader"][data-column="c2"]');
