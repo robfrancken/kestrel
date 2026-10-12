@@ -23,6 +23,15 @@ const ROLES: Partial<Record<MenuId, string[]>> = {
   'app.window': ['minimize', 'zoom'],
 };
 
+/** Roles after a menu's commands. On macOS, Quit and About live in the app menu the main process adds. */
+const TRAILING_ROLES: Partial<Record<MenuId, string[]>> = {
+  'app.file': ['-', 'quit'],
+  'app.help': ['-', 'about'],
+};
+
+const roleItems = (roles: string[]): MenuModelItem[] =>
+  roles.map((role) => (role === '-' ? { type: 'separator' } : { type: 'role', role }));
+
 export function buildMenuModel(deps: {
   registry: Registry;
   commands: CommandRegistry;
@@ -34,9 +43,7 @@ export function buildMenuModel(deps: {
   const { registry, commands, keymap, context, platform, t } = deps;
   return {
     menus: APP_MENUS.flatMap((menu) => {
-      const roles: MenuModelItem[] = (ROLES[menu] ?? []).map((role) =>
-        role === '-' ? { type: 'separator' } : { type: 'role', role },
-      );
+      const roles = roleItems(ROLES[menu] ?? []);
       const entries = registry.menus
         .filter(
           (m) =>
@@ -63,6 +70,10 @@ export function buildMenuModel(deps: {
           enabled: commands.enabled(entry.command),
           ...(args === undefined ? {} : { args }),
         });
+      }
+      if (platform !== 'darwin') {
+        const trailing = roleItems(TRAILING_ROLES[menu] ?? []);
+        items.push(...(items.length === 0 ? trailing.slice(1) : trailing));
       }
       return items.length === 0 ? [] : [{ id: menu, label: t(`shell.menu.${menu.slice(4)}`), items }];
     }),

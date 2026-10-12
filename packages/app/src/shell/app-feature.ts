@@ -1,3 +1,4 @@
+import { brand } from '@suite/brand';
 import { ftError } from '@suite/contracts';
 
 import type { ShellTabs } from '../services/tabs';
@@ -15,6 +16,16 @@ export interface AppFeatureDeps {
   applets: readonly AppletDefinition[];
   /** Shows an applet; throws NOT_FOUND for an id that isn't registered. */
   switchApplet(appletId: string): void;
+  openExternal(url: string): Promise<void>;
+  /** Runs another feature's command (Help → Keyboard shortcuts opens settings). */
+  execute(commandId: string, args?: unknown): Promise<unknown>;
+}
+
+/** Where a bug report goes: the repository's new-issue page when the website is a GitHub repository. */
+function issueUrl(website: string): string {
+  return /^https:\/\/github\.com\/[^/]+\/[^/]+\/?$/.test(website)
+    ? `${website.replace(/\/$/, '')}/issues/new`
+    : website;
 }
 
 /** Switching commands (spec 03 §7.1–7.2): by id, by position (⌥⌘1–9 / Ctrl+Alt+1–9) and "Go to" palette entries. */
@@ -168,6 +179,25 @@ export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
         category: 'shell.category.view',
         run: () => deps.toggleTheme(),
       },
+      {
+        id: 'app.openDocs',
+        title: 'shell.command.openDocs',
+        category: 'shell.category.help',
+        run: () => deps.openExternal(brand.website),
+      },
+      {
+        id: 'app.showShortcuts',
+        title: 'shell.command.showShortcuts',
+        category: 'shell.category.help',
+        when: (c) => c.commandExists('settings.open'),
+        run: () => deps.execute('settings.open', { section: 'keymap' }),
+      },
+      {
+        id: 'app.reportIssue',
+        title: 'shell.command.reportIssue',
+        category: 'shell.category.help',
+        run: () => deps.openExternal(issueUrl(brand.website)),
+      },
       ...appletCommands(deps),
     ],
     menus: [
@@ -179,6 +209,9 @@ export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
       { menu: 'app.view', command: 'app.toggleRightPanel', group: '2-layout', order: 1 },
       { menu: 'app.view', command: 'app.toggleBottomPanel', group: '2-layout', order: 2 },
       { menu: 'app.view', command: 'app.toggleTheme', group: '3-theme' },
+      { menu: 'app.help', command: 'app.openDocs', group: '1-docs', order: 1 },
+      { menu: 'app.help', command: 'app.showShortcuts', group: '1-docs', order: 2 },
+      { menu: 'app.help', command: 'app.reportIssue', group: '5-report', order: 1 },
       { menu: 'app.window', command: 'app.nextTab', group: '5-tabs' },
       { menu: 'app.window', command: 'app.previousTab', group: '5-tabs', order: 1 },
       { menu: 'app.window', command: 'app.togglePinTab', group: '6-tabs', order: 1 },
