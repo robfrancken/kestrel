@@ -40,9 +40,10 @@ test('finds and opens a connection, a table and a saved query; > switches to com
   await expect(table).toBeVisible();
   await expect(table.locator('mark')).toHaveText(['ord', 'it']);
   await page.screenshot({ path: testInfo.outputPath('open-anything-light.png') });
-  // No table browser in this build yet: a table's default action falls back to its DDL.
+  // A table's default action opens its data in the table browser (WP 2.2).
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('explorer.ddl.editor')).toContainText('CREATE TABLE');
+  await expect(page.getByTestId('tableBrowser.tab')).toBeVisible();
+  await expect(page.locator('[role="tab"][aria-selected="true"]')).toContainText('order_items');
 
   await palette(page, '');
   await expect(page.getByTestId('openAnything.item.recent.public.order_items')).toBeVisible();
