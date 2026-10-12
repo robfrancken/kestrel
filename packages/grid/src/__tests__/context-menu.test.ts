@@ -2,6 +2,7 @@ import type { VueWrapper } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 
+import { DEFAULT_LABELS, type GridLabels } from '../labels';
 import type { GridMenuItem, GridTarget } from '../types';
 import { makeColumns, makeSource, render, useGridHarness } from './helpers';
 
@@ -144,6 +145,42 @@ describe('<DataGrid> context menu', () => {
     document.body.querySelector<HTMLElement>('[data-id="grid.copyAs.csvWithHeaders"]')!.click();
     await settle();
     expect(wrapper.emitted('copy')?.[1]?.[0]).toMatchObject({ format: 'csv', includeHeaders: true });
+  });
+
+  it('a read-only grid shows no editing items, not even disabled ones (gap 15)', async () => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
+    const { source, load } = makeSource(100, makeColumns(4, 1));
+    load(0, 100);
+    const wrapper = await render(source, { rowNumbers: true, readOnly: true });
+    await rightClick(wrapper, '[data-row="2"] [role="gridcell"][data-column="c1"]');
+    expect(menuItems()).toEqual(['grid.copy', 'grid.copyWithHeaders']);
+    await rightClick(wrapper, '[data-pane="pinned"] [data-row="3"] [data-gutter]');
+    expect(menuItems().filter((id) => id === 'grid.insertRow')).toEqual([]);
+  });
+
+  it('takes every built-in menu text from labels, so the owner can localize it (gap 15)', async () => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
+    const labels = Object.fromEntries(
+      Object.keys(DEFAULT_LABELS).map((key) => [key, `«${key}»`]),
+    ) as unknown as GridLabels;
+    const columns = makeColumns(4, 1);
+    columns[2] = { ...columns[2]!, foreignKey: { schema: null, table: 't', column: 'id' } };
+    const { source, load } = makeSource(100, columns);
+    load(0, 100);
+    const wrapper = await render(source, { labels });
+    await rightClick(wrapper, '[data-row="2"] [role="gridcell"][data-column="c2"]');
+    const trigger = document.body.querySelector<HTMLElement>('[data-testid="grid.menu.submenu"]')!;
+    trigger.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }));
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    trigger.click();
+    await settle();
+    const texts = [
+      ...document.body.querySelectorAll<HTMLElement>(
+        '[data-testid="grid.menu.item"], [data-testid="grid.menu.submenu"]',
+      ),
+    ].map((el) => el.textContent!.replace(/Enter|Ctrl\+C/g, '').trim());
+    expect(texts.length).toBeGreaterThan(8);
+    for (const text of texts) expect(text).toMatch(/^«\w+»$/);
   });
 
   it('the header menu offers to select the column', async () => {

@@ -637,7 +637,8 @@ function onContextmenu(event: MouseEvent): void {
     copy,
     selectColumn: (column) => onSelectColumn(column, false),
     follow: (row, column) => emit('follow-fk', { row, column }),
-    editing: editingMenu(target),
+    // A read-only grid has nothing to edit: its menu shows no editing items at all (C2 gap 15).
+    editing: props.readOnly ? undefined : editingMenu(target),
   });
   menuItems.value = menuFor(owner, builtin);
   if (!menuItems.value.length) event.preventDefault();

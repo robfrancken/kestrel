@@ -125,8 +125,9 @@ besides colour (03 §9):
 ## Context menu and foreign keys
 
 Right-click (or Shift+F10) asks `contextMenu(target)` for the cell, gutter, header or empty target and shows the
-owner's items, a separator, then the grid's: the editing items (see Editing), Copy, Copy with headers, Copy as (CSV, JSON, Markdown, SQL INSERT,
-with headers), "Select column" on a header, and "Open referenced row" on a non-NULL foreign-key cell. With no
+owner's items, a separator, then the grid's: the editing items (see Editing; none in a read-only grid), Copy, Copy
+with headers, Copy as (CSV, CSV with headers, and JSON, Markdown and SQL INSERT, which always name the columns),
+"Select column" on a header, and "Open referenced row" on a non-NULL foreign-key cell. With no
 items, no menu opens. Closing the menu returns focus to the grid. Foreign-key cells also show an arrow button
 that emits `follow-fk` without changing the selection.
 
