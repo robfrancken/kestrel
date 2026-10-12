@@ -90,6 +90,7 @@ function onLayout(sizes: number[]): void {
             :error-markers="controller.errorMarkers.value"
             :keymap="editorKeymap"
             :no-statement-hint="t('query.editor.noStatement')"
+            :label="t('query.editor.label')"
             @update:model-value="controller.setText($event)"
             @cursor-change="controller.setCursor($event)"
             @run="void controller.runEvent($event)"

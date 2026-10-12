@@ -24,6 +24,16 @@ describe('query tab', () => {
     expect(second.text.value).toBe('');
   });
 
+  // WP 3.6, A11Y-5: the editor's text area has a localized accessible name.
+  it('names the editor for screen readers', async () => {
+    app = await mountQuery();
+    await newTab(app, { sql: 'SELECT 1;' });
+    await until(() => editorText().includes('SELECT 1;'));
+    expect(
+      document.querySelector('[data-testid="query.editor"] .cm-content')?.getAttribute('aria-label'),
+    ).toBe('SQL editor');
+  });
+
   it('opens on the connection it is given', async () => {
     app = await mountQuery();
     const tab = await newTab(app, { connectionId: CONNECTION_IDS.localSqlite });

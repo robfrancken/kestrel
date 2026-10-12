@@ -31,7 +31,8 @@
     },
     "readOnlyBanner": "Read-only connection: writes will be rejected",
     "editor": {
-      "noStatement": "No statement at the cursor"
+      "noStatement": "No statement at the cursor",
+      "label": "SQL editor"
     },
     "toolbar": {
       "label": "Query actions",

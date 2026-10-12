@@ -117,6 +117,14 @@ describe('<SqlEditor> component shell', () => {
     expect(view.dom.querySelector('.cm-gutter-lint')).not.toBeNull();
   });
 
+  // WP 3.6, A11Y-5: the editable area has an accessible name, which the host localizes.
+  it('names its text area with the label prop, and follows it', async () => {
+    const { wrapper, view } = await mountEditor({ modelValue: 'SELECT 1;', label: 'Query editor' });
+    expect(view.contentDOM.getAttribute('aria-label')).toBe('Query editor');
+    await wrapper.setProps({ label: 'Éditeur' });
+    expect(view.contentDOM.getAttribute('aria-label')).toBe('Éditeur');
+  });
+
   it('exposes focus, setCursor, insertText and revealRange', async () => {
     const { wrapper, view } = await mountEditor({ modelValue: 'SELECT 1;' });
     apiOf(wrapper).setCursor(3);
