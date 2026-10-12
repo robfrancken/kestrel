@@ -1,0 +1,248 @@
+import { DEFAULT_SAFE_MODE_LEVELS, type ConfirmationRequired, type ObjectRef } from '@suite/contracts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { useJobsStore } from '../stores/jobs';
+import {
+  all,
+  byTestId,
+  checked,
+  click,
+  CONNECTION_IDS,
+  mountTransfer,
+  paramsOf,
+  run,
+  settle,
+  text,
+  type,
+  waitFor,
+  watchRequests,
+  type TestApp,
+} from './helpers';
+
+// WP 2.5 item 6: the CSV import wizard: file → preview → target → mapping → options → confirm → job (acceptance
+// criterion 7: prod-eu asks, readOnly explains the rejection).
+
+let app: TestApp | null = null;
+afterEach(() => {
+  app?.unmount();
+  app = null;
+});
+
+const customers: ObjectRef = {
+  connectionId: CONNECTION_IDS.prodEu,
+  database: 'shop',
+  schema: 'public',
+  name: 'customers',
+  kind: 'table',
+};
+
+type Confirm = (request: ConfirmationRequired & { origin: string }) => Promise<boolean>;
+
+/** Replaces executionConfirm with a recorder that answers `answer`. */
+function answerConfirm(a: TestApp, answer: boolean): ReturnType<typeof vi.fn<Confirm>> {
+  const confirm = vi.fn<Confirm>(() => Promise.resolve(answer));
+  a.shell.featureContext.services.register('executionConfirm', { confirm });
+  return confirm;
+}
+
+async function openWizard(connectionId: string, ref?: ObjectRef): Promise<TestApp> {
+  app = await mountTransfer(connectionId);
+  void run(app, 'transfer.importCsv', ref ? { ref } : {});
+  await waitFor('transfer.import.dialog');
+  return app;
+}
+
+async function toPreview(): Promise<void> {
+  await type('transfer.import.file', '/data/people.csv');
+  await click('transfer.import.next');
+  await waitFor('transfer.import.preview');
+  await settle(10);
+}
+
+const value = (id: string): string =>
+  (byTestId(id) as HTMLInputElement | HTMLSelectElement | null)?.value ?? '';
+
+describe('import wizard: file and preview', () => {
+  it('starts on the file step and needs a path to continue', async () => {
+    await openWizard(CONNECTION_IDS.prodEu);
+    expect(text('transfer.import.step')).toContain('File');
+    expect((byTestId('transfer.import.next') as HTMLButtonElement).disabled).toBe(true);
+    await type('transfer.import.file', '/data/people.csv');
+    expect((byTestId('transfer.import.next') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('picks the file through the open dialog', async () => {
+    const a = await openWizard(CONNECTION_IDS.prodEu);
+    vi.spyOn(a.shell.platform, 'openFile').mockResolvedValue(['/data/picked.csv']);
+    await click('transfer.import.file.browse');
+    expect(value('transfer.import.file')).toBe('/data/picked.csv');
+  });
+
+  it('previews with the connection engine, showing the detected format and the first rows', async () => {
+    const a = await openWizard(CONNECTION_IDS.prodEu);
+    const calls = watchRequests(a);
+    await toPreview();
+    expect(paramsOf(calls, 'transfer.csvPreview')[0]).toMatchObject({
+      filePath: '/data/people.csv',
+      targetEngine: 'postgres',
+    });
+    expect(text('transfer.import.detected')).toContain('utf8');
+    expect(all('transfer.import.sample.row').length).toBeGreaterThan(0);
+    expect(text('transfer.import.sample.head')).toContain('email');
+    expect(text('transfer.import.estimate')).toContain('1,200');
+  });
+
+  it('previews again with the encoding, delimiter and header the user picks', async () => {
+    const a = await openWizard(CONNECTION_IDS.prodEu);
+    const calls = watchRequests(a);
+    await toPreview();
+    await type('transfer.import.encoding', 'latin1');
+    await type('transfer.import.delimiter', ';');
+    await type('transfer.import.header', 'no');
+    await settle(10);
+    const last = paramsOf(calls, 'transfer.csvPreview').at(-1);
+    expect(last).toMatchObject({ options: { encoding: 'latin1', delimiter: ';', header: false } });
+  });
+});
+
+describe('import wizard: target and mapping', () => {
+  it('suggests a new table with the inferred definition, editable', async () => {
+    await openWizard(CONNECTION_IDS.prodEu);
+    await toPreview();
+    await click('transfer.import.next');
+    await waitFor('transfer.import.target');
+    expect(checked('transfer.import.target.new')).toBe('true');
+    expect(value('transfer.import.new.name')).toBe('people');
+    expect(value('transfer.import.new.column.3.name')).toBe('signed_up');
+    expect(value('transfer.import.new.column.3.type')).toBe('date');
+    await type('transfer.import.new.column.3.type', 'timestamp');
+    await type('transfer.import.new.column.1.name', 'full_name');
+    expect(value('transfer.import.new.column.3.type')).toBe('timestamp');
+  });
+
+  it('starts on the existing table the command was given, and maps columns by name', async () => {
+    await openWizard(CONNECTION_IDS.prodEu, customers);
+    await toPreview();
+    await click('transfer.import.next');
+    await waitFor('transfer.import.target');
+    expect(checked('transfer.import.target.existing')).toBe('true');
+    expect(value('transfer.import.target.table')).toBe('customers');
+    await click('transfer.import.next');
+    await waitFor('transfer.import.mapping');
+    await settle(10);
+    expect(value('transfer.import.mapping.0')).toBe('id');
+    expect(value('transfer.import.mapping.2')).toBe('email');
+    // No column called "name" or "signed_up": skipped until the user maps them.
+    expect(value('transfer.import.mapping.1')).toBe('');
+    expect(value('transfer.import.mapping.3')).toBe('');
+  });
+
+  it('sends the edited table definition and skips unmapped columns', async () => {
+    const a = await openWizard(CONNECTION_IDS.localSqlite);
+    answerConfirm(a, true);
+    const calls = watchRequests(a);
+    await toPreview();
+    await click('transfer.import.next');
+    await waitFor('transfer.import.target');
+    await type('transfer.import.new.name', 'people_2026');
+    await type('transfer.import.new.column.3.type', 'text');
+    await click('transfer.import.next');
+    await waitFor('transfer.import.mapping');
+    await type('transfer.import.mapping.2', '');
+    await click('transfer.import.next');
+    await waitFor('transfer.import.options');
+    await click('transfer.import.start');
+    await settle(30);
+    const [params] = paramsOf(calls, 'transfer.importCsv') as {
+      target: { kind: string; table: { name: string; columns: { name: string; dataType: string }[] } };
+      mapping: { source: number; target: string }[];
+    }[];
+    expect(params?.target.kind).toBe('new');
+    expect(params?.target.table.name).toBe('people_2026');
+    expect(params?.target.table.columns.map((c) => [c.name, c.dataType])).toEqual([
+      ['id', 'integer'],
+      ['name', 'text'],
+      ['signed_up', 'text'],
+    ]);
+    expect(params?.mapping).toEqual([
+      { source: 0, target: 'id' },
+      { source: 1, target: 'name' },
+      { source: 3, target: 'signed_up' },
+    ]);
+  });
+});
+
+describe('import wizard: options, confirmation and job', () => {
+  async function toOptions(connectionId: string): Promise<TestApp> {
+    const a = await openWizard(connectionId);
+    await toPreview();
+    await click('transfer.import.next');
+    await waitFor('transfer.import.target');
+    await click('transfer.import.next');
+    await waitFor('transfer.import.mapping');
+    await click('transfer.import.next');
+    await waitFor('transfer.import.options');
+    return a;
+  }
+
+  it('offers batch rows, a transaction and abort or skip on error', async () => {
+    await toOptions(CONNECTION_IDS.localSqlite);
+    expect(value('transfer.import.batchRows')).toBe('1000');
+    expect(checked('transfer.import.transaction')).toBe('true');
+    expect(value('transfer.import.onError')).toBe('abort');
+  });
+
+  it('asks through executionConfirm on prod-eu, then starts the job with the token', async () => {
+    const a = await toOptions(CONNECTION_IDS.prodEu);
+    const confirm = answerConfirm(a, true);
+    const calls = watchRequests(a);
+    await type('transfer.import.batchRows', '250');
+    await type('transfer.import.onError', 'skip');
+    await click('transfer.import.transaction');
+    await click('transfer.import.start');
+    await settle(30);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(confirm.mock.calls[0]?.[0]).toMatchObject({ origin: 'import', connectionName: 'prod-eu' });
+    const sent = paramsOf(calls, 'transfer.importCsv') as {
+      confirmationToken?: string;
+      options: Record<string, unknown>;
+    }[];
+    expect(sent).toHaveLength(2);
+    expect(sent[0]?.confirmationToken).toBeUndefined();
+    expect(sent[1]?.confirmationToken).toBeTruthy();
+    expect(sent[1]?.options).toMatchObject({ batchRows: 250, onError: 'skip', useTransaction: false });
+    expect(byTestId('transfer.import.dialog')).toBeNull();
+    expect(useJobsStore().jobs.some((j) => j.kind === 'importCsv')).toBe(true);
+  });
+
+  it('starts nothing when the confirmation is declined', async () => {
+    const a = await toOptions(CONNECTION_IDS.prodEu);
+    answerConfirm(a, false);
+    const calls = watchRequests(a);
+    await click('transfer.import.start');
+    await settle(30);
+    expect(paramsOf(calls, 'transfer.importCsv')).toHaveLength(1);
+    expect(byTestId('transfer.import.dialog')).not.toBeNull();
+    expect(useJobsStore().jobs.some((j) => j.kind === 'importCsv')).toBe(false);
+  });
+
+  it('explains a readOnly rejection', async () => {
+    app = await mountTransfer(CONNECTION_IDS.prodEu);
+    await app.shell.core.client.settings.set({
+      key: 'safety.defaultLevels',
+      value: { ...DEFAULT_SAFE_MODE_LEVELS, production: 'readOnly' },
+    });
+    void run(app, 'transfer.importCsv', {});
+    await waitFor('transfer.import.dialog');
+    const confirm = answerConfirm(app, true);
+    await toPreview();
+    await click('transfer.import.next');
+    await click('transfer.import.next');
+    await click('transfer.import.next');
+    await click('transfer.import.start');
+    await settle(30);
+    expect(confirm).not.toHaveBeenCalled();
+    expect(text('transfer.import.readOnly')).toContain('read-only');
+    expect(byTestId('transfer.import.dialog')).not.toBeNull();
+  });
+});
