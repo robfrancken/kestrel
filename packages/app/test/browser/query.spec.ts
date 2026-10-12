@@ -44,6 +44,7 @@ type TestWindow = Window & {
     };
   };
   __longTasks?: number[];
+  __liveCounts?: string[];
   __opening?: Promise<void>;
 };
 
@@ -131,27 +132,29 @@ test('streams 1,000,000 rows with a live count, stays responsive, and cancel sto
   await openConnection(page, IDS.localSqlite);
   await newQuery(page, '-- mock:rows=1000000\nSELECT * FROM generated;');
 
+  // The live counts are recorded in the page, not polled from the test: the stream lasts about a second, and a poll
+  // that found the count and then read it could wait for it until the test timeout once the stream had finished
+  // (issue #97: the gap between the two calls grows on a busy machine).
   await page.evaluate(() => {
     const w = window as unknown as TestWindow;
     w.__longTasks = [];
     new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) w.__longTasks?.push(entry.duration);
     }).observe({ type: 'longtask', buffered: false });
+    w.__liveCounts = [];
+    new MutationObserver(() => {
+      const text = document.querySelector('[data-testid="query.results.progress"]')?.textContent?.trim();
+      if (text && w.__liveCounts?.at(-1) !== text) w.__liveCounts?.push(text);
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
   });
 
   // Run from the keyboard (Run all, so the mock sees its -- mock:rows comment); the count goes up while it streams.
   await focusEditorAt(page, 'end');
   const started = Date.now();
   await page.keyboard.press('ControlOrMeta+Shift+Enter');
-  const progress = page.getByTestId('query.results.progress');
-  await expect(progress).toBeVisible();
-  const counts = new Set<string>();
-  while (Date.now() - started < 60_000 && (await progress.isVisible().catch(() => false))) {
-    counts.add((await progress.innerText().catch(() => '')).trim());
-    await page.waitForTimeout(50);
-  }
+  await expect(page.getByTestId('query.results.summary')).toContainText('Finished', { timeout: 60_000 });
   const streamMs = Date.now() - started;
-  await expect(page.getByTestId('query.results.summary')).toContainText('Finished');
+  const counts = new Set(await page.evaluate(() => (window as unknown as TestWindow).__liveCounts ?? []));
   await expect(page.locator('[data-testid$=".count"]').first()).toContainText('1,000,000 rows');
   expect(counts.size).toBeGreaterThan(2);
   // The grid shows rows while and after streaming.
