@@ -76,7 +76,13 @@ export class Settings {
     for (const section of sections) {
       await this.page.getByTestId(section).click();
       const id = section.slice('settings.sections.'.length);
-      await expect(this.page.getByTestId(`settings.section.${id}`)).toBeVisible();
+      const body = this.page.getByTestId(`settings.section.${id}`);
+      await expect(body).toBeVisible();
+      // Some sections are lazy components (safety, keymap): wait for their first setting before reading the keys.
+      // A section with no settings of its own times out quietly.
+      await expect(body.locator('[data-setting-key]').first())
+        .toBeAttached({ timeout: 5_000 })
+        .catch(() => undefined);
       const shown = await this.dialog
         .locator('[data-setting-key]')
         .evaluateAll((els) => els.map((el) => el.getAttribute('data-setting-key') ?? ''));
