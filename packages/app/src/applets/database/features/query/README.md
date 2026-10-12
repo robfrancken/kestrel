@@ -20,6 +20,7 @@ command ids below.
 | `query.export`                                                                                              | `{ tabId? }`: the selection, else the statement at the cursor, as a `query` export source (`transfer.export`) | —                                                                                                                  |
 | `query.toggleComment`, `query.find`, `query.replace`, `query.addNextOccurrence`, `query.undo`, `query.redo` | `{ tabId? }`: runs the editor's own command on the tab's editor                                               | the editor-internal keys (spec 03 §7.2); `editorKey`, so the editor handles the key and the native menu shows none |
 | `query.save`                                                                                                | `{ tabId?, name? }`                                                                                           | ⌘S / Ctrl+S (query tabs)                                                                                           |
+| `query.commitEdits`                                                                                         | `{ tabId? }`: opens the review of the tab's pending result edits (the active result first)                    | ⌘S / Ctrl+S, while result edits are pending (registered before `query.save`, so it wins)                           |
 | `query.saveAs`                                                                                              | `{ tabId?, name? }`                                                                                           | —                                                                                                                  |
 | `query.openSaved`                                                                                           | `{ savedQueryId }`                                                                                            | —                                                                                                                  |
 | `query.openHistoryEntry`                                                                                    | `{ historyId }`                                                                                               | —                                                                                                                  |
@@ -48,6 +49,21 @@ for the current connection. Without args, `query.openSaved` and `query.openHisto
   filter call `results.view` once the result is complete and are disabled while it streams. Copy goes through
   `results.copy`; the selected row goes to the `activeRow` service. `resultToolbar` contributions get
   `{ ...args, resultId }`.
+- **Editing results (WP 3.1).** The core marks a result editable when every column comes from one table, that
+  table's key is among the columns and the connection isn't read-only (`ResultInfo.editable`), and otherwise says
+  why (`notEditableReason`). `editing/use-result-editing.ts` keeps one controller per result: once the result is
+  complete, the grid's edits, inserts, deletes, paste and the row detail panel's `setValue` go into a
+  `shared/edits` store keyed `result:<resultId>`. Result columns map to table columns through `source.column`, so
+  aliases edit their column; `EditableInfo.keyColumns` (result names) become table names the same way. The header
+  bar shows the edit bar (add row, delete, pending badge, review & commit, discard) or a lock with the reason
+  (`NotEditableHint`, "editable when complete" while streaming, "read-only connection" once `safety.level` is
+  `readOnly`). Review and commit are `shared/edits`' (`edits.preview` → `edits.commit` with the preview's token,
+  `executionConfirm` first when the name must be typed). After a commit the returned rows are laid over the result
+  (`editing/patched-source.ts`: updated rows replaced, deleted rows hidden, inserted rows appended), since the core's
+  stored result never changes; sort and filter are locked while edits are pending or committed rows are shown. A
+  new run that would close a result with pending edits, and closing the tab, ask to commit, discard or cancel
+  (`editing/pending.ts`, `PendingEditsDialog`). Copy as SQL INSERT names the result's table when every column comes
+  from one.
 - **Errors.** Errors with a position become editor markers that clear when their region is edited; "Jump to error"
   reveals the spot.
 - **Sessions.** The toolbar shows the session's database, schema (both switchable through `sessions.configure`) and
@@ -73,6 +89,7 @@ for the current connection. Without args, `query.openSaved` and `query.openHisto
 | `composables/entry-points.ts`    | Save, open saved query, open history entry, object SQL                             |
 | `composables/format.ts`          | `formatSql` with the dialect and `editor.formatKeywordCase`                        |
 | `components/`                    | `QueryTab`, `Toolbar`, `ResultsArea`, `ResultTab`, `MessagesTab`, the close dialog |
+| `editing/`                       | Editable results (WP 3.1): the controller, patched rows, edit bar, hints, prompts  |
 
 ## Tests
 

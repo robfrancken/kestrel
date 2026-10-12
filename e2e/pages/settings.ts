@@ -50,4 +50,56 @@ export class Settings {
   async reset(key: string): Promise<void> {
     await this.page.getByTestId(`settings.setting.${key}.reset`).click();
   }
+
+  /** A command's row in the keymap section (WP 2.7). */
+  keymapRow(commandId: string): Locator {
+    return this.page.getByTestId(`settings.keymap.row.${commandId}`);
+  }
+
+  /** Rebinds a command in the keymap section: record, then press the new keys. Returns the binding shown. */
+  async rebind(commandId: string, keys: string): Promise<Locator> {
+    await this.section('keymap');
+    await this.page.getByTestId('settings.keymap.search').fill(commandId);
+    await this.page.getByTestId(`settings.keymap.${commandId}.record`).click();
+    await this.page.keyboard.press(keys);
+    const binding = this.page.getByTestId(`settings.keymap.row.${commandId}.binding`);
+    await expect(this.page.getByTestId(`settings.keymap.row.${commandId}.source`)).toBeVisible();
+    return binding;
+  }
+
+  /** Every setting key some section edits (`data-setting-key`), visiting each section in turn. */
+  async keysShown(): Promise<string[]> {
+    const sections = await this.page
+      .locator('[data-testid^="settings.sections."]')
+      .evaluateAll((els) => els.map((el) => el.getAttribute('data-testid') ?? ''));
+    const keys = new Set<string>();
+    for (const section of sections) {
+      await this.page.getByTestId(section).click();
+      const id = section.slice('settings.sections.'.length);
+      await expect(this.page.getByTestId(`settings.section.${id}`)).toBeVisible();
+      const shown = await this.dialog
+        .locator('[data-setting-key]')
+        .evaluateAll((els) => els.map((el) => el.getAttribute('data-setting-key') ?? ''));
+      for (const key of shown) keys.add(key);
+    }
+    return [...keys].sort();
+  }
+
+  /** Searches the settings and returns the rows found. */
+  async find(text: string): Promise<Locator> {
+    await this.search.fill(text);
+    return this.dialog.locator('[data-setting-key]');
+  }
+
+  async copyDiagnostics(): Promise<void> {
+    await this.section('privacy');
+    await this.page.getByTestId('settings.privacy.copyDiagnostics').click();
+  }
+
+  /** The keys of the settings a search finds. */
+  async foundKeys(text: string): Promise<string[]> {
+    const rows = await this.find(text);
+    await expect(rows.first()).toBeVisible();
+    return rows.evaluateAll((els) => els.map((el) => el.getAttribute('data-setting-key') ?? ''));
+  }
 }

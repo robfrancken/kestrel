@@ -1,7 +1,7 @@
 import { expect } from 'vitest';
 
 import { contract, nextEvent } from './_harness';
-import { openSqlite } from './_harness/live';
+import { openSqlite, withItems } from './_harness/live';
 
 // query.* (spec 02 §5.10). Owner: WP 1.6. Live cases run on a SQLite connection on both targets.
 
@@ -44,5 +44,36 @@ contract('query', ({ test }) => {
     if (started.status !== 'started') return;
     expect(await statementFinished).toMatchObject({ runId: started.runId, index: 0, status: 'ok' });
     expect(await runFinished).toMatchObject({ runId: started.runId, status: 'ok' });
+  });
+
+  test('marks a single-table select with its key editable (WP 3.1)', async ({ core, target }) => {
+    const { connectionId, ref } = await withItems(core, target);
+    const opened = nextEvent(core, 'query.resultOpened');
+    const runFinished = nextEvent(core, 'query.runFinished');
+    await core.query.run({
+      connectionId,
+      sessionKey: 'tab:contract',
+      sql: 'SELECT id, label FROM contract_items',
+      sqlOffset: 0,
+    });
+    const { result } = await opened;
+    expect(result).toMatchObject({ editable: { table: ref, keyColumns: ['id'] }, notEditableReason: null });
+    await runFinished;
+    expect(await core.results.info({ resultId: result.resultId })).toMatchObject({
+      editable: { keyColumns: ['id'] },
+      notEditableReason: null,
+    });
+  });
+
+  test('does not mark an expression-only select editable, and says why (WP 3.1)', async ({
+    core,
+    target,
+  }) => {
+    const connectionId = await openSqlite(core, target);
+    const opened = nextEvent(core, 'query.resultOpened');
+    const runFinished = nextEvent(core, 'query.runFinished');
+    await core.query.run({ connectionId, sessionKey: 'tab:contract', sql: 'SELECT 1 AS a', sqlOffset: 0 });
+    expect((await opened).result).toMatchObject({ editable: null, notEditableReason: 'unknownSource' });
+    await runFinished;
   });
 });

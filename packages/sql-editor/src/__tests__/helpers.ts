@@ -1,9 +1,14 @@
 import { EditorView, runScopeHandlers } from '@codemirror/view';
-import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import { afterEach } from 'vitest';
 
 import type { SqlEditorApi } from '../api';
 import SqlEditorImpl from '../SqlEditorImpl.vue';
 import type { EditorSettings } from '../types';
+
+// Every editor a test mounts is unmounted after it, so its plugins' timers (the current-statement debounce) can't
+// fire into a torn-down window and fail a later test with an unhandled error.
+enableAutoUnmount(afterEach);
 
 export const SETTINGS: EditorSettings = {
   fontFamily: '',

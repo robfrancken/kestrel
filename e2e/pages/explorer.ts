@@ -52,4 +52,48 @@ export class Explorer {
   ddl(): Locator {
     return this.page.getByTestId('explorer.ddl');
   }
+
+  /** A row by its tree id: `table.public.ft_orders`, `group.public.view`, `schema.public`… */
+  nodeById(id: string): Locator {
+    return this.page.getByTestId(`explorer.node.${id}`);
+  }
+
+  /** Opens a node's context menu and returns it. */
+  async openMenu(name: string | RegExp): Promise<Locator> {
+    await this.node(name).click({ button: 'right' });
+    const menu = this.page.getByTestId('explorer.menu');
+    await expect(menu).toBeVisible();
+    return menu;
+  }
+
+  /** An item of the open context menu, by its command id. */
+  menuItem(commandId: string): Locator {
+    return this.page.getByTestId(`explorer.menu.item.${commandId}`);
+  }
+
+  /** The database the window shows (the header). */
+  database(): Locator {
+    return this.page.getByTestId('explorer.header.database');
+  }
+
+  /** Switches the window's database with Mod+K. */
+  async switchDatabase(name: string): Promise<void> {
+    await this.tree.focus();
+    await this.page.keyboard.press('ControlOrMeta+K');
+    await expect(this.page.getByTestId('explorer.switcher')).toBeVisible();
+    await this.page.getByTestId(`explorer.switcher.item.${name}`).click();
+    await expect(this.database()).toContainText(name);
+  }
+
+  /** Shows or hides one schema with the visible-schemas filter. */
+  async toggleSchema(name: string): Promise<void> {
+    await this.page.getByTestId('explorer.schemaFilter.trigger').click();
+    await this.page.getByTestId(`explorer.schemaFilter.item.${name}`).click();
+    await this.page.keyboard.press('Escape');
+  }
+
+  /** The DDL tab's editor text. */
+  ddlText(): Locator {
+    return this.page.getByTestId('explorer.ddl.editor').filter({ visible: true });
+  }
 }

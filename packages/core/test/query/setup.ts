@@ -71,6 +71,7 @@ export async function setupQuery(
         store,
         events,
         logger: silentLogger,
+        schema: internals.schema,
         ...options.runner,
       })
     : internals.queries;

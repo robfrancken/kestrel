@@ -11,6 +11,8 @@ export default defineConfig({
       { test: { name: 'scripts', root: 'scripts', include: ['__tests__/**/*.test.mjs'] } },
       // The performance harness's own logic (WP 3.3); the benchmarks themselves run with `pnpm perf`.
       { test: { name: 'perf', root: 'perf', include: ['__tests__/**/*.test.ts'] } },
+      // The requirement traceability scripts (WP 3.2); the end-to-end specs themselves run with `pnpm test:e2e`.
+      { test: { name: 'e2e-traceability', root: 'e2e/traceability', include: ['__tests__/**/*.test.ts'] } },
       {
         test: {
           name: 'packages',

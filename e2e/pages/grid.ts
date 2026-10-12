@@ -89,4 +89,111 @@ export class Grid {
       .and(this.page.locator(`[data-id="${itemId}"]`))
       .click();
   }
+
+  /** Sorts by a column (a header click); `add` adds it to the current sort (Shift+click). */
+  async sortBy(column: string, add = false): Promise<void> {
+    // Near the left edge: the header's buttons sit on the right.
+    await this.header(column).click({ position: { x: 8, y: 8 }, ...(add ? { modifiers: ['Shift'] } : {}) });
+  }
+
+  /** The header's quick-filter button. */
+  async headerFilter(column: string): Promise<void> {
+    await this.header(column).hover();
+    await this.header(column).getByTestId('grid.header.filter').click();
+  }
+
+  /** Hides a column from its header menu. */
+  async hideFromHeader(column: string): Promise<void> {
+    await this.header(column).hover();
+    await this.header(column).getByTestId('grid.header.menu').click();
+    await this.page.getByTestId('grid.columnMenu.hide').click();
+  }
+
+  /** Drags a column's resize handle by `dx` pixels; returns the new width. */
+  async resize(column: string, dx: number): Promise<number> {
+    const handle = this.header(column).getByTestId('grid.header.resize');
+    const box = await handle.boundingBox();
+    if (!box) throw new Error(`No resize handle for ${column}.`);
+    await this.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await this.page.mouse.down();
+    await this.page.mouse.move(box.x + box.width / 2 + dx, box.y + box.height / 2, { steps: 5 });
+    await this.page.mouse.up();
+    return this.width(column);
+  }
+
+  async width(column: string): Promise<number> {
+    return (await this.header(column).boundingBox())?.width ?? 0;
+  }
+
+  /** The visible column keys, in order. */
+  async columns(): Promise<string[]> {
+    return this.root
+      .getByTestId('grid.header.cell')
+      .evaluateAll((cells) => cells.map((cell) => cell.getAttribute('data-column') ?? ''));
+  }
+
+  /** Drags a column's header onto another's, reordering them. */
+  async moveColumn(column: string, onto: string): Promise<void> {
+    await this.header(column).dragTo(this.header(onto));
+  }
+
+  /** A data row (0-based), for its inserted and deleted markers. */
+  row(index: number): Locator {
+    return this.viewport.getByRole('row').and(this.page.locator(`[aria-rowindex="${index + 2}"]`));
+  }
+
+  /** The follow-foreign-key button of a cell. */
+  async followForeignKey(row: number, column: string): Promise<void> {
+    const cell = await this.cell(row, column);
+    await cell.hover();
+    await cell.getByTestId('grid.cell.followFk').click();
+  }
+
+  /** The number of data rows the grid has in the DOM (it renders only a window of them). */
+  async renderedRows(): Promise<number> {
+    return this.viewport.getByRole('row').count();
+  }
+
+  /** Scrolls the viewport to its bottom. */
+  async scrollToEnd(): Promise<void> {
+    await this.viewport.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+  }
+
+  /** Whether a cell shows NULL (not the text "NULL"): the grid marks NULL values with its `is-null` class. */
+  async isNull(row: number, column: string): Promise<boolean> {
+    return (await this.cell(row, column))
+      .locator('.is-null')
+      .count()
+      .then((count) => count > 0);
+  }
+
+  /** Opens a cell's context menu, opens a submenu by its label ("Copy as") and picks an item in it. */
+  async submenu(row: number, column: string, label: string | RegExp, itemId: string): Promise<void> {
+    await (await this.cell(row, column)).click({ button: 'right' });
+    await this.page.getByTestId('grid.menu.submenu').filter({ hasText: label }).click();
+    await this.page
+      .getByTestId('grid.menu.item')
+      .and(this.page.locator(`[data-id="${itemId}"]`))
+      .click();
+  }
+
+  /** Moves to the last row with the keyboard (Mod+End), from the selected cell. */
+  async toLastRow(): Promise<void> {
+    await this.page.keyboard.press('ControlOrMeta+End');
+  }
+
+  /** The 0-based indexes of the data rows in the DOM, in order. */
+  async visibleRowIndexes(): Promise<number[]> {
+    const indexes = await this.viewport
+      .getByRole('row')
+      .evaluateAll((rows) => rows.map((row) => Number(row.getAttribute('aria-rowindex'))));
+    return indexes.filter((index) => index >= 2).map((index) => index - 2);
+  }
+
+  /** A data cell's computed font size, and its row's height. */
+  async metrics(row: number, column: string): Promise<{ fontSize: string; rowHeight: number }> {
+    const cell = await this.cell(row, column);
+    const fontSize = await cell.evaluate((el) => getComputedStyle(el).fontSize);
+    return { fontSize, rowHeight: (await this.row(row).boundingBox())?.height ?? 0 };
+  }
 }
