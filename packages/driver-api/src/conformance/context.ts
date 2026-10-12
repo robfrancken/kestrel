@@ -27,6 +27,7 @@ export const CONFORMANCE_GROUPS = [
   'literals',
   'nullVsEmpty',
   'introspection',
+  'introspectionStatements',
   'ddlRoundTrip',
   'filters',
   'count',
@@ -52,6 +53,11 @@ export interface ConformanceOptions {
   notice?: { sql: string; message: string };
   /** A statement that sets the session time zone. Without it the time-zone test is skipped. */
   setTimeZoneSql?(zone: string): string;
+  /**
+   * The driver reports its catalog statements through `IntrospectOptions.onStatement` (SQL-12). Without it the
+   * introspectionStatements group is skipped.
+   */
+  introspectionStatements?: boolean;
   /** Per-test timeout; default 30 s. Setup gets four times as long. */
   timeoutMs?: number;
 }

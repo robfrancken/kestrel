@@ -216,6 +216,27 @@ The introspector answers the explorer, the structure view and autocompletion: `d
 
 You can return `ftError('UNSUPPORTED', …)` from methods you haven't written yet; the groups that need them stay skipped until you do.
 
+### Report the SQL you send
+
+The console log shows every statement the app sends, including catalogue queries (SQL-12). Every introspector method takes an optional `IntrospectOptions` last; when it has an `onStatement`, report each catalogue statement the call sends, before the call settles. The easiest way is to wrap each query in `reportStatement` from `@suite/driver-api`:
+
+```ts
+import { reportStatement, type IntrospectOptions } from '@suite/driver-api';
+
+async function schemas(database: string | null, opts?: IntrospectOptions) {
+  const sql = 'SELECT nspname FROM pg_namespace WHERE nspname <> $1';
+  const rows = await reportStatement(
+    opts,
+    sql,
+    () => client.query(sql, ['pg_toast']),
+    (r) => r.length,
+  );
+  // …
+}
+```
+
+It records the text, start time, duration, row count and error, and does nothing extra without an observer. Report the text with its placeholders, never parameter values, and do no per-row work for the report. The hook is optional: a driver that ignores it still works, but its catalogue queries won't appear in the console log. Pass `introspectionStatements: true` to `runConformanceSuite` to check it.
+
 ## 6. The dialect
 
 The dialect generates every piece of SQL the app runs without the user typing it. Its output must be **deterministic**: the same input gives byte-identical SQL.
@@ -317,6 +338,7 @@ runConformanceSuite(fixture, {
     literals: 'not yet',
     nullVsEmpty: 'not yet',
     introspection: 'not yet',
+    introspectionStatements: 'not yet',
     ddlRoundTrip: 'not yet',
     filters: 'not yet',
     count: 'not yet',
@@ -334,24 +356,25 @@ For a server in Docker, take `env` from `@suite/test-env` and the per-run databa
 
 The groups, and what each needs from you:
 
-| Group              | Checks                                                            | Needs                                                                                  |
-| ------------------ | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `connect`          | Server info, the current database, closing                        | The descriptor, `connect`, the session basics, `createDatabase`, `setupSql`, `dialect` |
-| `errors`           | Error codes and syntax-error positions                            | Error mapping; `dialect.select`                                                        |
-| `streaming`        | `ft_big` arrives in batches, with backpressure                    | `execute` batching                                                                     |
-| `cancel`           | A 30-second `sleepSql` stops within 1 second                      | `cancel`                                                                               |
-| `typeSamples`      | Every sample reads back exactly, with the right kind              | Value mapping; `dialect.select` with a sort and limit                                  |
-| `literals`         | Quotes, backslashes, NUL, emoji, 1 MB of text survive `literal`   | `dialect.literal`, `quoteIdentifier`                                                   |
-| `nullVsEmpty`      | NULL and '' stay different                                        | Value mapping                                                                          |
-| `introspection`    | Every standard object, its columns, keys, DDL and completion data | The introspector                                                                       |
-| `ddlRoundTrip`     | DDL the introspector returns can recreate the table               | `introspector.ddl`                                                                     |
-| `filters`, `count` | Every filter operator, and counting with filters                  | `dialect.select`, `dialect.count`                                                      |
-| `rowChanges`       | Inserts, updates and deletes from the grid                        | `dialect.rowChanges`, `returning`                                                      |
-| `structure`        | Creating, changing and dropping columns, indexes and keys         | `dialect.structure`                                                                    |
-| `transactions`     | `transactionState` through begin, error and rollback              | Transaction tracking                                                                   |
-| `readOnly`         | A read-only session refuses writes                                | `readOnly` in `connect`                                                                |
-| `notices`          | Server notices reach `onNotice`                                   | `onNotice`, and the `notice` option                                                    |
-| `timestamps`       | Timestamps don't shift with the session's time zone               | The `setTimeZoneSql` option                                                            |
+| Group                     | Checks                                                            | Needs                                                                                  |
+| ------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `connect`                 | Server info, the current database, closing                        | The descriptor, `connect`, the session basics, `createDatabase`, `setupSql`, `dialect` |
+| `errors`                  | Error codes and syntax-error positions                            | Error mapping; `dialect.select`                                                        |
+| `streaming`               | `ft_big` arrives in batches, with backpressure                    | `execute` batching                                                                     |
+| `cancel`                  | A 30-second `sleepSql` stops within 1 second                      | `cancel`                                                                               |
+| `typeSamples`             | Every sample reads back exactly, with the right kind              | Value mapping; `dialect.select` with a sort and limit                                  |
+| `literals`                | Quotes, backslashes, NUL, emoji, 1 MB of text survive `literal`   | `dialect.literal`, `quoteIdentifier`                                                   |
+| `nullVsEmpty`             | NULL and '' stay different                                        | Value mapping                                                                          |
+| `introspection`           | Every standard object, its columns, keys, DDL and completion data | The introspector                                                                       |
+| `introspectionStatements` | Each introspector call reports the statements it sends            | `IntrospectOptions.onStatement`, and the `introspectionStatements` option              |
+| `ddlRoundTrip`            | DDL the introspector returns can recreate the table               | `introspector.ddl`                                                                     |
+| `filters`, `count`        | Every filter operator, and counting with filters                  | `dialect.select`, `dialect.count`                                                      |
+| `rowChanges`              | Inserts, updates and deletes from the grid                        | `dialect.rowChanges`, `returning`                                                      |
+| `structure`               | Creating, changing and dropping columns, indexes and keys         | `dialect.structure`                                                                    |
+| `transactions`            | `transactionState` through begin, error and rollback              | Transaction tracking                                                                   |
+| `readOnly`                | A read-only session refuses writes                                | `readOnly` in `connect`                                                                |
+| `notices`                 | Server notices reach `onNotice`                                   | `onNotice`, and the `notice` option                                                    |
+| `timestamps`              | Timestamps don't shift with the session's time zone               | The `setTimeZoneSql` option                                                            |
 
 Skip a group the engine genuinely can't support, with the reason as its value: the report shows it.
 

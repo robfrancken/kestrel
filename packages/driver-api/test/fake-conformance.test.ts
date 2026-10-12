@@ -13,4 +13,5 @@ runConformanceSuite(fixture, {
   splitStatements: (sql) => [sql],
   notice: { sql: fakeSql.notice('hello from fake'), message: 'hello from fake' },
   setTimeZoneSql: (zone) => `SET TIME ZONE '${zone}'`,
+  introspectionStatements: true,
 });

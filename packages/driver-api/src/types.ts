@@ -120,21 +120,55 @@ export interface DriverSession {
   close(): Promise<void>;
 }
 
-/** Spec 02 §7.4. Uses the engine's catalogs efficiently and handles 10,000+ tables within the spec 04 §6 budget. */
+/**
+ * One catalog statement an introspector sent (SQL-12), reported through `IntrospectOptions.onStatement` so the core
+ * can show it in the console log. Never carries parameter values: `sql` keeps its placeholders.
+ */
+export interface IntrospectionStatement {
+  /** The text as sent, with placeholders (`$1`, `?`) in place of parameter values. */
+  sql: string;
+  /** ISO 8601, when the statement was sent. */
+  startedAt: string;
+  durationMs: number;
+  status: 'ok' | 'error' | 'cancelled';
+  /** Rows the statement returned; null when it failed or the count is unknown. */
+  rowCount: number | null;
+  /** The error message when the statement failed. */
+  error: string | null;
+}
+
+/** Per-call options every `Introspector` method accepts last. Optional: drivers that ignore them still conform. */
+export interface IntrospectOptions {
+  /**
+   * Called once for every statement the call sends, after it finishes and before the call settles. Must be cheap
+   * (no per-row work); `reportStatement` calls it for you and ignores a throwing observer.
+   */
+  onStatement?(statement: IntrospectionStatement): void;
+}
+
+/**
+ * Spec 02 §7.4. Uses the engine's catalogs efficiently and handles 10,000+ tables within the spec 04 §6 budget. Every
+ * method takes an optional `IntrospectOptions` last; a driver that reports its SQL passes each catalog statement to
+ * `opts.onStatement`.
+ */
 export interface Introspector {
-  databases(): Promise<string[]>;
-  schemas(database: string | null): Promise<SchemaInfo[]>;
+  databases(opts?: IntrospectOptions): Promise<string[]>;
+  schemas(database: string | null, opts?: IntrospectOptions): Promise<SchemaInfo[]>;
   objects(
     scope: { database: string | null; schema: string | null },
     kinds?: ObjectKind[],
+    opts?: IntrospectOptions,
   ): Promise<SchemaNode[]>;
   /** Tables, views, materialized views. */
-  table(ref: ObjectRef): Promise<TableStructure>;
-  ddl(ref: ObjectRef): Promise<string>;
-  completion(scope: { database: string | null; schema: string | null }): Promise<CompletionSchema>;
+  table(ref: ObjectRef, opts?: IntrospectOptions): Promise<TableStructure>;
+  ddl(ref: ObjectRef, opts?: IntrospectOptions): Promise<string>;
+  completion(
+    scope: { database: string | null; schema: string | null },
+    opts?: IntrospectOptions,
+  ): Promise<CompletionSchema>;
   /** User-defined types (enums, domains…). */
-  types(database: string | null): Promise<DataTypeSpec[]>;
-  estimateCount(ref: ObjectRef): Promise<number | null>;
+  types(database: string | null, opts?: IntrospectOptions): Promise<DataTypeSpec[]>;
+  estimateCount(ref: ObjectRef, opts?: IntrospectOptions): Promise<number | null>;
 }
 
 /**
