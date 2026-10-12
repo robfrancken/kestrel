@@ -86,11 +86,15 @@ export function createRunFlow(deps: RunFlowDeps): RunFlow {
     await core.results.close({ resultIds: entries.map((e) => e.info.resultId) }).catch(() => undefined);
   }
 
-  /** Before a new run: keeps pinned results, closes the rest. */
-  async function retire(): Promise<void> {
+  /**
+   * When a new run starts: keeps pinned results and closes the rest. The new run is followed first, so its events
+   * (which can all arrive during the close) reach its results as they open.
+   */
+  function retire(begin: () => void): void {
     const results = tracker.state.value?.results ?? [];
     pinned.value = [...pinned.value, ...results.filter((r) => r.pinned)];
-    await close(results.filter((r) => !r.pinned));
+    begin();
+    void close(results.filter((r) => !r.pinned));
   }
 
   async function run(sql: string, sqlOffset: number, options: RunOptions = {}): Promise<RunOutcome> {
@@ -130,8 +134,8 @@ export function createRunFlow(deps: RunFlowDeps): RunFlow {
           return 'cancelled';
         }
       }
-      await retire();
-      tracker.begin(response.runId, response.statements, sqlOffset, options.explain ?? false);
+      const { runId, statements } = response;
+      retire(() => tracker.begin(runId, statements, sqlOffset, options.explain ?? false));
       return 'started';
     } catch (error) {
       tracker.abandon();

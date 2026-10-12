@@ -111,6 +111,16 @@ describe('query.resultOpened: editability', () => {
     expect(setupSlow.runtime.results.info(result?.resultId ?? '').rowCount).toBe(30);
   });
 
+  it('reports the row count that arrived during the key lookup once the result opens', async () => {
+    const setup = await seeded({ runner: { keyLookupTimeoutMs: 30 } });
+    vi.spyOn(setup.internals.schema, 'table').mockImplementation(() => new Promise(() => undefined));
+    const run = await setup.runToEnd(select(['id']));
+    const progress = run.events
+      .filter((e) => e.event === 'query.resultProgress')
+      .map((e) => (e.payload as EventPayload<'query.resultProgress'>).rowCount);
+    expect(progress.at(-1)).toBe(30);
+  });
+
   it('sends resultOpened before any progress and before statementFinished', async () => {
     const setup = await seeded();
     const run = await setup.runToEnd(select(['id']));

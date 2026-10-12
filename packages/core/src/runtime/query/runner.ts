@@ -221,10 +221,14 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
           const opened = results.create({ columns, runId, statementIndex: statement.index, origin });
           writer = opened;
           let announced = false;
+          /** The latest count while resultOpened waits; sent once it went out. */
+          let held: number | null = null;
+          const sendProgress = (count: number): void =>
+            events.toOrigin(origin, 'query.resultProgress', { resultId: opened.id, rowCount: count });
           progress = createProgress({
             send: (count) => {
-              if (announced)
-                events.toOrigin(origin, 'query.resultProgress', { resultId: opened.id, rowCount: count });
+              if (announced) sendProgress(count);
+              else held = count;
             },
           });
           // The key lookup is async and the driver calls this synchronously: rows keep arriving in the store while
@@ -237,6 +241,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
             // Rows that arrived during the key lookup count from now (PERF-3 timings, test builds only).
             if (rowCount > 0) markFirstRows(runId, statement.index);
             announced = true;
+            if (held !== null) sendProgress(held);
           });
         },
         async onRows(rows) {
