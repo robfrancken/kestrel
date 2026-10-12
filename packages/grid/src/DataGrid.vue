@@ -555,7 +555,8 @@ function onKeydown(event: KeyboardEvent): void {
   const action = gridKeyAction(event, platform);
   // Escape, then Tab or Shift+Tab, leaves the grid from any cell: Tab otherwise walks every cell (WP 3.6, A11Y-11).
   const leaving = tabLeaves && action?.type === 'move' && action.motion.kind === 'tab';
-  tabLeaves = action?.type === 'escape';
+  // A bare modifier (Shift on its way to Shift+Tab) keeps the way out open.
+  if (!['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) tabLeaves = action?.type === 'escape';
   if (!action || leaving) return;
   const state = selection.value;
   switch (action.type) {

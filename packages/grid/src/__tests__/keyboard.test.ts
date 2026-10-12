@@ -213,6 +213,8 @@ describe('<DataGrid> keyboard', () => {
     await press('Escape');
     expect((await press('Tab')).defaultPrevented).toBe(false);
     await press('Escape');
+    // A real Shift+Tab sends Shift's own keydown first; it mustn't cancel the way out.
+    await press('Shift', { shiftKey: true });
     expect((await press('Tab', { shiftKey: true })).defaultPrevented).toBe(false);
     await press('Escape');
     await press('ArrowRight');
