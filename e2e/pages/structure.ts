@@ -87,6 +87,15 @@ export class Structure {
     return this.page.getByTestId('structure.review.warnings');
   }
 
+  applyButton(): Locator {
+    return this.page.getByTestId('structure.review.apply');
+  }
+
+  async cancel(): Promise<void> {
+    await this.page.getByTestId('structure.review.cancel').click();
+    await expect(this.review).toBeHidden();
+  }
+
   /** Applies the reviewed statements; `typedName` when the review asks for the connection's name. */
   async apply(typedName?: string): Promise<void> {
     if (typedName !== undefined) await this.page.getByTestId('structure.review.typedName').fill(typedName);

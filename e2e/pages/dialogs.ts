@@ -42,6 +42,20 @@ export class ReviewSqlDialog {
     return (await this.statements.allInnerTexts()).map((text) => text.trim());
   }
 
+  /** The confirm button: disabled until the typed name matches, on production. */
+  confirmButton(): Locator {
+    return this.page.getByTestId('safety.confirm.confirm');
+  }
+
+  typedName(): Locator {
+    return this.page.getByTestId('safety.confirm.typedName');
+  }
+
+  /** Each statement's classification label, in order. */
+  kinds(): Locator {
+    return this.root.getByTestId('safety.confirm.kind');
+  }
+
   async confirm(typedName?: string): Promise<void> {
     await expect(this.root).toBeVisible();
     if (typedName !== undefined) await this.page.getByTestId('safety.confirm.typedName').fill(typedName);

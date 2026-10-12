@@ -7,6 +7,7 @@ import { Explorer } from './explorer';
 import { Grid } from './grid';
 import { JobsPanel } from './jobs';
 import { OpenAnything } from './open-anything';
+import { Safety } from './safety';
 import { Settings } from './settings';
 import { Shell } from './shell';
 import { Structure } from './structure';
@@ -25,7 +26,7 @@ export {
   Prompts,
   ReviewSqlDialog,
 };
-export { Settings, Shell, Structure, TableBrowser, Welcome };
+export { Safety, Settings, Shell, Structure, TableBrowser, Welcome };
 
 /** One of each page object for a window. */
 export function pagesFor(page: Page) {
@@ -43,6 +44,7 @@ export function pagesFor(page: Page) {
     tableBrowser: new TableBrowser(page),
     prompts: new Prompts(page),
     jobs: new JobsPanel(page),
+    safety: new Safety(page),
     settings: new Settings(page),
     structure: new Structure(page),
   };
