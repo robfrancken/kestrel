@@ -86,6 +86,7 @@ export const SCREENS: Screen[] = [
     name: 'opening prompt',
     open: async (page) => {
       await page.keyboard.press('ControlOrMeta+P');
+      await expect(page.getByTestId('openAnything.input')).toBeFocused();
       await page.keyboard.type('prod-eu');
       await expect(page.getByTestId(`openAnything.item.connection.${PROD_EU}`)).toBeVisible();
       await page.keyboard.press('Enter');
@@ -106,6 +107,7 @@ export const SCREENS: Screen[] = [
     open: async (page) => {
       await openSqlite(page);
       await page.keyboard.press('ControlOrMeta+P');
+      await expect(page.getByTestId('openAnything.input')).toBeFocused();
       await page.keyboard.type('cust');
       await expect(page.locator('[data-testid^="openAnything.item."]').first()).toBeVisible();
     },
