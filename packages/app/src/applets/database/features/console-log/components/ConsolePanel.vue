@@ -155,7 +155,7 @@ function clear(): void {
     </div>
     <div v-if="shown.length === 0" class="min-h-0 flex-1" data-testid="console-log.empty">
       <EmptyState
-        :title="t('console-log.empty.title')"
+        :title="forConnection.length > 0 ? t('console-log.empty.noMatchTitle') : t('console-log.empty.title')"
         :description="
           forConnection.length > 0 ? t('console-log.empty.noMatch') : t('console-log.empty.description')
         "
