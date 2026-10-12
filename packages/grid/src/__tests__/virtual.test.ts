@@ -1,3 +1,4 @@
+import type { VueWrapper } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 
@@ -8,6 +9,7 @@ import {
   makeColumns,
   makeSource,
   render,
+  rowCanvasTop,
   rowsIn,
   scrollTo,
   useGridHarness,
@@ -190,11 +192,7 @@ describe('<DataGrid> virtualization (WP 1.9 item 1)', () => {
     const height = parseFloat(canvas.style.height);
     expect(height).toBeLessThanOrEqual(MAX_SCROLL_HEIGHT + 100);
     const rowTop = (row: number) =>
-      Number(
-        /translateY\((-?[\d.]+)px\)/.exec(
-          wrapper.get(`[data-pane="scroll"] [data-row="${row}"]`).attributes('style') ?? '',
-        )?.[1],
-      );
+      rowCanvasTop(wrapper.get(`[data-pane="scroll"] [data-row="${row}"]`).element);
 
     // The very end: the last row is rendered, inside the canvas, flush with the viewport's bottom edge.
     const end = height - VIEWPORT.height;
@@ -226,6 +224,66 @@ describe('<DataGrid> virtualization (WP 1.9 item 1)', () => {
     // The rows near the viewport are positioned inside the capped canvas, around the scroll position.
     expect(rowTop(first + 8)).toBeGreaterThan(Math.round(end / 2) - 200);
     expect(rowTop(first + 8)).toBeLessThan(Math.round(end / 2) + VIEWPORT.height);
+  });
+
+  it('leaves the rendered rows in place while scrolling within a block past the height cap', async () => {
+    const { source, load } = makeSource(1_000_000, makeColumns(5));
+    load(0, 2_000);
+    const wrapper = await render(source);
+    await scrollTo(wrapper, 2_000);
+    const shown = rowsIn(wrapper, 'scroll').map((row) => Number(row.attributes('data-row')));
+    const index = shown[Math.floor(shown.length / 2)]!;
+    const row = () => wrapper.get(`[data-pane="scroll"] [data-row="${index}"]`).element as HTMLElement;
+    const before = row().style.transform;
+    const top = rowCanvasTop(row());
+    await scrollTo(wrapper, 2_010);
+    // One style per frame moves the rows (their block); each row's own transform is untouched (03 §12).
+    expect(row().style.transform).toBe(before);
+    expect(rowCanvasTop(row())).not.toBe(top);
+  });
+
+  it('moves the rows one pixel per wheel pixel past the height cap, and leaves the wheel alone below it', async () => {
+    const wheel = async (wrapper: VueWrapper, init: WheelEventInit) => {
+      const viewport = wrapper.get('[data-testid="grid.viewport"]').element as HTMLElement;
+      const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, ...init });
+      // happy-dom's WheelEvent drops the modifier keys of its init.
+      if (init.ctrlKey) Object.defineProperty(event, 'ctrlKey', { value: true });
+      viewport.dispatchEvent(event);
+      viewport.dispatchEvent(new Event('scroll'));
+      await nextTick();
+      await nextTick();
+      return event;
+    };
+    const firstShown = (wrapper: VueWrapper) => {
+      const viewport = wrapper.get('[data-testid="grid.viewport"]').element as HTMLElement;
+      // The first row whose top edge is at or below the header (28 px), in viewport coordinates.
+      return Math.min(
+        ...rowsIn(wrapper, 'scroll')
+          .map((row) => ({
+            index: Number(row.attributes('data-row')),
+            top: 28 + rowCanvasTop(row.element) - viewport.scrollTop,
+          }))
+          .filter((row) => row.top >= 28)
+          .map((row) => row.index),
+      );
+    };
+
+    const { source, load } = makeSource(1_000_000, makeColumns(5));
+    load(0, 2_000);
+    const wrapper = await render(source);
+    for (let i = 0; i < 5; i++) expect((await wheel(wrapper, { deltaY: 48 })).defaultPrevented).toBe(true);
+    expect(firstShown(wrapper)).toBe(10);
+    // Line mode scrolls by rows; a pinch-zoom (Ctrl+wheel) is the browser's.
+    await wheel(wrapper, { deltaY: 3, deltaMode: WheelEvent.DOM_DELTA_LINE });
+    expect(firstShown(wrapper)).toBe(13);
+    expect((await wheel(wrapper, { deltaY: 48, ctrlKey: true })).defaultPrevented).toBe(false);
+    await wheel(wrapper, { deltaY: -1_000_000 });
+    expect(firstShown(wrapper)).toBe(0);
+
+    const small = makeSource(10_000, makeColumns(5));
+    small.load(0, 100);
+    const plain = await render(small.source);
+    expect((await wheel(plain, { deltaY: 48 })).defaultPrevented).toBe(false);
   });
 
   it('keeps no row data of its own', async () => {

@@ -1,5 +1,5 @@
 import { observeElementOffset, observeElementRect, useVirtualizer } from '@tanstack/vue-virtual';
-import { computed, ref, watch, type Ref } from 'vue';
+import { computed, ref, watch, watchEffect, type Ref } from 'vue';
 
 import { createScrollMap, isScaled, rowsHeight, type ScrollGeometry } from './scale';
 
@@ -9,6 +9,8 @@ import { createScrollMap, isScaled, rowsHeight, type ScrollGeometry } from './sc
 // Results taller than the browser's maximum element height scroll through a capped canvas (./scale.ts): the
 // virtualizer is fed the offset in the full-size content instead of the scroll position, and `shift` is what
 // moves its row positions back into the canvas, next to the scroll position. Below the cap `shift` stays 0.
+// There the grid also takes the wheel: the browser would move the scroll position, and so the rows, `ratio` times
+// further than the wheel asked (90 times at 30,000,000 rows); it moves the content 1:1 instead.
 
 export interface RowVirtualizerOptions {
   count: () => number;
@@ -63,21 +65,48 @@ export function useRowVirtualizer(scrollElement: Ref<HTMLElement | null>, option
     if (scrollElement.value) sync(scrollElement.value.scrollTop, false);
   });
 
+  const scrollToOffset = (offset: number): void => {
+    const el = scrollElement.value;
+    if (!el) return;
+    const top = map.toScrollTop(offset);
+    // An offset within the scroll position's step leaves scrollTop alone, so no scroll event reports it.
+    if (top === el.scrollTop) sync(top, false);
+    else el.scrollTop = top;
+  };
+
+  const onWheel = (event: WheelEvent) => {
+    const el = scrollElement.value;
+    const g = geometry();
+    // Ctrl+wheel is the browser's pinch-zoom; a sideways-only wheel scrolls natively.
+    if (!el || event.ctrlKey || event.deltaY === 0 || !isScaled(g)) return;
+    const unit =
+      event.deltaMode === WheelEvent.DOM_DELTA_LINE
+        ? g.rowHeight
+        : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+          ? g.viewportHeight - g.headerHeight
+          : 1;
+    event.preventDefault();
+    if (event.deltaX) el.scrollLeft += event.deltaX * unit;
+    scrollToOffset(map.toOffset(el.scrollTop) + event.deltaY * unit);
+  };
+  // Non-passive: the handler cancels the native scroll. Only past the cap does it ever cancel one.
+  watchEffect((onCleanup) => {
+    const el = scrollElement.value;
+    if (!el) return;
+    el.addEventListener('wheel', onWheel, { passive: false });
+    onCleanup(() => el.removeEventListener('wheel', onWheel));
+  });
+
   return {
     virtualizer,
     shift,
     /** The rows canvas height: the rows' own height, capped at what the browser allows. */
     canvasHeight: computed(() => rowsHeight(geometry())),
+    /** Whether the rows are past the cap and scroll through the scaled mapping. */
+    scaled: computed(() => isScaled(geometry())),
     /** The offset in the full-size content at the top of the viewport. */
     offset: () => map.toOffset(scrollElement.value?.scrollTop ?? 0),
     /** Scrolls so `offset` is at the top of the viewport, exactly, even past the cap. */
-    scrollToOffset: (offset: number): void => {
-      const el = scrollElement.value;
-      if (!el) return;
-      const top = map.toScrollTop(offset);
-      // An offset within the scroll position's step leaves scrollTop alone, so no scroll event reports it.
-      if (top === el.scrollTop) sync(top, false);
-      else el.scrollTop = top;
-    },
+    scrollToOffset,
   };
 }

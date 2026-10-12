@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { gridKeyAction, type KeyInput, type Platform } from '../selection/keyboard';
 import { scrollIntoView } from '../selection/scroll-into-view';
-import { makeColumns, makeSource, render, useGridHarness } from './helpers';
+import { makeColumns, makeSource, render, rowCanvasTop, useGridHarness } from './helpers';
 
 // WP 1.9 item 5 and acceptance criterion 4: the grid keys of 03 §7.2, with Mod = ⌘ on macOS and Ctrl elsewhere.
 
@@ -332,8 +332,7 @@ describe('<DataGrid> keyboard past the browser height cap (C2 fix G4)', () => {
     /** The row's top and bottom edges in the viewport's coordinates, as the browser would place them. */
     const edges = (row: number) => {
       const el = wrapper.get(`[data-pane="scroll"] [data-row="${row}"]`).element as HTMLElement;
-      const top =
-        HEADER + Number(/translateY\((-?[\d.]+)px\)/.exec(el.style.transform)![1]) - element.scrollTop;
+      const top = HEADER + rowCanvasTop(el) - element.scrollTop;
       return { top, bottom: top + ROW };
     };
     return { wrapper, element, press, settle, active, edges };
@@ -398,7 +397,7 @@ describe('<DataGrid> keyboard past the browser height cap (C2 fix G4)', () => {
     const editor = document.body.querySelector<HTMLElement>('[data-testid="grid.editor"]')!;
     expect(editor).not.toBeNull();
     const row = wrapper.get('[data-pane="pinned"] [data-row="999999"]').element as HTMLElement;
-    expect(editor.style.top).toBe(/translateY\((-?[\d.]+)px\)/.exec(row.style.transform)![1] + 'px');
+    expect(editor.style.top).toBe(`${rowCanvasTop(row)}px`);
     expect(edges(999_999).bottom).toBe(240);
   });
 });
