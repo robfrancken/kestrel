@@ -13,7 +13,7 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { commandLineTool } from '../src/main/cli';
+import { commandLineTool, isTemporaryLocation } from '../src/main/cli';
 import { cliDirs, installCli, uninstallCli } from '../src/main/cli-install';
 
 // CONN-10, macOS "Install Command-Line Tool…": a symlink to the bundled launcher in /usr/local/bin, or in
@@ -66,6 +66,21 @@ describe.skipIf(process.platform === 'win32')('installing the command-line tool'
     rmSync(system, { recursive: true });
     expect(await installCli(options())).toEqual({ path: path.join(user, 'acme'), fallback: true });
     mkdirSync(system);
+  });
+
+  it('never replaces another tool’s link, such as a Homebrew command of the same name', async () => {
+    const other = path.join(root, 'Cellar', 'acme');
+    mkdirSync(path.dirname(other));
+    writeFileSync(other, '#!/bin/sh\n');
+    symlinkSync(other, path.join(system, 'acme'));
+    await expect(installCli(options())).rejects.toThrow(path.join(system, 'acme'));
+    expect(readlinkSync(path.join(system, 'acme'))).toBe(other);
+  });
+
+  it('replaces a dangling link', async () => {
+    symlinkSync(path.join(root, 'gone'), path.join(system, 'acme'));
+    await installCli(options());
+    expect(readlinkSync(path.join(system, 'acme'))).toBe(launcher);
   });
 
   it('replaces an earlier link, such as one to a copy of the app that has moved', async () => {
@@ -180,6 +195,32 @@ describe.skipIf(process.platform === 'win32')(
       await tool().uninstall();
       expect(shown[2]).toMatchObject({ type: 'info' });
       expect(shown[2]?.detail).not.toContain(path.join(dirs[1]!, 'acme'));
+    });
+
+    it.each([
+      ['/Volumes/Acme 1.0/Acme.app/Contents/Resources/bin/acme', true],
+      ['/private/var/folders/x/T/AppTranslocation/1234-ABCD/d/Acme.app/Contents/Resources/bin/acme', true],
+      ['/Applications/Acme.app/Contents/Resources/bin/acme', false],
+      ['/Users/me/Applications/Acme.app/Contents/Resources/bin/acme', false],
+    ])('knows a disk image or a translocated copy goes away: %s → %s', (launcherPath, temporary) => {
+      expect(isTemporaryLocation(launcherPath)).toBe(temporary);
+    });
+
+    it('refuses to link to a copy that goes away, and says to move the app to Applications first', async () => {
+      const tool = commandLineTool({
+        launcher,
+        name: 'acme',
+        dirs,
+        show: (box) => {
+          shown.push(box);
+          return Promise.resolve();
+        },
+        isTemporary: () => true,
+      })!;
+      await tool.install();
+      expect(shown[0]).toMatchObject({ type: 'error' });
+      expect(shown[0]?.detail).toMatch(/Applications/);
+      expect(() => lstatSync(path.join(dirs[1]!, 'acme'))).toThrow();
     });
 
     it('shows the error when it cannot install', async () => {

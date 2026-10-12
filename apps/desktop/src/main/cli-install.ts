@@ -2,6 +2,8 @@ import { constants } from 'node:fs';
 import { access, lstat, mkdir, readlink, symlink, unlink } from 'node:fs/promises';
 import path from 'node:path';
 
+import { withBrand } from '@suite/brand';
+
 // macOS "Install Command-Line Tool…" (CONN-10): like VS Code's `code`, a symlink on the PATH to the launcher inside
 // the app bundle (build/cli/launcher.sh). /usr/local/bin first; ~/.local/bin when that isn't writable, as on a new
 // Mac where it doesn't exist and only an administrator could create it. Windows and Linux installers put the command
@@ -30,6 +32,16 @@ async function writable(dir: string): Promise<boolean> {
   }
 }
 
+/** Whether a path, following links, exists. */
+async function exists(file: string): Promise<boolean> {
+  try {
+    await access(file);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function linkTarget(file: string): Promise<string | null | undefined> {
   try {
     const stats = await lstat(file);
@@ -40,13 +52,13 @@ async function linkTarget(file: string): Promise<string | null | undefined> {
 }
 
 /** A link to the launcher of this or any other copy of the app, such as one that has since moved. */
-const isOurs = (target: string, options: CliOptions): boolean =>
+export const isOurs = (target: string, options: CliOptions): boolean =>
   target === options.launcher ||
   target.endsWith(`${path.sep}${path.join('Contents', 'Resources', 'bin', options.name)}`);
 
 /**
- * Links the launcher into the first writable folder, replacing an earlier link there. Never overwrites a file that
- * isn't a link. `fallback` is true when it went somewhere other than the first folder.
+ * Links the launcher into the first writable folder, replacing an earlier link of ours or a dangling one there. Never
+ * overwrites anything else. `fallback` is true when it went somewhere other than the first folder.
  */
 export async function installCli(options: CliOptions): Promise<{ path: string; fallback: boolean }> {
   for (const [index, dir] of options.dirs.entries()) {
@@ -54,7 +66,9 @@ export async function installCli(options: CliOptions): Promise<{ path: string; f
     if (!(await writable(dir))) continue;
     const file = path.join(dir, options.name);
     const existing = await linkTarget(file);
-    if (existing === null) throw new Error(`${file} already exists and is not a link; remove it first.`);
+    // Replace only our own link or a dangling one: /usr/local/bin is Homebrew's on Intel Macs, full of its links.
+    if (existing === null || (existing !== undefined && !isOurs(existing, options) && (await exists(file))))
+      throw new Error(withBrand(`${file} already exists and isn’t {brand}’s; remove it first.`));
     if (existing !== undefined) await unlink(file);
     await symlink(options.launcher, file);
     return { path: file, fallback: index > 0 };

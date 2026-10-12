@@ -20,20 +20,38 @@ export interface CommandLineTool {
   uninstall(): Promise<void>;
 }
 
+/**
+ * A copy of the app that goes away: run from its disk image, or from a quarantined download macOS runs from a
+ * temporary copy (App Translocation). A link to it would stop working.
+ */
+export function isTemporaryLocation(launcher: string): boolean {
+  return launcher.startsWith('/Volumes/') || launcher.includes('/AppTranslocation/');
+}
+
 /** The menu items' handlers, or undefined when the app has no launcher (development builds, Windows, Linux). */
 export function commandLineTool(deps: {
   launcher: string;
   name: string;
   dirs: readonly string[];
   show(box: MessageBox): Promise<void>;
+  isTemporary?: (launcher: string) => boolean;
 }): CommandLineTool | undefined {
   if (!existsSync(deps.launcher)) return undefined;
   const options = { launcher: deps.launcher, name: deps.name, dirs: deps.dirs };
   const command = deps.name;
+  const isTemporary = deps.isTemporary ?? isTemporaryLocation;
   return {
     installLabel: t('cli.install'),
     uninstallLabel: t('cli.uninstall'),
     async install() {
+      if (isTemporary(deps.launcher)) {
+        await deps.show({
+          type: 'error',
+          message: t('cli.installFailed.title'),
+          detail: t('cli.installFailed.temporary'),
+        });
+        return;
+      }
       try {
         const result = await installCli(options);
         const detail = [t('cli.installed.body', { command, path: result.path })];

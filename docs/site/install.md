@@ -65,6 +65,12 @@ Saved passwords are encrypted with your desktop's keyring, such as GNOME Keyring
 
 A URL opens a filled-in connection form and never connects without asking. A file opens straight away. If {brand} is already running, the request goes to its open window. See [From the command line](./guide/connections-and-ssh.md#from-the-command-line).
 
+Quote a URL that has a query string (`?…&…`), or the shell splits it at the `&`. In Windows PowerShell, put it in double quotes inside single quotes, because PowerShell drops the quotes it passes to the command:
+
+```powershell
+<command> '"postgres://me@db.example.com/sales?sslmode=require&application_name=me"'
+```
+
 | System                 | How the command gets on your `PATH`                                                                         |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------- |
 | macOS                  | Choose **{brand} → Install Command-Line Tool…**. **Uninstall Command-Line Tool** removes it.                |
@@ -72,13 +78,14 @@ A URL opens a filled-in connection form and never connects without asking. A fil
 | Linux (`.deb`, `.rpm`) | The package installs `/usr/bin/<command>` and removes it when you uninstall.                                |
 | Linux (AppImage)       | Link the AppImage into a folder on your `PATH` yourself, as shown below.                                    |
 
-On macOS the command goes in `/usr/local/bin`. If {brand} can't write there (on a new Mac the folder may not exist), it goes in `~/.local/bin` instead, and {brand} tells you so: add that folder to your `PATH` if your terminal can't find the command.
+On macOS, install the command from the copy of {brand} in your **Applications** folder, not from the disk image. The command goes in `/usr/local/bin`. If {brand} can't write there (on a new Mac the folder may not exist), it goes in `~/.local/bin` instead, and {brand} tells you so: add that folder to your `PATH` if your terminal can't find the command.
 
-For the AppImage, keep the file somewhere permanent and link it:
+For the AppImage, give the file a name without a version number and keep it somewhere permanent, then link it. Updates replace a file named like that in place, so the link keeps working; a file with the version in its name is replaced by a new file, and the link breaks.
 
 ```sh
-mkdir -p ~/.local/bin
-ln -s ~/Applications/<file>.AppImage ~/.local/bin/<command>
+mkdir -p ~/Applications ~/.local/bin
+mv ./<file>.AppImage ~/Applications/<command>.AppImage
+ln -s ~/Applications/<command>.AppImage ~/.local/bin/<command>
 ```
 
 ## Updates

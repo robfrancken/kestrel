@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 const SQLITE_MIME = 'application/vnd.sqlite3';
 const ENTITLEMENTS = 'build/entitlements.mac.plist';
 const BOTH_ARCHES = ['x64', 'arm64'];
-// The command-line launcher (CONN-10): build/cli/README.md says how each platform puts it on the PATH.
+// The command-line launcher (CONN-10); docs/site/install.md says how each platform puts it on the PATH.
 const CLI = 'build/cli';
 
 /** True when every one of the env vars is set to a non-empty value. */

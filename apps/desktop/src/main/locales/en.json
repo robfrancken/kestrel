@@ -20,6 +20,7 @@
   "cli.installed.body": "Run “{command} <url or file>” in a terminal to open a connection URL or a database file in {brand}. The command is {path}.",
   "cli.installed.fallback": "{dir} isn’t writable, so the command went in {folder}. If your terminal can’t find “{command}”, add {folder} to your PATH.",
   "cli.installFailed.title": "Could not install the command-line tool",
+  "cli.installFailed.temporary": "{brand} is running from its disk image or a temporary copy, so the command would stop working. Move {brand} to your Applications folder, open it from there, and try again.",
   "cli.uninstalled.title": "Command-line tool removed",
   "cli.uninstalled.body": "Removed:\n{paths}",
   "cli.notInstalled.body": "The “{command}” command isn’t installed.",
