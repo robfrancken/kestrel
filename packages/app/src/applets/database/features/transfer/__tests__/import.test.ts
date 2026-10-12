@@ -161,7 +161,7 @@ describe('import wizard: target and mapping', () => {
     expect(params?.target.table.name).toBe('people_2026');
     expect(params?.target.table.columns.map((c) => [c.name, c.dataType])).toEqual([
       ['id', 'integer'],
-      ['name', 'varchar(255)'],
+      ['name', 'text'],
       ['signed_up', 'text'],
     ]);
     expect(params?.mapping).toEqual([
