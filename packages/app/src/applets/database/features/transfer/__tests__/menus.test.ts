@@ -45,8 +45,10 @@ function context(patch: Partial<MenuContext> = {}): MenuContext {
   };
 }
 
-function entry(menu: MenuContribution['menu'], command: string): MenuContribution {
-  const found = feature.menus?.find((m) => m.menu === menu && m.command === command);
+function entry(menu: MenuContribution['menu'], command: string, multiple = false): MenuContribution {
+  const found = feature.menus?.find(
+    (m) => m.menu === menu && m.command === command && (m.multiple ?? false) === multiple,
+  );
   if (!found) throw new Error(`No ${command} in ${menu}`);
   return found;
 }
@@ -76,6 +78,23 @@ describe('objectContext', () => {
     expect(m.args?.(context({ target: { ref: ref('table') } }))).toEqual({ ref: ref('table') });
     for (const kind of ['view', 'schema', 'function'] as const)
       expect(shown(m, context({ target: { ref: ref(kind) } })), kind).toBe(false);
+  });
+});
+
+describe('objectContext with several objects selected', () => {
+  it('offers Export… for several tables and views, with a tables source', () => {
+    const m = entry('objectContext', 'transfer.export', true);
+    const refs = [ref('table'), ref('view', 'order_totals')];
+    const ctx = context({ target: { ref: refs[0], refs } });
+    expect(shown(m, ctx)).toBe(true);
+    expect(m.args?.(ctx)).toEqual({ source: { kind: 'tables', refs } });
+  });
+
+  it('hides it when any selected object has no rows to export', () => {
+    const m = entry('objectContext', 'transfer.export', true);
+    const refs = [ref('table'), ref('function', 'f')];
+    expect(shown(m, context({ target: { ref: refs[0], refs } }))).toBe(false);
+    expect(shown(m, context({ target: { ref: ref('table') } }))).toBe(false);
   });
 });
 

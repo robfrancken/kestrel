@@ -8,6 +8,9 @@
       "backup": "Back up…",
       "restore": "Restore…"
     },
+    "menu": {
+      "exportSeveral": "Export selected tables…"
+    },
     "cancel": "Cancel",
     "path": {
       "browse": "Browse…",

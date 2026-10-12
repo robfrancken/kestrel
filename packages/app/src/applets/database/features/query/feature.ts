@@ -1,5 +1,6 @@
-import { FileCode, History, ListChecks, Play, Save, Square, Telescope, WandSparkles } from '@lucide/vue';
+import { Download, FileCode, History, ListChecks, Play, Save, Square, Telescope, WandSparkles } from '@lucide/vue';
 import type { TabState } from '@suite/contracts';
+import { statementAt } from '@suite/sql-tools';
 import { v7 as uuidv7 } from 'uuid';
 import { createApp, watchEffect } from 'vue';
 
@@ -115,6 +116,14 @@ function target(args: { tabId?: string } | undefined): QueryTab | null {
 }
 
 const onQueryTab = (c: { 'tab.type': string | null }): boolean => c['tab.type'] === QUERY_TAB_TYPE;
+
+/** The SQL a query export streams: the selection, else the statement at the cursor (as running a statement does). */
+function exportSql(tab: QueryTab): string | null {
+  const text = tab.text.value;
+  const selection = tab.selection.value;
+  if (selection && selection.to > selection.from) return text.slice(selection.from, selection.to);
+  return statementAt(text, tab.cursor.value, tab.dialect())?.text ?? null;
+}
 
 const tabArg = (args: { tabId?: string } | undefined): string | null =>
   args?.tabId ?? (isQuery(feature?.tabs.active() ?? null) ? (feature?.tabs.active()?.id ?? null) : null);
@@ -307,6 +316,26 @@ export default defineFeature({
         if (tab) formatTab(tab);
       },
     },
+    {
+      id: 'query.export',
+      title: 'query.command.export',
+      category: 'query.category',
+      icon: Download,
+      when: (c) => onQueryTab(c) && c.commandExists('transfer.export'),
+      run: async (args: { tabId?: string } | undefined) => {
+        const tab = target(args);
+        if (!feature || !tab) return;
+        const sql = exportSql(tab);
+        if (!sql?.trim()) {
+          feature.toasts.show({ kind: 'error', title: feature.i18n.t('query.editor.noStatement') });
+          return;
+        }
+        const database = tab.session.value?.database ?? null;
+        await feature.commands.execute('transfer.export', {
+          source: { kind: 'query', connectionId: tab.connectionId, database, sql },
+        });
+      },
+    },
   ],
   menus: [
     { menu: 'app.file', command: 'query.newTab', group: '1-new' },
@@ -319,6 +348,7 @@ export default defineFeature({
     { menu: 'app.query', command: 'query.format', group: '3-edit', order: 1 },
     { menu: 'app.query', command: 'query.save', group: '4-save', order: 1 },
     { menu: 'app.query', command: 'query.saveAs', group: '4-save', order: 2 },
+    { menu: 'app.query', command: 'query.export', group: '4-save', order: 3 },
     {
       menu: 'app.query',
       command: 'query.openSaved',

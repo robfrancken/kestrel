@@ -90,6 +90,11 @@ export interface MenuContribution {
   group?: string;
   order?: number;
   when?(ctx: MenuContext): boolean;
+  /**
+   * `objectContext` only: shown when several objects are selected (`target.refs`), and only then. Default false:
+   * the entry acts on one object and hides while several are selected.
+   */
+  multiple?: boolean;
 }
 
 export interface PanelDefinition {
@@ -238,7 +243,14 @@ export interface CommandContext {
 }
 
 export type MenuContext = ContextKeys & {
-  target?: { ref?: ObjectRef; connectionId?: string; tabId?: string; resultId?: string };
+  target?: {
+    ref?: ObjectRef;
+    /** Every selected object when several are (the explorer's multi-selection); `ref` is the one clicked. */
+    refs?: ObjectRef[];
+    connectionId?: string;
+    tabId?: string;
+    resultId?: string;
+  };
 };
 
 export interface ExecutionConfirmService {

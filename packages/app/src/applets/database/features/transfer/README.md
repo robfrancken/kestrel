@@ -16,7 +16,7 @@ Without a `connectionId`, a command uses the active connection.
 
 ## Menus, panel, status bar and settings
 
-- **`objectContext`:** "Export…" on tables, views, materialized views, foreign tables and partitions; "Import CSV…" on tables.
+- **`objectContext`:** "Export…" on tables, views, materialized views, foreign tables and partitions; "Import CSV…" on tables. While several objects are selected in the explorer (`target.refs`), "Export selected tables…" exports them all (a `tables` source, one file each into a directory) when every one has rows.
 - **`tableToolbar`:** "Export…" for the toolbar's table (`target.ref`). The menu context doesn't carry the table tab's filters and sort, so this exports the whole table. A table browser that wants its filtered view exported calls `transfer.export` with a full `table` source itself.
 - **`resultToolbar`:** "Export…" for the result of the tab in `target.tabId`. The menu context names only the tab, so the result id comes from the `activeRow` service when its row belongs to that tab. Without one, the entry is hidden.
 - **`app.file`:** "Run SQL file…", "Back up…" and "Restore…", while a connection is open.

@@ -9,19 +9,20 @@ command ids below.
 
 ## Commands
 
-| Command                  | Args                                   | Shortcut (macOS / others) |
-| ------------------------ | -------------------------------------- | ------------------------- |
-| `query.newTab`           | `{ sql?, connectionId?, run? }`        | ⌘T / Ctrl+T               |
-| `query.run`              | `{ tabId? }`: selection, or statement  | ⌘↩ / Ctrl+Enter           |
-| `query.runAll`           | `{ tabId? }`                           | ⇧⌘↩ / Ctrl+Shift+Enter    |
-| `query.cancel`           | `{ tabId? }` (while running)           | ⌘. / Ctrl+.               |
-| `query.explain`          | `{ tabId? }`: runs with `explain`      | ⌥⌘E / Ctrl+Alt+E          |
-| `query.format`           | `{ tabId? }`                           | ⌥⇧F / Shift+Alt+F         |
-| `query.save`             | `{ tabId?, name? }`                    | ⌘S / Ctrl+S (query tabs)  |
-| `query.saveAs`           | `{ tabId?, name? }`                    | —                         |
-| `query.openSaved`        | `{ savedQueryId }`                     | —                         |
-| `query.openHistoryEntry` | `{ historyId }`                        | —                         |
-| `query.renameTab`        | `{ tabId?, title? }` (prompts without) | —                         |
+| Command                  | Args                                                                                                          | Shortcut (macOS / others) |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| `query.newTab`           | `{ sql?, connectionId?, run? }`                                                                               | ⌘T / Ctrl+T               |
+| `query.run`              | `{ tabId? }`: selection, or statement                                                                         | ⌘↩ / Ctrl+Enter           |
+| `query.runAll`           | `{ tabId? }`                                                                                                  | ⇧⌘↩ / Ctrl+Shift+Enter    |
+| `query.cancel`           | `{ tabId? }` (while running)                                                                                  | ⌘. / Ctrl+.               |
+| `query.explain`          | `{ tabId? }`: runs with `explain`                                                                             | ⌥⌘E / Ctrl+Alt+E          |
+| `query.format`           | `{ tabId? }`                                                                                                  | ⌥⇧F / Shift+Alt+F         |
+| `query.export`           | `{ tabId? }`: the selection, else the statement at the cursor, as a `query` export source (`transfer.export`) | —                         |
+| `query.save`             | `{ tabId?, name? }`                                                                                           | ⌘S / Ctrl+S (query tabs)  |
+| `query.saveAs`           | `{ tabId?, name? }`                                                                                           | —                         |
+| `query.openSaved`        | `{ savedQueryId }`                                                                                            | —                         |
+| `query.openHistoryEntry` | `{ historyId }`                                                                                               | —                         |
+| `query.renameTab`        | `{ tabId?, title? }` (prompts without)                                                                        | —                         |
 
 Every command is in the `app.query` menu. `objectContext` gets "New query" (`SELECT * FROM <qualified> LIMIT 100`,
 quoted with `@suite/sql-tools`) and "Open in new query tab" (the same, run at once) for tables and views.

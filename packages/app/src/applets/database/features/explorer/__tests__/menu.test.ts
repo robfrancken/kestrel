@@ -44,7 +44,13 @@ const record = (id: string) => ({
 });
 const contributor = defineFeature({
   id: 'contributor',
-  commands: [record('test.open'), record('test.openFirst'), record('test.export'), record('test.never')],
+  commands: [
+    record('test.open'),
+    record('test.openFirst'),
+    record('test.export'),
+    record('test.never'),
+    record('test.exportMany'),
+  ],
   menus: [
     {
       menu: 'objectContext',
@@ -58,6 +64,13 @@ const contributor = defineFeature({
     { menu: 'objectContext', command: 'nope.missing', group: '0-open', order: 3 },
     { menu: 'objectContext', command: 'test.never', group: '0-open', when: () => false },
     { menu: 'app.file', command: 'test.export' },
+    {
+      menu: 'objectContext',
+      command: 'test.exportMany',
+      group: '5-transfer',
+      multiple: true,
+      args: (ctx) => ({ refs: ctx.target?.refs }),
+    },
   ],
 });
 
@@ -91,6 +104,20 @@ describe('objectMenu', () => {
     ]);
     const open = entries.find((e) => e !== 'separator' && e.command === 'test.open');
     expect(open !== 'separator' && open?.args).toEqual({ ref: ordersRef });
+  });
+
+  it('keeps only the entries marked multiple while several objects are selected', () => {
+    const refs = [ordersRef, { ...ordersRef, name: 'order_items' }];
+    const context = { target: { ref: ordersRef, refs } } as unknown as MenuContext;
+    const entries = objectMenu(contributor.menus ?? [], {
+      exists: (id) => id.startsWith('test.'),
+      inScope: () => true,
+      context,
+      title: (id) => id,
+    });
+    expect(entries).toEqual([
+      { command: 'test.exportMany', label: 'test.exportMany', args: { refs }, group: '5-transfer' },
+    ]);
   });
 });
 
@@ -164,6 +191,53 @@ describe('the object context menu', () => {
       new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true }),
     );
     await waitFor('explorer.menu.item.explorer.copyName');
+  });
+
+  it('selects several objects with Mod+click and Shift+click, and the menu acts on all of them', async () => {
+    ran.length = 0;
+    app = await mountExplorer({ features: [{ feature: contributor, applet: 'database' }] });
+    await openInExplorer(app, CONNECTION_IDS.prodEu);
+    await waitFor('explorer.node.table.public.orders');
+    const tables = testIds('explorer.node.table.public.');
+    expect(tables.length).toBeGreaterThan(2);
+    const [first, second, third] = tables as [string, string, string];
+    const selected = (): string[] => tables.filter((id) => byTestId(id)?.getAttribute('aria-selected') === 'true');
+    const clickWith = async (id: string, init: MouseEventInit): Promise<void> => {
+      (await waitFor(id)).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...init }));
+      await settle();
+    };
+
+    await click(first);
+    await clickWith(third, { shiftKey: true });
+    expect(selected()).toEqual([first, second, third]);
+    await clickWith(second, { ctrlKey: true });
+    expect(selected()).toEqual([first, third]);
+    expect(byTestId('explorer.tree')?.getAttribute('aria-multiselectable')).toBe('true');
+
+    await openMenuOn(third);
+    expect(menuItems()).toEqual(['explorer.menu.item.test.exportMany']);
+    await click('explorer.menu.item.test.exportMany');
+    const name = (id: string): string => id.slice('explorer.node.table.public.'.length);
+    expect(ran).toEqual([
+      {
+        id: 'test.exportMany',
+        args: { refs: [first, third].map((id) => ({ ...ordersRef, name: name(id) })) },
+      },
+    ]);
+
+    // A plain click, or a right-click outside the selection, goes back to one object.
+    await openMenuOn(second);
+    expect(selected()).toEqual([second]);
+    expect(menuItems()).toContain('explorer.menu.item.test.open');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await settle();
+
+    // Shift+arrows extend the selection from the keyboard.
+    const tree = byTestId('explorer.tree') as HTMLElement;
+    await click(first);
+    tree.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', shiftKey: true, bubbles: true }));
+    await settle();
+    expect(selected()).toEqual([first, second]);
   });
 
   it('offers no Show DDL on a schema', async () => {

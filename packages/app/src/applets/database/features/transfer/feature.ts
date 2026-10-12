@@ -30,6 +30,11 @@ const ROW_SOURCES: readonly ObjectKind[] = ['table', 'view', 'materializedView',
 
 const targetRef = (c: MenuContext): ObjectRef | null => c.target?.ref ?? null;
 const exportable = (c: MenuContext): boolean => ROW_SOURCES.includes(targetRef(c)?.kind ?? 'database');
+const severalRefs = (c: MenuContext): ObjectRef[] => (c.target?.refs?.length ?? 0) > 1 ? (c.target?.refs ?? []) : [];
+const severalExportable = (c: MenuContext): boolean => {
+  const refs = severalRefs(c);
+  return refs.length > 1 && refs.every((ref) => ROW_SOURCES.includes(ref.kind));
+};
 const tableSource = (c: MenuContext): { source: ExportSource } | undefined => {
   const ref = targetRef(c);
   return ref ? { source: { kind: 'table', ref, filters: null, sort: [] } } : undefined;
@@ -115,6 +120,16 @@ export default defineFeature({
       command: 'transfer.export',
       args: tableSource,
       when: exportable,
+      group: '5-transfer',
+      order: 1,
+    },
+    {
+      menu: 'objectContext',
+      command: 'transfer.export',
+      title: 'transfer.menu.exportSeveral',
+      multiple: true,
+      args: (c) => ({ source: { kind: 'tables', refs: severalRefs(c) } }),
+      when: severalExportable,
       group: '5-transfer',
       order: 1,
     },

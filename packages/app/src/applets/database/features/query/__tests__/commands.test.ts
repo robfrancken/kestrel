@@ -116,6 +116,51 @@ describe('saved queries and history', () => {
   });
 });
 
+describe('query.export', () => {
+  const exporter = (calls: unknown[]) =>
+    defineFeature({
+      id: 'transfer',
+      commands: [
+        { id: 'transfer.export', title: 'query.category', palette: false, run: (args) => void calls.push(args) },
+      ],
+    });
+
+  it('exports the statement at the cursor as a query source, through transfer.export', async () => {
+    const calls: unknown[] = [];
+    app = await mountTestApp({
+      features: [
+        { feature, applet: 'database' },
+        { feature: exporter(calls), applet: 'database' },
+      ],
+      catalogs: [catalog],
+    });
+    await openAccepting(app, CONNECTION_IDS.localSqlite);
+    const tab = await newTab(app, { sql: 'SELECT 1;\nSELECT 2 AS two;' });
+    tab.setCursor({ offset: 14, selection: null });
+    await app.shell.commands.execute('query.export', { tabId: tab.id });
+    expect(calls).toEqual([
+      {
+        source: {
+          kind: 'query',
+          connectionId: CONNECTION_IDS.localSqlite,
+          database: tab.session.value?.database ?? null,
+          sql: 'SELECT 2 AS two',
+        },
+      },
+    ]);
+  });
+
+  it('is in the palette on query tabs only, and only when transfer.export exists', async () => {
+    app = await mountQuery();
+    const command = app.shell.registry.commands.get('query.export');
+    expect(command?.palette ?? true).toBe(true);
+    const base = { ...app.shell.context.view, 'tab.type': 'query' };
+    expect(command?.when?.({ ...base, commandExists: () => true })).toBe(true);
+    expect(command?.when?.({ ...base, commandExists: () => false })).toBe(false);
+    expect(command?.when?.({ ...base, 'tab.type': 'table', commandExists: () => true })).toBe(false);
+  });
+});
+
 describe('menus', () => {
   const ref: ObjectRef = {
     connectionId: CONNECTION_IDS.prodEu,
