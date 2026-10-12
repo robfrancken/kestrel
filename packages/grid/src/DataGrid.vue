@@ -1162,6 +1162,13 @@ const px = (value: number) => `${value}px`;
   overscroll-behavior: contain;
 }
 
+/* Focused before any cell is active, the grid itself shows the focus ring; once a cell is active, that cell's
+   ring is the indicator (WP 3.6, A11Y-12). */
+.grid-viewport:focus-visible:not([aria-activedescendant]) {
+  outline: 2px solid var(--grid-active-cell);
+  outline-offset: -2px;
+}
+
 .grid-canvas {
   position: relative;
 }
