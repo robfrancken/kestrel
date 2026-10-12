@@ -15,7 +15,7 @@ If you use DBeaver for PostgreSQL, MySQL, MariaDB or SQLite, {brand} gives you t
 5. **Where to put them:** by default, a new group named "DBeaver". Your DBeaver folders become groups inside it.
 6. **Done:** {brand} lists what it imported, what it skipped and why, and which connections will ask for a password.
 
-<Screenshot name="import-connections" alt="The import wizard listing connections found in DBeaver" />
+<DocsScreenshot name="import-connections" alt="The import wizard listing connections found in DBeaver" />
 
 ::: tip User names
 DBeaver stores user names together with saved passwords. If you don't import passwords, some connections may arrive without a user name; the wizard warns you, and you can type it in the connection form.

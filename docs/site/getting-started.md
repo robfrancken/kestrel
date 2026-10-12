@@ -6,7 +6,7 @@ This page takes you from a fresh install to your first open connection, then sho
 
 When {brand} opens, it shows the welcome view: your saved connections, grouped the way you like, with a **Recent** strip of the ones you used last. The first time, it's empty and reads **No connections yet**.
 
-<Screenshot name="welcome" alt="The welcome view with saved connections in groups and a Recent strip" />
+<DocsScreenshot name="welcome" alt="The welcome view with saved connections in groups and a Recent strip" />
 
 From here you can:
 
@@ -24,7 +24,7 @@ From here you can:
 5. Click **Test**. {brand} tries each step of the connection and shows which one worked and which one failed.
 6. Click **Save**, then double-click the connection on the welcome view, or select it and press <kbd>Enter</kbd>.
 
-<Screenshot name="connection-form" alt="The New connection form with the engine, host, port, user and password fields" />
+<DocsScreenshot name="connection-form" alt="The New connection form with the engine, host, port, user and password fields" />
 
 ::: tip Have a connection URL?
 Paste it into the **Host** field, or open **Import from URL**, paste it and click **Fill in**. {brand} fills the form from URLs such as `postgresql://user@db.example.com:5432/shop?sslmode=require`, including options like `sslmode`.
@@ -60,13 +60,13 @@ You can also give the connection a **Color**. Its environment badge uses that co
 4. Need to go through more than one bastion? Click **Add hop** (up to five). {brand} connects through each hop in order.
 5. In the main fields, enter the database **Host** as the bastion sees it, for example `10.0.0.5` or `db.internal`.
 
-<Screenshot name="connection-ssh" alt="The SSH tunnel section with two hops" />
+<DocsScreenshot name="connection-ssh" alt="The SSH tunnel section with two hops" />
 
 ### 3. Test it and check the host key
 
 Click **Test**. The steps show each SSH hop, then the TCP connection, TLS, authentication and **Ready**.
 
-<Screenshot name="test-connection" alt="The test results, with each SSH hop and connection step marked as succeeded" />
+<DocsScreenshot name="test-connection" alt="The test results, with each SSH hop and connection step marked as succeeded" />
 
 The first time you reach a bastion, {brand} asks **Trust this SSH server?** and shows the server's key fingerprint. Check it with the server's administrator, then choose **Accept and save**, or **Accept once** to trust it only this time. If you can't check it, cancel.
 

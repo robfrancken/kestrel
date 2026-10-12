@@ -8,7 +8,7 @@ Once a connection is open, the window has the object tree on the left, your tabs
 
 The sidebar's **Objects** panel shows what's in the database. At the top are the connection's name, its environment badge and the server version.
 
-<Screenshot name="explorer" alt="The object tree with tables, views and functions grouped by kind" />
+<DocsScreenshot name="explorer" alt="The object tree with tables, views and functions grouped by kind" />
 
 Objects are grouped by kind: **Tables** (with their **Partitions** under them), **Views**, **Materialized views**, **Functions**, **Procedures**, **Triggers**, **Sequences** and **Types**, depending on what the engine has. Each group shows how many objects it holds. On PostgreSQL, the tree starts with your schemas; on MySQL and MariaDB, with your databases.
 
@@ -53,7 +53,7 @@ The menu also offers actions from other parts of {brand}, such as opening a tabl
 
 Press <kbd>⌘P</kbd> / <kbd>Ctrl+P</kbd> to find anything by name: tables, views, routines and other objects, saved queries, and connections. Matching is fuzzy, so `ordit` finds `order_items`.
 
-<Screenshot name="open-anything" alt="Open Anything listing matching tables, saved queries and connections" />
+<DocsScreenshot name="open-anything" alt="Open Anything listing matching tables, saved queries and connections" />
 
 Results come in groups: **Recent**, **Objects**, **Saved queries** and **Connections**. With nothing typed, it shows what you opened recently on this connection.
 
@@ -83,7 +83,7 @@ Besides the sidebar, there's a right panel and a bottom panel:
 
 Every statement you run is recorded. Press <kbd>⇧⌘H</kbd> / <kbd>Ctrl+Shift+H</kbd>, or choose **View → Show query history**, to open the **History** panel.
 
-<Screenshot name="history" alt="The History panel with a search box, filters and past statements" />
+<DocsScreenshot name="history" alt="The History panel with a search box, filters and past statements" />
 
 - **Search history…** finds statements by their text.
 - Filter by **Connection**, **Status** (**Succeeded**, **Failed** or **Cancelled**) and **Date** (**Any time**, **Today**, **Last 7 days** or **Last 30 days**).

@@ -15,7 +15,7 @@
 5. **Where to put them:** by default, a new group named "TablePlus". Your TablePlus groups become groups inside it.
 6. **Done:** {brand} lists what it imported, what it skipped and why, and which connections will ask for a password.
 
-<Screenshot name="import-connections" alt="The import wizard listing connections found in TablePlus" />
+<DocsScreenshot name="import-connections" alt="The import wizard listing connections found in TablePlus" />
 
 ### Where TablePlus keeps its connections
 

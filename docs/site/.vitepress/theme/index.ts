@@ -1,11 +1,11 @@
 import DefaultTheme from 'vitepress/theme';
 import type { Theme } from 'vitepress';
 
-import Screenshot from './Screenshot.vue';
+import DocsScreenshot from './DocsScreenshot.vue';
 
 export default {
   extends: DefaultTheme,
   enhanceApp({ app }) {
-    app.component('Screenshot', Screenshot);
+    app.component('DocsScreenshot', DocsScreenshot);
   },
 } satisfies Theme;

@@ -6,7 +6,7 @@ A connection is everything {brand} needs to reach one database server or file: t
 
 The welcome view lists your saved connections in a tree of groups. Each row shows the engine, an environment badge, the colour, the host and database, and when you last used it.
 
-<Screenshot name="welcome" alt="Saved connections in nested groups on the welcome view" />
+<DocsScreenshot name="welcome" alt="Saved connections in nested groups on the welcome view" />
 
 - **Create:** click **New connection** or press <kbd>⌘N</kbd> / <kbd>Ctrl+N</kbd>. To create one inside a group, use the group's **New connection in this group**.
 - **Edit, duplicate, move, export or delete:** right-click a connection, or click its actions button, and choose **Edit…**, **Duplicate**, **Move to group**, **Export…** or **Delete…**. Deleting a connection also deletes its saved passwords.
@@ -18,7 +18,7 @@ With the keyboard: the arrow keys move through the tree, <kbd>→</kbd> and <kbd
 
 ## The connection form
 
-<Screenshot name="connection-form" alt="The connection form" />
+<DocsScreenshot name="connection-form" alt="The connection form" />
 
 - **Database engine:** PostgreSQL, MySQL, MariaDB or SQLite. The fields below change with the engine. Less common options sit under **Advanced**.
 - **Name** and **Group:** how the connection appears on the welcome view.
@@ -62,7 +62,7 @@ For the verify modes, choose a **CA certificate** file if your server uses its o
 
 Open **SSH tunnel** and turn on **Connect through SSH**. {brand} then reaches the database through one or more SSH servers, often called bastions or jump hosts.
 
-<Screenshot name="connection-ssh" alt="The SSH tunnel section with two hops" />
+<DocsScreenshot name="connection-ssh" alt="The SSH tunnel section with two hops" />
 
 For each hop, enter the **Host**, **Port** and **User**, or an **SSH config alias**: a `Host` entry from your `~/.ssh/config`. Its settings, including `ProxyJump`, apply, and anything you type in the other fields wins over them.
 
@@ -101,7 +101,7 @@ Click **Test** in the form. {brand} goes through each step and shows which ones 
 4. **Authentication**;
 5. **Ready**, with the server's version.
 
-<Screenshot name="test-connection" alt="Test results listing each step" />
+<DocsScreenshot name="test-connection" alt="Test results listing each step" />
 
 When a step fails, a hint suggests what to check, such as the user name and password, or the TLS mode and CA certificate. [Troubleshooting](../troubleshooting.md) has more.
 
@@ -133,4 +133,4 @@ To share connections with a teammate or move them to another computer:
 
 To bring connections over from TablePlus, DBeaver, Beekeeper Studio or Sequel Ace, click **Import from other apps…**. The [migration guides](../migrate/tableplus.md) walk through it.
 
-<Screenshot name="import-connections" alt="The Import connections wizard listing apps found on this computer" />
+<DocsScreenshot name="import-connections" alt="The Import connections wizard listing apps found on this computer" />

@@ -15,7 +15,7 @@ Sequel Ace is a Mac app for MySQL and MariaDB. {brand} works with both, and with
 5. **Where to put them:** by default, a new group named "Sequel Ace". Your favourite groups become groups inside it.
 6. **Done:** {brand} lists what it imported, what it skipped and why, and which connections will ask for a password.
 
-<Screenshot name="import-connections" alt="The import wizard listing favourites found in Sequel Ace" />
+<DocsScreenshot name="import-connections" alt="The import wizard listing favourites found in Sequel Ace" />
 
 ### Where Sequel Ace keeps its favourites
 

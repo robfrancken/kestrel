@@ -2,7 +2,7 @@
 
 Open settings with <kbd>⌘,</kbd> on macOS or <kbd>Ctrl+,</kbd> on Windows and Linux, or from the **File** menu. Changes apply straight away; there's no Save button.
 
-<Screenshot name="settings" alt="The settings window with the General section open" />
+<DocsScreenshot name="settings" alt="The settings window with the General section open" />
 
 - **Search settings** at the top of the list finds a setting by its name or its key, across every section.
 - Each setting changed from its default has **Reset to default** next to it.

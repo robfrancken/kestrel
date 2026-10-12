@@ -15,7 +15,7 @@
 5. **Where to put them:** by default, a new group named "Beekeeper Studio". Your Beekeeper Studio folders become groups inside it.
 6. **Done:** {brand} lists what it imported, what it skipped and why, and which connections will ask for a password.
 
-<Screenshot name="import-connections" alt="The import wizard listing connections found in Beekeeper Studio" />
+<DocsScreenshot name="import-connections" alt="The import wizard listing connections found in Beekeeper Studio" />
 
 ### Where Beekeeper Studio keeps its connections
 

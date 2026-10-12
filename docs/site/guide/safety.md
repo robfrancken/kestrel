@@ -59,7 +59,7 @@ A statement {brand} doesn't recognise is treated as a write, to be safe.
 
 When a statement needs your OK, {brand} shows a dialog before anything runs.
 
-<Screenshot name="safety-confirm" alt="The confirmation dialog listing two statements, one marked destructive, on a production connection" />
+<DocsScreenshot name="safety-confirm" alt="The confirmation dialog listing two statements, one marked destructive, on a production connection" />
 
 - The heading names the connection and its environment, such as "Run 3 statements on prod-eu (production)?". For grid edits it reads "Commit changes to …", for structure changes "Apply structure changes to …", and so on.
 - It lists every statement exactly as it will run, with its kind, and marks destructive ones with the reason in plain words.
