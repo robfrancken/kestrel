@@ -2,12 +2,15 @@ import type { VueWrapper } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 
 import { gridKeyAction, type KeyInput, type Platform } from '../selection/keyboard';
+import { gridMetrics } from '../metrics';
 import { scrollIntoView } from '../selection/scroll-into-view';
 import { makeColumns, makeSource, render, rowCanvasTop, useGridHarness } from './helpers';
 
 // WP 1.9 item 5 and acceptance criterion 4: the grid keys of 03 §7.2, with Mod = ⌘ on macOS and Ctrl elsewhere.
 
 useGridHarness();
+
+const HEADER_HEIGHT = gridMetrics(12, 'compact').headerHeight;
 
 const key = (k: string, mods: Partial<Omit<KeyInput, 'key'>> = {}): KeyInput => ({
   key: k,
@@ -207,8 +210,8 @@ describe('<DataGrid> keyboard', () => {
     await press('ArrowDown', { ctrlKey: true });
     expect(changes(wrapper).at(-1)?.active).toEqual({ row: 9_999, column: 'c0' });
     const element = viewport.element as HTMLElement;
-    // Header 28 px + 10,000 rows × 24 px − a 240 px viewport.
-    expect(element.scrollTop).toBe(28 + 10_000 * 24 - 240);
+    // The header + 10,000 rows × 24 px − a 240 px viewport.
+    expect(element.scrollTop).toBe(HEADER_HEIGHT + 10_000 * 24 - 240);
   });
 
   it('Mod+A selects everything', async () => {
@@ -300,7 +303,7 @@ describe('<DataGrid> keyboard', () => {
 });
 
 describe('<DataGrid> keyboard past the browser height cap (C2 fix G4)', () => {
-  const HEADER = 28;
+  const HEADER = HEADER_HEIGHT;
   const ROW = 24;
 
   async function setup() {

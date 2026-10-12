@@ -27,9 +27,19 @@ const settle = async () => {
 };
 
 describe('gridMetrics', () => {
-  it('keeps 24/28 px rows and 28/32 px headers at the default 12 px font', () => {
-    expect(gridMetrics(12, 'compact')).toEqual({ rowHeight: 24, headerHeight: 28 });
-    expect(gridMetrics(12, 'comfortable')).toEqual({ rowHeight: 28, headerHeight: 32 });
+  it('keeps 24/28 px rows and 39/43 px two-line headers at the default 12 px font', () => {
+    expect(gridMetrics(12, 'compact')).toEqual({ rowHeight: 24, headerHeight: 39 });
+    expect(gridMetrics(12, 'comfortable')).toEqual({ rowHeight: 28, headerHeight: 43 });
+  });
+
+  it('fits two header lines at every font size: the name (and 18 px buttons), then the smaller type name', () => {
+    for (const size of [8, 10, 12, 14, 18, 24, 32]) {
+      const { headerHeight } = gridMetrics(size, 'compact');
+      expect(headerHeight).toBeGreaterThanOrEqual(
+        Math.max(18, Math.ceil(size * 1.3)) + Math.ceil(size * (10 / 12) * 1.3),
+      );
+      expect(gridMetrics(size, 'comfortable').headerHeight).toBeGreaterThan(headerHeight);
+    }
   });
 
   it('grows rows with the font size, comfortable always taller than compact', () => {

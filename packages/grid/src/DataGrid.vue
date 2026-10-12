@@ -332,8 +332,10 @@ function onResize(column: string, width: number, done: boolean): void {
 
 /** Text measurement in the cells' font; made again when the grid font changes. */
 let measure: { font: string; width: (text: string) => number } | null = null;
-/** Header actions (icons, sort indicator, filter and menu buttons) next to the header text. */
+/** Header actions (icons, sort indicator, filter and menu buttons) next to the column name. */
 const HEADER_CHROME = 56;
+/** The type name's line is set at 10/12 of the font size (WP 1.9 §3). */
+const TYPE_SCALE = 10 / 12;
 function onAutosize(laid: LaidColumn): void {
   const family = getComputedStyle(viewport.value ?? document.body).fontFamily || 'monospace';
   const font = `${documentFontSize.value}px ${family}`;
@@ -342,10 +344,12 @@ function onAutosize(laid: LaidColumn): void {
   const samples = rows.value.flatMap((row) =>
     row.cells ? [formatCell(shown(row, laid), laid.column, { nullText: props.nullText }).text] : [],
   );
-  const header = `${laid.column.name} ${laid.column.typeName}`;
+  // The header has two lines: the name with its actions, and the smaller type name below; the wider one counts.
+  const header = laid.column.name;
+  const headerWidth = Math.max(width(header) + HEADER_CHROME, width(laid.column.typeName) * TYPE_SCALE);
   onResize(
     laid.key,
-    autosizeWidth(header, samples, (text) => (text === header ? width(text) + HEADER_CHROME : width(text))),
+    autosizeWidth(header, samples, (text) => (text === header ? headerWidth : width(text))),
     true,
   );
 }

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 
 import { layoutColumns } from '../columns';
+import { gridMetrics } from '../metrics';
 import { MAX_SCROLL_HEIGHT, scrollTopFor } from '../virtual/scale';
 import {
   flushFrames,
@@ -20,6 +21,8 @@ import {
 // columns and alternate shading.
 
 useGridHarness();
+
+const HEADER_HEIGHT = gridMetrics(12, 'compact').headerHeight;
 
 describe('column layout', () => {
   it('splits pinned from scrolling columns, skips hidden ones and sums the widths', () => {
@@ -106,7 +109,7 @@ describe('<DataGrid> virtualization (WP 1.9 item 1)', () => {
     const geometry = {
       rowCount: 1_000_000,
       rowHeight: 24,
-      headerHeight: 28,
+      headerHeight: HEADER_HEIGHT,
       viewportHeight: VIEWPORT.height,
     };
     for (let step = 1; step <= 5; step++) await scrollTo(wrapper, scrollTopFor(geometry, 24 * 1000 * step));
@@ -256,14 +259,14 @@ describe('<DataGrid> virtualization (WP 1.9 item 1)', () => {
     };
     const firstShown = (wrapper: VueWrapper) => {
       const viewport = wrapper.get('[data-testid="grid.viewport"]').element as HTMLElement;
-      // The first row whose top edge is at or below the header (28 px), in viewport coordinates.
+      // The first row whose top edge is at or below the header, in viewport coordinates.
       return Math.min(
         ...rowsIn(wrapper, 'scroll')
           .map((row) => ({
             index: Number(row.attributes('data-row')),
-            top: 28 + rowCanvasTop(row.element) - viewport.scrollTop,
+            top: HEADER_HEIGHT + rowCanvasTop(row.element) - viewport.scrollTop,
           }))
-          .filter((row) => row.top >= 28)
+          .filter((row) => row.top >= HEADER_HEIGHT)
           .map((row) => row.index),
       );
     };
@@ -297,7 +300,7 @@ describe('<DataGrid> virtualization (WP 1.9 item 1)', () => {
       const viewport = wrapper.get('[data-testid="grid.viewport"]').element as HTMLElement;
       return Math.min(
         ...rowsIn(wrapper, 'scroll')
-          .filter((row) => 28 + rowCanvasTop(row.element) - viewport.scrollTop >= 28)
+          .filter((row) => rowCanvasTop(row.element) >= viewport.scrollTop)
           .map((row) => Number(row.attributes('data-row'))),
       );
     };
