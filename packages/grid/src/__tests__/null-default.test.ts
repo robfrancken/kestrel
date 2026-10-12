@@ -78,14 +78,11 @@ describe('Set NULL and Set DEFAULT', () => {
     );
   });
 
-  it('both are disabled when the grid is read-only', async () => {
+  it('neither is offered when the grid is read-only', async () => {
     const wrapper = await setup({ readOnly: true });
     await selectAndOpenMenu(wrapper);
-    expect(item('grid.setNull')!.hasAttribute('data-disabled')).toBe(true);
-    expect(item('grid.setDefault')!.hasAttribute('data-disabled')).toBe(true);
-    item('grid.setNull')!.click();
-    item('grid.setDefault')!.click();
-    await settle();
+    expect(item('grid.setNull')).toBeNull();
+    expect(item('grid.setDefault')).toBeNull();
     expect(wrapper.emitted('set-null')).toBeUndefined();
     expect(wrapper.emitted('edit')).toBeUndefined();
   });

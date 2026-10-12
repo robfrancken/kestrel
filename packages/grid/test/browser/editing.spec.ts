@@ -238,9 +238,8 @@ test('read-only: nothing edits, nothing is emitted', async ({ page }) => {
   }
   await expect(lastEvent(page)).toHaveText(before ?? '');
   await cell(page, 1, 'name').click({ button: 'right' });
+  // A read-only grid's menu has no editing items at all (C2 gap 15), only the copy items.
+  await expect(page.locator('[data-testid="grid.menu.item"][data-id="grid.copy"]')).toBeVisible();
   for (const id of ['grid.editCell', 'grid.setNull', 'grid.setDefault', 'grid.insertRow'])
-    await expect(page.locator(`[data-testid="grid.menu.item"][data-id="${id}"]`)).toHaveAttribute(
-      'data-disabled',
-      '',
-    );
+    await expect(page.locator(`[data-testid="grid.menu.item"][data-id="${id}"]`)).toHaveCount(0);
 });

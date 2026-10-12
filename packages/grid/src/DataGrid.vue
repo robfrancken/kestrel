@@ -18,6 +18,7 @@ import CellView from './cells/CellView.vue';
 import { parseClipboard } from './clipboard/parse';
 import { formatCell } from './cells/format';
 import { markFirstRows } from './first-rows-mark';
+import { gridMetrics, readDocumentFontSize, type Density } from './metrics';
 import CellEditor from './editing/CellEditor.vue';
 import { createEditController, selectedCells } from './editing/controller';
 import type { EditMove } from './editing/editor';
@@ -61,8 +62,6 @@ import { useRowVirtualizer } from './virtual/rows';
 // gutter and pinned columns, sticky to the left edge) and the scrolling pane. Both axes are virtualized, so the
 // DOM holds only the visible window; rows are read from the RowSource on every render and never copied (03 §12).
 
-type Density = 'compact' | 'comfortable';
-
 const props = withDefaults(
   defineProps<{
     source: RowSource;
@@ -78,6 +77,11 @@ const props = withDefaults(
     contextMenu?: (target: GridTarget) => GridMenuItem[];
     /** Staged edits the owner applied (WP 1.9 item 6); pass a new object when they change. */
     editState?: GridEditState;
+    /**
+     * Offer Pin/Unpin column in the column menu (DATA-5). Opt in only when the owner persists `column-pin` into
+     * the columns it passes back: otherwise its next column update drops the pin.
+     */
+    pinnable?: boolean;
     /** No editing at all: no editor opens and no edit, set-null or insert-row is emitted. */
     readOnly?: boolean;
   }>(),
@@ -90,6 +94,7 @@ const props = withDefaults(
     labels: () => ({}),
     contextMenu: undefined,
     editState: undefined,
+    pinnable: false,
     readOnly: false,
   },
 );
@@ -100,6 +105,7 @@ const emit = defineEmits<{
   'column-resize': [{ column: string; width: number }];
   'column-reorder': [{ order: string[] }];
   'column-visibility': [{ hidden: string[] }];
+  'column-pin': [{ pinned: string[] }];
   'selection-change': [{ ranges: RowRange[]; active: { row: number; column: string } | null }];
   'delete-rows': [{ rows: number[] }];
   'open-cell': [{ row: number; column: string }];
@@ -113,8 +119,6 @@ const emit = defineEmits<{
 
 const labels = computed<GridLabels>(() => ({ ...DEFAULT_LABELS, ...props.labels }));
 
-const ROW_HEIGHT: Record<Density, number> = { compact: 24, comfortable: 28 };
-const HEADER_HEIGHT: Record<Density, number> = { compact: 28, comfortable: 32 };
 const ROW_OVERSCAN = 8;
 const COLUMN_OVERSCAN = 2;
 /** Rows fetched beyond each edge of the visible range, so a steady scroll finds them already cached. */
@@ -132,8 +136,10 @@ watch(
 );
 onBeforeUnmount(() => stopFirstRowsMark?.());
 
-// Without a density prop the grid follows the app's data-density on <html> (03 §3).
+// Without a density prop the grid follows the app's data-density on <html> (03 §3), and always its grid font
+// size (`--ft-grid-font-size`, APP-3), which the app sets as an inline style there.
 const documentDensity = ref<Density>(readDocumentDensity());
+const documentFontSize = ref(readDocumentFontSize());
 function readDocumentDensity(): Density {
   return typeof document !== 'undefined' && document.documentElement.dataset['density'] === 'comfortable'
     ? 'comfortable'
@@ -141,12 +147,19 @@ function readDocumentDensity(): Density {
 }
 let densityObserver: MutationObserver | null = null;
 onMounted(() => {
-  densityObserver = new MutationObserver(() => (documentDensity.value = readDocumentDensity()));
-  densityObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-density'] });
+  densityObserver = new MutationObserver(() => {
+    documentDensity.value = readDocumentDensity();
+    documentFontSize.value = readDocumentFontSize();
+  });
+  densityObserver.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-density', 'style'],
+  });
 });
 const density = computed<Density>(() => props.density ?? documentDensity.value);
-const rowHeight = computed(() => ROW_HEIGHT[density.value]);
-const headerHeight = computed(() => HEADER_HEIGHT[density.value]);
+const metrics = computed(() => gridMetrics(documentFontSize.value, density.value));
+const rowHeight = computed(() => metrics.value.rowHeight);
+const headerHeight = computed(() => metrics.value.headerHeight);
 
 // Column changes made in the header (WP 1.9 item 3). The grid emits them for the owner to persist and shows them
 // at once from this local state, without mutating its columns; new columns from the owner reset it.
@@ -160,6 +173,11 @@ const hiddenKeys = computed<ReadonlySet<string>>(
     columnState.value.hidden ??
     new Set(props.source.columns.value.filter((column) => column.hidden).map((column) => column.key)),
 );
+const pinnedKeys = computed<ReadonlySet<string>>(
+  () =>
+    columnState.value.pinned ??
+    new Set(props.source.columns.value.filter((column) => column.pinned).map((column) => column.key)),
+);
 const columnOrder = computed<string[]>(() => [
   ...(columnState.value.order ?? props.source.columns.value.map((column) => column.key)),
 ]);
@@ -170,15 +188,17 @@ const orderedColumns = computed(() => {
 
 const layout = computed(() =>
   layoutColumns(props.source.columns.value, {
-    state: { ...columnState.value, hidden: hiddenKeys.value },
+    state: { ...columnState.value, hidden: hiddenKeys.value, pinned: pinnedKeys.value },
   }),
 );
 // Rows shown: the source's, then the owner's inserted rows (editState). Inserted rows need the gutter for their
 // "+", so it shows whenever there are any, even without row numbers.
 const totalRows = computed(() => displayRowCount(props.source.rowCount.value, props.editState));
 const showGutter = computed(() => props.rowNumbers || (props.editState?.inserted.length ?? 0) > 0);
+/** A mono digit is about 0.65 em: 8 px at the default 12 px font. */
+const digitWidth = computed(() => Math.ceil(documentFontSize.value * 0.65));
 const gutterWidth = computed(() =>
-  showGutter.value ? Math.max(40, String(totalRows.value).length * 8 + 16) : 0,
+  showGutter.value ? Math.max(40, String(totalRows.value).length * digitWidth.value + 16) : 0,
 );
 const frozenWidth = computed(() => gutterWidth.value + layout.value.pinnedWidth);
 const totalWidth = computed(() => frozenWidth.value + layout.value.scrollingWidth);
@@ -286,21 +306,24 @@ function onResize(column: string, width: number, done: boolean): void {
   if (done) emit('column-resize', { column, width });
 }
 
-let measure: ((text: string) => number) | null = null;
+/** Text measurement in the cells' font; made again when the grid font changes. */
+let measure: { font: string; width: (text: string) => number } | null = null;
 /** Header actions (icons, sort indicator, filter and menu buttons) next to the header text. */
 const HEADER_CHROME = 56;
 function onAutosize(laid: LaidColumn): void {
-  measure ??= canvasMeasure(
-    `12px ${getComputedStyle(viewport.value ?? document.body).fontFamily || 'monospace'}`,
-  );
+  const family = getComputedStyle(viewport.value ?? document.body).fontFamily || 'monospace';
+  const font = `${documentFontSize.value}px ${family}`;
+  if (measure?.font !== font) measure = { font, width: canvasMeasure(font) };
+  const width = measure.width;
   const samples = rows.value.flatMap((row) =>
     row.cells ? [formatCell(shown(row, laid), laid.column, { nullText: props.nullText }).text] : [],
   );
   const header = `${laid.column.name} ${laid.column.typeName}`;
-  const width = autosizeWidth(header, samples, (text) =>
-    text === header ? measure!(text) + HEADER_CHROME : measure!(text),
+  onResize(
+    laid.key,
+    autosizeWidth(header, samples, (text) => (text === header ? width(text) + HEADER_CHROME : width(text))),
+    true,
   );
-  onResize(laid.key, width, true);
 }
 
 let dragging: string | null = null;
@@ -322,6 +345,15 @@ function setVisible(column: string, visible: boolean): void {
   else hidden.add(column);
   columnState.value = { ...columnState.value, hidden };
   emit('column-visibility', { hidden: columnOrder.value.filter((key) => hidden.has(key)) });
+}
+
+/** Pins a column into the frozen pane or takes it out (DATA-5); the event lists every pinned column. */
+function setPinned(column: string, pinned: boolean): void {
+  const keys = new Set(pinnedKeys.value);
+  if (pinned) keys.add(column);
+  else keys.delete(column);
+  columnState.value = { ...columnState.value, pinned: keys };
+  emit('column-pin', { pinned: columnOrder.value.filter((key) => keys.has(key)) });
 }
 
 // Selection (WP 1.9 items 4 and 5). One shallow state object for the whole grid: cells read it while they
@@ -613,7 +645,8 @@ function onContextmenu(event: MouseEvent): void {
     copy,
     selectColumn: (column) => onSelectColumn(column, false),
     follow: (row, column) => emit('follow-fk', { row, column }),
-    editing: editingMenu(target),
+    // A read-only grid has nothing to edit: its menu shows no editing items at all (C2 gap 15).
+    editing: props.readOnly ? undefined : editingMenu(target),
   });
   menuItems.value = menuFor(owner, builtin);
   if (!menuItems.value.length) event.preventDefault();
@@ -828,9 +861,12 @@ const px = (value: number) => `${value}px`;
                     :column="column.key"
                     :columns="orderedColumns"
                     :hidden="hiddenKeys"
+                    :pinnable="pinnable"
+                    :pinned="pinnedKeys.has(column.key)"
                     :labels="labels"
                     @hide="setVisible($event, false)"
                     @toggle="(key, visible) => setVisible(key, visible)"
+                    @pin="setPinned"
                   />
                 </template>
               </HeaderCell>
@@ -858,9 +894,12 @@ const px = (value: number) => `${value}px`;
                     :column="column.key"
                     :columns="orderedColumns"
                     :hidden="hiddenKeys"
+                    :pinnable="pinnable"
+                    :pinned="pinnedKeys.has(column.key)"
                     :labels="labels"
                     @hide="setVisible($event, false)"
                     @toggle="(key, visible) => setVisible(key, visible)"
+                    @pin="setPinned"
                   />
                 </template>
               </HeaderCell>
@@ -1062,8 +1101,8 @@ const px = (value: number) => `${value}px`;
   position: relative;
   height: 100%;
   min-height: 0;
-  font-family: var(--ft-font-mono);
-  font-size: 12px;
+  font-family: var(--ft-grid-font-family, var(--ft-font-mono));
+  font-size: var(--ft-grid-font-size, 12px);
   color: var(--foreground);
   background: var(--background);
 }
@@ -1205,13 +1244,14 @@ const px = (value: number) => `${value}px`;
 /* The arrow is a text glyph, not an icon component or SVG: elements per row cost every scrolled frame. */
 .grid-follow {
   display: inline-flex;
-  font-size: 11px;
+  font-size: calc(11em / 12);
   line-height: 1;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
+  /* 16 px at the default font; the button grows with the grid font. */
+  width: calc(16em / 11);
+  height: calc(16em / 11);
   margin-left: 4px;
   padding: 0;
   color: var(--muted-foreground);
@@ -1280,9 +1320,10 @@ const px = (value: number) => `${value}px`;
   flex: none;
   max-width: 100%;
   padding: 0 4px;
-  font-size: 10px;
+  font-size: calc(10em / 12);
   font-weight: 600;
-  line-height: 14px;
+  /* 14 px at the default font; the badge grows with the grid font. */
+  line-height: 1.4;
   color: var(--grid-null);
   border: 1px solid var(--grid-gridline);
   border-radius: 3px;

@@ -1,13 +1,14 @@
 import type { GridColumn } from './types';
 
 // Column layout (WP 1.9 items 1 and 3): which columns show, in what order, how wide, and which are pinned.
-// The owner persists widths, order and visibility from the grid's events; `ColumnState` is the grid's local
+// The owner persists widths, order, visibility and pins from the grid's events; `ColumnState` is the grid's local
 // view of those changes until the owner's columns catch up, so the grid never mutates its props.
 
 export interface ColumnState {
   widths?: Readonly<Record<string, number>>;
   order?: readonly string[] | null;
   hidden?: ReadonlySet<string>;
+  pinned?: ReadonlySet<string>;
 }
 
 export interface LaidColumn {
@@ -49,7 +50,7 @@ export function layoutColumns(
     if (hidden) continue;
     const width = Math.max(MIN_COLUMN_WIDTH, state.widths?.[column.key] ?? column.width ?? defaultWidth);
     const laid = { key: column.key, column, index: indexes.get(column) ?? -1, width };
-    if (column.pinned) {
+    if (state.pinned ? state.pinned.has(column.key) : column.pinned) {
       layout.pinned.push(laid);
       layout.pinnedWidth += width;
     } else {

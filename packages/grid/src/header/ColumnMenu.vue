@@ -13,15 +13,22 @@ import {
 import type { GridLabels } from '../labels';
 import type { GridColumn } from '../types';
 
-// The column menu (WP 1.9 item 3): hide this column, or show and hide any column. The grid turns the choices
-// into `column-visibility` events.
+// The column menu (WP 1.9 item 3): pin or unpin this column (DATA-5), hide it, or show and hide any column. The
+// grid turns the choices into `column-pin` and `column-visibility` events.
 const props = defineProps<{
   column: string;
   columns: readonly GridColumn[];
   hidden: ReadonlySet<string>;
+  /** Whether the menu offers Pin/Unpin column, and whether this column is pinned. */
+  pinnable: boolean;
+  pinned: boolean;
   labels: GridLabels;
 }>();
-const emit = defineEmits<{ hide: [column: string]; toggle: [column: string, visible: boolean] }>();
+const emit = defineEmits<{
+  hide: [column: string];
+  toggle: [column: string, visible: boolean];
+  pin: [column: string, pinned: boolean];
+}>();
 
 /** The last visible column can't be hidden: a grid with no columns has nothing to bring them back from. */
 const isLastVisible = (key: string) =>
@@ -42,6 +49,13 @@ const isLastVisible = (key: string) =>
       </button>
     </CommonDropdownMenuTrigger>
     <CommonDropdownMenuContent align="end" class="max-h-96 overflow-y-auto">
+      <CommonDropdownMenuItem
+        v-if="pinnable"
+        data-testid="grid.columnMenu.pin"
+        @click="emit('pin', column, !pinned)"
+      >
+        {{ pinned ? labels.unpinColumn : labels.pinColumn }}
+      </CommonDropdownMenuItem>
       <CommonDropdownMenuItem
         data-testid="grid.columnMenu.hide"
         :disabled="isLastVisible(column)"

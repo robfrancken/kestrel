@@ -153,6 +153,72 @@ describe('<DataGrid> column header (WP 1.9 item 3)', () => {
     expect(wrapper.find('[data-testid="grid.header.cell"][data-column="c1"]').exists()).toBe(true);
   });
 
+  it('the column menu pins a column into the frozen pane and unpins it through column-pin (DATA-5)', async () => {
+    const { wrapper, cols } = await grid({ pinnable: true });
+    const inPane = (key: string) =>
+      wrapper
+        .get(`[data-testid="grid.header.cell"][data-column="${key}"]`)
+        .element.closest('.grid-header-frozen')
+        ? 'pinned'
+        : 'scroll';
+    expect(inPane('c2')).toBe('scroll');
+    await header(wrapper, 'c2').get('[data-testid="grid.header.menu"]').trigger('click');
+    await nextTick();
+    const pin = document.body.querySelector<HTMLElement>('[data-testid="grid.columnMenu.pin"]');
+    expect(pin?.textContent?.trim()).toBe('Pin column');
+    pin!.click();
+    await nextTick();
+    expect(wrapper.emitted('column-pin')).toEqual([[{ pinned: ['c2'] }]]);
+    expect(inPane('c2')).toBe('pinned');
+    expect(cols[2]!.pinned).toBe(false);
+    // Pinned columns come first, in the order the owner gave them.
+    const order = wrapper
+      .findAll('[data-testid="grid.header.cell"]')
+      .map((cell) => cell.attributes('data-column'));
+    expect(order[0]).toBe('c2');
+
+    await header(wrapper, 'c2').get('[data-testid="grid.header.menu"]').trigger('click');
+    await nextTick();
+    const unpin = document.body.querySelector<HTMLElement>('[data-testid="grid.columnMenu.pin"]');
+    expect(unpin?.textContent?.trim()).toBe('Unpin column');
+    unpin!.click();
+    await nextTick();
+    expect(wrapper.emitted('column-pin')?.[1]).toEqual([{ pinned: [] }]);
+    expect(inPane('c2')).toBe('scroll');
+  });
+
+  it("starts from the owner's pinned columns and keeps them when pinning another", async () => {
+    const cols = makeColumns(4, 1);
+    const { source, load } = makeSource(10, cols);
+    load(0, 10);
+    const wrapper = await render(source, {
+      pinnable: true,
+      labels: { pinColumn: 'Anheften', unpinColumn: 'Lösen' },
+    });
+    await header(wrapper, 'c0').get('[data-testid="grid.header.menu"]').trigger('click');
+    await nextTick();
+    const unpin = document.body.querySelector<HTMLElement>('[data-testid="grid.columnMenu.pin"]');
+    expect(unpin?.textContent?.trim()).toBe('Lösen');
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await nextTick();
+    await header(wrapper, 'c3').get('[data-testid="grid.header.menu"]').trigger('click');
+    await nextTick();
+    const pins = document.body.querySelectorAll<HTMLElement>('[data-testid="grid.columnMenu.pin"]');
+    const pin = pins[pins.length - 1]!;
+    expect(pin.textContent?.trim()).toBe('Anheften');
+    pin.click();
+    await nextTick();
+    expect(wrapper.emitted('column-pin')).toEqual([[{ pinned: ['c0', 'c3'] }]]);
+  });
+
+  it('offers no pin item unless the owner opts in with pinnable (it must persist column-pin)', async () => {
+    const { wrapper } = await grid();
+    await header(wrapper, 'c2').get('[data-testid="grid.header.menu"]').trigger('click');
+    await nextTick();
+    expect(document.body.querySelector('[data-testid="grid.columnMenu.hide"]')).not.toBeNull();
+    expect(document.body.querySelector('[data-testid="grid.columnMenu.pin"]')).toBeNull();
+  });
+
   it('takes its own text from the labels prop', async () => {
     const { wrapper } = await grid({ labels: { filter: 'Filtern' } });
     expect(header(wrapper, 'c0').get('[data-testid="grid.header.filter"]').attributes('aria-label')).toBe(

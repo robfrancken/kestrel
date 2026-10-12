@@ -291,8 +291,10 @@ describe('read-only', () => {
       await target.trigger('pointerdown', { button: 2 });
       await target.trigger('contextmenu', { button: 2, clientX: 10, clientY: 10 });
       await settle();
+      // A read-only grid shows no editing items; a locked column in an editable grid shows them disabled.
       const editItem = document.body.querySelector<HTMLElement>('[data-id="grid.editCell"]');
-      expect(editItem?.hasAttribute('data-disabled')).toBe(true);
+      if ('readOnly' in props) expect(editItem).toBeNull();
+      else expect(editItem?.hasAttribute('data-disabled')).toBe(true);
       editItem?.click();
       await settle();
       expect(editorInput()).toBeNull();
@@ -321,10 +323,10 @@ describe('insert row', () => {
     expect(wrapper.emitted('insert-row')).toEqual([[{ after: 4 }], [{ after: 6 }]]);
   });
 
-  it('is disabled when read-only', async () => {
-    const wrapper = await setup({ readOnly: true });
-    const item = await menuOn(wrapper, '[data-row="4"] [role="gridcell"][data-column="qty"]');
-    expect(item?.hasAttribute('data-disabled')).toBe(true);
+  it('is not offered when read-only', async () => {
+    const wrapper = await setup({ readOnly: true, rowNumbers: true });
+    expect(await menuOn(wrapper, '[data-row="4"] [role="gridcell"][data-column="qty"]')).toBeNull();
+    expect(await menuOn(wrapper, '[data-pane="pinned"] [data-row="6"] [data-gutter]')).toBeNull();
   });
 });
 
