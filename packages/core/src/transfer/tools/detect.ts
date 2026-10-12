@@ -135,12 +135,24 @@ export function serverMajor(engine: EngineId, versionNumber: number | null): num
   return Math.floor(versionNumber / 10_000);
 }
 
-/** pg_dump and pg_restore must be at least the server's major version; other tools have no rule. */
+/**
+ * pg_dump and pg_restore must be at least the server's major version. Against MySQL, mysqldump must be no newer than
+ * the server's major (mysqldump 9 dumps an 8.4 server with options it rejects, #82). Other tools have no rule.
+ */
 export function compatibility(
   tool: string,
   toolMajor: number | null,
   server: number | null,
+  engine?: EngineId,
 ): { compatible: boolean | null; note?: string } {
+  if (tool === 'mysqldump' && engine === 'mysql') {
+    if (toolMajor === null) return { compatible: null };
+    if (server === null || toolMajor <= server) return { compatible: true };
+    return {
+      compatible: false,
+      note: `${tool} ${toolMajor} is newer than the server (${server}); install ${tool} ${server}, or set its path.`,
+    };
+  }
   if (tool !== 'pg_dump' && tool !== 'pg_restore') return { compatible: toolMajor === null ? null : true };
   if (toolMajor === null || server === null) return { compatible: null };
   if (toolMajor >= server) return { compatible: true };
