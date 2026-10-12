@@ -90,6 +90,8 @@ export default defineFeature({
       id: 'safety',
       title: 'safety.settings.title',
       order: 40,
+      // Declared so settings search finds the section (APP-8); the component renders them.
+      keys: ['safety.defaultLevels', 'safety.typedConfirmationForProduction'],
       component: () => import('./components/SafetySettings.vue'),
     },
   ],

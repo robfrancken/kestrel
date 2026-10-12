@@ -10,7 +10,7 @@ import { schemaProviderFacet } from './cm/completion/source';
 import { currentStatement } from './cm/current-statement';
 import { diagnosticsExtensions, errorMarkersSpec } from './cm/diagnostics';
 import { formatListener } from './cm/format';
-import { editorKeymap } from './cm/keymap';
+import { EDITOR_COMMANDS, editorKeymap } from './cm/keymap';
 import { runExtensions, runHintText, runListener } from './cm/run';
 import { diffChange, fromHost } from './cm/sync';
 
@@ -185,6 +185,13 @@ const api: SqlEditorApi = {
     if (!current) return;
     const changes = diffChange(current.state.doc, fn(current.state.doc.toString()));
     if (changes) current.dispatch({ changes, userEvent: 'format', annotations: isolateHistory.of('full') });
+  },
+  exec: (commandId) => {
+    const current = view.value;
+    const command = Object.hasOwn(EDITOR_COMMANDS, commandId) ? EDITOR_COMMANDS[commandId] : undefined;
+    if (!current || !command) return false;
+    current.focus();
+    return command.run(current);
   },
   insertText: (text) => {
     const current = view.value;

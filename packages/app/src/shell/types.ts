@@ -72,6 +72,12 @@ export interface CommandDefinition<A> {
   category?: string;
   icon?: Component;
   keybinding?: KeybindingSpec;
+  /**
+   * The focused SQL editor handles this command's key itself (an editor-internal key, spec 03 §7.2), so the app's
+   * keyboard dispatch leaves it alone. It still shows in the palette and the keymap editor and can be rebound; the
+   * owner passes the user's override to the editor's `keymap` prop.
+   */
+  editorKey?: boolean;
   when?(ctx: ContextKeys): boolean;
   /** Default true. */
   palette?: boolean;
@@ -90,6 +96,11 @@ export interface MenuContribution {
   group?: string;
   order?: number;
   when?(ctx: MenuContext): boolean;
+  /**
+   * `objectContext` only: shown when several objects are selected (`target.refs`), and only then. Default false:
+   * the entry acts on one object and hides while several are selected.
+   */
+  multiple?: boolean;
 }
 
 export interface PanelDefinition {
@@ -238,7 +249,14 @@ export interface CommandContext {
 }
 
 export type MenuContext = ContextKeys & {
-  target?: { ref?: ObjectRef; connectionId?: string; tabId?: string; resultId?: string };
+  target?: {
+    ref?: ObjectRef;
+    /** Every selected object when several are (the explorer's multi-selection); `ref` is the one clicked. */
+    refs?: ObjectRef[];
+    connectionId?: string;
+    tabId?: string;
+    resultId?: string;
+  };
 };
 
 export interface ExecutionConfirmService {

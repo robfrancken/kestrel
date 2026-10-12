@@ -24,6 +24,7 @@ import ErrorBlock from '../../../../../shared/components/ErrorBlock.vue';
 import { useShell } from '../../../../../shell/use-shell';
 import { defaultRestoreOptions, isPlainSql } from '../composables/backup-options';
 import { submitConfirmed } from '../composables/confirm';
+import { isOpen, withConnectionClosed } from '../composables/sqlite-replace';
 import { connectionTarget } from '../composables/target';
 import { restoreTools, toolReady, useTools } from '../composables/tools';
 import { useJobsStore } from '../stores/jobs';
@@ -34,7 +35,8 @@ import ToolStatus from './ToolStatus.vue';
 
 // Restore a backup into the connection (WP 2.5 item 6). Writes go through the safety gate (origin `restore`, or
 // `sqlFile` when the user runs a plain dump with the SQL-file runner). SQLite opens the backup as a new connection,
-// or replaces the database file after a destructive confirmation.
+// or replaces the database file after a destructive confirmation, closing an open connection first and reopening it
+// when the job finishes.
 const ui = useTransferUiStore();
 const jobs = useJobsStore();
 const ctx = useShell();
@@ -129,9 +131,12 @@ async function run(): Promise<boolean> {
     return true;
   }
   if (sqlite.value) {
+    const message = isOpen(current.connectionId)
+      ? 'transfer.restore.replaceOpenMessage'
+      : 'transfer.restore.replaceMessage';
     const replace = await ctx.dialogs.confirm({
       title: t('transfer.restore.replaceTitle'),
-      message: t('transfer.restore.replaceMessage', { connection: current.name, file: filePath }),
+      message: t(message, { connection: current.name, file: filePath }),
       confirmLabel: t('transfer.restore.replaceConfirm'),
       destructive: true,
     });
@@ -144,9 +149,15 @@ async function run(): Promise<boolean> {
     ? await submitConfirmed(ctx, 'sqlFile', (c) =>
         ctx.core.transfer.runSqlFile({ ...base, stopOnError: options.value.stopOnError, ...token(c) }),
       )
-    : await submitConfirmed(ctx, 'restore', (c) =>
-        ctx.core.transfer.restore({ ...base, options: options.value, ...token(c) }),
-      );
+    : sqlite.value
+      ? await withConnectionClosed(ctx, current.connectionId, () =>
+          submitConfirmed(ctx, 'restore', (c) =>
+            ctx.core.transfer.restore({ ...base, options: options.value, ...token(c) }),
+          ),
+        )
+      : await submitConfirmed(ctx, 'restore', (c) =>
+          ctx.core.transfer.restore({ ...base, options: options.value, ...token(c) }),
+        );
   if (jobId === null) return false;
   await jobs.started(ctx.core);
   return true;

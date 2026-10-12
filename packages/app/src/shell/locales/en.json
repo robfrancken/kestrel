@@ -4,7 +4,8 @@
       "app": "App",
       "view": "View",
       "tabs": "Tabs",
-      "goTo": "Go to"
+      "goTo": "Go to",
+      "help": "Help"
     },
     "command": {
       "commandPalette": "Show command palette",
@@ -13,6 +14,13 @@
       "reopenClosedTab": "Reopen closed tab",
       "nextTab": "Next tab",
       "previousTab": "Previous tab",
+      "closeOtherTabs": "Close other tabs",
+      "closeTabsToRight": "Close tabs to the right",
+      "closeAllTabs": "Close all tabs",
+      "togglePinTab": "Pin or unpin tab",
+      "openDocs": "Documentation",
+      "showShortcuts": "Keyboard shortcuts",
+      "reportIssue": "Report an issue…",
       "toggleSidebar": "Toggle sidebar",
       "toggleRightPanel": "Toggle right panel",
       "toggleBottomPanel": "Toggle bottom panel",

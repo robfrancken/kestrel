@@ -316,6 +316,8 @@ describe('every RPC method', () => {
         options: backupOptions,
       }),
     );
+    await call('connections.close', () => core.connections.close({ id: ids.localSqlite }));
+    // A SQLite file is replaced only while the connection is closed.
     await call('transfer.restore', () =>
       core.transfer.restore({
         connectionId: ids.localSqlite,
@@ -324,7 +326,6 @@ describe('every RPC method', () => {
         options: { clean: false, createDatabase: false, stopOnError: true, extraArgs: [] },
       }),
     );
-    await call('connections.close', () => core.connections.close({ id: ids.localSqlite }));
 
     expect([...called].sort()).toEqual((Object.keys(CORE_METHODS) as CoreMethodName[]).sort());
   }, 20_000);

@@ -1,12 +1,32 @@
-import { FileCode, History, ListChecks, Play, Save, Square, Telescope, WandSparkles } from '@lucide/vue';
-import type { TabState } from '@suite/contracts';
+import {
+  Download,
+  FileCode,
+  History,
+  ListChecks,
+  Play,
+  Redo2,
+  Replace,
+  Save,
+  Search,
+  Square,
+  Telescope,
+  Undo2,
+  WandSparkles,
+} from '@lucide/vue';
+import type { KeybindingSpec, TabState } from '@suite/contracts';
+import { statementAt } from '@suite/sql-tools';
 import { v7 as uuidv7 } from 'uuid';
-import { createApp, watchEffect } from 'vue';
+import { createApp, watchEffect, type Component } from 'vue';
 
 import { useConnectionsStore } from '../../../../shell/stores/connections';
 import { useSettingsStore } from '../../../../shell/stores/settings';
 import { useWorkspaceStore } from '../../../../shell/stores/workspace';
-import { defineFeature, type FeatureContext, type TabOf } from '../../../../shell/types';
+import {
+  defineFeature,
+  type CommandDefinition,
+  type FeatureContext,
+  type TabOf,
+} from '../../../../shell/types';
 import { createClosePrompt, type ClosePrompt } from './composables/close-prompt';
 import {
   findHistoryEntry,
@@ -15,6 +35,7 @@ import {
   objectQueryArgs,
   saveTab,
 } from './composables/entry-points';
+import { EDITOR_KEY_COMMANDS } from './composables/editor-keys';
 import { formatTab } from './composables/format';
 import { createSchemaCache } from './composables/schema-provider';
 import { DEFAULT_PAYLOAD, type QueryTab, type QueryTabPayload } from './composables/tab-controller';
@@ -115,6 +136,35 @@ function target(args: { tabId?: string } | undefined): QueryTab | null {
 }
 
 const onQueryTab = (c: { 'tab.type': string | null }): boolean => c['tab.type'] === QUERY_TAB_TYPE;
+
+/** The SQL a query export streams: the selection, else the statement at the cursor (as running a statement does). */
+function exportSql(tab: QueryTab): string | null {
+  const text = tab.text.value;
+  const selection = tab.selection.value;
+  if (selection && selection.to > selection.from) return text.slice(selection.from, selection.to);
+  return statementAt(text, tab.cursor.value, tab.dialect())?.text ?? null;
+}
+
+/** A command for one of the editor's own keys: the editor handles the key; the palette runs it on the tab's editor. */
+function editorCommand(
+  id: string,
+  keybinding: KeybindingSpec,
+  icon?: Component,
+): CommandDefinition<{ tabId?: string } | undefined> {
+  return {
+    id,
+    title: `query.command.${id.slice('query.'.length)}`,
+    category: 'query.category',
+    ...(icon ? { icon } : {}),
+    keybinding,
+    editorKey: true,
+    when: onQueryTab,
+    run: (args) => {
+      const editorId = EDITOR_KEY_COMMANDS[id];
+      if (editorId) target(args)?.editor.value?.exec(editorId);
+    },
+  };
+}
 
 const tabArg = (args: { tabId?: string } | undefined): string | null =>
   args?.tabId ?? (isQuery(feature?.tabs.active() ?? null) ? (feature?.tabs.active()?.id ?? null) : null);
@@ -307,6 +357,32 @@ export default defineFeature({
         if (tab) formatTab(tab);
       },
     },
+    {
+      id: 'query.export',
+      title: 'query.command.export',
+      category: 'query.category',
+      icon: Download,
+      when: (c) => onQueryTab(c) && c.commandExists('transfer.export'),
+      run: async (args: { tabId?: string } | undefined) => {
+        const tab = target(args);
+        if (!feature || !tab) return;
+        const sql = exportSql(tab);
+        if (!sql?.trim()) {
+          feature.toasts.show({ kind: 'error', title: feature.i18n.t('query.editor.noStatement') });
+          return;
+        }
+        const database = tab.session.value?.database ?? null;
+        await feature.commands.execute('transfer.export', {
+          source: { kind: 'query', connectionId: tab.connectionId, database, sql },
+        });
+      },
+    },
+    editorCommand('query.toggleComment', { key: 'Mod+/' }),
+    editorCommand('query.find', { key: 'Mod+F' }, Search),
+    editorCommand('query.replace', { key: 'Ctrl+H', mac: 'Mod+Alt+F' }, Replace),
+    editorCommand('query.addNextOccurrence', { key: 'Mod+D' }),
+    editorCommand('query.undo', { key: 'Mod+Z' }, Undo2),
+    editorCommand('query.redo', { key: 'Mod+Y', mac: 'Mod+Shift+Z' }, Redo2),
   ],
   menus: [
     { menu: 'app.file', command: 'query.newTab', group: '1-new' },
@@ -317,8 +393,13 @@ export default defineFeature({
     { menu: 'app.query', command: 'query.cancel', group: '2-run', order: 3 },
     { menu: 'app.query', command: 'query.explain', group: '2-run', order: 4 },
     { menu: 'app.query', command: 'query.format', group: '3-edit', order: 1 },
+    { menu: 'app.query', command: 'query.toggleComment', group: '3-edit', order: 2 },
+    { menu: 'app.edit', command: 'query.find', group: '5-find', order: 1 },
+    { menu: 'app.edit', command: 'query.replace', group: '5-find', order: 2 },
+    { menu: 'app.edit', command: 'query.addNextOccurrence', group: '5-find', order: 3 },
     { menu: 'app.query', command: 'query.save', group: '4-save', order: 1 },
     { menu: 'app.query', command: 'query.saveAs', group: '4-save', order: 2 },
+    { menu: 'app.query', command: 'query.export', group: '4-save', order: 3 },
     {
       menu: 'app.query',
       command: 'query.openSaved',

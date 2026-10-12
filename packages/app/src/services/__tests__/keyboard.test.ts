@@ -65,3 +65,52 @@ describe('installKeyboard', () => {
     expect(runs).toEqual([]);
   });
 });
+
+describe('editor-owned keys', () => {
+  it('leaves a command whose key the editor handles to the editor, while keeping it in the keymap', async () => {
+    const runs: string[] = [];
+    const registry = buildRegistry([
+      {
+        id: 'x',
+        commands: [
+          {
+            id: 'x.find',
+            title: 't',
+            keybinding: { key: 'Mod+F' },
+            editorKey: true,
+            run: () => void runs.push('find'),
+          },
+        ],
+      },
+    ]);
+    const context = createContextKeys('win32', (id) => registry.commands.has(id));
+    const commands = createCommands(registry, context.view);
+    const keymap = buildKeymap([{ commandId: 'x.find', spec: { key: 'Mod+F' } }], {}, 'win32');
+    const holder: { listener?: (event: KeyboardEvent) => void } = {};
+    installKeyboard(
+      {
+        addEventListener: (_type: string, handler: unknown) =>
+          void (holder.listener = handler as typeof holder.listener),
+        removeEventListener: () => undefined,
+      } as never,
+      { keymap: () => keymap, commands, context: context.view },
+    );
+    let prevented = false;
+    holder.listener?.({
+      key: 'f',
+      code: 'KeyF',
+      ctrlKey: true,
+      altKey: false,
+      shiftKey: false,
+      metaKey: false,
+      target: document.body,
+      defaultPrevented: false,
+      getModifierState: () => false,
+      preventDefault: () => void (prevented = true),
+    } as unknown as KeyboardEvent);
+    await Promise.resolve();
+    expect(prevented).toBe(false);
+    expect(runs).toEqual([]);
+    expect(keymap.chordFor('x.find')).not.toBeNull();
+  });
+});

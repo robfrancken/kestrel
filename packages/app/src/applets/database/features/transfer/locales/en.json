@@ -8,6 +8,9 @@
       "backup": "Back up…",
       "restore": "Restore…"
     },
+    "menu": {
+      "exportSeveral": "Export selected tables…"
+    },
     "cancel": "Cancel",
     "path": {
       "browse": "Browse…",
@@ -187,6 +190,8 @@
       "sqliteReplace": "Replace this database file with the backup",
       "replaceTitle": "Replace the database file?",
       "replaceMessage": "The database file of {connection} will be replaced with {file}. Its current contents are lost.",
+      "replaceOpenMessage": "The database file of {connection} will be replaced with {file}. Its current contents are lost. The connection is closed while the file is replaced (open transactions are rolled back) and reopened afterwards.",
+      "reopenFailed": "Could not reopen the connection after the restore",
       "replaceConfirm": "Replace",
       "start": "Restore",
       "openStart": "Open",

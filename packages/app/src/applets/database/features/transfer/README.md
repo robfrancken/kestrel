@@ -4,21 +4,21 @@ Export, CSV import, SQL files, backup and restore for {brand} Database, and the 
 
 ## Commands
 
-| Command               | Args                        | What it does                                                    |
-| --------------------- | --------------------------- | --------------------------------------------------------------- |
-| `transfer.export`     | `{ source: ExportSource }`  | Opens the export dialog (not in the palette: it needs a source) |
-| `transfer.importCsv`  | `{ ref?: ObjectRef }`       | Opens the CSV import wizard, on `ref` as the existing table     |
-| `transfer.runSqlFile` | `{ connectionId?: string }` | Opens the run-SQL-file dialog                                   |
-| `transfer.backup`     | `{ connectionId?: string }` | Opens the backup dialog                                         |
-| `transfer.restore`    | `{ connectionId?: string }` | Opens the restore dialog                                        |
+| Command               | Args                                         | What it does                                                    |
+| --------------------- | -------------------------------------------- | --------------------------------------------------------------- |
+| `transfer.export`     | `{ source: ExportSource }` or `{ resultId }` | Opens the export dialog (not in the palette: it needs a source) |
+| `transfer.importCsv`  | `{ ref?: ObjectRef }`                        | Opens the CSV import wizard, on `ref` as the existing table     |
+| `transfer.runSqlFile` | `{ connectionId?: string }`                  | Opens the run-SQL-file dialog                                   |
+| `transfer.backup`     | `{ connectionId?: string }`                  | Opens the backup dialog                                         |
+| `transfer.restore`    | `{ connectionId?: string }`                  | Opens the restore dialog                                        |
 
 Without a `connectionId`, a command uses the active connection.
 
 ## Menus, panel, status bar and settings
 
-- **`objectContext`:** "Export…" on tables, views, materialized views, foreign tables and partitions; "Import CSV…" on tables.
+- **`objectContext`:** "Export…" on tables, views, materialized views, foreign tables and partitions; "Import CSV…" on tables. While several objects are selected in the explorer (`target.refs`), "Export selected tables…" exports them all (a `tables` source, one file each into a directory) when every one has rows.
 - **`tableToolbar`:** "Export…" for the toolbar's table (`target.ref`). The menu context doesn't carry the table tab's filters and sort, so this exports the whole table. A table browser that wants its filtered view exported calls `transfer.export` with a full `table` source itself.
-- **`resultToolbar`:** "Export…" for the result of the tab in `target.tabId`. The menu context names only the tab, so the result id comes from the `activeRow` service when its row belongs to that tab. Without one, the entry is hidden.
+- **`resultToolbar`:** "Export…" on every result toolbar, whether or not a cell is selected. The result comes from `target.resultId` when the toolbar names it, else from the `resultId` the query tab's toolbar adds to the command args.
 - **`app.file`:** "Run SQL file…", "Back up…" and "Restore…", while a connection is open.
 - **`jobs` bottom panel:** running and finished jobs with progress, Cancel (`jobs.cancel`), "Reveal in folder" for an output, and the error log of a failed job.
 - **`transfer.jobs` status bar item:** how many jobs are running. Click it to open the panel. It's hidden while nothing runs.
@@ -44,7 +44,7 @@ Without a `connectionId`, a command uses the active connection.
 - **Backup and restore:** the dialogs list the tools from `transfer.tools`. "Set path…" uses the open dialog, or a prompt in browser mode, then writes `transfer.toolPaths` and asks the core again. If the tool the job needs is missing, or too old for the server, the dialog says so and Start stays disabled.
   - Backup options depend on the engine. Postgres: plain or custom format, schema only, data only, no owner, no privileges, include and exclude tables. MySQL/MariaDB: single transaction, routines, triggers, events, no data, include and exclude tables. SQLite needs only a file.
   - Restore shows a summary that names the target and the file. Postgres offers clean, create and stop-on-error. A plain `.sql` dump can run with the client tool or with the built-in SQL-file runner (`transfer.runSqlFile`).
-  - For SQLite, restore opens the backup as a new connection (`connections.quickConnect`), or replaces the file after a destructive confirmation.
+  - For SQLite, restore opens the backup as a new connection (`connections.quickConnect`), or replaces the file after a destructive confirmation. The core replaces a file only while no session uses it, so an open connection is closed first (the confirmation says so) and reopened when the job finishes, fails or never starts; if the core still refuses, the dialog explains why and offers to open the backup instead.
 - **Jobs:** `jobs.list` loads when the feature starts and again whenever a dialog starts a job. `job.progress` and `job.finished` keep the list current. An event for a job the window hasn't listed yet reloads the list first. Finished jobs stay listed (the last 50) until "Clear finished".
 
 ## Tests

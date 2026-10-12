@@ -49,4 +49,9 @@ export interface SqlEditorApi {
   /** Replaces the whole text with `fn(text)` in one undoable transaction. */
   formatWith(fn: (sql: string) => string): void;
   insertText(text: string): void;
+  /**
+   * Runs one of the editor's own commands by the id its `keymap` prop uses ('editor.find', 'editor.toggleComment',
+   * …), focusing the editor first. False when the id isn't an editor command or the command did nothing.
+   */
+  exec(commandId: string): boolean;
 }
