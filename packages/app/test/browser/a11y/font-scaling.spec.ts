@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 
 import { openApp, startMockApp, type MockApp } from '../_harness';
-import { activate, openByKeyboard, openTableByKeyboard, tabTo } from './keyboard';
+import { openByKeyboard, openTableByKeyboard, tabTo } from './keyboard';
 
 test.describe.configure({ timeout: 150_000 });
 

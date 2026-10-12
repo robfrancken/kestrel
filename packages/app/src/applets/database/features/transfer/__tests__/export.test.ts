@@ -180,7 +180,7 @@ describe('export dialog: start', () => {
 
   // #79: a source held in reactive state (the table browser's filters) still crosses the message port.
   it('sends params that can be structured-cloned when the source is reactive', async () => {
-    const a = await openExport(reactive(structuredClone(tableSource)) as ExportSource);
+    const a = await openExport(reactive(structuredClone(tableSource)));
     const calls = watchRequests(a);
     await type('transfer.export.path', '/tmp/orders.csv');
     await click('transfer.export.start');

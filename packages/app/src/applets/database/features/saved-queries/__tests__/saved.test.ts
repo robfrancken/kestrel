@@ -164,11 +164,13 @@ describe('saved-queries panel', () => {
       get: (target, prop) =>
         prop === 'list'
           ? () => (failing ? Promise.reject(new Error('disk is gone')) : target.list())
-          : Reflect.get(target, prop),
+          : (Reflect.get(target, prop) as unknown),
     });
     attach({
       ...ctx,
-      core: new Proxy(ctx.core, { get: (t, p) => (p === 'savedQueries' ? api : Reflect.get(t, p)) }),
+      core: new Proxy(ctx.core, {
+        get: (t, p) => (p === 'savedQueries' ? api : (Reflect.get(t, p) as unknown)),
+      }),
     });
     await app!.shell.featureContext.commands.execute('savedQueries.show');
     await settle(50);

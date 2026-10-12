@@ -1,4 +1,4 @@
-import type { CellValue, ObjectRef, ResultInfo, TableStructure } from '@suite/contracts';
+import type { ObjectRef, ResultInfo, TableStructure } from '@suite/contracts';
 import type { GridColumn, RowSource } from '@suite/grid';
 import { computed, shallowRef, type ComputedRef, type ShallowRef } from 'vue';
 

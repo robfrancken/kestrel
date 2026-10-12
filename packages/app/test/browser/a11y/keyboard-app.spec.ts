@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { openApp, startMockApp, type MockApp } from '../_harness';
-import { activate, expectFocusRing, openByKeyboard, openTableByKeyboard, palette, tabTo } from './keyboard';
+import { expectFocusRing, palette, tabTo } from './keyboard';
 
 test.describe.configure({ timeout: 150_000 });
 
