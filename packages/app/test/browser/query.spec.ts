@@ -123,8 +123,9 @@ function machineBusy(): boolean {
 test('streams 1,000,000 rows with a live count, stays responsive, and cancel stops a stream', async ({
   page,
 }) => {
-  // The first test of the file also waits for Vite to optimise dependencies.
-  test.setTimeout(240_000);
+  // The first test of the file also waits for Vite to optimise dependencies; on a busy machine streaming a million
+  // mock rows alone can take minutes (the perf assertions below are relaxed there too).
+  test.setTimeout(machineBusy() ? 600_000 : 240_000);
   const errors: string[] = [];
   await openTestApp(page, errors, 'huge');
   await openConnection(page, IDS.localSqlite);
