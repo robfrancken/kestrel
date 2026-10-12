@@ -1,7 +1,7 @@
 import type { ColumnMeta, ObjectRef } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { decideEditability, joinsSources, resultSource } from '../../src/runtime/editability';
+import { decideEditability, fromRelation, joinsSources, resultSource } from '../../src/runtime/editability';
 
 // Editability of a query result (WP 3.1, spec 02 §2.5): one source table, its key present, no computed columns, and
 // a connection that isn't read-only.
@@ -153,7 +153,42 @@ describe('joinsSources', () => {
     'SELECT id FROM people UNION SELECT id FROM people',
     'SELECT id FROM people EXCEPT SELECT id FROM people',
     'WITH x AS (SELECT 1) SELECT id FROM people',
+    'SELECT a.id, b.name FROM people a STRAIGHT_JOIN people b ON b.id = a.parent_id',
   ])('is true for %s', (sql) => {
     expect(joinsSources(sql, 'postgres')).toBe(true);
+  });
+});
+
+describe('fromRelation', () => {
+  it.each([
+    ['SELECT * FROM people', 'people'],
+    ['SELECT id FROM public.people p WHERE id > 1', 'people'],
+    ['SELECT id FROM "Pe""ople" ORDER BY id', 'Pe"ople'],
+    ['select id from `shop`.`people` limit 5', 'people'],
+    ['SELECT x FROM (SELECT 1 AS x) t', null],
+    ['SELECT 1', null],
+  ])('%s → %s', (sql, name) => {
+    expect(fromRelation(sql, sql.includes('`') ? 'mysql' : 'postgres')).toBe(name);
+  });
+});
+
+describe('decideEditability with the statement’s FROM relation', () => {
+  it('is not editable when the statement reads another relation than the columns’ source (a view)', () => {
+    expect(
+      decideEditability([col('id', t('id')), col('name', t('name'))], keyed(['id']), 'off', { from: 'v' })
+        .notEditableReason,
+    ).toBe('unknownSource');
+  });
+
+  it('is editable when the FROM relation is the source table, in any case', () => {
+    expect(
+      decideEditability([col('id', t('id'))], keyed(['id']), 'off', { from: 'PEOPLE' }).notEditableReason,
+    ).toBeNull();
+  });
+
+  it('is not editable when the FROM relation is not a plain table name', () => {
+    expect(
+      decideEditability([col('id', t('id'))], keyed(['id']), 'off', { from: null }).notEditableReason,
+    ).toBe('unknownSource');
   });
 });

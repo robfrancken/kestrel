@@ -21,7 +21,7 @@ import type { EventBus, Logger, OriginPort, ResultStore, ResultWriter, SafetyGat
 import type { AppStore } from '../../store/types';
 import type { RuntimeConnectionManager } from '../connection-manager';
 import type { ConnectionRuntime } from '../connection-runtime';
-import { decideEditability, joinsSources, resultSource } from '../editability';
+import { decideEditability, fromRelation, joinsSources, resultSource } from '../editability';
 import type { RuntimeSession } from '../managed-session';
 import { summarize } from '../safety';
 import type { SchemaService } from '../schema/service';
@@ -115,7 +115,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
 
   /**
    * A result's editability (WP 3.1): the safe-mode level as it is now, the one table its columns come from, and
-   * that table's key, looked up once per run and bounded by `keyLookupTimeoutMs` (then: not editable). Never throws.
+   * that table's key, looked up once per run and bounded by `keyLookupTimeoutMs` (then: not editable).
    */
   async function editability(
     run: Run,
@@ -124,9 +124,10 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
     session: RuntimeSession,
   ): Promise<Pick<ResultInfo, 'editable' | 'notEditableReason'>> {
     const { level } = safety.effectiveLevel(run.connectionId);
-    const joined = joinsSources(sql, connections.ready(run.connectionId).dialect().sqlToolsDialect);
-    const source = level === 'readOnly' ? null : resultSource(columns, { joined });
-    if (!source || 'reason' in source) return decideEditability(columns, null, level, { joined });
+    const dialect = connections.ready(run.connectionId).dialect().sqlToolsDialect;
+    const options = { joined: joinsSources(sql, dialect), from: fromRelation(sql, dialect) };
+    const source = level === 'readOnly' ? null : resultSource(columns, options);
+    if (!source || 'reason' in source) return decideEditability(columns, null, level, options);
     const table: ObjectRef = {
       connectionId: run.connectionId,
       database: source.table.database ?? session.database,
@@ -150,7 +151,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
         logger.warn('Looking up a table key for an editable result timed out');
         return { editable: null, notEditableReason: 'unknownSource' };
       }
-      return decideEditability(columns, { table, keyColumns: key }, level, { joined });
+      return decideEditability(columns, { table, keyColumns: key }, level, options);
     } catch (caught) {
       logger.warn('Looking up a table key for an editable result failed', { code: toFtError(caught).code });
       return { editable: null, notEditableReason: 'unknownSource' };
@@ -197,6 +198,8 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
     let progress: Progress | null = null;
     /** Settles once query.resultOpened went out: progress and statementFinished wait for it. */
     let opening: Promise<void> | null = null;
+    /** When the driver delivered the first rows, for the PERF-3 timings. */
+    let firstRowsAt: number | null = null;
     let rowCount = 0;
     let truncated = false;
     let result: ExecuteResult | null = null;
@@ -234,17 +237,29 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
           // The key lookup is async and the driver calls this synchronously: rows keep arriving in the store while
           // it runs, and resultOpened carries the editability once it is known (WP 3.1; no new event).
           const current = session as RuntimeSession;
-          opening = editability(run, columns, sql, current).then(({ editable, notEditableReason }) => {
-            results.setEditable(opened.id, editable, notEditableReason);
-            events.toOrigin(origin, 'query.resultOpened', { ...base, result: results.info(opened.id) });
-            markResultOpened(runId, statement.index);
-            // Rows that arrived during the key lookup count from now (PERF-3 timings, test builds only).
-            if (rowCount > 0) markFirstRows(runId, statement.index);
-            announced = true;
-            if (held !== null) sendProgress(held);
-          });
+          opening = editability(run, columns, sql, current)
+            .catch((caught: unknown): Pick<ResultInfo, 'editable' | 'notEditableReason'> => {
+              logger.warn('Deciding whether a result is editable failed', { code: toFtError(caught).code });
+              return { editable: null, notEditableReason: 'unknownSource' };
+            })
+            .then(({ editable, notEditableReason }) => {
+              try {
+                results.setEditable(opened.id, editable, notEditableReason);
+                events.toOrigin(origin, 'query.resultOpened', { ...base, result: results.info(opened.id) });
+              } catch (caught) {
+                // The result went away meanwhile (its window closed): nothing to open.
+                logger.warn('Opening a result failed', { code: toFtError(caught).code });
+                return;
+              }
+              markResultOpened(runId, statement.index);
+              // PERF-3 timings (test builds only): when the driver's first rows really came.
+              if (firstRowsAt !== null) markFirstRows(runId, statement.index, firstRowsAt);
+              announced = true;
+              if (held !== null) sendProgress(held);
+            });
         },
         async onRows(rows) {
+          firstRowsAt ??= performance.timeOrigin + performance.now();
           markFirstRows(runId, statement.index);
           if (!writer || truncated) return;
           let take = rows;

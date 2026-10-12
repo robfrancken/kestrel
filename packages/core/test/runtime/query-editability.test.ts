@@ -121,6 +121,16 @@ describe('query.resultOpened: editability', () => {
     expect(progress.at(-1)).toBe(30);
   });
 
+  it('still opens and finishes the statement when deciding editability throws', async () => {
+    const setup = await seeded();
+    vi.spyOn(setup.runtime.safety, 'effectiveLevel').mockImplementation(() => {
+      throw new Error('boom');
+    });
+    const run = await setup.runToEnd(select(['id']));
+    expect(opened(run)[0]).toMatchObject({ editable: null, notEditableReason: 'unknownSource' });
+    expect(run.finished[0]).toMatchObject({ status: 'ok' });
+  });
+
   it('sends resultOpened before any progress and before statementFinished', async () => {
     const setup = await seeded();
     const run = await setup.runToEnd(select(['id']));

@@ -216,7 +216,8 @@ function selectFrom(open: OpenConnection, session: SessionState, text: string): 
     command: 'SELECT',
     relation,
     joined:
-      /\b(JOIN|UNION|INTERSECT|EXCEPT)\b/i.test(text) || /\bFROM\s+[\w."`]+(\s+(AS\s+)?\w+)?\s*,/i.test(text),
+      /\b(JOIN|STRAIGHT_JOIN|UNION|INTERSECT|EXCEPT)\b/i.test(text) ||
+      /\bFROM\s+[\w."`]+(\s+(AS\s+)?\w+)?\s*,/i.test(text),
   };
 }
 

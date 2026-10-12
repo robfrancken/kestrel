@@ -86,7 +86,7 @@ describe('a fast re-run', () => {
       selection: () => null,
       dialect: () => 'postgres',
     });
-    for (const _ of [1, 2]) {
+    for (let run = 0; run < 2; run++) {
       await flow.runAll();
       for (let i = 0; i < 20; i++) {
         await new Promise((resolve) => setTimeout(resolve, 1));

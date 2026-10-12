@@ -62,6 +62,11 @@ function serverTarget(service: string): Target {
       cleanups.push(live.cleanup);
       const ref = await createItems(live, target.engine);
       await runOn(live, 'db', `INSERT INTO items (label) VALUES ('a'), ('b'), ('b')`);
+      await runOn(
+        live,
+        'db',
+        'CREATE VIEW items_pairs AS SELECT a.id, b.label FROM items a JOIN items b ON b.id = a.id + 1',
+      );
       return { ref, run: (sql) => select(live, sql) };
     },
   };
@@ -102,6 +107,11 @@ const sqlite: Target = {
     });
     await runOn(live, 'db', 'CREATE TABLE items (id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT)');
     await runOn(live, 'db', `INSERT INTO items (label) VALUES ('a'), ('b'), ('b')`);
+    await runOn(
+      live,
+      'db',
+      'CREATE VIEW items_pairs AS SELECT a.id, b.label FROM items a JOIN items b ON b.id = a.id + 1',
+    );
     const ref: ObjectRef = {
       connectionId: 'db',
       database: 'main',
@@ -132,6 +142,7 @@ describe.each([serverTarget('pg14'), serverTarget('mysql80'), serverTarget('mari
         expression: (await run('SELECT id, id + 1 AS next FROM items')).notEditableReason,
         noKey: (await run('SELECT label FROM items')).notEditableReason,
         literal: (await run('SELECT 1 AS one')).notEditableReason,
+        selfJoinView: (await run('SELECT * FROM items_pairs')).editable,
       };
       expect(reasons).toEqual({
         join: 'multipleTables',
@@ -139,6 +150,7 @@ describe.each([serverTarget('pg14'), serverTarget('mysql80'), serverTarget('mari
         expression: 'computedColumns',
         noKey: 'noKeyColumns',
         literal: 'unknownSource',
+        selfJoinView: null,
       });
     });
   },
