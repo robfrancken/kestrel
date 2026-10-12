@@ -3,6 +3,7 @@ import { statSync } from 'node:fs';
 import type { ObjectKind, ObjectRef, TableStructure } from '@suite/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { SqliteIntrospector } from '../src/introspector';
 import { connectSqlite, type SqliteSession } from '../src/session';
 import { params, seedFile, signal } from './support';
 
@@ -266,6 +267,24 @@ describe('completion and counts', () => {
       ],
     });
     expect(completion.tables.find((t) => t.name === 'big_orders')?.kind).toBe('view');
+  });
+
+  it('lists the built-in scalar, aggregate and window functions once each, for autocomplete (SQL-2)', async () => {
+    const { functions } = await session.introspector.completion({ database: null, schema: null });
+    const names = functions.map((f) => f.name);
+    for (const name of ['coalesce', 'substr', 'count', 'group_concat', 'row_number', 'json_extract'])
+      expect(names, name).toContain(name);
+    expect(new Set(names).size).toBe(names.length);
+    expect(functions.every((f) => f.schema === null && f.signature === null)).toBe(true);
+    expect(names.some((n) => n.startsWith('sqlite_rename'))).toBe(false);
+  });
+
+  it('falls back to a static list of functions when pragma_function_list is unavailable', async () => {
+    const run = (sql: string): Promise<Record<string, unknown>[]> =>
+      sql.includes('pragma_function_list') ? Promise.reject(new Error('no such table')) : Promise.resolve([]);
+    const introspector = new SqliteIntrospector(run, ':memory:', '3.45.0');
+    const names = (await introspector.completion()).functions.map((f) => f.name);
+    expect(names).toEqual(expect.arrayContaining(['coalesce', 'count', 'row_number', 'json_extract']));
   });
 
   it('estimates row counts, from sqlite_stat1 after ANALYZE', async () => {
