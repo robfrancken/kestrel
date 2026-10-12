@@ -165,7 +165,7 @@ test('export, import, SQL file, backup and restore from the keyboard, with the j
   await expect(page.getByTestId('transfer.export.dialog')).toBeHidden();
   await expect(page.getByTestId('transfer.jobs.status')).toBeVisible();
 
-  // Import CSV: file → preview → target (new, inferred, edited) → mapping → options → confirm on production.
+  // Import CSV: file → preview → target (new, inferred, edited) → mapping → options → review → confirm on production.
   await runFromPalette(page, 'Import CSV');
   await expect(page.getByTestId('transfer.import.dialog')).toBeVisible();
   await typeInto(page, 'transfer.import.file', '/data/people.csv');
@@ -181,6 +181,10 @@ test('export, import, SQL file, backup and restore from the keyboard, with the j
   await press(page, 'transfer.import.next');
   await expect(page.getByTestId('transfer.import.options')).toBeVisible();
   await press(page, 'transfer.import.start');
+  // The review shows the statements the import sends (SAFE-5) before the production confirmation.
+  await expect(page.getByTestId('edits.review.sql')).toContainText('INSERT INTO');
+  await shoot(page, testInfo, 'import-review');
+  await press(page, 'edits.review.commit');
   await confirmSafety(page, /prod-eu/);
   await expect(page.getByTestId('transfer.import.dialog')).toBeHidden();
 

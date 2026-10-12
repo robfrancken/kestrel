@@ -118,7 +118,11 @@
       "transaction": "In one transaction",
       "emptyAsNull": "Empty as NULL",
       "trim": "Trim spaces",
-      "start": "Import"
+      "start": "Import",
+      "review": {
+        "title": "Review the import",
+        "description": "The import runs these statements; rows go in batches of {rows}."
+      }
     },
     "target": {
       "connection": "On {connection}",

@@ -5,6 +5,7 @@ import { shallowRef, type ShallowRef } from 'vue';
 
 import type { useSettingsStore } from '../../../../../shell/stores/settings';
 import type { ServiceRegistry } from '../../../../../shell/types';
+import { disposeResultEditing } from '../editing/use-result-editing';
 import { createResultView, type ResultView } from './result-view';
 import type { ResultEntry, RunTracker } from './run-events';
 
@@ -30,6 +31,8 @@ export interface RunFlowDeps {
   cursor(): number;
   selection(): { from: number; to: number } | null;
   dialect(): SqlDialect;
+  /** Before a run replaces these results: false cancels the run (pending result edits, WP 3.1). */
+  beforeReplace?(resultIds: string[]): Promise<boolean>;
 }
 
 export interface RunFlow {
@@ -76,6 +79,7 @@ export function createRunFlow(deps: RunFlowDeps): RunFlow {
     if (entries.length === 0) return;
     for (const entry of entries) {
       entry.source.dispose();
+      disposeResultEditing(entry.info.resultId);
       views.get(entry.info.resultId)?.dispose();
       views.delete(entry.info.resultId);
     }
@@ -92,6 +96,11 @@ export function createRunFlow(deps: RunFlowDeps): RunFlow {
   async function run(sql: string, sqlOffset: number, options: RunOptions = {}): Promise<RunOutcome> {
     if (running.value) return 'busy';
     if (sql.trim() === '') return 'empty';
+    const replaced = (tracker.state.value?.results ?? [])
+      .filter((r) => !r.pinned)
+      .map((r) => r.info.resultId);
+    if (deps.beforeReplace && !(await deps.beforeReplace(replaced))) return 'cancelled';
+    if (running.value) return 'busy';
     running.value = true;
     failure.value = null;
     const params = {

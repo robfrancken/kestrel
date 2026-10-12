@@ -11,8 +11,10 @@ import {
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { ReviewDialog, type ReviewLabels } from '../../../../../../shared/edits';
 import { useConnectionsStore } from '../../../../../../shell/stores/connections';
 import { useShell } from '../../../../../../shell/use-shell';
+import { dialectOf } from '../../composables/import-sql';
 import { createImportWizard, IMPORT_STEPS, type ImportWizard } from '../../composables/import-wizard';
 import { useJobsStore } from '../../stores/jobs';
 import { useTransferUiStore } from '../../stores/ui';
@@ -24,7 +26,8 @@ import PreviewStep from './PreviewStep.vue';
 import TargetStep from './TargetStep.vue';
 
 // The CSV import wizard (WP 2.5 item 6). The last step imports through the safety gate: executionConfirm asks when
-// the core wants a confirmation, and a read-only connection's rejection is explained, not just shown.
+// the core wants a confirmation, and a read-only connection's rejection is explained, not just shown. Before that,
+// the review shows the statements the import sends, with the shared edits' review dialog (SAFE-5, WP 3.1).
 const ui = useTransferUiStore();
 const jobs = useJobsStore();
 const connections = useConnectionsStore();
@@ -67,7 +70,31 @@ async function primary(): Promise<void> {
     await w.next();
     return;
   }
-  if (await w.start()) {
+  await w.openReview();
+}
+
+const review = computed(() => wizard.value?.review.value ?? null);
+const reviewLabels = computed<ReviewLabels>(() => ({
+  title: t('transfer.import.review.title'),
+  description: t('transfer.import.review.description', {
+    rows: wizard.value?.choices.value.batchRows ?? 0,
+  }),
+  commit: t('transfer.import.start'),
+  discard: t('transfer.cancel'),
+  cancel: t('transfer.back'),
+  warnings: '',
+  loading: '',
+}));
+const reviewDialect = computed(() =>
+  dialectOf(request.value ? connections.byId(request.value.connectionId)?.engine : null),
+);
+
+async function commit(): Promise<void> {
+  const w = wizard.value;
+  if (!w) return;
+  const started = await w.start();
+  w.closeReview();
+  if (started) {
     ui.close();
     await jobs.started(ctx.core);
   }
@@ -130,4 +157,14 @@ async function primary(): Promise<void> {
       </form>
     </CommonDialogContent>
   </CommonDialog>
+  <ReviewDialog
+    :open="review !== null"
+    :statements="review ?? []"
+    :dialect="reviewDialect"
+    :labels="reviewLabels"
+    :busy="busy"
+    @commit="commit"
+    @discard="ui.close()"
+    @cancel="wizard?.closeReview()"
+  />
 </template>
