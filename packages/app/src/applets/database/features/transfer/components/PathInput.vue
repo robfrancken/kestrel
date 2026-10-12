@@ -1,0 +1,52 @@
+<script setup lang="ts">
+import { CommonButton, CommonInput } from '@suite/ui-kit';
+import { useI18n } from 'vue-i18n';
+
+import { useShell } from '../../../../../shell/use-shell';
+
+// A path field with a Browse button: the platform's open, save or directory dialog. In browser mode the dialogs
+// return nothing, so the path is typed.
+const props = defineProps<{
+  id: string;
+  testId: string;
+  mode: 'open' | 'save' | 'directory';
+  title: string;
+  defaultPath?: string;
+  filters?: { name: string; extensions: string[] }[];
+}>();
+const model = defineModel<string>({ required: true });
+const { t } = useI18n();
+const ctx = useShell();
+
+async function browse(): Promise<void> {
+  const filters = props.filters ? { filters: props.filters } : {};
+  let picked: string | null;
+  if (props.mode === 'save') {
+    picked = await ctx.platform.saveFile({
+      title: props.title,
+      ...(props.defaultPath ? { defaultPath: props.defaultPath } : {}),
+      ...filters,
+    });
+  } else if (props.mode === 'directory') {
+    picked = await ctx.platform.openDirectory({ title: props.title });
+  } else {
+    picked = (await ctx.platform.openFile({ title: props.title, ...filters }))?.[0] ?? null;
+  }
+  if (picked) model.value = picked;
+}
+</script>
+
+<template>
+  <div class="flex gap-1.5">
+    <CommonInput
+      :id="props.id"
+      v-model="model"
+      class="flex-1 font-mono text-xs"
+      :placeholder="t('transfer.path.placeholder')"
+      :data-testid="testId"
+    />
+    <CommonButton type="button" variant="outline" :data-testid="`${testId}.browse`" @click="browse">{{
+      t('transfer.path.browse')
+    }}</CommonButton>
+  </div>
+</template>

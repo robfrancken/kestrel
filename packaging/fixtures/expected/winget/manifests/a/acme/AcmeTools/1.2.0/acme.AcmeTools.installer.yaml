@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
+PackageIdentifier: acme.AcmeTools
+PackageVersion: 1.2.0
+InstallerType: nullsoft
+Scope: user
+InstallModes:
+  - interactive
+  - silent
+UpgradeBehavior: install
+FileExtensions:
+  - db
+  - db3
+  - sqlite
+  - sqlite3
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/acme/tools/releases/download/v1.2.0/acme-tools-1.2.0-win.exe
+    InstallerSha256: CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+  - Architecture: arm64
+    InstallerUrl: https://github.com/acme/tools/releases/download/v1.2.0/acme-tools-1.2.0-win.exe
+    InstallerSha256: CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+ManifestType: installer
+ManifestVersion: 1.6.0

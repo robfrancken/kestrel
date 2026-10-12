@@ -54,6 +54,29 @@ export default defineConfig([
     rules: { '@intlify/vue-i18n/no-raw-text': 'warn' },
   },
   {
+    // End-to-end specs wait for conditions, never for time (WP 2.9 flake control).
+    files: ['e2e/specs/**/*.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...[
+          ['waitForTimeout', "CallExpression[callee.property.name='waitForTimeout']"],
+          ['setTimeout', "CallExpression[callee.name='setTimeout']"],
+          // globalThis.setTimeout and the like, but not Playwright's test.setTimeout (a test's time limit).
+          [
+            'setTimeout',
+            "CallExpression[callee.property.name='setTimeout']:not([callee.object.name='test'])",
+          ],
+          ['sleep', "CallExpression[callee.name='sleep']"],
+          ['sleep', "CallExpression[callee.property.name='sleep']"],
+        ].map(([name, selector]) => ({
+          selector,
+          message: `No fixed sleeps in e2e specs (${name}): wait for a condition with expect(…) or expect.poll.`,
+        })),
+      ],
+    },
+  },
+  {
     // JavaScript files and the virtual probe files used by tools/eslint-plugin/test/config.test.js.
     files: ['**/*.{js,mjs,cjs}', '**/__lint_probe__*'],
     extends: [tseslint.configs.disableTypeChecked],

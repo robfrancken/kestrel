@@ -1,0 +1,31 @@
+// How this install gets updates (WP 3.4 item 4). Windows (NSIS), an AppImage and a signed macOS app update
+// themselves. A deb or rpm install belongs to the system package manager, and Squirrel.Mac refuses to install
+// into an unsigned macOS app, so those are only told that a new version exists, with a link to the release.
+
+export type InstallKind = 'self-update' | 'notify-only';
+
+export function detectInstallKind(options: {
+  platform: NodeJS.Platform;
+  env: Record<string, string | undefined>;
+  /** True when the running .app bundle carries a code signature with sealed resources. */
+  macBundleSigned(): boolean;
+}): InstallKind {
+  if (options.platform === 'darwin') return options.macBundleSigned() ? 'self-update' : 'notify-only';
+  if (options.platform !== 'linux') return 'self-update';
+  // The AppImage runtime sets APPIMAGE to the image's path; electron-updater replaces that file.
+  // deb, rpm or anything else (an unpacked tarball): never replace files a package manager owns.
+  return options.env['APPIMAGE'] ? 'self-update' : 'notify-only';
+}
+
+/**
+ * The release page for a version: the GitHub repository electron-builder wrote into `app-update.yml`, or the
+ * product website when there is none.
+ */
+export function releasePageUrl(appUpdateYml: string | null, website: string): (version: string) => string {
+  const field = (name: string): string | undefined =>
+    appUpdateYml?.match(new RegExp(`^${name}:\\s*['"]?([\\w.-]+)['"]?\\s*$`, 'm'))?.[1];
+  const owner = field('owner');
+  const repo = field('repo');
+  if (field('provider') !== 'github' || !owner || !repo) return () => website;
+  return (version) => `https://github.com/${owner}/${repo}/releases/tag/v${version}`;
+}
