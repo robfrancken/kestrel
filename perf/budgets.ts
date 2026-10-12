@@ -35,7 +35,9 @@ export const BUDGETS: PerfBudget[] = [
         label: 'Idle memory',
         unit: 'MB',
         direction: 'lower',
-        budget: 300,
+        // 300 MB until 2026-10-12; raised for 1.0 because five Electron processes sit near it before app code runs
+        // (#62 tracks profiling and bringing it back down).
+        budget: 450,
         gated: true,
         noise: 10,
       },
