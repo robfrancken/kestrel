@@ -102,3 +102,20 @@ export async function newQuery(page: Page): Promise<Editor> {
   await editor.content.waitFor();
   return editor;
 }
+
+/**
+ * Records what the window copies instead of writing the OS clipboard, which parallel workers share. Returns a reader
+ * of everything copied so far.
+ */
+export async function recordClipboard(page: Page): Promise<() => Promise<string[]>> {
+  await page.evaluate(() => {
+    const copied: string[] = [];
+    (window as unknown as { __e2eCopied: string[] }).__e2eCopied = copied;
+    navigator.clipboard.writeText = (text: string) => {
+      copied.push(text);
+      return Promise.resolve();
+    };
+    navigator.clipboard.readText = () => Promise.resolve(copied.at(-1) ?? '');
+  });
+  return () => page.evaluate(() => [...(window as unknown as { __e2eCopied: string[] }).__e2eCopied]);
+}

@@ -7,7 +7,7 @@ its ID (`e2e/specs/`), the OSes those run on in CI, the performance benchmark (`
 (`e2e/manual-checks.yaml`) where automation is impractical. `pnpm e2e:trace:check` fails when an ID has no
 coverage or this file is out of date.
 
-**73 requirements:** 10 with automated specs, 9 with performance benchmarks, 0 with only a manual check, 54 missing.
+**73 requirements:** 15 with automated specs, 9 with performance benchmarks, 0 with only a manual check, 49 missing.
 
 | ID       | Requirement                                                                                                                             | Specs                                           | OSes                  | Manual check |
 | -------- | --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- | --------------------- | ------------ |
@@ -21,11 +21,11 @@ coverage or this file is out of date.
 | CONN-8   | Several connections can be open at once, one per window                                                                                 | **missing**                                     |                       |              |
 | CONN-9   | Import saved connections from TablePlus, DBeaver, Beekeeper Studio and Sequel Ace                                                       | `connections.spec.ts` (2)                       | macOS, Windows, Linux |              |
 | CONN-10  | Open from the command line                                                                                                              | `connections.spec.ts` (1)                       | macOS, Windows, Linux |              |
-| NAV-1    | Sidebar object tree                                                                                                                     | **missing**                                     |                       |              |
-| NAV-2    | Open Anything                                                                                                                           | **missing**                                     |                       |              |
-| NAV-3    | Object context menus                                                                                                                    | **missing**                                     |                       |              |
-| NAV-4    | Show DDL for tables, views, materialized views, functions, procedures, triggers and sequences                                           | **missing**                                     |                       |              |
-| NAV-5    | Switch the window's database                                                                                                            | **missing**                                     |                       |              |
+| NAV-1    | Sidebar object tree                                                                                                                     | `navigation.spec.ts` (2)                        | macOS, Windows, Linux |              |
+| NAV-2    | Open Anything                                                                                                                           | `navigation.spec.ts` (1)                        | macOS, Windows, Linux |              |
+| NAV-3    | Object context menus                                                                                                                    | `navigation.spec.ts` (1)                        | macOS, Windows, Linux |              |
+| NAV-4    | Show DDL for tables, views, materialized views, functions, procedures, triggers and sequences                                           | `navigation.spec.ts` (1)                        | macOS, Windows, Linux |              |
+| NAV-5    | Switch the window's database                                                                                                            | `navigation.spec.ts` (1)                        | macOS, Windows, Linux |              |
 | DATA-1   | Virtualized grid that stays smooth with 1,000,000-row results                                                                           | **missing**                                     |                       |              |
 | DATA-2   | Table browsing uses server-side pagination                                                                                              | **missing**                                     |                       |              |
 | DATA-3   | Sort by one or more columns                                                                                                             | **missing**                                     |                       |              |
