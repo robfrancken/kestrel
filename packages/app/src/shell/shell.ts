@@ -170,14 +170,17 @@ export function createShell(options: ShellOptions): Shell {
    * the connections feature when it is there, so its progress, prompts and errors show. Only the connection on screen
    * reopens: when that fails the window goes back to its welcome view, and nothing retries behind the user's back.
    */
-  function reopenConnection(connectionId: string): Promise<boolean> {
+  function reopenConnection(connectionId: string, background = false): Promise<boolean> {
     if (workspace.activeConnectionId !== connectionId) return Promise.resolve(false);
     let pending = reopening.get(connectionId);
     if (pending) return pending;
     pending = (async () => {
       try {
         if (commands.exists('connections.open')) {
-          const opened = await commands.execute('connections.open', { connectionId });
+          const opened = await commands.execute('connections.open', {
+            connectionId,
+            ...(background ? { background: true } : {}),
+          });
           // The feature has shown why; the calls waiting on it fail with the same reason.
           const failure = connections.states[connectionId]?.error;
           if (opened === false)
@@ -302,7 +305,7 @@ export function createShell(options: ShellOptions): Shell {
           ] as const,
         ([applet, id, known]) => {
           if (applet === DATABASE_APPLET && id !== null && !known)
-            void reopenConnection(id).catch(() => undefined);
+            void reopenConnection(id, true).catch(() => undefined);
         },
         { immediate: true },
       ),

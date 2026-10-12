@@ -166,3 +166,39 @@ test('exports and imports a connection file without secrets', async ({ page }) =
   await expect(page.getByTestId('connections.form.secret.dbPassword.saved')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+// C2 gap 2 follow-up: a connection reopened by itself after a reload asks its questions without taking focus from
+// a dialog the user opened meanwhile; they show once that dialog closes.
+test('a reopen after a reload waits for the dialog the user opened', async ({ page }) => {
+  await openApp(page, app);
+  const hostKey = page.getByTestId('connections.prompt.hostKey');
+  await page.keyboard.press('ControlOrMeta+P');
+  await page.keyboard.type('prod-eu');
+  await page.keyboard.press('Enter');
+  const header = page.getByTestId('explorer.header.name');
+  const acceptOnce = page.getByTestId('connections.prompt.hostKey.acceptOnce');
+  const secret = page.getByTestId('connections.prompt.secret.input');
+  for (let answered = 0; answered < 5; answered++) {
+    await expect(acceptOnce.or(secret).or(header).first()).toBeVisible({ timeout: 30_000 });
+    if (await acceptOnce.isVisible()) await acceptOnce.click();
+    else if (await secret.isVisible()) {
+      await secret.fill('password');
+      await page.keyboard.press('Enter');
+    } else break;
+  }
+  await expect(header).toHaveText('prod-eu');
+  await page.waitForTimeout(700); // the workspace autosave
+
+  await page.reload();
+  await expect(page.getByTestId('shell.root')).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+P');
+  const input = page.getByTestId('openAnything.input');
+  await expect(input).toBeFocused();
+  // The reopen reaches its host-key question meanwhile; it must not open over Open Anything.
+  await page.waitForTimeout(2500);
+  await expect(input).toBeFocused();
+  await expect(hostKey).toHaveCount(0);
+
+  await page.keyboard.press('Escape');
+  await expect(hostKey).toBeVisible();
+});

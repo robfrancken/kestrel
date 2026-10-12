@@ -23,6 +23,11 @@ export interface OpeningState {
   state: ConnectionState;
   detail: string | null;
   error: FtError | null;
+  /**
+   * Opened by the app on its own (a window restored with its connection), not by the user: its dialogs wait while
+   * another feature's dialog is open, so it never takes focus from what the user is doing.
+   */
+  background?: boolean;
 }
 
 export const useConnectionsUiStore = defineStore('connections.ui', () => {

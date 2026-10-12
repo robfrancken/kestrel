@@ -123,9 +123,14 @@ export default defineFeature({
       icon: Plug,
       palette: false,
       run: (args) => {
-        const { connectionId, newWindow } = (args ?? {}) as { connectionId?: string; newWindow?: boolean };
+        const { connectionId, newWindow, background } = (args ?? {}) as {
+          connectionId?: string;
+          newWindow?: boolean;
+          background?: boolean;
+        };
         return openConnection(feature(), connectionIdOf({ connectionId }, null), {
           newWindow: newWindow === true,
+          background: background === true,
         });
       },
     },
