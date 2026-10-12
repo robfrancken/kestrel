@@ -190,6 +190,19 @@ describe('export dialog: start', () => {
     expect(params).toMatchObject({ source: tableSource });
   });
 
+  // #80: one table name for several tables wrote every file's INSERTs into "export".
+  it("lets each table's SQL file insert into that table when several are exported", async () => {
+    const a = await openExport({ kind: 'tables', refs: [ref('orders'), ref('customers')] });
+    const calls = watchRequests(a);
+    await type('transfer.export.format', 'sql');
+    expect(byTestId('transfer.export.sql.tableName')).toBeNull();
+    await type('transfer.export.path', '/tmp/out');
+    await click('transfer.export.start');
+    await settle(20);
+    const [params] = paramsOf(calls, 'transfer.export') as { options: Record<string, unknown> }[];
+    expect(params?.options).not.toHaveProperty('sqlTableName');
+  });
+
   it('sends only the SQL options for SQL', async () => {
     const a = await openExport(tableSource);
     const calls = watchRequests(a);

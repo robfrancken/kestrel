@@ -45,7 +45,8 @@ watch(
   ([next]) => {
     if (!next) return;
     format.value = 'csv';
-    state.value = defaultState(baseName(next));
+    // Several tables each insert into their own name (#80).
+    state.value = defaultState(next.kind === 'tables' ? '' : baseName(next));
     path.value = '';
     busy.value = false;
     error.value = null;
@@ -137,6 +138,7 @@ async function start(): Promise<void> {
         />
         <SqlOptions
           v-else-if="format === 'sql'"
+          :table-name="!several"
           :model-value="state.sql"
           @update:model-value="(v) => (state = { ...state, sql: v })"
         />
