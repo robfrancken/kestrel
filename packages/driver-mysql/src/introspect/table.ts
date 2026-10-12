@@ -12,8 +12,7 @@ import {
 } from '@suite/contracts';
 
 import type { Flavor } from '../flavor';
-import type { MysqlSession } from '../session';
-import { lit, num, otherDatabase, queryText, refIn, str, type TextRow } from './catalog';
+import { lit, num, otherDatabase, queryText, refIn, str, type TextRow, type CatalogSession } from './catalog';
 import { generatedOf, normalizeDefault, normalizeExpression, onUpdateOf, parseEnumValues } from './defaults';
 
 // `table()` (WP 1.2 item 9) from information_schema, one query per part, each filtered on the table so the data
@@ -36,7 +35,7 @@ const isJsonCheck = (column: string, check: CheckDef): boolean =>
   check.name === column && check.expression === `json_valid(\`${column.replace(/`/g, '``')}\`)`;
 
 async function readColumns(
-  session: MysqlSession,
+  session: CatalogSession,
   flavor: Flavor,
   where: string,
   onUpdate: Record<string, string>,
@@ -82,7 +81,7 @@ async function readColumns(
   });
 }
 
-async function readIndexes(session: MysqlSession, flavor: Flavor, where: string): Promise<IndexDef[]> {
+async function readIndexes(session: CatalogSession, flavor: Flavor, where: string): Promise<IndexDef[]> {
   const expression = flavor === 'mysql' ? 'EXPRESSION' : 'NULL';
   const rows = await queryText(
     session,
@@ -120,7 +119,7 @@ async function readIndexes(session: MysqlSession, flavor: Flavor, where: string)
 }
 
 async function readForeignKeys(
-  session: MysqlSession,
+  session: CatalogSession,
   database: string,
   table: string,
 ): Promise<ForeignKeyDef[]> {
@@ -193,7 +192,7 @@ const PLAIN_NAME = /^[A-Za-z0-9_]+$/;
  * names that need decoding, without the PROCESS privilege, or when it lists a name it can't decode.
  */
 async function innodbReferencedBy(
-  session: MysqlSession,
+  session: CatalogSession,
   database: string,
   table: string,
 ): Promise<ReferencedBy | null> {
@@ -235,7 +234,7 @@ async function innodbReferencedBy(
 }
 
 async function readReferencedBy(
-  session: MysqlSession,
+  session: CatalogSession,
   flavor: Flavor,
   database: string,
   table: string,
@@ -263,7 +262,7 @@ async function readReferencedBy(
 }
 
 async function readChecks(
-  session: MysqlSession,
+  session: CatalogSession,
   flavor: Flavor,
   database: string,
   table: string,
@@ -287,7 +286,7 @@ async function readChecks(
   }));
 }
 
-async function readTriggers(session: MysqlSession, where: string): Promise<TriggerDef[]> {
+async function readTriggers(session: CatalogSession, where: string): Promise<TriggerDef[]> {
   const rows = await queryText(
     session,
     'SELECT TRIGGER_NAME, ACTION_TIMING, EVENT_MANIPULATION, ACTION_STATEMENT FROM information_schema.TRIGGERS ' +
@@ -313,7 +312,7 @@ const INFO_COLUMNS: [string, number][] = [
 ];
 
 export async function readTable(
-  session: MysqlSession,
+  session: CatalogSession,
   database: string,
   ref: ObjectRef,
 ): Promise<TableStructure> {

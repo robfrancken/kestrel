@@ -10,7 +10,14 @@ import {
   type SessionKey,
   type SessionState,
 } from '@suite/contracts';
-import type { DriverSession, ExecuteOptions, ExecuteResult, Introspector } from '@suite/driver-api';
+import type {
+  DriverSession,
+  ExecuteOptions,
+  ExecuteResult,
+  IntrospectionStatement,
+  IntrospectOptions,
+  Introspector,
+} from '@suite/driver-api';
 
 import type { EventBus, InternalSessionKey, ManagedSession } from '../services';
 import type { ReadOnlyStatements } from './session-read-only';
@@ -41,7 +48,10 @@ export interface RuntimeSession extends ManagedSession {
   readonly lastUsedAt: number;
   /** The live driver session (for cancel); replaced after a reconnect. */
   readonly driver: DriverSession;
-  /** Runs introspection, recorded as a console entry with origin `app` (acceptance criterion 10). */
+  /**
+   * Runs introspection with origin `app` (acceptance criterion 10, SQL-12): each catalog statement the driver reports
+   * becomes a console entry headed `-- <label>`; a driver that reports none gets one `-- <label>` entry.
+   */
   introspect<T>(label: string, run: (introspector: Introspector) => Promise<T>): Promise<T>;
   /** Not busy and not inside a transaction: safe to close for the LRU limit. */
   isIdle(): boolean;
@@ -55,6 +65,18 @@ export interface RuntimeSession extends ManagedSession {
 const noCounts = (): Pick<ConsoleEntry, 'rowCount' | 'rowsAffected'> => ({
   rowCount: null,
   rowsAffected: null,
+});
+
+/** `introspector` with `opts` passed to every call. */
+const reportingIntrospector = (introspector: Introspector, opts: IntrospectOptions): Introspector => ({
+  databases: () => introspector.databases(opts),
+  schemas: (database) => introspector.schemas(database, opts),
+  objects: (scope, kinds) => introspector.objects(scope, kinds, opts),
+  table: (ref) => introspector.table(ref, opts),
+  ddl: (ref) => introspector.ddl(ref, opts),
+  completion: (scope) => introspector.completion(scope, opts),
+  types: (database) => introspector.types(database, opts),
+  estimateCount: (ref) => introspector.estimateCount(ref, opts),
 });
 
 const inTransaction = (state: Transaction): boolean => state === 'active' || state === 'failed';
@@ -177,6 +199,8 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
     origin: SafetyOrigin,
     run: () => Promise<T>,
     counts: (value: T) => Pick<ConsoleEntry, 'rowCount' | 'rowsAffected'>,
+    /** Whether to record the entry, given whether `run` failed; introspection records its statements instead. */
+    recorded: (failed: boolean) => boolean = () => true,
   ): Promise<T> => {
     const startedAt = new Date().toISOString();
     const started = now();
@@ -193,28 +217,30 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
         throw failure;
       }
       lastTransaction = driver.transactionState();
-      record({
-        origin,
-        sql,
-        startedAt,
-        durationMs: Math.round(now() - started),
-        status: 'ok',
-        ...counts(value),
-        error: null,
-      });
+      if (recorded(false))
+        record({
+          origin,
+          sql,
+          startedAt,
+          durationMs: Math.round(now() - started),
+          status: 'ok',
+          ...counts(value),
+          error: null,
+        });
       return value;
     } catch (error) {
       const failure = asFtError(error);
-      record({
-        origin,
-        sql,
-        startedAt,
-        durationMs: Math.round(now() - started),
-        status: failure.code === 'CANCELLED' ? 'cancelled' : 'error',
-        rowCount: null,
-        rowsAffected: null,
-        error: failure.message,
-      });
+      if (recorded(true))
+        record({
+          origin,
+          sql,
+          startedAt,
+          durationMs: Math.round(now() - started),
+          status: failure.code === 'CANCELLED' ? 'cancelled' : 'error',
+          rowCount: null,
+          rowsAffected: null,
+          error: failure.message,
+        });
       throw failure;
     }
   };
@@ -258,7 +284,37 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
     },
 
     introspect(label, run) {
-      return enqueue(() => timed(`-- ${label}`, 'app', () => run(driver.introspector), noCounts));
+      const statements: IntrospectionStatement[] = [];
+      const flush = (failure: FtErrorException | null): void => {
+        // An error the driver didn't map may hold secrets: the call's own error replaces its text.
+        const scrub = failure?.code === 'INTERNAL';
+        for (const statement of statements)
+          record({
+            origin: 'app',
+            sql: `-- ${label}\n${statement.sql}`,
+            startedAt: statement.startedAt,
+            durationMs: statement.durationMs,
+            status: statement.status,
+            rowCount: statement.rowCount,
+            rowsAffected: null,
+            error: statement.error !== null && scrub ? failure.message : statement.error,
+          });
+      };
+      const reported = async (): Promise<Awaited<ReturnType<typeof run>>> => {
+        const opts: IntrospectOptions = { onStatement: (statement) => statements.push(statement) };
+        try {
+          const value = await run(reportingIntrospector(driver.introspector, opts));
+          flush(null);
+          return value;
+        } catch (error) {
+          flush(asFtError(error));
+          throw error;
+        }
+      };
+      // The label alone stands for a call whose driver reported nothing, or whose failure no statement shows.
+      const labelled = (failed: boolean): boolean =>
+        statements.length === 0 || (failed && statements.every((s) => s.status === 'ok'));
+      return enqueue(() => timed(`-- ${label}`, 'app', reported, noCounts, labelled));
     },
 
     state() {

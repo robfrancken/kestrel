@@ -1,7 +1,6 @@
 import type { ObjectKind, SchemaNode } from '@suite/contracts';
 
-import type { MysqlSession } from '../session';
-import { lit, num, queryText, refIn, str, SYSTEM_DATABASES } from './catalog';
+import { lit, num, queryText, refIn, str, SYSTEM_DATABASES, type CatalogSession } from './catalog';
 
 // The objects of one database (WP 1.2 item 9): tables and views from TABLES (MariaDB sequences too, as TABLE_TYPE
 // 'SEQUENCE'), functions and procedures from ROUTINES, triggers from TRIGGERS. One set-based query per family.
@@ -17,7 +16,7 @@ const TABLE_KINDS: Record<string, ObjectKind> = {
 const ALL: ObjectKind[] = ['table', 'view', 'sequence', 'function', 'procedure', 'trigger'];
 
 export async function listObjects(
-  session: MysqlSession,
+  session: CatalogSession,
   database: string,
   kinds: ObjectKind[] = ALL,
 ): Promise<SchemaNode[]> {
@@ -81,7 +80,7 @@ export async function listObjects(
 
 /** TABLE_ROWS: InnoDB's estimate; null for views and unknown objects. */
 export async function estimateRows(
-  session: MysqlSession,
+  session: CatalogSession,
   database: string,
   name: string,
 ): Promise<number | null> {

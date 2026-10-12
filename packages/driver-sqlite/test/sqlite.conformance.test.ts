@@ -39,6 +39,7 @@ function splitSqlite(sql: string): string[] {
 runConformanceSuite(createSqliteFixture(tempDir), {
   env: { label: 'sqlite', host: null, port: null, user: null, password: null, tempDir },
   databaseName: `conformance_${process.pid}`,
+  introspectionStatements: true,
   splitStatements: splitSqlite,
   skip: {
     notices: 'SQLite raises no notices',

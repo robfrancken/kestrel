@@ -373,17 +373,9 @@ test(
   },
 );
 
-test.fail(
+test(
   'the console log shows the introspection queries themselves',
-  {
-    tag: ['@SQL-12'],
-    annotation: {
-      type: 'bug',
-      description:
-        'Known gap at C2 (docs/checkpoints/c2.md): introspection shows one "-- <label>" line per call instead of its SQL, and database or ' +
-        'schema switches are not logged (packages/core/src/runtime/managed-session.ts).',
-    },
-  },
+  { tag: ['@SQL-12'] },
   async ({ page, core, dataDir }) => {
     await openSqlite(page, core, dataDir);
     const { shell } = pagesFor(page);

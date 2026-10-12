@@ -1,7 +1,6 @@
 import { ftError, type ObjectRef } from '@suite/contracts';
 
-import type { MysqlSession } from '../session';
-import { ident, queryText } from './catalog';
+import { ident, queryText, type CatalogSession } from './catalog';
 
 // `ddl()` (WP 1.2 item 9): the server's own SHOW CREATE output. Tables and views come back unqualified, so the
 // script recreates them in whatever database it runs in.
@@ -15,7 +14,7 @@ const SHOW: Partial<Record<ObjectRef['kind'], { keyword: string; column: number 
   sequence: { keyword: 'SEQUENCE', column: 1 },
 };
 
-export async function readDdl(session: MysqlSession, database: string, ref: ObjectRef): Promise<string> {
+export async function readDdl(session: CatalogSession, database: string, ref: ObjectRef): Promise<string> {
   const show = SHOW[ref.kind];
   if (!show || (ref.kind === 'sequence' && session.server.flavor !== 'mariadb'))
     throw ftError('UNSUPPORTED', `There is no DDL for a ${ref.kind} on this server.`);
