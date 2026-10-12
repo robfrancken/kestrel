@@ -61,6 +61,11 @@ export interface SpecTest {
   fails: string | null;
   /** A `test.fixme()` test doesn't run, so it covers nothing. */
   fixme: boolean;
+  /**
+   * The OSes from an `os` annotation (`{ type: 'os', description: 'Linux' }`), for a need `requires` can't express,
+   * such as the Docker environment's TLS certificates; null to derive them from `requires`.
+   */
+  os: Os[] | null;
 }
 
 export interface ManualCheck {
@@ -140,6 +145,7 @@ export function specTestsFromList(list: PlaywrightList, readSource: (file: strin
       if (!spec.file.startsWith(SPECS_DIR)) continue;
       const annotations = spec.tests.flatMap((test) => test.annotations);
       const fail = annotations.find((annotation) => annotation.type === 'fail');
+      const os = annotations.find((annotation) => annotation.type === 'os');
       tests.push({
         file: spec.file,
         line: spec.line,
@@ -148,6 +154,7 @@ export function specTestsFromList(list: PlaywrightList, readSource: (file: strin
         requires: requiresAt(source(spec.file), spec.line),
         fails: fail ? (fail.description ?? 'expected to fail') : null,
         fixme: annotations.some((annotation) => annotation.type === 'fixme' || annotation.type === 'skip'),
+        os: os ? OSES.filter((name) => (os.description ?? '').split(/,\s*/).includes(name)) : null,
       });
     }
     for (const child of suite.suites ?? []) walk(child, [...titles, child.title]);
@@ -228,7 +235,7 @@ export function buildMatrix(input: {
     const manual = input.manual.find((check) => check.id === requirement.id) ?? null;
     const bench = input.perf.get(requirement.id) ?? null;
     const covered = new Set<Os>([
-      ...tests.flatMap((test) => oses(test.requires)),
+      ...tests.flatMap((test) => test.os ?? oses(test.requires)),
       ...(manual?.os ?? []),
       ...(bench ? OSES : []),
     ]);

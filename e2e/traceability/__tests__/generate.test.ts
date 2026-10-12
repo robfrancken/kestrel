@@ -151,6 +151,7 @@ describe('specTestsFromList', () => {
         requires: [],
         fails: null,
         fixme: false,
+        os: null,
       },
       {
         file: 'e2e/specs/connections.spec.ts',
@@ -160,6 +161,7 @@ describe('specTestsFromList', () => {
         requires: ['postgres'],
         fails: null,
         fixme: false,
+        os: null,
       },
       {
         file: 'e2e/specs/connections.spec.ts',
@@ -169,7 +171,44 @@ describe('specTestsFromList', () => {
         requires: ['postgres', 'ssh'],
         fails: 'Host key prompt never shows (#90)',
         fixme: false,
+        os: null,
       },
+    ]);
+  });
+});
+
+describe('an os annotation', () => {
+  it('narrows the OSes of a test whose needs `requires` cannot express (Docker-only files, say)', () => {
+    const list: PlaywrightList = {
+      config: { rootDir: '/repo' },
+      suites: [
+        {
+          title: 'e2e/specs/tls.spec.ts',
+          file: 'e2e/specs/tls.spec.ts',
+          specs: [
+            {
+              title: 'verify-full',
+              tags: ['CONN-4'],
+              file: 'e2e/specs/tls.spec.ts',
+              line: 1,
+              tests: [{ annotations: [{ type: 'os', description: 'Linux' }] }],
+            },
+          ],
+        },
+      ],
+    };
+    const [test] = specTestsFromList(list, () => '');
+    expect(test?.os).toEqual(['Linux']);
+    const matrix = buildMatrix({
+      requirements: extractRequirements(fixture('product.md')),
+      tests: test ? [test, { ...test, ids: ['CONN-1'], os: null }] : [],
+      manual: [],
+      perf: new Map(),
+    });
+    expect(matrix.rows.find((row) => row.requirement.id === 'CONN-1')?.oses).toEqual([
+      'macOS',
+      'Windows',
+      'Linux',
     ]);
   });
 });
@@ -267,6 +306,7 @@ describe('buildMatrix and renderMarkdown', () => {
           requires: [],
           fails: null,
           fixme: false,
+          os: null,
         },
       ],
       manual: [],
@@ -287,6 +327,7 @@ describe('buildMatrix and renderMarkdown', () => {
           requires: [],
           fails: null,
           fixme: true,
+          os: null,
         },
       ],
       manual: [],

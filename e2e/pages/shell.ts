@@ -1,5 +1,8 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
+import { Editor } from './editor';
+import { Grid } from './grid';
+
 // The app shell (03 §2): tabs, the command palette, the sidebar and panels, and the status bar.
 
 export type PanelLocation = 'right' | 'bottom';
@@ -96,5 +99,20 @@ export class Shell {
 
   statusItem(itemId: string): Locator {
     return this.page.getByTestId(`shell.statusbar.${itemId}`);
+  }
+
+  /** The query tab on screen (WP 2.3a); inactive tabs stay mounted but hidden. */
+  queryTab(): Locator {
+    return this.page.getByTestId('query.tab').filter({ visible: true });
+  }
+
+  /** The editor of the query tab on screen. */
+  queryEditor(): Editor {
+    return new Editor(this.page, this.queryTab().getByTestId('sql-editor'));
+  }
+
+  /** The grid of the result on screen in the query tab on screen. */
+  resultGrid(): Grid {
+    return new Grid(this.page, this.queryTab().getByTestId('grid.root').filter({ visible: true }));
   }
 }

@@ -17,6 +17,7 @@ const spec = (ids: string[]): SpecTest => ({
   requires: [],
   fails: null,
   fixme: false,
+  os: null,
 });
 
 describe('checkTraceability', () => {
