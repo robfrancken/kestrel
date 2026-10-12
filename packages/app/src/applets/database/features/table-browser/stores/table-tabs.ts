@@ -27,6 +27,10 @@ import {
 } from '../../../../../shared/grid/result-row-source';
 import { useSettingsStore } from '../../../../../shell/stores/settings';
 import type { FeatureContext } from '../../../../../shell/types';
+import type { GridColumn } from '@suite/grid';
+
+import { createColumns, decorateColumns, type ColumnsController } from '../composables/columns';
+import { createEditing, type TableEditing } from '../composables/editing';
 import {
   addQuickFilter,
   emptyFilter,
@@ -66,6 +70,10 @@ export interface TableTabController {
   readonly hasNext: ComputedRef<boolean>;
   /** Why the rows can't be edited, or null. */
   readonly notEditable: ComputedRef<NotEditable>;
+  /** The page's columns with what the structure knows, in result order. */
+  readonly gridColumns: ComputedRef<GridColumn[]>;
+  readonly columns: ColumnsController;
+  readonly editing: TableEditing;
   readonly edits: EditStore;
   readonly commit: EditCommit;
   readonly review: ReviewController;
@@ -174,6 +182,16 @@ export function createTableTab(ctx: FeatureContext, tabId: string, initial: unkn
       };
     });
   });
+
+  const gridColumnsRef = computed(() =>
+    result.value ? decorateColumns(result.value, structure.value, notEditable.value === null) : [],
+  );
+  const columns = createColumns(
+    ctx,
+    () => plain(ref()),
+    () => gridColumnsRef.value,
+    () => source.value,
+  );
 
   const edits = createEditStore({
     columns: () => editColumns.value,
@@ -310,12 +328,17 @@ export function createTableTab(ctx: FeatureContext, tabId: string, initial: unkn
     pageCount,
     hasNext,
     notEditable,
+    gridColumns: gridColumnsRef,
+    columns,
+    get editing() {
+      return editing;
+    },
     edits,
     commit,
     review,
     pendingPrompt,
     async load() {
-      await Promise.all([loadMeta(), loadPage(), loadCount('estimate')]);
+      await Promise.all([loadMeta(), columns.load(), loadPage(), loadCount('estimate')]);
     },
     refresh: () => requery({}, true),
     setPage: (next) => requery({ page: Math.max(0, Math.floor(next)) }, false),
@@ -398,6 +421,7 @@ export function createTableTab(ctx: FeatureContext, tabId: string, initial: unkn
       if (last) void ctx.core.results.close({ resultIds: [last.resultId] }).catch(() => undefined);
     },
   };
+  const editing = createEditing(ctx, controller);
   return controller;
 }
 

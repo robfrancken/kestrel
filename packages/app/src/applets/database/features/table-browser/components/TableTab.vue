@@ -1,39 +1,188 @@
 <script setup lang="ts">
-import { DataGrid } from '@suite/grid';
 import type { SortSpec } from '@suite/contracts';
-import { CommonSpinner } from '@suite/ui-kit';
-import { computed, onMounted } from 'vue';
+import { DataGrid, type GridLabels } from '@suite/grid';
+import { CommonAlert, CommonAlertDescription, CommonBadge, CommonSpinner } from '@suite/ui-kit';
+import { Lock } from '@lucide/vue';
+import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '../../../../../shared/components/ErrorBlock.vue';
+import { ReviewDialog, type ReviewLabels } from '../../../../../shared/edits';
+import { useSettingsStore } from '../../../../../shell/stores/settings';
 import type { TabOf } from '../../../../../shell/types';
-import { useShell } from '../../../../../shell/use-shell';
+import { useShellInternal } from '../../../../../shell/use-shell';
+import { dialectOf } from '../composables/dialect';
+import { setMenuSource } from '../composables/editing';
+import { formatCount } from '../composables/format';
 import { useTableBrowserStore } from '../stores/table-tabs';
 import type { TablePayload } from '../types';
-import TablePager from './TablePager.vue';
 import FilterBar from './filters/FilterBar.vue';
+import PendingDialog from './PendingDialog.vue';
 import StatusLine from './StatusLine.vue';
+import TablePager from './TablePager.vue';
 import TableToolbar from './TableToolbar.vue';
 
-// The `table` tab (WP 2.2): toolbar, the grid over the current page, the status line and the pager. Its state is
-// the tab's controller (stores/table-tabs.ts), which outlives this component when another tab is shown.
+// The `table` tab (WP 2.2): toolbar, filters, the grid over the current page (in the user's column layout, with
+// staged edits drawn over it), the status line and the pager, plus the review and pending-changes dialogs. Its
+// state is the tab's controller (stores/table-tabs.ts), which outlives this component when another tab is shown.
 const props = defineProps<{ tab: TabOf<TablePayload> }>();
-const shell = useShell();
-const { t } = useI18n();
+const internal = useShellInternal();
+const shell = internal.featureContext;
+const settings = useSettingsStore();
+const i18n = useI18n();
+const { t } = i18n;
 const controller = useTableBrowserStore().ensure(props.tab.id, props.tab.payload);
+const { editing, edits, review } = controller;
 
-const source = computed(() => controller.source.value);
+const source = computed(() => controller.columns.source.value);
 const sort = computed<SortSpec[]>(() => controller.payload.value.sort);
+const table = computed(() => controller.payload.value.ref.name);
+const notEditable = computed(() => controller.notEditable.value);
+const editDisabledReason = computed(() => {
+  switch (notEditable.value) {
+    case null:
+      return null;
+    case 'readOnly':
+      return t('tableBrowser.banner.readOnly');
+    case 'notTable':
+      return t('tableBrowser.banner.notTable');
+    case 'noKey':
+      return t('tableBrowser.banner.noKey');
+    default:
+      return '';
+  }
+});
+const hasSelection = computed(() => editing.selection.value.active !== null);
+
+const GRID_LABEL_KEYS: (keyof GridLabels)[] = [
+  'filter',
+  'columnMenu',
+  'hideColumn',
+  'columns',
+  'resize',
+  'primaryKey',
+  'foreignKey',
+  'followForeignKey',
+  'copy',
+  'copyWithHeaders',
+  'copyAs',
+  'copyCsv',
+  'copyJson',
+  'copyMarkdown',
+  'copySqlInsert',
+  'selectColumn',
+  'sortThen',
+  'sortRemoved',
+  'ascending',
+  'descending',
+  'editCell',
+  'setNull',
+  'setDefault',
+  'insertRow',
+  'save',
+  'cancel',
+  'required',
+  'invalidNumber',
+  'invalidInteger',
+  'invalidDecimal',
+  'invalidBoolean',
+  'invalidEnum',
+  'invalidDate',
+  'invalidTime',
+  'invalidTimestamp',
+  'invalidJson',
+];
+const labels = computed<Partial<GridLabels>>(() => ({
+  ...Object.fromEntries(GRID_LABEL_KEYS.map((key) => [key, t(`tableBrowser.grid.${key}`)])),
+  // The grid fills these placeholders itself.
+  sortedBy: t('tableBrowser.grid.sortedBy', { columns: '{columns}' }),
+  editorName: t('tableBrowser.grid.editorName', { column: '{column}' }),
+  gridName: t('tableBrowser.grid.gridName', { table: table.value }),
+}));
+
+const pending = computed(() => edits.pending.value);
+const reviewLabels = computed<ReviewLabels>(() => ({
+  title: t('tableBrowser.review.title'),
+  description: t('tableBrowser.review.description', { table: table.value }),
+  commit: t('tableBrowser.review.commit', { count: formatCount(pending.value) }, pending.value),
+  discard: t('tableBrowser.review.discard'),
+  cancel: t('tableBrowser.review.cancel'),
+  warnings: t('tableBrowser.review.warnings'),
+  loading: t('tableBrowser.review.loading'),
+}));
+const warnings = computed(() => {
+  const columns = controller.gridColumns.value;
+  return (review.review.value?.warnings ?? []).map((warning) =>
+    t(`tableBrowser.review.warning.${warning.code}`, {
+      row: formatCount(warning.row + 1),
+      column: columns.find((c) => c.key === warning.column)?.name ?? warning.column,
+    }),
+  );
+});
+
+async function commit(): Promise<void> {
+  const outcome = await review.commit();
+  if (outcome.status !== 'applied') return;
+  const count = outcome.updated.length + outcome.inserted.length + outcome.deleted.length;
+  shell.toasts.show({ kind: 'success', title: t('tableBrowser.review.committed', { count }, count) });
+  // Show the rows as the database has them now: returned values, real keys of inserted rows.
+  await controller.refresh();
+}
+
+function discard(): void {
+  edits.discard();
+  review.close();
+  editing.publishActiveRow();
+}
 
 function onFocusIn(event: FocusEvent): void {
   // The tab content would mark every focus 'other': the grid is ours to report (spec 02 §9.2).
   event.stopPropagation();
   const inGrid = (event.target as HTMLElement | null)?.closest('[data-testid="tableBrowser.grid"]') !== null;
   shell.context.set('focus', inGrid ? 'grid' : 'other');
+  if (inGrid) shell.context.set('grid.editable', notEditable.value === null);
 }
 
-onMounted(() => {
-  shell.context.set('grid.editable', controller.notEditable.value === null);
+// Other features' `gridContext` items, read from the shell's registry when the menu opens.
+onMounted(() =>
+  setMenuSource((menu, context) =>
+    internal.registry.menus
+      .filter(
+        (m) =>
+          m.menu === menu &&
+          internal.commands.exists(m.command) &&
+          internal.commands.inScope(m.command) &&
+          (m.when?.(context as never) ?? true),
+      )
+      .sort((a, b) => (a.group ?? '').localeCompare(b.group ?? '') || (a.order ?? 0) - (b.order ?? 0))
+      .map((m) => {
+        const key = m.title ?? internal.commands.get(m.command)?.title ?? m.command;
+        return { command: m.command, label: i18n.te(key) ? t(key) : key, args: m.args?.(context as never) };
+      }),
+  ),
+);
+
+// A tab restored at startup can mount before its connection is open: load once it is.
+watch(
+  () => shell.context.get('connection.state'),
+  (state) => {
+    if (
+      state === 'ready' &&
+      (controller.error.value || !controller.result.value) &&
+      !controller.loading.value
+    )
+      void controller.load();
+  },
+);
+
+// The row detail panel follows the active row, staged values included.
+watch(
+  () => edits.state.value,
+  () => editing.publishActiveRow(),
+);
+onBeforeUnmount(() => {
+  const activeRow = shell.services.get('activeRow');
+  if (activeRow.get()?.tabId === controller.tabId) activeRow.set(null);
 });
 </script>
 
@@ -41,29 +190,60 @@ onMounted(() => {
   <div class="flex h-full min-h-0 flex-col" data-testid="tableBrowser.tab" @focusin="onFocusIn">
     <TableToolbar
       :controller="controller"
-      :edit-disabled-reason="null"
-      :has-selection="false"
+      :edit-disabled-reason="editDisabledReason"
+      :has-selection="hasSelection"
       @refresh="controller.refresh()"
       @toggle-filters="controller.setFiltersOpen(!controller.payload.value.filtersOpen)"
+      @add-row="editing.addRow()"
+      @duplicate="editing.duplicateSelected()"
+      @delete="editing.deleteSelected()"
+      @review="review.start()"
+      @discard="discard"
     />
     <FilterBar
       v-if="controller.payload.value.filtersOpen"
       :controller="controller"
       :engine="shell.context.get('connection.engine')"
     />
-    <div class="relative min-h-0 flex-1" data-testid="tableBrowser.grid">
+    <CommonAlert
+      v-if="notEditable === 'noKey' || notEditable === 'notTable'"
+      class="rounded-none border-x-0 border-t-0 py-2"
+      :data-testid="`tableBrowser.banner.${notEditable}`"
+    >
+      <Lock class="size-4" />
+      <CommonAlertDescription>{{ editDisabledReason }}</CommonAlertDescription>
+    </CommonAlert>
+    <div class="relative min-h-0 flex-1" data-testid="tableBrowser.grid" @keydown="editing.onKeydown">
       <ErrorBlock v-if="controller.error.value" :error="controller.error.value" class="m-2" />
       <DataGrid
         v-else-if="source"
         :source="source"
         :sort="sort"
-        row-numbers
+        :edit-state="edits.state.value"
+        :read-only="notEditable !== null"
+        :null-text="settings.get('grid.nullText')"
+        :row-numbers="settings.get('grid.rowNumbers')"
+        :alternate-rows="settings.get('grid.alternateRows')"
+        :labels="labels"
+        :context-menu="editing.contextMenu"
         @sort-change="(event) => controller.setSort(event.sort)"
         @header-filter="(event) => controller.headerFilter(event.column)"
+        @column-resize="controller.columns.onResize"
+        @column-reorder="controller.columns.onReorder"
+        @column-visibility="controller.columns.onVisibility"
+        @selection-change="editing.onSelection"
+        @edit="editing.onEdit"
+        @set-null="editing.onSetNull"
+        @insert-row="editing.onInsertRow"
+        @delete-rows="editing.onDeleteRows"
+        @paste="editing.onPaste"
+        @copy="editing.onCopy"
+        @follow-fk="editing.onFollowFk"
+        @open-cell="shell.commands.exists('rowDetail.toggle') && shell.commands.execute('rowDetail.toggle')"
       />
       <div
         v-if="controller.loading.value"
-        class="text-muted-foreground absolute inset-x-0 top-0 flex items-center gap-2 p-2 text-xs"
+        class="text-muted-foreground bg-background/80 absolute top-0 right-0 flex items-center gap-2 p-2 text-xs"
         data-testid="tableBrowser.loading"
       >
         <CommonSpinner class="size-3" />
@@ -72,7 +252,30 @@ onMounted(() => {
     </div>
     <div class="flex items-center justify-between gap-2 border-t px-2 py-1">
       <StatusLine :controller="controller" />
+      <CommonBadge
+        v-if="notEditable === 'readOnly'"
+        variant="outline"
+        :title="editDisabledReason ?? ''"
+        data-testid="tableBrowser.readOnly"
+      >
+        <Lock class="size-3" />
+        {{ t('tableBrowser.banner.readOnlyBadge') }}
+      </CommonBadge>
       <TablePager :controller="controller" />
     </div>
+    <ReviewDialog
+      :open="review.open.value"
+      :statements="review.review.value?.statements ?? []"
+      :warnings="warnings"
+      :error="review.error.value"
+      :dialect="dialectOf(shell.context.get('connection.engine'))"
+      :labels="reviewLabels"
+      :loading="review.loading.value"
+      :busy="review.busy.value"
+      @commit="commit"
+      @discard="discard"
+      @cancel="review.close()"
+    />
+    <PendingDialog :controller="controller" />
   </div>
 </template>

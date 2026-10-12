@@ -1,9 +1,9 @@
 import type { FilterGroup, ObjectRef } from '@suite/contracts';
 import { Table2 } from '@lucide/vue';
 
-import { defineFeature, type FeatureContext, type TabOf } from '../../../../shell/types';
+import { defineFeature, type ContextKeys, type FeatureContext, type TabOf } from '../../../../shell/types';
 import { useTableBrowserStore } from './stores/table-tabs';
-import { normalizePayload, plain, sameRef, type TablePayload } from './types';
+import { DATA_KINDS, normalizePayload, plain, sameRef, type TablePayload } from './types';
 
 // The table browser (WP 2.2, DATA-2…DATA-9, DATA-11, SAFE-5): the `table` tab with server-side paging, sorting and
 // filters, staged edits reviewed as exact SQL, foreign-key navigation and copy. Other features open it with
@@ -53,6 +53,8 @@ export function openTable(ctx: FeatureContext, args: OpenArgs): string {
   );
 }
 
+const inTable = (ctx: ContextKeys): boolean => ctx['tab.type'] === 'table';
+
 const activeController = () => {
   const tab = context().tabs.active();
   return tab?.type === 'table' ? useTableBrowserStore().controller(tab.id) : undefined;
@@ -80,12 +82,74 @@ export default defineFeature({
       run: (args) => openTable(context(), args as OpenArgs),
     },
     {
+      id: 'tableBrowser.commit',
+      title: 'tableBrowser.command.commit',
+      category: 'tableBrowser.category',
+      keybinding: { key: 'Mod+S' },
+      when: inTable,
+      run: () => {
+        const controller = activeController();
+        if (controller?.edits.hasChanges()) void controller.review.start();
+      },
+    },
+    {
+      id: 'tableBrowser.discard',
+      title: 'tableBrowser.command.discard',
+      category: 'tableBrowser.category',
+      when: inTable,
+      run: () => {
+        const controller = activeController();
+        controller?.edits.discard();
+        controller?.editing.publishActiveRow();
+      },
+    },
+    {
       id: 'tableBrowser.refresh',
       title: 'tableBrowser.command.refresh',
       category: 'tableBrowser.category',
       keybinding: { key: 'Mod+R' },
-      when: (ctx) => ctx['tab.type'] === 'table',
+      when: inTable,
       run: () => activeController()?.refresh(),
+    },
+    {
+      // F5 refreshes too (spec 03 §7.2); a binding holds one chord, so it gets its own palette-less command.
+      id: 'tableBrowser.refreshF5',
+      title: 'tableBrowser.command.refresh',
+      category: 'tableBrowser.category',
+      keybinding: { key: 'F5' },
+      palette: false,
+      when: inTable,
+      run: () => activeController()?.refresh(),
+    },
+    {
+      id: 'tableBrowser.toggleFilters',
+      title: 'tableBrowser.command.toggleFilters',
+      category: 'tableBrowser.category',
+      keybinding: { key: 'Mod+F' },
+      when: (ctx) => inTable(ctx) && ctx.focus !== 'editor',
+      run: () => {
+        const controller = activeController();
+        controller?.setFiltersOpen(!controller.payload.value.filtersOpen);
+      },
+    },
+    {
+      id: 'tableBrowser.addRow',
+      title: 'tableBrowser.command.addRow',
+      category: 'tableBrowser.category',
+      keybinding: { key: 'Mod+I' },
+      when: inTable,
+      run: () => activeController()?.editing.addRow(),
+    },
+  ],
+  menus: [
+    {
+      menu: 'objectContext',
+      command: 'tableBrowser.open',
+      title: 'tableBrowser.command.openData',
+      group: '0-data',
+      order: 1,
+      args: (ctx) => ({ ref: ctx.target?.ref }),
+      when: (ctx) => DATA_KINDS.has(ctx.target?.ref?.kind ?? 'database'),
     },
   ],
   setup(ctx) {

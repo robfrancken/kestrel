@@ -1,0 +1,368 @@
+import type { CellValue, EditValue, FilterOperator, RowRange } from '@suite/contracts';
+import type { GridColumn, GridMenuItem, GridTarget } from '@suite/grid';
+import { shallowRef, type ShallowRef } from 'vue';
+
+import type { FeatureContext } from '../../../../../shell/types';
+import type { TableTabController } from '../stores/table-tabs';
+import { plain } from '../types';
+import { mapRanges } from './copy';
+import { foreignKeyTarget } from './foreign-keys';
+
+// The grid's events for a table tab (WP 2.2 items 6–10): edits go into the staged-edit store when the table can
+// be edited; the selection feeds duplicate, delete and the active row; copy goes through results.copy; foreign keys
+// open the referenced row; the context menu adds quick filters and every feature's `gridContext` items.
+
+export type CopyFormat = 'tsv' | 'csv' | 'json' | 'markdown' | 'sqlInsert';
+
+export interface Selection {
+  ranges: RowRange[];
+  active: { row: number; column: string } | null;
+}
+
+export interface TableEditing {
+  readonly selection: ShallowRef<Selection>;
+  onEdit(event: { row: number; column: string; value: EditValue }): void;
+  onSetNull(event: { cells: { row: number; column: string }[] }): void;
+  onInsertRow(event: { after: number | null }): void;
+  onDeleteRows(event: { rows: number[] }): void;
+  onPaste(event: { anchor: { row: number; column: string }; matrix: string[][] }): void;
+  onSelection(event: Selection): void;
+  onCopy(event: { ranges: RowRange[]; format: CopyFormat; includeHeaders: boolean }): Promise<void>;
+  onFollowFk(event: { row: number; column: string }): Promise<void>;
+  contextMenu(target: GridTarget): GridMenuItem[];
+  /** Rows the selection touches. */
+  selectedRows(): number[];
+  addRow(): number | null;
+  duplicateSelected(): void;
+  deleteSelected(): void;
+  undo(): void;
+  redo(): void;
+  /** Mod+Z / Mod+Shift+Z (and Ctrl+Y off macOS) while the grid has focus; true when handled. */
+  onKeydown(event: KeyboardEvent): boolean;
+  /** Publishes the active row to the shell's `activeRow` service (row detail). */
+  publishActiveRow(): void;
+}
+
+const MAX_SELECTED_ROWS = 10_000;
+
+export function createEditing(ctx: FeatureContext, controller: TableTabController): TableEditing {
+  const selection = shallowRef<Selection>({ ranges: [], active: null });
+  const t = (key: string, params?: Record<string, unknown>): string => ctx.i18n.t(key, params);
+  const canEdit = (): boolean => controller.notEditable.value === null;
+  const baseColumns = (): GridColumn[] => controller.gridColumns.value;
+  const viewColumns = (): GridColumn[] => controller.columns.view.value.columns;
+  const editable = (key: string): boolean => baseColumns().find((c) => c.key === key)?.editable !== false;
+
+  function valueAt(row: number, key: string): CellValue {
+    const index = baseColumns().findIndex((c) => c.key === key);
+    return controller.edits.rowValues(row)?.[index] ?? null;
+  }
+
+  function after<T>(result: T): T {
+    editing.publishActiveRow();
+    return result;
+  }
+
+  function quickFilter(column: string, operator: FilterOperator, value: CellValue): void {
+    const name = baseColumns().find((c) => c.key === column)?.name ?? column;
+    void controller.quickFilter(name, operator, operator === 'isNull' ? null : value);
+  }
+
+  function contributions(): GridMenuItem[] {
+    const ref = controller.payload.value.ref;
+    const context = {
+      ...contextView(ctx),
+      target: {
+        ref,
+        connectionId: ref.connectionId,
+        tabId: controller.tabId,
+        resultId: controller.result.value?.resultId,
+      },
+    };
+    return contributionItems(ctx, 'gridContext', context);
+  }
+
+  const editing: TableEditing = {
+    selection,
+    onEdit({ row, column, value }) {
+      if (!canEdit() || !editable(column)) return;
+      after(controller.edits.edit(row, column, value));
+    },
+    onSetNull({ cells }) {
+      if (!canEdit()) return;
+      after(controller.edits.setNull(cells.filter((c) => editable(c.column))));
+    },
+    onInsertRow() {
+      editing.addRow();
+    },
+    onDeleteRows({ rows }) {
+      if (!canEdit()) return;
+      after(controller.edits.deleteRows(rows));
+    },
+    onPaste({ anchor, matrix }) {
+      if (!canEdit()) return;
+      // The grid lays out pinned columns first; paste follows what is on screen.
+      const shown = viewColumns().filter((c) => !c.hidden);
+      const order = [...shown.filter((c) => c.pinned), ...shown.filter((c) => !c.pinned)].map((c) => c.key);
+      const { errors } = controller.edits.paste(anchor, matrix, order);
+      if (errors.length > 0)
+        ctx.toasts.show({
+          kind: 'warning',
+          title: t(errors.length === 1 ? 'tableBrowser.paste.skippedOne' : 'tableBrowser.paste.skippedMany', {
+            count: errors.length,
+          }),
+          description: errors
+            .slice(0, 3)
+            .map((e) =>
+              t('tableBrowser.paste.error', {
+                column: e.column,
+                row: e.row + 1,
+                reason: t(`tableBrowser.paste.${e.message}`),
+              }),
+            )
+            .join('\n'),
+        });
+      editing.publishActiveRow();
+    },
+    onSelection(event) {
+      selection.value = { ranges: plain(event.ranges), active: event.active ? { ...event.active } : null };
+      ctx.context.set('grid.hasSelection', event.ranges.length > 0 || event.active !== null);
+      editing.publishActiveRow();
+    },
+    async onCopy({ ranges, format, includeHeaders }) {
+      const result = controller.result.value;
+      if (!result) return;
+      try {
+        const { text } = await ctx.core.results.copy({
+          resultId: result.resultId,
+          ranges: mapRanges(ranges, controller.columns.view.value.map),
+          format,
+          includeHeaders,
+          ...(format === 'sqlInsert' ? { tableName: controller.payload.value.ref.name } : {}),
+        });
+        await ctx.platform.clipboard.writeText(text);
+      } catch (cause) {
+        ctx.toasts.show({
+          kind: 'error',
+          title: t('tableBrowser.copy.failed'),
+          description:
+            cause instanceof Error
+              ? cause.message
+              : String((cause as { message?: unknown }).message ?? cause),
+        });
+      }
+    },
+    async onFollowFk({ row, column }) {
+      const name = baseColumns().find((c) => c.key === column)?.name ?? column;
+      const byName = new Map(baseColumns().map((c) => [c.name, c.key]));
+      const target = foreignKeyTarget(
+        controller.payload.value.ref,
+        controller.structure.value,
+        name,
+        (other) => valueAt(row, byName.get(other) ?? other),
+      );
+      if (!target) return;
+      await ctx.commands.execute('tableBrowser.open', {
+        ref: target.ref,
+        filters: target.filters,
+        newTab: true,
+      });
+    },
+    contextMenu(target) {
+      const items: GridMenuItem[] = [];
+      if (target.kind === 'cell') {
+        const column = baseColumns().find((c) => c.key === target.column);
+        const value = valueAt(target.row, target.column);
+        const name = column?.name ?? target.column;
+        const filterable = !(
+          typeof value === 'object' &&
+          value !== null &&
+          ['binary', 'large', 'bytes', 'array'].includes(value.$t)
+        );
+        const inserted = target.row >= (controller.source.value?.rowCount.value ?? 0);
+        items.push(
+          {
+            type: 'item',
+            id: 'filter.eq',
+            label: t('tableBrowser.menu.filterEq', { column: name }),
+            disabled: !filterable || value === null || inserted,
+            run: () => quickFilter(target.column, 'eq', value),
+          },
+          {
+            type: 'item',
+            id: 'filter.neq',
+            label: t('tableBrowser.menu.filterNeq', { column: name }),
+            disabled: !filterable || value === null || inserted,
+            run: () => quickFilter(target.column, 'neq', value),
+          },
+          {
+            type: 'item',
+            id: 'filter.isNull',
+            label: t('tableBrowser.menu.filterIsNull', { column: name }),
+            run: () => quickFilter(target.column, 'isNull', null),
+          },
+        );
+      }
+      if (target.kind === 'header')
+        items.push({
+          type: 'item',
+          id: 'filter.column',
+          label: t('tableBrowser.menu.filterColumn'),
+          run: () =>
+            controller.headerFilter(
+              baseColumns().find((c) => c.key === target.column)?.name ?? target.column,
+            ),
+        });
+      if (target.kind === 'cell' || target.kind === 'gutter') {
+        const rows = editing.selectedRows();
+        const count = Math.max(rows.length, 1);
+        if (items.length > 0) items.push({ type: 'separator' });
+        items.push(
+          {
+            type: 'item',
+            id: 'row.duplicate',
+            label: t(count === 1 ? 'tableBrowser.menu.duplicateOne' : 'tableBrowser.menu.duplicateMany', {
+              count,
+            }),
+            disabled: !canEdit(),
+            run: () => editing.duplicateSelected(),
+          },
+          {
+            type: 'item',
+            id: 'row.delete',
+            label: t(count === 1 ? 'tableBrowser.menu.deleteOne' : 'tableBrowser.menu.deleteMany', { count }),
+            destructive: true,
+            disabled: !canEdit(),
+            run: () => editing.deleteSelected(),
+          },
+        );
+      }
+      const extra = contributions();
+      if (extra.length > 0) items.push({ type: 'separator' }, ...extra);
+      return items;
+    },
+    selectedRows() {
+      const rows = new Set<number>();
+      for (const range of selection.value.ranges)
+        for (let row = range.rowStart; row < range.rowEnd && rows.size < MAX_SELECTED_ROWS; row++)
+          rows.add(row);
+      if (rows.size === 0 && selection.value.active) rows.add(selection.value.active.row);
+      return [...rows].sort((a, b) => a - b);
+    },
+    addRow() {
+      if (!canEdit()) return null;
+      return after(controller.edits.insert());
+    },
+    duplicateSelected() {
+      if (!canEdit()) return;
+      after(controller.edits.duplicate(editing.selectedRows()));
+    },
+    deleteSelected() {
+      if (!canEdit()) return;
+      after(controller.edits.deleteRows(editing.selectedRows()));
+    },
+    undo() {
+      after(controller.edits.undo());
+    },
+    redo() {
+      after(controller.edits.redo());
+    },
+    onKeydown(event) {
+      const mac = ctx.platform.platform === 'darwin';
+      const mod = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+      if (!mod || event.altKey) return false;
+      const key = event.key.toLowerCase();
+      if (key === 'z' && !event.shiftKey) editing.undo();
+      else if ((key === 'z' && event.shiftKey) || (!mac && key === 'y' && !event.shiftKey)) editing.redo();
+      else return false;
+      event.preventDefault();
+      event.stopPropagation();
+      return true;
+    },
+    publishActiveRow() {
+      const service = ctx.services.get('activeRow');
+      const active = selection.value.active;
+      const result = controller.result.value;
+      if (!active || !result) {
+        if (service.get()?.tabId === controller.tabId) service.set(null);
+        return;
+      }
+      const values = controller.edits.rowValues(active.row);
+      if (!values) return;
+      const rowIndex = active.row;
+      service.set({
+        source: 'table',
+        tabId: controller.tabId,
+        resultId: result.resultId,
+        columns: baseColumns(),
+        rowIndex,
+        values,
+        editable: canEdit() && !controller.edits.state.value.deleted.has(rowIndex),
+        setValue: (columnKey, value) => editing.onEdit({ row: rowIndex, column: columnKey, value }),
+      });
+    },
+  };
+  return editing;
+}
+
+/** The context keys as plain values, for menu `when` clauses. */
+function contextView(ctx: FeatureContext): Record<string, unknown> {
+  const keys = [
+    'platform',
+    'applet.id',
+    'connection.id',
+    'connection.engine',
+    'connection.environment',
+    'connection.state',
+    'connection.capabilities',
+    'safety.level',
+    'tab.id',
+    'tab.type',
+    'focus',
+    'grid.hasSelection',
+    'grid.editable',
+    'editor.hasSelection',
+    'query.running',
+  ] as const;
+  return {
+    ...Object.fromEntries(keys.map((key) => [key, ctx.context.get(key)])),
+    commandExists: (id: string) => ctx.commands.exists(id),
+  };
+}
+
+/** Registered contributions to a menu, as grid menu items (hidden when the command is missing or `when` says no). */
+export function contributionItems(
+  ctx: FeatureContext,
+  menu: 'gridContext',
+  context: Record<string, unknown>,
+): GridMenuItem[] {
+  return menuEntries(menu, context).flatMap((entry) =>
+    ctx.commands.exists(entry.command)
+      ? [
+          {
+            type: 'item' as const,
+            id: `contribution.${entry.command}`,
+            label: entry.label,
+            run: () => void ctx.commands.execute(entry.command, entry.args).catch(() => undefined),
+          },
+        ]
+      : [],
+  );
+}
+
+/** Set by the tab component (it can reach the shell's registry), read when the menu opens. */
+let menuSource: ((menu: 'gridContext', context: Record<string, unknown>) => MenuEntryView[]) | null = null;
+
+export interface MenuEntryView {
+  command: string;
+  label: string;
+  args: unknown;
+}
+
+export function setMenuSource(source: typeof menuSource): void {
+  menuSource = source;
+}
+
+function menuEntries(menu: 'gridContext', context: Record<string, unknown>): MenuEntryView[] {
+  return menuSource?.(menu, context) ?? [];
+}
