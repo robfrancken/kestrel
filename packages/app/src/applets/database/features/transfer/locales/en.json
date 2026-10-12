@@ -1,0 +1,224 @@
+{
+  "transfer": {
+    "category": "Transfer",
+    "command": {
+      "export": "Export…",
+      "importCsv": "Import CSV…",
+      "runSqlFile": "Run SQL file…",
+      "backup": "Back up…",
+      "restore": "Restore…"
+    },
+    "cancel": "Cancel",
+    "path": {
+      "browse": "Browse…",
+      "placeholder": "/path/to/file"
+    },
+    "format": {
+      "csv": "CSV",
+      "tsv": "TSV",
+      "json": "JSON (array)",
+      "ndjson": "NDJSON (one object per line)",
+      "sql": "SQL INSERT statements"
+    },
+    "delimiter": {
+      "comma": "Comma (,)",
+      "semicolon": "Semicolon (;)",
+      "tab": "Tab",
+      "pipe": "Pipe (|)",
+      "auto": "Detect"
+    },
+    "source": {
+      "table": "Table {name}",
+      "filters": "{count} filter | {count} filters",
+      "sort": "Sorted by {by}",
+      "tables": "{count} table, one file each | {count} tables, one file each",
+      "query": "Query",
+      "result": "The current result"
+    },
+    "export": {
+      "title": "Export data",
+      "format": "Format",
+      "file": "Save to",
+      "directory": "Save into folder",
+      "start": "Export",
+      "ndjson": "NDJSON has no options: one JSON object per line.",
+      "csv": {
+        "delimiter": "Delimiter",
+        "quote": "Quote",
+        "escape": "Escape",
+        "header": "Header row",
+        "nullText": "NULL as",
+        "nullPlaceholder": "Empty",
+        "lineEnding": "Line endings",
+        "lf": "LF (macOS, Linux)",
+        "crlf": "CRLF (Windows)",
+        "bom": "Byte order mark (for Excel)"
+      },
+      "json": {
+        "pretty": "Pretty-print"
+      },
+      "sql": {
+        "rowsPerInsert": "Rows per INSERT",
+        "tableName": "Table name",
+        "includeCreate": "Include CREATE TABLE"
+      }
+    },
+    "back": "Back",
+    "next": "Next",
+    "encoding": {
+      "auto": "Detect",
+      "utf8": "UTF-8",
+      "utf16le": "UTF-16 LE",
+      "latin1": "Latin-1"
+    },
+    "readOnly": {
+      "title": "This connection is read-only",
+      "import": "Safe mode is set to read-only, so nothing can be written here. Change the connection’s safe mode to import.",
+      "sqlFile": "Safe mode is set to read-only, so statements that write are rejected. Change the connection’s safe mode to run this file.",
+      "restore": "Safe mode is set to read-only, so nothing can be restored here. Change the connection’s safe mode to restore."
+    },
+    "import": {
+      "title": "Import CSV",
+      "stepOf": "Step {step} of {total}: {title}",
+      "steps": {
+        "file": "File",
+        "preview": "Preview",
+        "target": "Target table",
+        "mapping": "Columns",
+        "options": "Options"
+      },
+      "file": "CSV file",
+      "encoding": "Encoding",
+      "delimiter": "Delimiter",
+      "header": "First row",
+      "headerAuto": "Detect",
+      "headerYes": "Column names",
+      "headerNo": "Data",
+      "detected": "Detected {encoding}, {delimiter}, first row: {header}",
+      "estimate": "· about {rows} rows",
+      "targetNew": "New table",
+      "targetExisting": "Existing table",
+      "table": "Table",
+      "newName": "Table name",
+      "columns": "Columns of the new table",
+      "columnName": "Column",
+      "columnType": "Type",
+      "columnNullable": "Nullable",
+      "skip": "Skip",
+      "batchRows": "Rows per batch",
+      "onError": "On a bad row",
+      "abort": "Stop and roll back",
+      "skipRows": "Skip the row",
+      "skipNote": "Skipped rows are written to an .errors.csv file next to the CSV.",
+      "nullText": "NULL as",
+      "nullPlaceholder": "Nothing reads as NULL",
+      "transaction": "In one transaction",
+      "emptyAsNull": "Empty as NULL",
+      "trim": "Trim spaces",
+      "start": "Import"
+    },
+    "target": {
+      "connection": "On {connection}",
+      "withDatabase": "On {connection}, database {database}"
+    },
+    "kind": {
+      "read": "READ",
+      "write": "WRITE",
+      "ddl": "DDL",
+      "transaction": "TRANSACTION",
+      "session": "SESSION",
+      "unknown": "UNKNOWN"
+    },
+    "summary": {
+      "statements": "{count} statement: {kinds}. | {count} statements: {kinds}.",
+      "destructive": "{count} destructive. | {count} destructive."
+    },
+    "sqlFile": {
+      "title": "Run SQL file",
+      "file": "SQL file",
+      "stopOnError": "Stop at the first error",
+      "start": "Run"
+    },
+    "settings": {
+      "title": "Import and export"
+    },
+    "tools": {
+      "title": "Tools",
+      "used": "Used",
+      "notFound": "Not found",
+      "incompatible": "Too old for this server",
+      "setPath": "Set path…",
+      "choose": "Choose {name}",
+      "pathLabel": "Path to {name}",
+      "missing": "{name} was not found. Install it, or set its path above."
+    },
+    "backup": {
+      "title": "Back up database",
+      "format": "Format",
+      "plain": "Plain SQL",
+      "custom": "Custom archive (pg_restore)",
+      "schemaOnly": "Schema only",
+      "dataOnly": "Data only",
+      "noOwner": "No owner",
+      "noPrivileges": "No privileges",
+      "singleTransaction": "Single transaction",
+      "routines": "Routines",
+      "triggers": "Triggers",
+      "events": "Events",
+      "noData": "No data (schema only)",
+      "include": "Only these tables",
+      "exclude": "Leave out these tables",
+      "tablesPlaceholder": "orders, customers",
+      "file": "Save to",
+      "start": "Back up"
+    },
+    "restore": {
+      "title": "Restore backup",
+      "file": "Backup file",
+      "method": "Run with",
+      "methodTool": "The client tool ({tool})",
+      "methodRunner": "The built-in SQL file runner",
+      "clean": "Drop objects first",
+      "createDatabase": "Create the database",
+      "stopOnError": "Stop at the first error",
+      "summary": "Restores {file} into {connection}, database {database}.",
+      "openSummary": "Opens {file} as a new connection; nothing is changed.",
+      "sqliteOpen": "Open the backup as a new connection",
+      "sqliteReplace": "Replace this database file with the backup",
+      "replaceTitle": "Replace the database file?",
+      "replaceMessage": "The database file of {connection} will be replaced with {file}. Its current contents are lost.",
+      "replaceConfirm": "Replace",
+      "start": "Restore",
+      "openStart": "Open",
+      "sqliteInUse": "This database file is open, so it can’t be replaced now. Close the connection first, or open the backup as a new connection."
+    },
+    "unit": {
+      "rows": "rows",
+      "statements": "statements",
+      "bytes": "bytes"
+    },
+    "toast": {
+      "ok": "{title}: done",
+      "error": "{title}: failed",
+      "cancelled": "{title}: cancelled"
+    },
+    "jobs": {
+      "title": "Jobs",
+      "empty": "No imports, exports or backups yet",
+      "running": "{count} job running | {count} jobs running",
+      "reveal": "Reveal in folder",
+      "showLog": "Show log",
+      "hideLog": "Hide log",
+      "clear": "Clear finished",
+      "cancelFailed": "Could not cancel the job",
+      "progress": "{processed} of {total} {unit}",
+      "progressOpen": "{processed} {unit}",
+      "status": {
+        "running": "Running",
+        "ok": "Done",
+        "error": "Failed",
+        "cancelled": "Cancelled"
+      }
+    }
+  }
+}

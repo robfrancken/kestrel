@@ -1,0 +1,100 @@
+<script setup lang="ts">
+import {
+  CommonCheckbox,
+  CommonInput,
+  CommonLabel,
+  CommonNativeSelect,
+  CommonNativeSelectOption,
+} from '@suite/ui-kit';
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import type { ImportChoices, ImportWizard } from '../../composables/import-wizard';
+
+// Step 5: batch size, transaction, what to do with a bad row, and how empty and NULL values read.
+const props = defineProps<{ wizard: ImportWizard }>();
+const { choices } = props.wizard;
+const { t } = useI18n();
+
+function set<K extends keyof ImportChoices>(key: K, value: ImportChoices[K]): void {
+  choices.value = { ...choices.value, [key]: value };
+}
+
+function setBatch(value: string | number): void {
+  const rows = Math.floor(Number(value));
+  if (Number.isFinite(rows) && rows >= 1) set('batchRows', rows);
+}
+
+const onError = computed({
+  get: () => choices.value.onError,
+  set: (v: string) => set('onError', v === 'skip' ? 'skip' : 'abort'),
+});
+</script>
+
+<template>
+  <div class="grid grid-cols-2 gap-3" data-testid="transfer.import.options">
+    <div class="grid gap-1">
+      <CommonLabel for="transfer-import-batch">{{ t('transfer.import.batchRows') }}</CommonLabel>
+      <CommonInput
+        id="transfer-import-batch"
+        type="number"
+        min="1"
+        :model-value="choices.batchRows"
+        data-testid="transfer.import.batchRows"
+        @update:model-value="setBatch"
+      />
+    </div>
+    <div class="grid gap-1">
+      <CommonLabel for="transfer-import-on-error">{{ t('transfer.import.onError') }}</CommonLabel>
+      <CommonNativeSelect
+        id="transfer-import-on-error"
+        v-model="onError"
+        class="w-full"
+        data-testid="transfer.import.onError"
+      >
+        <CommonNativeSelectOption value="abort">{{ t('transfer.import.abort') }}</CommonNativeSelectOption>
+        <CommonNativeSelectOption value="skip">{{ t('transfer.import.skipRows') }}</CommonNativeSelectOption>
+      </CommonNativeSelect>
+    </div>
+    <div class="col-span-2 grid gap-1">
+      <CommonLabel for="transfer-import-null">{{ t('transfer.import.nullText') }}</CommonLabel>
+      <CommonInput
+        id="transfer-import-null"
+        :model-value="choices.nullText"
+        :placeholder="t('transfer.import.nullPlaceholder')"
+        data-testid="transfer.import.nullText"
+        @update:model-value="(v) => set('nullText', String(v))"
+      />
+    </div>
+    <div class="flex items-center gap-2">
+      <CommonCheckbox
+        id="transfer-import-transaction"
+        :model-value="choices.useTransaction"
+        data-testid="transfer.import.transaction"
+        @update:model-value="(v) => set('useTransaction', v === true)"
+      />
+      <CommonLabel for="transfer-import-transaction">{{ t('transfer.import.transaction') }}</CommonLabel>
+    </div>
+    <div class="flex items-center gap-2">
+      <CommonCheckbox
+        id="transfer-import-empty"
+        :model-value="choices.emptyAsNull"
+        data-testid="transfer.import.emptyAsNull"
+        @update:model-value="(v) => set('emptyAsNull', v === true)"
+      />
+      <CommonLabel for="transfer-import-empty">{{ t('transfer.import.emptyAsNull') }}</CommonLabel>
+    </div>
+    <div class="flex items-center gap-2">
+      <CommonCheckbox
+        id="transfer-import-trim"
+        :model-value="choices.trim"
+        data-testid="transfer.import.trim"
+        @update:model-value="(v) => set('trim', v === true)"
+      />
+      <CommonLabel for="transfer-import-trim">{{ t('transfer.import.trim') }}</CommonLabel>
+    </div>
+    <p v-if="choices.onError === 'skip'" class="col-span-2 text-xs text-muted-foreground">
+      {{ t('transfer.import.skipNote') }}
+    </p>
+  </div>
+</template>

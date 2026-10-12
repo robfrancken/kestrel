@@ -1,0 +1,32 @@
+name: Feature request
+description: Suggest something {brand} should do.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: Every feature in {brand} is free, so tell us what would make your day-to-day work better.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the task and what gets in the way today.
+      placeholder: When I compare two environments, I have to open the same query in two tabs and scroll both.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+      description: How you imagine it working. Mockups and examples from other tools are welcome.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What do you do instead today?
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Contributing
+      options:
+        - label: I'd like to help build this.

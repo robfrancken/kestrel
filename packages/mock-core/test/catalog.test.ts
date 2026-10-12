@@ -27,8 +27,8 @@ describe('mock handler discovery', () => {
 
   it('throws when an applet folder registers another namespace', () => {
     const one = { default: defineMockHandlers({ 'drivers.list': () => [] }) };
-    expect(() => collectMockHandlers({ '../applets/tinker/handlers/run.ts': one })).toThrow(
-      /applets\/tinker\/handlers\/run\.ts registers drivers\.list; applet tinker registers only tinker\.\* methods/,
+    expect(() => collectMockHandlers({ '../applets/scratchpad/handlers/run.ts': one })).toThrow(
+      /applets\/scratchpad\/handlers\/run\.ts registers drivers\.list; applet scratchpad registers only scratchpad\.\* methods/,
     );
     expect(() => collectMockHandlers({ '../applets/drivers/handlers/x.ts': one })).not.toThrow();
   });

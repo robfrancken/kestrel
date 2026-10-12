@@ -1,0 +1,169 @@
+<script setup lang="ts">
+import { Play, ListChecks, Square, Telescope, WandSparkles, Save, ShieldCheck } from '@lucide/vue';
+import {
+  CommonBadge,
+  CommonNativeSelect,
+  CommonNativeSelectOption,
+  CommonTooltipProvider,
+} from '@suite/ui-kit';
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import { useShell } from '../../../../../shell/use-shell';
+import type { QueryTab } from '../composables/tab-controller';
+import ToolbarButton from './ToolbarButton.vue';
+
+defineOptions({ name: 'QueryToolbar' });
+
+// The query toolbar (WP 2.3 item 2): actions, the session's database and schema, the safe-mode level and the
+// transaction state.
+const props = defineProps<{ tab: QueryTab }>();
+const { t } = useI18n();
+const shell = useShell();
+
+const run = (command: string): void =>
+  void shell.commands.execute(command, { tabId: props.tab.id }).catch(() => undefined);
+
+const session = computed(() => props.tab.session.value);
+const running = computed(() => props.tab.running.value);
+const level = computed(() => shell.context.get('safety.level'));
+const transaction = computed(() => session.value?.transaction ?? 'idle');
+const databases = computed(() => {
+  const list = props.tab.sessionHandle.databases.value;
+  const current = session.value?.database;
+  return current && !list.includes(current) ? [current, ...list] : list;
+});
+const schemas = computed(() => {
+  const list = props.tab.sessionHandle.schemas.value;
+  const current = session.value?.schema;
+  return current && !list.includes(current) ? [current, ...list] : list;
+});
+const saveLabel = computed(() =>
+  props.tab.payload().savedQueryId ? t('query.toolbar.saveUpdate') : t('query.toolbar.save'),
+);
+
+function onDatabase(value: string): void {
+  if (value !== session.value?.database)
+    void props.tab.sessionHandle.configure({ database: value }).catch((error: unknown) => {
+      shell.toasts.show({
+        kind: 'error',
+        title: t('query.toolbar.databaseFailed'),
+        description: String(error),
+      });
+    });
+}
+function onSchema(value: string): void {
+  if (value !== session.value?.schema)
+    void props.tab.sessionHandle.configure({ schema: value }).catch(() => undefined);
+}
+</script>
+
+<template>
+  <CommonTooltipProvider :delay-duration="400">
+    <div
+      class="flex h-9 shrink-0 items-center gap-1 border-b px-2"
+      role="toolbar"
+      :aria-label="t('query.toolbar.label')"
+      data-testid="query.toolbar"
+    >
+      <ToolbarButton
+        :label="t('query.toolbar.run')"
+        :icon="Play"
+        command-id="query.run"
+        show-label
+        :disabled="running"
+        data-testid="query.toolbar.run"
+        @click="run('query.run')"
+      />
+      <ToolbarButton
+        :label="t('query.toolbar.runAll')"
+        :icon="ListChecks"
+        command-id="query.runAll"
+        :disabled="running"
+        data-testid="query.toolbar.runAll"
+        @click="run('query.runAll')"
+      />
+      <ToolbarButton
+        :label="t('query.toolbar.cancel')"
+        :icon="Square"
+        command-id="query.cancel"
+        :disabled="!running"
+        data-testid="query.toolbar.cancel"
+        @click="run('query.cancel')"
+      />
+      <ToolbarButton
+        :label="t('query.toolbar.explain')"
+        :icon="Telescope"
+        command-id="query.explain"
+        :disabled="running"
+        data-testid="query.toolbar.explain"
+        @click="run('query.explain')"
+      />
+      <ToolbarButton
+        :label="t('query.toolbar.format')"
+        :icon="WandSparkles"
+        command-id="query.format"
+        data-testid="query.toolbar.format"
+        @click="run('query.format')"
+      />
+      <ToolbarButton
+        :label="saveLabel"
+        :icon="Save"
+        command-id="query.save"
+        data-testid="query.toolbar.save"
+        @click="run('query.save')"
+      />
+      <ToolbarButton
+        v-if="tab.payload().savedQueryId"
+        :label="t('query.toolbar.saveAs')"
+        :icon="Save"
+        command-id="query.saveAs"
+        show-label
+        data-testid="query.toolbar.saveAs"
+        @click="run('query.saveAs')"
+      />
+
+      <div class="ml-auto flex items-center gap-2 text-xs">
+        <CommonNativeSelect
+          class="h-7 py-0 text-xs"
+          :model-value="session?.database ?? ''"
+          :aria-label="t('query.toolbar.database')"
+          data-testid="query.toolbar.database"
+          @change="onDatabase(($event.target as HTMLSelectElement).value)"
+        >
+          <CommonNativeSelectOption v-for="db in databases" :key="db" :value="db">{{
+            db
+          }}</CommonNativeSelectOption>
+        </CommonNativeSelect>
+        <CommonNativeSelect
+          v-if="schemas.length > 0"
+          class="h-7 py-0 text-xs"
+          :model-value="session?.schema ?? ''"
+          :aria-label="t('query.toolbar.schema')"
+          data-testid="query.toolbar.schema"
+          @change="onSchema(($event.target as HTMLSelectElement).value)"
+        >
+          <CommonNativeSelectOption v-for="s in schemas" :key="s" :value="s">{{
+            s
+          }}</CommonNativeSelectOption>
+        </CommonNativeSelect>
+        <CommonBadge
+          variant="outline"
+          class="gap-1"
+          :data-level="level ?? undefined"
+          data-testid="query.toolbar.safeMode"
+        >
+          <ShieldCheck aria-hidden="true" />
+          {{ t(`query.safeMode.${level ?? 'unknown'}`) }}
+        </CommonBadge>
+        <CommonBadge
+          :variant="transaction === 'idle' ? 'outline' : transaction === 'failed' ? 'destructive' : 'default'"
+          :data-state="transaction"
+          data-testid="query.toolbar.transaction"
+        >
+          {{ t(`query.transaction.${transaction}`) }}
+        </CommonBadge>
+      </div>
+    </div>
+  </CommonTooltipProvider>
+</template>

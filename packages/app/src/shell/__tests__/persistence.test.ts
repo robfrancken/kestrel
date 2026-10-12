@@ -1,6 +1,6 @@
 import type { CoreClient } from '@suite/rpc';
 import { createPinia, setActivePinia } from 'pinia';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { autosaveWorkspace } from '../persistence';
 import { useWorkspaceStore } from '../stores/workspace';
@@ -50,5 +50,52 @@ describe('autosaveWorkspace', () => {
     const again = autosaveWorkspace(core, workspace, 60_000);
     again();
     expect(saves).toBe(1);
+  });
+
+  describe('when the core is restarting', () => {
+    afterEach(() => vi.useRealTimers());
+
+    it('retries a failed save until it lands, without waiting for another change', async () => {
+      vi.useFakeTimers();
+      let failures = 2;
+      core = {
+        workspace: {
+          save: () => {
+            saves++;
+            return failures-- > 0 ? Promise.reject(new Error('core down')) : Promise.resolve();
+          },
+        },
+      } as unknown as CoreClient;
+      const dispose = autosaveWorkspace(core, workspace, 500);
+      await change();
+      await vi.advanceTimersByTimeAsync(500);
+      expect(saves).toBe(1);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(saves).toBe(2);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(saves).toBe(3);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(saves).toBe(3);
+      dispose();
+    });
+
+    it('stops retrying once disposed', async () => {
+      vi.useFakeTimers();
+      core = {
+        workspace: {
+          save: () => {
+            saves++;
+            return Promise.reject(new Error('core down'));
+          },
+        },
+      } as unknown as CoreClient;
+      const dispose = autosaveWorkspace(core, workspace, 500);
+      await change();
+      await vi.advanceTimersByTimeAsync(500);
+      dispose();
+      const atDispose = saves;
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(saves).toBe(atDispose);
+    });
   });
 });

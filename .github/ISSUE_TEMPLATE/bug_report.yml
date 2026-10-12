@@ -1,0 +1,64 @@
+name: Bug report
+description: Something in {brand} doesn't work the way it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this. Please search the [existing issues](https://github.com/robfrancken/FreeTable/issues) first.
+        **Found a security problem?** Don't open an issue: see [SECURITY.md](https://github.com/robfrancken/FreeTable/security/policy).
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+      placeholder: I opened a table with 2 million rows and scrolled to the end. The grid stopped updating.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Connect to a PostgreSQL 17 database over SSH.
+        2. Open the `orders` table.
+        3. Press End.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: |
+        In {brand}, open **Settings → Privacy and diagnostics** and click **Copy diagnostics**, then paste the text here.
+        It lists the versions, your OS and recent log lines. Passwords and other secrets are removed, but please read it before posting.
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: engine
+    attributes:
+      label: Database engine
+      multiple: true
+      options:
+        - PostgreSQL
+        - MySQL
+        - MariaDB
+        - SQLite
+        - Not database-specific
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      multiple: true
+      options:
+        - macOS
+        - Windows
+        - Linux
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Screenshots, the error's details, or whether it worked in an earlier version.

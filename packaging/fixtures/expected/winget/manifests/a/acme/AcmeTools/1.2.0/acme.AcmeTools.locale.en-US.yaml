@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+PackageIdentifier: acme.AcmeTools
+PackageVersion: 1.2.0
+PackageLocale: en-US
+Publisher: Acme Tools contributors
+PublisherUrl: https://github.com/acme/tools
+PackageName: Acme Tools
+PackageUrl: https://github.com/acme/tools
+License: MIT
+LicenseUrl: https://github.com/acme/tools/blob/main/LICENSE
+ShortDescription: Free and open-source desktop developer tools.
+Tags:
+  - database
+  - developer-tools
+  - sql
+  - sqlite
+ReleaseNotesUrl: https://github.com/acme/tools/releases/tag/v1.2.0
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

@@ -19,7 +19,7 @@ describe('applet ids', () => {
     for (const id of APPLET_IDS) expect(isAppletId(id)).toBe(true);
   });
 
-  it.each(['database', 'tinker', 'dev', 'deploy', 'abc2'])('accepts %s', (id) =>
+  it.each(['database', 'scratchpad', 'dev', 'deploy', 'abc2'])('accepts %s', (id) =>
     expect(isAppletId(id)).toBe(true),
   );
   it.each(['', 'Database', 'my-applet', '2db', 'db.x'])('rejects %j', (id) =>
@@ -38,7 +38,9 @@ describe('catalog names (suite foundation design §5.2)', () => {
   });
 
   it('accepts a new applet method that starts with its id', () => {
-    expect(catalogNameProblems(['tinker.run', 'tinker.session.close'], { tinker: 'tinker' })).toEqual([]);
+    expect(
+      catalogNameProblems(['scratchpad.run', 'scratchpad.session.close'], { scratchpad: 'scratchpad' }),
+    ).toEqual([]);
   });
 
   it('rejects a namespace nobody owns', () => {
@@ -48,8 +50,8 @@ describe('catalog names (suite foundation design §5.2)', () => {
   });
 
   it('rejects a new applet namespace that is not its id', () => {
-    expect(catalogNameProblems(['php.run'], { php: 'tinker' })).toEqual([
-      '"php.run": applet "tinker" must name its methods and events "tinker.*" (spec 02 §5)',
+    expect(catalogNameProblems(['php.run'], { php: 'scratchpad' })).toEqual([
+      '"php.run": applet "scratchpad" must name its methods and events "scratchpad.*" (spec 02 §5)',
     ]);
   });
 
@@ -68,7 +70,7 @@ describe('WorkspaceState (spec 02 §2.10)', () => {
     windowId: 'w1',
     activeApplet: 'database',
     database: { activeConnectionId: null, connections: [], layout },
-    applets: { tinker: { layout, data: { project: 'shop' } } },
+    applets: { scratchpad: { layout, data: { project: 'shop' } } },
   };
 
   it('round-trips, keeping applet data it does not understand', () => {

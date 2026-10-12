@@ -1,0 +1,93 @@
+import { expect, type Locator, type Page } from '@playwright/test';
+
+// Dialogs: the shell's confirmation and prompt dialog, the safety gate's review-SQL confirmation (WP 2.6), and the
+// core's prompts for host keys, secrets and keyboard-interactive logins (WP 1.11).
+
+export class ConfirmDialog {
+  readonly root: Locator;
+  readonly input: Locator;
+
+  constructor(readonly page: Page) {
+    this.root = page.getByTestId('shell.dialog');
+    this.input = page.getByTestId('shell.dialog.input');
+  }
+
+  async confirm(options: { typedName?: string; input?: string } = {}): Promise<void> {
+    await expect(this.root).toBeVisible();
+    if (options.typedName !== undefined)
+      await this.page.getByTestId('shell.dialog.typedName').fill(options.typedName);
+    if (options.input !== undefined) await this.input.fill(options.input);
+    await this.page.getByTestId('shell.dialog.confirm').click();
+    await expect(this.root).toBeHidden();
+  }
+
+  async cancel(): Promise<void> {
+    await this.page.getByTestId('shell.dialog.cancel').click();
+    await expect(this.root).toBeHidden();
+  }
+}
+
+/** The safety gate's confirmation: the statements about to run, for review, then confirm or cancel. */
+export class ReviewSqlDialog {
+  readonly root: Locator;
+  readonly statements: Locator;
+
+  constructor(readonly page: Page) {
+    this.root = page.getByTestId('safety.confirm.dialog');
+    this.statements = page.getByTestId('safety.confirm.statement');
+  }
+
+  async statementTexts(): Promise<string[]> {
+    await expect(this.root).toBeVisible();
+    return (await this.statements.allInnerTexts()).map((text) => text.trim());
+  }
+
+  async confirm(typedName?: string): Promise<void> {
+    await expect(this.root).toBeVisible();
+    if (typedName !== undefined) await this.page.getByTestId('safety.confirm.typedName').fill(typedName);
+    await this.page.getByTestId('safety.confirm.confirm').click();
+    await expect(this.root).toBeHidden();
+  }
+
+  async cancel(): Promise<void> {
+    await this.page.getByTestId('safety.confirm.cancel').click();
+    await expect(this.root).toBeHidden();
+  }
+}
+
+export class Prompts {
+  readonly hostKey: Locator;
+  readonly secret: Locator;
+  readonly keyboardInteractive: Locator;
+
+  constructor(readonly page: Page) {
+    this.hostKey = page.getByTestId('connections.prompt.hostKey');
+    this.secret = page.getByTestId('connections.prompt.secret');
+    this.keyboardInteractive = page.getByTestId('connections.prompt.keyboardInteractive');
+  }
+
+  /** Answers the host-key prompt on screen. */
+  async answerHostKey(decision: 'acceptOnce' | 'acceptAndSave' | 'cancel'): Promise<string> {
+    await expect(this.hostKey).toBeVisible();
+    const shown = await this.hostKey.innerText();
+    await this.page.getByTestId(`connections.prompt.hostKey.${decision}`).click();
+    await expect(this.hostKey).toBeHidden();
+    return shown;
+  }
+
+  async answerSecret(value: string, options: { remember?: boolean } = {}): Promise<void> {
+    await expect(this.secret).toBeVisible();
+    await this.page.getByTestId('connections.prompt.secret.input').fill(value);
+    if (options.remember) await this.page.getByTestId('connections.prompt.secret.remember').click();
+    await this.page.getByTestId('connections.prompt.secret.submit').click();
+    await expect(this.secret).toBeHidden();
+  }
+
+  async answerKeyboardInteractive(answers: string[]): Promise<void> {
+    await expect(this.keyboardInteractive).toBeVisible();
+    for (const [index, answer] of answers.entries())
+      await this.page.getByTestId(`connections.prompt.keyboardInteractive.answer.${index}`).fill(answer);
+    await this.page.getByTestId('connections.prompt.keyboardInteractive.submit').click();
+    await expect(this.keyboardInteractive).toBeHidden();
+  }
+}

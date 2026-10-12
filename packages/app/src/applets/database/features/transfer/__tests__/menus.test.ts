@@ -1,0 +1,123 @@
+import type { ObjectKind, ObjectRef } from '@suite/contracts';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import type { MenuContext, MenuContribution } from '../../../../../shell/types';
+import feature from '../feature';
+import { CONNECTION_IDS, mountTransfer, type TestApp } from './helpers';
+
+// WP 2.5 item 6: menu contributions in objectContext, resultToolbar, tableToolbar and app.file, each hidden where
+// it doesn't apply.
+
+let app: TestApp | null = null;
+afterEach(() => {
+  app?.unmount();
+  app = null;
+});
+
+const conn = CONNECTION_IDS.prodEu;
+const ref = (kind: ObjectKind, name = 'orders'): ObjectRef => ({
+  connectionId: conn,
+  database: 'shop',
+  schema: 'public',
+  name,
+  kind,
+});
+
+function context(patch: Partial<MenuContext> = {}): MenuContext {
+  return {
+    platform: 'darwin',
+    'applet.id': 'database',
+    'connection.id': conn,
+    'connection.engine': 'postgres',
+    'connection.environment': 'production',
+    'connection.state': 'ready',
+    'connection.capabilities': null,
+    'safety.level': 'confirmWrites',
+    'tab.id': null,
+    'tab.type': null,
+    focus: 'other',
+    'grid.hasSelection': false,
+    'grid.editable': false,
+    'editor.hasSelection': false,
+    'query.running': false,
+    commandExists: () => true,
+    ...patch,
+  };
+}
+
+function entry(menu: MenuContribution['menu'], command: string): MenuContribution {
+  const found = feature.menus?.find((m) => m.menu === menu && m.command === command);
+  if (!found) throw new Error(`No ${command} in ${menu}`);
+  return found;
+}
+
+const shown = (m: MenuContribution, ctx: MenuContext): boolean => m.when?.(ctx) ?? true;
+
+describe('objectContext', () => {
+  it('offers Export… on tables and views, with the table as the source', () => {
+    const m = entry('objectContext', 'transfer.export');
+    for (const kind of ['table', 'view', 'materializedView', 'foreignTable', 'partition'] as const)
+      expect(shown(m, context({ target: { ref: ref(kind) } })), kind).toBe(true);
+    expect(m.args?.(context({ target: { ref: ref('table') } }))).toEqual({
+      source: { kind: 'table', ref: ref('table'), filters: null, sort: [] },
+    });
+  });
+
+  it('hides Export… on other objects and without a target', () => {
+    const m = entry('objectContext', 'transfer.export');
+    for (const kind of ['schema', 'database', 'function', 'index', 'sequence'] as const)
+      expect(shown(m, context({ target: { ref: ref(kind) } })), kind).toBe(false);
+    expect(shown(m, context())).toBe(false);
+  });
+
+  it('offers Import CSV… on tables only', () => {
+    const m = entry('objectContext', 'transfer.importCsv');
+    expect(shown(m, context({ target: { ref: ref('table') } }))).toBe(true);
+    expect(m.args?.(context({ target: { ref: ref('table') } }))).toEqual({ ref: ref('table') });
+    for (const kind of ['view', 'schema', 'function'] as const)
+      expect(shown(m, context({ target: { ref: ref(kind) } })), kind).toBe(false);
+  });
+});
+
+describe('tableToolbar', () => {
+  it('exports the toolbar table, and hides without one', () => {
+    const m = entry('tableToolbar', 'transfer.export');
+    expect(shown(m, context({ target: { ref: ref('table') } }))).toBe(true);
+    expect(m.args?.(context({ target: { ref: ref('table') } }))).toEqual({
+      source: { kind: 'table', ref: ref('table'), filters: null, sort: [] },
+    });
+    expect(shown(m, context())).toBe(false);
+  });
+});
+
+describe('resultToolbar', () => {
+  it('exports the tab result the active row belongs to, and hides without one', async () => {
+    app = await mountTransfer(conn);
+    const m = entry('resultToolbar', 'transfer.export');
+    const ctx = context({ 'tab.id': 'tab-1', target: { tabId: 'tab-1' } });
+    expect(shown(m, ctx)).toBe(false);
+    app.shell.featureContext.services.get('activeRow').set({
+      source: 'result',
+      tabId: 'tab-1',
+      resultId: 'result-9',
+      columns: [],
+      rowIndex: 0,
+      values: [],
+      editable: false,
+    });
+    expect(shown(m, ctx)).toBe(true);
+    expect(m.args?.(ctx)).toEqual({ source: { kind: 'result', resultId: 'result-9' } });
+    expect(shown(m, context({ 'tab.id': 'tab-2', target: { tabId: 'tab-2' } }))).toBe(false);
+  });
+});
+
+describe('app.file', () => {
+  it('offers Run SQL file…, Back up… and Restore… with an open connection only', () => {
+    for (const command of ['transfer.runSqlFile', 'transfer.backup', 'transfer.restore']) {
+      const m = entry('app.file', command);
+      expect(shown(m, context()), command).toBe(true);
+      expect(shown(m, context({ 'connection.id': null })), command).toBe(false);
+      expect(m.args?.(context()) ?? {}, command).toEqual({ connectionId: conn });
+    }
+  });
+});

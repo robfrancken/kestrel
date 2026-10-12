@@ -1,0 +1,16 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["node", "vite/client"]
+  },
+  "include": [
+    ".vitepress/**/*.ts",
+    ".vitepress/**/*.vue",
+    "__tests__",
+    "scripts",
+    "vitest.config.ts",
+    "../../packages/app/src/vue-shims.d.ts",
+    "../../packages/grid/src/vue-shims.d.ts"
+  ]
+}

@@ -1,0 +1,101 @@
+<!-- verify-after-merge: WP 2.2 -->
+<!-- verify-after-merge: WP 3.1 -->
+
+# Data grid and editing
+
+The data grid shows table data and query results. It stays smooth with a million rows, shows every value exactly as the database stores it, and lets you stage edits and review the SQL before anything changes.
+
+## Open a table
+
+Double-click a table, view or materialized view in the sidebar, or right-click it and choose **Open data**. You can also find it with Open Anything (<kbd>⌘P</kbd> on macOS, <kbd>Ctrl+P</kbd> on Windows and Linux).
+
+The table opens in its own tab. The toolbar at the top has refresh, filters, a columns menu, add row, duplicate, delete, **Structure** and **Export…**. The status line at the bottom shows which rows you're looking at, the total count, how long the query took, and the exact SQL that fetched the page.
+
+## Pages and row counts
+
+Tables load one page at a time, so even huge tables open quickly. A page holds 1,000 rows; change the page size in the status line or in [Settings](./settings.md).
+
+- Move between pages with the first, previous, next and last buttons, or type a page number.
+- The total row count starts as an estimate from the database's statistics. Click **Count exactly** to run a real count.
+- Refresh the page with <kbd>⌘R</kbd> on macOS, or <kbd>F5</kbd> on Windows and Linux.
+
+## Sort
+
+Click a column header to sort by it, and click again to reverse. Hold <kbd>⇧</kbd> (Shift) while clicking to add more columns to the sort. For a table, the database does the sorting, so the order covers every row, not just the page you see.
+
+## Filter
+
+Open the filter bar with <kbd>⌘F</kbd> on macOS or <kbd>Ctrl+F</kbd> on Windows and Linux.
+
+- Each condition has a column, an operator and a value. The operators fit the column's type: text gets "contains" and "starts with", numbers and dates get ranges, and every column gets "is NULL".
+- Combine conditions with AND and OR, and nest them in groups.
+- Tick or untick a condition to switch it on or off without deleting it.
+- Add a **raw SQL** condition for anything the builder can't express.
+- Press <kbd>Enter</kbd> or click **Apply**. **Show SQL** shows the exact query the filters produce.
+
+For a quick filter, right-click a cell and choose to filter where the column equals that value, doesn't equal it, or is NULL. A column header's menu opens the filter bar on that column.
+
+Filters stay with the tab, so they're still there after a restart.
+
+## Columns
+
+Drag a column's edge to resize it, and drag its header to move it. Use the columns menu in the toolbar to hide, show and pin columns. {brand} remembers the layout for each table.
+
+## Edit data
+
+Edits are staged first. Nothing changes in the database until you review the SQL and commit.
+
+- **Edit a cell:** double-click it, or select it and start typing.
+- **Add a row:** <kbd>⌘I</kbd> on macOS, <kbd>Ctrl+I</kbd> on Windows and Linux. New rows appear at the end.
+- **Duplicate or delete rows:** select them and use the toolbar or the right-click menu.
+- **Set NULL or DEFAULT:** right-click the cell.
+- **Paste** a block of cells copied from a spreadsheet or another grid. It fills existing rows first, and any extra rows become new rows.
+- **Undo and redo** staged changes with <kbd>⌘Z</kbd> and <kbd>⇧⌘Z</kbd> on macOS, or <kbd>Ctrl+Z</kbd> and <kbd>Ctrl+Shift+Z</kbd> on Windows and Linux.
+
+Changed cells are highlighted, and the toolbar shows how many changes are waiting. {brand} warns you about problems it can see in advance, such as a new row that leaves a required column empty.
+
+### Review and commit
+
+Click **Review & commit**, or press <kbd>⌘S</kbd> on macOS or <kbd>Ctrl+S</kbd> on Windows and Linux. The review shows every statement that will run, exactly as it will run. Commit runs them all in one transaction: either every change is saved or none is. To throw the changes away, click **Discard**.
+
+On a production connection, or when safe mode asks for it, you confirm before the changes run. See [Safety](./safety.md).
+
+If you close a tab with changes still waiting, {brand} asks whether to commit them, discard them, or keep the tab open.
+
+### When a table can't be edited
+
+{brand} needs a way to find each row again, so it only edits tables with a primary key or a unique key whose columns can't be NULL. A table without one opens read-only, with a banner that says why. A connection whose safe mode is **Read-only** can't be edited either.
+
+## Follow a foreign key
+
+A cell that holds a foreign key has a link. Click it to open the referenced table in a new tab, filtered to the row it points to.
+
+## Row details
+
+Press <kbd>Space</kbd> in the grid to open the row detail panel. It shows the active row as a form, one field per column, with its type and a NULL switch.
+
+- Long text gets a multi-line editor, and JSON is formatted and checked as you type.
+- Binary values show their size and the first bytes in hex. **Save to file…** saves the whole value.
+- Very large values load in full when you open them.
+- On a table you can edit, changes in the panel are staged like any other edit.
+
+## Copy
+
+Select cells and press <kbd>⌘C</kbd> on macOS or <kbd>Ctrl+C</kbd> on Windows and Linux to copy them as tab-separated text. Right-click for **Copy with headers**, or **Copy as** CSV, JSON, Markdown or SQL `INSERT` statements.
+
+## How values look
+
+{brand} shows values as the database stores them, without rounding or converting them:
+
+- **NULL** looks different from an empty string, so you can always tell them apart.
+- **Big integers and decimals** are exact, to the last digit.
+- **Dates and times** appear as stored. {brand} never shifts them into your time zone.
+- **JSON, arrays, binary data** and very large values are shown safely, with a short preview in the cell and the full value in the row detail panel.
+
+## Query results
+
+Results in the [SQL editor](./sql-editor.md) use the same grid.
+
+- **Sort and filter locally.** Click a header to sort, or type in **Filter rows** to show only matching rows. Both work once every row has arrived.
+- **Edit results.** A result is editable when it comes from a single table and includes that table's key columns, for example `SELECT * FROM orders WHERE status = 'open'`. Renamed columns (`SELECT name AS n`) still count. Editing works as it does in a table: stage, review, commit. <kbd>⌘S</kbd> or <kbd>Ctrl+S</kbd> commits when there are changes waiting, and saves the query otherwise.
+- **When a result can't be edited**, the grid says why: its columns come from more than one table, its key columns are missing, some columns are computed, or the connection is read-only.

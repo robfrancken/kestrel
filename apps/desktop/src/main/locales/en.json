@@ -4,5 +4,14 @@
   "fatal.copyDiagnostics": "Copy diagnostics",
   "fatal.copied": "Diagnostics copied to the clipboard.",
   "fatal.restart": "Restart",
-  "menu.settings": "Settings…"
+  "menu.settings": "Settings…",
+  "update.ready.title": "Restart to update",
+  "update.ready.body": "{brand} {version} is ready. Restart {brand} to finish updating.",
+  "update.restartNow": "Restart now",
+  "update.later": "Later",
+  "update.available.title": "{brand} {version} is available",
+  "update.available.body": "Click to open its release page and download it.",
+  "whatsNew.title": "What’s new in {brand} {version}",
+  "whatsNew.ok": "OK",
+  "update.open": "Open"
 }

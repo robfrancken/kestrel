@@ -9,10 +9,15 @@
   "scripts": {
     "dev": "node ../../scripts/app-env.mjs electron-vite dev",
     "build": "electron-vite build",
+    "icons": "node build/render-icons.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p src/renderer/tsconfig.json",
-    "package": "electron-vite build && electron-builder --config electron-builder.config.mjs --publish never"
+    "package": "electron-vite build && electron-builder --config electron-builder.config.mjs --publish never",
+    "package:mac": "electron-vite build && electron-builder --config electron-builder.config.mjs --publish never --mac",
+    "package:win": "electron-vite build && electron-builder --config electron-builder.config.mjs --publish never --win",
+    "package:linux": "electron-vite build && electron-builder --config electron-builder.config.mjs --publish never --linux"
   },
   "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
     "@suite/app": "workspace:*",
     "@suite/brand": "workspace:*",
     "@suite/contracts": "workspace:*",
@@ -31,6 +36,7 @@
   },
   "dependencies": {
     "better-sqlite3": "^13.0.3",
+    "electron-updater": "^6.8.9",
     "mysql2": "^3.24.4",
     "pg": "^8.23.0",
     "pg-cursor": "^2.22.0",

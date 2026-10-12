@@ -3,7 +3,7 @@ import { z } from 'zod';
 // Applets of the suite (spec 00 §1.1, 01 §3.3). A later applet adds its id here and its contracts under
 // src/applets/<id>/, and spreads its methods and events into CORE_METHODS and CORE_EVENTS.
 
-/** Lowercase letters and digits, starting with a letter: 'database', 'tinker', 'dev', 'deploy'. */
+/** Lowercase letters and digits, starting with a letter: 'database', 'scratchpad', 'dev', 'deploy'. */
 export const APPLET_ID_PATTERN = /^[a-z][a-z0-9]*$/;
 
 export const AppletIdSchema = z.string().regex(APPLET_ID_PATTERN);

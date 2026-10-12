@@ -1,0 +1,45 @@
+{
+  "version": "{{version}}",
+  "description": "Free and open-source desktop developer tools.",
+  "homepage": "{{homepage}}",
+  "license": "MIT",
+  "architecture": {
+    "64bit": {
+      "url": "{{windowsInstallerUrl}}#/dl.7z",
+      "hash": "{{sha256WindowsLower}}",
+      "installer": {
+        "script": [
+          "Expand-7zipArchive \"$dir\\`$PLUGINSDIR\\app-64.7z\" \"$dir\"",
+          "Remove-Item \"$dir\\`$*\", \"$dir\\Uninst*\" -Recurse -Force"
+        ]
+      }
+    },
+    "arm64": {
+      "url": "{{windowsInstallerUrl}}#/dl.7z",
+      "hash": "{{sha256WindowsLower}}",
+      "installer": {
+        "script": [
+          "Expand-7zipArchive \"$dir\\`$PLUGINSDIR\\app-arm64.7z\" \"$dir\"",
+          "Remove-Item \"$dir\\`$*\", \"$dir\\Uninst*\" -Recurse -Force"
+        ]
+      }
+    }
+  },
+  "shortcuts": [["{{executableName}}.exe", "{{name}}"]],
+  "checkver": {
+    "github": "{{repositoryUrl}}"
+  },
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "{{releaseBase}}/v$version/{{executableName}}-$version-win.exe#/dl.7z"
+      },
+      "arm64": {
+        "url": "{{releaseBase}}/v$version/{{executableName}}-$version-win.exe#/dl.7z"
+      }
+    },
+    "hash": {
+      "url": "$baseurl/SHA256SUMS.txt"
+    }
+  }
+}
