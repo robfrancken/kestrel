@@ -29,6 +29,14 @@ export class Shell {
     return this.tabStrip.getByRole('tab');
   }
 
+  /** The ids of the open tabs, in order (from their `shell.tab.<id>` test ids). */
+  async tabIds(): Promise<string[]> {
+    const testIds = await this.tabs().evaluateAll((tabs) =>
+      tabs.map((tab) => tab.getAttribute('data-testid') ?? ''),
+    );
+    return testIds.map((testId) => testId.slice('shell.tab.'.length));
+  }
+
   tab(title: string | RegExp): Locator {
     return this.tabStrip.getByRole('tab', { name: title });
   }
@@ -121,5 +129,118 @@ export class Shell {
     return this.queryTab()
       .locator('[data-testid^="query.result."][data-testid$=".count"]')
       .filter({ visible: true });
+  }
+
+  /** The result sub-tabs of the query tab on screen, without the messages tab. */
+  resultTabs(): Locator {
+    return this.queryTab()
+      .locator('[data-testid^="query.results.tab."]:not([data-testid="query.results.tab.messages"])')
+      .filter({ visible: true });
+  }
+
+  messagesTab(): Locator {
+    return this.queryTab().getByTestId('query.results.tab.messages');
+  }
+
+  /** The messages tab's rows (one per statement), after opening it. */
+  async messages(): Promise<Locator> {
+    await this.messagesTab().click();
+    return this.queryTab().locator('[data-testid^="query.messages.row."]');
+  }
+
+  /** The run's summary ("Finished", "Cancelled"…). */
+  querySummary(): Locator {
+    return this.queryTab().getByTestId('query.results.summary');
+  }
+
+  queryProgress(): Locator {
+    return this.queryTab().getByTestId('query.results.progress');
+  }
+
+  /** The error a run failed with, shown above the results. */
+  queryRunError(): Locator {
+    return this.queryTab().getByTestId('query.runError');
+  }
+
+  /** A query toolbar control: `run`, `runAll`, `cancel`, `explain`, `format`, `save`, `database`, `schema`, `transaction`… */
+  queryToolbar(control: string): Locator {
+    return this.queryTab().getByTestId(`query.toolbar.${control}`);
+  }
+
+  /** The quick filter of the result on screen. */
+  resultFilter(): Locator {
+    return this.queryTab()
+      .locator('[data-testid^="query.result."][data-testid$=".filter"]')
+      .filter({ visible: true });
+  }
+
+  // History (WP 2.4, Mod+Shift+H), saved queries and the console log (Mod+Shift+L).
+
+  async openHistory(): Promise<Locator> {
+    const panel = this.page.getByTestId('history.panel');
+    if (!(await panel.isVisible())) await this.page.keyboard.press('ControlOrMeta+Shift+H');
+    await expect(panel).toBeVisible();
+    return panel;
+  }
+
+  /** History entries whose text matches. */
+  historyEntries(text?: string | RegExp): Locator {
+    const rows = this.page.getByTestId('history.list').getByRole('listitem');
+    return text === undefined ? rows : rows.filter({ hasText: text });
+  }
+
+  historySearch(): Locator {
+    return this.page.getByTestId('history.search');
+  }
+
+  historyConnectionFilter(): Locator {
+    return this.page.getByTestId('history.filter.connection');
+  }
+
+  /** Reopens a history entry (its "open" action) in a query tab. */
+  async reopenHistory(text: string | RegExp): Promise<void> {
+    const entry = this.historyEntries(text).first();
+    await entry.hover();
+    await entry.locator('[data-testid$=".open"]').click();
+  }
+
+  async openSavedQueries(): Promise<Locator> {
+    const panel = this.page.getByTestId('saved-queries.panel');
+    if (!(await panel.isVisible())) await this.runCommand('Show saved queries', 'savedQueries.show');
+    await expect(panel).toBeVisible();
+    return panel;
+  }
+
+  /** Saves the query tab on screen (Mod+S): name, folder (by its name) and scope. */
+  async saveQuery(
+    name: string,
+    options: { folder?: string; scope?: 'global' | 'connection' } = {},
+  ): Promise<void> {
+    await this.queryToolbar('save').click();
+    const dialog = this.page.getByTestId('saved-queries.save');
+    await expect(dialog).toBeVisible();
+    await this.page.getByTestId('saved-queries.save.name').fill(name);
+    if (options.folder)
+      await this.page.getByTestId('saved-queries.save.folder').selectOption({ label: options.folder });
+    if (options.scope) await this.page.getByTestId('saved-queries.save.scope').selectOption(options.scope);
+    await this.page.getByTestId('saved-queries.save.confirm').click();
+    await expect(dialog).toBeHidden();
+  }
+
+  /** Saved queries and folders in the panel, by their text. */
+  savedItem(text: string | RegExp): Locator {
+    return this.page.getByTestId('saved-queries.panel').getByRole('treeitem').filter({ hasText: text });
+  }
+
+  async openConsoleLog(): Promise<Locator> {
+    const panel = this.page.getByTestId('console-log.panel');
+    if (!(await panel.isVisible())) await this.page.keyboard.press('ControlOrMeta+Shift+L');
+    await expect(panel).toBeVisible();
+    return panel;
+  }
+
+  consoleEntries(text?: string | RegExp): Locator {
+    const entries = this.page.getByTestId('console-log.entry');
+    return text === undefined ? entries : entries.filter({ hasText: text });
   }
 }

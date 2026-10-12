@@ -50,4 +50,20 @@ export class Settings {
   async reset(key: string): Promise<void> {
     await this.page.getByTestId(`settings.setting.${key}.reset`).click();
   }
+
+  /** A command's row in the keymap section (WP 2.7). */
+  keymapRow(commandId: string): Locator {
+    return this.page.getByTestId(`settings.keymap.row.${commandId}`);
+  }
+
+  /** Rebinds a command in the keymap section: record, then press the new keys. Returns the binding shown. */
+  async rebind(commandId: string, keys: string): Promise<Locator> {
+    await this.section('keymap');
+    await this.page.getByTestId('settings.keymap.search').fill(commandId);
+    await this.page.getByTestId(`settings.keymap.${commandId}.record`).click();
+    await this.page.keyboard.press(keys);
+    const binding = this.page.getByTestId(`settings.keymap.row.${commandId}.binding`);
+    await expect(this.page.getByTestId(`settings.keymap.row.${commandId}.source`)).toBeVisible();
+    return binding;
+  }
 }
