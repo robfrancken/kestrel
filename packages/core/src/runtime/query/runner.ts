@@ -28,6 +28,7 @@ import type { SchemaService } from '../schema/service';
 import { keyColumns } from '../table/key';
 import { toEditorPosition } from './positions';
 import { createProgress, type Progress } from './progress';
+import { markFirstRows, markResultOpened } from './test-timings';
 
 // query.run (spec 01 §4.2, 02 §5.10): split with the driver's dialect, pass the safety gate, then run the statements
 // one by one on the tab's session in the background, reporting statementStarted → resultOpened → resultProgress →
@@ -232,10 +233,14 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
           opening = editability(run, columns, sql, current).then(({ editable, notEditableReason }) => {
             results.setEditable(opened.id, editable, notEditableReason);
             events.toOrigin(origin, 'query.resultOpened', { ...base, result: results.info(opened.id) });
+            markResultOpened(runId, statement.index);
+            // Rows that arrived during the key lookup count from now (PERF-3 timings, test builds only).
+            if (rowCount > 0) markFirstRows(runId, statement.index);
             announced = true;
           });
         },
         async onRows(rows) {
+          markFirstRows(runId, statement.index);
           if (!writer || truncated) return;
           let take = rows;
           if (maxRows > 0 && rowCount + rows.length > maxRows) {

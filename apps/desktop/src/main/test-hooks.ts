@@ -43,6 +43,13 @@ export interface MainTestHooks {
   }>;
   /** Every process's type, pid and working set in KB (`app.getAppMetrics()`), for PERF-2 and PERF-6 (04 §6). */
   appMetrics(): { type: string; pid: number; workingSetKb: number }[];
+  /**
+   * The core's per-statement timestamps (wall-clock ms): when query.resultOpened went out and when the first rows
+   * came from the driver, most recent last. For PERF-3 (04 §6).
+   */
+  queryTimings(): Promise<
+    { runId: string; statementIndex: number; resultOpenedAt: number; firstRowsAt: number | null }[]
+  >;
 }
 
 export function isTestBuild(env: Record<string, string | undefined> = process.env): boolean {
