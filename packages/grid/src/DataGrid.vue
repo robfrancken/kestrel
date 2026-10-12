@@ -202,7 +202,6 @@ const gutterWidth = computed(() =>
 );
 const frozenWidth = computed(() => gutterWidth.value + layout.value.pinnedWidth);
 const totalWidth = computed(() => frozenWidth.value + layout.value.scrollingWidth);
-const rowsHeight = computed(() => totalRows.value * rowHeight.value);
 
 /** Pinned columns with their left offset inside the frozen pane. */
 const pinnedColumns = computed(() => {
@@ -215,7 +214,13 @@ const pinnedColumns = computed(() => {
 });
 
 const viewport = ref<HTMLElement | null>(null);
-const rowVirtualizer = useRowVirtualizer(viewport, {
+const {
+  virtualizer: rowVirtualizer,
+  shift: rowShift,
+  canvasHeight: rowsHeight,
+  offset: rowsOffset,
+  scrollToOffset,
+} = useRowVirtualizer(viewport, {
   count: () => totalRows.value,
   rowHeight: () => rowHeight.value,
   headerHeight: () => headerHeight.value,
@@ -255,7 +260,8 @@ const INSERTED_ROW: readonly CellValue[] = Object.freeze([]);
  */
 const rows = computed<RenderRow[]>(() => {
   void props.source.version.value;
-  const offset = headerHeight.value;
+  // Row positions inside the rows canvas: past the browser's height cap it is shorter than the rows (rowShift).
+  const offset = headerHeight.value - rowShift.value;
   const state = props.editState;
   const rowCount = props.source.rowCount.value;
   return rowVirtualizer.value.getVirtualItems().map((item) => {
@@ -441,7 +447,7 @@ const bulkCells = () => selectedCells(selection.value.ranges) ?? [];
 const editorBox = computed(() => {
   const target = editor.editing.value;
   if (!target) return null;
-  const top = target.row * rowHeight.value;
+  const top = target.row * rowHeight.value + rowShift.value;
   const pinnedCount = layout.value.pinned.length;
   if (target.col < pinnedCount) {
     const column = pinnedColumns.value[target.col];
@@ -490,7 +496,10 @@ watch(
 
 const NO_MODS = { shift: false, mod: false };
 
-/** Scrolls the cell at `pos` into view through the viewport; the virtualizers follow the scroll. */
+/**
+ * Scrolls the cell at `pos` into view through the viewport; the virtualizers follow the scroll. Vertically it
+ * works in the full-size content (rowsOffset), which past the browser's height cap is taller than the canvas.
+ */
 function reveal(pos: CellPos): void {
   const el = viewport.value;
   if (!el) return;
@@ -505,12 +514,13 @@ function reveal(pos: CellPos): void {
     right = left + (scrolling[pos.col - pinnedCount]?.width ?? 0);
   }
   const size = viewportSize();
+  const offset = rowsOffset();
   const next = scrollIntoView(
-    { scrollTop: el.scrollTop, scrollLeft: el.scrollLeft, ...size },
+    { scrollTop: offset, scrollLeft: el.scrollLeft, ...size },
     { top, bottom: top + rowHeight.value, left, right },
     { top: headerHeight.value, left: frozenWidth.value },
   );
-  if (next.top !== el.scrollTop) el.scrollTop = next.top;
+  if (next.top !== offset) scrollToOffset(next.top);
   if (next.left !== el.scrollLeft) el.scrollLeft = next.left;
 }
 

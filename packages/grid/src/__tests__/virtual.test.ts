@@ -2,7 +2,17 @@ import { describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 
 import { layoutColumns } from '../columns';
-import { flushFrames, makeColumns, makeSource, render, rowsIn, scrollTo, useGridHarness } from './helpers';
+import { MAX_SCROLL_HEIGHT, scrollTopFor } from '../virtual/scale';
+import {
+  flushFrames,
+  makeColumns,
+  makeSource,
+  render,
+  rowsIn,
+  scrollTo,
+  useGridHarness,
+  VIEWPORT,
+} from './helpers';
 
 // WP 1.9 item 1: rows and columns virtualized, placeholders while rows load, sticky header, gutter, pinned
 // columns and alternate shading.
@@ -90,7 +100,14 @@ describe('<DataGrid> virtualization (WP 1.9 item 1)', () => {
     expect(start).toBe(0);
     expect(end).toBeGreaterThan(20);
     ensureRange.mockClear();
-    for (let step = 1; step <= 5; step++) await scrollTo(wrapper, 24 * 1000 * step);
+    // 1,000,000 rows are past the browser's height cap: scroll to where row 1000 × step is at the top.
+    const geometry = {
+      rowCount: 1_000_000,
+      rowHeight: 24,
+      headerHeight: 28,
+      viewportHeight: VIEWPORT.height,
+    };
+    for (let step = 1; step <= 5; step++) await scrollTo(wrapper, scrollTopFor(geometry, 24 * 1000 * step));
     flushFrames();
     expect(ensureRange).toHaveBeenCalledTimes(1);
     const [from, to] = ensureRange.mock.calls[0]!;
@@ -161,6 +178,54 @@ describe('<DataGrid> virtualization (WP 1.9 item 1)', () => {
     expect(comfortable.get('[data-pane="scroll"] [data-row="2"]').attributes('style')).toContain(
       'translateY(56px)',
     );
+  });
+
+  it('scrolls a result taller than the browser allows to its last row (C2 fix G4)', async () => {
+    const columns = makeColumns(5);
+    const { source, load } = makeSource(1_000_000, columns);
+    load(999_900, 1_000_000);
+    load(500_000, 500_100);
+    const wrapper = await render(source);
+    const canvas = wrapper.get('.grid-canvas').element as HTMLElement;
+    const height = parseFloat(canvas.style.height);
+    expect(height).toBeLessThanOrEqual(MAX_SCROLL_HEIGHT + 100);
+    const rowTop = (row: number) =>
+      Number(
+        /translateY\((-?[\d.]+)px\)/.exec(
+          wrapper.get(`[data-pane="scroll"] [data-row="${row}"]`).attributes('style') ?? '',
+        )?.[1],
+      );
+
+    // The very end: the last row is rendered, inside the canvas, flush with the viewport's bottom edge.
+    const end = height - VIEWPORT.height;
+    await scrollTo(wrapper, end);
+    const indexes = rowsIn(wrapper, 'scroll').map((row) => Number(row.attributes('data-row')));
+    expect(Math.max(...indexes)).toBe(999_999);
+    const header =
+      height -
+      parseFloat(
+        wrapper
+          .get('.grid-body')
+          .attributes('style')!
+          .replace(/.*height:\s*/, ''),
+      );
+    expect(header + rowTop(999_999) + 24).toBeCloseTo(end + VIEWPORT.height, 0);
+    expect(wrapper.get('[data-pane="scroll"] [data-row="999999"]').attributes('aria-rowindex')).toBe(
+      '1000001',
+    );
+    expect(wrapper.get('[data-pane="scroll"] [data-row="999999"] [data-column="c1"]').text()).toBe(
+      'c1:999999',
+    );
+
+    // Halfway down the scrollbar is halfway through the rows, and rows sit one row height apart.
+    await scrollTo(wrapper, Math.round(end / 2));
+    const middle = rowsIn(wrapper, 'scroll').map((row) => Number(row.attributes('data-row')));
+    expect(middle.some((row) => Math.abs(row - 500_000) < 50)).toBe(true);
+    const first = Math.min(...middle);
+    expect(rowTop(first + 1) - rowTop(first)).toBe(24);
+    // The rows near the viewport are positioned inside the capped canvas, around the scroll position.
+    expect(rowTop(first + 8)).toBeGreaterThan(Math.round(end / 2) - 200);
+    expect(rowTop(first + 8)).toBeLessThan(Math.round(end / 2) + VIEWPORT.height);
   });
 
   it('keeps no row data of its own', async () => {
