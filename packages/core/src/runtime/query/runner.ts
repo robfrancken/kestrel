@@ -21,6 +21,7 @@ import type { RuntimeSession } from '../managed-session';
 import { summarize } from '../safety';
 import { toEditorPosition } from './positions';
 import { createProgress, type Progress } from './progress';
+import { markFirstRows, markResultOpened } from './test-timings';
 
 // query.run (spec 01 §4.2, 02 §5.10): split with the driver's dialect, pass the safety gate, then run the statements
 // one by one on the tab's session in the background, reporting statementStarted → resultOpened → resultProgress →
@@ -162,8 +163,10 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
               events.toOrigin(origin, 'query.resultProgress', { resultId: opened.id, rowCount: count }),
           });
           events.toOrigin(origin, 'query.resultOpened', { ...base, result: results.info(opened.id) });
+          markResultOpened(runId, statement.index);
         },
         async onRows(rows) {
+          markFirstRows(runId, statement.index);
           if (!writer || truncated) return;
           let take = rows;
           if (maxRows > 0 && rowCount + rows.length > maxRows) {

@@ -1,11 +1,17 @@
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { startCore } from '@suite/core';
+import { enableQueryTimings, queryTimings, startCore } from '@suite/core';
 import Database from 'better-sqlite3';
 
 import { parseCoreArgs } from './main/core-args';
-import { SHUTDOWN_MESSAGE, TEST_SECRETS_MESSAGE, TEST_SECRETS_RESULT_MESSAGE } from './shared/handshake';
+import {
+  SHUTDOWN_MESSAGE,
+  TEST_QUERY_TIMINGS_MESSAGE,
+  TEST_QUERY_TIMINGS_RESULT_MESSAGE,
+  TEST_SECRETS_MESSAGE,
+  TEST_SECRETS_RESULT_MESSAGE,
+} from './shared/handshake';
 
 // The core utility process (spec 01 §2.2). The main process forks it with its paths and log level (core-args.ts).
 
@@ -73,5 +79,20 @@ if (process.env['SUITE_TEST'] === '1') {
         });
       }
     })();
+  });
+}
+
+// Test builds only (SUITE_TEST=1): record when each statement's result opened and its first rows arrived, and hand
+// them to the main process on request, for the PERF-3 benchmark (WP 3.3, 04 §6).
+if (process.env['SUITE_TEST'] === '1') {
+  enableQueryTimings();
+  process.parentPort.on('message', (event: { data: unknown }) => {
+    const data = event.data as { type?: unknown; id?: unknown } | null;
+    if (data?.type !== TEST_QUERY_TIMINGS_MESSAGE) return;
+    process.parentPort.postMessage({
+      type: TEST_QUERY_TIMINGS_RESULT_MESSAGE,
+      id: data.id,
+      timings: queryTimings(),
+    });
   });
 }

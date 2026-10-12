@@ -2,6 +2,8 @@
 export { startCore } from './start';
 export type { CoreHandle, StartCoreOptions } from './start';
 export { WINDOW_PORT_MESSAGE } from './server/ports';
+export { enableQueryTimings, queryTimings } from './runtime/query/test-timings';
+export type { QueryTiming } from './runtime/query/test-timings';
 export type { ParentPortLike } from './server/ports';
 export { defineHandlers, pendingHandlers } from './server/handlers';
 export type { CoreHandler, CoreHandlerMap, HandlerContext } from './server/handlers';

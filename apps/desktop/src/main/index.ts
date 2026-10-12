@@ -18,6 +18,8 @@ import {
   CORE_RESTARTED_CHANNEL,
   IPC,
   PRELOAD_ARG,
+  TEST_QUERY_TIMINGS_MESSAGE,
+  TEST_QUERY_TIMINGS_RESULT_MESSAGE,
   TEST_SECRETS_MESSAGE,
   TEST_SECRETS_RESULT_MESSAGE,
 } from '../shared/handshake';
@@ -261,6 +263,20 @@ function main(): void {
           };
           core.on('message', onCoreMessage);
           core.postMessage({ type: TEST_SECRETS_MESSAGE, id, plaintext });
+        }),
+      queryTimings: () =>
+        new Promise((resolve, reject) => {
+          const core = currentCore;
+          if (!core) return reject(new Error('The core is not running.'));
+          const id = Math.random().toString(36).slice(2);
+          const onCoreMessage = (message: unknown): void => {
+            const data = message as { type?: unknown; id?: unknown; timings?: unknown } | null;
+            if (data?.type !== TEST_QUERY_TIMINGS_RESULT_MESSAGE || data.id !== id) return;
+            core.off('message', onCoreMessage);
+            resolve((data.timings ?? []) as never);
+          };
+          core.on('message', onCoreMessage);
+          core.postMessage({ type: TEST_QUERY_TIMINGS_MESSAGE, id });
         }),
       coreDriverCount: () => callCore(async (client) => (await client.drivers.list()).length),
       appMetrics: () =>
