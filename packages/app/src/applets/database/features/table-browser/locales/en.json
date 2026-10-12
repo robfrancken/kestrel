@@ -76,7 +76,8 @@
       "all": "All of",
       "any": "Any of",
       "sqlTitle": "Filter SQL",
-      "sqlDescription": "The query these filters run, from table.sql."
+      "sqlDescription": "The query these filters run.",
+      "openInQuery": "Open in new query tab"
     },
     "operator": {
       "eq": "=",
@@ -155,6 +156,8 @@
       "filter": "Filter",
       "columnMenu": "Column menu",
       "hideColumn": "Hide column",
+      "pinColumn": "Pin column",
+      "unpinColumn": "Unpin column",
       "columns": "Columns",
       "resize": "Resize column",
       "primaryKey": "Primary key",
@@ -164,6 +167,7 @@
       "copyWithHeaders": "Copy with headers",
       "copyAs": "Copy as",
       "copyCsv": "CSV",
+      "copyCsvWithHeaders": "CSV with headers",
       "copyJson": "JSON",
       "copyMarkdown": "Markdown",
       "copySqlInsert": "SQL INSERT",

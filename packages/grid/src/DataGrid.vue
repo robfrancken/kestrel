@@ -546,11 +546,18 @@ function reveal(pos: CellPos): void {
   if (next.left !== el.scrollLeft) el.scrollLeft = next.left;
 }
 
+/** Set by Escape: the next Tab leaves the grid instead of moving the active cell. */
+let tabLeaves = false;
+
 function onKeydown(event: KeyboardEvent): void {
   // Keys aimed at a control inside the grid (a header button, a menu) belong to that control.
   if (event.target !== viewport.value) return;
   const action = gridKeyAction(event, platform);
-  if (!action) return;
+  // Escape, then Tab or Shift+Tab, leaves the grid from any cell: Tab otherwise walks every cell (WP 3.6, A11Y-11).
+  const leaving = tabLeaves && action?.type === 'move' && action.motion.kind === 'tab';
+  // A bare modifier (Shift on its way to Shift+Tab) keeps the way out open.
+  if (!['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) tabLeaves = action?.type === 'escape';
+  if (!action || leaving) return;
   const state = selection.value;
   switch (action.type) {
     case 'move': {
@@ -802,7 +809,8 @@ function onSelectColumn(key: string, extend: boolean): void {
 // Accessibility (WP 1.9 item 10). The focused scroll element is the grid; it points at the active cell with
 // aria-activedescendant while that cell is rendered (a jump scrolls it in first). A row's pinned and scrolling
 // parts are two ARIA rows with the same aria-rowindex: axe and the WAI-ARIA tree need gridcells inside a row
-// element, and the panes keep them in separate DOM parents (aria-owns doesn't reparent them for axe).
+// element, and the panes keep them in separate DOM parents (aria-owns doesn't reparent them for axe). A part with
+// no columns of its own is role="none" and carries no row attributes (WP 3.6, A11Y-1).
 const gridId = useId();
 
 const activeDescendant = computed(() => {
@@ -959,8 +967,8 @@ const px = (value: number) => `${value}px`;
                   :data-inserted="row.overlay.inserted ? '' : undefined"
                   :data-deleted="row.overlay.deleted ? '' : undefined"
                   :data-placeholder="row.cells ? undefined : ''"
-                  :aria-rowindex="ariaRowIndex(row.index)"
-                  :aria-busy="row.cells ? undefined : 'true'"
+                  :aria-rowindex="pinnedColumns.length ? ariaRowIndex(row.index) : undefined"
+                  :aria-busy="pinnedColumns.length && !row.cells ? 'true' : undefined"
                   :style="{ transform: `translateY(${row.top}px)` }"
                 >
                   <div
@@ -1056,8 +1064,8 @@ const px = (value: number) => `${value}px`;
                   :data-inserted="row.overlay.inserted ? '' : undefined"
                   :data-deleted="row.overlay.deleted ? '' : undefined"
                   :data-placeholder="row.cells ? undefined : ''"
-                  :aria-rowindex="ariaRowIndex(row.index)"
-                  :aria-busy="row.cells ? undefined : 'true'"
+                  :aria-rowindex="scrollingColumns.length ? ariaRowIndex(row.index) : undefined"
+                  :aria-busy="scrollingColumns.length && !row.cells ? 'true' : undefined"
                   :style="{ transform: `translateY(${row.top}px)` }"
                 >
                   <template v-if="row.cells">
@@ -1153,6 +1161,13 @@ const px = (value: number) => `${value}px`;
   overflow: auto;
   outline: none;
   overscroll-behavior: contain;
+}
+
+/* Focused before any cell is active, the grid itself shows the focus ring; once a cell is active, that cell's
+   ring is the indicator (WP 3.6, A11Y-12). */
+.grid-viewport:focus-visible:not([aria-activedescendant]) {
+  outline: 2px solid var(--grid-active-cell);
+  outline-offset: -2px;
 }
 
 .grid-canvas {

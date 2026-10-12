@@ -2,6 +2,7 @@ import type { CompletionSchema, ObjectKind } from '@suite/contracts';
 
 import type { MysqlSession } from '../session';
 import { lit, queryText, str, SYSTEM_DATABASES } from './catalog';
+import { BUILTIN_FUNCTIONS } from './functions';
 
 // `completion()` (WP 1.2 item 9). Databases play the part of schemas: tables and columns of the current database,
 // table names only for the other user databases. The payload is capped at about 5 MB, other databases going first.
@@ -45,13 +46,16 @@ export async function readCompletion(session: MysqlSession, database: string): P
     } else tables.push({ schema: database, name: str(name), kind, columns: cols });
   }
 
-  const functions = (
-    await queryText(
-      session,
-      `SELECT ROUTINE_NAME FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = ${db} ` +
-        "AND ROUTINE_TYPE = 'FUNCTION' ORDER BY ROUTINE_NAME",
-    )
-  ).map(([name]) => ({ schema: database, name: str(name), signature: null }));
+  const routines = await queryText(
+    session,
+    `SELECT ROUTINE_NAME FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = ${db} ` +
+      "AND ROUTINE_TYPE = 'FUNCTION' ORDER BY ROUTINE_NAME",
+  );
+  // The database's own functions, then the built-ins (#71), which have no schema.
+  const functions: CompletionSchema['functions'] = [
+    ...routines.map(([name]) => ({ schema: database, name: str(name), signature: null })),
+    ...BUILTIN_FUNCTIONS.map((name) => ({ schema: null, name, signature: null })),
+  ];
 
   const others = databases.filter((d) => d !== database && !SYSTEM_DATABASES.has(d.toLowerCase()));
   if (others.length > 0 && size <= MAX_PAYLOAD) {

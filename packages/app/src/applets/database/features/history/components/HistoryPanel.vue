@@ -221,7 +221,7 @@ onBeforeUnmount(() => {
       data-testid="history.empty"
     >
       <EmptyState
-        :title="t('history.empty.title')"
+        :title="filtered ? t('history.empty.noMatchTitle') : t('history.empty.title')"
         :description="filtered ? t('history.empty.noMatch') : t('history.empty.description')"
       />
     </div>

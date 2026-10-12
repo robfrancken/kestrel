@@ -5,8 +5,9 @@ import { computed, ref, shallowRef, watch } from 'vue';
 import { useConnectionsStore } from '../../../../../shell/stores/connections';
 import { useWorkspaceStore } from '../../../../../shell/stores/workspace';
 import type { FeatureContext } from '../../../../../shell/types';
-import { createDebouncedSearch } from '../composables/filter';
+import { createDebouncedSearch, scopesToLoad } from '../composables/filter';
 import { affectedScopes, type Invalidation } from '../composables/invalidation';
+import { versionLabel } from '../composables/version-label';
 import { groupId, objectId, scopeKey } from '../composables/tree-model';
 
 // The explorer's state for the active connection (WP 2.1). The top level is a list of scopes: the visible schemas
@@ -65,6 +66,13 @@ export const useExplorerStore = defineStore('explorer', () => {
   const info = computed(() => (connectionId.value ? (connections.infos[connectionId.value] ?? null) : null));
   const capabilities = computed<DriverCapabilities | null>(() => info.value?.capabilities ?? null);
   const config = computed(() => connections.byId(connectionId.value));
+  /** Each engine's display name, from drivers.list, for the header's server version. */
+  const engineNames = shallowRef<ReadonlyMap<string, string>>(new Map());
+  const serverVersion = computed(() =>
+    info.value
+      ? versionLabel(info.value.serverVersion, engineNames.value.get(info.value.engine) ?? null)
+      : '',
+  );
   const tabSet = (): { database: string | null; schema: string | null } | null =>
     workspace.connections.find((c) => c.connectionId === connectionId.value) ?? null;
 
@@ -288,7 +296,10 @@ export const useExplorerStore = defineStore('explorer', () => {
   );
 
   /** Binds the store to the shell; returns the function that unbinds it. */
-  /** Above this many objects in a loaded scope, the filter also asks schema.search (spec WP 2.1 item 3). */
+  /**
+   * Above this many objects in a loaded scope, the filter also asks schema.search (spec WP 2.1 item 3). It asks too
+   * while any shown scope isn't loaded yet, and loads the scopes with hits, so the filter finds their objects (#72).
+   */
   const SEARCH_THRESHOLD = 5000;
   const search = createDebouncedSearch(
     async (text, signal) => {
@@ -296,16 +307,22 @@ export const useExplorerStore = defineStore('explorer', () => {
       const big = new Set(
         [...objects.value].filter(([, nodes]) => nodes.length > SEARCH_THRESHOLD).map(([k]) => k),
       );
-      if (id === null || big.size === 0) return new Map<string, Map<string, number[]>>();
+      const unloaded = new Set(scopes.value.map((s) => s.key).filter((k) => !objects.value.has(k)));
+      if (id === null || (big.size === 0 && unloaded.size === 0))
+        return new Map<string, Map<string, number[]>>();
       const { items } = await core().schema.search({ connectionId: id, query: text, limit: 500 }, { signal });
       const hits = new Map<string, Map<string, number[]>>();
+      const hitKeys: string[] = [];
       for (const item of items) {
         const key = scopeKey(item.ref.database, item.ref.schema);
+        hitKeys.push(key);
         if (!big.has(key)) continue;
         const names = hits.get(key) ?? new Map<string, number[]>();
         names.set(item.ref.name, item.highlights);
         hits.set(key, names);
       }
+      const toLoad = scopesToLoad(hitKeys, unloaded, loading.value);
+      if (!signal.aborted) await Promise.all(toLoad.map((key) => loadScope(key)));
       return hits;
     },
     (hits) => (searchHits.value = hits ?? new Map()),
@@ -381,6 +398,11 @@ export const useExplorerStore = defineStore('explorer', () => {
   function bind(context: FeatureContext): () => void {
     ctx = context;
     const unlisten = context.core.on('schema.invalidated', (event) => void invalidated(event));
+    void context.core.drivers.list().then(
+      (list) => (engineNames.value = new Map(list.map((d) => [d.engine, d.displayName]))),
+      // Without the names the header shows the server's own version string.
+      () => undefined,
+    );
     const stop = watch(
       () => [workspace.activeConnectionId, connections.infos] as const,
       () => void follow(),
@@ -421,6 +443,7 @@ export const useExplorerStore = defineStore('explorer', () => {
     searchHits,
     setFilter,
     info,
+    serverVersion,
     capabilities,
     config,
     scopes,

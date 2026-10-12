@@ -13,6 +13,7 @@
     "test:web": "playwright test -c ../../playwright.config.ts --project browser"
   },
   "dependencies": {
+    "@lucide/vue": "^1.49.0",
     "@suite/brand": "workspace:*",
     "@suite/contracts": "workspace:*",
     "@suite/grid": "workspace:*",
@@ -21,7 +22,6 @@
     "@suite/sql-editor": "workspace:*",
     "@suite/sql-tools": "workspace:*",
     "@suite/ui-kit": "workspace:*",
-    "@lucide/vue": "^1.49.0",
     "@vueuse/core": "^15.0.0",
     "pinia": "^4.0.3",
     "uuid": "^14.0.2",
@@ -30,6 +30,7 @@
     "vue-sonner": "^2.0.9"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.13.0",
     "@tailwindcss/vite": "^4.3.3",
     "@vitejs/plugin-vue": "^6.0.9",
     "tailwindcss": "^4.3.3",

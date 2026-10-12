@@ -1,0 +1,253 @@
+import { expect, type Page } from '@playwright/test';
+
+import { runFromPalette } from '../_harness';
+
+// The main screens of the app in mock mode (WP 3.6 Task 1), each reached with data and in the state a user sees it
+// in: open menus and dialogs included. Shared by the axe audit and the scaling and motion specs.
+
+export const PROD_EU = '0191f0a0-0000-7000-8000-000000000001';
+export const LOCAL_SQLITE = '0191f0a0-0000-7000-8000-000000000004';
+
+/** Opens a connection from Open Anything; answers SSH host-key prompts and the password prompt when asked. */
+export async function openConnection(page: Page, name: string, id: string): Promise<void> {
+  await page.keyboard.press('ControlOrMeta+P');
+  await expect(page.getByTestId('openAnything.input')).toBeFocused();
+  await page.keyboard.type(name);
+  await expect(page.getByTestId(`openAnything.item.connection.${id}`)).toBeVisible();
+  await page.keyboard.press('Enter');
+  const header = page.getByTestId('explorer.header.name');
+  const hostKey = page.getByTestId('connections.prompt.hostKey.acceptOnce');
+  const secret = page.getByTestId('connections.prompt.secret.input');
+  for (let i = 0; i < 10; i++) {
+    await expect(header.or(hostKey).or(secret).first()).toBeVisible();
+    if (await hostKey.isVisible()) {
+      await hostKey.focus();
+      await page.keyboard.press('Enter');
+      await expect(hostKey).toBeHidden();
+    } else if (await secret.isVisible()) {
+      await secret.focus();
+      await page.keyboard.type('password');
+      await page.keyboard.press('Enter');
+      await expect(secret).toBeHidden();
+    } else break;
+  }
+  await expect(header).toHaveText(name);
+}
+
+export const openSqlite = (page: Page): Promise<void> => openConnection(page, 'local.sqlite', LOCAL_SQLITE);
+
+/** Opens a table's data from Open Anything. */
+export async function openTable(page: Page, name: string): Promise<void> {
+  await page.keyboard.press('ControlOrMeta+P');
+  await expect(page.getByTestId('openAnything.input')).toBeFocused();
+  await page.keyboard.type(name);
+  await expect(page.locator('[data-testid^="openAnything.item."]').first()).toContainText(name);
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('tableBrowser.tab')).toBeVisible();
+  await expect(cell(page, 0).first()).toBeVisible();
+}
+
+export const cell = (page: Page, row: number) => page.locator(`[data-row="${row}"] [role="gridcell"]`);
+
+/** A query tab with `sql` run, its results shown. */
+export async function runQuery(page: Page, sql: string): Promise<void> {
+  await runFromPalette(page, 'New query tab');
+  const editor = page.locator('[data-testid="query.editor"] .cm-content');
+  await expect(editor).toBeVisible();
+  await editor.click();
+  await page.keyboard.type(sql);
+  await page.keyboard.press('ControlOrMeta+Shift+Enter');
+  await expect(
+    page.locator('[data-testid^="query.result."] [data-testid="grid.root"]').first(),
+  ).toBeVisible();
+}
+
+export interface Screen {
+  name: string;
+  /** Reaches the screen from a freshly opened app. */
+  open(page: Page): Promise<void>;
+}
+
+export const SCREENS: Screen[] = [
+  {
+    name: 'welcome',
+    open: async (page) => {
+      await expect(page.getByTestId('connections.welcome')).toBeVisible();
+    },
+  },
+  {
+    name: 'connection form',
+    open: async (page) => {
+      await runFromPalette(page, 'New connection');
+      await expect(page.getByTestId('connections.form')).toBeVisible();
+    },
+  },
+  {
+    name: 'opening prompt',
+    open: async (page) => {
+      await page.keyboard.press('ControlOrMeta+P');
+      await expect(page.getByTestId('openAnything.input')).toBeFocused();
+      await page.keyboard.type('prod-eu');
+      await expect(page.getByTestId(`openAnything.item.connection.${PROD_EU}`)).toBeVisible();
+      await page.keyboard.press('Enter');
+      await expect(page.getByTestId('connections.prompt.hostKey.acceptOnce')).toBeVisible({
+        timeout: 20_000,
+      });
+    },
+  },
+  {
+    name: 'explorer',
+    open: async (page) => {
+      await openConnection(page, 'prod-eu', PROD_EU);
+      await expect(page.locator('[data-testid^="explorer.node.table."]').first()).toBeVisible();
+    },
+  },
+  {
+    name: 'open anything',
+    open: async (page) => {
+      await openSqlite(page);
+      await page.keyboard.press('ControlOrMeta+P');
+      await expect(page.getByTestId('openAnything.input')).toBeFocused();
+      await page.keyboard.type('cust');
+      await expect(page.locator('[data-testid^="openAnything.item."]').first()).toBeVisible();
+    },
+  },
+  {
+    name: 'table browser with filters',
+    open: async (page) => {
+      await openSqlite(page);
+      await openTable(page, 'customers');
+      await runFromPalette(page, 'Toggle filters');
+      await page.getByTestId('tableBrowser.filters.add').click();
+      await expect(page.locator('[data-testid^="tableBrowser.filters.value."]').first()).toBeVisible();
+    },
+  },
+  {
+    name: 'table browser filter SQL',
+    open: async (page) => {
+      await openSqlite(page);
+      await openTable(page, 'customers');
+      await runFromPalette(page, 'Toggle filters');
+      await page.getByTestId('tableBrowser.filters.showSql').click();
+      await expect(page.getByTestId('tableBrowser.filters.sqlPreview')).toContainText('SELECT');
+    },
+  },
+  {
+    name: 'table browser row detail',
+    open: async (page) => {
+      await openSqlite(page);
+      await openTable(page, 'customers');
+      await cell(page, 0).nth(1).click();
+      await runFromPalette(page, 'Toggle row detail');
+      await expect(page.getByTestId('rowDetail.panel')).toBeVisible();
+    },
+  },
+  {
+    name: 'table browser review',
+    open: async (page) => {
+      await openSqlite(page);
+      await openTable(page, 'customers');
+      await cell(page, 0).nth(1).dblclick();
+      await page.keyboard.press('ControlOrMeta+A');
+      await page.keyboard.type('Changed');
+      await page.keyboard.press('Enter');
+      await page.getByTestId('tableBrowser.toolbar.review').click();
+      await expect(page.getByTestId('edits.review')).toBeVisible();
+    },
+  },
+  {
+    name: 'query results',
+    open: async (page) => {
+      await openSqlite(page);
+      await runQuery(page, 'SELECT * FROM customers;');
+    },
+  },
+  {
+    name: 'query messages',
+    open: async (page) => {
+      await openSqlite(page);
+      await runQuery(page, 'SELECT * FROM customers;');
+      await page.getByTestId('query.results.tab.messages').click();
+      await expect(page.getByTestId('query.messages')).toBeVisible();
+    },
+  },
+  {
+    name: 'query history',
+    open: async (page) => {
+      await openSqlite(page);
+      await runQuery(page, 'SELECT * FROM customers;');
+      await runFromPalette(page, 'Show query history');
+      await expect(page.getByTestId('history.panel')).toBeVisible();
+    },
+  },
+  {
+    name: 'saved queries',
+    open: async (page) => {
+      await openSqlite(page);
+      await runFromPalette(page, 'Show saved queries');
+      await expect(page.getByTestId('saved-queries.panel')).toBeVisible();
+    },
+  },
+  {
+    name: 'console log',
+    open: async (page) => {
+      await openSqlite(page);
+      await runQuery(page, 'SELECT * FROM customers;');
+      await runFromPalette(page, 'Toggle console log');
+      await expect(page.getByTestId('console-log.panel')).toBeVisible();
+    },
+  },
+  {
+    name: 'structure editor',
+    open: async (page) => {
+      await openSqlite(page);
+      await openTable(page, 'customers');
+      await page.getByTestId('tableBrowser.toolbar.structure').click();
+      await expect(page.getByTestId('structure.loaded')).toBeAttached();
+    },
+  },
+  {
+    name: 'export dialog',
+    open: async (page) => {
+      await openSqlite(page);
+      await openTable(page, 'customers');
+      await page.getByTestId('tableBrowser.toolbar.contribution.transfer.export').click();
+      await expect(page.getByTestId('transfer.export.dialog')).toBeVisible();
+    },
+  },
+  {
+    name: 'jobs panel',
+    open: async (page) => {
+      await openSqlite(page);
+      await openTable(page, 'customers');
+      await page.getByTestId('tableBrowser.toolbar.contribution.transfer.export').click();
+      await page.getByTestId('transfer.export.path').fill('/tmp/customers.csv');
+      await page.getByTestId('transfer.export.start').click();
+      await page.getByTestId('transfer.jobs.status').click();
+      await expect(page.getByTestId('transfer.jobs.panel')).toBeVisible();
+    },
+  },
+  {
+    name: 'settings',
+    open: async (page) => {
+      await runFromPalette(page, 'Open settings');
+      await expect(page.getByTestId('settings.view')).toBeVisible();
+    },
+  },
+  {
+    name: 'keymap',
+    open: async (page) => {
+      await runFromPalette(page, 'Open settings');
+      await page.getByTestId('settings.sections.keymap').click();
+      await expect(page.getByTestId('settings.keymap')).toBeVisible();
+    },
+  },
+  {
+    name: 'command palette',
+    open: async (page) => {
+      await openSqlite(page);
+      await page.keyboard.press('ControlOrMeta+Shift+P');
+      await expect(page.getByTestId('shell.palette.input')).toBeFocused();
+    },
+  },
+];

@@ -46,6 +46,7 @@ export async function toolStatus(
   name: string,
   file: string | null,
   server: number | null,
+  engine?: EngineId,
 ): Promise<ToolStatus> {
   if (file === null)
     return {
@@ -58,7 +59,7 @@ export async function toolStatus(
   const text = await toolVersion(file);
   if (text === null)
     return { name, path: file, version: null, compatible: null, note: `${file} --version failed.` };
-  const { compatible, note } = compatibility(name, parseVersion(text).major, server);
+  const { compatible, note } = compatibility(name, parseVersion(text).major, server, engine);
   return { name, path: file, version: text, compatible, ...(note ? { note } : {}) };
 }
 
@@ -72,12 +73,14 @@ export async function toolStatuses(
   const info = services.connections.info(connectionId);
   const server = info ? serverMajor(config.engine, info.serverVersionNumber) : null;
   const search = toolSearch(services, overrides);
-  return Promise.all([...dump, ...restore].map((name) => toolStatus(name, locateTool(name, search), server)));
+  return Promise.all(
+    [...dump, ...restore].map((name) => toolStatus(name, locateTool(name, search), server, config.engine)),
+  );
 }
 
 /**
  * The first of `names` that is installed and suits the server. TOOL_NOT_FOUND when none is installed, TOOL_FAILED
- * when the only ones found are too old.
+ * when the only ones found don't suit the server.
  */
 export async function chooseTool(
   services: CoreServices,
@@ -90,7 +93,7 @@ export async function chooseTool(
   const search = toolSearch(services);
   let tooOld: ToolStatus | null = null;
   for (const name of names) {
-    const status = await toolStatus(name, locateTool(name, search), server);
+    const status = await toolStatus(name, locateTool(name, search), server, config.engine);
     if (status.path === null) continue;
     if (status.compatible === false) {
       tooOld ??= status;
@@ -98,7 +101,7 @@ export async function chooseTool(
     }
     return { name, path: status.path };
   }
-  if (tooOld) throw ftError('TOOL_FAILED', tooOld.note ?? `${tooOld.name} is too old for this server`);
+  if (tooOld) throw ftError('TOOL_FAILED', tooOld.note ?? `${tooOld.name} doesn't suit this server`);
   throw ftError('TOOL_NOT_FOUND', `${names.join(' or ')} was not found`, {
     hint: 'Install it, or set its path in Settings → Transfer.',
   });

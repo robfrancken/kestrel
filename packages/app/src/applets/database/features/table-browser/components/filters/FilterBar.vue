@@ -1,17 +1,19 @@
 <script setup lang="ts">
-import { SqlEditor, type EditorSettings } from '@suite/sql-editor';
 import {
   CommonButton,
   CommonDialog,
   CommonDialogContent,
   CommonDialogDescription,
+  CommonDialogFooter,
   CommonDialogHeader,
   CommonDialogTitle,
 } from '@suite/ui-kit';
-import { Braces, Code, ListPlus, Plus } from '@lucide/vue';
+import { Braces, Code, ListPlus, Plus, SquareTerminal } from '@lucide/vue';
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import SqlPreview from '../../../../../../shared/components/SqlPreview.vue';
+import { useShell } from '../../../../../../shell/use-shell';
 import { dialectOf } from '../../composables/dialect';
 import type { TableTabController } from '../../stores/table-tabs';
 import FilterGroup from './FilterGroup.vue';
@@ -24,14 +26,17 @@ const { t } = useI18n();
 const columns = computed(() => props.controller.result.value?.columns ?? []);
 const draft = computed(() => props.controller.filterDraft.value);
 const showing = shallowRef(false);
-const SETTINGS: EditorSettings = {
-  fontFamily: '',
-  fontSize: 13,
-  tabSize: 2,
-  lineNumbers: false,
-  wordWrap: true,
-  autocomplete: false,
-};
+
+const shell = useShell();
+
+/** The filter SQL in a new query tab, where the user can edit and run it. */
+function openInQuery(): void {
+  showing.value = false;
+  void shell.commands.execute('query.newTab', {
+    sql: props.controller.sqlPreview.value,
+    connectionId: props.controller.payload.value.ref.connectionId,
+  });
+}
 
 async function showSql(): Promise<void> {
   showing.value = true;
@@ -103,14 +108,21 @@ function clear(): void {
           <CommonDialogTitle>{{ t('tableBrowser.filters.sqlTitle') }}</CommonDialogTitle>
           <CommonDialogDescription>{{ t('tableBrowser.filters.sqlDescription') }}</CommonDialogDescription>
         </CommonDialogHeader>
-        <div class="rounded-md border" data-testid="tableBrowser.filters.sqlPreview">
-          <SqlEditor
-            :model-value="controller.sqlPreview.value"
-            :dialect="dialectOf(engine)"
-            :settings="SETTINGS"
-            read-only
-          />
-        </div>
+        <SqlPreview
+          :sql="controller.sqlPreview.value"
+          :dialect="dialectOf(engine)"
+          test-id="tableBrowser.filters.sqlPreview"
+        />
+        <CommonDialogFooter>
+          <CommonButton
+            variant="outline"
+            :disabled="controller.sqlPreview.value === '' || !shell.commands.exists('query.newTab')"
+            data-testid="tableBrowser.filters.openInQuery"
+            @click="openInQuery"
+          >
+            <SquareTerminal class="size-3.5" />{{ t('tableBrowser.filters.openInQuery') }}
+          </CommonButton>
+        </CommonDialogFooter>
       </CommonDialogContent>
     </CommonDialog>
   </section>

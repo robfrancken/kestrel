@@ -1,3 +1,4 @@
+import { ftError } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { memoryStorage } from '../../../../../shell/__tests__/harness';
@@ -302,6 +303,36 @@ describe('contributions', () => {
     action.click();
     await settle();
     expect(ran).toEqual(['wizard']);
+  });
+
+  // WP 3.6, CONS-3: a failing contribution put its raw, untranslated error message in the toast's title.
+  it('reports a failing menu command with a localized title and the error as the description', async () => {
+    app = await mountConnections({
+      extra: [
+        {
+          applet: 'database',
+          feature: defineFeature({
+            id: 'extra',
+            commands: [
+              {
+                id: 'extra.boom',
+                title: 'x.boom',
+                run: () => {
+                  throw ftError('CONNECTION_REFUSED', 'socket hang up');
+                },
+              },
+            ],
+            menus: [{ menu: 'welcomeActions', command: 'extra.boom' }],
+          }),
+        },
+      ],
+      catalogs: [{ x: { boom: 'Boom' } }],
+    });
+    const shown: unknown[] = [];
+    app.shell.toasts.show = (toast) => void shown.push(toast);
+    await click('connections.welcome.action.extra.boom');
+    await settle();
+    expect(shown).toEqual([{ kind: 'error', title: "Couldn't run Boom", description: 'socket hang up' }]);
   });
 
   it('renders welcomeActions and connectionContext contributions from other features', async () => {

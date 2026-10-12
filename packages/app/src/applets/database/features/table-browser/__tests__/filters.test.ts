@@ -21,6 +21,7 @@ import {
   waitFor,
   type TestApp,
 } from './helpers';
+import { defineFeature } from '../../../../../shell/types';
 
 // The filter builder (WP 2.2 item 4, DATA-4, acceptance criteria 1 and 2).
 
@@ -252,6 +253,30 @@ describe('the filter bar', () => {
     await click('tableBrowser.filters.applyAll');
     await eventually(() => expect(controller.result.value?.rowCount).toBe(5));
     expect(controller.sql.value).toBe(shown);
+  });
+
+  // WP 3.6, UI-A and UI-B: the preview names no RPC method, sits inside its box, and opens in a query tab.
+  it('opens the filter SQL in a new query tab and closes the dialog', async () => {
+    const calls: unknown[] = [];
+    const query = defineFeature({
+      id: 'query',
+      commands: [{ id: 'query.newTab', title: 'fixture.hello', run: (args) => void calls.push(args) }],
+    });
+    app = await mountTable({ features: [{ feature: query, applet: 'database' }] });
+    const controller = await openTable(app, sqliteRef('customers'));
+    controller.setFiltersOpen(true);
+    controller.addCondition('id');
+    await settle();
+    await click('tableBrowser.filters.showSql');
+    const preview = await waitFor('tableBrowser.filters.sqlPreview');
+    await eventually(() => expect(controller.sqlPreview.value).not.toBe(''));
+    expect(document.body.textContent).not.toContain('table.sql');
+    expect(preview.classList.contains('min-w-0')).toBe(true);
+    await click('tableBrowser.filters.openInQuery');
+    expect(calls).toEqual([
+      { sql: controller.sqlPreview.value, connectionId: sqliteRef('customers').connectionId },
+    ]);
+    await eventually(() => expect(byTestId('tableBrowser.filters.sqlPreview')).toBeNull());
   });
 
   it('opens focused on a column from the header filter, and adds quick filters', async () => {

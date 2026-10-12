@@ -8,7 +8,7 @@ import type { CursorChangeEvent, ErrorMarker, RunEvent, SqlEditorApi, SqlEditorP
 import { baseExtensions, dialectExtensions, readOnlyExtensions, settingsExtensions } from './cm/base';
 import { schemaProviderFacet } from './cm/completion/source';
 import { currentStatement } from './cm/current-statement';
-import { diagnosticsExtensions, errorMarkersSpec } from './cm/diagnostics';
+import { errorMarkersSpec } from './cm/diagnostics';
 import { formatListener } from './cm/format';
 import { EDITOR_COMMANDS, editorKeymap } from './cm/keymap';
 import { runExtensions, runHintText, runListener } from './cm/run';
@@ -21,6 +21,7 @@ const props = withDefaults(defineProps<SqlEditorProps>(), {
   keymap: () => ({}),
   noStatementHint: 'No statement at the cursor',
   phrases: () => ({}),
+  label: 'SQL',
 });
 
 const emit = defineEmits<{
@@ -40,6 +41,7 @@ const hintCompartment = new Compartment();
 const providerCompartment = new Compartment();
 const keymapCompartment = new Compartment();
 const phrasesCompartment = new Compartment();
+const labelCompartment = new Compartment();
 
 /** The value last emitted as `update:modelValue` (compared by identity, so a large document isn't re-read). */
 let lastEmitted: string | null = null;
@@ -92,7 +94,6 @@ onMounted(() => {
         readOnlyCompartment.of(readOnlyExtensions(props.readOnly)),
         providerCompartment.of(schemaProviderFacet.of(props.schemaProvider && toRaw(props.schemaProvider))),
         currentStatement(),
-        diagnosticsExtensions(),
         formatListener.of(() => {
           flushValue();
           emit('format');
@@ -106,6 +107,7 @@ onMounted(() => {
         hintCompartment.of(runHintText.of(props.noStatementHint)),
         keymapCompartment.of(editorKeymap(props.keymap)),
         phrasesCompartment.of(EditorState.phrases.of(props.phrases)),
+        labelCompartment.of(EditorView.contentAttributes.of({ 'aria-label': props.label })),
         listener,
       ],
     }),
@@ -164,6 +166,12 @@ follow(
   phrasesCompartment,
   () => ({ ...props.phrases }),
   (phrases) => EditorState.phrases.of(phrases),
+);
+
+follow(
+  labelCompartment,
+  () => props.label,
+  (label) => EditorView.contentAttributes.of({ 'aria-label': label }),
 );
 
 const clamp = (offset: number): number => Math.max(0, Math.min(offset, view.value?.state.doc.length ?? 0));

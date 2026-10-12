@@ -6,6 +6,7 @@ import { useI18n } from 'vue-i18n';
 
 import { useShellInternal } from '../../../../../shell/use-shell';
 import type { TableTabController } from '../stores/table-tabs';
+import { plain } from '../types';
 import ColumnsMenu from './ColumnsMenu.vue';
 import ToolbarButton from './ToolbarButton.vue';
 
@@ -37,7 +38,13 @@ const hasStructure = computed(() => shell.commands.exists('structure.open'));
 const contributions = computed(() => {
   const context = {
     ...shell.context.view,
-    target: { ref: ref.value, connectionId: ref.value.connectionId, tabId: props.controller.tabId },
+    target: {
+      ref: plain(ref.value),
+      connectionId: ref.value.connectionId,
+      tabId: props.controller.tabId,
+      filters: props.controller.payload.value.filters ? plain(props.controller.payload.value.filters) : null,
+      sort: plain(props.controller.payload.value.sort),
+    },
   };
   return shell.registry.menus
     .filter(

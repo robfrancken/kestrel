@@ -187,7 +187,13 @@ export async function sqlCompletionSource(context: CompletionContext): Promise<C
         const qualify = f.schema !== null && f.schema !== schema.defaultSchema;
         candidates.push({
           label: f.name,
-          apply: qualify && f.schema ? `${quoteName(f.schema, dialect)}.${quote(f.name)}` : quote(f.name),
+          // A built-in (no schema) goes in bare: quoted, a reserved name like LEFT would read as a stored function.
+          apply:
+            f.schema === null
+              ? f.name
+              : qualify
+                ? `${quoteName(f.schema, dialect)}.${quote(f.name)}`
+                : quote(f.name),
           type: 'function',
           detail: f.signature ?? undefined,
           category: rank.functions,

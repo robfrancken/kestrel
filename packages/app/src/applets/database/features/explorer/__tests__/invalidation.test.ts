@@ -65,6 +65,44 @@ describe('affectedScopes', () => {
   });
 });
 
+// #83: a rename or drop from the structure dialogs left the tree showing the old object.
+describe('affectedScopes after a structure change', () => {
+  const objectEvent = (
+    kind: 'table' | 'schema' | 'database',
+    database: string | null,
+    schema: string | null,
+  ) => ({
+    connectionId: 'c',
+    database,
+    schema,
+    ref: { connectionId: 'c', name: 'x', kind, database, schema },
+  });
+
+  it("reloads SQLite's only scope for an object whose ref names no database", () => {
+    const sqlite = { database: 'main', schemas: false, loaded: [scopeKey('main', null)] };
+    expect(affectedScopes(objectEvent('table', null, null), sqlite)).toEqual({
+      top: false,
+      keys: [scopeKey('main', null)],
+    });
+  });
+
+  it('reloads the schema list when a schema is renamed or dropped', () => {
+    const pg = { database: 'shop', schemas: true, loaded: [PUBLIC, ANALYTICS] };
+    expect(affectedScopes(objectEvent('schema', 'shop', 'analytics'), pg)).toEqual({
+      top: true,
+      keys: [ANALYTICS],
+    });
+  });
+
+  it('reloads the database list when a database is renamed or dropped', () => {
+    const my = { database: 'shop', schemas: false, loaded: [scopeKey('shop', null), scopeKey('old', null)] };
+    expect(affectedScopes(objectEvent('database', 'old', null), my)).toEqual({
+      top: true,
+      keys: [scopeKey('old', null)],
+    });
+  });
+});
+
 describe('the tree on schema.invalidated', () => {
   const store = (a: TestApp) => useExplorerStore(a.app.config.globalProperties.$pinia);
 

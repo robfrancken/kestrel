@@ -62,7 +62,8 @@
     "empty": {
       "title": "No history yet",
       "description": "Statements you run appear here.",
-      "noMatch": "No statements match these filters."
+      "noMatch": "No statements match these filters.",
+      "noMatchTitle": "No matches"
     },
     "error": "Couldn't load history: {message}"
   }

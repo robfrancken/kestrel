@@ -44,7 +44,8 @@
     "empty": {
       "title": "No statements yet",
       "description": "Every statement {brand} sends to this connection appears here.",
-      "noMatch": "No statements match these filters."
+      "noMatch": "No statements match these filters.",
+      "noMatchTitle": "No matches"
     }
   }
 }

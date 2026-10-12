@@ -31,7 +31,8 @@
     },
     "readOnlyBanner": "Read-only connection: writes will be rejected",
     "editor": {
-      "noStatement": "No statement at the cursor"
+      "noStatement": "No statement at the cursor",
+      "label": "SQL editor"
     },
     "toolbar": {
       "label": "Query actions",
@@ -91,6 +92,7 @@
       "empty": "Run a statement to see its messages here.",
       "jump": "Jump to error",
       "rowsAffected": "{n} row affected | {n} rows affected",
+      "rowsReturned": "{n} row returned | {n} rows returned",
       "status": {
         "pending": "Waiting",
         "running": "Running",
@@ -161,6 +163,50 @@
         "discard": "Discard changes",
         "cancel": "Cancel"
       }
+    },
+    "grid": {
+      "filter": "Filter",
+      "columnMenu": "Column menu",
+      "hideColumn": "Hide column",
+      "pinColumn": "Pin column",
+      "unpinColumn": "Unpin column",
+      "columns": "Columns",
+      "resize": "Resize column",
+      "primaryKey": "Primary key",
+      "foreignKey": "Foreign key",
+      "followForeignKey": "Open referenced row",
+      "copy": "Copy",
+      "copyWithHeaders": "Copy with headers",
+      "copyAs": "Copy as",
+      "copyCsv": "CSV",
+      "copyCsvWithHeaders": "CSV with headers",
+      "copyJson": "JSON",
+      "copyMarkdown": "Markdown",
+      "copySqlInsert": "SQL INSERT",
+      "selectColumn": "Select column",
+      "gridName": "Rows of {result}",
+      "sortedBy": "Sorted by {columns}",
+      "sortThen": ", then ",
+      "sortRemoved": "Sort removed",
+      "ascending": "ascending",
+      "descending": "descending",
+      "editCell": "Edit cell",
+      "setNull": "Set NULL",
+      "setDefault": "Set DEFAULT",
+      "insertRow": "Insert row",
+      "save": "Save",
+      "cancel": "Cancel",
+      "editorName": "Edit {column}",
+      "required": "A value is required",
+      "invalidNumber": "Enter a number",
+      "invalidInteger": "Enter a whole number",
+      "invalidDecimal": "Enter a decimal number",
+      "invalidBoolean": "Enter true or false",
+      "invalidEnum": "Choose one of the allowed values",
+      "invalidDate": "Enter a date",
+      "invalidTime": "Enter a time",
+      "invalidTimestamp": "Enter a date and time",
+      "invalidJson": "Enter valid JSON"
     }
   }
 }

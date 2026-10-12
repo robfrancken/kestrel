@@ -37,11 +37,11 @@ async function browse(): Promise<void> {
 </script>
 
 <template>
-  <div class="flex gap-1.5">
+  <div class="flex min-w-0 gap-1.5">
     <CommonInput
       :id="props.id"
       v-model="model"
-      class="flex-1 font-mono text-xs"
+      class="min-w-0 flex-1 font-mono text-xs"
       :placeholder="t('transfer.path.placeholder')"
       :data-testid="testId"
     />

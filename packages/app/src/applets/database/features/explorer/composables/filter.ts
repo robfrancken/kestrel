@@ -66,3 +66,24 @@ export function createDebouncedSearch<T>(
     dispose: cancel,
   };
 }
+
+/** At most this many unloaded scopes load for one filter text (#72): a short filter can hit every schema. */
+export const MAX_FILTER_LOADS = 8;
+
+/**
+ * The unloaded scopes a filter should load: those with schema.search hits, in hit order, skipping scopes already
+ * loading, up to `max`.
+ */
+export function scopesToLoad(
+  hitKeys: readonly string[],
+  unloaded: ReadonlySet<string>,
+  loading: ReadonlySet<string>,
+  max = MAX_FILTER_LOADS,
+): string[] {
+  const out: string[] = [];
+  for (const key of hitKeys) {
+    if (out.length >= max) break;
+    if (unloaded.has(key) && !loading.has(key) && !out.includes(key)) out.push(key);
+  }
+  return out;
+}

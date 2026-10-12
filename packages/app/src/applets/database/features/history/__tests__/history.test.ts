@@ -227,6 +227,18 @@ describe('history panel', () => {
     expect(byTestId(`history.entry.${FIRST}`)).toBeNull();
   });
 
+  // WP 3.6, CONS-2: "No history yet" contradicted "No statements match these filters".
+  it('says no matches, not "yet", when the filters hide every entry', async () => {
+    await openPanel();
+    const search = (await waitFor('history.search')) as HTMLInputElement;
+    search.value = 'zzz-nothing-matches';
+    search.dispatchEvent(new Event('input'));
+    await settle(150);
+    const empty = await waitFor('history.empty');
+    expect(empty.textContent).toContain('No matches');
+    expect(empty.textContent).not.toContain('yet');
+  });
+
   it('opens an entry in a new tab through query.openHistoryEntry', async () => {
     await openPanel();
     await click(`history.entry.${FIRST}.open`);

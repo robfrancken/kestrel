@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { GRID_LABEL_KEYS } from '../../../../../shared/grid/labels';
 import { byTestId, type TestApp } from '../../../../../shell/__tests__/harness';
 import { defineFeature } from '../../../../../shell/types';
 import type { QueryTab } from '../composables/tab-controller';
@@ -35,6 +36,96 @@ function emitFromGrid(resultId: string, event: string, payload: unknown): void {
   instance.emit(event, payload);
 }
 
+/** The columns the result's grid is showing. */
+function gridColumnsOf(
+  resultId: string,
+): { key: string; width?: number; hidden?: boolean; pinned?: boolean }[] {
+  const root = document.querySelector(`[data-testid="query.result.${resultId}"] [data-testid="grid.root"]`);
+  const instance = (
+    root as unknown as {
+      __vueParentComponent?: { props: { source: { columns: { value: { key: string }[] } } } };
+    } | null
+  )?.__vueParentComponent;
+  if (!instance) throw new Error(`No grid for result ${resultId}`);
+  return instance.props.source.columns.value;
+}
+
+// C2 gap 12: the grid's columns came back to their defaults on every sort or filter.
+describe('result column layout', () => {
+  it('keeps widths, order, hidden and pinned columns across a sort and a filter', async () => {
+    app = await mountQuery();
+    const tab = await newTab(app, { sql: 'SELECT * FROM customers;' });
+    await runAll(app, tab);
+    const id = tab.run.value?.results[0]?.info.resultId ?? '';
+    await waitFor(`query.result.${id}`);
+    const keys = gridColumnsOf(id).map((c) => c.key);
+    const [first, second, third] = keys as [string, string, string];
+    emitFromGrid(id, 'column-resize', { column: first, width: 250 });
+    emitFromGrid(id, 'column-reorder', { order: [second, first, ...keys.slice(2)] });
+    emitFromGrid(id, 'column-visibility', { hidden: [third] });
+    emitFromGrid(id, 'column-pin', { pinned: [second] });
+    await settle();
+    emitFromGrid(id, 'sort-change', { sort: [{ column: first, direction: 'desc' }] });
+    await settle(50);
+    const after = (): ReturnType<typeof gridColumnsOf> =>
+      gridColumnsOf(tab.run.value?.results[0]?.info.resultId ?? id);
+    await until(() => after()[0]?.key === second);
+    const cols = after();
+    expect(cols.slice(0, 2).map((c) => c.key)).toEqual([second, first]);
+    expect(cols.find((c) => c.key === first)?.width).toBe(250);
+    expect(cols.find((c) => c.key === third)?.hidden).toBe(true);
+    expect(cols.find((c) => c.key === second)?.pinned).toBe(true);
+  });
+});
+
+// C2 gap 15 (app half): the result grid's own text comes from the query feature's catalog.
+describe('result copy after a reorder (final review)', () => {
+  it('maps copied column ranges back to the result order', async () => {
+    app = await mountQuery();
+    const tab = await newTab(app, { sql: 'SELECT * FROM customers;' });
+    await runAll(app, tab);
+    const id = tab.run.value?.results[0]?.info.resultId ?? '';
+    await waitFor(`query.result.${id}`);
+    const keys = gridColumnsOf(id).map((c) => c.key);
+    const [first, second] = keys as [string, string];
+    emitFromGrid(id, 'column-reorder', { order: [second, first, ...keys.slice(2)] });
+    await settle();
+    const calls: { method: string; params: unknown }[] = [];
+    const transport = app.transport();
+    const send = transport.send.bind(transport);
+    transport.send = (message) => {
+      if (message.t === 'req') calls.push({ method: message.method, params: message.params });
+      send(message);
+    };
+    // The view's first column is the result's second.
+    emitFromGrid(id, 'copy', {
+      ranges: [{ rowStart: 0, rowEnd: 1, colStart: 0, colEnd: 1 }],
+      format: 'tsv',
+      includeHeaders: false,
+    });
+    await settle(50);
+    const copy = calls.find((c) => c.method === 'results.copy')?.params as { ranges: unknown[] } | undefined;
+    expect(copy?.ranges).toEqual([{ rowStart: 0, rowEnd: 1, colStart: 1, colEnd: 2 }]);
+  });
+});
+
+describe('result grid labels', () => {
+  it('passes every grid label, localized', async () => {
+    app = await mountQuery();
+    const tab = await newTab(app, { sql: 'SELECT * FROM customers;' });
+    await runAll(app, tab);
+    const id = tab.run.value?.results[0]?.info.resultId ?? '';
+    await waitFor(`query.result.${id}`);
+    const root = document.querySelector(`[data-testid="query.result.${id}"] [data-testid="grid.root"]`);
+    const labels = (
+      root as unknown as { __vueParentComponent?: { props: { labels: Record<string, string> } } }
+    ).__vueParentComponent?.props.labels;
+    expect(Object.keys(labels ?? {}).sort()).toEqual([...GRID_LABEL_KEYS].sort());
+    expect(labels?.['gridName']).toContain('customers');
+    expect(labels?.['sortedBy']).toContain('{columns}');
+  });
+});
+
 describe('results area', () => {
   it('opens a sub-tab per row-returning statement, named after it, plus Messages', async () => {
     app = await mountQuery();
@@ -66,6 +157,8 @@ describe('results area', () => {
     await waitFor('query.messages');
     expect(text('query.messages.row.0')).toContain('SELECT 1 AS a');
     expect(text('query.messages.row.0')).toContain('checked 3 rows');
+    // #73: a statement that returned rows says so, not "affected".
+    expect(text('query.messages.row.0')).not.toContain('affected');
     expect(text('query.messages.row.1')).toContain('1 row affected');
     expect(text('query.messages.row.1')).toMatch(/\d+ ms/);
     expect(byTestId('query.messages.row.2')?.getAttribute('data-status')).toBe('error');
@@ -153,6 +246,17 @@ describe('results area', () => {
     const active = app.shell.services.get('activeRow').get();
     expect(active).toMatchObject({ source: 'result', tabId: tab.id, resultId, rowIndex: 2, editable: false });
     expect(active?.values[0]).toBe(3);
+  });
+
+  // WP 3.6, A11Y-2: a tab list holds only tabs; the pin button for the shown result sits beside it.
+  it('keeps the pin button out of the results tab list', async () => {
+    app = await mountQuery();
+    const tab = await newTab(app, { sql: 'SELECT 1 AS a;\nSELECT 2 AS b;' });
+    await runAll(app, tab);
+    const [first] = tab.run.value?.results ?? [];
+    await waitFor(`query.results.pin.${first?.info.resultId}`);
+    const list = document.querySelector('[data-testid="query.resultsArea"] [role="tablist"]');
+    expect(list?.querySelectorAll('button:not([role="tab"])')).toHaveLength(0);
   });
 
   it('closes previous results on a new run unless pinned', async () => {

@@ -2,7 +2,7 @@ import type { ObjectKind, ObjectRef, SchemaNode } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { defineFeature } from '../../../../../shell/types';
-import { substringMatcher } from '../composables/filter';
+import { scopesToLoad, substringMatcher } from '../composables/filter';
 import { buildRows, defaultAction, groupKinds, type TreeRow } from '../composables/tree-model';
 import { createTypeahead } from '../composables/typeahead';
 import { scopeKey, type Scope } from '../stores/explorer';
@@ -307,6 +307,17 @@ describe('filter box', () => {
     await waitFor('explorer.node.table.public.addresses');
   });
 
+  // #72: the filter found nothing in a schema until it had been expanded once.
+  it('finds objects in schemas not loaded yet', async () => {
+    app = await mountExplorer();
+    await openInExplorer(app, CONNECTION_IDS.prodEu);
+    await waitFor('explorer.node.table.public.orders');
+    expect(byTestId('explorer.node.table.analytics.page_views')).toBeNull();
+    await typeInto('explorer.filter', 'page_views');
+    await waitFor('explorer.node.table.analytics.page_views');
+    expect(testIds('explorer.node.table.')).toEqual(['explorer.node.table.analytics.page_views']);
+  });
+
   it('also asks schema.search in schemas over 5,000 objects', async () => {
     app = await mountExplorer({ scenario: 'huge' });
     await openInExplorer(app, CONNECTION_IDS.prodEu);
@@ -346,5 +357,18 @@ describe('default action from the tree', () => {
     await settle();
     expect(opened).toHaveLength(2);
     expect((opened[1] as { ref: ObjectRef }).ref.name).toBe('active_products');
+  });
+});
+
+// WP 3.6 final review: the filter loads unloaded scopes with hits, but never one already loading, and only a few.
+describe('scopesToLoad', () => {
+  it('keeps unloaded scopes with hits, in hit order, skips those loading, and stops at the cap', () => {
+    const hits = ['a', 'b', 'a', 'c', 'd', 'e', 'f'];
+    expect(scopesToLoad(hits, new Set(['a', 'b', 'c', 'd', 'e', 'f']), new Set(['b']), 3)).toEqual([
+      'a',
+      'c',
+      'd',
+    ]);
+    expect(scopesToLoad(hits, new Set(['z']), new Set(), 3)).toEqual([]);
   });
 });

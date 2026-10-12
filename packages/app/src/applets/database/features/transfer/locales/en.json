@@ -153,11 +153,12 @@
       "title": "Tools",
       "used": "Used",
       "notFound": "Not found",
-      "incompatible": "Too old for this server",
+      "incompatible": "Doesn't suit this server",
       "setPath": "Set path…",
       "choose": "Choose {name}",
       "pathLabel": "Path to {name}",
-      "missing": "{name} was not found. Install it, or set its path above."
+      "missing": "{name} was not found. Install it, or set its path above.",
+      "unsuitable": "{name} was found, but it doesn't suit this server. {note}"
     },
     "backup": {
       "title": "Back up database",

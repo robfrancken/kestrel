@@ -65,6 +65,8 @@
       "confirm": "Save",
       "saved": "Saved “{name}”",
       "failed": "Couldn't save the query: {message}"
-    }
+    },
+    "loadFailed": "Couldn't load the saved queries: {message}",
+    "retry": "Try again"
   }
 }

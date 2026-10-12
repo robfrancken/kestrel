@@ -155,16 +155,17 @@ async function commit(): Promise<void> {
           }}</CommonButton>
         </CommonDialogFooter>
       </form>
+      <!-- Nested in the wizard's content, so the dialog layers stack and the review on top takes the clicks (#85). -->
+      <ReviewDialog
+        :open="review !== null"
+        :statements="review ?? []"
+        :dialect="reviewDialect"
+        :labels="reviewLabels"
+        :busy="busy"
+        @commit="commit"
+        @discard="ui.close()"
+        @cancel="wizard?.closeReview()"
+      />
     </CommonDialogContent>
   </CommonDialog>
-  <ReviewDialog
-    :open="review !== null"
-    :statements="review ?? []"
-    :dialect="reviewDialect"
-    :labels="reviewLabels"
-    :busy="busy"
-    @commit="commit"
-    @discard="ui.close()"
-    @cancel="wizard?.closeReview()"
-  />
 </template>

@@ -1,4 +1,4 @@
-import type { MenuId } from '@suite/contracts';
+import { toFtError, type MenuId } from '@suite/contracts';
 import { computed, type ComputedRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -35,17 +35,25 @@ export function useMenuEntries(
           (m.when?.(ctx) ?? true),
       )
       .sort((a, b) => (a.group ?? '').localeCompare(b.group ?? '') || (a.order ?? 0) - (b.order ?? 0))
-      .map((m, index) => ({
-        key: `${index}:${m.command}`,
-        command: m.command,
-        label: t(m.title ?? shell.commands.get(m.command)?.title ?? m.command),
-        group: m.group ?? '',
-        run: () => {
-          const args = m.args?.(ctx);
-          void shell.commands
-            .run(m.command, args, 'menu')
-            .catch((error: unknown) => shell.toasts.show({ kind: 'error', title: (error as Error).message }));
-        },
-      }));
+      .map((m, index) => {
+        const label = t(m.title ?? shell.commands.get(m.command)?.title ?? m.command);
+        return {
+          key: `${index}:${m.command}`,
+          command: m.command,
+          label,
+          group: m.group ?? '',
+          run: () => {
+            const args = m.args?.(ctx);
+            // A localized title; the error's own message is the description (WP 3.6, CONS-3).
+            void shell.commands.run(m.command, args, 'menu').catch((error: unknown) =>
+              shell.toasts.show({
+                kind: 'error',
+                title: t('connections.menuFailed', { action: label }),
+                description: toFtError(error).message,
+              }),
+            );
+          },
+        };
+      });
   });
 }
