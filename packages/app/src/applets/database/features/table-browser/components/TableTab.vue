@@ -58,6 +58,8 @@ const GRID_LABEL_KEYS: (keyof GridLabels)[] = [
   'filter',
   'columnMenu',
   'hideColumn',
+  'pinColumn',
+  'unpinColumn',
   'columns',
   'resize',
   'primaryKey',
@@ -67,6 +69,7 @@ const GRID_LABEL_KEYS: (keyof GridLabels)[] = [
   'copyWithHeaders',
   'copyAs',
   'copyCsv',
+  'copyCsvWithHeaders',
   'copyJson',
   'copyMarkdown',
   'copySqlInsert',
@@ -225,12 +228,14 @@ onBeforeUnmount(() => {
         :row-numbers="settings.get('grid.rowNumbers')"
         :alternate-rows="settings.get('grid.alternateRows')"
         :labels="labels"
+        pinnable
         :context-menu="editing.contextMenu"
         @sort-change="(event) => controller.setSort(event.sort)"
         @header-filter="(event) => controller.headerFilter(event.column)"
         @column-resize="controller.columns.onResize"
         @column-reorder="controller.columns.onReorder"
         @column-visibility="controller.columns.onVisibility"
+        @column-pin="controller.columns.onPin"
         @selection-change="editing.onSelection"
         @edit="editing.onEdit"
         @set-null="editing.onSetNull"

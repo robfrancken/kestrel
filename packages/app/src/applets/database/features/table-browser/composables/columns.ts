@@ -125,6 +125,8 @@ export interface ColumnsController {
   onResize(event: { column: string; width: number }): void;
   onReorder(event: { order: string[] }): void;
   onVisibility(event: { hidden: string[] }): void;
+  /** The grid's `column-pin`: the pinned columns, in order. */
+  onPin(event: { pinned: string[] }): void;
   setHidden(column: string, hidden: boolean): void;
   setPinned(column: string, pinned: boolean): void;
   reset(): void;
@@ -168,6 +170,7 @@ export function createColumns(
       save({ ...layout.value, widths: { ...layout.value.widths, [column]: Math.round(width) } }),
     onReorder: ({ order }) => save({ ...layout.value, order: [...order] }),
     onVisibility: ({ hidden }) => save({ ...layout.value, hidden: [...hidden] }),
+    onPin: ({ pinned }) => save({ ...layout.value, pinned: [...pinned] }),
     setHidden: (column, hidden) =>
       save({ ...layout.value, hidden: toggle(layout.value.hidden, column, hidden) }),
     setPinned: (column, pinned) =>
