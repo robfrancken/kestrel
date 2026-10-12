@@ -48,6 +48,21 @@ function onDrop(target: TabState): void {
 }
 
 function onKeydown(event: KeyboardEvent, index: number): void {
+  // Shift+F10 and the context-menu key open the tab's menu, as a right-click does (WP 3.6, A11Y-13).
+  if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+    event.preventDefault();
+    const element = event.currentTarget as HTMLElement;
+    const box = element.getBoundingClientRect();
+    element.dispatchEvent(
+      new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        clientX: box.left + 8,
+        clientY: box.bottom,
+      }),
+    );
+    return;
+  }
   const tabs = shell.workspace.tabs;
   const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
   if (step === 0) return;
