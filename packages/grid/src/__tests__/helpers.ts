@@ -106,3 +106,10 @@ export async function scrollTo(wrapper: VueWrapper, top: number, left = 0) {
   await nextTick();
   await nextTick();
 }
+
+const translateY = (el: Element | null | undefined) =>
+  Number(/translateY\((-?[\d.]+)px\)/.exec((el as HTMLElement | null)?.style.transform ?? '')?.[1] ?? 0);
+
+/** A rendered row's top inside the rows canvas: its own offset plus its block's (past the height cap). */
+export const rowCanvasTop = (row: Element): number =>
+  translateY(row) + translateY(row.closest('.grid-block'));

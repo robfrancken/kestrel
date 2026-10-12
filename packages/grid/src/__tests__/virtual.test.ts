@@ -1,13 +1,28 @@
+import type { VueWrapper } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 
 import { layoutColumns } from '../columns';
-import { flushFrames, makeColumns, makeSource, render, rowsIn, scrollTo, useGridHarness } from './helpers';
+import { gridMetrics } from '../metrics';
+import { MAX_SCROLL_HEIGHT, scrollTopFor } from '../virtual/scale';
+import {
+  flushFrames,
+  makeColumns,
+  makeSource,
+  render,
+  rowCanvasTop,
+  rowsIn,
+  scrollTo,
+  useGridHarness,
+  VIEWPORT,
+} from './helpers';
 
 // WP 1.9 item 1: rows and columns virtualized, placeholders while rows load, sticky header, gutter, pinned
 // columns and alternate shading.
 
 useGridHarness();
+
+const HEADER_HEIGHT = gridMetrics(12, 'compact').headerHeight;
 
 describe('column layout', () => {
   it('splits pinned from scrolling columns, skips hidden ones and sums the widths', () => {
@@ -90,7 +105,14 @@ describe('<DataGrid> virtualization (WP 1.9 item 1)', () => {
     expect(start).toBe(0);
     expect(end).toBeGreaterThan(20);
     ensureRange.mockClear();
-    for (let step = 1; step <= 5; step++) await scrollTo(wrapper, 24 * 1000 * step);
+    // 1,000,000 rows are past the browser's height cap: scroll to where row 1000 × step is at the top.
+    const geometry = {
+      rowCount: 1_000_000,
+      rowHeight: 24,
+      headerHeight: HEADER_HEIGHT,
+      viewportHeight: VIEWPORT.height,
+    };
+    for (let step = 1; step <= 5; step++) await scrollTo(wrapper, scrollTopFor(geometry, 24 * 1000 * step));
     flushFrames();
     expect(ensureRange).toHaveBeenCalledTimes(1);
     const [from, to] = ensureRange.mock.calls[0]!;
@@ -161,6 +183,144 @@ describe('<DataGrid> virtualization (WP 1.9 item 1)', () => {
     expect(comfortable.get('[data-pane="scroll"] [data-row="2"]').attributes('style')).toContain(
       'translateY(56px)',
     );
+  });
+
+  it('scrolls a result taller than the browser allows to its last row (C2 fix G4)', async () => {
+    const columns = makeColumns(5);
+    const { source, load } = makeSource(1_000_000, columns);
+    load(999_900, 1_000_000);
+    load(500_000, 500_100);
+    const wrapper = await render(source);
+    const canvas = wrapper.get('.grid-canvas').element as HTMLElement;
+    const height = parseFloat(canvas.style.height);
+    expect(height).toBeLessThanOrEqual(MAX_SCROLL_HEIGHT + 100);
+    const rowTop = (row: number) =>
+      rowCanvasTop(wrapper.get(`[data-pane="scroll"] [data-row="${row}"]`).element);
+
+    // The very end: the last row is rendered, inside the canvas, flush with the viewport's bottom edge.
+    const end = height - VIEWPORT.height;
+    await scrollTo(wrapper, end);
+    const indexes = rowsIn(wrapper, 'scroll').map((row) => Number(row.attributes('data-row')));
+    expect(Math.max(...indexes)).toBe(999_999);
+    const header =
+      height -
+      parseFloat(
+        wrapper
+          .get('.grid-body')
+          .attributes('style')!
+          .replace(/.*height:\s*/, ''),
+      );
+    expect(header + rowTop(999_999) + 24).toBeCloseTo(end + VIEWPORT.height, 0);
+    expect(wrapper.get('[data-pane="scroll"] [data-row="999999"]').attributes('aria-rowindex')).toBe(
+      '1000001',
+    );
+    expect(wrapper.get('[data-pane="scroll"] [data-row="999999"] [data-column="c1"]').text()).toBe(
+      'c1:999999',
+    );
+
+    // Halfway down the scrollbar is halfway through the rows, and rows sit one row height apart.
+    await scrollTo(wrapper, Math.round(end / 2));
+    const middle = rowsIn(wrapper, 'scroll').map((row) => Number(row.attributes('data-row')));
+    expect(middle.some((row) => Math.abs(row - 500_000) < 50)).toBe(true);
+    const first = Math.min(...middle);
+    expect(rowTop(first + 1) - rowTop(first)).toBe(24);
+    // The rows near the viewport are positioned inside the capped canvas, around the scroll position.
+    expect(rowTop(first + 8)).toBeGreaterThan(Math.round(end / 2) - 200);
+    expect(rowTop(first + 8)).toBeLessThan(Math.round(end / 2) + VIEWPORT.height);
+  });
+
+  it('leaves the rendered rows in place while scrolling within a block past the height cap', async () => {
+    const { source, load } = makeSource(1_000_000, makeColumns(5));
+    load(0, 2_000);
+    const wrapper = await render(source);
+    await scrollTo(wrapper, 2_000);
+    const shown = rowsIn(wrapper, 'scroll').map((row) => Number(row.attributes('data-row')));
+    const index = shown[Math.floor(shown.length / 2)]!;
+    const row = () => wrapper.get(`[data-pane="scroll"] [data-row="${index}"]`).element as HTMLElement;
+    const before = row().style.transform;
+    const top = rowCanvasTop(row());
+    await scrollTo(wrapper, 2_010);
+    // One style per frame moves the rows (their block); each row's own transform is untouched (03 §12).
+    expect(row().style.transform).toBe(before);
+    expect(rowCanvasTop(row())).not.toBe(top);
+  });
+
+  it('moves the rows one pixel per wheel pixel past the height cap, and leaves the wheel alone below it', async () => {
+    const wheel = async (wrapper: VueWrapper, init: WheelEventInit) => {
+      const viewport = wrapper.get('[data-testid="grid.viewport"]').element as HTMLElement;
+      const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, ...init });
+      // happy-dom's WheelEvent drops the modifier keys of its init.
+      if (init.ctrlKey) Object.defineProperty(event, 'ctrlKey', { value: true });
+      viewport.dispatchEvent(event);
+      viewport.dispatchEvent(new Event('scroll'));
+      await nextTick();
+      await nextTick();
+      return event;
+    };
+    const firstShown = (wrapper: VueWrapper) => {
+      const viewport = wrapper.get('[data-testid="grid.viewport"]').element as HTMLElement;
+      // The first row whose top edge is at or below the header, in viewport coordinates.
+      return Math.min(
+        ...rowsIn(wrapper, 'scroll')
+          .map((row) => ({
+            index: Number(row.attributes('data-row')),
+            top: HEADER_HEIGHT + rowCanvasTop(row.element) - viewport.scrollTop,
+          }))
+          .filter((row) => row.top >= HEADER_HEIGHT)
+          .map((row) => row.index),
+      );
+    };
+
+    const { source, load } = makeSource(1_000_000, makeColumns(5));
+    load(0, 2_000);
+    const wrapper = await render(source);
+    for (let i = 0; i < 5; i++) expect((await wheel(wrapper, { deltaY: 48 })).defaultPrevented).toBe(true);
+    expect(firstShown(wrapper)).toBe(10);
+    // Line mode scrolls by rows; a pinch-zoom (Ctrl+wheel) is the browser's.
+    await wheel(wrapper, { deltaY: 3, deltaMode: WheelEvent.DOM_DELTA_LINE });
+    expect(firstShown(wrapper)).toBe(13);
+    expect((await wheel(wrapper, { deltaY: 48, ctrlKey: true })).defaultPrevented).toBe(false);
+    await wheel(wrapper, { deltaY: -1_000_000 });
+    expect(firstShown(wrapper)).toBe(0);
+
+    // Below the cap the grid adds no wheel listener at all: a non-passive one would delay every native scroll.
+    const listen = vi.spyOn(HTMLElement.prototype, 'addEventListener');
+    const small = makeSource(10_000, makeColumns(5));
+    small.load(0, 100);
+    const plain = await render(small.source);
+    expect((await wheel(plain, { deltaY: 48 })).defaultPrevented).toBe(false);
+    const plainViewport = plain.get('[data-testid="grid.viewport"]').element;
+    expect(
+      listen.mock.calls.filter(([type], i) => type === 'wheel' && listen.mock.contexts[i] === plainViewport),
+    ).toEqual([]);
+  });
+
+  it('keeps the rows on screen while more rows stream in past the cap (after a scrollbar drag)', async () => {
+    const firstRow = (wrapper: VueWrapper) => {
+      const viewport = wrapper.get('[data-testid="grid.viewport"]').element as HTMLElement;
+      return Math.min(
+        ...rowsIn(wrapper, 'scroll')
+          .filter((row) => rowCanvasTop(row.element) >= viewport.scrollTop)
+          .map((row) => Number(row.attributes('data-row'))),
+      );
+    };
+    for (const [from, to] of [
+      [1_000_000, 2_000_000],
+      // Crossing the cap: 300,000 rows fit (7,200,000 px), 1,000,000 don't.
+      [300_000, 1_000_000],
+    ] as const) {
+      const { source } = makeSource(from, makeColumns(5));
+      const wrapper = await render(source);
+      await scrollTo(wrapper, 3_000_000);
+      const before = firstRow(wrapper);
+      (source.rowCount as { value: number }).value = to;
+      await nextTick();
+      await scrollTo(
+        wrapper,
+        (wrapper.get('[data-testid="grid.viewport"]').element as HTMLElement).scrollTop,
+      );
+      expect(firstRow(wrapper)).toBe(before);
+    }
   });
 
   it('keeps no row data of its own', async () => {

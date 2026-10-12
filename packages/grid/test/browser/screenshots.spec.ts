@@ -74,6 +74,22 @@ test('NULL and the empty string look different in the browser (criterion 3)', as
   expect(await look(nul)).not.toBe(await look(empty));
 });
 
+test('the type name sits on its own line below the column name, inside the header (WP 1.9 §3)', async ({
+  page,
+}) => {
+  await open(page, '?latency=0');
+  for (const key of ['id', 'name']) {
+    const cell = headerCell(page, key);
+    const name = (await cell.locator('[data-part="name"]').boundingBox())!;
+    const type = (await cell.locator('[data-part="type"]').boundingBox())!;
+    const box = (await cell.boundingBox())!;
+    expect(type.y).toBeGreaterThanOrEqual(name.y + name.height - 1);
+    expect(type.x).toBeLessThan(name.x + 1);
+    expect(type.y + type.height).toBeLessThanOrEqual(box.y + box.height + 0.5);
+    expect(name.y).toBeGreaterThanOrEqual(box.y - 0.5);
+  }
+});
+
 test('header: click sorts, the handle resizes, a drag reorders, the menu hides (criterion 7)', async ({
   page,
 }) => {

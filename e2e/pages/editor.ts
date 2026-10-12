@@ -54,4 +54,57 @@ export class Editor {
   async expectErrorMarker(): Promise<void> {
     await expect(this.errorMarkers().first()).toBeVisible();
   }
+
+  /** Moves the cursor to the start or end of the text (Mod+Home / Mod+End). */
+  async cursorTo(where: 'start' | 'end'): Promise<void> {
+    await this.focus();
+    await this.page.keyboard.press(where === 'start' ? 'ControlOrMeta+Home' : 'ControlOrMeta+End');
+  }
+
+  /** Selects the line the cursor is on, from its end back to its start. */
+  async selectLineBackwards(): Promise<void> {
+    await this.page.keyboard.press('End');
+    await this.page.keyboard.press('Shift+Home');
+  }
+
+  /** The autocomplete list CodeMirror shows (role listbox), and its options. */
+  completions(): Locator {
+    return this.page.getByRole('listbox').getByRole('option');
+  }
+
+  /**
+   * The text colour of the first token whose text is exactly `token`. CodeMirror's highlighter names its classes at
+   * run time, so the colour is the stable thing to compare: a keyword's differs from an identifier's.
+   */
+  async tokenColor(token: string): Promise<string> {
+    return this.content.evaluate((root, text) => {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const start = node.textContent?.indexOf(text) ?? -1;
+        if (start >= 0 && node.parentElement) return getComputedStyle(node.parentElement).color;
+      }
+      return '';
+    }, token);
+  }
+
+  /** Find and replace through CodeMirror's search panel (Mod+F): replaces every match, then closes the panel. */
+  async replaceAll(find: string, replace: string): Promise<void> {
+    await this.focus();
+    await this.page.keyboard.press('ControlOrMeta+F');
+    const findField = this.root.getByRole('textbox', { name: /find/i });
+    await expect(findField).toBeVisible();
+    await findField.fill(find);
+    await this.root.getByRole('textbox', { name: /replace/i }).fill(replace);
+    await this.root.getByRole('button', { name: /replace all/i }).click();
+    await this.page.keyboard.press('Escape');
+    await expect(findField).toBeHidden();
+  }
+
+  /** The editor text's computed font size and family. */
+  async font(): Promise<{ size: string; family: string }> {
+    return this.content.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return { size: style.fontSize, family: style.fontFamily };
+    });
+  }
 }

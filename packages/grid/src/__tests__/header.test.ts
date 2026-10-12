@@ -40,6 +40,20 @@ describe('<DataGrid> column header (WP 1.9 item 3)', () => {
     expect(header(wrapper, 'c1').find('[data-icon]').exists()).toBe(false);
   });
 
+  it('puts the type name on its own line below the name (WP 1.9 §3, 2026-10-12)', async () => {
+    const { wrapper } = await grid({ sort: [{ column: 'c0', direction: 'asc' }] });
+    const cell = header(wrapper, 'c0');
+    // Line 1: key icon, name, sort indicator and the header buttons; line 2: the type name alone.
+    const title = cell.get('[data-part="title"]');
+    expect(title.find('[data-icon="primary-key"]').exists()).toBe(true);
+    expect(title.find('[data-part="name"]').exists()).toBe(true);
+    expect(title.find('[data-sort]').exists()).toBe(true);
+    expect(title.find('[data-testid="grid.header.filter"]').exists()).toBe(true);
+    expect(title.find('[data-part="type"]').exists()).toBe(false);
+    const lines = cell.findAll(':scope > [data-part]').map((part) => part.attributes('data-part'));
+    expect(lines).toEqual(['title', 'type']);
+  });
+
   it('shows the sort indicator from the sort prop, with positions in a multi-sort', async () => {
     const { wrapper } = await grid({
       sort: [
@@ -115,6 +129,25 @@ describe('<DataGrid> column header (WP 1.9 item 3)', () => {
     expect(event.column).toBe('c1');
     expect(event.width).toBeGreaterThanOrEqual(40);
     expect(event.width).not.toBe(100);
+  });
+
+  it('autosizes the header to its wider line, the name with its buttons or the type name, not both side by side', async () => {
+    // Without a canvas, text measures 7 px a character; cells are empty, so the header decides.
+    const cols = [
+      { ...makeColumns(1)[0]!, key: 'short', name: 'n', typeName: 'character varying(255)' },
+      { ...makeColumns(1)[0]!, key: 'long', name: 'a_long_column_name', typeName: 'int8' },
+    ];
+    const { source } = makeSource(0, cols);
+    const wrapper = await render(source);
+    for (const key of ['short', 'long'])
+      await header(wrapper, key).get('[data-testid="grid.header.resize"]').trigger('dblclick');
+    const widths = (wrapper.emitted('column-resize') as [{ column: string; width: number }][]).map(
+      ([e]) => e,
+    );
+    // The type line is 10/12 of the font size: 22 × 7 × 10/12 ≈ 128 px, + 24 px padding.
+    expect(widths[0]).toEqual({ column: 'short', width: 153 });
+    // The name line: 18 × 7 px + 56 px of icons, sort indicator and buttons, + 24 px padding.
+    expect(widths[1]).toEqual({ column: 'long', width: 206 });
   });
 
   it('dragging a header onto another emits column-reorder with the full order', async () => {
