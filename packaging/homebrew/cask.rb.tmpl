@@ -1,0 +1,31 @@
+cask "{{token}}" do
+  arch arm: "arm64", intel: "x64"
+
+  version "{{version}}"
+  sha256 arm:   "{{sha256MacArm64}}",
+         intel: "{{sha256MacX64}}"
+
+  url "{{releaseBase}}/v#{version}/{{executableName}}-#{version}-mac-#{arch}.dmg"
+  name "{{name}}"
+  desc "Free and open-source desktop developer tools"
+  homepage "{{homepage}}"
+
+  livecheck do
+    url :url
+    strategy :github_latest
+  end
+
+  auto_updates true
+  depends_on macos: :monterey
+
+  app "{{name}}.app"
+
+  zap trash: [
+    "~/Library/Application Support/{{dataFolder}}",
+    "~/Library/Caches/{{appId}}",
+    "~/Library/Caches/{{appId}}.ShipIt",
+    "~/Library/HTTPStorages/{{appId}}",
+    "~/Library/Preferences/{{appId}}.plist",
+    "~/Library/Saved Application State/{{appId}}.savedState",
+  ]
+end

@@ -1,0 +1,222 @@
+# Release (WP 3.4 item 5). docs/release.md explains how to cut a release, every secret and how to roll back.
+#
+# - A `v*` tag builds every installer, signs what the secrets allow (forks and secret-less runs build unsigned),
+#   writes SHA256SUMS.txt and uploads it all to a draft GitHub Release with notes from the PR titles.
+#   `-beta.N` tags become prereleases, which electron-updater's beta channel reads.
+# - Publishing a stable release by hand renders the Homebrew, winget and Scoop manifests and pushes them; each step
+#   is skipped when its token is missing.
+#
+# The product name never appears here: artifact names come from packages/brand/brand.json via the builder config.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  release:
+    types: [published]
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build (${{ matrix.platform }})
+    if: github.event_name == 'push'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Each job builds both architectures (better-sqlite3 ships prebuilds for every platform), so one
+          # latest-mac.yml lists both zips and Windows gets one installer for x64 and arm64.
+          - { os: macos-14, platform: mac }
+          - { os: windows-latest, platform: win }
+          - { os: ubuntu-latest, platform: linux }
+    env:
+      # Signing secrets: empty in forks and secret-less runs, and the builder config then builds unsigned.
+      CSC_LINK: ${{ matrix.platform == 'mac' && secrets.MAC_CSC_LINK || '' }}
+      CSC_KEY_PASSWORD: ${{ matrix.platform == 'mac' && secrets.MAC_CSC_KEY_PASSWORD || '' }}
+      APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+      APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+      HAS_APPLE_API_KEY: ${{ secrets.APPLE_API_KEY_P8 != '' }}
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+      SUITE_AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+      SUITE_AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+      SUITE_AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+      SUITE_WIN_PUBLISHER_NAME: ${{ vars.WIN_PUBLISHER_NAME }}
+      SUITE_RELEASE_OWNER: ${{ github.repository_owner }}
+      SUITE_RELEASE_REPO: ${{ github.event.repository.name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install rpm tooling
+        if: matrix.platform == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y rpm
+      - run: pnpm install --frozen-lockfile
+      - name: Version from the tag
+        id: version
+        shell: bash
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+      - name: Refresh the What's new excerpt from the PR titles
+        shell: bash
+        run: |
+          node packaging/release-notes.mjs --to "$GITHUB_REF_NAME" --notes "$RUNNER_TEMP/notes.md" \
+            --whats-new apps/desktop/build/whats-new.md
+      - name: App Store Connect API key
+        if: matrix.platform == 'mac' && env.HAS_APPLE_API_KEY == 'true'
+        shell: bash
+        env:
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          printf '%s' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/apple-api-key.p8"
+          echo "APPLE_API_KEY=$RUNNER_TEMP/apple-api-key.p8" >> "$GITHUB_ENV"
+      - name: Build
+        run: pnpm --filter @suite/desktop build
+      - name: Package
+        working-directory: apps/desktop
+        shell: bash
+        run: >-
+          pnpm exec electron-builder --config electron-builder.config.mjs --publish never --${{ matrix.platform }}
+          -c.extraMetadata.version=${{ steps.version.outputs.version }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-${{ matrix.platform }}
+          if-no-files-found: error
+          path: |
+            apps/desktop/dist/*.dmg
+            apps/desktop/dist/*.zip
+            apps/desktop/dist/*.exe
+            apps/desktop/dist/*.AppImage
+            apps/desktop/dist/*.deb
+            apps/desktop/dist/*.rpm
+            apps/desktop/dist/*.blockmap
+            apps/desktop/dist/*.yml
+            !apps/desktop/dist/builder-debug.yml
+            !apps/desktop/dist/builder-effective-config.yaml
+
+  draft-release:
+    name: draft release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          path: release
+          pattern: dist-*
+          merge-multiple: true
+      - name: Checksums
+        working-directory: release
+        run: sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Notes from the PR titles
+        run: |
+          node packaging/release-notes.mjs --to "$GITHUB_REF_NAME" --notes "$RUNNER_TEMP/notes.md"
+      - name: Draft the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then prerelease=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" --draft "${prerelease[@]}" --verify-tag \
+            --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md" release/*
+
+  manifests:
+    name: package-manager manifests
+    if: github.event_name == 'release' && !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.render.outputs.version }}
+    env:
+      SUITE_RELEASE_OWNER: ${{ github.repository_owner }}
+      SUITE_RELEASE_REPO: ${{ github.event.repository.name }}
+      HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+      SCOOP_BUCKET_TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Render
+        id: render
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          gh release download "$TAG" --pattern SHA256SUMS.txt --dir "$RUNNER_TEMP"
+          node packaging/render.mjs --version "$TAG" --sums "$RUNNER_TEMP/SHA256SUMS.txt" --out "$RUNNER_TEMP/manifests"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: manifests
+          path: ${{ runner.temp }}/manifests
+      - name: Update the Homebrew tap
+        if: env.HOMEBREW_TAP_TOKEN != ''
+        env:
+          TAP_REPO: ${{ vars.HOMEBREW_TAP_REPO }}
+          VERSION: ${{ steps.render.outputs.version }}
+        run: |
+          git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/${TAP_REPO}.git" "$RUNNER_TEMP/tap"
+          mkdir -p "$RUNNER_TEMP/tap/Casks"
+          cp "$RUNNER_TEMP"/manifests/homebrew/Casks/*.rb "$RUNNER_TEMP/tap/Casks/"
+          cd "$RUNNER_TEMP/tap"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks
+          git diff --cached --quiet || { git commit -m "Update cask to ${VERSION}" && git push; }
+      - name: Update the Scoop bucket
+        if: env.SCOOP_BUCKET_TOKEN != ''
+        env:
+          BUCKET_REPO: ${{ vars.SCOOP_BUCKET_REPO }}
+          VERSION: ${{ steps.render.outputs.version }}
+        run: |
+          git clone "https://x-access-token:${SCOOP_BUCKET_TOKEN}@github.com/${BUCKET_REPO}.git" "$RUNNER_TEMP/bucket"
+          mkdir -p "$RUNNER_TEMP/bucket/bucket"
+          cp "$RUNNER_TEMP"/manifests/scoop/bucket/*.json "$RUNNER_TEMP/bucket/bucket/"
+          cd "$RUNNER_TEMP/bucket"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add bucket
+          git diff --cached --quiet || { git commit -m "Update to ${VERSION}" && git push; }
+
+  winget:
+    name: winget pull request
+    needs: manifests
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+    steps:
+      - uses: actions/download-artifact@v8
+        if: env.WINGET_TOKEN != ''
+        with:
+          name: manifests
+          path: manifests
+      - name: Submit with wingetcreate
+        if: env.WINGET_TOKEN != ''
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.manifests.outputs.version }}
+        run: |
+          Invoke-WebRequest https://aka.ms/wingetcreate/latest -OutFile wingetcreate.exe
+          $dir = Get-ChildItem -Path manifests/winget/manifests -Directory -Recurse |
+            Where-Object { $_.Name -eq $env:VERSION } | Select-Object -First 1
+          .\wingetcreate.exe submit --token $env:WINGET_TOKEN $dir.FullName

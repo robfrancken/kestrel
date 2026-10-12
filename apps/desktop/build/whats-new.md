@@ -1,0 +1,2 @@
+- Auto-update through GitHub Releases, with stable and beta channels.
+- Double-click a SQLite file (`.sqlite`, `.sqlite3`, `.db`, `.db3`) to open it.

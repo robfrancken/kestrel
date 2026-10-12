@@ -298,7 +298,16 @@ function main(): void {
   ])
     openRequest(request);
 
-  initUpdater();
+  initUpdater({
+    log,
+    dataDir,
+    testBuild,
+    callCore,
+    openCoreClient() {
+      const port = supervisor.connectMain();
+      return port ? createCoreClient(electronPortTransport(port)) : null;
+    },
+  });
 }
 
 if (!app.requestSingleInstanceLock()) {
