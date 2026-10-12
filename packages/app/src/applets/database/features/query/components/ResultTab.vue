@@ -2,10 +2,16 @@
 import type { RowRange, SortSpec } from '@suite/contracts';
 import { DataGrid } from '@suite/grid';
 import { CommonButton, CommonInput } from '@suite/ui-kit';
-import { computed, onBeforeUnmount } from 'vue';
+import { computed, onBeforeUnmount, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { ReviewDialog, type ReviewLabels } from '../../../../../shared/edits';
+import {
+  applyLayout,
+  createViewSource,
+  emptyLayout,
+  type ColumnLayout,
+} from '../../../../../shared/grid/column-layout';
 import type { MenuContext } from '../../../../../shell/types';
 import { useShellInternal } from '../../../../../shell/use-shell';
 import { formatCount } from '../composables/display';
@@ -27,6 +33,14 @@ const resultId = props.entry.info.resultId;
 const editing = useResultEditing(props.tab.deps.ctx, props.tab.id, view);
 
 const source = computed(() => editing.source.value);
+// The user's column layout, kept while the result is open: every sort or filter is a new view whose columns would
+// otherwise reset the grid's header state (C2 gap 12).
+const layout = shallowRef<ColumnLayout>(emptyLayout());
+const gridSource = computed(() => {
+  const base = source.value;
+  return createViewSource(base, () => applyLayout(base.columns.value, layout.value));
+});
+const setLayout = (patch: Partial<ColumnLayout>): void => void (layout.value = { ...layout.value, ...patch });
 const rowCount = computed(() => source.value.rowCount.value);
 const complete = computed(() => view.complete.value);
 const truncated = computed(() => view.info.value.truncated || props.entry.info.truncated);
@@ -188,7 +202,8 @@ onBeforeUnmount(() => {
     <div class="min-h-0 flex-1" @keydown="editing.onKeydown">
       <DataGrid
         :key="view.info.value.resultId"
-        :source="source"
+        :source="gridSource"
+        pinnable
         :read-only="!editing.canEdit.value"
         :edit-state="editing.edits.state.value"
         :sort="view.sort.value"
@@ -196,6 +211,10 @@ onBeforeUnmount(() => {
         :row-numbers="settings.settings['grid.rowNumbers']"
         :alternate-rows="settings.settings['grid.alternateRows']"
         @sort-change="onSort"
+        @column-resize="(e) => setLayout({ widths: { ...layout.widths, [e.column]: Math.round(e.width) } })"
+        @column-reorder="(e) => setLayout({ order: [...e.order] })"
+        @column-visibility="(e) => setLayout({ hidden: [...e.hidden] })"
+        @column-pin="(e) => setLayout({ pinned: [...e.pinned] })"
         @copy="onCopy"
         @selection-change="onSelection"
         @open-cell="onOpenCell"

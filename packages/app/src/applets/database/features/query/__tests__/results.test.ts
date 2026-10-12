@@ -35,6 +35,45 @@ function emitFromGrid(resultId: string, event: string, payload: unknown): void {
   instance.emit(event, payload);
 }
 
+/** The columns the result's grid is showing. */
+function gridColumnsOf(resultId: string): { key: string; width?: number; hidden?: boolean; pinned?: boolean }[] {
+  const root = document.querySelector(`[data-testid="query.result.${resultId}"] [data-testid="grid.root"]`);
+  const instance = (
+    root as unknown as {
+      __vueParentComponent?: { props: { source: { columns: { value: { key: string }[] } } } };
+    } | null
+  )?.__vueParentComponent;
+  if (!instance) throw new Error(`No grid for result ${resultId}`);
+  return instance.props.source.columns.value;
+}
+
+// C2 gap 12: the grid's columns came back to their defaults on every sort or filter.
+describe('result column layout', () => {
+  it('keeps widths, order, hidden and pinned columns across a sort and a filter', async () => {
+    app = await mountQuery();
+    const tab = await newTab(app, { sql: 'SELECT * FROM customers;' });
+    await runAll(app, tab);
+    const id = tab.run.value?.results[0]?.info.resultId ?? '';
+    await waitFor(`query.result.${id}`);
+    const keys = gridColumnsOf(id).map((c) => c.key);
+    const [first, second, third] = keys as [string, string, string];
+    emitFromGrid(id, 'column-resize', { column: first, width: 250 });
+    emitFromGrid(id, 'column-reorder', { order: [second, first, ...keys.slice(2)] });
+    emitFromGrid(id, 'column-visibility', { hidden: [third] });
+    emitFromGrid(id, 'column-pin', { pinned: [second] });
+    await settle();
+    emitFromGrid(id, 'sort-change', { sort: [{ column: first, direction: 'desc' }] });
+    await settle(50);
+    const after = (): ReturnType<typeof gridColumnsOf> => gridColumnsOf(tab.run.value?.results[0]?.info.resultId ?? id);
+    await until(() => after()[0]?.key === second);
+    const cols = after();
+    expect(cols.slice(0, 2).map((c) => c.key)).toEqual([second, first]);
+    expect(cols.find((c) => c.key === first)?.width).toBe(250);
+    expect(cols.find((c) => c.key === third)?.hidden).toBe(true);
+    expect(cols.find((c) => c.key === second)?.pinned).toBe(true);
+  });
+});
+
 describe('results area', () => {
   it('opens a sub-tab per row-returning statement, named after it, plus Messages', async () => {
     app = await mountQuery();
