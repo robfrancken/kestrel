@@ -92,6 +92,16 @@ describe('extension points (criterion 1)', () => {
   });
 });
 
+describe('landmarks (WP 3.6, A11Y-9, A11Y-10)', () => {
+  it('puts the applet in a main landmark with one level-one heading, on the welcome view and in a workspace', async () => {
+    app = await mountTestApp();
+    expect(document.querySelectorAll('main')).toHaveLength(1);
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    expect(document.querySelectorAll('main')).toHaveLength(1);
+    expect(document.querySelectorAll('h1')).toHaveLength(1);
+  });
+});
+
 describe('tab strip (WP 3.6, A11Y-4)', () => {
   it('has no focusable control inside a tab; its close button is for the mouse, Mod+W for the keyboard', async () => {
     app = await mountTestApp();
