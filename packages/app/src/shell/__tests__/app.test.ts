@@ -311,6 +311,13 @@ describe('accent (criterion 6)', () => {
     await settle();
     expect(document.documentElement.style.getPropertyValue('--accent-window')).toBe('');
   });
+
+  it('draws the strip 4 px tall, as 03 §3 says, so it can be noticed', async () => {
+    app = await mountTestApp();
+    const strip = byTestId('shell.accent');
+    expect(strip?.classList.contains('h-1')).toBe(true);
+    expect(strip?.classList.contains('h-0.5')).toBe(false);
+  });
 });
 
 describe('native menu (criterion 7)', () => {
