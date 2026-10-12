@@ -5,7 +5,7 @@ import { computed, ref, shallowRef, watch } from 'vue';
 import { useConnectionsStore } from '../../../../../shell/stores/connections';
 import { useWorkspaceStore } from '../../../../../shell/stores/workspace';
 import type { FeatureContext } from '../../../../../shell/types';
-import { createDebouncedSearch } from '../composables/filter';
+import { createDebouncedSearch, scopesToLoad } from '../composables/filter';
 import { affectedScopes, type Invalidation } from '../composables/invalidation';
 import { versionLabel } from '../composables/version-label';
 import { groupId, objectId, scopeKey } from '../composables/tree-model';
@@ -312,16 +312,17 @@ export const useExplorerStore = defineStore('explorer', () => {
         return new Map<string, Map<string, number[]>>();
       const { items } = await core().schema.search({ connectionId: id, query: text, limit: 500 }, { signal });
       const hits = new Map<string, Map<string, number[]>>();
-      const toLoad = new Set<string>();
+      const hitKeys: string[] = [];
       for (const item of items) {
         const key = scopeKey(item.ref.database, item.ref.schema);
-        if (unloaded.has(key)) toLoad.add(key);
+        hitKeys.push(key);
         if (!big.has(key)) continue;
         const names = hits.get(key) ?? new Map<string, number[]>();
         names.set(item.ref.name, item.highlights);
         hits.set(key, names);
       }
-      if (!signal.aborted) await Promise.all([...toLoad].map((key) => loadScope(key)));
+      const toLoad = scopesToLoad(hitKeys, unloaded, loading.value);
+      if (!signal.aborted) await Promise.all(toLoad.map((key) => loadScope(key)));
       return hits;
     },
     (hits) => (searchHits.value = hits ?? new Map()),
