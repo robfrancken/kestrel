@@ -131,9 +131,8 @@ jobs:
         run: pnpm test:env:down
 
   # Every requirement of 00 §4 and §6 has a spec, a manual check or a benchmark, and e2e/TRACEABILITY.md is current
-  # (WP 3.2). Listing the specs needs no build and no databases.
+  # (WP 3.2). Listing the specs needs no build and no databases, so it runs on every pull request, labelled or not.
   traceability:
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'e2e')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

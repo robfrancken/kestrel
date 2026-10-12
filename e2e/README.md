@@ -111,7 +111,7 @@ Every requirement in 00-product §4, and every performance budget in §6, maps t
   on, and the OSes.
 - `requirements.json` (in `traceability/`) is the ID list, extracted from 00-product.md with
   `node e2e/traceability/extract-requirements.ts <path>`; update it when the spec's requirements change.
-- `pnpm e2e:trace` regenerates the matrix. `pnpm e2e:trace:check` fails when an ID has no spec, manual check or
+- `pnpm e2e:trace` regenerates the matrix: run it after adding, removing or retagging a test, or editing the manual checks, and commit the result. `pnpm e2e:trace:check` fails when an ID has no spec, manual check or
   benchmark, when a tag names no requirement, or when the committed matrix is out of date; CI runs it.
 - Shared steps (open a seeded connection, stub native file dialogs, record what the app copies, launch a second app
   with its own arguments or environment) are in `specs/helpers.ts`.

@@ -38,16 +38,10 @@ test(
   },
 );
 
-test.fail(
+test(
   '"Open in new window" opens the connection in the new window',
   {
     tag: ['@CONN-8'],
-    annotation: {
-      type: 'bug',
-      description:
-        'C2 gap 1: main passes ?connectionId= to the new window (apps/desktop/src/main/windows.ts) but nothing in ' +
-        'packages/app reads it, so the window opens blank.',
-    },
   },
   async ({ page, app, core, dataDir }) => {
     await sqliteConnection(core, dataDir, { name: 'elsewhere' });
@@ -165,16 +159,10 @@ test(
   },
 );
 
-test.fail(
+test(
   'grid fonts follow the settings',
   {
     tag: ['@APP-3'],
-    annotation: {
-      type: 'bug',
-      description:
-        'C2 gap 9: packages/grid/src/DataGrid.vue ignores --ft-grid-font-size and --ft-grid-font-family, which ' +
-        'packages/app/src/services/theme.ts sets from grid.fontSize and grid.fontFamily.',
-    },
   },
   async ({ page, core, dataDir }) => {
     await openSqlite(page, core, dataDir);
@@ -209,7 +197,7 @@ test.fail(
     annotation: {
       type: 'bug',
       description:
-        'C2 gap 10: tab pin, connection duplicate/delete/move, new group, {brand} file export/import and Copy ' +
+        'Known gap at C2 (docs/checkpoints/c2.md): tab pin, connection duplicate/delete/move, new group, {brand} file export/import and Copy ' +
         "diagnostics can't be run from the palette or rebound.",
     },
   },
@@ -341,16 +329,10 @@ test(
   },
 );
 
-test.fail(
+test(
   'after a core crash the connection reopens when next used',
   {
     tag: ['@APP-9'],
-    annotation: {
-      type: 'bug',
-      description:
-        'C2 gap 2: a restarted core no longer has the connection the window shows, and every call fails "not open" ' +
-        '(packages/core/src/runtime/connection-manager.ts).',
-    },
   },
   async ({ page, core, dataDir, mainHook }) => {
     await openSqlite(page, core, dataDir);

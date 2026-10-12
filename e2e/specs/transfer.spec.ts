@@ -93,7 +93,7 @@ test('export an existing query result', { tag: ['@XFER-1'] }, async ({ page, cor
   await editor.run();
   const results = shell.resultGrid();
   await results.waitForRows();
-  // C2 gap 16: the result toolbar's Export… appears once a cell is selected.
+  // Known gap at C2 (docs/checkpoints/c2.md): the result toolbar's Export… appears once a cell is selected.
   await results.select(0, 'id');
   await shell.resultAction('transfer.export').click();
   const fromResult = path.join(dataDir, 'result.json');
@@ -313,7 +313,7 @@ test.fail(
     annotation: {
       type: 'bug',
       description:
-        'C2 gap 17: the core refuses to replace a SQLite file while it is open, and restore is only offered on the ' +
+        'Known gap at C2 (docs/checkpoints/c2.md): the core refuses to replace a SQLite file while it is open, and restore is only offered on the ' +
         'open connection, so "replace with backup" always fails.',
     },
   },

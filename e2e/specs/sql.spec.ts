@@ -390,7 +390,7 @@ test.fail(
     annotation: {
       type: 'bug',
       description:
-        'C2 gap 7: introspection shows one "-- <label>" line per call instead of its SQL, and database or ' +
+        'Known gap at C2 (docs/checkpoints/c2.md): introspection shows one "-- <label>" line per call instead of its SQL, and database or ' +
         'schema switches are not logged (packages/core/src/runtime/managed-session.ts).',
     },
   },

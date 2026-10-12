@@ -433,7 +433,8 @@ test.fail(
       type: 'bug',
       description:
         'The grid caps its scroll height at 16,777,216 px (2^24): at the bottom of a 1,000,000-row result the last ' +
-        'row on screen is about 699,059, so the last ~300,000 rows cannot be reached.',
+        'row on screen is about 699,059, so the last ~300,000 rows cannot be reached ' +
+        '(https://github.com/robfrancken/FreeTable/issues/69).',
     },
   },
   async ({ page, core, dataDir }) => {

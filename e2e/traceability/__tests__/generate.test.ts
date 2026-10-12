@@ -369,7 +369,10 @@ describe('buildMatrix and renderMarkdown', () => {
       '| PERF-1 | Cold start to an interactive welcome view | benchmark `perf/bench/perf-1-cold-start.ts` |',
     );
     expect(markdown).toMatch(/\| PERF-9 \| Installer size per platform \| \*\*missing\*\* \|/);
-    expect(markdown).toContain('Host key prompt never shows (#90)');
+    // No line numbers: an edit elsewhere in a spec file must not make the matrix stale.
+    expect(markdown).toContain(
+      '- `e2e/specs/connections.spec.ts` servers › through ssh › ssh (CONN-5, SAFE-2): Host key prompt never shows (#90)',
+    );
     expect(markdown).toContain('[CONN-5: Pageant](#manual-conn-5)');
     expect(markdown).toContain('1. Start Pageant.\n2. Connect.');
     expect(markdown).toContain('Last verified 2026-10-12 on 0.1.0 (Windows).');

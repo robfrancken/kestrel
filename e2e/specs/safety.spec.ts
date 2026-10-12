@@ -158,7 +158,7 @@ test(
     await expect(
       core.transfer.runSqlFile({ connectionId: id, database: null, filePath: sqlFile, stopOnError: true }),
     ).rejects.toThrow(/READ_ONLY|read-only/i);
-    // A SQLite restore replaces the file, which the core refuses while a window has it open (C2 gap 17), so the
+    // A SQLite restore replaces the file, which the core refuses while a window has it open (a known gap at C2), so the
     // restore goes to a second read-only connection that no window opened.
     const spare = await sqliteWith(core, dataDir, 'spare', { environment: 'local', safeMode: 'readOnly' });
     await expect(
@@ -210,16 +210,10 @@ test.describe('on Postgres', () => {
     },
   );
 
-  test.fail(
+  test(
     'switching to read-only while connected makes the open session read-only',
     {
       tag: ['@SAFE-3'],
-      annotation: {
-        type: 'bug',
-        description:
-          'C2 gap 18: switching to read-only while connected leaves the database session writable until reconnect ' +
-          '(the gate still blocks writes).',
-      },
     },
     async ({ page, databases }) => {
       const db = await databases.create('postgres');

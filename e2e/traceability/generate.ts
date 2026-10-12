@@ -312,7 +312,7 @@ export function renderMarkdown(matrix: Matrix): string {
     );
     for (const test of unique)
       lines.push(
-        `- \`${test.file}:${test.line}\` ${test.title} (${test.ids.join(', ')}): ${test.fails ?? ''}`,
+        `- \`${test.file}\` ${test.title} (${test.ids.join(', ')}): ${test.fails ?? ''}`,
       );
   }
 
