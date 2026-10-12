@@ -225,3 +225,35 @@ test('export, import, SQL file, backup and restore from the keyboard, with the j
 
   expect(errors).toEqual([]);
 });
+
+// #75 (blocks 1.0): a long path or tool line made the backup and restore dialogs wider than the window, pushing
+// their buttons off screen.
+test('backup and restore keep their buttons on screen with a long path', async ({ page }) => {
+  const errors: string[] = [];
+  await page.setViewportSize({ width: 1024, height: 640 });
+  await openTestApp(page, errors);
+  await openProdEu(page);
+  const long = `/Users/someone/${'a-very-long-directory-name-without-spaces-'.repeat(8)}shop.dump`;
+
+  for (const [command, dialog] of [
+    ['Back up', 'backup'],
+    ['Restore', 'restore'],
+  ] as const) {
+    await runFromPalette(page, command);
+    const content = page.getByTestId(`transfer.${dialog}.dialog`);
+    await expect(content).toBeVisible();
+    await typeInto(page, `transfer.${dialog}.path`, long);
+    const box = await content.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(1024);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(640);
+    expect(await content.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await expect(page.getByTestId(`transfer.${dialog}.start`)).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId(`transfer.${dialog}.cancel`)).toBeInViewport({ ratio: 1 });
+    await page.getByTestId(`transfer.${dialog}.start`).click({ trial: true });
+    await press(page, `transfer.${dialog}.cancel`);
+    await expect(content).toBeHidden();
+  }
+  expect(errors).toEqual([]);
+});

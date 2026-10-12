@@ -183,7 +183,11 @@ async function start(): Promise<void> {
 
 <template>
   <CommonDialog :open="target !== null" @update:open="(open: boolean) => !open && ui.close()">
-    <CommonDialogContent v-if="target" class="sm:max-w-xl" data-testid="transfer.restore.dialog">
+    <CommonDialogContent
+      v-if="target"
+      class="sm:max-w-xl max-h-[calc(100vh-2rem)] overflow-y-auto"
+      data-testid="transfer.restore.dialog"
+    >
       <CommonDialogHeader>
         <CommonDialogTitle>{{ t('transfer.restore.title') }}</CommonDialogTitle>
         <CommonDialogDescription data-testid="transfer.restore.target">{{
@@ -192,7 +196,7 @@ async function start(): Promise<void> {
             : t('transfer.target.connection', { connection: target.name })
         }}</CommonDialogDescription>
       </CommonDialogHeader>
-      <form class="grid gap-4" @submit.prevent="start">
+      <form class="grid min-w-0 gap-4" @submit.prevent="start">
         <div class="grid gap-1">
           <CommonLabel for="transfer-restore-path">{{ t('transfer.restore.file') }}</CommonLabel>
           <PathInput
@@ -273,7 +277,9 @@ async function start(): Promise<void> {
             data-testid="transfer.restore.toolsError"
           />
         </template>
-        <p v-if="summary" class="text-sm" data-testid="transfer.restore.summary">{{ summary }}</p>
+        <p v-if="summary" class="text-sm [overflow-wrap:anywhere]" data-testid="transfer.restore.summary">
+          {{ summary }}
+        </p>
         <CommonAlert v-if="inUse" variant="destructive" data-testid="transfer.restore.sqliteInUse">
           <CommonAlertDescription class="grid gap-2">
             <span>{{ t('transfer.restore.sqliteInUse') }}</span>

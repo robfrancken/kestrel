@@ -89,7 +89,11 @@ async function start(): Promise<void> {
 
 <template>
   <CommonDialog :open="target !== null" @update:open="(open: boolean) => !open && ui.close()">
-    <CommonDialogContent v-if="target" class="sm:max-w-xl" data-testid="transfer.sqlFile.dialog">
+    <CommonDialogContent
+      v-if="target"
+      class="sm:max-w-xl max-h-[calc(100vh-2rem)] overflow-y-auto"
+      data-testid="transfer.sqlFile.dialog"
+    >
       <CommonDialogHeader>
         <CommonDialogTitle>{{ t('transfer.sqlFile.title') }}</CommonDialogTitle>
         <CommonDialogDescription data-testid="transfer.sqlFile.target">{{
@@ -98,7 +102,7 @@ async function start(): Promise<void> {
             : t('transfer.target.connection', { connection: target.name })
         }}</CommonDialogDescription>
       </CommonDialogHeader>
-      <form class="grid gap-4" @submit.prevent="start">
+      <form class="grid min-w-0 gap-4" @submit.prevent="start">
         <div class="grid gap-1">
           <CommonLabel for="transfer-sql-file-path">{{ t('transfer.sqlFile.file') }}</CommonLabel>
           <PathInput
@@ -118,7 +122,9 @@ async function start(): Promise<void> {
           />
           <CommonLabel for="transfer-sql-file-stop">{{ t('transfer.sqlFile.stopOnError') }}</CommonLabel>
         </div>
-        <p v-if="summary" class="text-sm" data-testid="transfer.sqlFile.summary">{{ summary }}</p>
+        <p v-if="summary" class="text-sm [overflow-wrap:anywhere]" data-testid="transfer.sqlFile.summary">
+          {{ summary }}
+        </p>
         <SafetyError
           v-if="error"
           :error="error"

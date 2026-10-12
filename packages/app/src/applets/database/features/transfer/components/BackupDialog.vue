@@ -123,7 +123,11 @@ async function start(): Promise<void> {
 
 <template>
   <CommonDialog :open="target !== null" @update:open="(open: boolean) => !open && ui.close()">
-    <CommonDialogContent v-if="target" class="sm:max-w-xl" data-testid="transfer.backup.dialog">
+    <CommonDialogContent
+      v-if="target"
+      class="sm:max-w-xl max-h-[calc(100vh-2rem)] overflow-y-auto"
+      data-testid="transfer.backup.dialog"
+    >
       <CommonDialogHeader>
         <CommonDialogTitle>{{ t('transfer.backup.title') }}</CommonDialogTitle>
         <CommonDialogDescription data-testid="transfer.backup.target">{{
@@ -132,7 +136,7 @@ async function start(): Promise<void> {
             : t('transfer.target.connection', { connection: target.name })
         }}</CommonDialogDescription>
       </CommonDialogHeader>
-      <form class="grid gap-4" @submit.prevent="start">
+      <form class="grid min-w-0 gap-4" @submit.prevent="start">
         <ToolStatus
           v-if="tools.tools.value.length > 0"
           :tools="tools.tools.value"

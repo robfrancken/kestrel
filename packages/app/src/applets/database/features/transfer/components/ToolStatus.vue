@@ -21,14 +21,14 @@ function describe(tool: ToolStatus): string {
 
 <template>
   <ul
-    class="grid gap-1.5 rounded-md border p-2 text-sm"
+    class="grid min-w-0 gap-1.5 rounded-md border p-2 text-sm"
     data-testid="transfer.tools"
     :aria-label="t('transfer.tools.title')"
   >
     <li
       v-for="tool in tools"
       :key="tool.name"
-      class="flex items-center gap-2"
+      class="flex min-w-0 items-center gap-2"
       :data-testid="`transfer.tools.${tool.name}`"
     >
       <span class="font-mono font-medium">{{ tool.name }}</span>
