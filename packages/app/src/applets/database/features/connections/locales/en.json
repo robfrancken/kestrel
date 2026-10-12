@@ -9,7 +9,13 @@
       "openInNewWindow": "Open in new window",
       "close": "Close connection",
       "manageKnownHosts": "Manage known SSH hosts",
-      "quickConnect": "Quick connect…"
+      "quickConnect": "Quick connect…",
+      "duplicate": "Duplicate connection",
+      "delete": "Delete connection…",
+      "moveToGroup": "Move connection to group…",
+      "newGroup": "New connection group…",
+      "exportFile": "Export connections…",
+      "importFile": "Import connections…"
     },
     "welcome": {
       "new": "New connection",
@@ -57,7 +63,10 @@
       "deleteTitle": "Delete group?",
       "deleteMessage": "Delete the group {name}? Its connections and groups move up a level.",
       "deleteConfirm": "Delete group",
-      "deleteFailed": "Could not delete the group"
+      "deleteFailed": "Could not delete the group",
+      "moveTitle": "Move to group",
+      "moveLabel": "Group name ({names})",
+      "notFound": "No group is named {name}"
     },
     "file": {
       "exportTitle": "Export connections",

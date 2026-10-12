@@ -116,6 +116,9 @@ export function createShell(options: ShellOptions): Shell {
           ),
         applets,
         switchApplet,
+        openExternal: (url) => platform.openExternal(url),
+        // Called only once the shell is built, when a command runs.
+        execute: (id, args) => commands.execute(id, args),
       }),
       ...options.features,
     ],

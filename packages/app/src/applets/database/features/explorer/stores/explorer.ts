@@ -51,6 +51,8 @@ export const useExplorerStore = defineStore('explorer', () => {
   /** Node open state, by node id; nodes not listed use their default. */
   const open = shallowRef<ReadonlyMap<string, boolean>>(new Map());
   const selected = ref<string | null>(null);
+  /** The multi-selection (Mod+click, Shift+click): object row ids, in tree order; empty when one row is selected. */
+  const marked = ref<string[]>([]);
   const switcherOpen = ref(false);
   const topError = shallowRef<FtError | null>(null);
   /** The filter box's text. */
@@ -129,6 +131,7 @@ export const useExplorerStore = defineStore('explorer', () => {
     errors.value = new Map();
     open.value = new Map();
     selected.value = null;
+    marked.value = [];
     topError.value = null;
     searchHits.value = new Map();
   }
@@ -411,6 +414,7 @@ export const useExplorerStore = defineStore('explorer', () => {
     errors,
     open,
     selected,
+    marked,
     switcherOpen,
     topError,
     filter,

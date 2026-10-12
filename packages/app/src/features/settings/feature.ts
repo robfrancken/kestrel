@@ -1,4 +1,4 @@
-import { Settings, SunMoon } from '@lucide/vue';
+import { Copy, Settings, SunMoon } from '@lucide/vue';
 
 import { defineFeature, type FeatureContext } from '../../shell/types';
 import SettingsHost from './components/SettingsHost.vue';
@@ -34,6 +34,23 @@ async function toggleTheme(): Promise<void> {
   await shell.settings.set('appearance.theme', dark ? 'light' : 'dark');
 }
 
+/** Copies the core's diagnostics text (redacted by the core, APP-7) for a bug report. */
+async function copyDiagnostics(): Promise<void> {
+  if (!session) return;
+  const { ctx } = session;
+  try {
+    const { text } = await ctx.core.app.diagnostics();
+    await ctx.platform.clipboard.writeText(text);
+    ctx.toasts.show({ kind: 'success', title: ctx.i18n.t('settings.privacy.copied') });
+  } catch (cause) {
+    ctx.toasts.show({
+      kind: 'error',
+      title: ctx.i18n.t('settings.privacy.copyFailed'),
+      ...(cause instanceof Error ? { description: cause.message } : {}),
+    });
+  }
+}
+
 export default defineFeature({
   id: 'settings',
   commands: [
@@ -52,8 +69,18 @@ export default defineFeature({
       icon: SunMoon,
       run: () => toggleTheme(),
     },
+    {
+      id: 'settings.copyDiagnostics',
+      title: 'settings.command.copyDiagnostics',
+      category: 'settings.category',
+      icon: Copy,
+      run: () => copyDiagnostics(),
+    },
   ],
-  menus: [{ menu: 'app.file', command: 'settings.open', group: '8-settings' }],
+  menus: [
+    { menu: 'app.file', command: 'settings.open', group: '8-settings' },
+    { menu: 'app.help', command: 'settings.copyDiagnostics', group: '5-report', order: 2 },
+  ],
   settingsSections: [
     generalSection,
     editorSection,

@@ -28,9 +28,11 @@ connection's current database and schema.
 ## Menus
 
 - `objectContext`: Open structure, Edit definition (views, materialized views, functions, procedures, triggers),
-  "Create table…" (schema and database nodes), "Create schema…" (database nodes, engines with schemas), Rename,
+  "Create table…" (schema and database nodes), "Create schema…" (database nodes, engines with schemas), "Create database…" (database nodes, engines with several
+  databases), Rename,
   Truncate (tables), Drop. Items whose command isn't registered are hidden.
 - `tableToolbar`: "Structure" (`structure.open`).
+- `app.connection`: "Create database…" and "Create schema…", for the active connection.
 
 ## The structure tab
 

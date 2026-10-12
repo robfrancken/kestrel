@@ -16,6 +16,9 @@ export const CORE_RESTARTED_CHANNEL = 'suite:core-restarted';
 /** Test builds only: main asks the core to round-trip a secret through `main.secrets.*`, and the core answers. */
 export const TEST_SECRETS_MESSAGE = 'test-secrets';
 export const TEST_SECRETS_RESULT_MESSAGE = 'test-secrets-result';
+/** Test builds only: main asks the core for its query timings (PERF-3, WP 3.3), and the core answers. */
+export const TEST_QUERY_TIMINGS_MESSAGE = 'test-query-timings';
+export const TEST_QUERY_TIMINGS_RESULT_MESSAGE = 'test-query-timings-result';
 
 /** The preload API's IPC channels (spec 02 §10). `invoke` channels answer; the others are one-way. */
 export const IPC = {

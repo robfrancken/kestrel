@@ -104,4 +104,19 @@ describe('jobs', () => {
     expect(restore).toMatchObject({ status: 'needsConfirmation', requireTypedName: true });
     close();
   });
+
+  it('refuses to replace an open SQLite file, as the core does, and replaces a closed one', async () => {
+    const { core, close } = setup();
+    const params = {
+      connectionId: ids.localSqlite,
+      database: null,
+      filePath: '/b.sqlite',
+      options: { clean: false, createDatabase: false, stopOnError: true, extraArgs: [] },
+    };
+    await open(core, ids.localSqlite);
+    await expect(core.transfer.restore(params)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await core.connections.close({ id: ids.localSqlite });
+    expect(await core.transfer.restore(params)).toHaveProperty('jobId');
+    close();
+  });
 });

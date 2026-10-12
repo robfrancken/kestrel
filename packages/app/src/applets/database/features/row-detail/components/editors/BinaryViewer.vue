@@ -1,0 +1,39 @@
+<script setup lang="ts">
+import { CommonButton } from '@suite/ui-kit';
+import { Download } from '@lucide/vue';
+import { computed } from 'vue';
+
+// Binary values (WP 2.2 item 9): the size and a hex preview of the first bytes, and "Save to file…".
+const props = defineProps<{
+  size: number;
+  hex: string;
+  canSave: boolean;
+  testId: string;
+  sizeLabel: string;
+  saveLabel: string;
+}>();
+const emit = defineEmits<{ save: [] }>();
+const grouped = computed(() => (props.hex.match(/.{1,2}/g) ?? []).join(' '));
+</script>
+
+<template>
+  <div class="flex flex-col gap-1">
+    <span class="text-muted-foreground text-xs tabular-nums" :data-testid="`${testId}.size`">{{
+      sizeLabel
+    }}</span>
+    <code class="bg-muted rounded px-1.5 py-1 font-mono text-xs break-all" :data-testid="`${testId}.hex`">
+      {{ grouped }}
+    </code>
+    <CommonButton
+      size="xs"
+      variant="outline"
+      class="self-start"
+      :disabled="!canSave"
+      :data-testid="`${testId}.save`"
+      @click="emit('save')"
+    >
+      <Download class="size-3" />
+      {{ saveLabel }}
+    </CommonButton>
+  </div>
+</template>

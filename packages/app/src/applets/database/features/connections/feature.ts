@@ -1,7 +1,21 @@
 import { ftError } from '@suite/contracts';
-import { KeyRound, Link, Plug, Plus, Unplug } from '@lucide/vue';
+import {
+  Copy,
+  Download,
+  FolderInput,
+  FolderPlus,
+  KeyRound,
+  Link,
+  Plug,
+  Plus,
+  Trash2,
+  Unplug,
+  Upload,
+} from '@lucide/vue';
 
+import { useConnectionsStore } from '../../../../shell/stores/connections';
 import { defineFeature, type FeatureContext, type MenuContext } from '../../../../shell/types';
+import { connectionActions } from './composables/actions';
 import { closeConnection } from './composables/close';
 import { openConnection } from './composables/open';
 import { listenForPrompts } from './composables/prompts';
@@ -30,6 +44,39 @@ function connectionIdOf(args: { connectionId?: string } | undefined, active: str
   const id = args?.connectionId ?? active;
   if (!id) throw ftError('INVALID_INPUT', 'No connection was given');
   return id;
+}
+
+const hasConnection = (c: { 'connection.id': string | null }): boolean => c['connection.id'] !== null;
+const connectionArg = (args: unknown, context: { 'connection.id': string | null }): string =>
+  connectionIdOf(args as { connectionId?: string } | undefined, context['connection.id']);
+
+/** Moves a connection into `groupId`, or the group whose name the user types. */
+async function moveToGroup(
+  ctx: FeatureContext,
+  connectionId: string,
+  groupId: string | undefined,
+): Promise<void> {
+  const store = useConnectionsStore();
+  let target = groupId;
+  if (target === undefined) {
+    const current = store.groups.find((g) => g.id === store.byId(connectionId)?.groupId);
+    const name = (
+      await ctx.dialogs.prompt({
+        title: ctx.i18n.t('connections.group.moveTitle'),
+        label: ctx.i18n.t('connections.group.moveLabel', {
+          names: store.groups.map((g) => g.name).join(', '),
+        }),
+        ...(current ? { initial: current.name } : {}),
+      })
+    )?.trim();
+    if (!name) return;
+    target = store.groups.find((g) => g.name.toLowerCase() === name.toLowerCase())?.id;
+    if (target === undefined) {
+      ctx.toasts.show({ kind: 'error', title: ctx.i18n.t('connections.group.notFound', { name }) });
+      return;
+    }
+  }
+  await connectionActions(ctx).moveConnection(connectionId, { kind: 'group', id: target }, 'inside');
 }
 
 export default defineFeature({
@@ -121,11 +168,74 @@ export default defineFeature({
         useConnectionsUiStore().knownHosts = true;
       },
     },
+    {
+      id: 'connections.duplicate',
+      title: 'connections.command.duplicate',
+      category: 'connections.category',
+      icon: Copy,
+      when: hasConnection,
+      run: (args, { context }) => connectionActions(feature()).duplicate(connectionArg(args, context)),
+    },
+    {
+      id: 'connections.delete',
+      title: 'connections.command.delete',
+      category: 'connections.category',
+      icon: Trash2,
+      when: hasConnection,
+      run: async (args, { context }) => {
+        const connection = useConnectionsStore().byId(connectionArg(args, context));
+        if (connection) await connectionActions(feature()).remove(connection);
+      },
+    },
+    {
+      id: 'connections.moveToGroup',
+      title: 'connections.command.moveToGroup',
+      category: 'connections.category',
+      icon: FolderInput,
+      when: hasConnection,
+      run: (args, { context }) =>
+        moveToGroup(
+          feature(),
+          connectionArg(args, context),
+          (args as { groupId?: string } | undefined)?.groupId,
+        ),
+    },
+    {
+      id: 'connections.newGroup',
+      title: 'connections.command.newGroup',
+      category: 'connections.category',
+      icon: FolderPlus,
+      run: (args) =>
+        connectionActions(feature()).newGroup((args as { parentId?: string } | undefined)?.parentId ?? null),
+    },
+    {
+      id: 'connections.exportFile',
+      title: 'connections.command.exportFile',
+      category: 'connections.category',
+      icon: Download,
+      run: (args) =>
+        connectionActions(feature()).exportFile(
+          (args as { ids?: string[] } | undefined)?.ids ?? useConnectionsStore().connections.map((c) => c.id),
+        ),
+    },
+    {
+      id: 'connections.importFile',
+      title: 'connections.command.importFile',
+      category: 'connections.category',
+      icon: Upload,
+      run: () => connectionActions(feature()).importFile(),
+    },
   ],
   menus: [
     { menu: 'app.file', command: 'connections.new', group: '1-connections', order: 1 },
     { menu: 'app.file', command: 'connections.quickConnect', group: '1-connections', order: 2 },
     { menu: 'app.connection', command: 'connections.close', group: '1-connection' },
+    { menu: 'app.file', command: 'connections.newGroup', group: '1-connections', order: 3 },
+    { menu: 'app.file', command: 'connections.importFile', group: '6-connections-file', order: 1 },
+    { menu: 'app.file', command: 'connections.exportFile', group: '6-connections-file', order: 2 },
+    { menu: 'app.connection', command: 'connections.duplicate', group: '8-manage', order: 1 },
+    { menu: 'app.connection', command: 'connections.moveToGroup', group: '8-manage', order: 2 },
+    { menu: 'app.connection', command: 'connections.delete', group: '8-manage', order: 3 },
     { menu: 'app.connection', command: 'connections.manageKnownHosts', group: '9-ssh' },
     {
       menu: 'welcomeActions',

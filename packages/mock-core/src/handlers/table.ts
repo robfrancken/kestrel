@@ -8,7 +8,12 @@ import { countSql, selectSql } from '../runtime/sql';
 import type { MockState } from '../runtime/state';
 import { keyOf } from '../runtime/tables';
 
-const SCAN_LIMIT = 200_000;
+// Filtering and sorting scan every row. Up to a million (the huge scenario's big_events, WP 2.2 acceptance
+// criterion 1): sort keys are read once per row rather than per comparison, and for generated tables, which never
+// change, the last orders are kept so paging through a sorted million rows doesn't sort again.
+const SCAN_LIMIT = 1_000_000;
+const CACHED_ORDERS = 4;
+const orders = new WeakMap<MockRelation, Map<string, number[]>>();
 
 /** Indexes of the rows that pass `filters`, in `sort` order. */
 function pick(
@@ -23,6 +28,11 @@ function pick(
       'UNSUPPORTED',
       `The mock core filters and sorts at most ${SCAN_LIMIT.toLocaleString('en')} rows`,
     );
+  // Only generated tables never change; a view's rows come from its (editable) base table.
+  const generated = relation.kind === 'table' && relation.rows.stored() === null;
+  const cacheKey = JSON.stringify([filters, sort]);
+  const cached = generated ? orders.get(relation)?.get(cacheKey) : undefined;
+  if (cached) return cached;
   const names = relation.table.columns.map((c) => c.name);
   const at = (column: string): number => {
     const i = names.indexOf(column);
@@ -31,17 +41,34 @@ function pick(
   };
   const order = sort.map((s) => ({ i: at(s.column), desc: s.direction === 'desc' }));
   const picked: number[] = [];
+  const keys = new Map<number, CellValue[]>();
   for (let r = 0; r < total; r++) {
     const row = relation.rows.at(r) ?? [];
-    if (matches(filters, (column) => row[at(column)] ?? null)) picked.push(r);
+    if (!matches(filters, (column) => row[at(column)] ?? null)) continue;
+    picked.push(r);
+    if (order.length > 0)
+      keys.set(
+        r,
+        order.map(({ i }) => row[i] ?? null),
+      );
   }
-  return picked.sort((a, b) => {
-    for (const { i, desc } of order) {
-      const c = compareCells(relation.rows.at(a)?.[i] ?? null, relation.rows.at(b)?.[i] ?? null);
-      if (c !== 0) return desc ? -c : c;
-    }
-    return a - b;
-  });
+  if (order.length > 0)
+    picked.sort((a, b) => {
+      const ka = keys.get(a) ?? [];
+      const kb = keys.get(b) ?? [];
+      for (const [k, { desc }] of order.entries()) {
+        const c = compareCells(ka[k] ?? null, kb[k] ?? null);
+        if (c !== 0) return desc ? -c : c;
+      }
+      return a - b;
+    });
+  if (generated) {
+    const kept = orders.get(relation) ?? new Map<string, number[]>();
+    kept.set(cacheKey, picked);
+    while (kept.size > CACHED_ORDERS) kept.delete(kept.keys().next().value ?? '');
+    orders.set(relation, kept);
+  }
+  return picked;
 }
 
 function failIfScenario(mock: MockState): void {

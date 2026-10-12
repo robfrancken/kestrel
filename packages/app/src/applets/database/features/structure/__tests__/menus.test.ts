@@ -90,11 +90,22 @@ describe('menus', () => {
       database: null,
       schema: null,
     });
-    expect(commands(database)).toEqual(['structure.createSchema', 'structure.createTable', 'structure.drop']);
+    expect(commands(database)).toEqual([
+      'structure.createDatabase',
+      'structure.createSchema',
+      'structure.createTable',
+      'structure.drop',
+    ]);
     expect(database.find((i) => i.command === 'structure.createTable')?.args).toEqual({
       database: 'shop',
       schema: null,
     });
+  });
+
+  it('puts Create database… and Create schema… in the Connection menu (STRUCT-3)', async () => {
+    app = await mountStructure(CONNECTION_IDS.prodEu);
+    const inMenu = app.shell.registry.menus.filter((m) => m.menu === 'app.connection').map((m) => m.command);
+    expect(inMenu).toEqual(expect.arrayContaining(['structure.createDatabase', 'structure.createSchema']));
   });
 
   it('adds "Structure" to the table toolbar', async () => {

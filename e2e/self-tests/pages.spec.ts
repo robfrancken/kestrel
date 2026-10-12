@@ -9,7 +9,7 @@ import {
   sqliteConnection,
   sshPostgresConnection,
 } from '../seed/connections';
-import { loadFixture } from '../seed/fixtures';
+import { loadFixture, querySql } from '../seed/fixtures';
 
 // Every page object against the real app, at least once (WP 2.9 acceptance criterion 4). Areas whose UI hasn't
 // merged yet are `fixme` with the work package that brings it.
@@ -36,16 +36,17 @@ test('welcome, the connection form and the confirmation dialog: create, then del
 });
 
 test('explorer, Open Anything, tabs and the read-only editor', async ({ page, core, dataDir }) => {
-  const { welcome, explorer, openAnything, shell, editor } = pagesFor(page);
+  const { welcome, explorer, openAnything, shell, editor, tableBrowser } = pagesFor(page);
   const connection = await sqliteConnection(core, dataDir, { name: 'shop' });
   await loadFixture(core, connection.id, 'sqlite');
   await reloadApp(page);
 
   await welcome.connect('shop');
   await explorer.expectConnected('shop');
+  // A table's default action opens its data in the table browser (WP 2.2).
   await explorer.open('ft_customers');
   await expect(shell.activeTab()).toContainText('ft_customers');
-  await expect.poll(() => editor.text()).toContain('CREATE TABLE');
+  await tableBrowser.expectOpen();
 
   await openAnything.choose('ft_orders');
   await expect(shell.activeTab()).toContainText('ft_orders');
@@ -53,6 +54,11 @@ test('explorer, Open Anything, tabs and the read-only editor', async ({ page, co
   await shell.activateTab(/ft_customers/);
   await shell.closeTab(/ft_customers/);
   await expect(shell.tabs()).toHaveCount(1);
+
+  // The read-only editor: the DDL tab, from the explorer's own command.
+  await explorer.menu('ft_customers', 'explorer.showDdl');
+  await expect(shell.tabs()).toHaveCount(2);
+  await expect.poll(() => editor.text()).toContain('CREATE TABLE');
 });
 
 test('shell: the palette, the sidebar and the status bar', async ({ page, core, dataDir }) => {
@@ -126,8 +132,54 @@ test.describe('prompts', () => {
   });
 });
 
+test('grid and table browser: cell access, selection, editing and copy', async ({ page, core, dataDir }) => {
+  const { welcome, explorer, grid, tableBrowser } = pagesFor(page);
+  const connection = await sqliteConnection(core, dataDir, { name: 'shop' });
+  await loadFixture(core, connection.id, 'sqlite');
+  await reloadApp(page);
+
+  await welcome.connect('shop');
+  await explorer.expectConnected('shop');
+  await explorer.open('ft_customers');
+  await tableBrowser.expectOpen();
+  await grid.waitForRows();
+  expect(await grid.cellText(0, 'name')).toBe('Ada');
+  expect(await tableBrowser.ranSql()).toMatch(/^SELECT/);
+
+  await grid.select(1, 'email');
+  await grid.select(2, 'email', ['Shift']);
+  await grid.copy();
+  // The table browser writes the clipboard from the renderer (results.copy's text), not through the core, so the
+  // main process's clipboardText hook doesn't see it: read it back in the page.
+  const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
+  await expect.poll(clipboard).toContain('grace@example.com');
+  expect(await clipboard()).toContain('linus@example.com');
+
+  await grid.edit(0, 'name', 'Ada L.');
+  expect(await grid.isDirty(0, 'name')).toBe(true);
+  await expect(tableBrowser.pending).toHaveText('1 change');
+});
+
+test('review-SQL dialog on committing edits', async ({ page, core, dataDir }) => {
+  const { welcome, explorer, grid, tableBrowser, editsReview } = pagesFor(page);
+  const connection = await sqliteConnection(core, dataDir, { name: 'shop' });
+  await loadFixture(core, connection.id, 'sqlite');
+  await reloadApp(page);
+
+  await welcome.connect('shop');
+  await explorer.open('ft_customers');
+  await grid.waitForRows();
+  await grid.edit(1, 'name', 'Grace Hopper');
+  await tableBrowser.review();
+  const statements = await editsReview.statementTexts();
+  expect(statements.join('\n')).toMatch(/UPDATE .*ft_customers.*Grace Hopper/);
+  await editsReview.commit();
+  await expect(tableBrowser.pending).toBeHidden();
+  expect(await querySql(core, connection.id, 'SELECT name FROM ft_customers WHERE id = 2')).toEqual([
+    ['Grace Hopper'],
+  ]);
+});
+
 // Pending UIs: the page objects exist; these flows run once the work package lands.
-test.fixme('grid: cell access, selection, editing and copy (needs the table browser, WP 2.2)', () => {});
 test.fixme('editor: typing, running and the error marker (needs the query workspace, WP 2.3a)', () => {});
-test.fixme('review-SQL dialog on committing edits (needs the table browser, WP 2.2)', () => {});
 test.fixme('jobs panel (needs the transfer UI, WP 2.5b)', () => {});

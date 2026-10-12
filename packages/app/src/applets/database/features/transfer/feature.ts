@@ -30,21 +30,20 @@ const ROW_SOURCES: readonly ObjectKind[] = ['table', 'view', 'materializedView',
 
 const targetRef = (c: MenuContext): ObjectRef | null => c.target?.ref ?? null;
 const exportable = (c: MenuContext): boolean => ROW_SOURCES.includes(targetRef(c)?.kind ?? 'database');
+const severalRefs = (c: MenuContext): ObjectRef[] =>
+  (c.target?.refs?.length ?? 0) > 1 ? (c.target?.refs ?? []) : [];
+const severalExportable = (c: MenuContext): boolean => {
+  const refs = severalRefs(c);
+  return refs.length > 1 && refs.every((ref) => ROW_SOURCES.includes(ref.kind));
+};
 const tableSource = (c: MenuContext): { source: ExportSource } | undefined => {
   const ref = targetRef(c);
   return ref ? { source: { kind: 'table', ref, filters: null, sort: [] } } : undefined;
 };
 
-/**
- * The result behind a result toolbar: the menu context names only the tab, so the result comes from the shell's
- * active row when it belongs to that tab.
- */
-function resultOf(c: MenuContext): string | null {
-  const tabId = c.target?.tabId ?? c['tab.id'];
-  if (!shared || !tabId) return null;
-  const row = shared.services.get('activeRow').get();
-  return row?.source === 'result' && row.tabId === tabId ? row.resultId : null;
-}
+/** The result a result toolbar names, when it names one; otherwise the toolbar adds `resultId` to the args itself. */
+const resultSource = (c: MenuContext): { source: ExportSource } | Record<string, never> =>
+  c.target?.resultId ? { source: { kind: 'result', resultId: c.target.resultId } } : {};
 
 const onConnection = (c: MenuContext): { connectionId: string } | undefined =>
   c['connection.id'] ? { connectionId: c['connection.id'] } : undefined;
@@ -59,7 +58,9 @@ export default defineFeature({
       icon: Download,
       palette: false,
       run: (args) => {
-        const source = (args as { source?: ExportSource } | undefined)?.source;
+        const given = args as { source?: ExportSource; resultId?: string } | undefined;
+        const source: ExportSource | undefined =
+          given?.source ?? (given?.resultId ? { kind: 'result', resultId: given.resultId } : undefined);
         if (!source) throw ftError('INVALID_INPUT', 'Nothing to export was given');
         useTransferUiStore().open({ kind: 'export', source });
       },
@@ -120,6 +121,16 @@ export default defineFeature({
     },
     {
       menu: 'objectContext',
+      command: 'transfer.export',
+      title: 'transfer.menu.exportSeveral',
+      multiple: true,
+      args: (c) => ({ source: { kind: 'tables', refs: severalRefs(c) } }),
+      when: severalExportable,
+      group: '5-transfer',
+      order: 1,
+    },
+    {
+      menu: 'objectContext',
       command: 'transfer.importCsv',
       args: (c) => ({ ref: targetRef(c) }),
       when: (c) => targetRef(c)?.kind === 'table',
@@ -136,11 +147,8 @@ export default defineFeature({
     {
       menu: 'resultToolbar',
       command: 'transfer.export',
-      args: (c) => {
-        const resultId = resultOf(c);
-        return resultId ? { source: { kind: 'result', resultId } } : undefined;
-      },
-      when: (c) => resultOf(c) !== null,
+      args: resultSource,
+      when: (c) => Boolean(c.target?.tabId ?? c['tab.id']),
       group: '5-transfer',
     },
     {

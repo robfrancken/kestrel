@@ -1,0 +1,229 @@
+import { expect, test, type Page } from '@playwright/test';
+
+import { openApp, runFromPalette, startMockApp, type MockApp } from './_harness';
+
+// WP 2.2 in a real browser on the mock core: the 1,000,000-row big_events table (first page, estimated count,
+// paging, sorting and filtering, with the SQL shown matching what ran); a keyboard-only walkthrough of browse →
+// filter → edit → review → commit, and discard; the row detail panel; light and dark screenshots in test-results/
+// (acceptance criteria 1, 3, 6 and 9).
+
+test.describe.configure({ timeout: 180_000 });
+
+let app: MockApp;
+test.beforeAll(async () => {
+  app = await startMockApp();
+});
+test.afterAll(async () => {
+  await app.close();
+});
+
+const PROD_EU = '0191f0a0-0000-7000-8000-000000000001';
+const LOCAL_SQLITE = '0191f0a0-0000-7000-8000-000000000004';
+
+/** Opens a connection from Open Anything, trusting SSH host keys (prod-eu's bastions) once when asked. */
+async function openConnection(page: Page, name: string, id: string): Promise<void> {
+  await page.keyboard.press('ControlOrMeta+P');
+  await expect(page.getByTestId('openAnything.input')).toBeFocused();
+  await page.keyboard.type(name);
+  await expect(page.getByTestId(`openAnything.item.connection.${id}`)).toBeVisible();
+  await page.keyboard.press('Enter');
+  const header = page.getByTestId('explorer.header.name');
+  const hostKey = page.getByTestId('connections.prompt.hostKey.acceptOnce');
+  for (let i = 0; i < 10; i++) {
+    await expect(header.or(hostKey).first()).toBeVisible();
+    if (!(await hostKey.isVisible())) break;
+    await hostKey.focus();
+    await page.keyboard.press('Enter');
+    await expect(hostKey).toBeHidden();
+  }
+  await expect(header).toHaveText(name);
+}
+
+/** Opens a table's data from Open Anything, by keyboard. */
+async function openTable(page: Page, name: string): Promise<void> {
+  await page.keyboard.press('ControlOrMeta+P');
+  await expect(page.getByTestId('openAnything.input')).toBeFocused();
+  await page.keyboard.type(name);
+  await expect(page.locator('[data-testid^="openAnything.item."]').first()).toContainText(name);
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('tableBrowser.tab')).toBeVisible();
+}
+
+/** Presses Tab until the element is focused, proving it can be reached from the keyboard. */
+async function tabTo(page: Page, testId: string): Promise<void> {
+  const target = page.getByTestId(testId).first();
+  await expect(target).toBeVisible();
+  for (let i = 0; i < 150; i++) {
+    if (await target.evaluate((el) => el === document.activeElement || el.contains(document.activeElement)))
+      return;
+    await page.keyboard.press('Tab');
+  }
+  throw new Error(`Could not reach ${testId} with Tab`);
+}
+
+const sqlShown = (page: Page) => page.getByTestId('tableBrowser.status.sql');
+const cell = (page: Page, row: number, column: string) =>
+  page.locator(`[data-row="${row}"] [role="gridcell"][data-column="${column}"]`).first();
+
+test('a million rows: first page, estimated count, paging, sorting and filtering', async ({
+  page,
+}, testInfo) => {
+  const errors: string[] = [];
+  await openApp(page, app, { scenario: 'huge', errors });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await openConnection(page, 'prod-eu', PROD_EU);
+
+  const started = Date.now();
+  await openTable(page, 'big_events');
+  await expect(cell(page, 0, 'id')).toHaveText('1');
+  expect(Date.now() - started).toBeLessThan(5000);
+  await expect(page.getByTestId('tableBrowser.status.count')).toHaveText('About 1,000,000 rows');
+  await expect(page.getByTestId('tableBrowser.status.range')).toHaveText('Rows 1–1,000');
+  await expect(page.getByTestId('tableBrowser.pager.position')).toContainText('of 1,000');
+  await page.screenshot({ path: testInfo.outputPath('table-browser-huge-light.png') });
+
+  await page.getByTestId('tableBrowser.pager.next').click();
+  await expect(page.getByTestId('tableBrowser.status.range')).toHaveText('Rows 1,001–2,000');
+  await expect(sqlShown(page)).toHaveAttribute('title', /OFFSET 1000/);
+  await expect(cell(page, 0, 'id')).toHaveText('1001');
+
+  // Sorting re-queries (back to the first page), and the status line shows the SQL that ran.
+  await page.locator('[data-testid="grid.header.cell"]', { hasText: 'c01_number' }).first().click();
+  await expect(sqlShown(page)).toHaveAttribute('title', /ORDER BY "c01_number" ASC/, { timeout: 30_000 });
+  await expect(page.getByTestId('tableBrowser.status.range')).toHaveText('Rows 1–1,000');
+
+  // A quick filter from the cell's menu re-queries with WHERE.
+  await cell(page, 0, 'c01_number').click();
+  await page.keyboard.press('Shift+F10');
+  await page.locator('[data-testid="grid.menu"] [data-id="filter.eq"]').click();
+  await expect(sqlShown(page)).toHaveAttribute('title', /WHERE/, { timeout: 30_000 });
+  await expect(page.getByTestId('tableBrowser.filters')).toBeVisible();
+  const ran = await sqlShown(page).getAttribute('title');
+  await page.getByTestId('tableBrowser.filters.showSql').click();
+  await expect(page.getByTestId('tableBrowser.filters.sqlPreview')).toContainText('WHERE');
+  const previewed = await page
+    .getByTestId('tableBrowser.filters.sqlPreview')
+    .locator('.cm-content')
+    .innerText();
+  expect(previewed.replace(/\s+/g, ' ').trim()).toBe(ran?.replace(/\s+/g, ' ').trim());
+  await page.keyboard.press('Escape');
+  await page.screenshot({ path: testInfo.outputPath('table-browser-filtered-light.png') });
+  expect(errors).toEqual([]);
+});
+
+test('keyboard only: browse, filter, edit, review and commit; discard; light and dark', async ({
+  page,
+}, testInfo) => {
+  const errors: string[] = [];
+  await openApp(page, app, { errors });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await openConnection(page, 'local.sqlite', LOCAL_SQLITE);
+  await openTable(page, 'countries');
+  await expect(page.getByTestId('tableBrowser.status.range')).toContainText('Rows 1–');
+
+  // Filter: Mod+F opens the bar; add a condition, choose the operator and type the value; Enter applies.
+  await tabTo(page, 'grid.viewport');
+  await page.keyboard.press('ControlOrMeta+F');
+  await expect(page.getByTestId('tableBrowser.filters')).toBeVisible();
+  await tabTo(page, 'tableBrowser.filters.add');
+  await page.keyboard.press('Enter');
+  const value = page.locator('[data-testid^="tableBrowser.filters.value."]').first();
+  await expect(value).toBeFocused();
+  const column = page.locator('[data-testid^="tableBrowser.filters.column."]').first();
+  await column.focus();
+  await column.selectOption('name');
+  const operator = page.locator('[data-testid^="tableBrowser.filters.operator."]').first();
+  await operator.focus();
+  await operator.selectOption('startsWith');
+  await value.focus();
+  await page.keyboard.type('Country');
+  await page.keyboard.press('Enter');
+  await expect(sqlShown(page)).toHaveAttribute('title', /WHERE "name" LIKE/);
+  await expect(page.getByTestId('tableBrowser.status.range')).toContainText('Rows 1–');
+  await page.screenshot({ path: testInfo.outputPath('table-browser-filters-light.png') });
+
+  // Edit the first row's name: focus the grid, move to the name column, Enter, type, Enter.
+  await tabTo(page, 'grid.viewport');
+  await page.keyboard.press('ControlOrMeta+Home');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('grid.editor.input')).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.type('Country Atlantis');
+  await page.keyboard.press('Enter');
+  await expect(cell(page, 0, 'name')).toHaveText('Country Atlantis');
+  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toHaveText('1 change');
+
+  // Add a row (Mod+I), then undo it (Mod+Z) with the grid focused.
+  await page.keyboard.press('ControlOrMeta+I');
+  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toHaveText('2 changes');
+  await page.getByTestId('grid.viewport').focus();
+  await page.keyboard.press('ControlOrMeta+Z');
+  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toHaveText('1 change');
+
+  // The row detail panel shows the active row (Space), with the staged value.
+  await page.keyboard.press(' ');
+  await expect(page.getByTestId('rowDetail.panel')).toBeVisible();
+  await expect(page.getByTestId('rowDetail.field.name.value')).toHaveValue('Country Atlantis');
+  await page.screenshot({ path: testInfo.outputPath('table-browser-edit-light.png') });
+
+  // Review (Mod+S) shows the exact SQL; commit from the keyboard.
+  await page.getByTestId('grid.viewport').focus();
+  await page.keyboard.press('ControlOrMeta+S');
+  await expect(page.getByTestId('edits.review')).toBeVisible();
+  await expect(page.getByTestId('edits.review.sql')).toContainText('UPDATE');
+  await expect(page.getByTestId('edits.review.sql')).toContainText('Country Atlantis');
+  await page.screenshot({ path: testInfo.outputPath('table-browser-review-light.png') });
+  await tabTo(page, 'edits.review.commit');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('edits.review')).toBeHidden();
+  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toBeHidden();
+  await expect(cell(page, 0, 'name')).toHaveText('Country Atlantis');
+
+  // Dark: stage another edit, look at the review, then discard everything.
+  await runFromPalette(page, 'toggle theme');
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await page.getByTestId('grid.viewport').focus();
+  await page.keyboard.press('ControlOrMeta+Home');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.type('Lemuria');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toHaveText('1 change');
+  await page.screenshot({ path: testInfo.outputPath('table-browser-edit-dark.png') });
+  await page.keyboard.press('ControlOrMeta+S');
+  await expect(page.getByTestId('edits.review.sql')).toContainText('Lemuria');
+  await page.screenshot({ path: testInfo.outputPath('table-browser-review-dark.png') });
+  await tabTo(page, 'edits.review.discard');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('edits.review')).toBeHidden();
+  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toBeHidden();
+  await expect(cell(page, 0, 'name')).toHaveText('Country Atlantis');
+  expect(errors).toEqual([]);
+});
+
+test('a table without a key is read-only and says why; closing with changes asks first', async ({
+  page,
+}, testInfo) => {
+  const errors: string[] = [];
+  await openApp(page, app, { errors });
+  await openConnection(page, 'local.sqlite', LOCAL_SQLITE);
+  await openTable(page, 'event_log');
+  await expect(page.getByTestId('tableBrowser.banner.noKey')).toBeVisible();
+  await expect(page.getByTestId('tableBrowser.toolbar.addRow')).toBeDisabled();
+  await page.screenshot({ path: testInfo.outputPath('table-browser-no-key-light.png') });
+
+  await openTable(page, 'countries');
+  await page.getByTestId('grid.viewport').focus();
+  await page.keyboard.press('ControlOrMeta+I');
+  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toHaveText('1 change');
+  await page.keyboard.press('ControlOrMeta+W');
+  await expect(page.getByTestId('tableBrowser.pending')).toBeVisible();
+  await tabTo(page, 'tableBrowser.pending.cancel');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('tableBrowser.tab')).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+W');
+  await tabTo(page, 'tableBrowser.pending.discard');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('tableBrowser.pending')).toBeHidden();
+  expect(errors).toEqual([]);
+});

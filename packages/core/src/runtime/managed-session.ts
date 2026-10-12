@@ -52,6 +52,11 @@ export interface RuntimeSession extends ManagedSession {
   close(transaction?: 'commit' | 'rollback'): Promise<void>;
 }
 
+const noCounts = (): Pick<ConsoleEntry, 'rowCount' | 'rowsAffected'> => ({
+  rowCount: null,
+  rowsAffected: null,
+});
+
 const inTransaction = (state: Transaction): boolean => state === 'active' || state === 'failed';
 
 /** Errors keep their FtError shape; anything else becomes INTERNAL, so its text (which may hold secrets) is dropped. */
@@ -253,14 +258,7 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
     },
 
     introspect(label, run) {
-      return enqueue(() =>
-        timed(
-          `-- ${label}`,
-          'app',
-          () => run(driver.introspector),
-          () => ({ rowCount: null, rowsAffected: null }),
-        ),
-      );
+      return enqueue(() => timed(`-- ${label}`, 'app', () => run(driver.introspector), noCounts));
     },
 
     state() {
@@ -279,31 +277,45 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
     isIdle: () => pending === 0 && !inTransaction(driver.isAlive() ? driver.transactionState() : 'idle'),
     isClosed: () => closed,
 
+    // Switches are recorded in the console log too (SQL-12). The driver sends its own statement, which the core
+    // doesn't see, so the entry names the switch.
     useDatabase(name) {
-      return enqueue(async () => {
-        await ensureAlive();
-        if (!driver.useDatabase)
-          throw ftError('UNSUPPORTED', 'This engine cannot switch databases in a session');
-        await driver.useDatabase(name);
-        database = name;
-        switchedDatabase = name;
-        schema = await driver.currentSchema();
-        schemaSet = false;
-      });
+      return enqueue(() =>
+        timed(
+          `-- Use database ${name}`,
+          'app',
+          async () => {
+            if (!driver.useDatabase)
+              throw ftError('UNSUPPORTED', 'This engine cannot switch databases in a session');
+            await driver.useDatabase(name);
+            database = name;
+            switchedDatabase = name;
+            schema = await driver.currentSchema();
+            schemaSet = false;
+          },
+          noCounts,
+        ),
+      );
     },
 
     setSchema(name) {
-      return enqueue(async () => {
-        await ensureAlive();
-        if (driver.setSchema) await driver.setSchema(name);
-        else if (driver.useDatabase) {
-          await driver.useDatabase(name);
-          database = name;
-          switchedDatabase = name;
-        } else throw ftError('UNSUPPORTED', 'This engine has no schemas');
-        schema = name;
-        schemaSet = driver.setSchema !== undefined;
-      });
+      return enqueue(() =>
+        timed(
+          `-- Set schema ${name}`,
+          'app',
+          async () => {
+            if (driver.setSchema) await driver.setSchema(name);
+            else if (driver.useDatabase) {
+              await driver.useDatabase(name);
+              database = name;
+              switchedDatabase = name;
+            } else throw ftError('UNSUPPORTED', 'This engine has no schemas');
+            schema = name;
+            schemaSet = driver.setSchema !== undefined;
+          },
+          noCounts,
+        ),
+      );
     },
 
     async close(transaction) {

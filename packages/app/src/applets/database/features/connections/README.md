@@ -36,15 +36,19 @@ status bar item (`connections.overlay`) while a connection is open: the shell ha
 
 ## Commands
 
-| Command                        | Args                                            | Shortcut    |
-| ------------------------------ | ----------------------------------------------- | ----------- |
-| `connections.new`              | `{ groupId?: string }`                          | ⌘N / Ctrl+N |
-| `connections.edit`             | `{ connectionId?: string }` (default: active)   | —           |
-| `connections.open`             | `{ connectionId: string; newWindow?: boolean }` | —           |
-| `connections.openInNewWindow`  | `{ connectionId: string }` (menus)              | —           |
-| `connections.close`            | `{ connectionId?: string }` (default: active)   | —           |
-| `connections.quickConnect`     | `{ url?: string }` (asks when missing)          | —           |
-| `connections.manageKnownHosts` | —                                               | —           |
+| Command                                            | Args                                                                        | Shortcut    |
+| -------------------------------------------------- | --------------------------------------------------------------------------- | ----------- |
+| `connections.new`                                  | `{ groupId?: string }`                                                      | ⌘N / Ctrl+N |
+| `connections.edit`                                 | `{ connectionId?: string }` (default: active)                               | —           |
+| `connections.open`                                 | `{ connectionId: string; newWindow?: boolean }`                             | —           |
+| `connections.openInNewWindow`                      | `{ connectionId: string }` (menus)                                          | —           |
+| `connections.close`                                | `{ connectionId?: string }` (default: active)                               | —           |
+| `connections.quickConnect`                         | `{ url?: string }` (asks when missing)                                      | —           |
+| `connections.manageKnownHosts`                     | —                                                                           | —           |
+| `connections.duplicate`, `connections.delete`      | `{ connectionId? }` (the active connection without one; delete confirms)    | —           |
+| `connections.moveToGroup`                          | `{ connectionId?, groupId? }` (asks for the group's name without `groupId`) | —           |
+| `connections.newGroup`                             | `{ parentId? }`                                                             | —           |
+| `connections.exportFile`, `connections.importFile` | `{ ids? }` (every connection without), —                                    | —           |
 
 Menus: `app.file` (new, quick connect), `app.connection` (close, known hosts), `welcomeActions` (known hosts,
 "Import from other apps…" when `connections.importExternal` exists), `connectionContext` (connect, open in new

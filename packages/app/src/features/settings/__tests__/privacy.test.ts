@@ -75,6 +75,22 @@ describe('privacy section', () => {
     expect(written).toEqual([(await app.shell.core.client.app.diagnostics()).text]);
   });
 
+  it('copies diagnostics from the palette and the Help menu too (APP-4)', async () => {
+    const written: string[] = [];
+    app = await mountSettingsApp();
+    vi.spyOn(app.shell.platform.clipboard, 'writeText').mockImplementation((text) => {
+      written.push(text);
+      return Promise.resolve();
+    });
+    const command = app.shell.registry.commands.get('settings.copyDiagnostics');
+    expect(command?.palette ?? true).toBe(true);
+    expect(
+      app.shell.registry.menus.some((m) => m.menu === 'app.help' && m.command === 'settings.copyDiagnostics'),
+    ).toBe(true);
+    await app.shell.commands.execute('settings.copyDiagnostics');
+    expect(written).toEqual([(await app.shell.core.client.app.diagnostics()).text]);
+  });
+
   it('shows the real secret storage from app.info', async () => {
     app = await mountSettingsApp();
     await openPrivacy(app);

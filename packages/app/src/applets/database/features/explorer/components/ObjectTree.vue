@@ -74,11 +74,49 @@ function setExpanded(row: TreeRow, value: boolean): void {
   else store.setOpen(openKey(row), value);
 }
 
-function select(index: number): void {
+// Several objects can be selected (XFER-1: export several tables): Mod+click toggles one, Shift+click and
+// Shift+arrows select the objects between the anchor and the row. `store.marked` holds them while there are several.
+let anchor: string | null = null;
+const isSelected = (row: TreeRow | undefined): boolean =>
+  row !== undefined && (store.marked.length > 0 ? store.marked.includes(row.id) : row.id === store.selected);
+
+/** The object rows from the anchor to `index`, in tree order. */
+function range(index: number): string[] {
+  const from = anchor === null ? index : (indexById.value.get(anchor) ?? index);
+  const [lo, hi] = from < index ? [from, index] : [index, from];
+  return rows.value
+    .slice(lo, hi + 1)
+    .filter((row) => row.type === 'object')
+    .map((row) => row.id);
+}
+
+function mark(ids: string[]): void {
+  store.marked = ids.length > 1 ? ids : [];
+}
+
+function select(index: number, extend = false): void {
   const row = rows.value[index];
   if (!row) return;
+  if (extend) mark(range(index));
+  else {
+    store.marked = [];
+    anchor = row.id;
+  }
   store.selected = row.id;
   virtualizer.value.scrollToIndex(index, { align: 'auto' });
+}
+
+function toggle(index: number): void {
+  const row = rows.value[index];
+  if (row?.type !== 'object') return;
+  const current = store.marked.length > 0 ? store.marked : store.selected !== null ? [store.selected] : [];
+  const objects = current.filter((id) => rows.value[indexById.value.get(id) ?? -1]?.type === 'object');
+  const next = objects.includes(row.id) ? objects.filter((id) => id !== row.id) : [...objects, row.id];
+  const order = (id: string): number => indexById.value.get(id) ?? 0;
+  mark(next.sort((a, b) => order(a) - order(b)));
+  // Down to one object: that one is the selection, not the row just deselected.
+  store.selected = next.length === 1 ? (next[0] ?? row.id) : row.id;
+  anchor = store.selected;
 }
 
 function activate(row: TreeRow): void {
@@ -96,10 +134,10 @@ function onKeydown(event: KeyboardEvent): void {
   const row = list[index];
   switch (event.key) {
     case 'ArrowDown':
-      select(Math.min(index + 1, list.length - 1));
+      select(Math.min(index + 1, list.length - 1), event.shiftKey);
       break;
     case 'ArrowUp':
-      select(Math.max(index - 1, 0));
+      select(Math.max(index - 1, 0), event.shiftKey);
       break;
     case 'Home':
       select(0);
@@ -146,9 +184,20 @@ function onKeydown(event: KeyboardEvent): void {
   event.preventDefault();
 }
 
-function onClick(index: number): void {
+function onClick(event: MouseEvent, index: number): void {
   const row = rows.value[index];
   if (!row) return;
+  if (event.shiftKey) {
+    mark(range(index));
+    store.selected = row.id;
+    return;
+  }
+  if (event.metaKey || event.ctrlKey) {
+    toggle(index);
+    return;
+  }
+  store.marked = [];
+  anchor = row.id;
   store.selected = row.id;
   if (expandable(row)) setExpanded(row, !isOpen(row));
 }
@@ -170,18 +219,31 @@ watch(
 // The object context menu (WP 2.1 item 5): one menu for the tree, filled for the row it opened on. Every feature's
 // `objectContext` contributions show, run with source 'menu'.
 const menuRef = shallowRef<ObjectRef | null>(null);
+/** Every selected object's ref when the menu opened on a multi-selection, else empty. */
+const menuRefs = shallowRef<ObjectRef[]>([]);
 const refOfRow = (row: TreeRow | undefined): ObjectRef | null => {
   if (row?.type === 'object') return row.node.ref;
   if (row?.type === 'scope') return store.refOf(row.scope);
   return null;
 };
+const markedRefs = (): ObjectRef[] =>
+  store.marked
+    .map((id) => refOfRow(rows.value[indexById.value.get(id) ?? -1]))
+    .filter((r): r is ObjectRef => r !== null);
 const menuEntries = computed(() => {
   const ref = menuRef.value;
   if (!ref) return [];
   return objectMenu(internal.registry.menus, {
     exists: (id) => internal.commands.exists(id),
     inScope: (id) => internal.commands.inScope(id),
-    context: { ...internal.context.view, target: { ref, connectionId: ref.connectionId } },
+    context: {
+      ...internal.context.view,
+      target: {
+        ref,
+        connectionId: ref.connectionId,
+        ...(menuRefs.value.length > 1 ? { refs: menuRefs.value } : {}),
+      },
+    },
     title: (id, override) => {
       const key = override ?? internal.commands.get(id)?.title ?? id;
       return i18n.te(key) ? t(key) : key;
@@ -197,6 +259,13 @@ function onContextmenu(event: MouseEvent, index: number): void {
     event.stopPropagation();
     return;
   }
+  if (store.marked.includes(row.id)) {
+    menuRefs.value = markedRefs();
+  } else {
+    store.marked = [];
+    anchor = row.id;
+    menuRefs.value = [];
+  }
   store.selected = row.id;
   menuRef.value = ref;
 }
@@ -207,6 +276,7 @@ function openMenuFromKeyboard(): void {
   const ref = refOfRow(row);
   if (!row || !ref) return;
   menuRef.value = ref;
+  menuRefs.value = store.marked.includes(row.id) ? markedRefs() : [];
   const element = document.getElementById(`explorer-node-${row.id}`);
   const box = element?.getBoundingClientRect();
   scroller.value?.dispatchEvent(
@@ -239,6 +309,7 @@ function runEntry(command: string, args: unknown): void {
         tabindex="0"
         class="focus-visible:ring-ring min-h-0 flex-1 overflow-auto outline-none focus-visible:ring-1 focus-visible:ring-inset"
         :aria-label="t('explorer.panel.title')"
+        aria-multiselectable="true"
         :aria-activedescendant="
           store.selected !== null && current >= 0 ? `explorer-node-${store.selected}` : undefined
         "
@@ -252,14 +323,14 @@ function runEntry(command: string, args: unknown): void {
             role="none"
             class="absolute top-0 left-0 w-full"
             :style="{ transform: `translateY(${item.start}px)` }"
-            @click="onClick(item.index)"
+            @click="onClick($event, item.index)"
             @dblclick="onDblclick(item.index)"
             @contextmenu="onContextmenu($event, item.index)"
           >
             <TreeNode
               v-if="rows[item.index]"
               :row="rows[item.index] as TreeRow"
-              :selected="rows[item.index]?.id === store.selected"
+              :selected="isSelected(rows[item.index])"
               :size="rowHeight"
             />
           </div>
@@ -277,6 +348,13 @@ function runEntry(command: string, args: unknown): void {
           {{ entry.label }}
         </CommonContextMenuItem>
       </template>
+      <CommonContextMenuItem
+        v-if="menuEntries.length === 0 && menuRefs.length > 1"
+        disabled
+        data-testid="explorer.menu.none"
+      >
+        {{ t('explorer.menu.noActions') }}
+      </CommonContextMenuItem>
     </CommonContextMenuContent>
   </CommonContextMenu>
 </template>

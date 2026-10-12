@@ -1,0 +1,20 @@
+{
+  "os": "macos",
+  "recordedAt": "2026-10-12T08:12:28.577Z",
+  "commit": "f94f25d",
+  "cpu": "Apple M1",
+  "cpus": 8,
+  "load": [6.99072265625, 14.2626953125, 19.96044921875],
+  "runs": 5,
+  "medians": {
+    "PERF-1:value": 497.58740234375,
+    "PERF-2:value": 622.453125,
+    "PERF-3:value": 246.325927734375,
+    "PERF-5:fps": 59.99661148702323,
+    "PERF-5:longest-task": 0,
+    "PERF-6:value": 191.34375,
+    "PERF-7:value": 16,
+    "PERF-8:value": 197433.36623889435,
+    "PERF-9:value": 135.0452480316162
+  }
+}

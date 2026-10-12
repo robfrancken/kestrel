@@ -9,6 +9,8 @@ export default defineConfig({
   test: {
     projects: [
       { test: { name: 'scripts', root: 'scripts', include: ['__tests__/**/*.test.mjs'] } },
+      // The performance harness's own logic (WP 3.3); the benchmarks themselves run with `pnpm perf`.
+      { test: { name: 'perf', root: 'perf', include: ['__tests__/**/*.test.ts'] } },
       {
         test: {
           name: 'packages',

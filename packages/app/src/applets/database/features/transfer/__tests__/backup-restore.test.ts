@@ -326,6 +326,51 @@ describe('restore into an open SQLite file', () => {
   });
 });
 
+describe('replace an open SQLite file (XFER-4)', () => {
+  it('closes the connection after confirmation, replaces the file, and reopens it when the job finishes', async () => {
+    const a = await openRestore(CONNECTION_IDS.localSqlite);
+    answerConfirm(a, true);
+    const ask = vi.spyOn(a.shell.featureContext.dialogs, 'confirm').mockResolvedValue(true);
+    const calls = watchRequests(a);
+    await type('transfer.restore.path', '/backups/shop-copy.sqlite');
+    await click('transfer.restore.sqlite.replace');
+    await click('transfer.restore.start');
+    await settle(30);
+    expect(ask.mock.calls[0]?.[0].message).toContain('closed');
+    const methods = (): string[] =>
+      calls
+        .map((c) => c.method)
+        .filter((m) => ['connections.close', 'transfer.restore', 'connections.open'].includes(m));
+    expect(methods().slice(0, 2)).toEqual(['connections.close', 'transfer.restore']);
+    expect(byTestId('transfer.restore.dialog')).toBeNull();
+    const started = Date.now();
+    const ready = (): boolean => a.mock.state.open.get(CONNECTION_IDS.localSqlite)?.state === 'ready';
+    while (!(methods().includes('connections.open') && ready()) && Date.now() - started < 10_000)
+      await settle(50);
+    expect(methods()).toEqual(['connections.close', 'transfer.restore', 'connections.open']);
+    expect(ready()).toBe(true);
+  });
+
+  it('reopens the connection when the restore is refused', async () => {
+    const a = await openRestore(CONNECTION_IDS.localSqlite);
+    vi.spyOn(a.shell.featureContext.dialogs, 'confirm').mockResolvedValue(true);
+    overrideCore(a, {
+      'transfer.restore': () => {
+        throw ftError('INVALID_INPUT', 'The database file is in use by an open session');
+      },
+    });
+    await type('transfer.restore.path', '/backups/shop-copy.sqlite');
+    await click('transfer.restore.sqlite.replace');
+    await click('transfer.restore.start');
+    await settle(50);
+    expect(text('transfer.restore.sqliteInUse')).toContain('open');
+    const started = Date.now();
+    const ready = (): boolean => a.mock.state.open.get(CONNECTION_IDS.localSqlite)?.state === 'ready';
+    while (!ready() && Date.now() - started < 10_000) await settle(50);
+    expect(ready()).toBe(true);
+  });
+});
+
 describe('settings section', () => {
   it('declares transfer.toolPaths', () => {
     const section = feature.settingsSections?.find((s) => s.id === 'transfer');
