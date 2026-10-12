@@ -27,6 +27,10 @@ export interface ManagedSessionDeps {
   connect(): Promise<DriverSession>;
   events: EventBus;
   now?: () => number;
+  /** Whether the session should be read-only now (the connection's effective level); checked before each statement. */
+  readOnly?: () => boolean;
+  /** The statements that switch it (session-read-only.ts); null reconnects the session instead. */
+  readOnlyStatements?: ((on: boolean) => string[]) | null;
 }
 
 /** A ManagedSession with what the connection runtime needs to pool, configure and close it. */
@@ -72,6 +76,8 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
   let lastTransaction: Transaction = driver.transactionState();
   let lastUsedAt = Date.now();
   let closed = false;
+  /** The read-only mode the driver session has: from its connect params, then from switching it. */
+  let readOnly = deps.readOnly?.() ?? false;
 
   const record = (entry: Omit<ConsoleEntry, 'id' | 'connectionId' | 'sessionKey'>): void =>
     events.broadcast('console.entry', { id: randomUUID(), connectionId, sessionKey: key, ...entry });
@@ -79,14 +85,60 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
   /** Before a statement: replaces a dead connection, or reports the transaction it took with it. */
   const ensureAlive = async (): Promise<void> => {
     if (closed) throw ftError('NOT_FOUND', `Session ${key} is closed`);
-    if (driver.isAlive()) return;
+    if (driver.isAlive()) return followReadOnly();
     if (inTransaction(lastTransaction)) {
       lastTransaction = 'idle';
       throw lostTransaction();
     }
+    await reconnect();
+  };
+
+  /** A fresh driver session from the connect params of now, back on the database and schema this one had. */
+  const reconnect = async (): Promise<void> => {
+    readOnly = deps.readOnly?.() ?? readOnly;
     driver = await deps.connect();
     if (switchedDatabase !== null && driver.useDatabase) await driver.useDatabase(switchedDatabase);
     if (schemaSet && schema !== null && driver.setSchema) await driver.setSchema(schema);
+    lastTransaction = driver.transactionState();
+  };
+
+  /**
+   * Before a statement: brings the session to the connection's read-only mode when it changed (spec 01 §4.5 item 6).
+   * The switch is logged like any statement the app sends. Inside a transaction a reconnect waits for its end; the
+   * safety gate keeps blocking writes meanwhile.
+   */
+  const followReadOnly = async (): Promise<void> => {
+    const wanted = deps.readOnly?.() ?? readOnly;
+    if (wanted === readOnly) return;
+    const statements = deps.readOnlyStatements?.(wanted) ?? null;
+    if (statements === null) {
+      if (inTransaction(lastTransaction)) return;
+      const old = driver;
+      await old.close().catch(() => undefined);
+      await reconnect();
+      return;
+    }
+    for (const sql of statements) {
+      const startedAt = new Date().toISOString();
+      const started = now();
+      await driver.execute(sql, {
+        signal: new AbortController().signal,
+        batchSize: 1,
+        onColumns: () => undefined,
+        onRows: () => Promise.resolve(),
+      });
+      record({
+        origin: 'app',
+        sql,
+        startedAt,
+        durationMs: Math.round(now() - started),
+        status: 'ok',
+        rowCount: null,
+        rowsAffected: null,
+        error: null,
+      });
+    }
+    readOnly = wanted;
     lastTransaction = driver.transactionState();
   };
 

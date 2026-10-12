@@ -19,6 +19,10 @@ import {
   type FakeSshOptions,
 } from './fakes';
 
+/** A write the FakeDriver understands (it refuses writes on a read-only session). */
+const write = (n: number): string =>
+  `CREATE SCHEMA s${n}\n-- fake:${JSON.stringify({ op: 'createSchema', name: `s${n}` })}`;
+
 const PASSWORD = 'pw-0f9a8e7d-secret';
 const noop = { onColumns: () => undefined, onRows: () => Promise.resolve(), batchSize: 10 };
 const run = () => ({ ...noop, origin: 'editor' as const, signal: new AbortController().signal });
@@ -251,6 +255,23 @@ describe('connection manager: sessions', () => {
   it('answers NOT_FOUND for sessions of a connection that is not open', async () => {
     const { manager } = setup();
     await expect(manager.session('conn-1', 'tab:t1')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
+  it('switching the connection to read-only reaches its open sessions, and back (C2 gap 18)', async () => {
+    const env = setup();
+    await env.manager.open('conn-1', windowA);
+    const tab = await env.manager.session('conn-1', 'tab:t1');
+    await tab.execute(write(0), run());
+    const config = env.store.connections.get('conn-1');
+    if (!config) throw new Error('no config');
+    env.store.connections.save({ ...config, safeMode: 'readOnly' });
+    await expect(tab.execute(write(1), run())).rejects.toMatchObject({ code: 'READ_ONLY_VIOLATION' });
+    const meta = await env.manager.session('conn-1', 'meta');
+    await expect(meta.execute(write(2), run())).rejects.toMatchObject({ code: 'READ_ONLY_VIOLATION' });
+    env.store.connections.save({ ...config, safeMode: 'off' });
+    await expect(tab.execute(write(3), run())).resolves.toMatchObject({
+      command: expect.any(String) as string,
+    });
   });
 
   it('marks "not open" so a window can reopen and retry (C2 gap 2)', async () => {

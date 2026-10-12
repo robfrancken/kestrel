@@ -16,10 +16,13 @@ import type { SshEvent, SshTunnel } from '@suite/ssh';
 import type { EventBus, InternalSessionKey, Logger } from '../services';
 import { createManagedSession, type RuntimeSession } from './managed-session';
 import type { Sealed } from './sealed';
+import { readOnlyStatements } from './session-read-only';
 
 /** What a runtime needs to open driver sessions: params for a database, built from the sealed password. */
 export interface RuntimeConnector {
   params(database: string | null): Promise<ConnectParams>;
+  /** Whether sessions are read-only now: the connection's effective level, read when it's asked (SAFE-3). */
+  readOnly(): boolean;
 }
 
 export interface ConnectionRuntimeDeps {
@@ -179,6 +182,8 @@ export class ConnectionRuntime {
       driver,
       connect,
       events: this.deps.events,
+      readOnly: () => connector.readOnly(),
+      readOnlyStatements: readOnlyStatements(this.config.engine),
     });
     try {
       this.assertOpen();

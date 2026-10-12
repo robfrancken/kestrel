@@ -40,6 +40,10 @@ WP 0.2 built the skeleton. Most services are still stubs that answer `UNSUPPORTE
 
 When a window's port closes, `startCore` calls `runtimeInternals(services).releaseOrigin(origin)`, which cancels the window's prompts and query runs and releases its hold on open connections; the last window to go closes a connection, its tunnel and its sessions.
 
+A call on a saved connection that isn't open answers `NOT_FOUND` with `data: { reason: 'notOpen', connectionId }` (mock-core too), so a window can reopen it and retry (spec 01 §9).
+
+Sessions follow the connection's effective safety level while open (SAFE-3, 01 §4.5 item 6): before each statement a session whose read-only mode is stale switches it, with `SET SESSION …` on Postgres and MySQL/MariaDB (`src/runtime/session-read-only.ts`) or by reconnecting (SQLite and other engines; never inside a transaction). The switch shows in the console log with origin `app`.
+
 ## Tests
 
 `pnpm vitest run packages/core`. `test/native.test.ts` checks that better-sqlite3 loads. `test/runtime/` covers the runtime with `FakeDriver` and a fake `@suite/ssh`, `test/safety/` the gate and `test/query/` the runner; `test/integration/` runs against the Docker environment (`pnpm test:integration`) and skips while the drivers and `@suite/ssh` are stubs. The result-store benchmarks (1,000,000 rows) run with `SUITE_BENCH=1 pnpm vitest run packages/core/test/results --no-file-parallelism`.
