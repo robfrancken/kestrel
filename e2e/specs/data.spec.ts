@@ -241,12 +241,18 @@ test(
     await grid.submenu(0, 'email', 'Copy as', 'grid.copyAs.csv');
     await expect.poll(last).toContain('ada@example.com,Ada');
     await grid.submenu(0, 'email', 'Copy as', 'grid.copyAs.json');
-    await expect
-      .poll(async () => JSON.parse(await last()) as unknown)
-      .toEqual([
-        { email: 'ada@example.com', name: 'Ada' },
-        { email: 'grace@example.com', name: 'Grace' },
-      ]);
+    // Until the JSON copy lands, the last copy is still the CSV: keep polling instead of failing on its parse error.
+    const lastJson = async (): Promise<unknown> => {
+      try {
+        return JSON.parse(await last()) as unknown;
+      } catch {
+        return null;
+      }
+    };
+    await expect.poll(lastJson).toEqual([
+      { email: 'ada@example.com', name: 'Ada' },
+      { email: 'grace@example.com', name: 'Grace' },
+    ]);
     await grid.submenu(0, 'email', 'Copy as', 'grid.copyAs.markdown');
     await expect.poll(last).toMatch(/\| email +\| name +\|/);
     await grid.submenu(0, 'email', 'Copy as', 'grid.copyAs.sqlInsert');
