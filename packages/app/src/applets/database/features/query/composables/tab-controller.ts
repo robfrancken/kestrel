@@ -12,6 +12,7 @@ import { effectScope, nextTick, shallowRef, watch, type ShallowRef } from 'vue';
 import type { useConnectionsStore } from '../../../../../shell/stores/connections';
 import type { useSettingsStore } from '../../../../../shell/stores/settings';
 import type { FeatureContext } from '../../../../../shell/types';
+import { disposePendingPrompt, settlePendingEdits } from '../editing/pending';
 import type { CloseChoice, ClosePrompt } from './close-prompt';
 import { createDraftSaver } from './drafts';
 import { markersFromMessages, updateMarkers } from './error-markers';
@@ -136,7 +137,9 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
     cursor: () => cursor.value,
     selection: () => selection.value,
     dialect: () => dialectOf(connections.byId(connectionId)?.engine),
+    beforeReplace: (resultIds) => settlePendingEdits(ctx, id, showResult, resultIds),
   });
+  const showResult = (resultId: string): void => flow.select(resultId);
   /** A restored cursor and selection waiting for the editor. */
   let restore: { cursor: number; selection: { from: number; to: number } | null } | null = null;
 
@@ -226,6 +229,7 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
     errorMarkers,
     schemaProvider,
     async canClose(title) {
+      if (!(await settlePendingEdits(ctx, id, showResult))) return false;
       const transaction = session.state.value?.transaction;
       const open = transaction === 'active' || transaction === 'failed';
       if (!open || !deps.settings.get('query.confirmCloseWithTransaction')) return true;
@@ -273,6 +277,7 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
       tracker.dispose();
       if (typeof window !== 'undefined') window.removeEventListener('pagehide', onPageHide);
       saver.dispose();
+      disposePendingPrompt(id);
       if (!closing) {
         await saver.flush();
         return;

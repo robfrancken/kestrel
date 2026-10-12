@@ -37,6 +37,8 @@ import {
 } from './composables/entry-points';
 import { EDITOR_KEY_COMMANDS } from './composables/editor-keys';
 import { formatTab } from './composables/format';
+import { commitEditsCommand } from './editing/commands';
+import { disposeAllResultEditing } from './editing/use-result-editing';
 import { createSchemaCache } from './composables/schema-provider';
 import { DEFAULT_PAYLOAD, type QueryTab, type QueryTabPayload } from './composables/tab-controller';
 import {
@@ -282,6 +284,8 @@ export default defineFeature({
         return openQueryTab(ctx, tabs, { sql: entry.sql, connectionId: entry.connectionId });
       },
     },
+    // Before query.save: Mod+S reviews pending result edits when there are any (WP 3.1).
+    commitEditsCommand(target),
     {
       id: 'query.save',
       title: 'query.command.save',
@@ -399,6 +403,7 @@ export default defineFeature({
     { menu: 'app.edit', command: 'query.addNextOccurrence', group: '5-find', order: 3 },
     { menu: 'app.query', command: 'query.save', group: '4-save', order: 1 },
     { menu: 'app.query', command: 'query.saveAs', group: '4-save', order: 2 },
+    { menu: 'app.query', command: 'query.commitEdits', group: '4-save', order: 4 },
     { menu: 'app.query', command: 'query.export', group: '4-save', order: 3 },
     {
       menu: 'app.query',
@@ -460,6 +465,7 @@ export default defineFeature({
       unmountDialog?.();
       schema.dispose();
       void tabs.disposeAll();
+      disposeAllResultEditing();
       releaseQueryTabs(tabs);
       feature = null;
     };

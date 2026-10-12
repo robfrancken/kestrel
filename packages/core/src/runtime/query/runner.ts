@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { setImmediate as yieldToLoop } from 'node:timers/promises';
 
 import {
   ftError,
@@ -6,8 +7,11 @@ import {
   type CORE_METHODS,
   type ConfirmationRequired,
   type ConnectionConfig,
+  type ColumnMeta,
   type FtError,
+  type ObjectRef,
   type ParsedParamsOf,
+  type ResultInfo,
   type StatementSummary,
 } from '@suite/contracts';
 import type { ExecuteResult } from '@suite/driver-api';
@@ -17,8 +21,11 @@ import type { EventBus, Logger, OriginPort, ResultStore, ResultWriter, SafetyGat
 import type { AppStore } from '../../store/types';
 import type { RuntimeConnectionManager } from '../connection-manager';
 import { notOpenError, type ConnectionRuntime } from '../connection-runtime';
+import { decideEditability, fromRelation, joinsSources, resultSource } from '../editability';
 import type { RuntimeSession } from '../managed-session';
 import { summarize } from '../safety';
+import type { SchemaService } from '../schema/service';
+import { keyColumns } from '../table/key';
 import { toEditorPosition } from './positions';
 import { createProgress, type Progress } from './progress';
 import { markFirstRows, markResultOpened } from './test-timings';
@@ -54,6 +61,10 @@ export interface QueryRunnerDeps {
   store: AppStore;
   events: EventBus;
   logger: Logger;
+  /** Table keys, for a result's editability (WP 3.1). */
+  schema: Pick<SchemaService, 'table'>;
+  /** How long a result waits for its table's key before it opens as not editable. */
+  keyLookupTimeoutMs?: number;
   now?: () => Date;
   /** How long past the statement timeout the core waits for the driver before it ends the statement itself. */
   timeoutGraceMs?: number;
@@ -79,6 +90,8 @@ interface Run {
   /** The session running (or queued to run) a statement right now, and that statement's place in line. */
   current: RuntimeSession | null;
   seq: number;
+  /** Table keys looked up during this run, by table: one lookup per table per run. */
+  keys: Map<string, Promise<string[] | null>>;
 }
 
 const isCancelled = (run: Run): boolean => run.cancelRequested || run.controller.signal.aborted;
@@ -95,9 +108,57 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
   const { connections, results, safety, store, events, logger } = deps;
   const now = deps.now ?? (() => new Date());
   const timeoutGraceMs = deps.timeoutGraceMs ?? 1000;
+  const keyLookupTimeoutMs = deps.keyLookupTimeoutMs ?? 2000;
   const runs = new Map<string, Run>();
   /** Orders statements handed to sessions: a session runs them first come, first served. */
   let nextSeq = 0;
+
+  /**
+   * A result's editability (WP 3.1): the safe-mode level as it is now, the one table its columns come from, and
+   * that table's key, looked up once per run and bounded by `keyLookupTimeoutMs` (then: not editable).
+   */
+  async function editability(
+    run: Run,
+    columns: ColumnMeta[],
+    sql: string,
+    session: RuntimeSession,
+  ): Promise<Pick<ResultInfo, 'editable' | 'notEditableReason'>> {
+    const { level } = safety.effectiveLevel(run.connectionId);
+    const dialect = connections.ready(run.connectionId).dialect().sqlToolsDialect;
+    const options = { joined: joinsSources(sql, dialect), from: fromRelation(sql, dialect) };
+    const source = level === 'readOnly' ? null : resultSource(columns, options);
+    if (!source || 'reason' in source) return decideEditability(columns, null, level, options);
+    const table: ObjectRef = {
+      connectionId: run.connectionId,
+      database: source.table.database ?? session.database,
+      schema: source.table.schema,
+      name: source.table.table,
+      kind: 'table',
+    };
+    const id = JSON.stringify([table.database, table.schema, table.name]);
+    let lookup = run.keys.get(id);
+    if (!lookup) {
+      lookup = deps.schema.table(table).then((structure) => keyColumns(structure, 'table'));
+      run.keys.set(id, lookup);
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = new Promise<'timeout'>((resolve) => {
+      timer = setTimeout(() => resolve('timeout'), keyLookupTimeoutMs);
+    });
+    try {
+      const key = await Promise.race([lookup, timedOut]);
+      if (key === 'timeout') {
+        logger.warn('Looking up a table key for an editable result timed out');
+        return { editable: null, notEditableReason: 'unknownSource' };
+      }
+      return decideEditability(columns, { table, keyColumns: key }, level, options);
+    } catch (caught) {
+      logger.warn('Looking up a table key for an editable result failed', { code: toFtError(caught).code });
+      return { editable: null, notEditableReason: 'unknownSource' };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 
   /** Runs one statement and reports it; returns how it ended. */
   async function runStatement(
@@ -135,6 +196,10 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
     let attempted = false;
     let writer: ResultWriter | null = null;
     let progress: Progress | null = null;
+    /** Settles once query.resultOpened went out: progress and statementFinished wait for it. */
+    let opening: Promise<void> | null = null;
+    /** When the driver delivered the first rows, for the PERF-3 timings. */
+    let firstRowsAt: number | null = null;
     let rowCount = 0;
     let truncated = false;
     let result: ExecuteResult | null = null;
@@ -158,14 +223,43 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
         onColumns(columns) {
           const opened = results.create({ columns, runId, statementIndex: statement.index, origin });
           writer = opened;
+          let announced = false;
+          /** The latest count while resultOpened waits; sent once it went out. */
+          let held: number | null = null;
+          const sendProgress = (count: number): void =>
+            events.toOrigin(origin, 'query.resultProgress', { resultId: opened.id, rowCount: count });
           progress = createProgress({
-            send: (count) =>
-              events.toOrigin(origin, 'query.resultProgress', { resultId: opened.id, rowCount: count }),
+            send: (count) => {
+              if (announced) sendProgress(count);
+              else held = count;
+            },
           });
-          events.toOrigin(origin, 'query.resultOpened', { ...base, result: results.info(opened.id) });
-          markResultOpened(runId, statement.index);
+          // The key lookup is async and the driver calls this synchronously: rows keep arriving in the store while
+          // it runs, and resultOpened carries the editability once it is known (WP 3.1; no new event).
+          const current = session as RuntimeSession;
+          opening = editability(run, columns, sql, current)
+            .catch((caught: unknown): Pick<ResultInfo, 'editable' | 'notEditableReason'> => {
+              logger.warn('Deciding whether a result is editable failed', { code: toFtError(caught).code });
+              return { editable: null, notEditableReason: 'unknownSource' };
+            })
+            .then(({ editable, notEditableReason }) => {
+              try {
+                results.setEditable(opened.id, editable, notEditableReason);
+                events.toOrigin(origin, 'query.resultOpened', { ...base, result: results.info(opened.id) });
+              } catch (caught) {
+                // The result went away meanwhile (its window closed): nothing to open.
+                logger.warn('Opening a result failed', { code: toFtError(caught).code });
+                return;
+              }
+              markResultOpened(runId, statement.index);
+              // PERF-3 timings (test builds only): when the driver's first rows really came.
+              if (firstRowsAt !== null) markFirstRows(runId, statement.index, firstRowsAt);
+              announced = true;
+              if (held !== null) sendProgress(held);
+            });
         },
         async onRows(rows) {
+          firstRowsAt ??= performance.timeOrigin + performance.now();
           markFirstRows(runId, statement.index);
           if (!writer || truncated) return;
           let take = rows;
@@ -176,6 +270,8 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
           await writer.append(take);
           rowCount += take.length;
           progress?.update(rowCount);
+          // Let waiting requests (the window's first results.rows) run between batches (PERF-3).
+          await yieldToLoop();
           // Enough rows: stop fetching the rest. A statement that changes data must finish, so it is drained instead.
           if (truncated && statement.classification.kind === 'read') stop();
         },
@@ -211,6 +307,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
       run.current = null;
     }
 
+    await (opening as Promise<void> | null);
     const opened = writer as ResultWriter | null;
     if (opened) {
       if (error) opened.fail(error);
@@ -331,6 +428,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
         controller: new AbortController(),
         cancelRequested: false,
         current: null,
+        keys: new Map(),
       };
       runs.set(run.runId, run);
       // After the response: no event for this run may arrive before the window knows its runId.

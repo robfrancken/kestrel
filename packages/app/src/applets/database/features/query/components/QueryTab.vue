@@ -10,6 +10,7 @@ import { editorKeymapFor } from '../composables/editor-keys';
 import { formatTab } from '../composables/format';
 import type { QueryTabPayload } from '../composables/tab-controller';
 import { queryTabs } from '../stores/query-tabs';
+import PendingEditsDialog from '../editing/PendingEditsDialog.vue';
 import ResultsArea from './ResultsArea.vue';
 import Toolbar from './Toolbar.vue';
 
@@ -103,5 +104,6 @@ function onLayout(sizes: number[]): void {
         </div>
       </CommonResizablePanel>
     </CommonResizablePanelGroup>
+    <PendingEditsDialog :tab-id="controller.id" />
   </div>
 </template>

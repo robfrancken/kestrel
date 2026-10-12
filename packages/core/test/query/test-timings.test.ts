@@ -38,9 +38,11 @@ describe('query timings', () => {
     expect(mine).toHaveLength(1);
     const [timing] = mine;
     expect(timing).toMatchObject({ statementIndex: 0 });
-    // The core opens the result on the columns, before the first batch arrives.
+    // The result opens once its editability is known (WP 3.1), so the first batch can come before it; both times
+    // are real, so the key lookup counts against PERF-3.
     expect(timing!.resultOpenedAt).toBeGreaterThanOrEqual(before - 1);
-    expect(timing!.firstRowsAt).toBeGreaterThanOrEqual(timing!.resultOpenedAt);
+    expect(timing!.resultOpenedAt).toBeLessThanOrEqual(after + 1);
+    expect(timing!.firstRowsAt).toBeGreaterThanOrEqual(before - 1);
     expect(timing!.firstRowsAt).toBeLessThanOrEqual(after + 1);
   });
 

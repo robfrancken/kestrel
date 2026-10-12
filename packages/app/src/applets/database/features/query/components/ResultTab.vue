@@ -5,30 +5,35 @@ import { CommonButton, CommonInput } from '@suite/ui-kit';
 import { computed, onBeforeUnmount } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { ReviewDialog, type ReviewLabels } from '../../../../../shared/edits';
 import type { MenuContext } from '../../../../../shell/types';
 import { useShellInternal } from '../../../../../shell/use-shell';
 import { formatCount } from '../composables/display';
 import type { ResultEntry } from '../composables/run-events';
 import type { QueryTab } from '../composables/tab-controller';
+import EditBar from '../editing/EditBar.vue';
+import NotEditableHint from '../editing/NotEditableHint.vue';
+import { sourceTableName, useResultEditing } from '../editing/use-result-editing';
 
 // One result sub-tab (WP 2.3 item 4): a read-only grid over the result, its row count, the quick filter, local sort
 // through results.view once complete, copy through results.copy, the active row for row detail, and the
-// `resultToolbar` menu slot.
+// `resultToolbar` menu slot. WP 3.1: an editable result's grid stages edits, with its edit bar and review dialog.
 const props = defineProps<{ tab: QueryTab; entry: ResultEntry }>();
 const { t } = useI18n();
 const shell = useShellInternal();
 const view = props.tab.flow.viewOf(props.entry);
 const settings = props.tab.deps.settings;
 const resultId = props.entry.info.resultId;
+const editing = useResultEditing(props.tab.deps.ctx, props.tab.id, view);
 
-const source = computed(() => view.source.value);
+const source = computed(() => editing.source.value);
 const rowCount = computed(() => source.value.rowCount.value);
 const complete = computed(() => view.complete.value);
 const truncated = computed(() => view.info.value.truncated || props.entry.info.truncated);
 
 /** `resultToolbar` contributions, given the tab and this result. */
 const actions = computed(() => {
-  const target = { tabId: props.tab.id, connectionId: props.tab.connectionId };
+  const target = { tabId: props.tab.id, connectionId: props.tab.connectionId, resultId };
   const context = new Proxy(shell.context.view, {
     get: (keys, key): unknown => (key === 'target' ? target : (Reflect.get(keys, key) as unknown)),
   }) as MenuContext;
@@ -55,12 +60,38 @@ function runAction(id: string, args: unknown): void {
   void shell.commands.execute(id, args).catch(() => undefined);
 }
 
+const pending = computed(() => editing.edits.pending.value);
+const filterLocked = computed(() => !complete.value || editing.locksView.value);
+const reviewLabels = computed<ReviewLabels>(() => ({
+  title: t('query.edits.reviewDialog.title'),
+  description: t('query.edits.reviewDialog.description', {
+    table: props.entry.info.editable?.table.name ?? '',
+  }),
+  commit: t('query.edits.reviewDialog.commit', { count: formatCount(pending.value) }, pending.value),
+  discard: t('query.edits.reviewDialog.discard'),
+  cancel: t('query.edits.reviewDialog.cancel'),
+  warnings: t('query.edits.reviewDialog.warnings'),
+  loading: t('query.edits.reviewDialog.loading'),
+}));
+const warnings = computed(() =>
+  (editing.review.review.value?.warnings ?? []).map((warning) =>
+    t(`query.edits.reviewDialog.warning.${warning.code}`, {
+      row: formatCount(warning.row + 1),
+      column: source.value.columns.value.find((c) => c.key === warning.column)?.name ?? warning.column,
+    }),
+  ),
+);
+
 function onSort(event: { sort: SortSpec[] }): void {
-  if (complete.value) view.setSort(event.sort);
+  if (complete.value && !editing.locksView.value) view.setSort(event.sort);
 }
 
 function onFilter(event: Event): void {
-  view.setFilter((event.target as HTMLInputElement).value);
+  if (!editing.locksView.value) view.setFilter((event.target as HTMLInputElement).value);
+}
+
+function discard(): void {
+  editing.discard();
 }
 
 async function onCopy(event: {
@@ -69,26 +100,21 @@ async function onCopy(event: {
   includeHeaders: boolean;
 }): Promise<void> {
   try {
-    const { text } = await shell.core.client.results.copy({ resultId: view.info.value.resultId, ...event });
+    // Copy as SQL INSERT names the result's table when every column comes from one (C2 gap 14).
+    const tableName = event.format === 'sqlInsert' ? sourceTableName(view.info.value) : null;
+    const { text } = await shell.core.client.results.copy({
+      resultId: view.info.value.resultId,
+      ...event,
+      ...(tableName ? { tableName } : {}),
+    });
     await shell.platform.clipboard.writeText(text);
   } catch (error) {
     shell.toasts.show({ kind: 'error', title: t('query.result.copyFailed'), description: String(error) });
   }
 }
 
-function onSelection(event: { active: { row: number; column: string } | null }): void {
-  const activeRow = shell.services.get('activeRow');
-  if (!event.active) return;
-  const row = event.active.row;
-  activeRow.set({
-    source: 'result',
-    tabId: props.tab.id,
-    resultId,
-    columns: source.value.columns.value,
-    rowIndex: row,
-    values: source.value.getRow(row) ?? [],
-    editable: false,
-  });
+function onSelection(event: { ranges: RowRange[]; active: { row: number; column: string } | null }): void {
+  editing.onSelection(event);
 }
 
 function onOpenCell(): void {
@@ -109,10 +135,16 @@ onBeforeUnmount(() => {
         class="h-6 w-48 text-xs"
         type="search"
         :model-value="view.filterText.value"
-        :disabled="!complete"
+        :disabled="filterLocked"
         :placeholder="t('query.result.filter')"
         :aria-label="t('query.result.filter')"
-        :title="complete ? t('query.result.filter') : t('query.result.streamingHint')"
+        :title="
+          !complete
+            ? t('query.result.streamingHint')
+            : editing.locksView.value
+              ? t('query.edits.lockedView')
+              : t('query.result.filter')
+        "
         :data-testid="`query.result.${resultId}.filter`"
         @input="onFilter"
       />
@@ -134,7 +166,13 @@ onBeforeUnmount(() => {
       >
         {{ t('query.result.truncated', { n: formatCount(rowCount) }) }}
       </span>
+      <NotEditableHint
+        v-if="editing.hint.value !== null"
+        :reason="editing.hint.value"
+        :result-id="resultId"
+      />
       <div class="ml-auto flex items-center gap-1">
+        <EditBar v-if="editing.hint.value === null" :editing="editing" :result-id="resultId" />
         <CommonButton
           v-for="action in actions"
           :key="action.id"
@@ -147,11 +185,12 @@ onBeforeUnmount(() => {
         </CommonButton>
       </div>
     </div>
-    <div class="min-h-0 flex-1">
+    <div class="min-h-0 flex-1" @keydown="editing.onKeydown">
       <DataGrid
         :key="view.info.value.resultId"
         :source="source"
-        read-only
+        :read-only="!editing.canEdit.value"
+        :edit-state="editing.edits.state.value"
         :sort="view.sort.value"
         :null-text="settings.settings['grid.nullText']"
         :row-numbers="settings.settings['grid.rowNumbers']"
@@ -160,7 +199,25 @@ onBeforeUnmount(() => {
         @copy="onCopy"
         @selection-change="onSelection"
         @open-cell="onOpenCell"
+        @edit="editing.onEdit"
+        @set-null="editing.onSetNull"
+        @insert-row="editing.onInsertRow"
+        @delete-rows="editing.onDeleteRows"
+        @paste="editing.onPaste"
       />
     </div>
+    <ReviewDialog
+      :open="editing.review.open.value"
+      :statements="editing.review.review.value?.statements ?? []"
+      :warnings="warnings"
+      :error="editing.review.error.value"
+      :dialect="tab.dialect()"
+      :labels="reviewLabels"
+      :loading="editing.review.loading.value"
+      :busy="editing.review.busy.value"
+      @commit="editing.commit()"
+      @discard="discard"
+      @cancel="editing.review.close()"
+    />
   </div>
 </template>
