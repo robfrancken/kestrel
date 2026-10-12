@@ -13,7 +13,7 @@ import type { BaselineFile, PerfReport } from './types.ts';
 
 // `pnpm perf:baseline [results.json] [--force]` (WP 3.3): records this OS's baseline from a finished run (the newest
 // in perf/results unless named). The only thing that writes perf/baselines/, and never run automatically. It
-// refuses a run recorded while the 1-minute load was at or above the CPU count unless --force.
+// refuses a run whose 1-minute load, at its start or end, was at or above the CPU count unless --force.
 
 const args = process.argv.slice(2).filter((arg) => arg !== '--');
 const force = args.includes('--force');

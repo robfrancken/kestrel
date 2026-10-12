@@ -156,18 +156,18 @@ export function latestResults(dir: string, os: OsKey): string | null {
 
 /**
  * A baseline from a run's medians. Refuses a run recorded on a busy machine (1-minute load at or above the CPU
- * count) unless forced, and always refuses a slowed-build run.
+ * count when it started or ended) unless forced, and always refuses a slowed-build run.
  */
 export function baselineFrom(report: PerfReport, options: { force?: boolean }): BaselineFile {
   if (report.injectedDelayMs > 0)
     throw new Error(
       'This run had PERF_INJECT_DELAY_MS set; a run with an injected delay is never a baseline.',
     );
-  const load = report.load.start[0];
+  const load = Math.max(report.load.start[0], report.load.end[0]);
   if (load >= report.cpus && !options.force)
     throw new Error(
-      `The 1-minute load was ${load.toFixed(2)} with ${report.cpus} CPUs when this run started; record baselines ` +
-        'on a quiet machine, or pass --force.',
+      `The 1-minute load reached ${load.toFixed(2)} with ${report.cpus} CPUs during this run (start or end); ` +
+        'record baselines on a quiet machine, or pass --force.',
     );
   const medians: Record<string, number> = {};
   for (const result of report.results)

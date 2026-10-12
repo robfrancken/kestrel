@@ -27,7 +27,7 @@ when the gate fails.
 
 `pnpm perf:baseline` is the only thing that writes `perf/baselines/`, and nothing runs it automatically. It records
 the medians of the newest run on this OS (or the results file you name), merged into the existing baseline so a
-`--only` run updates just its own metrics. It refuses a run recorded while the 1-minute load average was at or
+`--only` run updates just its own metrics. It refuses a run whose 1-minute load average, at its start or its end, was at or
 above the CPU count (pass `--force` to override) and any run with an injected delay. Commit the file it writes.
 
 ## Environment

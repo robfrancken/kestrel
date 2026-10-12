@@ -154,7 +154,7 @@ describe('baselines', () => {
     arch: 'arm64',
     cpu: 'Apple M1',
     cpus: 8,
-    load: { start: load, end: load },
+    load: { start: load, end: [...load] },
     node: 'v24',
     commit: 'abc1234',
     app: 'built',
@@ -183,6 +183,12 @@ describe('baselines', () => {
   it('refuses a run recorded while the 1-minute load was at or above the CPU count', () => {
     expect(() => baselineFrom(report([9, 1, 1]), {})).toThrow(/load/);
     expect(baselineFrom(report([9, 1, 1]), { force: true }).medians['PERF-1:value']).toBe(1000);
+  });
+
+  it('also refuses a run whose load rose to the CPU count by its end', () => {
+    const busyEnd = report([1, 1, 1]);
+    busyEnd.load.end = [12, 4, 2];
+    expect(() => baselineFrom(busyEnd, {})).toThrow(/load/);
   });
 
   it('refuses a slowed-build run', () => {
