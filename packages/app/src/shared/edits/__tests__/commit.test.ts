@@ -1,0 +1,231 @@
+import type { CellValue, ConfirmationRequired, ObjectRef } from '@suite/contracts';
+import { CONNECTION_IDS, createMockCoreClient } from '@suite/mock-core/testing';
+import type { CoreClient } from '@suite/rpc';
+import { mount } from '@vue/test-utils';
+import { describe, expect, it, vi } from 'vitest';
+import { defineComponent, h, nextTick } from 'vue';
+
+import type { ExecutionConfirmService, ServiceRegistry } from '../../../shell/types';
+import { createEditCommit } from '../commit';
+import ReviewDialog from '../ReviewDialog.vue';
+import { createEditStore, type EditColumn } from '../store';
+
+// Review and commit (WP 2.2 item 6, spec 02 §5.13): preview → the exact statements; commit sends the preview's token,
+// with executionConfirm first only when the connection name must be typed; results map back to rows.
+
+const REF: ObjectRef = {
+  connectionId: CONNECTION_IDS.localSqlite,
+  database: 'main',
+  schema: null,
+  name: 'countries',
+  kind: 'table',
+};
+const COLUMNS: EditColumn[] = [
+  { key: 'code', name: 'code', kind: 'text', nullable: false },
+  { key: 'name', name: 'name', kind: 'text', nullable: false },
+];
+
+async function openCountries(): Promise<{ core: CoreClient; rows: CellValue[][] }> {
+  const core = createMockCoreClient();
+  await core.connections.open({ id: REF.connectionId });
+  const page = await core.table.page({ ref: REF, filters: null, sort: [], offset: 0, limit: 10 });
+  return { core, rows: page.rows };
+}
+
+function services(
+  confirm: ExecutionConfirmService['confirm'] = () => Promise.resolve(true),
+): ServiceRegistry {
+  return {
+    register: () => undefined,
+    get: ((id: string) => (id === 'executionConfirm' ? { confirm } : null)) as ServiceRegistry['get'],
+  };
+}
+
+const CONFIRMATION: ConfirmationRequired = {
+  status: 'needsConfirmation',
+  token: 'tok-1',
+  level: 'confirmWrites',
+  environment: 'production',
+  connectionName: 'prod-eu',
+  statements: [],
+  requireTypedName: false,
+};
+
+function fakeCore(confirmation: ConfirmationRequired | null): {
+  core: CoreClient;
+  preview: ReturnType<typeof vi.fn>;
+  commit: ReturnType<typeof vi.fn>;
+} {
+  const preview = vi.fn(() =>
+    Promise.resolve({ statements: ['UPDATE t SET a = 1 WHERE id = 1'], confirmation }),
+  );
+  const commit = vi.fn(() =>
+    Promise.resolve({ status: 'applied' as const, results: [{ index: 0, rowsAffected: 1, row: null }] }),
+  );
+  return { core: { edits: { preview, commit } } as unknown as CoreClient, preview, commit };
+}
+
+const ROWS: CellValue[][] = [['AA', 'Old']];
+const storeOver = (rows: CellValue[][]) =>
+  createEditStore({ columns: () => COLUMNS, rowCount: () => rows.length, row: (i) => rows[i] });
+
+describe('createEditCommit', () => {
+  it('previews the exact statements of the staged changes', async () => {
+    const { core, rows } = await openCountries();
+    const store = storeOver(rows);
+    store.edit(0, 'name', 'Renamed');
+    const session = createEditCommit({ core, services: services() }, store, () => ({
+      ref: REF,
+      keyColumns: ['code'],
+    }));
+    const review = await session.preview();
+    expect(review.changes).toEqual([{ op: 'update', key: { code: rows[0]?.[0] }, set: { name: 'Renamed' } }]);
+    expect(review.statements).toHaveLength(1);
+    expect(review.statements[0]).toMatch(/^UPDATE/);
+    expect(review.statements[0]).toContain("'Renamed'");
+  });
+
+  it('commits with the preview token, maps returned rows and inserted keys, and clears the staged state', async () => {
+    const { core, rows } = await openCountries();
+    const store = storeOver(rows);
+    store.edit(0, 'name', 'Renamed');
+    store.insert({ code: 'ZZ', name: 'Zedland' });
+    const session = createEditCommit({ core, services: services() }, store, () => ({
+      ref: REF,
+      keyColumns: ['code'],
+    }));
+    await session.preview();
+    const outcome = await session.commit();
+    expect(outcome.status).toBe('applied');
+    if (outcome.status !== 'applied') return;
+    expect(outcome.updated).toEqual([{ row: 0, values: { code: rows[0]?.[0], name: 'Renamed' } }]);
+    expect(outcome.inserted).toEqual([
+      { id: 'new-1', key: { code: 'ZZ' }, values: { code: 'ZZ', name: 'Zedland' } },
+    ]);
+    expect(store.hasChanges()).toBe(false);
+    const again = await core.table.page({ ref: REF, filters: null, sort: [], offset: 0, limit: 1 });
+    expect(again.rows[0]?.[1]).toBe('Renamed');
+  });
+
+  it('sends confirmation.token straight to commit when no typed name is needed', async () => {
+    const { core, commit } = fakeCore(CONFIRMATION);
+    const confirm = vi.fn(() => Promise.resolve(true));
+    const store = storeOver(ROWS);
+    store.edit(0, 'name', 'x');
+    const session = createEditCommit({ core, services: services(confirm) }, store, () => ({
+      ref: REF,
+      keyColumns: ['code'],
+    }));
+    await session.preview();
+    await session.commit();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(commit).toHaveBeenCalledWith(expect.objectContaining({ confirmationToken: 'tok-1' }));
+  });
+
+  it('runs executionConfirm first when the name must be typed, and stops if it is cancelled', async () => {
+    const { core, commit } = fakeCore({ ...CONFIRMATION, requireTypedName: true });
+    const confirm = vi.fn(() => Promise.resolve(false));
+    const store = storeOver(ROWS);
+    store.deleteRows([0]);
+    const session = createEditCommit({ core, services: services(confirm) }, store, () => ({
+      ref: REF,
+      keyColumns: ['code'],
+    }));
+    await session.preview();
+    expect(await session.commit()).toEqual({ status: 'cancelled' });
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ token: 'tok-1', origin: 'grid' }));
+    expect(commit).not.toHaveBeenCalled();
+    expect(store.hasChanges()).toBe(true);
+  });
+
+  it('refuses to commit changes made after the preview', async () => {
+    const { core, commit } = fakeCore(null);
+    const store = storeOver(ROWS);
+    store.edit(0, 'name', 'x');
+    const session = createEditCommit({ core, services: services() }, store, () => ({
+      ref: REF,
+      keyColumns: ['code'],
+    }));
+    await session.preview();
+    store.edit(0, 'name', 'y');
+    expect(await session.commit()).toEqual({ status: 'stale' });
+    expect(commit).not.toHaveBeenCalled();
+  });
+
+  it('keeps the staged state when the commit fails', async () => {
+    const { core, commit } = fakeCore(null);
+    commit.mockRejectedValueOnce({ code: 'QUERY_ERROR', message: 'duplicate key', retryable: false });
+    const store = storeOver(ROWS);
+    store.edit(0, 'name', 'x');
+    const session = createEditCommit({ core, services: services() }, store, () => ({
+      ref: REF,
+      keyColumns: ['code'],
+    }));
+    await session.preview();
+    const outcome = await session.commit();
+    expect(outcome).toEqual({
+      status: 'failed',
+      error: { code: 'QUERY_ERROR', message: 'duplicate key', retryable: false },
+    });
+    expect(store.staged(0, 'name')).toBe('x');
+  });
+});
+
+describe('ReviewDialog', () => {
+  const labels = {
+    title: 'Review changes',
+    description: 'These statements run in one transaction.',
+    commit: 'Commit 1 change',
+    discard: 'Discard',
+    cancel: 'Cancel',
+    warnings: 'Warnings',
+    loading: 'Loading',
+  };
+
+  it('shows the statements in a read-only SQL editor, an error, and emits its actions', async () => {
+    const commitSpy = vi.fn<() => void>();
+    const discardSpy = vi.fn<() => void>();
+    const wrapper = mount(
+      defineComponent({
+        setup: () => () =>
+          h(ReviewDialog, {
+            open: true,
+            statements: ['UPDATE "countries" SET "name" = \'x\' WHERE "code" = \'AA\';'],
+            warnings: ['name is required'],
+            error: { code: 'QUERY_ERROR', message: 'boom', retryable: false },
+            dialect: 'sqlite',
+            labels,
+            onCommit: commitSpy,
+            onDiscard: discardSpy,
+          }),
+      }),
+      {
+        attachTo: document.body,
+        global: {
+          stubs: {
+            ErrorBlock: {
+              props: ['error'],
+              template: '<pre data-testid="shared.errorBlock">{{ error.message }}</pre>',
+            },
+          },
+        },
+      },
+    );
+    await nextTick();
+    // SqlEditor loads CodeMirror lazily.
+    for (let i = 0; i < 200 && !document.querySelector('[data-testid="edits.review.sql"] .cm-content'); i++)
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    const sql = document.querySelector('[data-testid="edits.review.sql"]');
+    expect(sql?.textContent).toContain('UPDATE "countries"');
+    expect(sql?.querySelector('[contenteditable="true"]')).toBeNull();
+    expect(document.querySelector('[data-testid="edits.review.warnings"]')?.textContent).toContain(
+      'name is required',
+    );
+    expect(document.querySelector('[data-testid="shared.errorBlock"]')?.textContent).toContain('boom');
+    (document.querySelector('[data-testid="edits.review.commit"]') as HTMLElement).click();
+    (document.querySelector('[data-testid="edits.review.discard"]') as HTMLElement).click();
+    expect(commitSpy).toHaveBeenCalled();
+    expect(discardSpy).toHaveBeenCalled();
+    wrapper.unmount();
+  });
+});

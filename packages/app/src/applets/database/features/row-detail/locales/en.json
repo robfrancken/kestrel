@@ -1,0 +1,36 @@
+{
+  "rowDetail": {
+    "category": "Row",
+    "command": {
+      "toggle": "Toggle row detail"
+    },
+    "panel": {
+      "title": "Row detail",
+      "empty": "Select a row in a table or result to see its values here.",
+      "row": "Row {row}",
+      "readOnly": "Read-only"
+    },
+    "field": {
+      "null": "NULL",
+      "invalidJson": "Not valid JSON: {message}",
+      "invalid": {
+        "required": "A value is required",
+        "invalidNumber": "Enter a number",
+        "invalidBoolean": "Enter true or false",
+        "invalidJson": "Enter valid JSON",
+        "invalidEnum": "Choose one of the allowed values",
+        "unsupported": "This value can't be edited here"
+      },
+      "bytes": "{count} byte | {count} bytes",
+      "save": "Save to file…",
+      "saveTitle": "Save {column} to a file",
+      "savePath": "File path",
+      "saved": "Saved to {path}",
+      "saveFailed": "Couldn't save the value",
+      "large": "Large value ({size}); showing the start.",
+      "load": "Load full value",
+      "loadFailed": "Couldn't load the full value",
+      "pick": "Choose…"
+    }
+  }
+}

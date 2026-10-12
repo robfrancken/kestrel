@@ -127,12 +127,17 @@ test('keyboard-only walkthrough, the database switch survives a reload, light an
     'true',
   );
 
-  // Context menu from the keyboard, then Show DDL (no table browser yet, so Enter opens the DDL too).
-  await page.keyboard.press('Shift+F10');
-  await expect(page.getByTestId('explorer.menu.item.explorer.showDdl')).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath('explorer-menu-light.png') });
-  await page.keyboard.press('Escape');
+  // Enter opens the table's data (the table browser, WP 2.2).
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('tableBrowser.tab')).toBeVisible({ timeout: 20_000 });
+
+  // Context menu from the keyboard, then Show DDL.
   await page.getByTestId('explorer.tree').focus();
+  await page.keyboard.press('Shift+F10');
+  const showDdl = page.getByTestId('explorer.menu.item.explorer.showDdl');
+  await expect(showDdl).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('explorer-menu-light.png') });
+  await showDdl.focus();
   await page.keyboard.press('Enter');
   // The editor loads lazily; under heavy load that can take longer than the default 5 s.
   await expect(page.getByTestId('explorer.ddl.editor')).toContainText('CREATE TABLE', { timeout: 20_000 });

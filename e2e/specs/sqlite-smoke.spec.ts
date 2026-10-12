@@ -34,12 +34,14 @@ test('launch, create a SQLite connection in the form, connect and see its tables
   await expect(explorer.node('ft_orders')).toBeVisible();
 });
 
-test.fixme('open a table, edit a cell, commit, run a query and see the results (needs WP 2.2 and WP 2.3a)', async ({
+// The table half passes since WP 2.2; in the built app the query result grid (WP 2.3a) renders its row without cells,
+// so the last step can't read the result yet (WP 3.2).
+test.fixme('open a table, edit a cell, commit, run a query and see the results (query result grid shows no cells, WP 3.2)', async ({
   page,
   core,
   dataDir,
 }) => {
-  const { welcome, explorer, grid, reviewSql, shell, editor } = pagesFor(page);
+  const { welcome, explorer, grid, editsReview, shell, editor } = pagesFor(page);
   const form = await welcome.newConnection();
   await form.engine('sqlite');
   await form.name('smoke');
@@ -61,8 +63,8 @@ test.fixme('open a table, edit a cell, commit, run a query and see the results (
 
   // Commit (tableBrowser.commit, Mod+S) shows the exact SQL for review first.
   await page.keyboard.press('ControlOrMeta+S');
-  expect((await reviewSql.statementTexts()).join('\n')).toMatch(/UPDATE/i);
-  await reviewSql.confirm();
+  expect((await editsReview.statementTexts()).join('\n')).toMatch(/UPDATE/i);
+  await editsReview.commit();
   expect(await querySql(core, smoke.id, 'SELECT name FROM ft_customers WHERE id = 1')).toEqual([
     ['Ada Lovelace'],
   ]);

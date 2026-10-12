@@ -1,0 +1,69 @@
+# Table browser (`table-browser`)
+
+WP 2.2: DATA-2, DATA-3, DATA-4, DATA-5, DATA-6, DATA-7, DATA-9, DATA-11, SAFE-5. The `table` tab: server-side
+paging, sorting and filters over any table, view or materialized view, and TablePlus-style editing, with changes
+staged (`shared/edits`), reviewed as exact SQL and committed in one transaction.
+
+## The tab
+
+- **Toolbar:** refresh, filters, columns (show, hide, pin, reset), add row, duplicate, delete, the pending-changes
+  badge with "Review & commit" and "Discard", Structure (`structure.open`, hidden when missing) and every feature's
+  `tableToolbar` items (`target: { ref, connectionId, tabId }`).
+- **Paging:** `table.page` with `grid.pageSize` (default 1,000; the tab's own size in its payload), first,
+  previous, next, last, jump and a page-size list. The grid reads the page through `createResultRowSource`; the
+  previous page's result is closed when the page changes.
+- **Counts:** an estimate first (`table.count`), "Count exactly" on demand. A short page gives the exact total; a
+  full page where the estimate ends asks for an exact count to know whether more pages follow.
+- **Status line:** rows shown, the count, elapsed time and the SQL `table.page` reported (hover shows it, click
+  copies it).
+- **Sorting:** header clicks (Shift for more columns) re-query with `sort`.
+- **Filters** (spec 02 §2.6): nested AND/OR groups, an enable checkbox per condition, operators valid for the
+  column kind with a value input for the kind, raw SQL conditions, a condition's own Apply, Apply all, Enter
+  applies, "Show SQL" (`table.sql`). Quick filters from a cell's menu (= value, ≠ value, is NULL) and from the
+  header's filter button. Applied filters live in the tab payload.
+- **Columns:** resize and reorder in the header, hide, show and pin in the columns menu; saved per table in
+  `uiState` under `tableBrowser.columns:<conn>:<db>.<schema>.<table>`. The grid has no prop for a column order, so
+  it gets a view of the page's source with columns and rows in the user's order.
+
+## Editing
+
+- `table.key` decides: without key columns the grid is read-only and a banner says why; views are read-only; at
+  the `readOnly` safe-mode level editing is disabled and the buttons say why in their tooltip.
+- Grid events (`edit`, `set-null`, `insert-row`, `delete-rows`, `paste`) go into the tab's staged-edit store; Mod+Z
+  and Mod+Shift+Z (Ctrl+Y off macOS) undo and redo while the grid has focus.
+- "Review & commit" (Mod+S) previews with `edits.preview` and commits with its token (`executionConfirm` first
+  when the connection name must be typed); after a commit the page reloads.
+- Closing the tab, or changing page, sort or filters, with staged changes asks: Review & commit, Discard, or Cancel.
+- The active row is published to the `activeRow` service (the row detail panel edits it through `setValue`).
+- **Foreign keys:** `follow-fk` opens the referenced table in a new tab filtered with `eq` on every column of the
+  key.
+- **Copy:** the grid's `copy` events call `results.copy` in the chosen format (the table name for SQL `INSERT`) and
+  write the text to the clipboard.
+
+## Commands
+
+| Command                      | Key             | Notes                                                |
+| ---------------------------- | --------------- | ---------------------------------------------------- |
+| `tableBrowser.open`          | —               | `{ ref, filters?, newTab? }`; reuses the table's tab |
+| `tableBrowser.commit`        | ⌘S / Ctrl+S     | Opens the review when changes are staged             |
+| `tableBrowser.refresh`       | ⌘R / Ctrl+R, F5 | F5 is `tableBrowser.refreshF5` (one chord each)      |
+| `tableBrowser.toggleFilters` | ⌘F / Ctrl+F     | Not while an editor has focus                        |
+| `tableBrowser.addRow`        | ⌘I / Ctrl+I     |                                                      |
+| `tableBrowser.discard`       | —               |                                                      |
+
+Menus: `objectContext` "Open data" on tables, views and materialized views; the grid's context menu has the quick
+filters, duplicate and delete, and every feature's `gridContext` items (`target: { ref, connectionId, tabId,
+resultId }`).
+
+## Services and core calls
+
+`table.page`, `table.count`, `table.sql`, `table.key`, `schema.table`, `results.copy`, `results.close`,
+`edits.preview`, `edits.commit`, `uiState.get`/`set`; the `activeRow` and `executionConfirm` services, toasts and
+the clipboard.
+
+## Mock core
+
+`packages/mock-core/src/handlers/table.ts` now filters and sorts tables of up to 1,000,000 rows (it stopped at
+200,000), so the huge scenario's `big_events` can be sorted and filtered (acceptance criterion 1). Sort keys are
+read once per row, and for generated tables, which never change, the last four orders are kept so paging a sorted
+million rows doesn't sort again.
