@@ -1,7 +1,8 @@
 import { ftError } from '@suite/contracts';
-import { KeyRound, Link, Plug, Plus } from '@lucide/vue';
+import { KeyRound, Link, Plug, Plus, Unplug } from '@lucide/vue';
 
 import { defineFeature, type FeatureContext, type MenuContext } from '../../../../shell/types';
+import { closeConnection } from './composables/close';
 import { openConnection } from './composables/open';
 import { listenForPrompts } from './composables/prompts';
 import { quickConnect } from './composables/quick-connect';
@@ -21,6 +22,9 @@ const targetConnection = (ctx: MenuContext): { connectionId: string | undefined 
   connectionId: ctx.target?.connectionId,
 });
 const hasTarget = (ctx: MenuContext): boolean => ctx.target?.connectionId !== undefined;
+/** The row is the connection this window shows. */
+const targetIsOpenHere = (ctx: MenuContext): boolean =>
+  hasTarget(ctx) && ctx.target?.connectionId === ctx['connection.id'];
 
 function connectionIdOf(args: { connectionId?: string } | undefined, active: string | null): string {
   const id = args?.connectionId ?? active;
@@ -89,6 +93,19 @@ export default defineFeature({
         }),
     },
     {
+      id: 'connections.close',
+      title: 'connections.command.close',
+      category: 'connections.category',
+      icon: Unplug,
+      // From the palette and the Connection menu it closes the window's connection; menus may pass the row's.
+      when: (context) => context['connection.id'] !== null,
+      run: (args, { context }) =>
+        closeConnection(
+          feature(),
+          connectionIdOf(args as { connectionId?: string } | undefined, context['connection.id']),
+        ),
+    },
+    {
       id: 'connections.quickConnect',
       title: 'connections.command.quickConnect',
       category: 'connections.category',
@@ -108,6 +125,7 @@ export default defineFeature({
   menus: [
     { menu: 'app.file', command: 'connections.new', group: '1-connections', order: 1 },
     { menu: 'app.file', command: 'connections.quickConnect', group: '1-connections', order: 2 },
+    { menu: 'app.connection', command: 'connections.close', group: '1-connection' },
     { menu: 'app.connection', command: 'connections.manageKnownHosts', group: '9-ssh' },
     {
       menu: 'welcomeActions',
@@ -132,6 +150,14 @@ export default defineFeature({
       when: hasTarget,
       group: '1-open',
       order: 2,
+    },
+    {
+      menu: 'connectionContext',
+      command: 'connections.close',
+      args: targetConnection,
+      when: targetIsOpenHere,
+      group: '1-open',
+      order: 3,
     },
     {
       menu: 'connectionContext',

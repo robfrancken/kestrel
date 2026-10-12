@@ -1,11 +1,13 @@
 {
   "connections": {
     "category": "Connections",
+    "closeFailed": "Could not close the connection",
     "command": {
       "new": "New connection",
       "edit": "Edit connection",
       "open": "Open connection",
       "openInNewWindow": "Open in new window",
+      "close": "Close connection",
       "manageKnownHosts": "Manage known SSH hosts",
       "quickConnect": "Quick connect…"
     },

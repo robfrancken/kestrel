@@ -42,17 +42,22 @@ status bar item (`connections.overlay`) while a connection is open: the shell ha
 | `connections.edit`             | `{ connectionId?: string }` (default: active)   | —           |
 | `connections.open`             | `{ connectionId: string; newWindow?: boolean }` | —           |
 | `connections.openInNewWindow`  | `{ connectionId: string }` (menus)              | —           |
+| `connections.close`            | `{ connectionId?: string }` (default: active)   | —           |
 | `connections.quickConnect`     | `{ url?: string }` (asks when missing)          | —           |
 | `connections.manageKnownHosts` | —                                               | —           |
 
-Menus: `app.file` (new, quick connect), `app.connection` (known hosts), `welcomeActions` (known hosts,
+Menus: `app.file` (new, quick connect), `app.connection` (close, known hosts), `welcomeActions` (known hosts,
 "Import from other apps…" when `connections.importExternal` exists), `connectionContext` (connect, open in new
-window, edit).
+window, close when it is this window's connection, edit).
+
+`connections.close` closes the connection's tabs first (each tab type's `canClose` asks about pending edits or an
+open transaction; one refusal keeps the connection open), then shows the welcome view and calls
+`connections.close` on the core.
 
 ## Services used
 
 `useCore()` / `FeatureContext.core` (drivers, connections, groups, ssh, knownHosts, prompts, uiState, app.info),
-`useConnectionsStore` (`refresh`, `upsert`, `opened`), `useWorkspaceStore().setActiveConnection`,
+`useConnectionsStore` (`refresh`, `upsert`, `opened`, `closed`), `useWorkspaceStore().setActiveConnection`,
 `DialogService` (confirm, prompt), `ToastService`, `PlatformService` (file dialogs, `newWindow`), and the shell's
 registry for rendering `welcomeActions` and `connectionContext` contributions (`composables/menus.ts`).
 

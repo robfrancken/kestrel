@@ -53,5 +53,26 @@ export const useConnectionsStore = defineStore('connections', () => {
     states.value = { ...states.value, [info.connectionId]: { state: 'ready', error: null } };
   }
 
-  return { connections, groups, states, infos, active, activeInfo, byId, refresh, listen, upsert, opened };
+  /** Call once this window has closed a connection: its info goes, so opening it again asks the core. */
+  function closed(connectionId: string): void {
+    const rest = { ...infos.value };
+    delete rest[connectionId];
+    infos.value = rest;
+    states.value = { ...states.value, [connectionId]: { state: 'closed', error: null } };
+  }
+
+  return {
+    connections,
+    groups,
+    states,
+    infos,
+    active,
+    activeInfo,
+    byId,
+    refresh,
+    listen,
+    upsert,
+    opened,
+    closed,
+  };
 });
