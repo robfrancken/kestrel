@@ -82,6 +82,40 @@ describe('buildMenuTemplate', () => {
     expect(appMenu.find((item) => item.id === 'settings.open')?.accelerator).toBe('CmdOrCtrl+,');
   });
 
+  it('adds Install and Uninstall Command-Line Tool to the macOS app menu, handled by the main process', () => {
+    const dispatch = vi.fn();
+    const install = vi.fn();
+    const uninstall = vi.fn();
+    const template = buildMenuTemplate(model, {
+      platform: 'darwin',
+      appName: 'App',
+      dispatch,
+      commandLineTool: { installLabel: 'Install', uninstallLabel: 'Uninstall', install, uninstall },
+    });
+    const appMenu = sub(template[0]);
+    expect(appMenu.map((item) => item.role ?? item.id ?? item.type).slice(2, 7)).toEqual([
+      'settings.open',
+      'separator',
+      'app.cli.install',
+      'app.cli.uninstall',
+      'separator',
+    ]);
+    click(appMenu.find((item) => item.id === 'app.cli.install'));
+    click(appMenu.find((item) => item.id === 'app.cli.uninstall'));
+    expect(install).toHaveBeenCalledOnce();
+    expect(uninstall).toHaveBeenCalledOnce();
+    expect(dispatch).not.toHaveBeenCalled();
+    for (const platform of ['win32', 'linux'] as const) {
+      const other = buildMenuTemplate(model, {
+        platform,
+        appName: 'App',
+        dispatch,
+        commandLineTool: { installLabel: 'Install', uninstallLabel: 'Uninstall', install, uninstall },
+      });
+      expect(JSON.stringify(other)).not.toContain('app.cli');
+    }
+  });
+
   it('has no app menu on Windows and Linux', () => {
     for (const platform of ['win32', 'linux'] as const) {
       const template = buildMenuTemplate(model, { platform, appName: 'App', dispatch: () => undefined });

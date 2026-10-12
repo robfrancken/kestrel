@@ -54,6 +54,40 @@ If it closes straight away on Ubuntu 24.04 or later, see [Troubleshooting](./tro
 
 Saved passwords are encrypted with your desktop's keyring, such as GNOME Keyring or KWallet. If there's none, {brand} warns you and asks for passwords each time instead. See [secret storage on Linux](./troubleshooting.md#secret-storage-on-linux).
 
+## Command-line tool
+
+{brand} comes with a command for your terminal. This page writes it as `<command>`; it's the name of {brand}'s executable. Give it a connection URL or a database file:
+
+```sh
+<command> postgres://me@db.example.com/sales
+<command> ./app.sqlite
+```
+
+A URL opens a filled-in connection form and never connects without asking. A file opens straight away. If {brand} is already running, the request goes to its open window. See [From the command line](./guide/connections-and-ssh.md#from-the-command-line).
+
+Quote a URL that has a query string (`?…&…`), or the shell splits it at the `&`. In Windows PowerShell, put it in double quotes inside single quotes, because PowerShell drops the quotes it passes to the command:
+
+```powershell
+<command> '"postgres://me@db.example.com/sales?sslmode=require&application_name=me"'
+```
+
+| System                 | How the command gets on your `PATH`                                                                         |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------- |
+| macOS                  | Choose **{brand} → Install Command-Line Tool…**. **Uninstall Command-Line Tool** removes it.                |
+| Windows                | The installer adds it to your user `PATH`; open a new terminal afterwards. Uninstalling {brand} removes it. |
+| Linux (`.deb`, `.rpm`) | The package installs `/usr/bin/<command>` and removes it when you uninstall.                                |
+| Linux (AppImage)       | Link the AppImage into a folder on your `PATH` yourself, as shown below.                                    |
+
+On macOS, install the command from the copy of {brand} in your **Applications** folder, not from the disk image. The command goes in `/usr/local/bin`. If {brand} can't write there (on a new Mac the folder may not exist), it goes in `~/.local/bin` instead, and {brand} tells you so: add that folder to your `PATH` if your terminal can't find the command.
+
+For the AppImage, give the file a name without a version number and keep it somewhere permanent, then link it. Updates replace a file named like that in place, so the link keeps working; a file with the version in its name is replaced by a new file, and the link breaks.
+
+```sh
+mkdir -p ~/Applications ~/.local/bin
+mv ./<file>.AppImage ~/Applications/<command>.AppImage
+ln -s ~/Applications/<command>.AppImage ~/.local/bin/<command>
+```
+
 ## Updates
 
 {brand} checks GitHub for a new version when it starts, and installs it when you agree. Downloads are checked against their signature before they install. Updates install themselves from the macOS disk image, the Windows installer and the Linux AppImage. If you installed with a package manager, update with it instead.

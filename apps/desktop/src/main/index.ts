@@ -6,6 +6,7 @@ import { createCoreClient, electronPortTransport, type CoreClient } from '@suite
 import {
   app,
   BrowserWindow,
+  dialog,
   ipcMain,
   MessageChannelMain,
   safeStorage,
@@ -24,6 +25,8 @@ import {
   TEST_SECRETS_RESULT_MESSAGE,
 } from '../shared/handshake';
 import * as check from '../shared/validate';
+import { commandLineTool } from './cli';
+import { cliDirs } from './cli-install';
 import { forkCoreProcess } from './core-process';
 import { createCoreSupervisor } from './core-supervisor';
 import { resolveDataDir } from './data-dir';
@@ -121,7 +124,24 @@ function main(): void {
     }
   }
 
-  const menus = createMenuController({ platform: process.platform, appName: brand.name });
+  // macOS: the bundle's command-line launcher (CONN-10); the Windows and Linux installers put it on the PATH.
+  const cli =
+    process.platform === 'darwin'
+      ? commandLineTool({
+          launcher: path.join(process.resourcesPath, 'bin', brand.executableName),
+          name: brand.executableName,
+          dirs: cliDirs(app.getPath('home')),
+          async show(box) {
+            log.info('Command-line tool', { type: box.type, message: box.message });
+            await dialog.showMessageBox({ type: box.type, message: box.message, detail: box.detail });
+          },
+        })
+      : undefined;
+  const menus = createMenuController({
+    platform: process.platform,
+    appName: brand.name,
+    commandLineTool: cli,
+  });
   const deletedWorkspaces: string[] = [];
   const deliveries: { windowId: string; request: OpenRequest }[] = [];
   let lastFocused: string | null = null;

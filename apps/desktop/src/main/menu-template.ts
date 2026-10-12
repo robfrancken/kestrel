@@ -12,6 +12,8 @@ export interface TemplateOptions {
   dispatch: (commandId: string, args: unknown) => void;
   /** Label of the macOS Settings item. */
   settingsLabel?: string;
+  /** macOS: Install and Uninstall Command-Line Tool (CONN-10), which the main process handles itself. */
+  commandLineTool?: { installLabel: string; uninstallLabel: string; install(): void; uninstall(): void };
 }
 
 /** Electron's menu roles; anything else in a model is dropped rather than passed to Electron. */
@@ -89,6 +91,15 @@ function toItems(items: MenuModelItem[], dispatch: TemplateOptions['dispatch']):
   });
 }
 
+function cliItems(tool: TemplateOptions['commandLineTool']): TemplateItem[] {
+  if (!tool) return [];
+  return [
+    { id: 'app.cli.install', label: tool.installLabel, click: () => tool.install() },
+    { id: 'app.cli.uninstall', label: tool.uninstallLabel, click: () => tool.uninstall() },
+    { type: 'separator' },
+  ];
+}
+
 export function buildMenuTemplate(model: MenuModel, options: TemplateOptions): TemplateItem[] {
   const menus: TemplateItem[] = model.menus.map((menu) => ({
     label: menu.label,
@@ -111,6 +122,7 @@ export function buildMenuTemplate(model: MenuModel, options: TemplateOptions): T
         click: () => options.dispatch('settings.open', undefined),
       },
       { type: 'separator' },
+      ...cliItems(options.commandLineTool),
       { role: 'services' },
       { type: 'separator' },
       { role: 'hide' },
