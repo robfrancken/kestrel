@@ -1,8 +1,8 @@
 # Troubleshooting
 
-Start with **Test connection** in the connection form. It tries each step in turn (every SSH hop, the TCP connection, TLS, then authentication) and shows which one failed, with a hint.
+Start with **Test** in the connection form. It tries each step in turn (every SSH hop, the TCP connection, TLS, then authentication) and shows which one failed, with a hint.
 
-<Screenshot name="test-connection" alt="Test connection showing each step, with the authentication step failed" />
+<Screenshot name="test-connection" alt="The connection test listing each step: two SSH hops, TCP, TLS, authentication and ready" />
 
 ## SSH
 

@@ -1,3 +1,5 @@
+<!-- verify-after-merge: WP 2.3 (SQL editor shortcuts) -->
+
 # Switching from Beekeeper Studio
 
 {brand} covers what you use Beekeeper Studio for, and everything is free: import and export, editing query results, foreign-key lookups, and backup and restore included.
@@ -42,7 +44,7 @@
 
 Beekeeper Studio has no environments, so imported connections are **development**. Set production connections to **production** in the connection form: {brand} then asks before changes to them. See [Safety](../guide/safety.md).
 
-Check the imported connections with **Test connection** in the connection form; it shows each step, from each SSH hop to the login.
+Check the imported connections with **Test** in the connection form; it shows each step, from each SSH hop to the login.
 
 ## Finding your way around
 

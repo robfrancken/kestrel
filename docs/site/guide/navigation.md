@@ -1,3 +1,5 @@
+<!-- verify-after-merge: WP 2.3 (SQL editor shortcuts) -->
+
 # Navigation
 
 Once a connection is open, the window has the object tree on the left, your tabs in the middle, and panels on the right and at the bottom. This page explains how to find things: the object tree, Open Anything, the command palette, and the panels for history, saved queries and the console log.

@@ -30,7 +30,7 @@ body:
     attributes:
       label: Diagnostics
       description: |
-        In {brand}, open **Settings → Privacy** and click **Copy diagnostics**, then paste the text here.
+        In {brand}, open **Settings → Privacy and diagnostics** and click **Copy diagnostics**, then paste the text here.
         It lists the versions, your OS and recent log lines. Passwords and other secrets are removed, but please read it before posting.
       render: text
     validations:

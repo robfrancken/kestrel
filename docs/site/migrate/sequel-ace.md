@@ -1,3 +1,5 @@
+<!-- verify-after-merge: WP 2.3 (SQL editor shortcuts) -->
+
 # Switching from Sequel Ace
 
 Sequel Ace is a Mac app for MySQL and MariaDB. {brand} works with both, and with PostgreSQL and SQLite too, on macOS, Windows and Linux.
@@ -40,7 +42,7 @@ On Windows or Linux, copy that file from your Mac and use **Choose file…**.
 
 Sequel Ace has no environments, so imported connections are **development**. Set production connections to **production** in the connection form: {brand} then asks before changes to them. See [Safety](../guide/safety.md).
 
-Check the imported connections with **Test connection** in the connection form; it shows each step, from the SSH hop to the login.
+Check the imported connections with **Test** in the connection form; it shows each step, from the SSH hop to the login.
 
 ## Finding your way around
 

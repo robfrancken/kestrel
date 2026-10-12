@@ -32,6 +32,7 @@ packages/driver-<engine>/
     index.ts          exports <engine>Descriptor
     info.ts           DriverInfo
     descriptor.ts     DriverDescriptor
+    url.ts            parseUrl
     session.ts        DriverSession
     introspector.ts   Introspector
     dialect.ts        Dialect
@@ -114,26 +115,30 @@ The suite's `errors` group checks error codes only for the fields you declare: i
 
 ## 3. The descriptor
 
+`src/descriptor.ts`:
+
 ```ts
-import { ftError } from '@suite/contracts';
 import type { DriverDescriptor } from '@suite/driver-api';
+
+import { create<Engine>Dialect } from './dialect';
+import { <engine>Info } from './info';
+import { cancelRunning, openSession } from './session';
+import { parse<Engine>Url } from './url';
 
 export const <engine>Descriptor: DriverDescriptor = {
   info: <engine>Info,
-  parseUrl(url) {
-    /* pure, no I/O: fill a ConnectionDraft from '<engine>://user@host:port/db' */
-    return { draft: {}, warnings: [] };
-  },
+  parseUrl: (url) => parse<Engine>Url(url), // pure, no I/O: '<engine>://user@host:port/db' → { draft, warnings }
   createDialect: (server) => create<Engine>Dialect(server),
   connect: (params, signal) => openSession(params, signal),
-  async cancel(target, connectAux) {
-    /* stop whatever `target` is running; open an extra session with connectAux() if the engine needs one */
-  },
+  // Stop whatever `target` is running; open an extra session with connectAux() if the engine needs one.
+  cancel: (target, connectAux) => cancelRunning(target, connectAux),
   capabilitiesFor: () => <engine>Info.capabilities, // or take `server` and adjust for its version
 };
 ```
 
-Leave out parameters you don't use, as `capabilitiesFor` does here: `pnpm lint` rejects unused ones.
+`src/index.ts` exports `<engine>Descriptor` and `<engine>Info`.
+
+Leave out parameters you don't use, as `capabilitiesFor` does here: `pnpm lint` rejects unused ones. Until you write them, `parseUrl: () => ({ draft: {}, warnings: [] })` and `cancel: () => Promise.resolve()` are fine stubs; the `connect` and `typeSamples` groups don't use them.
 
 `connect` receives `ConnectParams`. The core has already done the hard parts: secrets are filled in, an SSH tunnel is open (so `host` and `port` point at it), and TLS files are loaded into `ssl.ca`, `ssl.cert` and `ssl.key`. Honour these too:
 
@@ -214,6 +219,8 @@ You can return `ftError('UNSUPPORTED', …)` from methods you haven't written ye
 ## 6. The dialect
 
 The dialect generates every piece of SQL the app runs without the user typing it. Its output must be **deterministic**: the same input gives byte-identical SQL.
+
+The `connect` and `typeSamples` groups need only `quoteIdentifier`, `qualify` and `select` (with one sort column, a limit and an offset). Until you reach the other groups, `count`, `rowChanges`, `structure` and `explain` can throw `ftError('UNSUPPORTED', …)`, `literal` can handle only the values your fixture uses, and `typeCatalog` can return `[]`.
 
 - `quoteIdentifier(name)` quotes every identifier, escaping the quote character.
 - `qualify(ref)` gives the quoted, schema-qualified name.

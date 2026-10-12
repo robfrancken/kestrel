@@ -1,3 +1,5 @@
+<!-- verify-after-merge: WP 2.3 (SQL editor shortcuts) -->
+
 # Switching from TablePlus
 
 {brand} will feel familiar if you use TablePlus: a dense, calm window, a fast grid, Open Anything and keyboard shortcuts for everything. The difference is that every feature is free, with no limit on tabs, windows or filters, and it runs equally well on Linux.
@@ -37,7 +39,7 @@
 | Over SSH, with a password or a private key                     | One SSH hop with the same host, port, user and key file                                                                                      |
 | Passwords                                                      | Not imported: asked for when you connect                                                                                                     |
 
-Check the imported connections with **Test connection** in the connection form; it shows each step, from the SSH hop to the login.
+Check the imported connections with **Test** in the connection form; it shows each step, from the SSH hop to the login.
 
 ## Finding your way around
 

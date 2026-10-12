@@ -11,7 +11,7 @@ The contributor docs on the documentation site go further (their source is in [`
 - [Writing a driver](https://robfrancken.github.io/FreeTable/contributing/driver-guide): the driver API and the conformance suite.
 - [Releases](https://robfrancken.github.io/FreeTable/contributing/release).
 
-Found a bug? Use the bug report form, and paste the output of **Settings → Privacy → Copy diagnostics**. Security problems go through [SECURITY.md](SECURITY.md), never a public issue.
+Found a bug? Use the bug report form, and paste the output of **Settings → Privacy and diagnostics → Copy diagnostics**. Security problems go through [SECURITY.md](SECURITY.md), never a public issue.
 
 ## Prerequisites
 

@@ -1,3 +1,5 @@
+<!-- verify-after-merge: WP 2.3 (SQL editor shortcuts) -->
+
 # Switching from DBeaver
 
 If you use DBeaver for PostgreSQL, MySQL, MariaDB or SQLite, {brand} gives you the same everyday tools in a lighter app that starts quickly: a fast grid with staged editing, a SQL editor, structure editing, import, export and backup. It's free too, with every feature included.
@@ -43,7 +45,7 @@ Saved user names and passwords are in `credentials-config.json` in the same fold
 | Saved passwords and SSH passwords or key passphrases | Imported only if you turn on **Also import saved passwords**                                                                                                |
 | Bootstrap queries and other connection settings      | Not imported; the wizard lists them as a warning                                                                                                            |
 
-Check the imported connections with **Test connection** in the connection form; it shows each step, from the SSH hop to the login.
+Check the imported connections with **Test** in the connection form; it shows each step, from the SSH hop to the login.
 
 ## Finding your way around
 
