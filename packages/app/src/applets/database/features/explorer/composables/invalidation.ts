@@ -7,7 +7,7 @@ export interface Invalidation {
   connectionId: string;
   database: string | null;
   schema: string | null;
-  ref: { database: string | null; schema: string | null } | null;
+  ref: { database: string | null; schema: string | null; kind?: string } | null;
 }
 
 export function affectedScopes(
@@ -17,8 +17,11 @@ export function affectedScopes(
   const target = event.ref ?? event;
   const database = target.database ?? (state.schemas ? state.database : null);
   if (target.schema !== null || event.ref !== null) {
-    const key = scopeKey(state.schemas ? database : target.database, target.schema);
-    return { top: false, keys: state.loaded.filter((k) => k === key) };
+    // Without schemas the database is the scope; a ref that names none (SQLite) means the current one (#83).
+    const key = scopeKey(state.schemas ? database : (target.database ?? state.database), target.schema);
+    // A renamed or dropped schema or database changes the list above the scopes too (#83).
+    const top = event.ref?.kind === 'schema' || event.ref?.kind === 'database';
+    return { top, keys: state.loaded.filter((k) => k === key) };
   }
   if (event.database === null) return { top: true, keys: [...state.loaded] };
   if (!state.schemas)
