@@ -92,17 +92,18 @@ function onKeydown(event: KeyboardEvent, index: number): void {
             <Pin v-if="tab.pinned" class="size-3" :data-testid="`shell.tab.${tab.id}.pinned`" />
             <component :is="iconOf(tab)" v-else-if="iconOf(tab)" class="size-3.5" />
             <span class="truncate">{{ titleOf(tab) }}</span>
-            <CommonButton
+            <!-- For the mouse only: a button inside a tab is a nested control (WP 3.6, A11Y-4). The keyboard
+                 closes the tab with Mod+W or its context menu. -->
+            <span
               v-if="!tab.pinned"
-              size="icon-xs"
-              variant="ghost"
-              class="opacity-60 group-hover:opacity-100"
-              :aria-label="t('shell.tabs.close')"
+              aria-hidden="true"
+              class="hover:bg-accent inline-flex size-5 items-center justify-center rounded-sm opacity-60 group-hover:opacity-100"
+              :title="t('shell.tabs.close')"
               :data-testid="`shell.tab.${tab.id}.close`"
               @click.stop="closing(shell.tabs.close(tab.id))"
             >
               <X class="size-3" />
-            </CommonButton>
+            </span>
           </div>
         </CommonContextMenuTrigger>
         <CommonContextMenuContent>

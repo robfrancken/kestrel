@@ -92,6 +92,26 @@ describe('extension points (criterion 1)', () => {
   });
 });
 
+describe('tab strip (WP 3.6, A11Y-4)', () => {
+  it('has no focusable control inside a tab; its close button is for the mouse, Mod+W for the keyboard', async () => {
+    app = await mountTestApp();
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    const id = app.shell.tabs.open({
+      type: 'fixture.note',
+      title: 'x',
+      connectionId: CONNECTION_IDS.localSqlite,
+      pinned: false,
+      payload: { text: 'x' },
+    });
+    await settle();
+    const tab = byTestId(`shell.tab.${id}`);
+    expect(tab?.querySelectorAll('button, input, a[href], [tabindex]:not([tabindex="-1"])')).toHaveLength(0);
+    byTestId(`shell.tab.${id}.close`)?.click();
+    await settle();
+    expect(app.shell.workspace.tabs.map((t) => t.id)).not.toContain(id);
+  });
+});
+
 describe('panel tab lists (WP 3.6, A11Y-2)', () => {
   it('hold only tabs; Close sits beside the list', async () => {
     app = await mountTestApp();
