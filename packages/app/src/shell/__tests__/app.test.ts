@@ -93,6 +93,16 @@ describe('extension points (criterion 1)', () => {
 });
 
 describe('palette and keybindings (criterion 2)', () => {
+  // WP 3.6, A11Y-3: a combobox needs aria-expanded (axe aria-required-attr) and a name.
+  it('marks its input as an expanded, named combobox', async () => {
+    app = await mountTestApp();
+    key('P', { code: 'KeyP', ctrlKey: true, shiftKey: true });
+    await settle();
+    const input = byTestId('shell.palette.input');
+    expect(input?.getAttribute('aria-expanded')).toBe('true');
+    expect(input?.getAttribute('aria-label')).toBeTruthy();
+  });
+
   it('lists commands with shortcuts, filters fuzzily, and runs the chosen one', async () => {
     app = await mountTestApp();
     key('P', { code: 'KeyP', ctrlKey: true, shiftKey: true });
