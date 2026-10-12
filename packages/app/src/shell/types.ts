@@ -238,7 +238,7 @@ export interface CommandContext {
 }
 
 export type MenuContext = ContextKeys & {
-  target?: { ref?: ObjectRef; connectionId?: string; tabId?: string };
+  target?: { ref?: ObjectRef; connectionId?: string; tabId?: string; resultId?: string };
 };
 
 export interface ExecutionConfirmService {

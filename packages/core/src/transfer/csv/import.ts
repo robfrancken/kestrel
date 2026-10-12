@@ -100,7 +100,8 @@ async function planImport(services: CoreServices, params: ImportParams, origin: 
     const structure = await services.connections.structure(ref);
     types = new Map(structure.columns.map((c) => [c.name, c.dataType]));
   } else {
-    connectionId = connectionOfWindow(services, origin);
+    connectionId = target.connectionId ?? connectionOfWindow(services, origin);
+    if (target.connectionId) await ensureOpen(services, connectionId, origin);
     const { table } = target;
     ref = { connectionId, database: table.database, schema: table.schema, name: table.name, kind: 'table' };
     types = new Map(table.columns.map((c) => [c.name, c.dataType]));
