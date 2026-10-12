@@ -55,6 +55,34 @@ export class ReviewSqlDialog {
   }
 }
 
+/** The table browser's "Review & commit" dialog (WP 2.2): the exact statements of the staged edits, then commit. */
+export class EditsReview {
+  readonly root: Locator;
+  readonly sql: Locator;
+
+  constructor(readonly page: Page) {
+    this.root = page.getByTestId('edits.review');
+    this.sql = page.getByTestId('edits.review.sql');
+  }
+
+  /** One entry per line of the read-only editor (one statement per line). */
+  async statementTexts(): Promise<string[]> {
+    await expect(this.sql.locator('.cm-line').first()).toBeVisible();
+    return (await this.sql.locator('.cm-line').allInnerTexts()).map((text) => text.trim()).filter(Boolean);
+  }
+
+  async commit(): Promise<void> {
+    await expect(this.root).toBeVisible();
+    await this.page.getByTestId('edits.review.commit').click();
+    await expect(this.root).toBeHidden();
+  }
+
+  async discard(): Promise<void> {
+    await this.page.getByTestId('edits.review.discard').click();
+    await expect(this.root).toBeHidden();
+  }
+}
+
 export class Prompts {
   readonly hostKey: Locator;
   readonly secret: Locator;

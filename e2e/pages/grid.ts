@@ -26,8 +26,10 @@ export class Grid {
     await expect(this.viewport).toBeVisible();
   }
 
+  /** A column's header cell, by column key (its name; `name#index` for a repeated name). The header's accessible
+   * name also holds the type and its buttons, so it is found by the grid's `data-column` instead. */
   header(column: string): Locator {
-    return this.root.getByRole('columnheader', { name: column, exact: true });
+    return this.root.getByTestId('grid.header.cell').and(this.page.locator(`[data-column="${column}"]`));
   }
 
   /** The 1-based ARIA column index of a column, by its header text. */
@@ -73,7 +75,7 @@ export class Grid {
     return (await (await this.cell(row, column)).getAttribute('data-dirty')) !== null;
   }
 
-  /** Copies the selection (Mod+C). Read it back with the main process's `clipboardText` hook. */
+  /** Copies the selection (Mod+C). The table browser writes it from the renderer: read it with navigator.clipboard. */
   async copy(): Promise<void> {
     await this.viewport.focus();
     await this.page.keyboard.press('ControlOrMeta+C');
