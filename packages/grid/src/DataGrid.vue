@@ -18,6 +18,7 @@ import CellView from './cells/CellView.vue';
 import { parseClipboard } from './clipboard/parse';
 import { formatCell } from './cells/format';
 import { markFirstRows } from './first-rows-mark';
+import { gridMetrics, readDocumentFontSize, type Density } from './metrics';
 import CellEditor from './editing/CellEditor.vue';
 import { createEditController, selectedCells } from './editing/controller';
 import type { EditMove } from './editing/editor';
@@ -60,8 +61,6 @@ import { useRowVirtualizer } from './virtual/rows';
 // <DataGrid> (spec 02 §9.4). One scroll element holds a sticky header and two panes: the frozen pane (row-number
 // gutter and pinned columns, sticky to the left edge) and the scrolling pane. Both axes are virtualized, so the
 // DOM holds only the visible window; rows are read from the RowSource on every render and never copied (03 §12).
-
-type Density = 'compact' | 'comfortable';
 
 const props = withDefaults(
   defineProps<{
@@ -113,8 +112,6 @@ const emit = defineEmits<{
 
 const labels = computed<GridLabels>(() => ({ ...DEFAULT_LABELS, ...props.labels }));
 
-const ROW_HEIGHT: Record<Density, number> = { compact: 24, comfortable: 28 };
-const HEADER_HEIGHT: Record<Density, number> = { compact: 28, comfortable: 32 };
 const ROW_OVERSCAN = 8;
 const COLUMN_OVERSCAN = 2;
 /** Rows fetched beyond each edge of the visible range, so a steady scroll finds them already cached. */
@@ -132,8 +129,10 @@ watch(
 );
 onBeforeUnmount(() => stopFirstRowsMark?.());
 
-// Without a density prop the grid follows the app's data-density on <html> (03 §3).
+// Without a density prop the grid follows the app's data-density on <html> (03 §3), and always its grid font
+// size (`--ft-grid-font-size`, APP-3), which the app sets as an inline style there.
 const documentDensity = ref<Density>(readDocumentDensity());
+const documentFontSize = ref(readDocumentFontSize());
 function readDocumentDensity(): Density {
   return typeof document !== 'undefined' && document.documentElement.dataset['density'] === 'comfortable'
     ? 'comfortable'
@@ -141,12 +140,19 @@ function readDocumentDensity(): Density {
 }
 let densityObserver: MutationObserver | null = null;
 onMounted(() => {
-  densityObserver = new MutationObserver(() => (documentDensity.value = readDocumentDensity()));
-  densityObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-density'] });
+  densityObserver = new MutationObserver(() => {
+    documentDensity.value = readDocumentDensity();
+    documentFontSize.value = readDocumentFontSize();
+  });
+  densityObserver.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-density', 'style'],
+  });
 });
 const density = computed<Density>(() => props.density ?? documentDensity.value);
-const rowHeight = computed(() => ROW_HEIGHT[density.value]);
-const headerHeight = computed(() => HEADER_HEIGHT[density.value]);
+const metrics = computed(() => gridMetrics(documentFontSize.value, density.value));
+const rowHeight = computed(() => metrics.value.rowHeight);
+const headerHeight = computed(() => metrics.value.headerHeight);
 
 // Column changes made in the header (WP 1.9 item 3). The grid emits them for the owner to persist and shows them
 // at once from this local state, without mutating its columns; new columns from the owner reset it.
@@ -286,21 +292,24 @@ function onResize(column: string, width: number, done: boolean): void {
   if (done) emit('column-resize', { column, width });
 }
 
-let measure: ((text: string) => number) | null = null;
+/** Text measurement in the cells' font; made again when the grid font changes. */
+let measure: { font: string; width: (text: string) => number } | null = null;
 /** Header actions (icons, sort indicator, filter and menu buttons) next to the header text. */
 const HEADER_CHROME = 56;
 function onAutosize(laid: LaidColumn): void {
-  measure ??= canvasMeasure(
-    `12px ${getComputedStyle(viewport.value ?? document.body).fontFamily || 'monospace'}`,
-  );
+  const family = getComputedStyle(viewport.value ?? document.body).fontFamily || 'monospace';
+  const font = `${documentFontSize.value}px ${family}`;
+  if (measure?.font !== font) measure = { font, width: canvasMeasure(font) };
+  const width = measure.width;
   const samples = rows.value.flatMap((row) =>
     row.cells ? [formatCell(shown(row, laid), laid.column, { nullText: props.nullText }).text] : [],
   );
   const header = `${laid.column.name} ${laid.column.typeName}`;
-  const width = autosizeWidth(header, samples, (text) =>
-    text === header ? measure!(text) + HEADER_CHROME : measure!(text),
+  onResize(
+    laid.key,
+    autosizeWidth(header, samples, (text) => (text === header ? width(text) + HEADER_CHROME : width(text))),
+    true,
   );
-  onResize(laid.key, width, true);
 }
 
 let dragging: string | null = null;
@@ -1062,8 +1071,8 @@ const px = (value: number) => `${value}px`;
   position: relative;
   height: 100%;
   min-height: 0;
-  font-family: var(--ft-font-mono);
-  font-size: 12px;
+  font-family: var(--ft-grid-font-family, var(--ft-font-mono));
+  font-size: var(--ft-grid-font-size, 12px);
   color: var(--foreground);
   background: var(--background);
 }
@@ -1205,7 +1214,7 @@ const px = (value: number) => `${value}px`;
 /* The arrow is a text glyph, not an icon component or SVG: elements per row cost every scrolled frame. */
 .grid-follow {
   display: inline-flex;
-  font-size: 11px;
+  font-size: calc(11em / 12);
   line-height: 1;
   flex: none;
   align-items: center;
@@ -1280,7 +1289,7 @@ const px = (value: number) => `${value}px`;
   flex: none;
   max-width: 100%;
   padding: 0 4px;
-  font-size: 10px;
+  font-size: calc(10em / 12);
   font-weight: 600;
   line-height: 14px;
   color: var(--grid-null);

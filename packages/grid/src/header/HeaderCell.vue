@@ -179,7 +179,7 @@ const ariaSort = computed(() =>
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
-  font-size: 10px;
+  font-size: calc(10em / 12);
   /* Muted, but darker than --muted-foreground: 10 px text on the header needs 4.5:1 (axe, WP 1.9 item 10). */
   color: color-mix(in oklab, var(--muted-foreground) 70%, var(--foreground));
   text-overflow: ellipsis;
@@ -194,7 +194,7 @@ const ariaSort = computed(() =>
   display: inline-flex;
   flex: none;
   align-items: center;
-  font-size: 10px;
+  font-size: calc(10em / 12);
   font-variant-numeric: tabular-nums;
 }
 
