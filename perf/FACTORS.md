@@ -27,4 +27,6 @@ nightly data yet. Until there is, the gate uses the 04 §6 starting factors.
 
 ## Data
 
-None yet (no nightly runs). The local macOS run that produced `baselines/macos.json` is in the WP 3.3 pull request.
+None yet (no nightly runs). `baselines/macos.json` comes from one local run on the reference M1, recorded with
+`--force` because other work raised the load during it (7.0 at the start, 18.3 at the end); its numbers match an
+earlier pass within about 8%. Re-record it on a quiet machine when one is available.
