@@ -47,6 +47,8 @@ export interface ShellOptions {
   pinia: Pinia;
   /** Validate every core result (tests). */
   validateResults?: boolean;
+  /** A connection to open once started: a window opened for it ("Open in new window", main's `?connectionId=`). */
+  connectionId?: string | null;
 }
 
 export interface Shell {
@@ -150,6 +152,16 @@ export function createShell(options: ShellOptions): Shell {
   const disposers: (() => void)[] = [];
 
   const reopening = new Map<string, Promise<boolean>>();
+  /** Opens a connection in this window, through the connections feature when it is there (its prompts and errors). */
+  async function openInWindow(connectionId: string): Promise<void> {
+    if (commands.exists('connections.open')) {
+      await commands.execute('connections.open', { connectionId });
+      return;
+    }
+    connections.opened(await core.client.connections.open({ id: connectionId }));
+    workspace.setActiveConnection(connectionId);
+  }
+
   /**
    * Opens the window's connection again after the core lost it (an app restart, a core restart; spec 01 §9), through
    * the connections feature when it is there, so its progress, prompts and errors show. Only the connection on screen
@@ -269,6 +281,11 @@ export function createShell(options: ShellOptions): Shell {
       const dispose = feature.setup?.(featureContext);
       if (dispose) disposers.push(dispose);
     }
+
+    // A window opened for a connection opens it; a reload of that window keeps the connection it has since shown.
+    const requested = options.connectionId ?? null;
+    if (requested !== null && workspace.activeConnectionId === null)
+      void openInWindow(requested).catch(() => undefined);
 
     // A restored window shows a connection the core hasn't opened: showing it is using it, so it reopens now.
     disposers.push(
