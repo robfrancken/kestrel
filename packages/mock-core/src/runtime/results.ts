@@ -188,6 +188,9 @@ export class ResultStore {
       rows: arrayRows(rows),
       visible: rows.length,
       complete: true,
+      // A sorted or filtered view edits the same rows (WP 3.1).
+      editable: stored.info.editable,
+      notEditableReason: stored.info.notEditableReason,
     });
   }
 

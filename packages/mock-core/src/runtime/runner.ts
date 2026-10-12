@@ -7,6 +7,7 @@ import {
   type ColumnMeta,
   type ConfirmationRequired,
   type FtError,
+  type ResultInfo,
   type SessionKey,
   type SessionState,
   type StatementSummary,
@@ -18,7 +19,8 @@ import { lazyRows, schemaKey, structureOf, type MockRelation, type MockRows } fr
 import { configureSession, sessionState, updateSession, type OpenConnection } from './connections';
 import { sleep } from './latency';
 import { arrayRows } from './results';
-import { summarize } from './safety';
+import { effectiveLevel, summarize } from './safety';
+import { keyOf } from './tables';
 import type { MockState } from './state';
 import {
   blankComments,
@@ -58,6 +60,10 @@ interface Outcome {
   rows: MockRows;
   rowsAffected: number | null;
   command: string | null;
+  /** The relation a `SELECT … FROM` read, for the result's editability (WP 3.1). */
+  relation?: MockRelation;
+  /** The statement joins or combines row sources: never editable. */
+  joined?: boolean;
 }
 
 const STREAM_THRESHOLD = 20_000;
@@ -121,6 +127,30 @@ function genericRows(count: number): MockRows {
   ]);
 }
 
+/** Like the core's decideEditability (WP 3.1): one table, its key among the columns, no computed columns. */
+function editability(
+  mock: MockState,
+  open: OpenConnection,
+  connectionId: string,
+  outcome: Outcome,
+): Pick<ResultInfo, 'editable' | 'notEditableReason'> {
+  const no = (reason: NonNullable<ResultInfo['notEditableReason']>) => ({
+    editable: null,
+    notEditableReason: reason,
+  });
+  if (effectiveLevel(mock, connectionId).level === 'readOnly') return no('readOnly');
+  const columns = outcome.columns ?? [];
+  const sourced = columns.filter((c) => c.source !== null);
+  if (sourced.length === 0 || !outcome.relation) return no('unknownSource');
+  if (outcome.joined) return no('multipleTables');
+  if (sourced.length < columns.length) return no('computedColumns');
+  const structure = structureOf(open.server, outcome.relation);
+  const key = outcome.relation.kind === 'table' ? keyOf(structure) : null;
+  const names = (key ?? []).map((k) => columns.find((c) => c.source?.column === k)?.name);
+  if (!key || names.some((n) => n === undefined)) return no('noKeyColumns');
+  return { editable: { table: structure.ref, keyColumns: names as string[] }, notEditableReason: null };
+}
+
 function relationColumns(open: OpenConnection, relation: MockRelation): ColumnMeta[] {
   const structure = structureOf(open.server, relation);
   return structure.columns.map((c, i) => ({
@@ -151,25 +181,31 @@ function selectFrom(open: OpenConnection, session: SessionState, text: string): 
     };
   }
   const star = select.items.length === 1 && select.items[0] === '*';
-  // Plain column names select those columns; any other expression shows as an empty column.
-  const picked = star
-    ? all.map((_, i) => i)
-    : select.items.map((item) => {
-        const name = item.replace(/^.*\./, '').replace(/^["`](.*)["`]$/, '$1');
-        return all.findIndex((c) => c.name === name);
-      });
+  // Plain column names (with an optional alias) select those columns; any other expression shows as an empty column.
+  const parts = select.items.map((item) => {
+    const alias = /^([\s\S]+?)\s+AS\s+("(?:[^"]|"")+"|`[^`]+`|[A-Za-z_]\w*)$/i.exec(item);
+    const expression = (alias?.[1] ?? item).trim();
+    const name = expression.replace(/^.*\./, '').replace(/^["`](.*)["`]$/, '$1');
+    return {
+      expression,
+      alias: alias?.[2]?.replace(/^["`](.*)["`]$/, '$1') ?? null,
+      index: all.findIndex((c) => c.name === name),
+    };
+  });
+  const picked = star ? all.map((_, i) => i) : parts.map((p) => p.index);
   const columns = star
     ? all
-    : picked.map(
-        (i, n): ColumnMeta =>
-          all[i] ?? {
-            name: select.items[n] ?? '?column?',
-            typeName: 'text',
-            kind: 'text',
-            nullable: null,
-            source: null,
-          },
-      );
+    : parts.map((p, n): ColumnMeta => {
+        const column = all[p.index];
+        if (column) return p.alias === null ? column : { ...column, name: p.alias };
+        return {
+          name: p.alias ?? select.items[n] ?? '?column?',
+          typeName: 'text',
+          kind: 'text',
+          nullable: null,
+          source: null,
+        };
+      });
   return {
     columns,
     rows: lazyRows(end - start, (i) => {
@@ -178,6 +214,9 @@ function selectFrom(open: OpenConnection, session: SessionState, text: string): 
     }),
     rowsAffected: null,
     command: 'SELECT',
+    relation,
+    joined:
+      /\b(JOIN|UNION|INTERSECT|EXCEPT)\b/i.test(text) || /\bFROM\s+[\w."`]+(\s+(AS\s+)?\w+)?\s*,/i.test(text),
   };
 }
 
@@ -349,6 +388,7 @@ async function runAll(
         const limit = maxRows > 0 ? Math.min(total, maxRows) : total;
         const streaming = limit > STREAM_THRESHOLD;
         const info = mock.results.create({
+          ...editability(mock, open, params.connectionId, outcome),
           connectionId: params.connectionId,
           engine,
           runId: run.runId,

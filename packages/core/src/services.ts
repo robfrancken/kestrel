@@ -149,7 +149,12 @@ export interface ResultStore {
   view(resultId: string, sort: SortSpec[], filterText: string | null): Promise<ResultInfo>;
   /** For export and copy. */
   iterate(resultId: string, batchSize: number): AsyncIterable<CellValue[][]>;
-  setEditable(resultId: string, editable: EditableInfo | null): void;
+  /** Marks a result editable, or not editable with the reason results.info reports (WP 3.1). */
+  setEditable(
+    resultId: string,
+    editable: EditableInfo | null,
+    notEditableReason?: ResultInfo['notEditableReason'],
+  ): void;
   close(resultIds: string[]): void;
 }
 

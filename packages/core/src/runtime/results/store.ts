@@ -393,6 +393,9 @@ export function createResultStore(deps: ResultStoreDeps): ResultStoreHandle {
       entry.info.rowCount = count;
       entry.info.complete = true;
       entry.info.truncated = source.info.truncated;
+      // A sorted or filtered view edits the same rows (WP 3.1).
+      entry.info.editable = structuredClone(source.info.editable);
+      entry.info.notEditableReason = source.info.notEditableReason;
       return structuredClone(entry.info);
     },
 
@@ -413,8 +416,14 @@ export function createResultStore(deps: ResultStoreDeps): ResultStoreHandle {
       };
     },
 
-    setEditable(resultId, editable: EditableInfo | null) {
-      get(resultId).info.editable = editable ? structuredClone(editable) : null;
+    setEditable(
+      resultId,
+      editable: EditableInfo | null,
+      notEditableReason: ResultInfo['notEditableReason'] = null,
+    ) {
+      const { info } = get(resultId);
+      info.editable = editable ? structuredClone(editable) : null;
+      info.notEditableReason = editable ? null : notEditableReason;
     },
 
     close(resultIds) {
