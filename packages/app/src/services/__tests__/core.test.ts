@@ -109,7 +109,8 @@ describe('createCoreConnection: reopening a connection the core lost', () => {
     const hook = opener();
     connection = createCoreConnection(mockConnector(), { reopen: hook.reopen });
     await connection.start();
-    const calls = [1, 2, 3].map(() => connection?.client.schema.databases({ connectionId: localSqlite }));
+    const { client } = connection;
+    const calls = [1, 2, 3].map(() => client.schema.databases({ connectionId: localSqlite }));
     await expect(Promise.all(calls)).resolves.toHaveLength(3);
     expect(hook.calls).toEqual([localSqlite]);
   });
