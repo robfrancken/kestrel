@@ -115,4 +115,11 @@ export class Shell {
   resultGrid(): Grid {
     return new Grid(this.page, this.queryTab().getByTestId('grid.root').filter({ visible: true }));
   }
+
+  /** The row count of the result on screen ("1,000,000 rows"), live while it streams. */
+  resultCount(): Locator {
+    return this.queryTab()
+      .locator('[data-testid^="query.result."][data-testid$=".count"]')
+      .filter({ visible: true });
+  }
 }

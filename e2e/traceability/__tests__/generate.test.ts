@@ -177,6 +177,30 @@ describe('specTestsFromList', () => {
   });
 });
 
+describe('a test.fail() declared up front', () => {
+  it('takes the bug from its `bug` annotation', () => {
+    const list: PlaywrightList = {
+      config: { rootDir: '/repo' },
+      suites: [
+        {
+          title: 'e2e/specs/data.spec.ts',
+          file: 'e2e/specs/data.spec.ts',
+          specs: [
+            {
+              title: 'reaches the last row',
+              tags: ['DATA-1'],
+              file: 'e2e/specs/data.spec.ts',
+              line: 1,
+              tests: [{ annotations: [{ type: 'fail' }, { type: 'bug', description: 'Rows past 2^24 px' }] }],
+            },
+          ],
+        },
+      ],
+    };
+    expect(specTestsFromList(list, () => '')[0]?.fails).toBe('Rows past 2^24 px');
+  });
+});
+
 describe('an os annotation', () => {
   it('narrows the OSes of a test whose needs `requires` cannot express (Docker-only files, say)', () => {
     const list: PlaywrightList = {

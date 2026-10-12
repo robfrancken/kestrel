@@ -57,7 +57,10 @@ export interface SpecTest {
   ids: string[];
   /** What the test needs from the machine (`test.use({ requires })`, e2e/requires.ts). */
   requires: string[];
-  /** The product bug a `test.fail()` test documents, or null. */
+  /**
+   * The product bug a `test.fail()` test documents (the `fail` annotation's description, else a `bug` annotation's),
+   * or null.
+   */
   fails: string | null;
   /** A `test.fixme()` test doesn't run, so it covers nothing. */
   fixme: boolean;
@@ -152,7 +155,11 @@ export function specTestsFromList(list: PlaywrightList, readSource: (file: strin
         title: [...titles, spec.title].join(' › '),
         ids: spec.tags.filter((tag) => ID_TAG.test(tag)),
         requires: requiresAt(source(spec.file), spec.line),
-        fails: fail ? (fail.description ?? 'expected to fail') : null,
+        fails: fail
+          ? (fail.description ??
+            annotations.find((annotation) => annotation.type === 'bug')?.description ??
+            'expected to fail')
+          : null,
         fixme: annotations.some((annotation) => annotation.type === 'fixme' || annotation.type === 'skip'),
         os: os ? OSES.filter((name) => (os.description ?? '').split(/,\s*/).includes(name)) : null,
       });

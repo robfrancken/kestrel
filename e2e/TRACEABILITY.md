@@ -7,7 +7,7 @@ its ID (`e2e/specs/`), the OSes those run on in CI, the performance benchmark (`
 (`e2e/manual-checks.yaml`) where automation is impractical. `pnpm e2e:trace:check` fails when an ID has no
 coverage or this file is out of date.
 
-**73 requirements:** 15 with automated specs, 9 with performance benchmarks, 0 with only a manual check, 49 missing.
+**73 requirements:** 28 with automated specs, 9 with performance benchmarks, 0 with only a manual check, 36 missing.
 
 | ID       | Requirement                                                                                                                             | Specs                                           | OSes                  | Manual check |
 | -------- | --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- | --------------------- | ------------ |
@@ -26,22 +26,22 @@ coverage or this file is out of date.
 | NAV-3    | Object context menus                                                                                                                    | `navigation.spec.ts` (1)                        | macOS, Windows, Linux |              |
 | NAV-4    | Show DDL for tables, views, materialized views, functions, procedures, triggers and sequences                                           | `navigation.spec.ts` (1)                        | macOS, Windows, Linux |              |
 | NAV-5    | Switch the window's database                                                                                                            | `navigation.spec.ts` (1)                        | macOS, Windows, Linux |              |
-| DATA-1   | Virtualized grid that stays smooth with 1,000,000-row results                                                                           | **missing**                                     |                       |              |
-| DATA-2   | Table browsing uses server-side pagination                                                                                              | **missing**                                     |                       |              |
-| DATA-3   | Sort by one or more columns                                                                                                             | **missing**                                     |                       |              |
-| DATA-4   | Filter builder                                                                                                                          | **missing**                                     |                       |              |
-| DATA-5   | Columns can be resized, reordered, hidden and pinned                                                                                    | **missing**                                     |                       |              |
-| DATA-6   | Staged editing                                                                                                                          | **missing**                                     |                       |              |
-| DATA-7   | Jump from a foreign-key cell to the referenced row                                                                                      | **missing**                                     |                       |              |
-| DATA-8   | Row detail panel                                                                                                                        | **missing**                                     |                       |              |
-| DATA-9   | Copy the selection as TSV, CSV, JSON, Markdown or SQL `INSERT`, with or without headers                                                 | **missing**                                     |                       |              |
-| DATA-10  | Values are shown faithfully                                                                                                             | **missing**                                     |                       |              |
-| DATA-11  | Tables without a primary key or unique key are read-only, and the UI shows why                                                          | **missing**                                     |                       |              |
+| DATA-1   | Virtualized grid that stays smooth with 1,000,000-row results                                                                           | `data.spec.ts` (2, 1 expected to fail)          | macOS, Windows, Linux |              |
+| DATA-2   | Table browsing uses server-side pagination                                                                                              | `data.spec.ts` (1)                              | macOS, Windows, Linux |              |
+| DATA-3   | Sort by one or more columns                                                                                                             | `data.spec.ts` (1)                              | macOS, Windows, Linux |              |
+| DATA-4   | Filter builder                                                                                                                          | `data.spec.ts` (1)                              | macOS, Windows, Linux |              |
+| DATA-5   | Columns can be resized, reordered, hidden and pinned                                                                                    | `data.spec.ts` (1)                              | macOS, Windows, Linux |              |
+| DATA-6   | Staged editing                                                                                                                          | `data.spec.ts` (1)                              | macOS, Windows, Linux |              |
+| DATA-7   | Jump from a foreign-key cell to the referenced row                                                                                      | `data.spec.ts` (1)                              | macOS, Windows, Linux |              |
+| DATA-8   | Row detail panel                                                                                                                        | `data.spec.ts` (1)                              | macOS, Windows, Linux |              |
+| DATA-9   | Copy the selection as TSV, CSV, JSON, Markdown or SQL `INSERT`, with or without headers                                                 | `data.spec.ts` (1)                              | macOS, Windows, Linux |              |
+| DATA-10  | Values are shown faithfully                                                                                                             | `data.spec.ts` (2)                              | macOS, Windows, Linux |              |
+| DATA-11  | Tables without a primary key or unique key are read-only, and the UI shows why                                                          | `data.spec.ts` (1)                              | macOS, Windows, Linux |              |
 | SQL-1    | Query tabs per connection                                                                                                               | **missing**                                     |                       |              |
 | SQL-2    | Syntax highlighting per dialect                                                                                                         | **missing**                                     |                       |              |
 | SQL-3    | Run the current statement or selection                                                                                                  | **missing**                                     |                       |              |
 | SQL-4    | One result tab per statement that returns rows, plus a messages tab showing rows affected, notices and timings                          | **missing**                                     |                       |              |
-| SQL-5    | Results stream in, with a live row count and elapsed time                                                                               | **missing**                                     |                       |              |
+| SQL-5    | Results stream in, with a live row count and elapsed time                                                                               | `data.spec.ts` (1)                              | macOS, Windows, Linux |              |
 | SQL-6    | Errors show the database message and mark the position in the editor                                                                    | **missing**                                     |                       |              |
 | SQL-7    | Query history records every statement run                                                                                               | **missing**                                     |                       |              |
 | SQL-8    | Saved queries, organized in folders, either global or tied to a connection                                                              | **missing**                                     |                       |              |
@@ -61,7 +61,7 @@ coverage or this file is out of date.
 | SAFE-2   | Confirmation dialogs list the exact statements with their classification                                                                | **missing**                                     |                       |              |
 | SAFE-3   | The core enforces safe mode on every path                                                                                               | **missing**                                     |                       |              |
 | SAFE-4   | Environment cues                                                                                                                        | **missing**                                     |                       |              |
-| SAFE-5   | Every write the GUI generates shows its exact SQL before it runs, and what you review is exactly what runs                              | **missing**                                     |                       |              |
+| SAFE-5   | Every write the GUI generates shows its exact SQL before it runs, and what you review is exactly what runs                              | `data.spec.ts` (1)                              | macOS, Windows, Linux |              |
 | XFER-1   | Export to CSV, TSV, JSON, NDJSON or SQL `INSERT`                                                                                        | **missing**                                     |                       |              |
 | XFER-2   | Import CSV/TSV into an existing or new table, with preview, column mapping, type inference, a transaction option and an error policy    | **missing**                                     |                       |              |
 | XFER-3   | Run a SQL file of any size                                                                                                              | **missing**                                     |                       |              |
@@ -84,3 +84,9 @@ coverage or this file is out of date.
 | PERF-7   | Renderer input latency while a 1,000,000-row result streams in                                                                          | benchmark `perf/bench/perf-7-input-latency.ts`  | macOS, Windows, Linux |              |
 | PERF-8   | Exporting 1,000,000 rows × 10 columns to CSV from a local Postgres                                                                      | benchmark `perf/bench/perf-8-export.ts`         | macOS, Windows, Linux |              |
 | PERF-9   | Installer size per platform                                                                                                             | benchmark `perf/bench/perf-9-installer-size.ts` | macOS, Windows, Linux |              |
+
+## Expected failures
+
+Specs marked `test.fail()` because they found a product bug; they pass once it is fixed.
+
+- `e2e/specs/data.spec.ts:428` a 1,000,000-row result scrolls to its last row (DATA-1): The grid caps its scroll height at 16,777,216 px (2^24): at the bottom of a 1,000,000-row result the last row on screen is about 699,059, so the last ~300,000 rows cannot be reached.
