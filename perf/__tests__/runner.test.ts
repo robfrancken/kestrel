@@ -142,6 +142,8 @@ describe('runPerf', () => {
     );
     expect(report.results.map((result) => [result.id, result.verdict])).toEqual([
       ['PERF-1', 'pass'],
+      // One row per metric: PERF-2's footprint and its working set.
+      ['PERF-2', 'error'],
       ['PERF-2', 'error'],
     ]);
   });

@@ -36,7 +36,6 @@ import {
   saveTab,
 } from './composables/entry-points';
 import { EDITOR_KEY_COMMANDS } from './composables/editor-keys';
-import { formatTab } from './composables/format';
 import { commitEditsCommand } from './editing/commands';
 import { disposeAllResultEditing } from './editing/use-result-editing';
 import { createSchemaCache } from './composables/schema-provider';
@@ -356,9 +355,12 @@ export default defineFeature({
       icon: WandSparkles,
       keybinding: { key: 'Shift+Alt+F' },
       when: onQueryTab,
-      run: (args: { tabId?: string } | undefined) => {
+      run: async (args: { tabId?: string } | undefined) => {
         const tab = target(args);
-        if (tab) formatTab(tab);
+        if (!tab) return;
+        // Loaded on first use: the formatter (sql-formatter) is about 200 KB the start-up chunk doesn't need (#62).
+        const { formatTab } = await import('./composables/format');
+        formatTab(tab);
       },
     },
     {

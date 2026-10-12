@@ -334,7 +334,7 @@ function main(): void {
   ])
     openRequest(request);
 
-  initUpdater({
+  void initUpdater({
     log,
     dataDir,
     testBuild,
@@ -343,7 +343,7 @@ function main(): void {
       const port = supervisor.connectMain();
       return port ? createCoreClient(electronPortTransport(port)) : null;
     },
-  });
+  }).catch((error: unknown) => log.warn('Could not start the updater', { error: String(error) }));
 }
 
 if (!app.requestSingleInstanceLock()) {

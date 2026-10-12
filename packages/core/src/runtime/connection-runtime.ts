@@ -120,7 +120,11 @@ export class ConnectionRuntime {
   }
 
   private slot(database: string | null, key: InternalSessionKey): string {
-    return this.switchesInSession ? key : `${database ?? ''}\u0000${key}`;
+    if (this.switchesInSession) return key;
+    // A connection saved without a database connects to the server's default (SQLite: `main`): asking for that
+    // database by name is asking for the same session, not for a second connection (PERF-2, #62).
+    const home = this.config.database === null && database === this.info?.currentDatabase ? null : database;
+    return `${home ?? ''}\u0000${key}`;
   }
 
   defaultDatabase(): string | null {

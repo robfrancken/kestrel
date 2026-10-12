@@ -4,7 +4,6 @@ import path from 'node:path';
 import { brand } from '@suite/brand';
 import type { CoreClient } from '@suite/rpc';
 import { app, BrowserWindow, dialog, Notification, shell } from 'electron';
-import { autoUpdater } from 'electron-updater';
 
 import type { MainLogger } from '../logging';
 import { t } from '../strings';
@@ -33,24 +32,29 @@ const readOptional = (file: string): string | null => {
   }
 };
 
-export function initUpdater(deps: InitUpdaterDeps): void {
+export async function initUpdater(deps: InitUpdaterDeps): Promise<void> {
   const { log } = deps;
   const enabled = app.isPackaged && !deps.testBuild && !process.env['ELECTRON_RENDERER_URL'];
+  if (!enabled) {
+    log.info('Update checks are off in development, test and unpackaged builds');
+    return;
+  }
+  // Loaded only when checks can run: electron-updater and its dependencies cost the main process about 5 MB
+  // (PERF-2, #62).
+  const { autoUpdater } = await import('electron-updater');
   const toUpdateSettings = (settings: {
     'updates.autoCheck': boolean;
     'updates.channel': 'stable' | 'beta';
   }): UpdateSettings => ({ autoCheck: settings['updates.autoCheck'], channel: settings['updates.channel'] });
 
   // electron-updater's own log lines, as messages only (spec 01 §7: no secrets in logs).
-  if (enabled) {
-    autoUpdater.logger = {
-      info: (message?: unknown) => log.debug('Updater', { message: String(message) }),
-      debug: (message: string) => log.debug('Updater', { message }),
-      warn: (message?: unknown) => log.warn('Updater', { message: String(message) }),
-      error: (message?: unknown) =>
-        log.warn('Updater', { message: message instanceof Error ? message.message : String(message) }),
-    };
-  }
+  autoUpdater.logger = {
+    info: (message?: unknown) => log.debug('Updater', { message: String(message) }),
+    debug: (message: string) => log.debug('Updater', { message }),
+    warn: (message?: unknown) => log.warn('Updater', { message: String(message) }),
+    error: (message?: unknown) =>
+      log.warn('Updater', { message: message instanceof Error ? message.message : String(message) }),
+  };
 
   const showMessage = async (options: { message: string; detail: string; buttons: string[] }) => {
     const parent = BrowserWindow.getFocusedWindow();
