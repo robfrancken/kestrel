@@ -9,6 +9,7 @@ import { JobsPanel } from './jobs';
 import { OpenAnything } from './open-anything';
 import { Settings } from './settings';
 import { Shell } from './shell';
+import { Structure } from './structure';
 import { TableBrowser } from './table-browser';
 import { Welcome } from './welcome';
 
@@ -24,7 +25,7 @@ export {
   Prompts,
   ReviewSqlDialog,
 };
-export { Settings, Shell, TableBrowser, Welcome };
+export { Settings, Shell, Structure, TableBrowser, Welcome };
 
 /** One of each page object for a window. */
 export function pagesFor(page: Page) {
@@ -43,6 +44,7 @@ export function pagesFor(page: Page) {
     prompts: new Prompts(page),
     jobs: new JobsPanel(page),
     settings: new Settings(page),
+    structure: new Structure(page),
   };
 }
 
