@@ -586,6 +586,205 @@
       "menus": []
     },
     {
+      "id": "query.newTab",
+      "title": "New query tab",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": "⌘T",
+        "win": "Ctrl+T",
+        "linux": "Ctrl+T"
+      },
+      "menus": [
+        {
+          "menu": "app.file",
+          "title": null
+        },
+        {
+          "menu": "app.query",
+          "title": null
+        },
+        {
+          "menu": "objectContext",
+          "title": "New query"
+        },
+        {
+          "menu": "objectContext",
+          "title": "Open in new query tab"
+        }
+      ]
+    },
+    {
+      "id": "query.renameTab",
+      "title": "Rename query tab",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "query.openSaved",
+      "title": "Open saved query",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "query.openHistoryEntry",
+      "title": "Open from history",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "query.save",
+      "title": "Save query",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": "⌘S",
+        "win": "Ctrl+S",
+        "linux": "Ctrl+S"
+      },
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "query.saveAs",
+      "title": "Save query as…",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "query.run",
+      "title": "Run statement",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": "⌘↩",
+        "win": "Ctrl+Enter",
+        "linux": "Ctrl+Enter"
+      },
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "query.runAll",
+      "title": "Run all",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": "⇧⌘↩",
+        "win": "Ctrl+Shift+Enter",
+        "linux": "Ctrl+Shift+Enter"
+      },
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "query.cancel",
+      "title": "Cancel run",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": "⌘.",
+        "win": "Ctrl+.",
+        "linux": "Ctrl+."
+      },
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "query.explain",
+      "title": "Explain",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": "⌥⌘E",
+        "win": "Ctrl+Alt+E",
+        "linux": "Ctrl+Alt+E"
+      },
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "query.format",
+      "title": "Format SQL",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": "⌥⇧F",
+        "win": "Alt+Shift+F",
+        "linux": "Alt+Shift+F"
+      },
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null
+        }
+      ]
+    },
+    {
       "id": "safety.changeLevel",
       "title": "Change safe mode level",
       "category": "Safety",
@@ -769,6 +968,99 @@
       "menus": [
         {
           "menu": "objectContext",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "transfer.export",
+      "title": "Export…",
+      "category": "Transfer",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "objectContext",
+          "title": null
+        },
+        {
+          "menu": "tableToolbar",
+          "title": null
+        },
+        {
+          "menu": "resultToolbar",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "transfer.importCsv",
+      "title": "Import CSV…",
+      "category": "Transfer",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "objectContext",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "transfer.runSqlFile",
+      "title": "Run SQL file…",
+      "category": "Transfer",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.file",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "transfer.backup",
+      "title": "Back up…",
+      "category": "Transfer",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.file",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "transfer.restore",
+      "title": "Restore…",
+      "category": "Transfer",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.file",
           "title": null
         }
       ]
