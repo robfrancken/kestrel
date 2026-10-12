@@ -22,7 +22,8 @@
       "replace": "Replace",
       "addNextOccurrence": "Add next occurrence",
       "undo": "Undo",
-      "redo": "Redo"
+      "redo": "Redo",
+      "commitEdits": "Review & commit result changes"
     },
     "rename": {
       "title": "Rename query tab",
@@ -120,6 +121,46 @@
     },
     "history": {
       "notFound": "That history entry no longer exists."
+    },
+    "edits": {
+      "addRow": "Add row",
+      "delete": "Delete rows",
+      "pending": "{count} change | {count} changes",
+      "review": "Review & commit",
+      "discard": "Discard",
+      "committedOne": "Committed {count} change",
+      "committedMany": "Committed {count} changes",
+      "pasteSkippedOne": "{count} pasted value was skipped",
+      "pasteSkippedMany": "{count} pasted values were skipped",
+      "lockedView": "Commit or discard your changes, or run the query again, to sort or filter",
+      "hint": {
+        "multipleTables": "Not editable: columns from more than one table",
+        "noKeyColumns": "Not editable: no key columns in the result",
+        "computedColumns": "Not editable: computed columns",
+        "unknownSource": "Not editable: source unknown",
+        "readOnly": "Not editable: read-only connection",
+        "streaming": "Rows still loading: editable when complete"
+      },
+      "reviewDialog": {
+        "title": "Review changes",
+        "description": "These statements run in one transaction on {table}.",
+        "commit": "Commit {count} change | Commit {count} changes",
+        "discard": "Discard changes",
+        "cancel": "Keep editing",
+        "warnings": "Warnings",
+        "loading": "Generating SQL…",
+        "warning": {
+          "notNull": "Row {row}: {column} can't be NULL",
+          "notNullWithoutDefault": "Row {row}: {column} needs a value (it has no default)"
+        }
+      },
+      "leave": {
+        "title": "Commit changes to the results?",
+        "message": "Results in this tab have changes that aren't committed yet.",
+        "commit": "Review & commit",
+        "discard": "Discard changes",
+        "cancel": "Cancel"
+      }
     }
   }
 }

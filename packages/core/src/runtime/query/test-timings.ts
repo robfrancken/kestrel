@@ -35,7 +35,8 @@ export function markResultOpened(runId: string, statementIndex: number): void {
   if (timings.length > limit) timings.splice(0, timings.length - limit);
 }
 
-export function markFirstRows(runId: string, statementIndex: number): void {
+/** `at`: when the rows came, if earlier than now (they arrived while the result waited to open). */
+export function markFirstRows(runId: string, statementIndex: number, at?: number): void {
   const timing = timings?.findLast((t) => t.runId === runId && t.statementIndex === statementIndex);
-  if (timing && timing.firstRowsAt === null) timing.firstRowsAt = now();
+  if (timing && timing.firstRowsAt === null) timing.firstRowsAt = at ?? now();
 }

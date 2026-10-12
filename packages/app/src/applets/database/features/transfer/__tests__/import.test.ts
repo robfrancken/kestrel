@@ -152,6 +152,7 @@ describe('import wizard: target and mapping', () => {
     await click('transfer.import.next');
     await waitFor('transfer.import.options');
     await click('transfer.import.start');
+    await click('edits.review.commit');
     await settle(30);
     const [params] = paramsOf(calls, 'transfer.importCsv') as {
       target: { kind: string; table: { name: string; columns: { name: string; dataType: string }[] } };
@@ -185,6 +186,34 @@ describe('import wizard: options, confirmation and job', () => {
     return a;
   }
 
+  it('shows the exact SQL to review before anything runs, even at safe mode off (SAFE-5)', async () => {
+    const a = await toOptions(CONNECTION_IDS.localSqlite);
+    const calls = watchRequests(a);
+    await click('transfer.import.start');
+    await waitFor('edits.review');
+    // The statements show in a read-only editor, which renders its lines a moment later.
+    for (let i = 0; i < 200 && !text('edits.review.sql').includes('INSERT'); i++) await settle(10);
+    expect(paramsOf(calls, 'transfer.importCsv')).toHaveLength(0);
+    const sql = text('edits.review.sql');
+    expect(sql).toMatch(/CREATE TABLE "people"/);
+    expect(sql).toContain('INSERT INTO "people" ("id", "name", "email", "signed_up") VALUES (…)');
+    await click('edits.review.commit');
+    await settle(30);
+    expect(paramsOf(calls, 'transfer.importCsv')).toHaveLength(1);
+    expect(useJobsStore().jobs.some((j) => j.kind === 'importCsv')).toBe(true);
+  });
+
+  it('goes back to the options when the review is cancelled', async () => {
+    const a = await toOptions(CONNECTION_IDS.localSqlite);
+    const calls = watchRequests(a);
+    await click('transfer.import.start');
+    await waitFor('edits.review');
+    await click('edits.review.cancel');
+    expect(byTestId('edits.review')).toBeNull();
+    expect(byTestId('transfer.import.options')).not.toBeNull();
+    expect(paramsOf(calls, 'transfer.importCsv')).toHaveLength(0);
+  });
+
   it('offers batch rows, a transaction and abort or skip on error', async () => {
     await toOptions(CONNECTION_IDS.localSqlite);
     expect(value('transfer.import.batchRows')).toBe('1000');
@@ -200,6 +229,7 @@ describe('import wizard: options, confirmation and job', () => {
     await type('transfer.import.onError', 'skip');
     await click('transfer.import.transaction');
     await click('transfer.import.start');
+    await click('edits.review.commit');
     await settle(30);
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(confirm.mock.calls[0]?.[0]).toMatchObject({ origin: 'import', connectionName: 'prod-eu' });
@@ -220,6 +250,7 @@ describe('import wizard: options, confirmation and job', () => {
     answerConfirm(a, false);
     const calls = watchRequests(a);
     await click('transfer.import.start');
+    await click('edits.review.commit');
     await settle(30);
     expect(paramsOf(calls, 'transfer.importCsv')).toHaveLength(1);
     expect(byTestId('transfer.import.dialog')).not.toBeNull();
@@ -239,8 +270,10 @@ describe('import wizard: options, confirmation and job', () => {
     await click('transfer.import.next');
     await click('transfer.import.next');
     await click('transfer.import.next');
+    // A read-only connection refuses to preview the CREATE TABLE: the review never opens.
     await click('transfer.import.start');
     await settle(30);
+    expect(byTestId('edits.review')).toBeNull();
     expect(confirm).not.toHaveBeenCalled();
     expect(text('transfer.import.readOnly')).toContain('read-only');
     expect(byTestId('transfer.import.dialog')).not.toBeNull();

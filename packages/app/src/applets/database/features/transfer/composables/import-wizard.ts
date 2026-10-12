@@ -12,9 +12,11 @@ import { computed, shallowRef, type ComputedRef, type ShallowRef } from 'vue';
 
 import type { FeatureContext } from '../../../../../shell/types';
 import { submitConfirmed } from './confirm';
+import { importStatements } from './import-sql';
 
 // The CSV import wizard's state (WP 2.5 item 6): file → preview → target → mapping → options → confirm. The core
-// previews and imports; the wizard keeps the user's choices and turns them into `transfer.importCsv` params.
+// previews and imports; the wizard keeps the user's choices and turns them into `transfer.importCsv` params. Before
+// anything runs, the review shows the statements the import sends (SAFE-5, WP 3.1).
 
 export const IMPORT_STEPS = ['file', 'preview', 'target', 'mapping', 'options'] as const;
 export type ImportStep = (typeof IMPORT_STEPS)[number];
@@ -115,6 +117,11 @@ export interface ImportWizard {
   next(): Promise<void>;
   back(): void;
   refreshPreview(): Promise<void>;
+  /** The statements to review before the import starts; null while the review is closed. */
+  review: ShallowRef<string[] | null>;
+  /** Opens the review; false (with `error`) when the statements couldn't be built. */
+  openReview(): Promise<boolean>;
+  closeReview(): void;
   /** Runs the import through the safety gate; resolves true once a job started. */
   start(): Promise<boolean>;
 }
@@ -144,6 +151,7 @@ export function createImportWizard(ctx: FeatureContext, target: WizardTarget): I
     trim: false,
   });
 
+  const review = shallowRef<string[] | null>(null);
   const existingRef = computed(() => tables.value.find((t) => t.name === existingName.value) ?? null);
   const targetColumnNames = computed(() =>
     targetKind.value === 'existing' ? existingColumns.value : newColumns.value.map((c) => c.name),
@@ -280,13 +288,23 @@ export function createImportWizard(ctx: FeatureContext, target: WizardTarget): I
     };
   }
 
+  const importMapping = (): { source: number; target: string }[] =>
+    mapping.value.flatMap((name, source) => (name ? [{ source, target: name }] : []));
+
+  async function openReview(): Promise<boolean> {
+    return guarded(async () => {
+      const columns = importMapping().map((m) => m.target);
+      review.value = await importStatements(ctx, target.engine, target.connectionId, importTarget(), columns);
+    });
+  }
+
   async function start(): Promise<boolean> {
     let started = false;
     await guarded(async () => {
       const params = {
         filePath: filePath.value.trim(),
         target: importTarget(),
-        mapping: mapping.value.flatMap((name, source) => (name ? [{ source, target: name }] : [])),
+        mapping: importMapping(),
         options: options(),
       };
       const jobId = await submitConfirmed(ctx, 'import', (confirmationToken) =>
@@ -317,6 +335,11 @@ export function createImportWizard(ctx: FeatureContext, target: WizardTarget): I
     next,
     back,
     refreshPreview,
+    review,
+    openReview,
+    closeReview: () => {
+      review.value = null;
+    },
     start,
   };
 }

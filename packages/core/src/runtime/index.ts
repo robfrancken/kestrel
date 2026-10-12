@@ -57,7 +57,7 @@ export function createRuntime(deps: RuntimeDeps, overrides: RuntimeOverrides = {
     schema.invalidate(connectionId);
   };
   registerServices(connections, {
-    queries: createQueryRunner({ connections, results, safety, store, events, logger, ...now }),
+    queries: createQueryRunner({ connections, results, safety, store, events, logger, schema, ...now }),
     schema,
     table: createTableService({ connections, results, safety, schema }),
     edits: createEditsService({ connections, safety, schema }),
