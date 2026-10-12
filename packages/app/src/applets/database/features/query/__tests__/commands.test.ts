@@ -121,7 +121,12 @@ describe('query.export', () => {
     defineFeature({
       id: 'transfer',
       commands: [
-        { id: 'transfer.export', title: 'query.category', palette: false, run: (args) => void calls.push(args) },
+        {
+          id: 'transfer.export',
+          title: 'query.category',
+          palette: false,
+          run: (args) => void calls.push(args),
+        },
       ],
     });
 

@@ -201,9 +201,12 @@ describe('the object context menu', () => {
     const tables = testIds('explorer.node.table.public.');
     expect(tables.length).toBeGreaterThan(2);
     const [first, second, third] = tables as [string, string, string];
-    const selected = (): string[] => tables.filter((id) => byTestId(id)?.getAttribute('aria-selected') === 'true');
+    const selected = (): string[] =>
+      tables.filter((id) => byTestId(id)?.getAttribute('aria-selected') === 'true');
     const clickWith = async (id: string, init: MouseEventInit): Promise<void> => {
-      (await waitFor(id)).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...init }));
+      (await waitFor(id)).dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true, ...init }),
+      );
       await settle();
     };
 
