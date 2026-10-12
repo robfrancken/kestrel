@@ -887,6 +887,23 @@
       ]
     },
     {
+      "id": "query.commitEdits",
+      "title": "Review & commit result changes",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": "⌘S",
+        "win": "Ctrl+S",
+        "linux": "Ctrl+S"
+      },
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null
+        }
+      ]
+    },
+    {
       "id": "query.save",
       "title": "Save query",
       "category": "Query",
