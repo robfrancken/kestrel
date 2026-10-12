@@ -42,7 +42,7 @@ When a window's port closes, `startCore` calls `runtimeInternals(services).relea
 
 A call on a saved connection that isn't open answers `NOT_FOUND` with `data: { reason: 'notOpen', connectionId }` (mock-core too), so a window can reopen it and retry (spec 01 §9).
 
-Sessions follow the connection's effective safety level while open (SAFE-3, 01 §4.5 item 6): before each statement a session whose read-only mode is stale switches it, with `SET SESSION …` on Postgres and MySQL/MariaDB (`src/runtime/session-read-only.ts`) or by reconnecting (SQLite and other engines; never inside a transaction). The switch shows in the console log with origin `app`.
+Sessions follow the connection's effective safety level while open (SAFE-3, 01 §4.5 item 6): before each statement a session whose read-only mode is stale switches it once any transaction has ended: `SET SESSION …` on Postgres and MySQL/MariaDB, `PRAGMA query_only` on SQLite (`src/runtime/session-read-only.ts`), or a reconnect (other engines, and a SQLite session whose file was opened read-only). The switch shows in the console log with origin `app`.
 
 ## Tests
 

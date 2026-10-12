@@ -69,7 +69,7 @@ describe.each(['pg14', 'mysql80', 'mariadb118'])('read-only reaches open session
 });
 
 describe('read-only reaches open sessions on SQLite', () => {
-  it('reopens an open session read-only and back', async () => {
+  it('switches an open session to read-only and back', async () => {
     const root = mkdtempSync(path.join(tmpdir(), 'ft-core-readonly-'));
     const store = createMemoryStore();
     store.connections.save(
@@ -100,6 +100,8 @@ describe('read-only reaches open sessions on SQLite', () => {
     await runtime.connections.open('lite', windowA);
     const tab = await runtimeInternals(runtime).connections.session('lite', 'tab:t1');
     await tab.execute('CREATE TABLE ro_items (a integer)', opts());
+    await tab.execute('CREATE TEMP TABLE scratch (a integer)', opts());
+    await tab.execute('INSERT INTO scratch (a) VALUES (7)', opts());
     expect(await scalar(tab, 'PRAGMA query_only')).toBe(0);
 
     const config = store.connections.get('lite');
@@ -108,8 +110,12 @@ describe('read-only reaches open sessions on SQLite', () => {
     expect(await scalar(tab, 'PRAGMA query_only')).toBe(1);
     await expect(tab.execute('INSERT INTO ro_items (a) VALUES (1)', opts())).rejects.toMatchObject({});
 
+    // The session switched in place: its TEMP table is still there (review I2).
+    expect(await scalar(tab, 'SELECT a FROM scratch')).toBe(7);
+
     store.connections.save({ ...config, safeMode: 'off' });
     expect(await scalar(tab, 'PRAGMA query_only')).toBe(0);
+    expect(await scalar(tab, 'SELECT a FROM scratch')).toBe(7);
     await expect(tab.execute('INSERT INTO ro_items (a) VALUES (2)', opts())).resolves.toMatchObject({});
   });
 });

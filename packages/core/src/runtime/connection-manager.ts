@@ -179,6 +179,7 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
           ),
       };
       runtime.connector = connector;
+      const metaReadOnly = readOnlyNow();
       const driver = await descriptor.connect(await connector.params(config.database), attempt);
       runtime.server = driver.server;
       runtime.capabilities = descriptor.capabilitiesFor(driver.server);
@@ -193,6 +194,7 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
         events,
         readOnly: readOnlyNow,
         readOnlyStatements: readOnlyStatements(config.engine),
+        initialReadOnly: metaReadOnly,
       });
       runtime.adopt(meta);
       stillWanted();

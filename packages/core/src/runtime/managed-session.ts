@@ -13,6 +13,7 @@ import {
 import type { DriverSession, ExecuteOptions, ExecuteResult, Introspector } from '@suite/driver-api';
 
 import type { EventBus, InternalSessionKey, ManagedSession } from '../services';
+import type { ReadOnlyStatements } from './session-read-only';
 
 type Transaction = SessionState['transaction'];
 
@@ -29,8 +30,10 @@ export interface ManagedSessionDeps {
   now?: () => number;
   /** Whether the session should be read-only now (the connection's effective level); checked before each statement. */
   readOnly?: () => boolean;
-  /** The statements that switch it (session-read-only.ts); null reconnects the session instead. */
-  readOnlyStatements?: ((on: boolean) => string[]) | null;
+  /** The statements that switch it (session-read-only.ts); null, or a null answer, reconnects the session. */
+  readOnlyStatements?: ReadOnlyStatements | null;
+  /** The read-only mode `driver` was connected with. Default: `readOnly()` now. */
+  initialReadOnly?: boolean;
 }
 
 /** A ManagedSession with what the connection runtime needs to pool, configure and close it. */
@@ -77,7 +80,9 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
   let lastUsedAt = Date.now();
   let closed = false;
   /** The read-only mode the driver session has: from its connect params, then from switching it. */
-  let readOnly = deps.readOnly?.() ?? false;
+  let readOnly = deps.initialReadOnly ?? deps.readOnly?.() ?? false;
+  /** The mode the current driver was connected with (a SQLite file opened read-only can't be switched back). */
+  let openedReadOnly = readOnly;
 
   const record = (entry: Omit<ConsoleEntry, 'id' | 'connectionId' | 'sessionKey'>): void =>
     events.broadcast('console.entry', { id: randomUUID(), connectionId, sessionKey: key, ...entry });
@@ -95,7 +100,9 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
 
   /** A fresh driver session from the connect params of now, back on the database and schema this one had. */
   const reconnect = async (): Promise<void> => {
+    // Read in the same tick as connect() builds its params, so the two agree.
     readOnly = deps.readOnly?.() ?? readOnly;
+    openedReadOnly = readOnly;
     driver = await deps.connect();
     if (switchedDatabase !== null && driver.useDatabase) await driver.useDatabase(switchedDatabase);
     if (schemaSet && schema !== null && driver.setSchema) await driver.setSchema(schema);
@@ -104,15 +111,16 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
 
   /**
    * Before a statement: brings the session to the connection's read-only mode when it changed (spec 01 §4.5 item 6).
-   * The switch is logged like any statement the app sends. Inside a transaction a reconnect waits for its end; the
-   * safety gate keeps blocking writes meanwhile.
+   * The switch is logged like any statement the app sends. It waits for the end of a transaction: a rollback would
+   * undo a SET made inside it, an aborted one rejects it, and a reconnect would lose it. The safety gate keeps
+   * blocking writes meanwhile.
    */
   const followReadOnly = async (): Promise<void> => {
     const wanted = deps.readOnly?.() ?? readOnly;
-    if (wanted === readOnly) return;
-    const statements = deps.readOnlyStatements?.(wanted) ?? null;
+    if (wanted === readOnly || inTransaction(lastTransaction)) return;
+    const statements = deps.readOnlyStatements?.(wanted, openedReadOnly) ?? null;
     if (statements === null) {
-      if (inTransaction(lastTransaction)) return;
+      // A failed reconnect leaves a closed driver; the next statement reconnects it through ensureAlive.
       const old = driver;
       await old.close().catch(() => undefined);
       await reconnect();

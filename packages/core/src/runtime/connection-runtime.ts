@@ -173,6 +173,8 @@ export class ConnectionRuntime {
     const connectTo = this.switchesInSession ? this.config.database : database;
     const connect = async (): Promise<DriverSession> =>
       this.descriptor.connect(await connector.params(connectTo), new AbortController().signal);
+    // Read in the same tick as connect() builds its params: the mode this driver has.
+    const initialReadOnly = connector.readOnly();
     const driver = await connect();
     const session = createManagedSession({
       connectionId: this.connectionId,
@@ -184,6 +186,7 @@ export class ConnectionRuntime {
       events: this.deps.events,
       readOnly: () => connector.readOnly(),
       readOnlyStatements: readOnlyStatements(this.config.engine),
+      initialReadOnly,
     });
     try {
       this.assertOpen();
