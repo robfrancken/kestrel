@@ -11,6 +11,7 @@ import { useShell } from '../../../../../shell/use-shell';
 import { useTableBrowserStore } from '../stores/table-tabs';
 import type { TablePayload } from '../types';
 import TablePager from './TablePager.vue';
+import FilterBar from './filters/FilterBar.vue';
 import StatusLine from './StatusLine.vue';
 import TableToolbar from './TableToolbar.vue';
 
@@ -45,6 +46,11 @@ onMounted(() => {
       @refresh="controller.refresh()"
       @toggle-filters="controller.setFiltersOpen(!controller.payload.value.filtersOpen)"
     />
+    <FilterBar
+      v-if="controller.payload.value.filtersOpen"
+      :controller="controller"
+      :engine="shell.context.get('connection.engine')"
+    />
     <div class="relative min-h-0 flex-1" data-testid="tableBrowser.grid">
       <ErrorBlock v-if="controller.error.value" :error="controller.error.value" class="m-2" />
       <DataGrid
@@ -53,6 +59,7 @@ onMounted(() => {
         :sort="sort"
         row-numbers
         @sort-change="(event) => controller.setSort(event.sort)"
+        @header-filter="(event) => controller.headerFilter(event.column)"
       />
       <div
         v-if="controller.loading.value"

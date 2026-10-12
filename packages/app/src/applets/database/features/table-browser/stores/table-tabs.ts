@@ -1,6 +1,8 @@
 import {
   isFtError,
+  type CellValue,
   type FilterGroup,
+  type FilterOperator,
   type FtError,
   type ResultInfo,
   type SortSpec,
@@ -25,6 +27,14 @@ import {
 } from '../../../../../shared/grid/result-row-source';
 import { useSettingsStore } from '../../../../../shell/stores/settings';
 import type { FeatureContext } from '../../../../../shell/types';
+import {
+  addQuickFilter,
+  emptyFilter,
+  newCondition,
+  newGroup,
+  newRawCondition,
+  onlyEnabled,
+} from '../composables/operators';
 import { EDITABLE_KINDS, normalizePayload, plain, type TablePayload } from '../types';
 
 // One controller per `table` tab (WP 2.2 items 1–3, 6–7): it owns the page's result and row source, the count, the
@@ -68,6 +78,28 @@ export interface TableTabController {
   setSort(sort: SortSpec[]): Promise<void>;
   setFilters(filters: FilterGroup | null): Promise<void>;
   setFiltersOpen(open: boolean): void;
+  /** The filter bar's working copy; applied filters are in the payload. */
+  readonly filterDraft: ShallowRef<FilterGroup>;
+  /** A condition whose value input should take focus (header filter, new condition). */
+  readonly focusRequest: ShallowRef<string | null>;
+  clearFocusRequest(): void;
+  /** The SQL table.sql returned for the draft ("Show SQL"); '' until asked. */
+  readonly sqlPreview: ShallowRef<string>;
+  /** Changes the draft through a mutable copy. */
+  updateDraft(change: (draft: FilterGroup) => void): void;
+  /** Adds a condition on `column` (default: the first column) to `groupId` (default: the root). */
+  addCondition(column?: string, groupId?: string): string | null;
+  addGroup(groupId?: string): void;
+  addRaw(groupId?: string): void;
+  /** Applies the draft as it is. */
+  applyDraft(): Promise<void>;
+  /** Applies only one condition of the draft (the others are kept, disabled). */
+  applyOne(id: string): Promise<void>;
+  previewSql(): Promise<void>;
+  /** The header's filter button: open the bar with a new condition on `column`, focused. */
+  headerFilter(column: string): void;
+  /** "Filter where column = value" and friends: ANDs a condition into the applied filters. */
+  quickFilter(column: string, operator: FilterOperator, value: CellValue | CellValue[] | null): Promise<void>;
   countExactly(): Promise<void>;
   lastPage(): Promise<void>;
   /** With pending changes: asks to commit, discard or cancel. Resolves true when the caller may go on. */
@@ -95,6 +127,11 @@ export function createTableTab(ctx: FeatureContext, tabId: string, initial: unkn
   const keyColumns = shallowRef<string[] | null>(null);
   const keyLoaded = shallowRef(false);
   const pendingPrompt = shallowRef<((choice: PendingChoice) => void) | null>(null);
+  const filterDraft = shallowRef<FilterGroup>(
+    payload.value.filters ? plain(payload.value.filters) : emptyFilter(),
+  );
+  const focusRequest = shallowRef<string | null>(null);
+  const sqlPreview = shallowRef('');
   let disposed = false;
   let loads = 0;
   let counts = 0;
@@ -251,6 +288,7 @@ export function createTableTab(ctx: FeatureContext, tabId: string, initial: unkn
   async function requery(patch: Partial<TablePayload>, recount: boolean): Promise<void> {
     if (!(await settlePending())) return;
     save(patch);
+    if ('filters' in patch) filterDraft.value = patch.filters ? plain(patch.filters) : emptyFilter();
     await Promise.all([loadPage(), recount ? loadCount('estimate') : Promise.resolve()]);
   }
 
@@ -287,6 +325,64 @@ export function createTableTab(ctx: FeatureContext, tabId: string, initial: unkn
     setFiltersOpen(open) {
       save({ filtersOpen: open });
     },
+    filterDraft,
+    focusRequest,
+    clearFocusRequest() {
+      focusRequest.value = null;
+    },
+    sqlPreview,
+    updateDraft(change) {
+      const draft = plain(filterDraft.value);
+      change(draft);
+      filterDraft.value = draft;
+    },
+    addCondition(column, groupId) {
+      const columns = result.value?.columns ?? [];
+      const target = columns.find((c) => c.name === column) ?? columns[0];
+      if (!target) return null;
+      const condition = newCondition(target.name, target.kind);
+      controller.updateDraft((draft) => {
+        const group = groupId ? findGroup(draft, groupId) : draft;
+        (group ?? draft).items.push(condition);
+      });
+      focusRequest.value = condition.id;
+      return condition.id;
+    },
+    addGroup(groupId) {
+      const group = newGroup();
+      const columns = result.value?.columns ?? [];
+      const first = columns[0];
+      if (first) group.items.push(newCondition(first.name, first.kind));
+      controller.updateDraft((draft) => (findGroup(draft, groupId ?? draft.id) ?? draft).items.push(group));
+    },
+    addRaw(groupId) {
+      const raw = newRawCondition();
+      controller.updateDraft((draft) => (findGroup(draft, groupId ?? draft.id) ?? draft).items.push(raw));
+      focusRequest.value = raw.id;
+    },
+    applyDraft: () => controller.setFilters(filterDraft.value.items.length > 0 ? filterDraft.value : null),
+    async applyOne(id) {
+      controller.updateDraft((draft) => Object.assign(draft, onlyEnabled(draft, id)));
+      await controller.applyDraft();
+    },
+    async previewSql() {
+      const { sql: preview } = await ctx.core.table.sql({
+        ref: plain(ref()),
+        filters: filterDraft.value.items.length > 0 ? plain(filterDraft.value) : null,
+        sort: plain(payload.value.sort),
+        offset: payload.value.page * pageSize.value,
+        limit: pageSize.value,
+      });
+      sqlPreview.value = preview;
+    },
+    headerFilter(column) {
+      if (!payload.value.filtersOpen) save({ filtersOpen: true });
+      controller.addCondition(column);
+    },
+    quickFilter(column, operator, value) {
+      if (!payload.value.filtersOpen) save({ filtersOpen: true });
+      return controller.setFilters(addQuickFilter(payload.value.filters, column, operator, value));
+    },
     countExactly: () => loadCount('exact'),
     async lastPage() {
       if (!count.value?.exact) await loadCount('exact');
@@ -303,6 +399,16 @@ export function createTableTab(ctx: FeatureContext, tabId: string, initial: unkn
     },
   };
   return controller;
+}
+
+function findGroup(root: FilterGroup, id: string): FilterGroup | null {
+  if (root.id === id) return root;
+  for (const item of root.items)
+    if (item.type === 'group') {
+      const found = findGroup(item, id);
+      if (found) return found;
+    }
+  return null;
 }
 
 export const useTableBrowserStore = defineStore('tableBrowser', () => {
