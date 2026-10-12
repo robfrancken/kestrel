@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import type { MenuContext, MenuContribution } from '../../../../../shell/types';
 import feature from '../feature';
+import { useTransferUiStore } from '../stores/ui';
 import { CONNECTION_IDS, mountTransfer, type TestApp } from './helpers';
 
 // WP 2.5 item 6: menu contributions in objectContext, resultToolbar, tableToolbar and app.file, each hidden where
@@ -110,23 +111,25 @@ describe('tableToolbar', () => {
 });
 
 describe('resultToolbar', () => {
-  it('exports the tab result the active row belongs to, and hides without one', async () => {
+  it('shows on any result toolbar, without a selected cell', () => {
+    const m = entry('resultToolbar', 'transfer.export');
+    expect(shown(m, context({ 'tab.id': 'tab-1', target: { tabId: 'tab-1' } }))).toBe(true);
+    expect(shown(m, context())).toBe(false);
+  });
+
+  it('exports the result the toolbar names, or the result id the toolbar adds to the args', async () => {
     app = await mountTransfer(conn);
     const m = entry('resultToolbar', 'transfer.export');
-    const ctx = context({ 'tab.id': 'tab-1', target: { tabId: 'tab-1' } });
-    expect(shown(m, ctx)).toBe(false);
-    app.shell.featureContext.services.get('activeRow').set({
-      source: 'result',
-      tabId: 'tab-1',
-      resultId: 'result-9',
-      columns: [],
-      rowIndex: 0,
-      values: [],
-      editable: false,
+    expect(m.args?.(context({ target: { tabId: 'tab-1', resultId: 'result-9' } }))).toEqual({
+      source: { kind: 'result', resultId: 'result-9' },
     });
-    expect(shown(m, ctx)).toBe(true);
-    expect(m.args?.(ctx)).toEqual({ source: { kind: 'result', resultId: 'result-9' } });
-    expect(shown(m, context({ 'tab.id': 'tab-2', target: { tabId: 'tab-2' } }))).toBe(false);
+    // The query tab's result toolbar merges `resultId` into whatever args the entry returns.
+    const args = { ...(m.args?.(context({ target: { tabId: 'tab-1' } })) as object), resultId: 'result-7' };
+    await app.shell.featureContext.commands.execute('transfer.export', args);
+    expect(useTransferUiStore().dialog).toEqual({
+      kind: 'export',
+      source: { kind: 'result', resultId: 'result-7' },
+    });
   });
 });
 
