@@ -6,20 +6,33 @@ reference Apple M1 (8 GB), packaged app (`E2E_PACKAGED=1`), 5 runs each, Docker 
 The machine runs other agents: two full passes (load 7 → 18 during each) agreed within about 8%, and the
 second one is `baselines/macos.json`. Reproduce with the command shown.
 
-## PERF-2: idle memory is about twice the budget
+## PERF-2: idle memory: profiled, re-measured on the private footprint, under budget (#62)
 
-- **Budget:** ≤ 300 MB across all processes, one window, one open connection, after 10 s idle (00 §6). Raised to ≤ 450 MB for 1.0 on 2026-10-12 (coordinator decision, delegated by the maintainer); #62 keeps the profiling work open.
-- **Measured:** median **622 MB**, p95 624 MB (the other pass: median 615 MB, runs 519–624 MB).
-- **Where it goes** (one run): main process 172 MB, renderer 183 MB, core and network utility processes 175 MB,
-  GPU 84 MB. Every process is above what the budget leaves for it; no single one explains the gap.
-- **Reproduce:** `pnpm package && E2E_PACKAGED=1 pnpm perf -- --only PERF-2`; the per-process split is in the
-  report JSON (`outcomes[].details[].mbByType`).
-- **Likely culprits (not yet profiled):** the renderer's start-up bundle is large (two chunks of 1.8 and 1.9 MB in
-  `out/renderer/assets`), and the core process is about as big as the renderer while idle. A heap snapshot of the
-  renderer and of the core after 10 s idle is the first step; lazy-loading what the welcome view doesn't need is
-  the likely fix. The budget may also deserve a second look: five Chromium/Electron processes have a floor of
-  their own before any app code runs.
-- **Owning WPs:** 1.8 (desktop main and process layout), 0.4/2.x (renderer bundle), 1.6 (core start-up).
+- **Budget (since 2026-10-13):** ≤ 200 MB of private footprint summed over all processes, one window, one open
+  SQLite connection, after 10 s idle (00 §6, 04 §6). The working set from `app.getAppMetrics()` is still reported, not
+  gated. It was the gated measure before (≤ 300 MB, then 450 MB for 1.0), but on macOS it is the resident set: it
+  counts the shared Electron framework once per process and moves about 140 MB between runs on its own.
+- **How:** Chromium's `private_footprint_bytes` from a light memory-infra dump (`contentTracing` in the main
+  process; all three OSes), with macOS `phys_footprint` as the fallback. The benchmark seeds the database in a first
+  launch, then quits and starts the app again before connecting, instead of reloading the window.
+- **Was:** 622 MB working set (FINDINGS before #62), or about 245 MB of footprint (perf/MEMORY.md, phase 1).
+- **Now:** median **195 MB** footprint (194–197, 5 runs, built app, load 7–8). The working set reads 574 MB on the same
+  runs; it was 383–580 MB in other passes the same day.
+- **What changed (#62, phase 2):**
+  - measuring after a restart instead of a reload: −21 MB;
+  - one `meta` session per connection: −8;
+  - pg, pg-cursor, mysql2 and ssh2 loaded on first use in the core: −8;
+  - electron-updater loaded only when update checks can run: −5;
+  - ASCII-only main/core bundles: −2;
+  - a minified renderer: −4.
+
+  A smaller V8 young generation (`--max-semi-space-size=1`, −7 MB) was dropped: PERF-3 looked worse with it.
+  Details and the rest of the candidates are in `perf/MEMORY.md`.
+
+- **Reproduce:** `pnpm build && pnpm perf -- --only PERF-2`. The per-process split is in the report JSON:
+  `outcomes[].details[].footprintMbByType` and `mbByType` for the working set.
+- **Still open:** the renderer's start-up chunk and the composited layers (renderer + GPU). Both wait for WP 3.6
+  (perf/MEMORY.md items 7 and 8).
 
 ## PERF-3: the first rows reach the screen about 250 ms after the driver delivers them
 
@@ -35,6 +48,10 @@ second one is `baselines/macos.json`. Reproduce with the command shown.
   batch, back to back). Sending the first page of rows with the first progress event, or yielding between batches
   in the runner, would take the round trip out of the path.
 - **Owning WPs:** 1.6 (core query runner and results store), 2.3 (result row source).
+
+- **Seen on 2026-10-13 (#62, phase 2):** PERF-3 is now bimodal. Within one 5-run pass the samples are either about
+  25–60 ms or about 170–330 ms, so a pass's median lands on either side of the budget. Over 3 passes of the same code, 8 of 15 samples were slow. Worth a look by its owners: the fast half suggests the round trip described
+  above no longer always happens.
 
 ## PERF-4: not measured yet
 

@@ -42,6 +42,45 @@ otherwise; ranges are min–max.
   1–7. A footprint budget of 250 MB (≈ 450 working set today) or 200 MB (headroom after phase 2) would be a fair
   translation.
 
+## Phase 2 results (2026-10-13)
+
+The coordinator moved PERF-2 to the private footprint (≤ 200 MB; working set reported only) and approved items 1–6b.
+Each item was measured with the probe, 3 runs (footprints vary by ±2 MB), on the built app, in this order:
+
+| Item                                                    | Footprint after, MB | Saved, MB  | Where                                       |
+| ------------------------------------------------------- | ------------------- | ---------- | ------------------------------------------- |
+| start (phase 1 code, measured as PERF-2 did: reload)    | 243                 |            |                                             |
+| 1. restart instead of reload (benchmark)                | 222                 | −21        | renderer                                    |
+| 2. one `meta` session per connection                    | 212                 | −8 (−10)   | core: 2 SQLite workers → 1                  |
+| 3. pg, pg-cursor, mysql2, ssh2 loaded on first use      | 206                 | −8 (−6)    | core: only better-sqlite3 loads idle        |
+| 5. electron-updater only when checks can run            | 202                 | −5 (−4)    | main (dev, test, unpackaged builds)         |
+| 6. ASCII-only main/core/worker bundles                  | 199                 | −1 to −3   | core: source strings 2 × 1.75 → 2 × 0.89 MB |
+| 6b. minified renderer                                   | 196                 | −4 (−3)    | renderer: entry chunk 1.87 → 0.86 MB        |
+| 4. `--max-semi-space-size=1` for renderers: **dropped** | (194–196)           | (−6 to −9) | see below                                   |
+
+(In brackets: the change in the total, where GPU or renderer noise of ±1–2 MB moved it differently from the process
+the item targets.)
+
+- **PERF-2 now:** median **195 MB** (194–197), all five from the memory-infra trace. Light dumps into a 1 MB buffer
+  are used: detailed dumps into the default buffer added about 4.5 MB to the processes they measured (trace 201.5
+  vs `phys_footprint` 197 just before). Light dumps came within the noise (192.6–193.6 vs 194–195).
+- **Item 4 dropped.** It saved 6–9 MB, and PERF-1, PERF-5 and PERF-7 held. PERF-3 is bimodal with and without it
+  (samples of about 25–60 ms or 170–330 ms; 8 of 15 slow either way over 3 PERF-3-only A/B rounds; in 2 full passes the medians were 36/35 ms without and 326/45 ms with). But with
+  the flag the pooled median was 216 ms against 131 ms, and the slow samples were slower (282–334 against
+  172–300 ms). That is the "suffers" case the coordinator named, so it stays out. The patch is easy to re-apply if
+  PERF-3's bimodality gets fixed.
+- **Item 3's design:** the drivers and the SSH package are unchanged. The main build
+  (`apps/desktop/electron.vite.config.ts`, `lazyDependencies`) gives the core bundle stand-ins from
+  `apps/desktop/src/shared/lazy-module.ts` instead of a top-level `require()` for those four modules. Every
+  property read, call, `new`, static and `instanceof` goes to the real module, which loads on first use. The
+  Postgres, MySQL and SSH e2e and integration suites pass through them.
+- **Item 5, honestly:** packaged release builds with update checks on still load electron-updater at start, as before.
+  The saving shows in development, test and unpackaged builds, where checks never run. PERF-2 measures a test build.
+- **PERF-1 and PERF-8 against the old baseline:** both read worse than `baselines/macos.json` on this loaded machine
+  (cold start 760–1,200 ms; export 51,000–120,000 rows/s). An A/B of the phase-2 code against the code before it,
+  run back to back, shows no difference: PERF-1 818/1,210 ms old vs 828/1,022 ms new; PERF-8 113k/51k old vs
+  110k/120k rows/s new. The baseline was recorded at load 7.
+
 ## How it was measured
 
 All the tools are under `perf/memory/` (measuring only; nothing in the app changes):
