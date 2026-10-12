@@ -28,14 +28,14 @@ ruleTester.run('boundaries', rule, {
     },
     {
       code: "import { x } from '../shared';",
-      filename: at('packages/core/src/applets/tinker/handlers/run.ts'),
+      filename: at('packages/core/src/applets/scratchpad/handlers/run.ts'),
     },
     {
-      code: "import { TINKER_METHODS } from './applets/tinker/methods';",
+      code: "import { SCRATCHPAD_METHODS } from './applets/scratchpad/methods';",
       filename: at('packages/contracts/src/methods.ts'),
     },
     {
-      code: "import { run } from '../../src/applets/tinker/handlers/run';",
+      code: "import { run } from '../../src/applets/scratchpad/handlers/run';",
       filename: at('packages/core/test/applets/run.test.ts'),
     },
     { code: "import { brand } from '@suite/brand';", filename: at('packages/contracts/src/x.ts') },
@@ -95,23 +95,23 @@ ruleTester.run('boundaries', rule, {
   ],
   invalid: [
     {
-      code: "import { x } from '../../tinker/features/run/feature';",
+      code: "import { x } from '../../scratchpad/features/run/feature';",
       filename: at('packages/app/src/applets/database/features/query.ts'),
       errors: [{ messageId: 'appletIsolation' }],
     },
     {
       code: "import { x } from '../../deploy/handlers/servers';",
-      filename: at('packages/core/src/applets/tinker/handlers/run.ts'),
+      filename: at('packages/core/src/applets/scratchpad/handlers/run.ts'),
       errors: [{ messageId: 'appletIsolation' }],
     },
     {
       code: "import { x } from '../deploy/methods';",
-      filename: at('packages/contracts/src/applets/tinker/methods.ts'),
+      filename: at('packages/contracts/src/applets/scratchpad/methods.ts'),
       errors: [{ messageId: 'appletIsolation' }],
     },
     {
       code: "import { x } from '../../deploy/handlers/servers';",
-      filename: at('packages/mock-core/src/applets/tinker/handlers/run.ts'),
+      filename: at('packages/mock-core/src/applets/scratchpad/handlers/run.ts'),
       errors: [{ messageId: 'appletIsolation' }],
     },
     {
@@ -125,7 +125,7 @@ ruleTester.run('boundaries', rule, {
       errors: [{ messageId: 'importsApplet' }],
     },
     {
-      code: "import { x } from '../applets/tinker/handlers/run';",
+      code: "import { x } from '../applets/scratchpad/handlers/run';",
       filename: at('packages/core/src/server/handlers.ts'),
       errors: [{ messageId: 'importsApplet' }],
     },

@@ -69,7 +69,7 @@ Registering the same command, tab type or RPC method twice throws at startup, so
 
 ## Applets
 
-{brand} is a suite of applets: **Database** first, then Tinker, Dev and Deploy. An applet isn't a package of its own; it's a set of folders, `src/applets/<id>/`, inside the existing packages. A new applet's RPC methods, settings and tables start with its id, such as `tinker.run`.
+{brand} is a suite of applets: **Database** first, then Scratchpad, Dev and Deploy. An applet isn't a package of its own; it's a set of folders, `src/applets/<id>/`, inside the existing packages. A new applet's RPC methods, settings and tables start with its id, such as `scratchpad.run`.
 
 ## Safety and secrets
 

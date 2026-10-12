@@ -42,16 +42,16 @@ describe('classify', () => {
       { kind: 'package', name: 'app', area: 'applet:database', applet: 'database' },
     ],
     [
-      'packages/core/src/applets/tinker/handlers/run.ts',
-      { kind: 'package', name: 'core', area: 'package', applet: 'tinker' },
+      'packages/core/src/applets/scratchpad/handlers/run.ts',
+      { kind: 'package', name: 'core', area: 'package', applet: 'scratchpad' },
     ],
     [
-      'packages/contracts/src/applets/tinker/methods.ts',
-      { kind: 'package', name: 'contracts', area: 'package', applet: 'tinker' },
+      'packages/contracts/src/applets/scratchpad/methods.ts',
+      { kind: 'package', name: 'contracts', area: 'package', applet: 'scratchpad' },
     ],
     [
-      'packages/mock-core/src/applets/tinker/handlers/run.ts',
-      { kind: 'package', name: 'mock-core', area: 'package', applet: 'tinker' },
+      'packages/mock-core/src/applets/scratchpad/handlers/run.ts',
+      { kind: 'package', name: 'mock-core', area: 'package', applet: 'scratchpad' },
     ],
     ['packages/grid/src/applets/x/a.ts', { kind: 'package', name: 'grid', area: 'package' }],
     ['packages/app/test/browser/flow.test.ts', { kind: 'package', name: 'app', area: 'package' }],
