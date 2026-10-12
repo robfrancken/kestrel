@@ -7,7 +7,7 @@ baselines (WP 3.3).
 pnpm build && pnpm perf                    # every benchmark, 5 runs each
 pnpm perf -- --only PERF-4,PERF-8          # some of them
 pnpm perf -- --runs 1                      # one run each (a quick check, not a measurement)
-pnpm perf:gate [results.json]             # gate a finished run again (new baselines or factors)
+pnpm perf:gate [results.json]              # gate a finished run again (new baselines or factors)
 pnpm perf:baseline [--force]               # record this OS's baseline from the newest run
 ```
 
