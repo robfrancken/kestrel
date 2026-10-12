@@ -77,6 +77,11 @@ const props = withDefaults(
     contextMenu?: (target: GridTarget) => GridMenuItem[];
     /** Staged edits the owner applied (WP 1.9 item 6); pass a new object when they change. */
     editState?: GridEditState;
+    /**
+     * Offer Pin/Unpin column in the column menu (DATA-5). Opt in only when the owner persists `column-pin` into
+     * the columns it passes back: otherwise its next column update drops the pin.
+     */
+    pinnable?: boolean;
     /** No editing at all: no editor opens and no edit, set-null or insert-row is emitted. */
     readOnly?: boolean;
   }>(),
@@ -89,6 +94,7 @@ const props = withDefaults(
     labels: () => ({}),
     contextMenu: undefined,
     editState: undefined,
+    pinnable: false,
     readOnly: false,
   },
 );
@@ -189,8 +195,10 @@ const layout = computed(() =>
 // "+", so it shows whenever there are any, even without row numbers.
 const totalRows = computed(() => displayRowCount(props.source.rowCount.value, props.editState));
 const showGutter = computed(() => props.rowNumbers || (props.editState?.inserted.length ?? 0) > 0);
+/** A mono digit is about 0.65 em: 8 px at the default 12 px font. */
+const digitWidth = computed(() => Math.ceil(documentFontSize.value * 0.65));
 const gutterWidth = computed(() =>
-  showGutter.value ? Math.max(40, String(totalRows.value).length * 8 + 16) : 0,
+  showGutter.value ? Math.max(40, String(totalRows.value).length * digitWidth.value + 16) : 0,
 );
 const frozenWidth = computed(() => gutterWidth.value + layout.value.pinnedWidth);
 const totalWidth = computed(() => frozenWidth.value + layout.value.scrollingWidth);
@@ -853,6 +861,7 @@ const px = (value: number) => `${value}px`;
                     :column="column.key"
                     :columns="orderedColumns"
                     :hidden="hiddenKeys"
+                    :pinnable="pinnable"
                     :pinned="pinnedKeys.has(column.key)"
                     :labels="labels"
                     @hide="setVisible($event, false)"
@@ -885,6 +894,7 @@ const px = (value: number) => `${value}px`;
                     :column="column.key"
                     :columns="orderedColumns"
                     :hidden="hiddenKeys"
+                    :pinnable="pinnable"
                     :pinned="pinnedKeys.has(column.key)"
                     :labels="labels"
                     @hide="setVisible($event, false)"
@@ -1239,8 +1249,9 @@ const px = (value: number) => `${value}px`;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
+  /* 16 px at the default font; the button grows with the grid font. */
+  width: calc(16em / 11);
+  height: calc(16em / 11);
   margin-left: 4px;
   padding: 0;
   color: var(--muted-foreground);
@@ -1311,7 +1322,8 @@ const px = (value: number) => `${value}px`;
   padding: 0 4px;
   font-size: calc(10em / 12);
   font-weight: 600;
-  line-height: 14px;
+  /* 14 px at the default font; the badge grows with the grid font. */
+  line-height: 1.4;
   color: var(--grid-null);
   border: 1px solid var(--grid-gridline);
   border-radius: 3px;

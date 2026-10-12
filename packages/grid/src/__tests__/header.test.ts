@@ -154,9 +154,11 @@ describe('<DataGrid> column header (WP 1.9 item 3)', () => {
   });
 
   it('the column menu pins a column into the frozen pane and unpins it through column-pin (DATA-5)', async () => {
-    const { wrapper, cols } = await grid();
+    const { wrapper, cols } = await grid({ pinnable: true });
     const inPane = (key: string) =>
-      wrapper.get(`[data-testid="grid.header.cell"][data-column="${key}"]`).element.closest('.grid-header-frozen')
+      wrapper
+        .get(`[data-testid="grid.header.cell"][data-column="${key}"]`)
+        .element.closest('.grid-header-frozen')
         ? 'pinned'
         : 'scroll';
     expect(inPane('c2')).toBe('scroll');
@@ -170,7 +172,9 @@ describe('<DataGrid> column header (WP 1.9 item 3)', () => {
     expect(inPane('c2')).toBe('pinned');
     expect(cols[2]!.pinned).toBe(false);
     // Pinned columns come first, in the order the owner gave them.
-    const order = wrapper.findAll('[data-testid="grid.header.cell"]').map((cell) => cell.attributes('data-column'));
+    const order = wrapper
+      .findAll('[data-testid="grid.header.cell"]')
+      .map((cell) => cell.attributes('data-column'));
     expect(order[0]).toBe('c2');
 
     await header(wrapper, 'c2').get('[data-testid="grid.header.menu"]').trigger('click');
@@ -183,11 +187,14 @@ describe('<DataGrid> column header (WP 1.9 item 3)', () => {
     expect(inPane('c2')).toBe('scroll');
   });
 
-  it('starts from the owner\'s pinned columns and keeps them when pinning another', async () => {
+  it("starts from the owner's pinned columns and keeps them when pinning another", async () => {
     const cols = makeColumns(4, 1);
     const { source, load } = makeSource(10, cols);
     load(0, 10);
-    const wrapper = await render(source, { labels: { pinColumn: 'Anheften', unpinColumn: 'Lösen' } });
+    const wrapper = await render(source, {
+      pinnable: true,
+      labels: { pinColumn: 'Anheften', unpinColumn: 'Lösen' },
+    });
     await header(wrapper, 'c0').get('[data-testid="grid.header.menu"]').trigger('click');
     await nextTick();
     const unpin = document.body.querySelector<HTMLElement>('[data-testid="grid.columnMenu.pin"]');
@@ -202,6 +209,14 @@ describe('<DataGrid> column header (WP 1.9 item 3)', () => {
     pin.click();
     await nextTick();
     expect(wrapper.emitted('column-pin')).toEqual([[{ pinned: ['c0', 'c3'] }]]);
+  });
+
+  it('offers no pin item unless the owner opts in with pinnable (it must persist column-pin)', async () => {
+    const { wrapper } = await grid();
+    await header(wrapper, 'c2').get('[data-testid="grid.header.menu"]').trigger('click');
+    await nextTick();
+    expect(document.body.querySelector('[data-testid="grid.columnMenu.hide"]')).not.toBeNull();
+    expect(document.body.querySelector('[data-testid="grid.columnMenu.pin"]')).toBeNull();
   });
 
   it('takes its own text from the labels prop', async () => {

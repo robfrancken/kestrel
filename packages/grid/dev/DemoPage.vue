@@ -114,6 +114,7 @@ function onSort(event: { sort: SortSpec[] }): void {
         :context-menu="contextMenu"
         :edit-state="edits.editState.value"
         :read-only="readOnly"
+        pinnable
         @sort-change="onSort"
         @header-filter="log('header-filter', $event)"
         @column-resize="log('column-resize', $event)"

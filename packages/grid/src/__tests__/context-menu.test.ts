@@ -178,7 +178,7 @@ describe('<DataGrid> context menu', () => {
       ...document.body.querySelectorAll<HTMLElement>(
         '[data-testid="grid.menu.item"], [data-testid="grid.menu.submenu"]',
       ),
-    ].map((el) => el.textContent!.replace(/Enter|Ctrl\+C/g, '').trim());
+    ].map((el) => el.textContent.replace(/Enter|Ctrl\+C/g, '').trim());
     expect(texts.length).toBeGreaterThan(8);
     for (const text of texts) expect(text).toMatch(/^«\w+»$/);
   });

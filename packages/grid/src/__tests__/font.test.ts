@@ -57,6 +57,26 @@ describe('<DataGrid> font settings (APP-3)', () => {
     expect(rule).toContain('font-size: var(--ft-grid-font-size, 12px)');
   });
 
+  it('widens the row-number gutter with the font, so big numbers are not clipped', async () => {
+    root.style.setProperty('--ft-grid-font-size', '20px');
+    const { source, load } = makeSource(10_000, makeColumns(3));
+    load(0, 100);
+    const wrapper = await render(source, { rowNumbers: true });
+    const head = wrapper.get('.grid-gutter-head').attributes('style') ?? '';
+    const width = Number(/width: (\d+)px/.exec(head)?.[1]);
+    // Five digits of a 20 px mono font (about 0.6 em each) plus padding.
+    expect(width).toBeGreaterThanOrEqual(5 * 20 * 0.6 + 16);
+  });
+
+  it('sizes the NULL badge and the foreign-key button relative to the font', () => {
+    const vue = readFileSync(join(import.meta.dirname, '..', 'DataGrid.vue'), 'utf8');
+    const nullRule = /\.grid-value\.is-null \{([^}]*)\}/.exec(vue)?.[1] ?? '';
+    expect(nullRule).toContain('font-size');
+    expect(nullRule).not.toMatch(/line-height: \d+px/);
+    const follow = /\.grid-follow \{([^}]*)\}/.exec(vue)?.[1] ?? '';
+    expect(follow).not.toMatch(/(width|height): \d+px/);
+  });
+
   it('derives its row and header height from --ft-grid-font-size', async () => {
     root.style.setProperty('--ft-grid-font-size', '18px');
     const { source, load } = makeSource(100, makeColumns(3));

@@ -18,13 +18,14 @@ compact and comfortable screenshots to `test-results/grid/`.
 
 ## Props and events
 
-Props: `source`, `editState`, `readOnly`, `sort`, `density` (default: follow `data-density` on `<html>`), `nullText`, `rowNumbers`,
+Props: `source`, `editState`, `readOnly`, `pinnable`, `sort`, `density` (default: follow `data-density` on `<html>`), `nullText`, `rowNumbers`,
 `alternateRows`, `contextMenu` (`(target: GridTarget) => GridMenuItem[]`), and `labels` (the grid's own text,
 English by default, for the owner to localize). A `cell-<column key>` slot replaces a column's renderer and gets
 `{ value, row, column }`.
 
 Events: `sort-change`, `header-filter`, `column-resize`, `column-reorder`, `column-visibility`, `column-pin`
-(`{ pinned }`: every pinned column, in display order, after the column menu's Pin/Unpin column), `selection-change`,
+(`{ pinned }`: every pinned column, in display order, after the column menu's Pin/Unpin column, which shows only
+with the `pinnable` prop: an owner that sets it must pass the pins back in its columns), `selection-change`,
 `edit`, `set-null`, `insert-row`, `copy`, `paste`, `delete-rows`, `open-cell` and `follow-fk` (payloads in spec 02
 §9.4). The grid shows header
 changes at once from local state and never mutates its columns; the owner persists them, and new columns from the

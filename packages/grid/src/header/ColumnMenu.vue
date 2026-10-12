@@ -19,7 +19,8 @@ const props = defineProps<{
   column: string;
   columns: readonly GridColumn[];
   hidden: ReadonlySet<string>;
-  /** Whether this column is pinned. */
+  /** Whether the menu offers Pin/Unpin column, and whether this column is pinned. */
+  pinnable: boolean;
   pinned: boolean;
   labels: GridLabels;
 }>();
@@ -48,7 +49,11 @@ const isLastVisible = (key: string) =>
       </button>
     </CommonDropdownMenuTrigger>
     <CommonDropdownMenuContent align="end" class="max-h-96 overflow-y-auto">
-      <CommonDropdownMenuItem data-testid="grid.columnMenu.pin" @click="emit('pin', column, !pinned)">
+      <CommonDropdownMenuItem
+        v-if="pinnable"
+        data-testid="grid.columnMenu.pin"
+        @click="emit('pin', column, !pinned)"
+      >
         {{ pinned ? labels.unpinColumn : labels.pinColumn }}
       </CommonDropdownMenuItem>
       <CommonDropdownMenuItem
