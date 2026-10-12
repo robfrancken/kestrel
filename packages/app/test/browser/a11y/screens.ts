@@ -83,7 +83,7 @@ export const SCREENS: Screen[] = [
     },
   },
   {
-    name: 'opening prompt (SSH host key)',
+    name: 'opening prompt',
     open: async (page) => {
       await page.keyboard.press('ControlOrMeta+P');
       await page.keyboard.type('prod-eu');
