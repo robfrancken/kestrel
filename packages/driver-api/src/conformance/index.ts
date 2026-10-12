@@ -7,6 +7,7 @@ import {
   ddlRoundTripGroup,
   filtersGroup,
   introspectionGroup,
+  introspectionStatementsGroup,
   rowChangesGroup,
   structureGroup,
 } from './schema-groups';
@@ -39,6 +40,7 @@ const GROUPS: Record<ConformanceGroup, (ctx: SuiteContext) => void> = {
   literals: literalsGroup,
   nullVsEmpty: nullVsEmptyGroup,
   introspection: introspectionGroup,
+  introspectionStatements: introspectionStatementsGroup,
   ddlRoundTrip: ddlRoundTripGroup,
   filters: filtersGroup,
   count: countGroup,

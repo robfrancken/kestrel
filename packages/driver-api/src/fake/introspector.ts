@@ -1,24 +1,37 @@
 import type { ObjectRef, SchemaNode } from '@suite/contracts';
 
-import type { Introspector } from '../types';
+import { reportStatement } from '../report';
+import type { IntrospectOptions, Introspector } from '../types';
 import { createFakeDialect, fakeRef } from './dialect';
 import { withOp } from './ops';
 import type { FakeServer } from './server';
 import { findTable, structureOf, type FakeDatabase } from './tables';
 
-/** Runs `fn` so that a throw becomes a rejection. */
-const attempt = <T>(fn: () => T): Promise<T> => new Promise((resolve) => resolve(fn()));
+/**
+ * Runs `fn` so that a throw becomes a rejection, reporting it as one statement, `SELECT fake_introspect('<method>')`.
+ */
+const attempt = <T>(method: string, opts: IntrospectOptions | undefined, fn: () => T): Promise<T> =>
+  reportStatement(
+    opts,
+    `SELECT fake_introspect('${method}')`,
+    () => new Promise<T>((resolve) => resolve(fn())),
+    (value) => (Array.isArray(value) ? value.length : 1),
+  );
 
-/** Introspection over the fake engine's own data. `ddl()` returns one statement that recreates the object. */
+/**
+ * Introspection over the fake engine's own data. `ddl()` returns one statement that recreates the object. Each call
+ * reports one statement to `opts.onStatement`.
+ */
 export function createFakeIntrospector(db: () => FakeDatabase, server: FakeServer): Introspector {
   const dialect = createFakeDialect();
   const objectsIn = (schema: string | null) =>
     [...db().tables.values()].filter((t) => t.def.schema === (schema ?? 'public'));
   return {
-    databases: () => attempt(() => [...server.databases.keys()].sort()),
-    schemas: () => attempt(() => [...db().schemas].sort().map((name) => ({ name, isSystem: false }))),
-    objects: (scope, kinds) =>
-      attempt(() =>
+    databases: (opts) => attempt('databases', opts, () => [...server.databases.keys()].sort()),
+    schemas: (_database, opts) =>
+      attempt('schemas', opts, () => [...db().schemas].sort().map((name) => ({ name, isSystem: false }))),
+    objects: (scope, kinds, opts) =>
+      attempt('objects', opts, () =>
         objectsIn(scope.schema)
           .filter((t) => !kinds || kinds.includes(t.kind))
           .map((t): SchemaNode => {
@@ -37,9 +50,9 @@ export function createFakeIntrospector(db: () => FakeDatabase, server: FakeServe
           })
           .sort((a, b) => a.ref.name.localeCompare(b.ref.name)),
       ),
-    table: (ref) => attempt(() => structureOf(db(), findTable(db(), fakeRef(ref)), ref)),
-    ddl: (ref) =>
-      attempt(() => {
+    table: (ref, opts) => attempt('table', opts, () => structureOf(db(), findTable(db(), fakeRef(ref)), ref)),
+    ddl: (ref, opts) =>
+      attempt('ddl', opts, () => {
         const name = fakeRef(ref);
         const table = findTable(db(), name);
         if (table.kind === 'view' && table.viewOf) {
@@ -55,8 +68,8 @@ export function createFakeIntrospector(db: () => FakeDatabase, server: FakeServe
         ).statements;
         return statement;
       }),
-    completion: (scope) =>
-      attempt(() => ({
+    completion: (scope, opts) =>
+      attempt('completion', opts, () => ({
         defaultSchema: 'public',
         schemas: [...db().schemas].sort(),
         tables: objectsIn(scope.schema).map((t) => ({
@@ -68,7 +81,8 @@ export function createFakeIntrospector(db: () => FakeDatabase, server: FakeServe
         functions: [],
         truncated: false,
       })),
-    types: () => attempt(() => []),
-    estimateCount: (ref) => attempt(() => findTable(db(), fakeRef(ref)).rows.length),
+    types: (_database, opts) => attempt('types', opts, () => []),
+    estimateCount: (ref, opts) =>
+      attempt('estimateCount', opts, () => findTable(db(), fakeRef(ref)).rows.length),
   };
 }

@@ -10,7 +10,7 @@ import {
 } from '@suite/contracts';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 
-import type { DriverSession } from '../types';
+import type { DriverSession, IntrospectionStatement, IntrospectOptions } from '../types';
 import { column, run, toNumber, type SuiteContext } from './context';
 
 // Groups that exercise schema objects and generated SQL: introspection, DDL round-trip, filters, count, row
@@ -73,6 +73,47 @@ export function introspectionGroup(ctx: SuiteContext): void {
     });
     expect(completion.tables.map((t) => t.name)).toContain('ft_customers');
     expect(await ctx.session.introspector.ddl(ctx.ref('ft_customers'))).toContain('ft_customers');
+  });
+}
+
+/**
+ * SQL-12: the introspector reports each catalog statement through `opts.onStatement` before the call settles. Calls
+ * that must reach the catalog report at least one statement; every report is well formed. Runs only when the driver
+ * opts in with `options.introspectionStatements`.
+ */
+export function introspectionStatementsGroup(ctx: SuiteContext): void {
+  const enabled = ctx.options.introspectionStatements === true;
+  const scope = () => ({ database: ctx.ref('x').database, schema: ctx.defaultSchema });
+  const calls: [string, boolean, (opts: IntrospectOptions) => Promise<unknown>][] = [
+    ['databases', false, (o) => ctx.session.introspector.databases(o)],
+    ['schemas', false, (o) => ctx.session.introspector.schemas(ctx.ref('x').database, o)],
+    ['objects', true, (o) => ctx.session.introspector.objects(scope(), undefined, o)],
+    ['table', true, (o) => ctx.session.introspector.table(ctx.ref('ft_customers'), o)],
+    ['ddl', true, (o) => ctx.session.introspector.ddl(ctx.ref('ft_customers'), o)],
+    ['completion', true, (o) => ctx.session.introspector.completion(scope(), o)],
+    ['types', false, (o) => ctx.session.introspector.types(ctx.ref('x').database, o)],
+    ['estimateCount', false, (o) => ctx.session.introspector.estimateCount(ctx.ref('ft_big'), o)],
+  ];
+
+  for (const [method, required, call] of calls) {
+    it.skipIf(!enabled)(`reports the statements ${method}() sends`, async () => {
+      const statements: IntrospectionStatement[] = [];
+      await call({ onStatement: (s) => statements.push(s) });
+      if (required) expect(statements.length).toBeGreaterThan(0);
+      for (const s of statements) {
+        expect(s.sql).toMatch(/\S/);
+        expect(Number.isNaN(Date.parse(s.startedAt))).toBe(false);
+        expect(s.durationMs).toBeGreaterThanOrEqual(0);
+        expect(s.status).toBe('ok');
+        expect(s.error).toBeNull();
+        if (s.rowCount !== null) expect(Number.isInteger(s.rowCount) && s.rowCount >= 0).toBe(true);
+      }
+    });
+  }
+
+  it.skipIf(!enabled)('still answers without options', async () => {
+    const nodes = await ctx.session.introspector.objects(scope());
+    expect(nodes.map((n) => n.ref.name)).toContain('ft_customers');
   });
 }
 
