@@ -48,6 +48,11 @@ export class Welcome {
     await this.page.keyboard.press('Delete');
   }
 
+  /** The error the "Connecting…" dialog shows when opening fails. */
+  openingError(): Locator {
+    return this.page.getByTestId('connections.opening.error');
+  }
+
   /** The "Connecting…" dialog shown while a connection opens. */
   opening(): Locator {
     return this.page.getByTestId('connections.opening');

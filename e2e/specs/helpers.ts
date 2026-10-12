@@ -2,7 +2,15 @@ import { _electron as electron, type ElectronApplication, type Page } from '@pla
 import type { ConnectionConfig } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 
-import { appEnv, closeApp, mainEntry, packagedExecutable, reloadApp, waitForWelcome } from '../fixtures/app';
+import {
+  appEnv,
+  closeApp,
+  mainEntry,
+  mainHookFor,
+  packagedExecutable,
+  reloadApp,
+  waitForWelcome,
+} from '../fixtures/app';
 import { type Editor, pagesFor } from '../pages';
 import { sqliteConnection } from '../seed/connections';
 import { loadFixture } from '../seed/fixtures';
@@ -39,7 +47,7 @@ export async function stubFileDialogs(
 /** Starts another instance of the app with extra command-line arguments or environment. Close it with closeApp. */
 export async function launchWith(
   dataDir: string,
-  options: { args?: string[]; env?: Record<string, string> } = {},
+  options: { args?: string[]; env?: Record<string, string>; welcome?: boolean } = {},
 ): Promise<{ app: ElectronApplication; page: Page }> {
   const env = { ...appEnv(dataDir), ...options.env };
   const args = options.args ?? [];
@@ -48,8 +56,19 @@ export async function launchWith(
       ? await electron.launch({ executablePath: packagedExecutable(), args, env })
       : await electron.launch({ args: [mainEntry, ...args], env });
   const page = await app.firstWindow();
-  await waitForWelcome(page);
+  // A relaunch restores the last workspace, which may not be the welcome view.
+  if (options.welcome ?? true) await waitForWelcome(page);
+  else await pagesFor(page).shell.root.waitFor();
   return { app, page };
+}
+
+/** Opens a new window (the test hook does what "New window" does) and waits for its welcome view. */
+export async function openNewWindow(app: ElectronApplication): Promise<Page> {
+  const opened = app.waitForEvent('window');
+  await mainHookFor(app)('newWindow', {});
+  const page = await opened;
+  await waitForWelcome(page);
+  return page;
 }
 
 export { closeApp };

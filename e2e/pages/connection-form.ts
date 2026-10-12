@@ -8,7 +8,7 @@ export interface HopFields {
   host?: string;
   port?: number;
   user?: string;
-  auth?: 'password' | 'key' | 'agent' | 'keyboard-interactive';
+  auth?: 'auto' | 'password' | 'key' | 'agent' | 'keyboardInteractive';
   keyFile?: string;
 }
 
@@ -87,6 +87,16 @@ export class ConnectionForm {
       if (hop.auth !== undefined) await id('auth').selectOption(hop.auth);
       if (hop.keyFile !== undefined) await id('keyFile').fill(hop.keyFile);
     }
+  }
+
+  /** Clicks "Test" without waiting: an SSH test asks for host keys first. */
+  async startTest(): Promise<void> {
+    await this.page.getByTestId('connections.form.test').click();
+  }
+
+  /** The test's outcome, once shown: its steps or its error. */
+  testOutcome(): Locator {
+    return this.testResult.or(this.testError).first();
   }
 
   /** Runs "Test" and waits for its outcome; returns the result panel. */

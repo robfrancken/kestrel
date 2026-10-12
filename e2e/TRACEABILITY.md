@@ -7,7 +7,7 @@ its ID (`e2e/specs/`), the OSes those run on in CI, the performance benchmark (`
 (`e2e/manual-checks.yaml`) where automation is impractical. `pnpm e2e:trace:check` fails when an ID has no
 coverage or this file is out of date.
 
-**73 requirements:** 9 with automated specs, 9 with performance benchmarks, 0 with only a manual check, 55 missing.
+**73 requirements:** 10 with automated specs, 9 with performance benchmarks, 0 with only a manual check, 54 missing.
 
 | ID       | Requirement                                                                                                                             | Specs                                           | OSes                  | Manual check |
 | -------- | --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- | --------------------- | ------------ |
@@ -15,9 +15,9 @@ coverage or this file is out of date.
 | CONN-2   | Each connection has a color and an environment tag                                                                                      | `connections.spec.ts` (1)                       | macOS, Windows, Linux |              |
 | CONN-3   | Pasting a connection URL fills the form                                                                                                 | `connections.spec.ts` (1)                       | macOS, Windows, Linux |              |
 | CONN-4   | TLS modes `disable`, `prefer`, `require`, `verify-ca` and `verify-full`, with CA, client certificate and client key files               | `connections.spec.ts` (1)                       | Linux                 |              |
-| CONN-5   | SSH tunnels                                                                                                                             | **missing**                                     |                       |              |
+| CONN-5   | SSH tunnels                                                                                                                             | `ssh.spec.ts` (4)                               | Linux                 |              |
 | CONN-6   | Secrets                                                                                                                                 | `connections.spec.ts` (1)                       | macOS, Windows, Linux |              |
-| CONN-7   | Test connection reports each step                                                                                                       | `connections.spec.ts` (2)                       | macOS, Windows, Linux |              |
+| CONN-7   | Test connection reports each step                                                                                                       | `connections.spec.ts` (2), `ssh.spec.ts` (1)    | macOS, Windows, Linux |              |
 | CONN-8   | Several connections can be open at once, one per window                                                                                 | **missing**                                     |                       |              |
 | CONN-9   | Import saved connections from TablePlus, DBeaver, Beekeeper Studio and Sequel Ace                                                       | `connections.spec.ts` (2)                       | macOS, Windows, Linux |              |
 | CONN-10  | Open from the command line                                                                                                              | `connections.spec.ts` (1)                       | macOS, Windows, Linux |              |

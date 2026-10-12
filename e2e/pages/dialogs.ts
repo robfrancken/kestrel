@@ -111,6 +111,23 @@ export class Prompts {
     await expect(this.secret).toBeHidden();
   }
 
+  /**
+   * Answers one keyboard-interactive round, choosing each answer from its prompt's text ("Password:",
+   * "Verification code:"…). Returns without waiting for the dialog to close: a server may ask another round at once.
+   */
+  async answerKeyboardInteractiveBy(answer: (prompt: string) => string): Promise<void> {
+    await expect(this.keyboardInteractive).toBeVisible();
+    const answers = this.keyboardInteractive.locator(
+      '[data-testid^="connections.prompt.keyboardInteractive.answer."]',
+    );
+    for (let index = 0; index < (await answers.count()); index++) {
+      const input = this.page.getByTestId(`connections.prompt.keyboardInteractive.answer.${index}`);
+      const label = await input.evaluate((el) => (el as HTMLInputElement).labels?.[0]?.textContent ?? '');
+      await input.fill(answer(label));
+    }
+    await this.page.getByTestId('connections.prompt.keyboardInteractive.submit').click();
+  }
+
   async answerKeyboardInteractive(answers: string[]): Promise<void> {
     await expect(this.keyboardInteractive).toBeVisible();
     for (const [index, answer] of answers.entries())
