@@ -1,4 +1,4 @@
-import type { CellValue } from '@suite/contracts';
+import type { CellValue, RowRange } from '@suite/contracts';
 import type { GridColumn, RowSource } from '@suite/grid';
 import { computed } from 'vue';
 
@@ -79,4 +79,28 @@ export function createViewSource(base: RowSource, view: () => ColumnView): RowSo
       return permuted;
     },
   };
+}
+
+/**
+ * The grid reports ranges in its view's column positions; results.copy wants the source's. A range over reordered
+ * columns becomes one range per run of consecutive source columns, in view order.
+ */
+export function mapRanges(ranges: readonly RowRange[], map: readonly number[]): RowRange[] {
+  const out: RowRange[] = [];
+  for (const range of ranges) {
+    let start: number | null = null;
+    let previous = -2;
+    for (let view = range.colStart; view < range.colEnd; view++) {
+      const column = map[view] ?? view;
+      if (start !== null && column === previous + 1) {
+        previous = column;
+        continue;
+      }
+      if (start !== null) out.push({ ...range, colStart: start, colEnd: previous + 1 });
+      start = column;
+      previous = column;
+    }
+    if (start !== null) out.push({ ...range, colStart: start, colEnd: previous + 1 });
+  }
+  return out;
 }

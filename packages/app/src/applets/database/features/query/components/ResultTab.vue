@@ -10,6 +10,7 @@ import {
   applyLayout,
   createViewSource,
   emptyLayout,
+  mapRanges,
   type ColumnLayout,
 } from '../../../../../shared/grid/column-layout';
 import { gridLabels } from '../../../../../shared/grid/labels';
@@ -37,10 +38,9 @@ const source = computed(() => editing.source.value);
 // The user's column layout, kept while the result is open: every sort or filter is a new view whose columns would
 // otherwise reset the grid's header state (C2 gap 12).
 const layout = shallowRef<ColumnLayout>(emptyLayout());
-const gridSource = computed(() => {
-  const base = source.value;
-  return createViewSource(base, () => applyLayout(base.columns.value, layout.value));
-});
+// One memoized view per source: the grid reads rows through it, and copy maps its ranges back through `map`.
+const columnView = computed(() => applyLayout(source.value.columns.value, layout.value));
+const gridSource = computed(() => createViewSource(source.value, () => columnView.value));
 // The grid's own text, localized (C2 gap 15).
 const labels = computed<GridLabels>(() =>
   gridLabels(t, 'query.grid', t('query.grid.gridName', { result: props.entry.title })),
@@ -124,6 +124,8 @@ async function onCopy(event: {
     const { text } = await shell.core.client.results.copy({
       resultId: view.info.value.resultId,
       ...event,
+      // The grid's ranges are in the user's column order; the result's positions are what the core copies.
+      ranges: mapRanges(event.ranges, columnView.value.map),
       ...(tableName ? { tableName } : {}),
     });
     await shell.platform.clipboard.writeText(text);

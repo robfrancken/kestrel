@@ -79,6 +79,36 @@ describe('result column layout', () => {
 });
 
 // C2 gap 15 (app half): the result grid's own text comes from the query feature's catalog.
+describe('result copy after a reorder (final review)', () => {
+  it('maps copied column ranges back to the result order', async () => {
+    app = await mountQuery();
+    const tab = await newTab(app, { sql: 'SELECT * FROM customers;' });
+    await runAll(app, tab);
+    const id = tab.run.value?.results[0]?.info.resultId ?? '';
+    await waitFor(`query.result.${id}`);
+    const keys = gridColumnsOf(id).map((c) => c.key);
+    const [first, second] = keys as [string, string];
+    emitFromGrid(id, 'column-reorder', { order: [second, first, ...keys.slice(2)] });
+    await settle();
+    const calls: { method: string; params: unknown }[] = [];
+    const transport = app.transport();
+    const send = transport.send.bind(transport);
+    transport.send = (message) => {
+      if (message.t === 'req') calls.push({ method: message.method, params: message.params });
+      send(message);
+    };
+    // The view's first column is the result's second.
+    emitFromGrid(id, 'copy', {
+      ranges: [{ rowStart: 0, rowEnd: 1, colStart: 0, colEnd: 1 }],
+      format: 'tsv',
+      includeHeaders: false,
+    });
+    await settle(50);
+    const copy = calls.find((c) => c.method === 'results.copy')?.params as { ranges: unknown[] } | undefined;
+    expect(copy?.ranges).toEqual([{ rowStart: 0, rowEnd: 1, colStart: 1, colEnd: 2 }]);
+  });
+});
+
 describe('result grid labels', () => {
   it('passes every grid label, localized', async () => {
     app = await mountQuery();
