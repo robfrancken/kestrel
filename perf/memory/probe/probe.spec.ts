@@ -150,15 +150,24 @@ function osMemory(rows: ProcessRow[], file: string): void {
 
 /** A memory-infra trace with two detailed dumps of every process: its allocators (v8, partition_alloc, malloc, skia, cc…). */
 async function recordMemoryTrace(app: ElectronApplication, file: string): Promise<void> {
-  const written = await app.evaluate(async ({ contentTracing }, target) => {
-    await contentTracing.startRecording({
-      included_categories: ['disabled-by-default-memory-infra'],
-      excluded_categories: ['*'],
-      memory_dump_config: { triggers: [{ mode: 'detailed', periodic_interval_ms: 1500 }] },
-    });
-    await new Promise((resolve) => setTimeout(resolve, 3500));
-    return contentTracing.stopRecording(target);
-  }, file);
+  // PROBE_TRACE_MODE (detailed, light, background) and PROBE_TRACE_BUFFER_KB: how much the trace itself costs.
+  const options = {
+    mode: process.env['PROBE_TRACE_MODE'] ?? 'detailed',
+    bufferKb: Number(process.env['PROBE_TRACE_BUFFER_KB'] ?? '0'),
+  };
+  const written = await app.evaluate(
+    async ({ contentTracing }, [target, options]) => {
+      await contentTracing.startRecording({
+        included_categories: ['disabled-by-default-memory-infra'],
+        excluded_categories: ['*'],
+        ...(options.bufferKb ? { trace_buffer_size_in_kb: options.bufferKb } : {}),
+        memory_dump_config: { triggers: [{ mode: options.mode, periodic_interval_ms: 1500 }] },
+      });
+      await new Promise((resolve) => setTimeout(resolve, 3500));
+      return contentTracing.stopRecording(target);
+    },
+    [file, options] as const,
+  );
   if (written !== file) throw new Error(`The trace went to ${written}, not ${file}`);
 }
 

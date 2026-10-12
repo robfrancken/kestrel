@@ -153,10 +153,13 @@ export async function privateFootprint(
   let byPid: Record<number, number> = {};
   try {
     await app.evaluate(async ({ contentTracing }, target) => {
+      // Light dumps into a small buffer: the trace then costs the processes it measures about nothing (detailed
+      // dumps into the default buffer added ~4.5 MB; perf/MEMORY.md). Light dumps still carry the process totals.
       await contentTracing.startRecording({
         included_categories: ['disabled-by-default-memory-infra'],
         excluded_categories: ['*'],
-        memory_dump_config: { triggers: [{ mode: 'detailed', periodic_interval_ms: 1000 }] },
+        trace_buffer_size_in_kb: 1024,
+        memory_dump_config: { triggers: [{ mode: 'light', periodic_interval_ms: 1000 }] },
       });
       // Long enough for one periodic dump of every process.
       await new Promise((resolve) => setTimeout(resolve, 2500));
