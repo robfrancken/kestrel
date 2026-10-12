@@ -1,0 +1,82 @@
+{
+  "explorer": {
+    "category": "Explorer",
+    "panel": {
+      "title": "Objects",
+      "notConnected": "Open a connection to browse its objects.",
+      "loadFailed": "Couldn't load the objects"
+    },
+    "command": {
+      "switchDatabase": "Switch database",
+      "refresh": "Refresh objects",
+      "reveal": "Reveal in tree",
+      "showDdl": "Show DDL",
+      "copyName": "Copy name",
+      "copyQualifiedName": "Copy qualified name",
+      "copyQuotedName": "Copy quoted name"
+    },
+    "header": {
+      "database": "Database: {name}",
+      "switchDatabase": "Switch database"
+    },
+    "switcher": {
+      "placeholder": "Find a database…",
+      "empty": "No database matches.",
+      "failed": "Couldn't switch the database"
+    },
+    "schemaFilter": {
+      "trigger": "Choose visible schemas",
+      "title": "Visible schemas",
+      "system": "system"
+    },
+    "tree": {
+      "loading": "Loading…",
+      "empty": "No objects",
+      "failed": "Couldn't load: {message}"
+    },
+    "filter": {
+      "placeholder": "Filter objects",
+      "label": "Filter objects by name"
+    },
+    "kind": {
+      "database": "Databases",
+      "schema": "Schemas",
+      "table": "Tables",
+      "partition": "Partitions",
+      "view": "Views",
+      "materializedView": "Materialized views",
+      "foreignTable": "Foreign tables",
+      "function": "Functions",
+      "procedure": "Procedures",
+      "trigger": "Triggers",
+      "sequence": "Sequences",
+      "type": "Types",
+      "index": "Indexes"
+    },
+    "menu": {
+      "failed": "The action failed"
+    },
+    "ddl": {
+      "title": "{kind} {name}",
+      "copy": "Copy",
+      "copied": "DDL copied",
+      "openInQuery": "Open in new query tab",
+      "refresh": "Refresh"
+    },
+    "kindOne": {
+      "database": "Database",
+      "schema": "Schema",
+      "table": "Table",
+      "partition": "Partition",
+      "view": "View",
+      "materializedView": "Materialized view",
+      "foreignTable": "Foreign table",
+      "function": "Function",
+      "procedure": "Procedure",
+      "trigger": "Trigger",
+      "sequence": "Sequence",
+      "type": "Type",
+      "index": "Index"
+    }
+  }
+}

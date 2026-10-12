@@ -1,7 +1,7 @@
 import type { CellValue } from '@suite/contracts';
 
 import { csvFormatter } from './csv';
-import { jsonFormatter } from './json';
+import { jsonFormatter, ndjsonFormatter } from './json';
 import { markdownFormatter } from './markdown';
 import { sqlInsertFormatter } from './sql-insert';
 import { tsvFormatter } from './tsv';
@@ -18,6 +18,7 @@ const FORMATTERS: Record<RowFormat, (options: FormatOptions) => RowFormatter> = 
   tsv: tsvFormatter,
   csv: csvFormatter,
   json: jsonFormatter,
+  ndjson: ndjsonFormatter,
   markdown: markdownFormatter,
   sqlInsert: sqlInsertFormatter,
 };

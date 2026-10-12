@@ -263,6 +263,12 @@ function main(): void {
           core.postMessage({ type: TEST_SECRETS_MESSAGE, id, plaintext });
         }),
       coreDriverCount: () => callCore(async (client) => (await client.drivers.list()).length),
+      appMetrics: () =>
+        app.getAppMetrics().map((metric) => ({
+          type: metric.type,
+          pid: metric.pid,
+          workingSetKb: metric.memory.workingSetSize,
+        })),
     });
   }
 

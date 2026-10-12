@@ -19,10 +19,12 @@ export type GridKeyAction =
   | { type: 'select-all' }
   | { type: 'copy' }
   | { type: 'paste' }
-  /** Enter or F2: reserved for in-cell editing (WP 1.9c). */
+  /** Enter or F2: edit the active cell. */
   | { type: 'edit' }
+  /** A printable key: start editing the active cell with that character. */
+  | { type: 'type'; text: string }
   | { type: 'escape' }
-  /** Delete or Backspace: delete whole selected rows (clearing cells is the editing slice's). */
+  /** Delete or Backspace: delete whole selected rows, or clear the selected cells. */
   | { type: 'delete' }
   /** Space: row detail. */
   | { type: 'open-cell' }
@@ -81,6 +83,8 @@ export function gridKeyAction(event: KeyInput, platform: Platform): GridKeyActio
     case 'F10':
       return shift && !mod ? { type: 'context-menu' } : null;
   }
+  // One printable character (Shift allowed, for capitals) starts an edit; named keys are longer than one.
+  if (!mod && [...event.key].length === 1) return { type: 'type', text: event.key };
   if (!mod || shift) return null;
   switch (event.key.toLowerCase()) {
     case 'a':

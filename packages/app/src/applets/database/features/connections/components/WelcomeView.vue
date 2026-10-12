@@ -31,6 +31,9 @@ const groupChoices = computed(() => [...store.groups].sort((a, b) => a.name.loca
 
 onMounted(() => {
   now.value = new Date();
+  // PERF-1 measures cold start up to this mark: the first frame where the welcome view takes input (04 §6).
+  if (performance.getEntriesByName('welcome-interactive').length === 0)
+    requestAnimationFrame(() => performance.mark('welcome-interactive'));
   void tree.load(core).catch(() => undefined);
 });
 

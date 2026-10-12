@@ -1,0 +1,62 @@
+import type { EngineId, ObjectKind, ObjectRef } from '@suite/contracts';
+import { quoteIdentifier } from '@suite/sql-tools';
+
+import { dialectOf } from './editor-settings';
+
+// "Edit definition" (WP 2.4 item 6): the definition from schema.ddl, rearranged so that running it replaces the
+// object. Only the statement's head changes, or a DROP … IF EXISTS goes before it; the definition itself is kept as
+// the database reported it. This is the only SQL text the feature puts together itself.
+
+const EDITABLE: ReadonlySet<ObjectKind> = new Set([
+  'view',
+  'materializedView',
+  'function',
+  'procedure',
+  'trigger',
+]);
+
+export const editableDefinition = (kind: ObjectKind): boolean => EDITABLE.has(kind);
+
+const WORDS: Partial<Record<ObjectKind, string>> = {
+  view: 'VIEW',
+  materializedView: 'MATERIALIZED VIEW',
+  function: 'FUNCTION',
+  procedure: 'PROCEDURE',
+  trigger: 'TRIGGER',
+};
+
+/** Leading whitespace and comments, then CREATE, with or without OR REPLACE. */
+const HEAD = /^((?:\s|--[^\n]*\n|\/\*[\s\S]*?\*\/)*)(create)(\s+or\s+replace)?(?=\s)/i;
+
+function orReplace(sql: string): string {
+  const match = HEAD.exec(sql);
+  if (!match || match[3]) return sql;
+  const head = `${match[1] ?? ''}${match[2] ?? ''}`;
+  return `${head} OR REPLACE${sql.slice(head.length)}`;
+}
+
+function qualified(ref: ObjectRef, engine: EngineId): string {
+  const dialect = dialectOf(engine);
+  const container = engine === 'postgres' ? ref.schema : ref.database;
+  return [container, ref.name]
+    .filter((part): part is string => part !== null && part !== '')
+    .map((part) => quoteIdentifier(part, dialect))
+    .join('.');
+}
+
+export function rewriteDefinition(sql: string, ref: ObjectRef, engine: EngineId): string {
+  const word = WORDS[ref.kind];
+  if (!word) return sql;
+  if (engine === 'postgres') {
+    // Materialized views and triggers have no CREATE OR REPLACE everywhere; they open as reported.
+    return ref.kind === 'view' || ref.kind === 'function' || ref.kind === 'procedure' ? orReplace(sql) : sql;
+  }
+  if (engine === 'mysql' || engine === 'mariadb') {
+    if (ref.kind === 'view') return orReplace(sql);
+    // Routines and triggers have bodies with semicolons: drop, then recreate inside a DELIMITER block.
+    const body = sql.trim().replace(/;\s*$/, '');
+    return `DROP ${word} IF EXISTS ${qualified(ref, engine)};\n\nDELIMITER $$\n${body}$$\nDELIMITER ;\n`;
+  }
+  if (engine === 'sqlite') return `DROP ${word} IF EXISTS ${qualified(ref, engine)};\n${sql}`;
+  return sql;
+}

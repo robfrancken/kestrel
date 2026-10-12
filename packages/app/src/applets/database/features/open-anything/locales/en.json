@@ -1,0 +1,44 @@
+{
+  "openAnything": {
+    "category": "Navigate",
+    "command": {
+      "show": "Open anything…"
+    },
+    "title": "Open anything",
+    "placeholder": "Find a table, view, routine, saved query or connection. Type > for commands.",
+    "empty": "Nothing matches.",
+    "group": {
+      "recent": "Recent",
+      "objects": "Objects",
+      "savedQueries": "Saved queries",
+      "connections": "Connections"
+    },
+    "kind": {
+      "table": "Table",
+      "partition": "Partition",
+      "view": "View",
+      "materializedView": "Materialized view",
+      "foreignTable": "Foreign table",
+      "function": "Function",
+      "procedure": "Procedure",
+      "trigger": "Trigger",
+      "sequence": "Sequence",
+      "type": "Type",
+      "index": "Index",
+      "database": "Database",
+      "schema": "Schema"
+    },
+    "unavailable": "Nothing can open this yet",
+    "unavailableDetail": "The feature that opens {name} isn't available in this build.",
+    "openFailed": "Couldn't open {name}",
+    "hostKey": {
+      "title": "Trust this host key?",
+      "message": "{host}:{port} presented a {keyType} key with fingerprint {fingerprint}. Connect only if you expected this key.",
+      "confirm": "Trust and connect"
+    },
+    "secret": {
+      "title": "Password needed"
+    },
+    "newWindowHint": "Ctrl/⌘+Enter: new window"
+  }
+}

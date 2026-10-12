@@ -1,0 +1,225 @@
+<script setup lang="ts">
+import type { ConsoleEntry, SafetyOrigin } from '@suite/contracts';
+import { CommonButton, CommonNativeSelect, CommonNativeSelectOption } from '@suite/ui-kit';
+import { Ban, CircleAlert, CircleCheck, CircleSlash, Copy } from '@lucide/vue';
+import { useVirtualList } from '@vueuse/core';
+import { computed, nextTick, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import EmptyState from '../../../../../shared/components/EmptyState.vue';
+import { useShell } from '../../../../../shell/use-shell';
+import { useConsoleLogStore } from '../stores/console';
+
+// The console log panel (WP 2.3 item 9): the active connection's statements, newest last, filtered by origin and
+// status, virtualized. It follows new entries while scrolled to the bottom.
+const shell = useShell();
+const store = useConsoleLogStore();
+const { t, locale } = useI18n();
+
+const ROW_HEIGHT = 24;
+const ORIGINS: SafetyOrigin[] = ['editor', 'grid', 'structure', 'import', 'sqlFile', 'restore', 'app'];
+const STATUSES: ConsoleEntry['status'][] = ['ok', 'error', 'cancelled'];
+const STATUS_ICONS = { ok: CircleCheck, error: CircleAlert, cancelled: CircleSlash } as const;
+const STATUS_CLASSES = {
+  ok: 'text-green-600',
+  error: 'text-destructive',
+  cancelled: 'text-muted-foreground',
+};
+
+const origin = ref<SafetyOrigin | ''>('');
+const status = ref<ConsoleEntry['status'] | ''>('');
+const connectionId = computed(() => shell.context.get('connection.id'));
+
+const forConnection = computed(() => store.entries.filter((e) => e.connectionId === connectionId.value));
+const shown = computed(() =>
+  origin.value === '' && status.value === ''
+    ? forConnection.value
+    : forConnection.value.filter(
+        (e) =>
+          (origin.value === '' || e.origin === origin.value) &&
+          (status.value === '' || e.status === status.value),
+      ),
+);
+
+const { list, containerProps, wrapperProps, scrollTo } = useVirtualList(shown, {
+  itemHeight: ROW_HEIGHT,
+  overscan: 20,
+});
+
+/** Follow new entries only while the view is at the bottom, so reading older ones isn't interrupted. */
+let atBottom = true;
+function onScroll(event: Event): void {
+  const el = event.target as HTMLElement;
+  atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < ROW_HEIGHT * 2;
+}
+watch(
+  () => shown.value.length,
+  async (length) => {
+    if (!atBottom || length === 0) return;
+    await nextTick();
+    scrollTo(length - 1);
+  },
+);
+
+const number = computed(() => new Intl.NumberFormat(locale.value));
+const time = computed(
+  () =>
+    new Intl.DateTimeFormat(locale.value, {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      fractionalSecondDigits: 3,
+      hour12: false,
+    }),
+);
+
+const count = computed(() =>
+  shown.value.length === 1
+    ? t('console-log.countOne')
+    : t('console-log.count', { count: number.value.format(shown.value.length) }),
+);
+
+function duration(ms: number): string {
+  return ms < 1000
+    ? t('console-log.duration.ms', { value: number.value.format(Math.round(ms)) })
+    : t('console-log.duration.s', {
+        value: new Intl.NumberFormat(locale.value, { maximumFractionDigits: 1 }).format(ms / 1000),
+      });
+}
+
+function rows(entry: ConsoleEntry): string {
+  if (entry.rowCount !== null)
+    return entry.rowCount === 1
+      ? t('console-log.rowsOne')
+      : t('console-log.rowsMany', { count: number.value.format(entry.rowCount) });
+  if (entry.rowsAffected !== null)
+    return entry.rowsAffected === 1
+      ? t('console-log.affectedOne')
+      : t('console-log.affectedMany', { count: number.value.format(entry.rowsAffected) });
+  return '';
+}
+
+/** Statements are shown on one line. */
+const oneLine = (sql: string): string => sql.replace(/\s+/g, ' ').trim();
+
+async function copy(entry: ConsoleEntry): Promise<void> {
+  await shell.platform.clipboard.writeText(entry.sql);
+  shell.toasts.show({ kind: 'success', title: t('console-log.copied') });
+}
+
+function clear(): void {
+  if (connectionId.value) store.clear(connectionId.value);
+  atBottom = true;
+}
+</script>
+
+<template>
+  <div class="flex h-full min-h-0 flex-col" data-testid="console-log.panel">
+    <div class="flex shrink-0 items-center gap-1 border-b px-2 py-1 text-xs">
+      <CommonNativeSelect
+        v-model="origin"
+        class="h-6 py-0 text-xs"
+        :aria-label="t('console-log.filter.origin')"
+        data-testid="console-log.filter.origin"
+      >
+        <CommonNativeSelectOption value="">{{ t('console-log.filter.anyOrigin') }}</CommonNativeSelectOption>
+        <CommonNativeSelectOption v-for="o in ORIGINS" :key="o" :value="o">
+          {{ t(`console-log.origin.${o}`) }}
+        </CommonNativeSelectOption>
+      </CommonNativeSelect>
+      <CommonNativeSelect
+        v-model="status"
+        class="h-6 py-0 text-xs"
+        :aria-label="t('console-log.filter.status')"
+        data-testid="console-log.filter.status"
+      >
+        <CommonNativeSelectOption value="">{{ t('console-log.filter.anyStatus') }}</CommonNativeSelectOption>
+        <CommonNativeSelectOption v-for="s in STATUSES" :key="s" :value="s">
+          {{ t(`console-log.status.${s}`) }}
+        </CommonNativeSelectOption>
+      </CommonNativeSelect>
+      <span class="text-muted-foreground ml-auto tabular-nums" data-testid="console-log.count">{{
+        count
+      }}</span>
+      <CommonButton
+        size="icon"
+        variant="ghost"
+        class="size-6"
+        :aria-label="t('console-log.clear')"
+        :title="t('console-log.clear')"
+        data-testid="console-log.clear"
+        @click="clear"
+      >
+        <Ban class="size-3.5" />
+      </CommonButton>
+    </div>
+    <div v-if="shown.length === 0" class="min-h-0 flex-1" data-testid="console-log.empty">
+      <EmptyState
+        :title="t('console-log.empty.title')"
+        :description="
+          forConnection.length > 0 ? t('console-log.empty.noMatch') : t('console-log.empty.description')
+        "
+      />
+    </div>
+    <div
+      v-else
+      v-bind="containerProps"
+      class="min-h-0 flex-1 font-mono text-xs"
+      role="log"
+      :aria-label="t('console-log.panel.list')"
+      data-testid="console-log.list"
+      @scroll.passive="onScroll"
+    >
+      <div v-bind="wrapperProps">
+        <div
+          v-for="{ data: entry } in list"
+          :key="entry.id"
+          class="group hover:bg-accent/50 flex items-center gap-2 px-2"
+          :style="{ height: `${ROW_HEIGHT}px` }"
+          :data-origin="entry.origin"
+          :data-status="entry.status"
+          data-testid="console-log.entry"
+        >
+          <span class="text-muted-foreground shrink-0 tabular-nums">{{
+            time.format(new Date(entry.startedAt))
+          }}</span>
+          <span class="bg-muted shrink-0 rounded px-1 font-sans">{{
+            t(`console-log.origin.${entry.origin}`)
+          }}</span>
+          <component
+            :is="STATUS_ICONS[entry.status]"
+            class="size-3.5 shrink-0"
+            :class="STATUS_CLASSES[entry.status]"
+            role="img"
+            :aria-label="t(`console-log.status.${entry.status}`)"
+          />
+          <span class="text-muted-foreground w-14 shrink-0 text-right tabular-nums">
+            {{ duration(entry.durationMs) }}
+          </span>
+          <span class="text-muted-foreground w-24 shrink-0 truncate font-sans tabular-nums">{{
+            rows(entry)
+          }}</span>
+          <span class="min-w-0 flex-1 truncate" :title="entry.sql">{{ oneLine(entry.sql) }}</span>
+          <span
+            v-if="entry.error"
+            class="text-destructive max-w-[40%] shrink truncate font-sans"
+            :title="entry.error"
+          >
+            {{ entry.error }}
+          </span>
+          <CommonButton
+            size="icon"
+            variant="ghost"
+            class="size-5 shrink-0"
+            :aria-label="t('console-log.copy')"
+            :title="t('console-log.copy')"
+            data-testid="console-log.entry.copy"
+            @click="copy(entry)"
+          >
+            <Copy class="size-3" />
+          </CommonButton>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
