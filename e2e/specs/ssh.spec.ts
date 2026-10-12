@@ -1,6 +1,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { createHmac } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { type AddressInfo, connect, createServer, type Socket } from 'node:net';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
@@ -13,7 +14,7 @@ import { pagesFor } from '../pages';
 import { draft, saveConnection, sshKeyFile, sshPostgresConnection } from '../seed/connections';
 import { querySql } from '../seed/fixtures';
 import { testEnv } from '../seed/test-env';
-import { closeApp, launchWith, openNewWindow } from './helpers';
+import { closeApp, launchWith, newQuery, openNewWindow } from './helpers';
 
 // SSH tunnels (00 §4 CONN-5, and CONN-7's SSH hops) through the Docker bastions: bastion-a → bastion-b → pg-private.
 // Host-key changes are made in the app's own known-hosts store rather than with `pnpm test:env:swap-host-key`, which
@@ -317,6 +318,97 @@ test(
       }
     } finally {
       agent.kill();
+    }
+  },
+);
+
+test(
+  'a dropped tunnel reconnects by itself, and the next query runs',
+  { tag: ['@CONN-5'] },
+  async ({ page, core }) => {
+    // A local TCP proxy in front of bastion-a: cutting its sockets drops the tunnel without touching the shared
+    // bastions, while the proxy keeps listening for the reconnect.
+    const { BASTION_A, BASTION_B, PRIVATE_DATABASES, testCredentials } = await testEnv();
+    const sockets = new Set<Socket>();
+    const proxy = createServer((client) => {
+      const upstream = connect(BASTION_A.port, BASTION_A.host);
+      for (const socket of [client, upstream]) {
+        sockets.add(socket);
+        socket.on('close', () => sockets.delete(socket));
+        socket.on('error', () => undefined);
+      }
+      client.pipe(upstream).pipe(client);
+      client.on('close', () => upstream.destroy());
+      upstream.on('close', () => client.destroy());
+    });
+    await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve));
+    const proxyPort = (proxy.address() as AddressInfo).port;
+    try {
+      const credentials = testCredentials();
+      const keyFile = await sshKeyFile();
+      const target = PRIVATE_DATABASES.find((database) => database.service === 'pg-private');
+      if (!target) throw new Error('pg-private is missing.');
+      await saveConnection(
+        core,
+        draft('postgres', {
+          name: 'flaky-network',
+          host: target.host,
+          port: target.port,
+          user: 'postgres',
+          database: 'postgres',
+          ssh: {
+            hops: [
+              {
+                alias: null,
+                host: '127.0.0.1',
+                port: proxyPort,
+                user: credentials.sshUser,
+                auth: 'key',
+                keyFile,
+              },
+              {
+                alias: null,
+                host: BASTION_B.host,
+                port: BASTION_B.port,
+                user: credentials.sshUser,
+                auth: 'key',
+                keyFile,
+              },
+            ],
+          },
+          secrets: { dbPassword: credentials.pgPassword },
+          secretPolicy: { dbPassword: 'store' },
+        }),
+      );
+      await reloadApp(page);
+      await connectAccepting(page, 'flaky-network', 'acceptAndSave');
+      const { shell } = pagesFor(page);
+      const editor = await newQuery(page);
+      await editor.type('SELECT 41 + 1 AS answer');
+      await editor.run();
+      await expect.poll(() => shell.resultGrid().cellText(0, 'answer'), { timeout: 20_000 }).toBe('42');
+
+      // The network drops.
+      expect(sockets.size).toBeGreaterThan(0);
+      for (const socket of sockets) socket.destroy();
+
+      // The next run works again once the tunnel is back, with nothing for the user to do.
+      await expect
+        .poll(
+          async () => {
+            await editor.run();
+            return shell
+              .resultGrid()
+              .cellText(0, 'answer')
+              .catch(() => '');
+          },
+          { timeout: 60_000, intervals: [2_000] },
+        )
+        .toBe('42');
+      expect(sockets.size).toBeGreaterThan(0);
+    } finally {
+      proxy.close();
+      for (const socket of sockets) socket.destroy();
     }
   },
 );
