@@ -306,7 +306,11 @@ describe.each(SERVERS)('introspection: $label', (server: TestServer) => {
       columns: null,
     });
     expect(completion.tables.some((t) => t.schema === 'mysql')).toBe(false);
-    expect(completion.functions).toEqual([{ schema: database, name: 'twice', signature: null }]);
+    expect(completion.functions.filter((f) => f.schema !== null)).toEqual([
+      { schema: database, name: 'twice', signature: null },
+    ]);
+    // The built-ins come without a schema (#71).
+    expect(completion.functions).toContainEqual({ schema: null, name: 'ifnull', signature: null });
     expect(completion.truncated).toBe(false);
   });
 
