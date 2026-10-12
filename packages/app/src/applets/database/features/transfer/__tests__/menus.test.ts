@@ -108,6 +108,31 @@ describe('tableToolbar', () => {
     });
     expect(shown(m, context())).toBe(false);
   });
+
+  // #79: the table browser's Export… exports what the table shows.
+  it("exports with the table's filters and sort", () => {
+    const m = entry('tableToolbar', 'transfer.export');
+    const filters = {
+      type: 'group' as const,
+      id: 'g',
+      enabled: true,
+      op: 'and' as const,
+      items: [
+        {
+          type: 'condition' as const,
+          id: 'c',
+          enabled: true,
+          column: 'id',
+          operator: 'eq' as const,
+          value: 1,
+        },
+      ],
+    };
+    const sort = [{ column: 'id', direction: 'desc' as const }];
+    expect(m.args?.(context({ target: { ref: ref('table'), filters, sort } }))).toEqual({
+      source: { kind: 'table', ref: ref('table'), filters, sort },
+    });
+  });
 });
 
 describe('resultToolbar', () => {

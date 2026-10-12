@@ -1,5 +1,6 @@
 import type { ExportSource, ObjectRef } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { reactive } from 'vue';
 
 import { useJobsStore } from '../stores/jobs';
 import {
@@ -175,6 +176,18 @@ describe('export dialog: start', () => {
     expect(byTestId('transfer.export.dialog')).toBeNull();
     const jobs = useJobsStore();
     expect(jobs.jobs.some((j) => j.kind === 'export' && j.title.includes('/tmp/orders.tsv'))).toBe(true);
+  });
+
+  // #79: a source held in reactive state (the table browser's filters) still crosses the message port.
+  it('sends params that can be structured-cloned when the source is reactive', async () => {
+    const a = await openExport(reactive(structuredClone(tableSource)) as ExportSource);
+    const calls = watchRequests(a);
+    await type('transfer.export.path', '/tmp/orders.csv');
+    await click('transfer.export.start');
+    await settle(20);
+    const [params] = paramsOf(calls, 'transfer.export');
+    expect(() => structuredClone(params)).not.toThrow();
+    expect(params).toMatchObject({ source: tableSource });
   });
 
   it('sends only the SQL options for SQL', async () => {

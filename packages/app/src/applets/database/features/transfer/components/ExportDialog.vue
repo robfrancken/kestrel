@@ -84,7 +84,8 @@ async function start(): Promise<void> {
   error.value = null;
   try {
     await ctx.core.transfer.export({
-      source: current,
+      // The source sits in the store's reactive state; a proxy can't cross the message port (#79).
+      source: JSON.parse(JSON.stringify(current)) as ExportSource,
       format: format.value,
       options: optionsFor(format.value, state.value),
       filePath: path.value.trim(),

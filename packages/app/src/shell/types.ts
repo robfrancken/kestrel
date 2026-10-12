@@ -6,6 +6,7 @@ import type {
   EditValue,
   EngineId,
   EnvironmentTag,
+  FilterGroup,
   KeybindingSpec,
   MenuId,
   ObjectRef,
@@ -13,6 +14,7 @@ import type {
   SafeModeLevel,
   SafetyOrigin,
   SettingKey,
+  SortSpec,
   TabState,
 } from '@suite/contracts';
 import type { GridColumn } from '@suite/grid';
@@ -256,6 +258,9 @@ export type MenuContext = ContextKeys & {
     connectionId?: string;
     tabId?: string;
     resultId?: string;
+    /** The table browser's applied filters and sort, as plain data (its toolbar's Export… exports what it shows). */
+    filters?: FilterGroup | null;
+    sort?: SortSpec[];
   };
 };
 
