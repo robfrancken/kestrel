@@ -8,12 +8,8 @@ import { byTestId, openSettings, resetDocument, settle, waitFor } from './helper
 // WP 2.7 acceptance criterion 1: every key in the settings schema (02 §11) is editable from some section. The app
 // runs with the features that exist (discovery), so sections from WP 2.5 and 2.6 count as soon as they merge.
 
-/** Keys whose section belongs to a work package that hasn't merged yet. */
-const ALLOWED_GAPS: Partial<Record<SettingKey, string>> = {
-  'safety.defaultLevels': 'WP 2.6 (Safety section)',
-  'safety.typedConfirmationForProduction': 'WP 2.6 (Safety section)',
-  'transfer.toolPaths': 'WP 2.5 (Transfer tool paths)',
-};
+/** Keys no section edits yet, each with the work package that will add it. None today. */
+const ALLOWED_GAPS: Partial<Record<SettingKey, string>> = {};
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -44,5 +40,17 @@ describe('settings coverage', () => {
     expect(missing).toEqual([]);
     // Every rendered key is a real one: a typo in a section's keys shows up here.
     expect([...rendered].filter((key) => !(SETTING_KEYS as string[]).includes(key))).toEqual([]);
+  });
+
+  it('finds the Safety settings by searching (APP-8)', async () => {
+    app = await mountTestApp({ features: discoverFeatures(), catalogs: discoverFeatureLocales() });
+    await openSettings(app);
+    const search = byTestId('settings.search') as HTMLInputElement;
+    for (const query of ['typed confirmation', 'default levels']) {
+      search.value = query;
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+      await settle();
+      expect(byTestId('settings.section.safety'), query).not.toBeNull();
+    }
   });
 });
