@@ -1,0 +1,59 @@
+import { expect, test, type Page } from '@playwright/test';
+
+import { openApp, startMockApp, type MockApp } from '../_harness';
+import { activate, openByKeyboard, openTableByKeyboard, tabTo } from './keyboard';
+
+test.describe.configure({ timeout: 150_000 });
+
+let app: MockApp;
+test.beforeAll(async () => {
+  app = await startMockApp();
+});
+test.afterAll(async () => {
+  await app.close();
+});
+
+// WP 3.6 Task 2 (Review Focus 3): with prefers-reduced-motion, dialogs, overlays, menus and toasts don't animate.
+
+/** The longest animation or transition on elements matching `selector`, in ms. */
+const longestMotion = (page: Page, selector: string): Promise<number> =>
+  page.evaluate((sel) => {
+    const ms = (value: string) =>
+      Math.max(
+        ...value.split(',').map((v) => (v.trim().endsWith('ms') ? parseFloat(v) : parseFloat(v) * 1000)),
+      );
+    let longest = 0;
+    for (const el of document.querySelectorAll(sel)) {
+      for (const node of [el, ...el.querySelectorAll('*')]) {
+        const style = getComputedStyle(node);
+        longest = Math.max(longest, ms(style.animationDuration), ms(style.transitionDuration));
+      }
+    }
+    return longest;
+  }, selector);
+
+test('dialogs, overlays, menus and toasts have no motion under prefers-reduced-motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openApp(page, app);
+  await activate(page, 'connections.welcome.new');
+  await expect(page.getByTestId('connections.form')).toBeVisible();
+  expect(await longestMotion(page, '[role="dialog"], [data-slot="dialog-overlay"]')).toBeLessThanOrEqual(
+    0.01,
+  );
+  await page.keyboard.press('Escape');
+
+  await openByKeyboard(page, 'local.sqlite');
+  await openTableByKeyboard(page, 'customers');
+  await activate(page, 'grid.header.menu');
+  await expect(page.getByTestId('grid.columnMenu.hide')).toBeVisible();
+  expect(await longestMotion(page, '[role="menu"]')).toBeLessThanOrEqual(0.01);
+  await page.keyboard.press('Escape');
+
+  // A toast: Copy diagnostics confirms with one.
+  await page.keyboard.press('ControlOrMeta+Shift+P');
+  await page.keyboard.type('Copy diagnostics');
+  await page.keyboard.press('Enter');
+  const toast = page.locator('[data-sonner-toast]').first();
+  await expect(toast).toBeVisible();
+  expect(await longestMotion(page, '[data-sonner-toast]')).toBeLessThanOrEqual(0.01);
+});
