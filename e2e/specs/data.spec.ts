@@ -425,18 +425,10 @@ test(
   },
 );
 
-test.fail(
+// Past the browser's maximum element height the grid scrolls through a capped, scaled canvas (#69).
+test(
   'a 1,000,000-row result scrolls to its last row',
-  {
-    tag: ['@DATA-1'],
-    annotation: {
-      type: 'bug',
-      description:
-        'The grid caps its scroll height at 16,777,216 px (2^24): at the bottom of a 1,000,000-row result the last ' +
-        'row on screen is about 699,059, so the last ~300,000 rows cannot be reached ' +
-        '(https://github.com/robfrancken/FreeTable/issues/69).',
-    },
-  },
+  { tag: ['@DATA-1'] },
   async ({ page, core, dataDir }) => {
     const results = await millionRows(page, core, dataDir);
     await results.select(0, 'i');
