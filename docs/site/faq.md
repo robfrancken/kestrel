@@ -1,0 +1,81 @@
+# FAQ
+
+## Is it really free?
+
+Yes. Every feature is free, for everyone, forever. There's no paid tier, no trial, no licence key, no limit on tabs, windows or filters, and no account to create. {brand} is open source under the MIT licence.
+
+## Which databases does it support?
+
+PostgreSQL 14 to 18, MySQL 8.0, 8.4 and 9.x, MariaDB 10.11, 11.4 and 11.8, and SQLite files. Hosted PostgreSQL such as Amazon RDS, Aurora, Supabase and Neon should work too, through the same driver. More engines are planned.
+
+## Does {brand} collect any data about me?
+
+No. {brand} has no telemetry and no analytics of any kind. It connects only to:
+
+- the databases you connect to;
+- the SSH hosts you connect through;
+- GitHub, to check for updates, if **Check for updates** is on in **Settings → General**.
+
+Logs stay on your computer. Nothing is sent anywhere unless you copy it yourself, for example with **Copy diagnostics** for a bug report.
+
+## Does it work offline?
+
+Yes. {brand} needs no internet connection, only a way to reach your databases. The update check simply fails quietly when you're offline.
+
+## How are my passwords stored?
+
+Passwords, SSH key passphrases and SSH passwords are encrypted with your operating system's secret store:
+
+- **macOS:** the Keychain.
+- **Windows:** DPAPI, tied to your Windows account.
+- **Linux:** your desktop's keyring, such as GNOME Keyring or KWallet.
+
+Only the encrypted form is saved. A saved password is **write-only**: you can replace or delete it, but {brand} never shows it again, and it is never sent to the app's window, written to a log or included in an error message. It's decrypted only for the moment it takes to connect.
+
+If you'd rather not save a password at all, set it to **Ask every time** in the connection form, and {brand} asks when you connect.
+
+On Linux without a keyring, secrets could only be obfuscated, not truly encrypted. {brand} detects this, warns you, and asks for passwords each time unless you choose to store them. See [secret storage on Linux](./troubleshooting.md#secret-storage-on-linux).
+
+## Can I share my connections?
+
+Yes. Export connections to a file and import it on another computer or give it to a colleague. Exported files never contain passwords or passphrases. You can also [import connections from other apps](./migrate/tableplus.md).
+
+## How does {brand} keep production safe?
+
+Each connection has an environment, and production connections ask before anything that changes data. A destructive statement on production also asks you to type the connection's name, and a connection can be made fully read-only. Every change made from the grid or structure editor shows its exact SQL before it runs. [Safety](./guide/safety.md) has the details.
+
+## How secure is the app itself?
+
+- The window that shows your data has no direct access to your computer, your databases or your secrets. It asks a separate background process, which runs the queries.
+- The window never loads anything from the internet. Links open in your browser.
+- SSH host keys are checked against your known hosts. A changed key always stops the connection.
+- SSH agent forwarding is never turned on.
+- Updates are verified with their signature before they install.
+
+Found a security problem? Please report it privately, as the project's `SECURITY.md` explains.
+
+## Where is my data stored?
+
+{brand} keeps your connections, groups, query history, saved queries, drafts, settings and encrypted secrets in one folder:
+
+| System  | Folder                                              |
+| ------- | --------------------------------------------------- |
+| macOS   | `~/Library/Application Support/{brand}`             |
+| Windows | `%APPDATA%\{brand}`                                 |
+| Linux   | `~/.config/{brand}` (or `$XDG_CONFIG_HOME/{brand}`) |
+
+Inside it:
+
+- a SQLite database (a `.db` file) holds your connections, history, saved queries, settings and encrypted secrets;
+- `logs/` holds the log files (**Settings → Privacy and diagnostics → Open logs folder** opens it);
+- `windows.json` remembers your windows' size and position.
+
+Large query results may be written temporarily to your system's temp folder while you work; they're deleted when {brand} quits.
+
+## Can I move my settings to another computer?
+
+Yes. Use **Export settings** and **Import settings** in Settings, and export your connections from the welcome screen. Saved passwords don't travel; you'll be asked for them the first time you connect.
+
+## Does {brand} change my other apps' files when I import from them?
+
+No. The import wizard only reads their files, never changes them, and nothing leaves your computer.

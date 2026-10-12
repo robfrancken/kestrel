@@ -1,0 +1,65 @@
+name: docs
+
+# Builds the docs site (docs/site), checks its links and deploys it to GitHub Pages from main.
+# Pull requests only build and check. Deploying needs Settings → Pages → Source: "GitHub Actions".
+
+on:
+  pull_request:
+    paths: ['docs/site/**', 'packages/brand/**', 'packages/app/src/**', '.github/workflows/docs.yml']
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build and check links
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Unit tests (brand substitution, shortcuts export up to date)
+        run: pnpm docs:test
+      - name: Build (fails on dead internal links)
+        run: pnpm docs:build
+        env:
+          DOCS_BASE: /${{ github.event.repository.name }}/
+      - name: No unreplaced {brand} placeholder in the built site
+        run: '! grep -r "{brand}" docs/site/.vitepress/dist'
+      - name: Check external links
+        uses: lycheeverse/lychee-action@v2
+        with:
+          args: --no-progress --root-dir docs/site/.vitepress/dist --exclude-path docs/site/.vitepress/dist/assets 'docs/site/.vitepress/dist/**/*.html'
+          fail: true
+      - uses: actions/upload-pages-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          path: docs/site/.vitepress/dist
+
+  deploy:
+    name: deploy to GitHub Pages
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
