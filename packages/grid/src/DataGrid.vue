@@ -99,6 +99,7 @@ const emit = defineEmits<{
   'column-resize': [{ column: string; width: number }];
   'column-reorder': [{ order: string[] }];
   'column-visibility': [{ hidden: string[] }];
+  'column-pin': [{ pinned: string[] }];
   'selection-change': [{ ranges: RowRange[]; active: { row: number; column: string } | null }];
   'delete-rows': [{ rows: number[] }];
   'open-cell': [{ row: number; column: string }];
@@ -166,6 +167,11 @@ const hiddenKeys = computed<ReadonlySet<string>>(
     columnState.value.hidden ??
     new Set(props.source.columns.value.filter((column) => column.hidden).map((column) => column.key)),
 );
+const pinnedKeys = computed<ReadonlySet<string>>(
+  () =>
+    columnState.value.pinned ??
+    new Set(props.source.columns.value.filter((column) => column.pinned).map((column) => column.key)),
+);
 const columnOrder = computed<string[]>(() => [
   ...(columnState.value.order ?? props.source.columns.value.map((column) => column.key)),
 ]);
@@ -176,7 +182,7 @@ const orderedColumns = computed(() => {
 
 const layout = computed(() =>
   layoutColumns(props.source.columns.value, {
-    state: { ...columnState.value, hidden: hiddenKeys.value },
+    state: { ...columnState.value, hidden: hiddenKeys.value, pinned: pinnedKeys.value },
   }),
 );
 // Rows shown: the source's, then the owner's inserted rows (editState). Inserted rows need the gutter for their
@@ -331,6 +337,15 @@ function setVisible(column: string, visible: boolean): void {
   else hidden.add(column);
   columnState.value = { ...columnState.value, hidden };
   emit('column-visibility', { hidden: columnOrder.value.filter((key) => hidden.has(key)) });
+}
+
+/** Pins a column into the frozen pane or takes it out (DATA-5); the event lists every pinned column. */
+function setPinned(column: string, pinned: boolean): void {
+  const keys = new Set(pinnedKeys.value);
+  if (pinned) keys.add(column);
+  else keys.delete(column);
+  columnState.value = { ...columnState.value, pinned: keys };
+  emit('column-pin', { pinned: columnOrder.value.filter((key) => keys.has(key)) });
 }
 
 // Selection (WP 1.9 items 4 and 5). One shallow state object for the whole grid: cells read it while they
@@ -837,9 +852,11 @@ const px = (value: number) => `${value}px`;
                     :column="column.key"
                     :columns="orderedColumns"
                     :hidden="hiddenKeys"
+                    :pinned="pinnedKeys.has(column.key)"
                     :labels="labels"
                     @hide="setVisible($event, false)"
                     @toggle="(key, visible) => setVisible(key, visible)"
+                    @pin="setPinned"
                   />
                 </template>
               </HeaderCell>
@@ -867,9 +884,11 @@ const px = (value: number) => `${value}px`;
                     :column="column.key"
                     :columns="orderedColumns"
                     :hidden="hiddenKeys"
+                    :pinned="pinnedKeys.has(column.key)"
                     :labels="labels"
                     @hide="setVisible($event, false)"
                     @toggle="(key, visible) => setVisible(key, visible)"
+                    @pin="setPinned"
                   />
                 </template>
               </HeaderCell>

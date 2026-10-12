@@ -23,11 +23,14 @@ Props: `source`, `editState`, `readOnly`, `sort`, `density` (default: follow `da
 English by default, for the owner to localize). A `cell-<column key>` slot replaces a column's renderer and gets
 `{ value, row, column }`.
 
-Events: `sort-change`, `header-filter`, `column-resize`, `column-reorder`, `column-visibility`, `selection-change`,
+Events: `sort-change`, `header-filter`, `column-resize`, `column-reorder`, `column-visibility`, `column-pin`
+(`{ pinned }`: every pinned column, in display order, after the column menu's Pin/Unpin column), `selection-change`,
 `edit`, `set-null`, `insert-row`, `copy`, `paste`, `delete-rows`, `open-cell` and `follow-fk` (payloads in spec 02
 §9.4). The grid shows header
 changes at once from local state and never mutates its columns; the owner persists them, and new columns from the
-owner replace the local state. Colours come only from theme tokens (`--grid-*` and the shadcn tokens);
+owner replace the local state. Text uses `--ft-grid-font-family` (default `--ft-font-mono`) and
+`--ft-grid-font-size` (default 12 px) from `<html>`, which the app sets from the grid font settings; row and header
+heights follow the font size and the density (`src/metrics.ts`: 24/28 px rows at 12 px). Colours come only from theme tokens (`--grid-*` and the shadcn tokens);
 `src/__tests__/theme.test.ts` fails on a hard-coded colour.
 
 ## Selection
@@ -149,7 +152,8 @@ are read from `RowSource.getRow` on every render and never copied; `RowSource.ve
 signal. `ensureRange` is called at most once per animation frame, for the visible rows plus 100 on each side.
 
 Chromium caps an element's height at about 33,554,000 px, so a single scroll element holds up to about
-1,390,000 rows at the compact row height (24 px) and 1,190,000 at the comfortable one (28 px).
+1,390,000 rows at the compact row height (24 px) and 1,190,000 at the comfortable one (28 px), fewer with a
+bigger grid font.
 
 ## Day-one spike: DOM or canvas
 

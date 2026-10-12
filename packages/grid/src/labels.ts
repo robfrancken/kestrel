@@ -4,6 +4,9 @@ export interface GridLabels {
   filter: string;
   columnMenu: string;
   hideColumn: string;
+  /** The column menu's pin item (DATA-5): pin a column into the frozen pane, or take it out. */
+  pinColumn: string;
+  unpinColumn: string;
   columns: string;
   resize: string;
   primaryKey: string;
@@ -51,6 +54,8 @@ export const DEFAULT_LABELS: GridLabels = {
   filter: 'Filter',
   columnMenu: 'Column menu',
   hideColumn: 'Hide column',
+  pinColumn: 'Pin column',
+  unpinColumn: 'Unpin column',
   columns: 'Columns',
   resize: 'Resize column',
   primaryKey: 'Primary key',

@@ -100,5 +100,12 @@ test('header: click sorts, the handle resizes, a drag reorders, the menu hides (
   await page.getByTestId('grid.columnMenu.hide').click();
   expect(await lastEvent(page)).toBe('column-visibility {"hidden":["email"]}');
   await expect(headerCell(page, 'email')).toHaveCount(0);
+
+  // Pin a column from its menu (DATA-5): it moves into the frozen pane, left of the scrolling columns.
+  await headerCell(page, 'active').hover();
+  await headerCell(page, 'active').getByTestId('grid.header.menu').click();
+  await page.getByTestId('grid.columnMenu.pin').click();
+  expect(await lastEvent(page)).toBe('column-pin {"pinned":["id","active"]}');
+  await expect(page.locator('.grid-header-frozen [data-column="active"]')).toHaveCount(1);
   expect(errors).toEqual([]);
 });

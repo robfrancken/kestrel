@@ -119,6 +119,7 @@ function onSort(event: { sort: SortSpec[] }): void {
         @column-resize="log('column-resize', $event)"
         @column-reorder="log('column-reorder', $event)"
         @column-visibility="log('column-visibility', $event)"
+        @column-pin="log('column-pin', $event)"
         @selection-change="log('selection-change', $event)"
         @copy="log('copy', $event)"
         @paste="log('paste', $event)"
