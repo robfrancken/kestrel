@@ -8,7 +8,7 @@ import type { CursorChangeEvent, ErrorMarker, RunEvent, SqlEditorApi, SqlEditorP
 import { baseExtensions, dialectExtensions, readOnlyExtensions, settingsExtensions } from './cm/base';
 import { schemaProviderFacet } from './cm/completion/source';
 import { currentStatement } from './cm/current-statement';
-import { diagnosticsExtensions, errorMarkersSpec } from './cm/diagnostics';
+import { errorMarkersSpec } from './cm/diagnostics';
 import { formatListener } from './cm/format';
 import { EDITOR_COMMANDS, editorKeymap } from './cm/keymap';
 import { runExtensions, runHintText, runListener } from './cm/run';
@@ -92,7 +92,6 @@ onMounted(() => {
         readOnlyCompartment.of(readOnlyExtensions(props.readOnly)),
         providerCompartment.of(schemaProviderFacet.of(props.schemaProvider && toRaw(props.schemaProvider))),
         currentStatement(),
-        diagnosticsExtensions(),
         formatListener.of(() => {
           flushValue();
           emit('format');

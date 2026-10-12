@@ -22,6 +22,7 @@ import type { SqlDialect } from '@suite/sql-tools';
 
 import type { EditorSettings } from '../types';
 import { sqlCompletionSource } from './completion/source';
+import { diagnosticsExtensions } from './diagnostics';
 import { dialectFor, sqlDialect } from './dialects';
 import { themeExtensions } from './theme';
 
@@ -59,7 +60,9 @@ export const settingsExtensions = (settings: EditorSettings): Extension => [
   themeExtensions(settings),
 ];
 
+/** A read-only view has no error-marker gutter: it would be an empty column beside the SQL (WP 3.6, UI-A). */
 export const readOnlyExtensions = (readOnly: boolean): Extension => [
   EditorState.readOnly.of(readOnly),
   EditorView.editable.of(!readOnly),
+  readOnly ? [] : diagnosticsExtensions(),
 ];

@@ -105,6 +105,18 @@ describe('<SqlEditor> component shell', () => {
     expect(view.state.readOnly).toBe(false);
   });
 
+  // WP 3.6, UI-A: a read-only view with line numbers off showed an empty error-marker gutter.
+  it('shows no gutter when readOnly without line numbers, and the lint gutter again when editable', async () => {
+    const { wrapper, view } = await mountEditor({
+      modelValue: 'SELECT 1;',
+      readOnly: true,
+      settings: { ...SETTINGS, lineNumbers: false },
+    });
+    expect(view.dom.querySelector('.cm-gutters')).toBeNull();
+    await wrapper.setProps({ readOnly: false });
+    expect(view.dom.querySelector('.cm-gutter-lint')).not.toBeNull();
+  });
+
   it('exposes focus, setCursor, insertText and revealRange', async () => {
     const { wrapper, view } = await mountEditor({ modelValue: 'SELECT 1;' });
     apiOf(wrapper).setCursor(3);
