@@ -257,3 +257,22 @@ test('backup and restore keep their buttons on screen with a long path', async (
   }
   expect(errors).toEqual([]);
 });
+
+// #85: the import's review dialog opened beside the wizard, whose overlay took the clicks meant for Import.
+test("the import review's Import button takes a mouse click", async ({ page }) => {
+  const errors: string[] = [];
+  await openTestApp(page, errors);
+  await openProdEu(page);
+  await runFromPalette(page, 'Import CSV');
+  await typeInto(page, 'transfer.import.file', '/data/people.csv');
+  for (const step of ['preview', 'target', 'mapping', 'options'] as const) {
+    await page.getByTestId('transfer.import.next').click();
+    await expect(page.getByTestId(`transfer.import.${step}`)).toBeVisible();
+  }
+  await page.getByTestId('transfer.import.start').click();
+  await expect(page.getByTestId('edits.review.sql')).toContainText('INSERT INTO');
+  await page.getByTestId('edits.review.commit').click({ timeout: 5_000 });
+  await confirmSafety(page, /prod-eu/);
+  await expect(page.getByTestId('transfer.import.dialog')).toBeHidden();
+  expect(errors).toEqual([]);
+});
