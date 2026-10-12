@@ -6,6 +6,8 @@ import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'electron-vite';
 import type { Plugin } from 'vite';
 
+import { asciiSource } from './build/ascii-source.mjs';
+
 /**
  * Runtime dependencies the core needs only once a session uses their driver or an SSH tunnel (PERF-2, #62): instead
  * of a top-level require(), the bundle gets stand-ins from src/shared/lazy-module.ts that require the module on first
@@ -40,11 +42,23 @@ function lazyDependencies(): Plugin {
   };
 }
 
+/** The main, core and SQLite worker bundles, ASCII-only: V8 then keeps their source one-byte (build/ascii-source.mjs). */
+function asciiOutput(): Plugin {
+  return {
+    name: 'suite:ascii-output',
+    // After every renderChunk hook: Vite's own esbuild pass would write the escapes back as UTF-8.
+    generateBundle(_options, bundle) {
+      for (const output of Object.values(bundle))
+        if (output.type === 'chunk') output.code = asciiSource(output.code);
+    },
+  };
+}
+
 // Workspace packages are devDependencies, so electron-vite bundles them.
 // Runtime `dependencies` (native or large modules) stay external and ship in node_modules.
 export default defineConfig({
   main: {
-    plugins: [lazyDependencies()],
+    plugins: [lazyDependencies(), asciiOutput()],
     build: {
       // The lazy ones are left to the plugin above, which requires them at run time itself.
       externalizeDeps: { exclude: LAZY_DEPENDENCIES },
