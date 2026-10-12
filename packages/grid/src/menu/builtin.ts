@@ -95,7 +95,12 @@ export function builtinItems(target: GridTarget, ctx: BuiltinContext): GridMenuI
   }
   if (ctx.hasSelection) {
     // JSON, Markdown and INSERT always name the columns; CSV may or may not have a header line.
-    const copyAs = (format: CopyFormat, label: string, includeHeaders = true, id = format): GridMenuItem => ({
+    const copyAs = (
+      format: CopyFormat,
+      label: string,
+      includeHeaders = true,
+      id: string = format,
+    ): GridMenuItem => ({
       type: 'item',
       id: `grid.copyAs.${id}`,
       label,
