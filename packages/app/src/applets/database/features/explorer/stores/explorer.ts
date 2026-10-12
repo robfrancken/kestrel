@@ -7,6 +7,7 @@ import { useWorkspaceStore } from '../../../../../shell/stores/workspace';
 import type { FeatureContext } from '../../../../../shell/types';
 import { createDebouncedSearch } from '../composables/filter';
 import { affectedScopes, type Invalidation } from '../composables/invalidation';
+import { versionLabel } from '../composables/version-label';
 import { groupId, objectId, scopeKey } from '../composables/tree-model';
 
 // The explorer's state for the active connection (WP 2.1). The top level is a list of scopes: the visible schemas
@@ -65,6 +66,13 @@ export const useExplorerStore = defineStore('explorer', () => {
   const info = computed(() => (connectionId.value ? (connections.infos[connectionId.value] ?? null) : null));
   const capabilities = computed<DriverCapabilities | null>(() => info.value?.capabilities ?? null);
   const config = computed(() => connections.byId(connectionId.value));
+  /** Each engine's display name, from drivers.list, for the header's server version. */
+  const engineNames = shallowRef<ReadonlyMap<string, string>>(new Map());
+  const serverVersion = computed(() =>
+    info.value
+      ? versionLabel(info.value.serverVersion, engineNames.value.get(info.value.engine) ?? null)
+      : '',
+  );
   const tabSet = (): { database: string | null; schema: string | null } | null =>
     workspace.connections.find((c) => c.connectionId === connectionId.value) ?? null;
 
@@ -381,6 +389,11 @@ export const useExplorerStore = defineStore('explorer', () => {
   function bind(context: FeatureContext): () => void {
     ctx = context;
     const unlisten = context.core.on('schema.invalidated', (event) => void invalidated(event));
+    void context.core.drivers.list().then(
+      (list) => (engineNames.value = new Map(list.map((d) => [d.engine, d.displayName]))),
+      // Without the names the header shows the server's own version string.
+      () => undefined,
+    );
     const stop = watch(
       () => [workspace.activeConnectionId, connections.infos] as const,
       () => void follow(),
@@ -421,6 +434,7 @@ export const useExplorerStore = defineStore('explorer', () => {
     searchHits,
     setFilter,
     info,
+    serverVersion,
     capabilities,
     config,
     scopes,
