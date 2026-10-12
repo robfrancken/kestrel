@@ -91,6 +91,14 @@ export class EditsReview {
     await expect(this.root).toBeHidden();
   }
 
+  /** Commits from the keyboard: focus the button, press Enter. */
+  async commitWithKeyboard(): Promise<void> {
+    await expect(this.root).toBeVisible();
+    await this.page.getByTestId('edits.review.commit').focus();
+    await this.page.keyboard.press('Enter');
+    await expect(this.root).toBeHidden();
+  }
+
   async discard(): Promise<void> {
     await this.page.getByTestId('edits.review.discard').click();
     await expect(this.root).toBeHidden();

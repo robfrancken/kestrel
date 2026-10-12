@@ -207,10 +207,10 @@ test.fail(
 
 test(
   'import a CSV into an existing table and into a new one: preview, mapping, type inference, transaction, error policy',
-  { tag: ['@XFER-2'] },
+  { tag: ['@XFER-2', '@SAFE-5'] },
   async ({ page, core, dataDir }) => {
     const connection = await openSqlite(page, core, dataDir);
-    const { shell, transfer } = pagesFor(page);
+    const { shell, transfer, editsReview } = pagesFor(page);
     const csv = path.join(dataDir, 'people.csv');
     writeFileSync(
       csv,
@@ -233,6 +233,12 @@ test(
     await expect(transfer.option('transaction')).toBeVisible();
     await expect(transfer.option('onError')).toBeVisible();
     await transfer.startImport();
+    // The exact SQL first (SAFE-5), then the import runs it.
+    expect((await editsReview.statementTexts()).join('\n')).toMatch(
+      /INSERT INTO "ft_customers" \("email", "name"\)/,
+    );
+    // From the keyboard: a click is intercepted (see the test.fail below).
+    await editsReview.commitWithKeyboard();
     expect(await lastJobStatus(core)).toBe('ok');
     expect(
       await querySql(
@@ -252,8 +258,42 @@ test(
     await transfer.next();
     await transfer.next();
     await transfer.startImport();
+    expect((await editsReview.statementTexts()).join('\n')).toMatch(/CREATE TABLE "ft_people"/);
+    await editsReview.commitWithKeyboard();
     expect(await lastJobStatus(core)).toBe('ok');
     expect(await querySql(core, connection.id, 'SELECT count(*) FROM ft_people')).toEqual([[2]]);
+  },
+);
+
+test.fail(
+  "the import's review can be confirmed with a click",
+  {
+    tag: ['@XFER-2', '@SAFE-5'],
+    annotation: {
+      type: 'bug',
+      description:
+        'The CSV import wizard\'s dialog overlay covers its "Review the import" dialog, so clicking Import is ' +
+        'intercepted and nothing happens; Enter on the focused button works.',
+    },
+  },
+  async ({ page, core, dataDir }) => {
+    const connection = await openSqlite(page, core, dataDir);
+    const { shell, transfer, editsReview } = pagesFor(page);
+    const csv = path.join(dataDir, 'people.csv');
+    writeFileSync(csv, 'id,email,name\n7,kay@example.com,Kay\n');
+    await shell.runCommand('Import CSV', 'transfer.importCsv');
+    await transfer.importFile(csv);
+    await transfer.next();
+    await transfer.importInto('existing', 'ft_customers');
+    await transfer.next();
+    await transfer.next();
+    await transfer.startImport();
+    await expect(editsReview.root).toBeVisible();
+    await page.getByTestId('edits.review.commit').click({ timeout: 5_000 });
+    expect(await lastJobStatus(core)).toBe('ok');
+    expect(await querySql(core, connection.id, 'SELECT name FROM ft_customers WHERE id = 7')).toEqual([
+      ['Kay'],
+    ]);
   },
 );
 
@@ -306,29 +346,32 @@ test(
   },
 );
 
-test.fail(
+test(
   'SQLite: restore by replacing the open database with the backup',
-  {
-    tag: ['@XFER-4'],
-    annotation: {
-      type: 'bug',
-      description:
-        'Known gap at C2 (docs/checkpoints/c2.md): the core refuses to replace a SQLite file while it is open, and restore is only offered on the ' +
-        'open connection, so "replace with backup" always fails.',
-    },
-  },
+  { tag: ['@XFER-4'] },
   async ({ page, core, dataDir }) => {
     const connection = await openSqlite(page, core, dataDir);
-    const { shell, transfer } = pagesFor(page);
+    const { shell, transfer, confirm } = pagesFor(page);
     const backup = path.join(dataDir, 'backup.sqlite');
     await shell.runCommand('Back up', 'transfer.backup');
     await transfer.backupTo(backup);
-    await lastJobStatus(core);
+    expect(await lastJobStatus(core)).toBe('ok');
     await runSql(core, connection.id, 'DELETE FROM ft_orders');
+    const jobsBefore = (await core.jobs.list()).length;
     await shell.runCommand('Restore', 'transfer.restore');
     await transfer.restoreFrom(backup, 'replace');
+    // Replacing is destructive, and closes the connection while the file is swapped: it asks first.
+    await expect(confirm.root).toContainText(/close/i);
+    await confirm.confirm();
+    await expect
+      .poll(async () => (await core.jobs.list()).length, { timeout: 30_000 })
+      .toBeGreaterThan(jobsBefore);
     expect(await lastJobStatus(core)).toBe('ok');
-    expect(await querySql(core, connection.id, 'SELECT count(*) FROM ft_orders')).toEqual([[3]]);
+    await expect
+      .poll(() => querySql(core, connection.id, 'SELECT count(*) FROM ft_orders').catch(() => null), {
+        timeout: 30_000,
+      })
+      .toEqual([[3]]);
   },
 );
 

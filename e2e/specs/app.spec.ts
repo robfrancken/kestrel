@@ -190,21 +190,25 @@ test(
   },
 );
 
-test.fail(
-  'every action is a command: connection and tab actions are in the palette',
-  {
-    tag: ['@APP-4'],
-    annotation: {
-      type: 'bug',
-      description:
-        'Known gap at C2 (docs/checkpoints/c2.md): tab pin, connection duplicate/delete/move, new group, {brand} file export/import and Copy ' +
-        "diagnostics can't be run from the palette or rebound.",
-    },
-  },
-  async ({ page }) => {
+test(
+  'every action is a command: connection, tab and diagnostics actions are in the palette',
+  { tag: ['@APP-4'] },
+  async ({ page, core, dataDir }) => {
+    await openSqlite(page, core, dataDir);
     const { shell } = pagesFor(page);
-    for (const command of ['Duplicate connection', 'New group', 'Copy diagnostics'])
-      await expect((await shell.paletteItems(command)).first(), command).toBeVisible({ timeout: 3_000 });
+    for (const command of [
+      'New connection group',
+      'Export connections',
+      'Copy diagnostics',
+      'Close connection',
+    ])
+      await expect((await shell.paletteItems(command)).first(), command).toBeVisible();
+    await page.keyboard.press('Escape');
+    // And they run: duplicate the open connection from the palette.
+    await shell.runCommand('Duplicate connection', 'connections.duplicate');
+    await expect
+      .poll(async () => (await core.connections.list()).connections.map((c) => c.name).sort())
+      .toEqual(['shop', 'shop copy']);
   },
 );
 

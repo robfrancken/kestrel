@@ -137,7 +137,6 @@ test.describe('on Postgres', () => {
 const SCRIPT =
   'SELECT name FROM ft_customers;\nUPDATE ft_customers SET name = name WHERE id = 1;\nSELECT amount FROM ft_orders;';
 
-// Each run gets a fresh tab: re-running in the same tab hits the bug in the fixme below.
 test(
   'run the statement at the cursor, a selection, or everything; a result tab per statement and messages',
   { tag: ['@SQL-3', '@SQL-4'] },
@@ -173,18 +172,9 @@ test(
   },
 );
 
-// Intermittent (5 of 6 local runs), so not test.fail(): an expected failure that sometimes passes fails the run.
-test.fixme(
+test(
   'running again in the same tab shows the new result',
-  {
-    tag: ['@SQL-3'],
-    annotation: {
-      type: 'bug',
-      description:
-        'Re-running in the same query tab: the new run finishes ("Finished · 3 ms") but its result stays at ' +
-        '"Streaming… 0 rows" with no rows, in about 5 of 6 runs on macOS against SQLite.',
-    },
-  },
+  { tag: ['@SQL-3'] },
   async ({ page, core, dataDir }) => {
     await openSqlite(page, core, dataDir);
     const { shell } = pagesFor(page);
