@@ -168,6 +168,50 @@ describe('counts from a short page', () => {
   });
 });
 
+describe('review fixes', () => {
+  it('counts exactly when a page past the end comes back empty', async () => {
+    app = await mountTable();
+    const controller = await openTable(app, sqliteRef('orders'));
+    await controller.setPage(5);
+    await eventually(() => expect(controller.count.value).toEqual({ count: 2000, exact: true }));
+  });
+
+  it('sorts a view afresh after its base table changed', async () => {
+    app = await mountTable();
+    const core = app.shell.core.client;
+    const view = sqliteRef('active_products', 'view');
+    const sort = [{ column: 'id', direction: 'desc' as const }];
+    const filters = {
+      type: 'group' as const,
+      id: 'g',
+      enabled: true,
+      op: 'and' as const,
+      items: [
+        {
+          type: 'condition' as const,
+          id: 'c',
+          enabled: true,
+          column: 'id',
+          operator: 'gte' as const,
+          value: 0,
+        },
+      ],
+    };
+    const before = await core.table.count({ ref: view, filters, mode: 'exact' });
+    const first = await core.table.page({ ref: view, filters: null, sort, offset: 0, limit: 5 });
+    const id = first.rows[0]?.[0] ?? null;
+    const products = sqliteRef('products');
+    const preview = await core.edits.preview({ ref: products, changes: [{ op: 'delete', key: { id } }] });
+    await core.edits.commit({
+      ref: products,
+      changes: [{ op: 'delete', key: { id } }],
+      ...(preview.confirmation ? { confirmationToken: preview.confirmation.token } : {}),
+    });
+    const after = await core.table.count({ ref: view, filters, mode: 'exact' });
+    expect(after.count).toBe(before.count - 1);
+  });
+});
+
 describe('toolbar', () => {
   const toolbarFeature = defineFeature({
     id: 'toolbar-fixture',

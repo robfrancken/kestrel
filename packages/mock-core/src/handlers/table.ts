@@ -28,7 +28,8 @@ function pick(
       'UNSUPPORTED',
       `The mock core filters and sorts at most ${SCAN_LIMIT.toLocaleString('en')} rows`,
     );
-  const generated = relation.rows.stored() === null;
+  // Only generated tables never change; a view's rows come from its (editable) base table.
+  const generated = relation.kind === 'table' && relation.rows.stored() === null;
   const cacheKey = JSON.stringify([filters, sort]);
   const cached = generated ? orders.get(relation)?.get(cacheKey) : undefined;
   if (cached) return cached;

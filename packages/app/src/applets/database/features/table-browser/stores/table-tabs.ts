@@ -269,6 +269,11 @@ export function createTableTab(ctx: FeatureContext, tabId: string, initial: unkn
       previousSource?.dispose();
       if (previous) void ctx.core.results.close({ resultIds: [previous.resultId] }).catch(() => undefined);
       // A short page is the last one, so it gives the exact total; it beats any estimate still on its way.
+      if (info.rowCount === 0 && payload.value.page > 0) {
+        // Past the end (the estimate overshot, or the table shrank): only an exact count says where it ends.
+        void loadCount('exact');
+        return;
+      }
       if (info.rowCount < pageSize.value) {
         counts++;
         counting.value = false;
@@ -311,7 +316,8 @@ export function createTableTab(ctx: FeatureContext, tabId: string, initial: unkn
   }
 
   async function requery(patch: Partial<TablePayload>, recount: boolean): Promise<void> {
-    if (!(await settlePending())) return;
+    // Nothing staged: start at once, so the page is marked loading (and read-only) from the first moment.
+    if (edits.hasChanges() && !(await settlePending())) return;
     save(patch);
     if ('filters' in patch) filterDraft.value = patch.filters ? plain(patch.filters) : emptyFilter();
     await Promise.all([loadPage(), recount ? loadCount('estimate') : Promise.resolve()]);

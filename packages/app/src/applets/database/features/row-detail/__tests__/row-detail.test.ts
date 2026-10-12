@@ -153,6 +153,16 @@ describe('row detail', () => {
     expect(byTestId('rowDetail.field.qty.null')?.hasAttribute('disabled')).toBe(true);
   });
 
+  it('never reformats JSON it cannot round-trip exactly', async () => {
+    app = await mount();
+    publish(app, {
+      columns: [col('meta', 'json')],
+      values: [{ $t: 'json', v: '{"id": 9007199254740993, "n": 1.0}' }],
+    });
+    await openPanel(app);
+    expect(editor<HTMLTextAreaElement>('meta')?.value).toBe('{"id": 9007199254740993, "n": 1.0}');
+  });
+
   it('is read-only when the row is not editable', async () => {
     app = await mount();
     publish(app, { columns: [col('note', 'text')], values: ['a'], editable: false });

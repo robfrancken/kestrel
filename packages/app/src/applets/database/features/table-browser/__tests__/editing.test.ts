@@ -44,9 +44,9 @@ describe('staging from grid events', () => {
       ranges: [{ rowStart: 2, rowEnd: 3, colStart: 0, colEnd: 2 }],
       active: { row: 2, column: 'code' },
     });
-    c.editing.duplicateSelected();
-    c.editing.onDeleteRows({ rows: [3] });
-    c.editing.onPaste({ anchor: { row: 4, column: 'name' }, matrix: [['Pasted']] });
+    await c.editing.duplicateSelected();
+    await c.editing.onDeleteRows({ rows: [3] });
+    await c.editing.onPaste({ anchor: { row: 4, column: 'name' }, matrix: [['Pasted']] });
     expect(c.edits.pending.value).toBe(6);
     await settle();
     expect(text('tableBrowser.toolbar.pending')).toBe('6 changes');
@@ -124,6 +124,46 @@ describe('staging from grid events', () => {
     const before = c.result.value?.resultId;
     key('F5', { code: 'F5' });
     await eventually(() => expect(c.result.value?.resultId).not.toBe(before));
+  });
+});
+
+describe('review fixes', () => {
+  it("stops publishing the previous page's row when the page changes", async () => {
+    app = await mountTable();
+    const c = await openTable(app, sqliteRef('orders'));
+    await c.source.value?.ensureRange(0, 10);
+    c.editing.onSelection({ ranges: [], active: { row: 5, column: 'id' } });
+    const before = app.shell.services.get('activeRow').get();
+    expect(before?.resultId).toBe(c.result.value?.resultId);
+    await c.setPage(1);
+    await eventually(() => expect(c.page.value).toBe(1));
+    const after = app.shell.services.get('activeRow').get();
+    expect(after === null || after.resultId === c.result.value?.resultId).toBe(true);
+  });
+
+  it('ignores edits while a page is loading', async () => {
+    app = await mountTable();
+    const c = await openTable(app, sqliteRef('countries'));
+    await c.source.value?.ensureRange(0, 5);
+    const loading = c.refresh();
+    c.editing.onEdit({ row: 0, column: 'name', value: 'lost?' });
+    expect(c.edits.pending.value).toBe(0);
+    await loading;
+  });
+
+  it('deletes, duplicates and pastes rows the grid has not fetched yet', async () => {
+    app = await mountTable();
+    const c = await openTable(app, sqliteRef('orders'));
+    await c.setPageSize(5000);
+    await eventually(() => expect(c.result.value?.rowCount).toBe(2000));
+    await c.editing.onDeleteRows({ rows: [1500] });
+    expect(c.edits.pending.value).toBe(1);
+    c.editing.onSelection({
+      ranges: [{ rowStart: 1800, rowEnd: 1802, colStart: 0, colEnd: 1 }],
+      active: null,
+    });
+    await c.editing.duplicateSelected();
+    expect(c.edits.state.value.inserted).toHaveLength(2);
   });
 });
 
@@ -236,7 +276,7 @@ describe('prod-eu', () => {
       kind: 'table',
     });
     await c.source.value?.ensureRange(0, 10);
-    c.editing.onDeleteRows({ rows: [0] });
+    await c.editing.onDeleteRows({ rows: [0] });
     await c.review.start();
     expect(c.review.review.value?.confirmation).not.toBeNull();
   });

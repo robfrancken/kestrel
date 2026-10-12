@@ -175,9 +175,9 @@ watch(
   },
 );
 
-// The row detail panel follows the active row, staged values included.
+// The row detail panel follows the active row, staged values included, and the page's rows as they arrive.
 watch(
-  () => edits.state.value,
+  () => [edits.state.value, controller.source.value, controller.source.value?.version.value],
   () => editing.publishActiveRow(),
 );
 onBeforeUnmount(() => {
@@ -220,7 +220,7 @@ onBeforeUnmount(() => {
         :source="source"
         :sort="sort"
         :edit-state="edits.state.value"
-        :read-only="notEditable !== null"
+        :read-only="notEditable !== null || controller.loading.value"
         :null-text="settings.get('grid.nullText')"
         :row-numbers="settings.get('grid.rowNumbers')"
         :alternate-rows="settings.get('grid.alternateRows')"

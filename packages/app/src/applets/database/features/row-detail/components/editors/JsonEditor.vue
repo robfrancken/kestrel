@@ -6,9 +6,29 @@ import { computed, shallowRef, watch } from 'vue';
 const props = defineProps<{ text: string; readOnly: boolean; testId: string; label: string }>();
 const emit = defineEmits<{ commit: [text: string]; error: [message: string | null] }>();
 
+/** The text without whitespace outside strings. */
+function compact(raw: string): string {
+  let out = '';
+  let inString = false;
+  for (let i = 0; i < raw.length; i++) {
+    const c = raw[i] ?? '';
+    if (inString) {
+      out += c;
+      if (c === '\\') out += raw[++i] ?? '';
+      else if (c === '"') inString = false;
+    } else if (c === '"') {
+      inString = true;
+      out += c;
+    } else if (!/\s/.test(c)) out += c;
+  }
+  return out;
+}
+
+/** Indented, but only when that changes nothing but whitespace: big integers, 1.0 or duplicate keys stay as stored. */
 const pretty = (raw: string): string => {
   try {
-    return JSON.stringify(JSON.parse(raw), null, 2);
+    const parsed: unknown = JSON.parse(raw);
+    return JSON.stringify(parsed) === compact(raw) ? JSON.stringify(parsed, null, 2) : raw;
   } catch {
     return raw;
   }

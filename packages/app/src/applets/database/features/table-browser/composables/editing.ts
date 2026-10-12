@@ -24,8 +24,8 @@ export interface TableEditing {
   onEdit(event: { row: number; column: string; value: EditValue }): void;
   onSetNull(event: { cells: { row: number; column: string }[] }): void;
   onInsertRow(event: { after: number | null }): void;
-  onDeleteRows(event: { rows: number[] }): void;
-  onPaste(event: { anchor: { row: number; column: string }; matrix: string[][] }): void;
+  onDeleteRows(event: { rows: number[] }): Promise<void>;
+  onPaste(event: { anchor: { row: number; column: string }; matrix: string[][] }): Promise<void>;
   onSelection(event: Selection): void;
   onCopy(event: { ranges: RowRange[]; format: CopyFormat; includeHeaders: boolean }): Promise<void>;
   onFollowFk(event: { row: number; column: string }): Promise<void>;
@@ -33,8 +33,8 @@ export interface TableEditing {
   /** Rows the selection touches. */
   selectedRows(): number[];
   addRow(): number | null;
-  duplicateSelected(): void;
-  deleteSelected(): void;
+  duplicateSelected(): Promise<void>;
+  deleteSelected(): Promise<void>;
   undo(): void;
   redo(): void;
   /** Mod+Z / Mod+Shift+Z (and Ctrl+Y off macOS) while the grid has focus; true when handled. */
@@ -48,7 +48,8 @@ const MAX_SELECTED_ROWS = 10_000;
 export function createEditing(ctx: FeatureContext, controller: TableTabController): TableEditing {
   const selection = shallowRef<Selection>({ ranges: [], active: null });
   const t = (key: string, params?: Record<string, unknown>): string => ctx.i18n.t(key, params);
-  const canEdit = (): boolean => controller.notEditable.value === null;
+  // Nothing is staged while a page loads: staged edits are indexes into the page that is about to be replaced.
+  const canEdit = (): boolean => controller.notEditable.value === null && !controller.loading.value;
   const baseColumns = (): GridColumn[] => controller.gridColumns.value;
   const viewColumns = (): GridColumn[] => controller.columns.view.value.columns;
   const editable = (key: string): boolean => baseColumns().find((c) => c.key === key)?.editable !== false;
@@ -56,6 +57,15 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
   function valueAt(row: number, key: string): CellValue {
     const index = baseColumns().findIndex((c) => c.key === key);
     return controller.edits.rowValues(row)?.[index] ?? null;
+  }
+
+  /** Fetches the source rows among `rows` (the store reads a row's original values when it first changes). */
+  async function fetched(rows: number[]): Promise<void> {
+    const source = controller.source.value;
+    if (!source) return;
+    const inSource = rows.filter((row) => row < source.rowCount.value);
+    if (inSource.length === 0) return;
+    await source.ensureRange(Math.min(...inSource), Math.max(...inSource) + 1);
   }
 
   function after<T>(result: T): T {
@@ -95,12 +105,14 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
     onInsertRow() {
       editing.addRow();
     },
-    onDeleteRows({ rows }) {
+    async onDeleteRows({ rows }) {
       if (!canEdit()) return;
+      await fetched(rows);
       after(controller.edits.deleteRows(rows));
     },
-    onPaste({ anchor, matrix }) {
+    async onPaste({ anchor, matrix }) {
       if (!canEdit()) return;
+      await fetched(matrix.map((_, i) => anchor.row + i));
       // The grid lays out pinned columns first; paste follows what is on screen.
       const shown = viewColumns().filter((c) => !c.hidden);
       const order = [...shown.filter((c) => c.pinned), ...shown.filter((c) => !c.pinned)].map((c) => c.key);
@@ -225,7 +237,7 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
               count,
             }),
             disabled: !canEdit(),
-            run: () => editing.duplicateSelected(),
+            run: () => void editing.duplicateSelected(),
           },
           {
             type: 'item',
@@ -233,7 +245,7 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
             label: t(count === 1 ? 'tableBrowser.menu.deleteOne' : 'tableBrowser.menu.deleteMany', { count }),
             destructive: true,
             disabled: !canEdit(),
-            run: () => editing.deleteSelected(),
+            run: () => void editing.deleteSelected(),
           },
         );
       }
@@ -253,13 +265,17 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
       if (!canEdit()) return null;
       return after(controller.edits.insert());
     },
-    duplicateSelected() {
+    async duplicateSelected() {
       if (!canEdit()) return;
-      after(controller.edits.duplicate(editing.selectedRows()));
+      const rows = editing.selectedRows();
+      await fetched(rows);
+      after(controller.edits.duplicate(rows));
     },
-    deleteSelected() {
+    async deleteSelected() {
       if (!canEdit()) return;
-      after(controller.edits.deleteRows(editing.selectedRows()));
+      const rows = editing.selectedRows();
+      await fetched(rows);
+      after(controller.edits.deleteRows(rows));
     },
     undo() {
       after(controller.edits.undo());
@@ -288,7 +304,11 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
         return;
       }
       const values = controller.edits.rowValues(active.row);
-      if (!values) return;
+      // Not fetched yet (a new page) or gone (an undone insert): show nothing rather than a stale row.
+      if (!values) {
+        if (service.get()?.tabId === controller.tabId) service.set(null);
+        return;
+      }
       const rowIndex = active.row;
       service.set({
         source: 'table',
