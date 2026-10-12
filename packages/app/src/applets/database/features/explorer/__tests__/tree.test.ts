@@ -307,6 +307,17 @@ describe('filter box', () => {
     await waitFor('explorer.node.table.public.addresses');
   });
 
+  // #72: the filter found nothing in a schema until it had been expanded once.
+  it('finds objects in schemas not loaded yet', async () => {
+    app = await mountExplorer();
+    await openInExplorer(app, CONNECTION_IDS.prodEu);
+    await waitFor('explorer.node.table.public.orders');
+    expect(byTestId('explorer.node.table.analytics.page_views')).toBeNull();
+    await typeInto('explorer.filter', 'page_views');
+    await waitFor('explorer.node.table.analytics.page_views');
+    expect(testIds('explorer.node.table.')).toEqual(['explorer.node.table.analytics.page_views']);
+  });
+
   it('also asks schema.search in schemas over 5,000 objects', async () => {
     app = await mountExplorer({ scenario: 'huge' });
     await openInExplorer(app, CONNECTION_IDS.prodEu);

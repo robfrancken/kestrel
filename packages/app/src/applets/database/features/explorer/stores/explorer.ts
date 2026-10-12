@@ -296,7 +296,10 @@ export const useExplorerStore = defineStore('explorer', () => {
   );
 
   /** Binds the store to the shell; returns the function that unbinds it. */
-  /** Above this many objects in a loaded scope, the filter also asks schema.search (spec WP 2.1 item 3). */
+  /**
+   * Above this many objects in a loaded scope, the filter also asks schema.search (spec WP 2.1 item 3). It asks too
+   * while any shown scope isn't loaded yet, and loads the scopes with hits, so the filter finds their objects (#72).
+   */
   const SEARCH_THRESHOLD = 5000;
   const search = createDebouncedSearch(
     async (text, signal) => {
@@ -304,16 +307,21 @@ export const useExplorerStore = defineStore('explorer', () => {
       const big = new Set(
         [...objects.value].filter(([, nodes]) => nodes.length > SEARCH_THRESHOLD).map(([k]) => k),
       );
-      if (id === null || big.size === 0) return new Map<string, Map<string, number[]>>();
+      const unloaded = new Set(scopes.value.map((s) => s.key).filter((k) => !objects.value.has(k)));
+      if (id === null || (big.size === 0 && unloaded.size === 0))
+        return new Map<string, Map<string, number[]>>();
       const { items } = await core().schema.search({ connectionId: id, query: text, limit: 500 }, { signal });
       const hits = new Map<string, Map<string, number[]>>();
+      const toLoad = new Set<string>();
       for (const item of items) {
         const key = scopeKey(item.ref.database, item.ref.schema);
+        if (unloaded.has(key)) toLoad.add(key);
         if (!big.has(key)) continue;
         const names = hits.get(key) ?? new Map<string, number[]>();
         names.set(item.ref.name, item.highlights);
         hits.set(key, names);
       }
+      if (!signal.aborted) await Promise.all([...toLoad].map((key) => loadScope(key)));
       return hits;
     },
     (hits) => (searchHits.value = hits ?? new Map()),
