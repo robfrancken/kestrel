@@ -40,6 +40,18 @@ export function toolReady(tools: readonly ToolStatus[], needed: readonly string[
   );
 }
 
+/**
+ * Why no tool among `needed` is usable, for the dialog's alert: the first one found that doesn't suit the server
+ * (with the core's note), else none was found (#76).
+ */
+export function toolProblem(
+  tools: readonly ToolStatus[],
+  needed: readonly string[],
+): { kind: 'missing' } | { kind: 'unsuitable'; name: string; note: string } {
+  const found = tools.find((t) => needed.includes(t.name) && t.path !== null && t.compatible === false);
+  return found ? { kind: 'unsuitable', name: found.name, note: found.note ?? '' } : { kind: 'missing' };
+}
+
 export interface Tools {
   tools: ShallowRef<ToolStatus[]>;
   loading: ShallowRef<boolean>;

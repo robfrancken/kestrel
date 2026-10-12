@@ -23,7 +23,7 @@ import ErrorBlock from '../../../../../shared/components/ErrorBlock.vue';
 import { useShell } from '../../../../../shell/use-shell';
 import { backupExtension, defaultBackupOptions, tableList } from '../composables/backup-options';
 import { connectionTarget } from '../composables/target';
-import { backupTools, toolReady, useTools } from '../composables/tools';
+import { backupTools, toolProblem, toolReady, useTools } from '../composables/tools';
 import { useJobsStore } from '../stores/jobs';
 import { useTransferUiStore } from '../stores/ui';
 import PathInput from './PathInput.vue';
@@ -69,7 +69,6 @@ const isPostgres = computed(() => engine.value === 'postgres');
 const isMysql = computed(() => engine.value === 'mysql' || engine.value === 'mariadb');
 const needed = computed(() => backupTools(engine.value));
 const ready = computed(() => !tools.loading.value && toolReady(tools.tools.value, needed.value));
-const missingName = computed(() => needed.value.join(' / '));
 const defaultPath = computed(
   () =>
     `${target.value?.database ?? target.value?.name ?? 'backup'}.${backupExtension(engine.value, options.value.format)}`,
@@ -119,6 +118,12 @@ async function start(): Promise<void> {
     busy.value = false;
   }
 }
+const toolAlert = computed(() => {
+  const problem = toolProblem(tools.tools.value, needed.value);
+  return problem.kind === 'unsuitable'
+    ? t('transfer.tools.unsuitable', { name: problem.name, note: problem.note })
+    : t('transfer.tools.missing', { name: needed.value.join(' / ') });
+});
 </script>
 
 <template>
@@ -148,9 +153,7 @@ async function start(): Promise<void> {
           variant="destructive"
           data-testid="transfer.backup.toolMissing"
         >
-          <CommonAlertDescription>{{
-            t('transfer.tools.missing', { name: missingName })
-          }}</CommonAlertDescription>
+          <CommonAlertDescription>{{ toolAlert }}</CommonAlertDescription>
         </CommonAlert>
         <ErrorBlock
           v-if="tools.error.value"

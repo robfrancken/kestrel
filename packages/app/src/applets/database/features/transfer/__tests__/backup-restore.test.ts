@@ -116,6 +116,33 @@ describe('tool status', () => {
     expect(byTestId('transfer.tools.pg_dump.setPath')).not.toBeNull();
     expect((byTestId('transfer.backup.start') as HTMLButtonElement).disabled).toBe(true);
   });
+
+  // #76: a pg_dump that is found but too old isn't "not found".
+  it("says the tool doesn't suit the server when it is found but too old", async () => {
+    const a = await mountTransfer(CONNECTION_IDS.prodEu);
+    app = a;
+    const note = 'pg_dump 17 is older than the server (18); install pg_dump 18 or newer.';
+    overrideCore(a, {
+      'transfer.tools': () => [
+        {
+          name: 'pg_dump',
+          path: '/usr/bin/pg_dump',
+          version: 'pg_dump (PostgreSQL) 17.2',
+          compatible: false,
+          note,
+        },
+      ],
+    });
+    void run(a, 'transfer.backup', {});
+    await waitFor('transfer.backup.dialog');
+    await settle(20);
+    const alert = text('transfer.backup.toolMissing');
+    expect(alert).not.toContain('was not found');
+    expect(alert).toContain("doesn't suit this server");
+    expect(alert).toContain(note);
+    expect(text('transfer.tools.pg_dump')).toContain("Doesn't suit this server");
+    expect((byTestId('transfer.backup.start') as HTMLButtonElement).disabled).toBe(true);
+  });
 });
 
 describe('dialog state', () => {
