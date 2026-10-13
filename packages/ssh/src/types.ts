@@ -1,3 +1,5 @@
+import type { Readable, Writable } from 'node:stream';
+
 import type { SuiteError, SshAuthMethod } from '@suite/contracts';
 
 // Spec 02 §6.5: the @suite/ssh API. WP 1.5 implements it; WP 1.6 codes against it.
@@ -71,8 +73,24 @@ export interface SshExecResult {
   code: number | null;
 }
 
+/** A command running on the last hop, with its streams as they arrive. */
+export interface SshProcess {
+  stdin: Writable;
+  stdout: Readable;
+  stderr: Readable;
+  /**
+   * Resolves when the channel closes, which happens only once stdout has been read to its end (or the process was
+   * killed). `code` is null when killed or closed without an exit status.
+   */
+  exited: Promise<{ code: number | null; signal: string | null }>;
+  /** Sends KILL and closes the channel; does nothing once the command has finished or was already killed. */
+  kill(): void;
+}
+
 export interface SshSession {
   /** Runs one command on the last hop. Output past `maxOutputBytes` (default 1 MiB) per stream is cut. */
   exec(command: string, options?: { signal?: AbortSignal; maxOutputBytes?: number }): Promise<SshExecResult>;
+  /** Starts one command on the last hop and streams its stdin and output. Aborting `signal` kills it. */
+  spawn(command: string, options?: { signal?: AbortSignal }): Promise<SshProcess>;
   close(): Promise<void>;
 }

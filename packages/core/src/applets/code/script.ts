@@ -1,0 +1,56 @@
+import { randomBytes } from 'node:crypto';
+
+import type {} from '../../store/sqlite/raw';
+
+// Run-code design §3.2 and §10: the script a run pipes to `php` on stdin. A PHP-5.3-safe version check comes first
+// (PHP compiles a whole file before running it, so 8.1 syntax in the same file would make an old PHP fail with a
+// parse error instead of reporting phpTooOld), then the loader, then the call. The user's code and the options travel
+// as base64, so nothing in them can break out of the script's PHP syntax.
+
+/** Per-run caps the loader and the run manager enforce. */
+export const CODE_RUN_LIMITS = {
+  depth: 6,
+  items: 500,
+  bytes: 1_048_576,
+  stringBytes: 10_240,
+  queries: 1000,
+  outputBytes: 2_097_152,
+} as const;
+
+export interface LoaderOptions {
+  marker: string;
+  /** The folder the loader bootstraps from; null runs plain PHP without autoload. */
+  root: string | null;
+  rollback: boolean;
+  limits: typeof CODE_RUN_LIMITS;
+  timeoutSeconds: number;
+  scratchpadName: string;
+}
+
+/** A fresh per-run marker: 32 hex characters. */
+export function newMarker(): string {
+  return randomBytes(16).toString('hex');
+}
+
+const base64 = (text: string): string => Buffer.from(text, 'utf8').toString('base64');
+
+// The loader ships inside the bundle as text, through Vite's `?raw` (like the store's SQL migrations).
+const LOADER_SOURCE = Object.values(
+  import.meta.glob<string>('./loader/loader.php', { eager: true, query: '?raw', import: 'default' }),
+)[0];
+if (LOADER_SOURCE === undefined) throw new Error('The PHP loader is missing from the bundle');
+
+/** The loader's source without its opening tag, ready for eval. */
+export const LOADER_BODY = LOADER_SOURCE.replace(/^\s*<\?php\b/, '');
+
+export function buildScript(code: string, options: LoaderOptions): string {
+  if (!/^[0-9a-f]{32}$/.test(options.marker)) throw new Error('A run marker is 32 hex characters');
+  const tooOld = `'{"type":"status","code":"phpTooOld","detail":"' . PHP_VERSION . '"}'`;
+  return [
+    '<?php',
+    `if (PHP_VERSION_ID < 80100) { fwrite(STDOUT, "\\x1e" . '${options.marker}' . "\\x1f" . ${tooOld} . "\\n"); exit(0); }`,
+    `eval(base64_decode('${base64(LOADER_BODY)}'));`,
+    `\\SuiteCode\\run(base64_decode('${base64(code)}'), json_decode(base64_decode('${base64(JSON.stringify(options))}'), true));`,
+    '',
+  ].join('\n');
+}

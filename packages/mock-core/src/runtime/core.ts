@@ -14,7 +14,7 @@ import type { MockContext, MockHandlerMap } from './define';
 import type {} from './glob';
 import { sleep } from './latency';
 import type { StorageLike } from './persist';
-import { MockState } from './state';
+import { MockState, type MockAppletSetup } from './state';
 
 export interface MockCoreOptions {
   /** Fixture set (spec 03 §13). Default 'default'. */
@@ -75,6 +75,14 @@ export function loadMockHandlers(): Record<string, HandlerModule> {
   return import.meta.glob<HandlerModule>(['../handlers/*.ts', '../applets/*/handlers/*.ts'], { eager: true });
 }
 
+/** Each applet's state set-up, src/applets/<id>/state.ts (spec 01 §3.3: applets register through discovery). */
+export function loadMockApplets(): MockAppletSetup[] {
+  const modules = import.meta.glob<{ default: MockAppletSetup }>('../applets/*/state.ts', { eager: true });
+  return Object.keys(modules)
+    .sort()
+    .map((path) => modules[path]!.default);
+}
+
 /** An in-memory core that implements the whole RPC API (spec 02 §5) and runs in a browser (spec 01 §5.3). */
 export function createMockCore(options: MockCoreOptions = {}): MockCore {
   const scenario = SCENARIOS[options.scenario ?? 'default'];
@@ -82,6 +90,7 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
     scenario,
     storage: options.storage ?? null,
     now: options.now ?? (() => new Date()),
+    applets: loadMockApplets(),
   });
   const handlers = collectMockHandlers(loadMockHandlers());
   const rpc: Record<string, unknown> = {};
@@ -103,7 +112,10 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
   };
   const connect = (transport: RpcTransport): OriginPort => {
     const origin = server.connect(transport);
-    transport.onClose?.(() => releaseOrigin(state, origin));
+    transport.onClose?.(() => {
+      releaseOrigin(state, origin);
+      for (const release of state.lifecycle.released) release(origin);
+    });
     return origin;
   };
   return {
@@ -118,6 +130,7 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
     close() {
       state.jobs.stopAll();
       for (const run of state.runs.values()) run.controller.abort();
+      for (const close of state.lifecycle.closed) close();
       server.close();
     },
   };

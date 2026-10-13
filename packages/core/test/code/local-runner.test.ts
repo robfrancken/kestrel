@@ -1,0 +1,95 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { childEnv, localRunner } from '../../src/applets/code/runners/local';
+import type { RunContext, RunnerProcess } from '../../src/applets/code/runners/types';
+
+// The local runner (run-code design §3.3) with the real php; skipped without it.
+
+const php = (() => {
+  try {
+    return execFileSync('php', ['-r', 'echo PHP_BINARY;'], { encoding: 'utf8' }).trim();
+  } catch {
+    return null;
+  }
+})();
+if (php === null) console.warn('local-runner.test.ts: php is not on PATH, so these tests are skipped');
+
+const ctx: RunContext = {
+  interpreter: 'php',
+  interpreterArgs: ['-d', 'display_errors=stderr'],
+  pidToken: 'ab',
+  timeoutSeconds: 30,
+  origin: { id: 1 } as never,
+  signal: new AbortController().signal,
+};
+
+const collect = (stream: NodeJS.ReadableStream): Promise<string> =>
+  new Promise((resolve) => {
+    let text = '';
+    stream.on('data', (chunk: Buffer) => (text += chunk.toString()));
+    stream.on('end', () => resolve(text));
+  });
+
+let dirs: string[] = [];
+afterEach(() => {
+  for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+  dirs = [];
+});
+const folder = () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'suite-local-runner-'));
+  dirs.push(dir);
+  return dir;
+};
+
+const start = (code: string, cwd = folder()): Promise<RunnerProcess> =>
+  localRunner.start({ kind: 'local', binary: php ?? 'php', cwd }, ctx).then((process) => {
+    process.stdin.end(code);
+    return process;
+  });
+
+describe('childEnv', () => {
+  it("drops the app's own variables", () => {
+    expect(childEnv({ PATH: '/bin', ELECTRON_RUN_AS_NODE: '1', SUITE_DATA: 'x', HOME: '/h' })).toEqual({
+      PATH: '/bin',
+      HOME: '/h',
+    });
+  });
+});
+
+describe.skipIf(php === null)('local runner', () => {
+  it('streams stdout and stderr and reports the exit code, in the given folder', async () => {
+    const cwd = folder();
+    const process = await start('<?php echo getcwd(); fwrite(STDERR, "warn"); exit(3);', cwd);
+    const [out, err, exited] = await Promise.all([
+      collect(process.stdout),
+      collect(process.stderr),
+      process.exited,
+    ]);
+    expect(out).toBe(execFileSync(php ?? 'php', ['-r', `echo realpath('${cwd}');`], { encoding: 'utf8' }));
+    expect(err).toBe('warn');
+    expect(exited).toEqual({ code: 3, signal: null });
+  });
+
+  it('reports phpNotFound for a binary that does not exist', async () => {
+    await expect(
+      localRunner.start({ kind: 'local', binary: '/no/such/php', cwd: folder() }, ctx),
+    ).rejects.toMatchObject({ status: 'phpNotFound' });
+  });
+
+  it('kills the whole process tree, grandchildren included', async () => {
+    const process = await start('<?php exec("sleep 60 > /dev/null 2>&1 &"); echo "ready\\n"; sleep(60);');
+    await new Promise<void>((resolve) => process.stdout.once('data', () => resolve()));
+    const { pid } = process;
+    expect(pid).toBeTypeOf('number');
+    const started = Date.now();
+    await process.kill();
+    expect(Date.now() - started).toBeLessThan(3000);
+    expect((await process.exited).signal).not.toBeNull();
+    expect(() => globalThis.process.kill(-(pid ?? 0), 0)).toThrow(expect.objectContaining({ code: 'ESRCH' }));
+  });
+});

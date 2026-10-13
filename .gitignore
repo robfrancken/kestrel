@@ -38,3 +38,10 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
+
+# the code runner's fixture apps: `pnpm code:fixtures` installs their dependencies and seeds their databases
+/packages/core/test/code/fixtures/*/vendor/
+/packages/core/test/code/fixtures/laravel/database/*.sqlite*
+/packages/core/test/code/fixtures/laravel/bootstrap/cache/*.php
+/packages/core/test/code/fixtures/laravel/storage/framework/*/*
+!/packages/core/test/code/fixtures/laravel/storage/framework/*/.gitkeep

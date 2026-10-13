@@ -82,5 +82,10 @@ export const BASTION_A = { service: 'bastion-a', host: '127.0.0.1', port: 22022 
 /** Second SSH hop, as seen from bastion-a. */
 export const BASTION_B = { service: 'bastion-b', host: 'bastion-b', port: 22 };
 
+/** PHP 8.3 app server with the fixture Laravel app (run-code tests), published on the host; no 2FA. */
+export const PHP_APP = { service: 'php-app', host: '127.0.0.1', port: 22023, appPath: '/var/www/app' };
+/** The PHP app server as seen from bastion-a. */
+export const PHP_APP_FROM_BASTION = { host: 'php-app', port: 22 };
+
 /** Every database service, for the janitor. @type {DatabaseEndpoint[]} */
 export const ALL_DATABASES = [...PUBLIC_DATABASES, ...PRIVATE_DATABASES];

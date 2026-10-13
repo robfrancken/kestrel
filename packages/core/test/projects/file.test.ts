@@ -5,7 +5,12 @@ import path from 'node:path';
 import { brand } from '@suite/brand';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { projectFilePath, readProjectFile, writeProjectFile } from '../../src/projects/file';
+import {
+  projectFilePath,
+  readProjectFile,
+  writeProjectFile,
+  writeProjectFileSection,
+} from '../../src/projects/file';
 
 // Suite integration design §3.2: the committed project file.
 
@@ -138,5 +143,61 @@ describe('writeProjectFile', () => {
     await writeProjectFile(root, { environments });
     await writeProjectFile(root, { environments: [environments[0]!] });
     expect(readdirSync(path.dirname(projectFilePath(root)))).toEqual(['project.json']);
+  });
+});
+
+describe('writeProjectFileSection', () => {
+  const text = `{
+  "version": 1,
+  "deploy": { "z": 1, "a": [1, 2] },
+  "environments": ${JSON.stringify(environments)},
+  "code": { "environments": {}, "later": true },
+  "name": "shop"
+}
+`;
+
+  it("replaces one applet's key in place and keeps every other key and its order", async () => {
+    put(text);
+    await writeProjectFileSection(root, 'code', {
+      environments: { local: { target: 'local' } },
+      later: true,
+    });
+    const written = readFileSync(projectFilePath(root), 'utf8');
+    expect(Object.keys(JSON.parse(written) as object)).toEqual([
+      'version',
+      'deploy',
+      'environments',
+      'code',
+      'name',
+    ]);
+    expect(JSON.parse(written)).toEqual({
+      ...JSON.parse(text),
+      code: { environments: { local: { target: 'local' } }, later: true },
+    });
+  });
+
+  it('adds a new key at the end and removes one when the value is undefined', async () => {
+    put(text);
+    await writeProjectFileSection(root, 'sites', { a: 1 });
+    expect(Object.keys(JSON.parse(readFileSync(projectFilePath(root), 'utf8')) as object).at(-1)).toBe(
+      'sites',
+    );
+    await writeProjectFileSection(root, 'code', undefined);
+    expect(JSON.parse(readFileSync(projectFilePath(root), 'utf8'))).not.toHaveProperty('code');
+  });
+
+  it('needs a valid file and never writes a core key', async () => {
+    await expect(writeProjectFileSection(root, 'code', {})).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    put('{ nope');
+    await expect(writeProjectFileSection(root, 'code', {})).rejects.toMatchObject({
+      code: 'PROJECT_FILE_INVALID',
+    });
+    put(text);
+    await expect(writeProjectFileSection(root, 'environments', [])).rejects.toMatchObject({
+      code: 'INTERNAL',
+    });
+    await expect(writeProjectFileSection(root, 'code', { password: 'x' })).rejects.toMatchObject({
+      code: 'PROJECT_FILE_INVALID',
+    });
   });
 });

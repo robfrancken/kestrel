@@ -27,6 +27,7 @@ export type {
   ResolvedSshHop,
   SshEvent,
   SshExecResult,
+  SshProcess,
   SshSession,
   SshSessionOptions,
   SshTunnel,

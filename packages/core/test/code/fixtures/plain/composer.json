@@ -1,0 +1,15 @@
+{
+  "name": "acme/plain",
+  "description": "A plain PHP project for the code runner's loader tests.",
+  "type": "project",
+  "license": "MIT",
+  "require": {},
+  "autoload": {
+    "psr-4": {
+      "Acme\\": "src/"
+    }
+  },
+  "config": {
+    "optimize-autoloader": true
+  }
+}

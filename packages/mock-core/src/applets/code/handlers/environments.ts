@@ -1,13 +1,10 @@
-import { suiteError } from '@suite/contracts';
-
 import { defineMockHandlers } from '../../../runtime/define';
+import { environmentInfos, saveEnvironment } from '../environments';
 
-// code.environments.* (run-code design §5). Owner: C3 (WP 8.3); these reject with UNSUPPORTED until then.
-const notYet = (): never => {
-  throw suiteError('UNSUPPORTED', 'The mock core gets code.* in WP 8.3');
-};
+// code.environments.* (run-code design §3.3, §10): the `code` section of the Project's fake project file.
 
 export default defineMockHandlers({
-  'code.environments.list': notYet,
-  'code.environments.save': notYet,
+  'code.environments.list': ({ projectId }, { mock }) => environmentInfos(mock, projectId),
+  'code.environments.save': ({ projectId, environmentKey, settings }, { mock }) =>
+    saveEnvironment(mock, projectId, environmentKey, settings),
 });

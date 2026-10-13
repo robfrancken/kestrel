@@ -5,7 +5,7 @@ import path from 'node:path';
 
 import { GENERATED_DIR, PUBLIC_DATABASES } from '../src/environment.js';
 import { expectFailure, selectOne } from './db-checks.mjs';
-import { sshChecks } from './ssh-checks.mjs';
+import { phpAppChecks, sshChecks } from './ssh-checks.mjs';
 
 /** @param {string} file */
 const tls = (file) => readFileSync(path.join(GENERATED_DIR, 'tls', file), 'utf8');
@@ -25,6 +25,7 @@ const checks = [
     },
   ]),
   ...sshChecks(),
+  ...phpAppChecks(),
 ];
 
 let failures = 0;
