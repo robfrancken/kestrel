@@ -28,9 +28,12 @@ export function createCommands(
     const command = registry.commands.get(id);
     return command !== undefined && (command.global === true || inApplet(ownerOf(id), context['applet.id']));
   };
-  /** A hand-off shows only while the applet its id starts with is registered (suite integration §5.5). */
+  /** The registered applet a hand-off's id starts with (suite integration §5.5); null when it isn't there. */
+  const handoffApplet = (command: CommandDefinition<unknown>): string | null =>
+    registry.applets.find((a) => command.id.startsWith(`${a.id}.`))?.id ?? null;
+  /** A hand-off shows only while its applet is registered. */
   const appletPresent = (command: CommandDefinition<unknown>): boolean =>
-    !command.handoff || registry.applets.some((a) => command.id.startsWith(`${a.id}.`));
+    !command.handoff || handoffApplet(command) !== null;
   const enabled = (id: string): boolean => {
     const command = registry.commands.get(id);
     return (
@@ -46,8 +49,10 @@ export function createCommands(
         resolve(enabled(id) ? command.run(args, { context, source }) : undefined);
         return;
       }
-      const owner = ownerOf(id);
-      if (!inScope(id) && owner !== null) switchApplet(owner);
+      // A hand-off runs in its applet, whichever feature registered it.
+      const owner = command.handoff ? handoffApplet(command) : ownerOf(id);
+      if (owner !== null && owner !== context['applet.id'] && (command.handoff || !inScope(id)))
+        switchApplet(owner);
       resolve(command.run(args, { context, source }));
     });
   return {
