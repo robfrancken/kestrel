@@ -57,6 +57,7 @@ function remove(index: number): void {
         }}</CommonNativeSelectOption>
       </CommonNativeSelect>
       <CommonButton
+        type="button"
         size="icon-sm"
         variant="ghost"
         :disabled="environments.length === 1"
@@ -68,6 +69,7 @@ function remove(index: number): void {
       </CommonButton>
     </div>
     <CommonButton
+      type="button"
       variant="outline"
       size="sm"
       class="justify-self-start"

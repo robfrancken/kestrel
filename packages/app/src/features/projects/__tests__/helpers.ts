@@ -61,6 +61,7 @@ export async function click(testId: string): Promise<void> {
 /** Opens a Reka dropdown menu: they open on pointerdown, not click. */
 export async function openMenu(testId: string): Promise<void> {
   const trigger = await waitFor(testId);
-  trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' }));
+  trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+  trigger.click();
   await settle(10);
 }
