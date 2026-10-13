@@ -16,6 +16,7 @@
 - **Features never import each other.** They cooperate through command ids, shell services and core data (`03-ui-conventions.md` §5).
 - **Every path that runs SQL goes through the core's safety gate.** Secrets never reach the renderer, logs or error messages.
 - **Never write the product name.** Code reads it from `@suite/brand` (`brand.name`, `withBrand('{brand} …')`); text and docs write `{brand}`. `pnpm lint` runs `pnpm brand:check`, which fails on the literal name anywhere outside `packages/brand/brand.json`, `LICENSE` and `CHANGELOG.md`.
+- **New or updated dependencies must be at least 48 hours old** (`minimumReleaseAge` in `pnpm-workspace.yaml`). Never add `minimumReleaseAgeExclude` entries without the maintainer's OK (see CONTRIBUTING.md, "Adding or updating dependencies").
 - **All user-facing text** goes in the feature's `locales/en.json`. Every interactive element gets a `data-testid`.
 - **Definition of Done** (`04-quality.md` §8) before opening a PR. PR titles use Conventional Commits and list the requirement IDs covered.
 - **Before opening a PR, review your diff with the `designing-solid-dry` and `reviewing-for-security` skills** (`.claude/skills/`). Fix what they flag, or say in the PR why it doesn't apply.
