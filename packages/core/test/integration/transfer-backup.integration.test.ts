@@ -305,3 +305,45 @@ describe('backup → restore through bastion-a → bastion-b → pg-private', ()
     expect(await snapshot(s, 'dst', 'postgres')).toEqual(await snapshot(s, 'src', 'postgres'));
   });
 });
+
+// XFER-4: pg_restore 17 sends SET transaction_timeout, which Postgres 14 rejects, so a pg_restore newer than the
+// server is refused before anything runs. Skips unless the tools found are a pg_dump that suits pg14 and a newer
+// pg_restore (point SUITE_TOOL_PATHS at Postgres 17 tools, e.g. Homebrew's libpq).
+describe('restore with a pg_restore newer than the server', () => {
+  it('refuses the custom-format restore with a note on matching tools', async (ctx) => {
+    const t = await liveTransfer(server('pg14'));
+    cleanups.push(t.cleanup);
+    t.store.settings.set('transfer.toolPaths', toolPathsFromEnv());
+    const tools = await toolStatuses(t.services, 'db');
+    const dump = tools.find((s) => s.name === 'pg_dump');
+    const restoreTool = tools.find((s) => s.name === 'pg_restore');
+    const major = parseVersion(restoreTool?.version ?? '').major;
+    if (!dump?.compatible || restoreTool?.path == null || major === null || major <= 14)
+      ctx.skip(
+        `needs pg_dump for pg14 and a pg_restore newer than 14 (found ${restoreTool?.version ?? 'none'})`,
+      );
+    expect(restoreTool?.compatible).toBe(false);
+
+    await t.sql(...SETUP.postgres);
+    const file = path.join(t.dir, 'backup.dump');
+    const backup = await startBackup(
+      t.services,
+      { connectionId: 'db', database: t.database, filePath: file, options: { ...BACKUP, format: 'custom' } },
+      windowA,
+    );
+    expect(await t.finished(backup.jobId, 600_000)).toMatchObject({ status: 'ok', error: null });
+
+    const restoredName = `${t.database}_r`;
+    cleanups.push(() => t.sql(`DROP DATABASE IF EXISTS "${restoredName}" WITH (FORCE)`));
+    await expect(
+      startRestore(
+        t.services,
+        { connectionId: 'db', database: restoredName, filePath: file, options: RESTORE },
+        windowA,
+      ),
+    ).rejects.toMatchObject({
+      code: 'TOOL_FAILED',
+      message: `pg_restore ${major} is newer than the server (14); install pg_restore 14, or set its path.`,
+    });
+  });
+});
