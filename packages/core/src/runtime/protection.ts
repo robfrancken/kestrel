@@ -6,7 +6,7 @@ import type { PromptManager } from './prompts';
 
 // Environment protection (suite integration design §4.3): applet core handlers call confirmForEnvironment before a
 // risky action (running code, deploying). In an environment whose tag is in `protection.confirmTags` it asks the
-// origin window with a `confirm` prompt and rejects PROMPT_CANCELLED when declined. Nebula's SQL safety gate is
+// origin window with a `confirm` prompt and rejects PROMPT_CANCELLED when declined. The database applet's SQL safety gate is
 // separate and unchanged.
 
 export interface ProtectionRequest {

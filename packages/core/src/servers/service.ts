@@ -19,7 +19,7 @@ import { sshChainBasics, sshFailure } from '../runtime/tunnel';
 
 // servers.* (suite integration design §3.5, §4.2): shared SSH Servers every applet uses. Their secrets go through
 // the secret broker's Server path and never reach the renderer, logs or errors; host keys go through the same
-// known-hosts trust as Nebula's tunnels.
+// known-hosts trust as database tunnels.
 
 export interface ServersService {
   list(): Server[];
