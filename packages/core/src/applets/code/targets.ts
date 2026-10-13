@@ -1,4 +1,4 @@
-import { mkdir, stat } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
 import {
@@ -15,6 +15,7 @@ import {
 import type { z } from 'zod';
 
 import { readProjectFile } from '../../projects/file';
+import { isFolder } from '../../projects/service';
 import { runtimeInternals } from '../../runtime/internals';
 import type { CoreServices } from '../../services';
 import { findPhp, phpVersionId, type PhpBinary } from './php';
@@ -107,14 +108,6 @@ export async function environmentTarget(
               : null
           : null;
   return { project, environment, settings, source: entry ? 'file' : 'default', server, problem };
-}
-
-async function isFolder(folder: string): Promise<boolean> {
-  try {
-    return (await stat(folder)).isDirectory();
-  } catch {
-    return false;
-  }
 }
 
 /** The local php, or why a local run can't start. */

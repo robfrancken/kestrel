@@ -30,7 +30,7 @@ export function serverCommand(
   const run = interpreter.map(shellQuote).join(' ');
   const limit = Math.max(1, Math.floor(timeoutSeconds)) + REMOTE_EXTRA_SECONDS;
   return (
-    `cd ${shellQuote(path)} && echo "${pidToken}:$$" >&2 && ` +
+    `cd -- ${shellQuote(path)} && echo "${pidToken}:$$" >&2 && ` +
     `if command -v timeout >/dev/null 2>&1; ` +
     `then exec timeout --signal=KILL ${limit} ${run}; else exec ${run}; fi`
   );

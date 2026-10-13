@@ -1,25 +1,18 @@
-import { readdir, readFile, stat } from 'node:fs/promises';
+import { readdir } from 'node:fs/promises';
 import path from 'node:path';
+
+import { readSmall } from '../../projects/detect';
 
 // code.classNames (run-code design §5): the class names the editor completes, from Composer's classmap and the
 // PSR-4 folders of composer.json. Files are read as text, never executed.
 
+/** Composer's classmap of a big app runs to megabytes. */
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
 const MAX_DEPTH = 8;
 const MAX_FILES = 20_000;
 const MAX_NAMES = 50_000;
 const SKIP = new Set(['vendor', 'node_modules']);
 const SEGMENT = /^[A-Za-z_\x80-￿][A-Za-z0-9_\x80-￿]*$/;
-
-async function readSmall(file: string): Promise<string | null> {
-  try {
-    const info = await stat(file);
-    if (!info.isFile() || info.size > MAX_FILE_BYTES) return null;
-    return await readFile(file, 'utf8');
-  } catch {
-    return null;
-  }
-}
 
 /** The keys of autoload_classmap.php's array: `'App\\Models\\User' => …`. */
 export function classmapKeys(text: string): string[] {
@@ -73,7 +66,10 @@ async function scan(root: string, prefix: string, budget: { files: number }): Pr
 
 export async function classNames(rootPath: string): Promise<string[]> {
   const names = new Set<string>();
-  const classmap = await readSmall(path.join(rootPath, 'vendor', 'composer', 'autoload_classmap.php'));
+  const classmap = await readSmall(
+    path.join(rootPath, 'vendor', 'composer', 'autoload_classmap.php'),
+    MAX_FILE_BYTES,
+  );
   if (classmap !== null) for (const name of classmapKeys(classmap)) names.add(name);
   let composer: unknown;
   try {

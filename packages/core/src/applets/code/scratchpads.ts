@@ -1,5 +1,3 @@
-import { stat } from 'node:fs/promises';
-
 import {
   scratchpadFileName,
   suiteError,
@@ -11,7 +9,7 @@ import {
   type ProjectLinkRef,
 } from '@suite/contracts';
 
-import type { ProjectsService } from '../../projects/service';
+import { existingFolder, sameLink, type ProjectsService } from '../../projects/service';
 import type { CoreServices } from '../../services';
 import { projectRecord } from './project';
 import { listShared, sharedExists, sharedFilePath, writeSharedFile } from './shared-files';
@@ -28,13 +26,6 @@ export interface ScratchpadService {
   saveToRepository(id: string, overwrite: boolean): Promise<{ status: 'written' | 'exists'; path: string }>;
   writeShared(projectId: string, fileName: string, code: string): Promise<CodeSharedScratchpad>;
 }
-
-const sameLink = (a: ProjectLinkRef, b: ProjectLinkRef): boolean =>
-  a.projectId === b.projectId &&
-  a.environmentKey === b.environmentKey &&
-  a.applet === b.applet &&
-  a.kind === b.kind &&
-  a.targetId === b.targetId;
 
 export function createScratchpadService(deps: {
   services: CoreServices;
@@ -80,15 +71,8 @@ export function createScratchpadService(deps: {
   };
 
   /** The Project folder, which must exist; PROJECT_FOLDER_MISSING otherwise. */
-  const folderOf = async (projectId: string): Promise<string> => {
-    const { rootPath } = projectRecord(store, projectId);
-    const isFolder = await stat(rootPath).then(
-      (info) => info.isDirectory(),
-      () => false,
-    );
-    if (!isFolder) throw suiteError('PROJECT_FOLDER_MISSING', `There is no folder at ${rootPath}`);
-    return rootPath;
-  };
+  const folderOf = (projectId: string): Promise<string> =>
+    existingFolder(projectRecord(store, projectId).rootPath);
 
   return {
     async list(projectId) {

@@ -75,7 +75,7 @@ const KNOWN_TARGETS: Record<string, TargetLookup> = {
 const lookupOf = (ref: Pick<ProjectLinkRef, 'applet' | 'kind'>): TargetLookup | undefined =>
   KNOWN_TARGETS[`${ref.applet}/${ref.kind}`];
 
-const sameLink = (a: ProjectLinkRef, b: ProjectLinkRef): boolean =>
+export const sameLink = (a: ProjectLinkRef, b: ProjectLinkRef): boolean =>
   a.environmentKey === b.environmentKey &&
   a.applet === b.applet &&
   a.kind === b.kind &&
@@ -91,7 +91,7 @@ function normalRoot(rootPath: string): string {
   return path.resolve(rootPath);
 }
 
-async function isFolder(rootPath: string): Promise<boolean> {
+export async function isFolder(rootPath: string): Promise<boolean> {
   try {
     return (await stat(rootPath)).isDirectory();
   } catch {
@@ -99,7 +99,8 @@ async function isFolder(rootPath: string): Promise<boolean> {
   }
 }
 
-async function existingFolder(rootPath: string): Promise<string> {
+/** The folder as an absolute path; PROJECT_FOLDER_MISSING when there is none. */
+export async function existingFolder(rootPath: string): Promise<string> {
   const root = normalRoot(rootPath);
   if (!(await isFolder(root))) throw suiteError('PROJECT_FOLDER_MISSING', `There is no folder at ${root}`);
   return root;

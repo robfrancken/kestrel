@@ -39,7 +39,7 @@ function fakeSession() {
 describe('serverCommand', () => {
   it('quotes the path, reports the pid and uses timeout past the core timer when the server has it', () => {
     expect(serverCommand("/var/www/it's", ['php', '-d', 'display_errors=stderr'], 30, 'ab12')).toBe(
-      "cd '/var/www/it'\\''s' && echo \"ab12:$$\" >&2 && if command -v timeout >/dev/null 2>&1; " +
+      "cd -- '/var/www/it'\\''s' && echo \"ab12:$$\" >&2 && if command -v timeout >/dev/null 2>&1; " +
         "then exec timeout --signal=KILL 35 'php' '-d' 'display_errors=stderr'; " +
         "else exec 'php' '-d' 'display_errors=stderr'; fi",
     );
