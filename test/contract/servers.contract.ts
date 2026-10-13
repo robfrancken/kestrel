@@ -32,7 +32,7 @@ contract('servers', ({ test }) => {
       await core.servers.remove({ id: server.id });
       await expect(core.servers.get({ id: server.id })).rejects.toMatchObject({ code: 'NOT_FOUND' });
     },
-    { mockOnly: '7.2' },
+    {},
   );
 
   test(
@@ -49,7 +49,7 @@ contract('servers', ({ test }) => {
       await core.servers.remove({ id: server.id });
       expect(await removed).toEqual({ serverId: server.id, reason: 'removed' });
     },
-    { mockOnly: '7.2' },
+    {},
   );
 
   test(
@@ -60,6 +60,6 @@ contract('servers', ({ test }) => {
         code: 'NOT_FOUND',
       });
     },
-    { mockOnly: '7.2' },
+    {},
   );
 });
