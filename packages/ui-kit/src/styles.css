@@ -254,6 +254,14 @@
   body {
     @apply bg-background text-foreground font-sans text-sm;
   }
+  /*
+   * Until the app applies the chosen theme (data-theme), the window's own background shows: the main process sets
+   * it to the last theme's, so a dark theme doesn't flash white (theming design §10). A start failure fills #app and
+   * gets the background above.
+   */
+  html:not([data-theme]) body:has(> #app:empty) {
+    background-color: transparent;
+  }
   /* Spec 03 §3: no motion under prefers-reduced-motion. */
   @media (prefers-reduced-motion: reduce) {
     *,

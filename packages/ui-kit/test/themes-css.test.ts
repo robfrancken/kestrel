@@ -48,3 +48,15 @@ describe('styles.css matches the Light and Dark themes', () => {
     }
   });
 });
+
+// Theming design §3, §10 and the T2 plan's Review Focus 5: until the app applies the chosen theme, the page doesn't
+// paint Light's background over the window's, which the main process sets to the last theme's (no white flash). A
+// start failure fills #app, and then shows on the stylesheet's own background.
+describe('the first paint before a theme is applied', () => {
+  it('leaves the body transparent while #app is empty and no theme is set', () => {
+    const rule =
+      /html:not\(\[data-theme\]\) body:has\(> #app:empty\)\s*\{\s*background-color: transparent;\s*\}/;
+    const base = css.slice(css.indexOf('@layer base'));
+    expect(base).toMatch(rule);
+  });
+});

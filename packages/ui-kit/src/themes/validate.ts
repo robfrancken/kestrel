@@ -129,7 +129,9 @@ export function validateTheme(
   const background = parseColor(theme.tokens.background) ?? { r: 1, g: 1, b: 1, a: 1 };
   /** A colour as shown: composited over the background, so translucent values measure what's on screen. */
   const shown = (key: string): Rgba => over(parseColor(raw(key)) ?? background, background);
-  const ratio = (key: string, against: string): number => contrastRatio(shown(key), shown(against));
+  /** `key` on the surface `against`: a translucent `key` is composited over that surface, not the page. */
+  const ratio = (key: string, against: string): number =>
+    contrastRatio(parseColor(raw(key)) ?? background, shown(against));
 
   for (const [text, against] of TEXT_PAIRS) {
     const measured = ratio(text, against);

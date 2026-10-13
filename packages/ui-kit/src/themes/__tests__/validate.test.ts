@@ -140,6 +140,20 @@ describe('validateTheme', () => {
       expect(problems[0]?.against).toBe('grid.selection');
     });
 
+    it('measures translucent text over the surface it sits on, not the page background', () => {
+      const theme: Theme = {
+        id: 'custom:test',
+        name: 'Test',
+        kind: 'dark',
+        tokens: { background: '#333333', sidebar: '#000000', 'sidebar-foreground': '#ffffff66' },
+      };
+      const { problems } = validateTheme(theme, dark);
+      // 40% white over black is #666666: 3.658:1 on the black sidebar, reported rounded down.
+      expect(problems).toContainEqual(
+        expect.objectContaining({ code: 'textContrast', key: 'tokens.sidebar-foreground', ratio: 3.65 }),
+      );
+    });
+
     it('applies a higher text ratio when asked', () => {
       const theme = custom({ tokens: { foreground: '#595959' } }); // 7.0:1 on white
       expect(validateTheme(theme, light).problems).toEqual([]);

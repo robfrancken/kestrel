@@ -74,3 +74,29 @@ test('a theme card in Settings applies at once', { tag: ['@APP-3'] }, async ({ p
   await expectTheme(page, 'dracula');
   await expect(page.getByTestId('settings.themes.card.dracula')).toHaveAttribute('aria-checked', 'true');
 });
+
+// Review Focus 5: before the app applies a theme, the page lets the window's background (the last theme's, set by
+// the main process) show through, so a dark theme doesn't flash white at start.
+test('the page shows the window background until a theme applies', { tag: ['@APP-3'] }, async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await openApp(page, app);
+  const bodyBackground = (): Promise<string> =>
+    page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const themed = await bodyBackground();
+  expect(themed).not.toBe('rgba(0, 0, 0, 0)');
+  // The state before the shell starts: no data-theme yet, #app still empty.
+  const before = await page.evaluate(() => {
+    const html = document.documentElement;
+    const root = document.querySelector('#app');
+    const theme = html.dataset['theme'] ?? '';
+    const children = [...(root?.childNodes ?? [])];
+    html.removeAttribute('data-theme');
+    root?.replaceChildren();
+    const background = getComputedStyle(document.body).backgroundColor;
+    root?.replaceChildren(...children);
+    html.dataset['theme'] = theme;
+    return background;
+  });
+  expect(before).toBe('rgba(0, 0, 0, 0)');
+  expect(await bodyBackground()).toBe(themed);
+});
