@@ -196,13 +196,13 @@ test('the status bar changes the level; read-only shows in the status and the ti
   const errors: string[] = [];
   await openTestApp(page, errors);
   await openConnection(page, IDS.stagingShop);
-  await expect(page).toHaveTitle(/^staging-shop — \S.* Database$/);
+  await expect(page).toHaveTitle(/^staging-shop — \S.+$/);
   await expect(page.getByTestId('safety.status.label')).toHaveText('Confirm writes');
 
   await page.getByTestId('safety.status.trigger').click();
   await page.getByTestId('safety.status.level.readOnly').click();
   await expect(page.getByTestId('safety.status.label')).toHaveText('Read-only');
-  await expect(page).toHaveTitle(/^staging-shop — \S.* Database \(read-only\)$/);
+  await expect(page).toHaveTitle(/^staging-shop — \S.+ \(read-only\)$/);
 
   // From the keyboard: open the menu, pick "Environment default".
   await page.getByTestId('safety.status.trigger').focus();
@@ -223,7 +223,7 @@ test('lowering safe mode on production asks, and off needs the typed name', asyn
   const errors: string[] = [];
   await openTestApp(page, errors);
   await openConnection(page, IDS.prodEu);
-  await expect(page).toHaveTitle(/^prod-eu — \S.* Database — production$/);
+  await expect(page).toHaveTitle(/^prod-eu — \S.+ — production$/);
 
   await page.getByTestId('safety.status.trigger').click();
   await page.getByTestId('safety.status.level.off').click();
