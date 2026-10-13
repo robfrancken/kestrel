@@ -66,6 +66,13 @@ See the table in [AGENTS.md](AGENTS.md#commands).
 
 {brand} is built in work packages (spec 05). Read the spec README, then 00–04, then your work package's file, and stay inside the paths it owns. The Definition of Done is in spec 04 §8, and the [work packages page](https://robfrancken.github.io/kestrel/contributing/work-packages) sums it up; the pull request template has it as a checklist.
 
+## Review skills
+
+Two checklists in `.claude/skills/` cover what lint can't see. Coding agents load them on their own, and they're plain Markdown, so read them before you open a PR too:
+
+- [`designing-solid-dry`](.claude/skills/designing-solid-dry/SKILL.md): where shared code goes without one feature importing another, when not to abstract, and keeping handlers thin and dependencies injected.
+- [`reviewing-for-security`](.claude/skills/reviewing-for-security/SKILL.md): IPC and Electron settings, SQL through the safety gate, shell and SSH quoting, paths, untrusted files, secrets, and the 48-hour rule for new dependency versions.
+
 ## Commits and pull requests
 
 - Use Conventional Commits for commit messages and PR titles, for example `feat(grid): column pinning`.
