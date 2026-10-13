@@ -64,14 +64,7 @@ export interface MockStateOptions {
 }
 
 type PersistedSlice =
-  | 'settings'
-  | 'history'
-  | 'savedQueries'
-  | 'workspaces'
-  | 'drafts'
-  | 'uiState'
-  | 'projects'
-  | 'servers';
+  'settings' | 'history' | 'savedQueries' | 'workspaces' | 'drafts' | 'uiState' | 'projects' | 'servers';
 
 const ProjectsSliceSchema = objectOf({
   records: ProjectSchema.pick({
@@ -184,7 +177,8 @@ export class MockState {
     this.projectLinks.push(...(projects?.links ?? []));
     for (const { rootPath, file } of projects?.files ?? []) this.projectFiles.set(rootPath, file);
     for (const server of servers?.servers ?? []) this.savedServers.set(server.id, server);
-    for (const { serverId, keys } of servers?.secrets ?? []) this.serverSecretsSet.set(serverId, new Set(keys));
+    for (const { serverId, keys } of servers?.secrets ?? [])
+      this.serverSecretsSet.set(serverId, new Set(keys));
     this.projectLinks = this.projectLinks.filter(
       (link) => this.projectRecords.has(link.projectId) && linkTarget(this, link) !== undefined,
     );

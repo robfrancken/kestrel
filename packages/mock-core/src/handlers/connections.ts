@@ -14,6 +14,7 @@ import { closeConnection, openConnection, testConnection } from '../runtime/conn
 import { defineMockHandlers } from '../runtime/define';
 import type { MockState } from '../runtime/state';
 import { omit } from '../runtime/omit';
+import { removeLinks } from '../runtime/projects';
 import { parseConnectionUrl } from '../runtime/urls';
 
 const nextOrder = (mock: MockState, groupId: string | null): number =>
@@ -65,6 +66,10 @@ export default defineMockHandlers({
     mock.open.delete(id);
     mock.servers.delete(id);
     mock.connections.delete(id);
+    removeLinks(
+      mock,
+      (link) => link.applet === 'database' && link.kind === 'connection' && link.targetId === id,
+    );
   },
   'connections.duplicate': ({ id }, { mock }) => {
     const source = mock.connection(id);

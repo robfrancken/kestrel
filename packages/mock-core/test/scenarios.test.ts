@@ -124,14 +124,12 @@ describe('jobs', () => {
 });
 
 describe('the projects scenario', () => {
-  it('seeds three Projects, one with a missing folder and one with an invalid file, and a Server', async () => {
+  it('seeds three Projects, one with a missing folder and one with an invalid file, and a Server', () => {
     const { mock, close } = setup({ scenario: 'projects' });
     const projects = [...mock.state.projectRecords.values()].map((record) => projectView(mock.state, record));
     expect(projects).toHaveLength(3);
     expect(projects.filter((p) => p.missing)).toHaveLength(1);
-    expect(projects.filter((p) => p.fileState === 'invalid')).toEqual([
-      expect.objectContaining({ fileError: expect.objectContaining({ line: 4 }) }),
-    ]);
+    expect(projects.filter((p) => p.fileState === 'invalid').map((p) => p.fileError?.line)).toEqual([4]);
     const shop = projects.find((p) => p.id === PROJECT_IDS.shop);
     expect(shop).toMatchObject({ fileState: 'ok', missing: false, detected: { laravel: true } });
     expect(shop?.environments.map((e) => e.key)).toEqual(['local', 'staging', 'production']);

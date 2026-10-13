@@ -49,10 +49,16 @@ export function folderName(rootPath: string): string {
   return trimSeparators(rootPath).split(/[\\/]/).pop() || rootPath;
 }
 
+/** The project file under `rootPath`; a missing folder has none. */
+export function projectFileAt(mock: MockState, rootPath: string): ReadResultLike {
+  const folder = fakeFolder(rootPath);
+  return folder ? readProjectFile(mock, folder) : { state: 'absent' };
+}
+
 /** The Project as the API returns it. */
 export function projectView(mock: MockState, record: ProjectRecord): Project {
   const folder = fakeFolder(record.rootPath);
-  const file: ReadResultLike = folder ? readProjectFile(mock, folder) : { state: 'absent' };
+  const file = projectFileAt(mock, record.rootPath);
   return structuredClone({
     ...record,
     environments: file.state === 'ok' ? file.file.environments : record.environments,

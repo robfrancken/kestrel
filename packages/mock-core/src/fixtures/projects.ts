@@ -52,7 +52,12 @@ export const FAKE_FOLDERS: readonly FakeFolder[] = [
   },
   {
     rootPath: '/Users/dev/Code/blog',
-    facts: { ...NO_FACTS, phpConstraint: '>=8.1', gitRemote: 'git@github.com:example/blog.git', defaultBranch: 'main' },
+    facts: {
+      ...NO_FACTS,
+      phpConstraint: '>=8.1',
+      gitRemote: 'git@github.com:example/blog.git',
+      defaultBranch: 'main',
+    },
     file: { state: 'absent' },
   },
   {
@@ -62,7 +67,12 @@ export const FAKE_FOLDERS: readonly FakeFolder[] = [
   },
   {
     rootPath: '/Users/dev/Code/site',
-    facts: { ...NO_FACTS, nodeEngines: '^22', gitRemote: 'git@github.com:example/site.git', defaultBranch: 'main' },
+    facts: {
+      ...NO_FACTS,
+      nodeEngines: '^22',
+      gitRemote: 'git@github.com:example/site.git',
+      defaultBranch: 'main',
+    },
     file: { state: 'absent' },
   },
 ];
