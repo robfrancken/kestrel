@@ -18,14 +18,24 @@ export const ALLOWED_DEPENDENCIES = /** @type {Readonly<Record<string, readonly 
     'driver-sqlite',
     'ssh',
     'sql-tools',
+    'ui-kit',
   ],
-  'mock-core': ['contracts', 'rpc', 'sql-tools'],
-  'ui-kit': [],
+  'mock-core': ['contracts', 'rpc', 'sql-tools', 'ui-kit'],
+  'ui-kit': ['contracts'],
   grid: ['ui-kit', 'contracts'],
   'sql-editor': ['ui-kit', 'contracts', 'sql-tools'],
   app: ['ui-kit', 'grid', 'sql-editor', 'contracts', 'rpc', 'sql-tools', 'mock-core'],
   desktop: ['core', 'app', 'contracts', 'rpc'],
 });
+
+/**
+ * The only @suite/ui-kit subpath the core and the mock core may import (theming design §10): the Vue-free,
+ * DOM-free themes entry, which the core loads in Node.
+ */
+export const UI_KIT_NODE_ENTRY = '/themes';
+
+/** Packages that may import @suite/ui-kit only through UI_KIT_NODE_ENTRY. */
+export const UI_KIT_THEMES_ONLY = new Set(['core', 'mock-core']);
 
 /** Packages that run in a browser or the renderer: no Node built-ins, no Electron (spec 01 §3). */
 export const BROWSER_SAFE = new Set([
