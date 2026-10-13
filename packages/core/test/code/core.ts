@@ -26,9 +26,9 @@ export interface TestCore {
   core: CoreHandle;
   store: AppStore;
   /** Connects one more window. */
-  window(windowId?: string): Window;
+  window: (windowId?: string) => Window;
   /** A temp folder removed after the test. */
-  folder(): string;
+  folder: () => string;
 }
 
 /** Registers clean-up and returns a starter: each call starts a core with a memory store and one window. */

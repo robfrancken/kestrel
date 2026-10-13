@@ -163,7 +163,13 @@ describe('writeProjectFileSection', () => {
       later: true,
     });
     const written = readFileSync(projectFilePath(root), 'utf8');
-    expect(Object.keys(JSON.parse(written))).toEqual(['version', 'deploy', 'environments', 'code', 'name']);
+    expect(Object.keys(JSON.parse(written) as object)).toEqual([
+      'version',
+      'deploy',
+      'environments',
+      'code',
+      'name',
+    ]);
     expect(JSON.parse(written)).toEqual({
       ...JSON.parse(text),
       code: { environments: { local: { target: 'local' } }, later: true },
@@ -173,7 +179,9 @@ describe('writeProjectFileSection', () => {
   it('adds a new key at the end and removes one when the value is undefined', async () => {
     put(text);
     await writeProjectFileSection(root, 'sites', { a: 1 });
-    expect(Object.keys(JSON.parse(readFileSync(projectFilePath(root), 'utf8'))).at(-1)).toBe('sites');
+    expect(Object.keys(JSON.parse(readFileSync(projectFilePath(root), 'utf8')) as object).at(-1)).toBe(
+      'sites',
+    );
     await writeProjectFileSection(root, 'code', undefined);
     expect(JSON.parse(readFileSync(projectFilePath(root), 'utf8'))).not.toHaveProperty('code');
   });

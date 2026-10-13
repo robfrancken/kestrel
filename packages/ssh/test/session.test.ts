@@ -233,7 +233,7 @@ describe('SshSession.spawn', () => {
     const session = await openSshSession(options);
     await expect(session.spawn('true')).rejects.toMatchObject({
       code: 'SSH_CONNECT_FAILED',
-      message: expect.stringContaining('administratively prohibited'),
+      message: expect.stringContaining('administratively prohibited') as string,
     });
   });
 });

@@ -121,7 +121,9 @@ const resultOf = (events: CodeRunEvent[]) => events.find((e) => e.type === 'resu
 
 /** php processes of the ssh user on php-app, asked over SSH. */
 async function remotePhp(t: TestCore & { serverId: string }): Promise<string> {
-  const session = await runtimeInternals(t.core.services).servers.open(t.serverId, { id: -1 } as OriginPort);
+  const session = await runtimeInternals(t.core.services).servers.open(t.serverId, {
+    id: -1,
+  } as unknown as OriginPort);
   try {
     return (await session.exec(`pgrep -u ${SSH_USER} -x php || true`)).stdout.trim();
   } finally {
@@ -138,7 +140,7 @@ describe('code runs on a Server', () => {
     expect(events[0]).toMatchObject({
       type: 'status',
       code: 'started',
-      detail: expect.stringMatching(/^8\.3/),
+      detail: expect.stringMatching(/^8\.3/) as string,
     });
     expect(resultOf(events)).toEqual({ type: 'result', node: { type: 'int', value: '3' } });
   });
@@ -206,13 +208,13 @@ describe('code runs in Docker', () => {
           toOrigin: (_o, event, payload) => sent.push({ event, payload: payload as never }),
         },
       },
-      protection: { confirmForEnvironment: async () => undefined },
+      protection: { confirmForEnvironment: () => Promise.resolve() },
       runners: {
         docker: dockerRunner,
         local: localRunner,
         server: createServerRunner(() => Promise.reject(new Error('unused'))),
       },
-      plan: async () => plan,
+      plan: () => Promise.resolve(plan),
     });
     const finished = async (runId: string) => {
       await vi.waitFor(
@@ -240,7 +242,7 @@ describe('code runs in Docker', () => {
       env: { ...process.env, SUITE_GENERATED_DIR: GENERATED_DIR },
     }).trim();
 
-  const origin = { id: 1 } as OriginPort;
+  const origin = { id: 1 } as unknown as OriginPort;
   const signal = new AbortController().signal;
 
   it('runs User::count() with docker compose exec', async () => {

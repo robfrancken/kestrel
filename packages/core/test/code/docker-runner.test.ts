@@ -41,11 +41,15 @@ const target = {
 
 function setup(results: Partial<Record<'info' | 'ps', { code: number; stdout: string }>> = {}) {
   const child = fakeChild();
-  const run = vi.fn<DockerDeps['run']>(async (_file, args) => {
-    if (args[0] === 'info') return results.info ?? { code: 0, stdout: '' };
-    if (args.includes('ps')) return results.ps ?? { code: 0, stdout: 'mysql\nlaravel.test\n' };
-    return { code: 0, stdout: '' };
-  });
+  const run = vi.fn<DockerDeps['run']>((_file, args) =>
+    Promise.resolve(
+      args[0] === 'info'
+        ? (results.info ?? { code: 0, stdout: '' })
+        : args.includes('ps')
+          ? (results.ps ?? { code: 0, stdout: 'mysql\nlaravel.test\n' })
+          : { code: 0, stdout: '' },
+    ),
+  );
   const spawn = vi.fn<DockerDeps['spawn']>(() => child);
   const runner = createDockerRunner({ docker: () => '/usr/local/bin/docker', run, spawn });
   return { child, run, spawn, runner };

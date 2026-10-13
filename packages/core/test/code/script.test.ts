@@ -1,7 +1,14 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
 import { describe, expect, it } from 'vitest';
 
-import loaderSource from '../../src/applets/code/loader/loader.php?raw';
 import { buildScript, CODE_RUN_LIMITS, newMarker, type LoaderOptions } from '../../src/applets/code/script';
+
+const loaderSource = readFileSync(
+  fileURLToPath(new URL('../../src/applets/code/loader/loader.php', import.meta.url)),
+  'utf8',
+);
 
 // Run-code design §3.2 and §10: the script piped to php.
 

@@ -20,19 +20,20 @@ const ctx: RunContext = {
 
 function fakeSession() {
   let finish: (value: { code: number | null; signal: string | null }) => void = () => undefined;
+  const kill = vi.fn(() => finish({ code: null, signal: 'KILL' }));
   const remote: SshProcess = {
     stdin: new PassThrough(),
     stdout: new PassThrough(),
     stderr: new PassThrough(),
     exited: new Promise((resolve) => (finish = resolve)),
-    kill: vi.fn(() => finish({ code: null, signal: 'KILL' })),
+    kill,
   };
   const session = {
     exec: vi.fn(),
-    spawn: vi.fn(async () => remote),
-    close: vi.fn(async () => undefined),
+    spawn: vi.fn(() => Promise.resolve(remote)),
+    close: vi.fn(() => Promise.resolve()),
   } satisfies SshSession;
-  return { session, remote, finish: (code: number) => finish({ code, signal: null }) };
+  return { session, remote, kill, finish: (code: number) => finish({ code, signal: null }) };
 }
 
 describe('serverCommand', () => {
@@ -52,7 +53,7 @@ describe('serverCommand', () => {
 describe('server runner', () => {
   it('opens a session, spawns the command and closes the session when it exits', async () => {
     const { session, finish } = fakeSession();
-    const open = vi.fn(async () => session);
+    const open = vi.fn(() => Promise.resolve(session));
     const process = await createServerRunner(open).start(
       { kind: 'server', serverId: 's1', path: '/app' },
       ctx,
@@ -67,9 +68,9 @@ describe('server runner', () => {
   });
 
   it('hides the pid report from stderr, kills that process group, then the channel and the session', async () => {
-    const { session, remote } = fakeSession();
+    const { session, remote, kill } = fakeSession();
     session.exec.mockResolvedValue({ stdout: '', stderr: '', code: 0 });
-    const process = await createServerRunner(async () => session).start(
+    const process = await createServerRunner(() => Promise.resolve(session)).start(
       { kind: 'server', serverId: 's1', path: '/app' },
       ctx,
     );
@@ -79,13 +80,13 @@ describe('server runner', () => {
     await vi.waitFor(() => expect(stderr).toBe('warn'));
     await Promise.all([process.kill(), process.kill()]);
     expect(session.exec).toHaveBeenCalledWith(remoteKill(4242));
-    expect(remote.kill).toHaveBeenCalledTimes(1);
+    expect(kill).toHaveBeenCalledTimes(1);
     expect(session.close).toHaveBeenCalledTimes(1);
   });
 
   it('keeps a first stderr line that is not the pid report', async () => {
     const { session, finish } = fakeSession();
-    const process = await createServerRunner(async () => session).start(
+    const process = await createServerRunner(() => Promise.resolve(session)).start(
       { kind: 'server', serverId: 's1', path: '/app' },
       ctx,
     );
@@ -98,9 +99,9 @@ describe('server runner', () => {
   });
 
   it('turns a connection error into sshFailed with its code, never a secret', async () => {
-    const open = vi.fn(async () => {
-      throw suiteError('SSH_AUTH_FAILED', 'Authentication failed for deploy@web-1');
-    });
+    const open = vi.fn(() =>
+      Promise.reject(suiteError('SSH_AUTH_FAILED', 'Authentication failed for deploy@web-1')),
+    );
     const failure = createServerRunner(open).start({ kind: 'server', serverId: 's1', path: '/app' }, ctx);
     await expect(failure).rejects.toMatchObject({
       status: 'sshFailed',
@@ -112,7 +113,10 @@ describe('server runner', () => {
     const { session } = fakeSession();
     session.spawn.mockRejectedValueOnce(suiteError('SSH_CHANNEL_FAILED' as never, 'no channel'));
     await expect(
-      createServerRunner(async () => session).start({ kind: 'server', serverId: 's1', path: '/app' }, ctx),
+      createServerRunner(() => Promise.resolve(session)).start(
+        { kind: 'server', serverId: 's1', path: '/app' },
+        ctx,
+      ),
     ).rejects.toMatchObject({ status: 'sshFailed' });
     expect(session.close).toHaveBeenCalled();
   });

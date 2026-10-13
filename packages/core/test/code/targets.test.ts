@@ -20,7 +20,7 @@ async function project(t: ReturnType<typeof start>, section?: unknown) {
 }
 
 const plan = (t: ReturnType<typeof start>, params: Record<string, unknown>) =>
-  planRun({ code, rollback: false, ...params } as never, { services: t.core.services });
+  planRun({ code, rollback: false, ...params }, { services: t.core.services });
 
 describe('planRun', () => {
   it('runs a global scratchpad locally in a folder of its own, without a root', async () => {

@@ -75,7 +75,7 @@ export async function classNames(rootPath: string): Promise<string[]> {
   const names = new Set<string>();
   const classmap = await readSmall(path.join(rootPath, 'vendor', 'composer', 'autoload_classmap.php'));
   if (classmap !== null) for (const name of classmapKeys(classmap)) names.add(name);
-  let composer: unknown = null;
+  let composer: unknown;
   try {
     composer = JSON.parse((await readSmall(path.join(rootPath, 'composer.json'))) ?? 'null');
   } catch {

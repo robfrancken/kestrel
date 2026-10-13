@@ -46,22 +46,24 @@ describe('findPhp', () => {
   it('detects the first candidate that runs', async () => {
     const versions: Record<string, string | null> = { '/a/php': null, '/b/php': '8.3.1' };
     const found = await findPhp('', {
-      run: async (binary) => versions[binary] ?? null,
+      run: (binary) => Promise.resolve(versions[binary] ?? null),
       search: search('linux', ['/a/php', '/b/php'], '/a:/b'),
     });
     expect(found).toEqual({ binary: '/b/php', version: '8.3.1' });
   });
 
   it('gives null when detection finds nothing', async () => {
-    expect(await findPhp('', { run: async () => null, search: search('linux', [], '') })).toBeNull();
+    expect(
+      await findPhp('', { run: () => Promise.resolve(null), search: search('linux', [], '') }),
+    ).toBeNull();
   });
 
   it('uses the setting, and rejects TOOL_NOT_FOUND when it does not run', async () => {
-    expect(await findPhp('/opt/php', { run: async () => '8.2.0' })).toEqual({
+    expect(await findPhp('/opt/php', { run: () => Promise.resolve('8.2.0') })).toEqual({
       binary: '/opt/php',
       version: '8.2.0',
     });
-    await expect(findPhp('/missing/php', { run: async () => null })).rejects.toMatchObject({
+    await expect(findPhp('/missing/php', { run: () => Promise.resolve(null) })).rejects.toMatchObject({
       code: 'TOOL_NOT_FOUND',
     });
   });

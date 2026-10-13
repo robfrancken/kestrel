@@ -2,7 +2,6 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import type { CodeRunEvent } from '@suite/contracts';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { FIXTURES, useCore } from './core';
@@ -30,8 +29,12 @@ describe.skipIf(!hasPhp())('code.run on the local laravel fixture', () => {
     });
     await vi.waitFor(() => expect(t.of('code.run.finished')).toHaveLength(1), { timeout: 20_000 });
     const [finished] = t.of('code.run.finished');
-    expect(finished).toMatchObject({ runId, outcome: 'ok', php: { version: expect.stringMatching(/^8\./) } });
-    const events = t.of('code.run.event').map((e) => e.event as CodeRunEvent);
+    expect(finished).toMatchObject({
+      runId,
+      outcome: 'ok',
+      php: { version: expect.stringMatching(/^8\./) as string },
+    });
+    const events = t.of('code.run.event').map((e) => e.event);
     expect(events[0]).toMatchObject({ type: 'status', code: 'started' });
     expect(events.some((e) => e.type === 'query' && /select/i.test(e.sql))).toBe(true);
     expect(events.find((e) => e.type === 'result')).toMatchObject({

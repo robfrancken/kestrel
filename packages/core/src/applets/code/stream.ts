@@ -47,7 +47,7 @@ export function createStreamParser(
     if (body.at(-1) === 0x0d) body = body.subarray(0, -1);
     try {
       const parsed = CodeRunEventSchema.safeParse(JSON.parse(body.toString('utf8')));
-      return parsed.success ? (parsed.data as CodeRunEvent) : null;
+      return parsed.success ? parsed.data : null;
     } catch {
       return null;
     }

@@ -34,7 +34,7 @@ describe('lifecycle hooks', () => {
     expect(b.close).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps each core’s hooks apart', async () => {
+  it('keeps each core’s hooks apart', () => {
     const one = fakeServices();
     const hooks = { close: vi.fn() };
     onLifecycle(one, hooks);

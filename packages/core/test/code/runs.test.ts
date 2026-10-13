@@ -60,9 +60,10 @@ function fakeProcess(): FakeProcess {
       stderr.end();
       resolveExit({ code, signal });
     },
-    kill: vi.fn(async () => {
+    kill: vi.fn(() => {
       process.killed = true;
       process.exit(null, 'SIGKILL');
+      return Promise.resolve();
     }),
   };
   return process;
@@ -93,20 +94,20 @@ function setup(opts: { plan?: RunPlan; start?: Runner['start']; confirm?: () => 
   const processes: FakeProcess[] = [];
   const start = vi.fn(
     opts.start ??
-      (async () => {
+      (() => {
         const process = fakeProcess();
         processes.push(process);
-        return process;
+        return Promise.resolve(process);
       }),
   );
   const runner = { kind: 'local', start } as unknown as Runner;
   const runners = { local: runner, server: runner, docker: runner } as unknown as Runners;
-  const confirm = vi.fn(opts.confirm ?? (async () => undefined));
+  const confirm = vi.fn(opts.confirm ?? (() => Promise.resolve()));
   const runs = createCodeRuns({
     services,
     protection: { confirmForEnvironment: confirm },
     runners,
-    plan: async () => opts.plan ?? localPlan(),
+    plan: () => Promise.resolve(opts.plan ?? localPlan()),
     flushMs: 5,
     graceMs: 0,
   });
@@ -135,13 +136,13 @@ const signal = new AbortController().signal;
 describe('code runs', () => {
   it('answers with the run id before any event, then streams events and finishes last', async () => {
     const t = setup({
-      start: async () => {
+      start: () => {
         const process = fakeProcess();
         process.out('early output\n');
         void process.emit({ type: 'status', code: 'started', detail: '8.4.1' });
         void process.emit({ type: 'status', code: 'complete' });
         void process.script.then(() => setTimeout(() => process.exit(0), 20));
-        return process;
+        return Promise.resolve(process);
       },
     });
     const { runId } = await t.runs.start(params, W1, signal);
@@ -166,7 +167,7 @@ describe('code runs', () => {
     const script = await process.script;
     const options = JSON.parse(
       Buffer.from([...script.matchAll(/base64_decode\('([^']*)'\)/g)][2]?.[1] ?? '', 'base64').toString(),
-    );
+    ) as { marker: string };
     expect(options).toMatchObject({
       root: '/code/shop',
       rollback: true,
@@ -215,7 +216,7 @@ describe('code runs', () => {
     const t = setup();
     const { runId } = await t.runs.start(params, W1, signal);
     const process = await t.nextProcess();
-    for (const event of events) await process.emit(event as CodeRunEvent);
+    for (const event of events) await process.emit(event);
     process.exit(code);
     expect((await t.finished(runId)).outcome).toBe(outcome);
   });
@@ -244,9 +245,7 @@ describe('code runs', () => {
 
   it('turns a runner start error into its status', async () => {
     const t = setup({
-      start: async () => {
-        throw new RunnerStartError('serviceNotRunning', 'laravel.test');
-      },
+      start: () => Promise.reject(new RunnerStartError('serviceNotRunning', 'laravel.test')),
     });
     const { runId } = await t.runs.start(params, W1, signal);
     expect((await t.finished(runId)).outcome).toBe('failed');
@@ -364,9 +363,7 @@ describe('code runs', () => {
     const protection = { projectId: 'p1', environmentKey: 'production' };
     const t = setup({
       plan: localPlan({ protection, label: 'shop · Production (server web-1:/app)' }),
-      confirm: async () => {
-        throw suiteError('PROMPT_CANCELLED', 'run was not confirmed');
-      },
+      confirm: () => Promise.reject(suiteError('PROMPT_CANCELLED', 'run was not confirmed')),
     });
     await expect(t.runs.start(params, W1, signal)).rejects.toMatchObject({ code: 'PROMPT_CANCELLED' });
     expect(t.confirm).toHaveBeenCalledWith(

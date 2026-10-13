@@ -91,9 +91,9 @@ describe('code.environments.save', () => {
       environmentKey: 'local',
       settings: { target: 'docker', service: 'app', path: '/var/www/html' },
     });
-    const file = JSON.parse(readFileSync(projectFilePath(root), 'utf8'));
+    const file = JSON.parse(readFileSync(projectFilePath(root), 'utf8')) as Record<string, unknown>;
     expect(Object.keys(file)).toEqual(['version', 'name', 'environments', 'code', 'deploy']);
-    expect(file.code).toEqual({
+    expect(file['code']).toEqual({
       later: { keep: true },
       environments: {
         production: { target: 'server', path: '/srv' },
@@ -109,7 +109,10 @@ describe('code.environments.save', () => {
       settings: { target: 'docker', service: 'app', path: '/var/www/html' },
     });
     await t.client.code.environments.save({ projectId: id, environmentKey: 'production', settings: null });
-    expect(JSON.parse(readFileSync(projectFilePath(root), 'utf8')).code.environments).toEqual({
+    expect(
+      (JSON.parse(readFileSync(projectFilePath(root), 'utf8')) as { code: { environments: unknown } }).code
+        .environments,
+    ).toEqual({
       local: { target: 'docker', service: 'app', path: '/var/www/html' },
     });
   });
