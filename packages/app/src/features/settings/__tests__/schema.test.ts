@@ -59,10 +59,11 @@ describe('describeSetting', () => {
     });
   });
 
-  it('leaves only the keymap to a custom editor', () => {
+  it('leaves only the keymap and the protected environments to custom editors', () => {
     expect(describeSetting('keymap.overrides')).toEqual({ kind: 'custom' });
     expect(SETTING_KEYS.filter((key) => describeSetting(key).kind === 'custom')).toEqual([
       'keymap.overrides',
+      'protection.confirmTags',
     ]);
   });
 });
