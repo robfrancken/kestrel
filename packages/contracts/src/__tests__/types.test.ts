@@ -117,6 +117,14 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.ActiveProjectSchema>>().toEqualTypeOf<c.ActiveProject>();
   });
 
+  it('servers', () => {
+    expectTypeOf<Out<typeof c.ServerSchema>>().toEqualTypeOf<c.Server>();
+    expectTypeOf<Out<typeof c.ServerDraftSchema>>().branded.toEqualTypeOf<c.ServerDraft>();
+    expectTypeOf<Out<typeof c.ServerSecretKeySchema>>().toEqualTypeOf<c.ServerSecretKey>();
+    expectTypeOf<Out<typeof c.ServerTestResultSchema>>().toEqualTypeOf<c.ServerTestResult>();
+    expectTypeOf<Out<typeof c.ServerUseSchema>>().toEqualTypeOf<c.ServerUse>();
+  });
+
   it('transfer and the UI types', () => {
     expectTypeOf<Out<typeof c.JobKindSchema>>().toEqualTypeOf<c.JobKind>();
     expectTypeOf<Out<typeof c.JobInfoSchema>>().toEqualTypeOf<c.JobInfo>();

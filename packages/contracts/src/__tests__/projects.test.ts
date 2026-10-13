@@ -67,6 +67,8 @@ describe('ProjectPatchSchema', () => {
     expect(ProjectPatchSchema.safeParse({ name: 'shop', color: null }).success).toBe(true);
     const env = { key: 'local', name: 'Local', tag: 'local' };
     expect(ProjectPatchSchema.safeParse({ environments: [env] }).success).toBe(true);
-    expect(ProjectPatchSchema.safeParse({ environments: [env, { ...env, name: 'Again' }] }).success).toBe(false);
+    expect(ProjectPatchSchema.safeParse({ environments: [env, { ...env, name: 'Again' }] }).success).toBe(
+      false,
+    );
   });
 });
