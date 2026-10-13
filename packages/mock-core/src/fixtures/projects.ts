@@ -47,7 +47,18 @@ export const FAKE_FOLDERS: readonly FakeFolder[] = [
     },
     file: {
       state: 'ok',
-      file: { version: 1, name: 'shop', environments: SHOP_ENVIRONMENTS, code: {}, sites: {} },
+      file: {
+        version: 1,
+        name: 'shop',
+        environments: SHOP_ENVIRONMENTS,
+        code: {
+          environments: {
+            local: { target: 'docker', service: 'laravel.test', path: '/var/www/html' },
+            production: { target: 'server', path: '/var/www/shop/current' },
+          },
+        },
+        sites: {},
+      },
     },
   },
   {

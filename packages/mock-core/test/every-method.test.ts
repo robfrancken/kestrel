@@ -327,7 +327,7 @@ describe('every RPC method', () => {
       }),
     );
 
-    // themes: UNSUPPORTED until WP 9.3 implements them; code.* until WP 8.3 (run-code C3).
+    // themes: UNSUPPORTED until WP 9.3 implements them.
     const unsupported = async (method: CoreMethodName, run: () => Promise<unknown>) =>
       expect(call(method, run), method).rejects.toMatchObject({ code: 'UNSUPPORTED' });
     const serverDraft = {
@@ -379,41 +379,43 @@ describe('every RPC method', () => {
     );
     await unsupported('themes.remove', () => core.themes.remove({ id: 'custom:Midnight' }));
     await unsupported('themes.reveal', () => core.themes.reveal());
-    const scratchpadDraft = {
-      name: 'users',
-      code: 'User::first();',
-      projectId: 'p1',
-      environmentKey: 'local',
-    };
-    await unsupported('code.scratchpads.list', () => core.code.scratchpads.list({ projectId: 'p1' }));
-    await unsupported('code.scratchpads.get', () => core.code.scratchpads.get({ id: 's1' }));
-    await unsupported('code.scratchpads.create', () =>
-      core.code.scratchpads.create({ draft: scratchpadDraft }),
+    const codeProject = await core.projects.create({ rootPath: '/Users/dev/Code/shop' });
+    const pad = await call('code.scratchpads.create', () =>
+      core.code.scratchpads.create({
+        draft: { name: 'users', code: 'return 1;', projectId: codeProject.id, environmentKey: 'local' },
+      }),
     );
-    await unsupported('code.scratchpads.update', () =>
-      core.code.scratchpads.update({ id: 's1', patch: { name: 'orders' } }),
+    await call('code.scratchpads.list', () => core.code.scratchpads.list({ projectId: codeProject.id }));
+    await call('code.scratchpads.get', () => core.code.scratchpads.get({ id: pad.id }));
+    await call('code.scratchpads.update', () =>
+      core.code.scratchpads.update({ id: pad.id, patch: { name: 'orders' } }),
     );
-    await unsupported('code.scratchpads.remove', () => core.code.scratchpads.remove({ id: 's1' }));
-    await unsupported('code.scratchpads.saveToRepository', () =>
-      core.code.scratchpads.saveToRepository({ id: 's1' }),
+    await call('code.scratchpads.saveToRepository', () =>
+      core.code.scratchpads.saveToRepository({ id: pad.id }),
     );
-    await unsupported('code.scratchpads.writeShared', () =>
-      core.code.scratchpads.writeShared({ projectId: 'p1', fileName: 'users.php', code: '' }),
+    await call('code.scratchpads.writeShared', () =>
+      core.code.scratchpads.writeShared({ projectId: codeProject.id, fileName: 'users.php', code: '' }),
     );
-    await unsupported('code.environments.list', () => core.code.environments.list({ projectId: 'p1' }));
-    await unsupported('code.environments.save', () =>
+    await call('code.environments.list', () => core.code.environments.list({ projectId: codeProject.id }));
+    await call('code.environments.save', () =>
       core.code.environments.save({
-        projectId: 'p1',
-        environmentKey: 'local',
+        projectId: codeProject.id,
+        environmentKey: 'staging',
         settings: { target: 'local' },
       }),
     );
-    await unsupported('code.run', () =>
-      core.code.run({ code: '1;', projectId: 'p1', environmentKey: 'local', rollback: true }),
+    const { runId } = await call('code.run', () =>
+      core.code.run({
+        code: 'sleep(60);',
+        projectId: codeProject.id,
+        environmentKey: 'staging',
+        rollback: false,
+      }),
     );
-    await unsupported('code.cancel', () => core.code.cancel({ runId: 'r1' }));
-    await unsupported('code.detect', () => core.code.detect({ projectId: 'p1' }));
-    await unsupported('code.classNames', () => core.code.classNames({ projectId: 'p1' }));
+    await call('code.cancel', () => core.code.cancel({ runId }));
+    await call('code.detect', () => core.code.detect({ projectId: codeProject.id }));
+    await call('code.classNames', () => core.code.classNames({ projectId: codeProject.id }));
+    await call('code.scratchpads.remove', () => core.code.scratchpads.remove({ id: pad.id }));
 
     expect([...called].sort()).toEqual((Object.keys(CORE_METHODS) as CoreMethodName[]).sort());
   }, 20_000);

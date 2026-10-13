@@ -88,6 +88,10 @@ export function linkTarget(
     const server = mock.savedServers.get(link.targetId);
     return server && { name: server.name, environment: server.environment };
   }
+  if (link.applet === 'code' && link.kind === 'scratchpad') {
+    const scratchpad = mock.codeScratchpads.get(link.targetId);
+    return scratchpad && { name: scratchpad.name, environment: null };
+  }
   return null;
 }
 

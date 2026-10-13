@@ -143,7 +143,7 @@ describe('projects.*', () => {
     const events = record(core, ['projects.changed']);
     await core.projects.link(ref);
     await core.projects.link(ref); // already linked: no duplicate
-    await core.projects.link({ ...ref, applet: 'code', kind: 'scratchpad', targetId: 'pad-1' });
+    await core.projects.link({ ...ref, applet: 'sites', kind: 'site', targetId: 'site-1' }); // a kind the core doesn't know yet
     const resolved = await core.projects.resolve({ projectId: shop.id, environmentKey: 'production' });
     expect(resolved.environment).toEqual({ key: 'production', name: 'Production', tag: 'production' });
     expect(resolved.links).toEqual([
@@ -154,7 +154,7 @@ describe('projects.*', () => {
         name: 'prod-eu',
         environment: 'production',
       },
-      { applet: 'code', kind: 'scratchpad', targetId: 'pad-1', name: 'pad-1', environment: null },
+      { applet: 'sites', kind: 'site', targetId: 'site-1', name: 'site-1', environment: null },
     ]);
     await expect(core.projects.link({ ...ref, targetId: 'no-such-connection' })).rejects.toMatchObject({
       code: 'NOT_FOUND',
@@ -170,7 +170,7 @@ describe('projects.*', () => {
       (await core.projects.resolve({ projectId: shop.id, environmentKey: 'production' })).links.map(
         (l) => l.kind,
       ),
-    ).toEqual(['scratchpad']);
+    ).toEqual(['site']);
     expect(events.map((e) => e.payload.reason)).toEqual(['links', 'links', 'links']);
     close();
   });
