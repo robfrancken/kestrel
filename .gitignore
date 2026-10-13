@@ -28,6 +28,8 @@ test-results/
 .env
 .env.*
 !.env.example
+# the Docker test environment's settings: throwaway local credentials, committed on purpose
+!/test/env/.env
 *.log
 
 # OS / editor
