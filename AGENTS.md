@@ -18,6 +18,7 @@
 - **Never write the product name.** Code reads it from `@suite/brand` (`brand.name`, `withBrand('{brand} …')`); text and docs write `{brand}`. `pnpm lint` runs `pnpm brand:check`, which fails on the literal name anywhere outside `packages/brand/brand.json`, `LICENSE` and `CHANGELOG.md`.
 - **All user-facing text** goes in the feature's `locales/en.json`. Every interactive element gets a `data-testid`.
 - **Definition of Done** (`04-quality.md` §8) before opening a PR. PR titles use Conventional Commits and list the requirement IDs covered.
+- **Before opening a PR, review your diff with the `designing-solid-dry` and `reviewing-for-security` skills** (`.claude/skills/`). Fix what they flag, or say in the PR why it doesn't apply.
 
 ## Commands
 
