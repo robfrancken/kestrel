@@ -172,3 +172,85 @@ describe('secret broker', () => {
     expect(logger.lines.join('\n')).not.toContain(PASSWORD);
   });
 });
+
+describe('secret broker: Server secrets', () => {
+  const draft = {
+    name: 'web-1',
+    host: 'web-1.example.com',
+    port: 22,
+    user: 'deploy',
+    auth: 'password' as const,
+    keyPath: null,
+    jumpHosts: [],
+    environment: 'production' as const,
+    color: null,
+    secretPolicy: 'store' as const,
+  };
+
+  it('decrypts a stored Server secret without prompting', async () => {
+    const { store, secrets, requests } = setup();
+    const server = store.servers.insert(draft);
+    store.serverSecrets.set(server.id, 'password', { ciphertext: `enc:${PASSWORD}`, backend: 'keychain' });
+    await expect(secrets.getForServer(server.id, 'password', windowA)).resolves.toBe(PASSWORD);
+    expect(requests).toEqual([]);
+  });
+
+  it('asks with the serverId, never a connectionId, and remembers in server_secrets', async () => {
+    const { store, secrets, requests, encrypted } = setup({ answer: () => typed(PASSWORD, true) });
+    const server = store.servers.insert(draft);
+    await expect(secrets.getForServer(server.id, 'hopPassword:0', windowA)).resolves.toBe(PASSWORD);
+    expect(requests).toEqual([
+      expect.objectContaining({
+        kind: 'secret',
+        connectionId: null,
+        serverId: server.id,
+        secret: 'hopPassword:0',
+        canRemember: true,
+      }),
+    ]);
+    expect(encrypted).toEqual([PASSWORD]);
+    expect(store.serverSecrets.get(server.id, 'hopPassword:0')).toEqual({
+      ciphertext: `enc:${PASSWORD}`,
+      backend: 'keychain',
+    });
+  });
+
+  it('always asks with policy ask, even with a stored secret', async () => {
+    const { store, secrets, requests } = setup({ answer: () => typed('typed-now') });
+    const server = store.servers.insert({ ...draft, secretPolicy: 'ask' });
+    store.serverSecrets.set(server.id, 'password', { ciphertext: `enc:${PASSWORD}`, backend: 'keychain' });
+    await expect(secrets.getForServer(server.id, 'password', windowA)).resolves.toBe('typed-now');
+    expect(requests).toHaveLength(1);
+  });
+
+  it('rejects PROMPT_CANCELLED when the prompt is cancelled, and NOT_FOUND for an unknown Server', async () => {
+    const { store, secrets } = setup({ answer: () => typed(null) });
+    const server = store.servers.insert(draft);
+    await expect(secrets.getForServer(server.id, 'password', windowA)).rejects.toMatchObject({
+      code: 'PROMPT_CANCELLED',
+    });
+    await expect(secrets.getForServer('nope', 'password', windowA)).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+  });
+});
+
+describe('secret broker: remembering a Server secret under policy ask', () => {
+  it('switches the Server to store', async () => {
+    const { store, secrets } = setup({ answer: () => typed(PASSWORD, true) });
+    const server = store.servers.insert({
+      name: 'web-1',
+      host: 'web-1.example.com',
+      port: 22,
+      user: 'deploy',
+      auth: 'password',
+      keyPath: null,
+      jumpHosts: [],
+      environment: 'production',
+      color: null,
+      secretPolicy: 'ask',
+    });
+    await secrets.getForServer(server.id, 'password', windowA);
+    expect(store.servers.get(server.id)).toEqual({ ...server, secretPolicy: 'store' });
+  });
+});

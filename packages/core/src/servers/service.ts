@@ -1,0 +1,143 @@
+import {
+  suiteError,
+  type Server,
+  type ServerDraft,
+  type ServerSecretKey,
+  type ServerTestResult,
+  type ServerUse,
+  type SshHop,
+} from '@suite/contracts';
+import type { SshSession } from '@suite/ssh';
+
+import type { EventBus, OriginPort } from '../services';
+import type { AppStore } from '../store/types';
+import { createHostKeyVerifier } from '../runtime/host-keys';
+import type { PromptManager } from '../runtime/prompts';
+import type { RuntimeSecretBroker } from '../runtime/secrets';
+import type { SshApi } from '../runtime/ssh-api';
+import { sshChainBasics, sshFailure } from '../runtime/tunnel';
+
+// servers.* (suite integration design §3.5, §4.2): shared SSH Servers every applet uses. Their secrets go through
+// the secret broker's Server path and never reach the renderer, logs or errors; host keys go through the same
+// known-hosts trust as Nebula's tunnels.
+
+export interface ServersService {
+  list(): Server[];
+  /** NOT_FOUND for an unknown id. */
+  get(serverId: string): Server;
+  create(draft: ServerDraft): Server;
+  update(serverId: string, draft: ServerDraft): Server;
+  /** SERVER_IN_USE (with `data.uses`) while any Project links to it. */
+  remove(serverId: string): void;
+  /** Connects through the jump hosts, runs `true` and reports the round trip. */
+  test(serverId: string, origin: OriginPort, signal?: AbortSignal): Promise<ServerTestResult>;
+  /** A connected exec session for applet core code (`servers.open`, not an RPC method). The caller closes it. */
+  open(serverId: string, origin: OriginPort, signal?: AbortSignal): Promise<SshSession>;
+}
+
+export interface ServersDeps {
+  store: AppStore;
+  events: EventBus;
+  ssh: SshApi;
+  prompts: PromptManager;
+  secrets: RuntimeSecretBroker;
+}
+
+/** The secret a hop asks for: the Server's own for the last hop, else the jump host's. */
+function secretKeyFor(hop: number, last: number, kind: 'password' | 'passphrase'): ServerSecretKey {
+  if (hop === last) return kind;
+  return kind === 'password' ? `hopPassword:${hop}` : `hopPassphrase:${hop}`;
+}
+
+/** The Server's hops: its jump hosts, then the Server itself. */
+const hopsOf = (server: Server): SshHop[] => [
+  ...server.jumpHosts,
+  {
+    alias: null,
+    host: server.host,
+    port: server.port,
+    // An empty user lets ~/.ssh/config or the OS user fill it in.
+    user: server.user === '' ? null : server.user,
+    auth: server.auth,
+    keyFile: server.keyPath,
+  },
+];
+
+export function createServersService(deps: ServersDeps): ServersService {
+  const { store, events, ssh, prompts, secrets } = deps;
+  const verifiers = createHostKeyVerifier({ store, ssh, prompts });
+
+  const get = (serverId: string): Server => {
+    const server = store.servers.get(serverId);
+    if (!server) throw suiteError('NOT_FOUND', `Server ${serverId} not found`);
+    return server;
+  };
+  const changed = (serverId: string, reason: 'created' | 'updated' | 'removed') =>
+    events.broadcast('servers.changed', { serverId, reason });
+
+  const open = async (serverId: string, origin: OriginPort, signal?: AbortSignal): Promise<SshSession> => {
+    const server = get(serverId);
+    const hops = await ssh.resolveHops(hopsOf(server));
+    const last = hops.length - 1;
+    const verifier = verifiers({ connectionId: null, origin, ...(signal ? { signal } : {}) });
+    try {
+      return await ssh.openSshSession({
+        ...sshChainBasics(
+          { store, prompts },
+          { connectionId: null, origin, verifier, ...(signal ? { signal } : {}) },
+        ),
+        hops,
+        getSecret: (hop, kind) =>
+          secrets.getForServer(serverId, secretKeyFor(hop, last, kind), origin, signal),
+      });
+    } catch (error) {
+      throw sshFailure(verifier, error, 'The SSH connection failed');
+    }
+  };
+
+  return {
+    list: () => store.servers.list(),
+    get,
+    create(draft) {
+      const server = store.servers.insert(draft);
+      changed(server.id, 'created');
+      return server;
+    },
+    update(serverId, draft) {
+      get(serverId);
+      const server = store.servers.update(serverId, draft);
+      changed(serverId, 'updated');
+      return server;
+    },
+    remove(serverId) {
+      get(serverId);
+      const uses: ServerUse[] = store.projectLinks.forTarget('shared', 'server', serverId).map((link) => ({
+        kind: 'projectLink',
+        projectId: link.projectId,
+        projectName: store.projects.get(link.projectId)?.data.name ?? link.projectId,
+        environmentKey: link.environmentKey,
+      }));
+      if (uses.length > 0)
+        throw suiteError('SERVER_IN_USE', 'Unlink this Server from its Projects before removing it', {
+          data: { uses },
+        });
+      store.servers.remove(serverId);
+      changed(serverId, 'removed');
+    },
+    async test(serverId, origin, signal) {
+      const session = await open(serverId, origin, signal);
+      try {
+        const started = performance.now();
+        await session.exec('true', signal ? { signal } : {});
+        return {
+          ok: true,
+          roundTripMs: Math.round(performance.now() - started),
+          hops: get(serverId).jumpHosts.length + 1,
+        };
+      } finally {
+        await session.close();
+      }
+    },
+    open,
+  };
+}
