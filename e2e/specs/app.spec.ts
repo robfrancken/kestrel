@@ -298,8 +298,15 @@ test.describe('privacy', () => {
 
 test('the settings UI covers every setting', { tag: ['@APP-8'] }, async ({ page, core }) => {
   const { settings } = pagesFor(page);
-  // Keys with no editor yet, as in the unit coverage test: hidden until the code applet ships, and an editor I4 adds.
-  const notYetEditable = new Set(['labs.projects', 'protection.confirmTags']);
+  // Keys with no editor yet, as in the unit coverage test's allowed gaps.
+  const notYetEditable = new Set([
+    'labs.projects',
+    'protection.confirmTags',
+    'appearance.lightTheme', // theme cards arrive with WP 9.2
+    'appearance.darkTheme',
+    'code.timeoutSeconds', // the code applet's settings section arrives with WP 8.4
+    'code.phpBinary',
+  ]);
   const keys = Object.keys(await core.settings.get())
     .filter((key) => !notYetEditable.has(key))
     .sort();
