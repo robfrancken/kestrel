@@ -1,6 +1,6 @@
 # Test environment
 
-Docker databases and SSH bastions shared by every worktree on this machine (spec 04-quality.md §2).
+Docker databases, SSH bastions and a PHP app server shared by every worktree on this machine (spec 04-quality.md §2).
 
 ```bash
 pnpm test:env:up             # start (idempotent; takes a lock so worktrees take turns)
@@ -12,19 +12,20 @@ pnpm test:env:down           # stop — this affects every worktree
 
 ## Services
 
-| Service       | Reach it at                          | Notes                                   |
-| ------------- | ------------------------------------ | --------------------------------------- |
-| pg14          | 127.0.0.1:54314                      | Postgres 14                             |
-| pg18          | 127.0.0.1:54318                      | Postgres 18, TLS                        |
-| mysql80       | 127.0.0.1:33080                      | MySQL 8.0                               |
-| mysql84       | 127.0.0.1:33084                      | MySQL 8.4, TLS                          |
-| mysql9        | 127.0.0.1:33090                      | MySQL 9.x                               |
-| mariadb1011   | 127.0.0.1:33111                      | MariaDB 10.11                           |
-| mariadb118    | 127.0.0.1:33118                      | MariaDB 11.8                            |
-| bastion-a     | 127.0.0.1:22022                      | SSH, first hop                          |
-| bastion-b     | `bastion-b:22`, from bastion-a       | SSH, second hop                         |
-| pg-private    | `pg-private:5432`, from bastion-b    | Postgres 18, only through both bastions |
-| mysql-private | `mysql-private:3306`, from bastion-b | MySQL 8.4, only through both bastions   |
+| Service       | Reach it at                                     | Notes                                                       |
+| ------------- | ----------------------------------------------- | ----------------------------------------------------------- |
+| pg14          | 127.0.0.1:54314                                 | Postgres 14                                                 |
+| pg18          | 127.0.0.1:54318                                 | Postgres 18, TLS                                            |
+| mysql80       | 127.0.0.1:33080                                 | MySQL 8.0                                                   |
+| mysql84       | 127.0.0.1:33084                                 | MySQL 8.4, TLS                                              |
+| mysql9        | 127.0.0.1:33090                                 | MySQL 9.x                                                   |
+| mariadb1011   | 127.0.0.1:33111                                 | MariaDB 10.11                                               |
+| mariadb118    | 127.0.0.1:33118                                 | MariaDB 11.8                                                |
+| bastion-a     | 127.0.0.1:22022                                 | SSH, first hop                                              |
+| bastion-b     | `bastion-b:22`, from bastion-a                  | SSH, second hop                                             |
+| pg-private    | `pg-private:5432`, from bastion-b               | Postgres 18, only through both bastions                     |
+| mysql-private | `mysql-private:3306`, from bastion-b            | MySQL 8.4, only through both bastions                       |
+| php-app       | 127.0.0.1:22023, or `php-app:22` from bastion-a | SSH; PHP 8.3 with the fixture Laravel app at `/var/www/app` |
 
 Credentials are test-only values in [.env](.env). The superusers are `postgres` and `root`.
 
@@ -35,14 +36,20 @@ Credentials are test-only values in [.env](.env). The superusers are `postgres` 
 - `tls/ca.crt` signs `tls/server.crt` (valid for `localhost`, `127.0.0.1`, `pg18`, `mysql84`) and `tls/client.crt`. `tls/other-ca.crt` is an unrelated CA for negative tests.
 - `ssh/id_ed25519`, `ssh/id_rsa` and `ssh/id_ed25519_encrypted` (passphrase `SUITE_KEY_PASSPHRASE`) log in as `suite` on both bastions. `suite` also accepts its password.
 - `suite2fa` logs in with keyboard-interactive only: its password, then a one-time code from the TOTP secret `SUITE_TOTP_SECRET`.
-- `hostkeys/<bastion>/` holds each bastion's host keys.
+- `php-app` accepts `suite` with the same keys and password (no two-factor user).
+- `hostkeys/<server>/` holds the host keys of each bastion and of `php-app`.
 
 Connect by hand:
 
 ```bash
 ssh -i ~/.suite-test-env/ssh/id_ed25519 -p 22022 suite@127.0.0.1
 ssh -i ~/.suite-test-env/ssh/id_ed25519 -J suite@127.0.0.1:22022 suite@bastion-b
+ssh -i ~/.suite-test-env/ssh/id_ed25519 -p 22023 suite@127.0.0.1
 ```
+
+## PHP app server
+
+`php-app` runs the code runner's tests against a real server (run-code spec §7). Its build context is the fixture app in `packages/core/test/code/fixtures/laravel` (the Dockerfile stays in `php-app/`; its entrypoint and sshd config are mounted from there at run time, so Compose before 2.17 can build it). The image copies the app to `/var/www/app`, drops any local `vendor/` and SQLite files, then runs `composer install --no-dev` and `php artisan migrate:fresh --seed --force`. The entrypoint gives `suite` write access to `database/`, `storage/` and `bootstrap/cache/`. Runs change the seeded SQLite data, so after editing the fixture run `pnpm test:env:up` again to rebuild it, and `docker rm -f suite-test-php-app-1 && pnpm test:env:up` resets the data.
 
 ## Test databases
 

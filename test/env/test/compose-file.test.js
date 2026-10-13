@@ -1,9 +1,16 @@
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
-import { COMPOSE_PROJECT, PRIVATE_DATABASES, PUBLIC_DATABASES } from '../src/environment.js';
+import {
+  COMPOSE_PROJECT,
+  ENV_DIR,
+  PHP_APP,
+  PRIVATE_DATABASES,
+  PUBLIC_DATABASES,
+} from '../src/environment.js';
 
 const compose = parse(readFileSync(new URL('../docker-compose.yml', import.meta.url), 'utf8'), {
   merge: true,
@@ -48,6 +55,21 @@ describe('SSH topology (spec 04 §2.2)', () => {
   it('keeps bastion-b between the dmz and the private network', () => {
     expect(compose.services['bastion-b'].ports).toBeUndefined();
     expect(compose.services['bastion-b'].networks).toEqual(['dmz', 'private']);
+  });
+
+  it('publishes php-app on 127.0.0.1:22023 and joins it to the dmz', () => {
+    expect(compose.services[PHP_APP.service].ports).toEqual([`${PHP_APP.host}:${PHP_APP.port}:22`]);
+    expect(compose.services[PHP_APP.service].networks).toEqual(['public', 'dmz']);
+  });
+
+  it('builds php-app with the fixture Laravel app', () => {
+    const { build, volumes } = compose.services[PHP_APP.service];
+    const fixture = path.resolve(ENV_DIR, build.context);
+    expect(path.relative(ENV_DIR, fixture)).toBe(
+      path.join('..', '..', 'packages', 'core', 'test', 'code', 'fixtures', 'laravel'),
+    );
+    expect(path.resolve(fixture, build.dockerfile)).toBe(path.join(ENV_DIR, 'php-app', 'Dockerfile'));
+    expect(volumes).toContain('./php-app:/run/php-app-src:ro');
   });
 
   it('makes the dmz and private networks internal', () => {
