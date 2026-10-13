@@ -1,5 +1,5 @@
-// In browser mode the mock keeps history, saved queries, workspace, drafts, uiState and settings in localStorage, so
-// a reload keeps them (WP 0.2 item 7). Anything unreadable is ignored and replaced by the defaults.
+// In browser mode the mock keeps history, saved queries, workspace, drafts, uiState, settings, Projects and Servers in
+// localStorage, so a reload keeps them (WP 0.2 item 7). Anything unreadable is ignored and replaced by the defaults.
 
 /** The part of the Web Storage API the mock uses. */
 export interface StorageLike {
@@ -42,3 +42,39 @@ export function createPersistence(storage: StorageLike | null, scenario: string)
     },
   };
 }
+
+/** A validator for an object whose fields each have their own validator. */
+export function objectOf<T>(fields: { [K in keyof T]: Validator<T[K]> }): Validator<T> {
+  return {
+    safeParse(value) {
+      if (typeof value !== 'object' || value === null) return { success: false };
+      const data: Partial<T> = {};
+      for (const key of Object.keys(fields) as (keyof T)[]) {
+        const parsed = fields[key].safeParse((value as Partial<Record<keyof T, unknown>>)[key]);
+        if (!parsed.success) return { success: false };
+        data[key] = parsed.data;
+      }
+      return { success: true, data: data as T };
+    },
+  };
+}
+
+/** A validator for an array of items. */
+export function arrayOf<T>(item: Validator<T>): Validator<T[]> {
+  return {
+    safeParse(value) {
+      if (!Array.isArray(value)) return { success: false };
+      const data: T[] = [];
+      for (const entry of value) {
+        const parsed = item.safeParse(entry);
+        if (!parsed.success) return { success: false };
+        data.push(parsed.data);
+      }
+      return { success: true, data };
+    },
+  };
+}
+
+export const stringValue: Validator<string> = {
+  safeParse: (value) => (typeof value === 'string' ? { success: true, data: value } : { success: false }),
+};
