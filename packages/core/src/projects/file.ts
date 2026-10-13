@@ -74,22 +74,8 @@ async function writeAtomically(file: string, text: string): Promise<void> {
   }
 }
 
-/**
- * Writes `name` (when given) and `environments` into the project file, creating it and its folder if needed. Keys
- * the core doesn't own keep their place and value. An invalid file is never overwritten (PROJECT_FILE_INVALID).
- */
-export async function writeProjectFile(
-  rootPath: string,
-  next: { name?: string; environments: ProjectEnvironment[] },
-): Promise<ProjectFile> {
-  const current = await readProjectFile(rootPath);
-  if (current.state === 'invalid') {
-    throw suiteError('PROJECT_FILE_INVALID', current.message, { data: { line: current.line } });
-  }
-  const base: Record<string, unknown> = current.state === 'ok' ? current.file : { version: 1 };
-  const updated: Record<string, unknown> = { ...base };
-  if (next.name !== undefined) updated['name'] = next.name;
-  updated['environments'] = next.environments;
+/** Validates `updated` as a project file and writes it atomically, creating its folder. */
+async function writeValidated(rootPath: string, updated: Record<string, unknown>): Promise<ProjectFile> {
   const checked = ProjectFileSchema.safeParse(updated);
   if (!checked.success) {
     const issue = checked.error.issues[0];
@@ -106,4 +92,50 @@ export async function writeProjectFile(
   }
   await writeAtomically(file, `${JSON.stringify(updated, null, 2)}\n`);
   return updated as ProjectFile;
+}
+
+/** The current file to build on; an invalid one is never overwritten (PROJECT_FILE_INVALID). */
+async function current(rootPath: string): Promise<Record<string, unknown> | null> {
+  const read = await readProjectFile(rootPath);
+  if (read.state === 'invalid')
+    throw suiteError('PROJECT_FILE_INVALID', read.message, { data: { line: read.line } });
+  return read.state === 'ok' ? read.file : null;
+}
+
+/**
+ * Writes `name` (when given) and `environments` into the project file, creating it and its folder if needed. Keys
+ * the core doesn't own keep their place and value. An invalid file is never overwritten (PROJECT_FILE_INVALID).
+ */
+export async function writeProjectFile(
+  rootPath: string,
+  next: { name?: string; environments: ProjectEnvironment[] },
+): Promise<ProjectFile> {
+  const updated: Record<string, unknown> = { ...((await current(rootPath)) ?? { version: 1 }) };
+  if (next.name !== undefined) updated['name'] = next.name;
+  updated['environments'] = next.environments;
+  return writeValidated(rootPath, updated);
+}
+
+/** The keys the core owns; an applet's section is any other top-level key. */
+const CORE_KEYS = new Set(['version', 'name', 'environments']);
+
+/**
+ * Writes one applet's section (its top-level key) of an existing project file; `value` undefined removes the key.
+ * Every other key keeps its place and value. No file → INVALID_INPUT; an invalid one → PROJECT_FILE_INVALID.
+ */
+export async function writeProjectFileSection(
+  rootPath: string,
+  applet: string,
+  value: unknown,
+): Promise<ProjectFile> {
+  if (CORE_KEYS.has(applet)) throw suiteError('INTERNAL', `"${applet}" is not an applet section`);
+  const base = await current(rootPath);
+  if (base === null)
+    throw suiteError('INVALID_INPUT', 'The Project has no project file', {
+      hint: 'Save the Project to the repository first.',
+    });
+  const updated: Record<string, unknown> = { ...base };
+  if (value === undefined) delete updated[applet];
+  else updated[applet] = value;
+  return writeValidated(rootPath, updated);
 }

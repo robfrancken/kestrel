@@ -93,8 +93,9 @@ export async function environmentTarget(
   const servers = links.filter((link) => link.applet === 'shared' && link.kind === 'server');
   const server =
     servers.length === 1 && servers[0] ? { id: servers[0].targetId, name: servers[0].name } : null;
-  const problem: CodeEnvironmentProblem | null =
-    section === 'invalid'
+  const problem: CodeEnvironmentProblem | null = project.missing
+    ? 'folderMissing'
+    : section === 'invalid'
       ? 'invalidSection'
       : settings.target === 'sites'
         ? 'unsupportedTarget'
@@ -104,9 +105,7 @@ export async function environmentTarget(
             : servers.length > 1
               ? 'severalServers'
               : null
-          : project.missing
-            ? 'folderMissing'
-            : null;
+          : null;
   return { project, environment, settings, source: entry ? 'file' : 'default', server, problem };
 }
 

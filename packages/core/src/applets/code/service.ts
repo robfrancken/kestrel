@@ -1,16 +1,20 @@
 import { runtimeInternals } from '../../runtime/internals';
 import { onLifecycle } from '../../runtime/lifecycle';
 import type { CoreServices } from '../../services';
+import { createEnvironmentService, type EnvironmentService } from './environments';
 import { createCodeRuns, type CodeRuns } from './runs';
 import { dockerRunner } from './runners/docker';
 import { localRunner } from './runners/local';
 import { createServerRunner } from './runners/server';
+import { createScratchpadService, type ScratchpadService } from './scratchpads';
 
 // The code applet's core service, created on first use per core (like runtimeInternals). It stops its runs when their
 // window goes away and when the core closes.
 
 export interface CodeService {
   runs: CodeRuns;
+  scratchpads: ScratchpadService;
+  environments: EnvironmentService;
 }
 
 const services = new WeakMap<CoreServices, CodeService>();
@@ -30,7 +34,12 @@ export function codeService(core: CoreServices): CodeService {
       ),
     },
   });
-  const created: CodeService = { runs };
+  const deps = { services: core, projects: internals.projects };
+  const created: CodeService = {
+    runs,
+    scratchpads: createScratchpadService(deps),
+    environments: createEnvironmentService(deps),
+  };
   services.set(core, created);
   onLifecycle(core, { releaseOrigin: (origin) => runs.releaseOrigin(origin), close: () => runs.closeAll() });
   return created;
