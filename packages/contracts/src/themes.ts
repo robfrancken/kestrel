@@ -230,6 +230,27 @@ export interface ThemeImportResult {
   picked: number; // index into choices; 0 when there are none
 }
 
+/** `THEME_EXISTS`'s data: `themes.save` without `overwrite` onto an existing file. */
+export interface ThemeExistsData {
+  id: `custom:${string}`;
+}
+
+export type ThemeInvalidReason =
+  | 'syntax'
+  | 'notATheme'
+  | 'tooLarge'
+  | 'tooManyEntries'
+  | 'unsafeEntry'
+  | 'nestedArchive'
+  | 'noThemes'
+  | 'unsupportedType';
+
+/** `THEME_INVALID`'s data: a file that can't be read as a theme. */
+export interface ThemeInvalidData {
+  reason: ThemeInvalidReason;
+  line?: number; // syntax only
+}
+
 const partialGroup = <K extends readonly [string, ...string[]]>(keys: K) =>
   z.partialRecord(z.enum(keys), ColorSchema);
 const completeGroup = <K extends readonly [string, ...string[]]>(keys: K) =>
@@ -304,4 +325,20 @@ export const ThemeImportResultSchema = z.object({
   format: z.enum(['vscode-json', 'vscode-vsix', 'native']),
   choices: z.array(z.object({ index: z.number().int().nonnegative(), label: z.string() })),
   picked: z.number().int().nonnegative(),
+});
+
+export const ThemeExistsDataSchema = z.object({ id: CustomThemeIdSchema });
+
+export const ThemeInvalidDataSchema = z.object({
+  reason: z.enum([
+    'syntax',
+    'notATheme',
+    'tooLarge',
+    'tooManyEntries',
+    'unsafeEntry',
+    'nestedArchive',
+    'noThemes',
+    'unsupportedType',
+  ]),
+  line: z.number().int().positive().optional(),
 });

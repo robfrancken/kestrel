@@ -137,6 +137,8 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.ThemeProblemSchema>>().toEqualTypeOf<c.ThemeProblem>();
     expectTypeOf<Out<typeof c.ThemeSummarySchema>>().toEqualTypeOf<c.ThemeSummary>();
     expectTypeOf<Out<typeof c.ThemeImportResultSchema>>().toEqualTypeOf<c.ThemeImportResult>();
+    expectTypeOf<Out<typeof c.ThemeExistsDataSchema>>().toEqualTypeOf<c.ThemeExistsData>();
+    expectTypeOf<Out<typeof c.ThemeInvalidDataSchema>>().toEqualTypeOf<c.ThemeInvalidData>();
   });
 
   it('transfer and the UI types', () => {

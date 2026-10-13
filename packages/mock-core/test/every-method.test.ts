@@ -327,7 +327,7 @@ describe('every RPC method', () => {
       }),
     );
 
-    // projects and servers: UNSUPPORTED until WP 7.3 (suite integration I3) implements them.
+    // projects and servers: UNSUPPORTED until WP 7.3 (suite integration I3) implements them; themes until WP 9.3.
     const unsupported = async (method: CoreMethodName, run: () => Promise<unknown>) =>
       expect(call(method, run), method).rejects.toMatchObject({ code: 'UNSUPPORTED' });
     const linkRef = {
@@ -369,6 +369,14 @@ describe('every RPC method', () => {
     await unsupported('servers.update', () => core.servers.update({ id: 's1', draft: serverDraft }));
     await unsupported('servers.remove', () => core.servers.remove({ id: 's1' }));
     await unsupported('servers.test', () => core.servers.test({ id: 's1' }));
+    await unsupported('themes.list', () => core.themes.list());
+    await unsupported('themes.get', () => core.themes.get({ id: 'nord' }));
+    await unsupported('themes.import', () => core.themes.import({ path: '/tmp/theme.json' }));
+    await unsupported('themes.save', () =>
+      core.themes.save({ theme: { version: 1, name: 'Midnight', kind: 'dark' }, fileName: 'Midnight' }),
+    );
+    await unsupported('themes.remove', () => core.themes.remove({ id: 'custom:Midnight' }));
+    await unsupported('themes.reveal', () => core.themes.reveal());
 
     expect([...called].sort()).toEqual((Object.keys(CORE_METHODS) as CoreMethodName[]).sort());
   }, 20_000);
