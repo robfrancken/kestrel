@@ -1,27 +1,28 @@
 import type { ResolvedTheme } from '@suite/contracts';
 
-// Solarized dark, from the Solarized palette. Copyright (c) 2011 Ethan Schoonover. MIT licence.
-// https://github.com/altercation/solarized
-// Accent tones are lightened where text needs 4.5:1 on the base03 background (WCAG AA); environment colours are ours.
+// Solarized dark, from the Solarized palette. MIT licence, https://github.com/altercation/solarized:
+// Copyright (c) 2011 Ethan Schoonover
+// Text and accent tones are lightened where they need 4.5:1 on base03 and on selected grid rows (WCAG AA);
+// environment colours are ours.
 export const solarizedDark = {
   id: 'solarized-dark',
   name: 'Solarized dark',
   kind: 'dark',
   tokens: {
     background: '#002b36',
-    foreground: '#93a1a1',
+    foreground: '#a7b5b5',
     card: '#002b36',
-    'card-foreground': '#93a1a1',
+    'card-foreground': '#a7b5b5',
     popover: '#073642',
-    'popover-foreground': '#a3b1b1',
+    'popover-foreground': '#a7b5b5',
     primary: '#3496de',
     'primary-foreground': '#002b36',
     secondary: '#073642',
-    'secondary-foreground': '#a3b1b1',
+    'secondary-foreground': '#a7b5b5',
     muted: '#073642',
     'muted-foreground': '#a3b1b1',
     accent: '#073642',
-    'accent-foreground': '#a3b1b1',
+    'accent-foreground': '#a7b5b5',
     destructive: '#fd544b',
     border: '#0d4654',
     input: '#1a5260',
@@ -32,11 +33,11 @@ export const solarizedDark = {
     'chart-4': '#b58900',
     'chart-5': '#d33682',
     sidebar: '#073642',
-    'sidebar-foreground': '#a3b1b1',
+    'sidebar-foreground': '#a7b5b5',
     'sidebar-primary': '#3496de',
     'sidebar-primary-foreground': '#002b36',
     'sidebar-accent': '#0a4250',
-    'sidebar-accent-foreground': '#a3b1b1',
+    'sidebar-accent-foreground': '#a7b5b5',
     'sidebar-border': '#0d4654',
     'sidebar-ring': '#268bd2',
     warning: '#b58900',
