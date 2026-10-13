@@ -17,6 +17,6 @@ MaxAuthTries 10
 LoginGraceTime 60
 Subsystem sftp internal-sftp
 
-# The two-factor user (FT_2FA_USER in test/env/.env) may only use keyboard-interactive: password, then TOTP code.
-Match User ft2fa
+# The two-factor user (SUITE_2FA_USER in test/env/.env) may only use keyboard-interactive: password, then TOTP code.
+Match User suite2fa
     AuthenticationMethods keyboard-interactive

@@ -70,7 +70,7 @@ describe.each(['pg14', 'mysql80', 'mariadb118'])('read-only reaches open session
 
 describe('read-only reaches open sessions on SQLite', () => {
   it('switches an open session to read-only and back', async () => {
-    const root = mkdtempSync(path.join(tmpdir(), 'ft-core-readonly-'));
+    const root = mkdtempSync(path.join(tmpdir(), 'suite-core-readonly-'));
     const store = createMemoryStore();
     store.connections.save(
       connectionConfig({

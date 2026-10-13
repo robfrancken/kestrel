@@ -61,7 +61,7 @@ function testMainClient(): MainClient {
  * `openStore`) gets an empty database for every case without changes here.
  */
 function coreTarget(): Target {
-  const dataDir = mkdtempSync(path.join(tmpdir(), 'ft-contract-'));
+  const dataDir = mkdtempSync(path.join(tmpdir(), 'suite-contract-'));
   const core = startCore({
     parentPort: null,
     paths: { dataDir, tempDir: path.join(dataDir, 'tmp'), logsDir: path.join(dataDir, 'logs') },
@@ -87,9 +87,9 @@ export function createTarget(name: TargetName): Target {
   return name === 'mock' ? mockTarget() : coreTarget();
 }
 
-/** Targets to run: all, or the comma-separated list in FT_CONTRACT_TARGETS (e.g. `mock`). */
+/** Targets to run: all, or the comma-separated list in SUITE_CONTRACT_TARGETS (e.g. `mock`). */
 export function selectedTargets(env: Record<string, string | undefined> = process.env): TargetName[] {
-  const wanted = env['FT_CONTRACT_TARGETS']
+  const wanted = env['SUITE_CONTRACT_TARGETS']
     ?.split(',')
     .map((t) => t.trim())
     .filter(Boolean);

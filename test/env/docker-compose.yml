@@ -1,10 +1,10 @@
 # Shared test environment for every worktree on this machine (spec 04-quality.md §2).
-# Use the pnpm test:env:* commands: they set FT_GENERATED_DIR and take a lock.
+# Use the pnpm test:env:* commands: they set SUITE_GENERATED_DIR and take a lock.
 name: suite-test
 
 x-postgres: &postgres
   environment:
-    POSTGRES_PASSWORD: ${FT_PG_PASSWORD}
+    POSTGRES_PASSWORD: ${SUITE_PG_PASSWORD}
   healthcheck:
     test: ['CMD-SHELL', 'pg_isready -U postgres -h 127.0.0.1']
     interval: 2s
@@ -13,7 +13,7 @@ x-postgres: &postgres
 
 x-mysql: &mysql
   environment:
-    MYSQL_ROOT_PASSWORD: ${FT_MYSQL_PASSWORD}
+    MYSQL_ROOT_PASSWORD: ${SUITE_MYSQL_PASSWORD}
   healthcheck:
     test: ['CMD-SHELL', 'mysqladmin ping -h 127.0.0.1 -uroot -p"$$MYSQL_ROOT_PASSWORD" --silent']
     interval: 2s
@@ -22,7 +22,7 @@ x-mysql: &mysql
 
 x-mariadb: &mariadb
   environment:
-    MARIADB_ROOT_PASSWORD: ${FT_MYSQL_PASSWORD}
+    MARIADB_ROOT_PASSWORD: ${SUITE_MYSQL_PASSWORD}
   healthcheck:
     test: ['CMD', 'healthcheck.sh', '--connect', '--innodb_initialized']
     interval: 2s
@@ -33,11 +33,11 @@ x-bastion: &bastion
   build: ./ssh
   image: suite-test-bastion:1
   environment:
-    FT_SSH_USER: ${FT_SSH_USER}
-    FT_SSH_PASSWORD: ${FT_SSH_PASSWORD}
-    FT_2FA_USER: ${FT_2FA_USER}
-    FT_2FA_PASSWORD: ${FT_2FA_PASSWORD}
-    FT_TOTP_SECRET: ${FT_TOTP_SECRET}
+    SUITE_SSH_USER: ${SUITE_SSH_USER}
+    SUITE_SSH_PASSWORD: ${SUITE_SSH_PASSWORD}
+    SUITE_2FA_USER: ${SUITE_2FA_USER}
+    SUITE_2FA_PASSWORD: ${SUITE_2FA_PASSWORD}
+    SUITE_TOTP_SECRET: ${SUITE_TOTP_SECRET}
   healthcheck:
     test: ['CMD', 'nc', '-z', '127.0.0.1', '22']
     interval: 2s
@@ -51,10 +51,10 @@ services:
     environment:
       HOST_UID: ${HOST_UID:-}
       HOST_GID: ${HOST_GID:-}
-      FT_KEY_PASSPHRASE: ${FT_KEY_PASSPHRASE}
+      SUITE_KEY_PASSPHRASE: ${SUITE_KEY_PASSPHRASE}
     volumes:
       - ./init/init.sh:/init.sh:ro
-      - ${FT_GENERATED_DIR:?use the pnpm test:env commands}:/out
+      - ${SUITE_GENERATED_DIR:?use the pnpm test:env commands}:/out
     entrypoint: ['/bin/sh', '/init.sh']
 
   pg14:
@@ -68,7 +68,7 @@ services:
     image: postgres:18
     ports: ['127.0.0.1:54318:5432']
     volumes:
-      - ${FT_GENERATED_DIR:?use the pnpm test:env commands}/tls:/tls:ro
+      - ${SUITE_GENERATED_DIR:?use the pnpm test:env commands}/tls:/tls:ro
     # Postgres refuses a key readable by others, so copy it with the right owner and mode first.
     command:
       - bash
@@ -90,7 +90,7 @@ services:
     image: mysql:8.4
     ports: ['127.0.0.1:33084:3306']
     volumes:
-      - ${FT_GENERATED_DIR:?use the pnpm test:env commands}/tls:/tls:ro
+      - ${SUITE_GENERATED_DIR:?use the pnpm test:env commands}/tls:/tls:ro
     command: ['--ssl-ca=/tls/ca.crt', '--ssl-cert=/tls/server.crt', '--ssl-key=/tls/server.key']
     networks: [public]
 
@@ -117,16 +117,16 @@ services:
     hostname: bastion-a
     ports: ['127.0.0.1:22022:22']
     volumes:
-      - ${FT_GENERATED_DIR:?use the pnpm test:env commands}/hostkeys/bastion-a:/run/hostkeys-src:ro
-      - ${FT_GENERATED_DIR:?use the pnpm test:env commands}/ssh/authorized_keys:/run/authorized-keys-src:ro
+      - ${SUITE_GENERATED_DIR:?use the pnpm test:env commands}/hostkeys/bastion-a:/run/hostkeys-src:ro
+      - ${SUITE_GENERATED_DIR:?use the pnpm test:env commands}/ssh/authorized_keys:/run/authorized-keys-src:ro
     networks: [public, dmz]
 
   bastion-b:
     <<: *bastion
     hostname: bastion-b
     volumes:
-      - ${FT_GENERATED_DIR:?use the pnpm test:env commands}/hostkeys/bastion-b:/run/hostkeys-src:ro
-      - ${FT_GENERATED_DIR:?use the pnpm test:env commands}/ssh/authorized_keys:/run/authorized-keys-src:ro
+      - ${SUITE_GENERATED_DIR:?use the pnpm test:env commands}/hostkeys/bastion-b:/run/hostkeys-src:ro
+      - ${SUITE_GENERATED_DIR:?use the pnpm test:env commands}/ssh/authorized_keys:/run/authorized-keys-src:ro
     networks: [dmz, private]
 
   pg-private:

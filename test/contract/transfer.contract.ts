@@ -19,7 +19,7 @@ afterAll(() => {
 });
 
 function scratch(): string {
-  const dir = mkdtempSync(path.join(tmpdir(), 'ft-contract-transfer-'));
+  const dir = mkdtempSync(path.join(tmpdir(), 'suite-contract-transfer-'));
   dirs.push(dir);
   return dir;
 }

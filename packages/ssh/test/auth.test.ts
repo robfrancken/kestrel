@@ -33,7 +33,7 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 const resolved = (fields: Partial<ResolvedSshHop>): ResolvedSshHop => ({
   host: 'bastion.example.com',
   port: 22,
-  user: 'ft',
+  user: 'suite',
   auth: 'auto',
   keyFiles: [],
   agent: null,
@@ -109,7 +109,7 @@ describe('auth method order', () => {
       const method = await nextMethod(auth.handler);
       if (method === false) break;
       seen.push(describeMethod(method));
-      expect(method.username).toBe('ft');
+      expect(method.username).toBe('suite');
       if (method.type !== 'password') expect(h.getSecret).not.toHaveBeenCalledWith(2, 'password');
     }
     expect(seen).toEqual([
@@ -127,7 +127,7 @@ describe('auth method order', () => {
     const h = harness(resolved({ agent: '/tmp/agent.sock', keyFiles: [file('ed25519_enc')] }));
     const auth = createAuthHandler(h.options);
     const first = await nextMethod(auth.handler);
-    expect(first).toMatchObject({ type: 'agent', agent: '/tmp/agent.sock', username: 'ft' });
+    expect(first).toMatchObject({ type: 'agent', agent: '/tmp/agent.sock', username: 'suite' });
     // ssh2 reports success here: the handler is not asked again.
     expect(h.getSecret).not.toHaveBeenCalled();
     expect(auth.tried()).toEqual(['agent']);
@@ -296,7 +296,7 @@ describe('SSH_AUTH_FAILED', () => {
     const { auth } = await allMethods(h.options);
     const failure = auth.failure();
     expect(failure.code).toBe('SSH_AUTH_FAILED');
-    expect(failure.message).toContain('ft@bastion.example.com:22');
+    expect(failure.message).toContain('suite@bastion.example.com:22');
     expect(failure.message).toMatch(/hop 3/);
     expect(failure.message).toMatch(/agent.*publickey.*keyboard-interactive.*password/);
     expect(JSON.stringify(failure)).not.toContain('hunter2');

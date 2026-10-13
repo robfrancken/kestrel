@@ -8,7 +8,7 @@ import { createFileLogger, redact } from '../src/server/logger';
 
 const dirs: string[] = [];
 const freshDir = (): string => {
-  const dir = mkdtempSync(path.join(tmpdir(), 'ft-logs-'));
+  const dir = mkdtempSync(path.join(tmpdir(), 'suite-logs-'));
   dirs.push(dir);
   return dir;
 };

@@ -4,7 +4,7 @@ Contract tests keep the mock core honest (spec 04 §1). Each file `test/contract
 
 ```bash
 pnpm test:contract                          # type-checks test/contract, then runs every file against both targets
-FT_CONTRACT_TARGETS=mock pnpm test:contract  # only the mock (or only `core`)
+SUITE_CONTRACT_TARGETS=mock pnpm test:contract  # only the mock (or only `core`)
 ```
 
 ## Writing a contract file

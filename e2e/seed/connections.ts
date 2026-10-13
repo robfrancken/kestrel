@@ -59,7 +59,7 @@ export async function databaseEndpoint(engine: ServerEngine): Promise<DatabaseEn
   };
 }
 
-/** The key that logs in as `ft` on both bastions. */
+/** The key that logs in as `suite` on both bastions. */
 export async function sshKeyFile(): Promise<string> {
   return path.join((await testEnv()).testEnvHome(), 'ssh', 'id_ed25519');
 }

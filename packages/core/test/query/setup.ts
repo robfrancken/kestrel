@@ -47,7 +47,7 @@ export async function setupQuery(
     fake?: Parameters<typeof createFakeDriver>[0];
   } = {},
 ): Promise<QuerySetup> {
-  const root = mkdtempSync(path.join(tmpdir(), 'ft-query-'));
+  const root = mkdtempSync(path.join(tmpdir(), 'suite-query-'));
   const fake = createFakeDriver(options.fake);
   const store = createMemoryStore();
   store.connections.save(connectionConfig({ safeMode: 'off', ...options.config }));

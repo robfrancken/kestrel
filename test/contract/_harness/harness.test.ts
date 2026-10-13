@@ -3,10 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { createTarget, selectedTargets, TARGETS } from './targets';
 
 describe('contract targets', () => {
-  it('runs every target unless FT_CONTRACT_TARGETS picks some', () => {
+  it('runs every target unless SUITE_CONTRACT_TARGETS picks some', () => {
     expect(selectedTargets({})).toEqual(['mock', 'core']);
-    expect(selectedTargets({ FT_CONTRACT_TARGETS: ' mock ' })).toEqual(['mock']);
-    expect(() => selectedTargets({ FT_CONTRACT_TARGETS: 'mock,postgres' })).toThrow(/postgres/);
+    expect(selectedTargets({ SUITE_CONTRACT_TARGETS: ' mock ' })).toEqual(['mock']);
+    expect(() => selectedTargets({ SUITE_CONTRACT_TARGETS: 'mock,postgres' })).toThrow(/postgres/);
   });
 
   it.each(TARGETS)('connects windows to %s with a completed handshake', async (name) => {

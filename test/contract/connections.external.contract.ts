@@ -15,7 +15,7 @@ const FIXTURES = path.join(import.meta.dirname, '../../packages/core/test/import
 let home: string;
 
 beforeEach(() => {
-  home = mkdtempSync(path.join(tmpdir(), 'ft-contract-home-'));
+  home = mkdtempSync(path.join(tmpdir(), 'suite-contract-home-'));
   const support = path.join(home, 'Library', 'Application Support');
   mkdirSync(path.join(support, 'com.tinyapp.TablePlus', 'Data'), { recursive: true });
   copyFileSync(

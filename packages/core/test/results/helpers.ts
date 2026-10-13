@@ -33,7 +33,7 @@ export interface TestStore {
 
 /** A store with its own temp directory, removed by `dispose()`. */
 export function testStore(limits: Partial<ResultLimits> = {}, sharedTempDir?: string): TestStore {
-  const root = mkdtempSync(path.join(tmpdir(), 'ft-results-'));
+  const root = mkdtempSync(path.join(tmpdir(), 'suite-results-'));
   const tempDir = sharedTempDir ?? path.join(root, 'tmp');
   const store = createResultStore({
     paths: { dataDir: root, tempDir, logsDir: path.join(root, 'logs') },

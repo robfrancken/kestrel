@@ -73,7 +73,7 @@ export function ownerEnv() {
 }
 
 /**
- * Runs `docker compose` for the test environment. FT_GENERATED_DIR tells the compose file where the keys live.
+ * Runs `docker compose` for the test environment. SUITE_GENERATED_DIR tells the compose file where the keys live.
  * @param {string[]} args
  * @param {{ quiet?: boolean, env?: Record<string, string> }} [options] quiet captures output instead of printing it
  */
@@ -85,7 +85,7 @@ export function compose(args, { quiet = false, env = {} } = {}) {
       cwd: ENV_DIR,
       encoding: 'utf8',
       stdio: quiet ? 'pipe' : 'inherit',
-      env: { ...process.env, FT_GENERATED_DIR: GENERATED_DIR, ...env },
+      env: { ...process.env, SUITE_GENERATED_DIR: GENERATED_DIR, ...env },
     },
   );
 }

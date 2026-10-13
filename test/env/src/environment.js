@@ -44,14 +44,14 @@ export function testCredentials() {
     return value;
   };
   return {
-    pgPassword: get('FT_PG_PASSWORD'),
-    mysqlPassword: get('FT_MYSQL_PASSWORD'),
-    sshUser: get('FT_SSH_USER'),
-    sshPassword: get('FT_SSH_PASSWORD'),
-    twoFactorUser: get('FT_2FA_USER'),
-    twoFactorPassword: get('FT_2FA_PASSWORD'),
-    totpSecret: get('FT_TOTP_SECRET'),
-    keyPassphrase: get('FT_KEY_PASSPHRASE'),
+    pgPassword: get('SUITE_PG_PASSWORD'),
+    mysqlPassword: get('SUITE_MYSQL_PASSWORD'),
+    sshUser: get('SUITE_SSH_USER'),
+    sshPassword: get('SUITE_SSH_PASSWORD'),
+    twoFactorUser: get('SUITE_2FA_USER'),
+    twoFactorPassword: get('SUITE_2FA_PASSWORD'),
+    totpSecret: get('SUITE_TOTP_SECRET'),
+    keyPassphrase: get('SUITE_KEY_PASSPHRASE'),
   };
 }
 
