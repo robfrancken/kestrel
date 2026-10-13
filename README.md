@@ -2,7 +2,7 @@
 
 **A free, open-source database client for macOS, Windows and Linux. Every feature is free, forever.**
 
-{brand} is a fast, safe desktop app for PostgreSQL, MySQL, MariaDB and SQLite, and the first of a suite of free developer tools.
+{brand} starts with **Nebula**, a fast, safe desktop app for PostgreSQL, MySQL, MariaDB and SQLite: the first of a suite of free developer tools.
 
 > **Status:** early development. Nothing is released yet, and the product name isn't final: `{brand}` stands in for it.
 
@@ -25,12 +25,13 @@
 
 ## The suite
 
-| Applet                 | What it does                                 | Status              |
-| ---------------------- | -------------------------------------------- | ------------------- |
-| **{brand} Database**   | Database client                              | In development (v1) |
-| **{brand} Scratchpad** | Run PHP and Laravel code locally or over SSH | Planned             |
-| **{brand} Dev**        | Local PHP development environment            | Planned             |
-| **{brand} Deploy**     | Provision servers and deploy apps            | Planned             |
+| Applet              | What it does                                                                                                | Status              |
+| ------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------- |
+| **{brand} Nebula**  | Databases: a database client                                                                                | In development (v1) |
+| **{brand} Comet**   | Run code: PHP and Laravel, locally or over SSH                                                              | Planned             |
+| **{brand} Outpost** | Local sites: a local PHP development environment                                                            | Planned             |
+| **{brand} Orbit**   | Servers & deploys: provision servers and deploy apps                                                        | Planned             |
+| **{brand} Airlock** | Test & approve: developers, QA and designers run a branch locally and approve it, with GitHub as the record | Planned             |
 
 ## Principles
 

@@ -104,7 +104,7 @@ describe.runIf(process.env['SUITE_BENCH'])('app store performance at 100,000 his
   budget('workspace.save', 5, (i) =>
     store.workspace.save({
       windowId: `w${i % 4}`,
-      activeApplet: 'database',
+      activeApplet: 'nebula',
       database: {
         activeConnectionId: null,
         connections: [],

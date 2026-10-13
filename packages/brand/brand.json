@@ -1,7 +1,7 @@
 {
-  "name": "xapps",
-  "appId": "dev.xapps.app",
-  "executableName": "xapps",
-  "dataFolder": "xapps",
+  "name": "Kestrel",
+  "appId": "dev.kestrel.app",
+  "executableName": "kestrel",
+  "dataFolder": "kestrel",
   "website": "https://github.com/robfrancken/kestrel"
 }

@@ -13,7 +13,7 @@ You don't need a C or C++ compiler.
 
 ```sh
 git clone https://github.com/robfrancken/kestrel.git
-cd kestrel
+cd "$(basename https://github.com/robfrancken/kestrel)"
 pnpm install
 pnpm dev
 ```

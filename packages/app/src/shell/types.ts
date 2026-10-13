@@ -30,7 +30,7 @@ export type { CoreClient, KeybindingSpec, MenuId };
 export interface AppletDefinition {
   /** Lowercase letters and digits; equals the folder name under src/applets/. */
   id: string;
-  /** i18n key; the text is usually '{brand} Database'. */
+  /** i18n key; the text is usually 'Nebula · Databases'. */
   title: string;
   icon: Component;
   /** Position in the switcher. */
@@ -47,7 +47,7 @@ export interface FeatureDefinition {
   panels?: PanelDefinition[];
   statusBarItems?: StatusBarItemDefinition[];
   settingsSections?: SettingsSectionDefinition[];
-  /** Shown when the feature's applet has nothing open; at most one per applet (Database: the connections feature). */
+  /** Shown when the feature's applet has nothing open; at most one per applet (Nebula: the connections feature). */
   welcomeView?: AsyncComponentLoader;
   setup?(ctx: FeatureContext): void | (() => void);
 }
@@ -208,7 +208,7 @@ export interface PanelService {
 /** Spec 02 §9.2: the only keys a `when` clause may read. The shell maintains them. */
 export interface ContextKeys {
   platform: 'darwin' | 'win32' | 'linux';
-  /** The applet on screen; 'database' while it is the only one. */
+  /** The applet on screen; 'nebula' while it is the only one. */
   'applet.id': string;
   'connection.id': string | null;
   'connection.engine': EngineId | null;

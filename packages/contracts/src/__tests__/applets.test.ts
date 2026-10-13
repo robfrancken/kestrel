@@ -13,13 +13,13 @@ import {
 } from '../index';
 
 describe('applet ids', () => {
-  it('lists Database, with unique, well-formed ids', () => {
-    expect(APPLET_IDS).toContain('database');
+  it('lists Nebula, with unique, well-formed ids', () => {
+    expect(APPLET_IDS).toContain('nebula');
     expect(new Set(APPLET_IDS).size).toBe(APPLET_IDS.length);
     for (const id of APPLET_IDS) expect(isAppletId(id)).toBe(true);
   });
 
-  it.each(['database', 'scratchpad', 'dev', 'deploy', 'abc2'])('accepts %s', (id) =>
+  it.each(['nebula', 'comet', 'outpost', 'orbit', 'airlock', 'abc2'])('accepts %s', (id) =>
     expect(isAppletId(id)).toBe(true),
   );
   it.each(['', 'Database', 'my-applet', '2db', 'db.x'])('rejects %j', (id) =>
@@ -33,14 +33,12 @@ describe('catalog names (suite foundation design §5.2)', () => {
     expect(catalogNameProblems(names)).toEqual([]);
   });
 
-  it('every grandfathered namespace is shared or Database', () => {
-    for (const owner of Object.values(NAMESPACE_OWNERS)) expect(['shared', 'database']).toContain(owner);
+  it('every grandfathered namespace is shared or Nebula', () => {
+    for (const owner of Object.values(NAMESPACE_OWNERS)) expect(['shared', 'nebula']).toContain(owner);
   });
 
   it('accepts a new applet method that starts with its id', () => {
-    expect(
-      catalogNameProblems(['scratchpad.run', 'scratchpad.session.close'], { scratchpad: 'scratchpad' }),
-    ).toEqual([]);
+    expect(catalogNameProblems(['comet.run', 'comet.session.close'], { comet: 'comet' })).toEqual([]);
   });
 
   it('rejects a namespace nobody owns', () => {
@@ -50,8 +48,8 @@ describe('catalog names (suite foundation design §5.2)', () => {
   });
 
   it('rejects a new applet namespace that is not its id', () => {
-    expect(catalogNameProblems(['php.run'], { php: 'scratchpad' })).toEqual([
-      '"php.run": applet "scratchpad" must name its methods and events "scratchpad.*" (spec 02 §5)',
+    expect(catalogNameProblems(['php.run'], { php: 'comet' })).toEqual([
+      '"php.run": applet "comet" must name its methods and events "comet.*" (spec 02 §5)',
     ]);
   });
 
@@ -68,9 +66,9 @@ describe('WorkspaceState (spec 02 §2.10)', () => {
   };
   const state: WorkspaceState = {
     windowId: 'w1',
-    activeApplet: 'database',
+    activeApplet: 'nebula',
     database: { activeConnectionId: null, connections: [], layout },
-    applets: { scratchpad: { layout, data: { project: 'shop' } } },
+    applets: { comet: { layout, data: { project: 'shop' } } },
   };
 
   it('round-trips, keeping applet data it does not understand', () => {
@@ -78,7 +76,7 @@ describe('WorkspaceState (spec 02 §2.10)', () => {
   });
 
   it('keeps parts for applet ids this version does not know', () => {
-    const future = { ...state, activeApplet: 'deploy', applets: { deploy: { layout, data: [1, 2] } } };
+    const future = { ...state, activeApplet: 'orbit', applets: { orbit: { layout, data: [1, 2] } } };
     expect(WorkspaceStateSchema.parse(future)).toEqual(future);
   });
 

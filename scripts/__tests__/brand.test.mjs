@@ -55,4 +55,31 @@ describe('findBrandMentions', () => {
       { file: 'docs/acme-tools-logo.png', line: 0, text: '(file path)' },
     ]);
   });
+
+  it("ignores the project's own repository and documentation URLs, but not other mentions on the line", () => {
+    const named = {
+      ...brand,
+      executableName: 'acme',
+      name: 'Acme',
+      website: 'https://github.com/someone/acme',
+    };
+    const contents = {
+      'README.md': [
+        'See https://github.com/someone/acme/issues and https://someone.github.io/acme/install.',
+        'git clone https://github.com/someone/acme.git',
+        'Acme lives at https://github.com/someone/acme.',
+        'A fork: https://github.com/other/acme',
+      ].join('\n'),
+    };
+    expect(
+      findBrandMentions({
+        files: Object.keys(contents),
+        read: (file) => contents[file] ?? null,
+        brand: named,
+      }),
+    ).toEqual([
+      { file: 'README.md', line: 3, text: 'Acme lives at https://github.com/someone/acme.' },
+      { file: 'README.md', line: 4, text: 'A fork: https://github.com/other/acme' },
+    ]);
+  });
 });

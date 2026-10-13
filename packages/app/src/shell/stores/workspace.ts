@@ -10,11 +10,11 @@ import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 
 // The window's workspace (spec 01 §5.1, 02 §2.10, WP 0.4 items 9–11): the applet on screen and one part per
-// applet. Database's part holds the active connection, a tab set per connection that comes back when you switch to
+// applet. Nebula's part holds the active connection, a tab set per connection that comes back when you switch to
 // it, and its layout; a later applet's part holds its layout and its own data. Persisted through workspace.save
 // (shell/persistence.ts).
 
-export const DATABASE_APPLET = 'database';
+export const NEBULA_APPLET = 'nebula';
 
 /** Sizes in px (spec 03 §4). A hidden sidebar keeps its width as a negative number, so toggling restores it. */
 export const DEFAULT_LAYOUT: PanelLayout = {
@@ -30,7 +30,7 @@ export const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
 export const useWorkspaceStore = defineStore('workspace', () => {
   const windowId = ref('browser');
-  const activeApplet = ref(DATABASE_APPLET);
+  const activeApplet = ref(NEBULA_APPLET);
   const activeConnectionId = ref<string | null>(null);
   const connections = ref<ConnectionTabs[]>([]);
   const databaseLayout = ref<PanelLayout>(structuredClone(DEFAULT_LAYOUT));
@@ -41,11 +41,11 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const layout = computed<PanelLayout>({
     // setActiveApplet and hydrate make sure the active applet has a part.
     get: () =>
-      activeApplet.value === DATABASE_APPLET
+      activeApplet.value === NEBULA_APPLET
         ? databaseLayout.value
         : (applets.value[activeApplet.value]?.layout ?? databaseLayout.value),
     set: (value) => {
-      if (activeApplet.value === DATABASE_APPLET) databaseLayout.value = value;
+      if (activeApplet.value === NEBULA_APPLET) databaseLayout.value = value;
       else
         applets.value = {
           ...applets.value,
@@ -67,9 +67,9 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     return found;
   };
 
-  // Tabs are Database's: a later applet keeps its own in `data` (its spec decides how).
+  // Tabs are Nebula's: a later applet keeps its own in `data` (its spec decides how).
   const activeBucket = computed(() =>
-    activeApplet.value !== DATABASE_APPLET || activeConnectionId.value === null
+    activeApplet.value !== NEBULA_APPLET || activeConnectionId.value === null
       ? null
       : (connections.value.find((c) => c.connectionId === activeConnectionId.value) ?? null),
   );
@@ -83,7 +83,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
   /** Shows another applet; its part of the workspace is kept as it was. */
   function setActiveApplet(appletId: string): void {
-    if (appletId !== DATABASE_APPLET && !applets.value[appletId])
+    if (appletId !== NEBULA_APPLET && !applets.value[appletId])
       applets.value = {
         ...applets.value,
         [appletId]: { layout: structuredClone(DEFAULT_LAYOUT), data: null },
@@ -93,7 +93,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
   /** The tabs of a connection, creating its tab set; throws when no connection is active. */
   function current(): ConnectionTabs {
-    if (activeApplet.value !== DATABASE_APPLET)
+    if (activeApplet.value !== NEBULA_APPLET)
       throw ftError('UNSUPPORTED', `The ${activeApplet.value} applet has no shell tabs`, {
         hint: 'Shell tabs belong to Database connections.',
       });
@@ -123,14 +123,14 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   function hydrate(
     state: WorkspaceState,
     restoreTabs: boolean,
-    known: readonly string[] = [DATABASE_APPLET],
+    known: readonly string[] = [NEBULA_APPLET],
   ): void {
     windowId.value = state.windowId;
     databaseLayout.value = { ...structuredClone(DEFAULT_LAYOUT), ...structuredClone(state.database.layout) };
     connections.value = restoreTabs ? structuredClone(state.database.connections) : [];
     activeConnectionId.value = restoreTabs ? state.database.activeConnectionId : null;
     applets.value = structuredClone(state.applets);
-    setActiveApplet(known.includes(state.activeApplet) ? state.activeApplet : (known[0] ?? DATABASE_APPLET));
+    setActiveApplet(known.includes(state.activeApplet) ? state.activeApplet : (known[0] ?? NEBULA_APPLET));
   }
 
   function snapshot(): WorkspaceState {

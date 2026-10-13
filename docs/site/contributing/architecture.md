@@ -69,7 +69,17 @@ Registering the same command, tab type or RPC method twice throws at startup, so
 
 ## Applets
 
-{brand} is a suite of applets: **Database** first, then Scratchpad, Dev and Deploy. An applet isn't a package of its own; it's a set of folders, `src/applets/<id>/`, inside the existing packages. A new applet's RPC methods, settings and tables start with its id, such as `scratchpad.run`.
+{brand} is a suite of applets, each with a name and a plain descriptor:
+
+| Applet      | Id        | Descriptor        | What it does                                                                                          |
+| ----------- | --------- | ----------------- | ----------------------------------------------------------------------------------------------------- |
+| **Nebula**  | `nebula`  | Databases         | The database client; the only applet so far                                                           |
+| **Comet**   | `comet`   | Run code          | Run PHP and Laravel code locally or over SSH (planned)                                                |
+| **Outpost** | `outpost` | Local sites       | A local PHP development environment (planned)                                                         |
+| **Orbit**   | `orbit`   | Servers & deploys | Provision servers and deploy apps (planned)                                                           |
+| **Airlock** | `airlock` | Test & approve    | Developers, QA and designers run a branch locally and approve it, with GitHub as the record (planned) |
+
+An applet isn't a package of its own; it's a set of folders, `src/applets/<id>/`, inside the existing packages. A new applet's RPC methods, settings and tables start with its id, such as `comet.run`. Nebula's methods keep the names they had before the suite (`query.run`, `connections.list`…).
 
 ## Safety and secrets
 

@@ -211,7 +211,7 @@ describe('every RPC method', () => {
     await call('savedQueries.deleteFolder', () => core.savedQueries.deleteFolder({ id: folder.id }));
     const state = {
       windowId: 'w1',
-      activeApplet: 'database',
+      activeApplet: 'nebula',
       database: {
         activeConnectionId: ids.prodEu,
         connections: [],
