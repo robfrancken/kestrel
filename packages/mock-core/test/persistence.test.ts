@@ -1,18 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import type { StorageLike } from '../src';
-import { setup } from './helpers';
+import { memoryStorage, setup } from './helpers';
 
 // In browser mode the mock keeps history, saved queries, workspace, drafts, uiState and settings in localStorage.
 
 describe('persistence', () => {
   it('keeps settings, history, saved queries, workspace, drafts and uiState in storage', async () => {
-    const data = new Map<string, string>();
-    const storage: StorageLike = {
-      getItem: (k) => data.get(k) ?? null,
-      setItem: (k, v) => void data.set(k, v),
-      removeItem: (k) => void data.delete(k),
-    };
+    const storage = memoryStorage();
     const first = setup({ storage });
     await first.core.settings.set({ key: 'editor.fontSize', value: 15 });
     await first.core.history.clear({});
