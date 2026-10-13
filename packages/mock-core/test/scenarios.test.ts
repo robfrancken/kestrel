@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { scenarioFromSearch } from '../src';
+import { projectView } from '../src/runtime/projects';
+import { PROJECT_IDS } from '../src/testing';
 import { ids, open, record, setup, until } from './helpers';
 
 describe('scenarios', () => {
@@ -117,6 +119,31 @@ describe('jobs', () => {
     await expect(core.transfer.restore(params)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
     await core.connections.close({ id: ids.localSqlite });
     expect(await core.transfer.restore(params)).toHaveProperty('jobId');
+    close();
+  });
+});
+
+describe('the projects scenario', () => {
+  it('seeds three Projects, one with a missing folder and one with an invalid file, and a Server', () => {
+    const { mock, close } = setup({ scenario: 'projects' });
+    const projects = [...mock.state.projectRecords.values()].map((record) => projectView(mock.state, record));
+    expect(projects).toHaveLength(3);
+    expect(projects.filter((p) => p.missing)).toHaveLength(1);
+    expect(projects.filter((p) => p.fileState === 'invalid').map((p) => p.fileError?.line)).toEqual([4]);
+    const shop = projects.find((p) => p.id === PROJECT_IDS.shop);
+    expect(shop).toMatchObject({ fileState: 'ok', missing: false, detected: { laravel: true } });
+    expect(shop?.environments.map((e) => e.key)).toEqual(['local', 'staging', 'production']);
+    expect([...mock.state.savedServers.values()].map((s) => s.name)).toEqual(['shop-prod']);
+    expect(mock.state.projectLinks).toContainEqual(
+      expect.objectContaining({ projectId: PROJECT_IDS.shop, environmentKey: 'production', kind: 'server' }),
+    );
+    close();
+  });
+
+  it('starts other scenarios without Projects or Servers', () => {
+    const { mock, close } = setup();
+    expect(mock.state.projectRecords.size).toBe(0);
+    expect(mock.state.savedServers.size).toBe(0);
     close();
   });
 });
