@@ -53,7 +53,12 @@ Choose **File → Back up…** or **File → Restore…**.
 **PostgreSQL** uses `pg_dump`, `pg_restore` and `psql`. **MySQL and MariaDB** use `mysqldump` and `mysql`, or `mariadb-dump` and `mariadb`. These tools need to be installed on your computer:
 
 - {brand} looks for them in your `PATH` and in the usual install places, such as Postgres.app, Homebrew and `C:\Program Files\PostgreSQL`.
-- The dialog shows which tool it found and whether it's too old for your server. **Set path…** points {brand} at a tool it can't find. You can also set the paths in [Settings](./settings.md), under **Import and export**.
+- The dialog shows which tool it found and whether it suits your server's version. **Set path…** points {brand} at a tool it can't find, or at another version of it. You can also set the paths in [Settings](./settings.md), under **Import and export**.
+- Tool versions matter:
+  - `pg_dump` must be the server's major version or newer.
+  - `pg_restore` must be the same major version as the server. A newer one sends settings an older server doesn't know (`pg_restore` 17 fails on PostgreSQL 14 with `unrecognized configuration parameter "transaction_timeout"`), so {brand} refuses to run it. Install the matching version, for example Homebrew's `postgresql@14`, and set its path.
+  - A plain SQL backup made by a newer `pg_dump` has the same kind of settings in it. Restoring it with **stop at the first error** fails on the first one; without it, the restore skips those statements and goes on.
+  - Against MySQL, `mysqldump` must be no newer than the server's major version.
 - When the connection uses SSH, the tools connect through the same tunnel, and TLS settings are passed on.
 
 Backup options depend on the database:

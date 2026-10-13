@@ -136,7 +136,9 @@ export function serverMajor(engine: EngineId, versionNumber: number | null): num
 }
 
 /**
- * pg_dump and pg_restore must be at least the server's major version. Against MySQL, mysqldump must be no newer than
+ * pg_dump and pg_restore must be at least the server's major version, and pg_restore no newer than it either: it sends
+ * session settings of its own version that an older server rejects (pg_restore 17's SET transaction_timeout fails on
+ * Postgres 14, XFER-4), so it must match the server's major. Against MySQL, mysqldump must be no newer than
  * the server's major (mysqldump 9 dumps an 8.4 server with options it rejects, #82). Other tools have no rule.
  */
 export function compatibility(
@@ -155,6 +157,11 @@ export function compatibility(
   }
   if (tool !== 'pg_dump' && tool !== 'pg_restore') return { compatible: toolMajor === null ? null : true };
   if (toolMajor === null || server === null) return { compatible: null };
+  if (tool === 'pg_restore' && toolMajor > server)
+    return {
+      compatible: false,
+      note: `${tool} ${toolMajor} is newer than the server (${server}); install ${tool} ${server}, or set its path.`,
+    };
   if (toolMajor >= server) return { compatible: true };
   return {
     compatible: false,
