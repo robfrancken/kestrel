@@ -216,6 +216,7 @@ function main(): void {
   registerWindowIpc({
     ...fromWindows,
     newWindow: (options) => windows.createWindow(options),
+    setBackground: (color) => windows.setBackground(color),
     isTestBuild: testBuild,
     crashCore: () => supervisor.crash(),
   });

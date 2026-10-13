@@ -28,7 +28,11 @@ export interface SavedWindow {
 interface WindowStateFile {
   version: 1;
   windows: SavedWindow[];
+  /** The last theme background, '#rrggbb' (theming design §10). Files from before theming don't have it. */
+  background?: string;
 }
+
+const BACKGROUND = /^#[0-9a-f]{6}$/i;
 
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
@@ -55,17 +59,30 @@ function toSavedWindow(value: unknown): SavedWindow | null {
   };
 }
 
+/** The file's top-level object, or null when the text is missing, corrupt or not an object. */
+function parseFile(text: string | null): Record<string, unknown> | null {
+  if (text === null) return null;
+  try {
+    const data: unknown = JSON.parse(text);
+    return typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+function readText(file: string): string | null {
+  try {
+    return readFileSync(file, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
 /** Saved windows from the file's text; a missing or corrupt file, or a bad entry, is skipped rather than fatal. */
 export function parseWindowState(text: string | null): SavedWindow[] {
-  if (text === null) return [];
-  let data: unknown;
-  try {
-    data = JSON.parse(text);
-  } catch {
-    return [];
-  }
-  if (typeof data !== 'object' || data === null) return [];
-  const windows = (data as { windows?: unknown }).windows;
+  const data = parseFile(text);
+  if (data === null) return [];
+  const windows = data['windows'];
   if (!Array.isArray(windows)) return [];
   const seen = new Set<string>();
   const result: SavedWindow[] = [];
@@ -80,16 +97,22 @@ export function parseWindowState(text: string | null): SavedWindow[] {
 }
 
 export function readWindowState(file: string): SavedWindow[] {
-  try {
-    return parseWindowState(readFileSync(file, 'utf8'));
-  } catch {
-    return [];
-  }
+  return parseWindowState(readText(file));
+}
+
+/** The stored theme background as lower-case '#rrggbb'; null when there is none or it isn't one. */
+export function parseWindowBackground(text: string | null): string | null {
+  const background = parseFile(text)?.['background'];
+  return typeof background === 'string' && BACKGROUND.test(background) ? background.toLowerCase() : null;
+}
+
+export function readWindowBackground(file: string): string | null {
+  return parseWindowBackground(readText(file));
 }
 
 /** Writes atomically (temp file, then rename), so a crash mid-write never leaves a corrupt file. */
-export function writeWindowState(file: string, windows: SavedWindow[]): void {
-  const data: WindowStateFile = { version: 1, windows };
+export function writeWindowState(file: string, windows: SavedWindow[], background?: string | null): void {
+  const data: WindowStateFile = { version: 1, windows, ...(background ? { background } : {}) };
   mkdirSync(path.dirname(file), { recursive: true });
   const temp = `${file}.${process.pid}.tmp`;
   writeFileSync(temp, `${JSON.stringify(data, null, 2)}\n`);
@@ -141,6 +164,11 @@ export function windowFrameOptions(platform: NodeJS.Platform): {
     ? { minWidth: MIN_WIDTH, minHeight: MIN_HEIGHT, titleBarStyle: 'hiddenInset' }
     : // Windows and Linux: a per-window menu bar, hidden until Alt is pressed (WP 1.8 item 6).
       { minWidth: MIN_WIDTH, minHeight: MIN_HEIGHT, autoHideMenuBar: true };
+}
+
+/** A new window opens in the theme's background; without one, Electron's default white is Light's background. */
+export function windowBackgroundOptions(background: string | null): { backgroundColor?: string } {
+  return background === null ? {} : { backgroundColor: background };
 }
 
 /**

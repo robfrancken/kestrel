@@ -2,10 +2,9 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs';
 
-import { THEME_GROUPS, type ResolvedTheme, type ThemeGroup } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { BUILTIN_THEMES } from '../src/themes';
+import { BUILTIN_THEMES, themeVariables as variables } from '../src/themes';
 
 // Theming design §3 and the T2 plan's Review Focus 1: styles.css is the first paint before scripts run, so its
 // `:root` must be exactly Light and its `.dark` (over `:root`) exactly Dark, and Tailwind must map every token.
@@ -27,15 +26,6 @@ function declarations(selector: string): Map<string, string> {
 const root = declarations(':root');
 const dark = declarations('.dark');
 const themeInline = declarations('@theme inline');
-
-/** Every token of a theme as `[--custom-property, value]`. */
-function variables(theme: ResolvedTheme): [string, string][] {
-  return (Object.keys(THEME_GROUPS) as ThemeGroup[]).flatMap((group) => {
-    const { prefix, keys } = THEME_GROUPS[group];
-    const values = theme[group] as Record<string, string>;
-    return keys.map((key): [string, string] => [`${prefix}${key}`, values[key] ?? '']);
-  });
-}
 
 describe('styles.css matches the Light and Dark themes', () => {
   it.each(variables(BUILTIN_THEMES.light))(':root declares %s as Light does', (name, value) => {
