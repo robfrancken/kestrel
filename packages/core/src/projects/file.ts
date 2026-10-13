@@ -32,7 +32,7 @@ function syntaxErrorLine(error: Error, text: string): number | null {
 function parse(text: string): ReadResult {
   let value: unknown;
   try {
-    value = JSON.parse(text.replace(/^﻿/, ''));
+    value = JSON.parse(text.replace(/^\uFEFF/, ''));
   } catch (error) {
     const line = syntaxErrorLine(error as Error, text);
     return { state: 'invalid', message: 'The project file is not valid JSON', line };
