@@ -40,10 +40,20 @@ export async function mountSettingsApp(
   });
 }
 
-/** Opens the settings view through its command and waits for it. */
+/** Opens the settings view through its command and waits for it, and for the section's rows when one is named. */
 export async function openSettings(app: TestApp, section?: string): Promise<HTMLElement> {
   await app.shell.commands.execute('settings.open', section === undefined ? {} : { section });
-  return waitFor('settings.view');
+  const view = await waitFor('settings.view');
+  // A section with its own component loads it lazily (General, History, …): wait for its first setting row.
+  if (section !== undefined) {
+    const started = Date.now();
+    while (
+      Date.now() - started < 1000 &&
+      !byTestId(`settings.section.${section}`)?.querySelector('[data-setting-key]')
+    )
+      await settle(10);
+  }
+  return view;
 }
 
 export const key = (k: string, extra: Partial<KeyboardEventInit> & { code?: string } = {}): void => {
@@ -68,6 +78,7 @@ export function resetDocument(): void {
   document.documentElement.className = '';
   document.documentElement.removeAttribute('style');
   document.documentElement.removeAttribute('data-density');
+  document.documentElement.removeAttribute('data-theme');
 }
 
 /** A preload API that records what the app sends to the main process. */

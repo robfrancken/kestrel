@@ -86,6 +86,14 @@
         "uiFontSize": {
           "label": "Interface font size",
           "description": "Text size of menus, lists and dialogs, in pixels."
+        },
+        "lightTheme": {
+          "label": "Light theme",
+          "description": "Used in light mode, and in system mode while your operating system is light."
+        },
+        "darkTheme": {
+          "label": "Dark theme",
+          "description": "Used in dark mode, and in system mode while your operating system is dark."
         }
       },
       "startup": {
@@ -295,6 +303,16 @@
     "themes": {
       "toast": {
         "missing": "The theme “{id}” isn't available, so the default theme is used instead."
+      },
+      "name": {
+        "light": "Light",
+        "dark": "Dark",
+        "hc-light": "High contrast light",
+        "hc-dark": "High contrast dark",
+        "solarized-light": "Solarized light",
+        "solarized-dark": "Solarized dark",
+        "nord": "Nord",
+        "dracula": "Dracula-style"
       }
     }
   }
