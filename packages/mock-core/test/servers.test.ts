@@ -1,9 +1,8 @@
 import type { ServerDraft } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import type { StorageLike } from '../src';
 import { PROJECT_IDS, SAVED_SERVER_IDS } from '../src/testing';
-import { record, setup } from './helpers';
+import { memoryStorage, record, setup } from './helpers';
 
 // servers.* in the mock core (suite integration design §4.2, §4.6).
 
@@ -133,12 +132,7 @@ describe('servers.*', () => {
   });
 
   it('keeps Servers across a reload', async () => {
-    const data = new Map<string, string>();
-    const storage: StorageLike = {
-      getItem: (k) => data.get(k) ?? null,
-      setItem: (k, v) => void data.set(k, v),
-      removeItem: (k) => void data.delete(k),
-    };
+    const storage = memoryStorage();
     const first = setup({ storage });
     const server = await first.core.servers.create({ draft });
     first.close();

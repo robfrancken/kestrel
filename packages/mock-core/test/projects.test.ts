@@ -1,23 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import type { StorageLike } from '../src';
 import { PROJECT_IDS, SAVED_SERVER_IDS } from '../src/testing';
-import { ids, record, setup } from './helpers';
+import { ids, memoryStorage, record, setup } from './helpers';
 
 // projects.* in the mock core (suite integration design §4.1, §4.6).
 
 const SHOP = '/Users/dev/Code/shop';
 const BLOG = '/Users/dev/Code/blog';
 const BROKEN = '/Users/dev/Code/broken';
-
-const memoryStorage = (): StorageLike => {
-  const data = new Map<string, string>();
-  return {
-    getItem: (k) => data.get(k) ?? null,
-    setItem: (k, v) => void data.set(k, v),
-    removeItem: (k) => void data.delete(k),
-  };
-};
 
 describe('projects.*', () => {
   it('detects a fixture folder without saving, and rejects an unknown one', async () => {
