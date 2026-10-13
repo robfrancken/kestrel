@@ -76,6 +76,7 @@ describe('CodeEnvironmentSettingsSchema', () => {
     ['a relative container path', { target: 'docker', service: 'app', path: 'app' }],
     ['an unknown target', { target: 'lambda' }],
     ['docker without a service', { target: 'docker', path: '/app' }],
+    ['a service that is not a Compose name', { target: 'docker', service: 'app; rm -rf /', path: '/app' }],
     ['local with an extra key', { target: 'local', path: '/x' }],
     [
       'a compose file outside the folder',

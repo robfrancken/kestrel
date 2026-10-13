@@ -52,6 +52,9 @@ const projectRelative = z
     'Must be a path inside the Project folder',
   );
 
+/** A Compose service name (Compose's own pattern): it ends up in a docker compose command line. */
+const composeService = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/);
+
 export const CodeTargetKindSchema = z.enum(['local', 'server', 'docker', 'sites']);
 
 export const CodeEnvironmentSettingsSchema = z.discriminatedUnion('target', [
@@ -59,7 +62,7 @@ export const CodeEnvironmentSettingsSchema = z.discriminatedUnion('target', [
   z.strictObject({ target: z.literal('server'), path: posixAbsolute }),
   z.strictObject({
     target: z.literal('docker'),
-    service: z.string().min(1),
+    service: composeService,
     path: posixAbsolute,
     composeFile: projectRelative.optional(),
   }),
