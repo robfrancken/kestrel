@@ -18,7 +18,10 @@ const ui = useSettingsUi();
 const text = useSettingText();
 const { t } = useI18n();
 
-const sections = computed(() => shell.registry.settingsSections);
+// A section behind a hidden setting shows only while that setting is on.
+const sections = computed(() =>
+  shell.registry.settingsSections.filter((s) => s.when?.(shell.settings.settings) ?? true),
+);
 const searching = computed(() => ui.query.value.trim() !== '');
 const matches = computed(() => searchSettings(sections.value, ui.query.value, text));
 const listed = computed(() => (searching.value ? matches.value.map((m) => m.section) : sections.value));

@@ -17,7 +17,10 @@ const panels = computed(() =>
       (p.when?.(shell.context.view) ?? true),
   ),
 );
-const dragRegion = computed(() => shell.platform.isElectron && shell.platform.platform === 'darwin');
+// The title bar, when it shows, is the drag region instead.
+const dragRegion = computed(
+  () => shell.platform.isElectron && shell.platform.platform === 'darwin' && !shell.titleBar.value,
+);
 </script>
 
 <template>

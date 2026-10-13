@@ -28,9 +28,14 @@ export function createCommands(
     const command = registry.commands.get(id);
     return command !== undefined && (command.global === true || inApplet(ownerOf(id), context['applet.id']));
   };
+  /** A hand-off shows only while the applet its id starts with is registered (suite integration §5.5). */
+  const appletPresent = (command: CommandDefinition<unknown>): boolean =>
+    !command.handoff || registry.applets.some((a) => command.id.startsWith(`${a.id}.`));
   const enabled = (id: string): boolean => {
     const command = registry.commands.get(id);
-    return command !== undefined && inScope(id) && (command.when?.(context) ?? true);
+    return (
+      command !== undefined && appletPresent(command) && inScope(id) && (command.when?.(context) ?? true)
+    );
   };
   // A promise even when `run` throws synchronously or returns a plain value.
   const run = (id: string, args: unknown, source: CommandContext['source']): Promise<unknown> =>
@@ -54,5 +59,12 @@ export function createCommands(
     get: (id) => registry.commands.get(id),
     paletteCommands: () =>
       [...registry.commands.values()].filter((c) => c.palette !== false && enabled(c.id)),
+    handoffsFor: (target) =>
+      [...registry.commands.values()].filter((c) => {
+        const kinds = c.handoff?.kinds;
+        if (kinds === undefined || !appletPresent(c)) return false;
+        if (target === 'environment' || kinds === 'environment') return kinds === target;
+        return kinds.some((k) => k.applet === target.applet && k.kind === target.kind);
+      }),
   };
 }

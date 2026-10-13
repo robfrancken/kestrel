@@ -1,4 +1,4 @@
-import { SETTING_KEYS, type SettingKey } from '@suite/contracts';
+import { defaultSettings, SETTING_KEYS, type SettingKey } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { mountTestApp, type TestApp } from '../../../shell/__tests__/harness';
@@ -11,7 +11,6 @@ import { byTestId, openSettings, resetDocument, settle, waitFor } from './helper
 /** Keys no section edits yet, each with the work package that will add it. */
 const ALLOWED_GAPS: Partial<Record<SettingKey, string>> = {
   'labs.projects': 'hidden until the code applet ships (C1b turns it on by default)',
-  'protection.confirmTags': 'I4 (suite integration) adds its editor',
   'appearance.lightTheme': '9.2 (theming T2) adds the theme cards',
   'appearance.darkTheme': '9.2 (theming T2) adds the theme cards',
   'code.timeoutSeconds': '8.4 (run-code C4) adds the code section',
@@ -30,7 +29,11 @@ describe('settings coverage', () => {
     app = await mountTestApp({ features: discoverFeatures(), catalogs: discoverFeatureLocales() });
     await openSettings(app);
     const rendered = new Set<string>();
-    for (const section of app.shell.registry.settingsSections) {
+    // A section behind a hidden setting isn't listed (Servers, behind labs.projects; it edits no setting keys).
+    const listed = app.shell.registry.settingsSections.filter(
+      (s) => s.when?.(app?.shell.settings.settings ?? defaultSettings()) ?? true,
+    );
+    for (const section of listed) {
       byTestId(`settings.sections.${section.id}`)?.click();
       await waitFor(`settings.section.${section.id}`);
       // Custom sections load lazily: give each up to a second to render the keys it declares.

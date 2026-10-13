@@ -59,13 +59,19 @@ describe('describeSetting', () => {
     });
   });
 
-  it('leaves only the theme picks, the keymap and the protected environments to custom editors', () => {
+  it('describes a list of an enum as one checkbox per option', () => {
+    expect(describeSetting('protection.confirmTags')).toEqual({
+      kind: 'enumList',
+      options: ['local', 'development', 'testing', 'staging', 'production'],
+    });
+  });
+
+  it('leaves only the theme picks and the keymap to custom editors', () => {
     expect(describeSetting('keymap.overrides')).toEqual({ kind: 'custom' });
     expect(SETTING_KEYS.filter((key) => describeSetting(key).kind === 'custom')).toEqual([
       'appearance.lightTheme',
       'appearance.darkTheme',
       'keymap.overrides',
-      'protection.confirmTags',
     ]);
   });
 });
