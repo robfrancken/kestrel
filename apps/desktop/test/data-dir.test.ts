@@ -10,9 +10,9 @@ const devDir = path.resolve('/work/suite/.suite-dev');
 
 describe('resolveDataDir', () => {
   it('uses SUITE_DATA_DIR when it is set', () => {
-    const env = { SUITE_DATA_DIR: '/tmp/ft-a' };
+    const env = { SUITE_DATA_DIR: '/tmp/suite-a' };
     expect(resolveDataDir({ env, isPackaged: true, appPath, defaultUserData })).toBe(
-      path.resolve('/tmp/ft-a'),
+      path.resolve('/tmp/suite-a'),
     );
   });
 

@@ -17,7 +17,7 @@ let core: CoreHandle;
 let client: CoreClient;
 
 beforeEach(() => {
-  root = mkdtempSync(path.join(tmpdir(), 'ft-results-handlers-'));
+  root = mkdtempSync(path.join(tmpdir(), 'suite-results-handlers-'));
   core = startCore({
     parentPort: null,
     paths: { dataDir: root, tempDir: path.join(root, 'tmp'), logsDir: path.join(root, 'logs') },

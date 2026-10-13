@@ -42,11 +42,11 @@ const BACKUP: BackupOptions = {
 const RESTORE: RestoreOptions = { clean: false, createDatabase: true, stopOnError: true, extraArgs: [] };
 
 /**
- * FT_TOOL_PATHS (JSON, tool name → path) points the cases at particular tools, e.g. ones that match the servers'
+ * SUITE_TOOL_PATHS (JSON, tool name → path) points the cases at particular tools, e.g. ones that match the servers'
  * versions when the machine's own don't.
  */
 const toolPathsFromEnv = (): Record<string, string> =>
-  JSON.parse(process.env['FT_TOOL_PATHS'] ?? '{}') as Record<string, string>;
+  JSON.parse(process.env['SUITE_TOOL_PATHS'] ?? '{}') as Record<string, string>;
 
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -202,7 +202,7 @@ describe('backup → restore through bastion-a → bastion-b → pg-private', ()
       alias: null,
       host,
       port,
-      user: 'ft',
+      user: 'suite',
       auth: 'key' as const,
       keyFile: path.join(ENV_HOME, 'ssh', 'id_ed25519'),
     });
@@ -238,7 +238,7 @@ describe('backup → restore through bastion-a → bastion-b → pg-private', ()
           );
       },
     };
-    const dir = mkdtempSync(path.join(tmpdir(), 'ft-transfer-tunnel-'));
+    const dir = mkdtempSync(path.join(tmpdir(), 'suite-transfer-tunnel-'));
     const deps = {
       store,
       main: fakeMain().main,

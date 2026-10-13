@@ -63,7 +63,7 @@ const run = () => ({
 
 /** A runtime with connection `db` open on a new test database of `target`; `cleanup()` drops it. */
 export async function liveDatabase(target: Server) {
-  const root = mkdtempSync(path.join(tmpdir(), 'ft-core-integration-'));
+  const root = mkdtempSync(path.join(tmpdir(), 'suite-core-integration-'));
   const database = testDatabaseName('core16d');
   const store = createMemoryStore();
   const base = {
@@ -79,7 +79,7 @@ export async function liveDatabase(target: Server) {
       keyFile: null,
     },
   };
-  const password = credential(target.engine === 'postgres' ? 'FT_PG_PASSWORD' : 'FT_MYSQL_PASSWORD');
+  const password = credential(target.engine === 'postgres' ? 'SUITE_PG_PASSWORD' : 'SUITE_MYSQL_PASSWORD');
   for (const [id, db] of [
     ['admin', target.engine === 'postgres' ? 'postgres' : null],
     ['db', database],

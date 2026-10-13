@@ -179,7 +179,7 @@ test(
   },
 );
 
-test('keyboard-interactive with a one-time code (ft2fa)', { tag: ['@CONN-5'] }, async ({ page, core }) => {
+test('keyboard-interactive with a one-time code (suite2fa)', { tag: ['@CONN-5'] }, async ({ page, core }) => {
   const { BASTION_A, BASTION_B, PRIVATE_DATABASES, testCredentials } = await testEnv();
   const credentials = testCredentials();
   const keyFile = await sshKeyFile();

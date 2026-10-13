@@ -18,7 +18,7 @@ import { liveDatabase, type Server } from './live';
 
 export async function liveTransfer(target: Server) {
   const live = await liveDatabase(target);
-  const dir = mkdtempSync(path.join(tmpdir(), 'ft-transfer-integration-'));
+  const dir = mkdtempSync(path.join(tmpdir(), 'suite-transfer-integration-'));
   const base = {
     store: live.store,
     main: fakeMain().main,

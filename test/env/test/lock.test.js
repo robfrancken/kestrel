@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 import { withLock } from '../src/lock.js';
 
-const freshLock = () => path.join(mkdtempSync(path.join(tmpdir(), 'ft-lock-')), 'lock');
+const freshLock = () => path.join(mkdtempSync(path.join(tmpdir(), 'suite-lock-')), 'lock');
 
 describe('withLock', () => {
   it('runs the callback, returns its result and releases the lock', async () => {

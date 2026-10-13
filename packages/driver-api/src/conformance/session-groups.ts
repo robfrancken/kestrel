@@ -34,7 +34,7 @@ export function connectGroup(ctx: SuiteContext): void {
 
 export function errorsGroup(ctx: SuiteContext): void {
   it.skipIf(!hasField(ctx, 'password'))('maps a bad password to AUTH_FAILED', async () => {
-    await expectCode(ctx.connect({ password: 'ft-conformance-wrong-password' }), 'AUTH_FAILED');
+    await expectCode(ctx.connect({ password: 'suite-conformance-wrong-password' }), 'AUTH_FAILED');
   });
 
   it.skipIf(!hasField(ctx, 'database'))('maps an unknown database to DATABASE_NOT_FOUND', async () => {

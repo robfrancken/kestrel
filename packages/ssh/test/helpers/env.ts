@@ -40,7 +40,7 @@ export function totp(secretBase32: string, now = Date.now()): string {
   return String(code).padStart(6, '0');
 }
 
-/** Answers ft2fa's PAM prompts: its password, then the current one-time code. */
+/** Answers suite2fa's PAM prompts: its password, then the current one-time code. */
 export const answerTwoFactor: SshTunnelOptions['keyboardInteractive'] = (_hop, request) =>
   Promise.resolve(
     request.prompts.map(({ prompt }) =>

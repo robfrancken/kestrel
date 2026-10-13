@@ -25,7 +25,7 @@ export async function sqliteConnection(core: CoreClient, target: TargetName): Pr
     if (!sqlite) throw new Error('The mock fixture needs a SQLite connection');
     return sqlite.id;
   }
-  const dir = mkdtempSync(path.join(tmpdir(), 'ft-contract-sqlite-'));
+  const dir = mkdtempSync(path.join(tmpdir(), 'suite-contract-sqlite-'));
   dirs.push(dir);
   // The driver opens existing files only; an empty file is an empty SQLite database.
   const file = path.join(dir, 'contract.sqlite');

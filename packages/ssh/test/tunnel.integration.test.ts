@@ -69,7 +69,7 @@ describe('1-hop tunnels through bastion-a to pg14, per authentication method', (
     ['RSA key', bastionA({ auth: 'key', keyFiles: [keyPath('id_rsa')] })],
     ['passphrase-protected key', bastionA({ auth: 'key', keyFiles: [keyPath('id_ed25519_encrypted')] })],
     [
-      'keyboard-interactive (ft2fa)',
+      'keyboard-interactive (suite2fa)',
       bastionA({ user: credentials.twoFactorUser, auth: 'keyboardInteractive', keyFiles: [] }),
     ],
     ['agent', 'socket' in agent ? bastionA({ auth: 'agent', keyFiles: [], agent: agent.socket }) : null],
@@ -217,13 +217,13 @@ describe('failures', () => {
     });
     const first = await failure(openTunnel(tunnelOptions([bastionA({ port: closed })], PG14)));
     expect(first.code).toBe('SSH_CONNECT_FAILED');
-    expect(first.message).toContain(`hop 1 (ft@127.0.0.1:${closed})`);
+    expect(first.message).toContain(`hop 1 (suite@127.0.0.1:${closed})`);
 
     const second = await failure(
       openTunnel(tunnelOptions([bastionA(), bastionB({ host: 'no-such-bastion' })], PG14)),
     );
     expect(second.code).toBe('SSH_CONNECT_FAILED');
-    expect(second.message).toContain('hop 2 (ft@no-such-bastion:22)');
+    expect(second.message).toContain('hop 2 (suite@no-such-bastion:22)');
   });
 
   it('wrong credentials are SSH_AUTH_FAILED listing the methods tried', async () => {

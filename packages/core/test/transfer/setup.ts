@@ -36,7 +36,7 @@ export interface TransferSetup {
 export function setupTransfer(
   options: { config?: Partial<Omit<ConnectionConfig, 'storedSecrets'>>; init?: string } = {},
 ): TransferSetup {
-  const dir = mkdtempSync(path.join(tmpdir(), 'ft-transfer-'));
+  const dir = mkdtempSync(path.join(tmpdir(), 'suite-transfer-'));
   const dbFile = path.join(dir, 'data.db');
   const db = new Database(dbFile);
   if (options.init) db.exec(options.init);

@@ -87,14 +87,14 @@ describe('authentication against bastion-a', () => {
     expect(outcome.getSecret.mock.calls).toEqual([[0, 'passphrase']]);
   });
 
-  it('logs in with keyboard-interactive and two prompts (ft2fa)', async () => {
+  it('logs in with keyboard-interactive and two prompts (suite2fa)', async () => {
     const outcome = await login(
       bastionA({ user: credentials.twoFactorUser, auth: 'keyboardInteractive', keyFiles: [] }),
     );
     expect(outcome).toMatchObject({ ok: true, tried: ['keyboard-interactive'] });
   });
 
-  it('auto with ft2fa skips methods the server refuses and reaches keyboard-interactive', async () => {
+  it('auto with suite2fa skips methods the server refuses and reaches keyboard-interactive', async () => {
     const outcome = await login(
       bastionA({ user: credentials.twoFactorUser, auth: 'auto', keyFiles: [keyPath('id_ed25519')] }),
     );

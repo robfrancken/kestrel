@@ -50,7 +50,7 @@ describe('parseEnvFile', () => {
 
 describe('testEnvHome (shared by every worktree)', () => {
   it('uses SUITE_TEST_ENV_HOME when set', () => {
-    expect(testEnvHome({ SUITE_TEST_ENV_HOME: '/tmp/ft-env' })).toBe(path.resolve('/tmp/ft-env'));
+    expect(testEnvHome({ SUITE_TEST_ENV_HOME: '/tmp/suite-env' })).toBe(path.resolve('/tmp/suite-env'));
   });
   it('defaults to ~/.suite-test-env', () => {
     expect(testEnvHome({})).toBe(path.join(os.homedir(), '.suite-test-env'));
@@ -62,12 +62,12 @@ describe('testCredentials', () => {
     expect(testCredentials()).toEqual({
       pgPassword: 'suite',
       mysqlPassword: 'suite',
-      sshUser: 'ft',
-      sshPassword: 'ft-password',
-      twoFactorUser: 'ft2fa',
-      twoFactorPassword: 'ft2fa-password',
+      sshUser: 'suite',
+      sshPassword: 'suite-password',
+      twoFactorUser: 'suite2fa',
+      twoFactorPassword: 'suite2fa-password',
       totpSecret: 'JBSWY3DPEHPK3PXP',
-      keyPassphrase: 'ft-passphrase',
+      keyPassphrase: 'suite-passphrase',
     });
   });
 });

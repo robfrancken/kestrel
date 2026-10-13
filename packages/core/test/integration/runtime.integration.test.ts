@@ -144,7 +144,7 @@ describe.skipIf(!tunnels)('runtime through bastion-a → bastion-b → pg-privat
     alias: null,
     host,
     port,
-    user: 'ft',
+    user: 'suite',
     auth: 'key' as const,
     keyFile,
   });

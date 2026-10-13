@@ -75,7 +75,7 @@ function serverTarget(service: string): Target {
 const sqlite: Target = {
   label: 'sqlite',
   async open() {
-    const root = mkdtempSync(path.join(tmpdir(), 'ft-core-editable-'));
+    const root = mkdtempSync(path.join(tmpdir(), 'suite-core-editable-'));
     const file = path.join(root, 'items.sqlite');
     writeFileSync(file, '');
     const store = createMemoryStore();

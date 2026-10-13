@@ -54,9 +54,9 @@ describe.each(SERVERS)('connect: $label', (server) => {
   });
 
   it('maps a wrong password to AUTH_FAILED without echoing it', async () => {
-    const error = await connect(server, { password: 'ft-wrong-password-xyz' }).catch((e: unknown) => e);
+    const error = await connect(server, { password: 'suite-wrong-password-xyz' }).catch((e: unknown) => e);
     expect(error).toMatchObject({ code: 'AUTH_FAILED', engineCode: '1045' });
-    expect(JSON.stringify(error)).not.toContain('ft-wrong-password-xyz');
+    expect(JSON.stringify(error)).not.toContain('suite-wrong-password-xyz');
   });
 
   it('maps an unknown database to DATABASE_NOT_FOUND', async () => {
@@ -257,10 +257,10 @@ describe.each(MARIADB_SERVERS.filter((s) => s.label === 'mariadb1011'))(
 
 describe.each(MYSQL_SERVERS)('connection attributes: $label', (server) => {
   it('sends applicationName as program_name', async () => {
-    const session = await connect(server, { applicationName: 'ft-attr-probe' });
+    const session = await connect(server, { applicationName: 'suite-attr-probe' });
     const rows = await session.query(
       `SELECT ATTR_VALUE FROM performance_schema.session_connect_attrs WHERE PROCESSLIST_ID = ${session.backendId} AND ATTR_NAME = 'program_name'`,
     );
-    expect(rows[0]?.[0]).toBe('ft-attr-probe');
+    expect(rows[0]?.[0]).toBe('suite-attr-probe');
   });
 });
