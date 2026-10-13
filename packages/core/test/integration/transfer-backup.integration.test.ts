@@ -214,7 +214,7 @@ describe('backup → restore through bastion-a → bastion-b → pg-private', ()
       safeMode: 'off' as const,
       ssh: { hops: [hop('127.0.0.1', 22022), hop('bastion-b', 22)] },
     };
-    const stamp = `ft_${Date.now().toString(36)}_xfer`;
+    const stamp = `suite_${Date.now().toString(36)}_xfer`;
     store.connections.save(connectionConfig({ ...base, id: 'admin', database: 'postgres' }));
     store.connections.save(connectionConfig({ ...base, id: 'src', database: stamp }));
     store.connections.save(connectionConfig({ ...base, id: 'dst', database: `${stamp}_r` }));

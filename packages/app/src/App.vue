@@ -31,7 +31,7 @@ const showWorkspace = computed(
 
 <template>
   <div
-    class="bg-background text-foreground flex h-screen flex-col overflow-hidden text-[length:var(--ft-ui-font-size,13px)]"
+    class="bg-background text-foreground flex h-screen flex-col overflow-hidden text-[length:var(--suite-ui-font-size,13px)]"
     data-testid="shell.root"
   >
     <AccentStrip />

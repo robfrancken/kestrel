@@ -20,8 +20,8 @@ export function introspectionGroup(ctx: SuiteContext): void {
   let customers: TableStructure;
   let orders: TableStructure;
   beforeAll(async () => {
-    customers = await ctx.session.introspector.table(ctx.ref('ft_customers'));
-    orders = await ctx.session.introspector.table(ctx.ref('ft_orders'));
+    customers = await ctx.session.introspector.table(ctx.ref('suite_customers'));
+    orders = await ctx.session.introspector.table(ctx.ref('suite_orders'));
   });
 
   it('lists the fixture tables and views', async () => {
@@ -30,7 +30,9 @@ export function introspectionGroup(ctx: SuiteContext): void {
       schema: ctx.defaultSchema,
     });
     const names = nodes.map((n) => `${n.ref.kind}:${n.ref.name}`);
-    expect(names).toEqual(expect.arrayContaining(['table:ft_customers', 'table:ft_orders', 'view:ft_view']));
+    expect(names).toEqual(
+      expect.arrayContaining(['table:suite_customers', 'table:suite_orders', 'view:suite_view']),
+    );
   });
 
   it('lists the test database and default schema', async () => {
@@ -42,7 +44,7 @@ export function introspectionGroup(ctx: SuiteContext): void {
     }
   });
 
-  it('reports the primary key, unique email and comment of ft_customers', () => {
+  it('reports the primary key, unique email and comment of suite_customers', () => {
     expect(customers.primaryKey).toHaveLength(1);
     const unique =
       customers.uniques.some((u) => u.columns.length === 1 && u.columns[0] === 'email') ||
@@ -52,27 +54,27 @@ export function introspectionGroup(ctx: SuiteContext): void {
     expect(customers.columns.find((c) => c.isPrimaryKey)?.name).toBe(customers.primaryKey?.[0]);
   });
 
-  it('reports the foreign key, composite index and check of ft_orders', () => {
-    const fk = orders.foreignKeys.find((f) => f.referencedTable === 'ft_customers');
+  it('reports the foreign key, composite index and check of suite_orders', () => {
+    const fk = orders.foreignKeys.find((f) => f.referencedTable === 'suite_customers');
     expect(fk?.onDelete).toBe('cascade');
     expect(orders.indexes.some((i) => !i.primary && i.columns.length >= 2)).toBe(true);
     expect(orders.checks.length).toBeGreaterThan(0);
-    expect(customers.referencedBy.some((r) => r.table === 'ft_orders')).toBe(true);
+    expect(customers.referencedBy.some((r) => r.table === 'suite_orders')).toBe(true);
   });
 
-  it('reports no key for ft_nokey', async () => {
-    const nokey = await ctx.session.introspector.table(ctx.ref('ft_nokey'));
+  it('reports no key for suite_nokey', async () => {
+    const nokey = await ctx.session.introspector.table(ctx.ref('suite_nokey'));
     expect(nokey.primaryKey).toBeNull();
     expect(nokey.uniques).toHaveLength(0);
   });
 
-  it('includes ft_customers in completion data and DDL', async () => {
+  it('includes suite_customers in completion data and DDL', async () => {
     const completion = await ctx.session.introspector.completion({
       database: ctx.ref('x').database,
       schema: ctx.defaultSchema,
     });
-    expect(completion.tables.map((t) => t.name)).toContain('ft_customers');
-    expect(await ctx.session.introspector.ddl(ctx.ref('ft_customers'))).toContain('ft_customers');
+    expect(completion.tables.map((t) => t.name)).toContain('suite_customers');
+    expect(await ctx.session.introspector.ddl(ctx.ref('suite_customers'))).toContain('suite_customers');
   });
 }
 
@@ -88,11 +90,11 @@ export function introspectionStatementsGroup(ctx: SuiteContext): void {
     ['databases', false, (o) => ctx.session.introspector.databases(o)],
     ['schemas', false, (o) => ctx.session.introspector.schemas(ctx.ref('x').database, o)],
     ['objects', true, (o) => ctx.session.introspector.objects(scope(), undefined, o)],
-    ['table', true, (o) => ctx.session.introspector.table(ctx.ref('ft_customers'), o)],
-    ['ddl', true, (o) => ctx.session.introspector.ddl(ctx.ref('ft_customers'), o)],
+    ['table', true, (o) => ctx.session.introspector.table(ctx.ref('suite_customers'), o)],
+    ['ddl', true, (o) => ctx.session.introspector.ddl(ctx.ref('suite_customers'), o)],
     ['completion', true, (o) => ctx.session.introspector.completion(scope(), o)],
     ['types', false, (o) => ctx.session.introspector.types(ctx.ref('x').database, o)],
-    ['estimateCount', false, (o) => ctx.session.introspector.estimateCount(ctx.ref('ft_big'), o)],
+    ['estimateCount', false, (o) => ctx.session.introspector.estimateCount(ctx.ref('suite_big'), o)],
   ];
 
   for (const [method, required, call] of calls) {
@@ -113,7 +115,7 @@ export function introspectionStatementsGroup(ctx: SuiteContext): void {
 
   it.skipIf(!enabled)('still answers without options', async () => {
     const nodes = await ctx.session.introspector.objects(scope());
-    expect(nodes.map((n) => n.ref.name)).toContain('ft_customers');
+    expect(nodes.map((n) => n.ref.name)).toContain('suite_customers');
   });
 }
 
@@ -141,7 +143,7 @@ export function ddlRoundTripGroup(ctx: SuiteContext): void {
     if (ctx.admin) await ctx.fixture.dropDatabase(ctx.admin, copyName).catch(() => undefined);
   });
 
-  for (const name of ['ft_customers', 'ft_orders', 'ft_nokey']) {
+  for (const name of ['suite_customers', 'suite_orders', 'suite_nokey']) {
     it(`recreates ${name} from its DDL with the same structure`, async () => {
       if (!copy) throw suiteError('INTERNAL', 'No copy session');
       const original = await ctx.session.introspector.table(ctx.ref(name));
@@ -154,7 +156,7 @@ export function ddlRoundTripGroup(ctx: SuiteContext): void {
 
 const filterProbe = (ctx: SuiteContext) =>
   ctx.table(
-    'ft_probe_filters',
+    'suite_probe_filters',
     [
       column('id', 'integer', false),
       column('name', 'varchar(100)'),
@@ -272,7 +274,7 @@ export function countGroup(ctx: SuiteContext): void {
 }
 
 const editsProbe = (ctx: SuiteContext) =>
-  ctx.table('ft_probe_edits', [column('id', 'integer', false), column('name', 'varchar(100)')], []);
+  ctx.table('suite_probe_edits', [column('id', 'integer', false), column('name', 'varchar(100)')], []);
 
 export function rowChangesGroup(ctx: SuiteContext): void {
   it('inserts without RETURNING', async () => {
@@ -325,7 +327,7 @@ export function rowChangesGroup(ctx: SuiteContext): void {
 }
 
 export function structureGroup(ctx: SuiteContext): void {
-  const name = 'ft_probe_structure';
+  const name = 'suite_probe_structure';
   const apply = async (ref: ObjectRef, change: TableChange): Promise<TableStructure> => {
     const current = await ctx.session.introspector.table(ref);
     const { statements } = ctx.dialect.structure({ kind: 'alterTable', ref, changes: [change] }, current);
@@ -356,9 +358,9 @@ export function structureGroup(ctx: SuiteContext): void {
 
   it('adds a foreign key', async () => {
     const ref = await probe();
-    const customers = await ctx.session.introspector.table(ctx.ref('ft_customers'));
+    const customers = await ctx.session.introspector.table(ctx.ref('suite_customers'));
     const key = customers.columns.find((c) => c.isPrimaryKey);
-    if (!key) throw suiteError('INTERNAL', 'ft_customers has no primary key column');
+    if (!key) throw suiteError('INTERNAL', 'suite_customers has no primary key column');
     await apply(ref, { kind: 'addColumn', column: column('customer_id', key.dataType) });
     const s = await apply(ref, {
       kind: 'addForeignKey',
@@ -366,14 +368,14 @@ export function structureGroup(ctx: SuiteContext): void {
         name: `${name}_customer_fkey`,
         columns: ['customer_id'],
         referencedSchema: ctx.defaultSchema,
-        referencedTable: 'ft_customers',
+        referencedTable: 'suite_customers',
         referencedColumns: [key.name],
         onUpdate: 'noAction',
         onDelete: 'setNull',
       },
     });
     expect(
-      s.foreignKeys.some((f) => f.referencedTable === 'ft_customers' && f.columns[0] === 'customer_id'),
+      s.foreignKeys.some((f) => f.referencedTable === 'suite_customers' && f.columns[0] === 'customer_id'),
     ).toBe(true);
   });
 

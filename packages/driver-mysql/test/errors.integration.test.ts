@@ -16,7 +16,7 @@ const options = (): ExecuteOptions => ({
 });
 
 describe.each(SERVERS)('errors: $label', (server: TestServer) => {
-  const database = `ft_err_${randomBytes(3).toString('hex')}`;
+  const database = `suite_err_${randomBytes(3).toString('hex')}`;
   let session: MysqlSession;
   let readOnly: MysqlSession;
   const fail = (s: MysqlSession, sql: string) => s.execute(sql, options()).catch((e: unknown) => e);
@@ -50,7 +50,7 @@ describe.each(SERVERS)('errors: $label', (server: TestServer) => {
   });
 
   it('maps an unknown table to QUERY_ERROR with the error number and SQLSTATE', async () => {
-    expect(await fail(session, 'SELECT * FROM ft_no_such_table')).toMatchObject({
+    expect(await fail(session, 'SELECT * FROM suite_no_such_table')).toMatchObject({
       code: 'QUERY_ERROR',
       engineCode: '1146',
       detail: 'SQLSTATE 42S02',

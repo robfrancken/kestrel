@@ -4,7 +4,7 @@ import type { QueryFn } from './types.ts';
 // `big`. Generated server-side with generate_series in one statement, created only when missing and never dropped
 // by default: it takes a while to build. The benchmarks reach it through the app's core client.
 
-export const BIG_TABLE = 'ft_perf_big';
+export const BIG_TABLE = 'suite_perf_big';
 export const BIG_ROWS = 1_000_000;
 
 const CREATE_BIG_SQL = `CREATE TABLE ${BIG_TABLE} AS SELECT g AS id, g * 2 AS c2, g::text AS c3, md5(g::text) AS c4,
@@ -13,7 +13,7 @@ const CREATE_BIG_SQL = `CREATE TABLE ${BIG_TABLE} AS SELECT g AS id, g * 2 AS c2
   FROM generate_series(1, ${BIG_ROWS}) AS g`;
 
 /**
- * Creates `ft_perf_big` in the connection's database unless it is there with every row. A table with any other row
+ * Creates `suite_perf_big` in the connection's database unless it is there with every row. A table with any other row
  * count is a leftover from an older shape and is rebuilt. CREATE TABLE … AS is atomic, so a crash never leaves a
  * half-filled table behind.
  */

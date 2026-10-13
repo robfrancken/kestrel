@@ -1,6 +1,6 @@
 -- MySQL dump 10.13  Distrib 8.0.46, for Linux (aarch64)
 --
--- Host: localhost    Database: ft_wp14_dump
+-- Host: localhost    Database: suite_wp14_dump
 -- ------------------------------------------------------
 -- Server version	8.0.46
 
@@ -39,13 +39,13 @@ INSERT INTO `Weird "Name" Tbl` VALUES ('x;y',1);
 UNLOCK TABLES;
 
 --
--- Table structure for table `ft_customers`
+-- Table structure for table `suite_customers`
 --
 
-DROP TABLE IF EXISTS `ft_customers`;
+DROP TABLE IF EXISTS `suite_customers`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
-CREATE TABLE `ft_customers` (
+CREATE TABLE `suite_customers` (
   `id` int NOT NULL,
   `email` varchar(100) NOT NULL COMMENT 'E-mail; -- not a comment',
   `note` text,
@@ -56,65 +56,65 @@ CREATE TABLE `ft_customers` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
--- Dumping data for table `ft_customers`
+-- Dumping data for table `suite_customers`
 --
 
-LOCK TABLES `ft_customers` WRITE;
-/*!40000 ALTER TABLE `ft_customers` DISABLE KEYS */;
-INSERT INTO `ft_customers` VALUES (1,'a@example.com','tab	here; and a \\ backslash and \' quote','happy'),(2,'b@example.com','it\'s; fine','sad'),(3,'c@example.com',NULL,'ok');
-/*!40000 ALTER TABLE `ft_customers` ENABLE KEYS */;
+LOCK TABLES `suite_customers` WRITE;
+/*!40000 ALTER TABLE `suite_customers` DISABLE KEYS */;
+INSERT INTO `suite_customers` VALUES (1,'a@example.com','tab	here; and a \\ backslash and \' quote','happy'),(2,'b@example.com','it\'s; fine','sad'),(3,'c@example.com',NULL,'ok');
+/*!40000 ALTER TABLE `suite_customers` ENABLE KEYS */;
 UNLOCK TABLES;
 
 --
--- Table structure for table `ft_nokey`
+-- Table structure for table `suite_nokey`
 --
 
-DROP TABLE IF EXISTS `ft_nokey`;
+DROP TABLE IF EXISTS `suite_nokey`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
-CREATE TABLE `ft_nokey` (
+CREATE TABLE `suite_nokey` (
   `a` int DEFAULT NULL,
   `b` text
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
--- Dumping data for table `ft_nokey`
+-- Dumping data for table `suite_nokey`
 --
 
-LOCK TABLES `ft_nokey` WRITE;
-/*!40000 ALTER TABLE `ft_nokey` DISABLE KEYS */;
-INSERT INTO `ft_nokey` VALUES (5,'multi\nline;\n/* not a comment */ -- nor this\n#nor this');
-/*!40000 ALTER TABLE `ft_nokey` ENABLE KEYS */;
+LOCK TABLES `suite_nokey` WRITE;
+/*!40000 ALTER TABLE `suite_nokey` DISABLE KEYS */;
+INSERT INTO `suite_nokey` VALUES (5,'multi\nline;\n/* not a comment */ -- nor this\n#nor this');
+/*!40000 ALTER TABLE `suite_nokey` ENABLE KEYS */;
 UNLOCK TABLES;
 
 --
--- Table structure for table `ft_orders`
+-- Table structure for table `suite_orders`
 --
 
-DROP TABLE IF EXISTS `ft_orders`;
+DROP TABLE IF EXISTS `suite_orders`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
-CREATE TABLE `ft_orders` (
+CREATE TABLE `suite_orders` (
   `id` int NOT NULL AUTO_INCREMENT,
   `customer_id` int NOT NULL,
   `total` decimal(10,2) DEFAULT NULL,
   `placed_at` datetime DEFAULT '2026-01-02 03:04:05',
   PRIMARY KEY (`id`),
-  KEY `ft_orders_cust_placed` (`customer_id`,`placed_at`),
-  CONSTRAINT `ft_orders_fk` FOREIGN KEY (`customer_id`) REFERENCES `ft_customers` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `ft_orders_chk_1` CHECK ((`total` >= 0))
+  KEY `suite_orders_cust_placed` (`customer_id`,`placed_at`),
+  CONSTRAINT `suite_orders_fk` FOREIGN KEY (`customer_id`) REFERENCES `suite_customers` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `suite_orders_chk_1` CHECK ((`total` >= 0))
 ) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
--- Dumping data for table `ft_orders`
+-- Dumping data for table `suite_orders`
 --
 
-LOCK TABLES `ft_orders` WRITE;
-/*!40000 ALTER TABLE `ft_orders` DISABLE KEYS */;
-INSERT INTO `ft_orders` VALUES (1,1,10.50,'2026-01-02 03:04:05'),(2,2,20.00,'2026-01-02 03:04:05'),(3,3,0.00,'2026-01-02 03:04:05');
-/*!40000 ALTER TABLE `ft_orders` ENABLE KEYS */;
+LOCK TABLES `suite_orders` WRITE;
+/*!40000 ALTER TABLE `suite_orders` DISABLE KEYS */;
+INSERT INTO `suite_orders` VALUES (1,1,10.50,'2026-01-02 03:04:05'),(2,2,20.00,'2026-01-02 03:04:05'),(3,3,0.00,'2026-01-02 03:04:05');
+/*!40000 ALTER TABLE `suite_orders` ENABLE KEYS */;
 UNLOCK TABLES;
 /*!50003 SET @saved_cs_client      = @@character_set_client */ ;
 /*!50003 SET @saved_cs_results     = @@character_set_results */ ;
@@ -125,7 +125,7 @@ UNLOCK TABLES;
 /*!50003 SET @saved_sql_mode       = @@sql_mode */ ;
 /*!50003 SET sql_mode              = 'ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION' */ ;
 DELIMITER ;;
-/*!50003 CREATE*/ /*!50017 DEFINER=`root`@`localhost`*/ /*!50003 TRIGGER `ft_trg` BEFORE INSERT ON `ft_orders` FOR EACH ROW BEGIN
+/*!50003 CREATE*/ /*!50017 DEFINER=`root`@`localhost`*/ /*!50003 TRIGGER `suite_trg` BEFORE INSERT ON `suite_orders` FOR EACH ROW BEGIN
   SET NEW.total = coalesce(NEW.total, 0);
 END */;;
 DELIMITER ;
@@ -135,26 +135,26 @@ DELIMITER ;
 /*!50003 SET collation_connection  = @saved_col_connection */ ;
 
 --
--- Temporary view structure for view `ft_view`
+-- Temporary view structure for view `suite_view`
 --
 
-DROP TABLE IF EXISTS `ft_view`;
-/*!50001 DROP VIEW IF EXISTS `ft_view`*/;
+DROP TABLE IF EXISTS `suite_view`;
+/*!50001 DROP VIEW IF EXISTS `suite_view`*/;
 SET @saved_cs_client     = @@character_set_client;
 /*!50503 SET character_set_client = utf8mb4 */;
-/*!50001 CREATE VIEW `ft_view` AS SELECT 
+/*!50001 CREATE VIEW `suite_view` AS SELECT 
  1 AS `id`,
  1 AS `email`*/;
 SET character_set_client = @saved_cs_client;
 
 --
--- Dumping events for database 'ft_wp14_dump'
+-- Dumping events for database 'suite_wp14_dump'
 --
 
 --
--- Dumping routines for database 'ft_wp14_dump'
+-- Dumping routines for database 'suite_wp14_dump'
 --
-/*!50003 DROP FUNCTION IF EXISTS `ft_fn` */;
+/*!50003 DROP FUNCTION IF EXISTS `suite_fn` */;
 /*!50003 SET @saved_cs_client      = @@character_set_client */ ;
 /*!50003 SET @saved_cs_results     = @@character_set_results */ ;
 /*!50003 SET @saved_col_connection = @@collation_connection */ ;
@@ -164,7 +164,7 @@ SET character_set_client = @saved_cs_client;
 /*!50003 SET @saved_sql_mode       = @@sql_mode */ ;
 /*!50003 SET sql_mode              = 'ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION' */ ;
 DELIMITER ;;
-CREATE DEFINER=`root`@`localhost` FUNCTION `ft_fn`(x int) RETURNS int
+CREATE DEFINER=`root`@`localhost` FUNCTION `suite_fn`(x int) RETURNS int
     DETERMINISTIC
 BEGIN
   -- a comment; inside the body
@@ -178,7 +178,7 @@ DELIMITER ;
 /*!50003 SET character_set_client  = @saved_cs_client */ ;
 /*!50003 SET character_set_results = @saved_cs_results */ ;
 /*!50003 SET collation_connection  = @saved_col_connection */ ;
-/*!50003 DROP PROCEDURE IF EXISTS `ft_proc` */;
+/*!50003 DROP PROCEDURE IF EXISTS `suite_proc` */;
 /*!50003 SET @saved_cs_client      = @@character_set_client */ ;
 /*!50003 SET @saved_cs_results     = @@character_set_results */ ;
 /*!50003 SET @saved_col_connection = @@collation_connection */ ;
@@ -188,9 +188,9 @@ DELIMITER ;
 /*!50003 SET @saved_sql_mode       = @@sql_mode */ ;
 /*!50003 SET sql_mode              = 'ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION' */ ;
 DELIMITER ;;
-CREATE DEFINER=`root`@`localhost` PROCEDURE `ft_proc`(n int)
+CREATE DEFINER=`root`@`localhost` PROCEDURE `suite_proc`(n int)
 BEGIN
-  INSERT INTO ft_nokey VALUES (n, 'x;y');
+  INSERT INTO suite_nokey VALUES (n, 'x;y');
   SELECT 'end//not' AS s;
 END ;;
 DELIMITER ;
@@ -200,10 +200,10 @@ DELIMITER ;
 /*!50003 SET collation_connection  = @saved_col_connection */ ;
 
 --
--- Final view structure for view `ft_view`
+-- Final view structure for view `suite_view`
 --
 
-/*!50001 DROP VIEW IF EXISTS `ft_view`*/;
+/*!50001 DROP VIEW IF EXISTS `suite_view`*/;
 /*!50001 SET @saved_cs_client          = @@character_set_client */;
 /*!50001 SET @saved_cs_results         = @@character_set_results */;
 /*!50001 SET @saved_col_connection     = @@collation_connection */;
@@ -212,7 +212,7 @@ DELIMITER ;
 /*!50001 SET collation_connection      = utf8mb4_0900_ai_ci */;
 /*!50001 CREATE ALGORITHM=UNDEFINED */
 /*!50013 DEFINER=`root`@`localhost` SQL SECURITY DEFINER */
-/*!50001 VIEW `ft_view` AS select `ft_customers`.`id` AS `id`,`ft_customers`.`email` AS `email` from `ft_customers` where (`ft_customers`.`note` <> ';') */;
+/*!50001 VIEW `suite_view` AS select `suite_customers`.`id` AS `id`,`suite_customers`.`email` AS `email` from `suite_customers` where (`suite_customers`.`note` <> ';') */;
 /*!50001 SET character_set_client      = @saved_cs_client */;
 /*!50001 SET character_set_results     = @saved_cs_results */;
 /*!50001 SET collation_connection      = @saved_col_connection */;

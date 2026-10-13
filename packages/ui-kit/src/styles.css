@@ -82,10 +82,10 @@
   --editor-current-statement: oklch(0.97 0 0);
   --editor-error: oklch(0.577 0.245 27.325);
 
-  /* Typography. The app sets --ft-ui-font-size from appearance.uiFontSize (11–16 px). */
-  --ft-ui-font-size: 13px;
-  --ft-font-ui: system-ui, -apple-system, 'Segoe UI', Ubuntu, Cantarell, 'Noto Sans', sans-serif;
-  --ft-font-mono:
+  /* Typography. The app sets --suite-ui-font-size from appearance.uiFontSize (11–16 px). */
+  --suite-ui-font-size: 13px;
+  --suite-font-ui: system-ui, -apple-system, 'Segoe UI', Ubuntu, Cantarell, 'Noto Sans', sans-serif;
+  --suite-font-mono:
     ui-monospace, 'SF Mono', 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace;
 
   /*
@@ -93,15 +93,15 @@
    * Tailwind derives every size from --spacing, so h-8 is a 28 px control in compact and 32 px in comfortable.
    */
   --spacing: 0.21875rem;
-  --ft-control-height: calc(var(--spacing) * 8);
-  --ft-grid-row-height: 24px;
-  --ft-sidebar-row-height: 24px;
+  --suite-control-height: calc(var(--spacing) * 8);
+  --suite-grid-row-height: 24px;
+  --suite-sidebar-row-height: 24px;
 }
 
 :root[data-density='comfortable'] {
   --spacing: 0.25rem;
-  --ft-grid-row-height: 28px;
-  --ft-sidebar-row-height: 28px;
+  --suite-grid-row-height: 28px;
+  --suite-sidebar-row-height: 28px;
 }
 
 .dark {
@@ -229,11 +229,11 @@
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
 
-  --font-sans: var(--ft-font-ui);
-  --font-mono: var(--ft-font-mono);
+  --font-sans: var(--suite-font-ui);
+  --font-mono: var(--suite-font-mono);
   /* UI text follows the uiFontSize setting; shadcn parts use text-sm for their labels. */
-  --text-sm: var(--ft-ui-font-size);
-  --text-xs: calc(var(--ft-ui-font-size) - 1px);
+  --text-sm: var(--suite-ui-font-size);
+  --text-xs: calc(var(--suite-ui-font-size) - 1px);
 }
 
 @layer base {

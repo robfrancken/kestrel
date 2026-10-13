@@ -228,12 +228,12 @@ export interface TestEnv {
 
 /**
  * What each driver package's `test/conformance.fixture.ts` supplies (spec 02 §7.6). `setupSql` creates the standard
- * fixture objects: `ft_customers`, `ft_orders`, `ft_types`, `ft_nokey`, `ft_big`, `ft_view`, and, where the engine has
- * them, `ft_matview`, `ft_fn`, `ft_proc`, `ft_trg`, `ft_seq`, `ft_mood`, `ft_other.ft_customers` and
+ * fixture objects: `suite_customers`, `suite_orders`, `suite_types`, `suite_nokey`, `suite_big`, `suite_view`, and, where the engine has
+ * them, `suite_matview`, `suite_fn`, `suite_proc`, `suite_trg`, `suite_seq`, `suite_mood`, `suite_other.suite_customers` and
  * `Weird "Name" Tbl`.
  *
- * Shapes the suite relies on: `ft_customers` has an integer primary key and a unique `email` column of a text type;
- * `ft_types` has an integer primary key `id` that increases with each insert; `ft_big` has `bigTableRows` rows.
+ * Shapes the suite relies on: `suite_customers` has an integer primary key and a unique `email` column of a text type;
+ * `suite_types` has an integer primary key `id` that increases with each insert; `suite_big` has `bigTableRows` rows.
  */
 export interface ConformanceFixture {
   engine: EngineId;
@@ -249,7 +249,7 @@ export interface ConformanceFixture {
   /** For cancel tests. */
   sleepSql(seconds: number): string;
   /**
-   * Each `insertSql` inserts one row into `ft_types` holding the sample in `column`. The suite reads it back from the
+   * Each `insertSql` inserts one row into `suite_types` holding the sample in `column`. The suite reads it back from the
    * row with the highest `id` and expects exactly `expected`, with a column of kind `kind`.
    */
   typeSamples: { column: string; insertSql: string; expected: CellValue; kind: CellKind }[];

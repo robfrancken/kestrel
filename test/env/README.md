@@ -46,7 +46,7 @@ ssh -i ~/.suite-test-env/ssh/id_ed25519 -J suite@127.0.0.1:22022 suite@bastion-b
 
 ## Test databases
 
-Tests name their databases with `testDatabaseName()` from `@suite/test-env` (`ft_<yyMMddHHmm><4 random>_<suite>`) and drop them when done. `pnpm test:env:up` drops any left behind for more than 24 hours. It never touches any other database.
+Tests name their databases with `testDatabaseName()` from `@suite/test-env` (`suite_<yyMMddHHmm><4 random>_<suite>`) and drop them when done. `pnpm test:env:up` drops any left behind for more than 24 hours. It never touches any other database.
 
 ## Notes
 

@@ -43,19 +43,19 @@ test('explorer, Open Anything, tabs and the read-only editor', async ({ page, co
   await welcome.connect('shop');
   await explorer.expectConnected('shop');
   // A table's default action opens its data in the table browser (WP 2.2).
-  await explorer.open('ft_customers');
-  await expect(shell.activeTab()).toContainText('ft_customers');
+  await explorer.open('suite_customers');
+  await expect(shell.activeTab()).toContainText('suite_customers');
   await tableBrowser.expectOpen();
 
-  await openAnything.choose('ft_orders');
-  await expect(shell.activeTab()).toContainText('ft_orders');
+  await openAnything.choose('suite_orders');
+  await expect(shell.activeTab()).toContainText('suite_orders');
   await expect(shell.tabs()).toHaveCount(2);
-  await shell.activateTab(/ft_customers/);
-  await shell.closeTab(/ft_customers/);
+  await shell.activateTab(/suite_customers/);
+  await shell.closeTab(/suite_customers/);
   await expect(shell.tabs()).toHaveCount(1);
 
   // The read-only editor: the DDL tab, from the explorer's own command.
-  await explorer.menu('ft_customers', 'explorer.showDdl');
+  await explorer.menu('suite_customers', 'explorer.showDdl');
   await expect(shell.tabs()).toHaveCount(2);
   await expect.poll(() => editor.text()).toContain('CREATE TABLE');
 });
@@ -139,7 +139,7 @@ test('grid and table browser: cell access, selection, editing and copy', async (
 
   await welcome.connect('shop');
   await explorer.expectConnected('shop');
-  await explorer.open('ft_customers');
+  await explorer.open('suite_customers');
   await tableBrowser.expectOpen();
   await grid.waitForRows();
   expect(await grid.cellText(0, 'name')).toBe('Ada');
@@ -166,15 +166,15 @@ test('review-SQL dialog on committing edits', async ({ page, core, dataDir }) =>
   await reloadApp(page);
 
   await welcome.connect('shop');
-  await explorer.open('ft_customers');
+  await explorer.open('suite_customers');
   await grid.waitForRows();
   await grid.edit(1, 'name', 'Grace Hopper');
   await tableBrowser.review();
   const statements = await editsReview.statementTexts();
-  expect(statements.join('\n')).toMatch(/UPDATE .*ft_customers.*Grace Hopper/);
+  expect(statements.join('\n')).toMatch(/UPDATE .*suite_customers.*Grace Hopper/);
   await editsReview.commit();
   await expect(tableBrowser.pending).toBeHidden();
-  expect(await querySql(core, connection.id, 'SELECT name FROM ft_customers WHERE id = 2')).toEqual([
+  expect(await querySql(core, connection.id, 'SELECT name FROM suite_customers WHERE id = 2')).toEqual([
     ['Grace Hopper'],
   ]);
 });
@@ -188,13 +188,13 @@ test('editor: typing, running and the error marker', async ({ page, core, dataDi
   await explorer.expectConnected('shop');
   await shell.runCommand('New query', 'query.newTab');
   const editor = new Editor(page);
-  await editor.type('SELECT name FROM ft_customers WHERE id = 2');
+  await editor.type('SELECT name FROM suite_customers WHERE id = 2');
   expect(await editor.text()).toContain('WHERE id = 2');
   await editor.run();
   const results = new Grid(page, page.getByTestId('grid.root').last());
   await results.waitForRows();
   await expect.poll(() => results.cellText(0, 'name')).toBe('Grace');
-  await editor.type('SELECT 1;\nSELECT name FORM ft_customers;');
+  await editor.type('SELECT 1;\nSELECT name FORM suite_customers;');
   await editor.runAll();
   await editor.expectErrorMarker();
 });
@@ -205,16 +205,16 @@ test('jobs panel: a running export is listed and can be cancelled', async ({ pag
   await runSql(
     core,
     connection.id,
-    `CREATE TABLE ft_big (id INTEGER PRIMARY KEY, payload TEXT);
-     INSERT INTO ft_big WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM s WHERE i < 2000000)
+    `CREATE TABLE suite_big (id INTEGER PRIMARY KEY, payload TEXT);
+     INSERT INTO suite_big WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM s WHERE i < 2000000)
      SELECT i, printf('%.*c', 200, 'x') FROM s`,
     { timeoutMs: 300_000 },
   );
   await reloadApp(page);
   await welcome.connect('shop');
   await explorer.expectConnected('shop');
-  await explorer.filter('ft_big');
-  await explorer.menu('ft_big', 'transfer.export');
+  await explorer.filter('suite_big');
+  await explorer.menu('suite_big', 'transfer.export');
   await transfer.exportTo('csv', path.join(dataDir, 'big.csv'));
   await jobs.open();
   await expect(jobs.job('big.csv')).toBeVisible();

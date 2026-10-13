@@ -2,10 +2,10 @@ import type { QueryFn } from './types.ts';
 
 // A small SQLite table for PERF-2 (idle memory with one open connection), in the run's own database file.
 
-export const SMALL_TABLE = 'ft_perf_small';
+export const SMALL_TABLE = 'suite_perf_small';
 export const SMALL_ROWS = 1000;
 
-/** Creates and fills `ft_perf_small` unless it already has its rows. */
+/** Creates and fills `suite_perf_small` unless it already has its rows. */
 export async function ensureSqliteSmall(query: QueryFn): Promise<'created' | 'present'> {
   await query(
     `CREATE TABLE IF NOT EXISTS ${SMALL_TABLE} (id INTEGER PRIMARY KEY, name TEXT NOT NULL, amount REAL)`,

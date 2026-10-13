@@ -56,7 +56,7 @@ test(
 test('tabs can be reordered and closed in bulk', { tag: ['@APP-2'] }, async ({ page, core, dataDir }) => {
   await openSqlite(page, core, dataDir);
   const { shell, explorer } = pagesFor(page);
-  for (const table of ['ft_customers', 'ft_orders']) await explorer.open(table);
+  for (const table of ['suite_customers', 'suite_orders']) await explorer.open(table);
   await newQuery(page);
   await newQuery(page);
   await expect(shell.tabs()).toHaveCount(4);
@@ -151,7 +151,7 @@ test(
     await expect.poll(async () => (await editor.font()).size).toBe('20px');
     expect((await editor.font()).family).toContain('Courier New');
 
-    await explorer.open('ft_customers');
+    await explorer.open('suite_customers');
     await grid.waitForRows();
     const compact = (await grid.metrics(0, 'name')).rowHeight;
     await core.settings.set({ key: 'appearance.density', value: 'comfortable' });
@@ -168,7 +168,7 @@ test(
     await openSqlite(page, core, dataDir);
     const { explorer, grid } = pagesFor(page);
     await core.settings.set({ key: 'grid.fontSize', value: 18 });
-    await explorer.open('ft_customers');
+    await explorer.open('suite_customers');
     await grid.waitForRows();
     await expect.poll(async () => (await grid.metrics(0, 'name')).fontSize, { timeout: 5_000 }).toBe('18px');
   },

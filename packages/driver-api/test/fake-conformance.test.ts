@@ -8,7 +8,7 @@ const { fixture } = createFakeFixture();
 
 runConformanceSuite(fixture, {
   env: { label: 'in-memory', host: null, port: null, user: null, password: null, tempDir: null },
-  databaseName: 'ft_2610020000fake_conformance',
+  databaseName: 'suite_2610020000fake_conformance',
   // A fake statement is always one statement; its JSON trailer may contain semicolons.
   splitStatements: (sql) => [sql],
   notice: { sql: fakeSql.notice('hello from fake'), message: 'hello from fake' },

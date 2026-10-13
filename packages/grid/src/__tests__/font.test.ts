@@ -7,7 +7,7 @@ import { nextTick } from 'vue';
 import { gridMetrics } from '../metrics';
 import { makeColumns, makeSource, render, useGridHarness } from './helpers';
 
-// C2 gap 9 (APP-3): the grid font settings. The app sets `--ft-grid-font-size` and `--ft-grid-font-family` on
+// C2 gap 9 (APP-3): the grid font settings. The app sets `--suite-grid-font-size` and `--suite-grid-font-family` on
 // <html> (packages/app/src/services/theme.ts); the grid uses them for its text and derives its row height from
 // the font size and the density.
 
@@ -15,8 +15,8 @@ useGridHarness();
 
 const root = document.documentElement;
 afterEach(() => {
-  root.style.removeProperty('--ft-grid-font-size');
-  root.style.removeProperty('--ft-grid-font-family');
+  root.style.removeProperty('--suite-grid-font-size');
+  root.style.removeProperty('--suite-grid-font-family');
 });
 
 /** Lets the MutationObserver on <html> run. */
@@ -63,12 +63,12 @@ describe('<DataGrid> font settings (APP-3)', () => {
   it('styles cells with the grid font variables, defaulting to the mono font at 12 px', () => {
     const vue = readFileSync(join(import.meta.dirname, '..', 'DataGrid.vue'), 'utf8');
     const rule = /\.grid-root \{([^}]*)\}/.exec(vue)?.[1] ?? '';
-    expect(rule).toContain('font-family: var(--ft-grid-font-family, var(--ft-font-mono))');
-    expect(rule).toContain('font-size: var(--ft-grid-font-size, 12px)');
+    expect(rule).toContain('font-family: var(--suite-grid-font-family, var(--suite-font-mono))');
+    expect(rule).toContain('font-size: var(--suite-grid-font-size, 12px)');
   });
 
   it('widens the row-number gutter with the font, so big numbers are not clipped', async () => {
-    root.style.setProperty('--ft-grid-font-size', '20px');
+    root.style.setProperty('--suite-grid-font-size', '20px');
     const { source, load } = makeSource(10_000, makeColumns(3));
     load(0, 100);
     const wrapper = await render(source, { rowNumbers: true });
@@ -87,8 +87,8 @@ describe('<DataGrid> font settings (APP-3)', () => {
     expect(follow).not.toMatch(/(width|height): \d+px/);
   });
 
-  it('derives its row and header height from --ft-grid-font-size', async () => {
-    root.style.setProperty('--ft-grid-font-size', '18px');
+  it('derives its row and header height from --suite-grid-font-size', async () => {
+    root.style.setProperty('--suite-grid-font-size', '18px');
     const { source, load } = makeSource(100, makeColumns(3));
     load(0, 100);
     const wrapper = await render(source, { density: 'compact' });
@@ -108,7 +108,7 @@ describe('<DataGrid> font settings (APP-3)', () => {
     expect(wrapper.get('[data-pane="scroll"] [data-row="2"]').attributes('style')).toContain(
       'translateY(56px)',
     );
-    root.style.setProperty('--ft-grid-font-size', '20px');
+    root.style.setProperty('--suite-grid-font-size', '20px');
     await settle();
     const { rowHeight } = gridMetrics(20, 'comfortable');
     expect(wrapper.get('[data-testid="grid.root"]').attributes('style')).toContain(

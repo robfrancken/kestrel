@@ -3,128 +3,128 @@
   "statements": [
     {
       "start": 0,
-      "end": 22,
-      "text": "CREATE SCHEMA ft_other"
+      "end": 25,
+      "text": "CREATE SCHEMA suite_other"
     },
     {
-      "start": 24,
-      "end": 74,
-      "text": "CREATE TYPE ft_mood AS ENUM ('sad', 'ok', 'happy')"
+      "start": 27,
+      "end": 80,
+      "text": "CREATE TYPE suite_mood AS ENUM ('sad', 'ok', 'happy')"
     },
     {
-      "start": 76,
-      "end": 107,
-      "text": "CREATE SEQUENCE ft_seq START 10"
+      "start": 82,
+      "end": 116,
+      "text": "CREATE SEQUENCE suite_seq START 10"
     },
     {
-      "start": 109,
-      "end": 235,
-      "text": "CREATE TABLE ft_customers (\n  id integer PRIMARY KEY,\n  email text UNIQUE NOT NULL,\n  note text,\n  mood ft_mood DEFAULT 'ok'\n)"
+      "start": 118,
+      "end": 250,
+      "text": "CREATE TABLE suite_customers (\n  id integer PRIMARY KEY,\n  email text UNIQUE NOT NULL,\n  note text,\n  mood suite_mood DEFAULT 'ok'\n)"
     },
     {
-      "start": 237,
-      "end": 314,
-      "text": "COMMENT ON TABLE ft_customers IS 'Customers; with a semicolon and ''quotes'''"
+      "start": 252,
+      "end": 332,
+      "text": "COMMENT ON TABLE suite_customers IS 'Customers; with a semicolon and ''quotes'''"
     },
     {
-      "start": 316,
-      "end": 396,
-      "text": "COMMENT ON COLUMN ft_customers.email IS 'E-mail -- not a comment /* nor this */'"
+      "start": 334,
+      "end": 417,
+      "text": "COMMENT ON COLUMN suite_customers.email IS 'E-mail -- not a comment /* nor this */'"
     },
     {
-      "start": 398,
-      "end": 609,
-      "text": "CREATE TABLE ft_orders (\n  id serial PRIMARY KEY,\n  customer_id integer NOT NULL REFERENCES ft_customers (id) ON DELETE CASCADE,\n  total numeric(10, 2) CHECK (total >= 0),\n  placed_at timestamptz DEFAULT now()\n)"
+      "start": 419,
+      "end": 636,
+      "text": "CREATE TABLE suite_orders (\n  id serial PRIMARY KEY,\n  customer_id integer NOT NULL REFERENCES suite_customers (id) ON DELETE CASCADE,\n  total numeric(10, 2) CHECK (total >= 0),\n  placed_at timestamptz DEFAULT now()\n)"
     },
     {
-      "start": 611,
-      "end": 683,
-      "text": "CREATE INDEX ft_orders_cust_placed ON ft_orders (customer_id, placed_at)"
+      "start": 638,
+      "end": 716,
+      "text": "CREATE INDEX suite_orders_cust_placed ON suite_orders (customer_id, placed_at)"
     },
     {
-      "start": 685,
-      "end": 722,
-      "text": "CREATE TABLE ft_nokey (a int, b text)"
+      "start": 718,
+      "end": 758,
+      "text": "CREATE TABLE suite_nokey (a int, b text)"
     },
     {
-      "start": 724,
-      "end": 790,
-      "text": "CREATE TABLE ft_other.ft_customers (id int PRIMARY KEY, name text)"
+      "start": 760,
+      "end": 832,
+      "text": "CREATE TABLE suite_other.suite_customers (id int PRIMARY KEY, name text)"
     },
     {
-      "start": 792,
-      "end": 861,
+      "start": 834,
+      "end": 903,
       "text": "CREATE TABLE \"Weird \"\"Name\"\" Tbl\" (\"Spaced Col\" text, \"ünï;cödé\" int)"
     },
     {
-      "start": 863,
-      "end": 938,
-      "text": "CREATE VIEW ft_view AS SELECT id, email FROM ft_customers WHERE note <> ';'"
+      "start": 905,
+      "end": 986,
+      "text": "CREATE VIEW suite_view AS SELECT id, email FROM suite_customers WHERE note <> ';'"
     },
     {
-      "start": 940,
-      "end": 1054,
-      "text": "CREATE MATERIALIZED VIEW ft_matview AS SELECT customer_id, sum(total) AS total FROM ft_orders GROUP BY customer_id"
+      "start": 988,
+      "end": 1108,
+      "text": "CREATE MATERIALIZED VIEW suite_matview AS SELECT customer_id, sum(total) AS total FROM suite_orders GROUP BY customer_id"
     },
     {
-      "start": 1056,
-      "end": 1266,
-      "text": "CREATE FUNCTION ft_fn(x int) RETURNS int LANGUAGE plpgsql AS $$\nBEGIN\n  -- a comment; inside the body\n  IF x > 0 THEN\n    RETURN x * 2;\n  END IF;\n  RETURN 'a;b'::text = 'x' AND $tag$ nested $tag$ = 'y';\nEND;\n$$"
+      "start": 1110,
+      "end": 1323,
+      "text": "CREATE FUNCTION suite_fn(x int) RETURNS int LANGUAGE plpgsql AS $$\nBEGIN\n  -- a comment; inside the body\n  IF x > 0 THEN\n    RETURN x * 2;\n  END IF;\n  RETURN 'a;b'::text = 'x' AND $tag$ nested $tag$ = 'y';\nEND;\n$$"
     },
     {
-      "start": 1268,
-      "end": 1393,
-      "text": "CREATE FUNCTION ft_atomic(a int, b int) RETURNS int LANGUAGE sql\nBEGIN ATOMIC\n  SELECT CASE WHEN a > b THEN a ELSE b END;\nEND"
+      "start": 1325,
+      "end": 1453,
+      "text": "CREATE FUNCTION suite_atomic(a int, b int) RETURNS int LANGUAGE sql\nBEGIN ATOMIC\n  SELECT CASE WHEN a > b THEN a ELSE b END;\nEND"
     },
     {
-      "start": 1395,
-      "end": 1512,
-      "text": "CREATE PROCEDURE ft_proc(n int) LANGUAGE plpgsql AS $body$\nBEGIN\n  INSERT INTO ft_nokey VALUES (n, 'x;y');\nEND\n$body$"
+      "start": 1455,
+      "end": 1578,
+      "text": "CREATE PROCEDURE suite_proc(n int) LANGUAGE plpgsql AS $body$\nBEGIN\n  INSERT INTO suite_nokey VALUES (n, 'x;y');\nEND\n$body$"
     },
     {
-      "start": 1514,
-      "end": 1642,
-      "text": "CREATE FUNCTION ft_trg_fn() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.total := coalesce(NEW.total, 0); RETURN NEW; END $$"
+      "start": 1580,
+      "end": 1711,
+      "text": "CREATE FUNCTION suite_trg_fn() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.total := coalesce(NEW.total, 0); RETURN NEW; END $$"
     },
     {
-      "start": 1644,
-      "end": 1734,
-      "text": "CREATE TRIGGER ft_trg BEFORE INSERT ON ft_orders FOR EACH ROW EXECUTE FUNCTION ft_trg_fn()"
+      "start": 1713,
+      "end": 1812,
+      "text": "CREATE TRIGGER suite_trg BEFORE INSERT ON suite_orders FOR EACH ROW EXECUTE FUNCTION suite_trg_fn()"
     },
     {
-      "start": 1736,
-      "end": 1880,
-      "text": "CREATE RULE ft_nokey_log AS ON DELETE TO ft_nokey DO ALSO (INSERT INTO ft_nokey VALUES (0, 'deleted'); INSERT INTO ft_nokey VALUES (1, 'twice'))"
+      "start": 1814,
+      "end": 1970,
+      "text": "CREATE RULE suite_nokey_log AS ON DELETE TO suite_nokey DO ALSO (INSERT INTO suite_nokey VALUES (0, 'deleted'); INSERT INTO suite_nokey VALUES (1, 'twice'))"
     },
     {
-      "start": 1882,
-      "end": 2055,
-      "text": "INSERT INTO ft_customers VALUES (1, 'a@example.com', E'tab\\there; and a \\\\ backslash', 'happy'), (2, 'b@example.com', 'it''s; fine', 'sad'), (3, 'c@example.com', NULL, 'ok')"
+      "start": 1972,
+      "end": 2148,
+      "text": "INSERT INTO suite_customers VALUES (1, 'a@example.com', E'tab\\there; and a \\\\ backslash', 'happy'), (2, 'b@example.com', 'it''s; fine', 'sad'), (3, 'c@example.com', NULL, 'ok')"
     },
     {
-      "start": 2057,
-      "end": 2133,
-      "text": "INSERT INTO ft_orders (customer_id, total) VALUES (1, 10.5), (2, 20), (3, 0)"
+      "start": 2150,
+      "end": 2229,
+      "text": "INSERT INTO suite_orders (customer_id, total) VALUES (1, 10.5), (2, 20), (3, 0)"
     },
     {
-      "start": 2135,
-      "end": 2201,
-      "text": "INSERT INTO ft_nokey VALUES (5, E'multi\\nline;\\n\\\\.\\nnot the end')"
+      "start": 2231,
+      "end": 2300,
+      "text": "INSERT INTO suite_nokey VALUES (5, E'multi\\nline;\\n\\\\.\\nnot the end')"
     },
     {
-      "start": 2203,
-      "end": 2256,
-      "text": "INSERT INTO ft_other.ft_customers VALUES (1, 'other')"
+      "start": 2302,
+      "end": 2361,
+      "text": "INSERT INTO suite_other.suite_customers VALUES (1, 'other')"
     },
     {
-      "start": 2258,
-      "end": 2308,
+      "start": 2363,
+      "end": 2413,
       "text": "INSERT INTO \"Weird \"\"Name\"\" Tbl\" VALUES ('x;y', 1)"
     },
     {
-      "start": 2310,
-      "end": 2346,
-      "text": "REFRESH MATERIALIZED VIEW ft_matview"
+      "start": 2415,
+      "end": 2454,
+      "text": "REFRESH MATERIALIZED VIEW suite_matview"
     }
   ]
 }

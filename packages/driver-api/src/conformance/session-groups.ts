@@ -53,7 +53,7 @@ export function errorsGroup(ctx: SuiteContext): void {
 
   it('maps an unknown table to QUERY_ERROR', async () => {
     const sql = ctx.dialect.select({
-      ref: ctx.ref('ft_no_such_table'),
+      ref: ctx.ref('suite_no_such_table'),
       columns: null,
       filters: null,
       sort: [],
@@ -81,7 +81,7 @@ export function streamingGroup(ctx: SuiteContext): void {
     let largest = 0;
     let batches = 0;
     const sql = ctx.dialect.select({
-      ref: ctx.ref('ft_big'),
+      ref: ctx.ref('suite_big'),
       columns: null,
       filters: null,
       sort: [],
@@ -141,7 +141,7 @@ export function typeSamplesGroup(ctx: SuiteContext): void {
     it(`round-trips ${sample.column} exactly`, async () => {
       await run(ctx.session, sample.insertSql);
       const sql = ctx.dialect.select({
-        ref: ctx.ref('ft_types'),
+        ref: ctx.ref('suite_types'),
         columns: [sample.column],
         filters: null,
         sort: [{ column: 'id', direction: 'desc' }],
@@ -197,7 +197,7 @@ export function nullVsEmptyGroup(ctx: SuiteContext): void {
 
 export const rowsProbe = (ctx: SuiteContext) =>
   ctx.table(
-    'ft_probe_rows',
+    'suite_probe_rows',
     [column('id', 'integer', false), column('name', 'varchar(100)')],
     [{ id: 1, name: 'one' }],
   );
@@ -265,7 +265,7 @@ export function timestampsGroup(ctx: SuiteContext): void {
       for (const sample of samples) {
         await run(ctx.session, sample.insertSql);
         const sql = ctx.dialect.select({
-          ref: ctx.ref('ft_types'),
+          ref: ctx.ref('suite_types'),
           columns: [sample.column],
           filters: null,
           sort: [{ column: 'id', direction: 'desc' }],

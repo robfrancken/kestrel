@@ -65,7 +65,7 @@ describe.each(SERVERS)('cancel and timeouts on $label', (server: Server) => {
     const readOnly = await connect(server, { readOnly: true });
     try {
       expect((await run(readOnly, 'SELECT 1')).rows).toEqual([[1]]);
-      await expect(run(readOnly, 'CREATE TABLE ft_ro_probe (a int)')).rejects.toMatchObject({
+      await expect(run(readOnly, 'CREATE TABLE suite_ro_probe (a int)')).rejects.toMatchObject({
         code: 'READ_ONLY_VIOLATION',
         engineCode: '25006',
       });

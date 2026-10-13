@@ -64,21 +64,21 @@ test(
     await openSaved(page, 'prod');
     const { reviewSql } = pagesFor(page);
     const editor = await newQuery(page);
-    await editor.type("UPDATE ft_customers SET name = 'Ada' WHERE id = 1;\nDROP TABLE ft_orders;");
+    await editor.type("UPDATE suite_customers SET name = 'Ada' WHERE id = 1;\nDROP TABLE suite_orders;");
     await editor.runAll();
 
     const statements = await reviewSql.statementTexts();
     expect(statements).toHaveLength(2);
-    expect(statements[0]).toContain("UPDATE ft_customers SET name = 'Ada' WHERE id = 1");
-    expect(statements[1]).toContain('DROP TABLE ft_orders');
+    expect(statements[0]).toContain("UPDATE suite_customers SET name = 'Ada' WHERE id = 1");
+    expect(statements[1]).toContain('DROP TABLE suite_orders');
     await expect(reviewSql.kinds()).toHaveCount(2);
     await expect(reviewSql.root.getByTestId('safety.confirm.destructive')).toHaveCount(1);
 
     // Cancel runs nothing.
     await reviewSql.cancel();
-    expect(await querySql(core, id, "SELECT count(*) FROM sqlite_master WHERE name = 'ft_orders'")).toEqual([
-      [1],
-    ]);
+    expect(
+      await querySql(core, id, "SELECT count(*) FROM sqlite_master WHERE name = 'suite_orders'"),
+    ).toEqual([[1]]);
 
     await editor.runAll();
     await expect(reviewSql.confirmButton()).toBeDisabled();
@@ -86,7 +86,7 @@ test(
     await expect(reviewSql.confirmButton()).toBeDisabled();
     await reviewSql.confirm('prod');
     await expect
-      .poll(() => querySql(core, id, "SELECT count(*) FROM sqlite_master WHERE name = 'ft_orders'"))
+      .poll(() => querySql(core, id, "SELECT count(*) FROM sqlite_master WHERE name = 'suite_orders'"))
       .toEqual([[0]]);
   },
 );
@@ -102,23 +102,23 @@ test(
 
     // The editor.
     const editor = await newQuery(page);
-    await editor.type("UPDATE ft_customers SET name = 'x'");
+    await editor.type("UPDATE suite_customers SET name = 'x'");
     await editor.run();
     await expect(shell.queryRunError()).toContainText(/read-only/i);
 
     // Grid edits: the table opens read-only.
-    await explorer.open('ft_customers');
+    await explorer.open('suite_customers');
     await grid.waitForRows();
     await expect(tableBrowser.addRowButton()).toBeDisabled();
     await expect(
       core.edits.preview({
-        ref: { connectionId: id, database: null, schema: null, name: 'ft_customers', kind: 'table' },
+        ref: { connectionId: id, database: null, schema: null, name: 'suite_customers', kind: 'table' },
         changes: [{ op: 'delete', key: { id: 1 } }],
       }),
     ).rejects.toThrow(/READ_ONLY|read-only/i);
 
     // Structure changes.
-    await explorer.menu('ft_customers', 'structure.drop');
+    await explorer.menu('suite_customers', 'structure.drop');
     // The core refuses to prepare it: the review shows why, and there is nothing to apply.
     await expect(structure.review).toContainText(/read-only/i);
     await expect(structure.applyButton()).toBeDisabled();
@@ -132,7 +132,7 @@ test(
         filePath: csv,
         target: {
           kind: 'existing',
-          ref: { connectionId: id, database: null, schema: null, name: 'ft_customers', kind: 'table' },
+          ref: { connectionId: id, database: null, schema: null, name: 'suite_customers', kind: 'table' },
         },
         mapping: [
           { source: 0, target: 'id' },
@@ -154,7 +154,7 @@ test(
       }),
     ).rejects.toThrow(/READ_ONLY|read-only/i);
     const sqlFile = path.join(dataDir, 'script.sql');
-    writeFileSync(sqlFile, 'DELETE FROM ft_orders;\n');
+    writeFileSync(sqlFile, 'DELETE FROM suite_orders;\n');
     await expect(
       core.transfer.runSqlFile({ connectionId: id, database: null, filePath: sqlFile, stopOnError: true }),
     ).rejects.toThrow(/READ_ONLY|read-only/i);
@@ -170,8 +170,8 @@ test(
       }),
     ).rejects.toThrow(/READ_ONLY|read-only/i);
 
-    expect(await querySql(core, id, 'SELECT count(*) FROM ft_orders')).toEqual([[3]]);
-    expect(await querySql(core, id, 'SELECT name FROM ft_customers WHERE id = 1')).toEqual([['Ada']]);
+    expect(await querySql(core, id, 'SELECT count(*) FROM suite_orders')).toEqual([[3]]);
+    expect(await querySql(core, id, 'SELECT name FROM suite_customers WHERE id = 1')).toEqual([['Ada']]);
   },
 );
 

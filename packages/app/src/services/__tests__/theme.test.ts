@@ -15,7 +15,7 @@ describe('theme', () => {
     const stop = applyTheme(settings, root);
     expect(root.classList.contains('dark')).toBe(true);
     expect(root.dataset['density']).toBe('compact');
-    expect(root.style.getPropertyValue('--ft-ui-font-size')).toBe('14px');
+    expect(root.style.getPropertyValue('--suite-ui-font-size')).toBe('14px');
     settings.value = {
       ...settings.value,
       'appearance.theme': 'light',
@@ -25,7 +25,7 @@ describe('theme', () => {
     await nextTick();
     expect(root.classList.contains('dark')).toBe(false);
     expect(root.dataset['density']).toBe('comfortable');
-    expect(root.style.getPropertyValue('--ft-grid-font-family')).toBe('Iosevka');
+    expect(root.style.getPropertyValue('--suite-grid-font-family')).toBe('Iosevka');
     stop();
   });
 

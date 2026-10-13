@@ -29,7 +29,7 @@ async function read(session: MysqlSession, sql: string): Promise<CellValue[]> {
 }
 
 describe.each(SERVERS)('time zones: $label', (server: TestServer) => {
-  const database = `ft_tz_${randomBytes(3).toString('hex')}`;
+  const database = `suite_tz_${randomBytes(3).toString('hex')}`;
   let utc: MysqlSession;
   let tonga: MysqlSession;
 

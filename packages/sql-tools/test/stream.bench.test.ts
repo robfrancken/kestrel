@@ -17,7 +17,7 @@ function dumpBlock(size: number): string {
     const part =
       i % 50 === 0
         ? `-- Name: f${i}; Type: FUNCTION\nCREATE FUNCTION f${i}() RETURNS int LANGUAGE plpgsql AS $$\nBEGIN\n  RETURN ${i}; -- ;\nEND\n$$;\n`
-        : `INSERT INTO public.ft_big (id, name, note) VALUES (${i}, 'name ${i}; it''s', E'line\\n${i} /* ; */'), (${i + 1}, "x", NULL);\n`;
+        : `INSERT INTO public.suite_big (id, name, note) VALUES (${i}, 'name ${i}; it''s', E'line\\n${i} /* ; */'), (${i + 1}, "x", NULL);\n`;
     parts.push(part);
     length += part.length;
   }

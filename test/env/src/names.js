@@ -1,7 +1,7 @@
 /** Postgres identifiers are limited to 63 bytes; MySQL allows 64. */
 const MAX_NAME_LENGTH = 63;
 const DAY_MS = 24 * 60 * 60 * 1000;
-const NAME_PATTERN = /^ft_(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})[a-z0-9]{4}_[a-z0-9_]+$/;
+const NAME_PATTERN = /^suite_(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})[a-z0-9]{4}_[a-z0-9_]+$/;
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
 
 /** @param {Date} date @returns {string} yyMMddHHmm in UTC */
@@ -24,7 +24,7 @@ function randomSuffix() {
 }
 
 /**
- * Name for a per-run test database: ft_<yyMMddHHmm><4 random>_<suite> (spec 04-quality.md §2.4).
+ * Name for a per-run test database: suite_<yyMMddHHmm><4 random>_<suite> (spec 04-quality.md §2.4).
  * @param {string} suite short description of the test suite, e.g. "conformance"
  * @param {{ now?: Date, random?: () => string }} [options]
  * @returns {string}
@@ -38,7 +38,7 @@ export function testDatabaseName(suite, { now = new Date(), random = randomSuffi
   const suffix = random();
   if (!/^[a-z0-9]{4}$/.test(suffix))
     throw new Error(`random suffix must be 4 lowercase letters or digits, got ${suffix}`);
-  return `ft_${timestamp(now)}${suffix}_${cleanSuite}`.slice(0, MAX_NAME_LENGTH);
+  return `suite_${timestamp(now)}${suffix}_${cleanSuite}`.slice(0, MAX_NAME_LENGTH);
 }
 
 /**

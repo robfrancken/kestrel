@@ -7,12 +7,12 @@ const fixed = () => 'k3x9';
 
 describe('testDatabaseName', () => {
   it('encodes the UTC creation minute, a random suffix and the suite', () => {
-    expect(testDatabaseName('conformance', { now, random: fixed })).toBe('ft_2609301542k3x9_conformance');
+    expect(testDatabaseName('conformance', { now, random: fixed })).toBe('suite_2609301542k3x9_conformance');
   });
 
   it('turns any suite text into a safe identifier', () => {
     expect(testDatabaseName('Driver Postgres: TLS!', { now, random: fixed })).toBe(
-      'ft_2609301542k3x9_driver_postgres_tls',
+      'suite_2609301542k3x9_driver_postgres_tls',
     );
   });
 
@@ -32,10 +32,10 @@ describe('testDatabaseName', () => {
 
 describe('parseTestDatabaseName', () => {
   it.each([
-    'ft_customers',
-    'ft_2613301542k3x9_bad_month',
-    'ft_2609301542K3X9_upper',
-    'ft_2609301542k3x9',
+    'suite_customers',
+    'suite_2613301542k3x9_bad_month',
+    'suite_2609301542K3X9_upper',
+    'suite_2609301542k3x9',
     'suite',
     '',
   ])('returns null for %j', (name) => {
@@ -45,18 +45,18 @@ describe('parseTestDatabaseName', () => {
 
 describe('isExpiredTestDatabase (the janitor only drops these)', () => {
   it('expires test databases older than 24 hours', () => {
-    expect(isExpiredTestDatabase('ft_2609291500abcd_suite', now)).toBe(true);
+    expect(isExpiredTestDatabase('suite_2609291500abcd_suite', now)).toBe(true);
   });
 
   it('keeps test databases younger than 24 hours', () => {
-    expect(isExpiredTestDatabase('ft_2609291600abcd_suite', now)).toBe(false);
+    expect(isExpiredTestDatabase('suite_2609291600abcd_suite', now)).toBe(false);
   });
 
   it('keeps databases stamped in the future', () => {
-    expect(isExpiredTestDatabase('ft_2701011200abcd_suite', now)).toBe(false);
+    expect(isExpiredTestDatabase('suite_2701011200abcd_suite', now)).toBe(false);
   });
 
-  it.each(['ft_customers', 'ft_orders_2020', 'postgres', 'mysql', 'ft_2609291500abcd'])(
+  it.each(['suite_customers', 'suite_orders_2020', 'postgres', 'mysql', 'suite_2609291500abcd'])(
     'never expires %j',
     (name) => {
       expect(isExpiredTestDatabase(name, now)).toBe(false);

@@ -16,8 +16,8 @@ import { newQuery, openSaved, recordClipboard, stubFileDialogs } from './helpers
 
 /** 2,500 numbered rows, for paging and sorting. */
 const NUMBERS = [
-  `CREATE TABLE ft_numbers (id INTEGER PRIMARY KEY, n INTEGER NOT NULL, label TEXT, flag TEXT DEFAULT 'new')`,
-  `INSERT INTO ft_numbers (id, n, label, flag)
+  `CREATE TABLE suite_numbers (id INTEGER PRIMARY KEY, n INTEGER NOT NULL, label TEXT, flag TEXT DEFAULT 'new')`,
+  `INSERT INTO suite_numbers (id, n, label, flag)
    WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM s WHERE i < 2500)
    SELECT i, i % 7, 'row ' || i, 'old' FROM s`,
 ].join(';\n');
@@ -29,7 +29,7 @@ async function openNumbers(page: Page, core: CoreClient, dataDir: string): Promi
   await reloadApp(page);
   await openSaved(page, 'shop');
   const { explorer, tableBrowser, grid } = pagesFor(page);
-  await explorer.open('ft_numbers');
+  await explorer.open('suite_numbers');
   await tableBrowser.expectOpen();
   await grid.waitForRows();
   return connection;
@@ -124,8 +124,8 @@ test(
     await tableBrowser.pinColumn('n');
 
     // Reopen the table: the layout comes back.
-    await shell.closeTab(/ft_numbers/);
-    await explorer.open('ft_numbers');
+    await shell.closeTab(/suite_numbers/);
+    await explorer.open('suite_numbers');
     await tableBrowser.expectOpen();
     await grid.waitForRows();
     await expect(grid.header('flag')).toHaveCount(0);
@@ -172,7 +172,7 @@ test(
     // Review the exact SQL, then commit in one transaction.
     await tableBrowser.review();
     const statements = (await editsReview.statementTexts()).join('\n');
-    expect(statements).toMatch(/UPDATE .*ft_numbers.*first/);
+    expect(statements).toMatch(/UPDATE .*suite_numbers.*first/);
     expect(statements).toMatch(/NULL/);
     // DEFAULT stages the column's default value.
     expect(statements).toMatch(/"flag" = 'new'/);
@@ -181,18 +181,18 @@ test(
     await editsReview.commit();
     await expect(tableBrowser.pending).toBeHidden();
     expect(
-      await querySql(core, connection.id, 'SELECT label FROM ft_numbers WHERE id IN (1, 2) ORDER BY id'),
+      await querySql(core, connection.id, 'SELECT label FROM suite_numbers WHERE id IN (1, 2) ORDER BY id'),
     ).toEqual([['first'], [null]]);
-    expect(await querySql(core, connection.id, 'SELECT flag FROM ft_numbers WHERE id = 3')).toEqual([
+    expect(await querySql(core, connection.id, 'SELECT flag FROM suite_numbers WHERE id = 3')).toEqual([
       ['new'],
     ]);
-    expect(await querySql(core, connection.id, 'SELECT count(*) FROM ft_numbers')).toEqual([[2500]]);
+    expect(await querySql(core, connection.id, 'SELECT count(*) FROM suite_numbers')).toEqual([[2500]]);
 
     // Discard: nothing reaches the database.
     await grid.edit(0, 'label', 'never');
     await tableBrowser.discard();
     await expect(tableBrowser.pending).toBeHidden();
-    expect(await querySql(core, connection.id, 'SELECT label FROM ft_numbers WHERE id = 1')).toEqual([
+    expect(await querySql(core, connection.id, 'SELECT label FROM suite_numbers WHERE id = 1')).toEqual([
       ['first'],
     ]);
   },
@@ -207,10 +207,10 @@ test(
     await reloadApp(page);
     await openSaved(page, 'shop');
     const { explorer, tableBrowser, grid, shell } = pagesFor(page);
-    await explorer.open('ft_orders');
+    await explorer.open('suite_orders');
     await grid.waitForRows();
     await grid.followForeignKey(2, 'customer_id');
-    await expect(shell.activeTab()).toContainText('ft_customers');
+    await expect(shell.activeTab()).toContainText('suite_customers');
     await tableBrowser.expectSql(/WHERE .*"id" = /);
     await expect.poll(() => grid.cellText(0, 'name')).toBe('Grace');
   },
@@ -225,7 +225,7 @@ test(
     await reloadApp(page);
     await openSaved(page, 'shop');
     const { explorer, grid } = pagesFor(page);
-    await explorer.open('ft_customers');
+    await explorer.open('suite_customers');
     await grid.waitForRows();
     const copied = await recordClipboard(page);
     const last = async (): Promise<string> => (await copied()).at(-1) ?? '';
@@ -256,7 +256,7 @@ test(
     await grid.submenu(0, 'email', 'Copy as', 'grid.copyAs.markdown');
     await expect.poll(last).toMatch(/\| email +\| name +\|/);
     await grid.submenu(0, 'email', 'Copy as', 'grid.copyAs.sqlInsert');
-    await expect.poll(last).toMatch(/INSERT INTO .*ft_customers.*'ada@example\.com'/);
+    await expect.poll(last).toMatch(/INSERT INTO .*suite_customers.*'ada@example\.com'/);
   },
 );
 
@@ -268,8 +268,8 @@ test(
     await runSql(
       core,
       connection.id,
-      `CREATE TABLE ft_values (id INTEGER PRIMARY KEY, t TEXT, big INTEGER, blob BLOB, at TEXT);
-       INSERT INTO ft_values VALUES
+      `CREATE TABLE suite_values (id INTEGER PRIMARY KEY, t TEXT, big INTEGER, blob BLOB, at TEXT);
+       INSERT INTO suite_values VALUES
          (1, NULL, 9223372036854775807, x'00ff10', '2026-03-29 02:30:00'),
          (2, '', -9007199254740993, NULL, '2026-03-29T02:30:00+05:00'),
          (3, 'NULL', 0, NULL, NULL),
@@ -278,7 +278,7 @@ test(
     await reloadApp(page);
     await openSaved(page, 'values');
     const { explorer, grid, tableBrowser } = pagesFor(page);
-    await explorer.open('ft_values');
+    await explorer.open('suite_values');
     await tableBrowser.expectOpen();
     await grid.waitForRows();
     expect(await grid.isNull(0, 't')).toBe(true);
@@ -308,25 +308,25 @@ test.describe('on Postgres', () => {
       await runSql(
         core,
         db.connection.id,
-        `CREATE TABLE ft_numbers (id int PRIMARY KEY, d numeric, b bigint);
-         INSERT INTO ft_numbers VALUES (1, 12345678901234567890.123456789, 9223372036854775807);
-         CREATE TABLE ft_times (id int PRIMARY KEY, day date, at timestamp, t time);
-         INSERT INTO ft_times VALUES (1, '2026-03-29', '2026-03-29 02:30:00.123456', '23:59:59');
-         CREATE TABLE ft_shapes (id int PRIMARY KEY, j jsonb, a int[], bin bytea);
-         INSERT INTO ft_shapes VALUES (1, '{"a": [1, 2], "b": null}', '{1,NULL,3}', '\\x00ff10')`,
+        `CREATE TABLE suite_numbers (id int PRIMARY KEY, d numeric, b bigint);
+         INSERT INTO suite_numbers VALUES (1, 12345678901234567890.123456789, 9223372036854775807);
+         CREATE TABLE suite_times (id int PRIMARY KEY, day date, at timestamp, t time);
+         INSERT INTO suite_times VALUES (1, '2026-03-29', '2026-03-29 02:30:00.123456', '23:59:59');
+         CREATE TABLE suite_shapes (id int PRIMARY KEY, j jsonb, a int[], bin bytea);
+         INSERT INTO suite_shapes VALUES (1, '{"a": [1, 2], "b": null}', '{1,NULL,3}', '\\x00ff10')`,
       );
       await reloadApp(page);
       await openSaved(page, db.connection.name);
       const { explorer, grid } = pagesFor(page);
-      await explorer.open('ft_numbers');
+      await explorer.open('suite_numbers');
       await grid.waitForRows();
       await expect.poll(() => grid.cellText(0, 'd')).toBe('12345678901234567890.123456789');
       expect(await grid.cellText(0, 'b')).toBe('9223372036854775807');
-      await explorer.open('ft_times');
+      await explorer.open('suite_times');
       await expect.poll(() => grid.cellText(0, 'day')).toBe('2026-03-29');
       expect(await grid.cellText(0, 'at')).toBe('2026-03-29 02:30:00.123456');
       expect(await grid.cellText(0, 't')).toBe('23:59:59');
-      await explorer.open('ft_shapes');
+      await explorer.open('suite_shapes');
       await expect.poll(() => grid.cellText(0, 'j')).toContain('"a"');
       expect(await grid.cellText(0, 'a')).toBe('{1,NULL,3}');
       expect(await grid.cellText(0, 'bin')).toMatch(/00ff10|3 B/i);
@@ -341,13 +341,13 @@ test.describe('on Postgres', () => {
       await runSql(
         core,
         db.connection.id,
-        `CREATE TABLE ft_docs (id int PRIMARY KEY, doc jsonb, body text, data bytea);
-         INSERT INTO ft_docs VALUES (1, '{"name": "Ada", "tags": ["x"]}', repeat('long text ', 5000), '\\xdeadbeef')`,
+        `CREATE TABLE suite_docs (id int PRIMARY KEY, doc jsonb, body text, data bytea);
+         INSERT INTO suite_docs VALUES (1, '{"name": "Ada", "tags": ["x"]}', repeat('long text ', 5000), '\\xdeadbeef')`,
       );
       await reloadApp(page);
       await openSaved(page, db.connection.name);
       const { explorer, grid, tableBrowser, editsReview } = pagesFor(page);
-      await explorer.open('ft_docs');
+      await explorer.open('suite_docs');
       await grid.waitForRows();
       await grid.select(0, 'id');
       await tableBrowser.showRowDetail();
@@ -371,7 +371,9 @@ test.describe('on Postgres', () => {
       await tableBrowser.review();
       expect((await editsReview.statementTexts()).join('\n')).toContain('Grace');
       await editsReview.commit();
-      expect(await querySql(core, db.connection.id, "SELECT doc->>'name' FROM ft_docs")).toEqual([['Grace']]);
+      expect(await querySql(core, db.connection.id, "SELECT doc->>'name' FROM suite_docs")).toEqual([
+        ['Grace'],
+      ]);
     },
   );
 });
@@ -384,12 +386,12 @@ test(
     await runSql(
       core,
       connection.id,
-      "CREATE TABLE ft_log (at TEXT, message TEXT); INSERT INTO ft_log VALUES ('now', 'hi')",
+      "CREATE TABLE suite_log (at TEXT, message TEXT); INSERT INTO suite_log VALUES ('now', 'hi')",
     );
     await reloadApp(page);
     await openSaved(page, 'shop');
     const { explorer, tableBrowser, grid } = pagesFor(page);
-    await explorer.open('ft_log');
+    await explorer.open('suite_log');
     await grid.waitForRows();
     await expect(tableBrowser.banner('noKey')).toBeVisible();
     await expect(tableBrowser.addRowButton()).toBeDisabled();

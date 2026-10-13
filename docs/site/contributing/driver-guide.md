@@ -293,8 +293,8 @@ export const fixture: ConformanceFixture = {
   setupSql: [/* creates the standard objects, below */],
   sleepSql: (seconds) => `SELECT sleep(${seconds})`,
   typeSamples: [
-    // Each inserts one row into ft_types; the suite reads `column` back from the row with the highest id.
-    { column: 'c_int', insertSql: 'INSERT INTO ft_types (c_int) VALUES (42)', expected: 42, kind: 'number' },
+    // Each inserts one row into suite_types; the suite reads `column` back from the row with the highest id.
+    { column: 'c_int', insertSql: 'INSERT INTO suite_types (c_int) VALUES (42)', expected: 42, kind: 'number' },
   ],
   bigTableRows: 100_000,
 };
@@ -304,15 +304,15 @@ The suite runs each `setupSql` entry with one `execute` call, so each entry must
 
 **The standard objects** that `setupSql` creates:
 
-| Object                    | Shape the suite relies on                                                                                                               |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `ft_customers`            | An integer primary key `id`, a unique text `email`, a `name`                                                                            |
-| `ft_orders`               | References `ft_customers`                                                                                                               |
-| `ft_types`                | An integer primary key `id` that increases with each insert, and one column per type sample                                             |
-| `ft_nokey`                | A table with no primary key                                                                                                             |
-| `ft_big`                  | `bigTableRows` rows (at least 100,000)                                                                                                  |
-| `ft_view`                 | A view                                                                                                                                  |
-| Where the engine has them | `ft_matview`, `ft_fn`, `ft_proc`, `ft_trg`, `ft_seq`, `ft_mood` (an enum), `ft_other.ft_customers` and a table named `Weird "Name" Tbl` |
+| Object                    | Shape the suite relies on                                                                                                                                       |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `suite_customers`         | An integer primary key `id`, a unique text `email`, a `name`                                                                                                    |
+| `suite_orders`            | References `suite_customers`                                                                                                                                    |
+| `suite_types`             | An integer primary key `id` that increases with each insert, and one column per type sample                                                                     |
+| `suite_nokey`             | A table with no primary key                                                                                                                                     |
+| `suite_big`               | `bigTableRows` rows (at least 100,000)                                                                                                                          |
+| `suite_view`              | A view                                                                                                                                                          |
+| Where the engine has them | `suite_matview`, `suite_fn`, `suite_proc`, `suite_trg`, `suite_seq`, `suite_mood` (an enum), `suite_other.suite_customers` and a table named `Weird "Name" Tbl` |
 
 **Type samples** should cover every type family the engine has: integers at both edges, big integers, exact decimals, text with accents, booleans, dates, times, timestamps with and without a time zone, JSON and binary. Each `expected` value must be exactly what your session returns.
 
@@ -360,7 +360,7 @@ The groups, and what each needs from you:
 | ------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | `connect`                 | Server info, the current database, closing                        | The descriptor, `connect`, the session basics, `createDatabase`, `setupSql`, `dialect` |
 | `errors`                  | Error codes and syntax-error positions                            | Error mapping; `dialect.select`                                                        |
-| `streaming`               | `ft_big` arrives in batches, with backpressure                    | `execute` batching                                                                     |
+| `streaming`               | `suite_big` arrives in batches, with backpressure                 | `execute` batching                                                                     |
 | `cancel`                  | A 30-second `sleepSql` stops within 1 second                      | `cancel`                                                                               |
 | `typeSamples`             | Every sample reads back exactly, with the right kind              | Value mapping; `dialect.select` with a sort and limit                                  |
 | `literals`                | Quotes, backslashes, NUL, emoji, 1 MB of text survive `literal`   | `dialect.literal`, `quoteIdentifier`                                                   |

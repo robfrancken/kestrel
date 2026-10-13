@@ -17,7 +17,7 @@ test checks them (`expectWrapperDefaults`). Pass the prop, or a class, to overri
 
 `data-density="compact"` (the default) or `"comfortable"` on `<html>` switches Tailwind's `--spacing` unit in
 `styles.css`, so every Tailwind size scales with it: `h-8` is 28 px in compact and 32 px in comfortable. Grid and
-sidebar rows use `--ft-grid-row-height` and `--ft-sidebar-row-height` (24 px compact, 28 px comfortable).
+sidebar rows use `--suite-grid-row-height` and `--suite-sidebar-row-height` (24 px compact, 28 px comfortable).
 
 ## Render-function wrappers
 

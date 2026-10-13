@@ -70,12 +70,12 @@ test(
             .split('\n')
             .map((line) => JSON.parse(line) as unknown),
         ).toHaveLength(3),
-      sql: (text) => expect(text).toMatch(/INSERT INTO .*ft_customers.*'ada@example\.com'/s),
+      sql: (text) => expect(text).toMatch(/INSERT INTO .*suite_customers.*'ada@example\.com'/s),
     };
     for (const [format, check] of Object.entries(expected)) {
       const file = path.join(dataDir, `customers.${format}`);
-      await explorer.menu('ft_customers', 'transfer.export');
-      await expect(transfer.exportSource()).toContainText('ft_customers');
+      await explorer.menu('suite_customers', 'transfer.export');
+      await expect(transfer.exportSource()).toContainText('suite_customers');
       await transfer.exportTo(format as 'csv', file);
       expect(await lastJobStatus(core)).toBe('ok');
       check(readFileSync(file, 'utf8'));
@@ -89,7 +89,7 @@ test('export an existing query result', { tag: ['@XFER-1'] }, async ({ page, cor
   await openSqlite(page, core, dataDir);
   const { transfer, shell } = pagesFor(page);
   const editor = await newQuery(page);
-  await editor.type('SELECT id, amount FROM ft_orders WHERE amount > 10');
+  await editor.type('SELECT id, amount FROM suite_orders WHERE amount > 10');
   await editor.run();
   const results = shell.resultGrid();
   await results.waitForRows();
@@ -113,7 +113,7 @@ test(
   async ({ page, core, dataDir }) => {
     await openSqlite(page, core, dataDir);
     const { explorer, tableBrowser, grid, transfer } = pagesFor(page);
-    await explorer.open('ft_customers');
+    await explorer.open('suite_customers');
     await grid.waitForRows();
     await grid.menu(0, 'name', 'filter.eq');
     await tableBrowser.expectSql(/WHERE/);
@@ -136,14 +136,14 @@ test(
     await runSql(
       core,
       connection.id,
-      `CREATE TABLE ft_big (id INTEGER PRIMARY KEY, payload TEXT);
-       INSERT INTO ft_big WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM s WHERE i < 2000000)
+      `CREATE TABLE suite_big (id INTEGER PRIMARY KEY, payload TEXT);
+       INSERT INTO suite_big WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM s WHERE i < 2000000)
        SELECT i, printf('%.*c', 200, 'x') FROM s`,
       { timeoutMs: 300_000 },
     );
     const { explorer, transfer } = pagesFor(page);
-    await explorer.filter('ft_big');
-    await explorer.menu('ft_big', 'transfer.export');
+    await explorer.filter('suite_big');
+    await explorer.menu('suite_big', 'transfer.export');
     await transfer.exportTo('csv', path.join(dataDir, 'big.csv'));
     await transfer.openJobs();
     await expect.poll(async () => (await core.jobs.list()).at(-1)?.processed ?? 0).toBeGreaterThan(0);
@@ -155,10 +155,10 @@ test(
 /** Selects both fixture tables in the explorer and opens Export… on them. */
 async function exportBothTables(page: Page): Promise<void> {
   const { explorer, transfer } = pagesFor(page);
-  await explorer.filter('ft_');
-  await explorer.node('ft_customers').click();
-  await explorer.node('ft_orders').click({ modifiers: ['ControlOrMeta'] });
-  await explorer.menu('ft_orders', 'transfer.export');
+  await explorer.filter('suite_');
+  await explorer.node('suite_customers').click();
+  await explorer.node('suite_orders').click({ modifiers: ['ControlOrMeta'] });
+  await explorer.menu('suite_orders', 'transfer.export');
   await expect(transfer.exportSource()).toContainText('2 tables, one file each');
 }
 
@@ -172,8 +172,8 @@ test(
     mkdirSync(folder);
     await pagesFor(page).transfer.exportTo('csv', folder);
     expect(await lastJobStatus(core)).toBe('ok');
-    expect(readdirSync(folder).sort()).toEqual(['ft_customers.csv', 'ft_orders.csv']);
-    expect(readFileSync(path.join(folder, 'ft_orders.csv'), 'utf8')).toMatch(/^id,customer_id,amount/);
+    expect(readdirSync(folder).sort()).toEqual(['suite_customers.csv', 'suite_orders.csv']);
+    expect(readFileSync(path.join(folder, 'suite_orders.csv'), 'utf8')).toMatch(/^id,customer_id,amount/);
   },
 );
 
@@ -189,7 +189,7 @@ test(
     mkdirSync(folder);
     await pagesFor(page).transfer.exportTo('sql', folder);
     expect(await lastJobStatus(core)).toBe('ok');
-    expect(readFileSync(path.join(folder, 'ft_orders.sql'), 'utf8')).toMatch(/INSERT INTO "ft_orders"/);
+    expect(readFileSync(path.join(folder, 'suite_orders.sql'), 'utf8')).toMatch(/INSERT INTO "suite_orders"/);
   },
 );
 
@@ -205,13 +205,13 @@ test(
       'email,full_name,joined\nkay@example.com,Kay,2026-01-02\nlee@example.com,Lee,2026-02-03\n',
     );
 
-    // Into ft_customers, mapping full_name → name.
+    // Into suite_customers, mapping full_name → name.
     await shell.runCommand('Import CSV', 'transfer.importCsv');
     await transfer.importFile(csv);
     await expect(transfer.sampleRows()).toHaveCount(2);
     await transfer.next();
     await expect(transfer.step('target')).toBeVisible();
-    await transfer.importInto('existing', 'ft_customers');
+    await transfer.importInto('existing', 'suite_customers');
     await transfer.next();
     await expect(transfer.step('mapping')).toBeVisible();
     await transfer.mapping(1).selectOption('name');
@@ -223,7 +223,7 @@ test(
     await transfer.startImport();
     // The exact SQL first (SAFE-5), then the import runs it.
     expect((await editsReview.statementTexts()).join('\n')).toMatch(
-      /INSERT INTO "ft_customers" \("email", "name"\)/,
+      /INSERT INTO "suite_customers" \("email", "name"\)/,
     );
     // From the keyboard: a click is intercepted (see the test.fail below).
     await editsReview.commitWithKeyboard();
@@ -232,7 +232,7 @@ test(
       await querySql(
         core,
         connection.id,
-        "SELECT name FROM ft_customers WHERE email IN ('kay@example.com', 'lee@example.com') ORDER BY name",
+        "SELECT name FROM suite_customers WHERE email IN ('kay@example.com', 'lee@example.com') ORDER BY name",
       ),
     ).toEqual([['Kay'], ['Lee']]);
 
@@ -240,16 +240,16 @@ test(
     await shell.runCommand('Import CSV', 'transfer.importCsv');
     await transfer.importFile(csv);
     await transfer.next();
-    await transfer.importInto('new', 'ft_people');
+    await transfer.importInto('new', 'suite_people');
     await expect(transfer.newColumn(0, 'name')).toHaveValue('email');
     await expect(transfer.newColumn(2, 'type')).toHaveValue(/date|text/i);
     await transfer.next();
     await transfer.next();
     await transfer.startImport();
-    expect((await editsReview.statementTexts()).join('\n')).toMatch(/CREATE TABLE "ft_people"/);
+    expect((await editsReview.statementTexts()).join('\n')).toMatch(/CREATE TABLE "suite_people"/);
     await editsReview.commitWithKeyboard();
     expect(await lastJobStatus(core)).toBe('ok');
-    expect(await querySql(core, connection.id, 'SELECT count(*) FROM ft_people')).toEqual([[2]]);
+    expect(await querySql(core, connection.id, 'SELECT count(*) FROM suite_people')).toEqual([[2]]);
   },
 );
 
@@ -266,14 +266,14 @@ test(
     await shell.runCommand('Import CSV', 'transfer.importCsv');
     await transfer.importFile(csv);
     await transfer.next();
-    await transfer.importInto('existing', 'ft_customers');
+    await transfer.importInto('existing', 'suite_customers');
     await transfer.next();
     await transfer.next();
     await transfer.startImport();
     await expect(editsReview.root).toBeVisible();
     await page.getByTestId('edits.review.commit').click({ timeout: 5_000 });
     expect(await lastJobStatus(core)).toBe('ok');
-    expect(await querySql(core, connection.id, 'SELECT name FROM ft_customers WHERE id = 7')).toEqual([
+    expect(await querySql(core, connection.id, 'SELECT name FROM suite_customers WHERE id = 7')).toEqual([
       ['Kay'],
     ]);
   },
@@ -286,15 +286,15 @@ test(
     const connection = await openSqlite(page, core, dataDir);
     const { shell, transfer } = pagesFor(page);
     const file = path.join(dataDir, 'script.sql');
-    const lines = ['CREATE TABLE ft_script (n INTEGER);'];
-    for (let i = 0; i < 5000; i++) lines.push(`INSERT INTO ft_script VALUES (${i});`);
-    lines.push('INSERT INTO nope VALUES (1);', 'INSERT INTO ft_script VALUES (-1);');
+    const lines = ['CREATE TABLE suite_script (n INTEGER);'];
+    for (let i = 0; i < 5000; i++) lines.push(`INSERT INTO suite_script VALUES (${i});`);
+    lines.push('INSERT INTO nope VALUES (1);', 'INSERT INTO suite_script VALUES (-1);');
     writeFileSync(file, lines.join('\n'));
 
     await shell.runCommand('Run SQL file', 'transfer.runSqlFile');
     await transfer.runSqlFile(file, true);
     expect(await lastJobStatus(core)).toBe('error');
-    expect(await querySql(core, connection.id, 'SELECT count(*) FROM ft_script')).toEqual([[5000]]);
+    expect(await querySql(core, connection.id, 'SELECT count(*) FROM suite_script')).toEqual([[5000]]);
     await transfer.openJobs();
     await expect(transfer.jobStatuses().first()).toBeVisible();
     expect((await core.jobs.list()).at(-1)?.processed).toBeGreaterThanOrEqual(5000);
@@ -303,7 +303,9 @@ test(
     await shell.runCommand('Run SQL file', 'transfer.runSqlFile');
     await transfer.runSqlFile(file, false);
     await lastJobStatus(core);
-    expect(await querySql(core, connection.id, 'SELECT count(*) FROM ft_script WHERE n = -1')).toEqual([[1]]);
+    expect(await querySql(core, connection.id, 'SELECT count(*) FROM suite_script WHERE n = -1')).toEqual([
+      [1],
+    ]);
   },
 );
 
@@ -319,7 +321,7 @@ test(
     expect(await lastJobStatus(core)).toBe('ok');
     expect(existsSync(backup)).toBe(true);
     const copy = new DatabaseSync(backup, { readOnly: true });
-    expect(copy.prepare('SELECT count(*) AS n FROM ft_customers').get()).toEqual({ n: 3 });
+    expect(copy.prepare('SELECT count(*) AS n FROM suite_customers').get()).toEqual({ n: 3 });
     copy.close();
 
     await shell.runCommand('Restore', 'transfer.restore');
@@ -338,7 +340,7 @@ test(
     await shell.runCommand('Back up', 'transfer.backup');
     await transfer.backupTo(backup);
     expect(await lastJobStatus(core)).toBe('ok');
-    await runSql(core, connection.id, 'DELETE FROM ft_orders');
+    await runSql(core, connection.id, 'DELETE FROM suite_orders');
     const jobsBefore = (await core.jobs.list()).length;
     await shell.runCommand('Restore', 'transfer.restore');
     await transfer.restoreFrom(backup, 'replace');
@@ -350,7 +352,7 @@ test(
       .toBeGreaterThan(jobsBefore);
     expect(await lastJobStatus(core)).toBe('ok');
     await expect
-      .poll(() => querySql(core, connection.id, 'SELECT count(*) FROM ft_orders').catch(() => null), {
+      .poll(() => querySql(core, connection.id, 'SELECT count(*) FROM suite_orders').catch(() => null), {
         timeout: 30_000,
       })
       .toEqual([[3]]);
@@ -377,13 +379,13 @@ test.describe('MySQL with mysqldump and mysql', () => {
       await expect(transfer.tool('mysqldump')).toBeVisible();
       await transfer.backupTo(file);
       expect(await lastJobStatus(core)).toBe('ok');
-      expect(readFileSync(file, 'utf8')).toContain('ft_customers');
+      expect(readFileSync(file, 'utf8')).toContain('suite_customers');
 
-      await runSql(core, db.connection.id, 'DELETE FROM ft_orders');
+      await runSql(core, db.connection.id, 'DELETE FROM suite_orders');
       await shell.runCommand('Restore', 'transfer.restore');
       await transfer.restoreFrom(file);
       expect(await lastJobStatus(core)).toBe('ok');
-      expect(await querySql(core, db.connection.id, 'SELECT count(*) FROM ft_orders')).toEqual([[3]]);
+      expect(await querySql(core, db.connection.id, 'SELECT count(*) FROM suite_orders')).toEqual([[3]]);
     },
   );
 });
@@ -406,14 +408,14 @@ test.describe('Postgres with pg_dump and pg_restore', () => {
       await shell.runCommand('Back up', 'transfer.backup');
       await transfer.backupTo(file, 'custom');
       expect(await lastJobStatus(core)).toBe('ok');
-      await runSql(core, db.connection.id, 'DELETE FROM ft_orders');
+      await runSql(core, db.connection.id, 'DELETE FROM suite_orders');
       await shell.runCommand('Restore', 'transfer.restore');
       await transfer.restoreFrom(file);
       await pagesFor(page)
         .reviewSql.confirm()
         .catch(() => undefined);
       expect(await lastJobStatus(core)).toBe('ok');
-      expect(await querySql(core, db.connection.id, 'SELECT count(*) FROM ft_orders')).toEqual([['3']]);
+      expect(await querySql(core, db.connection.id, 'SELECT count(*) FROM suite_orders')).toEqual([['3']]);
     },
   );
 });

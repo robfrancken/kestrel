@@ -12,7 +12,7 @@ import { asRoot, MYSQL_SERVERS, params, type TestServer } from './servers';
 // lastInsertId, and re-selects the new row by its key with the dialect's own SELECT. This test does exactly that.
 
 describe.each(MYSQL_SERVERS)('insert without RETURNING: $label', (server: TestServer) => {
-  const database = `ft_ret_${randomBytes(3).toString('hex')}`;
+  const database = `suite_ret_${randomBytes(3).toString('hex')}`;
   let session: MysqlSession;
 
   beforeAll(async () => {

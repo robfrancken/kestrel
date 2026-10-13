@@ -15,6 +15,6 @@ const pixel =
         >PX</CommonAvatarFallback
       ></CommonAvatar
     >
-    <CommonAvatar><CommonAvatarFallback>FT</CommonAvatarFallback></CommonAvatar>
+    <CommonAvatar><CommonAvatarFallback>SU</CommonAvatarFallback></CommonAvatar>
   </div>
 </template>

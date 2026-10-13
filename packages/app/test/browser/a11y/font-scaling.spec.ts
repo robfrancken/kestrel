@@ -70,7 +70,7 @@ for (const mode of ['zoom 200%', 'font 16'] as const) {
         await page.keyboard.type('16');
         await page.keyboard.press('Enter');
       });
-      await expect(page.locator('html')).toHaveAttribute('style', /--ft-ui-font-size: 16px/);
+      await expect(page.locator('html')).toHaveAttribute('style', /--suite-ui-font-size: 16px/);
       await page.keyboard.press('Escape');
     }
     const shot = async (name: string) => {

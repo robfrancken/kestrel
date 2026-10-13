@@ -139,7 +139,7 @@ watch(
 onBeforeUnmount(() => stopFirstRowsMark?.());
 
 // Without a density prop the grid follows the app's data-density on <html> (03 §3), and always its grid font
-// size (`--ft-grid-font-size`, APP-3), which the app sets as an inline style there.
+// size (`--suite-grid-font-size`, APP-3), which the app sets as an inline style there.
 const documentDensity = ref<Density>(readDocumentDensity());
 const documentFontSize = ref(readDocumentFontSize());
 function readDocumentDensity(): Density {
@@ -1149,8 +1149,8 @@ const px = (value: number) => `${value}px`;
   position: relative;
   height: 100%;
   min-height: 0;
-  font-family: var(--ft-grid-font-family, var(--ft-font-mono));
-  font-size: var(--ft-grid-font-size, 12px);
+  font-family: var(--suite-grid-font-family, var(--suite-font-mono));
+  font-size: var(--suite-grid-font-size, 12px);
   color: var(--foreground);
   background: var(--background);
 }

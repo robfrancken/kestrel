@@ -25,7 +25,7 @@ export class Explorer {
     await this.filterBox.fill(text);
   }
 
-  /** A tree row by its visible name (`ft_customers`, `public`…). */
+  /** A tree row by its visible name (`suite_customers`, `public`…). */
   node(name: string | RegExp): Locator {
     return this.tree.getByRole('treeitem', { name }).first();
   }
@@ -53,7 +53,7 @@ export class Explorer {
     return this.page.getByTestId('explorer.ddl');
   }
 
-  /** A row by its tree id: `table.public.ft_orders`, `group.public.view`, `schema.public`… */
+  /** A row by its tree id: `table.public.suite_orders`, `group.public.view`, `schema.public`… */
   nodeById(id: string): Locator {
     return this.page.getByTestId(`explorer.node.${id}`);
   }

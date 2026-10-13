@@ -46,11 +46,11 @@ function credential(key: string): string {
   throw new Error(`test/env/.env is missing ${key}`);
 }
 
-/** ft_<yyMMddHHmm><4 random>_<suite>, the name test/env's cleanup recognises (its README). */
+/** suite_<yyMMddHHmm><4 random>_<suite>, the name test/env's cleanup recognises (its README). */
 function testDatabaseName(suite: string): string {
   const stamp = new Date().toISOString().replace(/\D/g, '').slice(2, 12);
   const random = Math.random().toString(36).slice(2, 6).padEnd(4, '0');
-  return `ft_${stamp}${random}_${suite}`;
+  return `suite_${stamp}${random}_${suite}`;
 }
 
 const run = () => ({

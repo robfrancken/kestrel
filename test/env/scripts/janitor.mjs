@@ -30,8 +30,8 @@ export function runJanitor(now = new Date()) {
   for (const db of ALL_DATABASES) {
     const listSql =
       db.engine === 'postgres'
-        ? "select datname from pg_database where datname like 'ft\\_%'"
-        : "show databases like 'ft\\\\_%'";
+        ? "select datname from pg_database where datname like 'suite\\_%'"
+        : "show databases like 'suite\\\\_%'";
     const listing = runSql(db, listSql);
     if (listing.status !== 0) {
       console.warn(`Skipping ${db.service}: could not list its databases.`);

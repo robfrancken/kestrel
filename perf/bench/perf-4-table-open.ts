@@ -3,7 +3,7 @@ import { Explorer } from '../../e2e/pages';
 import { firstSettled } from '../race';
 import { coreQuery, postgresInUi, withApp, type Benchmark } from './harness';
 
-// PERF-4 (04 §6): from `tableBrowser.open` to the first grid paint, on the local 1,000,000-row `ft_perf_big`
+// PERF-4 (04 §6): from `tableBrowser.open` to the first grid paint, on the local 1,000,000-row `suite_perf_big`
 // (first page of 1,000). The explorer runs tableBrowser.open on a double-click; the benchmark marks that
 // double-click in the page and measures to the grid's `grid-first-rows` mark. Budget ≤ 300 ms.
 
