@@ -112,6 +112,20 @@ describe('grid semantics', () => {
     expect(wrapper.get('[data-row="0"] [data-gutter]').attributes('aria-hidden')).toBe('true');
   });
 
+  // 1.0 audit SR-2: the Filter, Column menu and Resize controls stay out of a column header's name.
+  it('names a column header by its column name and type only', async () => {
+    const { wrapper } = await setup();
+    const header = wrapper.get('[role="columnheader"][data-column="c1"]');
+    const ids = header.attributes('aria-labelledby')?.split(' ') ?? [];
+    expect(ids).toHaveLength(2);
+    const parts = ids.map((id) => document.getElementById(id));
+    expect(parts.map((part) => part?.textContent)).toEqual(['c1', 'text']);
+    for (const part of parts) expect(header.element.contains(part)).toBe(true);
+    // Each header gets its own ids.
+    const other = wrapper.get('[role="columnheader"][data-column="c2"]').attributes('aria-labelledby');
+    expect(other).not.toBe(header.attributes('aria-labelledby'));
+  });
+
   it('aria-activedescendant names the active cell, even after a jump far away', async () => {
     const { wrapper, grid, press } = await setup();
     expect(grid.attributes('aria-activedescendant')).toBeUndefined();
