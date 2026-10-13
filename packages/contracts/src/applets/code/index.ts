@@ -2,4 +2,5 @@
 // CORE_EVENTS.
 export * from './events';
 export * from './scratchpads';
+export * from './targets';
 export * from './values';

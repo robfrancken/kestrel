@@ -169,5 +169,11 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.CodeScratchpadPatchSchema>>().toEqualTypeOf<c.CodeScratchpadPatch>();
     expectTypeOf<Out<typeof c.CodeSharedScratchpadSchema>>().toEqualTypeOf<c.CodeSharedScratchpad>();
     expectTypeOf<Out<typeof c.CodeScratchpadListSchema>>().toEqualTypeOf<c.CodeScratchpadList>();
+    expectTypeOf<Out<typeof c.CodeTargetKindSchema>>().toEqualTypeOf<c.CodeTargetKind>();
+    expectTypeOf<Out<typeof c.CodeEnvironmentSettingsSchema>>().toEqualTypeOf<c.CodeEnvironmentSettings>();
+    expectTypeOf<Out<typeof c.CodeProjectSectionSchema>>().toEqualTypeOf<c.CodeProjectSection>();
+    expectTypeOf<Out<typeof c.CodeRunTargetSchema>>().toEqualTypeOf<c.CodeRunTarget>();
+    expectTypeOf<Out<typeof c.CodeEnvironmentProblemSchema>>().toEqualTypeOf<c.CodeEnvironmentProblem>();
+    expectTypeOf<Out<typeof c.CodeEnvironmentInfoSchema>>().toEqualTypeOf<c.CodeEnvironmentInfo>();
   });
 });
