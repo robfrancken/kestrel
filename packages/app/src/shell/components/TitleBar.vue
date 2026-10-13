@@ -41,6 +41,8 @@ const appletTitle = computed(() => {
       </CommonTooltipProvider>
     </div>
     <div class="min-w-0 flex-1" />
-    <span class="text-muted-foreground truncate text-xs" data-testid="shell.titlebar.title">{{ appletTitle }}</span>
+    <span class="text-muted-foreground truncate text-xs" data-testid="shell.titlebar.title">{{
+      appletTitle
+    }}</span>
   </div>
 </template>

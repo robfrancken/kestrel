@@ -32,8 +32,15 @@ const ui = useProjectsUiStore();
 const facts = shallowRef<ProjectFacts | null>(null);
 const error = shallowRef<SuiteError | null>(null);
 const busy = shallowRef(false);
-const name = shallowRef(props.rootPath.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? '');
-const environments = shallowRef<ProjectEnvironment[]>([{ key: 'local', name: t('shell.environment.local'), tag: 'local' }]);
+const name = shallowRef(
+  props.rootPath
+    .replace(/[\\/]+$/, '')
+    .split(/[\\/]/)
+    .pop() ?? '',
+);
+const environments = shallowRef<ProjectEnvironment[]>([
+  { key: 'local', name: t('shell.environment.local'), tag: 'local' },
+]);
 const valid = computed(() => name.value.trim() !== '' && environmentsValid(environments.value));
 
 onMounted(async () => {

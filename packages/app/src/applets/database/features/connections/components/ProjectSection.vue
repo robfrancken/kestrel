@@ -37,7 +37,10 @@ watch(
       return;
     }
     try {
-      const result = await core.projects.resolve({ projectId: ref.projectId, environmentKey: ref.environmentKey });
+      const result = await core.projects.resolve({
+        projectId: ref.projectId,
+        environmentKey: ref.environmentKey,
+      });
       if (JSON.stringify(active.value) === JSON.stringify(ref)) resolved.value = result;
     } catch {
       resolved.value = null;
@@ -51,8 +54,7 @@ const linked = computed(() =>
     .filter((link) => link.applet === 'database' && link.kind === 'connection')
     .flatMap((link) => connections.byId(link.targetId) ?? []),
 );
-const linkConnection = (): void =>
-  void ctx.commands.execute('projects.showOverview').catch(() => undefined);
+const linkConnection = (): void => void ctx.commands.execute('projects.showOverview').catch(() => undefined);
 </script>
 
 <template>
@@ -60,7 +62,11 @@ const linkConnection = (): void =>
     <h2 class="text-muted-foreground text-xs font-medium" data-testid="connections.project.title">
       {{ t('connections.welcome.project.title', { environment: resolved.environment.name }) }}
     </h2>
-    <p v-if="linked.length === 0" class="text-muted-foreground text-sm" data-testid="connections.project.empty">
+    <p
+      v-if="linked.length === 0"
+      class="text-muted-foreground text-sm"
+      data-testid="connections.project.empty"
+    >
       {{ t('connections.welcome.project.empty', { environment: resolved.environment.name }) }}
     </p>
     <div class="flex flex-wrap gap-2">

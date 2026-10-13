@@ -40,7 +40,10 @@ export const useProjectsStore = defineStore('projects', () => {
     }
     const key = JSON.stringify(ref);
     try {
-      const result = await core.projects.resolve({ projectId: ref.projectId, environmentKey: ref.environmentKey });
+      const result = await core.projects.resolve({
+        projectId: ref.projectId,
+        environmentKey: ref.environmentKey,
+      });
       if (JSON.stringify(workspace.activeProject) !== key) return;
       resolved.value = result;
       workspace.environmentTag = result.environment.tag;

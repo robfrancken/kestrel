@@ -50,7 +50,9 @@ function remove(index: number): void {
         class="h-8"
         :aria-label="t('projects.environments.tag')"
         :data-testid="`projects.environments.tag.${environment.key}`"
-        @change="(event: Event) => patch(index, { tag: (event.target as HTMLSelectElement).value as EnvironmentTag })"
+        @change="
+          (event: Event) => patch(index, { tag: (event.target as HTMLSelectElement).value as EnvironmentTag })
+        "
       >
         <CommonNativeSelectOption v-for="tag in TAGS" :key="tag" :value="tag">{{
           t(`shell.environment.${tag}`)

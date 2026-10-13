@@ -14,9 +14,10 @@ export const useProjectsUiStore = defineStore('projects.ui', () => {
   const projectMenu = shallowRef(false);
   const environmentMenu = shallowRef(false);
   /** The Server form: null closed, 'new' to create, else a Server id. Linking: the environment a new Server joins. */
-  const serverForm = shallowRef<{ serverId: string | null; linkTo: { projectId: string; environmentKey: string } | null } | null>(
-    null,
-  );
+  const serverForm = shallowRef<{
+    serverId: string | null;
+    linkTo: { projectId: string; environmentKey: string } | null;
+  } | null>(null);
 
   function showOverview(projectId: string, environments = false): void {
     overview.value = projectId;

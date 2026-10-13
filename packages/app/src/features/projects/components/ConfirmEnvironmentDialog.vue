@@ -39,12 +39,18 @@ const { t } = useI18n();
         <EnvironmentBadge :environment="request.environment.tag" />
       </p>
       <CommonDialogFooter>
-        <CommonButton variant="outline" data-testid="projects.confirm.cancel" @click="emit('answer', false)">{{
-          t('projects.confirm.cancel')
-        }}</CommonButton>
-        <CommonButton variant="destructive" data-testid="projects.confirm.run" @click="emit('answer', true)">{{
-          t('projects.confirm.run')
-        }}</CommonButton>
+        <CommonButton
+          variant="outline"
+          data-testid="projects.confirm.cancel"
+          @click="emit('answer', false)"
+          >{{ t('projects.confirm.cancel') }}</CommonButton
+        >
+        <CommonButton
+          variant="destructive"
+          data-testid="projects.confirm.run"
+          @click="emit('answer', true)"
+          >{{ t('projects.confirm.run') }}</CommonButton
+        >
       </CommonDialogFooter>
     </CommonDialogContent>
   </CommonDialog>

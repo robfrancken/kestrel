@@ -148,10 +148,14 @@ export default defineFeature({
       palette: false,
       handoff: { kinds: [{ applet: 'database', kind: 'connection' }] },
       run: (args) =>
-        openConnection(feature(), connectionIdOf({ connectionId: (args as HandoffArgs | undefined)?.targetId }, null), {
-          newWindow: false,
-          background: false,
-        }),
+        openConnection(
+          feature(),
+          connectionIdOf({ connectionId: (args as HandoffArgs | undefined)?.targetId }, null),
+          {
+            newWindow: false,
+            background: false,
+          },
+        ),
     },
     {
       id: 'connections.openInNewWindow',

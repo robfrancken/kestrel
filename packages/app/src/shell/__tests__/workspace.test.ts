@@ -37,7 +37,8 @@ describe('workspace hydrate', () => {
 describe('workspace active Project', () => {
   it('reads a workspace saved without activeProject as No project', () => {
     const workspace = useWorkspaceStore();
-    const { activeProject: _, ...old } = saved(DATABASE_APPLET);
+    const old: Partial<WorkspaceState> = saved(DATABASE_APPLET);
+    delete old.activeProject;
     workspace.hydrate(old as WorkspaceState, true);
     expect(workspace.activeProject).toBeNull();
     expect(workspace.snapshot().activeProject).toBeNull();
@@ -45,7 +46,10 @@ describe('workspace active Project', () => {
 
   it('saves the active Project, and clears the environment tag with it', () => {
     const workspace = useWorkspaceStore();
-    workspace.hydrate({ ...saved(DATABASE_APPLET), activeProject: { projectId: 'p1', environmentKey: 'local' } }, true);
+    workspace.hydrate(
+      { ...saved(DATABASE_APPLET), activeProject: { projectId: 'p1', environmentKey: 'local' } },
+      true,
+    );
     expect(workspace.snapshot().activeProject).toEqual({ projectId: 'p1', environmentKey: 'local' });
     workspace.setActiveProject({ projectId: 'p1', environmentKey: 'production' });
     workspace.environmentTag = 'production';

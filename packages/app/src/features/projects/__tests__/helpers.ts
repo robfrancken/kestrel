@@ -3,18 +3,13 @@ import type { StorageLike } from '@suite/mock-core';
 import { flushPromises } from '@vue/test-utils';
 import { vi } from 'vitest';
 
-import connections from '../../../applets/database/features/connections/feature';
-import connectionsCatalog from '../../../applets/database/features/connections/locales/en.json';
 import { byTestId, mountTestApp, settle, waitFor, type TestApp } from '../../../shell/__tests__/harness';
-import settingsFeature from '../../settings/feature';
-import settingsCatalog from '../../settings/locales/en.json';
-import feature from '../feature';
-import catalog from '../locales/en.json';
+import { discoverFeatureLocales, discoverFeatures } from '../../../shell/registry';
 
 vi.setConfig({ testTimeout: 30_000 });
 
-// Mounts the app with the projects feature (and the connections and settings features) on the mock core's `projects`
-// scenario, with labs.projects on unless a test says otherwise.
+// Mounts the app with every feature (features never import each other, so they come from discovery) on the mock
+// core's `projects` scenario, with labs.projects on unless a test says otherwise.
 
 export { byTestId, settle, waitFor, type TestApp };
 export { CONNECTION_IDS, PROJECT_IDS, SAVED_SERVER_IDS } from '@suite/mock-core/testing';
@@ -23,8 +18,8 @@ export async function mountProjects(
   options: { storage?: StorageLike; settings?: Partial<Settings>; scenario?: 'projects' | 'default' } = {},
 ): Promise<TestApp> {
   const app = await mountTestApp({
-    features: [feature, settingsFeature, { applet: 'database', feature: connections }],
-    catalogs: [catalog, settingsCatalog, connectionsCatalog],
+    features: discoverFeatures(),
+    catalogs: discoverFeatureLocales(),
     scenario: options.scenario ?? 'projects',
     settings: { 'labs.projects': true, ...options.settings },
     ...(options.storage ? { storage: options.storage } : {}),

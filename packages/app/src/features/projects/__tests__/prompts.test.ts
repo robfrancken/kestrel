@@ -1,8 +1,16 @@
 import type { PromptRequest } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { usePromptsStore } from '../../../applets/database/features/connections/composables/prompts';
-import { byTestId, click, mountProjects, SAVED_SERVER_IDS, settle, until, waitFor, type TestApp } from './helpers';
+import {
+  byTestId,
+  click,
+  mountProjects,
+  SAVED_SERVER_IDS,
+  settle,
+  until,
+  waitFor,
+  type TestApp,
+} from './helpers';
 
 // Suite integration §3.5 and §4.3, I4 task 5, Review Focus 4: the confirm and Server-secret prompts.
 
@@ -71,11 +79,11 @@ describe('confirm prompt', () => {
     expect(await second).toEqual({ kind: 'confirm', confirmed: false });
   });
 
-  it('the connections feature never queues it', async () => {
+  it('only this feature shows it', async () => {
     app = await mountProjects();
     void ask().catch(() => undefined);
     await waitFor('projects.confirm');
-    expect(usePromptsStore().queue).toEqual([]);
+    expect(document.querySelector('[data-testid^="connections.prompt"]')).toBeNull();
   });
 });
 
@@ -86,7 +94,7 @@ describe('Server-secret prompt', () => {
     if (server) server.auth = 'password';
     const testing = app.shell.core.client.servers.test({ id: SAVED_SERVER_IDS.shopProd });
     await waitFor('projects.prompt.secret');
-    expect(usePromptsStore().queue).toEqual([]);
+    expect(byTestId('connections.prompt.secret')).toBeNull();
     const input = byTestId('projects.prompt.secret.input') as HTMLInputElement;
     input.value = 'hunter2';
     await click('projects.prompt.secret.submit');
@@ -100,7 +108,9 @@ describe('Server-secret prompt', () => {
     app = await mountProjects();
     const server = app.mock.state.savedServers.get(SAVED_SERVER_IDS.shopProd);
     if (server) server.auth = 'password';
-    const failed = app.shell.core.client.servers.test({ id: SAVED_SERVER_IDS.shopProd }).catch((e: unknown) => e);
+    const failed = app.shell.core.client.servers
+      .test({ id: SAVED_SERVER_IDS.shopProd })
+      .catch((e: unknown) => e);
     await click('projects.prompt.secret.cancel');
     expect(await failed).toMatchObject({ code: 'PROMPT_CANCELLED' });
   });

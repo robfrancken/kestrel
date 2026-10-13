@@ -32,7 +32,10 @@ const save = (): Promise<unknown> =>
       <p data-testid="projects.file.error">
         {{
           project.fileError?.line != null
-            ? t('projects.file.errorAtLine', { line: project.fileError.line, message: project.fileError.message })
+            ? t('projects.file.errorAtLine', {
+                line: project.fileError.line,
+                message: project.fileError.message,
+              })
             : project.fileError?.message
         }}
       </p>

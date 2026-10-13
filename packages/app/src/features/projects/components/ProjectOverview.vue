@@ -38,7 +38,9 @@ const project = computed(() => (ui.overview === null ? undefined : store.byId(ui
 const draft = shallowRef<ProjectEnvironment[] | null>(null);
 
 onMounted(() => {
-  void attempt(ctx, 'projects.error.load', () => Promise.all([store.refresh(ctx.core), servers.refresh(ctx.core)]));
+  void attempt(ctx, 'projects.error.load', () =>
+    Promise.all([store.refresh(ctx.core), servers.refresh(ctx.core)]),
+  );
 });
 
 // Opening on the editor (Edit environments…) starts a draft; another Project drops it.
@@ -60,7 +62,9 @@ const envSuggestion = computed(() => {
   const db = project.value?.detected.envDatabase;
   if (!db) return null;
   const at = [db.host, db.port].filter((part) => part !== null).join(':');
-  return [db.driver, at && `${db.username ? `${db.username}@` : ''}${at}`, db.database].filter(Boolean).join(' · ');
+  return [db.driver, at && `${db.username ? `${db.username}@` : ''}${at}`, db.database]
+    .filter(Boolean)
+    .join(' · ');
 });
 
 async function copySuggestion(): Promise<void> {
@@ -135,10 +139,15 @@ async function removeProject(): Promise<void> {
 
 <template>
   <CommonDialog :open="true" @update:open="(open: boolean) => !open && close()">
-    <CommonDialogContent class="grid h-[80vh] max-h-[48rem] grid-rows-[auto_1fr] sm:max-w-4xl" data-testid="projects.overview">
+    <CommonDialogContent
+      class="grid h-[80vh] max-h-[48rem] grid-rows-[auto_1fr] sm:max-w-4xl"
+      data-testid="projects.overview"
+    >
       <CommonDialogHeader>
         <CommonDialogTitle>{{ t('projects.overview.title') }}</CommonDialogTitle>
-        <CommonDialogDescription class="sr-only">{{ t('projects.overview.description') }}</CommonDialogDescription>
+        <CommonDialogDescription class="sr-only">{{
+          t('projects.overview.description')
+        }}</CommonDialogDescription>
       </CommonDialogHeader>
       <div class="grid min-h-0 grid-cols-[12rem_1fr] gap-4">
         <nav class="min-h-0 overflow-auto border-r pr-2" :aria-label="t('projects.overview.list')">
@@ -159,15 +168,26 @@ async function removeProject(): Promise<void> {
             </li>
           </ul>
         </nav>
-        <div v-if="project" class="grid min-h-0 content-start gap-4 overflow-auto pr-1" data-testid="projects.overview.detail">
+        <div
+          v-if="project"
+          class="grid min-h-0 content-start gap-4 overflow-auto pr-1"
+          data-testid="projects.overview.detail"
+        >
           <header class="flex items-start gap-2">
             <div class="min-w-0 flex-1">
-              <h2 class="truncate text-base font-semibold" data-testid="projects.overview.name">{{ project.name }}</h2>
+              <h2 class="truncate text-base font-semibold" data-testid="projects.overview.name">
+                {{ project.name }}
+              </h2>
               <p class="text-muted-foreground truncate font-mono text-xs" :title="project.rootPath">
                 {{ project.rootPath }}
               </p>
             </div>
-            <CommonButton size="sm" variant="ghost" data-testid="projects.overview.remove" @click="removeProject">
+            <CommonButton
+              size="sm"
+              variant="ghost"
+              data-testid="projects.overview.remove"
+              @click="removeProject"
+            >
               <Trash2 class="size-3.5" />{{ t('projects.overview.remove') }}
             </CommonButton>
           </header>
@@ -189,7 +209,11 @@ async function removeProject(): Promise<void> {
 
           <FileStateBanner :project="project" />
           <DetectedFacts :facts="project.detected" />
-          <div v-if="envSuggestion" class="flex items-center gap-2 text-xs" data-testid="projects.overview.envSuggestion">
+          <div
+            v-if="envSuggestion"
+            class="flex items-center gap-2 text-xs"
+            data-testid="projects.overview.envSuggestion"
+          >
             <span class="text-muted-foreground">{{ t('projects.overview.envSuggestion') }}</span>
             <code class="min-w-0 truncate">{{ envSuggestion }}</code>
             <CommonButton
@@ -219,9 +243,13 @@ async function removeProject(): Promise<void> {
             <template v-if="draft !== null">
               <EnvironmentsEditor v-model="draft" />
               <div class="flex justify-end gap-2">
-                <CommonButton size="sm" variant="outline" data-testid="projects.environments.cancel" @click="cancelEdit">{{
-                  t('projects.action.cancel')
-                }}</CommonButton>
+                <CommonButton
+                  size="sm"
+                  variant="outline"
+                  data-testid="projects.environments.cancel"
+                  @click="cancelEdit"
+                  >{{ t('projects.action.cancel') }}</CommonButton
+                >
                 <CommonButton
                   size="sm"
                   :disabled="!environmentsValid(draft)"

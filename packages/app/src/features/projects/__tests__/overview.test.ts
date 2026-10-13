@@ -104,12 +104,21 @@ describe('Project overview', () => {
     await until(() => dialog.textContent?.includes('staging-shop') === true);
     await click('shell.dialog.cancel');
     await settle(20);
-    expect(useProjectsStore().byId(PROJECT_IDS.shop)?.environments.map((e) => e.key)).toContain('staging');
+    expect(
+      useProjectsStore()
+        .byId(PROJECT_IDS.shop)
+        ?.environments.map((e) => e.key),
+    ).toContain('staging');
 
     void click('projects.environments.save');
     await waitFor('shell.dialog');
     await click('shell.dialog.confirm');
-    await until(() => !useProjectsStore().byId(PROJECT_IDS.shop)?.environments.some((e) => e.key === 'staging'));
+    await until(
+      () =>
+        !useProjectsStore()
+          .byId(PROJECT_IDS.shop)
+          ?.environments.some((e) => e.key === 'staging'),
+    );
     expect(byTestId('projects.overview.environment.staging')).toBeNull();
   });
 

@@ -84,7 +84,9 @@ describe('Settings → Servers', () => {
   it('tests a Server and shows the round trip', async () => {
     await openServers();
     await click(`projects.servers.test.${SAVED_SERVER_IDS.shopProd}`);
-    expect((await waitFor(`projects.servers.testOk.${SAVED_SERVER_IDS.shopProd}`)).textContent).toMatch(/\d+ ms/);
+    expect((await waitFor(`projects.servers.testOk.${SAVED_SERVER_IDS.shopProd}`)).textContent).toMatch(
+      /\d+ ms/,
+    );
   });
 
   it('refuses to remove a Server in use and shows its uses', async () => {

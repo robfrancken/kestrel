@@ -47,7 +47,9 @@ const ui = useProjectsUiStore();
         />
         <ConnectionColorDot :color="null" :environment="environment.tag" />
         <span class="truncate">{{ environment.name }}</span>
-        <span class="text-muted-foreground ml-auto text-xs">{{ t(`shell.environment.${environment.tag}`) }}</span>
+        <span class="text-muted-foreground ml-auto text-xs">{{
+          t(`shell.environment.${environment.tag}`)
+        }}</span>
       </CommonDropdownMenuItem>
       <CommonDropdownMenuSeparator />
       <CommonDropdownMenuItem

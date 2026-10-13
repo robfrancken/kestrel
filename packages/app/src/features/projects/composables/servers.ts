@@ -31,7 +31,9 @@ export function emptyServer(): ServerDraft {
 }
 
 /** An editable copy of a saved Server. */
-export function draftOf({ id: _id, ...draft }: Server): ServerDraft {
+export function draftOf(server: Server): ServerDraft {
+  const { id, ...draft } = server;
+  void id;
   return structuredClone(draft);
 }
 

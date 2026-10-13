@@ -31,7 +31,10 @@ describe('projects store', () => {
     const store = useProjectsStore();
     await until(() => store.projects.length === 3);
     store.select(PROJECT_IDS.shop);
-    expect(app.shell.workspace.activeProject).toEqual({ projectId: PROJECT_IDS.shop, environmentKey: 'local' });
+    expect(app.shell.workspace.activeProject).toEqual({
+      projectId: PROJECT_IDS.shop,
+      environmentKey: 'local',
+    });
     store.selectEnvironment('production');
     await until(() => store.resolved?.environment.key === 'production');
     expect(store.active?.environment.name).toBe('Production');
@@ -102,7 +105,10 @@ describe('projects store', () => {
     await settle(50);
     expect(useProjectsStore().projects).toEqual([]);
     expect(methods.filter((m) => m.startsWith('projects.') || m.startsWith('servers.'))).toEqual([]);
-    expect(app.shell.workspace.activeProject).toEqual({ projectId: PROJECT_IDS.shop, environmentKey: 'staging' });
+    expect(app.shell.workspace.activeProject).toEqual({
+      projectId: PROJECT_IDS.shop,
+      environmentKey: 'staging',
+    });
     expect(app.shell.workspace.environmentTag).toBeNull();
   });
 });

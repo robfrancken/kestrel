@@ -36,7 +36,8 @@ const choices = computed(() =>
     candidates: kind
       .candidates()
       .filter(
-        (c) => !props.linked.some((l) => l.applet === kind.applet && l.kind === kind.kind && l.targetId === c.id),
+        (c) =>
+          !props.linked.some((l) => l.applet === kind.applet && l.kind === kind.kind && l.targetId === c.id),
       ),
   })),
 );
@@ -78,7 +79,11 @@ const link = (kind: LinkKind, targetId: string): Promise<unknown> =>
     </CommonDropdownMenu>
     <CommonDropdownMenu>
       <CommonDropdownMenuTrigger as-child>
-        <CommonButton size="xs" variant="ghost" :data-testid="`projects.overview.createNew.${environment.key}`">
+        <CommonButton
+          size="xs"
+          variant="ghost"
+          :data-testid="`projects.overview.createNew.${environment.key}`"
+        >
           <Plus class="size-3" />{{ t('projects.overview.createNew') }}
         </CommonButton>
       </CommonDropdownMenuTrigger>

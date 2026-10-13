@@ -17,7 +17,8 @@ const ctx = useShell();
       :request="prompts.current"
       @answer="
         (confirmed) =>
-          prompts.current && answerProjectsPrompt(ctx, prompts.current.promptId, { kind: 'confirm', confirmed })
+          prompts.current &&
+          answerProjectsPrompt(ctx, prompts.current.promptId, { kind: 'confirm', confirmed })
       "
     />
     <ServerSecretDialog

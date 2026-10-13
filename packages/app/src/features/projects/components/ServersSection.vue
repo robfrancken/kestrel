@@ -72,7 +72,11 @@ const address = (s: Server): string => `${s.user ? `${s.user}@` : ''}${s.host}:$
     >
       <Plus class="size-3.5" />{{ t('projects.servers.new') }}
     </CommonButton>
-    <p v-if="servers.servers.length === 0" class="text-muted-foreground text-sm" data-testid="projects.servers.empty">
+    <p
+      v-if="servers.servers.length === 0"
+      class="text-muted-foreground text-sm"
+      data-testid="projects.servers.empty"
+    >
       {{ t('projects.servers.empty') }}
     </p>
     <ul class="grid gap-2">
@@ -117,11 +121,17 @@ const address = (s: Server): string => `${s.user ? `${s.user}@` : ''}${s.host}:$
           >
         </div>
         <ServerTestOutcome :outcome="outcomeOf(server.id)" :testid="`projects.servers.testOk.${server.id}`" />
-        <div v-if="blocked?.serverId === server.id" class="text-sm" :data-testid="`projects.servers.inUse.${server.id}`">
+        <div
+          v-if="blocked?.serverId === server.id"
+          class="text-sm"
+          :data-testid="`projects.servers.inUse.${server.id}`"
+        >
           <p class="font-medium">{{ t('projects.servers.inUse') }}</p>
           <ul class="text-muted-foreground list-disc pl-5 text-xs">
             <li v-for="use in blocked.uses" :key="`${use.projectId}.${use.environmentKey}`">
-              {{ t('projects.servers.usedBy', { project: use.projectName, environment: use.environmentKey }) }}
+              {{
+                t('projects.servers.usedBy', { project: use.projectName, environment: use.environmentKey })
+              }}
             </li>
           </ul>
         </div>

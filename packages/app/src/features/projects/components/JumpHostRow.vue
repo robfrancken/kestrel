@@ -20,12 +20,15 @@ const AUTH: SshAuthMethod[] = ['auto', 'agent', 'key', 'password', 'keyboardInte
 const base = `projects.servers.form.jump.${props.index}`;
 const id = (field: string): string => `projects-server-jump-${props.index}-${field}`;
 const text = (value: string | number): string | null => (String(value).trim() === '' ? null : String(value));
-const set = <K extends keyof SshHop>(key: K, value: SshHop[K]): void => emit('update', { ...props.hop, [key]: value });
+const set = <K extends keyof SshHop>(key: K, value: SshHop[K]): void =>
+  emit('update', { ...props.hop, [key]: value });
 </script>
 
 <template>
   <fieldset class="grid gap-2 rounded-md border p-3" :data-testid="base">
-    <legend class="px-1 text-xs font-medium">{{ t('projects.servers.form.jumpHost', { n: index + 1 }) }}</legend>
+    <legend class="px-1 text-xs font-medium">
+      {{ t('projects.servers.form.jumpHost', { n: index + 1 }) }}
+    </legend>
     <div class="flex justify-end gap-1">
       <CommonButton
         type="button"

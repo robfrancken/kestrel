@@ -40,7 +40,9 @@ describe('pickers', () => {
     expect(byTestId('projects.environment.trigger')).toBeNull();
 
     await openMenu('projects.picker.trigger');
-    expect(byTestId(`projects.picker.project.${PROJECT_IDS.oldShop}`)?.getAttribute('data-disabled')).not.toBeNull();
+    expect(
+      byTestId(`projects.picker.project.${PROJECT_IDS.oldShop}`)?.getAttribute('data-disabled'),
+    ).not.toBeNull();
     await click(`projects.picker.project.${PROJECT_IDS.shop}`);
     await until(() => byTestId('projects.picker.trigger')?.textContent?.includes('shop') === true);
     expect((await waitFor('projects.environment.trigger')).textContent).toContain('Local');
@@ -48,7 +50,10 @@ describe('pickers', () => {
     await openMenu('projects.environment.trigger');
     await click('projects.environment.production');
     await until(() => accent() === 'var(--env-production)');
-    expect(app.shell.workspace.activeProject).toEqual({ projectId: PROJECT_IDS.shop, environmentKey: 'production' });
+    expect(app.shell.workspace.activeProject).toEqual({
+      projectId: PROJECT_IDS.shop,
+      environmentKey: 'production',
+    });
 
     await openMenu('projects.picker.trigger');
     await click('projects.picker.none');
@@ -59,7 +64,9 @@ describe('pickers', () => {
   it('switch through commands, which show in the palette only with the flag on', async () => {
     app = await mountProjects();
     await until(() => useProjectsStore().projects.length === 3);
-    expect(paletteIds()).toEqual(expect.arrayContaining(['projects.open', 'projects.switch', 'projects.manage']));
+    expect(paletteIds()).toEqual(
+      expect.arrayContaining(['projects.open', 'projects.switch', 'projects.manage']),
+    );
     expect(paletteIds()).not.toContain('projects.switchEnvironment');
     await app.shell.commands.execute('projects.switch', { projectId: PROJECT_IDS.shop });
     await app.shell.commands.execute('projects.switchEnvironment', { environmentKey: 'staging' });

@@ -53,7 +53,7 @@ export async function mountTestApp(
     validateResults: true,
   });
   for (const [key, value] of Object.entries(options.settings ?? {}))
-    await mock.createClient().settings.set({ key: key as SettingKey, value: value as never });
+    await mock.createClient().settings.set({ key: key as SettingKey, value });
   let current: RpcTransport | null = null;
   let origin: OriginPort | null = null;
   let down = false;

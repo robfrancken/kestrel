@@ -64,7 +64,9 @@ test('pickers truncate in a narrow window, the bar never wraps, and the accent f
   await project.hover();
   await expect(page.getByText(`Project: ${LONG}`).first()).toBeVisible();
   // The title bar is a drag region; its controls aren't.
-  expect(await bar.evaluate((el) => getComputedStyle(el).getPropertyValue('-webkit-app-region'))).toBe('drag');
+  expect(await bar.evaluate((el) => getComputedStyle(el).getPropertyValue('-webkit-app-region'))).toBe(
+    'drag',
+  );
   expect(
     await page
       .getByTestId('shell.titlebar.items')

@@ -83,7 +83,9 @@ const unlink = (link: ResolvedLink): Promise<unknown> =>
       <h3 class="truncate text-sm font-semibold">{{ environment.name }}</h3>
       <EnvironmentBadge :environment="environment.tag" />
     </header>
-    <p v-if="links.length === 0" class="text-muted-foreground text-xs">{{ t('projects.overview.noLinks') }}</p>
+    <p v-if="links.length === 0" class="text-muted-foreground text-xs">
+      {{ t('projects.overview.noLinks') }}
+    </p>
     <div v-for="group in groups" :key="group.applet" class="grid gap-1">
       <h4 class="text-muted-foreground text-xs font-medium">{{ group.label }}</h4>
       <ul class="grid gap-1">

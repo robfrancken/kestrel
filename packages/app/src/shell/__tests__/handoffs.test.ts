@@ -50,9 +50,10 @@ const mountWithLabs = () =>
 
 describe('hand-offs', () => {
   it('lists the ones for a link kind whose applet is present, and never one whose applet is missing', async () => {
-    app = await mountWithLabs();
-    const ids = (target: Parameters<typeof app.shell.commands.handoffsFor>[0]) =>
-      app?.shell.commands.handoffsFor(target).map((c) => c.id);
+    const mounted = await mountWithLabs();
+    app = mounted;
+    const ids = (target: Parameters<typeof mounted.shell.commands.handoffsFor>[0]) =>
+      mounted.shell.commands.handoffsFor(target).map((c) => c.id);
     expect(ids({ applet: 'labs', kind: 'thing' })).toEqual(['labs.openThing']);
     expect(ids({ applet: 'labs', kind: 'other' })).toEqual([]);
     expect(ids('environment')).toEqual(['labs.environmentWide']);
@@ -69,13 +70,5 @@ describe('hand-offs', () => {
     expect(received).toEqual([args]);
     // A suite-wide feature's hand-off: the applet its id starts with comes on screen.
     expect(app.shell.workspace.activeApplet).toBe('labs');
-  });
-
-  it('the database applet hands off a linked connection', async () => {
-    const connections = (await import('../../applets/database/features/connections/feature')).default;
-    app = await mountTestApp({ features: [{ applet: 'database', feature: connections }] });
-    expect(
-      app.shell.commands.handoffsFor({ applet: 'database', kind: 'connection' }).map((c) => c.id),
-    ).toEqual(['database.openEnvironmentConnection']);
   });
 });

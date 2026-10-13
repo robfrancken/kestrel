@@ -57,7 +57,11 @@ const showWorkspace = computed(
     </div>
     <CommandPalette />
     <DialogHost />
-    <LazyFeatureComponent v-for="(overlay, index) in shell.registry.overlays" :key="index" :loader="overlay" />
+    <LazyFeatureComponent
+      v-for="(overlay, index) in shell.registry.overlays"
+      :key="index"
+      :loader="overlay"
+    />
     <CommonSonner />
   </div>
 </template>

@@ -28,7 +28,14 @@ import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '../../../shared/components/ErrorBlock.vue';
 import { useShell } from '../../../shell/use-shell';
-import { draftOf, emptyServer, MAX_JUMP_HOSTS, serverErrors, testServer, type TestOutcome } from '../composables/servers';
+import {
+  draftOf,
+  emptyServer,
+  MAX_JUMP_HOSTS,
+  serverErrors,
+  testServer,
+  type TestOutcome,
+} from '../composables/servers';
 import { useServersStore } from '../stores/servers';
 import { useProjectsUiStore } from '../stores/ui';
 import JumpHostRow from './JumpHostRow.vue';
@@ -94,7 +101,12 @@ async function save(): Promise<void> {
       const created = await ctx.core.servers.create({ draft: clean });
       savedId.value = created.id;
       if (props.linkTo)
-        await ctx.core.projects.link({ ...props.linkTo, applet: 'shared', kind: 'server', targetId: created.id });
+        await ctx.core.projects.link({
+          ...props.linkTo,
+          applet: 'shared',
+          kind: 'server',
+          targetId: created.id,
+        });
     } else await ctx.core.servers.update({ id: savedId.value, draft: clean });
     await servers.refresh(ctx.core);
     close();
@@ -189,13 +201,17 @@ async function test(): Promise<void> {
             />
           </div>
           <div class="grid gap-1">
-            <CommonLabel for="projects-server-environment">{{ t('projects.servers.form.environment') }}</CommonLabel>
+            <CommonLabel for="projects-server-environment">{{
+              t('projects.servers.form.environment')
+            }}</CommonLabel>
             <CommonNativeSelect
               id="projects-server-environment"
               :model-value="draft.environment"
               class="w-full"
               data-testid="projects.servers.form.environment"
-              @change="(e: Event) => set('environment', (e.target as HTMLSelectElement).value as EnvironmentTag)"
+              @change="
+                (e: Event) => set('environment', (e.target as HTMLSelectElement).value as EnvironmentTag)
+              "
             >
               <CommonNativeSelectOption v-for="tag in TAGS" :key="tag" :value="tag">{{
                 t(`shell.environment.${tag}`)
@@ -203,13 +219,17 @@ async function test(): Promise<void> {
             </CommonNativeSelect>
           </div>
           <div class="grid gap-1">
-            <CommonLabel for="projects-server-policy">{{ t('projects.servers.form.secretPolicy') }}</CommonLabel>
+            <CommonLabel for="projects-server-policy">{{
+              t('projects.servers.form.secretPolicy')
+            }}</CommonLabel>
             <CommonNativeSelect
               id="projects-server-policy"
               :model-value="draft.secretPolicy"
               class="w-full"
               data-testid="projects.servers.form.secretPolicy"
-              @change="(e: Event) => set('secretPolicy', (e.target as HTMLSelectElement).value as SecretPolicy)"
+              @change="
+                (e: Event) => set('secretPolicy', (e.target as HTMLSelectElement).value as SecretPolicy)
+              "
             >
               <CommonNativeSelectOption v-for="policy in POLICIES" :key="policy" :value="policy">{{
                 t(`projects.servers.policy.${policy}`)
@@ -226,7 +246,12 @@ async function test(): Promise<void> {
           :invalid="Object.keys(errors).some((key) => key.startsWith(`jumpHosts.${index}.`))"
           @update="(next) => setHop(index, next)"
           @move="(delta) => moveHop(index, delta)"
-          @remove="set('jumpHosts', draft.jumpHosts.filter((_, i) => i !== index))"
+          @remove="
+            set(
+              'jumpHosts',
+              draft.jumpHosts.filter((_, i) => i !== index),
+            )
+          "
         />
         <CommonButton
           type="button"
