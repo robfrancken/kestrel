@@ -4,6 +4,7 @@ out/
 dist/
 *.tsbuildinfo
 .vite/
+.vitepress/cache/
 .eslintcache
 coverage/
 
@@ -11,6 +12,9 @@ coverage/
 playwright-report/
 test-results/
 .suite-dev/
+
+# throwaway scripts and screenshots from local checks
+.scratch*/
 
 # local planning docs: not committed, symlinked into Superset worktrees.
 # No trailing slash, so it also matches the symlink.
@@ -20,11 +24,15 @@ test-results/
 .claude/settings.local.json
 .claude/worktrees/
 
-# env & logs
-.env.local
+# env & logs: secrets never go in git
+.env
+.env.*
+!.env.example
 *.log
 
 # OS / editor
 .DS_Store
 Thumbs.db
 .idea/
+.vscode/
+*.swp
