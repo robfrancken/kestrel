@@ -1,0 +1,8 @@
+APP_NAME=Shop
+# The database
+DB_CONNECTION=mysql
+DB_HOST="127.0.0.1"
+DB_PORT=3306
+DB_DATABASE='shop' # trailing comment
+DB_USERNAME=shop_user
+DB_PASSWORD=hunter2

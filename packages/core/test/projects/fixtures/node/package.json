@@ -1,0 +1,6 @@
+{
+  "name": "site",
+  "engines": {
+    "node": ">=20"
+  }
+}
