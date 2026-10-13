@@ -75,6 +75,10 @@ export function startCore(options: StartCoreOptions): CoreHandle {
   const withRuntime = { ...base, ...createRuntime(base) };
   const services: CoreServices = { ...withRuntime, jobs: createJobManager(withRuntime) };
 
+  // Drops links to targets deleted while the app was closed, and watches the Projects open in a window.
+  const projects = runtimeInternals(services).projects;
+  projects.start();
+
   const handlers = collectHandlers(loadHandlerModules());
   server = createCoreServer({
     handlers: toRpcHandlers(handlers, services),
@@ -129,6 +133,7 @@ export function startCore(options: StartCoreOptions): CoreHandle {
     connect: serve,
     close() {
       parentPort?.off('message', onParentMessage);
+      projects.close();
       rpc.close();
       main.close();
       services.store.close();

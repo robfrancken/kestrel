@@ -10,7 +10,15 @@ import {
   type RoutedEvent,
 } from '@suite/contracts';
 import { createMainClient, createMainServer, createMemoryPair } from '@suite/rpc';
-import type { OpenSshKnownHost, ResolvedSshHop, SshEvent, SshTunnel, SshTunnelOptions } from '@suite/ssh';
+import type {
+  OpenSshKnownHost,
+  ResolvedSshHop,
+  SshEvent,
+  SshSession,
+  SshSessionOptions,
+  SshTunnel,
+  SshTunnelOptions,
+} from '@suite/ssh';
 
 import type { SshApi } from '../../src/runtime/ssh-api';
 
@@ -126,6 +134,14 @@ export interface FakeSshOptions {
   hostKeys?: string[];
   /** Fails the next openTunnel after the hops connect. */
   failWith?: SuiteError | null;
+  /** The password every `password` hop of an exec session accepts; any other fails with SSH_AUTH_FAILED. */
+  sessionPassword?: string;
+}
+
+export interface FakeSession {
+  options: SshSessionOptions;
+  commands: string[];
+  closed: boolean;
 }
 
 /**
@@ -134,9 +150,10 @@ export interface FakeSshOptions {
  */
 export function fakeSsh(
   options: FakeSshOptions = {},
-): SshApi & { tunnels: FakeTunnel[]; fail: SuiteError | null } {
+): SshApi & { tunnels: FakeTunnel[]; sessions: FakeSession[]; fail: SuiteError | null } {
   const api = {
     tunnels: [] as FakeTunnel[],
+    sessions: [] as FakeSession[],
     fail: options.failWith ?? null,
     resolveHops: (hops: SshHop[]): Promise<ResolvedSshHop[]> =>
       Promise.resolve(
@@ -175,6 +192,46 @@ export function fakeSsh(
       return 'unknown' as const;
     },
     fingerprintSha256: (keyBase64: string) => `SHA256:${keyBase64}`,
+    /** Walks the hops like openTunnel (host keys, then the password of `password` hops), then runs nothing. */
+    async openSshSession(sessionOptions: SshSessionOptions): Promise<SshSession> {
+      for (const [hop, resolved] of sessionOptions.hops.entries()) {
+        const keyBase64 = options.hostKeys?.[hop] ?? `KEY${hop}`;
+        const decision = await sessionOptions.verifyHostKey(hop, {
+          host: resolved.host,
+          port: resolved.port,
+          keyType: 'ssh-ed25519',
+          keyBase64,
+          fingerprintSha256: `SHA256:${keyBase64}`,
+        });
+        if (decision === 'reject')
+          throw suiteError('SSH_HOST_KEY_UNKNOWN', `Host key for ${resolved.host} rejected`, {
+            data: { hop },
+          });
+        if (resolved.auth === 'password') {
+          const password = await sessionOptions.getSecret(hop, 'password').catch(() => null);
+          if (password === null || password !== (options.sessionPassword ?? password))
+            throw suiteError(
+              'SSH_AUTH_FAILED',
+              `Authentication failed for ${resolved.user}@${resolved.host}`,
+              {
+                data: { hop },
+              },
+            );
+        }
+      }
+      const session: FakeSession = { options: sessionOptions, commands: [], closed: false };
+      api.sessions.push(session);
+      return {
+        exec: (command) => {
+          session.commands.push(command);
+          return Promise.resolve({ stdout: '', stderr: '', code: 0 });
+        },
+        close: () => {
+          session.closed = true;
+          return Promise.resolve();
+        },
+      };
+    },
     async openTunnel(tunnelOptions: SshTunnelOptions): Promise<SshTunnel> {
       const tunnel: FakeTunnel = {
         options: tunnelOptions,

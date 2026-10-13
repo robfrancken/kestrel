@@ -1,10 +1,13 @@
 import { brand } from '@suite/brand';
 
+import { createProjectsService } from '../projects/service';
+import { createServersService } from '../servers/service';
 import type { CoreServices } from '../services';
 import { createConnectionManager } from './connection-manager';
 import { createEditsService } from './edits';
 import { registerServices } from './internals';
 import { createPromptManager } from './prompts';
+import { createProtection } from './protection';
 import { createQueryRunner } from './query/runner';
 import { createResultStore } from './results/store';
 import { createSafetyGate } from './safety';
@@ -62,6 +65,9 @@ export function createRuntime(deps: RuntimeDeps, overrides: RuntimeOverrides = {
     table: createTableService({ connections, results, safety, schema }),
     edits: createEditsService({ connections, safety, schema }),
     structure: createStructureService({ connections, safety, schema, events }),
+    projects: createProjectsService({ store, events, logger }),
+    servers: createServersService({ store, events, ssh, prompts, secrets }),
+    protection: createProtection({ store, prompts }),
   });
   return { secrets, connections, results, safety };
 }

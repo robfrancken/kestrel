@@ -37,7 +37,7 @@ export const server = (service: string): Server => {
 };
 
 /** Test-only credentials from test/env/.env (read directly: @suite/test-env is plain JS without types). */
-function credential(key: string): string {
+export function credential(key: string): string {
   const text = readFileSync(new URL('../../../../test/env/.env', import.meta.url), 'utf8');
   for (const line of text.split(/\r?\n/)) {
     const [name, ...value] = line.trim().split('=');
