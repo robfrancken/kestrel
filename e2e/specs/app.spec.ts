@@ -298,7 +298,11 @@ test.describe('privacy', () => {
 
 test('the settings UI covers every setting', { tag: ['@APP-8'] }, async ({ page, core }) => {
   const { settings } = pagesFor(page);
-  const keys = Object.keys(await core.settings.get()).sort();
+  // Keys with no editor yet, as in the unit coverage test: hidden until the code applet ships, and an editor I4 adds.
+  const notYetEditable = new Set(['labs.projects', 'protection.confirmTags']);
+  const keys = Object.keys(await core.settings.get())
+    .filter((key) => !notYetEditable.has(key))
+    .sort();
   await settings.open();
   expect(await settings.keysShown()).toEqual(expect.arrayContaining(keys));
   // Search finds settings by name.

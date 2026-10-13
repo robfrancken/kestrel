@@ -130,10 +130,22 @@ describe('versions', () => {
     expect(old.compatible).toBe(false);
     expect(old.note).toContain('17');
     expect(compatibility('pg_dump', 17, 17)).toEqual({ compatible: true });
-    expect(compatibility('pg_restore', 18, 14)).toEqual({ compatible: true });
+    expect(compatibility('pg_dump', 18, 14)).toEqual({ compatible: true });
+    expect(compatibility('pg_restore', 16, 17).compatible).toBe(false);
     expect(compatibility('pg_dump', null, 17)).toEqual({ compatible: null });
     expect(compatibility('psql', 12, 17)).toEqual({ compatible: true });
     expect(compatibility('mysql', 9, 8, 'mysql')).toEqual({ compatible: true });
+  });
+
+  // XFER-4: pg_restore 17 sends SET transaction_timeout, which a Postgres 14 server rejects.
+  it("needs pg_restore no newer than the server's major", () => {
+    const newer = compatibility('pg_restore', 17, 14, 'postgres');
+    expect(newer.compatible).toBe(false);
+    expect(newer.note).toBe(
+      'pg_restore 17 is newer than the server (14); install pg_restore 14, or set its path.',
+    );
+    expect(compatibility('pg_restore', 17, 17, 'postgres')).toEqual({ compatible: true });
+    expect(compatibility('pg_restore', null, 14, 'postgres')).toEqual({ compatible: null });
   });
 
   // #82: mysqldump 9 dumps a MySQL 8.4 server with options the server rejects.
