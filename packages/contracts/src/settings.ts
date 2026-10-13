@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { SafeModeLevelSchema } from './connections';
+import { EnvironmentTagSchema, SafeModeLevelSchema, type EnvironmentTag } from './connections';
 import { suiteError } from './errors';
 import { DEFAULT_SAFE_MODE_LEVELS } from './safety';
 import { KeybindingSpecSchema } from './ui';
@@ -51,6 +51,10 @@ export const SettingsSchema = z.object({
   'transfer.toolPaths': z.record(z.string(), z.string()).default(() => ({})), // tool name → path
   'keymap.overrides': z.record(z.string(), KeybindingSpecSchema.nullable()).default(() => ({})), // null = unbound
   'privacy.logLevel': z.enum(['error', 'warn', 'info', 'debug']).default('info'),
+  // Suite integration design §4.3: environments whose risky applet actions ask for confirmation first.
+  'protection.confirmTags': z.array(EnvironmentTagSchema).default((): EnvironmentTag[] => ['production']),
+  // Suite integration design §5.6: hidden (listed in no Settings section) until Comet ships.
+  'labs.projects': z.boolean().default(false),
 });
 
 export type Settings = z.output<typeof SettingsSchema>;

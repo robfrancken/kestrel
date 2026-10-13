@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { AppletIdSchema } from './applets';
+import { ActiveProjectSchema, type ActiveProject } from './projects';
 
 // Spec 02 §2.10. Each applet has its own part of a window's state. UI-state keys are namespaced by feature, e.g. `tableBrowser.columns:<connectionId>:<db>.<schema>.<table>`.
 
@@ -45,6 +46,7 @@ export interface WorkspaceState {
   activeApplet: string; // applet id; 'nebula' until another applet exists
   database: DatabaseWorkspace;
   applets: Record<string, AppletWorkspace>; // keyed by applet id; parts for ids this version doesn't know are kept
+  activeProject: ActiveProject | null; // suite integration design §4.5; absent in windows saved before Projects
 }
 
 export interface Draft {
@@ -94,6 +96,7 @@ export const WorkspaceStateSchema = z.object({
   activeApplet: AppletIdSchema,
   database: DatabaseWorkspaceSchema,
   applets: z.record(AppletIdSchema, AppletWorkspaceSchema),
+  activeProject: ActiveProjectSchema.nullable().default(null),
 });
 
 export const DraftSchema = z.object({

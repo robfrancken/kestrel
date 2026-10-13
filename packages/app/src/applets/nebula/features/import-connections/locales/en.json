@@ -21,7 +21,7 @@
       "intro": "{brand} looked for connections saved by these apps on this computer. It only reads their files and never changes them, and nothing leaves this computer.",
       "unreadable": "Found, but couldn't be read",
       "notFound": "Not found",
-      "chooseFile": "Choose file…",
+      "chooseFile": "Browse…",
       "pathPrompt": "Path to the {source} file",
       "pathLabel": "File path",
       "countNone": "No connections",

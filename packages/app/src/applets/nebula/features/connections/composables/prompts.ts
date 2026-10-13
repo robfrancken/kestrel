@@ -56,5 +56,7 @@ export function cancelResponse(request: PromptRequest): PromptResponse {
       return { kind: 'secret', value: null, remember: false };
     case 'keyboardInteractive':
       return { kind: 'keyboardInteractive', answers: null };
+    case 'confirm':
+      return { kind: 'confirm', confirmed: false };
   }
 }

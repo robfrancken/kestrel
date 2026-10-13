@@ -23,3 +23,29 @@ allowBuilds:
   # on Windows (not Squirrel), so electron-winstaller is never invoked and doesn't need its install
   # script (which only copies a vendored 7-Zip binary) to run.
   electron-winstaller: false
+
+# Supply-chain protection: only install versions published at least 48 hours ago (2880 minutes), so a
+# compromised release is usually caught and unpublished before it can reach us. Setting it explicitly also
+# makes pnpm strict: a too-new version fails the install instead of being added to the exclude list.
+minimumReleaseAge: 2880
+
+# Exemptions from minimumReleaseAge. Only for urgent security fixes, with the maintainer's OK; each entry
+# gets a comment giving the reason and the date it was added (e.g. `- foo@1.2.3 # CVE-…, 2026-10-13`).
+minimumReleaseAgeExclude: []
+
+# Fail when a package version has weaker publish trust evidence (provenance, trusted publisher) than its
+# earlier versions, a sign the release may have been published from a stolen token.
+trustPolicy: no-downgrade
+
+# Reviewed false positives for trustPolicy, as exact versions: old maintenance-line releases published
+# without the provenance or trusted-publisher evidence that newer major lines of the same package already
+# had. Each is long-established and locked in pnpm-lock.yaml (added 2026-10-13). Same rule as
+# minimumReleaseAgeExclude: no new entry without the maintainer's OK.
+trustPolicyExclude:
+  - semver@5.7.2 # already locked; long-published 5.x backport without the provenance 7.x had. Via electron-builder.
+  - semver@6.3.1 # already locked; long-published 6.x backport without the provenance 7.x had. Via @babel/core.
+  - vite@5.4.21 # already locked; long-published 5.x release without the trusted publisher later majors use. Via vitepress.
+  - why-is-node-running@3.2.2 # already locked; long-published version without provenance. Via vitest.
+
+# Transitive dependencies must come from the registry, never from git repositories or tarball URLs.
+blockExoticSubdeps: true

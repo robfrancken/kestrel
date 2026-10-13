@@ -34,8 +34,8 @@ An object counts as recent when it opens from the palette, or when a tab whose p
 | Saved query                      | `query.openSaved { savedQueryId }`; without it, `query.newTab { sql }` | the same                                |
 | Connection                       | `connections.open { connectionId, newWindow: false }`                  | `newWindow: true`                       |
 
-Until `connections.open` exists (WP 1.11), a connection opens in this window the way the shell README describes,
-and the core's host-key and password prompts for it are answered through the shell's dialogs.
+The connections feature answers the core's host-key and password prompts with its own dialogs. Without
+`connections.open`, a connection item says nothing can open it yet.
 
 ## Where the palette lives
 

@@ -142,6 +142,7 @@ async function doOpen(
         {
           kind: 'secret',
           connectionId,
+          serverId: null,
           secret: 'dbPassword',
           label: `Password for ${connection.user ?? 'user'}@${connection.host ?? 'localhost'}`,
           canRemember: true,

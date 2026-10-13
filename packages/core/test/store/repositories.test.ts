@@ -385,6 +385,7 @@ describe.each(STORES)('%s store', (_name, make) => {
         layout,
       },
       applets: { orbit: { layout, data: { written: 'by a newer version' } } },
+      activeProject: null,
     });
 
     it('saves, loads, lists and deletes windows, keeping unknown applets', () => {

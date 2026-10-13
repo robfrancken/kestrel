@@ -1,14 +1,14 @@
 {
   "connections": {
     "category": "Connections",
-    "closeFailed": "Could not close the connection",
+    "closeFailed": "Couldn't close the connection",
     "command": {
-      "new": "New connection",
-      "edit": "Edit connection",
-      "open": "Open connection",
-      "openInNewWindow": "Open in new window",
+      "new": "New connection…",
+      "edit": "Edit connection…",
+      "open": "Connect",
+      "openInNewWindow": "Connect in new window",
       "close": "Close connection",
-      "manageKnownHosts": "Manage known SSH hosts",
+      "manageKnownHosts": "Manage known SSH hosts…",
       "quickConnect": "Quick connect…",
       "duplicate": "Duplicate connection",
       "delete": "Delete connection…",
@@ -51,19 +51,19 @@
       "deleteTitle": "Delete connection?",
       "deleteMessage": "Delete {name} ({environment})? Its saved passwords are deleted too.",
       "deleteConfirm": "Delete connection",
-      "deleteFailed": "Could not delete the connection",
-      "duplicateFailed": "Could not duplicate the connection",
-      "moveFailed": "Could not move it; nothing changed"
+      "deleteFailed": "Couldn't delete the connection",
+      "duplicateFailed": "Couldn't duplicate the connection",
+      "moveFailed": "Couldn't move it; nothing changed"
     },
     "group": {
       "newTitle": "New group",
       "renameTitle": "Rename group",
       "name": "Group name",
-      "saveFailed": "Could not save the group",
+      "saveFailed": "Couldn't save the group",
       "deleteTitle": "Delete group?",
       "deleteMessage": "Delete the group {name}? Its connections and groups move up a level.",
       "deleteConfirm": "Delete group",
-      "deleteFailed": "Could not delete the group",
+      "deleteFailed": "Couldn't delete the group",
       "moveTitle": "Move to group",
       "moveLabel": "Group name ({names})",
       "notFound": "No group is named {name}"
@@ -78,8 +78,8 @@
       "imported": "Imported {count} connections",
       "importedOne": "Imported 1 connection",
       "skipped": "Skipped {name}: {reason}",
-      "exportFailed": "Could not export connections",
-      "importFailed": "Could not import connections"
+      "exportFailed": "Couldn't export connections",
+      "importFailed": "Couldn't import connections"
     },
     "form": {
       "newTitle": "New connection",
@@ -92,8 +92,8 @@
       "environment": "Environment",
       "safeMode": "Safe mode",
       "safeModeDefault": "Use environment default",
-      "color": "Color",
-      "colorNone": "No color (use the environment's)",
+      "color": "Colour",
+      "colorNone": "No colour (use the environment's)",
       "advanced": "Advanced",
       "browse": "Browse…",
       "chooseFile": "Choose a file",
@@ -136,15 +136,15 @@
     "safeMode": {
       "off": "Off",
       "confirmDestructive": "Confirm destructive statements",
-      "confirmWrites": "Confirm all writes",
+      "confirmWrites": "Confirm writes",
       "confirmAll": "Confirm every statement",
       "readOnly": "Read-only"
     },
     "validation": {
-      "required": "Required.",
-      "port": "Enter a port between 1 and 65535.",
-      "number": "Enter a number.",
-      "hopHost": "Enter a host or an SSH config alias."
+      "required": "Required",
+      "port": "Enter a port between 1 and 65535",
+      "number": "Enter a number",
+      "hopHost": "Enter a host or an SSH config alias"
     },
     "secret": {
       "saved": "Saved — type to replace",
@@ -206,7 +206,7 @@
     },
     "opening": {
       "title": "Opening {name}",
-      "failed": "Could not open {name}",
+      "failed": "Couldn't open {name}",
       "retry": "Try again",
       "edit": "Edit connection",
       "stateDetail": "{state} — {detail}",
@@ -224,7 +224,7 @@
     "quick": {
       "title": "Quick connect",
       "label": "Connection URL or database file",
-      "failed": "Could not quick connect",
+      "failed": "Couldn't quick connect",
       "noDriver": "No driver can open that file."
     },
     "knownHosts": {
@@ -240,7 +240,7 @@
       "removeTitle": "Remove host key?",
       "removeMessage": "Remove the key for {host} (port {port})? The next connection asks you to check the key again.",
       "removeConfirm": "Remove key",
-      "removeFailed": "Could not remove the host key"
+      "removeFailed": "Couldn't remove the host key"
     },
     "prompt": {
       "cancel": "Cancel",

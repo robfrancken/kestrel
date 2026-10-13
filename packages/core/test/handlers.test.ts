@@ -22,8 +22,8 @@ describe('handler discovery', () => {
     for (const method of methods) expect(handlers.get(method)?.file, method).toBe(specFile(method));
   });
 
-  it('finds the 23 handler files of spec 02 §6.4', () => {
-    expect(new Set([...handlers.values()].map((h) => h.file)).size).toBe(23);
+  it('finds the 23 handler files of spec 02 §6.4 and the 2 of suite integration design §4', () => {
+    expect(new Set([...handlers.values()].map((h) => h.file)).size).toBe(25);
   });
 
   it('throws when two files register the same method, naming both', () => {

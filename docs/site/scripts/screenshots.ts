@@ -40,7 +40,8 @@ async function openApp(page: Page, url: string): Promise<void> {
       await route.fulfill({ response, body: html });
     },
   );
-  await page.goto(`${url}?scenario=default`);
+  // On a cold cache the first load waits for Vite to pre-bundle the app's dependencies, which can take minutes.
+  await page.goto(`${url}?scenario=default`, { timeout: 300_000 });
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.getByTestId('shell.root').waitFor();
@@ -58,12 +59,18 @@ async function typeInto(page: Page, testId: string, text: string): Promise<void>
   await page.keyboard.type(text);
 }
 
+/** Opens Open Anything. It loads with the first Mod+P, and keys typed before its input appears are lost. */
+async function showOpenAnything(page: Page): Promise<void> {
+  await page.keyboard.press('ControlOrMeta+P');
+  await page.getByTestId('openAnything.input').waitFor();
+}
+
 /** Opens prod-eu from Open Anything, accepting its SSH host key and typing the password it asks for. */
 async function openProdEu(page: Page): Promise<void> {
-  await page.keyboard.press('ControlOrMeta+P');
+  await showOpenAnything(page);
   await page.keyboard.type('prod-eu');
-  await page.getByTestId(`openAnything.item.connection.${PROD_EU}`).waitFor();
-  await page.keyboard.press('Enter');
+  // Click: Enter runs whichever row is highlighted, which needn't be this one.
+  await page.getByTestId(`openAnything.item.connection.${PROD_EU}`).click();
   const header = page.getByTestId('explorer.header.name');
   const hostKey = page.getByTestId('connections.prompt.hostKey.acceptOnce');
   const secret = page.getByTestId('connections.prompt.secret.input');
@@ -118,9 +125,8 @@ const SCENES: Record<string, (page: Page) => Promise<void>> = {
   },
   async 'open-anything'(page) {
     await openProdEu(page);
-    await page.keyboard.press('ControlOrMeta+P');
+    await showOpenAnything(page);
     await page.keyboard.type('ord');
-    await page.getByTestId('openAnything.input').waitFor();
   },
   async 'safety-confirm'(page) {
     await openProdEu(page);

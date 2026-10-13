@@ -9,7 +9,7 @@ If you use DBeaver for PostgreSQL, MySQL, MariaDB or SQLite, {brand} gives you t
 {brand} reads DBeaver's saved connections straight from its workspace. It only reads them: DBeaver is left as it was, and nothing leaves your computer.
 
 1. On the welcome screen, click **Import from other apps…**, or run **Import connections from other apps…** from the command palette (<kbd>⇧⌘P</kbd> or <kbd>Ctrl+Shift+P</kbd>).
-2. **Choose an app:** pick **DBeaver**. {brand} shows how many connections it found. If you use another workspace, choose **Choose file…** and pick its `data-sources.json`.
+2. **Choose an app:** pick **DBeaver**. {brand} shows how many connections it found. If you use another workspace, choose **Browse…** and pick its `data-sources.json`.
 3. **Choose connections:** tick the ones you want. Connections to engines {brand} doesn't support yet, such as Oracle, are listed but can't be selected.
 4. **Passwords:** DBeaver saves passwords in a file it encrypts with a key anyone can look up, so {brand} can read them. Turn on **Also import saved passwords** to bring them over. They go straight into {brand}'s own encrypted secret store; you never see them. Leave it off and you'll be asked for each password the first time you connect.
 5. **Where to put them:** by default, a new group named "DBeaver". Your DBeaver folders become groups inside it.

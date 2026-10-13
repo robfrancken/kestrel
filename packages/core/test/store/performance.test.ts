@@ -115,6 +115,7 @@ describe.runIf(process.env['SUITE_BENCH'])('app store performance at 100,000 his
         },
       },
       applets: {},
+      activeProject: null,
     }),
   );
   budget('drafts.save', 5, (i) =>

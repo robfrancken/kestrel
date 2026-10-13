@@ -327,6 +327,49 @@ describe('every RPC method', () => {
       }),
     );
 
+    // projects and servers: UNSUPPORTED until WP 7.3 (suite integration I3) implements them.
+    const unsupported = async (method: CoreMethodName, run: () => Promise<unknown>) =>
+      expect(call(method, run), method).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+    const linkRef = {
+      projectId: 'p1',
+      environmentKey: 'local',
+      applet: 'nebula',
+      kind: 'connection',
+      targetId: 'c',
+    };
+    const serverDraft = {
+      name: 'web',
+      host: 'web.example.com',
+      port: 22,
+      user: 'deploy',
+      auth: 'agent' as const,
+      keyPath: null,
+      jumpHosts: [],
+      environment: 'production' as const,
+      color: null,
+      secretPolicy: 'store' as const,
+    };
+    await unsupported('projects.list', () => core.projects.list());
+    await unsupported('projects.get', () => core.projects.get({ projectId: 'p1' }));
+    await unsupported('projects.detect', () => core.projects.detect({ rootPath: '/code/shop' }));
+    await unsupported('projects.create', () => core.projects.create({ rootPath: '/code/shop' }));
+    await unsupported('projects.update', () =>
+      core.projects.update({ projectId: 'p1', patch: { name: 'x' } }),
+    );
+    await unsupported('projects.remove', () => core.projects.remove({ projectId: 'p1' }));
+    await unsupported('projects.writeFile', () => core.projects.writeFile({ projectId: 'p1' }));
+    await unsupported('projects.link', () => core.projects.link(linkRef));
+    await unsupported('projects.unlink', () => core.projects.unlink(linkRef));
+    await unsupported('projects.resolve', () =>
+      core.projects.resolve({ projectId: 'p1', environmentKey: 'local' }),
+    );
+    await unsupported('servers.list', () => core.servers.list());
+    await unsupported('servers.get', () => core.servers.get({ id: 's1' }));
+    await unsupported('servers.create', () => core.servers.create({ draft: serverDraft }));
+    await unsupported('servers.update', () => core.servers.update({ id: 's1', draft: serverDraft }));
+    await unsupported('servers.remove', () => core.servers.remove({ id: 's1' }));
+    await unsupported('servers.test', () => core.servers.test({ id: 's1' }));
+
     expect([...called].sort()).toEqual((Object.keys(CORE_METHODS) as CoreMethodName[]).sort());
   }, 20_000);
 });

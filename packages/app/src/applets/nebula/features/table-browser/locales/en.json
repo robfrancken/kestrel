@@ -20,7 +20,7 @@
       "delete": "Delete",
       "structure": "Structure",
       "pending": "{count} change | {count} changes",
-      "review": "Review & commit",
+      "review": "Review and commit",
       "discard": "Discard"
     },
     "status": {
@@ -148,7 +148,7 @@
     "pending": {
       "title": "Commit changes to {table}?",
       "message": "This tab has changes that aren't committed yet.",
-      "commit": "Review & commit",
+      "commit": "Review and commit",
       "discard": "Discard changes",
       "cancel": "Cancel"
     },

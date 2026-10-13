@@ -88,21 +88,21 @@ Every statement you run is recorded. Press <kbd>⇧⌘H</kbd> / <kbd>Ctrl+Shift+
 - **Search history…** finds statements by their text.
 - Filter by **Connection**, **Status** (**Succeeded**, **Failed** or **Cancelled**) and **Date** (**Any time**, **Today**, **Last 7 days** or **Last 30 days**).
 - Each entry shows the connection, when it ran, how long it took and how many rows it returned or changed.
-- An entry's actions: **Open in new tab**, **Insert at cursor**, **Copy SQL** and **Delete from history**.
+- An entry's actions: **Open in new query tab**, **Insert at cursor**, **Copy SQL** and **Delete from history**.
 - **Clear this connection's history** or **Clear all history** deletes entries for good, after asking.
 
 New statements appear in the list while the panel is open. How long history is kept is set in **Settings → History**.
 
 ### Saved queries
 
-Queries you want to keep live in the **Saved** panel: choose **View → Show saved queries**. You save a query from a query tab; see the [SQL editor](./sql-editor.md).
+Queries you want to keep live in the **Saved queries** panel: choose **View → Show saved queries**. You save a query from a query tab; see the [SQL editor](./sql-editor.md).
 
 When you save one, you give it a **Name**, a **Folder**, and choose where it's **Available in**: **All connections**, or **This connection only**.
 
 In the panel you can:
 
 - search by name or SQL with **Search saved queries…**;
-- open a query in a new tab with **Open in new tab**, or by pressing <kbd>Enter</kbd>;
+- open a query in a new tab with **Open in new query tab**, or by pressing <kbd>Enter</kbd>;
 - organise queries in folders: **New folder**, **Rename**, **Move to folder** and **Delete**, or drag queries and folders where you want them;
 - press <kbd>F2</kbd> to rename and <kbd>Delete</kbd> to delete.
 
@@ -110,7 +110,7 @@ Deleting a folder keeps its queries: they move to the folder above. Saved querie
 
 ### The console log
 
-The **Console** panel lists every statement {brand} sends to the database for this connection: what you run in the editor, the SQL behind grid edits and structure changes, imports, and the queries {brand} runs itself to load the object tree. Press <kbd>⇧⌘L</kbd> / <kbd>Ctrl+Shift+L</kbd> to show or hide it.
+The **Console log** panel lists every statement {brand} sends to the database for this connection: what you run in the editor, the SQL behind grid edits and structure changes, imports, and the queries {brand} runs itself to load the object tree. Press <kbd>⇧⌘L</kbd> / <kbd>Ctrl+Shift+L</kbd> to show or hide it.
 
 Each row shows the time, where the statement came from, its status, how long it took, the rows, the SQL and any error. You can:
 

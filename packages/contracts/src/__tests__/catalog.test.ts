@@ -103,6 +103,23 @@ const SPEC_METHODS = [
   'transfer.restore',
   'jobs.list',
   'jobs.cancel',
+  // Suite integration design §4.1–§4.2
+  'projects.list',
+  'projects.get',
+  'projects.detect',
+  'projects.create',
+  'projects.update',
+  'projects.remove',
+  'projects.writeFile',
+  'projects.link',
+  'projects.unlink',
+  'projects.resolve',
+  'servers.list',
+  'servers.get',
+  'servers.create',
+  'servers.update',
+  'servers.remove',
+  'servers.test',
 ];
 
 const BROADCAST = [
@@ -111,6 +128,8 @@ const BROADCAST = [
   'session.state',
   'schema.invalidated',
   'console.entry',
+  'projects.changed',
+  'servers.changed',
 ];
 const ORIGIN_ROUTED = [
   'prompt.request',
@@ -127,7 +146,7 @@ const ORIGIN_ROUTED = [
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(87);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(103);
   });
 
   it('has exactly the events in the spec, with their routing', () => {
@@ -181,7 +200,13 @@ describe('derived catalog types', () => {
     expectTypeOf<CoreMethods['connections.delete']['result']>().toEqualTypeOf<null>();
     expectTypeOf<EventPayload<'session.state'>>().toEqualTypeOf<SessionState>();
     expectTypeOf<BroadcastEvent>().toEqualTypeOf<
-      'settings.changed' | 'connection.state' | 'session.state' | 'schema.invalidated' | 'console.entry'
+      | 'settings.changed'
+      | 'connection.state'
+      | 'session.state'
+      | 'schema.invalidated'
+      | 'console.entry'
+      | 'projects.changed'
+      | 'servers.changed'
     >();
     expectTypeOf<SettingKey>().toEqualTypeOf<keyof Settings>();
   });
