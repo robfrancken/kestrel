@@ -6,7 +6,7 @@
     },
     "command": {
       "newTab": "New query tab",
-      "renameTab": "Rename query tab",
+      "renameTab": "Rename query tab…",
       "run": "Run statement",
       "runAll": "Run all",
       "cancel": "Cancel run",
@@ -23,7 +23,7 @@
       "addNextOccurrence": "Add next occurrence",
       "undo": "Undo",
       "redo": "Redo",
-      "commitEdits": "Review & commit result changes"
+      "commitEdits": "Review and commit result changes"
     },
     "rename": {
       "title": "Rename query tab",
@@ -49,12 +49,13 @@
       "databaseFailed": "Couldn't switch the database"
     },
     "safeMode": {
-      "off": "Safe mode off",
-      "confirmDestructive": "Confirm destructive",
+      "off": "Off",
+      "confirmDestructive": "Confirm destructive statements",
       "confirmWrites": "Confirm writes",
-      "confirmAll": "Confirm all",
+      "confirmAll": "Confirm every statement",
       "readOnly": "Read-only",
-      "unknown": "Safe mode"
+      "unknown": "Safe mode",
+      "badge": "Safe mode: {level}"
     },
     "transaction": {
       "idle": "No transaction",
@@ -96,8 +97,8 @@
       "status": {
         "pending": "Waiting",
         "running": "Running",
-        "ok": "Done",
-        "error": "Error",
+        "ok": "Succeeded",
+        "error": "Failed",
         "cancelled": "Cancelled",
         "skipped": "Skipped"
       }
@@ -128,7 +129,7 @@
       "addRow": "Add row",
       "delete": "Delete rows",
       "pending": "{count} change | {count} changes",
-      "review": "Review & commit",
+      "review": "Review and commit",
       "discard": "Discard",
       "committedOne": "Committed {count} change",
       "committedMany": "Committed {count} changes",
@@ -159,7 +160,7 @@
       "leave": {
         "title": "Commit changes to the results?",
         "message": "Results in this tab have changes that aren't committed yet.",
-        "commit": "Review & commit",
+        "commit": "Review and commit",
         "discard": "Discard changes",
         "cancel": "Cancel"
       }

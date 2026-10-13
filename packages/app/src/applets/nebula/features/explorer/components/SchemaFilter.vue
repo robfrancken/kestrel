@@ -7,7 +7,7 @@ import {
   CommonPopoverContent,
   CommonPopoverTrigger,
 } from '@suite/ui-kit';
-import { ListFilter } from '@lucide/vue';
+import { ICONS } from '../../../../../shared/icons';
 import { useI18n } from 'vue-i18n';
 
 import { useExplorerStore } from '../stores/explorer';
@@ -34,7 +34,7 @@ function toggle(name: string, on: boolean): void {
         :title="t('explorer.schemaFilter.trigger')"
         data-testid="explorer.schemaFilter.trigger"
       >
-        <ListFilter class="size-3.5" />
+        <component :is="ICONS.filter" class="size-3.5" />
       </CommonButton>
     </CommonPopoverTrigger>
     <CommonPopoverContent class="w-56 p-2" align="end" data-testid="explorer.schemaFilter">

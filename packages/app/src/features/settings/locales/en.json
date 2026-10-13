@@ -5,7 +5,6 @@
     "category": "Settings",
     "command": {
       "open": "Open settings",
-      "toggleTheme": "Toggle light and dark theme",
       "copyDiagnostics": "Copy diagnostics"
     },
     "search": {
@@ -247,7 +246,7 @@
       "recordLabel": "Change the shortcut of {command}",
       "recorderLabel": "Press the new shortcut",
       "recorderHint": "Press the new shortcut, or Escape to cancel",
-      "unbind": "Unbind",
+      "unbind": "Remove shortcut",
       "unbindLabel": "Remove the shortcut of {command}",
       "resetLabel": "Reset the shortcut of {command}",
       "conflict": "{key} is already used by {others}. Give it to {command} instead?",

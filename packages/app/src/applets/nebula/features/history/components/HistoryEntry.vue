@@ -1,17 +1,11 @@
 <script setup lang="ts">
 import type { HistoryEntry } from '@suite/contracts';
 import { CommonButton } from '@suite/ui-kit';
-import {
-  CircleAlert,
-  CircleCheck,
-  CircleSlash,
-  Copy,
-  ExternalLink,
-  TextCursorInput,
-  Trash2,
-} from '@lucide/vue';
+import { Copy, TextCursorInput, Trash2 } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
+
+import { ICONS, STATUS_ICONS } from '../../../../../shared/icons';
 
 // One history entry: status, SQL (two lines), connection, time and figures, and its actions. Actions whose command
 // isn't registered are not passed in, so they don't render.
@@ -23,7 +17,6 @@ const props = defineProps<{
 const emit = defineEmits<{ open: []; insert: []; copy: []; delete: [] }>();
 const { t, locale } = useI18n();
 
-const STATUS_ICONS = { ok: CircleCheck, error: CircleAlert, cancelled: CircleSlash } as const;
 const STATUS_CLASSES = {
   ok: 'text-green-600',
   error: 'text-destructive',
@@ -100,7 +93,7 @@ const figures = computed(() => {
           :data-testid="`history.entry.${entry.id}.open`"
           @click="emit('open')"
         >
-          <ExternalLink class="size-3.5" />
+          <component :is="ICONS.openInQueryTab" class="size-3.5" />
         </CommonButton>
         <CommonButton
           v-if="insertMode"

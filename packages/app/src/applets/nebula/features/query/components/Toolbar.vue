@@ -154,7 +154,11 @@ function onSchema(value: string): void {
           data-testid="query.toolbar.safeMode"
         >
           <ShieldCheck aria-hidden="true" />
-          {{ t(`query.safeMode.${level ?? 'unknown'}`) }}
+          {{
+            level
+              ? t('query.safeMode.badge', { level: t(`query.safeMode.${level}`) })
+              : t('query.safeMode.unknown')
+          }}
         </CommonBadge>
         <CommonBadge
           :variant="transaction === 'idle' ? 'outline' : transaction === 'failed' ? 'destructive' : 'default'"

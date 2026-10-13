@@ -87,7 +87,7 @@ describe('keymap editor', () => {
     expect(row('fixture.hello', 'title')?.textContent).toContain('Say hello');
     expect(row('fixture.hello', 'binding')?.textContent).toContain('Ctrl+Alt+H');
     expect(row('fixture.hello', 'source')?.textContent).toContain('Default');
-    expect(row('settings.toggleTheme', 'binding')?.textContent).toContain('Not bound');
+    expect(row('app.toggleTheme', 'binding')?.textContent).toContain('Not bound');
   });
 
   it('searches by command and by key', async () => {

@@ -36,11 +36,11 @@ test(
     await sqliteWith(core, dataDir, 'pinned', { environment: 'local', safeMode: 'confirmAll' });
     await reloadApp(page);
     await openSaved(page, 'dev');
-    await expect(pagesFor(page).safety.statusLabel).toHaveText('Confirm destructive');
+    await expect(pagesFor(page).safety.statusLabel).toHaveText('Confirm destructive statements');
     // One connection per window: the others open in new windows.
     const pinned = await openNewWindow(app);
     await openSaved(pinned, 'pinned');
-    await expect(pagesFor(pinned).safety.statusLabel).toHaveText(/Confirm all/i);
+    await expect(pagesFor(pinned).safety.statusLabel).toHaveText(/Confirm every statement/i);
     const prod = await openNewWindow(app);
     await openSaved(prod, 'prod');
     const { safety } = pagesFor(prod);

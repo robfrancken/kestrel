@@ -30,9 +30,9 @@
       "cancelled": "Cancelled"
     },
     "entry": {
-      "open": "Open in new tab",
+      "open": "Open in new query tab",
       "insert": "Insert at cursor",
-      "insertNewTab": "Open in new tab with this SQL",
+      "insertNewTab": "Open in new query tab with this SQL",
       "copy": "Copy SQL",
       "delete": "Delete from history",
       "meta": "{connection} · {when} · {figures}",
@@ -65,6 +65,6 @@
       "noMatch": "No statements match these filters.",
       "noMatchTitle": "No matches"
     },
-    "error": "Couldn't load history: {message}"
+    "error": "Couldn't load history"
   }
 }

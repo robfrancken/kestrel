@@ -185,7 +185,7 @@ describe('drag and drop', () => {
       localSqlite,
     ]);
     expect(app.mock.state.connections.get(localSqlite)?.groupId).toBe(GROUP_IDS.local);
-    expect(document.body.textContent).toContain('Could not move');
+    expect(document.body.textContent).toContain("Couldn't move");
   });
 });
 
@@ -306,7 +306,8 @@ describe('contributions', () => {
   });
 
   // WP 3.6, CONS-3: a failing contribution put its raw, untranslated error message in the toast's title.
-  it('reports a failing menu command with a localized title and the error as the description', async () => {
+  // CONS-16: the error itself goes in an ErrorBlock, in a dialog, not as a toast's plain text.
+  it('reports a failing menu command with a localized title and the error in an ErrorBlock', async () => {
     app = await mountConnections({
       extra: [
         {
@@ -332,7 +333,13 @@ describe('contributions', () => {
     app.shell.toasts.show = (toast) => void shown.push(toast);
     await click('connections.welcome.action.extra.boom');
     await settle();
-    expect(shown).toEqual([{ kind: 'error', title: "Couldn't run Boom", description: 'socket hang up' }]);
+    expect(shown).toEqual([]);
+    const dialog = await waitFor('shared.errorDialog');
+    expect(dialog.textContent).toContain("Couldn't run Boom");
+    expect(dialog.querySelector('[data-testid="shared.errorBlock"]')?.textContent).toContain(
+      'socket hang up',
+    );
+    expect(dialog.textContent).toContain('CONNECTION_REFUSED');
   });
 
   it('renders welcomeActions and connectionContext contributions from other features', async () => {

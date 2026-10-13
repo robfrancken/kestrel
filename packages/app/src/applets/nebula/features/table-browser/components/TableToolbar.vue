@@ -4,6 +4,7 @@ import { Copy, Filter, Plus, RefreshCw, TableProperties, Trash2 } from '@lucide/
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import ShortcutHint from '../../../../../shared/components/ShortcutHint.vue';
 import { useShellInternal } from '../../../../../shell/use-shell';
 import type { TableTabController } from '../stores/table-tabs';
 import { plain } from '../types';
@@ -124,6 +125,7 @@ function run(command: string, args: unknown): void {
         </CommonBadge>
         <CommonButton size="sm" data-testid="tableBrowser.toolbar.review" @click="emit('review')">
           {{ t('tableBrowser.toolbar.review') }}
+          <ShortcutHint command-id="tableBrowser.commit" aria-hidden="true" />
         </CommonButton>
         <CommonButton
           size="sm"

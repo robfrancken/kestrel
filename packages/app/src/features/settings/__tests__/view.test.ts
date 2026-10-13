@@ -83,16 +83,16 @@ describe('settings view', () => {
     expect(byTestId('settings.search.empty')).not.toBeNull();
   });
 
-  it('offers settings.open and settings.toggleTheme in the palette; the toggle applies live', async () => {
+  it('offers settings.open and app.toggleTheme in the palette; the toggle applies live', async () => {
     app = await mountSettingsApp();
     const ids = app.shell.commands.paletteCommands().map((c) => c.id);
     expect(ids).toContain('settings.open');
-    expect(ids).toContain('settings.toggleTheme');
-    await app.shell.commands.execute('settings.toggleTheme');
+    expect(ids).toContain('app.toggleTheme');
+    await app.shell.commands.execute('app.toggleTheme');
     await settle();
     expect(app.shell.settings.get('appearance.theme')).toBe('dark');
     expect(document.documentElement.classList.contains('dark')).toBe(true);
-    await app.shell.commands.execute('settings.toggleTheme');
+    await app.shell.commands.execute('app.toggleTheme');
     await settle();
     expect(app.shell.settings.get('appearance.theme')).toBe('light');
     expect(document.documentElement.classList.contains('dark')).toBe(false);
