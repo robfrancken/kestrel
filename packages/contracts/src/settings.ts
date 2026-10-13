@@ -53,7 +53,7 @@ export const SettingsSchema = z.object({
   'privacy.logLevel': z.enum(['error', 'warn', 'info', 'debug']).default('info'),
   // Suite integration design §4.3: environments whose risky applet actions ask for confirmation first.
   'protection.confirmTags': z.array(EnvironmentTagSchema).default((): EnvironmentTag[] => ['production']),
-  // Suite integration design §5.6: hidden (listed in no Settings section) until Comet ships.
+  // Suite integration design §5.6: hidden (listed in no Settings section) until the code applet ships.
   'labs.projects': z.boolean().default(false),
 });
 

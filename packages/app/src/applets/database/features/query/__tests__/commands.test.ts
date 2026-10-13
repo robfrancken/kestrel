@@ -1,0 +1,233 @@
+import type { ObjectRef } from '@suite/contracts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { byTestId, mountTestApp, type TestApp } from '../../../../../shell/__tests__/harness';
+import type { MenuContext } from '../../../../../shell/types';
+import { defineFeature } from '../../../../../shell/types';
+import feature from '../feature';
+import catalog from '../locales/en.json';
+import {
+  CONNECTION_IDS,
+  controller,
+  mountQuery,
+  newTab,
+  openAccepting,
+  settle,
+  until,
+  waitFor,
+} from './helpers';
+
+// WP 2.3 items 8 and 11 (this feature's side): query.openSaved, query.openHistoryEntry, query.save and Save as…, the
+// objectContext entries and the app.query menu.
+
+let app: TestApp | null = null;
+afterEach(() => {
+  app?.unmount();
+  app = null;
+});
+
+const activeTab = (a: TestApp) => a.shell.tabs.active();
+
+describe('saved queries and history', () => {
+  it('query.openSaved opens the saved query in a tab that saves back to it', async () => {
+    app = await mountQuery();
+    const { queries } = await app.shell.core.client.savedQueries.list();
+    const saved = queries[0];
+    if (!saved) throw new Error('The mock has no saved queries');
+    const id = (await app.shell.commands.execute('query.openSaved', { savedQueryId: saved.id })) as string;
+    const tab = await controller(id);
+    expect(activeTab(app)).toMatchObject({ title: saved.name, payload: { savedQueryId: saved.id } });
+    expect(tab.text.value).toBe(saved.sql);
+    expect((await waitFor('query.toolbar.save')).getAttribute('aria-label')).toBe('Save');
+    expect(byTestId('query.toolbar.saveAs')).not.toBeNull();
+
+    tab.setText('SELECT 42 AS answer');
+    await app.shell.commands.execute('query.save', { tabId: id });
+    const after = await app.shell.core.client.savedQueries.list();
+    expect(after.queries.find((q) => q.id === saved.id)?.sql).toBe('SELECT 42 AS answer');
+    expect(after.queries).toHaveLength(queries.length);
+  });
+
+  it('Save as… creates a new saved query and the tab follows it', async () => {
+    app = await mountQuery();
+    const { queries } = await app.shell.core.client.savedQueries.list();
+    const saved = queries[0];
+    if (!saved) throw new Error('The mock has no saved queries');
+    const id = (await app.shell.commands.execute('query.openSaved', { savedQueryId: saved.id })) as string;
+    await controller(id);
+    await app.shell.commands.execute('query.saveAs', { tabId: id, name: 'Copy of it' });
+    const after = await app.shell.core.client.savedQueries.list();
+    const copy = after.queries.find((q) => q.name === 'Copy of it');
+    expect(copy?.sql).toBe(saved.sql);
+    expect(activeTab(app)).toMatchObject({ title: 'Copy of it', payload: { savedQueryId: copy?.id } });
+  });
+
+  it('query.save saves a new query for the current connection, asking for a name', async () => {
+    app = await mountQuery();
+    const prompt = vi.spyOn(app.shell.dialogs, 'prompt').mockResolvedValue('Big orders');
+    const tab = await newTab(app, { sql: 'SELECT * FROM orders WHERE total > 100' });
+    await app.shell.commands.execute('query.save', { tabId: tab.id });
+    expect(prompt).toHaveBeenCalledOnce();
+    const { queries } = await app.shell.core.client.savedQueries.list();
+    const created = queries.find((q) => q.name === 'Big orders');
+    expect(created).toMatchObject({
+      sql: 'SELECT * FROM orders WHERE total > 100',
+      connectionId: CONNECTION_IDS.localSqlite,
+      folderId: null,
+    });
+    expect(activeTab(app)).toMatchObject({ title: 'Big orders', payload: { savedQueryId: created?.id } });
+  });
+
+  it('query.save hands over to savedQueries.saveDialog when that command exists', async () => {
+    const saveDialog = vi.fn();
+    const savedQueries = defineFeature({
+      id: 'saved-queries',
+      commands: [{ id: 'savedQueries.saveDialog', title: 'query.category', run: saveDialog }],
+    });
+    app = await mountTestApp({
+      features: [
+        { feature, applet: 'database' },
+        { feature: savedQueries, applet: 'database' },
+      ],
+      catalogs: [catalog],
+    });
+    await openAccepting(app, CONNECTION_IDS.localSqlite);
+    const tab = await newTab(app, { sql: 'SELECT 1' });
+    await app.shell.commands.execute('query.save', { tabId: tab.id });
+    expect(saveDialog).toHaveBeenCalledWith(
+      { sql: 'SELECT 1', connectionId: CONNECTION_IDS.localSqlite, tabId: tab.id },
+      expect.anything(),
+    );
+  });
+
+  it('query.openHistoryEntry opens a tab with that SQL', async () => {
+    app = await mountQuery();
+    const tab = await newTab(app, { sql: 'SELECT 99 AS from_history;' });
+    await app.shell.commands.execute('query.runAll', { tabId: tab.id });
+    await until(() => tab.run.value?.finished === true);
+    const [entry] = await app.shell.core.client.history.search({ text: 'from_history', limit: 10 });
+    if (!entry) throw new Error('No history entry');
+    const id = (await app.shell.commands.execute('query.openHistoryEntry', {
+      historyId: entry.id,
+    })) as string;
+    expect(id).not.toBe(tab.id);
+    const opened = await controller(id);
+    expect(opened.text.value).toBe(entry.sql);
+  });
+});
+
+describe('query.export', () => {
+  const exporter = (calls: unknown[]) =>
+    defineFeature({
+      id: 'transfer',
+      commands: [
+        {
+          id: 'transfer.export',
+          title: 'query.category',
+          palette: false,
+          run: (args) => void calls.push(args),
+        },
+      ],
+    });
+
+  it('exports the statement at the cursor as a query source, through transfer.export', async () => {
+    const calls: unknown[] = [];
+    app = await mountTestApp({
+      features: [
+        { feature, applet: 'database' },
+        { feature: exporter(calls), applet: 'database' },
+      ],
+      catalogs: [catalog],
+    });
+    await openAccepting(app, CONNECTION_IDS.localSqlite);
+    const tab = await newTab(app, { sql: 'SELECT 1;\nSELECT 2 AS two;' });
+    tab.setCursor({ offset: 14, selection: null });
+    await app.shell.commands.execute('query.export', { tabId: tab.id });
+    expect(calls).toEqual([
+      {
+        source: {
+          kind: 'query',
+          connectionId: CONNECTION_IDS.localSqlite,
+          database: tab.session.value?.database ?? null,
+          sql: 'SELECT 2 AS two',
+        },
+      },
+    ]);
+  });
+
+  it('is in the palette on query tabs only, and only when transfer.export exists', async () => {
+    app = await mountQuery();
+    const command = app.shell.registry.commands.get('query.export');
+    expect(command?.palette ?? true).toBe(true);
+    const base = { ...app.shell.context.view, 'tab.type': 'query' };
+    expect(command?.when?.({ ...base, commandExists: () => true })).toBe(true);
+    expect(command?.when?.({ ...base, commandExists: () => false })).toBe(false);
+    expect(command?.when?.({ ...base, 'tab.type': 'table', commandExists: () => true })).toBe(false);
+  });
+});
+
+describe('menus', () => {
+  const ref: ObjectRef = {
+    connectionId: CONNECTION_IDS.prodEu,
+    database: 'shop',
+    schema: 'public',
+    name: 'orders',
+    kind: 'table',
+  };
+
+  it('adds "New query" and "Open in new query tab" to objectContext for tables and views', async () => {
+    app = await mountQuery({ connectionId: CONNECTION_IDS.prodEu });
+    const entries = app.shell.registry.menus.filter((m) => m.menu === 'objectContext');
+    expect(entries.map((m) => m.title)).toEqual(['query.menu.newQuery', 'query.menu.openInNewTab']);
+    const context = { ...app.shell.context.view, target: { ref } } as MenuContext;
+    const sql = 'SELECT * FROM "public"."orders" LIMIT 100';
+    expect(entries[0]?.args?.(context)).toEqual({ sql, connectionId: CONNECTION_IDS.prodEu });
+    expect(entries[1]?.args?.(context)).toEqual({ sql, connectionId: CONNECTION_IDS.prodEu, run: true });
+    expect(entries[0]?.when?.(context)).toBe(true);
+    const column = {
+      ...app.shell.context.view,
+      target: { ref: { ...ref, kind: 'function' } },
+    } as MenuContext;
+    expect(entries[0]?.when?.(column)).toBe(false);
+
+    // Through the command, the tab opens with that SQL.
+    const id = (await app.shell.commands.execute('query.newTab', entries[0]?.args?.(context))) as string;
+    expect((await controller(id)).text.value).toBe(sql);
+  });
+
+  it('quotes with the MySQL dialect on MySQL connections', async () => {
+    app = await mountQuery({ connectionId: CONNECTION_IDS.devMaria });
+    const entry = app.shell.registry.menus.find((m) => m.menu === 'objectContext');
+    const context = {
+      ...app.shell.context.view,
+      target: { ref: { ...ref, connectionId: CONNECTION_IDS.devMaria, schema: null, database: 'shop_dev' } },
+    } as MenuContext;
+    expect(entry?.args?.(context)).toMatchObject({ sql: 'SELECT * FROM `shop_dev`.`orders` LIMIT 100' });
+  });
+
+  it('lists every query command in the app.query menu, or app.edit for find and replace', async () => {
+    app = await mountQuery();
+    await settle();
+    const inMenu = new Set(
+      app.shell.registry.menus
+        .filter((m) => m.menu === 'app.query' || m.menu === 'app.edit')
+        .map((m) => m.command),
+    );
+    // Undo and redo are the native Edit menu's own roles.
+    const commands = [...app.shell.registry.commands.keys()].filter(
+      (id) => id.startsWith('query.') && id !== 'query.undo' && id !== 'query.redo',
+    );
+    expect(commands.length).toBeGreaterThan(8);
+    for (const id of commands) expect(inMenu, id).toContain(id);
+  });
+
+  it('binds query.save to Mod+S on query tabs', async () => {
+    app = await mountQuery();
+    expect(app.shell.keymap.value.chordFor('query.save')).not.toBeNull();
+    expect(
+      app.shell.registry.commands
+        .get('query.save')
+        ?.when?.({ ...app.shell.context.view, 'tab.type': 'table' }),
+    ).toBe(false);
+  });
+});

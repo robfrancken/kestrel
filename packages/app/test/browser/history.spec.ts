@@ -26,7 +26,7 @@ async function withActiveConnection(page: Page): Promise<void> {
     };
     const workspace = {
       windowId: 'browser',
-      activeApplet: 'nebula',
+      activeApplet: 'database',
       database: {
         activeConnectionId: connectionId,
         connections: [{ connectionId, tabs: [], activeTabId: null, database: null, schema: null }],

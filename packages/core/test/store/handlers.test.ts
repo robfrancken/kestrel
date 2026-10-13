@@ -613,7 +613,7 @@ describe('history, saved queries, workspace, drafts and UI state', () => {
     };
     const state = {
       windowId: 'w1',
-      activeApplet: 'nebula',
+      activeApplet: 'database',
       database: { activeConnectionId: null, connections: [], layout },
       applets: {},
       activeProject: null,

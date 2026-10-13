@@ -89,18 +89,18 @@ describe('the feature registry', () => {
             welcomeView: component,
           }),
         },
-        { applet: 'nebula', feature: feature('explorer', { welcomeView: component }) },
+        { applet: 'database', feature: feature('explorer', { welcomeView: component }) },
       ],
       [
         { id: 'labs', title: 't', icon, order: 2 },
-        { id: 'nebula', title: 't', icon, order: 1 },
+        { id: 'database', title: 't', icon, order: 1 },
       ],
     );
-    expect(registry.applets.map((a) => a.id)).toEqual(['nebula', 'labs']);
+    expect(registry.applets.map((a) => a.id)).toEqual(['database', 'labs']);
     expect(registry.appletOf.command.get('suite.cmd')).toBeNull();
     expect(registry.appletOf.command.get('bench.run')).toBe('labs');
     expect(registry.appletOf.panel.get('bench.tree')).toBe('labs');
-    expect([...registry.welcomeViews.keys()]).toEqual(['labs', 'nebula']);
+    expect([...registry.welcomeViews.keys()]).toEqual(['labs', 'database']);
   });
 
   it('throws on a duplicate or malformed applet id, and on a feature of an unregistered applet', () => {
@@ -126,11 +126,11 @@ describe('the feature registry', () => {
   it('finds features inside applet folders and applets in theirs', () => {
     expect(
       featuresFromModules({
-        '../applets/nebula/features/explorer/feature.ts': { default: feature('explorer') },
+        '../applets/database/features/explorer/feature.ts': { default: feature('explorer') },
         '../features/settings/feature.ts': { default: feature('settings') },
       }),
     ).toEqual([
-      { applet: 'nebula', feature: feature('explorer') },
+      { applet: 'database', feature: feature('explorer') },
       { applet: null, feature: feature('settings') },
     ]);
     const applet = { id: 'labs', title: 't', icon: FileText, order: 1 };
@@ -141,7 +141,7 @@ describe('the feature registry', () => {
     expect(() => appletsFromModules({ '../applets/x/applet.ts': {} })).toThrow(/no default export/);
   });
 
-  it('discovers the Nebula applet', () => {
-    expect(discoverApplets().map((a) => a.id)).toEqual(['nebula']);
+  it('discovers the database applet', () => {
+    expect(discoverApplets().map((a) => a.id)).toEqual(['database']);
   });
 });

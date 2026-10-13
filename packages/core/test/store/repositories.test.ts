@@ -368,7 +368,7 @@ describe.each(STORES)('%s store', (_name, make) => {
     };
     const state = (windowId: string): WorkspaceState => ({
       windowId,
-      activeApplet: 'nebula',
+      activeApplet: 'database',
       database: {
         activeConnectionId: 'c1',
         connections: [
@@ -384,7 +384,7 @@ describe.each(STORES)('%s store', (_name, make) => {
         ],
         layout,
       },
-      applets: { orbit: { layout, data: { written: 'by a newer version' } } },
+      applets: { deploy: { layout, data: { written: 'by a newer version' } } },
       activeProject: null,
     });
 
@@ -392,8 +392,8 @@ describe.each(STORES)('%s store', (_name, make) => {
       expect(f.store.workspace.load('w1')).toBeNull();
       f.store.workspace.save(state('w2'));
       f.store.workspace.save(state('w1'));
-      f.store.workspace.save({ ...state('w1'), activeApplet: 'orbit' });
-      expect(f.store.workspace.load('w1')).toEqual({ ...state('w1'), activeApplet: 'orbit' });
+      f.store.workspace.save({ ...state('w1'), activeApplet: 'deploy' });
+      expect(f.store.workspace.load('w1')).toEqual({ ...state('w1'), activeApplet: 'deploy' });
       expect(f.store.workspace.listWindows()).toEqual(['w1', 'w2']);
       f.store.workspace.deleteWindow('w2');
       f.store.workspace.deleteWindow('missing');

@@ -1,14 +1,18 @@
-import { brand } from '@suite/brand';
+import { brand, parseBrand } from '@suite/brand';
 import { createMarkdownRenderer } from 'vitepress';
 import { describe, expect, it } from 'vitest';
 
 import { brandData, brandPageData, brandPlugin } from '../.vitepress/brand-plugin';
 import config from '../.vitepress/config';
 
-const NAME = 'Acme Tools';
+const ACME = parseBrand({
+  ...brand,
+  name: 'Acme Tools',
+  applets: { database: { name: 'Gizmo', descriptor: 'Databases' } },
+});
 
 // VitePress's own renderer, so the plugin is tested next to VitePress's other markdown plugins.
-const md = await createMarkdownRenderer('.', { config: (m) => m.use(brandPlugin, { name: NAME }) });
+const md = await createMarkdownRenderer('.', { config: (m) => m.use(brandPlugin, { brand: ACME }) });
 const render = (source: string): string => md.render(source);
 /** The text a reader sees: tags removed (code blocks are split into highlighted spans). */
 const visible = (html: string): string => html.replace(/<[^>]+>/g, '');
@@ -42,6 +46,17 @@ describe('brandPlugin', () => {
   });
 });
 
+describe('applet placeholders', () => {
+  it('fills {applet.<id>} and its descriptor and title', () => {
+    const html = render(
+      '# {brand} {applet.database}\n\n{applet.database.title}: {applet.database.descriptor}.\n',
+    );
+    expect(html).toMatch(/<h1 id="acme-tools-gizmo"[^>]*>Acme Tools Gizmo /);
+    expect(html).toContain('Gizmo · Databases: Databases.');
+    expect(brandPageData({ title: 'Why {applet.database}' }, ACME).title).toBe('Why Gizmo');
+  });
+});
+
 describe('brandPlugin inside VitePress', () => {
   // VitePress reads `{...}` after text as HTML attributes (markdown-it-attrs); {brand} must be replaced first.
   it('replaces {brand} at the end of a heading and in a title on its own', () => {
@@ -58,7 +73,7 @@ describe('brandPageData', () => {
         description: '{brand} is free',
         frontmatter: { hero: { name: '{brand}', actions: [{ text: 'Get {brand}' }] }, layout: 'home' },
       },
-      NAME,
+      ACME,
     );
     expect(page.title).toBe('Why Acme Tools');
     expect(page.description).toBe('Acme Tools is free');
@@ -69,13 +84,13 @@ describe('brandPageData', () => {
   });
 
   it('keeps an escaped {!brand} literal', () => {
-    expect(brandPageData({ title: 'The {!brand} token' }, NAME).title).toBe('The {brand} token');
+    expect(brandPageData({ title: 'The {!brand} token' }, ACME).title).toBe('The {brand} token');
   });
 });
 
 describe('brandData', () => {
   // The shortcuts page imports .generated/commands.json, which writes {brand} like the pages do.
-  const plugin = brandData(NAME);
+  const plugin = brandData(ACME);
   const transform = (code: string, id: string): string | null => plugin.transform(code, id);
 
   it('replaces {brand} in generated data files', () => {

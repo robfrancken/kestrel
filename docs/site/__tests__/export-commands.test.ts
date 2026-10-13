@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { brand } from '@suite/brand';
+import { brand, withBrand } from '@suite/brand';
 import { mountApp } from '@suite/app';
 import { afterAll, describe, expect, it } from 'vitest';
 
@@ -15,13 +15,15 @@ function registry(commands: CommandDefinition<unknown>[], menus: Registry['menus
   return {
     commands: new Map(commands.map((c) => [c.id, c])),
     menus,
-    appletOf: { command: new Map(commands.map((c) => [c.id, c.id.startsWith('app.') ? null : 'nebula'])) },
+    appletOf: { command: new Map(commands.map((c) => [c.id, c.id.startsWith('app.') ? null : 'database'])) },
   } as unknown as Registry;
 }
 
 const titles: Record<string, string> = {
   't.app.palette': 'Command palette',
   't.grid.refresh': 'Refresh {brand} data',
+  't.app.goToApplet.database': '{applet.database.title}',
+  't.app.about': 'About {brand} {applet.database}',
   'cat.app': 'App',
   'shell.menu.file': 'File',
 };
@@ -35,7 +37,7 @@ describe('exportCommands', () => {
     );
     expect(out.commands.map((c) => [c.id, c.title, c.category, c.applet])).toEqual([
       ['app.palette', 'Command palette', 'App', null],
-      ['grid.refresh', 'Refresh {brand} data', null, 'nebula'],
+      ['grid.refresh', 'Refresh {brand} data', null, 'database'],
     ]);
   });
 
@@ -69,6 +71,17 @@ describe('exportCommands', () => {
     expect(out.commands[0]?.menus).toEqual([
       { menu: 'app.file', title: null },
       { menu: 'tabContext', title: 'Refresh {brand} data' },
+    ]);
+  });
+
+  it('writes {applet.<id>} placeholders back in place of applet names and titles', () => {
+    const out = exportCommands(
+      registry([command({ id: 'app.goToApplet.database' }), command({ id: 'app.about' })]),
+      (key) => withBrand(t(key)),
+    );
+    expect(out.commands.map((c) => c.title)).toEqual([
+      '{applet.database.title}',
+      'About {brand} {applet.database}',
     ]);
   });
 

@@ -32,25 +32,25 @@ Wiring the desktop renderer to `mountApp()` (and the Vue and Tailwind plugins in
 
 ## Applets
 
-The app is a suite of applets (spec 00 §1.1, 03 §4.1). Each is a folder, `src/applets/<id>/`, with an `applet.ts` and its features in `features/`; all are found automatically. Nebula, for databases, is the only one so far, so the switcher is hidden.
+The app is a suite of applets (spec 00 §1.1, 03 §4.1). Each is a folder, `src/applets/<id>/`, with an `applet.ts` and its features in `features/`; all are found automatically. The database applet (`database`) is the only one so far, so the switcher is hidden.
 
 ```ts
-// src/applets/nebula/applet.ts
-export default defineApplet({ id: 'nebula', title: 'nebula.title', icon: Database, order: 1 });
+// src/applets/database/applet.ts
+export default defineApplet({ id: 'database', title: 'database.title', icon: Database, order: 1 });
 ```
 
 - An applet's commands, keybindings, panels, status bar items and menu entries are active only while it is on screen; set `global: true` on a command to keep it active everywhere. Executing another applet's command by id switches to that applet first.
 - Suite-wide features (settings) live in `src/features/<id>/` and are always active.
-- Each applet keeps its own layout per window (`WorkspaceState`, spec 02 §2.10). Shell tabs belong to Nebula's connections; a later applet's spec decides how it keeps its own.
+- Each applet keeps its own layout per window (`WorkspaceState`, spec 02 §2.10). Shell tabs belong to the database applet's connections; a later applet's spec decides how it keeps its own.
 - Applets never import each other, and the shell never imports an applet (lint).
-- Write the product name as `{brand}` in locale strings; the shell fills it in from `@suite/brand`.
+- Write the product name as `{brand}` and an applet's name as `{applet.<id>}` (or `{applet.<id>.descriptor}`, `{applet.<id>.title}`) in locale strings; the shell fills them in from `@suite/brand`.
 
 ## Writing a feature
 
 A feature is one folder, `src/applets/<applet>/features/<id>/` (or `src/features/<id>/` for a suite-wide one), found automatically (spec 03 §5):
 
 ```ts
-// src/applets/nebula/features/notes/feature.ts
+// src/applets/database/features/notes/feature.ts
 import { FileText } from '@lucide/vue';
 
 import { defineFeature } from '../../../../shell/types';

@@ -70,7 +70,7 @@ export function collectMockHandlers(
   return found;
 }
 
-/** src/handlers/ (shared and Nebula's) and src/applets/<id>/handlers/ (a later applet's `<id>.*` methods, spec 01 §3.3). */
+/** src/handlers/ (shared and the database applet's) and src/applets/<id>/handlers/ (a later applet's `<id>.*` methods, spec 01 §3.3). */
 export function loadMockHandlers(): Record<string, HandlerModule> {
   return import.meta.glob<HandlerModule>(['../handlers/*.ts', '../applets/*/handlers/*.ts'], { eager: true });
 }

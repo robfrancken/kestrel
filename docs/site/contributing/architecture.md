@@ -69,17 +69,19 @@ Registering the same command, tab type or RPC method twice throws at startup, so
 
 ## Applets
 
-{brand} is a suite of applets, each with a name and a plain descriptor:
+{brand} is a suite of applets. Each has a permanent, plain id, and a name and descriptor that live only in `packages/brand/brand.json`, like the product name:
 
-| Applet      | Id        | Descriptor        | What it does                                                                                          |
-| ----------- | --------- | ----------------- | ----------------------------------------------------------------------------------------------------- |
-| **Nebula**  | `nebula`  | Databases         | The database client; the only applet so far                                                           |
-| **Comet**   | `comet`   | Run code          | Run PHP and Laravel code locally or over SSH (planned)                                                |
-| **Outpost** | `outpost` | Local sites       | A local PHP development environment (planned)                                                         |
-| **Orbit**   | `orbit`   | Servers & deploys | Provision servers and deploy apps (planned)                                                           |
-| **Airlock** | `airlock` | Test & approve    | Developers, QA and designers run a branch locally and approve it, with GitHub as the record (planned) |
+| Applet                | Id         | Descriptor                   | What it does                                                                                          |
+| --------------------- | ---------- | ---------------------------- | ----------------------------------------------------------------------------------------------------- |
+| **{applet.database}** | `database` | {applet.database.descriptor} | The database client; the only applet so far                                                           |
+| **{applet.code}**     | `code`     | {applet.code.descriptor}     | Run PHP and Laravel code locally or over SSH (planned)                                                |
+| **{applet.sites}**    | `sites`    | {applet.sites.descriptor}    | A local PHP development environment (planned)                                                         |
+| **{applet.deploy}**   | `deploy`   | {applet.deploy.descriptor}   | Provision servers and deploy apps (planned)                                                           |
+| **{applet.review}**   | `review`   | {applet.review.descriptor}   | Developers, QA and designers run a branch locally and approve it, with GitHub as the record (planned) |
 
-An applet isn't a package of its own; it's a set of folders, `src/applets/<id>/`, inside the existing packages. A new applet's RPC methods, settings and tables start with its id, such as `comet.run`. Nebula's methods keep the names they had before the suite (`query.run`, `connections.list`…).
+Code, saved state, settings, commands and test ids use the id. Text reads the name from `@suite/brand` (`appletName(id)`, `appletTitle(id)`, `appletFullTitle(id)`); locale strings and docs write `{applet.<id>}`, `{applet.<id>.descriptor}` and `{applet.<id>.title}`. `pnpm brand:check` fails on an applet name written anywhere else.
+
+An applet isn't a package of its own; it's a set of folders, `src/applets/<id>/`, inside the existing packages. A new applet's RPC methods, settings and tables start with its id, such as `code.run`. The database applet's methods keep the names they had before the suite (`query.run`, `connections.list`…).
 
 ## Safety and secrets
 

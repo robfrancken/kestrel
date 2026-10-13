@@ -13,13 +13,13 @@ import {
 } from '../index';
 
 describe('applet ids', () => {
-  it('lists Nebula, with unique, well-formed ids', () => {
-    expect(APPLET_IDS).toContain('nebula');
+  it('lists the database applet, with unique, well-formed ids', () => {
+    expect(APPLET_IDS).toContain('database');
     expect(new Set(APPLET_IDS).size).toBe(APPLET_IDS.length);
     for (const id of APPLET_IDS) expect(isAppletId(id)).toBe(true);
   });
 
-  it.each(['nebula', 'comet', 'outpost', 'orbit', 'airlock', 'abc2'])('accepts %s', (id) =>
+  it.each(['database', 'code', 'sites', 'deploy', 'review', 'abc2'])('accepts %s', (id) =>
     expect(isAppletId(id)).toBe(true),
   );
   it.each(['', 'Database', 'my-applet', '2db', 'db.x'])('rejects %j', (id) =>
@@ -33,8 +33,8 @@ describe('catalog names (suite foundation design §5.2)', () => {
     expect(catalogNameProblems(names)).toEqual([]);
   });
 
-  it('every grandfathered namespace is shared or Nebula', () => {
-    for (const owner of Object.values(NAMESPACE_OWNERS)) expect(['shared', 'nebula']).toContain(owner);
+  it('every grandfathered namespace belongs to shared or to the database applet', () => {
+    for (const owner of Object.values(NAMESPACE_OWNERS)) expect(['shared', 'database']).toContain(owner);
   });
 
   it('owns projects and servers as shared namespaces (suite integration design §4)', () => {
@@ -43,7 +43,7 @@ describe('catalog names (suite foundation design §5.2)', () => {
   });
 
   it('accepts a new applet method that starts with its id', () => {
-    expect(catalogNameProblems(['comet.run', 'comet.session.close'], { comet: 'comet' })).toEqual([]);
+    expect(catalogNameProblems(['code.run', 'code.session.close'], { code: 'code' })).toEqual([]);
   });
 
   it('rejects a namespace nobody owns', () => {
@@ -53,8 +53,8 @@ describe('catalog names (suite foundation design §5.2)', () => {
   });
 
   it('rejects a new applet namespace that is not its id', () => {
-    expect(catalogNameProblems(['php.run'], { php: 'comet' })).toEqual([
-      '"php.run": applet "comet" must name its methods and events "comet.*" (spec 02 §5)',
+    expect(catalogNameProblems(['php.run'], { php: 'code' })).toEqual([
+      '"php.run": applet "code" must name its methods and events "code.*" (spec 02 §5)',
     ]);
   });
 
@@ -71,9 +71,9 @@ describe('WorkspaceState (spec 02 §2.10)', () => {
   };
   const state: WorkspaceState = {
     windowId: 'w1',
-    activeApplet: 'nebula',
+    activeApplet: 'database',
     database: { activeConnectionId: null, connections: [], layout },
-    applets: { comet: { layout, data: { project: 'shop' } } },
+    applets: { code: { layout, data: { project: 'shop' } } },
     activeProject: null,
   };
 
@@ -93,7 +93,7 @@ describe('WorkspaceState (spec 02 §2.10)', () => {
   });
 
   it('keeps parts for applet ids this version does not know', () => {
-    const future = { ...state, activeApplet: 'orbit', applets: { orbit: { layout, data: [1, 2] } } };
+    const future = { ...state, activeApplet: 'deploy', applets: { deploy: { layout, data: [1, 2] } } };
     expect(WorkspaceStateSchema.parse(future)).toEqual(future);
   });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { brandPattern, findBrandMentions } from '../brand.mjs';
+import { appletNamePattern, brandPattern, findBrandMentions } from '../brand.mjs';
 
 const brand = { name: 'Acme Tools', executableName: 'acme-tools' };
 
@@ -80,6 +80,50 @@ describe('findBrandMentions', () => {
     ).toEqual([
       { file: 'README.md', line: 3, text: 'Acme lives at https://github.com/someone/acme.' },
       { file: 'README.md', line: 4, text: 'A fork: https://github.com/other/acme' },
+    ]);
+  });
+});
+
+describe('applet names', () => {
+  const withApplets = {
+    ...brand,
+    applets: {
+      database: { name: 'Gizmo', descriptor: 'Databases' },
+      code: { name: 'Widget', descriptor: 'Run code' },
+    },
+  };
+
+  it.each(['Gizmo', '{brand} Gizmo', "Gizmo's tabs", 'Widget · Run code'])('matches %s', (text) =>
+    expect(appletNamePattern(withApplets)?.test(text)).toBe(true),
+  );
+
+  it.each(['gizmo', 'GIZMO', 'Gizmos', 'MyWidget', 'database'])(
+    'ignores %s (whole words, case-sensitive)',
+    (text) => expect(appletNamePattern(withApplets)?.test(text)).toBe(false),
+  );
+
+  it('is null without applets', () => {
+    expect(appletNamePattern(brand)).toBeNull();
+  });
+
+  it('reports applet names outside the allowed files, in content and paths', () => {
+    const contents = {
+      'packages/brand/brand.json': '{ "applets": { "database": { "name": "Gizmo" } } }',
+      'CHANGELOG.md': '## Gizmo 1.0',
+      'README.md': '{brand} starts with {applet.database}.\nTry Widget.',
+      'src/applets/database/applet.ts': "id: 'database'",
+      'docs/gizmo-guide.md': 'lowercase is fine',
+      'docs/Gizmo.png': null,
+    };
+    expect(
+      findBrandMentions({
+        files: Object.keys(contents),
+        read: (file) => contents[file] ?? null,
+        brand: withApplets,
+      }),
+    ).toEqual([
+      { file: 'README.md', line: 2, text: 'Try Widget.' },
+      { file: 'docs/Gizmo.png', line: 0, text: '(file path)' },
     ]);
   });
 });

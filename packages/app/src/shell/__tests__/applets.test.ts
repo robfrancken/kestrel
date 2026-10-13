@@ -1,7 +1,7 @@
-import { brand } from '@suite/brand';
+import { appletFullTitle, appletTitle, brand } from '@suite/brand';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import nebulaApplet from '../../applets/nebula/applet';
+import databaseApplet from '../../applets/database/applet';
 import { createShellI18n } from '../../i18n';
 import { discoverFeatureLocales } from '../registry';
 import { fixtureCatalog, fixtureFeature } from './fixtures/everything';
@@ -37,25 +37,25 @@ const ctrlAlt = (k: string, code: string): void => key(k, { code, ctrlKey: true,
 const withLabs = (storage = memoryStorage()) =>
   mountTestApp({
     storage,
-    applets: [nebulaApplet, labsApplet],
+    applets: [databaseApplet, labsApplet],
     features: [fixtureFeature, labsFeature],
     catalogs: [fixtureCatalog, labsCatalog],
   });
 
-describe('with only Nebula', () => {
-  it('hides the switcher and runs everything as the Nebula applet', async () => {
+describe('with only the database applet', () => {
+  it('hides the switcher and runs everything as the database applet', async () => {
     app = await mountTestApp();
-    expect(app.shell.registry.applets.map((a) => a.id)).toEqual(['nebula']);
+    expect(app.shell.registry.applets.map((a) => a.id)).toEqual(['database']);
     expect(byTestId('shell.switcher')).toBeNull();
-    expect(byTestId('shell.applet.nebula')).not.toBeNull();
-    expect(app.shell.context.get('applet.id')).toBe('nebula');
+    expect(byTestId('shell.applet.database')).not.toBeNull();
+    expect(app.shell.context.get('applet.id')).toBe('database');
   });
 
   it('keeps ⌥⌘1–9 inert', async () => {
     app = await mountTestApp();
     ctrlAlt('1', 'Digit1');
     await settle();
-    expect(app.shell.workspace.activeApplet).toBe('nebula');
+    expect(app.shell.workspace.activeApplet).toBe('database');
     expect(app.shell.commands.enabled('app.switchApplet1')).toBe(false);
   });
 });
@@ -63,12 +63,12 @@ describe('with only Nebula', () => {
 describe('with a second applet', () => {
   it('shows the switcher in order and switches on click', async () => {
     app = await withLabs();
-    expect(byTestId('shell.switcher.nebula')?.getAttribute('aria-current')).toBe('page');
+    expect(byTestId('shell.switcher.database')?.getAttribute('aria-current')).toBe('page');
     expect(
       [...document.querySelectorAll('[data-testid^="shell.switcher."]')].map((el) =>
         el.getAttribute('data-testid'),
       ),
-    ).toEqual(['shell.switcher.nebula', 'shell.switcher.labs']);
+    ).toEqual(['shell.switcher.database', 'shell.switcher.labs']);
     byTestId('shell.switcher.labs')?.click();
     await settle();
     expect(app.shell.workspace.activeApplet).toBe('labs');
@@ -83,11 +83,11 @@ describe('with a second applet', () => {
     await settle();
     expect(app.shell.workspace.activeApplet).toBe('labs');
     const goTo = app.shell.commands.paletteCommands().map((c) => c.id);
-    expect(goTo).toContain('app.goToApplet.nebula');
+    expect(goTo).toContain('app.goToApplet.database');
     expect(goTo).not.toContain('app.goToApplet.labs');
     ctrlAlt('1', 'Digit1');
     await settle();
-    expect(app.shell.workspace.activeApplet).toBe('nebula');
+    expect(app.shell.workspace.activeApplet).toBe('database');
   });
 
   it("scopes an applet's commands, panels and welcome view to it", async () => {
@@ -103,7 +103,7 @@ describe('with a second applet', () => {
     expect(labsRuns).toEqual([]);
     await app.shell.commands.run('labsBench.everywhere', undefined, 'palette');
     expect(labsRuns).toEqual(['everywhere']);
-    expect(app.shell.workspace.activeApplet).toBe('nebula');
+    expect(app.shell.workspace.activeApplet).toBe('database');
   });
 
   it('switches to another applet when its command is executed by id', async () => {
@@ -116,7 +116,7 @@ describe('with a second applet', () => {
     });
   });
 
-  it("keeps Nebula's tabs and each applet's layout while switching, and across a reload", async () => {
+  it("keeps the database applet's tabs and each applet's layout while switching, and across a reload", async () => {
     const storage = memoryStorage();
     app = await withLabs(storage);
     await openConnection(app, CONNECTION_IDS.localSqlite);
@@ -131,7 +131,7 @@ describe('with a second applet', () => {
     await app.shell.commands.execute('app.switchApplet', { appletId: 'labs' });
     expect(app.shell.workspace.layout.sidebarWidth).toBe(260);
     app.shell.workspace.layout.sidebarWidth = 222;
-    await app.shell.commands.execute('app.switchApplet', { appletId: 'nebula' });
+    await app.shell.commands.execute('app.switchApplet', { appletId: 'database' });
     await settle();
     expect(app.shell.workspace.layout.sidebarWidth).toBe(300);
     expect(app.shell.workspace.tabs.map((t) => t.title)).toEqual(['kept']);
@@ -144,7 +144,7 @@ describe('with a second applet', () => {
     await settle();
     expect(app.shell.workspace.activeApplet).toBe('labs');
     expect(app.shell.workspace.layout.sidebarWidth).toBe(222);
-    await app.shell.commands.execute('app.switchApplet', { appletId: 'nebula' });
+    await app.shell.commands.execute('app.switchApplet', { appletId: 'database' });
     expect(app.shell.workspace.layout.sidebarWidth).toBe(300);
     expect(app.shell.workspace.tabs.map((t) => t.title)).toEqual(['kept']);
   });
@@ -157,7 +157,7 @@ describe('with a second applet', () => {
     app.unmount();
     app = await mountTestApp({ storage });
     await settle();
-    expect(app.shell.workspace.activeApplet).toBe('nebula');
+    expect(app.shell.workspace.activeApplet).toBe('database');
     expect(Object.keys(app.shell.workspace.applets)).toEqual(['labs']);
     await settle(650);
     const saved = await app.shell.core.client.workspace.load({ windowId: app.shell.workspace.windowId });
@@ -171,9 +171,9 @@ describe('{brand} in UI text', () => {
     expect(app.shell.i18n.global.t('labs.brand')).toBe(`${brand.name} Labs`);
   });
 
-  it("discovers the Nebula applet's strings", () => {
+  it("discovers the database applet's strings", () => {
     const i18n = createShellI18n(discoverFeatureLocales());
-    expect(i18n.global.t('nebula.title')).toBe('Nebula · Databases');
-    expect(i18n.global.t('nebula.fullTitle')).toBe(`${brand.name} Nebula`);
+    expect(i18n.global.t('database.title')).toBe(appletTitle('database'));
+    expect(i18n.global.t('database.fullTitle')).toBe(appletFullTitle('database'));
   });
 });
