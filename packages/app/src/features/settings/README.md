@@ -5,7 +5,6 @@ Settings, keymap and themes (WP 2.7, APP-3, APP-4, APP-7, APP-8): a suite-wide f
 | Command                    | Shortcut    | What it does                                                                |
 | -------------------------- | ----------- | --------------------------------------------------------------------------- |
 | `settings.open`            | ⌘, / Ctrl+, | Opens settings; `{ section?: string }` opens at a section id                |
-| `settings.toggleTheme`     | —           | Switches between light and dark (palette)                                   |
 | `settings.copyDiagnostics` | —           | Copies `app.diagnostics` (palette, Help menu, the Privacy section's button) |
 
 ## The settings window

@@ -3,6 +3,7 @@ import { CommonBadge, CommonButton } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import ShortcutHint from '../../../../../shared/components/ShortcutHint.vue';
 import type { ResultEditing } from './use-result-editing';
 
 // An editable result's actions in its header bar (WP 3.1): add and delete rows, the pending-changes badge, review &
@@ -33,6 +34,7 @@ const id = (name: string): string => `query.result.${props.resultId}.edits.${nam
       </CommonBadge>
       <CommonButton class="h-6 text-xs" :data-testid="id('review')" @click="editing.review.start()">
         {{ t('query.edits.review') }}
+        <ShortcutHint command-id="query.commitEdits" aria-hidden="true" />
       </CommonButton>
       <CommonButton
         variant="ghost"

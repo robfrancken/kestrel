@@ -6,7 +6,7 @@
       "saveDialog": "Save query…"
     },
     "panel": {
-      "title": "Saved",
+      "title": "Saved queries",
       "tree": "Saved queries"
     },
     "search": {
@@ -20,18 +20,18 @@
     },
     "global": "All connections",
     "query": {
-      "open": "Open in new tab",
-      "rename": "Rename",
+      "open": "Open in new query tab",
+      "rename": "Rename…",
       "move": "Move to folder",
       "moveTo": "Move {name} to",
-      "delete": "Delete"
+      "delete": "Delete…"
     },
     "folder": {
       "expand": "Expand {name}",
       "collapse": "Collapse {name}",
-      "rename": "Rename folder",
+      "rename": "Rename folder…",
       "move": "Move folder",
-      "delete": "Delete folder"
+      "delete": "Delete folder…"
     },
     "topLevel": "Top level",
     "rename": {

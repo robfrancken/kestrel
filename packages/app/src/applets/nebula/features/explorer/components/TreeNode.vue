@@ -69,7 +69,7 @@ const runs = computed(() =>
     :aria-level="row.depth + 1"
     :aria-expanded="expandable ? open : undefined"
     :aria-selected="selected"
-    :aria-disabled="kind === null ? true : undefined"
+    :aria-disabled="kind === null && row.type !== 'error' ? true : undefined"
     class="flex cursor-default items-center gap-1 pr-2 text-sm select-none"
     :class="selected ? 'bg-sidebar-accent text-sidebar-accent-foreground' : 'hover:bg-sidebar-accent/50'"
     :style="{ height: `${size}px`, paddingLeft: `${8 + row.depth * 12}px` }"
@@ -101,13 +101,12 @@ const runs = computed(() =>
     <span v-else-if="row.type === 'loading'" class="text-muted-foreground flex items-center gap-1.5 text-xs">
       <CommonSpinner class="size-3" />{{ t('explorer.tree.loading') }}
     </span>
-    <span
-      v-else-if="row.type === 'error'"
-      class="text-destructive truncate text-xs"
-      :title="row.error.message"
-    >
-      {{ t('explorer.tree.failed', { message: row.error.message }) }}
-    </span>
+    <template v-else-if="row.type === 'error'">
+      <span class="text-destructive truncate text-xs" :title="row.error.message">
+        {{ t('explorer.tree.failed', { message: row.error.message }) }}
+      </span>
+      <span class="ml-auto shrink-0 text-xs underline">{{ t('explorer.tree.retry') }}</span>
+    </template>
     <span v-else class="text-muted-foreground text-xs">{{ t('explorer.tree.empty') }}</span>
   </div>
 </template>

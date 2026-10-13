@@ -56,7 +56,7 @@ Changed cells are highlighted, and the toolbar shows how many changes are waitin
 
 ### Review and commit
 
-Click **Review & commit**, or press <kbd>⌘S</kbd> on macOS or <kbd>Ctrl+S</kbd> on Windows and Linux. The review shows every statement that will run, exactly as it will run. Commit runs them all in one transaction: either every change is saved or none is. To throw the changes away, click **Discard**.
+Click **Review and commit**, or press <kbd>⌘S</kbd> on macOS or <kbd>Ctrl+S</kbd> on Windows and Linux. The review shows every statement that will run, exactly as it will run. Commit runs them all in one transaction: either every change is saved or none is. To throw the changes away, click **Discard**.
 
 On a production connection, or when safe mode asks for it, you confirm before the changes run. See [Safety](./safety.md).
 

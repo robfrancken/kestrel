@@ -81,7 +81,7 @@ Every action in {brand} is a command, and every command can have a shortcut. Thi
 - **Search by command or shortcut** filters the list.
 - **Change** records a new shortcut: press the keys, or Escape to cancel.
 - If the keys already belong to another command, {brand} says so. Choose **Use it for …** to move the shortcut, or **Keep it for …** to leave it where it was.
-- **Unbind** removes a command's shortcut. **Reset** puts back its default.
+- **Remove shortcut** removes a command's shortcut. **Reset** puts back its default.
 - **Reset all shortcuts** puts every shortcut back to its default.
 
 Shortcuts you've changed are marked **Custom**. They are saved with your settings, so **Export settings** takes them along.

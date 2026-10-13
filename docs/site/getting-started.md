@@ -44,13 +44,13 @@ Production databases usually sit behind a bastion host and deserve extra care. {
 
 Set the connection's **Environment** to **production**. That changes three things:
 
-- **Safe mode.** Unless you choose otherwise, production connections use **Confirm all writes**: {brand} shows you the exact statements and asks before anything that changes data. Local, development and testing connections confirm only destructive statements, such as `DROP` or a `DELETE` without a `WHERE`.
+- **Safe mode.** Unless you choose otherwise, production connections use **Confirm writes**: {brand} shows you the exact statements and asks before anything that changes data. Local, development and testing connections confirm only destructive statements, such as `DROP` or a `DELETE` without a `WHERE`.
 - **Typed confirmation.** Before a destructive statement runs on production, you type the connection's name to confirm.
 - **Visible cues.** The status bar shows a red **PRODUCTION** badge, and the window title ends in "— production". You can't mistake it for your local copy.
 
 You can pick another level under **Safe mode**, including **Read-only**, which refuses anything that isn't a read, in the app and in the database itself. [Safety](./guide/safety.md) explains every level.
 
-You can also give the connection a **Color**. Its environment badge uses that colour instead of the environment's, except on production, which is always red.
+You can also give the connection a **Colour**. Its environment badge uses that colour instead of the environment's, except on production, which is always red.
 
 ### 2. Add the SSH tunnel
 

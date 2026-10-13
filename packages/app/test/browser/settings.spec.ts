@@ -67,21 +67,19 @@ test('rebinds a command and the palette shows it; the new shortcut runs it', asy
   await openSettings(page);
   await page.getByTestId('settings.sections.keymap').click();
   await page.getByTestId('settings.keymap.search').fill('toggle light and dark');
-  const row = page.getByTestId('settings.keymap.row.settings.toggleTheme');
-  await expect(row.getByTestId('settings.keymap.row.settings.toggleTheme.binding')).toContainText(
-    'Not bound',
-  );
-  await page.getByTestId('settings.keymap.settings.toggleTheme.record').click();
+  const row = page.getByTestId('settings.keymap.row.app.toggleTheme');
+  await expect(row.getByTestId('settings.keymap.row.app.toggleTheme.binding')).toContainText('Not bound');
+  await page.getByTestId('settings.keymap.app.toggleTheme.record').click();
   await expect(page.getByTestId('settings.keymap.recorder')).toBeFocused();
   await page.keyboard.press('ControlOrMeta+Alt+KeyY');
-  await expect(row.getByTestId('settings.keymap.row.settings.toggleTheme.source')).toContainText('Custom');
+  await expect(row.getByTestId('settings.keymap.row.app.toggleTheme.source')).toContainText('Custom');
   await page.screenshot({ path: testInfo.outputPath('settings-keymap.png') });
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('settings.view')).toBeHidden();
 
   await openPalette(page);
   await page.getByTestId('shell.palette.input').fill('toggle light and dark');
-  await expect(page.getByTestId('shared.shortcut.settings.toggleTheme')).toBeVisible();
+  await expect(page.getByTestId('shared.shortcut.app.toggleTheme')).toBeVisible();
   await page.keyboard.press('Escape');
   const dark = await page.locator('html').evaluate((el) => el.classList.contains('dark'));
   await page.keyboard.press('ControlOrMeta+Alt+KeyY');
