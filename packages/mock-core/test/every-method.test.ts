@@ -327,9 +327,6 @@ describe('every RPC method', () => {
       }),
     );
 
-    // servers: UNSUPPORTED until WP 7.3 (suite integration I3) implements them.
-    const unsupported = async (method: CoreMethodName, run: () => Promise<unknown>) =>
-      expect(call(method, run), method).rejects.toMatchObject({ code: 'UNSUPPORTED' });
     const serverDraft = {
       name: 'web',
       host: 'web.example.com',
@@ -365,12 +362,12 @@ describe('every RPC method', () => {
     );
     await call('projects.unlink', () => core.projects.unlink(linkRef));
     await call('projects.remove', () => core.projects.remove({ projectId: project.id }));
-    await unsupported('servers.list', () => core.servers.list());
-    await unsupported('servers.get', () => core.servers.get({ id: 's1' }));
-    await unsupported('servers.create', () => core.servers.create({ draft: serverDraft }));
-    await unsupported('servers.update', () => core.servers.update({ id: 's1', draft: serverDraft }));
-    await unsupported('servers.remove', () => core.servers.remove({ id: 's1' }));
-    await unsupported('servers.test', () => core.servers.test({ id: 's1' }));
+    const server = await call('servers.create', () => core.servers.create({ draft: serverDraft }));
+    await call('servers.list', () => core.servers.list());
+    await call('servers.get', () => core.servers.get({ id: server.id }));
+    await call('servers.update', () => core.servers.update({ id: server.id, draft: serverDraft }));
+    await call('servers.test', () => core.servers.test({ id: server.id }));
+    await call('servers.remove', () => core.servers.remove({ id: server.id }));
 
     expect([...called].sort()).toEqual((Object.keys(CORE_METHODS) as CoreMethodName[]).sort());
   }, 20_000);
