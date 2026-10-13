@@ -21,7 +21,7 @@ async function editResult(page: Page, core: CoreClient, connectionId: string, na
   await welcome.connect(name);
   await explorer.expectConnected(name);
   await shell.runCommand('New query', 'query.newTab');
-  await editor.type('SELECT * FROM ft_customers ORDER BY id');
+  await editor.type('SELECT * FROM suite_customers ORDER BY id');
   await editor.run();
   const results = new Grid(page, page.getByTestId('grid.root').last());
   await results.waitForRows();
@@ -42,11 +42,11 @@ async function editResult(page: Page, core: CoreClient, connectionId: string, na
   await editAction(page, 'review').click();
   const statements = (await editsReview.statementTexts()).join('\n');
   expect(statements).toMatch(/DELETE FROM/i);
-  expect(statements).toMatch(/UPDATE .*ft_customers/i);
-  expect(statements).toMatch(/INSERT INTO .*ft_customers/i);
+  expect(statements).toMatch(/UPDATE .*suite_customers/i);
+  expect(statements).toMatch(/INSERT INTO .*suite_customers/i);
   await editsReview.commit();
   await expect(editAction(page, 'pending')).toBeHidden();
-  expect(await querySql(core, connectionId, 'SELECT id, name FROM ft_customers ORDER BY id')).toEqual([
+  expect(await querySql(core, connectionId, 'SELECT id, name FROM suite_customers ORDER BY id')).toEqual([
     [1, 'Ada Lovelace'],
     [2, 'Grace'],
     [4, 'Edsger'],
@@ -58,7 +58,9 @@ async function editResult(page: Page, core: CoreClient, connectionId: string, na
   expect(await results.cellText(0, 'name')).toBe('Ada Lovelace');
 
   // A join isn't editable, and says why.
-  await editor.type('SELECT c.id, o.amount FROM ft_customers c JOIN ft_orders o ON o.customer_id = c.id');
+  await editor.type(
+    'SELECT c.id, o.amount FROM suite_customers c JOIN suite_orders o ON o.customer_id = c.id',
+  );
   await editor.run();
   await expect(page.locator('[data-testid^="query.result."][data-testid$=".notEditable"]')).toContainText(
     'more than one table',

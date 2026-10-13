@@ -93,7 +93,7 @@ describe.each(SERVERS)('connect to $label', (server: Server) => {
   });
 
   it('maps an unknown database to DATABASE_NOT_FOUND', async () => {
-    await expect(connect(server, { database: 'ft_no_such_database' })).rejects.toMatchObject({
+    await expect(connect(server, { database: 'suite_no_such_database' })).rejects.toMatchObject({
       code: 'DATABASE_NOT_FOUND',
     });
   });

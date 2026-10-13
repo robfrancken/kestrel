@@ -100,7 +100,7 @@ describe('toCellValue', () => {
   });
 
   it('keeps enums as text and everything else as other', () => {
-    expect(toCellValue('happy', enumType(90001, 'ft_mood'))).toBe('happy');
+    expect(toCellValue('happy', enumType(90001, 'suite_mood'))).toBe('happy');
     expect(value('10.0.0.1', OID.inet)).toEqual({ $t: 'other', v: '10.0.0.1', typeName: 'inet' });
     expect(value('(1,2)', OID.point)).toEqual({ $t: 'other', v: '(1,2)', typeName: 'point' });
     expect(value('$1.00', OID.money)).toEqual({ $t: 'other', v: '$1.00', typeName: 'money' });
@@ -117,7 +117,7 @@ describe('toCellValue', () => {
     ]);
     expect(type(OID.int4Array)).toMatchObject({ name: 'int4[]', kind: 'array' });
     expect(type(OID.timestamptz)).toMatchObject({ name: 'timestamptz', kind: 'timestamp' });
-    expect(enumType(90001, 'ft_mood')).toMatchObject({ name: 'ft_mood', kind: 'enum' });
+    expect(enumType(90001, 'suite_mood')).toMatchObject({ name: 'suite_mood', kind: 'enum' });
   });
 });
 

@@ -57,7 +57,7 @@ test('opens a seeded table', async ({ page, core, dataDir, databases }) => {
   const { welcome, explorer } = pagesFor(page);
   const connection = await sqliteConnection(core, dataDir, { name: 'shop' });
   await loadFixture(core, connection.id, 'sqlite');
-  const pg = await databases.create('postgres'); // a fresh ft_… database, dropped after the test
+  const pg = await databases.create('postgres'); // a fresh suite_… database, dropped after the test
   await loadFixture(core, pg.connection.id, 'postgres');
   await reloadApp(page); // the UI reads connections at start-up
   await welcome.connect('shop');
@@ -73,7 +73,7 @@ test('opens a seeded table', async ({ page, core, dataDir, databases }) => {
   connections saved after it started: call `reloadApp(page)` before you use them in the UI.
 - **Requirements:** `sqlite`, `postgres`, `mysql`, `mariadb`, `ssh`. Linux CI has them all; macOS and Windows CI
   have `sqlite`, `postgres` and `mysql`.
-- **Fixture data:** `ft_customers` (3 rows) and `ft_orders` (3 rows) on every engine, named like the drivers'
+- **Fixture data:** `suite_customers` (3 rows) and `suite_orders` (3 rows) on every engine, named like the drivers'
   conformance objects.
 - **Isolation:** never share files, connections or databases between tests; tests run in parallel.
 - **No fixed sleeps.** Wait for a condition: `await expect(locator).toBeVisible()`, `await expect.poll(fn)`.

@@ -3,34 +3,34 @@ import type { CoreClient } from '@suite/rpc';
 
 // Fixture data and a SQL runner over the core client (WP 2.9 item 2). Everything goes through `query.run`, so the
 // core's safety gate sees it. The fixture is a small subset of the drivers' conformance objects (02 §7.6), with the
-// same names, so specs can rely on `ft_customers` and `ft_orders` on every engine.
+// same names, so specs can rely on `suite_customers` and `suite_orders` on every engine.
 
 export type FixtureEngine = 'sqlite' | 'postgres' | 'mysql' | 'mariadb';
 
-const CUSTOMERS = `INSERT INTO ft_customers (id, email, name) VALUES
+const CUSTOMERS = `INSERT INTO suite_customers (id, email, name) VALUES
   (1, 'ada@example.com', 'Ada'), (2, 'grace@example.com', 'Grace'), (3, 'linus@example.com', 'Linus')`;
-const ORDERS = `INSERT INTO ft_orders (id, customer_id, amount) VALUES (1, 1, 12.5), (2, 1, 7), (3, 2, 30)`;
+const ORDERS = `INSERT INTO suite_orders (id, customer_id, amount) VALUES (1, 1, 12.5), (2, 1, 7), (3, 2, 30)`;
 
 const mysqlFixture = [
-  'CREATE TABLE ft_customers (id INT PRIMARY KEY, email VARCHAR(200) NOT NULL UNIQUE, name VARCHAR(200) NOT NULL)',
-  `CREATE TABLE ft_orders (id INT PRIMARY KEY, customer_id INT NOT NULL, amount DECIMAL(10, 2) NOT NULL,
-    FOREIGN KEY (customer_id) REFERENCES ft_customers (id) ON DELETE CASCADE)`,
+  'CREATE TABLE suite_customers (id INT PRIMARY KEY, email VARCHAR(200) NOT NULL UNIQUE, name VARCHAR(200) NOT NULL)',
+  `CREATE TABLE suite_orders (id INT PRIMARY KEY, customer_id INT NOT NULL, amount DECIMAL(10, 2) NOT NULL,
+    FOREIGN KEY (customer_id) REFERENCES suite_customers (id) ON DELETE CASCADE)`,
   CUSTOMERS,
   ORDERS,
 ];
 
 export const FIXTURE_SQL: Record<FixtureEngine, string[]> = {
   sqlite: [
-    'CREATE TABLE ft_customers (id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL)',
-    `CREATE TABLE ft_orders (id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL
-      REFERENCES ft_customers (id) ON DELETE CASCADE, amount NUMERIC NOT NULL)`,
+    'CREATE TABLE suite_customers (id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL)',
+    `CREATE TABLE suite_orders (id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL
+      REFERENCES suite_customers (id) ON DELETE CASCADE, amount NUMERIC NOT NULL)`,
     CUSTOMERS,
     ORDERS,
   ],
   postgres: [
-    'CREATE TABLE ft_customers (id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL)',
-    `CREATE TABLE ft_orders (id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL
-      REFERENCES ft_customers (id) ON DELETE CASCADE, amount NUMERIC(10, 2) NOT NULL)`,
+    'CREATE TABLE suite_customers (id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL)',
+    `CREATE TABLE suite_orders (id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL
+      REFERENCES suite_customers (id) ON DELETE CASCADE, amount NUMERIC(10, 2) NOT NULL)`,
     CUSTOMERS,
     ORDERS,
   ],

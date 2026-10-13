@@ -26,7 +26,7 @@ describe('live theme', () => {
     await typeInto(control('appearance.density'), 'comfortable');
     expect(root.dataset['density']).toBe('comfortable');
     await typeInto(control('appearance.uiFontSize'), '16');
-    expect(root.style.getPropertyValue('--ft-ui-font-size')).toBe('16px');
+    expect(root.style.getPropertyValue('--suite-ui-font-size')).toBe('16px');
     // Still the same view: nothing reloaded.
     expect(byTestId('settings.view')).not.toBeNull();
   });
@@ -36,11 +36,11 @@ describe('live theme', () => {
     await openSettings(app, 'editor');
     await typeInto(control('editor.fontFamily'), 'Fira Code');
     await typeInto(control('editor.fontSize'), '15');
-    expect(root.style.getPropertyValue('--ft-editor-font-family')).toBe('Fira Code');
-    expect(root.style.getPropertyValue('--ft-editor-font-size')).toBe('15px');
+    expect(root.style.getPropertyValue('--suite-editor-font-family')).toBe('Fira Code');
+    expect(root.style.getPropertyValue('--suite-editor-font-size')).toBe('15px');
     byTestId('settings.sections.grid')?.click();
     await settle();
     await typeInto(control('grid.fontSize'), '14');
-    expect(root.style.getPropertyValue('--ft-grid-font-size')).toBe('14px');
+    expect(root.style.getPropertyValue('--suite-grid-font-size')).toBe('14px');
   });
 });

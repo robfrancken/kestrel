@@ -168,7 +168,7 @@ const setMenu = (id: string, open: boolean): void => {
       :aria-expanded="row.kind === 'group' ? row.expanded : undefined"
       :tabindex="row.id === tabStop ? 0 : -1"
       draggable="true"
-      class="group/row hover:bg-accent focus-visible:ring-ring flex h-[var(--ft-sidebar-row-height,24px)] min-w-0 cursor-default items-center gap-1.5 rounded pr-1 outline-none focus-visible:ring-2"
+      class="group/row hover:bg-accent focus-visible:ring-ring flex h-[var(--suite-sidebar-row-height,24px)] min-w-0 cursor-default items-center gap-1.5 rounded pr-1 outline-none focus-visible:ring-2"
       :class="{
         'border-t-primary border-t-2': dropTarget?.id === row.id && dropTarget.position === 'before',
         'border-b-primary border-b-2': dropTarget?.id === row.id && dropTarget.position === 'after',

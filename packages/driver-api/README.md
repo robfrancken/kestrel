@@ -40,7 +40,7 @@ runConformanceSuite(fixture, {
 });
 ```
 
-It creates the database through the fixture, runs `setupSql`, runs the groups in `CONFORMANCE_GROUPS` order (connect, errors, streaming, cancel, typeSamples, literals, nullVsEmpty, introspection, introspectionStatements, ddlRoundTrip, filters, count, rowChanges, structure, transactions, readOnly, notices, timestamps), and drops the database. The filter, count, row-change and structure groups create their own probe tables through the driver's dialect, so the fixture only provides the standard objects of 02 §7.6. The suite relies on `ft_customers` having an integer primary key and a unique `email`, and on `ft_types` having an increasing integer `id`.
+It creates the database through the fixture, runs `setupSql`, runs the groups in `CONFORMANCE_GROUPS` order (connect, errors, streaming, cancel, typeSamples, literals, nullVsEmpty, introspection, introspectionStatements, ddlRoundTrip, filters, count, rowChanges, structure, transactions, readOnly, notices, timestamps), and drops the database. The filter, count, row-change and structure groups create their own probe tables through the driver's dialect, so the fixture only provides the standard objects of 02 §7.6. The suite relies on `suite_customers` having an integer primary key and a unique `email`, and on `suite_types` having an increasing integer `id`.
 
 Name driver test files `*.conformance.test.ts`: `pnpm test` skips them because they need Docker. FakeDriver's own run is `test/fake-conformance.test.ts`, which `pnpm test` includes.
 

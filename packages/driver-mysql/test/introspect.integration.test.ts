@@ -47,7 +47,7 @@ const options = (): ExecuteOptions => ({
 });
 
 describe.each(SERVERS)('introspection: $label', (server: TestServer) => {
-  const database = `ft_intro_${randomBytes(3).toString('hex')}`;
+  const database = `suite_intro_${randomBytes(3).toString('hex')}`;
   const other = `${database}_other`;
   const q = (name: string) => `\`${database}\`.\`${name.replace(/`/g, '``')}\``;
   const ref = (name: string, kind: ObjectKind = 'table', db: string | null = database): ObjectRef => ({

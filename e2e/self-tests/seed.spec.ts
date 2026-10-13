@@ -15,7 +15,7 @@ test('a SQLite connection on a temp file, with the fixture loaded', async ({ cor
   const connection = await sqliteConnection(core, dataDir);
   expect(connection.file?.startsWith(dataDir)).toBe(true);
   await loadFixture(core, connection.id, 'sqlite');
-  expect(await querySql(core, connection.id, 'SELECT COUNT(*) FROM ft_customers')).toEqual([[3]]);
+  expect(await querySql(core, connection.id, 'SELECT COUNT(*) FROM suite_customers')).toEqual([[3]]);
 });
 
 for (const engine of ['postgres', 'mysql'] as const) {
@@ -24,9 +24,9 @@ for (const engine of ['postgres', 'mysql'] as const) {
 
     test('is created per test, gets the fixture, and is dropped afterwards', async ({ core, databases }) => {
       const { name, connection } = await databases.create(engine, 'e2e_seed');
-      expect(name).toMatch(/^ft_\d{10}[a-z0-9]{4}_e2e_seed$/);
+      expect(name).toMatch(/^suite_\d{10}[a-z0-9]{4}_e2e_seed$/);
       await loadFixture(core, connection.id, engine);
-      expect(await querySql(core, connection.id, 'SELECT COUNT(*) AS n FROM ft_customers')).toEqual([[3]]);
+      expect(await querySql(core, connection.id, 'SELECT COUNT(*) AS n FROM suite_customers')).toEqual([[3]]);
       await databases.dropAll();
       const admin = engine === 'postgres' ? await postgresConnection(core) : await mysqlConnection(core);
       const list =
@@ -82,11 +82,11 @@ test.describe('parallel tests', () => {
       await runSql(
         core,
         connection.id,
-        `INSERT INTO ft_customers (id, email, name) VALUES (99, '${name}@x', '${name}')`,
+        `INSERT INTO suite_customers (id, email, name) VALUES (99, '${name}@x', '${name}')`,
       );
       const { connections } = await core.connections.list();
       expect(connections.map((item) => item.name)).toEqual([name]);
-      expect(await querySql(core, connection.id, 'SELECT name FROM ft_customers WHERE id = 99')).toEqual([
+      expect(await querySql(core, connection.id, 'SELECT name FROM suite_customers WHERE id = 99')).toEqual([
         [name],
       ]);
     });

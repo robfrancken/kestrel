@@ -22,7 +22,7 @@ async function timed<T>(fn: () => Promise<T>): Promise<[T, number]> {
 describe.skipIf(!process.env['SUITE_BENCH']).each(BENCH_SERVERS)(
   'large schema: $label',
   (server: TestServer) => {
-    const database = `ft_bench_${randomBytes(3).toString('hex')}`;
+    const database = `suite_bench_${randomBytes(3).toString('hex')}`;
     let session: MysqlSession;
     const report = (line: string) => {
       const out = process.env['SUITE_BENCH_OUT'];

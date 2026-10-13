@@ -11,7 +11,7 @@ const field = (name: string, dataTypeID: number, tableID = 0, columnID = 0) => (
 });
 
 const TYPES: TypeRow[] = [
-  { oid: '90001', typname: 'ft_mood', typtype: 'e', typelem: '0', typbasetype: '0', typcategory: 'E' },
+  { oid: '90001', typname: 'suite_mood', typtype: 'e', typelem: '0', typbasetype: '0', typcategory: 'E' },
   { oid: '90002', typname: '_ft_mood', typtype: 'b', typelem: '90001', typbasetype: '0', typcategory: 'A' },
   { oid: '90003', typname: 'positive_int', typtype: 'd', typelem: '0', typbasetype: '23', typcategory: 'N' },
   { oid: '90004', typname: 'stamp', typtype: 'd', typelem: '0', typbasetype: '1184', typcategory: 'D' },
@@ -19,16 +19,23 @@ const TYPES: TypeRow[] = [
 ];
 
 const ATTRIBUTES: AttributeRow[] = [
-  { table_oid: '500', attnum: '1', attname: 'id', attnotnull: 't', relname: 'ft_orders', nspname: 'public' },
+  {
+    table_oid: '500',
+    attnum: '1',
+    attname: 'id',
+    attnotnull: 't',
+    relname: 'suite_orders',
+    nspname: 'public',
+  },
   {
     table_oid: '500',
     attnum: '2',
     attname: 'note',
     attnotnull: 'f',
-    relname: 'ft_orders',
+    relname: 'suite_orders',
     nspname: 'public',
   },
-  { table_oid: '600', attnum: '1', attname: 'id', attnotnull: 't', relname: 'Weird', nspname: 'ft_other' },
+  { table_oid: '600', attnum: '1', attname: 'id', attnotnull: 't', relname: 'Weird', nspname: 'suite_other' },
 ];
 
 function stub() {
@@ -74,8 +81,8 @@ describe('ColumnResolver', () => {
     ];
     const { columns, types } = await resolver.describe(fields, 'shop');
     expect(columns.map((c) => [c.typeName, c.kind])).toEqual([
-      ['ft_mood', 'enum'],
-      ['ft_mood[]', 'array'],
+      ['suite_mood', 'enum'],
+      ['suite_mood[]', 'array'],
       ['positive_int', 'number'],
       ['stamp', 'timestamp'],
       ['int4range', 'other'],
@@ -100,9 +107,9 @@ describe('ColumnResolver', () => {
     );
     expect(calls.attributes).toEqual([[500, 600]]);
     expect(columns.map((c) => [c.source, c.nullable])).toEqual([
-      [{ database: 'shop', schema: 'public', table: 'ft_orders', column: 'id' }, false],
-      [{ database: 'shop', schema: 'public', table: 'ft_orders', column: 'note' }, true],
-      [{ database: 'shop', schema: 'ft_other', table: 'Weird', column: 'id' }, false],
+      [{ database: 'shop', schema: 'public', table: 'suite_orders', column: 'id' }, false],
+      [{ database: 'shop', schema: 'public', table: 'suite_orders', column: 'note' }, true],
+      [{ database: 'shop', schema: 'suite_other', table: 'Weird', column: 'id' }, false],
       [null, null],
     ]);
   });

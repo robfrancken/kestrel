@@ -73,13 +73,13 @@ test(
   async ({ page, core, dataDir }) => {
     await openSqlite(page, core, dataDir);
     const editor = await newQuery(page);
-    await editor.type('SELECT name FROM ft_customers');
-    await expect.poll(() => editor.tokenColor('SELECT')).not.toBe(await editor.tokenColor('ft_customers'));
+    await editor.type('SELECT name FROM suite_customers');
+    await expect.poll(() => editor.tokenColor('SELECT')).not.toBe(await editor.tokenColor('suite_customers'));
 
-    await editor.type('SELECT * FROM ft_cu');
-    await expect(editor.completions().filter({ hasText: 'ft_customers' })).toBeVisible();
+    await editor.type('SELECT * FROM suite_cu');
+    await expect(editor.completions().filter({ hasText: 'suite_customers' })).toBeVisible();
     await page.keyboard.press('Escape');
-    await editor.type('SELECT c.em FROM ft_customers c');
+    await editor.type('SELECT c.em FROM suite_customers c');
     // Put the cursor after "c.em" and ask for completions.
     await editor.cursorTo('start');
     for (let i = 0; i < 'SELECT c.em'.length; i++) await page.keyboard.press('ArrowRight');
@@ -100,13 +100,13 @@ test.describe('on Postgres', () => {
     await runSql(
       core,
       db.connection.id,
-      "CREATE FUNCTION ft_double(x int) RETURNS int LANGUAGE sql AS 'SELECT x * 2'",
+      "CREATE FUNCTION suite_double(x int) RETURNS int LANGUAGE sql AS 'SELECT x * 2'",
     );
     await reloadApp(page);
     await openSaved(page, db.connection.name);
     const editor = await newQuery(page);
-    await editor.type('SELECT ft_dou');
-    await expect(editor.completions().filter({ hasText: 'ft_double' }).first()).toBeVisible();
+    await editor.type('SELECT suite_dou');
+    await expect(editor.completions().filter({ hasText: 'suite_double' }).first()).toBeVisible();
   });
 
   test(
@@ -145,7 +145,7 @@ test.describe('on Postgres', () => {
 });
 
 const SCRIPT =
-  'SELECT name FROM ft_customers;\nUPDATE ft_customers SET name = name WHERE id = 1;\nSELECT amount FROM ft_orders;';
+  'SELECT name FROM suite_customers;\nUPDATE suite_customers SET name = name WHERE id = 1;\nSELECT amount FROM suite_orders;';
 
 test(
   'run the statement at the cursor, a selection, or everything; a result tab per statement and messages',
@@ -227,12 +227,12 @@ test(
     await openSqlite(page, core, dataDir);
     const { shell } = pagesFor(page);
     const editor = await newQuery(page);
-    // SQLite reports a place for syntax errors (`near "ft_customers": syntax error`).
-    await editor.type('SELECT 1;\nSELECT name FORM ft_customers;');
+    // SQLite reports a place for syntax errors (`near "suite_customers": syntax error`).
+    await editor.type('SELECT 1;\nSELECT name FORM suite_customers;');
     await editor.runAll();
-    await expect((await shell.messages()).nth(1)).toContainText(/near "ft_customers": syntax error/);
+    await expect((await shell.messages()).nth(1)).toContainText(/near "suite_customers": syntax error/);
     await editor.expectErrorMarker();
-    await expect(editor.errorMarkers().first()).toHaveText(/ft_customers/);
+    await expect(editor.errorMarkers().first()).toHaveText(/suite_customers/);
   },
 );
 
@@ -244,7 +244,7 @@ test(
     const { shell } = pagesFor(page);
     const editor = await newQuery(page);
     await editor.type(
-      'SELECT email AS e2e_first FROM ft_customers;\nSELECT amount AS e2e_second FROM ft_orders;',
+      'SELECT email AS e2e_first FROM suite_customers;\nSELECT amount AS e2e_second FROM suite_orders;',
     );
     await editor.runAll();
     await expect(shell.querySummary()).toContainText('Finished');
@@ -262,7 +262,7 @@ test(
     await expect(shell.tabs()).toHaveCount(before + 1);
     await expect
       .poll(() => shell.queryEditor().text())
-      .toContain('SELECT amount AS e2e_second FROM ft_orders');
+      .toContain('SELECT amount AS e2e_second FROM suite_orders');
   },
 );
 
@@ -276,7 +276,7 @@ test(
     const connection = await openSqlite(page, core, dataDir);
     const { shell } = pagesFor(page);
     const editor = await newQuery(page);
-    await editor.type('SELECT count(*) FROM ft_orders');
+    await editor.type('SELECT count(*) FROM suite_orders');
     await shell.saveQuery('Order count', { folder: 'Reports', scope: 'connection' });
     const second = await newQuery(page);
     await second.type('SELECT 1');
@@ -302,9 +302,9 @@ test(
     await openSqlite(page, core, dataDir);
     const { shell } = pagesFor(page);
     const editor = await newQuery(page);
-    await editor.type('select id, email from ft_customers where id < 3');
+    await editor.type('select id, email from suite_customers where id < 3');
     await page.keyboard.press('Shift+Alt+F');
-    await expect.poll(() => editor.text()).toMatch(/SELECT\s+id,\s+email\s+FROM\s+ft_customers\s+WHERE/);
+    await expect.poll(() => editor.text()).toMatch(/SELECT\s+id,\s+email\s+FROM\s+suite_customers\s+WHERE/);
     await expect.poll(() => editor.text()).toContain('\n');
 
     await page.keyboard.press('ControlOrMeta+Alt+E');
@@ -319,7 +319,7 @@ test(
   async ({ page, core, dataDir }) => {
     await openSqlite(page, core, dataDir);
     const editor = await newQuery(page);
-    await editor.type('SELECT name FROM ft_customers WHERE name = name');
+    await editor.type('SELECT name FROM suite_customers WHERE name = name');
 
     // Comment toggle.
     await page.keyboard.press('ControlOrMeta+/');
@@ -333,11 +333,11 @@ test(
     for (let i = 0; i < 'name'.length; i++) await page.keyboard.press('Shift+ArrowRight');
     await page.keyboard.press('ControlOrMeta+D');
     await page.keyboard.type('email');
-    await expect.poll(() => editor.text()).toBe('SELECT email FROM ft_customers WHERE email = name');
+    await expect.poll(() => editor.text()).toBe('SELECT email FROM suite_customers WHERE email = name');
 
     // Find and replace.
-    await editor.replaceAll('ft_customers', 'ft_orders');
-    await expect.poll(() => editor.text()).toContain('FROM ft_orders');
+    await editor.replaceAll('suite_customers', 'suite_orders');
+    await expect.poll(() => editor.text()).toContain('FROM suite_orders');
   },
 );
 
@@ -372,14 +372,14 @@ test(
     await editor.run();
     await expect(shell.consoleEntries('SELECT 7 AS seven')).toHaveCount(1);
 
-    await explorer.open('ft_customers');
+    await explorer.open('suite_customers');
     await grid.waitForRows();
     await grid.edit(0, 'name', 'Ada K.');
     await tableBrowser.review();
     await editsReview.commit();
-    await expect(shell.consoleEntries(/UPDATE .*ft_customers/).first()).toBeVisible();
+    await expect(shell.consoleEntries(/UPDATE .*suite_customers/).first()).toBeVisible();
     // The table browser's own page query is there too.
-    await expect(shell.consoleEntries(/SELECT .*FROM "ft_customers"/).first()).toBeVisible();
+    await expect(shell.consoleEntries(/SELECT .*FROM "suite_customers"/).first()).toBeVisible();
   },
 );
 
@@ -406,7 +406,7 @@ test(
     await openSqlite(page, core, dataDir);
     const { shell } = pagesFor(page);
     const editor = await newQuery(page);
-    await editor.type('SELECT id, name FROM ft_customers');
+    await editor.type('SELECT id, name FROM suite_customers');
     await editor.run();
     const results = shell.resultGrid();
     await results.waitForRows();

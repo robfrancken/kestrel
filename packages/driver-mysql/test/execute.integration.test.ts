@@ -31,7 +31,7 @@ function collect(extra: Partial<ExecuteOptions> = {}) {
 }
 
 describe.each(SERVERS)('execute: $label', (server: TestServer) => {
-  const database = `ft_exec_${randomBytes(3).toString('hex')}`;
+  const database = `suite_exec_${randomBytes(3).toString('hex')}`;
   let session: MysqlSession;
   const run = async (sql: string) => {
     const { out, options } = collect();
@@ -128,7 +128,7 @@ describe.each(SERVERS)('execute: $label', (server: TestServer) => {
   });
 
   it('delivers notes from a statement without rows as notices', async () => {
-    const { notices } = await run('DROP TABLE IF EXISTS ft_no_such_table');
+    const { notices } = await run('DROP TABLE IF EXISTS suite_no_such_table');
     expect(notices).toHaveLength(1);
     expect(notices[0]).toMatch(/Unknown table/);
   });

@@ -12,18 +12,18 @@ import { openSaved, recordClipboard } from './helpers';
 
 /** Every kind of object NAV-1 and NAV-4 name, on top of the fixture tables. */
 const POSTGRES_OBJECTS = `
-CREATE TABLE ft_events (id int NOT NULL, at date NOT NULL) PARTITION BY RANGE (at);
-CREATE TABLE ft_events_2026 PARTITION OF ft_events FOR VALUES FROM ('2026-01-01') TO ('2027-01-01');
-CREATE VIEW ft_big_orders AS SELECT * FROM ft_orders WHERE amount > 10;
-CREATE MATERIALIZED VIEW ft_order_totals AS SELECT customer_id, sum(amount) AS total FROM ft_orders GROUP BY customer_id;
-CREATE FUNCTION ft_double(x int) RETURNS int LANGUAGE sql AS 'SELECT x * 2';
-CREATE PROCEDURE ft_noop() LANGUAGE sql AS 'SELECT 1';
-CREATE SEQUENCE ft_counter;
-CREATE TYPE ft_mood AS ENUM ('ok', 'meh');
-CREATE FUNCTION ft_touch() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN NEW; END';
-CREATE TRIGGER ft_orders_touch BEFORE UPDATE ON ft_orders FOR EACH ROW EXECUTE FUNCTION ft_touch();
-CREATE SCHEMA ft_other;
-CREATE TABLE ft_other.ft_elsewhere (id int PRIMARY KEY);
+CREATE TABLE suite_events (id int NOT NULL, at date NOT NULL) PARTITION BY RANGE (at);
+CREATE TABLE suite_events_2026 PARTITION OF suite_events FOR VALUES FROM ('2026-01-01') TO ('2027-01-01');
+CREATE VIEW suite_big_orders AS SELECT * FROM suite_orders WHERE amount > 10;
+CREATE MATERIALIZED VIEW suite_order_totals AS SELECT customer_id, sum(amount) AS total FROM suite_orders GROUP BY customer_id;
+CREATE FUNCTION suite_double(x int) RETURNS int LANGUAGE sql AS 'SELECT x * 2';
+CREATE PROCEDURE suite_noop() LANGUAGE sql AS 'SELECT 1';
+CREATE SEQUENCE suite_counter;
+CREATE TYPE suite_mood AS ENUM ('ok', 'meh');
+CREATE FUNCTION suite_touch() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN NEW; END';
+CREATE TRIGGER suite_orders_touch BEFORE UPDATE ON suite_orders FOR EACH ROW EXECUTE FUNCTION suite_touch();
+CREATE SCHEMA suite_other;
+CREATE TABLE suite_other.suite_elsewhere (id int PRIMARY KEY);
 `;
 
 test.describe('on Postgres', () => {
@@ -41,14 +41,14 @@ test.describe('on Postgres', () => {
       await openSaved(page, db.connection.name);
 
       const objects: [string, string][] = [
-        ['ft_customers', 'CREATE TABLE'],
-        ['ft_events_2026', 'CREATE TABLE'],
-        ['ft_big_orders', 'CREATE'],
-        ['ft_order_totals', 'MATERIALIZED VIEW'],
-        ['ft_double', 'FUNCTION'],
-        ['ft_noop', 'PROCEDURE'],
-        ['ft_orders_touch', 'TRIGGER'],
-        ['ft_counter', 'SEQUENCE'],
+        ['suite_customers', 'CREATE TABLE'],
+        ['suite_events_2026', 'CREATE TABLE'],
+        ['suite_big_orders', 'CREATE'],
+        ['suite_order_totals', 'MATERIALIZED VIEW'],
+        ['suite_double', 'FUNCTION'],
+        ['suite_noop', 'PROCEDURE'],
+        ['suite_orders_touch', 'TRIGGER'],
+        ['suite_counter', 'SEQUENCE'],
       ];
       for (const [name, ddl] of objects) {
         await explorer.filter(name);
@@ -58,13 +58,13 @@ test.describe('on Postgres', () => {
         await expect(explorer.ddlText()).toContainText(name);
       }
       // Types are listed too.
-      await explorer.filter('ft_mood');
-      await expect(explorer.node('ft_mood')).toBeVisible();
+      await explorer.filter('suite_mood');
+      await expect(explorer.node('suite_mood')).toBeVisible();
       expect(await shell.tabs().count()).toBeGreaterThanOrEqual(objects.length);
 
       // A table's menu has every action of NAV-3.
-      await explorer.filter('ft_customers');
-      await explorer.openMenu('ft_customers');
+      await explorer.filter('suite_customers');
+      await explorer.openMenu('suite_customers');
       for (const command of [
         'tableBrowser.open',
         'structure.open',
@@ -83,13 +83,13 @@ test.describe('on Postgres', () => {
 
       // Copy name, and refresh shows an object created outside the app.
       const copied = await recordClipboard(page);
-      await explorer.menu('ft_customers', 'explorer.copyName');
-      await expect.poll(copied).toContain('ft_customers');
-      await runSql(core, db.connection.id, 'CREATE TABLE ft_late (id int)');
+      await explorer.menu('suite_customers', 'explorer.copyName');
+      await expect.poll(copied).toContain('suite_customers');
+      await runSql(core, db.connection.id, 'CREATE TABLE suite_late (id int)');
       await explorer.filter('');
       await explorer.menu('public', 'explorer.refresh');
-      await explorer.filter('ft_late');
-      await expect(explorer.node('ft_late')).toBeVisible();
+      await explorer.filter('suite_late');
+      await expect(explorer.node('suite_late')).toBeVisible();
     },
   );
 
@@ -105,10 +105,10 @@ test.describe('on Postgres', () => {
       await expect(explorer.database()).toContainText(db.name);
 
       // Schemas load when expanded.
-      await explorer.expand('ft_other');
-      await expect(explorer.node('ft_elsewhere')).toBeVisible();
-      await explorer.toggleSchema('ft_other');
-      await expect(explorer.nodeById('schema.ft_other')).toHaveCount(0);
+      await explorer.expand('suite_other');
+      await expect(explorer.node('suite_elsewhere')).toBeVisible();
+      await explorer.toggleSchema('suite_other');
+      await expect(explorer.nodeById('schema.suite_other')).toHaveCount(0);
 
       await explorer.switchDatabase('postgres');
       await expect(explorer.database()).toContainText('postgres');
@@ -152,7 +152,7 @@ test(
         folderId: null,
         connectionId: null,
         order: 0,
-        sql: 'SELECT * FROM ft_customers',
+        sql: 'SELECT * FROM suite_customers',
       },
     });
     await sqliteConnection(core, dataDir, { name: 'warehouse' });
@@ -161,11 +161,11 @@ test(
 
     // A table, fuzzily.
     await openAnything.open();
-    await openAnything.search('ftord');
-    await expect(openAnything.items('ft_orders').first()).toBeVisible();
+    await openAnything.search('suord');
+    await expect(openAnything.items('suite_orders').first()).toBeVisible();
     await page.keyboard.press('Enter');
     await tableBrowser.expectOpen();
-    await expect(shell.activeTab()).toContainText('ft_orders');
+    await expect(shell.activeTab()).toContainText('suite_orders');
 
     // A saved query and a connection.
     await openAnything.open();

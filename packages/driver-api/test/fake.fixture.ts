@@ -55,7 +55,7 @@ const table = (
 const id = col('id', 'integer', { nullable: false, autoIncrement: true });
 
 const CUSTOMERS = table(
-  'ft_customers',
+  'suite_customers',
   [id, col('email', 'varchar(255)', { nullable: false }), col('name', 'text')],
   {
     uniques: [{ name: null, columns: ['email'] }],
@@ -64,7 +64,7 @@ const CUSTOMERS = table(
 );
 
 const ORDERS = table(
-  'ft_orders',
+  'suite_orders',
   [
     id,
     col('customer_id', 'integer', { nullable: false }),
@@ -78,7 +78,7 @@ const ORDERS = table(
         name: null,
         columns: ['customer_id'],
         referencedSchema: 'public',
-        referencedTable: 'ft_customers',
+        referencedTable: 'suite_customers',
         referencedColumns: ['id'],
         onUpdate: 'noAction',
         onDelete: 'cascade',
@@ -88,7 +88,7 @@ const ORDERS = table(
   },
 );
 
-const TYPES = table('ft_types', [
+const TYPES = table('suite_types', [
   id,
   col('c_int', 'integer'),
   col('c_bigint', 'bigint'),
@@ -101,7 +101,7 @@ const TYPES = table('ft_types', [
   col('c_json', 'json'),
 ]);
 
-const NOKEY = table('ft_nokey', [col('a', 'integer'), col('b', 'text')], { primaryKey: null });
+const NOKEY = table('suite_nokey', [col('a', 'integer'), col('b', 'text')], { primaryKey: null });
 
 const ref = (name: string): ObjectRef => ({
   connectionId: '',
@@ -183,8 +183,11 @@ export function createFakeFixture(): { fixture: ConformanceFixture; fake: FakeDr
       ]),
       ...insert(ORDERS, [{ customer_id: 1, status: 'paid', total: { $t: 'decimal', v: '19.99' } }]),
       ...insert(NOKEY, [{ a: 1, b: 'one' }]),
-      fakeSql.generate({ schema: 'public', name: 'ft_big' }, 100_000),
-      fakeSql.createView({ schema: 'public', name: 'ft_view' }, { schema: 'public', name: 'ft_customers' }),
+      fakeSql.generate({ schema: 'public', name: 'suite_big' }, 100_000),
+      fakeSql.createView(
+        { schema: 'public', name: 'suite_view' },
+        { schema: 'public', name: 'suite_customers' },
+      ),
     ],
     sleepSql: (seconds) => fakeSql.sleep(seconds),
     typeSamples: [

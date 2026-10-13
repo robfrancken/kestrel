@@ -12,8 +12,8 @@ import type { Flavor } from '../src/flavor';
 // The suite's time-zone test is skipped: the server converts TIMESTAMP columns to the session's time_zone by design,
 // so a session in another zone reads other text. DATETIME is never shifted; timezone.integration.test.ts proves both.
 //
-// Standard objects MySQL lacks: ft_matview (no materialized views) and ft_mood (ENUM is a column type, not a type
-// object). ft_other.ft_customers would need a second, fixed-name database on a server every worktree shares, so it is
+// Standard objects MySQL lacks: suite_matview (no materialized views) and suite_mood (ENUM is a column type, not a type
+// object). suite_other.suite_customers would need a second, fixed-name database on a server every worktree shares, so it is
 // left out; introspect.integration.test.ts covers references across databases instead.
 
 export const BIG_TABLE_ROWS = 100_000;
@@ -186,49 +186,49 @@ const SAMPLES: Sample[] = [
 ];
 
 function insertSql(flavor: Flavor, sample: Sample): string {
-  const insert = `INSERT INTO ft_types (${sample.column}) VALUES (${sample.value})`;
+  const insert = `INSERT INTO suite_types (${sample.column}) VALUES (${sample.value})`;
   if (!sample.relaxed) return insert;
   return flavor === 'mariadb'
     ? `SET STATEMENT sql_mode = '' FOR ${insert}`
     : // MySQL ignores SET_VAR(sql_mode = ''); any non-empty mode without NO_ZERO_DATE and strict mode works.
-      `INSERT /*+ SET_VAR(sql_mode = 'ALLOW_INVALID_DATES') */ INTO ft_types (${sample.column}) VALUES (${sample.value})`;
+      `INSERT /*+ SET_VAR(sql_mode = 'ALLOW_INVALID_DATES') */ INTO suite_types (${sample.column}) VALUES (${sample.value})`;
 }
 
 function setupSql(flavor: Flavor): string[] {
   const digits = Array.from({ length: 10 }, (_, d) => `(${d})`).join(',');
   return [
-    `CREATE TABLE ft_customers (
+    `CREATE TABLE suite_customers (
        id INT AUTO_INCREMENT PRIMARY KEY,
        email VARCHAR(200) NOT NULL,
        name VARCHAR(100) NULL,
        created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
-       UNIQUE KEY ft_customers_email (email)
+       UNIQUE KEY suite_customers_email (email)
      ) COMMENT 'Fixture customers'`,
-    `CREATE TABLE ft_orders (
+    `CREATE TABLE suite_orders (
        id INT AUTO_INCREMENT PRIMARY KEY,
        customer_id INT NOT NULL,
        total DECIMAL(10,2) NOT NULL DEFAULT 0.00,
        placed_at DATETIME NOT NULL,
        note VARCHAR(200) DEFAULT 'none',
-       KEY ft_orders_customer_placed (customer_id, placed_at),
-       CONSTRAINT ft_orders_customer_fk FOREIGN KEY (customer_id) REFERENCES ft_customers (id) ON DELETE CASCADE,
-       CONSTRAINT ft_orders_total_check CHECK (total >= 0)
+       KEY suite_orders_customer_placed (customer_id, placed_at),
+       CONSTRAINT suite_orders_customer_fk FOREIGN KEY (customer_id) REFERENCES suite_customers (id) ON DELETE CASCADE,
+       CONSTRAINT suite_orders_total_check CHECK (total >= 0)
      )`,
-    `CREATE TABLE ft_types (id INT AUTO_INCREMENT PRIMARY KEY, ${SAMPLES.map((s) => `${s.column} ${s.type}`).join(', ')})`,
-    'CREATE TABLE ft_nokey (a INT, b VARCHAR(20))',
+    `CREATE TABLE suite_types (id INT AUTO_INCREMENT PRIMARY KEY, ${SAMPLES.map((s) => `${s.column} ${s.type}`).join(', ')})`,
+    'CREATE TABLE suite_nokey (a INT, b VARCHAR(20))',
     `CREATE TABLE ${quoteIdentifier('Weird "Name" Tbl')} (id INT PRIMARY KEY, ${quoteIdentifier('odd `col`')} INT)`,
-    'CREATE TABLE ft_digits (d INT PRIMARY KEY)',
-    `INSERT INTO ft_digits VALUES ${digits}`,
-    'CREATE TABLE ft_big (id INT PRIMARY KEY, payload VARCHAR(20) NOT NULL)',
-    `INSERT INTO ft_big SELECT a.d + 10 * b.d + 100 * c.d + 1000 * e.d + 10000 * f.d + 1, CONCAT('row ', a.d)
-       FROM ft_digits a, ft_digits b, ft_digits c, ft_digits e, ft_digits f`,
-    "INSERT INTO ft_customers (email, name) VALUES ('ada@example.com', 'Ada'), ('alan@example.com', 'Alan')",
-    "INSERT INTO ft_orders (customer_id, total, placed_at) VALUES (1, 10.50, '2026-01-02 03:04:05')",
-    'CREATE VIEW ft_view AS SELECT id, email FROM ft_customers',
-    'CREATE FUNCTION ft_fn(x INT) RETURNS INT DETERMINISTIC RETURN x * 2',
-    'CREATE PROCEDURE ft_proc() BEGIN SELECT 1; END',
-    "CREATE TRIGGER ft_trg BEFORE INSERT ON ft_orders FOR EACH ROW SET NEW.note = COALESCE(NEW.note, 'none')",
-    ...(flavor === 'mariadb' ? ['CREATE SEQUENCE ft_seq START WITH 1 INCREMENT BY 1'] : []),
+    'CREATE TABLE suite_digits (d INT PRIMARY KEY)',
+    `INSERT INTO suite_digits VALUES ${digits}`,
+    'CREATE TABLE suite_big (id INT PRIMARY KEY, payload VARCHAR(20) NOT NULL)',
+    `INSERT INTO suite_big SELECT a.d + 10 * b.d + 100 * c.d + 1000 * e.d + 10000 * f.d + 1, CONCAT('row ', a.d)
+       FROM suite_digits a, suite_digits b, suite_digits c, suite_digits e, suite_digits f`,
+    "INSERT INTO suite_customers (email, name) VALUES ('ada@example.com', 'Ada'), ('alan@example.com', 'Alan')",
+    "INSERT INTO suite_orders (customer_id, total, placed_at) VALUES (1, 10.50, '2026-01-02 03:04:05')",
+    'CREATE VIEW suite_view AS SELECT id, email FROM suite_customers',
+    'CREATE FUNCTION suite_fn(x INT) RETURNS INT DETERMINISTIC RETURN x * 2',
+    'CREATE PROCEDURE suite_proc() BEGIN SELECT 1; END',
+    "CREATE TRIGGER suite_trg BEFORE INSERT ON suite_orders FOR EACH ROW SET NEW.note = COALESCE(NEW.note, 'none')",
+    ...(flavor === 'mariadb' ? ['CREATE SEQUENCE suite_seq START WITH 1 INCREMENT BY 1'] : []),
   ];
 }
 

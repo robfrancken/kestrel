@@ -29,9 +29,9 @@ test('launch, create a SQLite connection in the form, connect and see its tables
 
   await welcome.connect('smoke');
   await explorer.expectConnected('smoke');
-  await explorer.filter('ft_');
-  await expect(explorer.node('ft_customers')).toBeVisible();
-  await expect(explorer.node('ft_orders')).toBeVisible();
+  await explorer.filter('suite_');
+  await expect(explorer.node('suite_customers')).toBeVisible();
+  await expect(explorer.node('suite_orders')).toBeVisible();
 });
 
 test('open a table, edit a cell, commit, run a query and see the results', async ({
@@ -53,7 +53,7 @@ test('open a table, edit a cell, commit, run a query and see the results', async
   await loadFixture(core, smoke.id, 'sqlite');
 
   await welcome.connect('smoke');
-  await explorer.open('ft_customers');
+  await explorer.open('suite_customers');
   await grid.waitForRows();
   expect(await grid.cellText(0, 'name')).toBe('Ada');
   await grid.edit(0, 'name', 'Ada Lovelace');
@@ -63,12 +63,12 @@ test('open a table, edit a cell, commit, run a query and see the results', async
   await page.keyboard.press('ControlOrMeta+S');
   expect((await editsReview.statementTexts()).join('\n')).toMatch(/UPDATE/i);
   await editsReview.commit();
-  expect(await querySql(core, smoke.id, 'SELECT name FROM ft_customers WHERE id = 1')).toEqual([
+  expect(await querySql(core, smoke.id, 'SELECT name FROM suite_customers WHERE id = 1')).toEqual([
     ['Ada Lovelace'],
   ]);
 
   await shell.runCommand('New query', 'query.newTab');
-  await editor.type('SELECT name FROM ft_customers WHERE id = 1');
+  await editor.type('SELECT name FROM suite_customers WHERE id = 1');
   await editor.run();
   const results = new Grid(page, page.getByTestId('grid.root').last());
   await results.waitForRows();

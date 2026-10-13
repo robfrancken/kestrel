@@ -13,92 +13,92 @@
     },
     {
       "start": 44,
-      "end": 133,
-      "text": "CREATE TABLE ft_customers (id INTEGER PRIMARY KEY, email TEXT UNIQUE NOT NULL, note TEXT)"
+      "end": 136,
+      "text": "CREATE TABLE suite_customers (id INTEGER PRIMARY KEY, email TEXT UNIQUE NOT NULL, note TEXT)"
     },
     {
-      "start": 135,
-      "end": 198,
-      "text": "INSERT INTO ft_customers VALUES(1,'a@example.com','has orders')"
+      "start": 138,
+      "end": 204,
+      "text": "INSERT INTO suite_customers VALUES(1,'a@example.com','has orders')"
     },
     {
-      "start": 200,
-      "end": 263,
-      "text": "INSERT INTO ft_customers VALUES(2,'b@example.com','has orders')"
+      "start": 206,
+      "end": 272,
+      "text": "INSERT INTO suite_customers VALUES(2,'b@example.com','has orders')"
     },
     {
-      "start": 265,
-      "end": 320,
-      "text": "INSERT INTO ft_customers VALUES(3,'c@example.com',NULL)"
+      "start": 274,
+      "end": 332,
+      "text": "INSERT INTO suite_customers VALUES(3,'c@example.com',NULL)"
     },
     {
-      "start": 322,
-      "end": 493,
-      "text": "CREATE TABLE ft_orders (id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES ft_customers (id) ON DELETE CASCADE, total REAL CHECK (total >= 0), placed_at TEXT)"
+      "start": 334,
+      "end": 511,
+      "text": "CREATE TABLE suite_orders (id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES suite_customers (id) ON DELETE CASCADE, total REAL CHECK (total >= 0), placed_at TEXT)"
     },
     {
-      "start": 495,
-      "end": 546,
-      "text": "INSERT INTO ft_orders VALUES(1,1,10.5,'2026-01-02')"
+      "start": 513,
+      "end": 567,
+      "text": "INSERT INTO suite_orders VALUES(1,1,10.5,'2026-01-02')"
     },
     {
-      "start": 548,
-      "end": 600,
-      "text": "INSERT INTO ft_orders VALUES(2,2,200.0,'2026-01-03')"
+      "start": 569,
+      "end": 624,
+      "text": "INSERT INTO suite_orders VALUES(2,2,200.0,'2026-01-03')"
     },
     {
-      "start": 602,
-      "end": 639,
-      "text": "CREATE TABLE ft_nokey (a INT, b TEXT)"
+      "start": 626,
+      "end": 666,
+      "text": "CREATE TABLE suite_nokey (a INT, b TEXT)"
     },
     {
-      "start": 641,
-      "end": 685,
-      "text": "INSERT INTO ft_nokey VALUES(1,'order;small')"
+      "start": 668,
+      "end": 715,
+      "text": "INSERT INTO suite_nokey VALUES(1,'order;small')"
     },
     {
-      "start": 687,
-      "end": 729,
-      "text": "INSERT INTO ft_nokey VALUES(2,'order;big')"
+      "start": 717,
+      "end": 762,
+      "text": "INSERT INTO suite_nokey VALUES(2,'order;big')"
     },
     {
-      "start": 731,
-      "end": 836,
-      "text": "INSERT INTO ft_nokey VALUES(9,unistr('multi\\u000aline; -- not a comment\\u000a/* nor this */ END; BEGIN'))"
+      "start": 764,
+      "end": 872,
+      "text": "INSERT INTO suite_nokey VALUES(9,unistr('multi\\u000aline; -- not a comment\\u000a/* nor this */ END; BEGIN'))"
     },
     {
-      "start": 838,
-      "end": 938,
+      "start": 874,
+      "end": 974,
       "text": "CREATE TABLE IF NOT EXISTS \"Weird \"\"Name\"\" Tbl\" (\"Spaced Col\" TEXT, [ünï;cödé] INT, `back;tick` INT)"
     },
     {
-      "start": 940,
-      "end": 990,
+      "start": 976,
+      "end": 1026,
       "text": "INSERT INTO \"Weird \"\"Name\"\" Tbl\" VALUES('x;y',1,2)"
     },
     {
-      "start": 992,
-      "end": 1067,
-      "text": "CREATE VIEW ft_view AS SELECT id, email FROM ft_customers WHERE note <> ';'"
+      "start": 1028,
+      "end": 1109,
+      "text": "CREATE VIEW suite_view AS SELECT id, email FROM suite_customers WHERE note <> ';'"
     },
     {
-      "start": 1069,
-      "end": 1339,
-      "text": "CREATE TRIGGER ft_trg AFTER INSERT ON ft_orders FOR EACH ROW\nWHEN NEW.total > 0\nBEGIN\n  INSERT INTO ft_nokey VALUES (NEW.id, 'order;' || CASE WHEN NEW.total > 100 THEN 'big' ELSE 'small' END);\n  UPDATE ft_customers SET note = 'has orders' WHERE id = NEW.customer_id;\nEND"
+      "start": 1111,
+      "end": 1393,
+      "text": "CREATE TRIGGER suite_trg AFTER INSERT ON suite_orders FOR EACH ROW\nWHEN NEW.total > 0\nBEGIN\n  INSERT INTO suite_nokey VALUES (NEW.id, 'order;' || CASE WHEN NEW.total > 100 THEN 'big' ELSE 'small' END);\n  UPDATE suite_customers SET note = 'has orders' WHERE id = NEW.customer_id;\nEND"
     },
     {
-      "start": 1341,
-      "end": 1467,
-      "text": "CREATE TRIGGER ft_trg3 BEFORE UPDATE ON ft_nokey BEGIN\n  SELECT CASE WHEN NEW.a < 0 THEN RAISE(ABORT, 'negative; no') END;\nEND"
+      "start": 1395,
+      "end": 1527,
+      "text": "CREATE TRIGGER suite_trg3 BEFORE UPDATE ON suite_nokey BEGIN\n  SELECT CASE WHEN NEW.a < 0 THEN RAISE(ABORT, 'negative; no') END;\nEND"
     },
     {
-      "start": 1469,
-      "end": 1541,
-      "text": "CREATE INDEX ft_orders_cust_placed ON ft_orders (customer_id, placed_at)"
+      "start": 1529,
+      "end": 1607,
+      "text": "CREATE INDEX suite_orders_cust_placed ON suite_orders (customer_id, placed_at)"
     },
     {
-      "start": 1543,
-      "end": 1549,
+      "start": 1609,
+      "end": 1615,
       "text": "COMMIT"
     }
   ]

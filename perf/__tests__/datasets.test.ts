@@ -20,7 +20,7 @@ function fakePostgres(initialRows: number | null) {
 }
 
 describe('ensurePostgresBig', () => {
-  it('creates ft_perf_big with 1,000,000 rows server-side, in one statement', async () => {
+  it('creates suite_perf_big with 1,000,000 rows server-side, in one statement', async () => {
     const server = fakePostgres(null);
     expect(await ensurePostgresBig(server.query)).toBe('created');
     const create = server.sent.find((sql) => /^CREATE TABLE/i.test(sql)) ?? '';
@@ -47,12 +47,12 @@ describe('ensurePostgresBig', () => {
   it('rebuilds a table with the wrong row count', async () => {
     const server = fakePostgres(12);
     expect(await ensurePostgresBig(server.query)).toBe('created');
-    expect(server.sent.some((sql) => /^DROP TABLE ft_perf_big/i.test(sql))).toBe(true);
+    expect(server.sent.some((sql) => /^DROP TABLE suite_perf_big/i.test(sql))).toBe(true);
   });
 
-  it('names everything with the ft_perf_ prefix', () => {
-    expect(BIG_TABLE).toMatch(/^ft_perf_/);
-    expect(SMALL_TABLE).toMatch(/^ft_perf_/);
+  it('names everything with the suite_perf_ prefix', () => {
+    expect(BIG_TABLE).toMatch(/^suite_perf_/);
+    expect(SMALL_TABLE).toMatch(/^suite_perf_/);
   });
 });
 

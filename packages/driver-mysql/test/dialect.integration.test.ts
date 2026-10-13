@@ -52,7 +52,7 @@ const column = (name: string, dataType: string, extra: Partial<ColumnDefinition>
 });
 
 describe.each(SERVERS)('dialect: $label', (server: TestServer) => {
-  const database = `ft_dialect_${randomBytes(3).toString('hex')}`;
+  const database = `suite_dialect_${randomBytes(3).toString('hex')}`;
   const descriptor = server.flavor === 'mariadb' ? mariadbDescriptor : mysqlDescriptor;
   let session: MysqlSession;
   let dialect: Dialect;
@@ -109,7 +109,7 @@ describe.each(SERVERS)('dialect: $label', (server: TestServer) => {
   });
 
   it('matches contains, startsWith and endsWith case-insensitively under binary collations and BLOBs', async () => {
-    const name = 'ft_ci';
+    const name = 'suite_ci';
     await run([
       `CREATE TABLE ${dialect.qualify(ref(name))} (id INT PRIMARY KEY, bin VARCHAR(50) COLLATE utf8mb4_bin, raw VARBINARY(50), b BLOB)`,
       `INSERT INTO ${dialect.qualify(ref(name))} VALUES (1, 'Hello World', 'Hello World', 'Hello World'), (2, '50%_OFF', '50%_OFF', 'x')`,
@@ -149,7 +149,7 @@ describe.each(SERVERS)('dialect: $label', (server: TestServer) => {
   });
 
   it('runs every row change the dialect writes, with RETURNING * on MariaDB', async () => {
-    const name = 'ft_edits';
+    const name = 'suite_edits';
     await run(
       dialect.structure(
         {
@@ -198,7 +198,7 @@ describe.each(SERVERS)('dialect: $label', (server: TestServer) => {
   });
 
   it('applies merged structure changes: FIRST/AFTER, MODIFY, RENAME, checks, keys, comment', async () => {
-    const name = 'ft_struct';
+    const name = 'suite_struct';
     const apply = async (changes: TableChange[]) => {
       const current = await session.introspector.table(ref(name));
       const result = dialect.structure({ kind: 'alterTable', ref: ref(name), changes }, current);

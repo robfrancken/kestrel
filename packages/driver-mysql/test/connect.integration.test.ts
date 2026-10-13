@@ -60,7 +60,7 @@ describe.each(SERVERS)('connect: $label', (server) => {
   });
 
   it('maps an unknown database to DATABASE_NOT_FOUND', async () => {
-    await expect(connect(server, { database: `ft_missing_${suffix}` })).rejects.toMatchObject({
+    await expect(connect(server, { database: `suite_missing_${suffix}` })).rejects.toMatchObject({
       code: 'DATABASE_NOT_FOUND',
       engineCode: '1049',
     });
@@ -93,7 +93,7 @@ describe.each(SERVERS)('connect: $label', (server) => {
 });
 
 describe.each(MYSQL_SERVERS)('caching_sha2_password: $label', (server) => {
-  const user = `ft_sha2_${server.port}_${suffix}`;
+  const user = `suite_sha2_${server.port}_${suffix}`;
   beforeAll(() =>
     asRoot(server, [`CREATE USER '${user}'@'%' IDENTIFIED WITH caching_sha2_password BY 'sha2-pw'`]),
   );
@@ -130,7 +130,7 @@ describe.each(MYSQL_SERVERS)('caching_sha2_password: $label', (server) => {
 const mysql80 = MYSQL_SERVERS.filter((s) => s.label === 'mysql80');
 
 describe.each(mysql80)('sha256_password: $label', (server) => {
-  const user = `ft_sha256_${suffix}`;
+  const user = `suite_sha256_${suffix}`;
   beforeAll(() =>
     asRoot(server, [`CREATE USER '${user}'@'%' IDENTIFIED WITH sha256_password BY 'sha256-pw'`]),
   );
@@ -154,7 +154,7 @@ describe.each(mysql80)('sha256_password: $label', (server) => {
 });
 
 describe.each([...mysql80, ...MARIADB_SERVERS])('mysql_native_password: $label', (server) => {
-  const user = `ft_native_${suffix}`;
+  const user = `suite_native_${suffix}`;
   beforeAll(() =>
     asRoot(server, [
       server.flavor === 'mariadb'
@@ -171,7 +171,7 @@ describe.each([...mysql80, ...MARIADB_SERVERS])('mysql_native_password: $label',
 });
 
 describe.each(MARIADB_SERVERS)('client_ed25519: $label', (server) => {
-  const user = `ft_ed25519_${suffix}`;
+  const user = `suite_ed25519_${suffix}`;
   beforeAll(async () => {
     await asRoot(server, ["INSTALL SONAME 'auth_ed25519'"]).catch(() => undefined); // already installed
     await asRoot(server, [`CREATE USER '${user}'@'%' IDENTIFIED VIA ed25519 USING PASSWORD('ed-pw 🦄')`]);

@@ -125,7 +125,7 @@ describe('controls', () => {
     await typeInto(row('appearance.uiFontSize', 'control'), '15');
     expect(row('appearance.uiFontSize', 'error')).toBeNull();
     expect(app.shell.settings.get('appearance.uiFontSize')).toBe(15);
-    expect(document.documentElement.style.getPropertyValue('--ft-ui-font-size')).toBe('15px');
+    expect(document.documentElement.style.getPropertyValue('--suite-ui-font-size')).toBe('15px');
   });
 
   it('applies text, and resets one setting to its default', async () => {

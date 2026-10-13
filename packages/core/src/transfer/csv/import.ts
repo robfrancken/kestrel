@@ -237,14 +237,14 @@ async function importRows(
         return asError(error);
       }
     }
-    await exec('SAVEPOINT ft_import');
+    await exec('SAVEPOINT suite_import');
     try {
       await exec(sql);
-      await exec('RELEASE SAVEPOINT ft_import');
+      await exec('RELEASE SAVEPOINT suite_import');
       return null;
     } catch (error) {
-      await exec('ROLLBACK TO SAVEPOINT ft_import');
-      await exec('RELEASE SAVEPOINT ft_import');
+      await exec('ROLLBACK TO SAVEPOINT suite_import');
+      await exec('RELEASE SAVEPOINT suite_import');
       return asError(error);
     }
   }

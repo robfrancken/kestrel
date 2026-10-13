@@ -18,7 +18,7 @@ Never import `@suite/ui-kit/ui/...` or anything under `src/ui`: the `suite/bound
   `data-testid`, and exposed methods reach the shadcn-vue part. The only changes are the defaults in
   [`src/common/DEFAULTS.md`](src/common/DEFAULTS.md).
 - **Theme.** Put `.dark` on `<html>` for the dark theme. Set `data-density="comfortable"` on `<html>` for larger
-  controls (compact is the default). Set `--ft-ui-font-size` from the `appearance.uiFontSize` setting, and
+  controls (compact is the default). Set `--suite-ui-font-size` from the `appearance.uiFontSize` setting, and
   `--accent-window` to the connection or environment color.
 - **Icons.** shadcn-vue parts use `@lucide/vue`; use it in new code too.
 - **Linting `.vue` imports.** A package that imports wrappers from `.ts` files needs a `*.vue` module declaration for

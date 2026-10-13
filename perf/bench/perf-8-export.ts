@@ -5,7 +5,7 @@ import { postgresConnection } from '../../e2e/seed/connections';
 import { openConnection } from '../../e2e/seed/fixtures';
 import { coreQuery, withApp, type Benchmark } from './harness';
 
-// PERF-8 (04 §6): export the 1,000,000 × 10 `ft_perf_big` from the local Postgres to CSV through the core's
+// PERF-8 (04 §6): export the 1,000,000 × 10 `suite_perf_big` from the local Postgres to CSV through the core's
 // transfer.export job; rows/s from the job's timings (its startedAt to its job.finished). Budget ≥ 50,000 rows/s.
 
 const EXPORT_TIMEOUT_MS = 600_000;

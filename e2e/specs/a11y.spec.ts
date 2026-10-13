@@ -35,13 +35,13 @@ test(
         await shell.runCommand('Toggle light and dark theme', 'app.toggleTheme');
       await expect(page.locator('html')).toHaveClass(theme === 'dark' ? /\bdark\b/ : /^(?!.*\bdark\b)/);
 
-      await explorer.open('ft_customers');
+      await explorer.open('suite_customers');
       await expect(page.locator('[data-row="0"] [role="gridcell"]').first()).toBeVisible();
       expect(await seriousViolations(page), `table (${theme})`).toEqual([]);
 
       const editor = await newQuery(page);
       await editor.content.click();
-      await page.keyboard.type('SELECT * FROM ft_customers;');
+      await page.keyboard.type('SELECT * FROM suite_customers;');
       await page.keyboard.press('ControlOrMeta+Enter');
       await expect(
         page.locator('[data-testid^="query.result."] [data-testid="grid.root"]').first(),

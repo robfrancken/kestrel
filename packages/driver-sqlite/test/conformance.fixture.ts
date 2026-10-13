@@ -29,7 +29,7 @@ const base: ConnectParams = {
 
 const sample = (column: string, sql: string, expected: CellValue, kind: CellKind) => ({
   column,
-  insertSql: `INSERT INTO ft_types (${column}) VALUES (${sql})`,
+  insertSql: `INSERT INTO suite_types (${column}) VALUES (${sql})`,
   expected,
   kind,
 });
@@ -65,24 +65,24 @@ export const TYPE_SAMPLES: ConformanceFixture['typeSamples'] = [
 ];
 
 const SETUP_SQL = [
-  `CREATE TABLE ft_customers ( /* Customers of the conformance suite */
+  `CREATE TABLE suite_customers ( /* Customers of the conformance suite */
   id INTEGER PRIMARY KEY,
   email TEXT NOT NULL UNIQUE,
   name TEXT
 )`,
-  `CREATE TABLE ft_orders (
+  `CREATE TABLE suite_orders (
   id INTEGER PRIMARY KEY,
-  customer_id INTEGER NOT NULL REFERENCES ft_customers (id) ON DELETE CASCADE,
+  customer_id INTEGER NOT NULL REFERENCES suite_customers (id) ON DELETE CASCADE,
   placed DATE NOT NULL,
   total REAL NOT NULL,
   note TEXT,
-  CONSTRAINT ft_orders_total_positive CHECK (total >= 0)
+  CONSTRAINT suite_orders_total_positive CHECK (total >= 0)
 )`,
-  'CREATE INDEX ft_orders_customer_placed ON ft_orders (customer_id, placed)',
-  `CREATE TRIGGER ft_trg AFTER INSERT ON ft_orders BEGIN
-  UPDATE ft_orders SET note = coalesce(note, 'new') WHERE id = NEW.id;
+  'CREATE INDEX suite_orders_customer_placed ON suite_orders (customer_id, placed)',
+  `CREATE TRIGGER suite_trg AFTER INSERT ON suite_orders BEGIN
+  UPDATE suite_orders SET note = coalesce(note, 'new') WHERE id = NEW.id;
 END`,
-  `CREATE TABLE ft_types (
+  `CREATE TABLE suite_types (
   id INTEGER PRIMARY KEY,
   c_integer INTEGER,
   c_bigint BIGINT,
@@ -96,20 +96,20 @@ END`,
   c_boolean BOOLEAN,
   c_json JSON
 )`,
-  `INSERT INTO ft_types (c_integer, c_bigint, c_real, c_numeric, c_text, c_varchar, c_blob, c_date, c_datetime,
+  `INSERT INTO suite_types (c_integer, c_bigint, c_real, c_numeric, c_text, c_varchar, c_blob, c_date, c_datetime,
   c_boolean, c_json) VALUES (1, 2, 1.5, 2.5, 'text', 'varchar', X'01', '2026-01-01', '2026-01-01 00:00:00', 1, '{}')`,
-  'INSERT INTO ft_types (id) VALUES (NULL)',
-  'CREATE TABLE ft_nokey (a TEXT, b INTEGER)',
-  "INSERT INTO ft_nokey VALUES ('x', 1), ('x', 1)",
-  'CREATE TABLE ft_big (id INTEGER PRIMARY KEY, label TEXT NOT NULL)',
-  `INSERT INTO ft_big (id, label)
+  'INSERT INTO suite_types (id) VALUES (NULL)',
+  'CREATE TABLE suite_nokey (a TEXT, b INTEGER)',
+  "INSERT INTO suite_nokey VALUES ('x', 1), ('x', 1)",
+  'CREATE TABLE suite_big (id INTEGER PRIMARY KEY, label TEXT NOT NULL)',
+  `INSERT INTO suite_big (id, label)
   WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < ${BIG_TABLE_ROWS})
   SELECT x, 'row ' || x FROM n`,
-  'CREATE VIEW ft_view AS SELECT c.id, c.email, count(o.id) AS orders FROM ft_customers c ' +
-    'LEFT JOIN ft_orders o ON o.customer_id = c.id GROUP BY c.id',
+  'CREATE VIEW suite_view AS SELECT c.id, c.email, count(o.id) AS orders FROM suite_customers c ' +
+    'LEFT JOIN suite_orders o ON o.customer_id = c.id GROUP BY c.id',
   `CREATE TABLE "Weird ""Name"" Tbl" ("Spaced ""Col"" ü" TEXT)`,
-  "INSERT INTO ft_customers (email, name) VALUES ('ann@example.com', 'Ann'), ('bob@example.com', 'Bob')",
-  "INSERT INTO ft_orders (customer_id, placed, total) VALUES (1, '2026-09-30', 12.5), (2, '2026-10-01', 3)",
+  "INSERT INTO suite_customers (email, name) VALUES ('ann@example.com', 'Ann'), ('bob@example.com', 'Bob')",
+  "INSERT INTO suite_orders (customer_id, placed, total) VALUES (1, '2026-09-30', 12.5), (2, '2026-10-01', 3)",
 ];
 
 const fileOf = (folder: string | null, name: string): string => {
