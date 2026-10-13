@@ -47,6 +47,8 @@ export interface CodeRunsDeps {
 const FLUSH_MS = 50;
 const FLUSH_BYTES = 64 * 1024;
 const GRACE_MS = 2000;
+/** How much longer than the core's timer PHP's own time limit runs. */
+const LOADER_EXTRA_SECONDS = 2;
 const INTERPRETER = 'php';
 const INTERPRETER_ARGS = ['-d', 'display_errors=stderr'] as const;
 /** A shell's "command not found". */
@@ -203,7 +205,8 @@ export function createCodeRuns(deps: CodeRunsDeps): CodeRuns {
         root: planned.root,
         rollback: params.rollback,
         limits: CODE_RUN_LIMITS,
-        timeoutSeconds,
+        // PHP's own limit is a backstop past the core's timer, so a timed-out run always finishes 'timeout'.
+        timeoutSeconds: timeoutSeconds + Math.ceil(graceMs / 1000) + LOADER_EXTRA_SECONDS,
         scratchpadName: planned.scratchpadName,
       }),
     );

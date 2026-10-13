@@ -171,7 +171,7 @@ describe('code runs', () => {
       root: '/code/shop',
       rollback: true,
       scratchpadName: 'users',
-      timeoutSeconds: 30,
+      timeoutSeconds: 32,
     });
     expect(t.start.mock.calls[0]?.[1]).toMatchObject({
       interpreter: 'php',
