@@ -1,0 +1,94 @@
+import { expect, test, type Page } from '@playwright/test';
+
+import { openApp, startMockApp, type MockApp } from './_harness';
+
+// Suite integration I4 (§5.1, §5.6), Review Focus 3: the title bar behind labs.projects, its pickers in a narrow
+// window, and the accent following the environment. Light and dark screenshots go to test-results/.
+
+let app: MockApp;
+test.beforeAll(async () => {
+  app = await startMockApp();
+});
+test.afterAll(async () => {
+  await app.close();
+});
+
+/** Turns labs.projects on the way a test or the e2e suite does: in the core's settings, then a reload. */
+async function withProjects(page: Page): Promise<void> {
+  await openApp(page, app, { scenario: 'projects' });
+  await page.evaluate(() =>
+    localStorage.setItem('suite.mock.v1.projects.settings', JSON.stringify({ 'labs.projects': true })),
+  );
+  await page.reload();
+  await expect(page.getByTestId('shell.titlebar')).toBeVisible();
+}
+
+const LONG = 'a-project-with-a-really-quite-remarkably-long-name-for-a-narrow-window';
+
+test('flag off: no title bar, no pickers', async ({ page }) => {
+  await openApp(page, app, { scenario: 'projects' });
+  await expect(page.getByTestId('shell.welcome')).toBeVisible();
+  await expect(page.getByTestId('shell.titlebar')).toHaveCount(0);
+  await expect(page.getByTestId('projects.picker.trigger')).toHaveCount(0);
+});
+
+test('pickers truncate in a narrow window, the bar never wraps, and the accent follows', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 640, height: 600 });
+  await withProjects(page);
+
+  // A Project with a long name, opened from a folder (the mock accepts temp folders).
+  await page.getByTestId('projects.picker.trigger').click();
+  await page.getByTestId('projects.picker.openFolder').click();
+  await page.getByTestId('shell.dialog.input').fill(`/tmp/${LONG}`);
+  await page.getByTestId('shell.dialog.confirm').click();
+  await page.getByTestId('projects.openFolder.name').fill(LONG);
+  await page.getByTestId('projects.environments.name.local').fill('Production with a long environment name');
+  await page.getByTestId('projects.environments.tag.local').selectOption('production');
+  await page.getByTestId('projects.openFolder.create').click();
+  await expect(page.getByTestId('projects.openFolder')).toBeHidden();
+
+  const bar = page.getByTestId('shell.titlebar');
+  expect((await bar.boundingBox())?.height).toBe(36);
+  const project = page.getByTestId('projects.picker.trigger');
+  const environment = page.getByTestId('projects.environment.trigger');
+  await expect(project).toContainText(LONG.slice(0, 10));
+  const truncated = await project.locator('span.truncate').evaluate((el) => el.scrollWidth > el.clientWidth);
+  expect(truncated).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(640);
+  // Both pickers sit on the one 36 px row.
+  const [p, e] = [await project.boundingBox(), await environment.boundingBox()];
+  expect(p && e && Math.abs(p.y - e.y) < 2).toBe(true);
+  // The tooltip shows the whole name.
+  await project.hover();
+  await expect(page.getByText(`Project: ${LONG}`).first()).toBeVisible();
+  // The title bar is a drag region; its controls aren't.
+  expect(await bar.evaluate((el) => getComputedStyle(el).getPropertyValue('-webkit-app-region'))).toBe('drag');
+  expect(
+    await page
+      .getByTestId('shell.titlebar.items')
+      .evaluate((el) => getComputedStyle(el).getPropertyValue('-webkit-app-region')),
+  ).toBe('no-drag');
+
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--accent-window')))
+    .toBe('var(--env-production)');
+
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.screenshot({ path: testInfo.outputPath('titlebar-light.png') });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.screenshot({ path: testInfo.outputPath('titlebar-dark.png') });
+});
+
+test('switching environment changes the accent; This project follows', async ({ page }) => {
+  await withProjects(page);
+  await page.getByTestId('projects.picker.trigger').click();
+  await page.getByTestId('projects.picker.project.0191f0a0-0000-7000-8000-00000000b001').click();
+  await page.getByTestId('projects.environment.trigger').click();
+  await page.getByTestId('projects.environment.staging').click();
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--accent-window')))
+    .toBe('var(--env-staging)');
+  await expect(page.getByTestId('connections.project.title')).toContainText('Staging');
+});

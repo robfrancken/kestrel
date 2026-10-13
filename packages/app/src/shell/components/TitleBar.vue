@@ -22,8 +22,8 @@ const appletTitle = computed(() => {
 
 <template>
   <div
-    class="bg-muted/40 flex h-9 shrink-0 items-center gap-1 overflow-hidden border-b pr-3 whitespace-nowrap"
-    :class="insetForTrafficLights ? 'pl-20' : 'pl-2'"
+    class="bg-muted/40 flex h-[36px] shrink-0 items-center gap-1 overflow-hidden border-b pr-3 whitespace-nowrap"
+    :class="insetForTrafficLights ? 'pl-[80px]' : 'pl-2'"
     style="-webkit-app-region: drag"
     data-testid="shell.titlebar"
   >

@@ -51,7 +51,7 @@ describe('title bar', () => {
     app = await mountTestApp({ preload: macPreload, settings: { 'labs.projects': true } });
     const bar = byTestId('shell.titlebar');
     expect(bar).not.toBeNull();
-    expect(bar?.className).toContain('pl-20');
+    expect(bar?.className).toContain('pl-[80px]');
     // happy-dom drops -webkit-app-region; the browser test checks the drag regions.
     expect(byTestId('shell.welcome.drag')).toBeNull();
     // Turning it off brings the strips back.
