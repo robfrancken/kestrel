@@ -2,7 +2,7 @@ import type { ChildProcess, SpawnOptions } from 'node:child_process';
 
 import { spawnInGroup } from '../../../jobs/process-tree';
 import { composeArgs, dockerBinary, runCommand, type CommandResult } from '../docker';
-import { childEnv, childProcess, spawned } from './local';
+import { childProcess, spawned } from './local';
 import { RunnerStartError, shellQuote, type Runner } from './types';
 
 // The docker target (run-code design §3.3): `docker compose exec` into a running service, from the Project folder.
@@ -67,7 +67,8 @@ export function createDockerRunner(deps: DockerDeps = defaults): Runner<DockerTa
           '-c',
           `echo $$ > ${file}; exec ${interpreter}`,
         ],
-        { cwd, env: childEnv(), stdio: ['pipe', 'pipe', 'pipe'] },
+        // The docker client's own environment (compose files interpolate it); the container's isn't passed on.
+        { cwd, stdio: ['pipe', 'pipe', 'pipe'] },
       );
       try {
         await spawned(child);
