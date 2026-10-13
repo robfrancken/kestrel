@@ -71,7 +71,7 @@ contract('projects', ({ test }) => {
       await core.projects.remove({ projectId: project.id });
       await expect(core.projects.get({ projectId: project.id })).rejects.toMatchObject({ code: 'NOT_FOUND' });
     },
-    { mockOnly: '7.2' },
+    {},
   );
 
   test(
@@ -89,7 +89,7 @@ contract('projects', ({ test }) => {
         code: 'PROJECT_FOLDER_MISSING',
       });
     },
-    { mockOnly: '7.2' },
+    {},
   );
 
   test(
@@ -102,7 +102,7 @@ contract('projects', ({ test }) => {
       expect(updated.environments.map((e) => e.key)).toEqual(['local', 'production']);
       expect((await seen).projectId).toBe(project.id);
     },
-    { mockOnly: '7.2' },
+    {},
   );
 
   test(
@@ -138,7 +138,7 @@ contract('projects', ({ test }) => {
         (await core.projects.resolve({ projectId: project.id, environmentKey: 'production' })).links,
       ).toEqual([]);
     },
-    { mockOnly: '7.2' },
+    {},
   );
 
   test(
@@ -168,7 +168,7 @@ contract('projects', ({ test }) => {
         },
       });
     },
-    { mockOnly: '7.2' },
+    {},
   );
 
   test(
@@ -188,7 +188,7 @@ contract('projects', ({ test }) => {
         }),
       ).rejects.toMatchObject({ code: 'NOT_FOUND' });
     },
-    { mockOnly: '7.2' },
+    {},
   );
 
   test(
@@ -202,6 +202,6 @@ contract('projects', ({ test }) => {
         environments: project.environments,
       });
     },
-    { mockOnly: '7.2' },
+    {},
   );
 });

@@ -5,13 +5,44 @@ import type {
   HistoryEntry,
   HistoryQuery,
   KnownHost,
+  ProjectEnvironment,
+  ProjectFacts,
+  ProjectFile,
+  ProjectLinkRef,
   SavedQuery,
   SavedQueryFolder,
   SecretKey,
+  Server,
+  ServerDraft,
+  ServerSecretKey,
   SettingKey,
   Settings,
   WorkspaceState,
 } from '@suite/contracts';
+
+/** What the app store keeps of a Project (suite integration design §3.1); `missing` and the file state are live. */
+export interface ProjectRecordData {
+  name: string;
+  color: string | null;
+  /** The local copy: the Project's environments without a valid project file. */
+  environments: ProjectEnvironment[];
+  detected: ProjectFacts;
+  /** The last project file that parsed and validated, kept for when the file turns invalid. */
+  lastGoodFile: ProjectFile | null;
+}
+
+export interface ProjectRecord {
+  id: string;
+  rootPath: string;
+  createdAt: string;
+  data: ProjectRecordData;
+}
+
+/** A stored secret: ciphertext only, encrypted through main (spec 01 §4.7). */
+export interface StoredSecret {
+  ciphertext: string;
+  backend: string;
+}
 
 /**
  * The app database (spec 02 §6.1, 01 §4.6). Synchronous: it runs on the core's main thread, and every call must
@@ -76,5 +107,45 @@ export interface AppStore {
     reset(keys?: SettingKey[]): Settings;
   };
   uiState: { get(key: string): unknown; set(key: string, value: unknown): void };
+  /** Suite integration design §3.1. `rootPath` is unique: inserting or moving onto a taken one throws PROJECT_FOLDER_TAKEN. */
+  projects: {
+    list(): ProjectRecord[];
+    get(id: string): ProjectRecord | null;
+    byRoot(rootPath: string): ProjectRecord | null;
+    insert(record: Omit<ProjectRecord, 'id' | 'createdAt'>): ProjectRecord;
+    /** Throws NOT_FOUND for an unknown id. */
+    update(id: string, patch: Partial<ProjectRecordData> & { rootPath?: string }): ProjectRecord;
+    /** Also removes the Project's links. */
+    remove(id: string): void;
+  };
+  /** Suite integration design §3.4. Targets aren't foreign keys: their owning services remove links to deleted targets. */
+  projectLinks: {
+    /** Oldest first. */
+    forProject(projectId: string, environmentKey?: string): ProjectLinkRef[];
+    forTarget(applet: string, kind: string, targetId: string): ProjectLinkRef[];
+    /** Every distinct target id linked with this applet and kind. */
+    targets(applet: string, kind: string): string[];
+    /** Adding a link that exists is a no-op. */
+    add(ref: ProjectLinkRef): void;
+    remove(ref: ProjectLinkRef): void;
+    /** Removes every link to the target; returns the ids of the Projects that had one. */
+    removeTarget(applet: string, kind: string, targetId: string): string[];
+    removeEnvironment(projectId: string, environmentKey: string): void;
+  };
+  /** Suite integration design §3.5. Ordered by name. */
+  servers: {
+    list(): Server[];
+    get(id: string): Server | null;
+    insert(draft: ServerDraft): Server;
+    /** Throws NOT_FOUND for an unknown id. */
+    update(id: string, draft: ServerDraft): Server;
+    /** Also removes the Server's secrets. */
+    remove(id: string): void;
+  };
+  serverSecrets: {
+    get(serverId: string, key: ServerSecretKey): StoredSecret | null;
+    set(serverId: string, key: ServerSecretKey, value: StoredSecret | null): void;
+    removeAll(serverId: string): void;
+  };
   close(): void;
 }

@@ -1,3 +1,5 @@
+import type { SshSessionOptions } from './types';
+
 // Redaction for debug events and error messages (spec 01 §4.10, §7): no password, passphrase, one-time code or key
 // material leaves @suite/ssh. Known secrets are removed literally; key blocks and password-like assignments are
 // removed by pattern even when they were never registered.
@@ -30,4 +32,24 @@ export class Redactor {
       (_whole, name: string, separator: string) => `${name}${separator}[redacted]`,
     );
   }
+}
+
+/** The options with every secret and keyboard-interactive answer recorded in `redactor` as it is handed out. */
+export function redactingOptions<T extends SshSessionOptions>(options: T, redactor: Redactor): T {
+  return {
+    ...options,
+    getSecret: async (hop: number, kind: 'password' | 'passphrase') => {
+      const secret = await options.getSecret(hop, kind);
+      redactor.add(secret);
+      return secret;
+    },
+    keyboardInteractive: async (
+      hop: number,
+      request: Parameters<SshSessionOptions['keyboardInteractive']>[1],
+    ) => {
+      const answers = await options.keyboardInteractive(hop, request);
+      for (const answer of answers ?? []) redactor.add(answer);
+      return answers;
+    },
+  };
 }

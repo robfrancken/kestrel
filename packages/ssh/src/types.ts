@@ -60,3 +60,19 @@ export interface OpenSshKnownHost {
   keyBase64: string;
   marker: '@revoked' | '@cert-authority' | null;
 }
+
+/** An exec session (suite integration design §4.2): the tunnel's hop chain, ending at the last hop itself. */
+export type SshSessionOptions = Omit<SshTunnelOptions, 'target'>;
+
+export interface SshExecResult {
+  stdout: string;
+  stderr: string;
+  /** null when the command was killed by a signal or the channel closed without an exit status. */
+  code: number | null;
+}
+
+export interface SshSession {
+  /** Runs one command on the last hop. Output past `maxOutputBytes` (default 1 MiB) per stream is cut. */
+  exec(command: string, options?: { signal?: AbortSignal; maxOutputBytes?: number }): Promise<SshExecResult>;
+  close(): Promise<void>;
+}

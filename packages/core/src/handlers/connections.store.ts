@@ -13,6 +13,7 @@ import {
 import type { DriverDescriptor } from '@suite/driver-api';
 import { v7 as uuidv7 } from 'uuid';
 
+import { removeTargetLinks } from '../projects/service';
 import { defineHandlers, type HandlerContext } from '../server/handlers';
 import type { CoreServices } from '../services';
 import type { AppStore } from '../store/types';
@@ -236,8 +237,9 @@ async function importFile(
 async function deleteConnection({ services, origin }: HandlerContext, id: string): Promise<void> {
   connection(services.store, id);
   if (services.connections.info(id) !== null) await services.connections.close(id, origin);
-  // Its secrets go with it (foreign key cascade).
+  // Its secrets go with it (foreign key cascade); its Project links are dropped (suite integration design §3.4).
   services.store.connections.delete(id);
+  removeTargetLinks(services, 'database', 'connection', id);
 }
 
 function duplicate(store: AppStore, id: string): ConnectionConfig {
