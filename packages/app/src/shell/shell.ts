@@ -21,7 +21,7 @@ import { autosaveWorkspace, loadWorkspace } from './persistence';
 import { buildRegistry, type FeatureEntry, type Registry } from './registry';
 import { useConnectionsStore } from './stores/connections';
 import { useSettingsStore } from './stores/settings';
-import { DATABASE_APPLET, useWorkspaceStore } from './stores/workspace';
+import { NEBULA_APPLET, useWorkspaceStore } from './stores/workspace';
 import type {
   AppletDefinition,
   ContextKeys,
@@ -38,7 +38,7 @@ import type {
 export interface ShellOptions {
   connector: CoreConnector;
   platform: ShellPlatform;
-  /** Applets, from `applets/<id>/applet.ts`. Without any, everything runs as the Database applet with no switcher. */
+  /** Applets, from `applets/<id>/applet.ts`. Without any, everything runs as the Nebula applet with no switcher. */
   applets?: AppletDefinition[];
   /** Features to register after the shell's own `app` feature; a plain definition is suite-wide. */
   features: (FeatureDefinition | FeatureEntry)[];
@@ -304,7 +304,7 @@ export function createShell(options: ShellOptions): Shell {
               connections.infos[workspace.activeConnectionId] !== undefined,
           ] as const,
         ([applet, id, known]) => {
-          if (applet === DATABASE_APPLET && id !== null && !known)
+          if (applet === NEBULA_APPLET && id !== null && !known)
             void reopenConnection(id, true).catch(() => undefined);
         },
         { immediate: true },

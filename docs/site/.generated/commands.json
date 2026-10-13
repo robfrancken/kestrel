@@ -410,8 +410,8 @@
       "menus": []
     },
     {
-      "id": "app.goToApplet.database",
-      "title": "Database",
+      "id": "app.goToApplet.nebula",
+      "title": "Nebula · Databases",
       "category": "Go to",
       "applet": null,
       "keys": {
@@ -425,7 +425,7 @@
       "id": "connections.new",
       "title": "New connection",
       "category": "Connections",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": "⌘N",
         "win": "Ctrl+N",
@@ -442,7 +442,7 @@
       "id": "connections.edit",
       "title": "Edit connection",
       "category": "Connections",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -459,7 +459,7 @@
       "id": "connections.open",
       "title": "Open connection",
       "category": "Connections",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -476,7 +476,7 @@
       "id": "connections.openInNewWindow",
       "title": "Open in new window",
       "category": "Connections",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -493,7 +493,7 @@
       "id": "connections.close",
       "title": "Close connection",
       "category": "Connections",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -514,7 +514,7 @@
       "id": "connections.quickConnect",
       "title": "Quick connect…",
       "category": "Connections",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -531,7 +531,7 @@
       "id": "connections.manageKnownHosts",
       "title": "Manage known SSH hosts",
       "category": "Connections",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -552,7 +552,7 @@
       "id": "connections.duplicate",
       "title": "Duplicate connection",
       "category": "Connections",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -569,7 +569,7 @@
       "id": "connections.delete",
       "title": "Delete connection…",
       "category": "Connections",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -586,7 +586,7 @@
       "id": "connections.moveToGroup",
       "title": "Move connection to group…",
       "category": "Connections",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -603,7 +603,7 @@
       "id": "connections.newGroup",
       "title": "New connection group…",
       "category": "Connections",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -620,7 +620,7 @@
       "id": "connections.exportFile",
       "title": "Export connections…",
       "category": "Connections",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -637,7 +637,7 @@
       "id": "connections.importFile",
       "title": "Import connections…",
       "category": "Connections",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -654,7 +654,7 @@
       "id": "consoleLog.toggle",
       "title": "Toggle console log",
       "category": "Console",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": "⇧⌘L",
         "win": "Ctrl+Shift+L",
@@ -671,7 +671,7 @@
       "id": "explorer.switchDatabase",
       "title": "Switch database",
       "category": "Explorer",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": "⌘K",
         "win": "Ctrl+K",
@@ -683,7 +683,7 @@
       "id": "explorer.refresh",
       "title": "Refresh objects",
       "category": "Explorer",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -700,7 +700,7 @@
       "id": "explorer.reveal",
       "title": "Reveal in tree",
       "category": "Explorer",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -717,7 +717,7 @@
       "id": "explorer.showDdl",
       "title": "Show DDL",
       "category": "Explorer",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -734,7 +734,7 @@
       "id": "explorer.copyName",
       "title": "Copy name",
       "category": "Explorer",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -751,7 +751,7 @@
       "id": "explorer.copyQualifiedName",
       "title": "Copy qualified name",
       "category": "Explorer",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -768,7 +768,7 @@
       "id": "explorer.copyQuotedName",
       "title": "Copy quoted name",
       "category": "Explorer",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -785,7 +785,7 @@
       "id": "history.show",
       "title": "Show query history",
       "category": "History",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": "⇧⌘H",
         "win": "Ctrl+Shift+H",
@@ -802,7 +802,7 @@
       "id": "connections.importExternal",
       "title": "Import connections from other apps…",
       "category": "Connections",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -819,7 +819,7 @@
       "id": "openAnything.show",
       "title": "Open anything…",
       "category": "Navigate",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": "⌘P",
         "win": "Ctrl+P",
@@ -831,7 +831,7 @@
       "id": "query.newTab",
       "title": "New query tab",
       "category": "Query",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": "⌘T",
         "win": "Ctrl+T",
@@ -860,7 +860,7 @@
       "id": "query.renameTab",
       "title": "Rename query tab",
       "category": "Query",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -877,7 +877,7 @@
       "id": "query.openSaved",
       "title": "Open saved query",
       "category": "Query",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -894,7 +894,7 @@
       "id": "query.openHistoryEntry",
       "title": "Open from history",
       "category": "Query",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -911,7 +911,7 @@
       "id": "query.commitEdits",
       "title": "Review & commit result changes",
       "category": "Query",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": "⌘S",
         "win": "Ctrl+S",
@@ -928,7 +928,7 @@
       "id": "query.save",
       "title": "Save query",
       "category": "Query",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": "⌘S",
         "win": "Ctrl+S",
@@ -945,7 +945,7 @@
       "id": "query.saveAs",
       "title": "Save query as…",
       "category": "Query",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -962,7 +962,7 @@
       "id": "query.run",
       "title": "Run statement",
       "category": "Query",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": "⌘↩",
         "win": "Ctrl+Enter",
@@ -979,7 +979,7 @@
       "id": "query.runAll",
       "title": "Run all",
       "category": "Query",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": "⇧⌘↩",
         "win": "Ctrl+Shift+Enter",
@@ -996,7 +996,7 @@
       "id": "query.cancel",
       "title": "Cancel run",
       "category": "Query",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": "⌘.",
         "win": "Ctrl+.",
@@ -1013,7 +1013,7 @@
       "id": "query.explain",
       "title": "Explain",
       "category": "Query",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": "⌥⌘E",
         "win": "Ctrl+Alt+E",
@@ -1030,7 +1030,7 @@
       "id": "query.format",
       "title": "Format SQL",
       "category": "Query",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": "⌥⇧F",
         "win": "Alt+Shift+F",
@@ -1047,7 +1047,7 @@
       "id": "query.export",
       "title": "Export results…",
       "category": "Query",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -1064,7 +1064,7 @@
       "id": "query.toggleComment",
       "title": "Toggle comment",
       "category": "Query",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": "⌘/",
         "win": "Ctrl+/",
@@ -1081,7 +1081,7 @@
       "id": "query.find",
       "title": "Find",
       "category": "Query",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": "⌘F",
         "win": "Ctrl+F",
@@ -1098,7 +1098,7 @@
       "id": "query.replace",
       "title": "Replace",
       "category": "Query",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": "⌥⌘F",
         "win": "Ctrl+H",
@@ -1115,7 +1115,7 @@
       "id": "query.addNextOccurrence",
       "title": "Add next occurrence",
       "category": "Query",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": "⌘D",
         "win": "Ctrl+D",
@@ -1132,7 +1132,7 @@
       "id": "query.undo",
       "title": "Undo",
       "category": "Query",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": "⌘Z",
         "win": "Ctrl+Z",
@@ -1144,7 +1144,7 @@
       "id": "query.redo",
       "title": "Redo",
       "category": "Query",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": "⇧⌘Z",
         "win": "Ctrl+Y",
@@ -1156,7 +1156,7 @@
       "id": "rowDetail.toggle",
       "title": "Toggle row detail",
       "category": "Row",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": "⇧⌘D",
         "win": "Ctrl+Shift+D",
@@ -1168,7 +1168,7 @@
       "id": "safety.changeLevel",
       "title": "Change safe mode level",
       "category": "Safety",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -1180,7 +1180,7 @@
       "id": "safety.setDefaultLevel",
       "title": "Set the default safe mode for an environment",
       "category": "Safety",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -1192,7 +1192,7 @@
       "id": "savedQueries.show",
       "title": "Show saved queries",
       "category": "Saved queries",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -1209,7 +1209,7 @@
       "id": "savedQueries.saveDialog",
       "title": "Save query…",
       "category": "Saved queries",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -1221,7 +1221,7 @@
       "id": "structure.open",
       "title": "Open structure",
       "category": "Structure",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -1242,7 +1242,7 @@
       "id": "structure.createTable",
       "title": "Create table…",
       "category": "Structure",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -1259,7 +1259,7 @@
       "id": "structure.drop",
       "title": "Drop…",
       "category": "Structure",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -1276,7 +1276,7 @@
       "id": "structure.truncate",
       "title": "Truncate…",
       "category": "Structure",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -1293,7 +1293,7 @@
       "id": "structure.rename",
       "title": "Rename…",
       "category": "Structure",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -1310,7 +1310,7 @@
       "id": "structure.createSchema",
       "title": "Create schema…",
       "category": "Structure",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -1331,7 +1331,7 @@
       "id": "structure.createDatabase",
       "title": "Create database…",
       "category": "Structure",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -1352,7 +1352,7 @@
       "id": "structure.editDefinition",
       "title": "Edit definition",
       "category": "Structure",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -1369,7 +1369,7 @@
       "id": "tableBrowser.open",
       "title": "Open data",
       "category": "Table",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -1386,7 +1386,7 @@
       "id": "tableBrowser.commit",
       "title": "Commit changes",
       "category": "Table",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": "⌘S",
         "win": "Ctrl+S",
@@ -1398,7 +1398,7 @@
       "id": "tableBrowser.discard",
       "title": "Discard changes",
       "category": "Table",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -1410,7 +1410,7 @@
       "id": "tableBrowser.refresh",
       "title": "Refresh data",
       "category": "Table",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": "⌘R",
         "win": "Ctrl+R",
@@ -1422,7 +1422,7 @@
       "id": "tableBrowser.refreshF5",
       "title": "Refresh data",
       "category": "Table",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": "F5",
         "win": "F5",
@@ -1434,7 +1434,7 @@
       "id": "tableBrowser.toggleFilters",
       "title": "Toggle filters",
       "category": "Table",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": "⌘F",
         "win": "Ctrl+F",
@@ -1446,7 +1446,7 @@
       "id": "tableBrowser.addRow",
       "title": "Add row",
       "category": "Table",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": "⌘I",
         "win": "Ctrl+I",
@@ -1458,7 +1458,7 @@
       "id": "transfer.export",
       "title": "Export…",
       "category": "Transfer",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -1487,7 +1487,7 @@
       "id": "transfer.importCsv",
       "title": "Import CSV…",
       "category": "Transfer",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -1504,7 +1504,7 @@
       "id": "transfer.runSqlFile",
       "title": "Run SQL file…",
       "category": "Transfer",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -1521,7 +1521,7 @@
       "id": "transfer.backup",
       "title": "Back up…",
       "category": "Transfer",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,
@@ -1538,7 +1538,7 @@
       "id": "transfer.restore",
       "title": "Restore…",
       "category": "Transfer",
-      "applet": "database",
+      "applet": "nebula",
       "keys": {
         "mac": null,
         "win": null,

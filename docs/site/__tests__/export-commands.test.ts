@@ -15,7 +15,7 @@ function registry(commands: CommandDefinition<unknown>[], menus: Registry['menus
   return {
     commands: new Map(commands.map((c) => [c.id, c])),
     menus,
-    appletOf: { command: new Map(commands.map((c) => [c.id, c.id.startsWith('app.') ? null : 'database'])) },
+    appletOf: { command: new Map(commands.map((c) => [c.id, c.id.startsWith('app.') ? null : 'nebula'])) },
   } as unknown as Registry;
 }
 
@@ -35,7 +35,7 @@ describe('exportCommands', () => {
     );
     expect(out.commands.map((c) => [c.id, c.title, c.category, c.applet])).toEqual([
       ['app.palette', 'Command palette', 'App', null],
-      ['grid.refresh', 'Refresh {brand} data', null, 'database'],
+      ['grid.refresh', 'Refresh {brand} data', null, 'nebula'],
     ]);
   });
 

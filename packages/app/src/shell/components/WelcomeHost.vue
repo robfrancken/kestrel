@@ -7,7 +7,7 @@ import EmptyState from '../../shared/components/EmptyState.vue';
 import { useShellInternal } from '../use-shell';
 import LazyFeatureComponent from './LazyFeatureComponent.vue';
 
-// The applet on screen's welcome view (spec 03 §4.1): Database's comes from the connections feature and shows
+// The applet on screen's welcome view (spec 03 §4.1): Nebula's comes from the connections feature and shows
 // while no connection is active. A suite-wide feature's welcome view is the fallback.
 const shell = useShellInternal();
 const { t } = useI18n();

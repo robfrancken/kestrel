@@ -13,9 +13,9 @@ const layout = {
 
 const state: WorkspaceState = {
   windowId: 'w1',
-  activeApplet: 'database',
+  activeApplet: 'nebula',
   database: { activeConnectionId: null, connections: [], layout },
-  applets: { deploy: { layout, data: { written: 'by a newer version' } } },
+  applets: { orbit: { layout, data: { written: 'by a newer version' } } },
 };
 
 contract('workspace', ({ test }) => {

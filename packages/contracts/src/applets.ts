@@ -3,13 +3,13 @@ import { z } from 'zod';
 // Applets of the suite (spec 00 §1.1, 01 §3.3). A later applet adds its id here and its contracts under
 // src/applets/<id>/, and spreads its methods and events into CORE_METHODS and CORE_EVENTS.
 
-/** Lowercase letters and digits, starting with a letter: 'database', 'scratchpad', 'dev', 'deploy'. */
+/** Lowercase letters and digits, starting with a letter: 'nebula', 'comet', 'outpost', 'orbit', 'airlock'. */
 export const APPLET_ID_PATTERN = /^[a-z][a-z0-9]*$/;
 
 export const AppletIdSchema = z.string().regex(APPLET_ID_PATTERN);
 
 /** Applets that exist in this version, in switcher order. */
-export const APPLET_IDS = ['database'] as const;
+export const APPLET_IDS = ['nebula'] as const;
 
 export function isAppletId(value: string): boolean {
   return APPLET_ID_PATTERN.test(value);
@@ -19,7 +19,7 @@ export function isAppletId(value: string): boolean {
  * Owner of every RPC namespace that predates the suite (spec 02 §5): methods and events in these namespaces keep
  * their names. A later applet's names start with its own id instead.
  */
-export const NAMESPACE_OWNERS: Readonly<Record<string, 'shared' | 'database'>> = {
+export const NAMESPACE_OWNERS: Readonly<Record<string, 'shared' | 'nebula'>> = {
   app: 'shared',
   settings: 'shared',
   prompts: 'shared',
@@ -33,22 +33,22 @@ export const NAMESPACE_OWNERS: Readonly<Record<string, 'shared' | 'database'>> =
   drafts: 'shared',
   uiState: 'shared',
   main: 'shared',
-  drivers: 'database',
-  connections: 'database',
-  connection: 'database',
-  groups: 'database',
-  schema: 'database',
-  sessions: 'database',
-  session: 'database',
-  query: 'database',
-  results: 'database',
-  table: 'database',
-  edits: 'database',
-  structure: 'database',
-  safety: 'database',
-  history: 'database',
-  savedQueries: 'database',
-  transfer: 'database',
+  drivers: 'nebula',
+  connections: 'nebula',
+  connection: 'nebula',
+  groups: 'nebula',
+  schema: 'nebula',
+  sessions: 'nebula',
+  session: 'nebula',
+  query: 'nebula',
+  results: 'nebula',
+  table: 'nebula',
+  edits: 'nebula',
+  structure: 'nebula',
+  safety: 'nebula',
+  history: 'nebula',
+  savedQueries: 'nebula',
+  transfer: 'nebula',
 };
 
 /**
