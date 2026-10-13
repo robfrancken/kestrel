@@ -20,9 +20,17 @@ import { SuiteErrorSchema } from './errors';
 import { FilterGroupSchema, SortSpecSchema } from './filters';
 import { HistoryEntrySchema, HistoryQuerySchema, SavedQueryFolderSchema, SavedQuerySchema } from './history';
 import { CompletionSchemaSchema, ObjectRefSchema, SchemaInfoSchema, SchemaNodeSchema } from './objects';
+import {
+  ProjectFactsSchema,
+  ProjectLinkRefSchema,
+  ProjectPatchSchema,
+  ProjectSchema,
+  ResolvedEnvironmentSchema,
+} from './projects';
 import { PromptResponseSchema } from './prompts';
 import { ResultInfoSchema } from './results';
 import { ConfirmationRequiredSchema, StatementSummarySchema } from './safety';
+import { ServerDraftSchema, ServerSchema, ServerTestResultSchema } from './servers';
 import { SessionKeySchema, SessionStateSchema } from './sessions';
 import { SettingKeySchema, SettingsSchema } from './settings';
 import { DataTypeSpecSchema, StructureOperationSchema, TableStructureSchema } from './structure';
@@ -42,9 +50,12 @@ import { CellValueSchema, RowRangeSchema, RowsSchema } from './values';
 import { DraftSchema, WorkspaceStateSchema } from './workspace';
 
 // Spec 02 §5: every core RPC method, with its params and result schemas and the WP that implements it in the core.
+// The suite integration work packages are numbered 7.x (I1 = 7.1 … I4 = 7.4); the core implements projects.* and
+// servers.* in I2, so their impl is '7.2'.
 
 const byId = z.object({ id: z.string() });
 const connection = { connectionId: z.string() };
+const project = { projectId: z.string() };
 const nullableDatabase = { database: z.string().nullable() };
 const confirmationToken = { confirmationToken: z.string().optional() };
 const jobStarted = z.object({ jobId: z.string() });
@@ -521,6 +532,34 @@ export const CORE_METHODS = {
   ),
   'jobs.list': method(NoParams, z.array(JobInfoSchema), '2.5'),
   'jobs.cancel': method(z.object({ jobId: z.string() }), VoidResult, '2.5'),
+
+  // Suite integration design §4.1 projects
+  'projects.list': method(NoParams, z.array(ProjectSchema), '7.2'),
+  'projects.get': method(z.object(project), ProjectSchema, '7.2'),
+  'projects.detect': method(z.object({ rootPath: z.string() }), ProjectFactsSchema, '7.2'),
+  'projects.create': method(
+    z.object({ rootPath: z.string(), name: z.string().min(1).optional() }),
+    ProjectSchema,
+    '7.2',
+  ),
+  'projects.update': method(z.object({ ...project, patch: ProjectPatchSchema }), ProjectSchema, '7.2'),
+  'projects.remove': method(z.object(project), VoidResult, '7.2'),
+  'projects.writeFile': method(z.object(project), ProjectSchema, '7.2'),
+  'projects.link': method(ProjectLinkRefSchema, VoidResult, '7.2'),
+  'projects.unlink': method(ProjectLinkRefSchema, VoidResult, '7.2'),
+  'projects.resolve': method(
+    z.object({ ...project, environmentKey: z.string() }),
+    ResolvedEnvironmentSchema,
+    '7.2',
+  ),
+
+  // Suite integration design §4.2 servers
+  'servers.list': method(NoParams, z.array(ServerSchema), '7.2'),
+  'servers.get': method(byId, ServerSchema, '7.2'),
+  'servers.create': method(z.object({ draft: ServerDraftSchema }), ServerSchema, '7.2'),
+  'servers.update': method(z.object({ id: z.string(), draft: ServerDraftSchema }), ServerSchema, '7.2'),
+  'servers.remove': method(byId, VoidResult, '7.2'),
+  'servers.test': method(byId, ServerTestResultSchema, '7.2'),
 } as const;
 
 export type CoreMethodName = keyof typeof CORE_METHODS;

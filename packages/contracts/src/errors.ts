@@ -32,7 +32,11 @@ export type SuiteErrorCode =
   | 'PROMPT_CANCELLED'
   | 'TOOL_NOT_FOUND'
   | 'TOOL_FAILED'
-  | 'IO_ERROR';
+  | 'IO_ERROR'
+  | 'PROJECT_FOLDER_MISSING'
+  | 'PROJECT_FOLDER_TAKEN'
+  | 'PROJECT_FILE_INVALID'
+  | 'SERVER_IN_USE';
 
 export interface SuiteError {
   code: SuiteErrorCode;
@@ -76,6 +80,11 @@ export const SUITE_ERROR_CODES = [
   'TOOL_NOT_FOUND',
   'TOOL_FAILED',
   'IO_ERROR',
+  // Suite integration design §4.4. SERVER_IN_USE carries data: { uses: ServerUse[] }.
+  'PROJECT_FOLDER_MISSING',
+  'PROJECT_FOLDER_TAKEN',
+  'PROJECT_FILE_INVALID',
+  'SERVER_IN_USE',
 ] as const satisfies readonly SuiteErrorCode[];
 
 export const SuiteErrorCodeSchema = z.enum(SUITE_ERROR_CODES);

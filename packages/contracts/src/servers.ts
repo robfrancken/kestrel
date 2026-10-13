@@ -83,3 +83,6 @@ export const ServerUseSchema = z.object({
   projectName: z.string(),
   environmentKey: z.string(),
 });
+
+/** `data` of a SERVER_IN_USE error. */
+export const ServerInUseDataSchema = z.object({ uses: z.array(ServerUseSchema) });
