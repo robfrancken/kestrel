@@ -12,8 +12,8 @@ You don't need a C or C++ compiler.
 ## Get going
 
 ```sh
-git clone https://github.com/robfrancken/FreeTable.git
-cd FreeTable
+git clone https://github.com/robfrancken/kestrel.git
+cd kestrel
 pnpm install
 pnpm dev
 ```

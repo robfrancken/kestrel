@@ -42,20 +42,20 @@
 
 ## Install
 
-{brand} has no release yet. When it does, it will be on the [releases page](https://github.com/robfrancken/FreeTable/releases) and in Homebrew, winget, Scoop, and as AppImage, deb and rpm packages. The [install guide](https://robfrancken.github.io/FreeTable/install) has the details.
+{brand} has no release yet. When it does, it will be on the [releases page](https://github.com/robfrancken/kestrel/releases) and in Homebrew, winget, Scoop, and as AppImage, deb and rpm packages. The [install guide](https://robfrancken.github.io/kestrel/install) has the details.
 
 ## Documentation
 
 The documentation site is built from [`docs/site`](docs/site):
 
-- [Install](https://robfrancken.github.io/FreeTable/install) and [getting started](https://robfrancken.github.io/FreeTable/getting-started)
-- [User guide](https://robfrancken.github.io/FreeTable/guide/connections-and-ssh) and [keyboard shortcuts](https://robfrancken.github.io/FreeTable/shortcuts)
-- [Switching from another app](https://robfrancken.github.io/FreeTable/migrate/tableplus)
-- [FAQ](https://robfrancken.github.io/FreeTable/faq) and [troubleshooting](https://robfrancken.github.io/FreeTable/troubleshooting)
+- [Install](https://robfrancken.github.io/kestrel/install) and [getting started](https://robfrancken.github.io/kestrel/getting-started)
+- [User guide](https://robfrancken.github.io/kestrel/guide/connections-and-ssh) and [keyboard shortcuts](https://robfrancken.github.io/kestrel/shortcuts)
+- [Switching from another app](https://robfrancken.github.io/kestrel/migrate/tableplus)
+- [FAQ](https://robfrancken.github.io/kestrel/faq) and [troubleshooting](https://robfrancken.github.io/kestrel/troubleshooting)
 
 ## Contributing
 
-Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and the [contributor docs](https://robfrancken.github.io/FreeTable/contributing/architecture). Please follow the [code of conduct](CODE_OF_CONDUCT.md), and report security problems privately as [SECURITY.md](SECURITY.md) explains.
+Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and the [contributor docs](https://robfrancken.github.io/kestrel/contributing/architecture). Please follow the [code of conduct](CODE_OF_CONDUCT.md), and report security problems privately as [SECURITY.md](SECURITY.md) explains.
 
 ## Licence
 

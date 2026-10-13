@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         {brand} supports PostgreSQL, MySQL, MariaDB and SQLite today. Drivers are self-contained packages, and the
-        [driver guide](https://robfrancken.github.io/FreeTable/contributing/driver-guide) explains how to write one.
+        [driver guide](https://robfrancken.github.io/kestrel/contributing/driver-guide) explains how to write one.
   - type: input
     id: engine
     attributes:
