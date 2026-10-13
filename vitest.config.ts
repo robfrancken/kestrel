@@ -1,5 +1,7 @@
 import { configDefaults, defineConfig } from 'vitest/config';
 
+import { checkJobs } from './scripts/check-jobs.mjs';
+
 // A UI package runs as a project of its own once it has its own vitest.config.ts (Vue plugin, happy-dom); the
 // others (app, grid, sql-editor) run in the `packages` project below with Vitest's defaults until they add one.
 // None of them has Docker-dependent tests.
@@ -7,6 +9,8 @@ const UI_PACKAGES = ['ui-kit', 'app', 'sql-editor', 'grid'];
 
 export default defineConfig({
   test: {
+    // Every project shares this cap; unset, Vitest picks the worker count (scripts/check-jobs.mjs).
+    maxWorkers: checkJobs(),
     projects: [
       { test: { name: 'scripts', root: 'scripts', include: ['__tests__/**/*.test.mjs'] } },
       // The performance harness's own logic (WP 3.3); the benchmarks themselves run with `pnpm perf`.
