@@ -42,8 +42,8 @@ async function copySql(): Promise<void> {
     class="flex min-w-0 flex-1 items-center gap-3 overflow-hidden text-xs"
     data-testid="tableBrowser.status"
   >
-    <span class="whitespace-nowrap tabular-nums" data-testid="tableBrowser.status.range">{{ range }}</span>
-    <span class="whitespace-nowrap tabular-nums" data-testid="tableBrowser.status.count">{{ count }}</span>
+    <span class="min-w-0 truncate tabular-nums" data-testid="tableBrowser.status.range">{{ range }}</span>
+    <span class="min-w-0 truncate tabular-nums" data-testid="tableBrowser.status.count">{{ count }}</span>
     <CommonButton
       v-if="controller.count.value && !controller.count.value.exact"
       size="xs"
