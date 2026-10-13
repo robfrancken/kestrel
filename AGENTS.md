@@ -1,6 +1,6 @@
 # {brand} — instructions for coding agents
 
-{brand} is a free, open-source (MIT) suite of desktop developer tools ("applets": Database first, then Scratchpad, Dev and Deploy) for macOS, Windows and Linux: Electron + Vue 3 + TypeScript, pnpm monorepo. The product name isn't final: it lives only in `packages/brand/brand.json`, and docs write `{brand}` in its place. The internal code name is `suite` (`@suite/*`, `window.suite`, `SUITE_*`). The full design lives in [docs/superpowers/specs/2026-09-30-suite/](docs/superpowers/specs/2026-09-30-suite/README.md). `docs/superpowers` isn't in git: it's the maintainer's planning folder, and each worktree gets it as a symlink to the main checkout's copy.
+{brand} is a free, open-source (MIT) suite of desktop developer tools ("applets": Nebula for databases first, then Comet, Outpost, Orbit and Airlock) for macOS, Windows and Linux: Electron + Vue 3 + TypeScript, pnpm monorepo. The product name isn't final: it lives only in `packages/brand/brand.json`, and docs write `{brand}` in its place. The internal code name is `suite` (`@suite/*`, `window.suite`, `SUITE_*`). The full design lives in [docs/superpowers/specs/2026-09-30-suite/](docs/superpowers/specs/2026-09-30-suite/README.md). `docs/superpowers` isn't in git: it's the maintainer's planning folder, and each worktree gets it as a symlink to the main checkout's copy.
 
 ## Before you change anything
 
