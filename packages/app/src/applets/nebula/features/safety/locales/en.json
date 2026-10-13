@@ -65,9 +65,9 @@
     },
     "level": {
       "off": "Off",
-      "confirmDestructive": "Confirm destructive",
+      "confirmDestructive": "Confirm destructive statements",
       "confirmWrites": "Confirm writes",
-      "confirmAll": "Confirm all",
+      "confirmAll": "Confirm every statement",
       "readOnly": "Read-only"
     },
     "status": {
@@ -90,12 +90,12 @@
       "typedExplanation": "Turning safe mode off on production removes every check. Type {name} to confirm.",
       "confirm": "Change to {level}",
       "defaultHeading": "Lower the default safe mode for {environment} connections?",
-      "defaultTypedExplanation": "Every production connection set to \"Environment default\" will run without checks. Type {name} to confirm."
+      "defaultTypedExplanation": "Every production connection set to “Environment default” will run without checks. Type {name} to confirm."
     },
     "settings": {
       "title": "Safety",
       "defaultsTitle": "Default safe mode per environment",
-      "defaultsHint": "Connections set to \"Environment default\" use these levels.",
+      "defaultsHint": "Connections set to “Environment default” use these levels.",
       "environment": "Environment",
       "level": "Safe mode",
       "typedConfirmation": "Type the connection name for destructive statements on production",

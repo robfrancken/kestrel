@@ -84,7 +84,14 @@ export function createSecretBroker(deps: SecretBrokerDeps): RuntimeSecretBroker 
       const canRemember = storage.available && !storage.weak;
       const answer = await prompts.ask<'secret'>(
         origin,
-        { kind: 'secret', connectionId, secret: key, label: secretLabel(config, key), canRemember },
+        {
+          kind: 'secret',
+          connectionId,
+          serverId: null,
+          secret: key,
+          label: secretLabel(config, key),
+          canRemember,
+        },
         signal,
       );
       if (answer.value === null) throw suiteError('PROMPT_CANCELLED', 'No secret was entered');

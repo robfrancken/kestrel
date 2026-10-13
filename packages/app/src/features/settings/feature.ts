@@ -1,8 +1,8 @@
-import { Copy, Settings, SunMoon } from '@lucide/vue';
+import { Copy, Settings } from '@lucide/vue';
 
 import { defineFeature, type FeatureContext } from '../../shell/types';
 import SettingsHost from './components/SettingsHost.vue';
-import { createHost, shellFor, type Host } from './composables/host';
+import { createHost, type Host } from './composables/host';
 import { createSettingsUi, type SettingsUi } from './composables/state';
 import { connectionsSection } from './sections/connections';
 import { editorSection } from './sections/editor';
@@ -25,13 +25,6 @@ function open(args: unknown): void {
   session.ui.query.value = '';
   if (typeof section === 'string') session.ui.section.value = section;
   session.ui.open.value = true;
-}
-
-async function toggleTheme(): Promise<void> {
-  if (!session) return;
-  const shell = shellFor(session.ctx);
-  const dark = document.documentElement.classList.contains('dark');
-  await shell.settings.set('appearance.theme', dark ? 'light' : 'dark');
 }
 
 /** Copies the core's diagnostics text (redacted by the core, APP-7) for a bug report. */
@@ -61,13 +54,6 @@ export default defineFeature({
       icon: Settings,
       keybinding: { key: 'Mod+,' },
       run: (args) => open(args),
-    },
-    {
-      id: 'settings.toggleTheme',
-      title: 'settings.command.toggleTheme',
-      category: 'settings.category',
-      icon: SunMoon,
-      run: () => toggleTheme(),
     },
     {
       id: 'settings.copyDiagnostics',

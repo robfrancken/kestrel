@@ -112,11 +112,12 @@ export default defineFeature({
       run: () => activeController()?.refresh(),
     },
     {
-      // F5 refreshes too (spec 03 §7.2); a binding holds one chord, so it gets its own palette-less command.
+      // F5 refreshes too on Windows and Linux (spec 03 §7.2); a binding holds one chord, so it gets its own
+      // palette-less command.
       id: 'tableBrowser.refreshF5',
       title: 'tableBrowser.command.refresh',
       category: 'tableBrowser.category',
-      keybinding: { key: 'F5' },
+      keybinding: { win: 'F5', linux: 'F5' },
       palette: false,
       when: inTable,
       run: () => activeController()?.refresh(),

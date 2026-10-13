@@ -11,13 +11,13 @@ Each connection has an environment: **local**, **development**, **testing**, **s
 
 ## Safe mode levels
 
-| Level                   | What it does                                                                       |
-| ----------------------- | ---------------------------------------------------------------------------------- |
-| **Off**                 | Everything runs without asking.                                                    |
-| **Confirm destructive** | Asks before statements that drop, truncate or change every row.                    |
-| **Confirm writes**      | Asks before anything that changes data or structure.                               |
-| **Confirm all**         | Asks before every statement you run from the editor or a SQL file.                 |
-| **Read-only**           | Only reads run. Changes are refused, and the database session itself is read-only. |
+| Level                              | What it does                                                                       |
+| ---------------------------------- | ---------------------------------------------------------------------------------- |
+| **Off**                            | Everything runs without asking.                                                    |
+| **Confirm destructive statements** | Asks before statements that drop, truncate or change every row.                    |
+| **Confirm writes**                 | Asks before anything that changes data or structure.                               |
+| **Confirm every statement**        | Asks before every statement you run from the editor or a SQL file.                 |
+| **Read-only**                      | Only reads run. Changes are refused, and the database session itself is read-only. |
 
 Browsing tables and the object tree never asks: {brand} only reads there.
 
@@ -25,13 +25,13 @@ Browsing tables and the object tree never asks: {brand} only reads there.
 
 A new connection uses **Use environment default**. Out of the box the defaults are:
 
-| Environment | Default level       |
-| ----------- | ------------------- |
-| Local       | Confirm destructive |
-| Development | Confirm destructive |
-| Testing     | Confirm destructive |
-| Staging     | Confirm writes      |
-| Production  | Confirm writes      |
+| Environment | Default level                  |
+| ----------- | ------------------------------ |
+| Local       | Confirm destructive statements |
+| Development | Confirm destructive statements |
+| Testing     | Confirm destructive statements |
+| Staging     | Confirm writes                 |
+| Production  | Confirm writes                 |
 
 Change them in **Settings → Safety → Default safe mode per environment**. Connections on the environment default pick up the change at once. Lowering the production default asks you first, and turning it off asks you to type `production`.
 

@@ -55,6 +55,7 @@ describe('prompts.respond', () => {
     const answer = runtimeInternals(core.services).prompts.ask<'secret'>(a.origin, {
       kind: 'secret',
       connectionId: 'x',
+      serverId: null,
       secret: 'dbPassword',
       label: 'Password for u@h',
       canRemember: true,

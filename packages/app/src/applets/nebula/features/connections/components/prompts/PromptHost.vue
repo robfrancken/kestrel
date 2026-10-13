@@ -37,7 +37,7 @@ const ctx = useShell();
       "
     />
     <KeyboardInteractivePrompt
-      v-else
+      v-else-if="prompts.current.kind === 'keyboardInteractive'"
       :key="prompts.current.promptId"
       :request="prompts.current"
       @answer="

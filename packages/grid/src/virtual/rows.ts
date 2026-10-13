@@ -1,7 +1,8 @@
-import { observeElementOffset, observeElementRect, useVirtualizer } from '@tanstack/vue-virtual';
+import { observeElementRect, useVirtualizer } from '@tanstack/vue-virtual';
 import { computed, ref, watch, watchEffect, type Ref } from 'vue';
 
 import { createScrollMap, isScaled, rowsHeight, type ScrollGeometry } from './scale';
+import { observeScroll } from './scroll';
 
 // Row virtualization (WP 1.9 item 1). Rows have one fixed height from the density, so the virtualizer never
 // measures DOM; the header sits above the rows inside the same scroll element, hence `paddingStart`.
@@ -50,9 +51,13 @@ export function useRowVirtualizer(scrollElement: Ref<HTMLElement | null>, option
       estimateSize: () => options.rowHeight(),
       paddingStart: options.headerHeight(),
       overscan: options.overscan,
+      // The column virtualizer shares this scroll listener (./scroll.ts).
       observeElementOffset: (instance, cb) => {
         report = cb;
-        return observeElementOffset(instance, (scrollTop, isScrolling) => sync(scrollTop, isScrolling));
+        const el = instance.scrollElement;
+        return el
+          ? observeScroll(el, (scrollTop, _, isScrolling) => sync(scrollTop, isScrolling))
+          : undefined;
       },
       // The viewport's height is part of the mapping: a resize moves the offset at the same scroll position.
       observeElementRect: (instance, cb) =>

@@ -33,6 +33,8 @@ export const NAMESPACE_OWNERS: Readonly<Record<string, 'shared' | 'nebula'>> = {
   drafts: 'shared',
   uiState: 'shared',
   main: 'shared',
+  projects: 'shared', // suite integration design §4
+  servers: 'shared',
   drivers: 'nebula',
   connections: 'nebula',
   connection: 'nebula',

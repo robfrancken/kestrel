@@ -9,7 +9,7 @@ Sequel Ace is a Mac app for MySQL and MariaDB. {brand} works with both, and with
 {brand} reads your Sequel Ace favourites straight from its file. It only reads them: Sequel Ace is left as it was, and nothing leaves your computer.
 
 1. On the welcome screen, click **Import from other apps…**, or run **Import connections from other apps…** from the command palette (<kbd>⇧⌘P</kbd>).
-2. **Choose an app:** pick **Sequel Ace**. {brand} shows how many favourites it found. If your file is somewhere else, choose **Choose file…**.
+2. **Choose an app:** pick **Sequel Ace**. {brand} shows how many favourites it found. If your file is somewhere else, choose **Browse…**.
 3. **Choose connections:** tick the ones you want.
 4. **Passwords:** Sequel Ace keeps passwords in the macOS keychain, which {brand} can't read. You'll be asked for each password the first time you connect, and can save it then.
 5. **Where to put them:** by default, a new group named "Sequel Ace". Your favourite groups become groups inside it.
@@ -25,7 +25,7 @@ Sequel Ace runs only on macOS, and keeps its favourites in:
 ~/Library/Containers/com.sequel-ace.sequel-ace/Data/Library/Application Support/Sequel Ace/Data/Favorites.plist
 ```
 
-On Windows or Linux, copy that file from your Mac and use **Choose file…**.
+On Windows or Linux, copy that file from your Mac and use **Browse…**.
 
 ### What comes across
 

@@ -616,6 +616,7 @@ describe('history, saved queries, workspace, drafts and UI state', () => {
       activeApplet: 'nebula',
       database: { activeConnectionId: null, connections: [], layout },
       applets: {},
+      activeProject: null,
     };
     await h.call('workspace.save', { state });
     expect(await h.call('workspace.load', { windowId: 'w1' })).toEqual(state);

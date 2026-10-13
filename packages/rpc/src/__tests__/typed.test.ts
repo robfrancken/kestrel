@@ -111,6 +111,8 @@ describe('typed helpers', () => {
         | 'session.state'
         | 'schema.invalidated'
         | 'console.entry'
+        | 'projects.changed'
+        | 'servers.changed'
         | 'prompt.request'
         | 'prompt.cancelled'
         | 'query.statementStarted'

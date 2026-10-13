@@ -123,7 +123,13 @@ function activate(row: TreeRow): void {
   if (row.type === 'object') {
     const action = defaultAction(row.node.ref, (id) => shell.commands.exists(id));
     if (action) void shell.commands.execute(action.command, action.args).catch(() => undefined);
-  } else if (expandable(row)) setExpanded(row, !isOpen(row));
+  } else if (row.type === 'error') retry(row.scopeKey);
+  else if (expandable(row)) setExpanded(row, !isOpen(row));
+}
+
+/** A scope that failed to load loads again when its error row is activated. */
+function retry(scopeKey: string): void {
+  if (!store.loading.has(scopeKey)) void store.loadScope(scopeKey);
 }
 
 const typeahead = createTypeahead();
@@ -199,7 +205,8 @@ function onClick(event: MouseEvent, index: number): void {
   store.marked = [];
   anchor = row.id;
   store.selected = row.id;
-  if (expandable(row)) setExpanded(row, !isOpen(row));
+  if (row.type === 'error') retry(row.scopeKey);
+  else if (expandable(row)) setExpanded(row, !isOpen(row));
 }
 
 function onDblclick(index: number): void {

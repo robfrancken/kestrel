@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  SUITE_ERROR_CODES,
+  ServerInUseDataSchema,
   SuiteErrorException,
   SuiteErrorSchema,
   suiteError,
@@ -54,5 +56,20 @@ describe('SuiteError helpers (spec 02 §3, 04 §7)', () => {
     expect(toSuiteError(suiteError('AUTH_FAILED', 'Password authentication failed'))).toMatchObject({
       code: 'AUTH_FAILED',
     });
+  });
+
+  it('has the Projects and Servers codes (suite integration design §4.4)', () => {
+    for (const code of [
+      'PROJECT_FOLDER_MISSING',
+      'PROJECT_FOLDER_TAKEN',
+      'PROJECT_FILE_INVALID',
+      'SERVER_IN_USE',
+    ])
+      expect(SUITE_ERROR_CODES, code).toContain(code);
+    const uses = [
+      { kind: 'projectLink', projectId: 'p1', projectName: 'shop', environmentKey: 'production' },
+    ];
+    const error = suiteError('SERVER_IN_USE', 'The Server is in use', { data: { uses } });
+    expect(ServerInUseDataSchema.parse(error.data)).toEqual({ uses });
   });
 });

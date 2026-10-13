@@ -185,7 +185,7 @@ describe('drag and drop', () => {
       localSqlite,
     ]);
     expect(app.mock.state.connections.get(localSqlite)?.groupId).toBe(GROUP_IDS.local);
-    expect(document.body.textContent).toContain('Could not move');
+    expect(document.body.textContent).toContain("Couldn't move");
   });
 });
 
