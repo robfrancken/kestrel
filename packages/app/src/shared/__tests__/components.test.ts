@@ -73,12 +73,16 @@ describe('shared components', () => {
   });
 
   // WP 3.6, CONS-16/17: an engine error from an action, in a dialog, with an optional way out.
-  it('shows an error dialog with an optional action', async () => {
-    const wrapper = mount(ErrorDialog, {
+  function mountErrorDialog() {
+    return mount(ErrorDialog, {
       props: { failure: { title: 'Couldn’t reopen', error: ERROR }, actionLabel: 'Reconnect' },
       attachTo: document.body,
       global: { plugins: [i18n], provide: { [SHELL_KEY as symbol]: shellStub } },
     });
+  }
+
+  it('shows an error dialog with an optional action', async () => {
+    const wrapper = mountErrorDialog();
     await wrapper.vm.$nextTick();
     const dialog = document.querySelector('[data-testid="shared.errorDialog"]');
     expect(dialog?.textContent).toContain('Couldn’t reopen');
@@ -88,9 +92,18 @@ describe('shared components', () => {
     (document.querySelector('[data-testid="shared.errorDialog.action"]') as HTMLElement).click();
     await wrapper.vm.$nextTick();
     expect(wrapper.emitted('action')).toHaveLength(1);
+    // Taking the way out closes the dialog too.
+    expect(wrapper.emitted('update:failure')?.at(-1)).toEqual([null]);
+    wrapper.unmount();
+  });
+
+  it('closes the error dialog without the action', async () => {
+    const wrapper = mountErrorDialog();
+    await wrapper.vm.$nextTick();
     (document.querySelector('[data-testid="shared.errorDialog.close"]') as HTMLElement).click();
     await wrapper.vm.$nextTick();
     expect(wrapper.emitted('update:failure')?.at(-1)).toEqual([null]);
+    expect(wrapper.emitted('action')).toBeUndefined();
     wrapper.unmount();
   });
 });
