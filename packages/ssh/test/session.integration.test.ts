@@ -12,8 +12,8 @@ afterAll(async () => {
 });
 
 async function sessionTo(...hops: Parameters<typeof tunnelOptions>[0]) {
-  const { target: _target, ...options } = tunnelOptions(hops, { host: 'unused', port: 0 });
-  const session = await openSshSession(options);
+  // A session ignores the tunnel's target.
+  const session = await openSshSession(tunnelOptions(hops, { host: 'unused', port: 0 }));
   open.push(session);
   return session;
 }
