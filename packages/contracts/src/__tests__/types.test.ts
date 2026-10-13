@@ -125,6 +125,20 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.ServerUseSchema>>().toEqualTypeOf<c.ServerUse>();
   });
 
+  it('themes', () => {
+    expectTypeOf<Out<typeof c.ColorSchema>>().toEqualTypeOf<c.Color>();
+    expectTypeOf<Out<typeof c.CustomThemeIdSchema>>().toEqualTypeOf<`custom:${string}`>();
+    expectTypeOf<c.ThemeId>().toEqualTypeOf<c.BuiltinThemeId | `custom:${string}`>();
+    expectTypeOf<Out<typeof c.ThemeKindSchema>>().toEqualTypeOf<c.ThemeKind>();
+    expectTypeOf<Out<typeof c.ThemeSchema>>().toEqualTypeOf<c.Theme>();
+    expectTypeOf<Out<typeof c.ResolvedThemeSchema>>().toEqualTypeOf<c.ResolvedTheme>();
+    expectTypeOf<Out<typeof c.ThemeFileSchema>>().toEqualTypeOf<c.ThemeFile>();
+    expectTypeOf<Out<typeof c.ThemeProblemCodeSchema>>().toEqualTypeOf<c.ThemeProblemCode>();
+    expectTypeOf<Out<typeof c.ThemeProblemSchema>>().toEqualTypeOf<c.ThemeProblem>();
+    expectTypeOf<Out<typeof c.ThemeSummarySchema>>().toEqualTypeOf<c.ThemeSummary>();
+    expectTypeOf<Out<typeof c.ThemeImportResultSchema>>().toEqualTypeOf<c.ThemeImportResult>();
+  });
+
   it('transfer and the UI types', () => {
     expectTypeOf<Out<typeof c.JobKindSchema>>().toEqualTypeOf<c.JobKind>();
     expectTypeOf<Out<typeof c.JobInfoSchema>>().toEqualTypeOf<c.JobInfo>();
