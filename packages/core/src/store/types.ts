@@ -1,4 +1,7 @@
 import type {
+  CodeScratchpad,
+  CodeScratchpadDraft,
+  CodeScratchpadPatch,
   ConnectionConfig,
   ConnectionGroup,
   Draft,
@@ -146,6 +149,16 @@ export interface AppStore {
     get(serverId: string, key: ServerSecretKey): StoredSecret | null;
     set(serverId: string, key: ServerSecretKey, value: StoredSecret | null): void;
     removeAll(serverId: string): void;
+  };
+  /** Run-code design §4. Removing a Project makes its scratchpads global (projectId and environmentKey null). */
+  codeScratchpads: {
+    /** projectId given: that Project's and the global ones; omitted: global only. Newest updatedAt first. */
+    list(filter: { projectId?: string }): CodeScratchpad[];
+    get(id: string): CodeScratchpad | null;
+    insert(draft: CodeScratchpadDraft): CodeScratchpad;
+    /** Throws NOT_FOUND for an unknown id; bumps updatedAt. */
+    update(id: string, patch: CodeScratchpadPatch): CodeScratchpad;
+    remove(id: string): void;
   };
   close(): void;
 }

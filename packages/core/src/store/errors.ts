@@ -5,5 +5,5 @@ import { suiteError } from '@suite/contracts';
 export const folderTaken = (rootPath: string) =>
   suiteError('PROJECT_FOLDER_TAKEN', `Another Project already uses the folder ${rootPath}`);
 
-export const notFound = (what: 'Project' | 'Server', id: string) =>
+export const notFound = (what: 'Project' | 'Server' | 'Scratchpad', id: string) =>
   suiteError('NOT_FOUND', `No ${what} with id ${id}`);

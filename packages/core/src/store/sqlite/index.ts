@@ -4,6 +4,7 @@ import { v7 as uuidv7 } from 'uuid';
 import type { MemoryStoreOptions } from '../memory';
 import type { AppStore } from '../types';
 import type { RepoContext } from './context';
+import { createCodeScratchpadsRepo } from './code-scratchpads';
 import { createConnectionsRepo } from './connections';
 import { openDatabase } from './database';
 import { createGroupsRepo } from './groups';
@@ -52,6 +53,7 @@ export function createSqliteStore(file: string, options: SqliteStoreOptions = {}
     projectLinks: createProjectLinksRepo(ctx),
     servers: createServersRepo(ctx),
     serverSecrets: createServerSecretsRepo(ctx),
+    codeScratchpads: createCodeScratchpadsRepo(ctx),
     close() {
       if (closed) return;
       closed = true;

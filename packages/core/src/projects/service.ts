@@ -60,12 +60,16 @@ const DEFAULT_ENVIRONMENTS: ProjectEnvironment[] = [{ key: 'local', name: 'Local
 type TargetLookup = (
   store: AppStore,
   targetId: string,
-) => { name: string; environment: EnvironmentTag } | null;
+) => { name: string; environment: EnvironmentTag | null } | null;
 
 /** The link kinds the core can check (§3.4). Kinds of later applets are accepted as they are. */
 const KNOWN_TARGETS: Record<string, TargetLookup> = {
   'database/connection': (store, id) => store.connections.get(id),
   'shared/server': (store, id) => store.servers.get(id),
+  'code/scratchpad': (store, id) => {
+    const pad = store.codeScratchpads.get(id);
+    return pad && { name: pad.name, environment: null };
+  },
 };
 
 const lookupOf = (ref: Pick<ProjectLinkRef, 'applet' | 'kind'>): TargetLookup | undefined =>

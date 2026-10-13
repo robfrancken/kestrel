@@ -56,6 +56,7 @@ describe('migrate', () => {
         'project_links',
         'servers',
         'server_secrets',
+        'code_scratchpads',
         'schema_migrations',
       ]),
     );
