@@ -1,0 +1,219 @@
+import { mkdir, stat } from 'node:fs/promises';
+import path from 'node:path';
+
+import {
+  CodeProjectSectionSchema,
+  suiteError,
+  type CORE_METHODS,
+  type ParsedParamsOf,
+  type CodeEnvironmentProblem,
+  type CodeEnvironmentSettings,
+  type CodeStatusCode,
+  type Project,
+  type ProjectEnvironment,
+} from '@suite/contracts';
+import type { z } from 'zod';
+
+import { readProjectFile } from '../../projects/file';
+import { runtimeInternals } from '../../runtime/internals';
+import type { CoreServices } from '../../services';
+import { findPhp, phpVersionId, type PhpBinary } from './php';
+import { projectRecord } from './project';
+import type { ResolvedTarget } from './runners/types';
+
+// Run-code design §3.3 and §10: where a run happens. An environment's target comes from the `code` section of the
+// project file (the last good file when the current one is invalid; { target: 'local' } when absent); a server
+// target needs exactly one linked Server.
+
+export type CodeRunParams = ParsedParamsOf<typeof CORE_METHODS, 'code.run'>;
+
+/** The oldest PHP the loader runs on. */
+const MIN_PHP = 801;
+
+export interface EnvironmentTarget {
+  project: Project;
+  environment: ProjectEnvironment;
+  settings: CodeEnvironmentSettings;
+  source: 'file' | 'default';
+  server: { id: string; name: string } | null;
+  problem: CodeEnvironmentProblem | null;
+}
+
+/** A run that can't start: the status it finishes 'failed' with. */
+export interface FailedTarget {
+  kind: 'failed';
+  status: CodeStatusCode;
+  detail?: string;
+}
+
+export interface RunPlan {
+  target: ResolvedTarget | FailedTarget;
+  /** The loader's root: the local folder (null for a global run), or the server or container path. */
+  root: string | null;
+  protection: { projectId: string; environmentKey: string } | null;
+  /** The confirm prompt's target, e.g. "shop · Production (server shop-prod:/var/www/shop/current)". */
+  label: string;
+  /** For code:// traces; 'scratchpad' when none. */
+  scratchpadName: string;
+  /** The local php's version, when the plan found it. */
+  php: { version: string } | null;
+}
+
+/** The project file's `code` section as the core sees it now; 'invalid' when it fails the schema. */
+async function codeSection(
+  services: CoreServices,
+  project: Project,
+): Promise<z.output<typeof CodeProjectSectionSchema> | 'invalid' | null> {
+  const file = project.missing ? { state: 'absent' as const } : await readProjectFile(project.rootPath);
+  const source =
+    file.state === 'ok'
+      ? file.file
+      : file.state === 'invalid' || project.missing
+        ? projectRecord(services.store, project.id).data.lastGoodFile
+        : null;
+  const raw = (source as Record<string, unknown> | null)?.['code'];
+  if (raw === undefined) return null;
+  const parsed = CodeProjectSectionSchema.safeParse(raw);
+  return parsed.success ? parsed.data : 'invalid';
+}
+
+/** An environment's code target and what would stop it running. NOT_FOUND for an unknown Project or environment. */
+export async function environmentTarget(
+  services: CoreServices,
+  projectId: string,
+  environmentKey: string,
+): Promise<EnvironmentTarget> {
+  const { project, environment, links } = await runtimeInternals(services).projects.resolve(
+    projectId,
+    environmentKey,
+  );
+  const section = await codeSection(services, project);
+  const entry = section === 'invalid' || section === null ? undefined : section.environments[environmentKey];
+  const settings: CodeEnvironmentSettings = entry ?? { target: 'local' };
+  const servers = links.filter((link) => link.applet === 'shared' && link.kind === 'server');
+  const server =
+    servers.length === 1 && servers[0] ? { id: servers[0].targetId, name: servers[0].name } : null;
+  const problem: CodeEnvironmentProblem | null =
+    section === 'invalid'
+      ? 'invalidSection'
+      : settings.target === 'sites'
+        ? 'unsupportedTarget'
+        : settings.target === 'server'
+          ? servers.length === 0
+            ? 'noServer'
+            : servers.length > 1
+              ? 'severalServers'
+              : null
+          : project.missing
+            ? 'folderMissing'
+            : null;
+  return { project, environment, settings, source: entry ? 'file' : 'default', server, problem };
+}
+
+async function isFolder(folder: string): Promise<boolean> {
+  try {
+    return (await stat(folder)).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/** The local php, or why a local run can't start. */
+async function localTarget(
+  services: CoreServices,
+  cwd: string,
+): Promise<{ target: ResolvedTarget | FailedTarget; php: { version: string } | null }> {
+  let php: PhpBinary | null;
+  try {
+    php = await findPhp(services.store.settings.get()['code.phpBinary']);
+  } catch (error) {
+    return { target: { kind: 'failed', status: 'phpNotFound', detail: (error as Error).message }, php: null };
+  }
+  if (php === null) return { target: { kind: 'failed', status: 'phpNotFound' }, php: null };
+  if (phpVersionId(php.version) < MIN_PHP)
+    return {
+      target: { kind: 'failed', status: 'phpTooOld', detail: php.version },
+      php: { version: php.version },
+    };
+  return { target: { kind: 'local', binary: php.binary, cwd }, php: { version: php.version } };
+}
+
+const invalid = (detail: CodeEnvironmentProblem): FailedTarget => ({
+  kind: 'failed',
+  status: 'targetInvalid',
+  detail,
+});
+
+export async function planRun(params: CodeRunParams, deps: { services: CoreServices }): Promise<RunPlan> {
+  const { services } = deps;
+  let scratchpadName = 'scratchpad';
+  if (params.scratchpadId !== undefined) {
+    const pad = services.store.codeScratchpads.get(params.scratchpadId);
+    if (!pad) throw suiteError('NOT_FOUND', `Scratchpad ${params.scratchpadId} not found`);
+    scratchpadName = pad.name;
+  }
+  if (params.projectId !== undefined) projectRecord(services.store, params.projectId);
+
+  // "Local folder…": runs there, with or without a Project.
+  if (params.target !== undefined) {
+    const folder = path.resolve(params.target.path);
+    const base = { root: folder, protection: null, label: `local ${folder}`, scratchpadName };
+    if (!(await isFolder(folder))) return { ...base, target: invalid('folderMissing'), php: null };
+    return { ...base, ...(await localTarget(services, folder)) };
+  }
+
+  // A global scratchpad: a folder of the core's own, no autoload.
+  if (params.projectId === undefined || params.environmentKey === undefined) {
+    const folder = path.join(services.paths.tempDir, 'code-global');
+    await mkdir(folder, { recursive: true });
+    return {
+      root: null,
+      protection: null,
+      label: 'local',
+      scratchpadName,
+      ...(await localTarget(services, folder)),
+    };
+  }
+
+  const env = await environmentTarget(services, params.projectId, params.environmentKey);
+  const { project, environment, settings } = env;
+  const where =
+    settings.target === 'server'
+      ? `server ${env.server?.name ?? '?'}:${settings.path}`
+      : settings.target === 'docker'
+        ? `docker ${settings.service}:${settings.path}`
+        : settings.target === 'local'
+          ? `local ${project.rootPath}`
+          : settings.target;
+  const base = {
+    protection: { projectId: project.id, environmentKey: environment.key },
+    label: `${project.name} · ${environment.name} (${where})`,
+    scratchpadName,
+    php: null,
+  };
+  if (env.problem !== null) return { ...base, root: null, target: invalid(env.problem) };
+  switch (settings.target) {
+    case 'server':
+      return {
+        ...base,
+        root: settings.path,
+        target: { kind: 'server', serverId: env.server?.id ?? '', path: settings.path },
+      };
+    case 'docker':
+      return {
+        ...base,
+        root: settings.path,
+        target: {
+          kind: 'docker',
+          projectPath: project.rootPath,
+          composeFile: settings.composeFile ?? null,
+          service: settings.service,
+          path: settings.path,
+        },
+      };
+    case 'local':
+      return { ...base, root: project.rootPath, ...(await localTarget(services, project.rootPath)) };
+    default:
+      return { ...base, root: null, target: invalid('unsupportedTarget') };
+  }
+}
