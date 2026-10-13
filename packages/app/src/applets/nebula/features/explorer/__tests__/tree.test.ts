@@ -1,5 +1,5 @@
 import type { ObjectKind, ObjectRef, SchemaNode } from '@suite/contracts';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { defineFeature } from '../../../../../shell/types';
 import { scopesToLoad, substringMatcher } from '../composables/filter';
@@ -276,6 +276,21 @@ describe('object tree', () => {
     press('End');
     await settle();
     expect(active()).toBe('explorer.node.type.public.product_status');
+  });
+
+  it('loads a scope again when its error row is clicked', async () => {
+    app = await mountExplorer();
+    await openInExplorer(app, CONNECTION_IDS.prodEu);
+    await waitFor('explorer.node.table.public.orders');
+    vi.spyOn(app.shell.core.client.schema, 'objects').mockRejectedValueOnce(
+      Object.assign(new Error('connection reset'), { code: 'CONNECTION_LOST', retryable: true }),
+    );
+    await click('explorer.node.schema.analytics');
+    await waitFor('explorer.node.error.analytics');
+    expect(byTestId('explorer.node.error.analytics')?.textContent).toContain('Retry');
+    await click('explorer.node.error.analytics');
+    await waitFor('explorer.node.table.analytics.page_views');
+    expect(byTestId('explorer.node.error.analytics')).toBeNull();
   });
 
   it('renders only the visible rows of a 10,000-table schema', async () => {

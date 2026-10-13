@@ -5,7 +5,7 @@
       "toggle": "Toggle console log"
     },
     "panel": {
-      "title": "Console",
+      "title": "Console log",
       "list": "Statements sent to the database"
     },
     "filter": {

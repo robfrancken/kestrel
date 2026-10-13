@@ -32,8 +32,9 @@
     },
     "tree": {
       "loading": "Loading…",
-      "empty": "No objects",
-      "failed": "Couldn't load: {message}"
+      "empty": "No objects.",
+      "failed": "Couldn't load: {message}",
+      "retry": "Retry"
     },
     "filter": {
       "placeholder": "Filter objects",

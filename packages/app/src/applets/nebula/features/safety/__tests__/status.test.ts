@@ -76,7 +76,7 @@ describe('safe-mode status item', () => {
     key(await waitFor('safety.status.trigger'), 'Enter');
     (await waitFor('safety.status.level.confirmAll')).click();
     await settle(20);
-    expect(text('safety.status.label')).toBe('Confirm all');
+    expect(text('safety.status.label')).toBe('Confirm every statement');
     expect(await savedSafeMode(a, CONNECTION_IDS.stagingShop)).toBe('confirmAll');
   });
 
