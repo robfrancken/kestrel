@@ -95,6 +95,7 @@ export function fakePreload(platform: PreloadApi['platform'] = 'linux'): {
     menu: { setModel: (model) => void models.push(model), onCommand: nothing },
     window: {
       setAccent: () => undefined,
+      setBackground: () => undefined,
       setTitle: () => undefined,
       newWindow: () => undefined,
       close: () => undefined,

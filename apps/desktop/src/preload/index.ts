@@ -103,6 +103,7 @@ const bridge = {
   },
   window: {
     setAccent: (color: unknown): void => ipcRenderer.send(IPC.setAccent, check.accent(color)),
+    setBackground: (color: unknown): void => ipcRenderer.send(IPC.setBackground, check.background(color)),
     setTitle: (title: unknown): void => ipcRenderer.send(IPC.setTitle, check.text(title, 'title')),
     newWindow: (opts?: unknown): void => ipcRenderer.send(IPC.newWindow, check.newWindowOptions(opts)),
     close: (): void => ipcRenderer.send(IPC.closeWindow),

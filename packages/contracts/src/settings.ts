@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { EnvironmentTagSchema, SafeModeLevelSchema, type EnvironmentTag } from './connections';
 import { suiteError } from './errors';
 import { DEFAULT_SAFE_MODE_LEVELS } from './safety';
+import { DEFAULT_THEME_FOR_KIND, ThemeIdSchema } from './themes';
 import { KeybindingSpecSchema } from './ui';
 
 // Spec 02 §11. Settings is defined by this one schema, defaults included. Adding a key is a contract change (§12).
@@ -11,6 +12,9 @@ const int = (min: number, max = Number.MAX_SAFE_INTEGER) => z.number().int().min
 
 export const SettingsSchema = z.object({
   'appearance.theme': z.enum(['system', 'light', 'dark']).default('system'),
+  // Theming design §3 (TH3): the theme each mode uses.
+  'appearance.lightTheme': ThemeIdSchema.default(DEFAULT_THEME_FOR_KIND.light),
+  'appearance.darkTheme': ThemeIdSchema.default(DEFAULT_THEME_FOR_KIND.dark),
   'appearance.density': z.enum(['compact', 'comfortable']).default('compact'),
   'appearance.uiFontSize': int(11, 16).default(13),
   'startup.restoreTabs': z.boolean().default(true),

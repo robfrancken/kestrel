@@ -399,6 +399,7 @@ describe('native menu (criterion 7)', () => {
       },
       window: {
         setAccent: () => undefined,
+        setBackground: () => undefined,
         setTitle: () => undefined,
         newWindow: () => undefined,
         close: () => undefined,

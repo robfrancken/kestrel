@@ -35,6 +35,15 @@ import { SessionKeySchema, SessionStateSchema } from './sessions';
 import { SettingKeySchema, SettingsSchema } from './settings';
 import { DataTypeSpecSchema, StructureOperationSchema, TableStructureSchema } from './structure';
 import {
+  CustomThemeIdSchema,
+  ResolvedThemeSchema,
+  ThemeFileSchema,
+  ThemeIdSchema,
+  ThemeImportResultSchema,
+  ThemeProblemSchema,
+  ThemeSummarySchema,
+} from './themes';
+import {
   BackupOptionsSchema,
   CsvImportOptionsSchema,
   CsvPreviewSchema,
@@ -51,7 +60,7 @@ import { DraftSchema, WorkspaceStateSchema } from './workspace';
 
 // Spec 02 §5: every core RPC method, with its params and result schemas and the WP that implements it in the core.
 // The suite integration work packages are numbered 7.x (I1 = 7.1 … I4 = 7.4); the core implements projects.* and
-// servers.* in I2, so their impl is '7.2'.
+// servers.* in I2, so their impl is '7.2'. The theming work packages are numbered 9.x (T1 = 9.1 … T3 = 9.3).
 
 const byId = z.object({ id: z.string() });
 const connection = { connectionId: z.string() };
@@ -560,6 +569,34 @@ export const CORE_METHODS = {
   'servers.update': method(z.object({ id: z.string(), draft: ServerDraftSchema }), ServerSchema, '7.2'),
   'servers.remove': method(byId, VoidResult, '7.2'),
   'servers.test': method(byId, ServerTestResultSchema, '7.2'),
+
+  // Theming design §5 themes. The core implements them in T3, so their impl is '9.3'.
+  // Built-ins first (BUILTIN_THEME_IDS order), then custom themes by name.
+  'themes.list': method(NoParams, z.array(ThemeSummarySchema), '9.3'),
+  'themes.get': method(
+    z.object({ id: ThemeIdSchema }),
+    z.object({ theme: ResolvedThemeSchema, problems: z.array(ThemeProblemSchema) }),
+    '9.3',
+  ),
+  // Reads only the chosen file and never writes anything; `pick` chooses among a .vsix's themes.
+  'themes.import': method(
+    z.object({ path: z.string().min(1), pick: z.number().int().nonnegative().optional() }),
+    ThemeImportResultSchema,
+    '9.3',
+  ),
+  // Rejects with THEME_EXISTS when the file exists and `overwrite` is false.
+  'themes.save': method(
+    z.object({
+      theme: ThemeFileSchema,
+      fileName: z.string().min(1).max(64),
+      overwrite: z.boolean().default(false),
+    }),
+    ThemeSummarySchema,
+    '9.3',
+  ),
+  'themes.remove': method(z.object({ id: CustomThemeIdSchema }), VoidResult, '9.3'),
+  // The themes folder, created if missing; the renderer shows it in the OS file manager.
+  'themes.reveal': method(NoParams, z.object({ path: z.string() }), '9.3'),
 } as const;
 
 export type CoreMethodName = keyof typeof CORE_METHODS;

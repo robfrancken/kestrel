@@ -30,6 +30,7 @@ export const IPC = {
   setMenuModel: 'suite:menu:set-model',
   menuCommand: 'suite:menu:command',
   setAccent: 'suite:window:set-accent',
+  setBackground: 'suite:window:set-background',
   setTitle: 'suite:window:set-title',
   newWindow: 'suite:window:new',
   closeWindow: 'suite:window:close',

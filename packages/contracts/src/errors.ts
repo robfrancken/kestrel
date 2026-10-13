@@ -36,7 +36,9 @@ export type SuiteErrorCode =
   | 'PROJECT_FOLDER_MISSING'
   | 'PROJECT_FOLDER_TAKEN'
   | 'PROJECT_FILE_INVALID'
-  | 'SERVER_IN_USE';
+  | 'SERVER_IN_USE'
+  | 'THEME_EXISTS'
+  | 'THEME_INVALID';
 
 export interface SuiteError {
   code: SuiteErrorCode;
@@ -85,6 +87,9 @@ export const SUITE_ERROR_CODES = [
   'PROJECT_FOLDER_TAKEN',
   'PROJECT_FILE_INVALID',
   'SERVER_IN_USE',
+  // Theming design §10. THEME_EXISTS carries data: { id }; THEME_INVALID carries data: { reason, line? }.
+  'THEME_EXISTS',
+  'THEME_INVALID',
 ] as const satisfies readonly SuiteErrorCode[];
 
 export const SuiteErrorCodeSchema = z.enum(SUITE_ERROR_CODES);

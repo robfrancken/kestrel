@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   SUITE_ERROR_CODES,
   ServerInUseDataSchema,
+  ThemeExistsDataSchema,
+  ThemeInvalidDataSchema,
   SuiteErrorException,
   SuiteErrorSchema,
   suiteError,
@@ -71,5 +73,15 @@ describe('SuiteError helpers (spec 02 §3, 04 §7)', () => {
     ];
     const error = suiteError('SERVER_IN_USE', 'The Server is in use', { data: { uses } });
     expect(ServerInUseDataSchema.parse(error.data)).toEqual({ uses });
+  });
+
+  it('has the theme codes (theming design §10)', () => {
+    for (const code of ['THEME_EXISTS', 'THEME_INVALID']) expect(SUITE_ERROR_CODES, code).toContain(code);
+    expect(ThemeInvalidDataSchema.parse({ reason: 'syntax', line: 3 })).toEqual({
+      reason: 'syntax',
+      line: 3,
+    });
+    expect(ThemeInvalidDataSchema.safeParse({ reason: 'other' }).success).toBe(false);
+    expect(ThemeExistsDataSchema.parse({ id: 'custom:Midnight' })).toEqual({ id: 'custom:Midnight' });
   });
 });

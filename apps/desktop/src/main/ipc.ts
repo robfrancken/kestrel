@@ -50,6 +50,8 @@ export function registerWindowIpc(deps: IpcDeps): void {
   // Best effort (WP 1.8 item 10): Electron has no API that tints a native frame, so this only validates. The
   // in-page accent strip is the reliable cue.
   onMessage(deps, IPC.setAccent, (_sender, color) => void check.accent(color));
+  // Validates only: theming T2 (WP 9.2) applies it to the window and stores it for new windows.
+  onMessage(deps, IPC.setBackground, (_sender, color) => void check.background(color));
   onMessage(deps, IPC.newWindow, (_sender, options) => deps.newWindow(check.newWindowOptions(options)));
   onMessage(deps, IPC.closeWindow, ({ window }) => window.close());
 

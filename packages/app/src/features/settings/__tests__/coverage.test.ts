@@ -12,6 +12,8 @@ import { byTestId, openSettings, resetDocument, settle, waitFor } from './helper
 const ALLOWED_GAPS: Partial<Record<SettingKey, string>> = {
   'labs.projects': 'hidden until the code applet ships (C1b turns it on by default)',
   'protection.confirmTags': 'I4 (suite integration) adds its editor',
+  'appearance.lightTheme': '9.2 (theming T2) adds the theme cards',
+  'appearance.darkTheme': '9.2 (theming T2) adds the theme cards',
 };
 
 let app: TestApp | null = null;

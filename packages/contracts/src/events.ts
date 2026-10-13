@@ -9,6 +9,7 @@ import { PromptRequestSchema } from './prompts';
 import { ResultInfoSchema } from './results';
 import { SessionStateSchema } from './sessions';
 import { SettingKeySchema, SettingsSchema } from './settings';
+import { CustomThemeIdSchema } from './themes';
 import { JobUnitSchema } from './transfer';
 
 // Spec 02 §4.4 and §5: every core event, its payload, and its routing. Broadcast events go to every connected window;
@@ -49,6 +50,11 @@ export const CORE_EVENTS = {
   ),
   'servers.changed': event(
     z.object({ serverId: z.string(), reason: z.enum(['created', 'updated', 'removed']) }),
+    'broadcast',
+  ),
+  // Theming design §5: a custom theme file was added, changed or removed.
+  'themes.changed': event(
+    z.object({ id: CustomThemeIdSchema, reason: z.enum(['added', 'changed', 'removed']) }),
     'broadcast',
   ),
   'prompt.request': event(PromptRequestSchema, 'origin'),
