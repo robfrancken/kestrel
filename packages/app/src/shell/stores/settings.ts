@@ -1,4 +1,4 @@
-import { defaultSettings, ftError, type SettingKey, type Settings } from '@suite/contracts';
+import { defaultSettings, suiteError, type SettingKey, type Settings } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import { defineStore } from 'pinia';
 import { shallowRef } from 'vue';
@@ -23,7 +23,7 @@ export const useSettingsStore = defineStore('settings', () => {
   }
 
   async function set<K extends SettingKey>(key: K, value: Settings[K]): Promise<void> {
-    if (!core) throw ftError('INTERNAL', 'Settings are not loaded yet');
+    if (!core) throw suiteError('INTERNAL', 'Settings are not loaded yet');
     settings.value = await core.settings.set({ key, value });
   }
 

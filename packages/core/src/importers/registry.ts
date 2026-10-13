@@ -1,6 +1,6 @@
 import { stat } from 'node:fs/promises';
 
-import { ftError, type ExternalSource } from '@suite/contracts';
+import { suiteError, type ExternalSource } from '@suite/contracts';
 
 import { beekeeper } from './beekeeper';
 import { dbeaver } from './dbeaver';
@@ -55,7 +55,7 @@ export async function readSource(
   const importer = IMPORTERS[source];
   const target = file ?? importer.defaultPath(env);
   if (target === null)
-    throw ftError('NOT_FOUND', `${importer.label} doesn't run on this system; choose its file instead`);
+    throw suiteError('NOT_FOUND', `${importer.label} doesn't run on this system; choose its file instead`);
   const { candidates, secrets } = await importer.read(target, { includeSecrets });
   return { candidates, secrets };
 }

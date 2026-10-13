@@ -1,4 +1,4 @@
-import { ftError } from '@suite/contracts';
+import { suiteError } from '@suite/contracts';
 import type { PreloadApi } from '@suite/contracts';
 import type { ScenarioName, StorageLike } from '@suite/mock-core';
 import { createMemoryPair, messagePortTransport, type RpcTransport } from '@suite/rpc';
@@ -79,7 +79,7 @@ export async function mountApp(el: Element | string, options: MountOptions = {})
     connector = () =>
       used
         ? Promise.reject(
-            ftError('CORE_RESTARTED', 'The connection to the core closed and cannot be reopened.', {
+            suiteError('CORE_RESTARTED', 'The connection to the core closed and cannot be reopened.', {
               hint: 'Restart the app.',
             }),
           )

@@ -1,4 +1,4 @@
-import { isFtError } from '@suite/contracts';
+import { isSuiteError } from '@suite/contracts';
 import { expect, it } from 'vitest';
 
 import { column, run, toNumber, type SuiteContext } from './context';
@@ -43,7 +43,7 @@ export function errorsGroup(ctx: SuiteContext): void {
 
   it('maps a syntax error to QUERY_ERROR with a position', async () => {
     const error: unknown = await run(ctx.session, 'SELEC 1').catch((e: unknown) => e);
-    expect(isFtError(error)).toBe(true);
+    expect(isSuiteError(error)).toBe(true);
     expect(error).toMatchObject({ code: 'QUERY_ERROR' });
     const position = (error as { position?: { offset: number; line: number; column: number } }).position;
     expect(position).toBeDefined();

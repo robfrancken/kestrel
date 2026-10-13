@@ -1,13 +1,13 @@
 import {
-  ftError,
-  FtErrorException,
-  isFtError,
-  toFtError,
+  suiteError,
+  SuiteErrorException,
+  isSuiteError,
+  toSuiteError,
   type ConnectionConfig,
   type ConnectionDraft,
   type ConnectionInfo,
   type ConnectionState,
-  type FtError,
+  type SuiteError,
   type SessionKey,
   type SessionState,
   type TestResult,
@@ -30,7 +30,7 @@ export interface OpenConnection {
   connectionId: string;
   server: MockServer;
   state: ConnectionState;
-  error: FtError | null;
+  error: SuiteError | null;
   /** Windows holding the connection open (spec 01 §4.1, reference counting). */
   origins: Set<string>;
   info: ConnectionInfo | null;
@@ -63,7 +63,7 @@ function setState(mock: MockState, open: OpenConnection, state: ConnectionState,
 function connectionInfo(mock: MockState, connection: ConnectionConfig, server: MockServer): ConnectionInfo {
   const engine = asMockEngine(connection.engine);
   const capabilities = driverInfo(engine)?.capabilities;
-  if (!capabilities) throw ftError('UNSUPPORTED', `No driver for engine "${engine}"`);
+  if (!capabilities) throw suiteError('UNSUPPORTED', `No driver for engine "${engine}"`);
   return {
     connectionId: connection.id,
     engine,
@@ -115,7 +115,9 @@ async function doOpen(
           signal,
         );
         if (answer.decision === 'reject')
-          throw ftError('SSH_HOST_KEY_UNKNOWN', `The host key for ${host} was rejected`, { data: { hop } });
+          throw suiteError('SSH_HOST_KEY_UNKNOWN', `The host key for ${host} was rejected`, {
+            data: { hop },
+          });
         if (answer.decision === 'acceptAndSave')
           mock.knownHosts.push({
             id: mock.id(),
@@ -129,7 +131,7 @@ async function doOpen(
       }
     }
     const failure = mock.scenario.connectFailures[connectionId];
-    if (failure) throw new FtErrorException(failure);
+    if (failure) throw new SuiteErrorException(failure);
     const needsPassword =
       connection.engine !== 'sqlite' &&
       connection.secretPolicy.dbPassword === 'ask' &&
@@ -146,7 +148,7 @@ async function doOpen(
         },
         signal,
       );
-      if (answer.value === null) throw ftError('PROMPT_CANCELLED', 'No password entered');
+      if (answer.value === null) throw suiteError('PROMPT_CANCELLED', 'No password entered');
       if (answer.remember) connection.storedSecrets = [...connection.storedSecrets, 'dbPassword'];
     }
     setState(mock, open, 'connecting');
@@ -157,11 +159,12 @@ async function doOpen(
     setState(mock, open, 'ready');
     return open.info;
   } catch (error) {
-    open.error = toFtError(error);
+    open.error = toSuiteError(error);
     setState(mock, open, 'error');
     open.state = 'error';
-    if (isFtError(error)) throw error instanceof FtErrorException ? error : new FtErrorException(error);
-    throw new FtErrorException(open.error);
+    if (isSuiteError(error))
+      throw error instanceof SuiteErrorException ? error : new SuiteErrorException(error);
+    throw new SuiteErrorException(open.error);
   }
 }
 
@@ -215,7 +218,7 @@ export async function testConnection(
   const engine = asMockEngine(draft.engine);
   const steps: TestStep[] = [];
   const failure = draft.id !== undefined ? mock.scenario.connectFailures[draft.id] : undefined;
-  const run = async (step: TestStep['step'], error: FtError | null, hop?: number): Promise<boolean> => {
+  const run = async (step: TestStep['step'], error: SuiteError | null, hop?: number): Promise<boolean> => {
     await sleep(mock.scenario.stepMs, signal);
     steps.push({
       step,
@@ -285,7 +288,7 @@ export function configureSession(
     params.database === undefined ? state.database : (params.database ?? server.defaultDatabase);
   const model = server.databases.get(database ?? server.defaultDatabase);
   if (!model)
-    throw ftError('DATABASE_NOT_FOUND', `database "${database ?? ''}" does not exist`, {
+    throw suiteError('DATABASE_NOT_FOUND', `database "${database ?? ''}" does not exist`, {
       engineCode: '3D000',
     });
   const schema =
@@ -295,6 +298,6 @@ export function configureSession(
         : server.defaultSchema
       : params.schema;
   if (schema !== null && !model.schemas.has(schemaKey(schema)))
-    throw ftError('NOT_FOUND', `schema "${schema}" does not exist`, { engineCode: '3F000' });
+    throw suiteError('NOT_FOUND', `schema "${schema}" does not exist`, { engineCode: '3F000' });
   return updateSession(mock, state, { open: true, database: model.name, schema });
 }

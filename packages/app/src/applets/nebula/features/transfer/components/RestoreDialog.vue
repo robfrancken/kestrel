@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { toFtError, type FtError, type RestoreOptions } from '@suite/contracts';
+import { toSuiteError, type SuiteError, type RestoreOptions } from '@suite/contracts';
 import {
   CommonAlert,
   CommonAlertDescription,
@@ -53,7 +53,7 @@ const method = shallowRef<'tool' | 'runner'>('tool');
 const sqliteMode = shallowRef<'open' | 'replace'>('open');
 const path = shallowRef('');
 const busy = shallowRef(false);
-const error = shallowRef<FtError | null>(null);
+const error = shallowRef<SuiteError | null>(null);
 /** The core refused to replace a SQLite file an open session uses (INVALID_INPUT). */
 const inUse = shallowRef(false);
 
@@ -171,7 +171,7 @@ async function start(): Promise<void> {
   try {
     if (await run()) ui.close();
   } catch (e) {
-    const failure = toFtError(e);
+    const failure = toSuiteError(e);
     if (sqlite.value && sqliteMode.value === 'replace' && failure.code === 'INVALID_INPUT')
       inUse.value = true;
     else error.value = failure;

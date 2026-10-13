@@ -1,5 +1,5 @@
 import {
-  ftError,
+  suiteError,
   type CellValue,
   type FilterCondition,
   type FilterGroup,
@@ -132,7 +132,7 @@ export function ddlRoundTripGroup(ctx: SuiteContext): void {
   const copyName = `${ctx.databaseName}_copy`;
   let copy: DriverSession | null = null;
   beforeAll(async () => {
-    if (!ctx.admin) throw ftError('INTERNAL', 'No admin session');
+    if (!ctx.admin) throw suiteError('INTERNAL', 'No admin session');
     await ctx.fixture.createDatabase(ctx.admin, copyName);
     copy = await ctx.connect({}, copyName);
   });
@@ -143,7 +143,7 @@ export function ddlRoundTripGroup(ctx: SuiteContext): void {
 
   for (const name of ['ft_customers', 'ft_orders', 'ft_nokey']) {
     it(`recreates ${name} from its DDL with the same structure`, async () => {
-      if (!copy) throw ftError('INTERNAL', 'No copy session');
+      if (!copy) throw suiteError('INTERNAL', 'No copy session');
       const original = await ctx.session.introspector.table(ctx.ref(name));
       await ctx.script(copy, await ctx.session.introspector.ddl(ctx.ref(name)));
       const recreated = await copy.introspector.table(ctx.ref(name, 'table', copyName));
@@ -358,7 +358,7 @@ export function structureGroup(ctx: SuiteContext): void {
     const ref = await probe();
     const customers = await ctx.session.introspector.table(ctx.ref('ft_customers'));
     const key = customers.columns.find((c) => c.isPrimaryKey);
-    if (!key) throw ftError('INTERNAL', 'ft_customers has no primary key column');
+    if (!key) throw suiteError('INTERNAL', 'ft_customers has no primary key column');
     await apply(ref, { kind: 'addColumn', column: column('customer_id', key.dataType) });
     const s = await apply(ref, {
       kind: 'addForeignKey',

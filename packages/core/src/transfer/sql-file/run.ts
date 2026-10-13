@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 
-import { ftError, isFtError, toFtError, type ConfirmationRequired } from '@suite/contracts';
+import { suiteError, isSuiteError, toSuiteError, type ConfirmationRequired } from '@suite/contracts';
 import { classify } from '@suite/sql-tools';
 
 import type { CoreServices, InternalSessionKey, OriginPort } from '../../services';
@@ -80,7 +80,7 @@ export async function startRunSqlFile(
           if (readOnly && index > summarized) {
             const c = classify(range.text, dialect);
             if (!isRead(c.kind, c.reasons))
-              throw ftError('READ_ONLY_VIOLATION', `Line ${line}: this connection is read-only`);
+              throw suiteError('READ_ONLY_VIOLATION', `Line ${line}: this connection is read-only`);
           }
           try {
             await session.execute(range.text, {
@@ -92,9 +92,9 @@ export async function startRunSqlFile(
             });
           } catch (error) {
             throwIfCancelled(job.signal);
-            const failure = toFtError(error);
+            const failure = toSuiteError(error);
             if (stopOnError)
-              throw ftError(failure.code, `Statement ${index} (line ${line}) failed: ${failure.message}`, {
+              throw suiteError(failure.code, `Statement ${index} (line ${line}) failed: ${failure.message}`, {
                 ...failure,
                 data: { ...failure.data, executedStatements: index - 1, line },
               });
@@ -102,7 +102,7 @@ export async function startRunSqlFile(
             services.logger.warn('A statement in a SQL file failed', {
               jobId: job.jobId,
               line,
-              code: isFtError(error) ? error.code : undefined,
+              code: isSuiteError(error) ? error.code : undefined,
             });
           }
           report(bytes);

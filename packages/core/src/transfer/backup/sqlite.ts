@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { rename } from 'node:fs/promises';
 import path from 'node:path';
 
-import { ftError } from '@suite/contracts';
+import { suiteError } from '@suite/contracts';
 import Database from 'better-sqlite3';
 
 import { ioError, removeQuietly, requireFolder } from '../io';
@@ -36,11 +36,11 @@ export async function backupSqlite(
       progress({ totalPages, remainingPages }) {
         onProgress(totalPages - remainingPages, totalPages, pageSize);
         // Throwing from the callback aborts the backup.
-        if (signal.aborted) throw ftError('CANCELLED', 'The job was cancelled');
+        if (signal.aborted) throw suiteError('CANCELLED', 'The job was cancelled');
         return PAGES_PER_STEP;
       },
     });
-    if (signal.aborted) throw ftError('CANCELLED', 'The job was cancelled');
+    if (signal.aborted) throw suiteError('CANCELLED', 'The job was cancelled');
     // backup() reports before each step only; the last step's completion is reported here.
     onProgress(result.totalPages, result.totalPages, pageSize);
     await rename(temp, target).catch((error: unknown) => {

@@ -1,4 +1,4 @@
-import { ftError } from '@suite/contracts';
+import { suiteError } from '@suite/contracts';
 
 /** How long a preview is remembered: as long as the gate's tokens live. */
 const TTL_MS = 5 * 60 * 1000;
@@ -28,7 +28,7 @@ export class PreviewLog {
     const entry = this.entries.get(key);
     if (!entry || this.now() - entry.at >= TTL_MS) return;
     if (entry.digest !== digest)
-      throw ftError('CONFIRMATION_INVALID', 'The statements are no longer the ones you reviewed', {
+      throw suiteError('CONFIRMATION_INVALID', 'The statements are no longer the ones you reviewed', {
         hint: 'The table changed since the preview. Review the changes again.',
       });
   }

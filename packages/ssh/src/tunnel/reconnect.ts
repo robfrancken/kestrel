@@ -1,4 +1,4 @@
-import { ftError, isFtError } from '@suite/contracts';
+import { suiteError, isSuiteError } from '@suite/contracts';
 
 // Reconnecting a dropped chain (spec 01 §4.8): exponential backoff from 1 s up to 30 s, with jitter so that many
 // tunnels dropped by the same outage do not reconnect in lockstep.
@@ -14,7 +14,7 @@ export function backoffDelay(attempt: number, random: () => number = Math.random
   return Math.round(base * (1 - JITTER * random()));
 }
 
-const cancelled = () => ftError('CANCELLED', 'Reconnecting was cancelled');
+const cancelled = () => suiteError('CANCELLED', 'Reconnecting was cancelled');
 
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -31,8 +31,8 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-/** Errors worth another attempt: retryable FtErrors (network trouble), and anything unexpected. */
-const isRetryable = (error: unknown) => (isFtError(error) ? error.retryable : true);
+/** Errors worth another attempt: retryable SuiteErrors (network trouble), and anything unexpected. */
+const isRetryable = (error: unknown) => (isSuiteError(error) ? error.retryable : true);
 
 export interface RetryOptions {
   signal: AbortSignal;

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { FtError } from '@suite/contracts';
+import type { SuiteError } from '@suite/contracts';
 import { CommonAlert, CommonAlertDescription, CommonAlertTitle, CommonButton } from '@suite/ui-kit';
 import { Copy } from '@lucide/vue';
 import { shallowRef } from 'vue';
@@ -7,9 +7,9 @@ import { useI18n } from 'vue-i18n';
 
 import { useShellInternal } from '../../shell/use-shell';
 
-// An FtError as the user should see it: the message, the database's own words in monospace, the hint and the
+// A SuiteError as the user should see it: the message, the database's own words in monospace, the hint and the
 // engine code, with a copy button (spec 03 §8).
-const props = defineProps<{ error: FtError }>();
+const props = defineProps<{ error: SuiteError }>();
 const shell = useShellInternal();
 const { t } = useI18n();
 const copied = shallowRef(false);

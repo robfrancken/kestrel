@@ -1,5 +1,5 @@
 import { brand } from '@suite/brand';
-import { ftError } from '@suite/contracts';
+import { suiteError } from '@suite/contracts';
 
 import type { ShellTabs } from '../services/tabs';
 import type { AppletDefinition, CommandDefinition, FeatureDefinition } from './types';
@@ -64,7 +64,7 @@ function appletCommands(deps: AppFeatureDeps): CommandDefinition<unknown>[] {
 export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
   const active = (): string => {
     const tab = deps.tabs.active();
-    if (!tab) throw ftError('NOT_FOUND', 'No tab is open');
+    if (!tab) throw suiteError('NOT_FOUND', 'No tab is open');
     return tab.id;
   };
   /** The tab a tab command acts on: the one in its args (the tab strip's menu), else the active one. */

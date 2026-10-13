@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { toFtError, type ExportFormat, type ExportSource, type FtError } from '@suite/contracts';
+import { toSuiteError, type ExportFormat, type ExportSource, type SuiteError } from '@suite/contracts';
 import {
   CommonButton,
   CommonDialog,
@@ -38,7 +38,7 @@ const format = shallowRef<ExportFormat>('csv');
 const state = shallowRef<ExportState>(defaultState('export'));
 const path = shallowRef('');
 const busy = shallowRef(false);
-const error = shallowRef<FtError | null>(null);
+const error = shallowRef<SuiteError | null>(null);
 
 watch(
   () => [source.value, ui.opened] as const,
@@ -94,7 +94,7 @@ async function start(): Promise<void> {
     ui.close();
     await jobs.started(ctx.core);
   } catch (e) {
-    error.value = toFtError(e);
+    error.value = toSuiteError(e);
   } finally {
     busy.value = false;
   }

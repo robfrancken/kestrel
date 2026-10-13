@@ -83,7 +83,7 @@ describe('managed session', () => {
     ]);
   });
 
-  it('records errors and cancellations, and rejects with an FtError', async () => {
+  it('records errors and cancellations, and rejects with a SuiteError', async () => {
     const { session, entries } = await setup();
     await expect(session.execute('NONSENSE', opts())).rejects.toMatchObject({ code: 'QUERY_ERROR' });
     const controller = new AbortController();

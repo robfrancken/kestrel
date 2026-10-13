@@ -1,4 +1,4 @@
-import { CORE_METHODS, ftError, type CoreMethodName } from '@suite/contracts';
+import { CORE_METHODS, suiteError, type CoreMethodName } from '@suite/contracts';
 import {
   createCoreClient,
   createCoreServer,
@@ -53,16 +53,16 @@ export function collectMockHandlers(
     const file = applet === null ? name : `applets/${applet}/handlers/${name}`;
     for (const [method, handler] of Object.entries(module.default ?? {})) {
       if (!Object.hasOwn(CORE_METHODS, method))
-        throw ftError('INTERNAL', `Mock handler file ${file} registers unknown method ${method}`);
+        throw suiteError('INTERNAL', `Mock handler file ${file} registers unknown method ${method}`);
       if (applet !== null && !method.startsWith(`${applet}.`))
-        throw ftError(
+        throw suiteError(
           'INTERNAL',
           `Mock handler file ${file} registers ${method}; applet ${applet} registers only ${applet}.* methods`,
         );
       const name = method as CoreMethodName;
       const previous = files.get(name);
       if (previous)
-        throw ftError('INTERNAL', `Mock method ${method} is registered twice: in ${previous} and ${file}`);
+        throw suiteError('INTERNAL', `Mock method ${method} is registered twice: in ${previous} and ${file}`);
       files.set(name, file);
       found.set(name, handler);
     }

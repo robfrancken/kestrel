@@ -1,4 +1,4 @@
-import { ftError } from '@suite/contracts';
+import { suiteError } from '@suite/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { backoffDelay, retryWithBackoff } from '../src/tunnel/reconnect';
@@ -34,8 +34,8 @@ describe('retryWithBackoff', () => {
     const retries: [number, number][] = [];
     const attempt = vi
       .fn<(n: number) => Promise<string>>()
-      .mockRejectedValueOnce(ftError('SSH_CONNECT_FAILED', 'down', { retryable: true }))
-      .mockRejectedValueOnce(ftError('SSH_CONNECT_FAILED', 'down', { retryable: true }))
+      .mockRejectedValueOnce(suiteError('SSH_CONNECT_FAILED', 'down', { retryable: true }))
+      .mockRejectedValueOnce(suiteError('SSH_CONNECT_FAILED', 'down', { retryable: true }))
       .mockResolvedValueOnce('chain');
     const result = retryWithBackoff(attempt, {
       signal: new AbortController().signal,
@@ -63,7 +63,7 @@ describe('retryWithBackoff', () => {
   it('stops at an error that retrying cannot fix', async () => {
     const attempt = vi
       .fn<(n: number) => Promise<string>>()
-      .mockRejectedValue(ftError('SSH_AUTH_FAILED', 'no'));
+      .mockRejectedValue(suiteError('SSH_AUTH_FAILED', 'no'));
     const result = retryWithBackoff(attempt, { signal: new AbortController().signal, random: () => 0 });
     const settled = expect(result).rejects.toMatchObject({ code: 'SSH_AUTH_FAILED' });
     await vi.advanceTimersByTimeAsync(1_000);
@@ -74,7 +74,7 @@ describe('retryWithBackoff', () => {
   it('keeps retrying connection failures without limit', async () => {
     const attempt = vi
       .fn<(n: number) => Promise<string>>()
-      .mockRejectedValue(ftError('SSH_CONNECT_FAILED', 'down', { retryable: true }));
+      .mockRejectedValue(suiteError('SSH_CONNECT_FAILED', 'down', { retryable: true }));
     void retryWithBackoff(attempt, { signal: new AbortController().signal, random: () => 0 }).catch(
       () => undefined,
     );

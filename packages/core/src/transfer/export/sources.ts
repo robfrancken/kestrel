@@ -1,5 +1,5 @@
 import {
-  ftError,
+  suiteError,
   type CellValue,
   type ExportSource,
   type FilterGroup,
@@ -125,12 +125,12 @@ export async function resolveSource(services: CoreServices, source: ExportSource
     case 'table':
       return [tableUnit(services, source.ref, source)];
     case 'tables':
-      if (source.refs.length === 0) throw ftError('INVALID_INPUT', 'Choose at least one table to export');
+      if (source.refs.length === 0) throw suiteError('INVALID_INPUT', 'Choose at least one table to export');
       return source.refs.map((ref) => tableUnit(services, ref, { filters: null, sort: [] }));
     case 'query': {
       const { connectionId, database, sql } = source;
       const statements = classifyFor(services, connectionId, sql);
-      if (statements.length !== 1) throw ftError('INVALID_INPUT', 'Export runs exactly one query');
+      if (statements.length !== 1) throw suiteError('INVALID_INPUT', 'Export runs exactly one query');
       // Exports only read: the gate's `app` origin rejects anything else with READ_ONLY_VIOLATION.
       await services.safety.check({ connectionId, sessionKey: 'meta', statements, origin: 'app' });
       return [

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { isFtError, type CellValue, type EditValue } from '@suite/contracts';
+import { isSuiteError, type CellValue, type EditValue } from '@suite/contracts';
 import type { GridColumn } from '@suite/grid';
 import { CommonButton, CommonCheckbox, CommonLabel } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
@@ -158,7 +158,7 @@ async function save(): Promise<void> {
     });
     shell.toasts.show({ kind: 'success', title: t('rowDetail.field.saved', { path }) });
   } catch (cause) {
-    const message = isFtError(cause) || cause instanceof Error ? cause.message : null;
+    const message = isSuiteError(cause) || cause instanceof Error ? cause.message : null;
     shell.toasts.show({
       kind: 'error',
       title: t('rowDetail.field.saveFailed'),

@@ -1,6 +1,13 @@
 import { randomUUID } from 'node:crypto';
 
-import { ftError, isFtError, toFtError, type FtError, type JobInfo, type JobKind } from '@suite/contracts';
+import {
+  suiteError,
+  isSuiteError,
+  toSuiteError,
+  type SuiteError,
+  type JobInfo,
+  type JobKind,
+} from '@suite/contracts';
 
 import type { CoreServices, JobHandle, JobManager, OriginPort } from '../services';
 import { createThrottle, type Throttle } from './throttle';
@@ -45,7 +52,7 @@ export function createJobManager(deps: JobManagerDeps, options: JobManagerOption
     job: Job,
     outcome:
       | { status: 'ok'; summary: string | null; outputPath: string | null }
-      | { status: 'error'; error: FtError }
+      | { status: 'error'; error: SuiteError }
       | { status: 'cancelled' },
   ): void {
     if (job.done) return;
@@ -58,7 +65,7 @@ export function createJobManager(deps: JobManagerDeps, options: JobManagerOption
       .catch((error: unknown) =>
         logger.warn('Closing a job session failed', {
           jobId,
-          code: isFtError(error) ? error.code : undefined,
+          code: isSuiteError(error) ? error.code : undefined,
         }),
       )
       .finally(() => {
@@ -122,7 +129,7 @@ export function createJobManager(deps: JobManagerDeps, options: JobManagerOption
       // Run on a later tick, so the caller has the JobInfo before any event about it.
       void Promise.resolve()
         .then(() => {
-          if (job.controller.signal.aborted) throw ftError('CANCELLED', 'The job was cancelled');
+          if (job.controller.signal.aborted) throw suiteError('CANCELLED', 'The job was cancelled');
           return run(handle);
         })
         .then(
@@ -136,12 +143,12 @@ export function createJobManager(deps: JobManagerDeps, options: JobManagerOption
                 }),
           (error: unknown) => {
             if (job.controller.signal.aborted) return finish(job, { status: 'cancelled' });
-            if (!isFtError(error))
-              logger.error('A job threw a non-FtError', {
+            if (!isSuiteError(error))
+              logger.error('A job threw a non-SuiteError', {
                 jobId,
                 name: error instanceof Error ? error.name : typeof error,
               });
-            finish(job, { status: 'error', error: toFtError(error) });
+            finish(job, { status: 'error', error: toSuiteError(error) });
           },
         );
       return { ...info };
@@ -151,9 +158,9 @@ export function createJobManager(deps: JobManagerDeps, options: JobManagerOption
 
     cancel(jobId) {
       const job = jobs.get(jobId);
-      if (!job) throw ftError('NOT_FOUND', `Job ${jobId} not found`);
+      if (!job) throw suiteError('NOT_FOUND', `Job ${jobId} not found`);
       if (job.done || job.controller.signal.aborted) return;
-      job.controller.abort(ftError('CANCELLED', 'The job was cancelled'));
+      job.controller.abort(suiteError('CANCELLED', 'The job was cancelled'));
       setTimeout(() => finish(job, { status: 'cancelled' }), grace).unref();
     },
   };

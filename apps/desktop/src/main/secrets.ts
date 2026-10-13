@@ -1,4 +1,4 @@
-import { ftError, type MainMethods } from '@suite/contracts';
+import { suiteError, type MainMethods } from '@suite/contracts';
 
 // The secret service (WP 1.8 item 4, spec 01 §4.7): Electron safeStorage, which only works in the main process.
 // Ciphertext crosses to the core as base64; plaintext only ever goes back to the core that asked.
@@ -45,7 +45,9 @@ export function createSecretService(storage: SafeStorageLike, platform: NodeJS.P
   };
   const requireAvailable = (): void => {
     if (!available())
-      throw ftError('SECRET_UNAVAILABLE', 'The system secret store is not available.', { retryable: true });
+      throw suiteError('SECRET_UNAVAILABLE', 'The system secret store is not available.', {
+        retryable: true,
+      });
   };
 
   return {
@@ -59,7 +61,7 @@ export function createSecretService(storage: SafeStorageLike, platform: NodeJS.P
         return { ciphertext: storage.encryptString(plaintext).toString('base64') };
       } catch {
         // Never pass the native message on: it could quote the input.
-        throw ftError('SECRET_UNAVAILABLE', 'The system secret store could not encrypt the secret.');
+        throw suiteError('SECRET_UNAVAILABLE', 'The system secret store could not encrypt the secret.');
       }
     },
     decrypt({ ciphertext }) {
@@ -67,7 +69,7 @@ export function createSecretService(storage: SafeStorageLike, platform: NodeJS.P
       try {
         return { plaintext: storage.decryptString(Buffer.from(ciphertext, 'base64')) };
       } catch {
-        throw ftError(
+        throw suiteError(
           'SECRET_UNAVAILABLE',
           'The stored secret could not be decrypted; it may have been saved on another computer or user account.',
         );

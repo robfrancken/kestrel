@@ -1,4 +1,4 @@
-import { toFtError, type FtError, type SessionKey } from '@suite/contracts';
+import { toSuiteError, type SuiteError, type SessionKey } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import { statementAt, type SqlDialect } from '@suite/sql-tools';
 import { shallowRef, type ShallowRef } from 'vue';
@@ -37,7 +37,7 @@ export interface RunFlowDeps {
 
 export interface RunFlow {
   /** Why the last run couldn't start (READ_ONLY_VIOLATION, a lost connection…). */
-  readonly failure: ShallowRef<FtError | null>;
+  readonly failure: ShallowRef<SuiteError | null>;
   /** Pinned results of earlier runs, kept when a new run starts. */
   readonly pinned: ShallowRef<ResultEntry[]>;
   /** The sub-tab on show: 'messages' or a result id. */
@@ -59,7 +59,7 @@ export interface RunFlow {
 
 export function createRunFlow(deps: RunFlowDeps): RunFlow {
   const { core, tracker, running } = deps;
-  const failure = shallowRef<FtError | null>(null);
+  const failure = shallowRef<SuiteError | null>(null);
   const pinned = shallowRef<ResultEntry[]>([]);
   const active = shallowRef('messages');
   const views = new Map<string, ResultView>();
@@ -139,7 +139,7 @@ export function createRunFlow(deps: RunFlowDeps): RunFlow {
       return 'started';
     } catch (error) {
       tracker.abandon();
-      failure.value = toFtError(error);
+      failure.value = toSuiteError(error);
       running.value = false;
       return 'failed';
     }

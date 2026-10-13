@@ -1,4 +1,4 @@
-import { ftError, type ObjectRef } from '@suite/contracts';
+import { suiteError, type ObjectRef } from '@suite/contracts';
 
 import { ident, queryText, type CatalogSession } from './catalog';
 
@@ -17,10 +17,10 @@ const SHOW: Partial<Record<ObjectRef['kind'], { keyword: string; column: number 
 export async function readDdl(session: CatalogSession, database: string, ref: ObjectRef): Promise<string> {
   const show = SHOW[ref.kind];
   if (!show || (ref.kind === 'sequence' && session.server.flavor !== 'mariadb'))
-    throw ftError('UNSUPPORTED', `There is no DDL for a ${ref.kind} on this server.`);
+    throw suiteError('UNSUPPORTED', `There is no DDL for a ${ref.kind} on this server.`);
   const [row] = await queryText(session, `SHOW CREATE ${show.keyword} ${ident(database)}.${ident(ref.name)}`);
   const ddl = row?.[show.column];
   // Routines come back with a NULL body when the user may run them but not read them.
-  if (!ddl) throw ftError('NOT_FOUND', `The definition of ${ref.name} isn't available to this user.`);
+  if (!ddl) throw suiteError('NOT_FOUND', `The definition of ${ref.name} isn't available to this user.`);
   return ddl;
 }

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import {
-  toFtError,
+  toSuiteError,
   type ConnectionDraft,
-  type FtError,
+  type SuiteError,
   type SecretKey,
   type TestResult,
 } from '@suite/contracts';
@@ -52,16 +52,16 @@ const { t } = useI18n();
 const bag = createSecretBag();
 provideSecretBag(bag);
 
-const loadError = shallowRef<FtError | null>(null);
+const loadError = shallowRef<SuiteError | null>(null);
 const warnings = shallowRef<string[]>([]);
 const urlOpen = shallowRef(false);
 const urlText = shallowRef('');
 const urlError = shallowRef<string | null>(null);
-const saveError = shallowRef<FtError | null>(null);
+const saveError = shallowRef<SuiteError | null>(null);
 const saving = shallowRef(false);
 const testing = shallowRef(false);
 const testResult = shallowRef<TestResult | null>(null);
-const testError = shallowRef<FtError | null>(null);
+const testError = shallowRef<SuiteError | null>(null);
 // Fields the user has typed in or left; only their errors show (validation.ts, fieldKeyOf).
 const touched = shallowRef<ReadonlySet<string>>(new Set());
 
@@ -88,7 +88,7 @@ watch(
       for (const [key, value] of Object.entries(ui.takeSecrets() ?? {}) as [SecretKey, string][])
         bag.set(key, value);
     } catch (error) {
-      loadError.value = toFtError(error);
+      loadError.value = toSuiteError(error);
     }
   },
   { immediate: true },
@@ -115,7 +115,7 @@ async function applyUrl(url: string): Promise<void> {
     urlOpen.value = false;
     urlText.value = '';
   } catch (error) {
-    urlError.value = toFtError(error).message;
+    urlError.value = toSuiteError(error).message;
     urlOpen.value = true;
   }
 }
@@ -152,7 +152,7 @@ async function test(): Promise<void> {
       },
     });
   } catch (error) {
-    testError.value = toFtError(error);
+    testError.value = toSuiteError(error);
   } finally {
     testing.value = false;
   }
@@ -176,7 +176,7 @@ async function save(): Promise<string | null> {
     ui.closeForm();
     return config.id;
   } catch (error) {
-    saveError.value = toFtError(error);
+    saveError.value = toSuiteError(error);
     return null;
   } finally {
     saving.value = false;

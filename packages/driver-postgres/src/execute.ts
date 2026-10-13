@@ -1,4 +1,4 @@
-import { ftError, type CellValue, type ColumnMeta } from '@suite/contracts';
+import { suiteError, type CellValue, type ColumnMeta } from '@suite/contracts';
 import type { ExecuteOptions, ExecuteResult } from '@suite/driver-api';
 import type pg from 'pg';
 import Cursor from 'pg-cursor';
@@ -92,9 +92,13 @@ function leadingText(sql: string): string {
 function rejectCopy(sql: string): void {
   const text = leadingText(sql);
   if (/^copy\b/i.test(text) && /\b(from\s+stdin|to\s+stdout)\b/i.test(text))
-    throw ftError('UNSUPPORTED', 'COPY … FROM STDIN and COPY … TO STDOUT need a client-side data stream.', {
-      hint: 'Use the import and export tools, or COPY from or to a file on the database server.',
-    });
+    throw suiteError(
+      'UNSUPPORTED',
+      'COPY … FROM STDIN and COPY … TO STDOUT need a client-side data stream.',
+      {
+        hint: 'Use the import and export tools, or COPY from or to a file on the database server.',
+      },
+    );
 }
 
 /** 'INSERT 0 5' → INSERT, 5; 'CREATE TABLE' → CREATE TABLE, null. */
@@ -113,7 +117,7 @@ export async function executeStatement(
   mapError: (error: unknown) => Error,
 ): Promise<ExecuteResult> {
   rejectCopy(sql);
-  const cancelled = () => ftError('CANCELLED', 'The statement was cancelled.');
+  const cancelled = () => suiteError('CANCELLED', 'The statement was cancelled.');
   if (opts.signal.aborted) throw cancelled();
 
   let serverBusy = false;

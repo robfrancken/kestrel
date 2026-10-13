@@ -54,7 +54,7 @@ Defaults: the OS user, port 22, and the key files `~/.ssh/id_ed25519`, `id_ecdsa
 ## Tunnels
 
 - Hop 1 connects over TCP; hop _n_ over a `forwardOut` channel from hop _n−1_. Every accepted local socket becomes a `forwardOut` from the last hop to the target.
-- `verifyHostKey` is called for every hop, mid-handshake, before any authentication. `reject` aborts with `SSH_HOST_KEY_UNKNOWN`; an `FtError` the callback throws (such as `SSH_HOST_KEY_MISMATCH`) is passed through. Keep `readyTimeoutMs` generous (60 s) so a user reading a prompt does not time out.
+- `verifyHostKey` is called for every hop, mid-handshake, before any authentication. `reject` aborts with `SSH_HOST_KEY_UNKNOWN`; a `SuiteError` the callback throws (such as `SSH_HOST_KEY_MISMATCH`) is passed through. Keep `readyTimeoutMs` generous (60 s) so a user reading a prompt does not time out.
 - Before resolving, `openTunnel` checks that the last hop can reach the target: a refused forward is `SSH_TUNNEL_FAILED`. An unreachable hop is `SSH_CONNECT_FAILED`, naming it.
 - Keepalive comes from the options. When a hop drops: `dropped`, then `reconnecting` (backoff 1 s doubling to 30 s, up to 20 % shorter at random) until the chain is back (`reconnected`). The local port stays the same; sockets in flight are reset; new sockets wait up to `readyTimeoutMs`. A reconnect that fails for a reason retrying cannot fix (authentication, host key) closes the tunnel.
 - `close()` or aborting `signal` tears everything down and emits `closed` once.

@@ -3,7 +3,7 @@ import { statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 
-import { ftError, type KnownHost } from '@suite/contracts';
+import { suiteError, type KnownHost } from '@suite/contracts';
 import { readOpenSshKnownHosts, type OpenSshKnownHost } from '@suite/ssh';
 
 import { defineHandlers } from '../server/handlers';
@@ -64,11 +64,11 @@ export default defineHandlers({
   ],
   'knownHosts.remove': ({ id }, { services: { store } }) => {
     if (id.startsWith(OPENSSH_ID))
-      throw ftError('INVALID_INPUT', 'Entries from ~/.ssh/known_hosts are read-only', {
+      throw suiteError('INVALID_INPUT', 'Entries from ~/.ssh/known_hosts are read-only', {
         hint: 'Remove it from ~/.ssh/known_hosts instead.',
       });
     if (!store.knownHosts.list().some((k) => k.id === id))
-      throw ftError('NOT_FOUND', `Known host ${id} not found`);
+      throw suiteError('NOT_FOUND', `Known host ${id} not found`);
     store.knownHosts.remove(id);
   },
 });

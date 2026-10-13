@@ -1,7 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import { ftError } from '@suite/contracts';
+import { suiteError } from '@suite/contracts';
 import SSHConfig, { LineType, type Line } from 'ssh-config';
 
 import { expandTilde, expandTokens } from './tokens';
@@ -48,7 +48,7 @@ async function readText(file: string): Promise<string | null> {
     return await readFile(file, 'utf8');
   } catch (error) {
     if (isNotFound(error)) return null;
-    throw ftError('SSH_CONFIG_ERROR', `Could not read ssh config ${file}: ${(error as Error).message}`);
+    throw suiteError('SSH_CONFIG_ERROR', `Could not read ssh config ${file}: ${(error as Error).message}`);
   }
 }
 
@@ -56,7 +56,7 @@ function parseText(text: string, file: string): Line[] {
   try {
     return [...SSHConfig.parse(text)];
   } catch (error) {
-    throw ftError('SSH_CONFIG_ERROR', `Could not parse ssh config ${file}: ${(error as Error).message}`);
+    throw suiteError('SSH_CONFIG_ERROR', `Could not parse ssh config ${file}: ${(error as Error).message}`);
   }
 }
 
@@ -92,7 +92,7 @@ async function walk(
       for (const pattern of valuesOf(line.value)) {
         for (const file of await expandInclude(pattern, options)) {
           if (stack.includes(file) || stack.length >= MAX_INCLUDE_DEPTH) {
-            throw ftError('SSH_CONFIG_ERROR', `ssh config Include loop or nesting too deep at ${file}`);
+            throw suiteError('SSH_CONFIG_ERROR', `ssh config Include loop or nesting too deep at ${file}`);
           }
           const text = await readText(file);
           if (text !== null) await walk(parseText(text, file), conditions, blocks, options, [...stack, file]);

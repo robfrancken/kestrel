@@ -2,7 +2,7 @@ import { createReadStream } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { Transform } from 'node:stream';
 
-import { ftError, type CsvImportOptions } from '@suite/contracts';
+import { suiteError, type CsvImportOptions } from '@suite/contracts';
 import { parse, type Parser } from 'csv-parse';
 
 import { ioError } from '../io';
@@ -149,7 +149,7 @@ export function readCsv(
       }
     } catch (error) {
       if (error instanceof Error && 'code' in error && String(error.code).startsWith('CSV_'))
-        throw ftError('INVALID_INPUT', `The CSV file is malformed: ${error.message}`);
+        throw suiteError('INVALID_INPUT', `The CSV file is malformed: ${error.message}`);
       throw error;
     } finally {
       file.destroy();

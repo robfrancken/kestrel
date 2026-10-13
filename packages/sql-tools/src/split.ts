@@ -1,4 +1,4 @@
-import { ftError } from '@suite/contracts';
+import { suiteError } from '@suite/contracts';
 
 import { Lexer } from './lexer';
 import { significant, tokenize } from './tokenize';
@@ -256,7 +256,7 @@ export function createStatementStream(dialect: SqlDialect): {
   };
   return {
     push(chunk) {
-      if (ended) throw ftError('INTERNAL', 'The statement stream has ended');
+      if (ended) throw suiteError('INTERNAL', 'The statement stream has ended');
       buffer += chunk;
       return step(false);
     },

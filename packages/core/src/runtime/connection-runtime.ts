@@ -1,11 +1,11 @@
 import {
-  ftError,
-  toFtError,
+  suiteError,
+  toSuiteError,
   type ConnectionConfig,
   type ConnectionInfo,
   type ConnectionState,
   type DriverCapabilities,
-  type FtError,
+  type SuiteError,
   type ObjectRef,
   type SessionKey,
   type TableStructure,
@@ -37,7 +37,7 @@ export interface ConnectionRuntimeDeps {
  * window tell this apart from a missing connection, reopen it and retry the call once (spec 01 §9).
  */
 export const notOpenError = (connectionId: string) =>
-  ftError('NOT_FOUND', `Connection ${connectionId} is not open`, {
+  suiteError('NOT_FOUND', `Connection ${connectionId} is not open`, {
     hint: 'Open the connection first.',
     data: { reason: 'notOpen', connectionId },
   });
@@ -54,7 +54,7 @@ export class ConnectionRuntime {
   readonly config: ConnectionConfig;
   readonly descriptor: DriverDescriptor;
   state: ConnectionState = 'closed';
-  error: FtError | null = null;
+  error: SuiteError | null = null;
   /** Origin ids (windows) holding the connection open. */
   readonly origins = new Set<string>();
   tunnel: SshTunnel | null = null;
@@ -76,7 +76,7 @@ export class ConnectionRuntime {
   /** Aborts the open in flight, when the last window lets go before it finishes. */
   abortOpen: (() => void) | null = null;
   /** Why the tunnel last rejected a host key, for the error state after a failed reconnect. */
-  hostKeyFailure: (() => FtError | null) | null = null;
+  hostKeyFailure: (() => SuiteError | null) | null = null;
 
   constructor(private readonly deps: ConnectionRuntimeDeps) {
     this.connectionId = deps.config.id;
@@ -84,7 +84,7 @@ export class ConnectionRuntime {
     this.descriptor = deps.descriptor;
   }
 
-  setState(state: ConnectionState, detail?: string, error: FtError | null = null): void {
+  setState(state: ConnectionState, detail?: string, error: SuiteError | null = null): void {
     this.state = state;
     this.error = state === 'error' ? error : null;
     this.deps.events.broadcast('connection.state', {
@@ -106,7 +106,7 @@ export class ConnectionRuntime {
       this.setState(
         'error',
         undefined,
-        this.hostKeyFailure?.() ?? toFtError(ftError('CONNECTION_LOST', 'The SSH tunnel closed')),
+        this.hostKeyFailure?.() ?? toSuiteError(suiteError('CONNECTION_LOST', 'The SSH tunnel closed')),
       );
   }
 

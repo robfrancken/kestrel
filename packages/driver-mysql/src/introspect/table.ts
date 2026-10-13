@@ -1,5 +1,5 @@
 import {
-  ftError,
+  suiteError,
   type CheckDef,
   type ColumnDef,
   type FkAction,
@@ -324,7 +324,7 @@ export async function readTable(
       `CREATE_TIME, TABLE_COMMENT FROM information_schema.TABLES WHERE TABLE_SCHEMA = ${lit(database)} ` +
       `AND TABLE_NAME = ${lit(table)}`,
   );
-  if (!meta) throw ftError('NOT_FOUND', `Table ${database}.${table} doesn't exist.`);
+  if (!meta) throw suiteError('NOT_FOUND', `Table ${database}.${table} doesn't exist.`);
   const isView = str(meta[0]).includes('VIEW');
 
   const inTable = `TABLE_SCHEMA = ${lit(database)} AND TABLE_NAME = ${lit(table)}`;

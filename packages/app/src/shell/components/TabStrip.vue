@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { isFtError, type TabState } from '@suite/contracts';
+import { isSuiteError, type TabState } from '@suite/contracts';
 import {
   CommonButton,
   CommonContextMenu,
@@ -32,7 +32,7 @@ function closing(work: Promise<unknown>): void {
     shell.toasts.show({
       kind: 'error',
       title: t('shell.tabs.closeFailed'),
-      description: isFtError(error) || error instanceof Error ? error.message : String(error),
+      description: isSuiteError(error) || error instanceof Error ? error.message : String(error),
     }),
   );
 }

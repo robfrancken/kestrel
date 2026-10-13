@@ -1,4 +1,4 @@
-import { ftError, type ObjectRef, type SchemaInfo } from '@suite/contracts';
+import { suiteError, type ObjectRef, type SchemaInfo } from '@suite/contracts';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import {
@@ -85,7 +85,7 @@ describe('reportStatement', () => {
 
   it('reports a failed statement and rethrows its error', async () => {
     const { statements, opts } = collect();
-    const boom = ftError('QUERY_ERROR', 'relation "x" does not exist');
+    const boom = suiteError('QUERY_ERROR', 'relation "x" does not exist');
     await expect(
       reportStatement(
         opts,
@@ -101,7 +101,7 @@ describe('reportStatement', () => {
 
   it('reports a cancelled statement as cancelled', async () => {
     const { statements, opts } = collect();
-    const cancelled = ftError('CANCELLED', 'Cancelled');
+    const cancelled = suiteError('CANCELLED', 'Cancelled');
     await expect(
       reportStatement(
         opts,

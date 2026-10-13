@@ -1,9 +1,9 @@
 import {
-  isFtError,
+  isSuiteError,
   type CellValue,
   type FilterGroup,
   type FilterOperator,
-  type FtError,
+  type SuiteError,
   type ResultInfo,
   type SortSpec,
   type TableStructure,
@@ -60,7 +60,7 @@ export interface TableTabController {
   readonly count: ShallowRef<{ count: number; exact: boolean } | null>;
   readonly counting: ShallowRef<boolean>;
   readonly loading: ShallowRef<boolean>;
-  readonly error: ShallowRef<FtError | null>;
+  readonly error: ShallowRef<SuiteError | null>;
   readonly structure: ShallowRef<TableStructure | null>;
   readonly keyColumns: ShallowRef<string[] | null>;
   readonly page: ComputedRef<number>;
@@ -115,8 +115,8 @@ export interface TableTabController {
   dispose(): void;
 }
 
-const asFtError = (cause: unknown): FtError =>
-  isFtError(cause)
+const asSuiteError = (cause: unknown): SuiteError =>
+  isSuiteError(cause)
     ? cause
     : { code: 'INTERNAL', message: cause instanceof Error ? cause.message : String(cause), retryable: false };
 
@@ -130,7 +130,7 @@ export function createTableTab(ctx: FeatureContext, tabId: string, initial: unkn
   const count = shallowRef<{ count: number; exact: boolean } | null>(null);
   const counting = shallowRef(false);
   const loading = shallowRef(false);
-  const error = shallowRef<FtError | null>(null);
+  const error = shallowRef<SuiteError | null>(null);
   const structure = shallowRef<TableStructure | null>(null);
   const keyColumns = shallowRef<string[] | null>(null);
   const keyLoaded = shallowRef(false);
@@ -290,7 +290,7 @@ export function createTableTab(ctx: FeatureContext, tabId: string, initial: unkn
       )
         void loadCount('exact');
     } catch (cause) {
-      if (mine === loads && !disposed) error.value = asFtError(cause);
+      if (mine === loads && !disposed) error.value = asSuiteError(cause);
     } finally {
       if (mine === loads) loading.value = false;
     }

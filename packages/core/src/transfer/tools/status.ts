@@ -1,4 +1,4 @@
-import { ftError, type ConnectionConfig, type EngineId, type ToolStatus } from '@suite/contracts';
+import { suiteError, type ConnectionConfig, type EngineId, type ToolStatus } from '@suite/contracts';
 
 import type { CoreServices } from '../../services';
 import {
@@ -26,7 +26,7 @@ export const toolsOf = (engine: EngineId): { dump: string[]; restore: string[] }
 
 export function configOf(services: CoreServices, connectionId: string): ConnectionConfig {
   const config = services.store.connections.get(connectionId);
-  if (!config) throw ftError('NOT_FOUND', `Connection ${connectionId} not found`);
+  if (!config) throw suiteError('NOT_FOUND', `Connection ${connectionId} not found`);
   return config;
 }
 
@@ -101,8 +101,8 @@ export async function chooseTool(
     }
     return { name, path: status.path };
   }
-  if (tooOld) throw ftError('TOOL_FAILED', tooOld.note ?? `${tooOld.name} doesn't suit this server`);
-  throw ftError('TOOL_NOT_FOUND', `${names.join(' or ')} was not found`, {
+  if (tooOld) throw suiteError('TOOL_FAILED', tooOld.note ?? `${tooOld.name} doesn't suit this server`);
+  throw suiteError('TOOL_NOT_FOUND', `${names.join(' or ')} was not found`, {
     hint: 'Install it, or set its path in Settings → Transfer.',
   });
 }

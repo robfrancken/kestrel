@@ -1,4 +1,4 @@
-import { ftError } from '@suite/contracts';
+import { suiteError } from '@suite/contracts';
 import { createVNode, inject, render, type App, type Component } from 'vue';
 
 import type { Shell } from '../../../shell/shell';
@@ -22,7 +22,7 @@ function appFor(ctx: FeatureContext): App | null {
 /** The shell that gave `ctx` to the features. */
 export function shellFor(ctx: FeatureContext): Shell {
   const shell = appFor(ctx)?.runWithContext(() => inject(SHELL_KEY, null));
-  if (!shell) throw ftError('INTERNAL', 'The settings feature ran before the app mounted');
+  if (!shell) throw suiteError('INTERNAL', 'The settings feature ran before the app mounted');
   return shell;
 }
 
@@ -38,7 +38,7 @@ export function createHost(ctx: FeatureContext, component: Component): Host {
     ensure() {
       if (container) return;
       const app = appFor(ctx);
-      if (!app) throw ftError('INTERNAL', 'The settings feature ran before the app mounted');
+      if (!app) throw suiteError('INTERNAL', 'The settings feature ran before the app mounted');
       container = document.createElement('div');
       container.dataset['testid'] = 'settings.host';
       document.body.append(container);

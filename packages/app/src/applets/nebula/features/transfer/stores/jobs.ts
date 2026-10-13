@@ -1,4 +1,4 @@
-import type { EventPayload, FtError, JobInfo } from '@suite/contracts';
+import type { EventPayload, SuiteError, JobInfo } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import { defineStore } from 'pinia';
 import { computed, shallowRef } from 'vue';
@@ -9,7 +9,7 @@ import { computed, shallowRef } from 'vue';
 export interface JobEntry extends JobInfo {
   /** The core's latest progress line. */
   message: string | null;
-  error: FtError | null;
+  error: SuiteError | null;
   /** The finish summary; for SQL files, the first errors. */
   summary: string | null;
   outputPath: string | null;

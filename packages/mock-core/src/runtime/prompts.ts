@@ -1,4 +1,4 @@
-import { ftError, PROMPT_TIMEOUT_MS, type PromptRequest, type PromptResponse } from '@suite/contracts';
+import { suiteError, PROMPT_TIMEOUT_MS, type PromptRequest, type PromptResponse } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 
 import type { MockState } from './state';
@@ -31,7 +31,7 @@ export class PromptStore {
         if (!this.pending.delete(promptId)) return;
         clearTimeout(timer);
         this.mock.events.toOrigin(origin, 'prompt.cancelled', { promptId });
-        reject(ftError(code, message));
+        reject(suiteError(code, message));
       };
       const timer = setTimeout(
         () => cancel('PROMPT_CANCELLED', 'Nobody answered the prompt'),
@@ -55,9 +55,9 @@ export class PromptStore {
 
   respond(promptId: string, response: PromptResponse): void {
     const pending = this.pending.get(promptId);
-    if (!pending) throw ftError('NOT_FOUND', `No open prompt ${promptId}`);
+    if (!pending) throw suiteError('NOT_FOUND', `No open prompt ${promptId}`);
     if (pending.kind !== response.kind)
-      throw ftError('INVALID_INPUT', `Prompt ${promptId} expects a ${pending.kind} response`);
+      throw suiteError('INVALID_INPUT', `Prompt ${promptId} expects a ${pending.kind} response`);
     this.pending.delete(promptId);
     pending.settle(response);
   }

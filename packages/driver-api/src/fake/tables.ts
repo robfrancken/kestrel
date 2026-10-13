@@ -1,10 +1,10 @@
 import {
-  ftError,
+  suiteError,
   type CellValue,
   type ColumnDef,
   type ColumnDefinition,
   type EditValue,
-  type FtErrorException,
+  type SuiteErrorException,
   type ObjectRef,
   type TableChange,
   type TableDefinition,
@@ -41,8 +41,8 @@ export function cloneDatabase(db: FakeDatabase): FakeDatabase {
   return { schemas: new Set(db.schemas), tables: structuredClone(db.tables) };
 }
 
-const queryError = (message: string, engineCode: string): FtErrorException =>
-  ftError('QUERY_ERROR', message, { engineCode });
+const queryError = (message: string, engineCode: string): SuiteErrorException =>
+  suiteError('QUERY_ERROR', message, { engineCode });
 
 export function findTable(db: FakeDatabase, ref: FakeRef): FakeTable {
   const table = db.tables.get(tableKey(ref));
@@ -152,7 +152,7 @@ export function matchingRows(table: FakeTable, key: Record<string, CellValue>): 
 
 export function updateRow(table: FakeTable, r: number, set: Record<string, EditValue>): CellValue[] {
   const current = table.rows[r];
-  if (!current) throw ftError('INTERNAL', 'FakeDriver: row vanished');
+  if (!current) throw suiteError('INTERNAL', 'FakeDriver: row vanished');
   const row = [...current];
   for (const [column, value] of Object.entries(set)) {
     const i = columnIndex(table.def, column);

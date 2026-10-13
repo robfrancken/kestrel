@@ -1,6 +1,6 @@
 import {
-  FtErrorException,
-  toFtError,
+  SuiteErrorException,
+  toSuiteError,
   type CellValue,
   type ConfirmationRequired,
   type EditValue,
@@ -141,9 +141,9 @@ export async function commit(
       await runCollecting(session, 'COMMIT', 'grid');
     } catch (error) {
       await rollbackQuietly(session, 'grid');
-      const failure = toFtError(error);
+      const failure = toSuiteError(error);
       const at = index < generated.statements.length ? { index } : {};
-      throw new FtErrorException({ ...failure, data: { ...failure.data, ...at } });
+      throw new SuiteErrorException({ ...failure, data: { ...failure.data, ...at } });
     }
     return { status: 'applied', results };
   });

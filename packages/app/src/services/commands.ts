@@ -1,4 +1,4 @@
-import { ftError } from '@suite/contracts';
+import { suiteError } from '@suite/contracts';
 
 import { inApplet, type Registry } from '../shell/registry';
 import type { CommandContext, CommandDefinition, CommandService, ContextKeys } from '../shell/types';
@@ -36,7 +36,7 @@ export function createCommands(
   const run = (id: string, args: unknown, source: CommandContext['source']): Promise<unknown> =>
     new Promise((resolve) => {
       const command = registry.commands.get(id);
-      if (!command) throw ftError('NOT_FOUND', `Command ${id} is not registered`);
+      if (!command) throw suiteError('NOT_FOUND', `Command ${id} is not registered`);
       if (source !== 'api') {
         resolve(enabled(id) ? command.run(args, { context, source }) : undefined);
         return;

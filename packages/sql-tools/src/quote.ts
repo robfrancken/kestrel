@@ -1,4 +1,4 @@
-import { ftError } from '@suite/contracts';
+import { suiteError } from '@suite/contracts';
 
 import type { SqlDialect } from './types';
 
@@ -9,7 +9,7 @@ import type { SqlDialect } from './types';
  */
 export function quoteIdentifier(name: string, dialect: SqlDialect): string {
   if (name.includes('\u0000'))
-    throw ftError('INVALID_INPUT', 'An identifier cannot contain a NUL character.');
+    throw suiteError('INVALID_INPUT', 'An identifier cannot contain a NUL character.');
   const quote = dialect === 'mysql' || dialect === 'mariadb' ? '`' : '"';
   return quote + name.replaceAll(quote, quote + quote) + quote;
 }

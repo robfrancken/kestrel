@@ -1,5 +1,5 @@
 import {
-  ftError,
+  suiteError,
   type CellValue,
   type ColumnDef,
   type EditValue,
@@ -32,7 +32,7 @@ export function rowChangesSql(
     names
       .map((name) => {
         const column = byName.get(name);
-        if (!column) throw ftError('INVALID_INPUT', `The table has no column "${name}".`);
+        if (!column) throw suiteError('INVALID_INPUT', `The table has no column "${name}".`);
         return column;
       })
       .sort((a, b) => a.ordinal - b.ordinal || (a.name < b.name ? -1 : 1));
@@ -41,7 +41,7 @@ export function rowChangesSql(
   const where = (key: Record<string, CellValue>): string => {
     const names = input.keyColumns.filter((name) => Object.hasOwn(key, name));
     if (names.length === 0 || names.length !== Object.keys(key).length)
-      throw ftError('INVALID_INPUT', 'A row change needs a value for every key column, and only those.');
+      throw suiteError('INVALID_INPUT', 'A row change needs a value for every key column, and only those.');
     return names
       .map((name) => {
         const v = key[name] ?? null;
@@ -65,14 +65,14 @@ export function rowChangesSql(
       case 'update': {
         const columns = ordered(Object.keys(change.set));
         if (columns.length === 0)
-          throw ftError('INVALID_INPUT', 'An update needs at least one column to set.');
+          throw suiteError('INVALID_INPUT', 'An update needs at least one column to set.');
         const set = columns.map((c) => `${quoteIdentifier(c.name)} = ${value(change.set, c)}`).join(', ');
         return `UPDATE ${table} SET ${set} WHERE ${where(change.key)}${returning}`;
       }
       case 'delete':
         return `DELETE FROM ${table} WHERE ${where(change.key)}`;
       default:
-        throw ftError('INVALID_INPUT', 'Unknown row change.');
+        throw suiteError('INVALID_INPUT', 'Unknown row change.');
     }
   });
 }

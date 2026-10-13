@@ -13,9 +13,9 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.CellKindSchema>>().toEqualTypeOf<c.CellKind>();
     expectTypeOf<Out<typeof c.ColumnMetaSchema>>().toEqualTypeOf<c.ColumnMeta>();
     expectTypeOf<Out<typeof c.RowRangeSchema>>().toEqualTypeOf<c.RowRange>();
-    expectTypeOf<Out<typeof c.FtErrorCodeSchema>>().toEqualTypeOf<c.FtErrorCode>();
-    expectTypeOf<(typeof c.FT_ERROR_CODES)[number]>().toEqualTypeOf<c.FtErrorCode>();
-    expectTypeOf<Out<typeof c.FtErrorSchema>>().toEqualTypeOf<c.FtError>();
+    expectTypeOf<Out<typeof c.SuiteErrorCodeSchema>>().toEqualTypeOf<c.SuiteErrorCode>();
+    expectTypeOf<(typeof c.SUITE_ERROR_CODES)[number]>().toEqualTypeOf<c.SuiteErrorCode>();
+    expectTypeOf<Out<typeof c.SuiteErrorSchema>>().toEqualTypeOf<c.SuiteError>();
     expectTypeOf<Out<typeof c.ObjectKindSchema>>().toEqualTypeOf<c.ObjectKind>();
     expectTypeOf<Out<typeof c.DriverCapabilitiesSchema>>().toEqualTypeOf<c.DriverCapabilities>();
     expectTypeOf<Out<typeof c.ConnectionFieldSpecSchema>>().toEqualTypeOf<c.ConnectionFieldSpec>();

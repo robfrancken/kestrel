@@ -1,4 +1,4 @@
-import { ftError } from '@suite/contracts';
+import { suiteError } from '@suite/contracts';
 import {
   formatDialect,
   mariadb,
@@ -71,7 +71,7 @@ export function formatSql(
     });
   } catch {
     // The formatter's message quotes the SQL; the caller shows a toast with this one instead.
-    throw ftError('INVALID_INPUT', 'This SQL could not be formatted.');
+    throw suiteError('INVALID_INPUT', 'This SQL could not be formatted.');
   }
   const before = essence(sql, dialect);
   const after = essence(formatted, dialect);
@@ -79,7 +79,7 @@ export function formatSql(
     before.code.join('\n') !== after.code.join('\n') ||
     before.comments.join('\n') !== after.comments.join('\n')
   ) {
-    throw ftError('INVALID_INPUT', 'This SQL could not be formatted without changing it.');
+    throw suiteError('INVALID_INPUT', 'This SQL could not be formatted without changing it.');
   }
   return formatted;
 }

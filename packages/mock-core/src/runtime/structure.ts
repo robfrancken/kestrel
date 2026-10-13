@@ -1,5 +1,5 @@
 import {
-  ftError,
+  suiteError,
   type CellKind,
   type CellValue,
   type ColumnDefinition,
@@ -20,7 +20,8 @@ import { omit } from './omit';
 
 // structure.apply on the in-memory model: the change takes effect, then schema.invalidated tells the windows.
 
-const queryError = (message: string, engineCode: string) => ftError('QUERY_ERROR', message, { engineCode });
+const queryError = (message: string, engineCode: string) =>
+  suiteError('QUERY_ERROR', message, { engineCode });
 
 /** The CellKind a declared type suggests, for tables created through the structure editor. */
 function kindOf(dataType: string): CellKind {
@@ -60,7 +61,9 @@ function shopColumn(column: ColumnDefinition): ShopColumn {
 function databaseOf(server: MockServer, name: string | null): MockDatabase {
   const db = server.databases.get(name ?? server.defaultDatabase);
   if (!db)
-    throw ftError('DATABASE_NOT_FOUND', `database "${name ?? ''}" does not exist`, { engineCode: '3D000' });
+    throw suiteError('DATABASE_NOT_FOUND', `database "${name ?? ''}" does not exist`, {
+      engineCode: '3D000',
+    });
   return db;
 }
 
@@ -75,7 +78,8 @@ function relationIn(server: MockServer, db: MockDatabase, schema: string | null,
 function own(relation: MockRelation): { table: ShopTable; rows: CellValue[][] } {
   relation.table = { ...relation.table, columns: [...relation.table.columns] };
   const rows = relation.rows.stored();
-  if (!rows) throw ftError('UNSUPPORTED', `The mock core can't change the structure of "${relation.name}"`);
+  if (!rows)
+    throw suiteError('UNSUPPORTED', `The mock core can't change the structure of "${relation.name}"`);
   return { table: relation.table, rows };
 }
 
@@ -236,7 +240,7 @@ export function applyStructure(server: MockServer, database: string | null, op: 
     case 'dropObject': {
       if (op.ref.kind === 'database') {
         if (!server.databases.delete(op.ref.name))
-          throw ftError('DATABASE_NOT_FOUND', `database "${op.ref.name}" does not exist`);
+          throw suiteError('DATABASE_NOT_FOUND', `database "${op.ref.name}" does not exist`);
         return;
       }
       const db = databaseOf(server, op.ref.database ?? database);
@@ -264,7 +268,7 @@ export function applyStructure(server: MockServer, database: string | null, op: 
     case 'truncateTable': {
       const db = databaseOf(server, op.ref.database ?? database);
       const rows = relationIn(server, db, op.ref.schema, op.ref.name).rows.stored();
-      if (!rows) throw ftError('UNSUPPORTED', `The mock core can't truncate "${op.ref.name}"`);
+      if (!rows) throw suiteError('UNSUPPORTED', `The mock core can't truncate "${op.ref.name}"`);
       rows.length = 0;
       return;
     }
@@ -283,14 +287,14 @@ export function applyStructure(server: MockServer, database: string | null, op: 
       return;
     }
     case 'createSchema': {
-      if (server.engine !== 'postgres') throw ftError('UNSUPPORTED', 'This engine has no schemas');
+      if (server.engine !== 'postgres') throw suiteError('UNSUPPORTED', 'This engine has no schemas');
       const db = databaseOf(server, op.database ?? database);
       if (db.schemas.has(op.name)) throw queryError(`schema "${op.name}" already exists`, '42P06');
       db.schemas.set(op.name, emptySchema(op.name));
       return;
     }
     case 'createDatabase': {
-      if (server.engine === 'sqlite') throw ftError('UNSUPPORTED', 'SQLite has one database per file');
+      if (server.engine === 'sqlite') throw suiteError('UNSUPPORTED', 'SQLite has one database per file');
       if (server.databases.has(op.name)) throw queryError(`database "${op.name}" already exists`, '42P04');
       const schemas = new Map([
         [

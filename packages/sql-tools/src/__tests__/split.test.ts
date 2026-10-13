@@ -1,4 +1,4 @@
-import { isFtError } from '@suite/contracts';
+import { isSuiteError } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 // Tests of the WP 0.2 placeholder. WP 1.4 owns this package and may rewrite them around its corpus; the API pins live
@@ -93,7 +93,7 @@ describe('createStatementStream', () => {
     }
   });
 
-  it('refuses chunks after end() with an FtError', () => {
+  it('refuses chunks after end() with a SuiteError', () => {
     const stream = createStatementStream('sqlite');
     expect(stream.end()).toEqual([]);
     let error: unknown;
@@ -102,7 +102,7 @@ describe('createStatementStream', () => {
     } catch (caught) {
       error = caught;
     }
-    expect(isFtError(error)).toBe(true);
+    expect(isSuiteError(error)).toBe(true);
     expect(error).toMatchObject({ code: 'INTERNAL' });
   });
 });

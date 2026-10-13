@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import { ftError } from '@suite/contracts';
+import { suiteError } from '@suite/contracts';
 
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 
@@ -8,7 +8,7 @@ const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 export function decodeKey(keyBase64: string): Buffer {
   const text = keyBase64.trim();
   if (!BASE64.test(text) || text.length % 4 === 1)
-    throw ftError('INVALID_INPUT', 'The SSH key is not valid base64');
+    throw suiteError('INVALID_INPUT', 'The SSH key is not valid base64');
   return Buffer.from(text, 'base64');
 }
 

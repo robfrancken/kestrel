@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-import { ftError, type ConnectionDraft, type EngineId, type SslConfig } from '@suite/contracts';
+import { suiteError, type ConnectionDraft, type EngineId, type SslConfig } from '@suite/contracts';
 
 import {
   CandidateList,
@@ -136,7 +136,7 @@ export const tableplus: Importer = {
   async read(file: string): Promise<ImportResult> {
     const parsed = parsePropertyList(await readSourceFile(file), path.basename(file));
     if (!Array.isArray(parsed))
-      throw ftError('INVALID_INPUT', `${path.basename(file)} is not a TablePlus connection list`);
+      throw suiteError('INVALID_INPUT', `${path.basename(file)} is not a TablePlus connection list`);
     const groups = await readGroups(file);
     const list = new CandidateList();
     parsed.forEach((entry, index) => {

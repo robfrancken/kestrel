@@ -1,4 +1,4 @@
-import { ftError, type ConnectionConfig, type SecretKey } from '@suite/contracts';
+import { suiteError, type ConnectionConfig, type SecretKey } from '@suite/contracts';
 
 import type { DriverRegistry, Logger, MainClient, OriginPort, SecretBroker } from '../services';
 import type { AppStore } from '../store/types';
@@ -63,7 +63,7 @@ export function createSecretBroker(deps: SecretBrokerDeps): RuntimeSecretBroker 
   return {
     async get(connectionId, key, origin, signal) {
       const config = store.connections.get(connectionId);
-      if (!config) throw ftError('NOT_FOUND', `Connection ${connectionId} not found`);
+      if (!config) throw suiteError('NOT_FOUND', `Connection ${connectionId} not found`);
       if (!needsSecret(config, key)) return null;
       const storage = await status();
       const policy = config.secretPolicy[key] ?? (storage.weak ? 'ask' : 'store');
@@ -87,7 +87,7 @@ export function createSecretBroker(deps: SecretBrokerDeps): RuntimeSecretBroker 
         { kind: 'secret', connectionId, secret: key, label: secretLabel(config, key), canRemember },
         signal,
       );
-      if (answer.value === null) throw ftError('PROMPT_CANCELLED', 'No secret was entered');
+      if (answer.value === null) throw suiteError('PROMPT_CANCELLED', 'No secret was entered');
       if (answer.remember && canRemember) {
         try {
           const { ciphertext } = await main.main.secrets.encrypt({ plaintext: answer.value });

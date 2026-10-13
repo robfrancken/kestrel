@@ -1,4 +1,4 @@
-import { ftError } from '@suite/contracts';
+import { suiteError } from '@suite/contracts';
 import type {
   ConnectParams,
   DriverSession,
@@ -23,7 +23,7 @@ export function versionNumber(version: string): number | null {
   return Number(match[1]) * 1_000_000 + Number(match[2]) * 1000 + Number(match[3]);
 }
 
-const cancelled = () => ftError('CANCELLED', 'The statement was cancelled');
+const cancelled = () => suiteError('CANCELLED', 'The statement was cancelled');
 const ROLLED_BACK = 'The statement was cancelled, so the open transaction was rolled back.';
 
 export class SqliteSession implements DriverSession {
@@ -125,7 +125,7 @@ export class SqliteSession implements DriverSession {
 
   /** The running worker, restarting one when a cancel ended the last. */
   private require(): Promise<WorkerClient> {
-    if (this.closed) return Promise.reject(ftError('CONNECTION_LOST', 'The SQLite session is closed'));
+    if (this.closed) return Promise.reject(suiteError('CONNECTION_LOST', 'The SQLite session is closed'));
     if (this.client?.running) return Promise.resolve(this.client);
     // Calls that arrive together share one start, so they run on one worker (one database for :memory:).
     if (!this.starting) {
@@ -133,8 +133,8 @@ export class SqliteSession implements DriverSession {
       const promise = WorkerClient.start(this.options, controller.signal)
         .then((client) => {
           if (this.closed) {
-            client.terminate(ftError('CONNECTION_LOST', 'The SQLite session is closed'));
-            throw ftError('CONNECTION_LOST', 'The SQLite session is closed');
+            client.terminate(suiteError('CONNECTION_LOST', 'The SQLite session is closed'));
+            throw suiteError('CONNECTION_LOST', 'The SQLite session is closed');
           }
           this.client = client;
           return client;

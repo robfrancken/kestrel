@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { SafeModeLevelSchema } from './connections';
-import { ftError } from './errors';
+import { suiteError } from './errors';
 import { DEFAULT_SAFE_MODE_LEVELS } from './safety';
 import { KeybindingSpecSchema } from './ui';
 
@@ -69,7 +69,7 @@ export function defaultSettings(): Settings {
 export function parseSettingValue<K extends SettingKey>(key: K, value: unknown): Settings[K] {
   const result = SettingsSchema.shape[key].unwrap().safeParse(value);
   if (!result.success) {
-    throw ftError('INVALID_INPUT', `Invalid value for setting ${key}`, { detail: result.error.message });
+    throw suiteError('INVALID_INPUT', `Invalid value for setting ${key}`, { detail: result.error.message });
   }
   return result.data as Settings[K];
 }

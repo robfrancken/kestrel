@@ -1,4 +1,4 @@
-import type { FtError, ObjectKind, ObjectRef, SchemaNode } from '@suite/contracts';
+import type { SuiteError, ObjectKind, ObjectRef, SchemaNode } from '@suite/contracts';
 
 import type { Scope } from '../stores/explorer';
 import type { Matcher } from './filter';
@@ -30,7 +30,7 @@ export type TreeRow =
       open: boolean;
     })
   | (RowBase & { type: 'loading'; scopeKey: string })
-  | (RowBase & { type: 'error'; scopeKey: string; error: FtError })
+  | (RowBase & { type: 'error'; scopeKey: string; error: SuiteError })
   | (RowBase & { type: 'empty'; scopeKey: string });
 
 /** The key of a scope: what schema.objects is called with. */
@@ -47,7 +47,7 @@ export interface TreeInput {
   scopes: readonly Scope[];
   objects: ReadonlyMap<string, readonly SchemaNode[]>;
   loading: ReadonlySet<string>;
-  errors: ReadonlyMap<string, FtError>;
+  errors: ReadonlyMap<string, SuiteError>;
   /** Open state by node id (a scope's id for this purpose is its key), with the node's default. */
   isOpen(id: string, fallback: boolean): boolean;
   kinds: readonly ObjectKind[];

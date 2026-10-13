@@ -1,4 +1,4 @@
-import { ftError } from '@suite/contracts';
+import { suiteError } from '@suite/contracts';
 import { v7 as uuidv7 } from 'uuid';
 
 import type { MemoryStoreOptions } from '../memory';
@@ -29,7 +29,7 @@ export function createSqliteStore(file: string, options: SqliteStoreOptions = {}
     now: options.now ?? (() => new Date().toISOString()),
     newId: options.newId ?? (() => uuidv7()),
     open() {
-      if (closed) throw ftError('INTERNAL', 'The app store is closed');
+      if (closed) throw suiteError('INTERNAL', 'The app store is closed');
     },
   };
   const secrets = createSecretsRepo(ctx);

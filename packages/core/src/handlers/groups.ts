@@ -1,4 +1,4 @@
-import { ftError, type ConnectionGroup } from '@suite/contracts';
+import { suiteError, type ConnectionGroup } from '@suite/contracts';
 import { v7 as uuidv7 } from 'uuid';
 
 import { defineHandlers } from '../server/handlers';
@@ -16,7 +16,7 @@ function assertNoCycle(groups: ConnectionGroup[], moves: Map<string, string | nu
   for (const id of moves.keys()) {
     const seen = new Set<string>([id]);
     for (let parent = parentOf.get(id) ?? null; parent !== null; parent = parentOf.get(parent) ?? null) {
-      if (seen.has(parent)) throw ftError('INVALID_INPUT', 'A group cannot be inside itself');
+      if (seen.has(parent)) throw suiteError('INVALID_INPUT', 'A group cannot be inside itself');
       seen.add(parent);
     }
   }
@@ -25,17 +25,17 @@ function assertNoCycle(groups: ConnectionGroup[], moves: Map<string, string | nu
 export default defineHandlers({
   'groups.save': ({ group }, { services: { store } }) => {
     if (group.id !== undefined && !exists(store, group.id))
-      throw ftError('NOT_FOUND', `Group ${group.id} not found`);
+      throw suiteError('NOT_FOUND', `Group ${group.id} not found`);
     if (group.parentId !== null && !exists(store, group.parentId))
-      throw ftError('INVALID_INPUT', `Parent group ${group.parentId} not found`);
+      throw suiteError('INVALID_INPUT', `Parent group ${group.parentId} not found`);
     const id = group.id ?? uuidv7();
     assertNoCycle(store.groups.list(), new Map([[id, group.parentId]]));
     return store.groups.save({ ...group, id });
   },
   'groups.delete': ({ id, moveChildrenTo }, { services: { store } }) => {
-    if (!exists(store, id)) throw ftError('NOT_FOUND', `Group ${id} not found`);
+    if (!exists(store, id)) throw suiteError('NOT_FOUND', `Group ${id} not found`);
     if (moveChildrenTo !== null && (moveChildrenTo === id || !exists(store, moveChildrenTo)))
-      throw ftError('INVALID_INPUT', `Group ${moveChildrenTo} not found`);
+      throw suiteError('INVALID_INPUT', `Group ${moveChildrenTo} not found`);
     store.groups.delete(id, moveChildrenTo);
   },
   'groups.reorder': ({ items }, { services: { store } }) => {

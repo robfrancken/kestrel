@@ -1,4 +1,4 @@
-import { ftError, type ConfirmationRequired, type StructureOperation } from '@suite/contracts';
+import { suiteError, type ConfirmationRequired, type StructureOperation } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { FeatureContext } from '../../../../../shell/types';
@@ -117,7 +117,7 @@ describe('createStructureApply', () => {
   it('reports how many statements a failed apply left applied', async () => {
     const fake = fakeFeature({
       apply: () =>
-        Promise.reject(ftError('QUERY_ERROR', 'duplicate column', { data: { executedStatements: 2 } })),
+        Promise.reject(suiteError('QUERY_ERROR', 'duplicate column', { data: { executedStatements: 2 } })),
     });
     const apply = createStructureApply(fake.feature, { connectionId: 'c1', database: 'shop' });
     await apply.preview(OP);

@@ -1,10 +1,10 @@
 import { readFile as readFileFromDisk } from 'node:fs/promises';
 
 import {
-  toFtError,
+  toSuiteError,
   type ConnectionDraft,
   type DriverInfo,
-  type FtError,
+  type SuiteError,
   type SecretKey,
   type TestResult,
   type TestStep,
@@ -35,7 +35,7 @@ type DbStep = 'tcp' | 'tls' | 'auth' | 'ready';
 const DB_STEPS: DbStep[] = ['tcp', 'tls', 'auth', 'ready'];
 
 /** The step a connect failure belongs to (WP 1.6 item 1, acceptance criterion 8). */
-function failedStep(error: FtError): DbStep {
+function failedStep(error: SuiteError): DbStep {
   switch (error.code) {
     case 'CONNECTION_REFUSED':
     case 'CONNECTION_TIMEOUT':
@@ -89,7 +89,7 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
       const skipRest = (from: number): void => {
         for (const step of DB_STEPS.slice(from)) steps.push({ step, status: 'skipped', durationMs: 0 });
       };
-      const fail = (step: TestStep['step'], error: FtError, durationMs: number, hop?: number): void => {
+      const fail = (step: TestStep['step'], error: SuiteError, durationMs: number, hop?: number): void => {
         steps.push({
           step,
           ...(hop === undefined ? {} : { hop }),
@@ -128,7 +128,7 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
               },
             }));
           } catch (error) {
-            const failure = toFtError(error);
+            const failure = toSuiteError(error);
             const hop = typeof failure.data?.['hop'] === 'number' ? failure.data['hop'] : current;
             const reported = steps.findIndex((s) => s.step === 'sshHop' && s.hop === hop);
             if (reported >= 0) steps.splice(reported);
@@ -152,7 +152,7 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
           });
           session = await descriptor.connect(params, signal ?? new AbortController().signal);
         } catch (error) {
-          const failure = toFtError(error);
+          const failure = toSuiteError(error);
           const step = failedStep(failure);
           const at = DB_STEPS.indexOf(step);
           for (const before of DB_STEPS.slice(0, at))
@@ -168,7 +168,7 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
         try {
           await session.currentDatabase();
         } catch (error) {
-          fail('ready', toFtError(error), elapsed(ready));
+          fail('ready', toSuiteError(error), elapsed(ready));
           return { ok: false, steps, serverVersion: null };
         }
         steps.push({ step: 'ready', status: 'ok', durationMs: elapsed(ready) });

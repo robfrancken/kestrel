@@ -1,4 +1,4 @@
-import { toFtError, type MenuId } from '@suite/contracts';
+import { toSuiteError, type MenuId } from '@suite/contracts';
 import { computed, type ComputedRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -49,7 +49,7 @@ export function useMenuEntries(
               shell.toasts.show({
                 kind: 'error',
                 title: t('connections.menuFailed', { action: label }),
-                description: toFtError(error).message,
+                description: toSuiteError(error).message,
               }),
             );
           },

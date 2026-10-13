@@ -1,4 +1,4 @@
-import { isFtError } from '@suite/contracts';
+import { isSuiteError } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { mapConnectionError, mapQueryError, syntaxErrorPosition } from '../src/errors';
@@ -30,7 +30,7 @@ describe('mapQueryError: the error table', () => {
     [1062, '23000', 'QUERY_ERROR'],
   ])('maps %i to %s, with the error number and SQLSTATE', (errno, sqlState, code) => {
     const error = mapQueryError(server(errno, sqlState, 'the server says no'), 'SELECT 1');
-    expect(isFtError(error)).toBe(true);
+    expect(isSuiteError(error)).toBe(true);
     expect(error).toMatchObject({
       code,
       message: 'the server says no',
@@ -50,7 +50,7 @@ describe('mapQueryError: the error table', () => {
     expect(mapQueryError(socket(native), 'SELECT 1')).toMatchObject({ code, retryable });
   });
 
-  it('passes an FtError through unchanged', () => {
+  it('passes a SuiteError through unchanged', () => {
     const original = mapQueryError(server(1317, '70100', 'interrupted'), 'SELECT 1');
     expect(mapQueryError(original, 'SELECT 1')).toBe(original);
   });

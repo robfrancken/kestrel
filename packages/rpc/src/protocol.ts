@@ -1,11 +1,11 @@
-import { isFtError, type FtError } from '@suite/contracts';
+import { isSuiteError, type SuiteError } from '@suite/contracts';
 
 /** The messages on every RPC port (spec 02 §4.1). */
 export type RpcMessage =
   | { t: 'hello'; contractVersion: string; role: 'client' | 'server'; windowId?: string }
   | { t: 'req'; id: number; method: string; params: unknown }
   | { t: 'res'; id: number; ok: true; result: unknown }
-  | { t: 'res'; id: number; ok: false; error: FtError }
+  | { t: 'res'; id: number; ok: false; error: SuiteError }
   | { t: 'cancel'; id: number }
   | { t: 'evt'; event: string; payload: unknown };
 
@@ -33,7 +33,7 @@ export function parseRpcMessage(value: unknown): RpcMessage | null {
       const id = value['id'];
       if (!isId(id)) return null;
       if (value['ok'] === true) return { t: 'res', id, ok: true, result: value['result'] };
-      return value['ok'] === false && isFtError(value['error'])
+      return value['ok'] === false && isSuiteError(value['error'])
         ? { t: 'res', id, ok: false, error: value['error'] }
         : null;
     }

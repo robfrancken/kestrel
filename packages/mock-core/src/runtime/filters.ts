@@ -1,4 +1,4 @@
-import { ftError, type CellValue, type FilterCondition, type FilterGroup } from '@suite/contracts';
+import { suiteError, type CellValue, type FilterCondition, type FilterGroup } from '@suite/contracts';
 
 import { textOf } from '../fixtures/engines';
 
@@ -33,11 +33,11 @@ const scalar = (value: FilterCondition['value']): CellValue =>
 
 function test(c: FilterCondition, read: (column: string) => CellValue): boolean {
   if (c.operator === 'raw') {
-    throw ftError('UNSUPPORTED', 'The mock core cannot evaluate raw SQL filters', {
+    throw suiteError('UNSUPPORTED', 'The mock core cannot evaluate raw SQL filters', {
       hint: 'Use the structured operators in mock mode.',
     });
   }
-  if (c.column === null) throw ftError('INVALID_INPUT', `Filter operator ${c.operator} needs a column`);
+  if (c.column === null) throw suiteError('INVALID_INPUT', `Filter operator ${c.operator} needs a column`);
   const cell = read(c.column);
   const value = scalar(c.value);
   const lower = (v: CellValue): string => textOf(v).toLowerCase();

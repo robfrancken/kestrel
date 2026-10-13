@@ -1,5 +1,5 @@
 import {
-  ftError,
+  suiteError,
   type BroadcastEvent,
   type CellValue,
   type ColumnMeta,
@@ -10,8 +10,8 @@ import {
   type EditableInfo,
   type EngineId,
   type EventPayload,
-  type FtError,
-  type FtErrorException,
+  type SuiteError,
+  type SuiteErrorException,
   type JobInfo,
   type JobKind,
   type ObjectRef,
@@ -123,7 +123,7 @@ export interface ManagedSession {
   readonly connectionId: string;
   readonly key: InternalSessionKey;
   readonly database: string | null;
-  /** Runs one statement through the driver, records console.entry, maps errors to FtError. */
+  /** Runs one statement through the driver, records console.entry, maps errors to SuiteError. */
   execute(sql: string, opts: ExecuteOptions & { origin: SafetyOrigin }): Promise<ExecuteResult>;
   state(): SessionState;
 }
@@ -133,7 +133,7 @@ export interface ResultWriter {
   /** Resolves when accepted (backpressure). */
   append(rows: CellValue[][]): Promise<void>;
   complete(opts: { truncated: boolean }): void;
-  fail(error: FtError): void;
+  fail(error: SuiteError): void;
 }
 
 export interface ResultStore {
@@ -199,6 +199,6 @@ export interface EventBus {
 }
 
 /** The error a stub throws until its owner implements it, e.g. `notImplemented('Opening connections', '1.6')`. */
-export function notImplemented(what: string, wp: string): FtErrorException {
-  return ftError('UNSUPPORTED', `${what} is not implemented yet (WP ${wp})`);
+export function notImplemented(what: string, wp: string): SuiteErrorException {
+  return suiteError('UNSUPPORTED', `${what} is not implemented yet (WP ${wp})`);
 }

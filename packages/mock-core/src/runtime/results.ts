@@ -1,5 +1,5 @@
 import {
-  ftError,
+  suiteError,
   type CellValue,
   type ColumnMeta,
   type EditableInfo,
@@ -110,7 +110,7 @@ export class ResultStore {
   private get(resultId: string): Stored {
     const stored = this.results.get(resultId);
     if (!stored)
-      throw ftError('NOT_FOUND', `Result ${resultId} not found`, { hint: 'It may have been closed.' });
+      throw suiteError('NOT_FOUND', `Result ${resultId} not found`, { hint: 'It may have been closed.' });
     return stored;
   }
 
@@ -147,16 +147,16 @@ export class ResultStore {
   cell(resultId: string, row: number, column: number): CellValue {
     const stored = this.get(resultId);
     if (row >= stored.visible || column >= stored.info.columns.length)
-      throw ftError('INVALID_INPUT', `No cell at row ${row}, column ${column}`);
+      throw suiteError('INVALID_INPUT', `No cell at row ${row}, column ${column}`);
     return fullValue(stored.rows.at(row)?.[column] ?? null);
   }
 
   /** A sorted and/or filtered copy (spec 02 §5.11, results.view). */
   view(resultId: string, sort: SortSpec[], filterText: string | null): ResultInfo {
     const stored = this.get(resultId);
-    if (!stored.info.complete) throw ftError('INVALID_INPUT', 'The result is still loading');
+    if (!stored.info.complete) throw suiteError('INVALID_INPUT', 'The result is still loading');
     if (stored.visible > VIEW_ROWS)
-      throw ftError(
+      throw suiteError(
         'UNSUPPORTED',
         `The mock core sorts and filters at most ${VIEW_ROWS.toLocaleString('en')} rows`,
       );
@@ -165,7 +165,7 @@ export class ResultStore {
       i: columns.findIndex((c) => c.name === s.column),
       desc: s.direction === 'desc',
     }));
-    if (at.some((s) => s.i < 0)) throw ftError('INVALID_INPUT', 'Unknown sort column');
+    if (at.some((s) => s.i < 0)) throw suiteError('INVALID_INPUT', 'Unknown sort column');
     const needle = filterText?.toLowerCase() ?? null;
     const rows: CellValue[][] = [];
     for (let i = 0; i < stored.visible; i++) {
@@ -212,7 +212,7 @@ export class ResultStore {
         const row = (stored.rows.at(r) ?? []).slice(range.colStart, range.colEnd);
         size += JSON.stringify(row).length;
         if (size > COPY_BYTES)
-          throw ftError('INVALID_INPUT', 'That is too much to copy', {
+          throw suiteError('INVALID_INPUT', 'That is too much to copy', {
             hint: 'Export the result to a file instead.',
           });
         rows.push(row);

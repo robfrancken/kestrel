@@ -1,5 +1,5 @@
 import type { CellValue, CORE_METHODS, ParsedParamsOf } from '@suite/contracts';
-import { ftError } from '@suite/contracts';
+import { suiteError } from '@suite/contracts';
 
 import type { TableDeps } from './index';
 import { browseSession, checkAppReads, collect, summaries } from './statements';
@@ -11,7 +11,7 @@ function asCount(value: CellValue | undefined): number {
   if (typeof value === 'string') return Number(value);
   if (value && typeof value === 'object' && 'v' in value && typeof value.v === 'string')
     return Number(value.v);
-  throw ftError('INTERNAL', 'The count query returned no number');
+  throw suiteError('INTERNAL', 'The count query returned no number');
 }
 
 /**

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { DriverCapabilitiesSchema, EngineIdSchema, type DriverCapabilities, type EngineId } from './drivers';
-import { FtErrorSchema, type FtError } from './errors';
+import { SuiteErrorSchema, type SuiteError } from './errors';
 
 // Spec 02 §2.1: connections (EngineId lives in drivers.ts).
 
@@ -96,7 +96,7 @@ export interface TestStep {
   status: 'ok' | 'error' | 'skipped';
   durationMs: number;
   message?: string;
-  error?: FtError;
+  error?: SuiteError;
 }
 export interface TestResult {
   ok: boolean;
@@ -249,7 +249,7 @@ export const TestStepSchema = z.object({
   status: z.enum(['ok', 'error', 'skipped']),
   durationMs: z.number(),
   message: z.string().optional(),
-  error: FtErrorSchema.optional(),
+  error: SuiteErrorSchema.optional(),
 });
 
 export const TestResultSchema = z.object({

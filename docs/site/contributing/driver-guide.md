@@ -164,11 +164,11 @@ A `DriverSession` has `server` (`version`, `versionNumber`, `flavor`), `backendI
 
 ```ts
 async execute(sql, opts) {
-  // 1. Run the statement. Reject with ftError(…) on failure.
+  // 1. Run the statement. Reject with suiteError(…) on failure.
   // 2. For a statement that returns rows, call opts.onColumns(columns) once, before any rows.
   // 3. Send rows in batches of at most opts.batchSize, and await every opts.onRows(batch): that is the
   //    backpressure.
-  // 4. Stop and reject with ftError('CANCELLED', …) when opts.signal aborts.
+  // 4. Stop and reject with suiteError('CANCELLED', …) when opts.signal aborts.
   // 5. Pass server notices to opts.onNotice?.(message).
   return { returnedRows: true, rowsAffected: null, command: 'SELECT', lastInsertId: null };
 }
@@ -195,7 +195,7 @@ Call the callbacks through `opts` (`opts.onRows(batch)`) rather than destructuri
 
 Turn off any client-library parsing that loses precision or converts time zones.
 
-**Errors** are always `FtError`s, made with `ftError(code, message, extras)` from `@suite/contracts`. Map the engine's errors to these codes:
+**Errors** are always `SuiteError`s, made with `suiteError(code, message, extras)` from `@suite/contracts`. Map the engine's errors to these codes:
 
 | Situation                           | Code                                                                                                  |
 | ----------------------------------- | ----------------------------------------------------------------------------------------------------- |
@@ -214,7 +214,7 @@ Never put a password or other secret in an error message.
 
 The introspector answers the explorer, the structure view and autocompletion: `databases()`, `schemas(database)`, `objects(scope, kinds)`, `table(ref)` (a `TableStructure`: columns, keys, indexes, foreign keys, checks), `ddl(ref)`, `completion(scope)`, `types(database)` and `estimateCount(ref)`. Use the engine's catalogues and keep it fast with 10,000 tables or more.
 
-You can return `ftError('UNSUPPORTED', …)` from methods you haven't written yet; the groups that need them stay skipped until you do.
+You can return `suiteError('UNSUPPORTED', …)` from methods you haven't written yet; the groups that need them stay skipped until you do.
 
 ### Report the SQL you send
 
@@ -241,7 +241,7 @@ It records the text, start time, duration, row count and error, and does nothing
 
 The dialect generates every piece of SQL the app runs without the user typing it. Its output must be **deterministic**: the same input gives byte-identical SQL.
 
-The `connect` and `typeSamples` groups need only `quoteIdentifier`, `qualify` and `select` (with one sort column, a limit and an offset). Until you reach the other groups, `count`, `rowChanges`, `structure` and `explain` can throw `ftError('UNSUPPORTED', …)`, `literal` can handle only the values your fixture uses, and `typeCatalog` can return `[]`.
+The `connect` and `typeSamples` groups need only `quoteIdentifier`, `qualify` and `select` (with one sort column, a limit and an offset). Until you reach the other groups, `count`, `rowChanges`, `structure` and `explain` can throw `suiteError('UNSUPPORTED', …)`, `literal` can handle only the values your fixture uses, and `typeCatalog` can return `[]`.
 
 - `quoteIdentifier(name)` quotes every identifier, escaping the quote character.
 - `qualify(ref)` gives the quoted, schema-qualified name.

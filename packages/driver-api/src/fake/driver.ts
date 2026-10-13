@@ -1,4 +1,4 @@
-import { ftError, FtErrorException, type DriverCapabilities, type DriverInfo } from '@suite/contracts';
+import { suiteError, SuiteErrorException, type DriverCapabilities, type DriverInfo } from '@suite/contracts';
 
 import type { DriverDescriptor } from '../types';
 import { createFakeDialect } from './dialect';
@@ -62,9 +62,9 @@ export function createFakeDriver(options: FakeDriverOptions = {}): FakeDriver {
       try {
         parsed = new URL(url);
       } catch {
-        throw ftError('INVALID_INPUT', 'Not a valid URL');
+        throw suiteError('INVALID_INPUT', 'Not a valid URL');
       }
-      if (parsed.protocol !== 'fake:') throw ftError('INVALID_INPUT', `Expected a fake:// URL`);
+      if (parsed.protocol !== 'fake:') throw suiteError('INVALID_INPUT', `Expected a fake:// URL`);
       const database = decodeURIComponent(parsed.pathname.replace(/^\/+/, '')) || null;
       return {
         draft: { engine, user: parsed.username ? decodeURIComponent(parsed.username) : null, database },
@@ -77,20 +77,20 @@ export function createFakeDriver(options: FakeDriverOptions = {}): FakeDriver {
     async connect(params, signal) {
       const wait = server.options.latencyMs;
       if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
-      if (signal.aborted) throw ftError('CANCELLED', 'Connection cancelled');
+      if (signal.aborted) throw suiteError('CANCELLED', 'Connection cancelled');
       const failure = server.failures.connect;
       if (failure) {
         server.failures.connect = null;
-        throw new FtErrorException(failure);
+        throw new SuiteErrorException(failure);
       }
       const { password } = server.options;
       if (password !== null && params.password !== password) {
-        throw ftError('AUTH_FAILED', `password authentication failed for user "${params.user ?? ''}"`, {
+        throw suiteError('AUTH_FAILED', `password authentication failed for user "${params.user ?? ''}"`, {
           engineCode: '28P01',
         });
       }
       if (params.database !== null && !server.databases.has(params.database)) {
-        throw ftError('DATABASE_NOT_FOUND', `database "${params.database}" does not exist`, {
+        throw suiteError('DATABASE_NOT_FOUND', `database "${params.database}" does not exist`, {
           engineCode: '3D000',
         });
       }

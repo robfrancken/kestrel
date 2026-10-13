@@ -1,5 +1,5 @@
 import { brand } from '@suite/brand';
-import { toFtError, type ConnectionConfig, type ConnectionGroup } from '@suite/contracts';
+import { toSuiteError, type ConnectionConfig, type ConnectionGroup } from '@suite/contracts';
 
 import { useConnectionsStore } from '../../../../../shell/stores/connections';
 import type { FeatureContext } from '../../../../../shell/types';
@@ -15,7 +15,7 @@ export function connectionActions(ctx: FeatureContext) {
   const t = (key: string, params?: Record<string, unknown>): string => ctx.i18n.t(key, params);
   const refresh = (): Promise<void> => store.refresh(ctx.core);
   const failed = (title: string, error: unknown): void =>
-    ctx.toasts.show({ kind: 'error', title, description: toFtError(error).message });
+    ctx.toasts.show({ kind: 'error', title, description: toSuiteError(error).message });
 
   /** Runs a core change; a failure becomes an error toast. */
   async function attempt(title: string, work: () => Promise<void>): Promise<void> {

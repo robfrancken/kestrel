@@ -1,4 +1,4 @@
-import { FtErrorException, toFtError, type ConnectionConfig, type FtError } from '@suite/contracts';
+import { SuiteErrorException, toSuiteError, type ConnectionConfig, type SuiteError } from '@suite/contracts';
 import type { DriverDescriptor } from '@suite/driver-api';
 import type { SshEvent, SshTunnel } from '@suite/ssh';
 
@@ -22,7 +22,7 @@ export interface TunnelRequest {
 /** An open tunnel, and why its host-key check last rejected a key (a reconnect can meet a changed key). */
 export interface OpenedTunnel {
   tunnel: SshTunnel;
-  hostKeyFailure(): FtError | null;
+  hostKeyFailure(): SuiteError | null;
 }
 
 export type TunnelOpener = (request: TunnelRequest) => Promise<OpenedTunnel>;
@@ -73,7 +73,7 @@ export function createTunnelOpener(deps: {
       });
       return { tunnel, hostKeyFailure: () => verifier.failure() };
     } catch (error) {
-      throw new FtErrorException(verifier.failure() ?? toFtError(error, 'The SSH tunnel failed'));
+      throw new SuiteErrorException(verifier.failure() ?? toSuiteError(error, 'The SSH tunnel failed'));
     }
   };
 }

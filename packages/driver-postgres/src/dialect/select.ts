@@ -1,5 +1,5 @@
 import {
-  ftError,
+  suiteError,
   type CellValue,
   type FilterCondition,
   type FilterGroup,
@@ -24,13 +24,13 @@ const escapeLike = (text: string): string => text.replace(/[\\%_]/g, (c) => `\\$
 
 function textOf(value: CellValue | CellValue[] | null): string {
   if (value === null || Array.isArray(value))
-    throw ftError('INVALID_INPUT', 'This filter needs a single value.');
+    throw suiteError('INVALID_INPUT', 'This filter needs a single value.');
   if (typeof value !== 'object') return String(value);
   return 'v' in value && typeof value.v === 'string' ? value.v : JSON.stringify(value);
 }
 
 function list(value: CellValue | CellValue[] | null): CellValue[] {
-  if (!Array.isArray(value)) throw ftError('INVALID_INPUT', 'This filter needs a list of values.');
+  if (!Array.isArray(value)) throw suiteError('INVALID_INPUT', 'This filter needs a list of values.');
   return value;
 }
 
@@ -39,13 +39,13 @@ function conditionSql(c: FilterCondition, standardStrings: StandardStrings): str
     const raw = c.rawSql?.trim() ?? '';
     return raw === '' ? null : `(${raw})`;
   }
-  if (c.column === null) throw ftError('INVALID_INPUT', `The ${c.operator} filter needs a column.`);
+  if (c.column === null) throw suiteError('INVALID_INPUT', `The ${c.operator} filter needs a column.`);
   const col = quoteIdentifier(c.column);
   const lit = (value: CellValue) => literal(value, standardStrings);
   const like = (pattern: string) =>
     `${col}::text ILIKE ${stringLiteral(pattern, standardStrings)} ESCAPE ${stringLiteral('\\', standardStrings)}`;
   const single = (): CellValue => {
-    if (Array.isArray(c.value)) throw ftError('INVALID_INPUT', 'This filter needs a single value.');
+    if (Array.isArray(c.value)) throw suiteError('INVALID_INPUT', 'This filter needs a single value.');
     return c.value;
   };
   switch (c.operator) {
@@ -89,7 +89,7 @@ function conditionSql(c: FilterCondition, standardStrings: StandardStrings): str
     }
     case 'between': {
       const values = list(c.value);
-      if (values.length !== 2) throw ftError('INVALID_INPUT', 'The between filter needs two values.');
+      if (values.length !== 2) throw suiteError('INVALID_INPUT', 'The between filter needs two values.');
       return `${col} BETWEEN ${lit(values[0] ?? null)} AND ${lit(values[1] ?? null)}`;
     }
     case 'isTrue':
@@ -97,7 +97,7 @@ function conditionSql(c: FilterCondition, standardStrings: StandardStrings): str
     case 'isFalse':
       return `${col} IS FALSE`;
     default:
-      throw ftError('INVALID_INPUT', `Unknown filter operator ${String(c.operator)}.`);
+      throw suiteError('INVALID_INPUT', `Unknown filter operator ${String(c.operator)}.`);
   }
 }
 
@@ -122,7 +122,7 @@ export function whereClause(filters: FilterGroup | null, standardStrings: Standa
 
 const count = (n: number, what: string): number => {
   if (!Number.isSafeInteger(n) || n < 0)
-    throw ftError('INVALID_INPUT', `${what} must be a whole number ≥ 0.`);
+    throw suiteError('INVALID_INPUT', `${what} must be a whole number ≥ 0.`);
   return n;
 };
 

@@ -1,4 +1,4 @@
-import { ftError, type HistoryEntry, type HistoryQuery } from '@suite/contracts';
+import { suiteError, type HistoryEntry, type HistoryQuery } from '@suite/contracts';
 import type Database from 'better-sqlite3';
 
 import type { AppStore } from '../types';
@@ -82,7 +82,7 @@ export function createHistoryRepo({ db, now, newId, open }: RepoContext): AppSto
   const nextSeq = (executedAt: string): number => {
     const ms = instant(executedAt);
     if (ms === null)
-      throw ftError('INVALID_INPUT', `History entry executedAt is not a timestamp: ${executedAt}`);
+      throw suiteError('INVALID_INPUT', `History entry executedAt is not a timestamp: ${executedAt}`);
     const last = lastInSlot.get(ms * SLOTS, (ms + 1) * SLOTS)?.seq ?? null;
     if (last === null) return ms * SLOTS;
     // More than SLOTS entries in one millisecond spill into the following keys: harmless for ordering in practice.

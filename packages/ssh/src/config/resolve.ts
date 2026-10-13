@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-import { ftError, type SshConfigHost, type SshHop } from '@suite/contracts';
+import { suiteError, type SshConfigHost, type SshHop } from '@suite/contracts';
 
 import type { ResolvedSshHop } from '../types';
 import { detectAgent } from './agent';
@@ -23,7 +23,7 @@ interface Computed {
   identityFiles: string[];
 }
 
-const configError = (message: string) => ftError('SSH_CONFIG_ERROR', message);
+const configError = (message: string) => suiteError('SSH_CONFIG_ERROR', message);
 
 /**
  * Evaluates the config for one host the way ssh(1) does: blocks in order, the first value obtained for each option

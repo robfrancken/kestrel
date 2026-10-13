@@ -1,7 +1,7 @@
 import { homedir } from 'node:os';
 import path from 'node:path';
 
-import { isFtError, type ConnectionConfig, type PromptRequest } from '@suite/contracts';
+import { isSuiteError, type ConnectionConfig, type PromptRequest } from '@suite/contracts';
 import type { DriverDescriptor } from '@suite/driver-api';
 import { postgresDescriptor } from '@suite/driver-postgres';
 import * as ssh from '@suite/ssh';
@@ -46,7 +46,7 @@ async function driverAvailable(descriptor: DriverDescriptor): Promise<boolean> {
     await session.close();
     return true;
   } catch (error) {
-    return !(isFtError(error) && error.code === 'UNSUPPORTED');
+    return !(isSuiteError(error) && error.code === 'UNSUPPORTED');
   }
 }
 
@@ -55,7 +55,7 @@ async function sshAvailable(): Promise<boolean> {
     await ssh.resolveHops([]);
     return true;
   } catch (error) {
-    return !(isFtError(error) && error.code === 'UNSUPPORTED');
+    return !(isSuiteError(error) && error.code === 'UNSUPPORTED');
   }
 }
 

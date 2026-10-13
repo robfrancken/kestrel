@@ -1,4 +1,4 @@
-import { ftError, type FtErrorException } from '@suite/contracts';
+import { suiteError, type SuiteErrorException } from '@suite/contracts';
 import type { AnyAuthMethod, AuthenticationType, AuthHandlerMiddleware, NextAuthHandler } from 'ssh2';
 
 import type { ResolvedSshHop, SshTunnelOptions } from '../types';
@@ -54,7 +54,7 @@ export const hopLabel = (hop: number, resolved: ResolvedSshHop) =>
 export function createAuthHandler(options: AuthOptions): {
   handler: AuthHandlerMiddleware;
   tried(): string[];
-  failure(): FtErrorException;
+  failure(): SuiteErrorException;
 } {
   const { hop, resolved, debug } = options;
   const steps = plan(resolved);
@@ -123,7 +123,7 @@ export function createAuthHandler(options: AuthOptions): {
     handler,
     tried: () => [...tried],
     failure: () =>
-      ftError(
+      suiteError(
         'SSH_AUTH_FAILED',
         `Authentication failed for ${hopLabel(hop, resolved)}. Tried: ${tried.length === 0 ? 'nothing' : tried.join(', ')}` +
           (notes.length === 0 ? '' : ` (${notes.join('; ')})`),

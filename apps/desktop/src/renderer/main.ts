@@ -2,7 +2,7 @@ import './styles.css';
 
 import { mountApp, type MountedApp } from '@suite/app';
 import { brand, withBrand } from '@suite/brand';
-import { isFtError } from '@suite/contracts';
+import { isSuiteError } from '@suite/contracts';
 import { createCoreClient, messagePortTransport } from '@suite/rpc';
 
 import en from './locales/en.json';
@@ -45,7 +45,7 @@ function showStartFailure(error: unknown): void {
   const message = document.createElement('p');
   message.textContent = withBrand(en.startFailed);
   const detail = document.createElement('pre');
-  detail.textContent = isFtError(error) ? `${error.code}: ${error.message}` : String(error);
+  detail.textContent = isSuiteError(error) ? `${error.code}: ${error.message}` : String(error);
   box.append(message, detail);
   root.replaceChildren(box);
 }
@@ -56,7 +56,7 @@ async function main(): Promise<void> {
   try {
     mounted = await mountApp('#app');
   } catch (error) {
-    mountError = isFtError(error) ? error.code : 'INTERNAL';
+    mountError = isSuiteError(error) ? error.code : 'INTERNAL';
     showStartFailure(error);
   }
 }

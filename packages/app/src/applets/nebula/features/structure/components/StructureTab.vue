@@ -2,11 +2,11 @@
 import type {
   DataTypeSpec,
   EventPayload,
-  FtError,
+  SuiteError,
   StructureOperation,
   TableStructure,
 } from '@suite/contracts';
-import { isFtError } from '@suite/contracts';
+import { isSuiteError } from '@suite/contracts';
 import {
   CommonAlert,
   CommonAlertDescription,
@@ -47,7 +47,7 @@ const staged = useStagedStore();
 const ref = computed(() => (props.tab.payload.mode === 'edit' ? plain(props.tab.payload.ref) : null));
 const structure = shallowRef<TableStructure | null>(null);
 const ddl = shallowRef('');
-const error = shallowRef<FtError | null>(null);
+const error = shallowRef<SuiteError | null>(null);
 const section = shallowRef('columns');
 const types = shallowRef<DataTypeSpec[]>([]);
 const editor = shallowRef<StagedEditor | null>(null);
@@ -94,7 +94,9 @@ async function load(): Promise<void> {
     } else stale.value = true;
   } catch (cause) {
     if (mine !== loads) return;
-    error.value = isFtError(cause) ? cause : { code: 'INTERNAL', message: String(cause), retryable: false };
+    error.value = isSuiteError(cause)
+      ? cause
+      : { code: 'INTERNAL', message: String(cause), retryable: false };
   }
 }
 

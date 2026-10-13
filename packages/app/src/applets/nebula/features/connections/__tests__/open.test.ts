@@ -1,4 +1,4 @@
-import { ftError } from '@suite/contracts';
+import { suiteError } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { watch } from 'vue';
 
@@ -76,7 +76,7 @@ describe('connections.open', () => {
     app = await mountConnections();
     const restore = overrideCore(app, {
       'connections.open': () => {
-        throw ftError('AUTH_FAILED', 'password authentication failed for user "shop_app"', {
+        throw suiteError('AUTH_FAILED', 'password authentication failed for user "shop_app"', {
           hint: 'Check the user name and password.',
         });
       },
@@ -96,7 +96,7 @@ describe('connections.open', () => {
     app = await mountConnections();
     overrideCore(app, {
       'connections.open': () => {
-        throw ftError('CONNECTION_REFUSED', 'connect ECONNREFUSED');
+        throw suiteError('CONNECTION_REFUSED', 'connect ECONNREFUSED');
       },
     });
     await app.shell.commands.execute('connections.open', { connectionId: stagingShop });
@@ -111,7 +111,7 @@ describe('a changed host key (Review Focus 2)', () => {
     app = await mountConnections();
     overrideCore(app, {
       'connections.open': () => {
-        throw ftError('SSH_HOST_KEY_MISMATCH', 'The host key for bastion.eu.example.com has changed');
+        throw suiteError('SSH_HOST_KEY_MISMATCH', 'The host key for bastion.eu.example.com has changed');
       },
     });
     await app.shell.commands.execute('connections.open', { connectionId: stagingShop });

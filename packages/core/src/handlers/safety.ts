@@ -1,4 +1,4 @@
-import { ftError } from '@suite/contracts';
+import { suiteError } from '@suite/contracts';
 
 import { summarize } from '../runtime/safety';
 import { defineHandlers } from '../server/handlers';
@@ -8,7 +8,7 @@ import { defineHandlers } from '../server/handlers';
 export default defineHandlers({
   'safety.classify'({ connectionId, sql }, { services }) {
     const config = services.store.connections.get(connectionId);
-    if (!config) throw ftError('NOT_FOUND', `Connection ${connectionId} not found`);
+    if (!config) throw suiteError('NOT_FOUND', `Connection ${connectionId} not found`);
     const dialect = services.connections.info(connectionId)
       ? services.connections.dialect(connectionId)
       : services.drivers.get(config.engine).createDialect(null);

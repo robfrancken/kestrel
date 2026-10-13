@@ -1,10 +1,10 @@
 import {
-  ftError,
-  FtErrorException,
-  isFtError,
+  suiteError,
+  SuiteErrorException,
+  isSuiteError,
   type CellValue,
   type ColumnMeta,
-  type FtError,
+  type SuiteError,
 } from '@suite/contracts';
 
 import type {
@@ -37,30 +37,30 @@ import {
 } from './tables';
 import { compareValues, kindOf } from './values';
 
-const cancelled = (): FtErrorException =>
-  ftError('CANCELLED', 'canceling statement due to user request', { engineCode: '57014' });
+const cancelled = (): SuiteErrorException =>
+  suiteError('CANCELLED', 'canceling statement due to user request', { engineCode: '57014' });
 
 /** One running statement: lets a cancel or a dropped connection interrupt waits and batches. */
 class Running {
-  private error: FtError | null = null;
-  private readonly listeners = new Set<(error: FtError) => void>();
+  private error: SuiteError | null = null;
+  private readonly listeners = new Set<(error: SuiteError) => void>();
 
-  interrupt(error: FtError): void {
+  interrupt(error: SuiteError): void {
     if (this.error) return;
     this.error = error;
     for (const listener of this.listeners) listener(error);
   }
 
   check(): void {
-    if (this.error) throw new FtErrorException(this.error);
+    if (this.error) throw new SuiteErrorException(this.error);
   }
 
   wait(ms: number): Promise<void> {
     this.check();
     return new Promise((resolve, reject) => {
-      const done = (error: FtError): void => {
+      const done = (error: SuiteError): void => {
         clearTimeout(timer);
-        reject(new FtErrorException(error));
+        reject(new SuiteErrorException(error));
       };
       const timer = setTimeout(() => {
         this.listeners.delete(done);
@@ -118,8 +118,9 @@ export class FakeSession implements DriverSession, FakeSessionHandle {
   }
 
   async execute(sql: string, opts: ExecuteOptions): Promise<ExecuteResult> {
-    if (!this.alive) throw ftError('CONNECTION_LOST', 'connection to server was lost', { retryable: true });
-    if (this.running) throw ftError('INTERNAL', 'FakeDriver: the session is already running a statement');
+    if (!this.alive)
+      throw suiteError('CONNECTION_LOST', 'connection to server was lost', { retryable: true });
+    if (this.running) throw suiteError('INTERNAL', 'FakeDriver: the session is already running a statement');
     const run = new Running();
     this.running = run;
     const onAbort = (): void => run.interrupt(cancelled());
@@ -128,7 +129,7 @@ export class FakeSession implements DriverSession, FakeSessionHandle {
       if (opts.signal.aborted) throw cancelled();
       if (this.host.options.latencyMs > 0) await run.wait(this.host.options.latencyMs);
       const injected = this.host.failures.execute?.(sql) ?? null;
-      if (injected) throw new FtErrorException(injected);
+      if (injected) throw new SuiteErrorException(injected);
       const output = await this.run(sql, opts, run);
       if (output.columns) {
         opts.onColumns(output.columns);
@@ -142,8 +143,10 @@ export class FakeSession implements DriverSession, FakeSessionHandle {
       return { returnedRows: output.columns !== null, ...output.result };
     } catch (error) {
       if (this.tx === 'active') this.tx = 'failed';
-      if (error instanceof FtErrorException) throw error;
-      throw isFtError(error) ? new FtErrorException(error) : ftError('INTERNAL', 'FakeDriver failed');
+      if (error instanceof SuiteErrorException) throw error;
+      throw isSuiteError(error)
+        ? new SuiteErrorException(error)
+        : suiteError('INTERNAL', 'FakeDriver failed');
     } finally {
       opts.signal.removeEventListener('abort', onAbort);
       this.running = null;
@@ -165,7 +168,7 @@ export class FakeSession implements DriverSession, FakeSessionHandle {
   setSchema(name: string): Promise<void> {
     return new Promise((resolve) => {
       if (!this.db().schemas.has(name))
-        throw ftError('QUERY_ERROR', `schema "${name}" does not exist`, { engineCode: '3F000' });
+        throw suiteError('QUERY_ERROR', `schema "${name}" does not exist`, { engineCode: '3F000' });
       this.schema = name;
       resolve();
     });
@@ -185,13 +188,13 @@ export class FakeSession implements DriverSession, FakeSessionHandle {
   }
 
   /** Called by `fake_cancel` from another session. */
-  cancelRunning(error: FtError): boolean {
+  cancelRunning(error: SuiteError): boolean {
     if (!this.running) return false;
     this.running.interrupt(error);
     return true;
   }
 
-  drop(error: FtError): void {
+  drop(error: SuiteError): void {
     this.running?.interrupt(error);
     this.alive = false;
     this.snapshot = null;
@@ -207,7 +210,7 @@ export class FakeSession implements DriverSession, FakeSessionHandle {
     const op = /^\s*EXPLAIN\s/i.test(sql) ? null : readOp(sql);
     if (op === null) return this.runPlain(sql, opts, run);
     if (this.tx === 'failed')
-      throw ftError(
+      throw suiteError(
         'QUERY_ERROR',
         'current transaction is aborted, commands ignored until end of transaction block',
         {
@@ -215,7 +218,7 @@ export class FakeSession implements DriverSession, FakeSessionHandle {
         },
       );
     if (this.params.readOnly && WRITES.has(op.op)) {
-      throw ftError(
+      throw suiteError(
         'READ_ONLY_VIOLATION',
         `cannot execute ${op.op.toUpperCase()} in a read-only transaction`,
         {
@@ -234,7 +237,7 @@ export class FakeSession implements DriverSession, FakeSessionHandle {
       result: { rowsAffected: null, command, lastInsertId: null },
     });
     if (this.tx === 'failed' && statement.kind !== 'commit' && statement.kind !== 'rollback')
-      throw ftError(
+      throw suiteError(
         'QUERY_ERROR',
         'current transaction is aborted, commands ignored until end of transaction block',
         {
@@ -263,7 +266,9 @@ export class FakeSession implements DriverSession, FakeSessionHandle {
         const timeout = this.params.statementTimeoutMs;
         if (timeout !== null && timeout < statement.seconds * 1000) {
           await run.wait(timeout);
-          throw ftError('TIMEOUT', 'canceling statement due to statement timeout', { engineCode: '57014' });
+          throw suiteError('TIMEOUT', 'canceling statement due to statement timeout', {
+            engineCode: '57014',
+          });
         }
         await run.wait(statement.seconds * 1000);
         return none('SELECT');
@@ -399,10 +404,12 @@ export class FakeSession implements DriverSession, FakeSessionHandle {
         const db = this.db();
         const schema = op.table.schema ?? 'public';
         if (!db.schemas.has(schema))
-          throw ftError('QUERY_ERROR', `schema "${schema}" does not exist`, { engineCode: '3F000' });
+          throw suiteError('QUERY_ERROR', `schema "${schema}" does not exist`, { engineCode: '3F000' });
         const key = tableKey({ schema, name: op.table.name });
         if (db.tables.has(key))
-          throw ftError('QUERY_ERROR', `relation "${op.table.name}" already exists`, { engineCode: '42P07' });
+          throw suiteError('QUERY_ERROR', `relation "${op.table.name}" already exists`, {
+            engineCode: '42P07',
+          });
         const def = normalizeDefinition({ ...op.table, database: this.database, schema });
         db.tables.set(key, { kind: 'table', def, rows: [], nextId: 1, viewOf: null });
         return ddl('CREATE TABLE');
@@ -463,7 +470,7 @@ export class FakeSession implements DriverSession, FakeSessionHandle {
       case 'drop': {
         const table = findTable(this.db(), op.ref);
         if (table.kind !== op.kind)
-          throw ftError('QUERY_ERROR', `"${op.ref.name}" is not a ${op.kind}`, { engineCode: '42809' });
+          throw suiteError('QUERY_ERROR', `"${op.ref.name}" is not a ${op.kind}`, { engineCode: '42809' });
         this.db().tables.delete(tableKey(op.ref));
         return ddl(op.kind === 'view' ? 'DROP VIEW' : 'DROP TABLE');
       }
@@ -490,15 +497,15 @@ export class FakeSession implements DriverSession, FakeSessionHandle {
       case 'createDatabase':
         this.outsideTransaction('CREATE DATABASE');
         if (this.host.databases.has(op.name))
-          throw ftError('QUERY_ERROR', `database "${op.name}" already exists`, { engineCode: '42P04' });
+          throw suiteError('QUERY_ERROR', `database "${op.name}" already exists`, { engineCode: '42P04' });
         this.host.databases.set(op.name, newDatabase());
         return ddl('CREATE DATABASE');
       case 'dropDatabase':
         this.outsideTransaction('DROP DATABASE');
         if (!this.host.databases.has(op.name))
-          throw ftError('QUERY_ERROR', `database "${op.name}" does not exist`, { engineCode: '3D000' });
+          throw suiteError('QUERY_ERROR', `database "${op.name}" does not exist`, { engineCode: '3D000' });
         if (op.name === this.database || this.host.inUse(op.name, this.backendId))
-          throw ftError('QUERY_ERROR', `database "${op.name}" is being accessed by other users`, {
+          throw suiteError('QUERY_ERROR', `database "${op.name}" is being accessed by other users`, {
             engineCode: '55006',
           });
         this.host.databases.delete(op.name);
@@ -509,13 +516,13 @@ export class FakeSession implements DriverSession, FakeSessionHandle {
   private writable(ref: { schema: string; name: string }): FakeTable {
     const table = findTable(this.db(), ref);
     if (table.kind !== 'table')
-      throw ftError('QUERY_ERROR', `cannot change view "${ref.name}"`, { engineCode: '55000' });
+      throw suiteError('QUERY_ERROR', `cannot change view "${ref.name}"`, { engineCode: '55000' });
     return table;
   }
 
   private outsideTransaction(command: string): void {
     if (this.tx !== 'idle')
-      throw ftError('QUERY_ERROR', `${command} cannot run inside a transaction block`, {
+      throw suiteError('QUERY_ERROR', `${command} cannot run inside a transaction block`, {
         engineCode: '25001',
       });
   }

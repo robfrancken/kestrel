@@ -1,4 +1,4 @@
-import { ftError } from '@suite/contracts';
+import { suiteError } from '@suite/contracts';
 import type { ConnectParams } from '@suite/driver-api';
 import pg from 'pg';
 
@@ -73,7 +73,7 @@ async function open(config: pg.ClientConfig, signal: AbortSignal): Promise<pg.Cl
     await client.connect();
     return client;
   } catch (error) {
-    if (signal.aborted) throw ftError('CANCELLED', 'Connecting was cancelled.');
+    if (signal.aborted) throw suiteError('CANCELLED', 'Connecting was cancelled.');
     throw mapConnectionError(error);
   } finally {
     signal.removeEventListener('abort', aborted);
@@ -81,7 +81,7 @@ async function open(config: pg.ClientConfig, signal: AbortSignal): Promise<pg.Cl
 }
 
 export async function connectPostgres(params: ConnectParams, signal: AbortSignal): Promise<PostgresSession> {
-  if (signal.aborted) throw ftError('CANCELLED', 'Connecting was cancelled.');
+  if (signal.aborted) throw suiteError('CANCELLED', 'Connecting was cancelled.');
   let client: pg.Client;
   try {
     client = await open(pgClientConfig(params), signal);

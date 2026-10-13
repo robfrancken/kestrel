@@ -1,4 +1,4 @@
-import { ftError, toFtError, type FtError } from '@suite/contracts';
+import { suiteError, toSuiteError, type SuiteError } from '@suite/contracts';
 import type { OpenSshKnownHost, SshTunnelOptions } from '@suite/ssh';
 
 import type { OriginPort } from '../services';
@@ -12,7 +12,7 @@ export interface HostKeyVerifier {
   /** The tunnel's `verifyHostKey` callback. */
   verify: SshTunnelOptions['verifyHostKey'];
   /** Why the last rejected key was rejected; the runtime reports this instead of the tunnel's own error. */
-  failure(): FtError | null;
+  failure(): SuiteError | null;
 }
 
 export interface HostKeyContext {
@@ -33,16 +33,16 @@ export function createHostKeyVerifier(deps: { store: AppStore; ssh: SshApi; prom
     /** host:port:keyType → the fingerprint accepted once for this runtime. */
     const acceptedOnce = new Map<string, string>();
     let openssh: Promise<OpenSshKnownHost[]> | null = null;
-    let failure: FtError | null = null;
+    let failure: SuiteError | null = null;
 
-    const reject = (error: FtError): 'reject' => {
+    const reject = (error: SuiteError): 'reject' => {
       failure = error;
       return 'reject';
     };
     const mismatch = (hop: number, key: PresentedKey, expected: string): 'reject' =>
       reject(
-        toFtError(
-          ftError(
+        toSuiteError(
+          suiteError(
             'SSH_HOST_KEY_MISMATCH',
             `The host key for ${key.host}:${key.port} has changed. Someone may be intercepting the connection.`,
             {
@@ -88,8 +88,8 @@ export function createHostKeyVerifier(deps: { store: AppStore; ssh: SshApi; prom
         if (result === 'match') return 'accept';
         if (result === 'revoked')
           return reject(
-            toFtError(
-              ftError('SSH_HOST_KEY_MISMATCH', `The host key for ${key.host}:${key.port} is revoked`, {
+            toSuiteError(
+              suiteError('SSH_HOST_KEY_MISMATCH', `The host key for ${key.host}:${key.port} is revoked`, {
                 data: { hop, revoked: true, actual: key.fingerprintSha256 },
               }),
             ),
@@ -112,8 +112,8 @@ export function createHostKeyVerifier(deps: { store: AppStore; ssh: SshApi; prom
           );
           if (answer.decision === 'reject')
             return reject(
-              toFtError(
-                ftError('SSH_HOST_KEY_UNKNOWN', `The host key for ${key.host}:${key.port} was rejected`, {
+              toSuiteError(
+                suiteError('SSH_HOST_KEY_UNKNOWN', `The host key for ${key.host}:${key.port} was rejected`, {
                   data: { hop },
                 }),
               ),
@@ -128,7 +128,7 @@ export function createHostKeyVerifier(deps: { store: AppStore; ssh: SshApi; prom
           else acceptedOnce.set(id, key.fingerprintSha256);
           return 'accept';
         } catch (error) {
-          return reject(toFtError(error));
+          return reject(toSuiteError(error));
         }
       },
     };

@@ -1,7 +1,7 @@
 import { withBrand } from '@suite/brand';
 import {
   ConnectionConfigSchema,
-  ftError,
+  suiteError,
   type ConnectionConfig,
   type ConnectionDraft,
   type ExternalSource,
@@ -22,11 +22,11 @@ const nextOrder = (mock: MockState, groupId: string | null): number =>
 
 /** Creates or updates a connection from a draft. Secret values are write-only: only their keys are kept. */
 function saveDraft(mock: MockState, draft: ConnectionDraft): ConnectionConfig {
-  if (!driverInfo(draft.engine)) throw ftError('INVALID_INPUT', `No driver for engine "${draft.engine}"`);
+  if (!driverInfo(draft.engine)) throw suiteError('INVALID_INPUT', `No driver for engine "${draft.engine}"`);
   const existing = draft.id === undefined ? undefined : mock.connections.get(draft.id);
-  if (draft.id !== undefined && !existing) throw ftError('NOT_FOUND', `Connection ${draft.id} not found`);
+  if (draft.id !== undefined && !existing) throw suiteError('NOT_FOUND', `Connection ${draft.id} not found`);
   if (draft.groupId !== null && !mock.groups.has(draft.groupId))
-    throw ftError('INVALID_INPUT', `Group ${draft.groupId} not found`);
+    throw suiteError('INVALID_INPUT', `Group ${draft.groupId} not found`);
   const { secrets, order } = draft;
   const fields = omit(draft, 'secrets', 'id', 'order');
   const stored = new Set<SecretKey>(existing?.storedSecrets ?? []);
@@ -96,12 +96,12 @@ export default defineMockHandlers({
   'connections.importFile': ({ filePath }, { mock }) => {
     const text = mock.files.get(filePath);
     if (text === undefined)
-      throw ftError('NOT_FOUND', `No file at ${filePath}`, {
+      throw suiteError('NOT_FOUND', `No file at ${filePath}`, {
         hint: 'The mock core only reads files it exported itself.',
       });
     const parsed = JSON.parse(text) as { format?: unknown; connections?: unknown[] };
     if (parsed.format !== EXPORT_FORMAT)
-      throw ftError('INVALID_INPUT', withBrand('Not a {brand} connections file'));
+      throw suiteError('INVALID_INPUT', withBrand('Not a {brand} connections file'));
     const imported: string[] = [];
     const skipped: { name: string; reason: string }[] = [];
     for (const raw of parsed.connections ?? []) {
@@ -151,12 +151,12 @@ export default defineMockHandlers({
   'connections.external.read': ({ source }) => {
     const found = FIXTURE_EXTERNAL[source];
     if (found.path === null)
-      throw ftError('NOT_FOUND', `No ${source} connections were found on this computer`);
+      throw suiteError('NOT_FOUND', `No ${source} connections were found on this computer`);
     return { candidates: structuredClone(found.candidates) };
   },
   'connections.external.import': ({ items, groupId }, { mock }) => {
     if (groupId !== null && !mock.groups.has(groupId))
-      throw ftError('INVALID_INPUT', `Group ${groupId} not found`);
+      throw suiteError('INVALID_INPUT', `Group ${groupId} not found`);
     // Like the core: a new group named after each source (unless one is chosen), " (imported)" on taken names.
     const labels: Record<ExternalSource, string> = {
       tableplus: 'TablePlus',

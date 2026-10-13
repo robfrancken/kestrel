@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { copyFile, rename } from 'node:fs/promises';
 import path from 'node:path';
 
-import { ftError } from '@suite/contracts';
+import { suiteError } from '@suite/contracts';
 import Database from 'better-sqlite3';
 
 import { ioError, removeQuietly } from '../io';
@@ -20,7 +20,7 @@ export async function restoreSqlite(backup: string, target: string, signal: Abor
     await copyFile(backup, temp).catch((error: unknown) => {
       throw ioError(error, `Copying ${backup}`);
     });
-    if (signal.aborted) throw ftError('CANCELLED', 'The job was cancelled');
+    if (signal.aborted) throw suiteError('CANCELLED', 'The job was cancelled');
     let check: unknown;
     try {
       const db = new Database(temp, { readonly: true, fileMustExist: true });
@@ -33,8 +33,8 @@ export async function restoreSqlite(backup: string, target: string, signal: Abor
       check = null;
     }
     if (check !== 'ok')
-      throw ftError('INVALID_INPUT', `${path.basename(backup)} is not a valid SQLite database`);
-    if (signal.aborted) throw ftError('CANCELLED', 'The job was cancelled');
+      throw suiteError('INVALID_INPUT', `${path.basename(backup)} is not a valid SQLite database`);
+    if (signal.aborted) throw suiteError('CANCELLED', 'The job was cancelled');
     // A stale write-ahead log of the old file must not be replayed over the restored one.
     await removeQuietly(`${target}-wal`);
     await removeQuietly(`${target}-shm`);

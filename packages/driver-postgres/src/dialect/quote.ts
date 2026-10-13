@@ -1,4 +1,4 @@
-import { ftError, type ObjectRef } from '@suite/contracts';
+import { suiteError, type ObjectRef } from '@suite/contracts';
 
 // Identifiers and string literals (spec 02 §7.5). Every identifier is quoted, even when it would not need to be.
 
@@ -10,7 +10,7 @@ export type StandardStrings = boolean | null;
 
 export const quoteIdentifier = (name: string): string => {
   if (name.includes('\u0000'))
-    throw ftError('INVALID_INPUT', 'An identifier cannot contain a NUL character.');
+    throw suiteError('INVALID_INPUT', 'An identifier cannot contain a NUL character.');
   return `"${name.replace(/"/g, '""')}"`;
 };
 
@@ -22,7 +22,7 @@ export const qualify = (ref: Pick<ObjectRef, 'schema' | 'name'>): string =>
 
 export function stringLiteral(value: string, standardStrings: StandardStrings): string {
   if (value.includes('\u0000'))
-    throw ftError('INVALID_INPUT', 'Postgres text cannot contain a NUL character.');
+    throw suiteError('INVALID_INPUT', 'Postgres text cannot contain a NUL character.');
   const quoted = value.replace(/'/g, "''");
   // A backslash is always written E'\\': the same text then reads the same under either setting, even if the
   // session changes standard_conforming_strings after connecting. `standardStrings` no longer changes the output.
@@ -34,6 +34,6 @@ export function stringLiteral(value: string, standardStrings: StandardStrings): 
 /** Type text and SQL expressions go into statements verbatim; a statement separator or comment in one is refused. */
 export function checkFragment(text: string, what: string): string {
   if (/;|--|\/\*/.test(text) || text.includes('\u0000'))
-    throw ftError('INVALID_INPUT', `The ${what} "${text}" contains a statement separator or a comment.`);
+    throw suiteError('INVALID_INPUT', `The ${what} "${text}" contains a statement separator or a comment.`);
   return text;
 }

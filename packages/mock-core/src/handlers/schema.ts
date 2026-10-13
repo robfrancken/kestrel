@@ -1,4 +1,4 @@
-import { ftError, type ObjectKind, type ObjectRef, type SchemaNode } from '@suite/contracts';
+import { suiteError, type ObjectKind, type ObjectRef, type SchemaNode } from '@suite/contracts';
 
 import { asMockEngine, quoteIdentifier } from '../fixtures/engines';
 import {
@@ -16,14 +16,17 @@ import { ddlSql, qualify } from '../runtime/sql';
 function database(server: MockServer, name: string | null): MockDatabase {
   const db = server.databases.get(name ?? server.defaultDatabase);
   if (!db)
-    throw ftError('DATABASE_NOT_FOUND', `database "${name ?? ''}" does not exist`, { engineCode: '3D000' });
+    throw suiteError('DATABASE_NOT_FOUND', `database "${name ?? ''}" does not exist`, {
+      engineCode: '3D000',
+    });
   return db;
 }
 
 function schemaOf(server: MockServer, db: MockDatabase, name: string | null): MockSchema {
   const key = server.engine === 'postgres' ? schemaKey(name ?? server.defaultSchema) : '';
   const schema = db.schemas.get(key);
-  if (!schema) throw ftError('NOT_FOUND', `schema "${name ?? ''}" does not exist`, { engineCode: '3F000' });
+  if (!schema)
+    throw suiteError('NOT_FOUND', `schema "${name ?? ''}" does not exist`, { engineCode: '3F000' });
   return schema;
 }
 
@@ -89,7 +92,7 @@ export default defineMockHandlers({
   },
   'schema.table': ({ ref }, { mock }) => {
     if (!['table', 'view', 'materializedView', 'partition', 'foreignTable'].includes(ref.kind))
-      throw ftError('INVALID_INPUT', `schema.table describes tables and views, not ${ref.kind}s`);
+      throw suiteError('INVALID_INPUT', `schema.table describes tables and views, not ${ref.kind}s`);
     const relation = mock.relation(ref);
     return structuredClone(structureOf(mock.ready(ref.connectionId).server, relation));
   },
@@ -121,7 +124,7 @@ export default defineMockHandlers({
     const type = schema.types.find((t) => t.name === ref.name);
     if (ref.kind === 'type' && type)
       return { sql: `CREATE TYPE ${name} AS ENUM (${type.values.map((v) => `'${v}'`).join(', ')});` };
-    throw ftError('NOT_FOUND', `${ref.kind} "${ref.name}" not found`);
+    throw suiteError('NOT_FOUND', `${ref.kind} "${ref.name}" not found`);
   },
   'schema.search': ({ connectionId, query, kinds, limit }, { mock }) => {
     const { server, info } = mock.ready(connectionId);

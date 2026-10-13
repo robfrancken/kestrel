@@ -1,4 +1,4 @@
-import { ftError } from '@suite/contracts';
+import { suiteError } from '@suite/contracts';
 import type { DriverSession } from '@suite/driver-api';
 
 import { SqliteSession } from './session';
@@ -8,7 +8,7 @@ import { SqliteSession } from './session';
 
 export function cancelSqlite(target: DriverSession): Promise<void> {
   if (!(target instanceof SqliteSession))
-    return Promise.reject(ftError('INVALID_INPUT', 'Not a SQLite session'));
+    return Promise.reject(suiteError('INVALID_INPUT', 'Not a SQLite session'));
   target.cancel();
   return Promise.resolve();
 }

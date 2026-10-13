@@ -1,4 +1,4 @@
-import { ftError, type IndexDefinition, type TableChange, type TableStructure } from '@suite/contracts';
+import { suiteError, type IndexDefinition, type TableChange, type TableStructure } from '@suite/contracts';
 
 import { createIndexSql, createTableSql, indexName, type ModelColumn, type TableModel } from './ddl';
 import { quoteIdentifier } from './quote';
@@ -81,7 +81,7 @@ function dropColumn(model: RebuildModel, name: string): void {
 }
 
 const byName = <T extends { name: string | null }>(items: T[], name: string, what: string): T[] => {
-  if (!items.some((item) => item.name === name)) throw ftError('NOT_FOUND', `No ${what} named ${name}`);
+  if (!items.some((item) => item.name === name)) throw suiteError('NOT_FOUND', `No ${what} named ${name}`);
   return items.filter((item) => item.name !== name);
 };
 
@@ -93,7 +93,7 @@ export function applyChange(model: RebuildModel, change: TableChange): void {
       return;
     case 'alterColumn': {
       const column = model.columns.find((c) => c.name === change.name);
-      if (!column) throw ftError('NOT_FOUND', `No column named ${change.name}`);
+      if (!column) throw suiteError('NOT_FOUND', `No column named ${change.name}`);
       renameColumn(model, change.name, change.column.name);
       Object.assign(column, change.column);
       return;

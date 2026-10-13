@@ -1,4 +1,4 @@
-import { ftError, type ObjectKind, type ObjectRef } from '@suite/contracts';
+import { suiteError, type ObjectKind, type ObjectRef } from '@suite/contracts';
 
 // Shared helpers for the pg_catalog queries (WP 1.1 item 7). The session's type parsers hand back raw text, so each
 // catalog query returns its rows as one `json_agg` value: booleans, arrays and numbers keep their JSON types.
@@ -42,14 +42,14 @@ export function stringLiteral(value: string, standardStrings: boolean): string {
 /** Sessions are bound to one database: a ref or scope naming another one is a caller bug. */
 export function checkDatabase(catalog: Catalog, database: string | null): void {
   if (database !== null && database !== catalog.database)
-    throw ftError(
+    throw suiteError(
       'INVALID_INPUT',
       `This session is connected to database "${catalog.database}", not "${database}".`,
     );
 }
 
 export const notFound = (ref: Pick<ObjectRef, 'schema' | 'name'>, what: string = 'object') =>
-  ftError('NOT_FOUND', `The ${what} ${qualifiedName(ref.schema, ref.name)} does not exist.`);
+  suiteError('NOT_FOUND', `The ${what} ${qualifiedName(ref.schema, ref.name)} does not exist.`);
 
 /** pg_class.relkind → the explorer's object kind. */
 export function relationKind(relkind: string, isPartition: boolean): ObjectKind | null {

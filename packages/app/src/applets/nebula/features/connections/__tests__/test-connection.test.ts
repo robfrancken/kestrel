@@ -1,4 +1,4 @@
-import { ftError, type TestResult } from '@suite/contracts';
+import { suiteError, type TestResult } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { useConnectionsUiStore } from '../stores/ui';
@@ -50,7 +50,7 @@ const failingAt = (code: 'SSH_HOST_KEY_MISMATCH' | 'AUTH_FAILED' | 'TLS_ERROR'):
       status: 'error',
       durationMs: 1200,
       message: 'it failed',
-      error: ftError(code, 'it failed'),
+      error: suiteError(code, 'it failed'),
     },
   ],
 });

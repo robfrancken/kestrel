@@ -1,4 +1,4 @@
-import type { ConnectionConfig, ConnectionDraft, FtError } from '@suite/contracts';
+import type { ConnectionConfig, ConnectionDraft, SuiteError } from '@suite/contracts';
 import { createFakeDriver } from '@suite/driver-api';
 import { describe, expect, it } from 'vitest';
 
@@ -25,7 +25,7 @@ function draftOf(overrides: Partial<ConnectionDraft> = {}): ConnectionDraft {
   return { ...(rest as ConnectionDraft), secrets: { dbPassword: PASSWORD }, ...overrides };
 }
 
-function setup(options: { failWith?: FtError; tunnelFail?: FtError } = {}) {
+function setup(options: { failWith?: SuiteError; tunnelFail?: SuiteError } = {}) {
   const fake = createFakeDriver({ password: PASSWORD });
   if (options.failWith) fake.server.failures.connect = options.failWith;
   const store = createMemoryStore();

@@ -1,4 +1,4 @@
-import { CONTRACT_VERSION, ftError } from '@suite/contracts';
+import { CONTRACT_VERSION, suiteError } from '@suite/contracts';
 import { CONNECTION_IDS, createMockCore, type MockCore } from '@suite/mock-core/testing';
 import { createMemoryPair, type RpcTransport } from '@suite/rpc';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -68,7 +68,7 @@ describe('createCoreConnection', () => {
     let attempts = 0;
     connection = createCoreConnection(() => {
       attempts++;
-      return Promise.reject(ftError('CORE_RESTARTED', 'gone', { retryable: false }));
+      return Promise.reject(suiteError('CORE_RESTARTED', 'gone', { retryable: false }));
     });
     const waiting = connection.client.app.info();
     await connection.start();
@@ -116,7 +116,7 @@ describe('createCoreConnection: reopening a connection the core lost', () => {
   });
 
   it('rejects with the reopen failure, and with the first error when the hook declines', async () => {
-    const cancelled = ftError('PROMPT_CANCELLED', 'No password entered');
+    const cancelled = suiteError('PROMPT_CANCELLED', 'No password entered');
     connection = createCoreConnection(mockConnector(), { reopen: opener(cancelled).reopen });
     await connection.start();
     await expect(connection.client.schema.databases({ connectionId: localSqlite })).rejects.toMatchObject({

@@ -1,4 +1,4 @@
-import { ftError, isAppletId } from '@suite/contracts';
+import { suiteError, isAppletId } from '@suite/contracts';
 import type { AsyncComponentLoader } from 'vue';
 
 import type {
@@ -66,12 +66,12 @@ export function buildRegistry(
     const key = `${kind}\u0000${id}`;
     const previous = owners.get(key);
     if (previous !== undefined)
-      throw ftError('INTERNAL', `Duplicate ${kind} "${id}" in "${previous}" and "${owner}"`);
+      throw suiteError('INTERNAL', `Duplicate ${kind} "${id}" in "${previous}" and "${owner}"`);
     owners.set(key, owner);
   };
   for (const applet of applets) {
     if (!isAppletId(applet.id))
-      throw ftError('INTERNAL', `Applet id "${applet.id}" must be lowercase letters and digits`);
+      throw suiteError('INTERNAL', `Applet id "${applet.id}" must be lowercase letters and digits`);
     claim('applet', applet.id, `applets/${applet.id}`);
   }
   const appletIds = new Set(applets.map((a) => a.id));
@@ -92,9 +92,9 @@ export function buildRegistry(
   const entries = features.map(entryOf);
   for (const { feature, applet } of entries) {
     if (!/^[a-z][a-z0-9-]*$/.test(feature.id))
-      throw ftError('INTERNAL', `Feature id "${feature.id}" is not kebab-case`);
+      throw suiteError('INTERNAL', `Feature id "${feature.id}" is not kebab-case`);
     if (applet !== null && !appletIds.has(applet))
-      throw ftError('INTERNAL', `Feature "${feature.id}" is in applets/${applet}, which has no applet.ts`);
+      throw suiteError('INTERNAL', `Feature "${feature.id}" is in applets/${applet}, which has no applet.ts`);
     claim('feature', feature.id, feature.id);
     appletOf.feature.set(feature.id, applet);
     for (const command of feature.commands ?? []) {
@@ -124,7 +124,7 @@ export function buildRegistry(
     menus.push(...(feature.menus ?? []));
     if (feature.welcomeView) {
       if (welcomeViews.has(applet))
-        throw ftError(
+        throw suiteError(
           'INTERNAL',
           `Two features of ${applet === null ? 'the suite' : `applet "${applet}"`} provide a welcome view ("${feature.id}" is the second)`,
         );
@@ -165,9 +165,12 @@ export function featuresFromModules(modules: Record<string, FeatureModule>): Fea
       const folder = match?.[2] ?? path;
       const applet = match?.[1] ?? null;
       const where = `${applet === null ? '' : `applets/${applet}/`}features/${folder}`;
-      if (!module.default) throw ftError('INTERNAL', `${where}/feature.ts has no default export`);
+      if (!module.default) throw suiteError('INTERNAL', `${where}/feature.ts has no default export`);
       if (module.default.id !== folder)
-        throw ftError('INTERNAL', `Feature id "${module.default.id}" must equal its folder name "${folder}"`);
+        throw suiteError(
+          'INTERNAL',
+          `Feature id "${module.default.id}" must equal its folder name "${folder}"`,
+        );
       return { feature: module.default, applet };
     });
 }
@@ -178,9 +181,12 @@ export function appletsFromModules(modules: Record<string, AppletModule>): Apple
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([path, module]) => {
       const folder = /applets\/([^/]+)\/applet\.ts$/.exec(path)?.[1] ?? path;
-      if (!module.default) throw ftError('INTERNAL', `applets/${folder}/applet.ts has no default export`);
+      if (!module.default) throw suiteError('INTERNAL', `applets/${folder}/applet.ts has no default export`);
       if (module.default.id !== folder)
-        throw ftError('INTERNAL', `Applet id "${module.default.id}" must equal its folder name "${folder}"`);
+        throw suiteError(
+          'INTERNAL',
+          `Applet id "${module.default.id}" must equal its folder name "${folder}"`,
+        );
       return module.default;
     });
 }

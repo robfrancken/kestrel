@@ -1,5 +1,5 @@
 import {
-  ftError,
+  suiteError,
   type CompletionSchema,
   type DataTypeSpec,
   type ObjectKind,
@@ -179,7 +179,7 @@ export function createSchemaService(deps: SchemaServiceDeps): SchemaService {
 
     async table(ref, opts = {}) {
       if (!TABLE_KINDS.has(ref.kind))
-        throw ftError('INVALID_INPUT', `schema.table describes tables and views, not ${ref.kind}s`);
+        throw suiteError('INVALID_INPUT', `schema.table describes tables and views, not ${ref.kind}s`);
       if (opts.fresh) {
         const { runtime, cache } = cacheOf(ref.connectionId);
         cache.delete(JSON.stringify(tableKey(runtime, ref).key));

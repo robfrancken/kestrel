@@ -16,7 +16,7 @@ import {
 } from './connections';
 import { DriverInfoSchema, EngineIdSchema, ObjectKindSchema } from './drivers';
 import { RowChangeSchema } from './edits';
-import { FtErrorSchema } from './errors';
+import { SuiteErrorSchema } from './errors';
 import { FilterGroupSchema, SortSpecSchema } from './filters';
 import { HistoryEntrySchema, HistoryQuerySchema, SavedQueryFolderSchema, SavedQuerySchema } from './history';
 import { CompletionSchemaSchema, ObjectRefSchema, SchemaInfoSchema, SchemaNodeSchema } from './objects';
@@ -114,7 +114,7 @@ export const CORE_METHODS = {
   'connections.close': method(byId, VoidResult, '1.6'),
   'connections.state': method(
     byId,
-    z.object({ state: ConnectionStateSchema, error: FtErrorSchema.nullable() }),
+    z.object({ state: ConnectionStateSchema, error: SuiteErrorSchema.nullable() }),
     '1.6',
   ),
   'connections.external.detect': method(

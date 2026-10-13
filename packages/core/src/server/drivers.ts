@@ -1,4 +1,4 @@
-import { ftError } from '@suite/contracts';
+import { suiteError } from '@suite/contracts';
 import type { DriverDescriptor } from '@suite/driver-api';
 
 import type { DriverRegistry } from '../services';
@@ -16,7 +16,7 @@ export function collectDrivers(modules: Record<string, DriverModule>): DriverDes
   return Object.entries(modules)
     .sort(([a], [b]) => a.localeCompare(b))
     .flatMap(([path, module]) => {
-      if (!module.default) throw ftError('INTERNAL', `Driver file ${path} has no default export`);
+      if (!module.default) throw suiteError('INTERNAL', `Driver file ${path} has no default export`);
       return Array.isArray(module.default) ? module.default : [module.default];
     });
 }
@@ -26,14 +26,14 @@ export function createDriverRegistry(descriptors: DriverDescriptor[]): DriverReg
   const byEngine = new Map<string, DriverDescriptor>();
   for (const descriptor of descriptors) {
     const { engine } = descriptor.info;
-    if (byEngine.has(engine)) throw ftError('INTERNAL', `Two drivers register engine "${engine}"`);
+    if (byEngine.has(engine)) throw suiteError('INTERNAL', `Two drivers register engine "${engine}"`);
     byEngine.set(engine, descriptor);
   }
   return {
     list: () => [...byEngine.values()].map((d) => structuredClone(d.info)),
     get(engine) {
       const descriptor = byEngine.get(engine);
-      if (!descriptor) throw ftError('UNSUPPORTED', `No driver for engine "${engine}"`);
+      if (!descriptor) throw suiteError('UNSUPPORTED', `No driver for engine "${engine}"`);
       return descriptor;
     },
   };

@@ -1,5 +1,5 @@
 import {
-  ftError,
+  suiteError,
   type ColumnDef,
   type FkAction,
   type ForeignKeyDef,
@@ -163,7 +163,7 @@ export async function tableStructure(
 ): Promise<TableStructure> {
   const stored = await storedObject(run, ref.name);
   if (!stored || (stored.type !== 'table' && stored.type !== 'view'))
-    throw ftError('NOT_FOUND', `No table or view named ${ref.name}`);
+    throw suiteError('NOT_FOUND', `No table or view named ${ref.name}`);
   const isView = stored.type === 'view';
   const facts = parseTableSql(isView ? '' : stored.sql);
   const [shape] = isView ? [] : await run('SELECT wr, strict FROM pragma_table_list(?)', [ref.name]);

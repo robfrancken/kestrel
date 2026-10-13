@@ -1,8 +1,8 @@
 import {
-  ftError,
-  FtErrorException,
+  suiteError,
+  SuiteErrorException,
   type BroadcastEvent,
-  type FtError,
+  type SuiteError,
   type SshConfigHost,
   type SshHop,
   type ConnectionConfig,
@@ -104,7 +104,7 @@ export function fakeMain(options: FakeMainOptions = {}): { main: MainClient; enc
       },
       'main.secrets.decrypt': ({ ciphertext }) => {
         if (options.decryptFails || !ciphertext.startsWith('enc:'))
-          throw ftError('SECRET_UNAVAILABLE', 'Cannot decrypt');
+          throw suiteError('SECRET_UNAVAILABLE', 'Cannot decrypt');
         return { plaintext: ciphertext.slice(4) };
       },
     },
@@ -125,7 +125,7 @@ export interface FakeSshOptions {
   /** The key each hop presents (default `KEY<hop>`). */
   hostKeys?: string[];
   /** Fails the next openTunnel after the hops connect. */
-  failWith?: FtError | null;
+  failWith?: SuiteError | null;
 }
 
 /**
@@ -134,7 +134,7 @@ export interface FakeSshOptions {
  */
 export function fakeSsh(
   options: FakeSshOptions = {},
-): SshApi & { tunnels: FakeTunnel[]; fail: FtError | null } {
+): SshApi & { tunnels: FakeTunnel[]; fail: SuiteError | null } {
   const api = {
     tunnels: [] as FakeTunnel[],
     fail: options.failWith ?? null,
@@ -197,16 +197,18 @@ export function fakeSsh(
         if (api.fail && failAt === hop) {
           const error = api.fail;
           api.fail = null;
-          throw new FtErrorException(error);
+          throw new SuiteErrorException(error);
         }
         if (decision === 'reject')
-          throw ftError('SSH_HOST_KEY_UNKNOWN', `Host key for ${resolved.host} rejected`, { data: { hop } });
+          throw suiteError('SSH_HOST_KEY_UNKNOWN', `Host key for ${resolved.host} rejected`, {
+            data: { hop },
+          });
         tunnel.emit({ type: 'hopConnected', hop, durationMs: 5 });
       }
       if (api.fail) {
         const error = api.fail;
         api.fail = null;
-        throw new FtErrorException(error);
+        throw new SuiteErrorException(error);
       }
       const localPort = 40000 + api.tunnels.length;
       tunnel.emit({ type: 'ready', localPort });

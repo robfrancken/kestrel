@@ -1,4 +1,4 @@
-import type { FtError, ResultInfo, StatementSummary } from '@suite/contracts';
+import type { SuiteError, ResultInfo, StatementSummary } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import { markRaw, shallowRef, type ShallowRef } from 'vue';
 
@@ -20,7 +20,7 @@ export interface StatementMessage {
   durationMs: number | null;
   rowsAffected: number | null;
   notices: string[];
-  error: FtError | null;
+  error: SuiteError | null;
   resultId: string | null;
   command: string | null;
 }
@@ -78,7 +78,7 @@ type QueryEvent =
         durationMs: number;
         rowsAffected: number | null;
         notices: string[];
-        error: FtError | null;
+        error: SuiteError | null;
         resultId: string | null;
         command: string | null;
       };

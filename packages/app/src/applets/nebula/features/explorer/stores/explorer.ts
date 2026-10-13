@@ -1,4 +1,4 @@
-import type { DriverCapabilities, FtError, ObjectRef, SchemaInfo, SchemaNode } from '@suite/contracts';
+import type { DriverCapabilities, SuiteError, ObjectRef, SchemaInfo, SchemaNode } from '@suite/contracts';
 import { defineStore } from 'pinia';
 import { computed, ref, shallowRef, watch } from 'vue';
 
@@ -30,9 +30,9 @@ export { scopeKey };
 export const schemasKey = (connectionId: string, database: string | null): string =>
   `explorer.schemas:${connectionId}:${database ?? ''}`;
 
-const message = (error: unknown): FtError =>
+const message = (error: unknown): SuiteError =>
   error && typeof error === 'object' && 'code' in error && 'message' in error
-    ? (error as FtError)
+    ? (error as SuiteError)
     : { code: 'INTERNAL', message: error instanceof Error ? error.message : String(error), retryable: false };
 
 export const useExplorerStore = defineStore('explorer', () => {
@@ -48,14 +48,14 @@ export const useExplorerStore = defineStore('explorer', () => {
   const visibleSchemas = shallowRef<readonly string[] | null>(null);
   const objects = shallowRef<ReadonlyMap<string, readonly SchemaNode[]>>(new Map());
   const loading = shallowRef<ReadonlySet<string>>(new Set());
-  const errors = shallowRef<ReadonlyMap<string, FtError>>(new Map());
+  const errors = shallowRef<ReadonlyMap<string, SuiteError>>(new Map());
   /** Node open state, by node id; nodes not listed use their default. */
   const open = shallowRef<ReadonlyMap<string, boolean>>(new Map());
   const selected = ref<string | null>(null);
   /** The multi-selection (Mod+click, Shift+click): object row ids, in tree order; empty when one row is selected. */
   const marked = ref<string[]>([]);
   const switcherOpen = ref(false);
-  const topError = shallowRef<FtError | null>(null);
+  const topError = shallowRef<SuiteError | null>(null);
   /** The filter box's text. */
   const filter = ref('');
   /** schema.search hits in big schemas: scope key → name → highlights. */

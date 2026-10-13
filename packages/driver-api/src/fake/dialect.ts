@@ -1,5 +1,5 @@
 import {
-  ftError,
+  suiteError,
   type CellValue,
   type ColumnDefinition,
   type DataTypeSpec,
@@ -25,7 +25,7 @@ function literal(value: EditValue): string {
   if (value === null) return 'NULL';
   if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
   if (typeof value === 'number') {
-    if (!Number.isFinite(value)) throw ftError('INVALID_INPUT', `Cannot write ${value} as a literal`);
+    if (!Number.isFinite(value)) throw suiteError('INVALID_INPUT', `Cannot write ${value} as a literal`);
     return String(value);
   }
   if (typeof value === 'string') return quoteString(value);
@@ -55,7 +55,7 @@ function literal(value: EditValue): string {
     }
     case 'binary':
     case 'large':
-      throw ftError('INVALID_INPUT', 'A preview value cannot be written back; load the full value first');
+      throw suiteError('INVALID_INPUT', 'A preview value cannot be written back; load the full value first');
   }
 }
 
@@ -276,12 +276,13 @@ export function createFakeDialect(engine = 'fake'): Dialect {
       const ordinal = new Map(current.columns.map((c) => [c.name, c.ordinal]));
       const ordered = (names: string[]): string[] => {
         for (const name of names)
-          if (!ordinal.has(name)) throw ftError('INVALID_INPUT', `Unknown column "${name}" in ${ref.name}`);
+          if (!ordinal.has(name))
+            throw suiteError('INVALID_INPUT', `Unknown column "${name}" in ${ref.name}`);
         return [...names].sort((a, b) => (ordinal.get(a) ?? 0) - (ordinal.get(b) ?? 0));
       };
       const where = (key: Record<string, CellValue>): string => {
         for (const column of keyColumns)
-          if (!(column in key)) throw ftError('INVALID_INPUT', `Missing key column "${column}"`);
+          if (!(column in key)) throw suiteError('INVALID_INPUT', `Missing key column "${column}"`);
         return keyColumns
           .map((column) => {
             const value = key[column] ?? null;

@@ -1,6 +1,6 @@
 import {
-  FtErrorException,
-  toFtError,
+  SuiteErrorException,
+  toSuiteError,
   type ConfirmationRequired,
   type StructureOperation,
 } from '@suite/contracts';
@@ -68,8 +68,8 @@ export async function apply(
         await rollbackQuietly(session, 'structure');
         executed = 0;
       }
-      const failure = toFtError(error);
-      throw new FtErrorException({ ...failure, data: { ...failure.data, executedStatements: executed } });
+      const failure = toSuiteError(error);
+      throw new SuiteErrorException({ ...failure, data: { ...failure.data, executedStatements: executed } });
     } finally {
       // DDL may have changed the schema even when it failed part-way.
       connections.invalidate(connectionId);

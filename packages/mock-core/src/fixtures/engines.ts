@@ -1,4 +1,4 @@
-import { ftError, type CellValue, type EditValue, type EngineId } from '@suite/contracts';
+import { suiteError, type CellValue, type EditValue, type EngineId } from '@suite/contracts';
 import type { SqlDialect } from '@suite/sql-tools';
 
 import type { ShopColumn } from './shop';
@@ -10,7 +10,7 @@ export type MockEngine = 'postgres' | 'mysql' | 'mariadb' | 'sqlite';
 export function asMockEngine(engine: EngineId): MockEngine {
   const known = (['postgres', 'mysql', 'mariadb', 'sqlite'] as const).find((e) => e === engine);
   if (known) return known;
-  throw ftError('UNSUPPORTED', `The mock core has no driver for engine "${engine}"`);
+  throw suiteError('UNSUPPORTED', `The mock core has no driver for engine "${engine}"`);
 }
 
 export const isMysqlFamily = (engine: MockEngine): boolean => engine === 'mysql' || engine === 'mariadb';
@@ -118,7 +118,7 @@ export function literal(engine: MockEngine, value: EditValue): string {
     case 'bytes':
       return quoteString(engine, value.base64);
     case 'large':
-      throw ftError('INVALID_INPUT', 'A preview value cannot be written back; load the full value first');
+      throw suiteError('INVALID_INPUT', 'A preview value cannot be written back; load the full value first');
   }
 }
 

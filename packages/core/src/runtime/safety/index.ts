@@ -1,6 +1,6 @@
 import {
-  ftError,
-  FtErrorException,
+  suiteError,
+  SuiteErrorException,
   type ConfirmationRequired,
   type ConnectionConfig,
   type StatementSummary,
@@ -27,8 +27,8 @@ export function summarize(sql: string, dialect: SqlDialect): StatementSummary[] 
   }));
 }
 
-const invalid = (): FtErrorException =>
-  ftError('CONFIRMATION_INVALID', 'The confirmation has expired or does not match these statements', {
+const invalid = (): SuiteErrorException =>
+  suiteError('CONFIRMATION_INVALID', 'The confirmation has expired or does not match these statements', {
     hint: 'Review the statements and confirm again.',
   });
 
@@ -38,7 +38,7 @@ export function createSafetyGate(deps: { store: AppStore; now?: () => Date }): S
 
   const configOf = (connectionId: string): ConnectionConfig => {
     const config = store.connections.get(connectionId);
-    if (!config) throw ftError('NOT_FOUND', `Connection ${connectionId} not found`);
+    if (!config) throw suiteError('NOT_FOUND', `Connection ${connectionId} not found`);
     return config;
   };
 
@@ -50,7 +50,7 @@ export function createSafetyGate(deps: { store: AppStore; now?: () => Date }): S
     const settings = store.settings.get();
     const { level } = effectiveLevel(config, settings);
     const decision = decide({ level, origin: input.origin, statements: input.statements });
-    if (typeof decision === 'object') throw new FtErrorException(decision.reject);
+    if (typeof decision === 'object') throw new SuiteErrorException(decision.reject);
     const binding = {
       connectionId: input.connectionId,
       sessionKey: input.sessionKey,

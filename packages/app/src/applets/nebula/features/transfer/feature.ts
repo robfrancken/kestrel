@@ -1,4 +1,4 @@
-import { ftError, type ExportSource, type ObjectKind, type ObjectRef } from '@suite/contracts';
+import { suiteError, type ExportSource, type ObjectKind, type ObjectRef } from '@suite/contracts';
 import { ArchiveRestore, DatabaseBackup, Download, FileCode, ListChecks, Upload } from '@lucide/vue';
 
 import { defineFeature, type FeatureContext, type MenuContext } from '../../../../shell/types';
@@ -12,14 +12,14 @@ import { useTransferUiStore } from './stores/ui';
 let shared: FeatureContext | null = null;
 /** The feature context `setup` received; commands run outside components. */
 export function transferContext(): FeatureContext {
-  if (!shared) throw ftError('INTERNAL', 'The transfer feature is not set up');
+  if (!shared) throw suiteError('INTERNAL', 'The transfer feature is not set up');
   return shared;
 }
 
 /** The connection a command works on: the one it was given, else the active one. */
 function connectionOf(given: string | undefined): string {
   const id = given ?? transferContext().context.get('connection.id');
-  if (!id) throw ftError('INVALID_INPUT', 'Open a connection first');
+  if (!id) throw suiteError('INVALID_INPUT', 'Open a connection first');
   return id;
 }
 
@@ -63,7 +63,7 @@ export default defineFeature({
         const given = args as { source?: ExportSource; resultId?: string } | undefined;
         const source: ExportSource | undefined =
           given?.source ?? (given?.resultId ? { kind: 'result', resultId: given.resultId } : undefined);
-        if (!source) throw ftError('INVALID_INPUT', 'Nothing to export was given');
+        if (!source) throw suiteError('INVALID_INPUT', 'Nothing to export was given');
         useTransferUiStore().open({ kind: 'export', source });
       },
     },

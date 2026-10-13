@@ -1,4 +1,4 @@
-import { ftError, type CellValue, type ColumnDef, type EditValue } from '@suite/contracts';
+import { suiteError, type CellValue, type ColumnDef, type EditValue } from '@suite/contracts';
 
 // Literals (spec 02 §7.5, WP 1.3 item 8): `''` doubling (SQLite strings have no backslash escapes), `X'…'` blobs,
 // 1/0 booleans. NUL can't sit inside a quoted literal, so text with NUL is joined with char(0).
@@ -15,7 +15,7 @@ function numberLiteral(value: number): string {
   // Out-of-range reals are how SQLite spells infinity.
   if (value === Number.POSITIVE_INFINITY) return '9e999';
   if (value === Number.NEGATIVE_INFINITY) return '-9e999';
-  throw ftError('INVALID_INPUT', 'SQLite cannot store NaN');
+  throw suiteError('INVALID_INPUT', 'SQLite cannot store NaN');
 }
 
 const NUMERIC = /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$/;
@@ -24,13 +24,13 @@ function taggedLiteral(value: Exclude<CellValue, null | boolean | number | strin
   switch (value.$t) {
     case 'bigint':
     case 'decimal':
-      if (!NUMERIC.test(value.v)) throw ftError('INVALID_INPUT', `${value.v} is not a number`);
+      if (!NUMERIC.test(value.v)) throw suiteError('INVALID_INPUT', `${value.v} is not a number`);
       return value.v;
     case 'bytes':
       return `X'${Buffer.from(value.base64, 'base64').toString('hex')}'`;
     case 'binary':
       if (value.hex.length !== value.size * 2)
-        throw ftError(
+        throw suiteError(
           'INVALID_INPUT',
           'Only the first bytes of this binary value are known; load it in full first',
         );
@@ -43,9 +43,9 @@ function taggedLiteral(value: Exclude<CellValue, null | boolean | number | strin
     case 'other':
       return textLiteral(value.v);
     case 'array':
-      throw ftError('INVALID_INPUT', 'SQLite has no array values');
+      throw suiteError('INVALID_INPUT', 'SQLite has no array values');
     case 'large':
-      throw ftError('INVALID_INPUT', 'Only a preview of this value is loaded; load it in full first');
+      throw suiteError('INVALID_INPUT', 'Only a preview of this value is loaded; load it in full first');
   }
 }
 

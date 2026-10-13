@@ -1,4 +1,4 @@
-import { ftError, type StatementSummary } from '@suite/contracts';
+import { suiteError, type StatementSummary } from '@suite/contracts';
 
 import { jobSessionKey } from '../jobs';
 import { summarize } from '../runtime/safety';
@@ -32,7 +32,7 @@ export function jobSession(
 
 /** Throws CANCELLED once the job's signal has aborted. */
 export function throwIfCancelled(signal: AbortSignal): void {
-  if (signal.aborted) throw ftError('CANCELLED', 'The job was cancelled');
+  if (signal.aborted) throw suiteError('CANCELLED', 'The job was cancelled');
 }
 
 /**

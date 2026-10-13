@@ -1,4 +1,4 @@
-import { event, ftError, method, NoParams, VoidResult, type FtErrorCode } from '@suite/contracts';
+import { event, suiteError, method, NoParams, VoidResult, type SuiteErrorCode } from '@suite/contracts';
 import { z } from 'zod';
 
 import { createRpcClient, type RpcClient, type RpcClientOptions } from '../client';
@@ -48,7 +48,7 @@ export function testHandlers(probe: ServerProbe): Handlers<TestMethods, TestEven
       return a + b;
     },
     'math.fail': ({ code, message }) => {
-      throw ftError(code as FtErrorCode, message, {
+      throw suiteError(code as SuiteErrorCode, message, {
         detail: 'the detail',
         hint: 'the hint',
         data: { attempt: 2 },
@@ -63,7 +63,7 @@ export function testHandlers(probe: ServerProbe): Handlers<TestMethods, TestEven
         const timer = setTimeout(() => resolve('done'), ms);
         signal.addEventListener('abort', () => {
           clearTimeout(timer);
-          reject(ftError('CANCELLED', 'Cancelled'));
+          reject(suiteError('CANCELLED', 'Cancelled'));
         });
       }),
     'events.emit': ({ count }, { emit }) => {

@@ -2,13 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { setImmediate as yieldToLoop } from 'node:timers/promises';
 
 import {
-  ftError,
-  toFtError,
+  suiteError,
+  toSuiteError,
   type CORE_METHODS,
   type ConfirmationRequired,
   type ConnectionConfig,
   type ColumnMeta,
-  type FtError,
+  type SuiteError,
   type ObjectRef,
   type ParsedParamsOf,
   type ResultInfo,
@@ -153,7 +153,9 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
       }
       return decideEditability(columns, { table, keyColumns: key }, level, options);
     } catch (caught) {
-      logger.warn('Looking up a table key for an editable result failed', { code: toFtError(caught).code });
+      logger.warn('Looking up a table key for an editable result failed', {
+        code: toSuiteError(caught).code,
+      });
       return { editable: null, notEditableReason: 'unknownSource' };
     } finally {
       clearTimeout(timer);
@@ -166,7 +168,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
     params: RunParams,
     config: ConnectionConfig,
     statement: StatementSummary,
-  ): Promise<{ status: StatementStatus; error: FtError | null }> {
+  ): Promise<{ status: StatementStatus; error: SuiteError | null }> {
     const { origin, runId } = run;
     const base = { runId, index: statement.index };
     const settings = store.settings.get();
@@ -203,7 +205,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
     let rowCount = 0;
     let truncated = false;
     let result: ExecuteResult | null = null;
-    let error: FtError | null = null;
+    let error: SuiteError | null = null;
     let status: StatementStatus = 'ok';
     const notices: string[] = [];
 
@@ -239,7 +241,9 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
           const current = session as RuntimeSession;
           opening = editability(run, columns, sql, current)
             .catch((caught: unknown): Pick<ResultInfo, 'editable' | 'notEditableReason'> => {
-              logger.warn('Deciding whether a result is editable failed', { code: toFtError(caught).code });
+              logger.warn('Deciding whether a result is editable failed', {
+                code: toSuiteError(caught).code,
+              });
               return { editable: null, notEditableReason: 'unknownSource' };
             })
             .then(({ editable, notEditableReason }) => {
@@ -248,7 +252,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
                 events.toOrigin(origin, 'query.resultOpened', { ...base, result: results.info(opened.id) });
               } catch (caught) {
                 // The result went away meanwhile (its window closed): nothing to open.
-                logger.warn('Opening a result failed', { code: toFtError(caught).code });
+                logger.warn('Opening a result failed', { code: toSuiteError(caught).code });
                 return;
               }
               markResultOpened(runId, statement.index);
@@ -278,10 +282,10 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
         onNotice: (message) => notices.push(message),
       });
     } catch (caught) {
-      const failure = toFtError(caught);
+      const failure = toSuiteError(caught);
       if (timedOut)
-        error = toFtError(
-          ftError('TIMEOUT', `The statement ran longer than ${timeoutSeconds} s`, {
+        error = toSuiteError(
+          suiteError('TIMEOUT', `The statement ran longer than ${timeoutSeconds} s`, {
             hint: 'Raise the statement timeout in the settings, or set it to 0 for none.',
           }),
         );
@@ -354,7 +358,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
         origin: 'editor',
       });
     } catch (caught) {
-      logger.warn('Recording query history failed', { code: toFtError(caught).code });
+      logger.warn('Recording query history failed', { code: toSuiteError(caught).code });
     }
     return { status, error };
   }
@@ -401,9 +405,9 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
 
   return {
     async run(params, origin, signal) {
-      if (signal?.aborted) throw ftError('CANCELLED', 'Cancelled');
+      if (signal?.aborted) throw suiteError('CANCELLED', 'Cancelled');
       const config = store.connections.get(params.connectionId);
-      if (!config) throw ftError('NOT_FOUND', `Connection ${params.connectionId} not found`);
+      if (!config) throw suiteError('NOT_FOUND', `Connection ${params.connectionId} not found`);
       const runtime = connections.ready(params.connectionId);
       const statements = summarize(params.sql, runtime.dialect().sqlToolsDialect);
       const gate = await safety.check({
@@ -435,7 +439,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
       setTimeout(() => {
         execute(run, params, config, statements)
           .catch((caught: unknown) => {
-            logger.error('A query run failed unexpectedly', { code: toFtError(caught).code });
+            logger.error('A query run failed unexpectedly', { code: toSuiteError(caught).code });
             events.toOrigin(origin, 'query.runFinished', {
               runId: run.runId,
               status: 'error',
@@ -450,7 +454,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
     async cancel(runId, origin) {
       const run = runs.get(runId);
       if (!run) return;
-      if (run.origin.id !== origin.id) throw ftError('NOT_FOUND', `Run ${runId} not found`);
+      if (run.origin.id !== origin.id) throw suiteError('NOT_FOUND', `Run ${runId} not found`);
       if (run.cancelRequested) return;
       run.cancelRequested = true;
       const session = run.current;
@@ -468,7 +472,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
       try {
         stopped = await cancelOnServer(run, session, seq);
       } catch (caught) {
-        logger.warn('Cancelling a statement on the server failed', { code: toFtError(caught).code });
+        logger.warn('Cancelling a statement on the server failed', { code: toSuiteError(caught).code });
       } finally {
         clearTimeout(fallback);
         run.controller.abort();
@@ -509,7 +513,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
         const aux = await runtime.descriptor.connect(await connector.params(session.database), giveUp.signal);
         if (!stillRunning()) {
           await aux.close().catch(() => undefined);
-          throw ftError('CANCELLED', 'The statement already ended');
+          throw suiteError('CANCELLED', 'The statement already ended');
         }
         return aux;
       })

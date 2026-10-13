@@ -1,7 +1,7 @@
 import {
-  isFtError,
+  isSuiteError,
   type ConfirmationRequired,
-  type FtError,
+  type SuiteError,
   type StructureOperation,
 } from '@suite/contracts';
 import { shallowRef, type ShallowRef } from 'vue';
@@ -27,7 +27,7 @@ export type ApplyOutcome =
   /** Nothing ran: the operation changed after its preview, or the core wants a fresh review. */
   | { status: 'stale' }
   /** `executed`: how many statements stayed applied (data.executedStatements), when the core said. */
-  | { status: 'failed'; error: FtError; executed: number | null; total: number };
+  | { status: 'failed'; error: SuiteError; executed: number | null; total: number };
 
 export interface StructureApply {
   readonly state: ShallowRef<PreviewState | null>;
@@ -40,8 +40,8 @@ export interface StructureApply {
 
 const keyOf = (op: StructureOperation): string => JSON.stringify(op);
 
-const asFtError = (cause: unknown): FtError =>
-  isFtError(cause) ? cause : { code: 'INTERNAL', message: String(cause), retryable: false };
+const asSuiteError = (cause: unknown): SuiteError =>
+  isSuiteError(cause) ? cause : { code: 'INTERNAL', message: String(cause), retryable: false };
 
 export function createStructureApply(
   feature: FeatureContext,
@@ -89,7 +89,7 @@ export function createStructureApply(
         // The token was spent: anything further needs a fresh review.
         state.value = null;
         previewedKey = null;
-        const error = asFtError(cause);
+        const error = asSuiteError(cause);
         const executed = error.data?.['executedStatements'];
         return {
           status: 'failed',

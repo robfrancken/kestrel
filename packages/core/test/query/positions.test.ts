@@ -1,4 +1,4 @@
-import { ftError, toPlainFtError } from '@suite/contracts';
+import { suiteError, toPlainSuiteError } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { toEditorPosition } from '../../src/runtime/query/positions';
@@ -7,8 +7,8 @@ import { toEditorPosition } from '../../src/runtime/query/positions';
 // UTF-16 code units, as the editor counts them.
 
 const error = (offset: number) =>
-  toPlainFtError(
-    ftError('QUERY_ERROR', 'syntax error', { position: { offset, line: 1, column: offset + 1 } }),
+  toPlainSuiteError(
+    suiteError('QUERY_ERROR', 'syntax error', { position: { offset, line: 1, column: offset + 1 } }),
   );
 
 describe('toEditorPosition', () => {
@@ -19,7 +19,7 @@ describe('toEditorPosition', () => {
   });
 
   it('keeps an error without a position as it is', () => {
-    const plain = toPlainFtError(ftError('QUERY_ERROR', 'no position'));
+    const plain = toPlainSuiteError(suiteError('QUERY_ERROR', 'no position'));
     expect(toEditorPosition(plain, { sql: 'x', sqlOffset: 5, statementStart: 0, statementEnd: 1 })).toEqual(
       plain,
     );

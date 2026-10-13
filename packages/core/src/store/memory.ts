@@ -1,6 +1,6 @@
 import {
   defaultSettings,
-  ftError,
+  suiteError,
   parseSettingValue,
   type ConnectionConfig,
   type ConnectionGroup,
@@ -51,7 +51,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   let closed = false;
 
   const open = (): void => {
-    if (closed) throw ftError('INTERNAL', 'The app store is closed');
+    if (closed) throw suiteError('INTERNAL', 'The app store is closed');
   };
   const secretId = (connectionId: string, key: SecretKey): string => `${connectionId}\u0000${key}`;
   const secretKeys = (connectionId: string): SecretKey[] =>

@@ -1,4 +1,4 @@
-import type { CellValue, FtError } from '@suite/contracts';
+import type { CellValue, SuiteError } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { createFakeDialect, createFakeDriver, fakeSql, type ConnectParams, type DriverSession } from '../src';
@@ -46,7 +46,7 @@ const open = async (overrides: Partial<ConnectParams> = {}) => {
 describe('FakeDriver', () => {
   it('fails the next connect once with an injected error', async () => {
     const fake = createFakeDriver();
-    const error: FtError = { code: 'CONNECTION_REFUSED', message: 'refused', retryable: true };
+    const error: SuiteError = { code: 'CONNECTION_REFUSED', message: 'refused', retryable: true };
     fake.server.failures.connect = error;
     await expect(fake.descriptor.connect(params(), new AbortController().signal)).rejects.toMatchObject(
       error,

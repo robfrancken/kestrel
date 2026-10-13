@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 
 import {
-  ftError,
-  isFtError,
+  suiteError,
+  isSuiteError,
   type ConfirmationRequired,
   type CsvImportOptions,
   type ImportTarget,
@@ -59,7 +59,7 @@ function connectionOfWindow(services: CoreServices, origin: OriginPort): string 
       }
     });
   if (open.length !== 1)
-    throw ftError(
+    throw suiteError(
       'INVALID_INPUT',
       open.length === 0
         ? 'Open the connection to import into'
@@ -86,9 +86,9 @@ interface Plan {
 
 async function planImport(services: CoreServices, params: ImportParams, origin: OriginPort): Promise<Plan> {
   const { target, mapping } = params;
-  if (mapping.length === 0) throw ftError('INVALID_INPUT', 'Map at least one column');
+  if (mapping.length === 0) throw suiteError('INVALID_INPUT', 'Map at least one column');
   if (new Set(mapping.map((m) => m.target)).size !== mapping.length)
-    throw ftError('INVALID_INPUT', 'Each table column can take one CSV column only');
+    throw suiteError('INVALID_INPUT', 'Each table column can take one CSV column only');
   let connectionId: string;
   let ref: ObjectRef;
   let types: Map<string, string>;
@@ -110,7 +110,7 @@ async function planImport(services: CoreServices, params: ImportParams, origin: 
       .structure({ kind: 'createTable', table }, null).statements;
   }
   for (const m of mapping)
-    if (!types.has(m.target)) throw ftError('INVALID_INPUT', `${ref.name} has no column ${m.target}`);
+    if (!types.has(m.target)) throw suiteError('INVALID_INPUT', `${ref.name} has no column ${m.target}`);
   const dialect = services.connections.dialect(connectionId);
   const engine = dialect.engine;
   return {
@@ -160,7 +160,7 @@ export async function startImportCsv(
   const layout = await readLayout(filePath, options, 21);
   for (const m of params.mapping)
     if (m.source >= layout.columns.length)
-      throw ftError('INVALID_INPUT', `The file has no column ${m.source + 1}`);
+      throw suiteError('INVALID_INPUT', `The file has no column ${m.source + 1}`);
   const plan = await planImport(services, params, origin);
   const prefix = insertPrefix(plan);
   const statements = summaries(plan, [...plan.create, `${prefix} (…)`]);
@@ -223,7 +223,7 @@ async function importRows(
       .join(', ')})`;
 
   const message = (error: unknown): string =>
-    isFtError(error) ? error.message : 'The row could not be inserted';
+    isSuiteError(error) ? error.message : 'The row could not be inserted';
 
   const asError = (error: unknown): Error => (error instanceof Error ? error : new Error(String(error)));
 
@@ -262,7 +262,7 @@ async function importRows(
     } else {
       const failed = await attempt(sql);
       if (failed === null) imported += rows.length;
-      else if (!isFtError(failed) || failed.code === 'CANCELLED') throw failed;
+      else if (!isSuiteError(failed) || failed.code === 'CANCELLED') throw failed;
       else
         // Find the bad rows one by one.
         for (const row of rows) {
@@ -289,7 +289,7 @@ async function importRows(
       read++;
       if (record.raw.length !== width) {
         const error = `Expected ${width} columns, found ${record.raw.length}`;
-        if (!skip) throw ftError('INVALID_INPUT', `Line ${record.line}: ${error}`);
+        if (!skip) throw suiteError('INVALID_INPUT', `Line ${record.line}: ${error}`);
         bad.add({ line: record.line, error, raw: record.raw });
         continue;
       }
