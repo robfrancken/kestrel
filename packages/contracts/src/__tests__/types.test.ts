@@ -158,4 +158,11 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.OpenRequestSchema>>().toEqualTypeOf<c.OpenRequest>();
     expectTypeOf<Out<typeof c.MenuModelSchema>>().toEqualTypeOf<c.MenuModel>();
   });
+
+  it('the code applet (run-code design §3–§5)', () => {
+    expectTypeOf<Out<typeof c.CodeTraceFrameSchema>>().toEqualTypeOf<c.CodeTraceFrame>();
+    expectTypeOf<Out<typeof c.CodeStatusCodeSchema>>().toEqualTypeOf<c.CodeStatusCode>();
+    expectTypeOf<Out<typeof c.CodeRunOutcomeSchema>>().toEqualTypeOf<c.CodeRunOutcome>();
+    expectTypeOf<Out<typeof c.CodeRunEventSchema>>().toEqualTypeOf<c.CodeRunEvent>();
+  });
 });
