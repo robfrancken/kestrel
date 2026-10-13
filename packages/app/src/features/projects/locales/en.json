@@ -39,9 +39,9 @@
       "newName": "New environment",
       "add": "Add environment",
       "remove": "Remove {name}",
-      "removeTitle": "Remove {count} environment? | Remove {count} environments?",
-      "removeLinks": "Their links are removed too: {links}.",
-      "removeNoLinks": "Remove {names}? Nothing is linked to them.",
+      "removeTitle": "Remove {names}?",
+      "removeLinks": "What is linked to it goes too: {links}.",
+      "removeNoLinks": "Nothing is linked to it.",
       "removeConfirm": "Remove"
     },
     "facts": {

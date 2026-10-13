@@ -16,7 +16,7 @@ import { computed, onMounted, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useShell } from '../../../shell/use-shell';
-import { attempt, locateFolder } from '../composables/actions';
+import { attempt, locateFolder, removeProject, saveEnvironments } from '../composables/actions';
 import { environmentsValid } from '../composables/environments';
 import { useProjectsStore } from '../stores/projects';
 import { useServersStore } from '../stores/servers';
@@ -81,59 +81,12 @@ function cancelEdit(): void {
   draft.value = null;
 }
 
-/** Saves the draft; removing an environment that has links asks first, naming them. */
-async function saveEnvironments(): Promise<void> {
-  const current = project.value;
-  const next = draft.value;
-  if (!current || !next || !environmentsValid(next)) return;
-  const removed = current.environments.filter((e) => !next.some((n) => n.key === e.key));
-  const linked = (
-    await Promise.all(
-      removed.map(async (environment) => {
-        const resolved = await attempt(ctx, 'projects.error.load', () =>
-          ctx.core.projects.resolve({ projectId: current.id, environmentKey: environment.key }),
-        );
-        return (resolved?.links ?? []).map((link) => `${environment.name}: ${link.name}`);
-      }),
-    )
-  ).flat();
-  if (
-    removed.length > 0 &&
-    !(await ctx.dialogs.confirm({
-      title: t('projects.environments.removeTitle', { count: removed.length }),
-      message:
-        linked.length > 0
-          ? t('projects.environments.removeLinks', { links: linked.join(', ') })
-          : t('projects.environments.removeNoLinks', { names: removed.map((e) => e.name).join(', ') }),
-      confirmLabel: t('projects.environments.removeConfirm'),
-      destructive: true,
-    }))
-  )
-    return;
-  const saved = await attempt(ctx, 'projects.error.update', async () => {
-    await ctx.core.projects.update({ projectId: current.id, patch: { environments: next } });
-    await store.refresh(ctx.core);
-    return true;
-  });
-  if (saved) cancelEdit();
+async function save(): Promise<void> {
+  if (project.value && draft.value && (await saveEnvironments(ctx, project.value, draft.value))) cancelEdit();
 }
 
-async function removeProject(): Promise<void> {
-  const current = project.value;
-  if (!current) return;
-  const confirmed = await ctx.dialogs.confirm({
-    title: t('projects.overview.removeTitle', { name: current.name }),
-    message: t('projects.overview.removeMessage'),
-    confirmLabel: t('projects.overview.remove'),
-    destructive: true,
-  });
-  if (!confirmed) return;
-  if (store.active?.project.id === current.id) store.select(null);
-  await attempt(ctx, 'projects.error.remove', async () => {
-    await ctx.core.projects.remove({ projectId: current.id });
-    await store.refresh(ctx.core);
-    ui.overview = store.projects[0]?.id ?? null;
-  });
+async function remove(): Promise<void> {
+  if (project.value) await removeProject(ctx, project.value);
 }
 </script>
 
@@ -182,12 +135,7 @@ async function removeProject(): Promise<void> {
                 {{ project.rootPath }}
               </p>
             </div>
-            <CommonButton
-              size="sm"
-              variant="ghost"
-              data-testid="projects.overview.remove"
-              @click="removeProject"
-            >
+            <CommonButton size="sm" variant="ghost" data-testid="projects.overview.remove" @click="remove">
               <Trash2 class="size-3.5" />{{ t('projects.overview.remove') }}
             </CommonButton>
           </header>
@@ -254,7 +202,7 @@ async function removeProject(): Promise<void> {
                   size="sm"
                   :disabled="!environmentsValid(draft)"
                   data-testid="projects.environments.save"
-                  @click="saveEnvironments"
+                  @click="save"
                   >{{ t('projects.action.save') }}</CommonButton
                 >
               </div>

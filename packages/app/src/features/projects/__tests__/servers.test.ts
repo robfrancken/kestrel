@@ -53,7 +53,8 @@ describe('Settings → Servers', () => {
     const item = await waitFor(`projects.servers.item.${SAVED_SERVER_IDS.shopProd}`);
     expect(item.textContent).toContain('shop-prod');
     expect(item.textContent).toContain('deploy@shop-prod.example.com:22');
-    expect(item.textContent).toContain('1 jump host');
+    expect(item.textContent).toContain('via 1 jump host');
+    expect(item.textContent).not.toContain('|');
   });
 
   it('creates a Server with a jump host', async () => {

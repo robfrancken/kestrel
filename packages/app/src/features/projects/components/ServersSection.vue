@@ -92,7 +92,7 @@ const address = (s: Server): string => `${s.user ? `${s.user}@` : ''}${s.host}:$
             <p class="text-muted-foreground truncate font-mono text-xs">
               {{ address(server) }}
               <span v-if="server.jumpHosts.length > 0">{{
-                t('projects.servers.jumps', { count: server.jumpHosts.length })
+                t('projects.servers.jumps', { count: server.jumpHosts.length }, server.jumpHosts.length)
               }}</span>
             </p>
           </div>

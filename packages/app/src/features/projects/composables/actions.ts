@@ -1,4 +1,4 @@
-import { toSuiteError } from '@suite/contracts';
+import { toSuiteError, type Project, type ProjectEnvironment } from '@suite/contracts';
 
 import type { FeatureContext } from '../../../shell/types';
 import { useProjectsStore } from '../stores/projects';
@@ -53,4 +53,62 @@ export async function manageProjects(ctx: FeatureContext): Promise<void> {
   const projectId = store.active?.project.id ?? store.projects[0]?.id;
   if (projectId) useProjectsUiStore().showOverview(projectId);
   else await openFolderAsProject(ctx);
+}
+
+/** Saves a Project's environments; removing one that has links asks first, naming them. Resolves whether it saved. */
+export async function saveEnvironments(
+  ctx: FeatureContext,
+  project: Project,
+  next: ProjectEnvironment[],
+): Promise<boolean> {
+  const t = (key: string, params?: Record<string, unknown>): string => ctx.i18n.t(key, params);
+  const removed = project.environments.filter((e) => !next.some((n) => n.key === e.key));
+  if (removed.length > 0) {
+    const linked = (
+      await Promise.all(
+        removed.map(async (environment) => {
+          const resolved = await attempt(ctx, 'projects.error.load', () =>
+            ctx.core.projects.resolve({ projectId: project.id, environmentKey: environment.key }),
+          );
+          return (resolved?.links ?? []).map((link) => `${environment.name}: ${link.name}`);
+        }),
+      )
+    ).flat();
+    const confirmed = await ctx.dialogs.confirm({
+      title: t('projects.environments.removeTitle', { names: removed.map((e) => e.name).join(', ') }),
+      message:
+        linked.length > 0
+          ? t('projects.environments.removeLinks', { links: linked.join(', ') })
+          : t('projects.environments.removeNoLinks'),
+      confirmLabel: t('projects.environments.removeConfirm'),
+      destructive: true,
+    });
+    if (!confirmed) return false;
+  }
+  const saved = await attempt(ctx, 'projects.error.update', async () => {
+    await ctx.core.projects.update({ projectId: project.id, patch: { environments: next } });
+    await useProjectsStore().refresh(ctx.core);
+    return true;
+  });
+  return saved === true;
+}
+
+/** Removes a Project after asking; its folder and project file stay. The overview moves to another Project. */
+export async function removeProject(ctx: FeatureContext, project: Project): Promise<void> {
+  const t = (key: string, params?: Record<string, unknown>): string => ctx.i18n.t(key, params);
+  const confirmed = await ctx.dialogs.confirm({
+    title: t('projects.overview.removeTitle', { name: project.name }),
+    message: t('projects.overview.removeMessage'),
+    confirmLabel: t('projects.overview.remove'),
+    destructive: true,
+  });
+  if (!confirmed) return;
+  const store = useProjectsStore();
+  // Leaving it first means this window doesn't also say the active Project is gone.
+  if (store.active?.project.id === project.id) store.select(null);
+  await attempt(ctx, 'projects.error.remove', async () => {
+    await ctx.core.projects.remove({ projectId: project.id });
+    await store.refresh(ctx.core);
+    useProjectsUiStore().overview = store.projects[0]?.id ?? null;
+  });
 }
