@@ -6,8 +6,17 @@ import { defineMockHandlers } from '../src/runtime/define';
 
 // One mock handler file per namespace (WP 0.2 item 7), named as the later WPs' "May touch" lists expect.
 function expectedFile(method: string): string {
+  if (method.startsWith('code.')) return `applets/code/handlers/${codeFile(method)}`;
   if (method.startsWith('drafts.') || method.startsWith('uiState.')) return 'workspace.ts';
   return `${method.split('.')[0] ?? ''}.ts`;
+}
+
+// Run-code design §5: the same files as the core's.
+function codeFile(method: string): string {
+  if (method.startsWith('code.scratchpads.')) return 'scratchpads.ts';
+  if (method.startsWith('code.environments.')) return 'environments.ts';
+  if (method === 'code.run' || method === 'code.cancel') return 'run.ts';
+  return 'detect.ts'; // code.detect, code.classNames
 }
 
 describe('mock handler discovery', () => {

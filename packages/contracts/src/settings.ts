@@ -59,6 +59,9 @@ export const SettingsSchema = z.object({
   'protection.confirmTags': z.array(EnvironmentTagSchema).default((): EnvironmentTag[] => ['production']),
   // Suite integration design §5.6: hidden (listed in no Settings section) until the code applet ships.
   'labs.projects': z.boolean().default(false),
+  // Run-code design §3.3 and §5.
+  'code.timeoutSeconds': int(1, 3600).default(30),
+  'code.phpBinary': z.string().default(''), // '' = detect (PATH, Herd, Homebrew, /usr/bin/php)
 });
 
 export type Settings = z.output<typeof SettingsSchema>;
