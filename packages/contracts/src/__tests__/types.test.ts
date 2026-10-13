@@ -164,5 +164,10 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.CodeStatusCodeSchema>>().toEqualTypeOf<c.CodeStatusCode>();
     expectTypeOf<Out<typeof c.CodeRunOutcomeSchema>>().toEqualTypeOf<c.CodeRunOutcome>();
     expectTypeOf<Out<typeof c.CodeRunEventSchema>>().toEqualTypeOf<c.CodeRunEvent>();
+    expectTypeOf<Out<typeof c.CodeScratchpadSchema>>().toEqualTypeOf<c.CodeScratchpad>();
+    expectTypeOf<Out<typeof c.CodeScratchpadDraftSchema>>().toEqualTypeOf<c.CodeScratchpadDraft>();
+    expectTypeOf<Out<typeof c.CodeScratchpadPatchSchema>>().toEqualTypeOf<c.CodeScratchpadPatch>();
+    expectTypeOf<Out<typeof c.CodeSharedScratchpadSchema>>().toEqualTypeOf<c.CodeSharedScratchpad>();
+    expectTypeOf<Out<typeof c.CodeScratchpadListSchema>>().toEqualTypeOf<c.CodeScratchpadList>();
   });
 });
