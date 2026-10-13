@@ -18,6 +18,8 @@ export default defineConfig([
     'playwright-report/**',
     'test-results/**',
     '.suite-dev/**',
+    // Composer dependencies, e.g. the code runner's fixture apps after `pnpm code:fixtures`
+    '**/vendor/**',
   ]),
   js.configs.recommended,
   tseslint.configs.recommendedTypeChecked,
