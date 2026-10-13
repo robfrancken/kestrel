@@ -129,6 +129,28 @@ services:
       - ${SUITE_GENERATED_DIR:?use the pnpm test:env commands}/ssh/authorized_keys:/run/authorized-keys-src:ro
     networks: [dmz, private]
 
+  php-app:
+    # The fixture app is the build context (additional_contexts would need Compose 2.17+).
+    build:
+      context: ../../packages/core/test/code/fixtures/laravel
+      dockerfile: ../../../../../../test/env/php-app/Dockerfile
+    image: suite-test-php-app:1
+    hostname: php-app
+    environment:
+      SUITE_SSH_USER: ${SUITE_SSH_USER}
+      SUITE_SSH_PASSWORD: ${SUITE_SSH_PASSWORD}
+    ports: ['127.0.0.1:22023:22']
+    volumes:
+      - ${SUITE_GENERATED_DIR:?use the pnpm test:env commands}/hostkeys/php-app:/run/hostkeys-src:ro
+      - ${SUITE_GENERATED_DIR:?use the pnpm test:env commands}/ssh/authorized_keys:/run/authorized-keys-src:ro
+      - ./php-app:/run/php-app-src:ro
+    networks: [public, dmz]
+    healthcheck:
+      test: ['CMD', 'pgrep', '-x', 'sshd']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
   pg-private:
     <<: *postgres
     image: postgres:18

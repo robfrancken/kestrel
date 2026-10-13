@@ -14,6 +14,7 @@ import {
 import { createJobManager } from './jobs';
 import { createRuntime } from './runtime';
 import { runtimeInternals } from './runtime/internals';
+import { closeHooks, releaseOriginHooks } from './runtime/lifecycle';
 import { createDriverRegistry, loadBuiltinDrivers } from './server/drivers';
 import { createEventBus } from './server/events';
 import { collectHandlers, loadHandlerModules, toRpcHandlers } from './server/handlers';
@@ -95,10 +96,14 @@ export function startCore(options: StartCoreOptions): CoreHandle {
   });
   const rpc = server;
 
-  /** Serves one window; when its port closes, releases its prompts and its hold on open connections. */
+  /**
+   * Serves one window; when its port closes, releases its prompts, its hold on open connections and whatever the
+   * applets run for it.
+   */
   const serve = (transport: RpcTransport): OriginPort => {
     const origin = rpc.connect(transport);
     transport.onClose?.(() => {
+      void releaseOriginHooks(services, origin);
       runtimeInternals(services)
         .releaseOrigin(origin)
         .catch((error: unknown) =>
@@ -133,6 +138,7 @@ export function startCore(options: StartCoreOptions): CoreHandle {
     connect: serve,
     close() {
       parentPort?.off('message', onParentMessage);
+      closeHooks(services);
       projects.close();
       rpc.close();
       main.close();

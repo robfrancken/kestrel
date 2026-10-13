@@ -226,6 +226,10 @@ export function fakeSsh(
           session.commands.push(command);
           return Promise.resolve({ stdout: '', stderr: '', code: 0 });
         },
+        spawn: (command) => {
+          session.commands.push(command);
+          return Promise.reject(suiteError('UNSUPPORTED', 'The fake SSH session does not spawn'));
+        },
         close: () => {
           session.closed = true;
           return Promise.resolve();

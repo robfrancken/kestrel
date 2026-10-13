@@ -40,3 +40,30 @@ describe('exec sessions over the bastions', () => {
     await expect(session.exec('true')).resolves.toMatchObject({ code: 0 });
   });
 });
+
+describe('streaming commands over the bastions', () => {
+  const read = async (stream: NodeJS.ReadableStream): Promise<string> => {
+    let text = '';
+    for await (const chunk of stream) text += String(chunk);
+    return text;
+  };
+
+  it('echoes stdin back through cat on bastion-a', async () => {
+    const session = await sessionTo(bastionA());
+    const child = await session.spawn('cat');
+    const stdout = read(child.stdout);
+    child.stdin.end('hello over ssh\n');
+    await expect(stdout).resolves.toBe('hello over ssh\n');
+    await expect(child.exited).resolves.toEqual({ code: 0, signal: null });
+  });
+
+  it('kills a running command when aborted, and the session still works', async () => {
+    const session = await sessionTo(bastionA());
+    const controller = new AbortController();
+    const child = await session.spawn('sleep 30', { signal: controller.signal });
+    setTimeout(() => controller.abort(), 200);
+    const { code } = await child.exited;
+    expect(code).not.toBe(0);
+    await expect(session.exec('true')).resolves.toMatchObject({ code: 0 });
+  });
+});

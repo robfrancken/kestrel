@@ -8,9 +8,9 @@ import { afterAll, expect } from 'vitest';
 
 import { contract } from './_harness';
 
-// code.* (run-code design §5, §10). Owner: C3 writes these against the mock; C2 removes `mockOnly` (and gives the run
-// cases `coreNeeds: 'php'`). Project folders are temp folders, which the mock takes as empty folders. Expectations
-// never depend on canned content beyond what a real PHP run produces identically.
+// code.* (run-code design §5, §10), against the mock and the core; the run cases need php to run against the core.
+// Project folders are temp folders, which the mock takes as empty folders. Expectations never depend on canned content
+// beyond what a real PHP run produces identically.
 
 const dirs: string[] = [];
 afterAll(() => {
@@ -23,7 +23,8 @@ function folder(): string {
   return dir;
 }
 
-const MOCK_ONLY = { mockOnly: '8.2' };
+/** The run cases start a real php against the core. */
+const NEEDS_PHP = { coreNeeds: 'php' as const };
 
 type Seen =
   | { name: 'event'; runId: string; event: CodeRunEvent }
@@ -57,130 +58,110 @@ async function run(core: CoreClient, code: string): Promise<{ runId: string; see
 }
 
 contract('code', ({ test }) => {
-  test(
-    'creates, gets, updates and removes a global scratchpad',
-    async ({ core }) => {
-      const pad = await core.code.scratchpads.create({
-        draft: { name: 'tmp', code: 'return 1;', projectId: null, environmentKey: null },
-      });
-      expect(pad).toMatchObject({ name: 'tmp', code: 'return 1;', projectId: null, environmentKey: null });
-      expect(await core.code.scratchpads.get({ id: pad.id })).toEqual(pad);
-      expect((await core.code.scratchpads.list({})).personal.map((s) => s.id)).toContain(pad.id);
-      const updated = await core.code.scratchpads.update({ id: pad.id, patch: { code: 'return 2;' } });
-      expect(updated).toMatchObject({ id: pad.id, name: 'tmp', code: 'return 2;' });
-      await core.code.scratchpads.remove({ id: pad.id });
-      await expect(core.code.scratchpads.get({ id: pad.id })).rejects.toMatchObject({ code: 'NOT_FOUND' });
-    },
-    MOCK_ONLY,
-  );
+  test('creates, gets, updates and removes a global scratchpad', async ({ core }) => {
+    const pad = await core.code.scratchpads.create({
+      draft: { name: 'tmp', code: 'return 1;', projectId: null, environmentKey: null },
+    });
+    expect(pad).toMatchObject({ name: 'tmp', code: 'return 1;', projectId: null, environmentKey: null });
+    expect(await core.code.scratchpads.get({ id: pad.id })).toEqual(pad);
+    expect((await core.code.scratchpads.list({})).personal.map((s) => s.id)).toContain(pad.id);
+    const updated = await core.code.scratchpads.update({ id: pad.id, patch: { code: 'return 2;' } });
+    expect(updated).toMatchObject({ id: pad.id, name: 'tmp', code: 'return 2;' });
+    await core.code.scratchpads.remove({ id: pad.id });
+    await expect(core.code.scratchpads.get({ id: pad.id })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
 
-  test(
-    'keeps a Project scratchpad’s link in step with it',
-    async ({ core }) => {
-      const project = await core.projects.create({ rootPath: folder() });
-      await core.projects.update({
+  test('keeps a Project scratchpad’s link in step with it', async ({ core }) => {
+    const project = await core.projects.create({ rootPath: folder() });
+    await core.projects.update({
+      projectId: project.id,
+      patch: {
+        environments: [
+          { key: 'local', name: 'Local', tag: 'local' },
+          { key: 'production', name: 'Production', tag: 'production' },
+        ],
+      },
+    });
+    const scratchpadLinks = async (environmentKey: string) =>
+      (await core.projects.resolve({ projectId: project.id, environmentKey })).links.filter(
+        (l) => l.applet === 'code' && l.kind === 'scratchpad',
+      );
+    const pad = await core.code.scratchpads.create({
+      draft: { name: 'users', code: '', projectId: project.id, environmentKey: null },
+    });
+    expect(await scratchpadLinks('local')).toEqual([
+      expect.objectContaining({ targetId: pad.id, name: 'users' }),
+    ]);
+    await core.code.scratchpads.update({ id: pad.id, patch: { environmentKey: 'production' } });
+    expect(await scratchpadLinks('local')).toEqual([]);
+    expect((await scratchpadLinks('production')).map((l) => l.targetId)).toEqual([pad.id]);
+    await core.code.scratchpads.remove({ id: pad.id });
+    expect(await scratchpadLinks('production')).toEqual([]);
+  });
+
+  test('saves a scratchpad to the repository, asking before it overwrites', async ({ core }) => {
+    const project = await core.projects.create({ rootPath: folder() });
+    const pad = await core.code.scratchpads.create({
+      draft: { name: 'Top Users', code: 'return 1;', projectId: project.id, environmentKey: null },
+    });
+    const written = await core.code.scratchpads.saveToRepository({ id: pad.id });
+    expect(written.status).toBe('written');
+    expect(written.path.replaceAll('\\', '/')).toMatch(/\/code\/top-users\.php$/);
+    expect(await core.code.scratchpads.saveToRepository({ id: pad.id })).toEqual({
+      status: 'exists',
+      path: written.path,
+    });
+    expect(await core.code.scratchpads.saveToRepository({ id: pad.id, overwrite: true })).toEqual(written);
+    const { shared } = await core.code.scratchpads.list({ projectId: project.id });
+    expect(shared).toEqual([
+      expect.objectContaining({ projectId: project.id, fileName: 'top-users.php', code: 'return 1;' }),
+    ]);
+    const global = await core.code.scratchpads.create({
+      draft: { name: 'g', code: '', projectId: null, environmentKey: null },
+    });
+    await expect(core.code.scratchpads.saveToRepository({ id: global.id })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+  });
+
+  test('writes a shared scratchpad', async ({ core }) => {
+    const project = await core.projects.create({ rootPath: folder() });
+    const written = await core.code.scratchpads.writeShared({
+      projectId: project.id,
+      fileName: 'report.php',
+      code: 'return 3;',
+    });
+    expect(written).toMatchObject({ projectId: project.id, fileName: 'report.php', code: 'return 3;' });
+    expect((await core.code.scratchpads.list({ projectId: project.id })).shared).toEqual([written]);
+  });
+
+  test('lists environment targets and saves one once the project file exists', async ({ core }) => {
+    const project = await core.projects.create({ rootPath: folder() });
+    expect(await core.code.environments.list({ projectId: project.id })).toEqual([
+      {
+        environmentKey: 'local',
+        settings: { target: 'local' },
+        source: 'default',
+        serverName: null,
+        problem: null,
+      },
+    ]);
+    const save = () =>
+      core.code.environments.save({
         projectId: project.id,
-        patch: {
-          environments: [
-            { key: 'local', name: 'Local', tag: 'local' },
-            { key: 'production', name: 'Production', tag: 'production' },
-          ],
-        },
+        environmentKey: 'local',
+        settings: { target: 'docker', service: 'app', path: '/var/www/html' },
       });
-      const scratchpadLinks = async (environmentKey: string) =>
-        (await core.projects.resolve({ projectId: project.id, environmentKey })).links.filter(
-          (l) => l.applet === 'code' && l.kind === 'scratchpad',
-        );
-      const pad = await core.code.scratchpads.create({
-        draft: { name: 'users', code: '', projectId: project.id, environmentKey: null },
-      });
-      expect(await scratchpadLinks('local')).toEqual([
-        expect.objectContaining({ targetId: pad.id, name: 'users' }),
-      ]);
-      await core.code.scratchpads.update({ id: pad.id, patch: { environmentKey: 'production' } });
-      expect(await scratchpadLinks('local')).toEqual([]);
-      expect((await scratchpadLinks('production')).map((l) => l.targetId)).toEqual([pad.id]);
-      await core.code.scratchpads.remove({ id: pad.id });
-      expect(await scratchpadLinks('production')).toEqual([]);
-    },
-    MOCK_ONLY,
-  );
-
-  test(
-    'saves a scratchpad to the repository, asking before it overwrites',
-    async ({ core }) => {
-      const project = await core.projects.create({ rootPath: folder() });
-      const pad = await core.code.scratchpads.create({
-        draft: { name: 'Top Users', code: 'return 1;', projectId: project.id, environmentKey: null },
-      });
-      const written = await core.code.scratchpads.saveToRepository({ id: pad.id });
-      expect(written.status).toBe('written');
-      expect(written.path.replaceAll('\\', '/')).toMatch(/\/code\/top-users\.php$/);
-      expect(await core.code.scratchpads.saveToRepository({ id: pad.id })).toEqual({
-        status: 'exists',
-        path: written.path,
-      });
-      expect(await core.code.scratchpads.saveToRepository({ id: pad.id, overwrite: true })).toEqual(written);
-      const { shared } = await core.code.scratchpads.list({ projectId: project.id });
-      expect(shared).toEqual([
-        expect.objectContaining({ projectId: project.id, fileName: 'top-users.php', code: 'return 1;' }),
-      ]);
-      const global = await core.code.scratchpads.create({
-        draft: { name: 'g', code: '', projectId: null, environmentKey: null },
-      });
-      await expect(core.code.scratchpads.saveToRepository({ id: global.id })).rejects.toMatchObject({
-        code: 'INVALID_INPUT',
-      });
-    },
-    MOCK_ONLY,
-  );
-
-  test(
-    'writes a shared scratchpad',
-    async ({ core }) => {
-      const project = await core.projects.create({ rootPath: folder() });
-      const written = await core.code.scratchpads.writeShared({
-        projectId: project.id,
-        fileName: 'report.php',
-        code: 'return 3;',
-      });
-      expect(written).toMatchObject({ projectId: project.id, fileName: 'report.php', code: 'return 3;' });
-      expect((await core.code.scratchpads.list({ projectId: project.id })).shared).toEqual([written]);
-    },
-    MOCK_ONLY,
-  );
-
-  test(
-    'lists environment targets and saves one once the project file exists',
-    async ({ core }) => {
-      const project = await core.projects.create({ rootPath: folder() });
-      expect(await core.code.environments.list({ projectId: project.id })).toEqual([
-        {
-          environmentKey: 'local',
-          settings: { target: 'local' },
-          source: 'default',
-          serverName: null,
-          problem: null,
-        },
-      ]);
-      const save = () =>
-        core.code.environments.save({
-          projectId: project.id,
-          environmentKey: 'local',
-          settings: { target: 'docker', service: 'app', path: '/var/www/html' },
-        });
-      await expect(save()).rejects.toMatchObject({ code: 'INVALID_INPUT' });
-      await core.projects.writeFile({ projectId: project.id });
-      await save();
-      expect(await core.code.environments.list({ projectId: project.id })).toEqual([
-        expect.objectContaining({
-          source: 'file',
-          settings: { target: 'docker', service: 'app', path: '/var/www/html' },
-        }),
-      ]);
-    },
-    MOCK_ONLY,
-  );
+    await expect(save()).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await core.projects.writeFile({ projectId: project.id });
+    await save();
+    expect(await core.code.environments.list({ projectId: project.id })).toEqual([
+      expect.objectContaining({
+        source: 'file',
+        settings: { target: 'docker', service: 'app', path: '/var/www/html' },
+      }),
+    ]);
+  });
 
   test(
     'runs code locally and streams to the window that started it only',
@@ -197,7 +178,7 @@ contract('code', ({ test }) => {
       expect(seen.every((s) => s.runId === runId)).toBe(true);
       expect(theirs).toEqual([]);
     },
-    MOCK_ONLY,
+    NEEDS_PHP,
   );
 
   test(
@@ -212,7 +193,7 @@ contract('code', ({ test }) => {
       });
       expect(finishedOf(seen)?.outcome).toBe('exception');
     },
-    MOCK_ONLY,
+    NEEDS_PHP,
   );
 
   test(
@@ -231,7 +212,7 @@ contract('code', ({ test }) => {
       expect(seen.at(-1)?.name).toBe('finished');
       await expect(core.code.cancel({ runId })).rejects.toMatchObject({ code: 'NOT_FOUND' });
     },
-    { ...MOCK_ONLY, timeout: 10_000 },
+    { ...NEEDS_PHP, timeout: 10_000 },
   );
 
   test(
@@ -241,31 +222,23 @@ contract('code', ({ test }) => {
       const output = eventsOf(seen).filter((e) => e.type === 'output');
       expect(output.map((e) => e.text).join('')).toContain('hi');
     },
-    MOCK_ONLY,
+    NEEDS_PHP,
   );
 
-  test(
-    'refuses an environment without its Project',
-    async ({ core }) => {
-      await expect(
-        core.code.run({ code: 'return 1;', environmentKey: 'local', rollback: false }),
-      ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
-    },
-    MOCK_ONLY,
-  );
+  test('refuses an environment without its Project', async ({ core }) => {
+    await expect(
+      core.code.run({ code: 'return 1;', environmentKey: 'local', rollback: false }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
 
-  test(
-    'detects PHP and the folder, and lists class names',
-    async ({ core }) => {
-      const detected = await core.code.detect({ path: folder() });
-      expect(detected).toMatchObject({ laravel: false, dockerServices: [] });
-      if (detected.php !== null) {
-        expect(typeof detected.php.binary).toBe('string');
-        expect(typeof detected.php.version).toBe('string');
-      }
-      const project = await core.projects.create({ rootPath: folder() });
-      expect(Array.isArray(await core.code.classNames({ projectId: project.id }))).toBe(true);
-    },
-    MOCK_ONLY,
-  );
+  test('detects PHP and the folder, and lists class names', async ({ core }) => {
+    const detected = await core.code.detect({ path: folder() });
+    expect(detected).toMatchObject({ laravel: false, dockerServices: [] });
+    if (detected.php !== null) {
+      expect(typeof detected.php.binary).toBe('string');
+      expect(typeof detected.php.version).toBe('string');
+    }
+    const project = await core.projects.create({ rootPath: folder() });
+    expect(Array.isArray(await core.code.classNames({ projectId: project.id }))).toBe(true);
+  });
 });

@@ -1,4 +1,5 @@
-// 2-hop SSH checks: bastion-a (each auth method) → bastion-b (key) → the private databases.
+// 2-hop SSH checks: bastion-a (each auth method) → bastion-b (key) → the private databases. php-app checks: the seeded
+// fixture app answers over SSH, directly (key and password) and through bastion-a.
 import { readFileSync } from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
@@ -10,6 +11,8 @@ import {
   BASTION_A,
   BASTION_B,
   GENERATED_DIR,
+  PHP_APP,
+  PHP_APP_FROM_BASTION,
   PRIVATE_DATABASES,
   testCredentials,
 } from '../src/environment.js';
@@ -146,4 +149,90 @@ export function sshChecks() {
     name: `pg-private and mysql-private through bastion-a → bastion-b (${method.name})`,
     run: () => checkPrivateDatabasesVia(method),
   }));
+}
+
+/**
+ * Runs `command` on the server behind `client` and resolves its stdout; fails on a non-zero exit.
+ * @param {InstanceType<typeof ssh2.Client>} client
+ * @param {string} command
+ * @returns {Promise<string>}
+ */
+function run(client, command) {
+  return new Promise((resolve, reject) => {
+    client.exec(command, (error, stream) => {
+      if (error) {
+        reject(error);
+        return;
+      }
+      let stdout = '';
+      let stderr = '';
+      stream.on('data', (/** @type {Buffer} */ chunk) => (stdout += chunk.toString('utf8')));
+      stream.stderr.on('data', (/** @type {Buffer} */ chunk) => (stderr += chunk.toString('utf8')));
+      stream.on('close', (/** @type {number | null} */ code) =>
+        code === 0 ? resolve(stdout) : reject(new Error(`exit ${code}: ${stderr.trim()}`)),
+      );
+    });
+  });
+}
+
+/** Boots the fixture app as the SSH user and counts the seeded users; also proves the user may write its database. */
+const USER_COUNT = `cd ${PHP_APP.appPath} && php -r 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap(); echo App\\Models\\User::count();' && test -w database/database.sqlite`;
+
+/** @param {InstanceType<typeof ssh2.Client>} client */
+async function expectSeededApp(client) {
+  const count = (await run(client, USER_COUNT)).trim();
+  if (count !== '3') throw new Error(`expected 3 seeded users, got ${JSON.stringify(count)}`);
+}
+
+/** @param {Record<string, unknown>} config */
+async function checkPhpAppDirect(config) {
+  const client = await connectSsh(
+    { host: PHP_APP.host, port: PHP_APP.port, ...config },
+    hostKeyVerifier('php-app'),
+  );
+  try {
+    await expectSeededApp(client);
+  } finally {
+    client.end();
+  }
+}
+
+async function checkPhpAppViaBastion() {
+  const hopA = await connectSsh(
+    {
+      host: BASTION_A.host,
+      port: BASTION_A.port,
+      username: credentials.sshUser,
+      privateKey: key('id_ed25519'),
+    },
+    hostKeyVerifier('bastion-a'),
+  );
+  try {
+    const sock = await forwardStream(hopA, PHP_APP_FROM_BASTION.host, PHP_APP_FROM_BASTION.port);
+    const client = await connectSsh(
+      { sock, username: credentials.sshUser, privateKey: key('id_ed25519') },
+      hostKeyVerifier('php-app'),
+    );
+    try {
+      await expectSeededApp(client);
+    } finally {
+      client.end();
+    }
+  } finally {
+    hopA.end();
+  }
+}
+
+export function phpAppChecks() {
+  return [
+    {
+      name: 'php-app: seeded fixture app over SSH (ed25519 key)',
+      run: () => checkPhpAppDirect({ username: credentials.sshUser, privateKey: key('id_ed25519') }),
+    },
+    {
+      name: 'php-app: seeded fixture app over SSH (password)',
+      run: () => checkPhpAppDirect({ username: credentials.sshUser, password: credentials.sshPassword }),
+    },
+    { name: 'php-app: seeded fixture app through bastion-a', run: checkPhpAppViaBastion },
+  ];
 }

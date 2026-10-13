@@ -1,4 +1,11 @@
-import { pendingHandlers } from '../../../server/handlers';
+import { defineHandlers } from '../../../server/handlers';
+import { codeService } from '../service';
 
-// code.environments.* (run-code design §5). Owner: C2 (WP 8.2); these reject with UNSUPPORTED until then.
-export default pendingHandlers('8.2', ['code.environments.list', 'code.environments.save']);
+// code.environments.* (run-code design §10): the targets the target chip shows, and edits to them.
+
+export default defineHandlers({
+  'code.environments.list': ({ projectId }, { services }) =>
+    codeService(services).environments.list(projectId),
+  'code.environments.save': ({ projectId, environmentKey, settings }, { services }) =>
+    codeService(services).environments.save(projectId, environmentKey, settings),
+});

@@ -1,5 +1,6 @@
 import {
   defaultSettings,
+  type CodeScratchpad,
   suiteError,
   parseSettingValue,
   type ConnectionConfig,
@@ -19,6 +20,7 @@ import {
 import { v7 as uuidv7 } from 'uuid';
 
 import { folderTaken, notFound } from './errors';
+import { definedOnly } from './patch';
 import type { AppStore, ProjectRecord, StoredSecret } from './types';
 
 export interface MemoryStoreOptions {
@@ -56,6 +58,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   let links: (ProjectLinkRef & { createdAt: string })[] = [];
   const servers = new Map<string, Server>();
   const serverSecrets = new Map<string, StoredSecret>();
+  const scratchpads = new Map<string, CodeScratchpad>();
   let closed = false;
 
   const open = (): void => {
@@ -385,6 +388,10 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         open();
         projects.delete(id);
         links = links.filter((link) => link.projectId !== id);
+        // As the SQLite store's ON DELETE SET NULL does; environmentKey goes with it.
+        for (const pad of scratchpads.values())
+          if (pad.projectId === id)
+            scratchpads.set(pad.id, { ...pad, projectId: null, environmentKey: null });
       },
     },
     projectLinks: {
@@ -483,6 +490,44 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       removeAll(serverId) {
         open();
         dropServerSecrets(serverId);
+      },
+    },
+    codeScratchpads: {
+      list({ projectId }) {
+        open();
+        return [...scratchpads.values()]
+          .filter((pad) => pad.projectId === null || (projectId !== undefined && pad.projectId === projectId))
+          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id))
+          .map(copy);
+      },
+      get(id) {
+        open();
+        const pad = scratchpads.get(id);
+        return pad ? copy(pad) : null;
+      },
+      insert(draft) {
+        open();
+        // A scratchpad's Project must exist, as the SQLite store's foreign key requires.
+        if (draft.projectId !== null && !projects.has(draft.projectId))
+          throw suiteError('INTERNAL', `No Project with id ${draft.projectId}`);
+        const at = now();
+        const pad: CodeScratchpad = { id: newId(), ...copy(draft), createdAt: at, updatedAt: at };
+        scratchpads.set(pad.id, pad);
+        return copy(pad);
+      },
+      update(id, patch) {
+        open();
+        const current = scratchpads.get(id);
+        if (!current) throw notFound('Scratchpad', id);
+        const next: CodeScratchpad = { ...current, ...copy(definedOnly(patch)), updatedAt: now() };
+        if (next.projectId !== null && !projects.has(next.projectId))
+          throw suiteError('INTERNAL', `No Project with id ${next.projectId}`);
+        scratchpads.set(id, next);
+        return copy(next);
+      },
+      remove(id) {
+        open();
+        scratchpads.delete(id);
       },
     },
     close() {

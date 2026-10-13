@@ -60,18 +60,22 @@ const DEFAULT_ENVIRONMENTS: ProjectEnvironment[] = [{ key: 'local', name: 'Local
 type TargetLookup = (
   store: AppStore,
   targetId: string,
-) => { name: string; environment: EnvironmentTag } | null;
+) => { name: string; environment: EnvironmentTag | null } | null;
 
 /** The link kinds the core can check (§3.4). Kinds of later applets are accepted as they are. */
 const KNOWN_TARGETS: Record<string, TargetLookup> = {
   'database/connection': (store, id) => store.connections.get(id),
   'shared/server': (store, id) => store.servers.get(id),
+  'code/scratchpad': (store, id) => {
+    const pad = store.codeScratchpads.get(id);
+    return pad && { name: pad.name, environment: null };
+  },
 };
 
 const lookupOf = (ref: Pick<ProjectLinkRef, 'applet' | 'kind'>): TargetLookup | undefined =>
   KNOWN_TARGETS[`${ref.applet}/${ref.kind}`];
 
-const sameLink = (a: ProjectLinkRef, b: ProjectLinkRef): boolean =>
+export const sameLink = (a: ProjectLinkRef, b: ProjectLinkRef): boolean =>
   a.environmentKey === b.environmentKey &&
   a.applet === b.applet &&
   a.kind === b.kind &&
@@ -87,7 +91,7 @@ function normalRoot(rootPath: string): string {
   return path.resolve(rootPath);
 }
 
-async function isFolder(rootPath: string): Promise<boolean> {
+export async function isFolder(rootPath: string): Promise<boolean> {
   try {
     return (await stat(rootPath)).isDirectory();
   } catch {
@@ -95,7 +99,8 @@ async function isFolder(rootPath: string): Promise<boolean> {
   }
 }
 
-async function existingFolder(rootPath: string): Promise<string> {
+/** The folder as an absolute path; PROJECT_FOLDER_MISSING when there is none. */
+export async function existingFolder(rootPath: string): Promise<string> {
   const root = normalRoot(rootPath);
   if (!(await isFolder(root))) throw suiteError('PROJECT_FOLDER_MISSING', `There is no folder at ${root}`);
   return root;

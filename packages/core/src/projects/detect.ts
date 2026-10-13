@@ -13,10 +13,11 @@ const MAX_FILE_BYTES = 1024 * 1024;
 const ENV_KEYS = ['DB_CONNECTION', 'DB_HOST', 'DB_PORT', 'DB_DATABASE', 'DB_USERNAME'] as const;
 type EnvKey = (typeof ENV_KEYS)[number];
 
-async function readSmall(file: string): Promise<string | null> {
+/** A regular file's text, or null when it is missing, not a file or bigger than `maxBytes`. */
+export async function readSmall(file: string, maxBytes = MAX_FILE_BYTES): Promise<string | null> {
   try {
     const info = await stat(file);
-    if (!info.isFile() || info.size > MAX_FILE_BYTES) return null;
+    if (!info.isFile() || info.size > maxBytes) return null;
     return await readFile(file, 'utf8');
   } catch {
     return null;
