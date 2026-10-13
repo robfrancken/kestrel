@@ -26,7 +26,8 @@ describe('ProjectFileSchema', () => {
   });
 
   it('accepts a file without a name', () => {
-    const { name: _name, ...rest } = example;
+    const rest: Partial<typeof example> = { ...example };
+    delete rest.name;
     expect(ProjectFileSchema.safeParse(rest).success).toBe(true);
   });
 

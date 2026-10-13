@@ -82,7 +82,8 @@ describe('WorkspaceState (spec 02 §2.10)', () => {
   });
 
   it('parses a window saved before Projects, with no active Project', () => {
-    const { activeProject: _activeProject, ...saved } = state;
+    const saved: Partial<typeof state> = { ...state };
+    delete saved.activeProject;
     expect(WorkspaceStateSchema.parse(saved)).toEqual({ ...saved, activeProject: null });
   });
 
