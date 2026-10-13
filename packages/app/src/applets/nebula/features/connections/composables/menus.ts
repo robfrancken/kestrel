@@ -2,6 +2,7 @@ import { toSuiteError, type MenuId } from '@suite/contracts';
 import { computed, type ComputedRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import type { Failure } from '../../../../../shared/failure';
 import type { MenuContext } from '../../../../../shell/types';
 import { useShellInternal } from '../../../../../shell/use-shell';
 
@@ -16,8 +17,10 @@ export interface MenuEntry {
   run(): void;
 }
 
+/** A failed entry goes to `onError`, which shows it in an ErrorDialog (WP 3.6, CONS-16). */
 export function useMenuEntries(
   menu: MenuId,
+  onError: (failure: Failure) => void,
   target: () => MenuContext['target'] = () => undefined,
 ): ComputedRef<MenuEntry[]> {
   const shell = useShellInternal();
@@ -44,14 +47,15 @@ export function useMenuEntries(
           group: m.group ?? '',
           run: () => {
             const args = m.args?.(ctx);
-            // A localized title; the error's own message is the description (WP 3.6, CONS-3).
-            void shell.commands.run(m.command, args, 'menu').catch((error: unknown) =>
-              shell.toasts.show({
-                kind: 'error',
-                title: t('connections.menuFailed', { action: label }),
-                description: toSuiteError(error).message,
-              }),
-            );
+            // A localized title above the error's own words (WP 3.6, CONS-3, CONS-16).
+            void shell.commands
+              .run(m.command, args, 'menu')
+              .catch((error: unknown) =>
+                onError({
+                  title: t('connections.menuFailed', { action: label }),
+                  error: toSuiteError(error),
+                }),
+              );
           },
         };
       });

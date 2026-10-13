@@ -2,6 +2,7 @@ import type { DriverCapabilities, SuiteError, ObjectRef, SchemaInfo, SchemaNode 
 import { defineStore } from 'pinia';
 import { computed, ref, shallowRef, watch } from 'vue';
 
+import type { Failure } from '../../../../../shared/failure';
 import { useConnectionsStore } from '../../../../../shell/stores/connections';
 import { useWorkspaceStore } from '../../../../../shell/stores/workspace';
 import type { FeatureContext } from '../../../../../shell/types';
@@ -56,6 +57,8 @@ export const useExplorerStore = defineStore('explorer', () => {
   const marked = ref<string[]>([]);
   const switcherOpen = ref(false);
   const topError = shallowRef<SuiteError | null>(null);
+  /** An action on the tree that failed (switching database, a menu entry), for the panel's ErrorDialog. */
+  const failure = shallowRef<Failure | null>(null);
   /** The filter box's text. */
   const filter = ref('');
   /** schema.search hits in big schemas: scope key → name → highlights. */
@@ -228,11 +231,7 @@ export const useExplorerStore = defineStore('explorer', () => {
     try {
       await core().sessions.configure({ connectionId: id, sessionKey: 'browse', database: name });
     } catch (error) {
-      ctx?.toasts.show({
-        kind: 'error',
-        title: ctx.i18n.t('explorer.switcher.failed'),
-        description: message(error).message,
-      });
+      if (ctx) failure.value = { title: ctx.i18n.t('explorer.switcher.failed'), error: message(error) };
     }
   }
 
@@ -439,6 +438,7 @@ export const useExplorerStore = defineStore('explorer', () => {
     marked,
     switcherOpen,
     topError,
+    failure,
     filter,
     searchHits,
     setFilter,

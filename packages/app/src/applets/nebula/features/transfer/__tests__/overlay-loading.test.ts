@@ -2,7 +2,9 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { describe, expect, it, vi } from 'vitest';
 import { defineComponent, h } from 'vue';
+import { createI18n } from 'vue-i18n';
 
+import { SHELL_KEY } from '../../../../../shell/use-shell';
 import TransferOverlay from '../components/TransferOverlay.vue';
 import { useTransferUiStore } from '../stores/ui';
 
@@ -29,7 +31,11 @@ describe('TransferOverlay', () => {
   it('loads a dialog only when it first opens, then keeps it mounted', async () => {
     const pinia = createPinia();
     setActivePinia(pinia);
-    const wrapper = mount(TransferOverlay, { global: { plugins: [pinia] } });
+    // The overlay lives in the shell's status bar: it reads the shell (for Reconnect) and the catalog.
+    const i18n = createI18n({ legacy: false, locale: 'en', missingWarn: false, fallbackWarn: false });
+    const wrapper = mount(TransferOverlay, {
+      global: { plugins: [pinia, i18n], provide: { [SHELL_KEY as symbol]: { featureContext: {} } } },
+    });
     await flushPromises();
     expect(wrapper.find('[data-testid="transfer.overlay"]').exists()).toBe(true);
     expect(loaded).toEqual([]);

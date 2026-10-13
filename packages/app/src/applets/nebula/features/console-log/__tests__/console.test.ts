@@ -214,3 +214,16 @@ describe('console panel', () => {
     expect(rows().length).toBeLessThan(200);
   });
 });
+
+// WP 3.6, CONS-15: rows had a fixed 24 px height whatever the density and UI font size.
+describe('console row height', () => {
+  it('follows density and the UI font size', async () => {
+    await openPanel();
+    await emit({ sql: 'SELECT 1' });
+    expect(rows()[0]?.style.height).toBe('24px');
+    await app!.shell.core.client.settings.set({ key: 'appearance.density', value: 'comfortable' });
+    await app!.shell.core.client.settings.set({ key: 'appearance.uiFontSize', value: 16 });
+    await settle();
+    expect(rows()[0]?.style.height).toBe('34px');
+  });
+});

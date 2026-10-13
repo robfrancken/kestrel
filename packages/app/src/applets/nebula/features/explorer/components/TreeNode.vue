@@ -12,13 +12,13 @@ import {
   Split,
   SquareFunction,
   Table,
-  TableProperties,
   Workflow,
   Zap,
 } from '@lucide/vue';
 import { computed, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { ICONS as SHARED_ICONS } from '../../../../../shared/icons';
 import { highlightRuns } from '../composables/filter';
 import type { TreeRow } from '../composables/tree-model';
 
@@ -34,7 +34,7 @@ const ICONS: Partial<Record<ObjectKind, Component>> = {
   partition: Split,
   view: Eye,
   materializedView: Layers,
-  foreignTable: TableProperties,
+  foreignTable: SHARED_ICONS.foreignTable,
   function: SquareFunction,
   procedure: Workflow,
   trigger: Zap,

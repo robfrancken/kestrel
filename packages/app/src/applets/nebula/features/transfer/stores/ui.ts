@@ -2,6 +2,8 @@ import type { ExportSource, ObjectRef } from '@suite/contracts';
 import { defineStore } from 'pinia';
 import { shallowRef } from 'vue';
 
+import type { Failure } from '../../../../../shared/failure';
+
 // Which of the feature's dialogs is open. One at a time: each command replaces whatever was showing.
 
 export type TransferDialog =
@@ -13,6 +15,8 @@ export type TransferDialog =
 
 export const useTransferUiStore = defineStore('transfer.ui', () => {
   const dialog = shallowRef<TransferDialog | null>(null);
+  /** Reopening a SQLite connection after "replace with backup" failed: the error dialog with Reconnect (CONS-17). */
+  const reopenFailure = shallowRef<{ connectionId: string; failure: Failure } | null>(null);
   /** Bumped on every open, so a dialog re-opened with the same source starts fresh. */
   const opened = shallowRef(0);
 
@@ -25,5 +29,5 @@ export const useTransferUiStore = defineStore('transfer.ui', () => {
     dialog.value = null;
   }
 
-  return { dialog, opened, open, close };
+  return { dialog, opened, reopenFailure, open, close };
 });

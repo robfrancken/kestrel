@@ -3,7 +3,6 @@ import { CommonButton, CommonNativeSelect, CommonNativeSelectOption } from '@sui
 import {
   ChevronDown,
   ChevronRight,
-  ExternalLink,
   FileCode,
   Folder,
   FolderInput,
@@ -15,6 +14,8 @@ import { useVirtualList } from '@vueuse/core';
 import { computed, nextTick, ref, toRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { ICONS } from '../../../../../shared/icons';
+import { useSidebarRowHeight } from '../../../../../shared/row-height';
 import type { TreeRow } from '../composables/library';
 
 // The saved-query tree as a flat, virtualized list of rows (role tree). Rows are draggable: drop a query or folder on
@@ -42,10 +43,10 @@ const emit = defineEmits<{
 }>();
 const { t } = useI18n();
 
-const ROW_HEIGHT = 28;
+const rowHeight = useSidebarRowHeight();
 const ROOT = '__root__';
 const { list, containerProps, wrapperProps } = useVirtualList(toRef(props, 'rows'), {
-  itemHeight: ROW_HEIGHT,
+  itemHeight: () => rowHeight.value,
   overscan: 20,
 });
 
@@ -158,7 +159,7 @@ const moveLabel = computed(() => (row: TreeRow) => t('saved-queries.query.moveTo
         :draggable="true"
         class="group hover:bg-accent/50 focus-visible:ring-ring flex items-center gap-1 pr-1 text-xs outline-none focus-visible:ring-2"
         :class="{ 'bg-accent': over === row.node.id }"
-        :style="{ height: `${ROW_HEIGHT}px`, paddingLeft: `${4 + row.depth * 14}px` }"
+        :style="{ height: `${rowHeight}px`, paddingLeft: `${4 + row.depth * 14}px` }"
         :data-testid="`saved-queries.${row.node.kind}.${row.node.id}`"
         @dragstart="onDragStart($event, row)"
         @dragover="onDragOver($event, row)"
@@ -270,7 +271,7 @@ const moveLabel = computed(() => (row: TreeRow) => t('saved-queries.query.moveTo
             :data-testid="`saved-queries.query.${row.node.id}.open`"
             @click="emit('open', row.node.id)"
           >
-            <ExternalLink class="size-3.5" />
+            <component :is="ICONS.openInQueryTab" class="size-3.5" />
           </CommonButton>
           <CommonButton
             size="icon"

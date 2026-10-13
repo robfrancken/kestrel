@@ -1,4 +1,4 @@
-import type { HistoryEntry, HistoryQuery } from '@suite/contracts';
+import { suiteError, type HistoryEntry, type HistoryQuery } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -353,5 +353,44 @@ describe('history panel', () => {
     await openPanel();
     expect(byTestId('history.loadMore')).toBeNull();
     expect(byTestId('history.end')).not.toBeNull();
+  });
+});
+
+// WP 3.6, CONS-16: a load error was plain red text, and the first load showed nothing at all.
+describe('history panel errors and loading', () => {
+  async function mountWith(search: () => Promise<HistoryEntry[]>): Promise<TestApp> {
+    app = await mountTestApp({ features: [{ feature, applet: 'nebula' }], catalogs: [catalog] });
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    // The client's namespaces are proxies, so the panel gets a client whose history.search is the test's.
+    const client = app.shell.core.client;
+    Object.defineProperty(app.shell.core, 'client', {
+      configurable: true,
+      value: new Proxy(client, {
+        get: (target, key) => (key === 'history' ? { search } : (Reflect.get(target, key) as unknown)),
+      }),
+    });
+    await app.shell.featureContext.commands.execute('history.show');
+    await waitFor('shell.panel.right.history');
+    return app;
+  }
+
+  it('shows a load error in an ErrorBlock', async () => {
+    await mountWith(() =>
+      Promise.reject(suiteError('INTERNAL', 'database is locked', { detail: 'SQLITE_BUSY' })),
+    );
+    const block = await waitFor('shared.errorBlock');
+    expect(byTestId('history.error')?.contains(block)).toBe(true);
+    expect(block.textContent).toContain('database is locked');
+    expect(byTestId('history.empty')).toBeNull();
+  });
+
+  it('shows a loading indicator until the first page arrives', async () => {
+    let resolve: (entries: HistoryEntry[]) => void = () => undefined;
+    await mountWith(() => new Promise((r) => (resolve = r)));
+    await waitFor('history.loading');
+    expect(byTestId('history.empty')).toBeNull();
+    resolve([]);
+    await waitFor('history.empty');
+    expect(byTestId('history.loading')).toBeNull();
   });
 });

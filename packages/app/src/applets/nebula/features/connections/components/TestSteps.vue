@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { SuiteError, TestResult, TestStep } from '@suite/contracts';
 import { CommonButton } from '@suite/ui-kit';
-import { CircleCheck, CircleMinus, CircleX } from '@lucide/vue';
+import { STATUS_ICONS } from '../../../../../shared/icons';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -47,9 +47,17 @@ const hint = computed(() => (failure.value ? (HINTS[failure.value.code] ?? null)
         :data-status="step.status"
         :data-testid="`connections.test.step.${index}`"
       >
-        <CircleCheck v-if="step.status === 'ok'" class="mt-0.5 size-4 text-[var(--env-development)]" />
-        <CircleX v-else-if="step.status === 'error'" class="text-destructive mt-0.5 size-4" />
-        <CircleMinus v-else class="text-muted-foreground mt-0.5 size-4" />
+        <component
+          :is="STATUS_ICONS.ok"
+          v-if="step.status === 'ok'"
+          class="mt-0.5 size-4 text-[var(--env-development)]"
+        />
+        <component
+          :is="STATUS_ICONS.error"
+          v-else-if="step.status === 'error'"
+          class="text-destructive mt-0.5 size-4"
+        />
+        <component :is="STATUS_ICONS.skipped" v-else class="text-muted-foreground mt-0.5 size-4" />
         <span>
           {{ label(step) }}
           <span class="sr-only">{{ t(`connections.test.status.${step.status}`) }}</span>

@@ -140,7 +140,12 @@ describe('jobs panel', () => {
     expect(text(`transfer.jobs.row.${jobId}.status`)).toMatch(/failed/i);
     await click(`transfer.jobs.row.${jobId}.showLog`);
     const log = text(`transfer.jobs.row.${jobId}.log`);
-    expect(log).toContain('relation "orders" does not exist');
+    // WP 3.6, CONS-16: the engine error in an ErrorBlock, the summary below it.
+    expect(
+      document.querySelector(
+        `[data-testid="transfer.jobs.row.${jobId}.log"] [data-testid="shared.errorBlock"]`,
+      )?.textContent,
+    ).toContain('relation "orders" does not exist');
     expect(log).toContain('line 9: duplicate key');
   });
 });

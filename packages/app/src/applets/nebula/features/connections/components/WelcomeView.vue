@@ -5,6 +5,8 @@ import { computed, onMounted, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import EmptyState from '../../../../../shared/components/EmptyState.vue';
+import ErrorDialog from '../../../../../shared/components/ErrorDialog.vue';
+import type { Failure } from '../../../../../shared/failure';
 import ShortcutHint from '../../../../../shared/components/ShortcutHint.vue';
 import { useConnectionsStore } from '../../../../../shell/stores/connections';
 import { useCore, useShell } from '../../../../../shell/use-shell';
@@ -23,7 +25,8 @@ const { t } = useI18n();
 const store = useConnectionsStore();
 const tree = useConnectionsTreeStore();
 const actions = connectionActions(ctx);
-const welcomeEntries = useMenuEntries('welcomeActions');
+const menuFailure = shallowRef<Failure | null>(null);
+const welcomeEntries = useMenuEntries('welcomeActions', (failure) => (menuFailure.value = failure));
 const now = shallowRef(new Date());
 
 const rows = computed(() => layoutTree(store.connections, store.groups, tree.collapsed, tree.query));
@@ -145,5 +148,6 @@ function drop(target: TreeRow, position: DropPosition): void {
       />
     </div>
     <ConnectionsOverlay />
+    <ErrorDialog v-model:failure="menuFailure" />
   </div>
 </template>
