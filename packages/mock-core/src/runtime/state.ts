@@ -1,4 +1,6 @@
 import {
+  CodeScratchpadSchema,
+  CodeSharedScratchpadSchema,
   ConnectionStateSchema,
   defaultSettings,
   DraftSchema,
@@ -14,6 +16,7 @@ import {
   SettingsSchema,
   WorkspaceStateSchema,
   type BroadcastEvent,
+  type CodeScratchpad,
   type ConnectionConfig,
   type ConnectionGroup,
   type ConsoleEntry,
@@ -34,6 +37,8 @@ import {
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 
+import { seedCode, seedSharedFiles } from '../applets/code/fixtures';
+import type { SharedFile } from '../applets/code/scratchpads';
 import { FIXTURE_CONNECTIONS, FIXTURE_GROUPS, FIXTURE_KNOWN_HOSTS } from '../fixtures/connections';
 import { asMockEngine } from '../fixtures/engines';
 import { addHugeObjects } from '../fixtures/huge';
@@ -64,7 +69,15 @@ export interface MockStateOptions {
 }
 
 type PersistedSlice =
-  'settings' | 'history' | 'savedQueries' | 'workspaces' | 'drafts' | 'uiState' | 'projects' | 'servers';
+  | 'settings'
+  | 'history'
+  | 'savedQueries'
+  | 'workspaces'
+  | 'drafts'
+  | 'uiState'
+  | 'projects'
+  | 'servers'
+  | 'codeScratchpads';
 
 const ProjectsSliceSchema = objectOf({
   records: ProjectSchema.pick({
@@ -83,6 +96,22 @@ const ServersSliceSchema = objectOf({
   servers: ServerSchema.array(),
   secrets: arrayOf(objectOf({ serverId: stringValue, keys: ServerSecretKeySchema.array() })),
 });
+
+const CodeSliceSchema = objectOf({
+  scratchpads: CodeScratchpadSchema.array(),
+  shared: arrayOf(
+    objectOf({
+      rootPath: stringValue,
+      files: CodeSharedScratchpadSchema.pick({ fileName: true, code: true, updatedAt: true }).array(),
+    }),
+  ),
+});
+
+/** Work that must stop when a window goes away or the mock closes (an applet's runs, for instance). */
+export interface MockLifecycle {
+  readonly released: Array<(origin: OriginPort) => void>;
+  readonly closed: Array<() => void>;
+}
 
 const UiStateSchema = {
   safeParse: (value: unknown): { success: true; data: Record<string, unknown> } | { success: false } =>
@@ -124,6 +153,11 @@ export class MockState {
   readonly serverSecretsSet = new Map<string, Set<ServerSecretKey>>();
   readonly open = new Map<string, OpenConnection>();
   readonly runs = new Map<string, Run>();
+  /** The code applet's personal scratchpads (run-code design §4). */
+  readonly codeScratchpads = new Map<string, CodeScratchpad>();
+  /** Shared scratchpads: the files in each folder's .<executableName>/code/, by root path, then file name. */
+  readonly codeSharedFiles = new Map<string, Map<string, SharedFile>>();
+  readonly lifecycle: MockLifecycle = { released: [], closed: [] };
   readonly results: ResultStore;
   readonly jobs: JobStore;
   readonly prompts: PromptStore;
@@ -179,9 +213,26 @@ export class MockState {
     for (const server of servers?.servers ?? []) this.savedServers.set(server.id, server);
     for (const { serverId, keys } of servers?.secrets ?? [])
       this.serverSecretsSet.set(serverId, new Set(keys));
+    this.loadCode();
     this.projectLinks = this.projectLinks.filter(
       (link) => this.projectRecords.has(link.projectId) && linkTarget(this, link) !== undefined,
     );
+  }
+
+  /** Scratchpads and shared files from storage, else the folders' files and the scenario's scratchpads. */
+  private loadCode(): void {
+    const saved = this.persistence.load('codeScratchpads', CodeSliceSchema);
+    if (!saved) {
+      seedSharedFiles(this);
+      if (this.scenario.code) seedCode(this);
+      return;
+    }
+    for (const pad of saved.scratchpads) this.codeScratchpads.set(pad.id, pad);
+    for (const { rootPath, files } of saved.shared)
+      this.codeSharedFiles.set(
+        rootPath,
+        new Map(files.map(({ fileName, code, updatedAt }) => [fileName, { code, updatedAt }])),
+      );
   }
 
   /** A UUIDv7 for a persisted entity (spec 02 §1). */
@@ -226,6 +277,14 @@ export class MockState {
         return this.persistence.save('servers', {
           servers: [...this.savedServers.values()],
           secrets: [...this.serverSecretsSet].map(([serverId, keys]) => ({ serverId, keys: [...keys] })),
+        });
+      case 'codeScratchpads':
+        return this.persistence.save('codeScratchpads', {
+          scratchpads: [...this.codeScratchpads.values()],
+          shared: [...this.codeSharedFiles].map(([rootPath, files]) => ({
+            rootPath,
+            files: [...files].map(([fileName, file]) => ({ fileName, ...file })),
+          })),
         });
     }
   }
