@@ -57,6 +57,14 @@ async function mount(commands: string[] = [], storage = memoryStorage()): Promis
     ],
     catalogs: [catalog, fixtureCatalog],
   });
+  const client = a.shell.core.client;
+  client.on('prompt.request', (request) => {
+    if (request.kind === 'hostKey')
+      void client.prompts.respond({
+        promptId: request.promptId,
+        response: { kind: 'hostKey', decision: 'acceptOnce' },
+      });
+  });
   return a;
 }
 
@@ -183,17 +191,16 @@ describe('Open Anything', () => {
     ]);
   });
 
-  it('says nothing can open a connection when connections.open does not exist', async () => {
+  it('opens the connection in this window when connections.open does not exist yet', async () => {
     app = await mount();
-    const show = vi.spyOn(app.shell.featureContext.toasts, 'show');
     await openPalette();
     await type('local.sq');
     await eventually(() =>
       expect(items()[0]).toBe(`openAnything.item.connection.${CONNECTION_IDS.localSqlite}`),
     );
     press('Enter');
-    await eventually(() => expect(show).toHaveBeenCalledWith(expect.objectContaining({ kind: 'info' })));
-    expect(app.shell.connections.infos[CONNECTION_IDS.localSqlite]).toBeUndefined();
+    await eventually(() => expect(app?.shell.workspace.activeConnectionId).toBe(CONNECTION_IDS.localSqlite));
+    expect(app.shell.connections.infos[CONNECTION_IDS.localSqlite]).toBeDefined();
   });
 
   it('switches to the command palette when the query starts with >', async () => {

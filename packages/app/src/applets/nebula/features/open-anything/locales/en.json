@@ -30,6 +30,15 @@
     },
     "unavailable": "Nothing can open this yet",
     "unavailableDetail": "The feature that opens {name} isn't available in this build.",
-    "openFailed": "Couldn't open {name}"
+    "openFailed": "Couldn't open {name}",
+    "hostKey": {
+      "title": "Trust this host key?",
+      "message": "{host}:{port} presented a {keyType} key with fingerprint {fingerprint}. Connect only if you expected this key.",
+      "confirm": "Trust and connect"
+    },
+    "secret": {
+      "title": "Password needed"
+    },
+    "newWindowHint": "Ctrl/⌘+Enter: new window"
   }
 }

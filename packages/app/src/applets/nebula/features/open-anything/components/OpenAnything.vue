@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ObjectRef, SavedQuery } from '@suite/contracts';
+import type { ObjectRef, PromptRequest, SavedQuery } from '@suite/contracts';
 import {
   CommonDialog,
   CommonDialogContent,
@@ -118,10 +118,62 @@ async function openSaved(item: SavedQuery): Promise<void> {
   else unavailable(item.name);
 }
 
+/** Answers the core's prompts while opening a connection ourselves (connections.open isn't registered yet). */
+async function answer(request: PromptRequest, connectionId: string): Promise<void> {
+  if (request.connectionId !== null && request.connectionId !== connectionId) return;
+  if (request.kind === 'hostKey') {
+    const ok = await shell.dialogs.confirm({
+      title: t('openAnything.hostKey.title'),
+      message: t('openAnything.hostKey.message', {
+        host: request.host,
+        port: request.port,
+        keyType: request.keyType,
+        fingerprint: request.fingerprintSha256,
+      }),
+      confirmLabel: t('openAnything.hostKey.confirm'),
+    });
+    await core.prompts.respond({
+      promptId: request.promptId,
+      response: { kind: 'hostKey', decision: ok ? 'acceptOnce' : 'reject' },
+    });
+  } else if (request.kind === 'secret') {
+    const value = await shell.dialogs.prompt({
+      title: t('openAnything.secret.title'),
+      label: request.label,
+      secret: true,
+    });
+    await core.prompts.respond({
+      promptId: request.promptId,
+      response: { kind: 'secret', value, remember: false },
+    });
+  } else
+    await core.prompts.respond({
+      promptId: request.promptId,
+      response: { kind: 'keyboardInteractive', answers: null },
+    });
+}
+
 async function openConnection(id: string, name: string, newWindow: boolean): Promise<void> {
-  // The connections feature opens it, answering any host-key or password prompt with its own dialogs.
-  if (!shell.commands.exists('connections.open')) return unavailable(name);
-  await shell.commands.execute('connections.open', { connectionId: id, newWindow });
+  if (shell.commands.exists('connections.open')) {
+    await shell.commands.execute('connections.open', { connectionId: id, newWindow });
+    return;
+  }
+  // Fallback until WP 1.11: open it in this window, the way the shell README describes.
+  const stop = core.on('prompt.request', (request) => void answer(request, id).catch(() => undefined));
+  try {
+    const info = await core.connections.open({ id });
+    connections.opened(info);
+    workspace.setActiveConnection(id);
+  } catch (error) {
+    shell.toasts.show({
+      kind: 'error',
+      title: t('openAnything.openFailed', { name }),
+      description:
+        error instanceof Error ? error.message : String((error as { message?: unknown }).message ?? error),
+    });
+  } finally {
+    stop();
+  }
 }
 
 const items = computed<Item[]>(() => {
