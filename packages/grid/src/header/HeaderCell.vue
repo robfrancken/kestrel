@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ArrowDown, ArrowUp, KeyRound, Link, ListFilter } from '@lucide/vue';
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, useId } from 'vue';
 
 import type { GridLabels } from '../labels';
 import type { GridColumn } from '../types';
@@ -88,6 +88,10 @@ function sideOf(event: DragEvent): 'before' | 'after' {
   return event.clientX < rect.left + rect.width / 2 ? 'before' : 'after';
 }
 
+// The header is named by its column's name and type only: its Filter, Column menu and Resize controls stay out of
+// the name (1.0 audit SR-2).
+const partId = useId();
+
 const ariaSort = computed(() =>
   props.sort ? (props.sort.direction === 'asc' ? 'ascending' : 'descending') : undefined,
 );
@@ -100,6 +104,7 @@ const ariaSort = computed(() =>
     class="grid-header-cell"
     :data-column="column.key"
     :aria-sort="ariaSort"
+    :aria-labelledby="`${partId}-name ${partId}-type`"
     :draggable="!resizing"
     :style="{ left: `${left}px`, width: `${width}px` }"
     @click="onClick"
@@ -122,7 +127,7 @@ const ariaSort = computed(() =>
         :size="11"
         :aria-label="labels.foreignKey"
       />
-      <span data-part="name" class="grid-header-name">{{ column.name }}</span>
+      <span :id="`${partId}-name`" data-part="name" class="grid-header-name">{{ column.name }}</span>
       <span v-if="sort" class="grid-header-sort" :data-sort="sort.direction">
         <ArrowUp v-if="sort.direction === 'asc'" :size="11" aria-hidden="true" />
         <ArrowDown v-else :size="11" aria-hidden="true" />
@@ -141,7 +146,7 @@ const ariaSort = computed(() =>
         <slot name="menu" />
       </span>
     </div>
-    <span data-part="type" class="grid-header-type">{{ column.typeName }}</span>
+    <span :id="`${partId}-type`" data-part="type" class="grid-header-type">{{ column.typeName }}</span>
     <div
       data-testid="grid.header.resize"
       class="grid-header-resize"

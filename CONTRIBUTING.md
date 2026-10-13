@@ -47,13 +47,23 @@ See the table in [AGENTS.md](AGENTS.md#commands).
 
 - **Hoisted `node_modules`.** `pnpm-workspace.yaml` sets `nodeLinker: hoisted` because Electron packaging expects a flat `node_modules`. The boundaries lint rule replaces the strictness pnpm's isolated layout would give.
 - **Reviewed install scripts.** Only dependencies listed under `allowBuilds` in `pnpm-workspace.yaml` may run install scripts. If `pnpm install` stops with `ERR_PNPM_IGNORED_BUILDS`, add the package there with `false`, or with `true` if it genuinely must build, and explain why in your PR.
-- **One-day release age.** pnpm refuses versions published less than a day ago (`ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION`). Add dependencies with a range such as `pnpm add 'pkg@^3'`, and pnpm picks the newest eligible version. Quote `workspace:*` specs in zsh.
+- **Supply-chain policy.** `pnpm-workspace.yaml` only lets pnpm install versions at least 48 hours old, refuses trust downgrades and blocks git or tarball subdependencies. See [Adding or updating dependencies](#adding-or-updating-dependencies).
 - **Native modules.** `better-sqlite3` ships N-API prebuilds that load in both Node (tests) and Electron (the app), so there is no rebuild step. A native dependency without N-API prebuilds would need rebuilding for Electron's ABI (`@electron/rebuild`), and its tests would have to run under Electron. Discuss it with the maintainer before adding one.
 - **Docker-dependent tests stay out of `pnpm test`.** `pnpm test` (and the CI `unit` job, which runs on Linux, macOS and Windows) must work without Docker. Put a test that needs the shared Docker environment (`pnpm test:env:*`) — driver conformance, SSH integration, core integration — in a `test/integration/` directory, or name the file `*.integration.test.ts` or `*.conformance.test.ts`; `vitest.config.ts` excludes all three from the `packages` project. `pnpm test:integration` runs exactly those (after `pnpm test:env:up`); pass a path to run part of it, for example `pnpm test:integration packages/driver-postgres`.
 - **`packages/*` runs as one Vitest project.** `vitest.config.ts` declares a single inline project named `packages` (rooted at `packages/`) instead of letting each package directory become its own project. That is what lets the root config exclude the Docker-dependent tests above: a bare glob entry (`'packages/*'`) resolves to zero-config projects that inherit nothing from the root, so only an inline project can carry that `exclude`. The trade-off is that a per-package `vitest.config.ts` is **not** picked up — dropping one into, say, `packages/ui-kit/` would simply be ignored. A package that needs its own Vitest setup (for example a UI package needing `happy-dom` and the Vue plugin) instead gets its own entry in the root `vitest.config.ts` `projects` array, alongside the shared `packages` project, with that package then excluded from the shared one so its tests don't run twice. The root `vitest.config.ts` has no owner in the work plan's ownership map, so that change needs the maintainer's say-so.
 - **`ELECTRON_RUN_AS_NODE`.** Editors and tools built on Electron (VS Code, Superset) often export `ELECTRON_RUN_AS_NODE=1`, which makes Electron start as plain Node. `pnpm dev` and the app tests remove it. If you launch Electron some other way, unset it first.
 - **Exact Electron version.** `apps/desktop/package.json` pins Electron exactly, because electron-builder needs an exact version. Upgrade it with `pnpm --filter @suite/desktop add -D --save-exact 'electron@^<major>'`.
 - **Electron's binary comes from a root `postinstall`.** Electron 44 ships no install script of its own — it exposes an `install-electron` bin instead — so the root `package.json` runs it via `"postinstall": "install-electron"`. Without that, a plain `pnpm install` would leave no Electron binary behind, and `pnpm dev`, `pnpm test:electron` and `pnpm package` would all fail. If you hand-delete `node_modules/electron/dist` to force a clean re-download, a plain `pnpm install` will **not** bring it back: when pnpm finds the lockfile already up to date it takes a fast path that skips lifecycle scripts. Run `pnpm install --force` or `pnpm run postinstall` to restore the binary.
+
+## Adding or updating dependencies
+
+To guard against supply-chain attacks (a hijacked maintainer account publishing a malicious release), `pnpm-workspace.yaml` sets three policies:
+
+- **48-hour release age** (`minimumReleaseAge: 2880`). pnpm only installs versions published at least 48 hours ago; most malicious releases are found and unpublished well within that window. A version that is too new fails with `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION` (or `ERR_PNPM_NO_MATURE_MATCHING_VERSION` for a range nothing old enough satisfies). Add dependencies with a range such as `pnpm add 'pkg@^3'`, and pnpm picks the newest eligible version. In an interactive terminal pnpm may offer to approve the too-new version, which writes it to `minimumReleaseAgeExclude`: decline. If you need a release from the last two days, wait. Quote `workspace:*` specs in zsh.
+- **No trust downgrades** (`trustPolicy: no-downgrade`). pnpm fails with `ERR_PNPM_TRUST_DOWNGRADE` when a version carries weaker publish evidence (provenance, trusted publishing) than earlier versions of the same package, a sign it may have been published with a stolen token. For a range, pnpm picks the newest version that is not a downgrade. Known, reviewed false positives are listed in `trustPolicyExclude`, each with its reason.
+- **No exotic subdependencies** (`blockExoticSubdeps: true`). Transitive dependencies must come from the registry, not from git repositories or tarball URLs.
+
+**Exclusions.** `minimumReleaseAgeExclude` is empty and stays that way except for urgent security fixes: a patched version you must install before it is 48 hours old. Never add an entry (to it or to `trustPolicyExclude`) without the maintainer's OK. To request one, open an issue or say so in your PR, naming the exact `package@version`, the advisory it fixes and why it cannot wait. Each approved entry gets a comment with the reason and the date it was added, and is removed once the version is older than 48 hours.
 
 ## Troubleshooting
 
@@ -65,6 +75,13 @@ See the table in [AGENTS.md](AGENTS.md#commands).
 ## Working on a work package
 
 {brand} is built in work packages (spec 05). Read the spec README, then 00–04, then your work package's file, and stay inside the paths it owns. The Definition of Done is in spec 04 §8, and the [work packages page](https://robfrancken.github.io/kestrel/contributing/work-packages) sums it up; the pull request template has it as a checklist.
+
+## Review skills
+
+Two checklists in `.claude/skills/` cover what lint can't see. Coding agents load them on their own, and they're plain Markdown, so read them before you open a PR too:
+
+- [`designing-solid-dry`](.claude/skills/designing-solid-dry/SKILL.md): where shared code goes without one feature importing another, when not to abstract, and keeping handlers thin and dependencies injected.
+- [`reviewing-for-security`](.claude/skills/reviewing-for-security/SKILL.md): IPC and Electron settings, SQL through the safety gate, shell and SSH quoting, paths, untrusted files, secrets, and the 48-hour rule for new dependency versions.
 
 ## Commits and pull requests
 

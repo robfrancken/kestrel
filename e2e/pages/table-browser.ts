@@ -25,7 +25,7 @@ export class TableBrowser {
     return (await this.sql.getAttribute('title')) ?? '';
   }
 
-  /** Opens "Review & commit" for the staged changes. */
+  /** Opens "Review and commit" for the staged changes. */
   async review(): Promise<void> {
     await this.page.getByTestId('tableBrowser.toolbar.review').click();
   }

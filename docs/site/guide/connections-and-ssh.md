@@ -24,7 +24,7 @@ With the keyboard: the arrow keys move through the tree, <kbd>→</kbd> and <kbd
 - **Name** and **Group:** how the connection appears on the welcome view.
 - **Environment:** local, development, testing, staging or production. It sets the default safe mode and the colour of the environment badge.
 - **Safe mode:** **Use environment default**, or a level of your own. See [Safety](./safety.md).
-- **Color:** a colour for the badge, or **No color (use the environment's)**.
+- **Colour:** a colour for the badge, or **No colour (use the environment's)**.
 
 Fields marked with an asterisk are required, and {brand} checks them as you type, for example that a port is between 1 and 65535.
 

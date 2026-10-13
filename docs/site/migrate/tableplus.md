@@ -9,7 +9,7 @@
 {brand} reads TablePlus's saved connections straight from its files. It only reads them: TablePlus is left as it was, and nothing leaves your computer.
 
 1. On the welcome screen, click **Import from other apps…**, or run **Import connections from other apps…** from the command palette (<kbd>⇧⌘P</kbd> or <kbd>Ctrl+Shift+P</kbd>).
-2. **Choose an app:** pick **TablePlus**. {brand} shows how many connections it found. If your file is somewhere else, choose **Choose file…**.
+2. **Choose an app:** pick **TablePlus**. {brand} shows how many connections it found. If your file is somewhere else, choose **Browse…**.
 3. **Choose connections:** tick the ones you want. Connections to engines {brand} doesn't support yet, such as Redis, are listed but can't be selected.
 4. **Passwords:** TablePlus keeps passwords in the system keychain, which {brand} can't read. You'll be asked for each password the first time you connect, and can save it then.
 5. **Where to put them:** by default, a new group named "TablePlus". Your TablePlus groups become groups inside it.
@@ -23,7 +23,7 @@
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | macOS   | `~/Library/Application Support/com.tinyapp.TablePlus/Data/Connections.plist`, with its groups in `ConnectionGroups.plist` next to it |
 | Windows | `%APPDATA%\com.tinyapp.TablePlus\Data\Connections.json`                                                                              |
-| Linux   | TablePlus for Linux isn't supported. Copy the file from a Mac or Windows computer and use **Choose file…**.                          |
+| Linux   | TablePlus for Linux isn't supported. Copy the file from a Mac or Windows computer and use **Browse…**.                               |
 
 ### What comes across
 

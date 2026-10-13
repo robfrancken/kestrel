@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { Ban, CircleCheck, CircleX, Clock, LoaderCircle, SkipForward } from '@lucide/vue';
 import { CommonButton } from '@suite/ui-kit';
 import { computed, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '../../../../../shared/components/ErrorBlock.vue';
+import { STATUS_ICONS } from '../../../../../shared/icons';
 import { formatCount, formatDuration, snippet } from '../composables/display';
 import type { MessageStatus, StatementMessage } from '../composables/run-events';
 import type { QueryTab } from '../composables/tab-controller';
@@ -15,14 +15,7 @@ const props = defineProps<{ tab: QueryTab }>();
 const { t } = useI18n();
 const messages = computed(() => props.tab.run.value?.messages ?? []);
 
-const ICONS: Record<MessageStatus, Component> = {
-  pending: Clock,
-  running: LoaderCircle,
-  ok: CircleCheck,
-  error: CircleX,
-  cancelled: Ban,
-  skipped: SkipForward,
-};
+const ICONS: Record<MessageStatus, Component> = STATUS_ICONS;
 const tone: Record<MessageStatus, string> = {
   pending: 'text-muted-foreground',
   running: 'text-muted-foreground animate-spin motion-reduce:animate-none',

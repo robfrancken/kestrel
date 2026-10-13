@@ -22,10 +22,11 @@ import type { PaletteState } from '../feature';
 
 // The Open Anything palette (WP 2.1 item 8). Objects come from schema.search (debounced, stale responses dropped);
 // saved queries (cached), connections and recent objects are matched here. Arrow keys move, Enter runs the item's
-// default action, Mod+Enter opens a connection in a new window, `>` switches to the command palette.
+// default action, Mod+Enter opens a connection in a new window, `>` switches to the command palette. Enter waits for
+// the objects that match the current text, so a fast typist never opens a row left over from earlier text.
 const props = defineProps<{ state: PaletteState }>();
 // The palette's state lives in the feature (commands set it); these are its refs, not copies.
-const { open, query: text } = props.state;
+const { open, query: text, focused, enter } = props.state;
 const core = useCore();
 const shell = useShell();
 const connections = useConnectionsStore();
@@ -42,7 +43,11 @@ interface Item {
 }
 
 const highlighted = shallowRef(0);
-const objects = shallowRef<{ ref: ObjectRef; highlights: number[] }[]>([]);
+/** The objects schema.search found for `text` (trimmed). */
+const objects = shallowRef<{ text: string; items: { ref: ObjectRef; highlights: number[] }[] }>({
+  text: '',
+  items: [],
+});
 const saved = shallowRef<SavedQuery[] | null>(null);
 const recent = shallowRef<ObjectRef[]>([]);
 
@@ -52,14 +57,24 @@ const activeConnection = computed(() => {
 });
 
 const search = createLatestSearch(
-  async (text, signal) => {
+  async (value, signal) => {
+    const query = value.trim();
     const connectionId = activeConnection.value;
-    if (connectionId === null) return [];
-    const { items } = await core.schema.search({ connectionId, query: text.trim(), limit: 50 }, { signal });
-    return items.map((i) => ({ ref: i.ref, highlights: i.highlights }));
+    if (connectionId === null) return { text: query, items: [] };
+    // A failed search still settles the text, so a waiting Enter runs on the other sources.
+    const items = await core.schema.search({ connectionId, query, limit: 50 }, { signal }).then(
+      (result) => result.items.map((i) => ({ ref: i.ref, highlights: i.highlights })),
+      () => [],
+    );
+    return { text: query, items };
   },
-  (result) => (objects.value = result ?? []),
+  (result) => {
+    objects.value = result ?? { text: '', items: [] };
+    highlighted.value = 0;
+  },
 );
+/** Whether the objects shown are the ones for the current text. */
+const settled = computed(() => objects.value.text === text.value.trim());
 
 watch(
   () => open.value,
@@ -78,15 +93,20 @@ watch(
   { immediate: true },
 );
 
-watch(text, (value) => {
-  highlighted.value = 0;
-  if (value.startsWith('>')) {
-    open.value = false;
-    void shell.commands.execute('app.commandPalette');
-    return;
-  }
-  search.set(value);
-});
+// Immediate: keys typed before the palette mounted are already in the text.
+watch(
+  text,
+  (value) => {
+    highlighted.value = 0;
+    if (value.startsWith('>')) {
+      open.value = false;
+      void shell.commands.execute('app.commandPalette');
+      return;
+    }
+    search.set(value);
+  },
+  { immediate: true },
+);
 
 const plain = (ref: ObjectRef): ObjectRef => JSON.parse(JSON.stringify(ref)) as ObjectRef;
 const objectDetail = (ref: ObjectRef): string =>
@@ -120,6 +140,7 @@ async function openSaved(item: SavedQuery): Promise<void> {
 
 /** Answers the core's prompts while opening a connection ourselves (connections.open isn't registered yet). */
 async function answer(request: PromptRequest, connectionId: string): Promise<void> {
+  if (request.kind === 'confirm') return; // never asked while opening a connection
   if (request.connectionId !== null && request.connectionId !== connectionId) return;
   if (request.kind === 'hostKey') {
     const ok = await shell.dialogs.confirm({
@@ -190,7 +211,7 @@ const items = computed<Item[]>(() => {
         run: (modified) => openObject(ref, modified),
       });
   else
-    for (const { ref, highlights } of objects.value)
+    for (const { ref, highlights } of objects.value.items)
       list.push({
         key: `object.${ref.schema ?? ref.database ?? ''}.${ref.name}${ref.signature ? `(${ref.signature})` : ''}`,
         group: 'objects',
@@ -258,10 +279,16 @@ function onKeydown(event: KeyboardEvent): void {
   const count = flat.value.length;
   if (event.key === 'ArrowDown' && count > 0) highlighted.value = (highlighted.value + 1) % count;
   else if (event.key === 'ArrowUp' && count > 0) highlighted.value = (highlighted.value - 1 + count) % count;
-  else if (event.key === 'Enter') runAt(highlighted.value, event.ctrlKey || event.metaKey);
+  else if (event.key === 'Enter') enter.value = { modified: event.ctrlKey || event.metaKey };
   else return;
   event.preventDefault();
 }
+
+watch([enter, settled], ([pending, ready]) => {
+  if (!pending || !ready) return;
+  enter.value = null;
+  runAt(highlighted.value, pending.modified);
+});
 
 function runs(label: string, highlights: readonly number[]): { text: string; mark: boolean }[] {
   const marked = new Set(highlights);
@@ -281,7 +308,9 @@ const engineOf = (key: string): string | null =>
 watch(
   () => open.value,
   (open) => {
-    if (!open && shell.context.get('focus') === 'palette') shell.context.set('focus', 'other');
+    if (open) return;
+    enter.value = null;
+    if (shell.context.get('focus') === 'palette') shell.context.set('focus', 'other');
   },
 );
 </script>
@@ -306,6 +335,8 @@ watch(
         data-testid="openAnything.input"
         @update:model-value="(value) => (text = String(value))"
         @keydown="onKeydown"
+        @focus="focused = true"
+        @blur="focused = false"
       />
       <div
         id="open-anything-list"

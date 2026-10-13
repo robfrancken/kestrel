@@ -1,7 +1,8 @@
 import { suiteError, type ExportSource, type ObjectKind, type ObjectRef } from '@suite/contracts';
-import { ArchiveRestore, DatabaseBackup, Download, FileCode, ListChecks, Upload } from '@lucide/vue';
+import { ArchiveRestore, DatabaseBackup, Download } from '@lucide/vue';
 
 import { defineFeature, type FeatureContext, type MenuContext } from '../../../../shell/types';
+import { ICONS } from '../../../../shared/icons';
 import { listenForJobs } from './composables/job-events';
 import { useTransferUiStore } from './stores/ui';
 
@@ -71,7 +72,7 @@ export default defineFeature({
       id: 'transfer.importCsv',
       title: 'transfer.command.importCsv',
       category: 'transfer.category',
-      icon: Upload,
+      icon: ICONS.import,
       when: hasConnection,
       run: (args) => {
         const ref = (args as { ref?: ObjectRef } | undefined)?.ref ?? null;
@@ -82,7 +83,7 @@ export default defineFeature({
       id: 'transfer.runSqlFile',
       title: 'transfer.command.runSqlFile',
       category: 'transfer.category',
-      icon: FileCode,
+      icon: ICONS.runSqlFile,
       when: hasConnection,
       run: (args) => {
         const given = (args as { connectionId?: string } | undefined)?.connectionId;
@@ -183,7 +184,7 @@ export default defineFeature({
       id: 'jobs',
       location: 'bottom',
       title: 'transfer.jobs.title',
-      icon: ListChecks,
+      icon: ICONS.jobs,
       order: 20,
       component: () => import('./components/JobsPanel.vue'),
     },

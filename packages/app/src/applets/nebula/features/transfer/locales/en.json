@@ -76,9 +76,9 @@
     },
     "readOnly": {
       "title": "This connection is read-only",
-      "import": "Safe mode is set to read-only, so nothing can be written here. Change the connection’s safe mode to import.",
-      "sqlFile": "Safe mode is set to read-only, so statements that write are rejected. Change the connection’s safe mode to run this file.",
-      "restore": "Safe mode is set to read-only, so nothing can be restored here. Change the connection’s safe mode to restore."
+      "import": "Safe mode is set to read-only, so nothing can be written here. Change the connection's safe mode to import.",
+      "sqlFile": "Safe mode is set to read-only, so statements that write are rejected. Change the connection's safe mode to run this file.",
+      "restore": "Safe mode is set to read-only, so nothing can be restored here. Change the connection's safe mode to restore."
     },
     "import": {
       "title": "Import CSV",
@@ -196,11 +196,12 @@
       "replaceTitle": "Replace the database file?",
       "replaceMessage": "The database file of {connection} will be replaced with {file}. Its current contents are lost.",
       "replaceOpenMessage": "The database file of {connection} will be replaced with {file}. Its current contents are lost. The connection is closed while the file is replaced (open transactions are rolled back) and reopened afterwards.",
-      "reopenFailed": "Could not reopen the connection after the restore",
+      "reopenFailed": "Couldn't reopen the connection after the restore",
+      "reconnect": "Reconnect",
       "replaceConfirm": "Replace",
       "start": "Restore",
       "openStart": "Open",
-      "sqliteInUse": "This database file is open, so it can’t be replaced now. Close the connection first, or open the backup as a new connection."
+      "sqliteInUse": "This database file is open, so it can't be replaced now. Close the connection first, or open the backup as a new connection."
     },
     "unit": {
       "rows": "rows",
@@ -214,18 +215,18 @@
     },
     "jobs": {
       "title": "Jobs",
-      "empty": "No imports, exports or backups yet",
+      "empty": "No imports, exports or backups yet.",
       "running": "{count} job running | {count} jobs running",
       "reveal": "Reveal in folder",
       "showLog": "Show log",
       "hideLog": "Hide log",
       "clear": "Clear finished",
-      "cancelFailed": "Could not cancel the job",
+      "cancelFailed": "Couldn't cancel the job",
       "progress": "{processed} of {total} {unit}",
       "progressOpen": "{processed} {unit}",
       "status": {
         "running": "Running",
-        "ok": "Done",
+        "ok": "Succeeded",
         "error": "Failed",
         "cancelled": "Cancelled"
       }

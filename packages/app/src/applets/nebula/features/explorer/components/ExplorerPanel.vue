@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 
 import EmptyState from '../../../../../shared/components/EmptyState.vue';
 import ErrorBlock from '../../../../../shared/components/ErrorBlock.vue';
+import ErrorDialog from '../../../../../shared/components/ErrorDialog.vue';
 import { useExplorerStore } from '../stores/explorer';
 import ConnectionHeader from './ConnectionHeader.vue';
 import ObjectTree from './ObjectTree.vue';
@@ -34,5 +35,6 @@ const { t } = useI18n();
       </template>
     </template>
     <EmptyState v-else :title="t('explorer.panel.notConnected')" />
+    <ErrorDialog v-model:failure="store.failure" />
   </div>
 </template>

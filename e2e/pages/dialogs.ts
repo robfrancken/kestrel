@@ -69,7 +69,7 @@ export class ReviewSqlDialog {
   }
 }
 
-/** The table browser's "Review & commit" dialog (WP 2.2): the exact statements of the staged edits, then commit. */
+/** The table browser's "Review and commit" dialog (WP 2.2): the exact statements of the staged edits, then commit. */
 export class EditsReview {
   readonly root: Locator;
   readonly sql: Locator;

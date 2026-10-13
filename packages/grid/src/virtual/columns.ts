@@ -2,6 +2,7 @@ import { useVirtualizer } from '@tanstack/vue-virtual';
 import { computed, watch, type Ref } from 'vue';
 
 import type { LaidColumn } from '../columns';
+import { observeScroll } from './scroll';
 
 // Column virtualization (WP 1.9 item 1) for the scrolling pane. Pinned columns and the gutter are always
 // rendered, so the scrolling columns start after them (`paddingStart`).
@@ -27,6 +28,13 @@ export function useColumnVirtualizer(
         getItemKey: (index: number) => columns[index]?.key ?? index,
         paddingStart: options.frozenWidth(),
         overscan: options.overscan,
+        // The row virtualizer's scroll listener, shared (./scroll.ts).
+        observeElementOffset: (instance, cb) => {
+          const el = instance.scrollElement;
+          return el
+            ? observeScroll(el, (_, scrollLeft, isScrolling) => cb(scrollLeft, isScrolling))
+            : undefined;
+        },
       };
     }),
   );

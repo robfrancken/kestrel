@@ -7,6 +7,7 @@ import { SHELL_KEY } from '../../shell/use-shell';
 import EngineIcon from '../components/EngineIcon.vue';
 import EnvironmentBadge from '../components/EnvironmentBadge.vue';
 import ErrorBlock from '../components/ErrorBlock.vue';
+import ErrorDialog from '../components/ErrorDialog.vue';
 
 const i18n = createI18n({ legacy: false, locale: 'en', messages: { en } });
 
@@ -56,5 +57,53 @@ describe('shared components', () => {
     expect(writeText).toHaveBeenCalledWith(
       'relation "x" does not exist\nLINE 1: select * from x\nCheck the name.\n(QUERY_ERROR, 42P01)',
     );
+  });
+
+  const ERROR = { code: 'INTERNAL', message: 'database is locked', retryable: false } as const;
+  const shellStub = { platform: { clipboard: { writeText: () => Promise.resolve() } } };
+
+  // WP 3.6, CONS-16: what failed goes above the database's own words.
+  it('puts an optional title above the error message', () => {
+    const wrapper = mount(ErrorBlock, {
+      props: { error: ERROR, title: "Couldn't load history" },
+      global: { plugins: [i18n], provide: { [SHELL_KEY as symbol]: shellStub } },
+    });
+    expect(wrapper.get('[data-testid="shared.errorBlock"]').text()).toContain("Couldn't load history");
+    expect(wrapper.get('[data-testid="shared.errorBlock.message"]').text()).toBe('database is locked');
+  });
+
+  // WP 3.6, CONS-16/17: an engine error from an action, in a dialog, with an optional way out.
+  function mountErrorDialog() {
+    return mount(ErrorDialog, {
+      props: { failure: { title: 'Couldn’t reopen', error: ERROR }, actionLabel: 'Reconnect' },
+      attachTo: document.body,
+      global: { plugins: [i18n], provide: { [SHELL_KEY as symbol]: shellStub } },
+    });
+  }
+
+  it('shows an error dialog with an optional action', async () => {
+    const wrapper = mountErrorDialog();
+    await wrapper.vm.$nextTick();
+    const dialog = document.querySelector('[data-testid="shared.errorDialog"]');
+    expect(dialog?.textContent).toContain('Couldn’t reopen');
+    expect(dialog?.querySelector('[data-testid="shared.errorBlock"]')?.textContent).toContain(
+      'database is locked',
+    );
+    (document.querySelector('[data-testid="shared.errorDialog.action"]') as HTMLElement).click();
+    await wrapper.vm.$nextTick();
+    expect(wrapper.emitted('action')).toHaveLength(1);
+    // Taking the way out closes the dialog too.
+    expect(wrapper.emitted('update:failure')?.at(-1)).toEqual([null]);
+    wrapper.unmount();
+  });
+
+  it('closes the error dialog without the action', async () => {
+    const wrapper = mountErrorDialog();
+    await wrapper.vm.$nextTick();
+    (document.querySelector('[data-testid="shared.errorDialog.close"]') as HTMLElement).click();
+    await wrapper.vm.$nextTick();
+    expect(wrapper.emitted('update:failure')?.at(-1)).toEqual([null]);
+    expect(wrapper.emitted('action')).toBeUndefined();
+    wrapper.unmount();
   });
 });

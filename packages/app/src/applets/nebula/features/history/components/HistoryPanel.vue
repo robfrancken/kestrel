@@ -1,12 +1,19 @@
 <script setup lang="ts">
 import type { HistoryEntry as Entry } from '@suite/contracts';
-import { CommonButton, CommonInput, CommonNativeSelect, CommonNativeSelectOption } from '@suite/ui-kit';
-import { Eraser, Trash2 } from '@lucide/vue';
+import {
+  CommonButton,
+  CommonInput,
+  CommonNativeSelect,
+  CommonNativeSelectOption,
+  CommonSpinner,
+} from '@suite/ui-kit';
 import { useDebounceFn, useVirtualList } from '@vueuse/core';
 import { computed, onBeforeUnmount, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import EmptyState from '../../../../../shared/components/EmptyState.vue';
+import ErrorBlock from '../../../../../shared/components/ErrorBlock.vue';
+import { ICONS } from '../../../../../shared/icons';
 import { useConnectionsStore } from '../../../../../shell/stores/connections';
 import { useCore, useShell } from '../../../../../shell/use-shell';
 import { createHistorySearch, type HistoryFilters, type HistoryRange } from '../composables/search';
@@ -155,7 +162,7 @@ onBeforeUnmount(() => {
           data-testid="history.clear.connection"
           @click="clear('connection')"
         >
-          <Eraser class="size-3.5" />
+          <component :is="ICONS.clear" class="size-3.5" />
         </CommonButton>
         <CommonButton
           size="icon"
@@ -166,7 +173,7 @@ onBeforeUnmount(() => {
           data-testid="history.clear.all"
           @click="clear('all')"
         >
-          <Trash2 class="size-3.5" />
+          <component :is="ICONS.clear" class="size-3.5" />
         </CommonButton>
       </div>
       <div class="grid grid-cols-3 gap-1">
@@ -207,16 +214,19 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <p
-      v-if="history.error.value"
-      class="text-destructive p-2 text-xs"
-      data-testid="history.error"
-      role="alert"
-    >
-      {{ t('history.error', { message: history.error.value }) }}
-    </p>
+    <div v-if="history.error.value" class="shrink-0 p-2" data-testid="history.error" role="alert">
+      <ErrorBlock :error="history.error.value" :title="t('history.error')" />
+    </div>
     <div
-      v-if="history.entries.value.length === 0 && history.done.value && !history.error.value"
+      v-if="history.entries.value.length === 0 && history.loading.value && !history.error.value"
+      class="text-muted-foreground flex min-h-0 flex-1 items-center justify-center gap-2 text-xs"
+      role="status"
+      data-testid="history.loading"
+    >
+      <CommonSpinner class="size-3.5" />{{ t('history.loading') }}
+    </div>
+    <div
+      v-else-if="history.entries.value.length === 0 && history.done.value && !history.error.value"
       class="min-h-0 flex-1"
       data-testid="history.empty"
     >

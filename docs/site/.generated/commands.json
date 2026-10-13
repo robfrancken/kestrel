@@ -274,7 +274,7 @@
     },
     {
       "id": "app.reportIssue",
-      "title": "Report an issue…",
+      "title": "Report an issue",
       "category": "Help",
       "applet": null,
       "keys": {
@@ -423,7 +423,7 @@
     },
     {
       "id": "connections.new",
-      "title": "New connection",
+      "title": "New connection…",
       "category": "Connections",
       "applet": "nebula",
       "keys": {
@@ -440,7 +440,7 @@
     },
     {
       "id": "connections.edit",
-      "title": "Edit connection",
+      "title": "Edit connection…",
       "category": "Connections",
       "applet": "nebula",
       "keys": {
@@ -457,7 +457,7 @@
     },
     {
       "id": "connections.open",
-      "title": "Open connection",
+      "title": "Connect",
       "category": "Connections",
       "applet": "nebula",
       "keys": {
@@ -474,7 +474,7 @@
     },
     {
       "id": "connections.openInNewWindow",
-      "title": "Open in new window",
+      "title": "Connect in new window",
       "category": "Connections",
       "applet": "nebula",
       "keys": {
@@ -529,7 +529,7 @@
     },
     {
       "id": "connections.manageKnownHosts",
-      "title": "Manage known SSH hosts",
+      "title": "Manage known SSH hosts…",
       "category": "Connections",
       "applet": "nebula",
       "keys": {
@@ -858,7 +858,7 @@
     },
     {
       "id": "query.renameTab",
-      "title": "Rename query tab",
+      "title": "Rename query tab…",
       "category": "Query",
       "applet": "nebula",
       "keys": {
@@ -909,7 +909,7 @@
     },
     {
       "id": "query.commitEdits",
-      "title": "Review & commit result changes",
+      "title": "Review and commit result changes",
       "category": "Query",
       "applet": "nebula",
       "keys": {
@@ -1424,7 +1424,7 @@
       "category": "Table",
       "applet": "nebula",
       "keys": {
-        "mac": "F5",
+        "mac": null,
         "win": "F5",
         "linux": "F5"
       },
@@ -1567,18 +1567,6 @@
           "title": null
         }
       ]
-    },
-    {
-      "id": "settings.toggleTheme",
-      "title": "Toggle light and dark theme",
-      "category": "Settings",
-      "applet": null,
-      "keys": {
-        "mac": null,
-        "win": null,
-        "linux": null
-      },
-      "menus": []
     },
     {
       "id": "settings.copyDiagnostics",

@@ -1,6 +1,5 @@
-import { Import } from '@lucide/vue';
-
 import { useConnectionsStore } from '../../../../shell/stores/connections';
+import { ICONS } from '../../../../shared/icons';
 import { defineFeature, type FeatureContext } from '../../../../shell/types';
 import { closeWizard, openWizard, type WizardContext } from './composables/wizard-host';
 
@@ -16,7 +15,7 @@ export default defineFeature({
       id: 'connections.importExternal',
       title: 'import-connections.command',
       category: 'import-connections.category',
-      icon: Import,
+      icon: ICONS.import,
       run: () => (context ? openWizard(context) : undefined),
     },
   ],

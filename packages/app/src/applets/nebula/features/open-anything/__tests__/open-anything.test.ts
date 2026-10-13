@@ -148,9 +148,11 @@ describe('Open Anything', () => {
     await openPalette();
     await type('top cust');
     await eventually(() => expect(items()[0]).toBe(`openAnything.item.savedQuery.${SAVED.topCustomers}`));
+    // Enter waits for schema.search to answer the current text before it runs the top row.
     press('Enter');
-    await settle();
-    expect(calls).toEqual([{ id: 'query.openSaved', args: { savedQueryId: SAVED.topCustomers } }]);
+    await eventually(() =>
+      expect(calls).toEqual([{ id: 'query.openSaved', args: { savedQueryId: SAVED.topCustomers } }]),
+    );
   });
 
   it('falls back to query.newTab with the SQL when query.openSaved does not exist', async () => {
@@ -160,13 +162,14 @@ describe('Open Anything', () => {
     await type('top cust');
     await eventually(() => expect(items()[0]).toBe(`openAnything.item.savedQuery.${SAVED.topCustomers}`));
     press('Enter');
-    await settle();
-    expect(calls).toEqual([
-      {
-        id: 'query.newTab',
-        args: { sql: 'SELECT * FROM customers LIMIT 20;', connectionId: CONNECTION_IDS.prodEu },
-      },
-    ]);
+    await eventually(() =>
+      expect(calls).toEqual([
+        {
+          id: 'query.newTab',
+          args: { sql: 'SELECT * FROM customers LIMIT 20;', connectionId: CONNECTION_IDS.prodEu },
+        },
+      ]),
+    );
   });
 
   it('opens a connection with connections.open, and in a new window with Mod+Enter', async () => {
@@ -177,14 +180,14 @@ describe('Open Anything', () => {
       expect(items()[0]).toBe(`openAnything.item.connection.${CONNECTION_IDS.stagingShop}`),
     );
     press('Enter');
-    await settle();
+    await eventually(() => expect(calls).toHaveLength(1));
     await openPalette();
     await type('staging');
     await eventually(() =>
       expect(items()[0]).toBe(`openAnything.item.connection.${CONNECTION_IDS.stagingShop}`),
     );
     press('Enter', { ctrlKey: true });
-    await settle();
+    await eventually(() => expect(calls).toHaveLength(2));
     expect(calls).toEqual([
       { id: 'connections.open', args: { connectionId: CONNECTION_IDS.stagingShop, newWindow: false } },
       { id: 'connections.open', args: { connectionId: CONNECTION_IDS.stagingShop, newWindow: true } },
