@@ -1,4 +1,4 @@
-import { FT_ERROR_CODES, type CellValue, type FtErrorCode } from '@suite/contracts';
+import { SUITE_ERROR_CODES, type CellValue, type SuiteErrorCode } from '@suite/contracts';
 
 // What the mock understands in query text (spec 03 §13): magic comments, `SELECT … FROM <table> [LIMIT n]`,
 // literal SELECTs and sleeps. Everything else is answered by its classification alone.
@@ -6,7 +6,7 @@ import { FT_ERROR_CODES, type CellValue, type FtErrorCode } from '@suite/contrac
 export interface Magic {
   rows: number | null;
   delayMs: number | null;
-  error: FtErrorCode | null;
+  error: SuiteErrorCode | null;
   notices: string[];
 }
 
@@ -19,8 +19,8 @@ export function parseMagic(text: string): Magic {
     if (key === 'rows' && /^\d+$/.test(value)) magic.rows = Number(value);
     if (key === 'delay' && /^\d+$/.test(value)) magic.delayMs = Number(value);
     if (key === 'error')
-      magic.error = (FT_ERROR_CODES as readonly string[]).includes(value)
-        ? (value as FtErrorCode)
+      magic.error = (SUITE_ERROR_CODES as readonly string[]).includes(value)
+        ? (value as SuiteErrorCode)
         : 'QUERY_ERROR';
     if (key === 'notice' && value !== '') magic.notices.push(value);
   }

@@ -1,4 +1,4 @@
-import { SETTING_KEYS, SettingsSchema, ftError, parseSettingValue, type Settings } from '@suite/contracts';
+import { SETTING_KEYS, SettingsSchema, suiteError, parseSettingValue, type Settings } from '@suite/contracts';
 
 import type { AppStore } from '../types';
 import { fromJson, toJson, type RepoContext } from './context';
@@ -39,7 +39,7 @@ export function createSettingsRepo({ db, open }: RepoContext): AppStore['setting
     },
     set(key, value) {
       open();
-      if (!known.has(key)) throw ftError('INVALID_INPUT', `Unknown setting ${String(key)}`);
+      if (!known.has(key)) throw suiteError('INVALID_INPUT', `Unknown setting ${String(key)}`);
       const parsed = parseSettingValue(key, value);
       upsert.run(key, toJson(parsed));
       cached = null;

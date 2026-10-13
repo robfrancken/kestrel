@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { FtErrorException, SETTING_KEYS, defaultSettings, parseSettingValue } from '../index';
+import { SuiteErrorException, SETTING_KEYS, defaultSettings, parseSettingValue } from '../index';
 
 describe('settings (spec 02 §11)', () => {
   it('defaults every key as the spec table says', () => {
@@ -64,7 +64,7 @@ describe('settings (spec 02 §11)', () => {
       'query.run': { mac: 'Mod+Enter' },
       'app.newWindow': null,
     });
-    expect(() => parseSettingValue('editor.fontSize', 30)).toThrow(FtErrorException);
+    expect(() => parseSettingValue('editor.fontSize', 30)).toThrow(SuiteErrorException);
     expect(() => parseSettingValue('appearance.theme', 'sepia')).toThrow(/appearance\.theme/);
   });
 
@@ -73,7 +73,7 @@ describe('settings (spec 02 §11)', () => {
   it('allows 0 ("unlimited"/"forever") for the history keys', () => {
     expect(parseSettingValue('history.maxEntries', 0)).toBe(0);
     expect(parseSettingValue('history.retentionDays', 0)).toBe(0);
-    expect(() => parseSettingValue('history.maxEntries', -1)).toThrow(FtErrorException);
-    expect(() => parseSettingValue('history.retentionDays', -1)).toThrow(FtErrorException);
+    expect(() => parseSettingValue('history.maxEntries', -1)).toThrow(SuiteErrorException);
+    expect(() => parseSettingValue('history.retentionDays', -1)).toThrow(SuiteErrorException);
   });
 });

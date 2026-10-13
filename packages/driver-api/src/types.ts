@@ -107,7 +107,7 @@ export interface DriverSession {
   /** Postgres pid, MySQL thread id; used by cancel. */
   readonly backendId: string | null;
   readonly introspector: Introspector;
-  /** Executes exactly one statement. Rejects with FtError. */
+  /** Executes exactly one statement. Rejects with SuiteError. */
   execute(sql: string, opts: ExecuteOptions): Promise<ExecuteResult>;
   transactionState(): 'idle' | 'active' | 'failed' | 'unknown';
   currentDatabase(): Promise<string | null>;

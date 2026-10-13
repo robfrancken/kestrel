@@ -30,12 +30,12 @@ Each type is exported twice: as a TypeScript type (`ConnectionConfig`) and as a 
 
 ### Errors
 
-- `FtError`, `FtErrorCode`, `FT_ERROR_CODES`, `FtErrorSchema`: the error every failed request rejects with.
-- `FtErrorException`: a throwable `FtError`. Code throws this class; ports carry the plain object.
-- `ftError(code, message, extras?)`: creates an `FtErrorException`. `retryable` defaults to `false`.
-- `isFtError(value)`: true for a plain `FtError` and for an `FtErrorException`.
-- `toPlainFtError(error)`: a plain copy with only the contract's fields, safe to post on a port.
-- `toFtError(value, fallbackMessage?)`: wraps anything thrown. An unknown error becomes `INTERNAL` with a generic message, so its text never crosses a port.
+- `SuiteError`, `SuiteErrorCode`, `SUITE_ERROR_CODES`, `SuiteErrorSchema`: the error every failed request rejects with.
+- `SuiteErrorException`: a throwable `SuiteError`. Code throws this class; ports carry the plain object.
+- `suiteError(code, message, extras?)`: creates a `SuiteErrorException`. `retryable` defaults to `false`.
+- `isSuiteError(value)`: true for a plain `SuiteError` and for a `SuiteErrorException`.
+- `toPlainSuiteError(error)`: a plain copy with only the contract's fields, safe to post on a port.
+- `toSuiteError(value, fallbackMessage?)`: wraps anything thrown. An unknown error becomes `INTERNAL` with a generic message, so its text never crosses a port.
 
 ### RPC catalogs
 

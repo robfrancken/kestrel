@@ -1,5 +1,5 @@
 import {
-  ftError,
+  suiteError,
   type CellValue,
   type ColumnDefinition,
   type FilterCondition,
@@ -43,7 +43,7 @@ function likeSql(
 
 function conditionSql(engine: MockEngine, c: FilterCondition): string {
   if (c.operator === 'raw') return `(${c.rawSql ?? 'TRUE'})`;
-  if (c.column === null) throw ftError('INVALID_INPUT', `Filter operator ${c.operator} needs a column`);
+  if (c.column === null) throw suiteError('INVALID_INPUT', `Filter operator ${c.operator} needs a column`);
   const col = q(engine, c.column);
   const values = Array.isArray(c.value) ? c.value : c.value === null ? [] : [c.value];
   const value = Array.isArray(c.value) ? (c.value[0] ?? null) : c.value;
@@ -140,13 +140,13 @@ export function rowChangeSql(
   const order = new Map(structure.columns.map((c) => [c.name, c.ordinal]));
   const ordered = (names: string[]): string[] => {
     for (const name of names)
-      if (!order.has(name)) throw ftError('INVALID_INPUT', `Unknown column "${name}" in ${ref.name}`);
+      if (!order.has(name)) throw suiteError('INVALID_INPUT', `Unknown column "${name}" in ${ref.name}`);
     return [...names].sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
   };
   const where = (key: Record<string, CellValue>): string =>
     keyColumns
       .map((c) => {
-        if (!(c in key)) throw ftError('INVALID_INPUT', `Missing key column "${c}"`);
+        if (!(c in key)) throw suiteError('INVALID_INPUT', `Missing key column "${c}"`);
         const v = key[c] ?? null;
         return v === null ? `${q(engine, c)} IS NULL` : `${q(engine, c)} = ${literal(engine, v)}`;
       })

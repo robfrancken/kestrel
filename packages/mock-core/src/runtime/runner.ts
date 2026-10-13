@@ -1,12 +1,12 @@
 import {
-  ftError,
-  FtErrorException,
-  isFtError,
-  toFtError,
+  suiteError,
+  SuiteErrorException,
+  isSuiteError,
+  toSuiteError,
   type CellValue,
   type ColumnMeta,
   type ConfirmationRequired,
-  type FtError,
+  type SuiteError,
   type ResultInfo,
   type SessionKey,
   type SessionState,
@@ -68,8 +68,8 @@ interface Outcome {
 
 const STREAM_THRESHOLD = 20_000;
 
-function queryError(message: string, engineCode: string, at?: number): FtErrorException {
-  return ftError('QUERY_ERROR', message, {
+function queryError(message: string, engineCode: string, at?: number): SuiteErrorException {
+  return suiteError('QUERY_ERROR', message, {
     engineCode,
     ...(at === undefined ? {} : { position: { offset: at, line: 1, column: at + 1 } }),
   });
@@ -80,7 +80,7 @@ function missingTable(
   name: string,
   database: string | null,
   at: number,
-): FtErrorException {
+): SuiteErrorException {
   if (isMysqlFamily(engine)) return queryError(`Table '${database ?? ''}.${name}' doesn't exist`, '1146', at);
   if (engine === 'sqlite') return queryError(`no such table: ${name}`, 'SQLITE_ERROR', at);
   return queryError(`relation "${name}" does not exist`, '42P01', at);
@@ -318,7 +318,7 @@ async function execute(
 }
 
 /** Maps a statement-relative error position to the editor (spec 02 §3: offset after sqlOffset mapping). */
-function placed(error: FtError, params: RunParams, statement: StatementSummary): FtError {
+function placed(error: SuiteError, params: RunParams, statement: StatementSummary): SuiteError {
   if (!error.position) return error;
   const absolute = statement.start + error.position.offset;
   return { ...error, position: { offset: params.sqlOffset + absolute, ...lineColumn(params.sql, absolute) } };
@@ -365,16 +365,16 @@ async function runAll(
     mock.events.toOrigin(origin, 'query.statementStarted', { ...base, startedAt });
     let resultId: string | null = null;
     let outcome: Outcome | null = null;
-    let error: FtError | null = null;
+    let error: SuiteError | null = null;
     let rowCount: number | null = null;
     try {
       if (magic.delayMs !== null) await sleep(magic.delayMs, signal);
       if (magic.error !== null)
-        throw ftError(
+        throw suiteError(
           magic.error,
           magic.error === 'QUERY_ERROR' ? 'mock error requested by -- mock:error' : `Mock ${magic.error}`,
         );
-      if (mock.scenario.queryFailure) throw new FtErrorException(mock.scenario.queryFailure);
+      if (mock.scenario.queryFailure) throw new SuiteErrorException(mock.scenario.queryFailure);
       outcome = await execute(
         mock,
         open,
@@ -416,8 +416,8 @@ async function runAll(
         rowCount = limit;
       }
     } catch (caught) {
-      if (signal.aborted || (isFtError(caught) && caught.code === 'CANCELLED')) halted = 'cancelled';
-      else error = placed(toFtError(caught), params, statement);
+      if (signal.aborted || (isSuiteError(caught) && caught.code === 'CANCELLED')) halted = 'cancelled';
+      else error = placed(toSuiteError(caught), params, statement);
     }
     const durationMs = mock.now().getTime() - t0;
     const finished = error ? 'error' : halted === 'cancelled' ? 'cancelled' : 'ok';

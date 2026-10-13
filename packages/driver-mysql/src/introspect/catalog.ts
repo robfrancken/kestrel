@@ -1,4 +1,4 @@
-import { ftError, type ObjectRef } from '@suite/contracts';
+import { suiteError, type ObjectRef } from '@suite/contracts';
 
 import { reportStatement, type IntrospectOptions } from '@suite/driver-api';
 
@@ -66,7 +66,7 @@ export async function databaseOf(session: CatalogSession, database: string | nul
       () => session.currentDatabase(),
       () => 1,
     ));
-  if (name === null) throw ftError('INVALID_INPUT', 'No database is selected.');
+  if (name === null) throw suiteError('INVALID_INPUT', 'No database is selected.');
   return name;
 }
 

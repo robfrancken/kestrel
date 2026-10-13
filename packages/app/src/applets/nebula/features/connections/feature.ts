@@ -1,4 +1,4 @@
-import { ftError } from '@suite/contracts';
+import { suiteError } from '@suite/contracts';
 import {
   Copy,
   Download,
@@ -28,7 +28,7 @@ import { useConnectionsUiStore } from './stores/ui';
 let shared: FeatureContext | null = null;
 /** The feature context `setup` received; commands run outside components. */
 function feature(): FeatureContext {
-  if (!shared) throw ftError('INTERNAL', 'The connections feature is not set up');
+  if (!shared) throw suiteError('INTERNAL', 'The connections feature is not set up');
   return shared;
 }
 
@@ -42,7 +42,7 @@ const targetIsOpenHere = (ctx: MenuContext): boolean =>
 
 function connectionIdOf(args: { connectionId?: string } | undefined, active: string | null): string {
   const id = args?.connectionId ?? active;
-  if (!id) throw ftError('INVALID_INPUT', 'No connection was given');
+  if (!id) throw suiteError('INVALID_INPUT', 'No connection was given');
   return id;
 }
 

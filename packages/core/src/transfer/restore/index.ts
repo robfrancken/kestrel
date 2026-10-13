@@ -3,7 +3,7 @@ import { stat } from 'node:fs/promises';
 import path from 'node:path';
 
 import {
-  ftError,
+  suiteError,
   type ConfirmationRequired,
   type RestoreOptions,
   type StatementSummary,
@@ -60,7 +60,7 @@ export async function startRestore(
   const file = await stat(filePath).catch((error: unknown) => {
     throw ioError(error, `Opening ${filePath}`);
   });
-  if (!file.isFile()) throw ftError('IO_ERROR', `${filePath} is not a file`);
+  if (!file.isFile()) throw suiteError('IO_ERROR', `${filePath} is not a file`);
   const title = `Restore ${path.basename(filePath)} into ${config.name}`;
 
   /** A token confirms this file, at this size and time, into this database only. */
@@ -79,9 +79,9 @@ export async function startRestore(
 
   if (config.engine === 'sqlite') {
     const target = config.file;
-    if (!target) throw ftError('INVALID_INPUT', `${config.name} has no database file`);
+    if (!target) throw suiteError('INVALID_INPUT', `${config.name} has no database file`);
     if (services.connections.info(connectionId))
-      throw ftError('INVALID_INPUT', `${config.name} is open`, {
+      throw suiteError('INVALID_INPUT', `${config.name} is open`, {
         hint: 'Close the connection to replace its file, or open the backup as a new connection.',
       });
     const allowed = await gate([namingStatement(`-- Replace ${target} with ${filePath}`, true)], null);
@@ -95,10 +95,10 @@ export async function startRestore(
   }
 
   const { restore } = toolsOf(config.engine);
-  if (restore.length === 0) throw ftError('UNSUPPORTED', `Restore is not available for ${config.engine}`);
+  if (restore.length === 0) throw suiteError('UNSUPPORTED', `Restore is not available for ${config.engine}`);
   const endpoint = await services.connections.toolEndpoint(connectionId, params.database, origin);
   const database = params.database ?? endpoint.database;
-  if (database === null) throw ftError('INVALID_INPUT', 'Choose the database to restore into');
+  if (database === null) throw suiteError('INVALID_INPUT', 'Choose the database to restore into');
   const dialect = services.connections.dialect(connectionId);
   const custom = config.engine === 'postgres' && isCustomDump(filePath);
   const tool = await chooseTool(

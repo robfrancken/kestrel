@@ -3,16 +3,16 @@ import { createWriteStream } from 'node:fs';
 import { rename, stat, unlink } from 'node:fs/promises';
 import path from 'node:path';
 
-import { ftError, isFtError, type FtErrorException } from '@suite/contracts';
+import { suiteError, isSuiteError, type SuiteErrorException } from '@suite/contracts';
 
 // File helpers shared by the transfer jobs: IO_ERROR mapping, and output written to a temporary file that is renamed
 // into place on success and removed on cancel or error (WP 2.5 item 2).
 
 /** An IO_ERROR for a failed file operation; the message names the file, never its contents. */
-export function ioError(error: unknown, what: string): FtErrorException {
-  if (isFtError(error)) return error as FtErrorException;
+export function ioError(error: unknown, what: string): SuiteErrorException {
+  if (isSuiteError(error)) return error as SuiteErrorException;
   const code = (error as NodeJS.ErrnoException | null)?.code;
-  return ftError('IO_ERROR', `${what} failed${code ? ` (${code})` : ''}`);
+  return suiteError('IO_ERROR', `${what} failed${code ? ` (${code})` : ''}`);
 }
 
 /** Throws IO_ERROR unless `dir` is an existing folder. */
@@ -20,7 +20,7 @@ export async function requireFolder(dir: string): Promise<void> {
   const info = await stat(dir).catch((error: unknown) => {
     throw ioError(error, `Opening the folder ${dir}`);
   });
-  if (!info.isDirectory()) throw ftError('IO_ERROR', `${dir} is not a folder`);
+  if (!info.isDirectory()) throw suiteError('IO_ERROR', `${dir} is not a folder`);
 }
 
 export interface TempFileWriter {
@@ -73,7 +73,7 @@ export async function createTempFileWriter(target: string): Promise<TempFileWrit
       }
     },
     async commit() {
-      if (state !== 'open') throw ftError('INTERNAL', 'The export file is already closed');
+      if (state !== 'open') throw suiteError('INTERNAL', 'The export file is already closed');
       await new Promise<void>((resolve, reject) => {
         stream.end((error?: Error | null) =>
           error ? reject(ioError(error, `Writing ${target}`)) : resolve(),

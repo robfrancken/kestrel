@@ -1,4 +1,4 @@
-import { ftError, toPlainFtError, type EventPayload, type HistoryEntry } from '@suite/contracts';
+import { suiteError, toPlainSuiteError, type EventPayload, type HistoryEntry } from '@suite/contracts';
 import { createFakeDialect, fakeSql, type DriverDescriptor } from '@suite/driver-api';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -248,7 +248,7 @@ describe('query.run: history, console, schema and session state', () => {
       { connectionId: 'conn-1', database: 'postgres', schema: 'public', ref: null },
     ]);
     fake.server.failures.execute = (sql) =>
-      sql.startsWith('CREATE') ? toPlainFtError(ftError('QUERY_ERROR', 'disk full')) : null;
+      sql.startsWith('CREATE') ? toPlainSuiteError(suiteError('QUERY_ERROR', 'disk full')) : null;
     const run = await runToEnd(fakeSql.generate({ schema: 'public', name: 'more' }, 1));
     expect(run.finished[0]?.status).toBe('error');
     expect(invalidate).toHaveBeenCalledTimes(2);
@@ -272,7 +272,7 @@ describe('query.run: history, console, schema and session state', () => {
 describe('query.run: failures arrive as events', () => {
   it('reports a session that cannot connect as a failed statement, never as a rejected run', async () => {
     const { runToEnd, fake } = await setupQuery();
-    fake.server.failures.connect = toPlainFtError(ftError('CONNECTION_REFUSED', 'refused'));
+    fake.server.failures.connect = toPlainSuiteError(suiteError('CONNECTION_REFUSED', 'refused'));
     const run = await runToEnd('SELECT 1 AS a; SELECT 2 AS b');
     expect(run.finished).toMatchObject([
       { status: 'error', error: { code: 'CONNECTION_REFUSED' } },

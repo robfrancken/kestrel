@@ -1,6 +1,12 @@
-import { ftError, isFtError, type FtError, type FtErrorCode, type FtErrorException } from '@suite/contracts';
+import {
+  suiteError,
+  isSuiteError,
+  type SuiteError,
+  type SuiteErrorCode,
+  type SuiteErrorException,
+} from '@suite/contracts';
 
-// Native errors → FtError (spec 02 §3, WP 1.2 item 8). Messages are the server's or the socket's own text, which
+// Native errors → SuiteError (spec 02 §3, WP 1.2 item 8). Messages are the server's or the socket's own text, which
 // never contains the password.
 
 /** A mysql2 error: a server error carries `errno` and `sqlState`; a socket or protocol error only `code`. */
@@ -18,7 +24,7 @@ export class PublicKeyRetrievalRefused extends Error {
   }
 }
 
-const ERRNO_CODES: Record<number, FtErrorCode> = {
+const ERRNO_CODES: Record<number, SuiteErrorCode> = {
   1044: 'AUTH_FAILED', // access denied to the database at login
   1045: 'AUTH_FAILED',
   1049: 'DATABASE_NOT_FOUND',
@@ -30,7 +36,7 @@ const ERRNO_CODES: Record<number, FtErrorCode> = {
 };
 const SYNTAX_ERROR = 1064;
 
-const SOCKET_CODES: Record<string, FtErrorCode> = {
+const SOCKET_CODES: Record<string, SuiteErrorCode> = {
   ECONNREFUSED: 'CONNECTION_REFUSED',
   ENOTFOUND: 'CONNECTION_REFUSED',
   EAI_AGAIN: 'CONNECTION_REFUSED',
@@ -45,7 +51,7 @@ const SOCKET_CODES: Record<string, FtErrorCode> = {
   HANDSHAKE_NO_SSL_SUPPORT: 'TLS_ERROR',
 };
 
-const RETRYABLE: ReadonlySet<FtErrorCode> = new Set([
+const RETRYABLE: ReadonlySet<SuiteErrorCode> = new Set([
   'CONNECTION_REFUSED',
   'CONNECTION_TIMEOUT',
   'CONNECTION_LOST',
@@ -67,9 +73,9 @@ function isTlsError(code: string | undefined, message: string): boolean {
 const native = (error: unknown): NativeError => (typeof error === 'object' && error !== null ? error : {});
 
 /** The engine extras of a server error: errno as engineCode, SQLSTATE in detail. */
-export function serverExtras(error: unknown): Partial<Omit<FtError, 'code' | 'message'>> {
+export function serverExtras(error: unknown): Partial<Omit<SuiteError, 'code' | 'message'>> {
   const n = native(error);
-  const extras: Partial<Omit<FtError, 'code' | 'message'>> = {};
+  const extras: Partial<Omit<SuiteError, 'code' | 'message'>> = {};
   if (typeof n.errno === 'number') extras.engineCode = String(n.errno);
   const sqlState = text(n.sqlState);
   if (sqlState) extras.detail = `SQLSTATE ${sqlState}`;
@@ -77,20 +83,20 @@ export function serverExtras(error: unknown): Partial<Omit<FtError, 'code' | 'me
 }
 
 /** Errors raised while connecting or by a broken connection. */
-export function mapConnectionError(error: unknown): FtErrorException {
-  if (isFtError(error)) return error as FtErrorException;
+export function mapConnectionError(error: unknown): SuiteErrorException {
+  if (isSuiteError(error)) return error as SuiteErrorException;
   if (error instanceof PublicKeyRetrievalRefused)
-    return ftError('AUTH_FAILED', error.message, { hint: PUBLIC_KEY_HINT });
+    return suiteError('AUTH_FAILED', error.message, { hint: PUBLIC_KEY_HINT });
   const n = native(error);
   const message = text(n.message) ?? 'The connection to the server failed.';
   const code = text(n.code);
   const errno = typeof n.errno === 'number' && text(n.sqlState) ? n.errno : undefined;
-  let mapped: FtErrorCode | undefined = errno !== undefined ? ERRNO_CODES[errno] : undefined;
+  let mapped: SuiteErrorCode | undefined = errno !== undefined ? ERRNO_CODES[errno] : undefined;
   if (!mapped && code) mapped = SOCKET_CODES[code];
   if (!mapped && isTlsError(code, message)) mapped = 'TLS_ERROR';
   if (!mapped && errno !== undefined) mapped = 'QUERY_ERROR';
   mapped ??= 'INTERNAL';
-  return ftError(mapped, message, { ...serverExtras(error), retryable: RETRYABLE.has(mapped) });
+  return suiteError(mapped, message, { ...serverExtras(error), retryable: RETRYABLE.has(mapped) });
 }
 
 export type SyntaxPosition = { offset: number; line: number; column: number } | { line: number };
@@ -137,8 +143,8 @@ export function syntaxErrorPosition(sql: string, message: string): SyntaxPositio
 }
 
 /** Errors from running `statement`. */
-export function mapQueryError(error: unknown, statement: string): FtErrorException {
-  if (isFtError(error)) return error as FtErrorException;
+export function mapQueryError(error: unknown, statement: string): SuiteErrorException {
+  if (isSuiteError(error)) return error as SuiteErrorException;
   const n = native(error);
   const errno = typeof n.errno === 'number' && text(n.sqlState) ? n.errno : undefined;
   if (errno === undefined) return mapConnectionError(error);
@@ -149,5 +155,5 @@ export function mapQueryError(error: unknown, statement: string): FtErrorExcepti
     if (position && 'offset' in position) extras.position = position;
     else if (position) extras.data = { line: position.line };
   }
-  return ftError(ERRNO_CODES[errno] ?? 'QUERY_ERROR', message, extras);
+  return suiteError(ERRNO_CODES[errno] ?? 'QUERY_ERROR', message, extras);
 }

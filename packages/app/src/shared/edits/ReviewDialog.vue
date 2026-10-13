@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { FtError } from '@suite/contracts';
+import type { SuiteError } from '@suite/contracts';
 import type { EditorSettings } from '@suite/sql-editor';
 import type { SqlDialect } from '@suite/sql-tools';
 import {
@@ -24,7 +24,7 @@ const props = withDefaults(
     open: boolean;
     statements: readonly string[];
     warnings?: readonly string[];
-    error?: FtError | null;
+    error?: SuiteError | null;
     dialect: SqlDialect;
     labels: ReviewLabels;
     loading?: boolean;

@@ -1,6 +1,6 @@
 import {
   CORE_METHODS,
-  ftError,
+  suiteError,
   type CoreMethodName,
   type ParsedParamsOf,
   type ResultOf,
@@ -41,7 +41,7 @@ export function defineHandlers(handlers: CoreHandlerMap): CoreHandlerMap {
 /** Handlers that reject with UNSUPPORTED until `wp` implements them (WP 0.2's stub files). */
 export function pendingHandlers(wp: string, methods: readonly CoreMethodName[]): CoreHandlerMap {
   const stub = (method: string) => (): Promise<never> =>
-    Promise.reject(ftError('UNSUPPORTED', `${method} is not implemented yet (WP ${wp})`));
+    Promise.reject(suiteError('UNSUPPORTED', `${method} is not implemented yet (WP ${wp})`));
   return Object.fromEntries(methods.map((method) => [method, stub(method)]));
 }
 
@@ -55,19 +55,19 @@ export function collectHandlers(
   const found = new Map<CoreMethodName, { file: string; handler: CoreHandler<CoreMethodName> }>();
   for (const [path, module] of Object.entries(modules).sort(([a], [b]) => a.localeCompare(b))) {
     const { file, applet } = handlerFile(path);
-    if (!module.default) throw ftError('INTERNAL', `Handler file ${file} has no default export`);
+    if (!module.default) throw suiteError('INTERNAL', `Handler file ${file} has no default export`);
     for (const [method, handler] of Object.entries(module.default)) {
       if (!Object.hasOwn(CORE_METHODS, method))
-        throw ftError('INTERNAL', `Handler file ${file} registers unknown method ${method}`);
+        throw suiteError('INTERNAL', `Handler file ${file} registers unknown method ${method}`);
       if (applet !== null && !method.startsWith(`${applet}.`))
-        throw ftError(
+        throw suiteError(
           'INTERNAL',
           `Handler file ${file} registers ${method}; applet ${applet} registers only ${applet}.* methods`,
         );
       const name = method as CoreMethodName;
       const existing = found.get(name);
       if (existing)
-        throw ftError('INTERNAL', `Method ${method} is registered twice: in ${existing.file} and ${file}`);
+        throw suiteError('INTERNAL', `Method ${method} is registered twice: in ${existing.file} and ${file}`);
       found.set(name, { file, handler });
     }
   }

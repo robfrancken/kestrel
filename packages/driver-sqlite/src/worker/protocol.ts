@@ -16,7 +16,7 @@ export interface OpenOptions {
   busyTimeoutMs: number;
 }
 
-/** A SQLite error as it crosses the thread boundary; the main thread maps it to an FtError. */
+/** A SQLite error as it crosses the thread boundary; the main thread maps it to a SuiteError. */
 export interface WorkerError {
   /** better-sqlite3's `SqliteError.code`, e.g. 'SQLITE_BUSY'; null for errors that are not SQLite's. */
   sqliteCode: string | null;

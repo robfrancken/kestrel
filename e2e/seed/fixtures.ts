@@ -1,4 +1,4 @@
-import type { CellValue, FtError } from '@suite/contracts';
+import type { CellValue, SuiteError } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 
 // Fixture data and a SQL runner over the core client (WP 2.9 item 2). Everything goes through `query.run`, so the
@@ -40,7 +40,7 @@ export const FIXTURE_SQL: Record<FixtureEngine, string[]> = {
 
 export interface StatementOutcome {
   status: 'ok' | 'error' | 'cancelled' | 'skipped';
-  error: FtError | null;
+  error: SuiteError | null;
   rowsAffected: number | null;
   /** The statement's rows, when it returned a result set (at most 5,000). */
   rows: CellValue[][] | null;
@@ -55,7 +55,7 @@ export async function openConnection(core: CoreClient, connectionId: string): Pr
 export class SqlError extends Error {
   constructor(
     readonly sql: string,
-    readonly error: FtError,
+    readonly error: SuiteError,
   ) {
     super(`${error.code}: ${error.message}\n  in: ${sql}`);
   }
@@ -78,7 +78,7 @@ export async function runSql(
     {
       index: number;
       status: StatementOutcome['status'];
-      error: FtError | null;
+      error: SuiteError | null;
       rowsAffected: number | null;
       resultId: string | null;
     }[]

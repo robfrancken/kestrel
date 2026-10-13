@@ -1,6 +1,6 @@
 import type net from 'node:net';
 
-import { ftError, isFtError, type FtError } from '@suite/contracts';
+import { suiteError, isSuiteError, type SuiteError } from '@suite/contracts';
 
 import { MAX_HOPS } from '../config/resolve';
 import { Redactor } from '../redact';
@@ -12,7 +12,7 @@ import { retryWithBackoff } from './reconnect';
 type State = 'connecting' | 'ready' | 'reconnecting' | 'closed';
 
 const describeTarget = (target: SshTunnelOptions['target']) => `${target.host}:${target.port}`;
-const cancelled = () => ftError('CANCELLED', 'The SSH connection was cancelled');
+const cancelled = () => suiteError('CANCELLED', 'The SSH connection was cancelled');
 
 /** A socket accepted while the chain is down: it waits (up to the ready timeout) for the chain to come back. */
 interface Waiting {
@@ -110,7 +110,7 @@ export class Tunnel implements SshTunnel {
     } catch (error) {
       chain.end(true);
       if (this.attempt.signal.aborted) throw cancelled();
-      throw ftError(
+      throw suiteError(
         'SSH_TUNNEL_FAILED',
         `The last SSH hop could not forward to ${describeTarget(this.options.target)}: ${this.redactor.redact((error as Error).message)}`,
         { retryable: true },
@@ -156,7 +156,7 @@ export class Tunnel implements SshTunnel {
   }
 
   /** A hop went away: fail the sockets in flight, keep the local port, and reconnect in the background. */
-  private dropped(chain: Chain, error: FtError): void {
+  private dropped(chain: Chain, error: SuiteError): void {
     if (this.chain !== chain || this.current === 'closed') return;
     this.chain = null;
     chain.end(true);
@@ -177,7 +177,7 @@ export class Tunnel implements SshTunnel {
     } catch (error) {
       if (this.current === 'closed') return;
       // Not worth retrying (authentication, host key, configuration): say why, then close.
-      const reason: FtError = isFtError(error)
+      const reason: SuiteError = isSuiteError(error)
         ? {
             code: error.code,
             message: this.redactor.redact(error.message),
@@ -274,7 +274,7 @@ export class Tunnel implements SshTunnel {
 
 export async function openTunnel(options: SshTunnelOptions): Promise<SshTunnel> {
   if (!Array.isArray(options.hops) || options.hops.length === 0 || options.hops.length > MAX_HOPS) {
-    throw ftError('SSH_CONFIG_ERROR', `An SSH tunnel needs 1–${MAX_HOPS} hops`);
+    throw suiteError('SSH_CONFIG_ERROR', `An SSH tunnel needs 1–${MAX_HOPS} hops`);
   }
   if (options.signal?.aborted) throw cancelled();
   const tunnel = new Tunnel(options);

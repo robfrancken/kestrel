@@ -1,4 +1,4 @@
-import type { FtError, SshAuthMethod } from '@suite/contracts';
+import type { SuiteError, SshAuthMethod } from '@suite/contracts';
 
 // Spec 02 §6.5: the @suite/ssh API. WP 1.5 implements it; WP 1.6 codes against it.
 
@@ -17,7 +17,7 @@ export type SshEvent =
   | { type: 'hopConnecting'; hop: number }
   | { type: 'hopConnected'; hop: number; durationMs: number }
   | { type: 'ready'; localPort: number }
-  | { type: 'dropped'; error: FtError }
+  | { type: 'dropped'; error: SuiteError }
   | { type: 'reconnecting'; attempt: number; delayMs: number }
   | { type: 'reconnected' }
   | { type: 'closed' }

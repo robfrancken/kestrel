@@ -1,4 +1,4 @@
-import { toFtError } from '@suite/contracts';
+import { toSuiteError } from '@suite/contracts';
 
 import { useConnectionsStore } from '../../../../../shell/stores/connections';
 import type { FeatureContext } from '../../../../../shell/types';
@@ -56,7 +56,7 @@ export async function quickConnect(ctx: FeatureContext, url?: string): Promise<v
     ctx.toasts.show({
       kind: 'error',
       title: t('connections.quick.failed'),
-      description: toFtError(error).message,
+      description: toSuiteError(error).message,
     });
   }
 }

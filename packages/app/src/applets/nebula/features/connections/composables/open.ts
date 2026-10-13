@@ -1,4 +1,4 @@
-import { toFtError } from '@suite/contracts';
+import { toSuiteError } from '@suite/contracts';
 
 import { useConnectionsStore } from '../../../../../shell/stores/connections';
 import { useWorkspaceStore } from '../../../../../shell/stores/workspace';
@@ -44,7 +44,7 @@ export async function openConnection(
     return true;
   } catch (error) {
     // A background open's error waits like its progress did, so it doesn't take focus either.
-    ui.opening = { connectionId, name, state: 'error', detail: null, error: toFtError(error), background };
+    ui.opening = { connectionId, name, state: 'error', detail: null, error: toSuiteError(error), background };
     return false;
   } finally {
     off();

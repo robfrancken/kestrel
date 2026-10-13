@@ -3,8 +3,8 @@ import {
   CORE_METHODS,
   defaultSettings,
   type ConnectionConfig,
-  ftError,
-  isFtError,
+  suiteError,
+  isSuiteError,
   type ResultOf,
   type Settings,
 } from '@suite/contracts';
@@ -38,7 +38,7 @@ describe('typed helpers', () => {
       handlers: {
         'settings.get': () => defaultSettings(),
         'connections.get': ({ id }) => {
-          throw ftError('NOT_FOUND', `No connection ${id}`);
+          throw suiteError('NOT_FOUND', `No connection ${id}`);
         },
         'connections.external.detect': () => ({
           sources: [{ source: 'tableplus', found: false, path: null, count: null }],
@@ -87,7 +87,7 @@ describe('typed helpers', () => {
     } catch (caught) {
       error = caught;
     }
-    expect(isFtError(error)).toBe(true);
+    expect(isSuiteError(error)).toBe(true);
     expect(error).toMatchObject({ code: 'INTERNAL' });
     expect((error as { message: string }).message).toMatch(/collides/);
   });

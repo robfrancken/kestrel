@@ -1,4 +1,4 @@
-import { ftError, type CellValue, type FilterCondition, type FilterGroup } from '@suite/contracts';
+import { suiteError, type CellValue, type FilterCondition, type FilterGroup } from '@suite/contracts';
 
 import { compareValues, sameValue, textOf } from './values';
 
@@ -26,7 +26,7 @@ function scalar(value: FilterCondition['value']): CellValue {
 
 function renderCondition(sql: FilterSql, c: FilterCondition): string {
   if (c.operator === 'raw') return `(${c.rawSql ?? 'TRUE'})`;
-  if (c.column === null) throw ftError('INVALID_INPUT', `Filter operator ${c.operator} needs a column`);
+  if (c.column === null) throw suiteError('INVALID_INPUT', `Filter operator ${c.operator} needs a column`);
   const col = sql.quote(c.column);
   const value = scalar(c.value);
   switch (c.operator) {
@@ -96,7 +96,7 @@ const RAW = /^\s*"((?:[^"]|"")+)"\s*(=|<>|<=|>=|<|>)\s*(-?\d+(?:\.\d+)?|'(?:[^']
 function evaluateRaw(rawSql: string, read: (column: string) => CellValue): boolean {
   const match = RAW.exec(rawSql);
   if (!match) {
-    throw ftError('QUERY_ERROR', 'FakeDriver: raw filters must look like "column" > 25', {
+    throw suiteError('QUERY_ERROR', 'FakeDriver: raw filters must look like "column" > 25', {
       engineCode: '42601',
     });
   }
@@ -120,7 +120,7 @@ function evaluateRaw(rawSql: string, read: (column: string) => CellValue): boole
 
 function evaluateCondition(c: FilterCondition, read: (column: string) => CellValue): boolean {
   if (c.operator === 'raw') return evaluateRaw(c.rawSql ?? '', read);
-  if (c.column === null) throw ftError('INVALID_INPUT', `Filter operator ${c.operator} needs a column`);
+  if (c.column === null) throw suiteError('INVALID_INPUT', `Filter operator ${c.operator} needs a column`);
   const cell = read(c.column);
   const value = scalar(c.value);
   const ordered = (test: (order: number) => boolean): boolean => {

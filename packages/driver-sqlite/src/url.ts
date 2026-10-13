@@ -1,4 +1,4 @@
-import { ftError, type ConnectionDraft } from '@suite/contracts';
+import { suiteError, type ConnectionDraft } from '@suite/contracts';
 
 // `connections.parseUrl` for SQLite (spec 02 §5.4, WP 1.3 item 1): `sqlite://` URLs and plain file paths, pure and
 // without I/O. `~` is kept as typed; `connect` expands it, because the home directory is a runtime fact.
@@ -8,7 +8,7 @@ export interface ParsedUrl {
   warnings: string[];
 }
 
-const invalid = (why: string) => ftError('INVALID_INPUT', `Not a valid SQLite URL or path: ${why}`);
+const invalid = (why: string) => suiteError('INVALID_INPUT', `Not a valid SQLite URL or path: ${why}`);
 
 const SCHEME = /^sqlite:/i;
 const WINDOWS_DRIVE = /^[a-z]:[\\/]/i;

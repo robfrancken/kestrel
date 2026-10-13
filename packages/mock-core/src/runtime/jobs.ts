@@ -1,4 +1,4 @@
-import { ftError, type JobInfo, type JobKind } from '@suite/contracts';
+import { suiteError, type JobInfo, type JobKind } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 
 import type { MockState } from './state';
@@ -78,7 +78,7 @@ export class JobStore {
 
   cancel(jobId: string): void {
     const job = this.jobs.get(jobId);
-    if (!job) throw ftError('NOT_FOUND', `Job ${jobId} not found`);
+    if (!job) throw suiteError('NOT_FOUND', `Job ${jobId} not found`);
     if (job.info.status !== 'running') return;
     if (job.timer) clearTimeout(job.timer);
     job.timer = null;

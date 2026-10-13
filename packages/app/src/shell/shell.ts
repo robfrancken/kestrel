@@ -1,4 +1,4 @@
-import { ftError, FtErrorException } from '@suite/contracts';
+import { suiteError, SuiteErrorException } from '@suite/contracts';
 import type { Pinia } from 'pinia';
 import { computed, shallowRef, watch, watchEffect, type ComputedRef, type Ref } from 'vue';
 
@@ -95,7 +95,7 @@ export function createShell(options: ShellOptions): Shell {
   const applets = options.applets ?? [];
   const switchApplet = (appletId: string): void => {
     if (!applets.some((a) => a.id === appletId))
-      throw ftError('NOT_FOUND', `Applet ${appletId} is not registered`);
+      throw suiteError('NOT_FOUND', `Applet ${appletId} is not registered`);
     workspace.setActiveApplet(appletId);
   };
 
@@ -185,8 +185,8 @@ export function createShell(options: ShellOptions): Shell {
           const failure = connections.states[connectionId]?.error;
           if (opened === false)
             throw failure
-              ? new FtErrorException(failure)
-              : ftError('CONNECTION_LOST', `Connection ${connectionId} could not be reopened`);
+              ? new SuiteErrorException(failure)
+              : suiteError('CONNECTION_LOST', `Connection ${connectionId} could not be reopened`);
         } else connections.opened(await core.client.connections.open({ id: connectionId }));
         return true;
       } catch (error) {

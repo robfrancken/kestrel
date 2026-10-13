@@ -1,4 +1,4 @@
-import type { FtError } from '@suite/contracts';
+import type { SuiteError } from '@suite/contracts';
 
 import type { Rng } from '../runtime/random';
 import { CONNECTION_IDS } from './connections';
@@ -19,14 +19,14 @@ export interface Scenario {
   /** Delay between connection-state steps while opening. */
   stepMs: number;
   /** Connections that fail to open or test, by id. */
-  connectFailures: Record<string, FtError>;
+  connectFailures: Record<string, SuiteError>;
   /** When set, every query statement and table page fails with this error. */
-  queryFailure: FtError | null;
+  queryFailure: SuiteError | null;
 }
 
 const none = (): number => 0;
 
-const ERRORS: Record<string, FtError> = {
+const ERRORS: Record<string, SuiteError> = {
   [CONNECTION_IDS.prodEu]: {
     code: 'SSH_AUTH_FAILED',
     message: 'All configured authentication methods failed for deploy@bastion.eu.example.com',

@@ -1,4 +1,4 @@
-import { ftError, type CellValue, type FtErrorException } from '@suite/contracts';
+import { suiteError, type CellValue, type SuiteErrorException } from '@suite/contracts';
 
 // The plain SQL the fake engine understands without a trailer: transaction control, its own functions, SET TIME
 // ZONE, EXPLAIN, and `SELECT <literal> [AS name], …`. Anything else is a syntax error at the first token, with a
@@ -13,11 +13,11 @@ export type PlainStatement =
   | { kind: 'literals'; columns: { name: string; value: CellValue }[] };
 
 /** A QUERY_ERROR at `offset` in `sql`, with 1-based line and column. */
-export function syntaxError(sql: string, offset: number, near: string): FtErrorException {
+export function syntaxError(sql: string, offset: number, near: string): SuiteErrorException {
   const before = sql.slice(0, offset);
   const line = before.split('\n').length;
   const column = offset - before.lastIndexOf('\n');
-  return ftError('QUERY_ERROR', `syntax error at or near "${near}"`, {
+  return suiteError('QUERY_ERROR', `syntax error at or near "${near}"`, {
     engineCode: '42601',
     position: { offset, line, column },
   });

@@ -1,4 +1,4 @@
-import { ftError, type ConfirmationRequired } from '@suite/contracts';
+import { suiteError, type ConfirmationRequired } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { discoverFeatureLocales, discoverFeatures } from '../../../../../shell/registry';
@@ -334,7 +334,7 @@ describe('restore into an open SQLite file', () => {
     vi.spyOn(a.shell.featureContext.dialogs, 'confirm').mockResolvedValue(true);
     overrideCore(a, {
       'transfer.restore': () => {
-        throw ftError('INVALID_INPUT', 'The database file is in use by an open session');
+        throw suiteError('INVALID_INPUT', 'The database file is in use by an open session');
       },
     });
     const execute = vi.spyOn(a.shell.featureContext.commands, 'execute').mockResolvedValue(undefined);
@@ -383,7 +383,7 @@ describe('replace an open SQLite file (XFER-4)', () => {
     vi.spyOn(a.shell.featureContext.dialogs, 'confirm').mockResolvedValue(true);
     overrideCore(a, {
       'transfer.restore': () => {
-        throw ftError('INVALID_INPUT', 'The database file is in use by an open session');
+        throw suiteError('INVALID_INPUT', 'The database file is in use by an open session');
       },
     });
     await type('transfer.restore.path', '/backups/shop-copy.sqlite');

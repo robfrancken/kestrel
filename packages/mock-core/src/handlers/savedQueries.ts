@@ -1,4 +1,4 @@
-import { ftError } from '@suite/contracts';
+import { suiteError } from '@suite/contracts';
 
 import { defineMockHandlers } from '../runtime/define';
 
@@ -12,7 +12,8 @@ export default defineMockHandlers({
   }),
   'savedQueries.save': ({ query }, { mock }) => {
     const existing = query.id === undefined ? undefined : mock.savedQueries.get(query.id);
-    if (query.id !== undefined && !existing) throw ftError('NOT_FOUND', `Saved query ${query.id} not found`);
+    if (query.id !== undefined && !existing)
+      throw suiteError('NOT_FOUND', `Saved query ${query.id} not found`);
     const now = mock.iso();
     const saved = {
       ...query,
@@ -25,12 +26,12 @@ export default defineMockHandlers({
     return structuredClone(saved);
   },
   'savedQueries.delete': ({ id }, { mock }) => {
-    if (!mock.savedQueries.delete(id)) throw ftError('NOT_FOUND', `Saved query ${id} not found`);
+    if (!mock.savedQueries.delete(id)) throw suiteError('NOT_FOUND', `Saved query ${id} not found`);
     mock.persist('savedQueries');
   },
   'savedQueries.saveFolder': ({ folder }, { mock }) => {
     if (folder.id !== undefined && !mock.folders.has(folder.id))
-      throw ftError('NOT_FOUND', `Folder ${folder.id} not found`);
+      throw suiteError('NOT_FOUND', `Folder ${folder.id} not found`);
     const saved = { ...folder, id: folder.id ?? mock.id() };
     mock.folders.set(saved.id, saved);
     mock.persist('savedQueries');
@@ -38,7 +39,7 @@ export default defineMockHandlers({
   },
   'savedQueries.deleteFolder': ({ id }, { mock }) => {
     const folder = mock.folders.get(id);
-    if (!folder) throw ftError('NOT_FOUND', `Folder ${id} not found`);
+    if (!folder) throw suiteError('NOT_FOUND', `Folder ${id} not found`);
     mock.folders.delete(id);
     for (const query of mock.savedQueries.values())
       if (query.folderId === id) query.folderId = folder.parentId;

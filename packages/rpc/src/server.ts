@@ -1,12 +1,12 @@
 import { brand } from '@suite/brand';
 import {
   contractMajor,
-  ftError,
-  toFtError,
-  toPlainFtError,
+  suiteError,
+  toSuiteError,
+  toPlainSuiteError,
   type EventCatalog,
   type EventRouting,
-  type FtError,
+  type SuiteError,
   type MethodCatalog,
   type ParsedParamsOf,
   type PayloadOf,
@@ -50,8 +50,8 @@ export interface RpcServerOptions<C extends MethodCatalog, E extends EventCatalo
   events: E;
   contractVersion: string;
   handlers: Handlers<C, E>;
-  /** Maps a thrown value to the error sent to the client. Default: `toFtError`, which hides unknown errors' text. */
-  toError?: (error: unknown) => FtError;
+  /** Maps a thrown value to the error sent to the client. Default: `toSuiteError`, which hides unknown errors' text. */
+  toError?: (error: unknown) => SuiteError;
   /** Validate every result against the catalog before sending it (spec 02 §4.5: tests only). */
   validateResults?: boolean;
 }
@@ -89,7 +89,7 @@ export function createRpcServer<C extends MethodCatalog, E extends EventCatalog>
   options: RpcServerOptions<C, E>,
 ): RpcServer<E> {
   const { methods, events, contractVersion, handlers } = options;
-  const toError = options.toError ?? ((error: unknown) => toFtError(error));
+  const toError = options.toError ?? ((error: unknown) => toSuiteError(error));
   const connections = new Map<string, Connection>();
   let nextConnection = 1;
 
@@ -106,17 +106,17 @@ export function createRpcServer<C extends MethodCatalog, E extends EventCatalog>
   // Routing is checked at run time too: a broadcast event sent to one window, or the reverse, is a bug.
   const checkRouting = (event: string, routing: EventRouting): void => {
     const spec = Object.hasOwn(events, event) ? events[event] : undefined;
-    if (!spec) throw ftError('INTERNAL', `Unknown event "${event}"`);
+    if (!spec) throw suiteError('INTERNAL', `Unknown event "${event}"`);
     if (spec.routing !== routing)
-      throw ftError('INTERNAL', `Event "${event}" is ${spec.routing}-routed, not ${routing}`);
+      throw suiteError('INTERNAL', `Event "${event}" is ${spec.routing}-routed, not ${routing}`);
   };
 
   const sendEvent = (connection: Connection, event: string, payload: unknown): void => {
     if (connection.handshake === 'ok') send(connection, { t: 'evt', event, payload });
   };
 
-  const respondError = (connection: Connection, id: number, error: FtError): void => {
-    send(connection, { t: 'res', id, ok: false, error: toPlainFtError(error) });
+  const respondError = (connection: Connection, id: number, error: SuiteError): void => {
+    send(connection, { t: 'res', id, ok: false, error: toPlainSuiteError(error) });
   };
 
   async function handleRequest(
@@ -140,7 +140,7 @@ export function createRpcServer<C extends MethodCatalog, E extends EventCatalog>
     const spec = Object.hasOwn(methods, method) ? methods[method] : undefined;
     const handler = Object.hasOwn(handlers, method) ? handlers[method] : undefined;
     if (!spec || !handler) {
-      respondError(connection, id, ftError('UNSUPPORTED', `Method ${method} is not supported`));
+      respondError(connection, id, suiteError('UNSUPPORTED', `Method ${method} is not supported`));
       return;
     }
     const parsed = spec.params.safeParse(request.params);
@@ -148,7 +148,7 @@ export function createRpcServer<C extends MethodCatalog, E extends EventCatalog>
       respondError(
         connection,
         id,
-        ftError('INVALID_INPUT', `Invalid params for ${method}`, {
+        suiteError('INVALID_INPUT', `Invalid params for ${method}`, {
           detail: parsed.error.issues
             .map((issue) => `${issue.path.join('.') || '(root)'}: ${issue.message}`)
             .join('; '),
@@ -176,7 +176,7 @@ export function createRpcServer<C extends MethodCatalog, E extends EventCatalog>
         const checked = spec.result.safeParse(result);
         if (!checked.success) {
           const detail = checked.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
-          respondError(connection, id, ftError('INTERNAL', `Invalid result from ${method}`, { detail }));
+          respondError(connection, id, suiteError('INTERNAL', `Invalid result from ${method}`, { detail }));
           return;
         }
       }
@@ -185,7 +185,7 @@ export function createRpcServer<C extends MethodCatalog, E extends EventCatalog>
       respondError(
         connection,
         id,
-        controller.signal.aborted ? ftError('CANCELLED', 'Cancelled') : toError(error),
+        controller.signal.aborted ? suiteError('CANCELLED', 'Cancelled') : toError(error),
       );
     } finally {
       connection.inFlight.delete(id);

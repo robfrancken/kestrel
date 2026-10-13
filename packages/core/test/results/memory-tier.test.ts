@@ -1,4 +1,4 @@
-import type { CellValue, FtError } from '@suite/contracts';
+import type { CellValue, SuiteError } from '@suite/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { columns, numbered, origin, testStore, type TestStore } from './helpers';
@@ -15,7 +15,7 @@ const create = (names = ['id', 'label'], runId: string | null = 'run-1') =>
   t.store.create({ columns: columns(...names), runId, statementIndex: 0, origin });
 
 const KB = 1024;
-const notFound = { code: 'NOT_FOUND' } satisfies Partial<FtError>;
+const notFound = { code: 'NOT_FOUND' } satisfies Partial<SuiteError>;
 
 describe('create, append and info', () => {
   it('creates a writer with a fresh id and an empty, loading result', () => {

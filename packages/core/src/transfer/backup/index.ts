@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { rename } from 'node:fs/promises';
 import path from 'node:path';
 
-import { ftError, type BackupOptions } from '@suite/contracts';
+import { suiteError, type BackupOptions } from '@suite/contracts';
 
 import type { CoreServices, OriginPort } from '../../services';
 import { throwIfCancelled } from '../common';
@@ -39,7 +39,7 @@ export async function startBackup(
 
   if (config.engine === 'sqlite') {
     const source = config.file;
-    if (!source) throw ftError('INVALID_INPUT', `${config.name} has no database file`);
+    if (!source) throw suiteError('INVALID_INPUT', `${config.name} has no database file`);
     const info = services.jobs.start('backup', { connectionId, title, origin }, async (job) => {
       const { pages, pageSize } = await backupSqlite(source, filePath, job.signal, (done, total, size) =>
         job.progress({ processed: done * size, total: total * size, unit: 'bytes' }),
@@ -50,12 +50,12 @@ export async function startBackup(
   }
 
   const { dump } = toolsOf(config.engine);
-  if (dump.length === 0) throw ftError('UNSUPPORTED', `Backup is not available for ${config.engine}`);
+  if (dump.length === 0) throw suiteError('UNSUPPORTED', `Backup is not available for ${config.engine}`);
   const endpoint = await services.connections.toolEndpoint(connectionId, params.database, origin);
   const tool = await chooseTool(services, connectionId, dump);
   const database = params.database ?? endpoint.database;
   if (database === null && config.engine !== 'postgres')
-    throw ftError('INVALID_INPUT', 'Choose the database to back up');
+    throw suiteError('INVALID_INPUT', 'Choose the database to back up');
 
   const info = services.jobs.start('backup', { connectionId, title, origin }, async (job) => {
     const temp = tempNear(filePath);

@@ -32,7 +32,7 @@ describe('shared components', () => {
     ).toBe(true);
   });
 
-  it('shows an FtError’s parts and copies them', async () => {
+  it('shows a SuiteError’s parts and copies them', async () => {
     const writeText = vi.fn(() => Promise.resolve());
     const wrapper = mount(ErrorBlock, {
       props: {

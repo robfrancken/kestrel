@@ -1,4 +1,4 @@
-import { ftError } from '@suite/contracts';
+import { suiteError } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { WorkerClient } from '../src/worker/client';
@@ -16,7 +16,7 @@ const memory: OpenOptions = {
 
 const clients: WorkerClient[] = [];
 afterEach(() => {
-  for (const client of clients.splice(0)) client.terminate(ftError('CANCELLED', 'test over'));
+  for (const client of clients.splice(0)) client.terminate(suiteError('CANCELLED', 'test over'));
 });
 
 async function start(options: OpenOptions = memory): Promise<WorkerClient> {
@@ -73,7 +73,7 @@ describe('WorkerClient', () => {
     );
     await new Promise((resolve) => setTimeout(resolve, 100));
     const started = performance.now();
-    client.terminate(ftError('CANCELLED', 'stopped'));
+    client.terminate(suiteError('CANCELLED', 'stopped'));
     await expect(pending).rejects.toMatchObject({ code: 'CANCELLED' });
     expect(performance.now() - started).toBeLessThan(100);
     expect(client.running).toBe(false);
@@ -84,7 +84,7 @@ describe('WorkerClient', () => {
     const client = await start();
     await client.query('SELECT 1');
     expect(client.running).toBe(true);
-    client.terminate(ftError('CANCELLED', 'stopped'));
+    client.terminate(suiteError('CANCELLED', 'stopped'));
     await client.exited;
   });
 

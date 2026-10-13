@@ -19,7 +19,7 @@ WP 1.4 replaced WP 0.2's placeholder internals without changing the API; `src/__
 - **MySQL `DELIMITER`.** The directive line belongs to no statement; statements then end with the active delimiter, even right after a word (`END$$`). A routine written without `DELIMITER` splits at each `;`, as the mysql client would.
 - **MySQL executable comments.** `/*!50003 … */` (and MariaDB's `/*M!100100 … */`) are code: the markers are `other` tokens and their content is lexed and classified as SQL.
 - **psql.** A meta-command line at a statement's start (`\connect db`, pg_dump's `\restrict …`) is a statement of its own, so nothing is silently dropped: it classifies as `unknown`, and an importer can recognise and skip it. The data lines after `COPY … FROM STDIN;`, up to `\.`, belong to no statement.
-- **Stream.** `createStatementStream` reads each chunk once and keeps only the unfinished statement (or the unfinished token between statements), so memory is bounded by the largest statement. Its result equals `splitStatements` on the whole text for any chunking. `push()` after `end()` throws an `FtError` with code `INTERNAL`.
+- **Stream.** `createStatementStream` reads each chunk once and keeps only the unfinished statement (or the unfinished token between statements), so memory is bounded by the largest statement. Its result equals `splitStatements` on the whole text for any chunking. `push()` after `end()` throws a `SuiteError` with code `INTERNAL`.
 
 ## Data-modifying statements and their classification
 
@@ -91,6 +91,6 @@ tokenize(sql, dialect): Token[];
   - `deleteAll`: the same for `DELETE`, which also gets `missingWhere`.
   - `disablesReadOnly`: a statement that turns off read-only mode.
   - `unknownStatement`: an unrecognised statement. This reason alone doesn't make it destructive.
-- **`formatSql`.** Wraps `sql-formatter` with the dialect's language, keyword case and indent. It throws an `FtError` with code `INVALID_INPUT` when the formatter can't parse the input, and also when the output wouldn't be the same SQL: different statements, a changed token or a lost comment (`sql-formatter` turns a MySQL `DELIMITER //` script into `/ /`). The message doesn't quote the SQL.
+- **`formatSql`.** Wraps `sql-formatter` with the dialect's language, keyword case and indent. It throws a `SuiteError` with code `INVALID_INPUT` when the formatter can't parse the input, and also when the output wouldn't be the same SQL: different statements, a changed token or a lost comment (`sql-formatter` turns a MySQL `DELIMITER //` script into `/ /`). The message doesn't quote the SQL.
 - **`quoteIdentifier`.** Always quotes (spec 02 §7.5): double quotes for Postgres, SQLite and generic SQL, backticks for MySQL and MariaDB. Quote characters inside the name are doubled; a NUL character is refused with `INVALID_INPUT`.
 - **`tokenize`.** Returns tokens that cover the input exactly, with no gaps or overlaps, by the dialect rules above. Numbers include `0x1F`, `0b101` and `0o17`.

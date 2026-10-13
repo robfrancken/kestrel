@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { toFtError, type FtError } from '@suite/contracts';
+import { toSuiteError, type SuiteError } from '@suite/contracts';
 import {
   CommonButton,
   CommonCheckbox,
@@ -36,7 +36,7 @@ const target = computed(() =>
 const path = shallowRef('');
 const stopOnError = shallowRef(true);
 const busy = shallowRef(false);
-const error = shallowRef<FtError | null>(null);
+const error = shallowRef<SuiteError | null>(null);
 const summary = shallowRef<string | null>(null);
 
 watch(
@@ -80,7 +80,7 @@ async function start(): Promise<void> {
       await jobs.started(ctx.core);
     }
   } catch (e) {
-    error.value = toFtError(e);
+    error.value = toSuiteError(e);
   } finally {
     busy.value = false;
   }

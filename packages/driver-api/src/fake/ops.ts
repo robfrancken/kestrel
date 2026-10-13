@@ -1,5 +1,5 @@
 import {
-  ftError,
+  suiteError,
   type CellValue,
   type EditValue,
   type FilterGroup,
@@ -64,7 +64,7 @@ export function readOp(sql: string): FakeOp | null {
   try {
     return JSON.parse(sql.slice(at + TRAILER.length)) as FakeOp;
   } catch {
-    throw ftError('QUERY_ERROR', 'FakeDriver: damaged statement trailer', { engineCode: '42601' });
+    throw suiteError('QUERY_ERROR', 'FakeDriver: damaged statement trailer', { engineCode: '42601' });
   }
 }
 

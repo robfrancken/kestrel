@@ -1,5 +1,5 @@
 import {
-  ftError,
+  suiteError,
   type CellValue,
   type CORE_METHODS,
   type ParsedParamsOf,
@@ -64,7 +64,7 @@ export async function page(
     throw error;
   }
   const opened = writer as ResultWriter | null;
-  if (!opened) throw ftError('INTERNAL', 'The table page returned no columns');
+  if (!opened) throw suiteError('INTERNAL', 'The table page returned no columns');
   opened.complete({ truncated: false });
 
   let notEditableReason: ResultInfo['notEditableReason'] = 'readOnly';

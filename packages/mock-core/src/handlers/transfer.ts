@@ -1,4 +1,4 @@
-import { ftError, type ObjectRef, type ToolStatus } from '@suite/contracts';
+import { suiteError, type ObjectRef, type ToolStatus } from '@suite/contracts';
 
 import { asMockEngine, quoteIdentifier, type MockEngine } from '../fixtures/engines';
 import { defineMockHandlers } from '../runtime/define';
@@ -110,7 +110,7 @@ export default defineMockHandlers({
   }),
   'transfer.importCsv': ({ filePath, target, confirmationToken }, { mock, origin }) => {
     const connectionId = target.kind === 'existing' ? target.ref.connectionId : [...mock.open.keys()][0];
-    if (connectionId === undefined) throw ftError('INVALID_INPUT', 'Open a connection to import into');
+    if (connectionId === undefined) throw suiteError('INVALID_INPUT', 'Open a connection to import into');
     const engine = asMockEngine(mock.connection(connectionId).engine);
     const name = target.kind === 'existing' ? target.ref.name : target.table.name;
     const statements = [
@@ -179,7 +179,7 @@ export default defineMockHandlers({
     if (engine !== 'sqlite') mock.ready(connectionId);
     else if (mock.open.has(connectionId)) {
       const { name } = mock.connection(connectionId);
-      throw ftError('INVALID_INPUT', `${name} is open`, {
+      throw suiteError('INVALID_INPUT', `${name} is open`, {
         hint: 'Close the connection to replace its file, or open the backup as a new connection.',
       });
     }

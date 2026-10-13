@@ -3,7 +3,7 @@ import type {
   ConnectionGroup,
   ConnectionInfo,
   ConnectionState,
-  FtError,
+  SuiteError,
 } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import { defineStore } from 'pinia';
@@ -17,7 +17,7 @@ import { useWorkspaceStore } from './workspace';
 export const useConnectionsStore = defineStore('connections', () => {
   const connections = shallowRef<ConnectionConfig[]>([]);
   const groups = shallowRef<ConnectionGroup[]>([]);
-  const states = ref<Record<string, { state: ConnectionState; error: FtError | null }>>({});
+  const states = ref<Record<string, { state: ConnectionState; error: SuiteError | null }>>({});
   const infos = shallowRef<Record<string, ConnectionInfo>>({});
 
   const byId = (id: string | null): ConnectionConfig | null =>

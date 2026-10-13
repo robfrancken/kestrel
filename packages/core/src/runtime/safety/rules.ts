@@ -1,8 +1,8 @@
 import {
-  ftError,
-  toPlainFtError,
+  suiteError,
+  toPlainSuiteError,
   type EnvironmentTag,
-  type FtError,
+  type SuiteError,
   type SafeModeLevel,
   type SafetyOrigin,
   type StatementSummary,
@@ -11,7 +11,7 @@ import { tokenize } from '@suite/sql-tools';
 
 // The safety gate's rules (spec 01 §4.5): what a level does with a set of classified statements from an origin.
 
-export type Decision = 'allow' | 'confirm' | { reject: FtError };
+export type Decision = 'allow' | 'confirm' | { reject: SuiteError };
 
 const isRead = (s: StatementSummary): boolean =>
   s.classification.kind === 'read' && !s.classification.reasons.includes('disablesReadOnly');
@@ -28,10 +28,10 @@ function modifyingCte(s: StatementSummary): boolean {
 
 const isDestructive = (s: StatementSummary): boolean => s.classification.destructive || modifyingCte(s);
 
-function readOnlyViolation(origin: SafetyOrigin): { reject: FtError } {
+function readOnlyViolation(origin: SafetyOrigin): { reject: SuiteError } {
   return {
-    reject: toPlainFtError(
-      ftError(
+    reject: toPlainSuiteError(
+      suiteError(
         'READ_ONLY_VIOLATION',
         origin === 'app' ? 'This operation may only read' : 'This connection is read-only',
         { hint: 'Change the connection’s safe mode to run statements that write.' },

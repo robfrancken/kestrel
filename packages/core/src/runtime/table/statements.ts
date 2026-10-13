@@ -1,5 +1,5 @@
 import {
-  ftError,
+  suiteError,
   type CellValue,
   type ColumnMeta,
   type ObjectRef,
@@ -35,7 +35,8 @@ export async function checkAppReads(
   statements: StatementSummary[],
 ): Promise<void> {
   const gate = await safety.check({ connectionId, sessionKey, statements, origin: 'app' });
-  if (!('allowed' in gate)) throw ftError('INTERNAL', 'The safety gate asked to confirm a read by the app');
+  if (!('allowed' in gate))
+    throw suiteError('INTERNAL', 'The safety gate asked to confirm a read by the app');
 }
 
 /** The `browse` session on the ref's database (the default one when it has none). */

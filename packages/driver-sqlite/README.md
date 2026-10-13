@@ -43,7 +43,7 @@ To make sure a cancelled write never lands, a write that runs outside a transact
 
 ## Errors
 
-| SQLite                            | FtError                                                                                                                             |
+| SQLite                            | SuiteError                                                                                                                          |
 | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `SQLITE_CANTOPEN`                 | `NOT_FOUND` when the file (or, with `create`, its folder) is missing; otherwise `IO_ERROR`                                          |
 | `SQLITE_NOTADB`                   | `IO_ERROR`                                                                                                                          |

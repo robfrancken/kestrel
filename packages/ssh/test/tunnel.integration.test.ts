@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { ftError } from '@suite/contracts';
+import { suiteError } from '@suite/contracts';
 import { GENERATED_DIR } from '@suite/test-env';
 import { afterAll, describe, expect, it } from 'vitest';
 
@@ -201,7 +201,7 @@ describe('host keys', () => {
 
   it('passes on the error the core throws, such as SSH_HOST_KEY_MISMATCH', async () => {
     const options = tunnelOptions([bastionA()], PG14);
-    options.verifyHostKey.mockRejectedValue(ftError('SSH_HOST_KEY_MISMATCH', 'The host key changed'));
+    options.verifyHostKey.mockRejectedValue(suiteError('SSH_HOST_KEY_MISMATCH', 'The host key changed'));
     const error = await failure(openTunnel(options));
     expect(error).toMatchObject({ code: 'SSH_HOST_KEY_MISMATCH', message: 'The host key changed' });
   });

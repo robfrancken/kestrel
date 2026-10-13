@@ -1,4 +1,4 @@
-import { FtErrorException, isFtError, method, NoParams } from '@suite/contracts';
+import { SuiteErrorException, isSuiteError, method, NoParams } from '@suite/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
@@ -53,12 +53,12 @@ describe.each(TRANSPORT_KINDS)('RPC over %s', (kind) => {
   });
 
   describe('errors', () => {
-    it('rejects with the handler’s FtError, every field intact', async () => {
+    it('rejects with the handler’s SuiteError, every field intact', async () => {
       const error: unknown = await client.math
         .fail({ code: 'NOT_FOUND', message: 'No such table' })
         .catch((e: unknown) => e);
-      expect(error).toBeInstanceOf(FtErrorException);
-      expect(isFtError(error)).toBe(true);
+      expect(error).toBeInstanceOf(SuiteErrorException);
+      expect(isSuiteError(error)).toBe(true);
       expect(error).toMatchObject({
         code: 'NOT_FOUND',
         message: 'No such table',
@@ -96,7 +96,7 @@ describe.each(TRANSPORT_KINDS)('RPC over %s', (kind) => {
     it('rejects bad params with INVALID_INPUT and names the field', async () => {
       const error: unknown = await client.math.add({ a: 'one' } as never).catch((e: unknown) => e);
       expect(error).toMatchObject({ code: 'INVALID_INPUT' });
-      const { detail, data } = error as FtErrorException;
+      const { detail, data } = error as SuiteErrorException;
       expect(detail).toContain('a:');
       expect(data).toEqual({ issues: [expect.objectContaining({ path: ['a'] })] });
       expect(harness.probe.arrivals).toEqual([]);
@@ -180,9 +180,9 @@ describe.each(TRANSPORT_KINDS)('RPC over %s', (kind) => {
       } catch (caught) {
         error = caught;
       }
-      expect(isFtError(error)).toBe(true);
+      expect(isSuiteError(error)).toBe(true);
       expect(error).toMatchObject({ code: 'INTERNAL' });
-      expect((error as FtErrorException).message).toMatch(/origin-routed/);
+      expect((error as SuiteErrorException).message).toMatch(/origin-routed/);
       await expect(client.events.badRoute()).rejects.toMatchObject({ code: 'INTERNAL' });
     });
 
@@ -314,7 +314,7 @@ describe.each(TRANSPORT_KINDS)('RPC over %s', (kind) => {
   });
 
   describe('transport failures (spec 04 §7: unknown errors stay off the port)', () => {
-    it('rejects a call with an FtError when transport.send throws, and the client keeps working', async () => {
+    it('rejects a call with a SuiteError when transport.send throws, and the client keeps working', async () => {
       const [clientSide, serverSide] = harness.pair();
       harness.server.connect(serverSide);
       let failNext = true;
@@ -336,7 +336,7 @@ describe.each(TRANSPORT_KINDS)('RPC over %s', (kind) => {
       await expect(client.math.add({ a: 2 })).resolves.toBe(2);
     });
 
-    it('settles a queued request with an FtError when the handshake flush fails to send it, then flushes the rest', async () => {
+    it('settles a queued request with a SuiteError when the handshake flush fails to send it, then flushes the rest', async () => {
       const [clientSide, serverSide] = harness.pair();
       let failNext = true;
       const flaky: RpcTransport = {

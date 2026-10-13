@@ -1,6 +1,6 @@
 import { checkServerIdentity, type TLSSocket } from 'node:tls';
 
-import { ftError } from '@suite/contracts';
+import { suiteError } from '@suite/contracts';
 import type { ConnectParams, ServerInfo } from '@suite/driver-api';
 import mysql, { type AuthPlugin, type Connection, type ConnectionOptions, type SslOptions } from 'mysql2';
 
@@ -35,7 +35,7 @@ const KEY_REQUESTS: Record<string, Buffer> = {
 function guardedPlugin(name: string, allowRetrieval: boolean): AuthPlugin {
   const factory = (mysql as unknown as { authPlugins: Record<string, (options: object) => AuthPlugin> })
     .authPlugins[name];
-  if (!factory) throw ftError('INTERNAL', `mysql2 has no ${name} plugin`);
+  if (!factory) throw suiteError('INTERNAL', `mysql2 has no ${name} plugin`);
   const request = KEY_REQUESTS[name] ?? Buffer.alloc(0);
   return (meta) => {
     const inner = factory({})(meta);
@@ -116,20 +116,20 @@ function checkHostName(connection: Connection, servername: string): void {
 
 function open(params: ConnectParams, ssl: SslOptions | undefined, signal: AbortSignal): Promise<Connection> {
   return new Promise((resolve, reject) => {
-    if (signal.aborted) return reject(ftError('CANCELLED', 'Connecting was cancelled.'));
+    if (signal.aborted) return reject(suiteError('CANCELLED', 'Connecting was cancelled.'));
     let connection: Connection;
     try {
       connection = mysql.createConnection(connectionOptions(params, ssl));
     } catch (error) {
       return reject(
-        ftError('INVALID_INPUT', error instanceof Error ? error.message : 'Invalid connection settings.'),
+        suiteError('INVALID_INPUT', error instanceof Error ? error.message : 'Invalid connection settings.'),
       );
     }
     if (ssl && params.ssl.mode === 'verify-full')
       checkHostName(connection, params.ssl.servername || params.host || 'localhost');
     const onAbort = () => {
       connection.destroy();
-      reject(ftError('CANCELLED', 'Connecting was cancelled.'));
+      reject(suiteError('CANCELLED', 'Connecting was cancelled.'));
     };
     signal.addEventListener('abort', onAbort, { once: true });
     connection.once('connect', () => {
@@ -184,7 +184,7 @@ export async function connectMysql(
           : `SET SESSION max_execution_time = ${Math.round(params.statementTimeoutMs)}`,
       );
     }
-    if (signal.aborted) throw ftError('CANCELLED', 'Connecting was cancelled.');
+    if (signal.aborted) throw suiteError('CANCELLED', 'Connecting was cancelled.');
     return session;
   } catch (error) {
     await session.close().catch(() => undefined);

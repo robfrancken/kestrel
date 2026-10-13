@@ -1,4 +1,4 @@
-import { ftError } from '@suite/contracts';
+import { suiteError } from '@suite/contracts';
 import { createVNode, inject, render, type App, type Component } from 'vue';
 
 import { SHELL_KEY } from '../../../../../shell/use-shell';
@@ -29,7 +29,7 @@ export function createHost(ctx: FeatureContext, component: Component, props: Rec
     ensure() {
       if (container) return;
       const app = appFor(ctx);
-      if (!app) throw ftError('INTERNAL', 'Open Anything ran before the app mounted');
+      if (!app) throw suiteError('INTERNAL', 'Open Anything ran before the app mounted');
       container = document.createElement('div');
       container.dataset['testid'] = 'openAnything.host';
       document.body.append(container);

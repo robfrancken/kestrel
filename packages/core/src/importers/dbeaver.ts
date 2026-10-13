@@ -2,7 +2,7 @@ import { createDecipheriv } from 'node:crypto';
 import path from 'node:path';
 
 import {
-  ftError,
+  suiteError,
   type ConnectionDraft,
   type EngineId,
   type SecretKey,
@@ -214,12 +214,12 @@ export const dbeaver: Importer = {
     try {
       parsed = JSON.parse(data.toString('utf8')) as unknown;
     } catch (error) {
-      throw ftError('INVALID_INPUT', `${path.basename(file)} could not be read`, {
+      throw suiteError('INVALID_INPUT', `${path.basename(file)} could not be read`, {
         detail: (error as Error).message,
       });
     }
     if (!isRecord(parsed) || !isRecord(parsed['connections']))
-      throw ftError('INVALID_INPUT', `${path.basename(file)} is not a DBeaver data-sources.json`);
+      throw suiteError('INVALID_INPUT', `${path.basename(file)} is not a DBeaver data-sources.json`);
     // Never touched without opt-in (spec wp/2.8: secrets only with explicit opt-in).
     const credentials = includeSecrets ? await readCredentials(file) : {};
 

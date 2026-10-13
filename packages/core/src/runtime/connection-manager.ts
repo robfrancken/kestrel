@@ -1,14 +1,14 @@
 import { readFile as readFileFromDisk } from 'node:fs/promises';
 
 import {
-  ftError,
-  FtErrorException,
-  toFtError,
+  suiteError,
+  SuiteErrorException,
+  toSuiteError,
   type ConnectionConfig,
   type ConnectionDraft,
   type ConnectionInfo,
   type ConnectionState,
-  type FtError,
+  type SuiteError,
   type TestResult,
 } from '@suite/contracts';
 import type { DriverDescriptor } from '@suite/driver-api';
@@ -58,7 +58,7 @@ export interface RuntimeConnectionManager extends ConnectionManager {
     opts?: { database?: string | null },
   ): Promise<RuntimeSession>;
   invalidate(connectionId: string): void;
-  connectionState(connectionId: string): { state: ConnectionState; error: FtError | null };
+  connectionState(connectionId: string): { state: ConnectionState; error: SuiteError | null };
   releaseOrigin(origin: OriginPort): Promise<void>;
   /** The open runtime of a connection; NOT_FOUND when it isn't open. */
   ready(connectionId: string): ConnectionRuntime;
@@ -86,7 +86,7 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
 
   const configOf = (connectionId: string): ConnectionConfig => {
     const config = store.connections.get(connectionId);
-    if (!config) throw ftError('NOT_FOUND', `Connection ${connectionId} not found`);
+    if (!config) throw suiteError('NOT_FOUND', `Connection ${connectionId} not found`);
     return config;
   };
 
@@ -125,7 +125,7 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
     /** After every wait: stop if the last window let go meanwhile, so nothing connects for nobody. */
     const stillWanted = (): void => {
       if (controller.signal.aborted || runtimes.get(config.id) !== runtime)
-        throw ftError('CANCELLED', 'The connection was closed while it was opening');
+        throw suiteError('CANCELLED', 'The connection was closed while it was opening');
     };
     try {
       if (previous) await previous.shutdown();
@@ -155,7 +155,7 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
       }
       // Captured once: a connection with hops never falls back to connecting directly.
       const tunnel = runtime.tunnel;
-      if (hops.length > 0 && !tunnel) throw ftError('CANCELLED', 'The SSH tunnel is gone');
+      if (hops.length > 0 && !tunnel) throw suiteError('CANCELLED', 'The SSH tunnel is gone');
       runtime.setState('connecting');
       runtime.password = seal(await secrets.get(config.id, 'dbPassword', origin, attempt));
       stillWanted();
@@ -219,8 +219,8 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
     } catch (error) {
       const wanted = !controller.signal.aborted && runtimes.get(config.id) === runtime;
       const failure = wanted
-        ? toFtError(error, 'Opening the connection failed')
-        : toFtError(ftError('CANCELLED', 'The connection was closed while it was opening'));
+        ? toSuiteError(error, 'Opening the connection failed')
+        : toSuiteError(suiteError('CANCELLED', 'The connection was closed while it was opening'));
       logger.warn('Opening a connection failed', { connectionId: config.id, code: failure.code });
       runtime.abortOpen = null;
       await runtime.shutdown();
@@ -228,7 +228,7 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
         runtime.origins.clear();
         runtime.setState('error', undefined, failure);
       }
-      throw new FtErrorException(failure);
+      throw new SuiteErrorException(failure);
     }
   };
 
@@ -256,7 +256,7 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
         config = configOf(connectionId);
         descriptor = drivers.get(config.engine);
       } catch (error) {
-        return Promise.reject(error instanceof Error ? error : new FtErrorException(toFtError(error)));
+        return Promise.reject(error instanceof Error ? error : new SuiteErrorException(toSuiteError(error)));
       }
       const existing = runtimes.get(connectionId);
       if (existing?.info && (existing.state === 'ready' || existing.state === 'reconnecting')) {

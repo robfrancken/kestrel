@@ -1,5 +1,5 @@
 import {
-  ftError,
+  suiteError,
   type CellValue,
   type FilterCondition,
   type FilterGroup,
@@ -31,7 +31,7 @@ const scalar = (value: FilterCondition['value']): CellValue =>
 
 function condition(c: FilterCondition): string {
   if (c.operator === 'raw') return `(${c.rawSql ?? '1'})`;
-  if (c.column === null) throw ftError('INVALID_INPUT', `The filter ${c.operator} needs a column`);
+  if (c.column === null) throw suiteError('INVALID_INPUT', `The filter ${c.operator} needs a column`);
   const col = quoteIdentifier(c.column);
   const value = scalar(c.value);
   switch (c.operator) {

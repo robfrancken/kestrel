@@ -1,8 +1,8 @@
 import {
-  isFtError,
+  isSuiteError,
   type CellValue,
   type ConfirmationRequired,
-  type FtError,
+  type SuiteError,
   type ObjectRef,
   type RowChange,
 } from '@suite/contracts';
@@ -45,7 +45,7 @@ export type CommitOutcome =
   | { status: 'cancelled' }
   /** Nothing ran: the changes differ from the preview, or the core wants a fresh review. */
   | { status: 'stale' }
-  | { status: 'failed'; error: FtError };
+  | { status: 'failed'; error: SuiteError };
 
 export interface EditCommit {
   preview(): Promise<ReviewState>;
@@ -55,8 +55,8 @@ export interface EditCommit {
   reset(): void;
 }
 
-const asFtError = (cause: unknown): FtError =>
-  isFtError(cause)
+const asSuiteError = (cause: unknown): SuiteError =>
+  isSuiteError(cause)
     ? cause
     : { code: 'INTERNAL', message: cause instanceof Error ? cause.message : String(cause), retryable: false };
 
@@ -147,7 +147,7 @@ export function createEditCommit(
         return outcome;
       } catch (cause) {
         previewed = null;
-        return { status: 'failed', error: asFtError(cause) };
+        return { status: 'failed', error: asSuiteError(cause) };
       }
     },
   };

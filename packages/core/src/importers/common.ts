@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 
 import { withBrand } from '@suite/brand';
 import {
-  ftError,
+  suiteError,
   type ConnectionDraft,
   type EngineId,
   type EnvironmentTag,
@@ -171,20 +171,21 @@ export async function readSourceFile(file: string): Promise<Buffer> {
   try {
     return await readFile(file);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw ftError('NOT_FOUND', `No file at ${file}`);
-    throw ftError('IO_ERROR', `Could not read ${file}`, { detail: (error as Error).message });
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT')
+      throw suiteError('NOT_FOUND', `No file at ${file}`);
+    throw suiteError('IO_ERROR', `Could not read ${file}`, { detail: (error as Error).message });
   }
 }
 
 /** An XML property list, or JSON when the text is JSON (TablePlus for Windows). INVALID_INPUT otherwise. */
 export function parsePropertyList(data: Buffer, what: string): unknown {
   if (data.subarray(0, 6).toString('latin1') === 'bplist')
-    throw ftError('INVALID_INPUT', `${what} is a binary property list, which can't be read yet`);
+    throw suiteError('INVALID_INPUT', `${what} is a binary property list, which can't be read yet`);
   const source = data.toString('utf8').replace(/^\uFEFF/, '');
   try {
     return /^\s*[[{]/.test(source) ? (JSON.parse(source) as unknown) : parseXmlPlist(source);
   } catch (error) {
-    throw ftError('INVALID_INPUT', `${what} could not be read`, { detail: (error as Error).message });
+    throw suiteError('INVALID_INPUT', `${what} could not be read`, { detail: (error as Error).message });
   }
 }
 

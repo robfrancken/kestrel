@@ -1,7 +1,7 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-import { ftError } from '@suite/contracts';
+import { suiteError } from '@suite/contracts';
 import type { ConnectParams } from '@suite/driver-api';
 
 import type { OpenOptions } from './worker/protocol';
@@ -16,13 +16,13 @@ function flag(value: string | undefined, fallback: boolean, name: string): boole
   const word = value.trim().toLowerCase();
   if (['1', 'true', 'on', 'yes'].includes(word)) return true;
   if (['0', 'false', 'off', 'no'].includes(word)) return false;
-  throw ftError('INVALID_INPUT', `The option ${name} must be true or false`);
+  throw suiteError('INVALID_INPUT', `The option ${name} must be true or false`);
 }
 
 function busyTimeout(value: string | undefined): number {
   if (value === undefined || value.trim() === '') return DEFAULT_BUSY_TIMEOUT_MS;
   if (!/^\d{1,9}$/.test(value.trim()))
-    throw ftError('INVALID_INPUT', 'The option busyTimeoutMs must be a number of milliseconds');
+    throw suiteError('INVALID_INPUT', 'The option busyTimeoutMs must be a number of milliseconds');
   return Number(value.trim());
 }
 
@@ -35,7 +35,7 @@ function expandHome(file: string): string {
 
 export function openOptions(params: ConnectParams): OpenOptions {
   const file = params.file?.trim() ?? '';
-  if (file === '') throw ftError('INVALID_INPUT', 'A SQLite connection needs a database file');
+  if (file === '') throw suiteError('INVALID_INPUT', 'A SQLite connection needs a database file');
   return {
     file: expandHome(file),
     readOnly: params.readOnly,

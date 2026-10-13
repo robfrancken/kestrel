@@ -1,4 +1,4 @@
-import { ftError, type ConnectionDraft, type SslConfig } from '@suite/contracts';
+import { suiteError, type ConnectionDraft, type SslConfig } from '@suite/contracts';
 
 // `connections.parseUrl` for Postgres (spec 02 §5.4, WP 1.1 item 1): libpq-style URLs, pure and without I/O.
 // The authority is split by hand because `URL` rejects multi-host lists and Unix socket paths.
@@ -14,7 +14,7 @@ export interface ParsedUrl {
   warnings: string[];
 }
 
-const invalid = (why: string) => ftError('INVALID_INPUT', `Not a valid Postgres URL: ${why}`);
+const invalid = (why: string) => suiteError('INVALID_INPUT', `Not a valid Postgres URL: ${why}`);
 
 function decode(text: string, what: string): string {
   try {

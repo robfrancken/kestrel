@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { openError, positionOf, queryError } from '../src/errors';
 
-// SQLite errors → FtError (WP 1.3 item 6).
+// SQLite errors → SuiteError (WP 1.3 item 6).
 
 describe('openError', () => {
   it('maps SQLITE_CANTOPEN on a missing file to NOT_FOUND', () => {

@@ -2,7 +2,13 @@ import { copyFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { ftError, type ConnectionDraft, type EngineId, type SecretKey, type SshHop } from '@suite/contracts';
+import {
+  suiteError,
+  type ConnectionDraft,
+  type EngineId,
+  type SecretKey,
+  type SshHop,
+} from '@suite/contracts';
 import Database from 'better-sqlite3';
 
 import { CandidateList, emptyDraft, flag, hop, port, text } from './common';
@@ -117,13 +123,13 @@ function open(file: string): Database.Database {
       .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'saved_connection'")
       .get();
   } catch (error) {
-    throw ftError('INVALID_INPUT', `${path.basename(file)} is not a Beekeeper Studio database`, {
+    throw suiteError('INVALID_INPUT', `${path.basename(file)} is not a Beekeeper Studio database`, {
       detail: (error as Error).message,
     });
   }
   if (found === undefined) {
     db.close();
-    throw ftError('INVALID_INPUT', `${path.basename(file)} has no Beekeeper Studio connections`);
+    throw suiteError('INVALID_INPUT', `${path.basename(file)} has no Beekeeper Studio connections`);
   }
   return db;
 }
@@ -153,8 +159,9 @@ async function copyDatabase(file: string, dir: string): Promise<string> {
   try {
     await copyFile(file, copy);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw ftError('NOT_FOUND', `No file at ${file}`);
-    throw ftError('IO_ERROR', `Could not read ${file}`, { detail: (error as Error).message });
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT')
+      throw suiteError('NOT_FOUND', `No file at ${file}`);
+    throw suiteError('IO_ERROR', `Could not read ${file}`, { detail: (error as Error).message });
   }
   await copyFile(`${file}-wal`, `${copy}-wal`).catch(() => undefined);
   return copy;
@@ -192,7 +199,7 @@ function readCopy(file: string): ImportResult {
     }
     return list;
   } catch (error) {
-    throw ftError('INVALID_INPUT', `${path.basename(file)} could not be read`, {
+    throw suiteError('INVALID_INPUT', `${path.basename(file)} could not be read`, {
       detail: (error as Error).message,
     });
   } finally {

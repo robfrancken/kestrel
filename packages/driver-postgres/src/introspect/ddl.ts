@@ -1,4 +1,4 @@
-import { ftError, type ObjectRef } from '@suite/contracts';
+import { suiteError, type ObjectRef } from '@suite/contracts';
 
 import { checkDatabase, notFound, qualifiedName, quoteIdent, stringLiteral, type Catalog } from './catalog';
 import {
@@ -326,6 +326,6 @@ export async function objectDdl(catalog: Catalog, target: ObjectRef): Promise<st
     case 'database':
       return `CREATE DATABASE ${quoteIdent(target.name)};`;
     default:
-      throw ftError('UNSUPPORTED', `DDL for ${String(target.kind)} objects is not available.`);
+      throw suiteError('UNSUPPORTED', `DDL for ${String(target.kind)} objects is not available.`);
   }
 }

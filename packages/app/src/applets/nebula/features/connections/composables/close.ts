@@ -1,4 +1,4 @@
-import { toFtError } from '@suite/contracts';
+import { toSuiteError } from '@suite/contracts';
 
 import { useConnectionsStore } from '../../../../../shell/stores/connections';
 import { useWorkspaceStore } from '../../../../../shell/stores/workspace';
@@ -21,7 +21,7 @@ export async function closeConnection(ctx: FeatureContext, connectionId: string)
     ctx.toasts.show({
       kind: 'error',
       title: ctx.i18n.t('connections.closeFailed'),
-      description: toFtError(error).message,
+      description: toSuiteError(error).message,
     });
   }
   return true;

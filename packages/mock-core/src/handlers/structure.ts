@@ -1,4 +1,4 @@
-import { FtErrorException, toFtError, type ObjectRef, type StructureOperation } from '@suite/contracts';
+import { SuiteErrorException, toSuiteError, type ObjectRef, type StructureOperation } from '@suite/contracts';
 
 import { asMockEngine } from '../fixtures/engines';
 import { defineMockHandlers } from '../runtime/define';
@@ -74,8 +74,8 @@ export default defineMockHandlers({
       }
     } catch (error) {
       invalidate();
-      const failure = toFtError(error);
-      throw new FtErrorException({
+      const failure = toSuiteError(error);
+      throw new SuiteErrorException({
         ...failure,
         data: { ...failure.data, executedStatements: transactional ? 0 : executed },
       });

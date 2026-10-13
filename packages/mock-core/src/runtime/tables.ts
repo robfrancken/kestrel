@@ -1,5 +1,5 @@
 import {
-  ftError,
+  suiteError,
   type CellValue,
   type EditValue,
   type ObjectRef,
@@ -31,11 +31,15 @@ export function editable(
   const key = keyOf(structure);
   const rows = relation.rows.stored();
   if (relation.kind !== 'table' || rows === null)
-    throw ftError('NOT_EDITABLE', `"${ref.name}" cannot be edited here`);
+    throw suiteError('NOT_EDITABLE', `"${ref.name}" cannot be edited here`);
   if (!key)
-    throw ftError('NOT_EDITABLE', `"${ref.name}" has no primary or unique key, so rows can't be identified`, {
-      hint: 'Add a primary key to edit this table.',
-    });
+    throw suiteError(
+      'NOT_EDITABLE',
+      `"${ref.name}" has no primary or unique key, so rows can't be identified`,
+      {
+        hint: 'Add a primary key to edit this table.',
+      },
+    );
   return { relation, structure, key, rows };
 }
 
@@ -61,7 +65,7 @@ export function applyChanges(
   const columns = structure.columns;
   const indexOf = (name: string): number => {
     const i = columns.findIndex((c) => c.name === name);
-    if (i < 0) throw ftError('QUERY_ERROR', `column "${name}" does not exist`, { engineCode: '42703' });
+    if (i < 0) throw suiteError('QUERY_ERROR', `column "${name}" does not exist`, { engineCode: '42703' });
     return i;
   };
   const keyAt = key.map(indexOf);
@@ -83,13 +87,13 @@ export function applyChanges(
         const row = columns.map((c, i) => resolve(change.values[c.name], i));
         columns.forEach((c, i) => {
           if (!c.nullable && row[i] === null)
-            throw ftError('QUERY_ERROR', `null value in column "${c.name}" violates not-null constraint`, {
+            throw suiteError('QUERY_ERROR', `null value in column "${c.name}" violates not-null constraint`, {
               engineCode: '23502',
             });
         });
         const id = keyAt.map((i) => row[i] ?? null);
         if (next.some((r) => sameKey(r, keyAt, id)))
-          throw ftError(
+          throw suiteError(
             'QUERY_ERROR',
             `duplicate key value violates unique constraint on (${key.join(', ')})`,
             { engineCode: '23505' },

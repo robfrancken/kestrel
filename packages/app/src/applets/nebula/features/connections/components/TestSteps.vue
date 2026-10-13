@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { FtError, TestResult, TestStep } from '@suite/contracts';
+import type { SuiteError, TestResult, TestStep } from '@suite/contracts';
 import { CommonButton } from '@suite/ui-kit';
 import { CircleCheck, CircleMinus, CircleX } from '@lucide/vue';
 import { computed } from 'vue';
@@ -11,7 +11,7 @@ import { formatDuration } from '../composables/format';
 
 // The steps of connections.test (WP 1.11 scope item 3): every SSH hop, TCP, TLS, auth and ready, each with its
 // status, duration and error, and a hint for the errors people can fix themselves.
-const props = defineProps<{ result: TestResult | null; error: FtError | null }>();
+const props = defineProps<{ result: TestResult | null; error: SuiteError | null }>();
 const ctx = useShell();
 const { t } = useI18n();
 

@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
-// Spec 02 §3. Every failed request rejects with an FtError. Messages and details never contain secrets.
+// Spec 02 §3. Every failed request rejects with a SuiteError. Messages and details never contain secrets.
 
-export type FtErrorCode =
+export type SuiteErrorCode =
   | 'INVALID_INPUT'
   | 'NOT_FOUND'
   | 'UNSUPPORTED'
@@ -34,8 +34,8 @@ export type FtErrorCode =
   | 'TOOL_FAILED'
   | 'IO_ERROR';
 
-export interface FtError {
-  code: FtErrorCode;
+export interface SuiteError {
+  code: SuiteErrorCode;
   message: string; // human-readable; the database's own message when there is one
   detail?: string;
   hint?: string;
@@ -45,7 +45,7 @@ export interface FtError {
   data?: Record<string, unknown>; // structured extras, e.g. { executedStatements: 2 }
 }
 
-export const FT_ERROR_CODES = [
+export const SUITE_ERROR_CODES = [
   'INVALID_INPUT',
   'NOT_FOUND',
   'UNSUPPORTED',
@@ -76,12 +76,12 @@ export const FT_ERROR_CODES = [
   'TOOL_NOT_FOUND',
   'TOOL_FAILED',
   'IO_ERROR',
-] as const satisfies readonly FtErrorCode[];
+] as const satisfies readonly SuiteErrorCode[];
 
-export const FtErrorCodeSchema = z.enum(FT_ERROR_CODES);
+export const SuiteErrorCodeSchema = z.enum(SUITE_ERROR_CODES);
 
-export const FtErrorSchema = z.object({
-  code: FtErrorCodeSchema,
+export const SuiteErrorSchema = z.object({
+  code: SuiteErrorCodeSchema,
   message: z.string(),
   detail: z.string().optional(),
   hint: z.string().optional(),
@@ -92,11 +92,11 @@ export const FtErrorSchema = z.object({
 });
 
 /**
- * An FtError that can be thrown. Inside a process, errors are thrown as this class (lint forbids throwing plain
- * objects); on a port they always travel as a plain FtError (`toPlainFtError`).
+ * A SuiteError that can be thrown. Inside a process, errors are thrown as this class (lint forbids throwing plain
+ * objects); on a port they always travel as a plain SuiteError (`toPlainSuiteError`).
  */
-export class FtErrorException extends Error implements FtError {
-  readonly code: FtErrorCode;
+export class SuiteErrorException extends Error implements SuiteError {
+  readonly code: SuiteErrorCode;
   readonly retryable: boolean;
   readonly detail?: string;
   readonly hint?: string;
@@ -104,9 +104,9 @@ export class FtErrorException extends Error implements FtError {
   readonly position?: { offset: number; line: number; column: number };
   readonly data?: Record<string, unknown>;
 
-  constructor(error: FtError) {
+  constructor(error: SuiteError) {
     super(error.message);
-    this.name = 'FtError';
+    this.name = 'SuiteError';
     this.code = error.code;
     this.retryable = error.retryable;
     if (error.detail !== undefined) this.detail = error.detail;
@@ -116,24 +116,24 @@ export class FtErrorException extends Error implements FtError {
     if (error.data !== undefined) this.data = error.data;
   }
 
-  toJSON(): FtError {
-    return toPlainFtError(this);
+  toJSON(): SuiteError {
+    return toPlainSuiteError(this);
   }
 }
 
-/** Creates a throwable FtError (spec 04 §7). `retryable` defaults to false. */
-export function ftError(
-  code: FtErrorCode,
+/** Creates a throwable SuiteError (spec 04 §7). `retryable` defaults to false. */
+export function suiteError(
+  code: SuiteErrorCode,
   message: string,
-  extras: Partial<Omit<FtError, 'code' | 'message'>> = {},
-): FtErrorException {
-  return new FtErrorException({ ...extras, code, message, retryable: extras.retryable ?? false });
+  extras: Partial<Omit<SuiteError, 'code' | 'message'>> = {},
+): SuiteErrorException {
+  return new SuiteErrorException({ ...extras, code, message, retryable: extras.retryable ?? false });
 }
 
-const CODES: ReadonlySet<string> = new Set(FT_ERROR_CODES);
+const CODES: ReadonlySet<string> = new Set(SUITE_ERROR_CODES);
 
-/** True for a plain FtError (from a port) and for a thrown FtErrorException. */
-export function isFtError(value: unknown): value is FtError {
+/** True for a plain SuiteError (from a port) and for a thrown SuiteErrorException. */
+export function isSuiteError(value: unknown): value is SuiteError {
   if (typeof value !== 'object' || value === null) return false;
   const candidate = value as { code?: unknown; message?: unknown; retryable?: unknown };
   return (
@@ -144,9 +144,9 @@ export function isFtError(value: unknown): value is FtError {
   );
 }
 
-/** A plain, JSON-compatible copy of an FtError, with only the contract's fields (safe to post on a port). */
-export function toPlainFtError(error: FtError): FtError {
-  const plain: FtError = { code: error.code, message: error.message, retryable: error.retryable };
+/** A plain, JSON-compatible copy of a SuiteError, with only the contract's fields (safe to post on a port). */
+export function toPlainSuiteError(error: SuiteError): SuiteError {
+  const plain: SuiteError = { code: error.code, message: error.message, retryable: error.retryable };
   if (error.detail !== undefined) plain.detail = error.detail;
   if (error.hint !== undefined) plain.hint = error.hint;
   if (error.engineCode !== undefined) plain.engineCode = error.engineCode;
@@ -159,7 +159,7 @@ export function toPlainFtError(error: FtError): FtError {
  * Wraps anything thrown at a package boundary (spec 04 §7). An unknown error becomes INTERNAL with a generic
  * message, so its text, which may contain secrets, never crosses a port unredacted.
  */
-export function toFtError(value: unknown, fallbackMessage = 'Internal error'): FtError {
-  if (isFtError(value)) return toPlainFtError(value);
+export function toSuiteError(value: unknown, fallbackMessage = 'Internal error'): SuiteError {
+  if (isSuiteError(value)) return toPlainSuiteError(value);
   return { code: 'INTERNAL', message: fallbackMessage, retryable: false };
 }

@@ -1,5 +1,5 @@
 import {
-  ftError,
+  suiteError,
   type ColumnDef,
   type ColumnDefinition,
   type DefaultValue,
@@ -50,7 +50,7 @@ const BARE_DEFAULT =
 const NAME = /^[A-Za-z0-9_]+$/;
 const plainName = (what: string, value: string): string => {
   if (!NAME.test(value))
-    throw ftError('INVALID_INPUT', `${what} must be a plain name, not '${value.slice(0, 40)}'.`);
+    throw suiteError('INVALID_INPUT', `${what} must be a plain name, not '${value.slice(0, 40)}'.`);
   return value;
 };
 
@@ -75,7 +75,7 @@ function defaultClause(value: DefaultValue, ctx: StructureContext): string {
 /** `name` type [COLLATE c] NULL|NOT NULL [DEFAULT …] [AUTO_INCREMENT] [COMMENT '…']. */
 function columnSql(column: ColumnDefinition, ctx: StructureContext): string {
   const type = column.dataType.trim();
-  if (type === '' || /[;]/.test(type)) throw ftError('INVALID_INPUT', `'${type}' is not a column type.`);
+  if (type === '' || /[;]/.test(type)) throw suiteError('INVALID_INPUT', `'${type}' is not a column type.`);
   let sql = `${q(column.name)} ${type}`;
   if (column.collation) sql += ` COLLATE ${plainName('A collation', column.collation)}`;
   sql += column.nullable ? ' NULL' : ' NOT NULL';
@@ -102,7 +102,7 @@ function definitionOf(column: ColumnDef): ColumnDefinition {
 const PREFIX_PART = /^`(?:[^`]|``)+`\(\d+\)$/;
 
 function indexColumns(index: IndexDefinition): string {
-  if (index.columns.length === 0) throw ftError('INVALID_INPUT', 'An index needs at least one column.');
+  if (index.columns.length === 0) throw suiteError('INVALID_INPUT', 'An index needs at least one column.');
   return index.columns
     .map((c) => {
       const order = c.order === 'desc' ? ' DESC' : c.order === 'asc' ? ' ASC' : '';
@@ -110,18 +110,18 @@ function indexColumns(index: IndexDefinition): string {
         const expression = c.expression.trim();
         return `${PREFIX_PART.test(expression) ? expression : `(${expression})`}${order}`;
       }
-      if (!c.name) throw ftError('INVALID_INPUT', 'An index column needs a name or an expression.');
+      if (!c.name) throw suiteError('INVALID_INPUT', 'An index column needs a name or an expression.');
       return `${q(c.name)}${order}`;
     })
     .join(', ');
 }
 
 function indexKind(index: IndexDefinition): { keyword: string; using: string } {
-  if (index.where) throw ftError('UNSUPPORTED', 'MySQL has no partial indexes.');
+  if (index.where) throw suiteError('UNSUPPORTED', 'MySQL has no partial indexes.');
   const method = index.method?.toUpperCase() ?? null;
   if (method === 'FULLTEXT' || method === 'SPATIAL') return { keyword: method, using: '' };
   if (method !== null && method !== 'BTREE' && method !== 'HASH')
-    throw ftError('INVALID_INPUT', `MySQL has no ${method} indexes.`);
+    throw suiteError('INVALID_INPUT', `MySQL has no ${method} indexes.`);
   return { keyword: index.unique ? 'UNIQUE' : '', using: method ? ` USING ${method}` : '' };
 }
 
@@ -151,14 +151,14 @@ function tableOptions(options: Record<string, string>): string {
   return Object.entries(options)
     .map(([key, value]) => {
       const option = TABLE_OPTIONS[key.trim().toLowerCase()];
-      if (!option) throw ftError('INVALID_INPUT', `'${key}' is not a table option this editor writes.`);
+      if (!option) throw suiteError('INVALID_INPUT', `'${key}' is not a table option this editor writes.`);
       return ` ${option}=${plainName(option, value)}`;
     })
     .join('');
 }
 
 function createTable(table: TableDefinition, ctx: StructureContext): string {
-  if (table.columns.length === 0) throw ftError('INVALID_INPUT', 'A table needs at least one column.');
+  if (table.columns.length === 0) throw suiteError('INVALID_INPUT', 'A table needs at least one column.');
   const lines = table.columns.map((c) => columnSql(c, ctx));
   if (table.primaryKey?.length) lines.push(`PRIMARY KEY (${cols(table.primaryKey)})`);
   for (const u of table.uniques) lines.push(`UNIQUE KEY${named(u.name)} (${cols(u.columns)})`);
@@ -209,7 +209,7 @@ function alterClause(
         return { sql: `RENAME COLUMN ${q(change.name)} TO ${q(change.newName)}`, ...touched };
       const column = current?.columns.find((c) => c.name === change.name);
       if (!column)
-        throw ftError(
+        throw suiteError(
           'INVALID_INPUT',
           `This server renames columns with CHANGE, which needs ${change.name}'s definition.`,
         );
@@ -332,7 +332,7 @@ export function structureSql(
       if (op.ref.kind === 'sequence' && ctx.flavor === 'mariadb')
         return done([`DROP SEQUENCE ${qualify(op.ref)}`]);
       const keyword = DROP_KEYWORDS[op.ref.kind];
-      if (!keyword) throw ftError('UNSUPPORTED', `Dropping a ${op.ref.kind} isn't supported on MySQL.`);
+      if (!keyword) throw suiteError('UNSUPPORTED', `Dropping a ${op.ref.kind} isn't supported on MySQL.`);
       return done([`DROP ${keyword} ${qualify(op.ref)}`]);
     }
     case 'truncateTable':
@@ -341,18 +341,18 @@ export function structureSql(
       return done([`TRUNCATE TABLE ${qualify(op.ref)}`]);
     case 'renameObject':
       if (op.ref.kind !== 'table' && op.ref.kind !== 'view')
-        throw ftError('UNSUPPORTED', `Renaming a ${op.ref.kind} isn't supported on MySQL.`);
+        throw suiteError('UNSUPPORTED', `Renaming a ${op.ref.kind} isn't supported on MySQL.`);
       return done([
         `RENAME TABLE ${qualify(op.ref)} TO ${qualify({ database: op.ref.database, name: op.newName })}`,
       ]);
     case 'createSchema':
-      throw ftError('UNSUPPORTED', 'MySQL has no schemas; create a database instead.');
+      throw suiteError('UNSUPPORTED', 'MySQL has no schemas; create a database instead.');
     case 'createDatabase': {
       const options = Object.entries(op.options)
         .map(([key, value]) => {
           const option = DATABASE_OPTIONS[key.trim().toLowerCase()];
           if (!option)
-            throw ftError('INVALID_INPUT', `'${key}' is not a database option this editor writes.`);
+            throw suiteError('INVALID_INPUT', `'${key}' is not a database option this editor writes.`);
           return ` ${option} ${plainName(option, value)}`;
         })
         .join('');

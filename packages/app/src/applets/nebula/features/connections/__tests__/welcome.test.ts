@@ -1,4 +1,4 @@
-import { ftError } from '@suite/contracts';
+import { suiteError } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { memoryStorage } from '../../../../../shell/__tests__/harness';
@@ -318,7 +318,7 @@ describe('contributions', () => {
                 id: 'extra.boom',
                 title: 'x.boom',
                 run: () => {
-                  throw ftError('CONNECTION_REFUSED', 'socket hang up');
+                  throw suiteError('CONNECTION_REFUSED', 'socket hang up');
                 },
               },
             ],

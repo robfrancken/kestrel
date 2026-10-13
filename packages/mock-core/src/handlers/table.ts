@@ -1,4 +1,10 @@
-import { ftError, FtErrorException, type CellValue, type ObjectRef, type ResultInfo } from '@suite/contracts';
+import {
+  suiteError,
+  SuiteErrorException,
+  type CellValue,
+  type ObjectRef,
+  type ResultInfo,
+} from '@suite/contracts';
 
 import { asMockEngine } from '../fixtures/engines';
 import { lazyRows, structureOf, type MockRelation } from '../fixtures/servers';
@@ -24,7 +30,7 @@ function pick(
   const total = relation.rows.count();
   if (filters === null && sort.length === 0) return null;
   if (total > SCAN_LIMIT)
-    throw ftError(
+    throw suiteError(
       'UNSUPPORTED',
       `The mock core filters and sorts at most ${SCAN_LIMIT.toLocaleString('en')} rows`,
     );
@@ -36,7 +42,7 @@ function pick(
   const names = relation.table.columns.map((c) => c.name);
   const at = (column: string): number => {
     const i = names.indexOf(column);
-    if (i < 0) throw ftError('QUERY_ERROR', `column "${column}" does not exist`, { engineCode: '42703' });
+    if (i < 0) throw suiteError('QUERY_ERROR', `column "${column}" does not exist`, { engineCode: '42703' });
     return i;
   };
   const order = sort.map((s) => ({ i: at(s.column), desc: s.direction === 'desc' }));
@@ -72,7 +78,7 @@ function pick(
 }
 
 function failIfScenario(mock: MockState): void {
-  if (mock.scenario.queryFailure) throw new FtErrorException(mock.scenario.queryFailure);
+  if (mock.scenario.queryFailure) throw new SuiteErrorException(mock.scenario.queryFailure);
 }
 
 function logApp(mock: MockState, ref: ObjectRef, sql: string, rowCount: number | null): void {
@@ -101,7 +107,7 @@ export default defineMockHandlers({
     const shown = columns?.length
       ? columns.map((c) => {
           const i = names.indexOf(c);
-          if (i < 0) throw ftError('QUERY_ERROR', `column "${c}" does not exist`, { engineCode: '42703' });
+          if (i < 0) throw suiteError('QUERY_ERROR', `column "${c}" does not exist`, { engineCode: '42703' });
           return i;
         })
       : names.map((_, i) => i);

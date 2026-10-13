@@ -1,4 +1,4 @@
-import { FtErrorException, isFtError, toPlainFtError, type FtError } from '@suite/contracts';
+import { SuiteErrorException, isSuiteError, toPlainSuiteError, type SuiteError } from '@suite/contracts';
 import { createCoreClient, type CoreClient, type RpcTransport } from '@suite/rpc';
 import { readonly, shallowRef, type Ref } from 'vue';
 
@@ -42,7 +42,7 @@ const DELAYS_MS = [100, 250, 500, 1000, 2000, 5000];
 
 /** The connection a "not open" error names (spec 01 §9), or null for any other error. */
 export function notOpenConnection(error: unknown): string | null {
-  if (!isFtError(error) || error.code !== 'NOT_FOUND' || error.data?.reason !== 'notOpen') return null;
+  if (!isSuiteError(error) || error.code !== 'NOT_FOUND' || error.data?.reason !== 'notOpen') return null;
   const id = error.data.connectionId;
   return typeof id === 'string' ? id : null;
 }
@@ -67,8 +67,8 @@ export function createCoreConnection(
   let closed = false;
   let connecting: Promise<void> | null = null;
   /** Why the connection can't come back; set once, by close(), a mismatch, or a connector's final failure. */
-  let final: FtError | null = null;
-  const readyWaiters: { resolve: () => void; reject: (error: FtErrorException) => void }[] = [];
+  let final: SuiteError | null = null;
+  const readyWaiters: { resolve: () => void; reject: (error: SuiteErrorException) => void }[] = [];
   const subscriptions = new Set<Subscription>();
   const reconnectListeners = new Set<() => void>();
   const reopening = new Map<string, Promise<boolean>>();
@@ -85,16 +85,16 @@ export function createCoreConnection(
   };
 
   const whenReady = (): Promise<void> => {
-    if (final) return Promise.reject(new FtErrorException(final));
+    if (final) return Promise.reject(new SuiteErrorException(final));
     if (status.value === 'ready' && current) return Promise.resolve();
     return new Promise((resolve, reject) => readyWaiters.push({ resolve, reject }));
   };
 
   /** Ends the connection for good: waiting calls and every later call reject with `reason`. */
-  const fail = (reason: FtError, finalStatus: CoreStatus): void => {
-    final ??= toPlainFtError(reason);
+  const fail = (reason: SuiteError, finalStatus: CoreStatus): void => {
+    final ??= toPlainSuiteError(reason);
     status.value = finalStatus;
-    for (const waiter of readyWaiters.splice(0)) waiter.reject(new FtErrorException(final));
+    for (const waiter of readyWaiters.splice(0)) waiter.reject(new SuiteErrorException(final));
   };
 
   const attach = (client: CoreClient): void => {
@@ -128,12 +128,12 @@ export function createCoreConnection(
         return;
       } catch (error) {
         transport?.close();
-        if (isFtError(error) && error.code === 'CONTRACT_MISMATCH') {
+        if (isSuiteError(error) && error.code === 'CONTRACT_MISMATCH') {
           // A window and a core from different releases can't talk; only a restart fixes it (spec 01 §9).
           fail(error, 'mismatch');
           return;
         }
-        if (isFtError(error) && !error.retryable) {
+        if (isSuiteError(error) && !error.retryable) {
           // The connector says retrying can't help (a single-use transport that has closed).
           fail(error, 'failed');
           return;

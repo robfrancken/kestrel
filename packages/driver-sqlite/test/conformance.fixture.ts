@@ -1,7 +1,7 @@
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { ftError, type CellKind, type CellValue } from '@suite/contracts';
+import { suiteError, type CellKind, type CellValue } from '@suite/contracts';
 import type { ConformanceFixture, ConnectParams, TestEnv } from '@suite/driver-api';
 
 import { sqliteDescriptor } from '../src';
@@ -113,7 +113,7 @@ END`,
 ];
 
 const fileOf = (folder: string | null, name: string): string => {
-  if (!folder) throw ftError('INVALID_INPUT', 'SQLite conformance needs TestEnv.tempDir');
+  if (!folder) throw suiteError('INVALID_INPUT', 'SQLite conformance needs TestEnv.tempDir');
   return join(folder, `${name}.sqlite`);
 };
 

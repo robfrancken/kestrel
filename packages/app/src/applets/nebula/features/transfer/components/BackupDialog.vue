@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { toFtError, type BackupOptions, type FtError } from '@suite/contracts';
+import { toSuiteError, type BackupOptions, type SuiteError } from '@suite/contracts';
 import {
   CommonAlert,
   CommonAlertDescription,
@@ -46,7 +46,7 @@ const include = shallowRef('');
 const exclude = shallowRef('');
 const path = shallowRef('');
 const busy = shallowRef(false);
-const error = shallowRef<FtError | null>(null);
+const error = shallowRef<SuiteError | null>(null);
 
 watch(
   // A string key: the target object is rebuilt whenever the connections store changes, which is no reason to reset.
@@ -113,7 +113,7 @@ async function start(): Promise<void> {
     ui.close();
     await jobs.started(ctx.core);
   } catch (e) {
-    error.value = toFtError(e);
+    error.value = toSuiteError(e);
   } finally {
     busy.value = false;
   }

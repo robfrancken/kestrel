@@ -1,4 +1,4 @@
-import { ftError, type StructureOperation, type TableChange, type TableStructure } from '@suite/contracts';
+import { suiteError, type StructureOperation, type TableChange, type TableStructure } from '@suite/contracts';
 
 import { columnSql, constantDefault, createIndexSql, createTableSql } from './ddl';
 import { qualify, quoteIdentifier } from './quote';
@@ -91,7 +91,7 @@ function refuseRidingRename(current: TableStructure, change: TableChange): void 
     ) ||
     current.triggers.some((t) => mentions(t.definition, from));
   if (used)
-    throw ftError(
+    throw suiteError(
       'INVALID_INPUT',
       `Rename the column ${from} on its own first: this change rebuilds ${current.ref.name}, and a rebuild can't ` +
         'update the checks, expressions, triggers or foreign keys that use the old name',
@@ -99,7 +99,7 @@ function refuseRidingRename(current: TableStructure, change: TableChange): void 
 }
 
 function alterTable(current: TableStructure | null, changes: TableChange[]): StructureResult {
-  if (!current) throw ftError('INVALID_INPUT', 'Changing a SQLite table needs its current structure');
+  if (!current) throw suiteError('INVALID_INPUT', 'Changing a SQLite table needs its current structure');
   const native = changes.map((change) => nativeChange(current, change));
   if (native.every((sql): sql is string => sql !== null))
     return { statements: native, warnings: [], transactional: true };
@@ -140,7 +140,7 @@ export function structure(op: StructureOperation, current: TableStructure | null
       return alterTable(current, op.changes);
     case 'dropObject': {
       const keyword = DROP[op.ref.kind];
-      if (!keyword) throw ftError('UNSUPPORTED', `SQLite has no ${op.ref.kind} objects to drop`);
+      if (!keyword) throw suiteError('UNSUPPORTED', `SQLite has no ${op.ref.kind} objects to drop`);
       return {
         statements: [`DROP ${keyword} ${qualify(op.ref)}`],
         warnings: op.cascade ? ['SQLite has no CASCADE for DROP; dependent objects are not dropped.'] : [],
@@ -156,15 +156,15 @@ export function structure(op: StructureOperation, current: TableStructure | null
         transactional: true,
       };
     case 'renameObject':
-      if (op.ref.kind !== 'table') throw ftError('UNSUPPORTED', `SQLite can't rename a ${op.ref.kind}`);
+      if (op.ref.kind !== 'table') throw suiteError('UNSUPPORTED', `SQLite can't rename a ${op.ref.kind}`);
       return {
         statements: [`ALTER TABLE ${qualify(op.ref)} RENAME TO ${quoteIdentifier(op.newName)}`],
         warnings: [],
         transactional: true,
       };
     case 'createSchema':
-      throw ftError('UNSUPPORTED', 'SQLite has no schemas');
+      throw suiteError('UNSUPPORTED', 'SQLite has no schemas');
     case 'createDatabase':
-      throw ftError('UNSUPPORTED', 'A SQLite database is a file: open a new file to create one');
+      throw suiteError('UNSUPPORTED', 'A SQLite database is a file: open a new file to create one');
   }
 }

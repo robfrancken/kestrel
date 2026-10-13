@@ -2,7 +2,7 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setImmediate as yieldToLoop } from 'node:timers/promises';
 
-import { ftError, type CellValue, type ResultInfo, type RowRange } from '@suite/contracts';
+import { suiteError, type CellValue, type ResultInfo, type RowRange } from '@suite/contracts';
 
 import { createFormatter, textOf, type FormatOptions, type RowFormat } from '../formats';
 import { defineHandlers } from '../server/handlers';
@@ -26,7 +26,7 @@ function checkRange(range: RowRange, info: ResultInfo): RowRange {
     colEnd < colStart ||
     colEnd > info.columns.length
   )
-    throw ftError('INVALID_INPUT', `The range ${JSON.stringify(range)} is not inside the result`);
+    throw suiteError('INVALID_INPUT', `The range ${JSON.stringify(range)} is not inside the result`);
   return { rowStart, rowEnd: Math.min(rowEnd, info.rowCount), colStart, colEnd };
 }
 
@@ -41,7 +41,7 @@ function dialectFor(services: CoreServices, info: ResultInfo): FormatOptions['di
 }
 
 const tooLarge = () =>
-  ftError('INVALID_INPUT', 'That is too much to copy to the clipboard (more than 50 MB)', {
+  suiteError('INVALID_INPUT', 'That is too much to copy to the clipboard (more than 50 MB)', {
     hint: 'Export the result to a file instead.',
   });
 
@@ -72,7 +72,7 @@ async function copy(
     });
     let text = formatter.begin();
     for (let offset = range.rowStart; offset < range.rowEnd;) {
-      if (signal.aborted) throw ftError('CANCELLED', 'Copy cancelled');
+      if (signal.aborted) throw suiteError('CANCELLED', 'Copy cancelled');
       const window = results.rows(resultId, offset, Math.min(WINDOW_ROWS, range.rowEnd - offset));
       if (window.length === 0) break;
       const batch = window.map((row, k) =>
@@ -101,7 +101,7 @@ function fileContent(value: CellValue): Buffer | string {
     if (value.$t === 'bytes') return Buffer.from(value.base64, 'base64');
     // cell() returns bytes whenever the store has every byte; a bare preview would save a fragment.
     if (value.$t === 'binary')
-      throw ftError('UNSUPPORTED', 'Only a preview of this binary value is available', {
+      throw suiteError('UNSUPPORTED', 'Only a preview of this binary value is available', {
         hint: 'The driver did not hand the store the full value.',
       });
   }
@@ -126,12 +126,12 @@ export default defineHandlers({
   'results.copy': async (params, { services, signal }) => ({ text: await copy(services, signal, params) }),
 
   'results.saveCell': async ({ resultId, row, column, filePath }, { services }) => {
-    if (!path.isAbsolute(filePath)) throw ftError('INVALID_INPUT', 'The file path must be absolute');
+    if (!path.isAbsolute(filePath)) throw suiteError('INVALID_INPUT', 'The file path must be absolute');
     const content = fileContent(services.results.cell(resultId, row, column));
     try {
       await writeFile(filePath, content);
     } catch (error) {
-      throw ftError('IO_ERROR', `Could not save the value to ${path.basename(filePath)}`, {
+      throw suiteError('IO_ERROR', `Could not save the value to ${path.basename(filePath)}`, {
         detail:
           (error as NodeJS.ErrnoException).code ?? (error instanceof Error ? error.message : String(error)),
       });

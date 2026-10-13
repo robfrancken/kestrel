@@ -68,7 +68,7 @@ describe('executeStatement between Describe and the cursor', () => {
     expect(submitted.some((s) => s instanceof Cursor)).toBe(false);
   });
 
-  it('maps an error from the column lookup to an FtError', async () => {
+  it('maps an error from the column lookup to a SuiteError', async () => {
     const lost = Object.assign(new Error('terminating connection due to administrator command'), {
       code: '57P01',
     });

@@ -1,5 +1,5 @@
 import {
-  ftError,
+  suiteError,
   type AppletWorkspace,
   type ConnectionTabs,
   type PanelLayout,
@@ -94,11 +94,11 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   /** The tabs of a connection, creating its tab set; throws when no connection is active. */
   function current(): ConnectionTabs {
     if (activeApplet.value !== NEBULA_APPLET)
-      throw ftError('UNSUPPORTED', `The ${activeApplet.value} applet has no shell tabs`, {
+      throw suiteError('UNSUPPORTED', `The ${activeApplet.value} applet has no shell tabs`, {
         hint: 'Shell tabs belong to Database connections.',
       });
     if (activeConnectionId.value === null)
-      throw ftError('INVALID_INPUT', 'Open a connection before opening tabs', {
+      throw suiteError('INVALID_INPUT', 'Open a connection before opening tabs', {
         hint: 'Tabs belong to a connection.',
       });
     return bucket(activeConnectionId.value);

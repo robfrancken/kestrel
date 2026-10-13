@@ -9,7 +9,7 @@ The package has no `electron` import and no Node built-ins, so it runs in the re
 Every message is JSON-compatible data:
 
 - `hello`: the handshake. The client sends its contract version; the server answers with its own.
-- `req` / `res`: a request and its response. Failed requests carry a plain `FtError`.
+- `req` / `res`: a request and its response. Failed requests carry a plain `SuiteError`.
 - `cancel`: the client gave up on a request.
 - `evt`: an event from the server.
 
@@ -19,7 +19,7 @@ The rules:
 - **Order.** Messages on one port arrive in order, so an event the server emits before a response arrives before that response.
 - **Validation.** The server validates params with the catalog's zod schema. Bad params get `INVALID_INPUT`, with the zod issues in `data.issues`. Results are validated only when `validateResults` is set, which tests do.
 - **Uncloneable params.** A call whose params can't cross the port (`transport.send` throws, e.g. a `DataCloneError`) rejects with `INVALID_INPUT` too — the params themselves are the invalid input, just caught on the way out instead of by the server's schema.
-- **Errors.** A handler's `FtError` reaches the client with every field intact. Anything else becomes `INTERNAL`, and its text is never sent.
+- **Errors.** A handler's `SuiteError` reaches the client with every field intact. Anything else becomes `INTERNAL`, and its text is never sent.
 - **Size.** Nothing checks the 16 MB per-message limit (spec 02 §4.5) at run time, because measuring every message would cost a serialization. Methods that return rows cap them in their params schemas instead (for example, 5,000 rows per `results.rows` window).
 
 ## Transports
@@ -59,7 +59,7 @@ core.close();
 ```
 
 - Every method is typed from `CORE_METHODS`. Methods with no params take none.
-- Every call returns a promise. A failure rejects with an `FtErrorException`.
+- Every call returns a promise. A failure rejects with a `SuiteErrorException`.
 - `ready` resolves after the handshake. It rejects with `CONTRACT_MISMATCH` when the major versions differ; every call then rejects the same way.
 - `close()` rejects pending calls with `CORE_RESTARTED`. The same happens when the transport reports that the other side has gone. A closed client stays closed, so after a core restart, create a new client on the new port.
 - `createMainClient(transport)` is the core's client for `main.*`.
@@ -92,6 +92,6 @@ server.disconnect(origin);
   - `emit` sends an origin-routed event to the window that made the request.
 - A method with no handler answers `UNSUPPORTED`.
 - `broadcast` accepts only broadcast events, and `emit` and `toOrigin` accept only origin-routed ones. Types enforce this, and a run-time check backs it up.
-- `toError` (optional) maps thrown values to the `FtError` that is sent. The default is `toFtError`.
+- `toError` (optional) maps thrown values to the `SuiteError` that is sent. The default is `toSuiteError`.
 - `createMainServer({ handlers })` is the main process's server for `main.*`.
 - `createRpcServer({ methods, events, contractVersion, handlers })` builds a server for any catalog.

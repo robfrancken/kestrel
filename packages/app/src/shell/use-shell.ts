@@ -1,4 +1,4 @@
-import { ftError } from '@suite/contracts';
+import { suiteError } from '@suite/contracts';
 import { inject, type InjectionKey } from 'vue';
 
 import type { Shell } from './shell';
@@ -9,7 +9,7 @@ export const SHELL_KEY: InjectionKey<Shell> = Symbol('suite.shell');
 /** The shell, inside its components. */
 export function useShellInternal(): Shell {
   const shell = inject(SHELL_KEY, null);
-  if (!shell) throw ftError('INTERNAL', 'useShell() was called outside the app');
+  if (!shell) throw suiteError('INTERNAL', 'useShell() was called outside the app');
   return shell;
 }
 

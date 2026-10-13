@@ -1,11 +1,11 @@
 import { setImmediate as yieldToLoop } from 'node:timers/promises';
 
 import {
-  ftError,
+  suiteError,
   type CellValue,
   type EditableInfo,
-  type FtError,
-  type FtErrorException,
+  type SuiteError,
+  type SuiteErrorException,
   type ResultInfo,
   type SortSpec,
 } from '@suite/contracts';
@@ -88,12 +88,12 @@ export interface Entry {
 }
 
 const notFound = (resultId: string) =>
-  ftError('NOT_FOUND', `Result ${resultId} not found`, { hint: 'It may have been closed.' });
+  suiteError('NOT_FOUND', `Result ${resultId} not found`, { hint: 'It may have been closed.' });
 
-function ioError(error: unknown): FtErrorException {
+function ioError(error: unknown): SuiteErrorException {
   const code = (error as { code?: unknown } | null)?.code;
   const full = code === 'SQLITE_FULL';
-  return ftError(
+  return suiteError(
     'IO_ERROR',
     full
       ? 'There is not enough disk space to keep the whole result'
@@ -107,7 +107,7 @@ function ioError(error: unknown): FtErrorException {
 
 function checkWindow(offset: number, limit: number): void {
   if (!Number.isInteger(offset) || offset < 0 || !Number.isInteger(limit) || limit < 0)
-    throw ftError('INVALID_INPUT', 'offset and limit must be non-negative integers');
+    throw suiteError('INVALID_INPUT', 'offset and limit must be non-negative integers');
 }
 
 export function createResultStore(deps: ResultStoreDeps): ResultStoreHandle {
@@ -225,7 +225,7 @@ export function createResultStore(deps: ResultStoreDeps): ResultStoreHandle {
     if (entry.migrating) await entry.migrating.catch(() => undefined);
     const id = entry.info.resultId;
     if (entry.closed) throw notFound(id);
-    if (entry.info.complete) throw ftError('INVALID_INPUT', `Result ${id} has already ended`);
+    if (entry.info.complete) throw suiteError('INVALID_INPUT', `Result ${id} has already ended`);
     if (entry.spill) {
       const tier = entry.spill;
       try {
@@ -272,7 +272,7 @@ export function createResultStore(deps: ResultStoreDeps): ResultStoreHandle {
       complete({ truncated }) {
         if (!entry.closed) end(entry, truncated);
       },
-      fail(error: FtError) {
+      fail(error: SuiteError) {
         if (entry.closed) return;
         deps.logger.debug('Result failed', { resultId: id, code: error.code });
         end(entry, false);
@@ -350,20 +350,20 @@ export function createResultStore(deps: ResultStoreDeps): ResultStoreHandle {
         row >= entry.info.rowCount ||
         column >= entry.info.columns.length
       )
-        throw ftError('INVALID_INPUT', `No cell at row ${row}, column ${column}`);
+        throw suiteError('INVALID_INPUT', `No cell at row ${row}, column ${column}`);
       return tierOf(entry).cell(row, column);
     },
 
     async view(resultId, sort: SortSpec[], filterText: string | null): Promise<ResultInfo> {
       const source = get(resultId);
       if (!source.info.complete)
-        throw ftError('INVALID_INPUT', 'The result is still loading', {
+        throw suiteError('INVALID_INPUT', 'The result is still loading', {
           hint: 'Sort or filter it once every row has arrived.',
         });
       const names = source.info.columns.map((c) => c.name);
       const spec = sort.map((s) => ({ column: names.indexOf(s.column), desc: s.direction === 'desc' }));
       const unknown = sort.find((_, i) => (spec[i]?.column ?? -1) < 0);
-      if (unknown) throw ftError('INVALID_INPUT', `Unknown sort column ${unknown.column}`);
+      if (unknown) throw suiteError('INVALID_INPUT', `Unknown sort column ${unknown.column}`);
       if (!source.spill) await migrate(source);
       if (source.closed || !source.spill) throw notFound(resultId);
       const n = spillDb.newTable();
@@ -402,7 +402,7 @@ export function createResultStore(deps: ResultStoreDeps): ResultStoreHandle {
     iterate(resultId, batchSize): AsyncIterable<CellValue[][]> {
       const entry = get(resultId);
       if (!Number.isInteger(batchSize) || batchSize <= 0)
-        throw ftError('INVALID_INPUT', 'batchSize must be a positive integer');
+        throw suiteError('INVALID_INPUT', 'batchSize must be a positive integer');
       return {
         async *[Symbol.asyncIterator]() {
           for (let offset = 0; ; offset += batchSize) {

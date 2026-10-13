@@ -1,4 +1,4 @@
-import { ftError, type CellValue, type ColumnDef, type EditValue } from '@suite/contracts';
+import { suiteError, type CellValue, type ColumnDef, type EditValue } from '@suite/contracts';
 
 import { checkFragment, stringLiteral, type StandardStrings } from './quote';
 
@@ -30,18 +30,18 @@ function arrayElement(value: CellValue): string {
 }
 
 const preview = () =>
-  ftError('INVALID_INPUT', 'This value is only a preview of a larger one and cannot be written back.');
+  suiteError('INVALID_INPUT', 'This value is only a preview of a larger one and cannot be written back.');
 
 function checkedHex(hex: string, size: number): string {
   if (!/^[0-9a-fA-F]*$/.test(hex) || hex.length % 2 !== 0)
-    throw ftError('INVALID_INPUT', 'Binary values must be hexadecimal.');
+    throw suiteError('INVALID_INPUT', 'Binary values must be hexadecimal.');
   if (hex.length / 2 !== size) throw preview();
   return hex.toLowerCase();
 }
 
 function numericText(text: string, integer: boolean): string {
   if ((integer ? INTEGER : DECIMAL).test(text)) return text;
-  throw ftError('INVALID_INPUT', `"${text}" is not ${integer ? 'an integer' : 'a number'}.`);
+  throw suiteError('INVALID_INPUT', `"${text}" is not ${integer ? 'an integer' : 'a number'}.`);
 }
 
 export function literal(value: EditValue, standardStrings: StandardStrings, column?: ColumnDef): string {

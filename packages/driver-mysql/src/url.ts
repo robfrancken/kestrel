@@ -1,4 +1,4 @@
-import { ftError, type ConnectionDraft, type SslConfig } from '@suite/contracts';
+import { suiteError, type ConnectionDraft, type SslConfig } from '@suite/contracts';
 
 import type { Flavor } from './flavor';
 
@@ -25,7 +25,7 @@ export interface ParsedUrl {
   warnings: string[];
 }
 
-const invalid = (why: string) => ftError('INVALID_INPUT', `Not a valid MySQL URL: ${why}`);
+const invalid = (why: string) => suiteError('INVALID_INPUT', `Not a valid MySQL URL: ${why}`);
 
 function decode(text: string, what: string): string {
   try {

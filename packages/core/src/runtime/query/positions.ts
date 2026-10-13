@@ -1,4 +1,4 @@
-import type { FtError } from '@suite/contracts';
+import type { SuiteError } from '@suite/contracts';
 
 // Error positions (spec 02 §3): a driver reports where in the statement it failed; the editor wants the place in its
 // document. Offsets and columns are UTF-16 code units, as JavaScript strings and the editor count them.
@@ -20,7 +20,7 @@ function lineColumn(text: string, offset: number): { line: number; column: numbe
 }
 
 /** Moves a statement-relative position into editor coordinates; line and column count from the submitted text. */
-export function toEditorPosition(error: FtError, at: PositionContext): FtError {
+export function toEditorPosition(error: SuiteError, at: PositionContext): SuiteError {
   if (!error.position) return error;
   const relative = Math.max(0, Math.min(error.position.offset, at.statementEnd - at.statementStart));
   const absolute = at.statementStart + relative;

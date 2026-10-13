@@ -1,4 +1,4 @@
-import { ftError } from '@suite/contracts';
+import { suiteError } from '@suite/contracts';
 import type { DriverSession, ExecuteOptions } from '@suite/driver-api';
 import pg from 'pg';
 
@@ -63,7 +63,7 @@ export async function cancelPostgres(
 ): Promise<void> {
   const pid = Number(target.backendId);
   if (!Number.isSafeInteger(pid) || pid <= 0)
-    throw ftError('INVALID_INPUT', 'This session has no Postgres backend to cancel.');
+    throw suiteError('INVALID_INPUT', 'This session has no Postgres backend to cancel.');
   if (target instanceof PostgresSession) target.markCancelRequested();
   const aux = await connectAux();
   try {

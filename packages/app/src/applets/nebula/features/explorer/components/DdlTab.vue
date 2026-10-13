@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { FtError, ObjectRef } from '@suite/contracts';
+import type { SuiteError, ObjectRef } from '@suite/contracts';
 import { SqlEditor, type EditorSettings } from '@suite/sql-editor';
 import { CommonButton, CommonSpinner } from '@suite/ui-kit';
 import { Copy, RefreshCw, SquareTerminal } from '@lucide/vue';
@@ -23,7 +23,7 @@ const { t } = useI18n();
 
 const sql = shallowRef('');
 const loading = shallowRef(true);
-const error = shallowRef<FtError | null>(null);
+const error = shallowRef<SuiteError | null>(null);
 const ref = computed(() => props.tab.payload.ref);
 const dialect = computed(() => dialectOf(connections.byId(ref.value.connectionId)?.engine));
 const canOpenInQuery = computed(() => shell.commands.exists('query.newTab'));
@@ -43,7 +43,7 @@ async function load(): Promise<void> {
     // The tab payload is reactive: send a plain copy.
     sql.value = (await core.schema.ddl({ ref: { ...ref.value } })).sql;
   } catch (caught) {
-    error.value = caught as FtError;
+    error.value = caught as SuiteError;
   } finally {
     loading.value = false;
   }

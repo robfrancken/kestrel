@@ -1,10 +1,10 @@
 import { brand } from '@suite/brand';
 import {
   contractMajor,
-  ftError,
-  FtErrorException,
+  suiteError,
+  SuiteErrorException,
   type EventCatalog,
-  type FtError,
+  type SuiteError,
   type MethodCatalog,
   type ParamsOf,
   type PayloadOf,
@@ -64,7 +64,7 @@ const RESERVED = new Set(['on', 'ready', 'close', 'then']);
 interface Pending {
   method: string;
   resolve: (result: unknown) => void;
-  reject: (error: FtErrorException) => void;
+  reject: (error: SuiteErrorException) => void;
   cleanup: () => void;
 }
 
@@ -76,38 +76,38 @@ export function createRpcClient<C extends MethodCatalog, E extends EventCatalog>
   for (const name of Object.keys(methods)) {
     const namespace = name.split('.')[0] ?? name;
     if (RESERVED.has(namespace))
-      throw ftError('INTERNAL', `RPC namespace "${namespace}" collides with a client control`);
+      throw suiteError('INTERNAL', `RPC namespace "${namespace}" collides with a client control`);
   }
 
   let nextId = 1;
   let state: 'connecting' | 'ready' | 'mismatch' | 'closed' = 'connecting';
-  let mismatch: FtError | null = null;
+  let mismatch: SuiteError | null = null;
   const queue: Extract<RpcMessage, { t: 'req' }>[] = [];
   const pending = new Map<number, Pending>();
   // Each entry is its own object (not the handler function) so that registering the same function twice for the
   // same event creates two distinct subscriptions: two deliveries, and each unsubscribe removes only its own.
   const listeners = new Map<string, Set<{ handler: (payload: unknown) => void }>>();
 
-  let settleReady!: { resolve: () => void; reject: (error: FtErrorException) => void };
+  let settleReady!: { resolve: () => void; reject: (error: SuiteErrorException) => void };
   const ready = new Promise<void>((resolve, reject) => {
     settleReady = { resolve, reject };
   });
   // Callers that never await `ready` must not see an unhandled rejection.
   ready.catch(() => undefined);
 
-  const failAll = (error: FtError): void => {
+  const failAll = (error: SuiteError): void => {
     for (const [id, entry] of pending) {
       pending.delete(id);
       entry.cleanup();
-      entry.reject(new FtErrorException(error));
+      entry.reject(new SuiteErrorException(error));
     }
     queue.length = 0;
   };
 
   // transport.send throws synchronously for a non-cloneable payload (DataCloneError). That must not surface as a
   // raw platform error, and must not leave the pending entry (and its abort listener) orphaned (spec 04 §7).
-  const sendFailed = (method: string): FtErrorException =>
-    ftError('INVALID_INPUT', `The params for "${method}" could not be sent over the port.`);
+  const sendFailed = (method: string): SuiteErrorException =>
+    suiteError('INVALID_INPUT', `The params for "${method}" could not be sent over the port.`);
 
   const onMessage = (raw: unknown): void => {
     const message = parseRpcMessage(raw);
@@ -125,7 +125,7 @@ export function createRpcClient<C extends MethodCatalog, E extends EventCatalog>
             retryable: false,
           };
           failAll(mismatch);
-          settleReady.reject(new FtErrorException(mismatch));
+          settleReady.reject(new SuiteErrorException(mismatch));
           return;
         }
         state = 'ready';
@@ -150,7 +150,7 @@ export function createRpcClient<C extends MethodCatalog, E extends EventCatalog>
         pending.delete(message.id);
         entry.cleanup();
         if (!message.ok) {
-          entry.reject(new FtErrorException(message.error));
+          entry.reject(new SuiteErrorException(message.error));
           return;
         }
         const result = message.result ?? null;
@@ -159,7 +159,7 @@ export function createRpcClient<C extends MethodCatalog, E extends EventCatalog>
           const parsed = spec.result.safeParse(result);
           if (!parsed.success) {
             const detail = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
-            entry.reject(ftError('INTERNAL', `Invalid result from ${entry.method}`, { detail }));
+            entry.reject(suiteError('INTERNAL', `Invalid result from ${entry.method}`, { detail }));
             return;
           }
         }
@@ -180,7 +180,7 @@ export function createRpcClient<C extends MethodCatalog, E extends EventCatalog>
     }
   };
 
-  const restarted: FtError = {
+  const restarted: SuiteError = {
     code: 'CORE_RESTARTED',
     message: 'The connection to the core was closed',
     retryable: true,
@@ -190,7 +190,7 @@ export function createRpcClient<C extends MethodCatalog, E extends EventCatalog>
     if (state === 'closed') return;
     state = 'closed';
     failAll(restarted);
-    settleReady.reject(new FtErrorException(restarted));
+    settleReady.reject(new SuiteErrorException(restarted));
     unsubscribe();
     offClose?.();
   };
@@ -207,15 +207,15 @@ export function createRpcClient<C extends MethodCatalog, E extends EventCatalog>
   } catch {
     // The transport is already broken; there is no handshake to wait for. Settle like the close path instead of
     // leaving `ready` and every future call stuck forever, and don't let the throw escape the constructor as a
-    // non-FtError (spec 04 §7).
+    // non-SuiteError (spec 04 §7).
     shutDown();
   }
 
   function call(method: string, params: unknown, callOptions: CallOptions = {}): Promise<unknown> {
-    if (state === 'mismatch' && mismatch) return Promise.reject(new FtErrorException(mismatch));
-    if (state === 'closed') return Promise.reject(new FtErrorException(restarted));
+    if (state === 'mismatch' && mismatch) return Promise.reject(new SuiteErrorException(mismatch));
+    if (state === 'closed') return Promise.reject(new SuiteErrorException(restarted));
     const { signal } = callOptions;
-    if (signal?.aborted) return Promise.reject(ftError('CANCELLED', 'Cancelled'));
+    if (signal?.aborted) return Promise.reject(suiteError('CANCELLED', 'Cancelled'));
     const id = nextId++;
     const request: Extract<RpcMessage, { t: 'req' }> = { t: 'req', id, method, params };
     return new Promise((resolve, reject) => {
@@ -234,7 +234,7 @@ export function createRpcClient<C extends MethodCatalog, E extends EventCatalog>
             // Swallowed; see above.
           }
         }
-        reject(ftError('CANCELLED', 'Cancelled'));
+        reject(suiteError('CANCELLED', 'Cancelled'));
       };
       signal?.addEventListener('abort', onAbort, { once: true });
       const cleanup = (): void => signal?.removeEventListener('abort', onAbort);

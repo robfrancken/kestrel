@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { event, type PayloadOf } from './catalog';
 import { ConnectionStateSchema } from './connections';
 import { ConsoleEntrySchema } from './console';
-import { FtErrorSchema } from './errors';
+import { SuiteErrorSchema } from './errors';
 import { ObjectRefSchema } from './objects';
 import { PromptRequestSchema } from './prompts';
 import { ResultInfoSchema } from './results';
@@ -23,7 +23,7 @@ export const CORE_EVENTS = {
     z.object({
       connectionId: z.string(),
       state: ConnectionStateSchema,
-      error: FtErrorSchema.nullable(),
+      error: SuiteErrorSchema.nullable(),
       detail: z.string().optional(),
     }),
     'broadcast',
@@ -59,7 +59,7 @@ export const CORE_EVENTS = {
       durationMs: z.number(),
       rowsAffected: z.number().nullable(),
       notices: z.array(z.string()),
-      error: FtErrorSchema.nullable(),
+      error: SuiteErrorSchema.nullable(),
       resultId: z.string().nullable(),
       command: z.string().nullable(),
     }),
@@ -84,7 +84,7 @@ export const CORE_EVENTS = {
     z.object({
       jobId: z.string(),
       status: z.enum(['ok', 'error', 'cancelled']),
-      error: FtErrorSchema.nullable(),
+      error: SuiteErrorSchema.nullable(),
       summary: z.string().nullable(),
       outputPath: z.string().nullable(),
     }),

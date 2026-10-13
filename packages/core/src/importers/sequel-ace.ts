@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-import { ftError, type ConnectionDraft } from '@suite/contracts';
+import { suiteError, type ConnectionDraft } from '@suite/contracts';
 
 import {
   CandidateList,
@@ -99,7 +99,7 @@ export const sequelAce: Importer = {
     const parsed = parsePropertyList(await readSourceFile(file), path.basename(file));
     const root = isRecord(parsed) ? parsed['Favorites Root'] : undefined;
     if (!isRecord(root))
-      throw ftError('INVALID_INPUT', `${path.basename(file)} is not a Sequel Ace favorites file`);
+      throw suiteError('INVALID_INPUT', `${path.basename(file)} is not a Sequel Ace favorites file`);
 
     const list = new CandidateList();
     const walk = (children: unknown, folders: string[]): void => {

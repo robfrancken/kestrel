@@ -1,7 +1,7 @@
 import { createReadStream } from 'node:fs';
 import { createInterface } from 'node:readline';
 
-import { ftError } from '@suite/contracts';
+import { suiteError } from '@suite/contracts';
 
 import { killTreeOnAbort, spawnInGroup } from '../../jobs/process-tree';
 import { scrub } from './secrets';
@@ -32,7 +32,7 @@ export interface ToolRun {
 }
 
 export function runTool(run: ToolRun): Promise<void> {
-  if (run.signal.aborted) return Promise.reject(ftError('CANCELLED', 'The job was cancelled'));
+  if (run.signal.aborted) return Promise.reject(suiteError('CANCELLED', 'The job was cancelled'));
   const env: NodeJS.ProcessEnv = { ...process.env };
   for (const name of INHERITED_SECRETS) delete env[name];
   Object.assign(env, run.env);
@@ -73,18 +73,21 @@ export function runTool(run: ToolRun): Promise<void> {
     child.once('error', (error: NodeJS.ErrnoException) => (spawnError = error));
     child.once('close', (code, signal) => {
       void Promise.all(outputs).then(() => {
-        if (run.signal.aborted) return reject(ftError('CANCELLED', 'The job was cancelled'));
+        if (run.signal.aborted) return reject(suiteError('CANCELLED', 'The job was cancelled'));
         if (spawnError)
           return reject(
             spawnError.code === 'ENOENT' || spawnError.code === 'EACCES'
-              ? ftError('TOOL_NOT_FOUND', `${run.command} could not be started`, {
+              ? suiteError('TOOL_NOT_FOUND', `${run.command} could not be started`, {
                   hint: 'Set the tool’s path in Settings → Transfer.',
                 })
-              : ftError('TOOL_FAILED', `${run.command} could not be started (${spawnError.code ?? 'error'})`),
+              : suiteError(
+                  'TOOL_FAILED',
+                  `${run.command} could not be started (${spawnError.code ?? 'error'})`,
+                ),
           );
         if (code === 0) return resolve();
         reject(
-          ftError(
+          suiteError(
             'TOOL_FAILED',
             `${run.command} failed (${code === null ? `signal ${signal}` : `exit code ${code}`})`,
             {

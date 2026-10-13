@@ -55,5 +55,5 @@ const review = createReview(session); // open, loading, busy, review, error; sta
   was staged after the preview, it returns `stale` and nothing runs.
 - `applied`: the store is cleared, and the outcome maps the core's returned rows back: `updated` (source row →
   values), `inserted` (temporary id → real key and values), `deleted`. The owner then reloads its rows.
-- `failed`: everything stays staged and the dialog shows the `FtError` in `ErrorBlock`.
+- `failed`: everything stays staged and the dialog shows the `SuiteError` in `ErrorBlock`.
 - `ReviewDialog` takes its text as `labels` (shared code has no locale catalog), like the grid.

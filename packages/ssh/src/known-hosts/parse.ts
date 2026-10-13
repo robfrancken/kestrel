@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 
-import { ftError } from '@suite/contracts';
+import { suiteError } from '@suite/contracts';
 
 import type { OpenSshKnownHost } from '../types';
 
@@ -33,7 +33,7 @@ export async function readKnownHostsFile(file: string): Promise<OpenSshKnownHost
     text = await readFile(file, 'utf8');
   } catch (error) {
     if ((error as { code?: unknown }).code === 'ENOENT') return [];
-    throw ftError('IO_ERROR', `Could not read ${file}: ${(error as Error).message}`);
+    throw suiteError('IO_ERROR', `Could not read ${file}: ${(error as Error).message}`);
   }
   return parseKnownHosts(text);
 }

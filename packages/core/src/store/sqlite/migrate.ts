@@ -1,4 +1,4 @@
-import { ftError } from '@suite/contracts';
+import { suiteError } from '@suite/contracts';
 import type Database from 'better-sqlite3';
 
 import type {} from './raw';
@@ -23,7 +23,7 @@ export function migrationsFrom(files: Record<string, string>): Migration[] {
           ?.replace(/\.sql$/, '') ?? file;
       const version = Number(/^(\d+)-/.exec(name)?.[1]);
       if (!Number.isInteger(version) || version < 1)
-        throw ftError('INTERNAL', `Bad migration file name ${file}`);
+        throw suiteError('INTERNAL', `Bad migration file name ${file}`);
       return { version, name, sql };
     })
     .sort((a, b) => a.version - b.version);
@@ -54,7 +54,7 @@ export function migrate(db: Database.Database, migrations: readonly Migration[] 
   const current = schemaVersion(db);
   const latest = migrations.at(-1)?.version ?? 0;
   if (current > latest) {
-    throw ftError(
+    throw suiteError(
       'INTERNAL',
       `The app database is at version ${current}, newer than this version of the app understands (${latest})`,
     );

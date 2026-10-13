@@ -1,9 +1,9 @@
 import {
-  toFtError,
+  toSuiteError,
   type CsvImportOptions,
   type CsvPreview,
   type EngineId,
-  type FtError,
+  type SuiteError,
   type ImportTarget,
   type ObjectRef,
   type TableDefinition,
@@ -99,7 +99,7 @@ export function tableDefinition(
 export interface ImportWizard {
   step: ShallowRef<ImportStep>;
   busy: ShallowRef<boolean>;
-  error: ShallowRef<FtError | null>;
+  error: ShallowRef<SuiteError | null>;
   filePath: ShallowRef<string>;
   previewChoices: ShallowRef<PreviewChoices>;
   preview: ShallowRef<CsvPreview | null>;
@@ -131,7 +131,7 @@ const HEADER: Record<PreviewChoices['header'], boolean | 'auto'> = { auto: 'auto
 export function createImportWizard(ctx: FeatureContext, target: WizardTarget): ImportWizard {
   const step = shallowRef<ImportStep>('file');
   const busy = shallowRef(false);
-  const error = shallowRef<FtError | null>(null);
+  const error = shallowRef<SuiteError | null>(null);
   const filePath = shallowRef('');
   const previewChoices = shallowRef<PreviewChoices>({ encoding: 'auto', delimiter: 'auto', header: 'auto' });
   const preview = shallowRef<CsvPreview | null>(null);
@@ -182,7 +182,7 @@ export function createImportWizard(ctx: FeatureContext, target: WizardTarget): I
       await work();
       return true;
     } catch (e) {
-      error.value = toFtError(e);
+      error.value = toSuiteError(e);
       return false;
     } finally {
       busy.value = false;

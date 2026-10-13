@@ -1,19 +1,19 @@
-import { ftError, type FtErrorException } from '@suite/contracts';
+import { suiteError, type SuiteErrorException } from '@suite/contracts';
 
 import type { WorkerError } from './worker/protocol';
 
-// SQLite errors → FtError (spec 02 §3, WP 1.3 item 6). SQLite has no secrets; messages may name the file.
+// SQLite errors → SuiteError (spec 02 §3, WP 1.3 item 6). SQLite has no secrets; messages may name the file.
 
 /** better-sqlite3 reports extended codes (SQLITE_BUSY_SNAPSHOT); the primary code is the part before the second _. */
 const primary = (code: string | null): string | null => code?.split('_').slice(0, 2).join('_') ?? null;
 
 /** Maps an error from opening the database. */
-export function openError(error: WorkerError, file: string): FtErrorException {
+export function openError(error: WorkerError, file: string): SuiteErrorException {
   const extras = error.sqliteCode ? { engineCode: error.sqliteCode } : {};
-  if (error.missing) return ftError('NOT_FOUND', `The database file ${file} does not exist`, extras);
+  if (error.missing) return suiteError('NOT_FOUND', `The database file ${file} does not exist`, extras);
   if (primary(error.sqliteCode) === 'SQLITE_NOTADB')
-    return ftError('IO_ERROR', `${file} is not a SQLite database`, extras);
-  return ftError('IO_ERROR', `Could not open ${file}: ${error.message}`, extras);
+    return suiteError('IO_ERROR', `${file} is not a SQLite database`, extras);
+  return suiteError('IO_ERROR', `Could not open ${file}: ${error.message}`, extras);
 }
 
 export const LOCKED_HINT = 'database is locked by another process';
@@ -41,17 +41,17 @@ export function positionOf(message: string, sql: string): Position | undefined {
 }
 
 /** Maps an error from running `sql`. */
-export function queryError(error: WorkerError, sql: string): FtErrorException {
+export function queryError(error: WorkerError, sql: string): SuiteErrorException {
   const extras = error.sqliteCode ? { engineCode: error.sqliteCode } : {};
   switch (primary(error.sqliteCode)) {
     case 'SQLITE_READONLY':
-      return ftError('READ_ONLY_VIOLATION', error.message, extras);
+      return suiteError('READ_ONLY_VIOLATION', error.message, extras);
     case 'SQLITE_BUSY':
     case 'SQLITE_LOCKED':
-      return ftError('QUERY_ERROR', error.message, { ...extras, hint: LOCKED_HINT, retryable: true });
+      return suiteError('QUERY_ERROR', error.message, { ...extras, hint: LOCKED_HINT, retryable: true });
     default: {
       const position = positionOf(error.message, sql);
-      return ftError('QUERY_ERROR', error.message, position ? { ...extras, position } : extras);
+      return suiteError('QUERY_ERROR', error.message, position ? { ...extras, position } : extras);
     }
   }
 }

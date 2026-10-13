@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-import { ftError } from '@suite/contracts';
+import { suiteError } from '@suite/contracts';
 
 export interface TokenValues {
   homeDir: string;
@@ -29,7 +29,7 @@ export function expandTokens(text: string, values: TokenValues): string {
   return text.replace(/%(.)/g, (whole, token: string) => {
     const value = TOKENS[token]?.(values);
     if (value === undefined)
-      throw ftError('SSH_CONFIG_ERROR', `Unsupported token ${whole} in ssh config: ${text}`);
+      throw suiteError('SSH_CONFIG_ERROR', `Unsupported token ${whole} in ssh config: ${text}`);
     return value;
   });
 }

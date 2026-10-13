@@ -1,5 +1,5 @@
 import {
-  ftError,
+  suiteError,
   type CellValue,
   type EditValue,
   type ObjectRef,
@@ -28,7 +28,7 @@ function keyEntries(key: Record<string, CellValue>, keyColumns: string[]): [stri
     ...keyColumns.filter((c) => c in key),
     ...Object.keys(key).filter((c) => !keyColumns.includes(c)),
   ];
-  if (names.length === 0) throw ftError('INVALID_INPUT', 'A row change needs a key.');
+  if (names.length === 0) throw suiteError('INVALID_INPUT', 'A row change needs a key.');
   return names.map((name) => [name, key[name] ?? null]);
 }
 
@@ -53,7 +53,7 @@ export function rowChangesSql(
       }
       case 'update': {
         const names = Object.keys(change.set);
-        if (names.length === 0) throw ftError('INVALID_INPUT', 'An update needs at least one column.');
+        if (names.length === 0) throw suiteError('INVALID_INPUT', 'An update needs at least one column.');
         const set = names.map((n) => `${q(n)} = ${lit(change.set[n] ?? null)}`).join(', ');
         return `UPDATE ${table} SET ${set} WHERE ${where(change.key)} LIMIT 1`;
       }

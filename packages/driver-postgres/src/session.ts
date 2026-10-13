@@ -1,4 +1,4 @@
-import { ftError } from '@suite/contracts';
+import { suiteError } from '@suite/contracts';
 import type {
   DriverSession,
   ExecuteOptions,
@@ -78,7 +78,7 @@ export class PostgresSession implements DriverSession {
       standardStrings,
       rows: async <T>(sql: string, params: unknown[] = []): Promise<T[]> => {
         if (this.ended)
-          throw ftError('CONNECTION_LOST', 'The connection to the server is closed.', { retryable: true });
+          throw suiteError('CONNECTION_LOST', 'The connection to the server is closed.', { retryable: true });
         const wrapped = asJson(sql);
         try {
           const { rows } = await client.query<{ rows: string }>(wrapped, params);
@@ -86,7 +86,7 @@ export class PostgresSession implements DriverSession {
         } catch (error) {
           // A position inside the driver's own catalog query means nothing to the user.
           const { code, message, retryable, detail, hint, engineCode } = mapPostgresError(error, wrapped);
-          throw ftError(code, message, {
+          throw suiteError(code, message, {
             retryable,
             ...(detail === undefined ? {} : { detail }),
             ...(hint === undefined ? {} : { hint }),
@@ -121,7 +121,7 @@ export class PostgresSession implements DriverSession {
               current_database() AS database`,
     );
     const facts = rows[0];
-    if (!facts) throw ftError('INTERNAL', 'The server did not describe itself after connecting.');
+    if (!facts) throw suiteError('INTERNAL', 'The server did not describe itself after connecting.');
     const versionNumber = Number(facts.version_num);
     return new PostgresSession(
       client,
@@ -141,7 +141,7 @@ export class PostgresSession implements DriverSession {
 
   async execute(sql: string, opts: ExecuteOptions): Promise<ExecuteResult> {
     if (this.ended)
-      throw ftError('CONNECTION_LOST', 'The connection to the server is closed.', { retryable: true });
+      throw suiteError('CONNECTION_LOST', 'The connection to the server is closed.', { retryable: true });
     this.cancelRequested = false;
     return executeStatement(
       {

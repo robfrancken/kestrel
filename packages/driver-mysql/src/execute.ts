@@ -1,4 +1,4 @@
-import { ftError, type CellValue } from '@suite/contracts';
+import { suiteError, type CellValue } from '@suite/contracts';
 import type { ExecuteOptions, ExecuteResult } from '@suite/driver-api';
 import type { ResultSetHeader } from 'mysql2';
 
@@ -36,11 +36,11 @@ export function executeStatement(
         .finally(() => connection.resume());
     };
 
-    if (opts.signal.aborted) return reject(ftError('CANCELLED', 'The statement was cancelled.'));
+    if (opts.signal.aborted) return reject(suiteError('CANCELLED', 'The statement was cancelled.'));
     // An aborted signal stops row delivery; the server-side KILL QUERY is descriptor.cancel's job.
     const onAbort = () => {
       session.requestCancel();
-      consumerError ??= ftError('CANCELLED', 'The statement was cancelled.');
+      consumerError ??= suiteError('CANCELLED', 'The statement was cancelled.');
     };
     opts.signal.addEventListener('abort', onAbort, { once: true });
     let failed = false;
@@ -82,7 +82,7 @@ export function executeStatement(
       const cancelled = session.endStatement();
       void (async () => {
         await consumer;
-        if (cancelled) throw ftError('CANCELLED', 'The statement was cancelled.');
+        if (cancelled) throw suiteError('CANCELLED', 'The statement was cancelled.');
         if (batch.length > 0 && !consumerError) {
           const rest = batch;
           batch = [];

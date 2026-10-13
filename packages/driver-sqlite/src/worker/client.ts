@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
 
-import { ftError, type FtErrorException } from '@suite/contracts';
+import { suiteError, type SuiteErrorException } from '@suite/contracts';
 import type { ExecuteOptions, ExecuteResult } from '@suite/driver-api';
 
 import { openError, queryError } from '../errors';
@@ -32,7 +32,7 @@ type Reply = Extract<FromWorker, { id: number }>;
 
 interface Pending {
   resolve(reply: Reply): void;
-  reject(error: FtErrorException): void;
+  reject(error: SuiteErrorException): void;
   /** Receives a streaming request's `columns` and `rows` messages. */
   stream?(message: Reply): void;
 }
@@ -40,13 +40,13 @@ interface Pending {
 /** Messages that are part of a stream, not its end. */
 const STREAMING = new Set<Reply['type']>(['columns', 'rows']);
 
-const lost = () => ftError('CONNECTION_LOST', 'The SQLite session is closed');
+const lost = () => suiteError('CONNECTION_LOST', 'The SQLite session is closed');
 
 export class WorkerClient {
   private readonly pending = new Map<number, Pending>();
   private nextId = 1;
   private queue: Promise<unknown> = Promise.resolve();
-  private failure: FtErrorException | null = null;
+  private failure: SuiteErrorException | null = null;
   /** `db.inTransaction` as the worker last reported it. */
   inTransaction = false;
   /** Resolves when the thread has exited. */
@@ -70,23 +70,24 @@ export class WorkerClient {
       waiting?.resolve(message);
     });
     worker.once('exit', () => this.stop(lost()));
-    worker.once('error', () => this.stop(ftError('INTERNAL', 'The SQLite worker stopped unexpectedly')));
+    worker.once('error', () => this.stop(suiteError('INTERNAL', 'The SQLite worker stopped unexpectedly')));
   }
 
   /** Starts a worker and opens the database in it. */
   static start(options: OpenOptions, signal: AbortSignal): Promise<WorkerClient> {
-    if (signal.aborted) return Promise.reject(ftError('CANCELLED', 'Opening the database was cancelled'));
+    if (signal.aborted) return Promise.reject(suiteError('CANCELLED', 'Opening the database was cancelled'));
     const worker = new Worker(workerFile(), { workerData: options });
     return new Promise<WorkerClient>((resolve, reject) => {
-      const fail = (error: FtErrorException): void => {
+      const fail = (error: SuiteErrorException): void => {
         cleanup();
         void worker.terminate();
         reject(error);
       };
-      const onAbort = () => fail(ftError('CANCELLED', 'Opening the database was cancelled'));
-      const onExit = () => fail(ftError('INTERNAL', 'The SQLite worker exited while opening the database'));
+      const onAbort = () => fail(suiteError('CANCELLED', 'Opening the database was cancelled'));
+      const onExit = () =>
+        fail(suiteError('INTERNAL', 'The SQLite worker exited while opening the database'));
       const onError = (error: Error) =>
-        fail(ftError('INTERNAL', `The SQLite worker could not start: ${error.message}`));
+        fail(suiteError('INTERNAL', `The SQLite worker could not start: ${error.message}`));
       const onMessage = (message: FromWorker) => {
         if (message.type === 'openFailed') fail(openError(message.error, options.file));
         else if (message.type === 'opened') {
@@ -167,7 +168,7 @@ export class WorkerClient {
       },
     );
     if (consumerError) throw (consumerError as { error: unknown }).error;
-    if (reply.type !== 'executed') throw ftError('INTERNAL', 'The SQLite worker answered out of turn');
+    if (reply.type !== 'executed') throw suiteError('INTERNAL', 'The SQLite worker answered out of turn');
     return reply.result;
   }
 
@@ -183,7 +184,7 @@ export class WorkerClient {
    * Rejects everything in flight with `reason` and stops the thread. Returns at once: a statement busy inside SQLite's
    * native code only stops when it next returns to JavaScript, and nothing here waits for that.
    */
-  terminate(reason: FtErrorException): void {
+  terminate(reason: SuiteErrorException): void {
     this.stop(reason);
   }
 
@@ -207,7 +208,7 @@ export class WorkerClient {
     return next;
   }
 
-  private stop(reason: FtErrorException): void {
+  private stop(reason: SuiteErrorException): void {
     if (this.failure) return;
     this.failure = reason;
     for (const waiting of this.pending.values()) waiting.reject(reason);

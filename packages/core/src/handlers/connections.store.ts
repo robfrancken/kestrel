@@ -4,7 +4,7 @@ import path from 'node:path';
 import {
   ConnectionConfigSchema,
   ConnectionGroupSchema,
-  ftError,
+  suiteError,
   type ConnectionConfig,
   type ConnectionDraft,
   type ConnectionGroup,
@@ -34,7 +34,7 @@ function omit<T extends object, K extends keyof T>(value: T, ...keys: K[]): Omit
 
 function connection(store: AppStore, id: string): ConnectionConfig {
   const found = store.connections.get(id);
-  if (!found) throw ftError('NOT_FOUND', `Connection ${id} not found`);
+  if (!found) throw suiteError('NOT_FOUND', `Connection ${id} not found`);
   return found;
 }
 
@@ -54,10 +54,10 @@ async function secretStorageWeak(services: CoreServices): Promise<boolean> {
 async function saveDraft(services: CoreServices, draft: ConnectionDraft): Promise<ConnectionConfig> {
   const { store } = services;
   if (!services.drivers.list().some((d) => d.engine === draft.engine))
-    throw ftError('INVALID_INPUT', `No driver for engine "${draft.engine}"`);
+    throw suiteError('INVALID_INPUT', `No driver for engine "${draft.engine}"`);
   const existing = draft.id === undefined ? null : connection(store, draft.id);
   if (draft.groupId !== null && !store.groups.list().some((g) => g.id === draft.groupId))
-    throw ftError('INVALID_INPUT', `Group ${draft.groupId} not found`);
+    throw suiteError('INVALID_INPUT', `Group ${draft.groupId} not found`);
 
   const { secrets = {}, order } = draft;
   const fields = omit(draft, 'secrets', 'id', 'order');
@@ -102,7 +102,7 @@ function parseUrl(services: CoreServices, url: string): ReturnType<DriverDescrip
       ? drivers.find((d) => extension !== undefined && d.fileExtensions.includes(extension))
       : drivers.find((d) => d.urlSchemes.includes(scheme));
   if (!info)
-    throw ftError(
+    throw suiteError(
       'INVALID_INPUT',
       scheme === undefined
         ? 'That is not a connection URL or a database file'
@@ -141,7 +141,7 @@ async function exportFile(store: AppStore, ids: string[], filePath: string): Pro
     await mkdir(path.dirname(filePath), { recursive: true });
     await writeFile(filePath, `${JSON.stringify(file, null, 2)}\n`);
   } catch (error) {
-    throw ftError('IO_ERROR', `Could not write ${filePath}`, { detail: (error as Error).message });
+    throw suiteError('IO_ERROR', `Could not write ${filePath}`, { detail: (error as Error).message });
   }
   return { count: connections.length };
 }
@@ -152,19 +152,19 @@ async function readExportFile(filePath: string): Promise<{ groups: unknown[]; co
     text = await readFile(filePath, 'utf8');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT')
-      throw ftError('NOT_FOUND', `No file at ${filePath}`);
-    throw ftError('IO_ERROR', `Could not read ${filePath}`, { detail: (error as Error).message });
+      throw suiteError('NOT_FOUND', `No file at ${filePath}`);
+    throw suiteError('IO_ERROR', `Could not read ${filePath}`, { detail: (error as Error).message });
   }
   let parsed: { format?: unknown; version?: unknown; groups?: unknown; connections?: unknown };
   try {
     parsed = JSON.parse(text) as typeof parsed;
   } catch {
-    throw ftError('INVALID_INPUT', 'Not a connections file');
+    throw suiteError('INVALID_INPUT', 'Not a connections file');
   }
   if (parsed?.format !== EXPORT_FORMAT || !Array.isArray(parsed.connections))
-    throw ftError('INVALID_INPUT', 'Not a connections file');
+    throw suiteError('INVALID_INPUT', 'Not a connections file');
   if (parsed.version !== EXPORT_VERSION)
-    throw ftError('INVALID_INPUT', `Connections file version ${String(parsed.version)} is not supported`);
+    throw suiteError('INVALID_INPUT', `Connections file version ${String(parsed.version)} is not supported`);
   return { groups: Array.isArray(parsed.groups) ? parsed.groups : [], connections: parsed.connections };
 }
 

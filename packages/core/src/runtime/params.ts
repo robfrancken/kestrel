@@ -1,4 +1,4 @@
-import { ftError, type ConnectionConfig, type Settings } from '@suite/contracts';
+import { suiteError, type ConnectionConfig, type Settings } from '@suite/contracts';
 import type { ConnectParams } from '@suite/driver-api';
 
 export interface ConnectParamsInput {
@@ -34,7 +34,7 @@ export async function buildConnectParams(
     try {
       return await input.readFile(path);
     } catch {
-      throw ftError('IO_ERROR', `Cannot read the TLS ${TLS_FILES[field]} file ${path}`, {
+      throw suiteError('IO_ERROR', `Cannot read the TLS ${TLS_FILES[field]} file ${path}`, {
         hint: 'Check that the file exists and is readable.',
       });
     }

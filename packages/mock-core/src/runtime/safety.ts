@@ -1,5 +1,5 @@
 import {
-  ftError,
+  suiteError,
   type ConfirmationRequired,
   type SafeModeLevel,
   type SafetyOrigin,
@@ -69,7 +69,7 @@ function needsConfirmation(level: SafeModeLevel, { statements, origin }: Gate): 
       return false;
     case 'readOnly':
       if (writes)
-        throw ftError('READ_ONLY_VIOLATION', 'This connection is read-only', {
+        throw suiteError('READ_ONLY_VIOLATION', 'This connection is read-only', {
           hint: 'Change the connection’s safe mode to run statements that write.',
         });
       return false;
@@ -125,7 +125,7 @@ export class TokenStore {
     const issued = this.tokens.get(gate.confirmationToken);
     this.tokens.delete(gate.confirmationToken);
     if (!issued || issued.expiresAt < this.mock.now().getTime() || issued.digest !== digest(gate, level))
-      throw ftError(
+      throw suiteError(
         'CONFIRMATION_INVALID',
         'The confirmation has expired or does not match these statements',
         {

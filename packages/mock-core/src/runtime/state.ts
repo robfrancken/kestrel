@@ -2,7 +2,7 @@ import {
   ConnectionStateSchema,
   defaultSettings,
   DraftSchema,
-  ftError,
+  suiteError,
   HistoryEntrySchema,
   SavedQueryFolderSchema,
   SavedQuerySchema,
@@ -169,7 +169,7 @@ export class MockState {
 
   connection(id: string): ConnectionConfig {
     const connection = this.connections.get(id);
-    if (!connection) throw ftError('NOT_FOUND', `Connection ${id} not found`);
+    if (!connection) throw suiteError('NOT_FOUND', `Connection ${id} not found`);
     return connection;
   }
 
@@ -190,7 +190,7 @@ export class MockState {
     this.connection(connectionId);
     const open = this.open.get(connectionId);
     if (open?.state !== 'ready')
-      throw ftError('NOT_FOUND', `Connection ${connectionId} is not open`, {
+      throw suiteError('NOT_FOUND', `Connection ${connectionId} is not open`, {
         hint: 'Open the connection first.',
         // Lets a window reopen the connection and retry (spec 01 §9), like the real core.
         data: { reason: 'notOpen', connectionId },
@@ -203,7 +203,7 @@ export class MockState {
     const open = this.ready(ref.connectionId);
     const database = open.server.databases.get(ref.database ?? open.server.defaultDatabase);
     const relation = database?.schemas.get(schemaKey(ref.schema))?.relations.get(ref.name);
-    if (!relation) throw ftError('NOT_FOUND', `${ref.kind} "${ref.name}" not found`);
+    if (!relation) throw suiteError('NOT_FOUND', `${ref.kind} "${ref.name}" not found`);
     return relation;
   }
 

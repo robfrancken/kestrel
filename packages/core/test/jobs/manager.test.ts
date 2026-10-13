@@ -1,4 +1,4 @@
-import { ftError, type EventPayload } from '@suite/contracts';
+import { suiteError, type EventPayload } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createJobManager, jobSessionKey } from '../../src/jobs';
@@ -77,9 +77,9 @@ describe('createJobManager', () => {
     expect(jobs.list()).toMatchObject([{ jobId: info.jobId, status: 'ok' }]);
   });
 
-  it('finishes with the FtError when the job fails, and rolls the session back', async () => {
+  it('finishes with the SuiteError when the job fails, and rolls the session back', async () => {
     const { jobs, closed, finished } = setup();
-    const info = jobs.start('importCsv', meta, () => Promise.reject(ftError('QUERY_ERROR', 'bad row')));
+    const info = jobs.start('importCsv', meta, () => Promise.reject(suiteError('QUERY_ERROR', 'bad row')));
     await until(() => finished().length === 1);
     expect(finished()[0]).toMatchObject({
       jobId: info.jobId,
@@ -92,7 +92,7 @@ describe('createJobManager', () => {
     expect(jobs.list()[0]?.status).toBe('error');
   });
 
-  it('turns a non-FtError into INTERNAL without its message', async () => {
+  it('turns a non-SuiteError into INTERNAL without its message', async () => {
     const { jobs, finished } = setup();
     jobs.start('export', meta, () => Promise.reject(new Error('password=hunter2')));
     await until(() => finished().length === 1);
@@ -141,7 +141,7 @@ describe('createJobManager', () => {
     const info = jobs.start('runSqlFile', meta, (job) => {
       signal = job.signal;
       return new Promise((_resolve, reject) => {
-        job.signal.addEventListener('abort', () => reject(ftError('CANCELLED', 'stopped')));
+        job.signal.addEventListener('abort', () => reject(suiteError('CANCELLED', 'stopped')));
       });
     });
     await until(() => signal !== null);
@@ -210,7 +210,7 @@ describe('process trees', () => {
       pids.push(child.pid!);
       child.stdout!.on('data', (chunk: Buffer) => pids.push(Number(chunk.toString().trim())));
       return new Promise((_resolve, reject) =>
-        child.on('exit', () => reject(ftError('CANCELLED', 'killed'))),
+        child.on('exit', () => reject(suiteError('CANCELLED', 'killed'))),
       );
     });
     await until(() => pids.length === 2);

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import {
-  ftError,
+  suiteError,
   type ConfirmationRequired,
   type ObjectRef,
   type RowChange,
@@ -39,15 +39,15 @@ export async function generate(
 ): Promise<GeneratedEdits> {
   const { connections, safety, schema } = deps;
   if (safety.effectiveLevel(ref.connectionId).level === 'readOnly')
-    throw ftError('READ_ONLY_VIOLATION', 'The connection is read-only: its rows cannot be edited', {
+    throw suiteError('READ_ONLY_VIOLATION', 'The connection is read-only: its rows cannot be edited', {
       hint: 'Change the safe mode of the connection to edit data.',
     });
   if (ref.kind !== 'table' && ref.kind !== 'partition')
-    throw ftError('NOT_EDITABLE', `${ref.name} is not a table, so its rows cannot be edited`);
+    throw suiteError('NOT_EDITABLE', `${ref.name} is not a table, so its rows cannot be edited`);
   const structure = await schema.table(ref, { fresh: true });
   const key = keyColumns(structure, ref.kind);
   if (!key)
-    throw ftError(
+    throw suiteError(
       'NOT_EDITABLE',
       `${ref.name} has no primary key or unique key, so its rows cannot be edited`,
       {

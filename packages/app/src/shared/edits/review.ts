@@ -1,4 +1,4 @@
-import type { FtError } from '@suite/contracts';
+import type { SuiteError } from '@suite/contracts';
 import { shallowRef, type ShallowRef } from 'vue';
 
 import type { CommitOutcome, EditCommit, ReviewState } from './commit';
@@ -22,7 +22,7 @@ export interface ReviewController {
   readonly loading: ShallowRef<boolean>;
   readonly busy: ShallowRef<boolean>;
   readonly review: ShallowRef<ReviewState | null>;
-  readonly error: ShallowRef<FtError | null>;
+  readonly error: ShallowRef<SuiteError | null>;
   /** Opens the dialog and previews the staged changes. */
   start(): Promise<void>;
   /** Commits the preview; the dialog closes when it applied and stays open with the error when it failed. */
@@ -30,9 +30,9 @@ export interface ReviewController {
   close(): void;
 }
 
-const asError = (cause: unknown): FtError =>
+const asError = (cause: unknown): SuiteError =>
   typeof cause === 'object' && cause !== null && 'code' in cause && 'message' in cause
-    ? (cause as FtError)
+    ? (cause as SuiteError)
     : { code: 'INTERNAL', message: cause instanceof Error ? cause.message : String(cause), retryable: false };
 
 export function createReview(session: EditCommit): ReviewController {
@@ -40,7 +40,7 @@ export function createReview(session: EditCommit): ReviewController {
   const loading = shallowRef(false);
   const busy = shallowRef(false);
   const review = shallowRef<ReviewState | null>(null);
-  const error = shallowRef<FtError | null>(null);
+  const error = shallowRef<SuiteError | null>(null);
 
   async function start(): Promise<void> {
     open.value = true;

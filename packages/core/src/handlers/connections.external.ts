@@ -1,5 +1,5 @@
 import {
-  ftError,
+  suiteError,
   type ConnectionDraft,
   type ConnectionGroup,
   type ExternalSource,
@@ -138,8 +138,8 @@ async function importItems(
 ): Promise<{ imported: string[]; skipped: { key: string; reason: string }[] }> {
   const { store } = ctx.services;
   if (groupId !== null && !store.groups.list().some((g) => g.id === groupId))
-    throw ftError('INVALID_INPUT', `Group ${groupId} not found`);
-  if (!save) throw ftError('INTERNAL', 'connections.save is not available');
+    throw suiteError('INVALID_INPUT', `Group ${groupId} not found`);
+  if (!save) throw suiteError('INTERNAL', 'connections.save is not available');
 
   const { issued, secrets: pending } = stateOf(ctx.services);
   const placer = new GroupPlacer(store, groupId);

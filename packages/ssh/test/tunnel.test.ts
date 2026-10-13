@@ -1,6 +1,6 @@
 import net from 'node:net';
 
-import { ftError, type FtError } from '@suite/contracts';
+import { suiteError, type SuiteError } from '@suite/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { SshEvent, SshTunnelOptions } from '../src/types';
@@ -11,13 +11,13 @@ interface FakeChain {
   end: ReturnType<typeof vi.fn>;
   last: object;
   clients: never[];
-  onDrop: (handler: (error: FtError) => void) => void;
-  drop: (error?: FtError) => void;
+  onDrop: (handler: (error: SuiteError) => void) => void;
+  drop: (error?: SuiteError) => void;
 }
 
 function fakeChain(droppedAlready = false): FakeChain {
-  let handler: ((error: FtError) => void) | null = null;
-  const lost: FtError = { code: 'CONNECTION_LOST', message: 'gone', retryable: true };
+  let handler: ((error: SuiteError) => void) | null = null;
+  const lost: SuiteError = { code: 'CONNECTION_LOST', message: 'gone', retryable: true };
   return {
     end: vi.fn(),
     last: {},
@@ -86,7 +86,7 @@ describe('Tunnel reconnect states', () => {
     const first = fakeChain();
     connectChain
       .mockResolvedValueOnce(first)
-      .mockRejectedValueOnce(ftError('SSH_AUTH_FAILED', 'Tried: password'));
+      .mockRejectedValueOnce(suiteError('SSH_AUTH_FAILED', 'Tried: password'));
     const events: SshEvent[] = [];
     const tunnel = await openTunnel(options(events));
 

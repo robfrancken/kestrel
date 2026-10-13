@@ -1,4 +1,4 @@
-import { isFtError, toFtError } from '@suite/contracts';
+import { isSuiteError, toSuiteError } from '@suite/contracts';
 import type { DriverDescriptor } from '@suite/driver-api';
 import {
   createCoreServer,
@@ -80,13 +80,13 @@ export function startCore(options: StartCoreOptions): CoreHandle {
     handlers: toRpcHandlers(handlers, services),
     validateResults: options.validateResults ?? false,
     toError(error) {
-      if (!isFtError(error)) {
-        logger.error('A handler threw a non-FtError', {
+      if (!isSuiteError(error)) {
+        logger.error('A handler threw a non-SuiteError', {
           name: error instanceof Error ? error.name : typeof error,
           message: error instanceof Error ? error.message : undefined,
         });
       }
-      return toFtError(error);
+      return toSuiteError(error);
     },
   });
   const rpc = server;
@@ -100,7 +100,7 @@ export function startCore(options: StartCoreOptions): CoreHandle {
         .catch((error: unknown) =>
           logger.warn('Releasing a closed window failed', {
             connection: origin.id,
-            code: isFtError(error) ? error.code : undefined,
+            code: isSuiteError(error) ? error.code : undefined,
           }),
         );
     });

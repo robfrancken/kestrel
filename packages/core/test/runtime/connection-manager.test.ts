@@ -159,7 +159,7 @@ describe('connection manager: open and close', () => {
     await expect(manager.open('redis', windowA)).rejects.toMatchObject({ code: 'UNSUPPORTED' });
   });
 
-  it('ends in error with the driver’s FtError when connecting fails', async () => {
+  it('ends in error with the driver’s SuiteError when connecting fails', async () => {
     const { manager, store, states, events } = setup();
     store.secrets.set('conn-1', 'dbPassword', { ciphertext: 'enc:wrong', backend: 'keychain' });
     await expect(manager.open('conn-1', windowA)).rejects.toMatchObject({ code: 'AUTH_FAILED' });
@@ -379,7 +379,7 @@ describe('connection manager: SSH', () => {
     expect(states().at(-1)).toBe('error');
   });
 
-  it('ends in error with the tunnel’s FtError when the tunnel fails', async () => {
+  it('ends in error with the tunnel’s SuiteError when the tunnel fails', async () => {
     const failWith = { code: 'SSH_TUNNEL_FAILED' as const, message: 'forward refused', retryable: false };
     const { manager, store } = setup({ config: { ssh: { hops: [hop('jump')] } }, ssh: { failWith } });
     store.knownHosts.add({

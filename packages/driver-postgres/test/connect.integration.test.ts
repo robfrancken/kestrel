@@ -181,7 +181,7 @@ describe('a closed session', () => {
   const server = SERVERS[0];
   if (!server) throw new Error('no Postgres server in the test environment');
 
-  it('rejects currentSchema and setSchema with an FtError', async () => {
+  it('rejects currentSchema and setSchema with a SuiteError', async () => {
     const session = await connect(server);
     await session.close();
     await expect(session.currentSchema()).rejects.toMatchObject({ code: 'CONNECTION_LOST' });

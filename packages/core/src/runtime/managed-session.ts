@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 
 import {
-  ftError,
-  FtErrorException,
-  isFtError,
-  toPlainFtError,
+  suiteError,
+  SuiteErrorException,
+  isSuiteError,
+  toPlainSuiteError,
   type ConsoleEntry,
   type SafetyOrigin,
   type SessionKey,
@@ -81,11 +81,11 @@ const reportingIntrospector = (introspector: Introspector, opts: IntrospectOptio
 
 const inTransaction = (state: Transaction): boolean => state === 'active' || state === 'failed';
 
-/** Errors keep their FtError shape; anything else becomes INTERNAL, so its text (which may hold secrets) is dropped. */
-function asFtError(error: unknown): FtErrorException {
-  if (error instanceof FtErrorException) return error;
-  if (isFtError(error)) return new FtErrorException(toPlainFtError(error));
-  return ftError('INTERNAL', 'The database driver failed unexpectedly');
+/** Errors keep their SuiteError shape; anything else becomes INTERNAL, so its text (which may hold secrets) is dropped. */
+function asSuiteError(error: unknown): SuiteErrorException {
+  if (error instanceof SuiteErrorException) return error;
+  if (isSuiteError(error)) return new SuiteErrorException(toPlainSuiteError(error));
+  return suiteError('INTERNAL', 'The database driver failed unexpectedly');
 }
 
 /**
@@ -116,7 +116,7 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
 
   /** Before a statement: replaces a dead connection, or reports the transaction it took with it. */
   const ensureAlive = async (): Promise<void> => {
-    if (closed) throw ftError('NOT_FOUND', `Session ${key} is closed`);
+    if (closed) throw suiteError('NOT_FOUND', `Session ${key} is closed`);
     if (driver.isAlive()) return followReadOnly();
     if (inTransaction(lastTransaction)) {
       lastTransaction = 'idle';
@@ -177,8 +177,8 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
     lastTransaction = driver.transactionState();
   };
 
-  const lostTransaction = (): FtErrorException =>
-    ftError('CONNECTION_LOST', 'The connection was lost (transaction rolled back)', {
+  const lostTransaction = (): SuiteErrorException =>
+    suiteError('CONNECTION_LOST', 'The connection was lost (transaction rolled back)', {
       hint: 'Run the transaction again.',
       retryable: true,
     });
@@ -211,7 +211,7 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
       try {
         value = await run();
       } catch (error) {
-        const failure = asFtError(error);
+        const failure = asSuiteError(error);
         lastTransaction = driver.isAlive() ? driver.transactionState() : 'idle';
         if (failure.code === 'CONNECTION_LOST' && inTransaction(before)) throw lostTransaction();
         throw failure;
@@ -229,7 +229,7 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
         });
       return value;
     } catch (error) {
-      const failure = asFtError(error);
+      const failure = asSuiteError(error);
       if (recorded(true))
         record({
           origin,
@@ -285,7 +285,7 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
 
     introspect(label, run) {
       const statements: IntrospectionStatement[] = [];
-      const flush = (failure: FtErrorException | null): void => {
+      const flush = (failure: SuiteErrorException | null): void => {
         // An error the driver didn't map may hold secrets: the call's own error replaces its text.
         const scrub = failure?.code === 'INTERNAL';
         for (const statement of statements)
@@ -307,7 +307,7 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
           flush(null);
           return value;
         } catch (error) {
-          flush(asFtError(error));
+          flush(asSuiteError(error));
           throw error;
         }
       };
@@ -342,7 +342,7 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
           'app',
           async () => {
             if (!driver.useDatabase)
-              throw ftError('UNSUPPORTED', 'This engine cannot switch databases in a session');
+              throw suiteError('UNSUPPORTED', 'This engine cannot switch databases in a session');
             await driver.useDatabase(name);
             database = name;
             switchedDatabase = name;
@@ -365,7 +365,7 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
               await driver.useDatabase(name);
               database = name;
               switchedDatabase = name;
-            } else throw ftError('UNSUPPORTED', 'This engine has no schemas');
+            } else throw suiteError('UNSUPPORTED', 'This engine has no schemas');
             schema = name;
             schemaSet = driver.setSchema !== undefined;
           },

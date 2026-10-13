@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { toFtError, type FtError, type KnownHost } from '@suite/contracts';
+import { toSuiteError, type SuiteError, type KnownHost } from '@suite/contracts';
 import {
   CommonBadge,
   CommonButton,
@@ -23,14 +23,14 @@ const ui = useConnectionsUiStore();
 const ctx = useShell();
 const { t } = useI18n();
 const hosts = shallowRef<KnownHost[]>([]);
-const error = shallowRef<FtError | null>(null);
+const error = shallowRef<SuiteError | null>(null);
 
 async function load(): Promise<void> {
   error.value = null;
   try {
     hosts.value = await ctx.core.knownHosts.list();
   } catch (e) {
-    error.value = toFtError(e);
+    error.value = toSuiteError(e);
   }
 }
 
@@ -56,7 +56,7 @@ async function remove(host: KnownHost): Promise<void> {
     ctx.toasts.show({
       kind: 'error',
       title: t('connections.knownHosts.removeFailed'),
-      description: toFtError(e).message,
+      description: toSuiteError(e).message,
     });
   }
   await load();

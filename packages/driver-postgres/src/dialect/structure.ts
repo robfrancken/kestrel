@@ -1,5 +1,5 @@
 import {
-  ftError,
+  suiteError,
   type ColumnDef,
   type ColumnDefinition,
   type DefaultValue,
@@ -93,12 +93,12 @@ class Builder {
   }
 
   index(table: Pick<ObjectRef, 'schema' | 'name'>, index: IndexDefinition): void {
-    if (index.columns.length === 0) throw ftError('INVALID_INPUT', 'An index needs at least one column.');
+    if (index.columns.length === 0) throw suiteError('INVALID_INPUT', 'An index needs at least one column.');
     const parts = index.columns.map((c) => {
       if (c.name !== undefined) return quoteIdentifier(c.name) + (c.order === 'desc' ? ' DESC' : '');
       if (c.expression !== undefined)
         return `(${checkFragment(c.expression, 'index expression')})${c.order === 'desc' ? ' DESC' : ''}`;
-      throw ftError('INVALID_INPUT', 'An index column needs a name or an expression.');
+      throw suiteError('INVALID_INPUT', 'An index column needs a name or an expression.');
     });
     const name =
       index.name ??
@@ -240,13 +240,14 @@ function alterTable(
 /** `name(signature)` for routines, which are identified by their argument types. */
 function routine(ref: ObjectRef): string {
   if (ref.signature === undefined)
-    throw ftError('INVALID_INPUT', `${qualify(ref)} needs its signature to tell overloads apart.`);
+    throw suiteError('INVALID_INPUT', `${qualify(ref)} needs its signature to tell overloads apart.`);
   return `${qualify(ref)}(${checkFragment(ref.signature, 'signature')})`;
 }
 
 /** A trigger's ObjectRef carries its table's name in `signature` (objects() sets it). */
 function triggerTable(ref: ObjectRef): string {
-  if (ref.signature === undefined) throw ftError('INVALID_INPUT', `The trigger ${ref.name} needs its table.`);
+  if (ref.signature === undefined)
+    throw suiteError('INVALID_INPUT', `The trigger ${ref.name} needs its table.`);
   return qualify({ schema: ref.schema, name: ref.signature });
 }
 
@@ -279,7 +280,7 @@ function objectTarget(ref: ObjectRef): { keyword: string; name: string } {
     case 'database':
       return { keyword: 'DATABASE', name: quoteIdentifier(ref.name) };
     default:
-      throw ftError('UNSUPPORTED', `Objects of kind ${String(ref.kind)} cannot be changed here.`);
+      throw suiteError('UNSUPPORTED', `Objects of kind ${String(ref.kind)} cannot be changed here.`);
   }
 }
 
@@ -321,7 +322,8 @@ export function structureSql(
       const options = Object.keys(op.options)
         .sort()
         .map((key) => {
-          if (!/^[A-Za-z_]+$/.test(key)) throw ftError('INVALID_INPUT', `"${key}" is not a database option.`);
+          if (!/^[A-Za-z_]+$/.test(key))
+            throw suiteError('INVALID_INPUT', `"${key}" is not a database option.`);
           return `${key.toUpperCase()} = ${stringLiteral(op.options[key] ?? '', standardStrings)}`;
         });
       b.add(

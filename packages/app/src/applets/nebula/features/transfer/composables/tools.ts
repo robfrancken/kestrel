@@ -1,4 +1,4 @@
-import { toFtError, type EngineId, type FtError, type ToolStatus } from '@suite/contracts';
+import { toSuiteError, type EngineId, type SuiteError, type ToolStatus } from '@suite/contracts';
 import { shallowRef, type ShallowRef } from 'vue';
 
 import { useSettingsStore } from '../../../../../shell/stores/settings';
@@ -55,7 +55,7 @@ export function toolProblem(
 export interface Tools {
   tools: ShallowRef<ToolStatus[]>;
   loading: ShallowRef<boolean>;
-  error: ShallowRef<FtError | null>;
+  error: ShallowRef<SuiteError | null>;
   load(): Promise<void>;
   setPath(name: string): Promise<void>;
 }
@@ -64,7 +64,7 @@ export function useTools(ctx: FeatureContext, connectionId: () => string | null)
   const settings = useSettingsStore();
   const tools = shallowRef<ToolStatus[]>([]);
   const loading = shallowRef(false);
-  const error = shallowRef<FtError | null>(null);
+  const error = shallowRef<SuiteError | null>(null);
 
   async function load(): Promise<void> {
     const id = connectionId();
@@ -74,7 +74,7 @@ export function useTools(ctx: FeatureContext, connectionId: () => string | null)
     try {
       tools.value = await ctx.core.transfer.tools({ connectionId: id });
     } catch (e) {
-      error.value = toFtError(e);
+      error.value = toSuiteError(e);
     } finally {
       loading.value = false;
     }
@@ -91,7 +91,7 @@ export function useTools(ctx: FeatureContext, connectionId: () => string | null)
     try {
       await settings.set('transfer.toolPaths', { ...settings.get('transfer.toolPaths'), [name]: path });
     } catch (e) {
-      error.value = toFtError(e);
+      error.value = toSuiteError(e);
       return;
     }
     await load();

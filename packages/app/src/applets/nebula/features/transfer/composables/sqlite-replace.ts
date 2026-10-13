@@ -1,4 +1,4 @@
-import { toFtError } from '@suite/contracts';
+import { toSuiteError } from '@suite/contracts';
 
 import { useConnectionsStore } from '../../../../../shell/stores/connections';
 import type { FeatureContext } from '../../../../../shell/types';
@@ -34,7 +34,7 @@ export async function withConnectionClosed(
       ctx.toasts.show({
         kind: 'error',
         title: ctx.i18n.t('transfer.restore.reopenFailed'),
-        description: toFtError(error).message,
+        description: toSuiteError(error).message,
       });
     }
   };

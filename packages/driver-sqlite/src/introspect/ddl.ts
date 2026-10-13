@@ -1,4 +1,4 @@
-import { ftError, type ObjectRef } from '@suite/contracts';
+import { suiteError, type ObjectRef } from '@suite/contracts';
 
 import { storedObject } from './objects';
 import { text, type Run } from './run';
@@ -10,7 +10,7 @@ const statement = (sql: string): string => `${sql.trim().replace(/;$/, '')};\n`;
 
 export async function ddlOf(run: Run, ref: ObjectRef): Promise<string> {
   const stored = await storedObject(run, ref.name);
-  if (!stored || stored.sql === '') throw ftError('NOT_FOUND', `No object named ${ref.name}`);
+  if (!stored || stored.sql === '') throw suiteError('NOT_FOUND', `No object named ${ref.name}`);
   if (stored.type !== 'table') return statement(stored.sql);
   const dependents = await run(
     "SELECT sql FROM sqlite_schema WHERE tbl_name = ? AND type IN ('index', 'trigger') AND sql IS NOT NULL " +

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { ftError, PROMPT_TIMEOUT_MS, type PromptRequest, type PromptResponse } from '@suite/contracts';
+import { suiteError, PROMPT_TIMEOUT_MS, type PromptRequest, type PromptResponse } from '@suite/contracts';
 
 import type { EventBus, OriginPort } from '../services';
 
@@ -40,7 +40,7 @@ export function createPromptManager(deps: { events: EventBus; timeoutMs?: number
 
   return {
     ask<K extends Kind>(origin: OriginPort, request: PromptRequestOf<K>, signal?: AbortSignal) {
-      if (signal?.aborted) return Promise.reject(ftError('CANCELLED', 'Cancelled'));
+      if (signal?.aborted) return Promise.reject(suiteError('CANCELLED', 'Cancelled'));
       const promptId = randomUUID();
       return new Promise<PromptResponseOf<K>>((resolve, reject) => {
         const finish = (): boolean => {
@@ -52,7 +52,7 @@ export function createPromptManager(deps: { events: EventBus; timeoutMs?: number
         const cancel = (code: 'CANCELLED' | 'PROMPT_CANCELLED', message: string): void => {
           if (!finish()) return;
           events.toOrigin(origin, 'prompt.cancelled', { promptId });
-          reject(ftError(code, message));
+          reject(suiteError(code, message));
         };
         const onAbort = (): void => cancel('CANCELLED', 'Cancelled');
         const timer = setTimeout(() => cancel('PROMPT_CANCELLED', 'Nobody answered the prompt'), timeoutMs);
@@ -71,9 +71,9 @@ export function createPromptManager(deps: { events: EventBus; timeoutMs?: number
 
     respond(origin, promptId, response) {
       const open = pending.get(promptId);
-      if (!open || open.origin.id !== origin.id) throw ftError('NOT_FOUND', `No open prompt ${promptId}`);
+      if (!open || open.origin.id !== origin.id) throw suiteError('NOT_FOUND', `No open prompt ${promptId}`);
       if (open.kind !== response.kind)
-        throw ftError('INVALID_INPUT', `Prompt ${promptId} expects a ${open.kind} response`);
+        throw suiteError('INVALID_INPUT', `Prompt ${promptId} expects a ${open.kind} response`);
       open.settle(response);
     },
 

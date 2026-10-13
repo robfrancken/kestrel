@@ -1,5 +1,5 @@
 import {
-  ftError,
+  suiteError,
   type CellValue,
   type FilterCondition,
   type FilterGroup,
@@ -26,23 +26,23 @@ const asText = (value: FilterCondition['value']): string => {
   if (typeof value === 'string') return value;
   if (typeof value === 'number' || typeof value === 'boolean') return String(value);
   if (value && !Array.isArray(value) && 'v' in value && typeof value.v === 'string') return value.v;
-  throw ftError('INVALID_INPUT', 'This filter needs a text value.');
+  throw suiteError('INVALID_INPUT', 'This filter needs a text value.');
 };
 
 const scalar = (value: FilterCondition['value']): CellValue => {
-  if (Array.isArray(value)) throw ftError('INVALID_INPUT', 'This filter takes one value, not a list.');
+  if (Array.isArray(value)) throw suiteError('INVALID_INPUT', 'This filter takes one value, not a list.');
   return value;
 };
 
 function conditionSql(c: FilterCondition, lit: Lit): string {
   if (c.operator === 'raw') {
-    if (!c.rawSql?.trim()) throw ftError('INVALID_INPUT', 'A raw filter needs SQL.');
+    if (!c.rawSql?.trim()) throw suiteError('INVALID_INPUT', 'A raw filter needs SQL.');
     return `(${c.rawSql})`;
   }
-  if (c.column === null) throw ftError('INVALID_INPUT', 'This filter needs a column.');
+  if (c.column === null) throw suiteError('INVALID_INPUT', 'This filter needs a column.');
   const col = q(c.column);
   const list = (): CellValue[] => {
-    if (!Array.isArray(c.value)) throw ftError('INVALID_INPUT', 'This filter needs a list of values.');
+    if (!Array.isArray(c.value)) throw suiteError('INVALID_INPUT', 'This filter needs a list of values.');
     return c.value;
   };
   switch (c.operator) {
@@ -84,7 +84,7 @@ function conditionSql(c: FilterCondition, lit: Lit): string {
     }
     case 'between': {
       const values = list();
-      if (values.length !== 2) throw ftError('INVALID_INPUT', 'BETWEEN needs a low and a high value.');
+      if (values.length !== 2) throw suiteError('INVALID_INPUT', 'BETWEEN needs a low and a high value.');
       return `${col} BETWEEN ${lit(values[0] ?? null)} AND ${lit(values[1] ?? null)}`;
     }
     case 'isTrue':
