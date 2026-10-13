@@ -82,6 +82,19 @@ describe('<DataGrid> virtualization (WP 1.9 item 1)', () => {
     expect(keys).not.toContain('c0');
   });
 
+  it('listens for scroll once, for both axes', async () => {
+    // A browser runs microtasks between an event's listeners, so with a listener per virtualizer the grid
+    // re-rendered after the first and the second's scroll read forced a layout of the new rows (#86 follow-up).
+    const add = vi.spyOn(HTMLElement.prototype, 'addEventListener');
+    const columns = makeColumns(50);
+    const { source, load } = makeSource(100_000, columns);
+    load(0, 100);
+    const wrapper = await render(source);
+    const viewport = wrapper.get('[data-testid="grid.viewport"]').element;
+    const scrolls = add.mock.contexts.filter((el, i) => el === viewport && add.mock.calls[i]![0] === 'scroll');
+    expect(scrolls).toHaveLength(1);
+  });
+
   it('renders placeholder rows while rows are missing, then real cells when version bumps', async () => {
     const columns = makeColumns(5);
     const { source, load } = makeSource(1_000, columns);
