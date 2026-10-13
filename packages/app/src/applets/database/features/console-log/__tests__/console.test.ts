@@ -141,6 +141,8 @@ describe('console panel', () => {
     expect(shown[0]?.textContent).toContain('SELECT 1');
     expect(shown[0]?.textContent).toContain('4 ms');
     expect(shown[0]?.getAttribute('data-origin')).toBe('app');
+    // Theming design §6: status colours come from the theme's tokens.
+    expect(shown[0]?.querySelector('[role="img"]')?.classList.contains('text-success')).toBe(true);
     expect(shown[1]?.textContent).toContain('SELECT boom');
     expect(shown[1]?.textContent).toContain('1.5 s');
     expect(shown[1]?.getAttribute('data-status')).toBe('error');

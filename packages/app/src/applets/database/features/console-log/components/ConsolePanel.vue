@@ -22,7 +22,7 @@ const rowHeight = useSidebarRowHeight();
 const ORIGINS: SafetyOrigin[] = ['editor', 'grid', 'structure', 'import', 'sqlFile', 'restore', 'app'];
 const STATUSES: ConsoleEntry['status'][] = ['ok', 'error', 'cancelled'];
 const STATUS_CLASSES = {
-  ok: 'text-green-600',
+  ok: 'text-success',
   error: 'text-destructive',
   cancelled: 'text-muted-foreground',
 };

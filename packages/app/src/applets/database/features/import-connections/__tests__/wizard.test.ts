@@ -54,6 +54,7 @@ describe('import wizard', () => {
     await waitFor('import-connections.candidate.tp-1');
     expect(byTestId('import-connections.candidate.tp-1')?.textContent).toContain('analytics.example.com');
     expect(byTestId('import-connections.candidate.tp-2')?.textContent).toContain('keychain');
+    expect(byTestId('import-connections.candidate.tp-2')?.querySelector('ul.text-warning')).not.toBeNull();
     const redis = byTestId('import-connections.candidate.tp-3.check');
     expect(redis?.hasAttribute('disabled') || redis?.getAttribute('data-disabled') !== null).toBe(true);
     expect(byTestId('import-connections.candidate.tp-3')?.textContent).toContain('not supported');
