@@ -127,6 +127,20 @@ const SPEC_METHODS = [
   'themes.save',
   'themes.remove',
   'themes.reveal',
+  // Run-code design §5 and §10
+  'code.scratchpads.list',
+  'code.scratchpads.get',
+  'code.scratchpads.create',
+  'code.scratchpads.update',
+  'code.scratchpads.remove',
+  'code.scratchpads.saveToRepository',
+  'code.scratchpads.writeShared',
+  'code.environments.list',
+  'code.environments.save',
+  'code.run',
+  'code.cancel',
+  'code.detect',
+  'code.classNames',
 ];
 
 const BROADCAST = [
@@ -149,12 +163,14 @@ const ORIGIN_ROUTED = [
   'query.runFinished',
   'job.progress',
   'job.finished',
+  'code.run.event',
+  'code.run.finished',
 ];
 
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(109);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(122);
   });
 
   it('has exactly the events in the spec, with their routing', () => {

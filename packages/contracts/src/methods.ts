@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { CODE_METHODS } from './applets/code/methods';
 import { method, NoParams, VoidResult, type ParamsOf, type ResultOf } from './catalog';
 import {
   ConnectionConfigSchema,
@@ -597,6 +598,9 @@ export const CORE_METHODS = {
   'themes.remove': method(z.object({ id: CustomThemeIdSchema }), VoidResult, '9.3'),
   // The themes folder, created if missing; the renderer shows it in the OS file manager.
   'themes.reveal': method(NoParams, z.object({ path: z.string() }), '9.3'),
+
+  // Run-code design §5 and §10.
+  ...CODE_METHODS,
 } as const;
 
 export type CoreMethodName = keyof typeof CORE_METHODS;

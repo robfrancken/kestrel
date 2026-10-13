@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   APPLET_IDS,
+  APPLET_NAMESPACES,
   catalogNameProblems,
   CORE_EVENTS,
   CORE_METHODS,
@@ -13,8 +14,8 @@ import {
 } from '../index';
 
 describe('applet ids', () => {
-  it('lists the database applet, with unique, well-formed ids', () => {
-    expect(APPLET_IDS).toContain('database');
+  it('lists the database and code applets, with unique, well-formed ids', () => {
+    expect(APPLET_IDS).toEqual(['database', 'code']);
     expect(new Set(APPLET_IDS).size).toBe(APPLET_IDS.length);
     for (const id of APPLET_IDS) expect(isAppletId(id)).toBe(true);
   });
@@ -28,9 +29,13 @@ describe('applet ids', () => {
 });
 
 describe('catalog names (suite foundation design §5.2)', () => {
-  it('every existing method and event has a grandfathered namespace', () => {
+  it("every method and event has a grandfathered namespace or its applet's own", () => {
     const names = [...Object.keys(CORE_METHODS), ...Object.keys(CORE_EVENTS), ...Object.keys(MAIN_METHODS)];
-    expect(catalogNameProblems(names)).toEqual([]);
+    expect(catalogNameProblems(names, APPLET_NAMESPACES)).toEqual([]);
+  });
+
+  it('gives each applet namespace to an applet of this version', () => {
+    for (const applet of Object.values(APPLET_NAMESPACES)) expect(APPLET_IDS).toContain(applet);
   });
 
   it('every grandfathered namespace belongs to shared or to the database applet', () => {

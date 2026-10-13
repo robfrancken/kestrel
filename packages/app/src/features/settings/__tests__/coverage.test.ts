@@ -14,6 +14,8 @@ const ALLOWED_GAPS: Partial<Record<SettingKey, string>> = {
   'protection.confirmTags': 'I4 (suite integration) adds its editor',
   'appearance.lightTheme': '9.2 (theming T2) adds the theme cards',
   'appearance.darkTheme': '9.2 (theming T2) adds the theme cards',
+  'code.timeoutSeconds': '8.4 (run-code C4) adds the code section',
+  'code.phpBinary': '8.4 (run-code C4) adds the code section',
 };
 
 let app: TestApp | null = null;

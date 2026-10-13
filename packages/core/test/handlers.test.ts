@@ -5,12 +5,21 @@ import { collectHandlers, loadHandlerModules, pendingHandlers } from '../src/ser
 
 // Spec 02 §6.4: which file owns each method. Derived from the spec's table, not from the handler files.
 function specFile(method: string): string {
+  if (method.startsWith('code.')) return `applets/code/handlers/${codeFile(method)}`;
   if (method.startsWith('connections.external.')) return 'connections.external.ts';
   if (['connections.test', 'connections.open', 'connections.close', 'connections.state'].includes(method))
     return 'connections.runtime.ts';
   if (method.startsWith('connections.')) return 'connections.store.ts';
   if (method.startsWith('drafts.') || method.startsWith('uiState.')) return 'workspace.ts';
   return `${method.split('.')[0] ?? ''}.ts`;
+}
+
+// Run-code design §5: the code applet's handler files.
+function codeFile(method: string): string {
+  if (method.startsWith('code.scratchpads.')) return 'scratchpads.ts';
+  if (method.startsWith('code.environments.')) return 'environments.ts';
+  if (method === 'code.run' || method === 'code.cancel') return 'run.ts';
+  return 'detect.ts'; // code.detect, code.classNames
 }
 
 describe('handler discovery', () => {
@@ -22,8 +31,8 @@ describe('handler discovery', () => {
     for (const method of methods) expect(handlers.get(method)?.file, method).toBe(specFile(method));
   });
 
-  it('finds the 23 handler files of spec 02 §6.4, the 2 of suite integration design §4 and themes.ts', () => {
-    expect(new Set([...handlers.values()].map((h) => h.file)).size).toBe(26);
+  it("finds the 23 handler files of spec 02 §6.4, the 2 of suite integration design §4, themes.ts and the code applet's 4", () => {
+    expect(new Set([...handlers.values()].map((h) => h.file)).size).toBe(30);
   });
 
   it('throws when two files register the same method, naming both', () => {
@@ -40,8 +49,10 @@ describe('handler discovery', () => {
     expect(() => collectHandlers({ './y.ts': {} })).toThrow(/y\.ts has no default export/);
   });
 
-  it('finds no applet handler files yet: the database applet is grandfathered in src/handlers/', () => {
-    expect(Object.keys(loadHandlerModules()).every((path) => path.startsWith('../handlers/'))).toBe(true);
+  it('finds applet handler files only for the code applet: the database applet is grandfathered in src/handlers/', () => {
+    const applets = Object.keys(loadHandlerModules()).filter((path) => !path.startsWith('../handlers/'));
+    expect(applets.every((path) => path.startsWith('../applets/code/handlers/'))).toBe(true);
+    expect(applets).toHaveLength(4);
   });
 
   it('accepts an applet folder registering its own namespace, and names the file with its applet', () => {

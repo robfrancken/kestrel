@@ -158,4 +158,22 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.OpenRequestSchema>>().toEqualTypeOf<c.OpenRequest>();
     expectTypeOf<Out<typeof c.MenuModelSchema>>().toEqualTypeOf<c.MenuModel>();
   });
+
+  it('the code applet (run-code design §3–§5)', () => {
+    expectTypeOf<Out<typeof c.CodeTraceFrameSchema>>().toEqualTypeOf<c.CodeTraceFrame>();
+    expectTypeOf<Out<typeof c.CodeStatusCodeSchema>>().toEqualTypeOf<c.CodeStatusCode>();
+    expectTypeOf<Out<typeof c.CodeRunOutcomeSchema>>().toEqualTypeOf<c.CodeRunOutcome>();
+    expectTypeOf<Out<typeof c.CodeRunEventSchema>>().toEqualTypeOf<c.CodeRunEvent>();
+    expectTypeOf<Out<typeof c.CodeScratchpadSchema>>().toEqualTypeOf<c.CodeScratchpad>();
+    expectTypeOf<Out<typeof c.CodeScratchpadDraftSchema>>().toEqualTypeOf<c.CodeScratchpadDraft>();
+    expectTypeOf<Out<typeof c.CodeScratchpadPatchSchema>>().toEqualTypeOf<c.CodeScratchpadPatch>();
+    expectTypeOf<Out<typeof c.CodeSharedScratchpadSchema>>().toEqualTypeOf<c.CodeSharedScratchpad>();
+    expectTypeOf<Out<typeof c.CodeScratchpadListSchema>>().toEqualTypeOf<c.CodeScratchpadList>();
+    expectTypeOf<Out<typeof c.CodeTargetKindSchema>>().toEqualTypeOf<c.CodeTargetKind>();
+    expectTypeOf<Out<typeof c.CodeEnvironmentSettingsSchema>>().toEqualTypeOf<c.CodeEnvironmentSettings>();
+    expectTypeOf<Out<typeof c.CodeProjectSectionSchema>>().toEqualTypeOf<c.CodeProjectSection>();
+    expectTypeOf<Out<typeof c.CodeRunTargetSchema>>().toEqualTypeOf<c.CodeRunTarget>();
+    expectTypeOf<Out<typeof c.CodeEnvironmentProblemSchema>>().toEqualTypeOf<c.CodeEnvironmentProblem>();
+    expectTypeOf<Out<typeof c.CodeEnvironmentInfoSchema>>().toEqualTypeOf<c.CodeEnvironmentInfo>();
+  });
 });
