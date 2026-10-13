@@ -165,6 +165,20 @@ describe('controls', () => {
       defaultSettings()['safety.defaultLevels'].production,
     );
   });
+
+  it('edits a list of environment tags with a checkbox each (protection.confirmTags)', async () => {
+    app = await mountSettingsApp();
+    await openSettings(app, 'protection');
+    const box = (tag: string) => row('protection.confirmTags', tag);
+    expect(box('production')?.getAttribute('aria-checked')).toBe('true');
+    expect(box('staging')?.getAttribute('aria-checked')).toBe('false');
+    box('staging')?.click();
+    await settle(20);
+    expect(app.shell.settings.get('protection.confirmTags')).toEqual(['staging', 'production']);
+    box('production')?.click();
+    await settle(20);
+    expect(app.shell.settings.get('protection.confirmTags')).toEqual(['staging']);
+  });
 });
 
 describe('history section', () => {
