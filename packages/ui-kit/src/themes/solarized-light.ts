@@ -1,7 +1,7 @@
 import type { ResolvedTheme } from '@suite/contracts';
 
-// Solarized light, from the Solarized palette. Copyright (c) 2011 Ethan Schoonover. MIT licence.
-// https://github.com/altercation/solarized
+// Solarized light, from the Solarized palette. MIT licence, https://github.com/altercation/solarized:
+// Copyright (c) 2011 Ethan Schoonover
 // Accent tones are darkened where text needs 4.5:1 on the base3 background (WCAG AA); environment colours are ours.
 export const solarizedLight = {
   id: 'solarized-light',

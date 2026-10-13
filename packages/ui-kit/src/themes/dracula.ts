@@ -1,7 +1,7 @@
 import type { ResolvedTheme } from '@suite/contracts';
 
-// A dark theme in the style of Dracula, our own palette derived from Dracula's. Copyright (c) 2016 Dracula Theme.
-// MIT licence. https://github.com/dracula/dracula-theme
+// A dark theme in the style of Dracula, our own palette derived from Dracula's. MIT licence,
+// https://github.com/dracula/dracula-theme: Copyright (c) 2023 Dracula Theme
 export const dracula = {
   id: 'dracula',
   name: 'Dracula-style',

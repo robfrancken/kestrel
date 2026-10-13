@@ -1,6 +1,7 @@
 import type { ResolvedTheme } from '@suite/contracts';
 
-// Nord, from the Nord palette. Copyright (c) 2016-present Sven Greb. MIT licence. https://github.com/nordtheme/nord
+// Nord, from the Nord palette. MIT licence, https://github.com/nordtheme/nord:
+// Copyright (c) 2016-present Sven Greb <development@svengreb.de> (https://www.svengreb.de)
 // Some tones are lightened from Nord's so text and badges meet 4.5:1 (WCAG AA); environment colours are ours.
 export const nord = {
   id: 'nord',
