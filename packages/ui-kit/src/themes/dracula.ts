@@ -45,11 +45,11 @@ export const dracula = {
     keyword: '#ff79c6',
     string: '#f1fa8c',
     number: '#bd93f9',
-    comment: '#8f9bc9',
+    comment: '#95a1d0',
     operator: '#ff79c6',
     function: '#50fa7b',
     'current-statement': '#343746',
-    error: '#ff6e6e',
+    error: '#ff7877',
   },
   grid: {
     header: '#21222c',

@@ -1,7 +1,7 @@
 import type { ResolvedTheme } from '@suite/contracts';
 
 // Nord, from the Nord palette. Copyright (c) 2016-present Sven Greb. MIT licence. https://github.com/nordtheme/nord
-// Comments, errors and the environment colours are lightened from Nord's so text meets 4.5:1 (WCAG AA).
+// Some tones are lightened from Nord's so text and badges meet 4.5:1 (WCAG AA); environment colours are ours.
 export const nord = {
   id: 'nord',
   name: 'Nord',
@@ -18,10 +18,10 @@ export const nord = {
     secondary: '#434c5e',
     'secondary-foreground': '#eceff4',
     muted: '#3b4252',
-    'muted-foreground': '#b7bfcc',
+    'muted-foreground': '#c0c8d4',
     accent: '#434c5e',
     'accent-foreground': '#eceff4',
-    destructive: '#d57780',
+    destructive: '#f7949b',
     border: '#434c5e',
     input: '#4c566a',
     ring: '#88c0d0',
@@ -42,14 +42,14 @@ export const nord = {
     success: '#a3be8c',
   },
   editor: {
-    keyword: '#81a1c1',
+    keyword: '#89a9c9',
     string: '#a3be8c',
-    number: '#b48ead',
-    comment: '#9aa5b8',
-    operator: '#81a1c1',
+    number: '#bf99b8',
+    comment: '#9ca7ba',
+    operator: '#89a9c9',
     function: '#88c0d0',
-    'current-statement': '#3b4252',
-    error: '#d57780',
+    'current-statement': '#333a47',
+    error: '#f7949b',
   },
   grid: {
     header: '#3b4252',
@@ -62,7 +62,7 @@ export const nord = {
     dirty: '#ebcb8b33',
     inserted: '#a3be8c33',
     deleted: '#bf616a40',
-    null: '#b7bfcc',
+    null: '#c0c8d4',
   },
   env: {
     local: '#d8dee9',
@@ -71,9 +71,9 @@ export const nord = {
     'development-foreground': '#2e3440',
     testing: '#81a1c1',
     'testing-foreground': '#2e3440',
-    staging: '#d08770',
+    staging: '#d58c74',
     'staging-foreground': '#2e3440',
-    production: '#e0707a',
+    production: '#e6848c',
     'production-foreground': '#2e3440',
   },
 } as const satisfies ResolvedTheme;
