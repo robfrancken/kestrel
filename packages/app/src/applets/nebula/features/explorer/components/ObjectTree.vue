@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ObjectRef } from '@suite/contracts';
+import { toSuiteError, type ObjectRef } from '@suite/contracts';
 import {
   CommonContextMenu,
   CommonContextMenuContent,
@@ -290,13 +290,11 @@ function openMenuFromKeyboard(): void {
 }
 
 function runEntry(command: string, args: unknown): void {
-  void internal.commands.run(command, args, 'menu').catch((error: unknown) =>
-    shell.toasts.show({
-      kind: 'error',
-      title: t('explorer.menu.failed'),
-      description: error instanceof Error ? error.message : String(error),
-    }),
-  );
+  void internal.commands
+    .run(command, args, 'menu')
+    .catch(
+      (error: unknown) => (store.failure = { title: t('explorer.menu.failed'), error: toSuiteError(error) }),
+    );
 }
 </script>
 

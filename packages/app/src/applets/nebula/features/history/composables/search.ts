@@ -1,4 +1,4 @@
-import type { HistoryEntry, HistoryQuery } from '@suite/contracts';
+import { toSuiteError, type HistoryEntry, type HistoryQuery, type SuiteError } from '@suite/contracts';
 import { readonly, ref, shallowRef, type Ref, type ShallowRef } from 'vue';
 
 // History search (WP 2.3 item 7): full-text search runs in the core (history.search); this composable debounces the
@@ -26,7 +26,7 @@ export interface HistorySearch {
   loading: Readonly<Ref<boolean>>;
   /** No more pages. */
   done: Readonly<Ref<boolean>>;
-  error: Readonly<Ref<string | null>>;
+  error: Readonly<Ref<SuiteError | null>>;
   /** Text changes are debounced; other filters search at once. */
   setFilters(patch: Partial<HistoryFilters>): void;
   refresh(): Promise<void>;
@@ -70,7 +70,7 @@ export function createHistorySearch(
   const filters = ref<HistoryFilters>({ text: '', connectionId: null, status: null, range: 'any' });
   const loading = ref(false);
   const done = ref(false);
-  const error = ref<string | null>(null);
+  const error = shallowRef<SuiteError | null>(null);
 
   let generation = 0;
   let controller: AbortController | null = null;
@@ -102,7 +102,7 @@ export function createHistorySearch(
       return page;
     } catch (cause) {
       if (mine !== generation) return null;
-      error.value = cause instanceof Error ? cause.message : String(cause);
+      error.value = toSuiteError(cause);
       done.value = true;
       return null;
     } finally {

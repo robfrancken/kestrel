@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Trash2 } from '@lucide/vue';
+import { ICONS } from '../../../shared/icons';
 import { CommonButton } from '@suite/ui-kit';
 import { useI18n } from 'vue-i18n';
 
@@ -34,7 +34,7 @@ async function clearAll(): Promise<void> {
       data-testid="settings.history.clear"
       @click="clearAll().catch(() => undefined)"
     >
-      <Trash2 />{{ t('settings.history.clear') }}
+      <component :is="ICONS.clear" />{{ t('settings.history.clear') }}
     </CommonButton>
   </div>
 </template>

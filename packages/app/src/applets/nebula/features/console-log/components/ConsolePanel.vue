@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import type { ConsoleEntry, SafetyOrigin } from '@suite/contracts';
 import { CommonButton, CommonNativeSelect, CommonNativeSelectOption } from '@suite/ui-kit';
-import { Ban, CircleAlert, CircleCheck, CircleSlash, Copy } from '@lucide/vue';
+import { Copy } from '@lucide/vue';
 import { useVirtualList } from '@vueuse/core';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import EmptyState from '../../../../../shared/components/EmptyState.vue';
+import { ICONS, STATUS_ICONS } from '../../../../../shared/icons';
+import { useSidebarRowHeight } from '../../../../../shared/row-height';
 import { useShell } from '../../../../../shell/use-shell';
 import { useConsoleLogStore } from '../stores/console';
 
@@ -16,10 +18,9 @@ const shell = useShell();
 const store = useConsoleLogStore();
 const { t, locale } = useI18n();
 
-const ROW_HEIGHT = 24;
+const rowHeight = useSidebarRowHeight();
 const ORIGINS: SafetyOrigin[] = ['editor', 'grid', 'structure', 'import', 'sqlFile', 'restore', 'app'];
 const STATUSES: ConsoleEntry['status'][] = ['ok', 'error', 'cancelled'];
-const STATUS_ICONS = { ok: CircleCheck, error: CircleAlert, cancelled: CircleSlash } as const;
 const STATUS_CLASSES = {
   ok: 'text-green-600',
   error: 'text-destructive',
@@ -42,7 +43,7 @@ const shown = computed(() =>
 );
 
 const { list, containerProps, wrapperProps, scrollTo } = useVirtualList(shown, {
-  itemHeight: ROW_HEIGHT,
+  itemHeight: () => rowHeight.value,
   overscan: 20,
 });
 
@@ -50,7 +51,7 @@ const { list, containerProps, wrapperProps, scrollTo } = useVirtualList(shown, {
 let atBottom = true;
 function onScroll(event: Event): void {
   const el = event.target as HTMLElement;
-  atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < ROW_HEIGHT * 2;
+  atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < rowHeight.value * 2;
 }
 watch(
   () => shown.value.length,
@@ -150,7 +151,7 @@ function clear(): void {
         data-testid="console-log.clear"
         @click="clear"
       >
-        <Ban class="size-3.5" />
+        <component :is="ICONS.clear" class="size-3.5" />
       </CommonButton>
     </div>
     <div v-if="shown.length === 0" class="min-h-0 flex-1" data-testid="console-log.empty">
@@ -175,7 +176,7 @@ function clear(): void {
           v-for="{ data: entry } in list"
           :key="entry.id"
           class="group hover:bg-accent/50 flex items-center gap-2 px-2"
-          :style="{ height: `${ROW_HEIGHT}px` }"
+          :style="{ height: `${rowHeight}px` }"
           :data-origin="entry.origin"
           :data-status="entry.status"
           data-testid="console-log.entry"

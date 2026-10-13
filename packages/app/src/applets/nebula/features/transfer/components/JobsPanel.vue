@@ -1,9 +1,13 @@
 <script setup lang="ts">
+import { toSuiteError } from '@suite/contracts';
 import { CommonBadge, CommonButton, CommonProgress } from '@suite/ui-kit';
 import { shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import EmptyState from '../../../../../shared/components/EmptyState.vue';
+import ErrorBlock from '../../../../../shared/components/ErrorBlock.vue';
+import ErrorDialog from '../../../../../shared/components/ErrorDialog.vue';
+import type { Failure } from '../../../../../shared/failure';
 import { useShell } from '../../../../../shell/use-shell';
 import { formatProgress, percent } from '../composables/progress';
 import { useJobsStore, type JobEntry } from '../stores/jobs';
@@ -15,6 +19,7 @@ const ctx = useShell();
 const { t, locale } = useI18n();
 const openLogs = shallowRef<ReadonlySet<string>>(new Set());
 const cancelling = shallowRef<ReadonlySet<string>>(new Set());
+const failure = shallowRef<Failure | null>(null);
 
 const STATUS_VARIANT = {
   running: 'outline',
@@ -34,7 +39,7 @@ async function cancel(job: JobEntry): Promise<void> {
   try {
     await ctx.core.jobs.cancel({ jobId: job.jobId });
   } catch (error) {
-    ctx.toasts.show({ kind: 'error', title: t('transfer.jobs.cancelFailed'), description: String(error) });
+    failure.value = { title: t('transfer.jobs.cancelFailed'), error: toSuiteError(error) };
   } finally {
     const next = new Set(cancelling.value);
     next.delete(job.jobId);
@@ -44,10 +49,6 @@ async function cancel(job: JobEntry): Promise<void> {
 
 const hasLog = (job: JobEntry): boolean =>
   job.error !== null || (job.status === 'error' && job.summary !== null);
-const logLines = (job: JobEntry): string[] =>
-  [job.error?.message, job.error?.detail, job.error?.hint, job.summary].filter((l): l is string =>
-    Boolean(l),
-  );
 </script>
 
 <template>
@@ -122,12 +123,18 @@ const logLines = (job: JobEntry): string[] =>
         <p v-else-if="job.status === 'ok' && job.summary" class="text-xs text-muted-foreground">
           {{ job.summary }}
         </p>
-        <pre
+        <div
           v-if="openLogs.has(job.jobId)"
-          class="max-h-48 overflow-auto rounded-md bg-muted p-2 font-mono text-xs whitespace-pre-wrap"
+          class="grid max-h-48 gap-1.5 overflow-auto"
           :data-testid="`transfer.jobs.row.${job.jobId}.log`"
-          >{{ logLines(job).join('\n') }}</pre>
+        >
+          <ErrorBlock v-if="job.error" :error="job.error" />
+          <pre v-if="job.summary" class="rounded-md bg-muted p-2 font-mono text-xs whitespace-pre-wrap">{{
+            job.summary
+          }}</pre>
+        </div>
       </li>
     </ul>
+    <ErrorDialog v-model:failure="failure" />
   </div>
 </template>

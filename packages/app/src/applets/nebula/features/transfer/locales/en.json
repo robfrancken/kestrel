@@ -197,6 +197,7 @@
       "replaceMessage": "The database file of {connection} will be replaced with {file}. Its current contents are lost.",
       "replaceOpenMessage": "The database file of {connection} will be replaced with {file}. Its current contents are lost. The connection is closed while the file is replaced (open transactions are rolled back) and reopened afterwards.",
       "reopenFailed": "Could not reopen the connection after the restore",
+      "reconnect": "Reconnect",
       "replaceConfirm": "Replace",
       "start": "Restore",
       "openStart": "Open",

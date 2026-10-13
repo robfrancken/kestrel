@@ -1,8 +1,9 @@
 import type { ObjectKind, ObjectRef } from '@suite/contracts';
-import { FileCode, ListTree } from '@lucide/vue';
+import { ListTree } from '@lucide/vue';
 
 import { useConnectionsStore } from '../../../../shell/stores/connections';
 import { defineFeature, type FeatureContext, type MenuContext } from '../../../../shell/types';
+import { ICONS } from '../../../../shared/icons';
 import { dialectOf, objectNames } from './composables/clipboard';
 import { useExplorerStore } from './stores/explorer';
 
@@ -60,7 +61,7 @@ export default defineFeature({
     {
       type: 'ddl',
       component: () => import('./components/DdlTab.vue'),
-      icon: FileCode,
+      icon: ICONS.ddl,
       title: (tab) => (tab.payload as { ref?: ObjectRef } | null)?.ref?.name ?? tab.title,
     },
   ],

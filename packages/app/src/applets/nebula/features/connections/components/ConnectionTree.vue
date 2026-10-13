@@ -17,6 +17,8 @@ import { useI18n } from 'vue-i18n';
 import ConnectionColorDot from '../../../../../shared/components/ConnectionColorDot.vue';
 import EngineIcon from '../../../../../shared/components/EngineIcon.vue';
 import EnvironmentBadge from '../../../../../shared/components/EnvironmentBadge.vue';
+import ErrorDialog from '../../../../../shared/components/ErrorDialog.vue';
+import type { Failure } from '../../../../../shared/failure';
 import type { ConnectionActions } from '../composables/actions';
 import { relativeTime, targetOf } from '../composables/format';
 import { useMenuEntries } from '../composables/menus';
@@ -49,10 +51,14 @@ const tabStop = computed(() =>
   props.rows.some((r) => r.id === focusedId.value) ? focusedId.value : (props.rows[0]?.id ?? null),
 );
 
-const contextEntries = useMenuEntries('connectionContext', () =>
-  menuFor.value !== null && props.rows.some((r) => r.kind === 'connection' && r.id === menuFor.value)
-    ? { connectionId: menuFor.value }
-    : undefined,
+const menuFailure = shallowRef<Failure | null>(null);
+const contextEntries = useMenuEntries(
+  'connectionContext',
+  (failure) => (menuFailure.value = failure),
+  () =>
+    menuFor.value !== null && props.rows.some((r) => r.kind === 'connection' && r.id === menuFor.value)
+      ? { connectionId: menuFor.value }
+      : undefined,
 );
 
 const rowEl = (id: string): HTMLElement | null =>
@@ -313,5 +319,6 @@ const setMenu = (id: string, open: boolean): void => {
         </CommonDropdownMenuContent>
       </CommonDropdownMenu>
     </div>
+    <ErrorDialog v-model:failure="menuFailure" />
   </div>
 </template>

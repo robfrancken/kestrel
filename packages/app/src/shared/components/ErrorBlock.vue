@@ -8,8 +8,9 @@ import { useI18n } from 'vue-i18n';
 import { useShellInternal } from '../../shell/use-shell';
 
 // A SuiteError as the user should see it: the message, the database's own words in monospace, the hint and the
-// engine code, with a copy button (spec 03 §8).
-const props = defineProps<{ error: SuiteError }>();
+// engine code, with a copy button (spec 03 §8). An optional title says what failed ("Couldn't load history") above
+// the message.
+const props = defineProps<{ error: SuiteError; title?: string }>();
 const shell = useShellInternal();
 const { t } = useI18n();
 const copied = shallowRef(false);
@@ -17,6 +18,7 @@ const copied = shallowRef(false);
 async function copy(): Promise<void> {
   const e = props.error;
   const lines = [
+    props.title,
     e.message,
     e.detail,
     e.hint,
@@ -30,7 +32,9 @@ async function copy(): Promise<void> {
 <template>
   <CommonAlert variant="destructive" data-testid="shared.errorBlock">
     <CommonAlertTitle class="flex items-start gap-2">
-      <span class="flex-1">{{ error.message }}</span>
+      <span class="flex-1" :data-testid="title ? undefined : 'shared.errorBlock.message'">{{
+        title ?? error.message
+      }}</span>
       <CommonButton
         size="icon-xs"
         variant="ghost"
@@ -42,6 +46,7 @@ async function copy(): Promise<void> {
       </CommonButton>
     </CommonAlertTitle>
     <CommonAlertDescription class="grid gap-1">
+      <p v-if="title" data-testid="shared.errorBlock.message">{{ error.message }}</p>
       <pre
         v-if="error.detail"
         class="font-mono text-xs whitespace-pre-wrap"

@@ -1,0 +1,22 @@
+import type { Settings } from '@suite/contracts';
+import { computed, type ComputedRef } from 'vue';
+
+import { useSettingsStore } from '../shell/stores/settings';
+
+// The height of a row in a sidebar or panel list (WP 3.6, CONS-15): --suite-sidebar-row-height (24 px compact,
+// 28 px comfortable, ui-kit styles.css) at the default 13 px UI font, scaled with the font size. Virtualized lists
+// need it as a number, so it is computed here rather than read from CSS.
+
+const BASE: Record<Settings['appearance.density'], number> = { compact: 24, comfortable: 28 };
+const DEFAULT_FONT_SIZE = 13;
+
+export function sidebarRowHeight(density: Settings['appearance.density'], uiFontSize: number): number {
+  return Math.round(BASE[density] * (uiFontSize / DEFAULT_FONT_SIZE));
+}
+
+export function useSidebarRowHeight(): ComputedRef<number> {
+  const settings = useSettingsStore();
+  return computed(() =>
+    sidebarRowHeight(settings.get('appearance.density'), settings.get('appearance.uiFontSize')),
+  );
+}
