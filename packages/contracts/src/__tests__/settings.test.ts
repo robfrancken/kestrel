@@ -54,8 +54,10 @@ describe('settings (spec 02 §11)', () => {
       'privacy.logLevel': 'info',
       'protection.confirmTags': ['production'],
       'labs.projects': false,
+      'code.timeoutSeconds': 30,
+      'code.phpBinary': '',
     });
-    expect(SETTING_KEYS).toHaveLength(37);
+    expect(SETTING_KEYS).toHaveLength(39);
   });
 
   it('returns a fresh object every time', () => {
@@ -97,6 +99,22 @@ describe('settings (spec 02 §11)', () => {
       'production',
     ]);
     expect(() => parseSettingValue('protection.confirmTags', ['prod'])).toThrow(SuiteErrorException);
+  });
+
+  it('loads settings saved before the code keys existed, with their defaults (run-code design §5)', () => {
+    const settings = SettingsSchema.parse({ 'appearance.theme': 'dark', 'labs.projects': true });
+    expect(settings['code.timeoutSeconds']).toBe(30);
+    expect(settings['code.phpBinary']).toBe('');
+  });
+
+  it('bounds the code timeout to 1–3600 seconds', () => {
+    expect(parseSettingValue('code.timeoutSeconds', 1)).toBe(1);
+    expect(parseSettingValue('code.timeoutSeconds', 3600)).toBe(3600);
+    for (const value of [0, 3601, 1.5])
+      expect(() => parseSettingValue('code.timeoutSeconds', value)).toThrow(
+        expect.objectContaining({ code: 'INVALID_INPUT' }),
+      );
+    expect(parseSettingValue('code.phpBinary', '/opt/homebrew/bin/php')).toBe('/opt/homebrew/bin/php');
   });
 
   it('fills defaults for missing theme keys (theming design §3)', () => {
