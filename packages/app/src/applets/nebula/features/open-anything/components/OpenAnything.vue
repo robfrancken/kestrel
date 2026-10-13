@@ -120,6 +120,7 @@ async function openSaved(item: SavedQuery): Promise<void> {
 
 /** Answers the core's prompts while opening a connection ourselves (connections.open isn't registered yet). */
 async function answer(request: PromptRequest, connectionId: string): Promise<void> {
+  if (request.kind === 'confirm') return; // never asked while opening a connection
   if (request.connectionId !== null && request.connectionId !== connectionId) return;
   if (request.kind === 'hostKey') {
     const ok = await shell.dialogs.confirm({

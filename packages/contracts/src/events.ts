@@ -39,6 +39,18 @@ export const CORE_EVENTS = {
     'broadcast',
   ),
   'console.entry': event(ConsoleEntrySchema, 'broadcast'),
+  // Suite integration design §4.1–§4.2
+  'projects.changed': event(
+    z.object({
+      projectId: z.string(),
+      reason: z.enum(['record', 'links', 'file', 'detected', 'removed']),
+    }),
+    'broadcast',
+  ),
+  'servers.changed': event(
+    z.object({ serverId: z.string(), reason: z.enum(['created', 'updated', 'removed']) }),
+    'broadcast',
+  ),
   'prompt.request': event(PromptRequestSchema, 'origin'),
   'prompt.cancelled': event(z.object({ promptId: z.string() }), 'origin'),
   'query.statementStarted': event(

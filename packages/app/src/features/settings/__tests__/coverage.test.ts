@@ -8,8 +8,11 @@ import { byTestId, openSettings, resetDocument, settle, waitFor } from './helper
 // WP 2.7 acceptance criterion 1: every key in the settings schema (02 §11) is editable from some section. The app
 // runs with the features that exist (discovery), so sections from WP 2.5 and 2.6 count as soon as they merge.
 
-/** Keys no section edits yet, each with the work package that will add it. None today. */
-const ALLOWED_GAPS: Partial<Record<SettingKey, string>> = {};
+/** Keys no section edits yet, each with the work package that will add it. */
+const ALLOWED_GAPS: Partial<Record<SettingKey, string>> = {
+  'labs.projects': 'hidden until the code applet ships (C1b turns it on by default)',
+  'protection.confirmTags': 'I4 (suite integration) adds its editor',
+};
 
 let app: TestApp | null = null;
 afterEach(() => {

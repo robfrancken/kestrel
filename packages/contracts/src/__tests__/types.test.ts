@@ -104,6 +104,27 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.SessionStateSchema>>().toEqualTypeOf<c.SessionState>();
   });
 
+  it('projects', () => {
+    expectTypeOf<Out<typeof c.ProjectEnvironmentSchema>>().toEqualTypeOf<c.ProjectEnvironment>();
+    expectTypeOf<Out<typeof c.ProjectFactsSchema>>().toEqualTypeOf<c.ProjectFacts>();
+    expectTypeOf<Out<typeof c.ProjectFileStateSchema>>().toEqualTypeOf<c.ProjectFileState>();
+    expectTypeOf<Out<typeof c.ProjectSchema>>().toEqualTypeOf<c.Project>();
+    expectTypeOf<Out<typeof c.ProjectPatchSchema>>().toEqualTypeOf<c.ProjectPatch>();
+    expectTypeOf<Out<typeof c.ProjectFileSchema>>().toEqualTypeOf<c.ProjectFile>();
+    expectTypeOf<Out<typeof c.ProjectLinkRefSchema>>().toEqualTypeOf<c.ProjectLinkRef>();
+    expectTypeOf<Out<typeof c.ResolvedLinkSchema>>().toEqualTypeOf<c.ResolvedLink>();
+    expectTypeOf<Out<typeof c.ResolvedEnvironmentSchema>>().toEqualTypeOf<c.ResolvedEnvironment>();
+    expectTypeOf<Out<typeof c.ActiveProjectSchema>>().toEqualTypeOf<c.ActiveProject>();
+  });
+
+  it('servers', () => {
+    expectTypeOf<Out<typeof c.ServerSchema>>().toEqualTypeOf<c.Server>();
+    expectTypeOf<Out<typeof c.ServerDraftSchema>>().branded.toEqualTypeOf<c.ServerDraft>();
+    expectTypeOf<Out<typeof c.ServerSecretKeySchema>>().toEqualTypeOf<c.ServerSecretKey>();
+    expectTypeOf<Out<typeof c.ServerTestResultSchema>>().toEqualTypeOf<c.ServerTestResult>();
+    expectTypeOf<Out<typeof c.ServerUseSchema>>().toEqualTypeOf<c.ServerUse>();
+  });
+
   it('transfer and the UI types', () => {
     expectTypeOf<Out<typeof c.JobKindSchema>>().toEqualTypeOf<c.JobKind>();
     expectTypeOf<Out<typeof c.JobInfoSchema>>().toEqualTypeOf<c.JobInfo>();
