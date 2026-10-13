@@ -13,6 +13,7 @@ export * from './history';
 export * from './main';
 export * from './methods';
 export * from './objects';
+export * from './projects';
 export * from './prompts';
 export * from './results';
 export * from './safety';
