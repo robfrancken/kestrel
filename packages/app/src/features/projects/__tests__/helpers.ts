@@ -3,7 +3,13 @@ import type { StorageLike } from '@suite/mock-core';
 import { flushPromises } from '@vue/test-utils';
 import { vi } from 'vitest';
 
-import { byTestId, mountTestApp, settle, waitFor, type TestApp } from '../../../shell/__tests__/harness';
+import {
+  byTestId,
+  mountTestApp,
+  settle,
+  waitFor as waitForElement,
+  type TestApp,
+} from '../../../shell/__tests__/harness';
 import { discoverFeatureLocales, discoverFeatures } from '../../../shell/registry';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -11,7 +17,7 @@ vi.setConfig({ testTimeout: 30_000 });
 // Mounts the app with every feature (features never import each other, so they come from discovery) on the mock
 // core's `projects` scenario, with labs.projects on unless a test says otherwise.
 
-export { byTestId, settle, waitFor, type TestApp };
+export { byTestId, settle, type TestApp };
 export { CONNECTION_IDS, PROJECT_IDS, SAVED_SERVER_IDS } from '@suite/mock-core/testing';
 
 export async function mountProjects(
@@ -40,7 +46,14 @@ export function watchMethods(app: TestApp): string[] {
   return methods;
 }
 
-export async function until(check: () => boolean, timeoutMs = 5000): Promise<void> {
+// The first dialog a file opens compiles on demand, and the core calls behind it queue up: in a busy full run that
+// passes the harness's 2 s, so these waits allow 10 s.
+const WAIT_MS = 10_000;
+
+export const waitFor = (id: string, timeoutMs = WAIT_MS): Promise<HTMLElement> =>
+  waitForElement(id, timeoutMs);
+
+export async function until(check: () => boolean, timeoutMs = WAIT_MS): Promise<void> {
   const started = Date.now();
   while (!check()) {
     if (Date.now() - started > timeoutMs) throw new Error('timed out');

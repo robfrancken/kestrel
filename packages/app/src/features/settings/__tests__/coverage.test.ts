@@ -1,5 +1,5 @@
 import { defaultSettings, SETTING_KEYS, type SettingKey } from '@suite/contracts';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { mountTestApp, type TestApp } from '../../../shell/__tests__/harness';
 import { discoverFeatureLocales, discoverFeatures } from '../../../shell/registry';
@@ -16,6 +16,11 @@ const ALLOWED_GAPS: Partial<Record<SettingKey, string>> = {
   'code.timeoutSeconds': '8.4 (run-code C4) adds the code section',
   'code.phpBinary': '8.4 (run-code C4) adds the code section',
 };
+
+// Both tests mount every feature there is, and each section loads lazily: in a busy full run that takes longer
+// than Vitest's 5 s default and the harness's 2 s wait.
+vi.setConfig({ testTimeout: 30_000 });
+const WAIT_MS = 10_000;
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -35,11 +40,11 @@ describe('settings coverage', () => {
     );
     for (const section of listed) {
       byTestId(`settings.sections.${section.id}`)?.click();
-      await waitFor(`settings.section.${section.id}`);
-      // Custom sections load lazily: give each up to a second to render the keys it declares.
+      await waitFor(`settings.section.${section.id}`, WAIT_MS);
+      // Custom sections load lazily: give each time to render the keys it declares.
       const started = Date.now();
       while (
-        Date.now() - started < 1000 &&
+        Date.now() - started < WAIT_MS &&
         !(section.keys ?? []).every((key) => document.querySelector(`[data-setting-key="${key}"]`))
       )
         await settle(10);

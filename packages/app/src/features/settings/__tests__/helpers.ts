@@ -40,10 +40,10 @@ export async function mountSettingsApp(
   });
 }
 
-/** Opens the settings view through its command and waits for it. */
+/** Opens the settings view through its command and waits for it (it loads lazily: slow the first time in a file). */
 export async function openSettings(app: TestApp, section?: string): Promise<HTMLElement> {
   await app.shell.commands.execute('settings.open', section === undefined ? {} : { section });
-  return waitFor('settings.view');
+  return waitFor('settings.view', 10_000);
 }
 
 export const key = (k: string, extra: Partial<KeyboardEventInit> & { code?: string } = {}): void => {
