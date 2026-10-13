@@ -1,13 +1,17 @@
-import { suiteError } from '@suite/contracts';
-
 import { defineMockHandlers } from '../../../runtime/define';
+import { projectRecord } from '../../../runtime/projects';
+import { codeFolder, configuredPhp } from '../runs';
 
-// code.detect and code.classNames (run-code design §5). Owner: C3 (WP 8.3); these reject with UNSUPPORTED until then.
-const notYet = (): never => {
-  throw suiteError('UNSUPPORTED', 'The mock core gets code.* in WP 8.3');
-};
+// code.detect and code.classNames (run-code design §5, §10), from the fake folders.
 
 export default defineMockHandlers({
-  'code.detect': notYet,
-  'code.classNames': notYet,
+  'code.detect': ({ projectId, path }, { mock }) => {
+    const php = configuredPhp(mock);
+    const root = projectId === undefined ? path : projectRecord(mock, projectId).rootPath;
+    const folder = root === undefined ? null : codeFolder(root);
+    return { php, laravel: folder?.laravel ?? false, dockerServices: [...(folder?.dockerServices ?? [])] };
+  },
+  'code.classNames': ({ projectId }, { mock }) => [
+    ...codeFolder(projectRecord(mock, projectId).rootPath).classNames,
+  ],
 });

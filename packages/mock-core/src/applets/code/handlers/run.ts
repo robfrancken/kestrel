@@ -1,13 +1,10 @@
-import { suiteError } from '@suite/contracts';
-
 import { defineMockHandlers } from '../../../runtime/define';
+import { cancelRun, startRun } from '../runs';
 
-// code.run and code.cancel (run-code design §5). Owner: C3 (WP 8.3); these reject with UNSUPPORTED until then.
-const notYet = (): never => {
-  throw suiteError('UNSUPPORTED', 'The mock core gets code.* in WP 8.3');
-};
+// code.run and code.cancel (run-code design §3.1, §5): everything about a run arrives as code.run.event and
+// code.run.finished, in the window that started it.
 
 export default defineMockHandlers({
-  'code.run': notYet,
-  'code.cancel': notYet,
+  'code.run': (params, { mock, origin, signal }) => startRun(mock, params, origin, signal),
+  'code.cancel': ({ runId }, { mock, origin }) => cancelRun(mock, runId, origin),
 });

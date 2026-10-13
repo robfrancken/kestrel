@@ -5,7 +5,7 @@ import { CONNECTION_IDS } from './connections';
 
 // Fixture sets, picked with ?scenario=<name> (spec 03 §13).
 
-export const SCENARIO_NAMES = ['default', 'empty', 'huge', 'slow', 'errors', 'projects'] as const;
+export const SCENARIO_NAMES = ['default', 'empty', 'huge', 'slow', 'errors', 'projects', 'code'] as const;
 export type ScenarioName = (typeof SCENARIO_NAMES)[number];
 
 export interface Scenario {
@@ -16,6 +16,8 @@ export interface Scenario {
   huge: boolean;
   /** Start with Projects, their links and a saved Server (suite integration design §4.6). */
   projects: boolean;
+  /** Start with the code applet's scratchpads (run-code design §7 "Mock core"); needs `projects`. */
+  code: boolean;
   /** Delay before every method answers. */
   latency(rng: Rng): number;
   /** Delay between connection-state steps while opening. */
@@ -54,6 +56,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     fixtures: true,
     huge: false,
     projects: false,
+    code: false,
     latency: none,
     stepMs: 20,
     connectFailures: {},
@@ -64,6 +67,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     fixtures: false,
     huge: false,
     projects: false,
+    code: false,
     latency: none,
     stepMs: 20,
     connectFailures: {},
@@ -74,6 +78,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     fixtures: true,
     huge: true,
     projects: false,
+    code: false,
     latency: none,
     stepMs: 20,
     connectFailures: {},
@@ -84,6 +89,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     fixtures: true,
     huge: false,
     projects: false,
+    code: false,
     latency: (rng) => 200 + Math.floor(rng() * 1800),
     stepMs: 600,
     connectFailures: {},
@@ -94,6 +100,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     fixtures: true,
     huge: false,
     projects: false,
+    code: false,
     latency: none,
     stepMs: 20,
     connectFailures: ERRORS,
@@ -109,6 +116,18 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     fixtures: true,
     huge: false,
     projects: true,
+    code: false,
+    latency: none,
+    stepMs: 20,
+    connectFailures: {},
+    queryFailure: null,
+  },
+  code: {
+    name: 'code',
+    fixtures: true,
+    huge: false,
+    projects: true,
+    code: true,
     latency: none,
     stepMs: 20,
     connectFailures: {},

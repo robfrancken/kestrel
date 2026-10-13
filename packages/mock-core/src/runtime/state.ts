@@ -14,6 +14,7 @@ import {
   SettingsSchema,
   WorkspaceStateSchema,
   type BroadcastEvent,
+  type CodeScratchpad,
   type ConnectionConfig,
   type ConnectionGroup,
   type ConsoleEntry,
@@ -43,7 +44,14 @@ import type { Scenario } from '../fixtures/scenarios';
 import { buildServer, schemaKey, type MockRelation, type MockServer } from '../fixtures/servers';
 import type { OpenConnection } from './connections';
 import { JobStore } from './jobs';
-import { arrayOf, createPersistence, objectOf, stringValue, type StorageLike } from './persist';
+import {
+  arrayOf,
+  createPersistence,
+  objectOf,
+  stringValue,
+  type StorageLike,
+  type Validator,
+} from './persist';
 import { linkTarget, type ProjectRecord } from './projects';
 import { PromptStore } from './prompts';
 import { hashString, seededRng, uuidv7, type Rng } from './random';
@@ -57,10 +65,17 @@ export interface MockEvents {
   toOrigin<E extends RoutedEvent>(origin: OriginPort, event: E, payload: EventPayload<E>): void;
 }
 
+/**
+ * An applet's state set-up (src/applets/<id>/state.ts, found by discovery like its handlers): restores its slices or
+ * seeds them, after Projects and Servers and before links to missing targets are dropped.
+ */
+export type MockAppletSetup = (mock: MockState) => void;
+
 export interface MockStateOptions {
   scenario: Scenario;
   storage: StorageLike | null;
   now: () => Date;
+  applets?: readonly MockAppletSetup[];
 }
 
 type PersistedSlice =
@@ -83,6 +98,12 @@ const ServersSliceSchema = objectOf({
   servers: ServerSchema.array(),
   secrets: arrayOf(objectOf({ serverId: stringValue, keys: ServerSecretKeySchema.array() })),
 });
+
+/** Work that must stop when a window goes away or the mock closes (an applet's runs, for instance). */
+export interface MockLifecycle {
+  readonly released: Array<(origin: OriginPort) => void>;
+  readonly closed: Array<() => void>;
+}
 
 const UiStateSchema = {
   safeParse: (value: unknown): { success: true; data: Record<string, unknown> } | { success: false } =>
@@ -124,11 +145,18 @@ export class MockState {
   readonly serverSecretsSet = new Map<string, Set<ServerSecretKey>>();
   readonly open = new Map<string, OpenConnection>();
   readonly runs = new Map<string, Run>();
+  /** The code applet's personal scratchpads (run-code design §4). */
+  readonly codeScratchpads = new Map<string, CodeScratchpad>();
+  /** Shared scratchpads: the files in each folder's .<executableName>/code/, by root path, then file name. */
+  readonly codeSharedFiles = new Map<string, Map<string, { code: string; updatedAt: string }>>();
+  readonly lifecycle: MockLifecycle = { released: [], closed: [] };
   readonly results: ResultStore;
   readonly jobs: JobStore;
   readonly prompts: PromptStore;
   readonly tokens: TokenStore;
   private readonly persistence;
+  /** Applet slices: how each one is written. */
+  private readonly appletSlices = new Map<string, () => unknown>();
   private counter = 0;
 
   constructor(options: MockStateOptions) {
@@ -161,7 +189,7 @@ export class MockState {
     for (const draft of this.persistence.load('drafts', DraftSchema.array()) ?? [])
       this.drafts.set(draft.tabId, draft);
     this.uiState = new Map(Object.entries(this.persistence.load('uiState', UiStateSchema) ?? {}));
-    this.loadProjectsAndServers();
+    this.loadProjectsAndServers(options.applets ?? []);
     this.results = new ResultStore(this);
     this.jobs = new JobStore(this);
     this.prompts = new PromptStore(this);
@@ -169,7 +197,7 @@ export class MockState {
   }
 
   /** Projects and saved Servers from storage, else the scenario's; links whose target is gone are dropped, as at core start-up. */
-  private loadProjectsAndServers(): void {
+  private loadProjectsAndServers(applets: readonly MockAppletSetup[]): void {
     const projects = this.persistence.load('projects', ProjectsSliceSchema);
     const servers = this.persistence.load('servers', ServersSliceSchema);
     if (!projects && !servers && this.scenario.projects) seedProjects(this);
@@ -179,9 +207,19 @@ export class MockState {
     for (const server of servers?.servers ?? []) this.savedServers.set(server.id, server);
     for (const { serverId, keys } of servers?.secrets ?? [])
       this.serverSecretsSet.set(serverId, new Set(keys));
+    for (const setup of applets) setup(this);
     this.projectLinks = this.projectLinks.filter(
       (link) => this.projectRecords.has(link.projectId) && linkTarget(this, link) !== undefined,
     );
+  }
+
+  /**
+   * Registers an applet's persisted slice: `persist(name)` will store `write()`. Returns what storage holds, if it is
+   * valid; the applet seeds the slice otherwise.
+   */
+  appletSlice<T>(name: string, schema: Validator<T>, write: () => unknown): T | undefined {
+    this.appletSlices.set(name, write);
+    return this.persistence.load(name, schema);
   }
 
   /** A UUIDv7 for a persisted entity (spec 02 §1). */
@@ -198,8 +236,8 @@ export class MockState {
     return this.now().toISOString();
   }
 
-  /** Writes a persisted slice to storage. */
-  persist(slice: PersistedSlice): void {
+  /** Writes a persisted slice (or an applet's, by name) to storage. */
+  persist(slice: PersistedSlice | (string & {})): void {
     switch (slice) {
       case 'settings':
         return this.persistence.save('settings', this.settings);
@@ -227,6 +265,10 @@ export class MockState {
           servers: [...this.savedServers.values()],
           secrets: [...this.serverSecretsSet].map(([serverId, keys]) => ({ serverId, keys: [...keys] })),
         });
+      default: {
+        const write = this.appletSlices.get(slice);
+        if (write) this.persistence.save(slice, write());
+      }
     }
   }
 
