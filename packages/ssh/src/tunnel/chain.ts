@@ -5,10 +5,14 @@ import { createAuthHandler, hopLabel } from '../auth/methods';
 import { fingerprintOf } from '../known-hosts/fingerprint';
 import type { ResolvedSshHop, SshEvent, SshTunnelOptions } from '../types';
 
-// The hop chain (spec 01 §4.8): hop 1 connects over TCP, hop n over a forwardOut stream from hop n−1.
+// The hop chain (spec 01 §4.8): hop 1 connects over TCP, hop n over a forwardOut stream from hop n−1. Tunnels and
+// exec sessions share it.
+
+/** What the chain needs: a tunnel's options without its target. */
+export type ChainOptions = Omit<SshTunnelOptions, 'target'>;
 
 export interface ChainContext {
-  options: SshTunnelOptions;
+  options: ChainOptions;
   emit: (event: SshEvent) => void;
   /** Takes raw text: the tunnel redacts it before it becomes a debug event. */
   debug: (message: string) => void;
@@ -206,7 +210,7 @@ export async function connectChain(context: ChainContext): Promise<Chain> {
     throw error;
   }
   const last = clients.at(-1);
-  if (last === undefined) throw suiteError('SSH_CONFIG_ERROR', 'An SSH tunnel needs at least one hop');
+  if (last === undefined) throw suiteError('SSH_CONFIG_ERROR', 'An SSH connection needs at least one hop');
 
   let dropped: SuiteError | null = null;
   let dropHandler: ((error: SuiteError) => void) | null = null;

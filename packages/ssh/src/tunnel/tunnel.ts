@@ -3,7 +3,7 @@ import type net from 'node:net';
 import { suiteError, isSuiteError, type SuiteError } from '@suite/contracts';
 
 import { MAX_HOPS } from '../config/resolve';
-import { Redactor } from '../redact';
+import { Redactor, redactingOptions } from '../redact';
 import type { SshEvent, SshTunnel, SshTunnelOptions } from '../types';
 import { connectChain, forwardOut, type Chain } from './chain';
 import { LocalServer } from './local-server';
@@ -36,19 +36,7 @@ export class Tunnel implements SshTunnel {
 
   constructor(private readonly options: SshTunnelOptions) {
     this.server = new LocalServer((socket) => this.accept(socket));
-    this.chainOptions = {
-      ...options,
-      getSecret: async (hop, kind) => {
-        const secret = await options.getSecret(hop, kind);
-        this.redactor.add(secret);
-        return secret;
-      },
-      keyboardInteractive: async (hop, request) => {
-        const answers = await options.keyboardInteractive(hop, request);
-        for (const answer of answers ?? []) this.redactor.add(answer);
-        return answers;
-      },
-    };
+    this.chainOptions = redactingOptions(options, this.redactor);
   }
 
   /** Read through a method: `close()` can run during any await, which TypeScript's narrowing cannot see. */
