@@ -12,6 +12,8 @@ describe('settings (spec 02 §11)', () => {
   it('defaults every key as the spec table says', () => {
     expect(defaultSettings()).toEqual({
       'appearance.theme': 'system',
+      'appearance.lightTheme': 'light',
+      'appearance.darkTheme': 'dark',
       'appearance.density': 'compact',
       'appearance.uiFontSize': 13,
       'startup.restoreTabs': true,
@@ -53,7 +55,7 @@ describe('settings (spec 02 §11)', () => {
       'protection.confirmTags': ['production'],
       'labs.projects': false,
     });
-    expect(SETTING_KEYS).toHaveLength(35);
+    expect(SETTING_KEYS).toHaveLength(37);
   });
 
   it('returns a fresh object every time', () => {
@@ -95,5 +97,20 @@ describe('settings (spec 02 §11)', () => {
       'production',
     ]);
     expect(() => parseSettingValue('protection.confirmTags', ['prod'])).toThrow(SuiteErrorException);
+  });
+
+  it('fills defaults for missing theme keys (theming design §3)', () => {
+    const settings = SettingsSchema.parse({ 'appearance.theme': 'dark' });
+    expect(settings['appearance.lightTheme']).toBe('light');
+    expect(settings['appearance.darkTheme']).toBe('dark');
+  });
+
+  it('validates theme ids', () => {
+    expect(parseSettingValue('appearance.darkTheme', 'nord')).toBe('nord');
+    expect(parseSettingValue('appearance.lightTheme', 'custom:Midnight')).toBe('custom:Midnight');
+    for (const value of ['custom:../x', 'purple', 'custom:a/b'])
+      expect(() => parseSettingValue('appearance.darkTheme', value)).toThrow(
+        expect.objectContaining({ code: 'INVALID_INPUT' }),
+      );
   });
 });

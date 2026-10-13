@@ -71,7 +71,7 @@ test('window.suite has exactly the PreloadApi keys and nothing privileged leaks'
       dialogs: ['openDirectory', 'openFile', 'saveFile'],
       shell: ['openExternal', 'showItemInFolder'],
       menu: ['onCommand', 'setModel'],
-      window: ['close', 'newWindow', 'onOpenRequest', 'setAccent', 'setTitle'],
+      window: ['close', 'newWindow', 'onOpenRequest', 'setAccent', 'setBackground', 'setTitle'],
       frozen: true,
       globals: [],
     });
@@ -232,12 +232,13 @@ test('the preload rejects bad arguments before they reach the main process', asy
         await attempt(() => api['menu']?.['setModel']?.({ menus: 'nope' })),
         await attempt(() => api['window']?.['setTitle']?.(['x'])),
         await attempt(() => api['window']?.['setAccent']?.('url(javascript:alert(1))')),
+        await attempt(() => api['window']?.['setBackground']?.('var(--background)')),
         await attempt(() => api['window']?.['newWindow']?.({ connectionId: 7 })),
         await attempt(() => api['dialogs']?.['openFile']?.({ filters: [{ name: 'x', extensions: '*' }] })),
         await attempt(() => api['menu']?.['onCommand']?.('not a function')),
       ];
     });
-    expect(errors).toEqual(Array(8).fill('rejected'));
+    expect(errors).toEqual(Array(9).fill('rejected'));
   } finally {
     await app.close();
     removeDataDir(dataDir);

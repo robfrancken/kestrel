@@ -113,6 +113,7 @@ describe('typed helpers', () => {
         | 'console.entry'
         | 'projects.changed'
         | 'servers.changed'
+        | 'themes.changed'
         | 'prompt.request'
         | 'prompt.cancelled'
         | 'query.statementStarted'

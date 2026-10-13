@@ -42,6 +42,10 @@ describe('catalog names (suite foundation design §5.2)', () => {
     expect(NAMESPACE_OWNERS.servers).toBe('shared');
   });
 
+  it('owns themes as a shared namespace (theming design §5)', () => {
+    expect(NAMESPACE_OWNERS.themes).toBe('shared');
+  });
+
   it('accepts a new applet method that starts with its id', () => {
     expect(catalogNameProblems(['code.run', 'code.session.close'], { code: 'code' })).toEqual([]);
   });

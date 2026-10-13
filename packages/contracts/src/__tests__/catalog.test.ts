@@ -120,6 +120,13 @@ const SPEC_METHODS = [
   'servers.update',
   'servers.remove',
   'servers.test',
+  // Theming design §5
+  'themes.list',
+  'themes.get',
+  'themes.import',
+  'themes.save',
+  'themes.remove',
+  'themes.reveal',
 ];
 
 const BROADCAST = [
@@ -130,6 +137,7 @@ const BROADCAST = [
   'console.entry',
   'projects.changed',
   'servers.changed',
+  'themes.changed',
 ];
 const ORIGIN_ROUTED = [
   'prompt.request',
@@ -146,7 +154,7 @@ const ORIGIN_ROUTED = [
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(103);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(109);
   });
 
   it('has exactly the events in the spec, with their routing', () => {
@@ -181,6 +189,18 @@ describe('RPC catalog (spec 02 §5)', () => {
     expect(CORE_METHODS['connections.delete'].params.safeParse({}).success).toBe(false);
   });
 
+  it('saves themes without overwriting by default and removes only custom themes', () => {
+    const save = CORE_METHODS['themes.save'].params;
+    const theme = { version: 1, name: 'Midnight', kind: 'dark' };
+    expect(save.parse({ theme, fileName: 'Midnight' })).toMatchObject({ overwrite: false });
+    expect(save.safeParse({ theme, fileName: '' }).success).toBe(false);
+    const remove = CORE_METHODS['themes.remove'].params;
+    expect(remove.safeParse({ id: 'custom:Midnight' }).success).toBe(true);
+    expect(remove.safeParse({ id: 'nord' }).success).toBe(false);
+    expect(remove.safeParse({ id: 'custom:../settings' }).success).toBe(false);
+    expect(CORE_METHODS['themes.get'].params.safeParse({ id: 'custom:a/b' }).success).toBe(false);
+  });
+
   it('caps row windows as the spec says', () => {
     const rows = CORE_METHODS['results.rows'].params;
     expect(rows.safeParse({ resultId: 'r', offset: 0, limit: 5000 }).success).toBe(true);
@@ -207,6 +227,7 @@ describe('derived catalog types', () => {
       | 'console.entry'
       | 'projects.changed'
       | 'servers.changed'
+      | 'themes.changed'
     >();
     expectTypeOf<SettingKey>().toEqualTypeOf<keyof Settings>();
   });

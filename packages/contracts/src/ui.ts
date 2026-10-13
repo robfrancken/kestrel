@@ -54,6 +54,9 @@ export interface PreloadApi {
   };
   window: {
     setAccent(color: string | null): void; // tints the native frame where supported
+    // The resolved theme background as '#rrggbb' (theming design §10): new windows open with it and the native
+    // frame matches.
+    setBackground(color: string): void;
     setTitle(title: string): void;
     newWindow(opts?: { connectionId?: string }): void;
     close(): void;

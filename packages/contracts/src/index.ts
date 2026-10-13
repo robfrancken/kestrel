@@ -21,6 +21,7 @@ export * from './servers';
 export * from './sessions';
 export * from './settings';
 export * from './structure';
+export * from './themes';
 export * from './transfer';
 export * from './ui';
 export * from './values';

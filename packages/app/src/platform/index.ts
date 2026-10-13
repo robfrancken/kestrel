@@ -8,6 +8,7 @@ import type { PlatformService } from '../shell/types';
 export interface ShellPlatform extends PlatformService {
   windowId: string;
   setAccent(color: string | null): void;
+  setBackground(color: string): void;
   setTitle(title: string): void;
   newWindow(opts?: { connectionId?: string }): void;
   setMenuModel(model: MenuModel): void;
@@ -43,6 +44,7 @@ export function createBrowserPlatform(windowId = 'browser'): ShellPlatform {
       writeText: (text) => navigator.clipboard.writeText(text),
     },
     setAccent: () => undefined,
+    setBackground: () => undefined,
     setTitle: (title) => {
       document.title = title;
     },
@@ -72,6 +74,7 @@ export function createElectronPlatform(api: PreloadApi): ShellPlatform {
       writeText: (text) => navigator.clipboard.writeText(text),
     },
     setAccent: (color) => api.window.setAccent(color),
+    setBackground: (color) => api.window.setBackground(color),
     setTitle: (title) => api.window.setTitle(title),
     newWindow: (opts) => api.window.newWindow(opts),
     setMenuModel: (model) => api.menu.setModel(model),

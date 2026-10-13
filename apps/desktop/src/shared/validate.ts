@@ -126,6 +126,13 @@ export function accent(value: unknown): string | null {
   return color.trim();
 }
 
+/** The theme background as '#rrggbb' only, lower-cased: nothing a window could load or evaluate. */
+export function background(value: unknown): string {
+  const color = text(value, 'background', 7);
+  if (!/^#[0-9a-f]{6}$/i.test(color)) fail('background colour');
+  return color.toLowerCase();
+}
+
 export function menuModel(value: unknown): MenuModel {
   let size = 0;
   try {
