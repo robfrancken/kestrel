@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process';
+
 import type { CoreEventName, CoreEvents } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import { describe, it } from 'vitest';
@@ -23,6 +25,8 @@ export interface CaseOptions {
    * removes the option (spec 0.2 item 9).
    */
   mockOnly?: string;
+  /** A tool the case needs on this machine to run against the core: without it, the core target is skipped. */
+  coreNeeds?: 'php';
   /** Per-case timeout in ms; default Vitest's. */
   timeout?: number;
 }
@@ -30,6 +34,23 @@ export interface CaseOptions {
 export interface ContractApi {
   /** Declares one case. */
   readonly test: (name: string, run: (ctx: ContractContext) => Promise<void>, options?: CaseOptions) => void;
+}
+
+const found = new Map<string, boolean>();
+
+/** Whether `tool` runs from PATH (asked once per tool). */
+function onPath(tool: 'php'): boolean {
+  let ok = found.get(tool);
+  if (ok === undefined) {
+    try {
+      execFileSync(tool, ['-r', 'echo 1;'], { stdio: 'ignore', timeout: 5000 });
+      ok = true;
+    } catch {
+      ok = false;
+    }
+    found.set(tool, ok);
+  }
+  return ok;
 }
 
 /** Registers a namespace's contract cases for every selected target. */
@@ -40,6 +61,10 @@ export function contract(namespace: string, define: (api: ContractApi) => void):
         test: (name, run, options = {}) => {
           if (target === 'core' && options.mockOnly !== undefined) {
             it.skip(`${name} (mock only until WP ${options.mockOnly})`, () => undefined);
+            return;
+          }
+          if (target === 'core' && options.coreNeeds !== undefined && !onPath(options.coreNeeds)) {
+            it.skip(`${name} (needs ${options.coreNeeds} on PATH)`, () => undefined);
             return;
           }
           it(
