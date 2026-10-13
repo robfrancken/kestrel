@@ -6,3 +6,4 @@ export type { StorageLike } from './runtime/persist';
 export { SCENARIO_NAMES, scenarioFromSearch } from './fixtures/scenarios';
 export type { ScenarioName } from './fixtures/scenarios';
 export { CONNECTION_IDS, GROUP_IDS } from './fixtures/connections';
+export { PROJECT_IDS, SAVED_SERVER_IDS } from './fixtures/projects';

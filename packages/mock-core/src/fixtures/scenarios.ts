@@ -5,7 +5,7 @@ import { CONNECTION_IDS } from './connections';
 
 // Fixture sets, picked with ?scenario=<name> (spec 03 §13).
 
-export const SCENARIO_NAMES = ['default', 'empty', 'huge', 'slow', 'errors'] as const;
+export const SCENARIO_NAMES = ['default', 'empty', 'huge', 'slow', 'errors', 'projects'] as const;
 export type ScenarioName = (typeof SCENARIO_NAMES)[number];
 
 export interface Scenario {
@@ -14,6 +14,8 @@ export interface Scenario {
   fixtures: boolean;
   /** Add 10,000 tables and the 1,000,000-row big_events table to prod-eu. */
   huge: boolean;
+  /** Start with Projects, their links and a saved Server (suite integration design §4.6). */
+  projects: boolean;
   /** Delay before every method answers. */
   latency(rng: Rng): number;
   /** Delay between connection-state steps while opening. */
@@ -51,6 +53,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     name: 'default',
     fixtures: true,
     huge: false,
+    projects: false,
     latency: none,
     stepMs: 20,
     connectFailures: {},
@@ -60,6 +63,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     name: 'empty',
     fixtures: false,
     huge: false,
+    projects: false,
     latency: none,
     stepMs: 20,
     connectFailures: {},
@@ -69,6 +73,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     name: 'huge',
     fixtures: true,
     huge: true,
+    projects: false,
     latency: none,
     stepMs: 20,
     connectFailures: {},
@@ -78,6 +83,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     name: 'slow',
     fixtures: true,
     huge: false,
+    projects: false,
     latency: (rng) => 200 + Math.floor(rng() * 1800),
     stepMs: 600,
     connectFailures: {},
@@ -87,6 +93,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     name: 'errors',
     fixtures: true,
     huge: false,
+    projects: false,
     latency: none,
     stepMs: 20,
     connectFailures: ERRORS,
@@ -96,6 +103,16 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
       engineCode: '42501',
       retryable: false,
     },
+  },
+  projects: {
+    name: 'projects',
+    fixtures: true,
+    huge: false,
+    projects: true,
+    latency: none,
+    stepMs: 20,
+    connectFailures: {},
+    queryFailure: null,
   },
 };
 

@@ -7,6 +7,7 @@ import { createMockCore, type MockCoreOptions } from '../runtime/core';
 export { createMockCore } from '../runtime/core';
 export type { MockCore, MockCoreOptions } from '../runtime/core';
 export { CONNECTION_IDS, GROUP_IDS } from '../fixtures/connections';
+export { FAKE_FOLDERS, PROJECT_IDS, SAVED_SERVER_IDS } from '../fixtures/projects';
 
 export interface MockCoreClientOptions extends MockCoreOptions {
   windowId?: string;

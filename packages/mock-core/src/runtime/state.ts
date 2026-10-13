@@ -4,8 +4,13 @@ import {
   DraftSchema,
   suiteError,
   HistoryEntrySchema,
+  ProjectFileSchema,
+  ProjectLinkRefSchema,
+  ProjectSchema,
   SavedQueryFolderSchema,
   SavedQuerySchema,
+  ServerSchema,
+  ServerSecretKeySchema,
   SettingsSchema,
   WorkspaceStateSchema,
   type BroadcastEvent,
@@ -17,9 +22,13 @@ import {
   type HistoryEntry,
   type KnownHost,
   type ObjectRef,
+  type ProjectFile,
+  type ProjectLinkRef,
   type RoutedEvent,
   type SavedQuery,
   type SavedQueryFolder,
+  type Server,
+  type ServerSecretKey,
   type Settings,
   type WorkspaceState,
 } from '@suite/contracts';
@@ -29,11 +38,13 @@ import { FIXTURE_CONNECTIONS, FIXTURE_GROUPS, FIXTURE_KNOWN_HOSTS } from '../fix
 import { asMockEngine } from '../fixtures/engines';
 import { addHugeObjects } from '../fixtures/huge';
 import { FIXTURE_FOLDERS, FIXTURE_HISTORY, FIXTURE_SAVED_QUERIES } from '../fixtures/library';
+import { seedProjects } from '../fixtures/projects';
 import type { Scenario } from '../fixtures/scenarios';
 import { buildServer, schemaKey, type MockRelation, type MockServer } from '../fixtures/servers';
 import type { OpenConnection } from './connections';
 import { JobStore } from './jobs';
-import { createPersistence, type StorageLike } from './persist';
+import { arrayOf, createPersistence, objectOf, stringValue, type StorageLike } from './persist';
+import { linkTarget, type ProjectRecord } from './projects';
 import { PromptStore } from './prompts';
 import { hashString, seededRng, uuidv7, type Rng } from './random';
 import { ResultStore } from './results';
@@ -51,6 +62,27 @@ export interface MockStateOptions {
   storage: StorageLike | null;
   now: () => Date;
 }
+
+type PersistedSlice =
+  'settings' | 'history' | 'savedQueries' | 'workspaces' | 'drafts' | 'uiState' | 'projects' | 'servers';
+
+const ProjectsSliceSchema = objectOf({
+  records: ProjectSchema.pick({
+    id: true,
+    name: true,
+    rootPath: true,
+    color: true,
+    environments: true,
+    detected: true,
+  }).array(),
+  links: ProjectLinkRefSchema.array(),
+  files: arrayOf(objectOf({ rootPath: stringValue, file: ProjectFileSchema })),
+});
+
+const ServersSliceSchema = objectOf({
+  servers: ServerSchema.array(),
+  secrets: arrayOf(objectOf({ serverId: stringValue, keys: ServerSecretKeySchema.array() })),
+});
 
 const UiStateSchema = {
   safeParse: (value: unknown): { success: true; data: Record<string, unknown> } | { success: false } =>
@@ -80,7 +112,16 @@ export class MockState {
   readonly uiState: Map<string, unknown>;
   /** A pretend file system for exportFile and importFile. */
   readonly files = new Map<string, string>();
+  /** Mock database servers, per connection (not saved Servers: see savedServers). */
   readonly servers = new Map<string, MockServer>();
+  readonly projectRecords = new Map<string, ProjectRecord>();
+  projectLinks: ProjectLinkRef[] = [];
+  /** Project files projects.writeFile wrote, by root path. */
+  readonly projectFiles = new Map<string, ProjectFile>();
+  /** Saved Servers (suite integration design §3.5). */
+  readonly savedServers = new Map<string, Server>();
+  /** Which secrets each saved Server has stored; the mock never keeps the values. */
+  readonly serverSecretsSet = new Map<string, Set<ServerSecretKey>>();
   readonly open = new Map<string, OpenConnection>();
   readonly runs = new Map<string, Run>();
   readonly results: ResultStore;
@@ -106,16 +147,10 @@ export class MockState {
       this.persistence.load('history', HistoryEntrySchema.array()) ??
       (fixtures ? structuredClone(FIXTURE_HISTORY) : []);
     const library =
-      this.persistence.load('savedQueries', {
-        safeParse: (value: unknown) => {
-          const v = value as { queries?: unknown; folders?: unknown } | null;
-          const queries = SavedQuerySchema.array().safeParse(v?.queries);
-          const folders = SavedQueryFolderSchema.array().safeParse(v?.folders);
-          return queries.success && folders.success
-            ? { success: true as const, data: { queries: queries.data, folders: folders.data } }
-            : { success: false as const };
-        },
-      }) ??
+      this.persistence.load(
+        'savedQueries',
+        objectOf({ queries: SavedQuerySchema.array(), folders: SavedQueryFolderSchema.array() }),
+      ) ??
       (fixtures
         ? { queries: FIXTURE_SAVED_QUERIES, folders: FIXTURE_FOLDERS }
         : { queries: [], folders: [] });
@@ -126,10 +161,27 @@ export class MockState {
     for (const draft of this.persistence.load('drafts', DraftSchema.array()) ?? [])
       this.drafts.set(draft.tabId, draft);
     this.uiState = new Map(Object.entries(this.persistence.load('uiState', UiStateSchema) ?? {}));
+    this.loadProjectsAndServers();
     this.results = new ResultStore(this);
     this.jobs = new JobStore(this);
     this.prompts = new PromptStore(this);
     this.tokens = new TokenStore(this);
+  }
+
+  /** Projects and saved Servers from storage, else the scenario's; links whose target is gone are dropped, as at core start-up. */
+  private loadProjectsAndServers(): void {
+    const projects = this.persistence.load('projects', ProjectsSliceSchema);
+    const servers = this.persistence.load('servers', ServersSliceSchema);
+    if (!projects && !servers && this.scenario.projects) seedProjects(this);
+    for (const record of projects?.records ?? []) this.projectRecords.set(record.id, record);
+    this.projectLinks.push(...(projects?.links ?? []));
+    for (const { rootPath, file } of projects?.files ?? []) this.projectFiles.set(rootPath, file);
+    for (const server of servers?.servers ?? []) this.savedServers.set(server.id, server);
+    for (const { serverId, keys } of servers?.secrets ?? [])
+      this.serverSecretsSet.set(serverId, new Set(keys));
+    this.projectLinks = this.projectLinks.filter(
+      (link) => this.projectRecords.has(link.projectId) && linkTarget(this, link) !== undefined,
+    );
   }
 
   /** A UUIDv7 for a persisted entity (spec 02 §1). */
@@ -147,7 +199,7 @@ export class MockState {
   }
 
   /** Writes a persisted slice to storage. */
-  persist(slice: 'settings' | 'history' | 'savedQueries' | 'workspaces' | 'drafts' | 'uiState'): void {
+  persist(slice: PersistedSlice): void {
     switch (slice) {
       case 'settings':
         return this.persistence.save('settings', this.settings);
@@ -164,6 +216,17 @@ export class MockState {
         return this.persistence.save('drafts', [...this.drafts.values()]);
       case 'uiState':
         return this.persistence.save('uiState', Object.fromEntries(this.uiState));
+      case 'projects':
+        return this.persistence.save('projects', {
+          records: [...this.projectRecords.values()],
+          links: this.projectLinks,
+          files: [...this.projectFiles].map(([rootPath, file]) => ({ rootPath, file })),
+        });
+      case 'servers':
+        return this.persistence.save('servers', {
+          servers: [...this.savedServers.values()],
+          secrets: [...this.serverSecretsSet].map(([serverId, keys]) => ({ serverId, keys: [...keys] })),
+        });
     }
   }
 

@@ -1,6 +1,7 @@
 import type { CoreEventName, CoreEvents } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 
+import type { StorageLike } from '../src';
 import { CONNECTION_IDS, createMockCore, type MockCore, type MockCoreOptions } from '../src/testing';
 
 export { CONNECTION_IDS };
@@ -57,4 +58,14 @@ export async function open(core: CoreClient, id: string): Promise<void> {
   } finally {
     off();
   }
+}
+
+/** localStorage stand-in, so a test can reload the mock against the same storage. */
+export function memoryStorage(): StorageLike {
+  const data = new Map<string, string>();
+  return {
+    getItem: (k) => data.get(k) ?? null,
+    setItem: (k, v) => void data.set(k, v),
+    removeItem: (k) => void data.delete(k),
+  };
 }
