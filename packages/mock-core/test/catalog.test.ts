@@ -27,8 +27,8 @@ describe('mock handler discovery', () => {
 
   it('throws when an applet folder registers another namespace', () => {
     const one = { default: defineMockHandlers({ 'drivers.list': () => [] }) };
-    expect(() => collectMockHandlers({ '../applets/comet/handlers/run.ts': one })).toThrow(
-      /applets\/comet\/handlers\/run\.ts registers drivers\.list; applet comet registers only comet\.\* methods/,
+    expect(() => collectMockHandlers({ '../applets/code/handlers/run.ts': one })).toThrow(
+      /applets\/code\/handlers\/run\.ts registers drivers\.list; applet code registers only code\.\* methods/,
     );
     expect(() => collectMockHandlers({ '../applets/drivers/handlers/x.ts': one })).not.toThrow();
   });

@@ -40,7 +40,7 @@ describe('handler discovery', () => {
     expect(() => collectHandlers({ './y.ts': {} })).toThrow(/y\.ts has no default export/);
   });
 
-  it('finds no applet handler files yet: Nebula is grandfathered in src/handlers/', () => {
+  it('finds no applet handler files yet: the database applet is grandfathered in src/handlers/', () => {
     expect(Object.keys(loadHandlerModules()).every((path) => path.startsWith('../handlers/'))).toBe(true);
   });
 
@@ -53,8 +53,8 @@ describe('handler discovery', () => {
 
   it('throws when an applet folder registers another namespace', () => {
     const one = { default: pendingHandlers('1.7', ['settings.get']) };
-    expect(() => collectHandlers({ '../applets/comet/handlers/run.ts': one })).toThrow(
-      /applets\/comet\/handlers\/run\.ts registers settings\.get; applet comet registers only comet\.\* methods/,
+    expect(() => collectHandlers({ '../applets/code/handlers/run.ts': one })).toThrow(
+      /applets\/code\/handlers\/run\.ts registers settings\.get; applet code registers only code\.\* methods/,
     );
   });
 

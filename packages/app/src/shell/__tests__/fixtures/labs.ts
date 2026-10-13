@@ -4,7 +4,7 @@ import type { FeatureEntry } from '../../registry';
 import { defineApplet, defineFeature } from '../../types';
 
 // A test-only second applet, so the switcher, command scoping and per-applet layout can be exercised before
-// Comet exists (suite foundation design §7).
+// the code applet exists (suite foundation design §7).
 
 export const labsRuns: string[] = [];
 

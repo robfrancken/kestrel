@@ -20,22 +20,22 @@ ruleTester.run('boundaries', rule, {
   valid: [
     {
       code: "import { helper } from './helper';",
-      filename: at('packages/app/src/applets/nebula/features/query/feature.ts'),
+      filename: at('packages/app/src/applets/database/features/query/feature.ts'),
     },
     {
       code: "import { grid } from '../../../../shared/grid';",
-      filename: at('packages/app/src/applets/nebula/features/query/results.ts'),
+      filename: at('packages/app/src/applets/database/features/query/results.ts'),
     },
     {
       code: "import { x } from '../shared';",
-      filename: at('packages/core/src/applets/comet/handlers/run.ts'),
+      filename: at('packages/core/src/applets/code/handlers/run.ts'),
     },
     {
-      code: "import { COMET_METHODS } from './applets/comet/methods';",
+      code: "import { CODE_METHODS } from './applets/code/methods';",
       filename: at('packages/contracts/src/methods.ts'),
     },
     {
-      code: "import { run } from '../../src/applets/comet/handlers/run';",
+      code: "import { run } from '../../src/applets/code/handlers/run';",
       filename: at('packages/core/test/applets/run.test.ts'),
     },
     { code: "import { brand } from '@suite/brand';", filename: at('packages/contracts/src/x.ts') },
@@ -95,43 +95,43 @@ ruleTester.run('boundaries', rule, {
   ],
   invalid: [
     {
-      code: "import { x } from '../../comet/features/run/feature';",
-      filename: at('packages/app/src/applets/nebula/features/query.ts'),
+      code: "import { x } from '../../code/features/run/feature';",
+      filename: at('packages/app/src/applets/database/features/query.ts'),
       errors: [{ messageId: 'appletIsolation' }],
     },
     {
-      code: "import { x } from '../../orbit/handlers/servers';",
-      filename: at('packages/core/src/applets/comet/handlers/run.ts'),
+      code: "import { x } from '../../deploy/handlers/servers';",
+      filename: at('packages/core/src/applets/code/handlers/run.ts'),
       errors: [{ messageId: 'appletIsolation' }],
     },
     {
-      code: "import { x } from '../orbit/methods';",
-      filename: at('packages/contracts/src/applets/comet/methods.ts'),
+      code: "import { x } from '../deploy/methods';",
+      filename: at('packages/contracts/src/applets/code/methods.ts'),
       errors: [{ messageId: 'appletIsolation' }],
     },
     {
-      code: "import { x } from '../../orbit/handlers/servers';",
-      filename: at('packages/mock-core/src/applets/comet/handlers/run.ts'),
+      code: "import { x } from '../../deploy/handlers/servers';",
+      filename: at('packages/mock-core/src/applets/code/handlers/run.ts'),
       errors: [{ messageId: 'appletIsolation' }],
     },
     {
-      code: "import { x } from '../../applets/nebula/features/query/feature';",
+      code: "import { x } from '../../applets/database/features/query/feature';",
       filename: at('packages/app/src/features/settings/feature.ts'),
       errors: [{ messageId: 'importsApplet' }],
     },
     {
-      code: "import { x } from '../applets/nebula/applet';",
+      code: "import { x } from '../applets/database/applet';",
       filename: at('packages/app/src/shell/registry.ts'),
       errors: [{ messageId: 'importsApplet' }],
     },
     {
-      code: "import { x } from '../applets/comet/handlers/run';",
+      code: "import { x } from '../applets/code/handlers/run';",
       filename: at('packages/core/src/server/handlers.ts'),
       errors: [{ messageId: 'importsApplet' }],
     },
     {
       code: "import { x } from '../explorer/feature';",
-      filename: at('packages/app/src/applets/nebula/features/query/feature.ts'),
+      filename: at('packages/app/src/applets/database/features/query/feature.ts'),
       errors: [{ messageId: 'featureIsolation' }],
     },
     {

@@ -1,4 +1,4 @@
-import { brand } from '@suite/brand';
+import { appletTitle, brand, type BrandAppletId } from '@suite/brand';
 
 import {
   formatChord,
@@ -32,15 +32,31 @@ export interface CommandExport {
 
 const PLATFORMS = { mac: 'darwin', win: 'win32', linux: 'linux' } as const satisfies Record<string, Platform>;
 
+const APPLET_IDS = Object.keys(brand.applets) as BrandAppletId[];
+
+/** Puts the placeholders back: applet titles, then applet names, then the product name. */
+function unbrand(text: string): string {
+  const titled = APPLET_IDS.reduce(
+    (acc, id) => acc.replaceAll(appletTitle(id), `{applet.${id}.title}`),
+    text,
+  );
+  const named = APPLET_IDS.reduce(
+    (acc, id) => acc.replaceAll(brand.applets[id].name, `{applet.${id}}`),
+    titled,
+  );
+  return named.replaceAll(brand.name, '{brand}');
+}
+
 /**
- * Builds the export from the app's registry and its English translations. The product name goes back to
- * `{brand}`, so the committed file never names the product (`pnpm brand:check`); the docs site fills it in.
+ * Builds the export from the app's registry and its English translations. Product and applet names go back to
+ * `{brand}` and `{applet.<id>}`, so the committed file never names them (`pnpm brand:check`); the docs site fills
+ * them in.
  */
 export function exportCommands(
   registry: Pick<Registry, 'commands' | 'menus' | 'appletOf'>,
   t: (key: string) => string,
 ): CommandExport {
-  const text = (key: string): string => t(key).replaceAll(brand.name, '{brand}');
+  const text = (key: string): string => unbrand(t(key));
   const keys = (spec: CommandDefinition<unknown>['keybinding']): ExportedCommand['keys'] =>
     Object.fromEntries(
       Object.entries(PLATFORMS).map(([name, platform]) => {

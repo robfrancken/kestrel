@@ -135,7 +135,7 @@ describe('prompts (spec 02 §2.12, suite integration design §3.5 and §4.3)', (
     const request = {
       promptId: 'p2',
       kind: 'confirm',
-      applet: 'comet',
+      applet: 'code',
       action: 'Run code',
       target: 'shop-prod',
       environment: { name: 'Production', tag: 'production' },

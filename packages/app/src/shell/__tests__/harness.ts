@@ -36,7 +36,7 @@ export async function mountTestApp(
   options: {
     storage?: StorageLike;
     features?: (FeatureDefinition | FeatureEntry)[];
-    /** Default: the discovered applets (Nebula). */
+    /** Default: the discovered applets (database). */
     applets?: AppletDefinition[];
     catalogs?: Record<string, unknown>[];
     preload?: PreloadApi | null;

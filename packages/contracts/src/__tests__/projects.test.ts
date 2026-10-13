@@ -11,9 +11,9 @@ const example = {
     { key: 'staging', name: 'Staging', tag: 'staging' },
     { key: 'production', name: 'Production', tag: 'production' },
   ],
-  comet: {},
-  outpost: {},
-  airlock: {},
+  code: {},
+  sites: {},
+  review: {},
 };
 
 const issuePaths = (value: unknown) =>
@@ -21,7 +21,7 @@ const issuePaths = (value: unknown) =>
 
 describe('ProjectFileSchema', () => {
   it('accepts the spec example and keeps applet sections and unknown keys', () => {
-    const file = { ...example, airlock: { run: { steps: ['composer install'] } }, 'x-custom': 1 };
+    const file = { ...example, review: { run: { steps: ['composer install'] } }, 'x-custom': 1 };
     expect(ProjectFileSchema.parse(file)).toEqual(file);
   });
 
@@ -44,22 +44,22 @@ describe('ProjectFileSchema', () => {
   });
 
   it('rejects secret-looking keys at any depth, case-insensitively, naming the path', () => {
-    expect(issuePaths({ ...example, comet: { remote: { Password: 'x' } } })).toEqual([
-      ['comet', 'remote', 'Password'],
+    expect(issuePaths({ ...example, code: { remote: { Password: 'x' } } })).toEqual([
+      ['code', 'remote', 'Password'],
     ]);
-    expect(issuePaths({ ...example, outpost: { sites: [{ name: 'a' }, { token: 't' }] } })).toEqual([
-      ['outpost', 'sites', 1, 'token'],
+    expect(issuePaths({ ...example, sites: { sites: [{ name: 'a' }, { token: 't' }] } })).toEqual([
+      ['sites', 'sites', 1, 'token'],
     ]);
     for (const key of FORBIDDEN_FILE_KEYS)
-      expect(issuePaths({ ...example, orbit: { [key.toUpperCase()]: 1 } }), key).toEqual([
-        ['orbit', key.toUpperCase()],
+      expect(issuePaths({ ...example, deploy: { [key.toUpperCase()]: 1 } }), key).toEqual([
+        ['deploy', key.toUpperCase()],
       ]);
   });
 
   it('allows hostnames inside an applet section', () => {
-    expect(ProjectFileSchema.safeParse({ ...example, orbit: { hostname: 'shop.example.com' } }).success).toBe(
-      true,
-    );
+    expect(
+      ProjectFileSchema.safeParse({ ...example, deploy: { hostname: 'shop.example.com' } }).success,
+    ).toBe(true);
   });
 });
 

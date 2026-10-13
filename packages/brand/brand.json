@@ -3,5 +3,27 @@
   "appId": "dev.kestrel.app",
   "executableName": "kestrel",
   "dataFolder": "kestrel",
-  "website": "https://github.com/robfrancken/kestrel"
+  "website": "https://github.com/robfrancken/kestrel",
+  "applets": {
+    "database": {
+      "name": "Nebula",
+      "descriptor": "Databases"
+    },
+    "code": {
+      "name": "Comet",
+      "descriptor": "Run code"
+    },
+    "sites": {
+      "name": "Outpost",
+      "descriptor": "Local sites"
+    },
+    "deploy": {
+      "name": "Orbit",
+      "descriptor": "Servers & deploys"
+    },
+    "review": {
+      "name": "Airlock",
+      "descriptor": "Test & approve"
+    }
+  }
 }

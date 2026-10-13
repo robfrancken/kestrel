@@ -12,7 +12,7 @@ import DialogHost from './shell/components/DialogHost.vue';
 import ReconnectBanner from './shell/components/ReconnectBanner.vue';
 import ShellLayout from './shell/components/ShellLayout.vue';
 import WelcomeHost from './shell/components/WelcomeHost.vue';
-import { NEBULA_APPLET } from './shell/stores/workspace';
+import { DATABASE_APPLET } from './shell/stores/workspace';
 import { useShellInternal } from './shell/use-shell';
 
 const shell = useShellInternal();
@@ -22,10 +22,10 @@ const appletTitle = computed(() => {
   const applet = shell.registry.applets.find((a) => a.id === shell.workspace.activeApplet);
   return applet ? t(applet.title) : '';
 });
-// Nebula shows its connection workspace once a connection is active (spec 01 §5.1). A later applet shows its
+// The database applet shows its connection workspace once a connection is active (spec 01 §5.1). A later applet shows its
 // welcome view until its own spec defines its workspace.
 const showWorkspace = computed(
-  () => shell.workspace.activeApplet === NEBULA_APPLET && shell.workspace.activeConnectionId !== null,
+  () => shell.workspace.activeApplet === DATABASE_APPLET && shell.workspace.activeConnectionId !== null,
 );
 </script>
 

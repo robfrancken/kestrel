@@ -14,7 +14,7 @@ export function createContextKeys(
 } {
   const values = reactive<Values>({
     platform,
-    'applet.id': 'nebula',
+    'applet.id': 'database',
     'connection.id': null,
     'connection.engine': null,
     'connection.environment': null,

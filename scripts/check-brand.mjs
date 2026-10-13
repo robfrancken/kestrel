@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Fails when a tracked file names the product outside packages/brand/brand.json (suite foundation design §3.2).
+// Fails when a tracked file names the product or an applet outside packages/brand/brand.json (suite foundation design §3.2).
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -31,9 +31,9 @@ function read(file) {
 const mentions = findBrandMentions({ files, read, brand });
 if (mentions.length > 0) {
   console.error(
-    `The product name belongs only in packages/brand/brand.json. Write {brand} in text, use @suite/brand in code:`,
+    `Product and applet names belong only in packages/brand/brand.json. Write {brand} or {applet.<id>} in text, use @suite/brand in code:`,
   );
   for (const { file, line, text } of mentions) console.error(`  ${file}${line ? `:${line}` : ''}  ${text}`);
   process.exit(1);
 }
-console.log('No hard-coded product name found.');
+console.log('No hard-coded product or applet name found.');

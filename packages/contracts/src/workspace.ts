@@ -28,7 +28,7 @@ export interface PanelLayout {
   bottomPanel: { open: boolean; height: number; view: string | null };
 }
 
-/** The Nebula applet's part of a window (grandfathered as a named field). */
+/** The database applet's part of a window (grandfathered as a named field). */
 export interface DatabaseWorkspace {
   activeConnectionId: string | null;
   connections: ConnectionTabs[];
@@ -43,7 +43,7 @@ export interface AppletWorkspace {
 
 export interface WorkspaceState {
   windowId: string;
-  activeApplet: string; // applet id; 'nebula' until another applet exists
+  activeApplet: string; // applet id; 'database' until another applet exists
   database: DatabaseWorkspace;
   applets: Record<string, AppletWorkspace>; // keyed by applet id; parts for ids this version doesn't know are kept
   activeProject: ActiveProject | null; // suite integration design §4.5; absent in windows saved before Projects

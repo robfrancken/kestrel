@@ -207,9 +207,9 @@ describe('memory store: saved queries, workspace, drafts, settings, uiState', ()
     };
     const state = {
       windowId: 'w2',
-      activeApplet: 'nebula',
+      activeApplet: 'database',
       database: { activeConnectionId: null, connections: [], layout },
-      applets: { comet: { layout, data: { project: 'shop' } } },
+      applets: { code: { layout, data: { project: 'shop' } } },
       activeProject: null,
     };
     store.workspace.save(state);

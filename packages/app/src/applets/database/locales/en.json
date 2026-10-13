@@ -1,0 +1,6 @@
+{
+  "database": {
+    "title": "{applet.database.title}",
+    "fullTitle": "{brand} {applet.database}"
+  }
+}
