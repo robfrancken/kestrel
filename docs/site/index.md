@@ -16,7 +16,7 @@ hero:
       link: /getting-started
     - theme: alt
       text: View on GitHub
-      link: https://github.com/robfrancken/FreeTable
+      link: https://github.com/robfrancken/kestrel
 
 features:
   - title: Every feature is free

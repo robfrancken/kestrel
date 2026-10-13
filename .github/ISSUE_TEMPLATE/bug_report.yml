@@ -5,8 +5,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to report this. Please search the [existing issues](https://github.com/robfrancken/FreeTable/issues) first.
-        **Found a security problem?** Don't open an issue: see [SECURITY.md](https://github.com/robfrancken/FreeTable/security/policy).
+        Thanks for taking the time to report this. Please search the [existing issues](https://github.com/robfrancken/kestrel/issues) first.
+        **Found a security problem?** Don't open an issue: see [SECURITY.md](https://github.com/robfrancken/kestrel/security/policy).
   - type: textarea
     id: what-happened
     attributes:

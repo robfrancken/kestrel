@@ -4,12 +4,12 @@ Thanks for helping build a free database client for everyone. This page covers s
 
 The contributor docs on the documentation site go further (their source is in [`docs/site/contributing`](docs/site/contributing)):
 
-- [Architecture](https://robfrancken.github.io/FreeTable/contributing/architecture): processes, packages, import rules and registries.
-- [Development setup](https://robfrancken.github.io/FreeTable/contributing/setup): every command, explained.
-- [Work packages](https://robfrancken.github.io/FreeTable/contributing/work-packages): how work is split, and the Definition of Done.
-- [Writing a feature](https://robfrancken.github.io/FreeTable/contributing/writing-a-feature): `defineFeature`, `Common*` components, locales and test ids.
-- [Writing a driver](https://robfrancken.github.io/FreeTable/contributing/driver-guide): the driver API and the conformance suite.
-- [Releases](https://robfrancken.github.io/FreeTable/contributing/release).
+- [Architecture](https://robfrancken.github.io/kestrel/contributing/architecture): processes, packages, import rules and registries.
+- [Development setup](https://robfrancken.github.io/kestrel/contributing/setup): every command, explained.
+- [Work packages](https://robfrancken.github.io/kestrel/contributing/work-packages): how work is split, and the Definition of Done.
+- [Writing a feature](https://robfrancken.github.io/kestrel/contributing/writing-a-feature): `defineFeature`, `Common*` components, locales and test ids.
+- [Writing a driver](https://robfrancken.github.io/kestrel/contributing/driver-guide): the driver API and the conformance suite.
+- [Releases](https://robfrancken.github.io/kestrel/contributing/release).
 
 Found a bug? Use the bug report form, and paste the output of **Settings → Privacy and diagnostics → Copy diagnostics**. Security problems go through [SECURITY.md](SECURITY.md), never a public issue.
 
@@ -64,7 +64,7 @@ See the table in [AGENTS.md](AGENTS.md#commands).
 
 ## Working on a work package
 
-{brand} is built in work packages (spec 05). Read the spec README, then 00–04, then your work package's file, and stay inside the paths it owns. The Definition of Done is in spec 04 §8, and the [work packages page](https://robfrancken.github.io/FreeTable/contributing/work-packages) sums it up; the pull request template has it as a checklist.
+{brand} is built in work packages (spec 05). Read the spec README, then 00–04, then your work package's file, and stay inside the paths it owns. The Definition of Done is in spec 04 §8, and the [work packages page](https://robfrancken.github.io/kestrel/contributing/work-packages) sums it up; the pull request template has it as a checklist.
 
 ## Commits and pull requests
 

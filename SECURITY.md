@@ -7,7 +7,7 @@
 Please **don't open a public issue**. Report it privately through GitHub instead:
 
 1. Open this repository's **Security** tab.
-2. Click **Report a vulnerability**, or go straight to [the private report form](https://github.com/robfrancken/FreeTable/security/advisories/new).
+2. Click **Report a vulnerability**, or go straight to [the private report form](https://github.com/robfrancken/kestrel/security/advisories/new).
 3. Tell us what you found, how to reproduce it, and the version or commit you tested. Paste the output of **Settings → Privacy and diagnostics → Copy diagnostics** if it helps; secrets are removed from it.
 
 Only the maintainers can see the report.
