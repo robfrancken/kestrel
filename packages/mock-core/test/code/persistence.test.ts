@@ -27,7 +27,10 @@ describe('code persistence', () => {
     expect(list.personal.map((s) => s.name).sort()).toEqual(['kept', 'orders', 'users']);
     expect(list.personal.find((s) => s.id === CODE_SCRATCHPAD_IDS.users)?.code).toBe('edited;');
     expect(list.shared.map((s) => s.fileName)).toEqual(['notes.php', 'top-customers.php']);
-    const resolved = await second.core.projects.resolve({ projectId: PROJECT_IDS.shop, environmentKey: 'staging' });
+    const resolved = await second.core.projects.resolve({
+      projectId: PROJECT_IDS.shop,
+      environmentKey: 'staging',
+    });
     expect(resolved.links).toContainEqual(
       expect.objectContaining({ applet: 'code', kind: 'scratchpad', targetId: created.id, name: 'kept' }),
     );
@@ -38,7 +41,7 @@ describe('code persistence', () => {
     other.close();
   });
 
-  it('falls back to the seed when the slice is unreadable', async () => {
+  it('falls back to the seed when the slice is unreadable', () => {
     const storage = memoryStorage();
     storage.setItem('suite.mock.v1.code.codeScratchpads', JSON.stringify({ scratchpads: [{ id: 1 }] }));
     const { mock, close } = setup({ scenario: 'code', storage });

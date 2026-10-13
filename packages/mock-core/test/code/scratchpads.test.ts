@@ -16,7 +16,9 @@ describe('code.scratchpads', () => {
     ]);
     const global = await core.code.scratchpads.list({});
     expect(global).toEqual({ personal: [expect.objectContaining({ name: 'scratch' })], shared: [] });
-    await expect(core.code.scratchpads.list({ projectId: 'nope' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(core.code.scratchpads.list({ projectId: 'nope' })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
     close();
   });
 
@@ -52,7 +54,9 @@ describe('code.scratchpads', () => {
     const { core, close } = setup({ scenario: 'code' });
     const changes = record(core, ['projects.changed']);
     const links = async (environmentKey: string) =>
-      (await core.projects.resolve({ projectId: SHOP, environmentKey })).links.filter((l) => l.applet === 'code');
+      (await core.projects.resolve({ projectId: SHOP, environmentKey })).links.filter(
+        (l) => l.applet === 'code',
+      );
 
     const pad = await core.code.scratchpads.create({
       draft: { name: 'invoices', code: '', projectId: SHOP, environmentKey: null },

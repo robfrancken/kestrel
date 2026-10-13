@@ -12,6 +12,9 @@ import type { MockState } from '../../runtime/state';
 // Scratchpads in the mock core (run-code design §4): a Project scratchpad is also a code/scratchpad link, and shared
 // scratchpads are files in <rootPath>/.<executableName>/code/, kept in memory per root path.
 
+/** The persisted slice holding scratchpads and shared files. */
+export const CODE_SLICE = 'codeScratchpads';
+
 export interface SharedFile {
   code: string;
   updatedAt: string;
@@ -55,7 +58,8 @@ export function linkScratchpad(mock: MockState, pad: CodeScratchpad): void {
  * `projects.changed { reason: 'links' }` per Project involved.
  */
 export function syncScratchpadLink(mock: MockState, id: string, pad: CodeScratchpad | null): void {
-  const isMine = (l: ProjectLinkRef): boolean => l.applet === 'code' && l.kind === 'scratchpad' && l.targetId === id;
+  const isMine = (l: ProjectLinkRef): boolean =>
+    l.applet === 'code' && l.kind === 'scratchpad' && l.targetId === id;
   const before = mock.projectLinks.filter(isMine);
   const after = pad ? linkOf(mock, pad) : null;
   if (before.length === (after ? 1 : 0) && (!after || before.some((l) => sameLink(l, after)))) return;
@@ -71,7 +75,13 @@ export function sharedPath(rootPath: string, fileName: string): string {
 }
 
 function sharedView(projectId: string, fileName: string, file: SharedFile): CodeSharedScratchpad {
-  return { projectId, fileName, name: fileName.replace(/\.php$/, ''), code: file.code, updatedAt: file.updatedAt };
+  return {
+    projectId,
+    fileName,
+    name: fileName.replace(/\.php$/, ''),
+    code: file.code,
+    updatedAt: file.updatedAt,
+  };
 }
 
 /** The Project's shared scratchpads, by file name. */
@@ -97,6 +107,6 @@ export function writeSharedFile(
   const file = { code, updatedAt: mock.iso() };
   files.set(fileName, file);
   mock.codeSharedFiles.set(record.rootPath, files);
-  mock.persist('codeScratchpads');
+  mock.persist(CODE_SLICE);
   return sharedView(record.id, fileName, file);
 }

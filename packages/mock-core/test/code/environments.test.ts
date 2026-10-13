@@ -16,7 +16,13 @@ describe('code.environments', () => {
         serverName: null,
         problem: null,
       },
-      { environmentKey: 'staging', settings: { target: 'local' }, source: 'default', serverName: null, problem: null },
+      {
+        environmentKey: 'staging',
+        settings: { target: 'local' },
+        source: 'default',
+        serverName: null,
+        problem: null,
+      },
       {
         environmentKey: 'production',
         settings: { target: 'server', path: '/var/www/shop/current' },
@@ -25,7 +31,9 @@ describe('code.environments', () => {
         problem: null,
       },
     ]);
-    await expect(core.code.environments.list({ projectId: 'nope' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(core.code.environments.list({ projectId: 'nope' })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
     close();
   });
 
@@ -42,7 +50,11 @@ describe('code.environments', () => {
     expect(await problem(SHOP, 'staging')).toBe('noServer');
 
     const second = await core.servers.create({
-      draft: { ...mock.state.savedServers.get(SAVED_SERVER_IDS.shopProd)!, name: 'shop-prod-2', id: undefined } as never,
+      draft: {
+        ...mock.state.savedServers.get(SAVED_SERVER_IDS.shopProd)!,
+        name: 'shop-prod-2',
+        id: undefined,
+      } as never,
     });
     await core.projects.link({
       projectId: SHOP,
@@ -53,13 +65,20 @@ describe('code.environments', () => {
     });
     expect(await problem(SHOP, 'production')).toBe('severalServers');
 
-    await core.code.environments.save({ projectId: SHOP, environmentKey: 'local', settings: { target: 'sites' } });
+    await core.code.environments.save({
+      projectId: SHOP,
+      environmentKey: 'local',
+      settings: { target: 'sites' },
+    });
     expect(await problem(SHOP, 'local')).toBe('unsupportedTarget');
 
     expect(await problem(PROJECT_IDS.oldShop, 'local')).toBe('folderMissing');
 
     const file = mock.state.projectFiles.get('/Users/dev/Code/shop')!;
-    mock.state.projectFiles.set('/Users/dev/Code/shop', { ...file, code: { environments: { local: { target: 'ftp' } } } });
+    mock.state.projectFiles.set('/Users/dev/Code/shop', {
+      ...file,
+      code: { environments: { local: { target: 'ftp' } } },
+    });
     expect(await problem(SHOP, 'staging')).toBe('invalidSection');
     close();
   });
@@ -84,7 +103,11 @@ describe('code.environments', () => {
     const { core, close } = setup({ scenario: 'code' });
     const local = { target: 'local' } as const;
     await expect(
-      core.code.environments.save({ projectId: PROJECT_IDS.broken, environmentKey: 'local', settings: local }),
+      core.code.environments.save({
+        projectId: PROJECT_IDS.broken,
+        environmentKey: 'local',
+        settings: local,
+      }),
     ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
     await expect(
       core.code.environments.save({ projectId: SHOP, environmentKey: 'qa', settings: local }),

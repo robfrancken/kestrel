@@ -4,6 +4,7 @@ import { defineMockHandlers } from '../../../runtime/define';
 import { existingFolder, projectRecord } from '../../../runtime/projects';
 import type { MockState } from '../../../runtime/state';
 import {
+  CODE_SLICE,
   scratchpad,
   scratchpadEnvironment,
   sharedFileExists,
@@ -22,7 +23,7 @@ function checkPlace(mock: MockState, place: Pick<CodeScratchpad, 'projectId' | '
 
 function saved(mock: MockState, pad: CodeScratchpad): CodeScratchpad {
   mock.codeScratchpads.set(pad.id, pad);
-  mock.persist('codeScratchpads');
+  mock.persist(CODE_SLICE);
   syncScratchpadLink(mock, pad.id, pad);
   return structuredClone(pad);
 }
@@ -67,7 +68,7 @@ export default defineMockHandlers({
   'code.scratchpads.remove': ({ id }, { mock }) => {
     scratchpad(mock, id);
     mock.codeScratchpads.delete(id);
-    mock.persist('codeScratchpads');
+    mock.persist(CODE_SLICE);
     syncScratchpadLink(mock, id, null);
   },
   'code.scratchpads.saveToRepository': ({ id, overwrite }, { mock }) => {
