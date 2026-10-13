@@ -122,7 +122,11 @@ describe('CodeValueNodeSchema', () => {
                                     relations: [
                                       {
                                         key: 'owner',
-                                        value: { type: 'truncated', reason: 'depth', class: 'App\\Models\\User' },
+                                        value: {
+                                          type: 'truncated',
+                                          reason: 'depth',
+                                          class: 'App\\Models\\User',
+                                        },
                                       },
                                     ],
                                   },

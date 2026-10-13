@@ -327,7 +327,8 @@ describe('every RPC method', () => {
       }),
     );
 
-    // projects and servers: UNSUPPORTED until WP 7.3 (suite integration I3) implements them; themes until WP 9.3.
+    // projects and servers: UNSUPPORTED until WP 7.3 (suite integration I3) implements them; themes until WP 9.3;
+    // code.* until WP 8.3 (run-code C3).
     const unsupported = async (method: CoreMethodName, run: () => Promise<unknown>) =>
       expect(call(method, run), method).rejects.toMatchObject({ code: 'UNSUPPORTED' });
     const linkRef = {
@@ -377,6 +378,41 @@ describe('every RPC method', () => {
     );
     await unsupported('themes.remove', () => core.themes.remove({ id: 'custom:Midnight' }));
     await unsupported('themes.reveal', () => core.themes.reveal());
+    const scratchpadDraft = {
+      name: 'users',
+      code: 'User::first();',
+      projectId: 'p1',
+      environmentKey: 'local',
+    };
+    await unsupported('code.scratchpads.list', () => core.code.scratchpads.list({ projectId: 'p1' }));
+    await unsupported('code.scratchpads.get', () => core.code.scratchpads.get({ id: 's1' }));
+    await unsupported('code.scratchpads.create', () =>
+      core.code.scratchpads.create({ draft: scratchpadDraft }),
+    );
+    await unsupported('code.scratchpads.update', () =>
+      core.code.scratchpads.update({ id: 's1', patch: { name: 'orders' } }),
+    );
+    await unsupported('code.scratchpads.remove', () => core.code.scratchpads.remove({ id: 's1' }));
+    await unsupported('code.scratchpads.saveToRepository', () =>
+      core.code.scratchpads.saveToRepository({ id: 's1' }),
+    );
+    await unsupported('code.scratchpads.writeShared', () =>
+      core.code.scratchpads.writeShared({ projectId: 'p1', fileName: 'users.php', code: '' }),
+    );
+    await unsupported('code.environments.list', () => core.code.environments.list({ projectId: 'p1' }));
+    await unsupported('code.environments.save', () =>
+      core.code.environments.save({
+        projectId: 'p1',
+        environmentKey: 'local',
+        settings: { target: 'local' },
+      }),
+    );
+    await unsupported('code.run', () =>
+      core.code.run({ code: '1;', projectId: 'p1', environmentKey: 'local', rollback: true }),
+    );
+    await unsupported('code.cancel', () => core.code.cancel({ runId: 'r1' }));
+    await unsupported('code.detect', () => core.code.detect({ projectId: 'p1' }));
+    await unsupported('code.classNames', () => core.code.classNames({ projectId: 'p1' }));
 
     expect([...called].sort()).toEqual((Object.keys(CORE_METHODS) as CoreMethodName[]).sort());
   }, 20_000);

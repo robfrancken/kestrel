@@ -30,11 +30,7 @@ export type CodeRunTarget = { kind: 'local'; path: string }; // absolute local p
 
 /** Why a run in this environment would fail with the status targetInvalid. */
 export type CodeEnvironmentProblem =
-  | 'noServer'
-  | 'severalServers'
-  | 'invalidSection'
-  | 'unsupportedTarget'
-  | 'folderMissing';
+  'noServer' | 'severalServers' | 'invalidSection' | 'unsupportedTarget' | 'folderMissing';
 
 export interface CodeEnvironmentInfo {
   environmentKey: string;

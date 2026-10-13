@@ -10,7 +10,12 @@ import {
 } from '../../../index';
 
 // Run-code design §4: personal scratchpads and the shared files in the Project folder.
-const draft = { name: 'Top customers', code: 'User::first();', projectId: 'p1', environmentKey: 'production' };
+const draft = {
+  name: 'Top customers',
+  code: 'User::first();',
+  projectId: 'p1',
+  environmentKey: 'production',
+};
 
 describe('scratchpadFileName', () => {
   it.each([
@@ -91,7 +96,9 @@ describe('CodeScratchpadPatchSchema', () => {
 describe('CodeScratchpadListSchema', () => {
   it('parses personal and shared scratchpads', () => {
     const list = {
-      personal: [{ ...draft, id: 's1', createdAt: '2026-10-13T00:00:00Z', updatedAt: '2026-10-13T00:00:00Z' }],
+      personal: [
+        { ...draft, id: 's1', createdAt: '2026-10-13T00:00:00Z', updatedAt: '2026-10-13T00:00:00Z' },
+      ],
       shared: [
         { projectId: 'p1', fileName: 'top.php', name: 'top', code: '', updatedAt: '2026-10-13T00:00:00Z' },
       ],

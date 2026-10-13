@@ -77,7 +77,10 @@ describe('CodeEnvironmentSettingsSchema', () => {
     ['an unknown target', { target: 'lambda' }],
     ['docker without a service', { target: 'docker', path: '/app' }],
     ['local with an extra key', { target: 'local', path: '/x' }],
-    ['a compose file outside the folder', { target: 'docker', service: 'a', path: '/a', composeFile: '../c.yml' }],
+    [
+      'a compose file outside the folder',
+      { target: 'docker', service: 'a', path: '/a', composeFile: '../c.yml' },
+    ],
     ['a compose file with ..', { target: 'docker', service: 'a', path: '/a', composeFile: 'x/../../c.yml' }],
     ['an absolute compose file', { target: 'docker', service: 'a', path: '/a', composeFile: '/c.yml' }],
   ])('rejects %s', (_what, settings) =>
