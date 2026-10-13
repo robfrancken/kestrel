@@ -37,6 +37,11 @@ describe('catalog names (suite foundation design §5.2)', () => {
     for (const owner of Object.values(NAMESPACE_OWNERS)) expect(['shared', 'nebula']).toContain(owner);
   });
 
+  it('owns projects and servers as shared namespaces (suite integration design §4)', () => {
+    expect(NAMESPACE_OWNERS.projects).toBe('shared');
+    expect(NAMESPACE_OWNERS.servers).toBe('shared');
+  });
+
   it('accepts a new applet method that starts with its id', () => {
     expect(catalogNameProblems(['comet.run', 'comet.session.close'], { comet: 'comet' })).toEqual([]);
   });
@@ -69,10 +74,21 @@ describe('WorkspaceState (spec 02 §2.10)', () => {
     activeApplet: 'nebula',
     database: { activeConnectionId: null, connections: [], layout },
     applets: { comet: { layout, data: { project: 'shop' } } },
+    activeProject: null,
   };
 
   it('round-trips, keeping applet data it does not understand', () => {
     expect(WorkspaceStateSchema.parse(state)).toEqual(state);
+  });
+
+  it('parses a window saved before Projects, with no active Project', () => {
+    const { activeProject: _activeProject, ...saved } = state;
+    expect(WorkspaceStateSchema.parse(saved)).toEqual({ ...saved, activeProject: null });
+  });
+
+  it('keeps the active Project and environment', () => {
+    const active = { ...state, activeProject: { projectId: 'p1', environmentKey: 'staging' } };
+    expect(WorkspaceStateSchema.parse(active)).toEqual(active);
   });
 
   it('keeps parts for applet ids this version does not know', () => {

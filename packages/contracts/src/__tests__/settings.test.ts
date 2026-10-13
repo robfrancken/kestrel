@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { SuiteErrorException, SETTING_KEYS, defaultSettings, parseSettingValue } from '../index';
+import {
+  SuiteErrorException,
+  SETTING_KEYS,
+  SettingsSchema,
+  defaultSettings,
+  parseSettingValue,
+} from '../index';
 
 describe('settings (spec 02 §11)', () => {
   it('defaults every key as the spec table says', () => {
@@ -44,8 +50,10 @@ describe('settings (spec 02 §11)', () => {
       'transfer.toolPaths': {},
       'keymap.overrides': {},
       'privacy.logLevel': 'info',
+      'protection.confirmTags': ['production'],
+      'labs.projects': false,
     });
-    expect(SETTING_KEYS).toHaveLength(33);
+    expect(SETTING_KEYS).toHaveLength(35);
   });
 
   it('returns a fresh object every time', () => {
@@ -75,5 +83,17 @@ describe('settings (spec 02 §11)', () => {
     expect(parseSettingValue('history.retentionDays', 0)).toBe(0);
     expect(() => parseSettingValue('history.maxEntries', -1)).toThrow(SuiteErrorException);
     expect(() => parseSettingValue('history.retentionDays', -1)).toThrow(SuiteErrorException);
+  });
+
+  it('loads settings saved before the Projects keys existed, with their defaults', () => {
+    const saved = { 'appearance.theme': 'dark', 'grid.nullText': '∅' };
+    const settings = SettingsSchema.parse(saved);
+    expect(settings['protection.confirmTags']).toEqual(['production']);
+    expect(settings['labs.projects']).toBe(false);
+    expect(parseSettingValue('protection.confirmTags', ['staging', 'production'])).toEqual([
+      'staging',
+      'production',
+    ]);
+    expect(() => parseSettingValue('protection.confirmTags', ['prod'])).toThrow(SuiteErrorException);
   });
 });

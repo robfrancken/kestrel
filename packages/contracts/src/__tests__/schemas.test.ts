@@ -5,6 +5,8 @@ import {
   CellValueSchema,
   ConnectionDraftSchema,
   FilterGroupSchema,
+  PromptRequestSchema,
+  PromptResponseSchema,
   SecretKeySchema,
   SessionKeySchema,
   contractMajor,
@@ -89,5 +91,62 @@ describe('schemas parse what the spec allows and reject the rest', () => {
     expect(CONTRACT_VERSION).toBe('2.0.0');
     expect(contractMajor('2.3.4')).toBe(2);
     expect(contractMajor('banana')).toBeNull();
+  });
+});
+
+describe('prompts (spec 02 §2.12, suite integration design §3.5 and §4.3)', () => {
+  const secret = {
+    promptId: 'p1',
+    kind: 'secret',
+    secret: 'dbPassword',
+    label: 'Password for app@db',
+    canRemember: true,
+  };
+
+  it('still parses a secret prompt from before Servers, adding serverId: null', () => {
+    expect(PromptRequestSchema.parse({ ...secret, connectionId: 'c1' })).toEqual({
+      ...secret,
+      connectionId: 'c1',
+      serverId: null,
+    });
+    expect(PromptResponseSchema.parse({ kind: 'secret', value: 'pw', remember: true })).toEqual({
+      kind: 'secret',
+      value: 'pw',
+      remember: true,
+    });
+  });
+
+  it('asks for a Server secret with serverId and a Server secret key', () => {
+    const request = { ...secret, connectionId: null, serverId: 's1', secret: 'hopPassword:0' };
+    expect(PromptRequestSchema.parse(request)).toEqual(request);
+  });
+
+  it('rejects a secret prompt with both ids or neither', () => {
+    expect(PromptRequestSchema.safeParse({ ...secret, connectionId: 'c1', serverId: 's1' }).success).toBe(
+      false,
+    );
+    expect(PromptRequestSchema.safeParse({ ...secret, connectionId: null, serverId: null }).success).toBe(
+      false,
+    );
+    expect(PromptRequestSchema.safeParse({ ...secret, connectionId: null }).success).toBe(false);
+  });
+
+  it('round-trips the confirm prompt and its answer', () => {
+    const request = {
+      promptId: 'p2',
+      kind: 'confirm',
+      applet: 'comet',
+      action: 'Run code',
+      target: 'shop-prod',
+      environment: { name: 'Production', tag: 'production' },
+    };
+    expect(PromptRequestSchema.parse(request)).toEqual(request);
+    expect(
+      PromptRequestSchema.safeParse({ ...request, environment: { name: 'P', tag: 'prod' } }).success,
+    ).toBe(false);
+    expect(PromptResponseSchema.parse({ kind: 'confirm', confirmed: true })).toEqual({
+      kind: 'confirm',
+      confirmed: true,
+    });
   });
 });

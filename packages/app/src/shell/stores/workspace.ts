@@ -1,5 +1,6 @@
 import {
   suiteError,
+  type ActiveProject,
   type AppletWorkspace,
   type ConnectionTabs,
   type PanelLayout,
@@ -36,6 +37,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const databaseLayout = ref<PanelLayout>(structuredClone(DEFAULT_LAYOUT));
   /** Later applets' parts, including ones this version doesn't know (kept as loaded). */
   const applets = ref<Record<string, AppletWorkspace>>({});
+  // Kept as loaded until the Project picker (suite integration I4) sets it.
+  const activeProject = ref<ActiveProject | null>(null);
 
   /** The layout of the applet on screen; panels and the shell layout read and write it. */
   const layout = computed<PanelLayout>({
@@ -130,6 +133,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     connections.value = restoreTabs ? structuredClone(state.database.connections) : [];
     activeConnectionId.value = restoreTabs ? state.database.activeConnectionId : null;
     applets.value = structuredClone(state.applets);
+    activeProject.value = state.activeProject ? { ...state.activeProject } : null;
     setActiveApplet(known.includes(state.activeApplet) ? state.activeApplet : (known[0] ?? NEBULA_APPLET));
   }
 
@@ -143,6 +147,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         layout: plain(databaseLayout.value),
       },
       applets: plain(applets.value),
+      activeProject: activeProject.value ? { ...activeProject.value } : null,
     };
   }
 

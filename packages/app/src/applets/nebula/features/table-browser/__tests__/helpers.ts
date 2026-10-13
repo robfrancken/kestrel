@@ -61,7 +61,9 @@ export async function mountTable(
         ? { kind: 'hostKey' as const, decision: 'acceptOnce' as const }
         : request.kind === 'secret'
           ? { kind: 'secret' as const, value: 'secret', remember: false }
-          : { kind: 'keyboardInteractive' as const, answers: request.prompts.map(() => '') };
+          : request.kind === 'keyboardInteractive'
+            ? { kind: 'keyboardInteractive' as const, answers: request.prompts.map(() => '') }
+            : { kind: 'confirm' as const, confirmed: true };
     void client.prompts.respond({ promptId: request.promptId, response });
   });
   await openConnection(app, options.connectionId ?? CONNECTION_IDS.localSqlite);
