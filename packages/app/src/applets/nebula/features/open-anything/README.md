@@ -34,8 +34,17 @@ An object counts as recent when it opens from the palette, or when a tab whose p
 | Saved query                      | `query.openSaved { savedQueryId }`; without it, `query.newTab { sql }` | the same                                |
 | Connection                       | `connections.open { connectionId, newWindow: false }`                  | `newWindow: true`                       |
 
-The connections feature answers the core's host-key and password prompts with its own dialogs. Without
-`connections.open`, a connection item says nothing can open it yet.
+Enter waits until the objects shown are the ones `schema.search` found for the current text, so pressing it right
+after typing never runs a row left over from earlier text.
+
+Until `connections.open` exists (WP 1.11), a connection opens in this window the way the shell README describes,
+and the core's host-key and password prompts for it are answered through the shell's dialogs.
+
+## Typing before the palette appears
+
+The palette's component loads with the first Mod+P. Until its input has focus, `composables/typeahead.ts` holds the
+keys: plain keys and Backspace edit the text, Enter waits for the results, Escape closes the palette, and shortcuts
+with Ctrl, Cmd or Alt pass through.
 
 ## Where the palette lives
 

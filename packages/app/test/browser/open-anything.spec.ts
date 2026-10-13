@@ -81,3 +81,37 @@ async function answerOpenPrompts(page: Page): Promise<void> {
     } else break;
   }
 }
+
+// Typing fast: keys pressed right after Mod+P, before the lazily loaded palette has mounted, still reach it, and an
+// Enter pressed at once opens the best match for the text typed so far, never a row left over from earlier text.
+test('keeps the keys typed right after Mod+P on a cold load and opens what they match', async ({ page }) => {
+  const errors: string[] = [];
+  await openApp(page, app, { errors });
+
+  await page.keyboard.press('ControlOrMeta+P');
+  await page.keyboard.type('prod-eu');
+  await page.keyboard.press('Enter');
+  await answerOpenPrompts(page);
+  await expect(page.getByTestId('explorer.header.name')).toHaveText('prod-eu');
+
+  await page.keyboard.press('ControlOrMeta+P');
+  await page.keyboard.type('order_items');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[role="tab"][aria-selected="true"]')).toContainText('order_items');
+  expect(errors).toEqual([]);
+});
+
+test('Enter acts on the results for the current text, not on rows from earlier text', async ({ page }) => {
+  await openApp(page, app);
+  await palette(page, 'prod-eu');
+  await page.keyboard.press('Enter');
+  await answerOpenPrompts(page);
+  await expect(page.getByTestId('explorer.header.name')).toHaveText('prod-eu');
+
+  await palette(page, 'order_items');
+  await expect(page.getByTestId('openAnything.item.object.public.order_items')).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.type('customers');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[role="tab"][aria-selected="true"]')).toContainText('customers');
+});
