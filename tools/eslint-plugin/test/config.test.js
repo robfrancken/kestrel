@@ -45,3 +45,35 @@ describe('eslint.config.js enforces the boundaries rule', () => {
     expect(await boundaryMessages('packages/rpc/src/__lint_probe__.ts', code)).toEqual([]);
   });
 });
+
+describe('eslint.config.js bans raw colours in shipped code (theming design §6)', () => {
+  /** @param {string} file */
+  const colourMessages = async (file) => {
+    const [result] = await eslint.lintText("export const c = '#ffffff';\n", {
+      filePath: path.join(root, file),
+    });
+    return (result?.messages ?? []).filter((message) => message.ruleId === 'suite/no-raw-colors');
+  };
+
+  it.each([
+    'packages/app/src/__lint_probe__.ts',
+    'packages/core/src/__lint_probe__.ts',
+    'apps/desktop/src/main/__lint_probe__.ts',
+    // Packages with their own eslint.config.js restate the rule.
+    'packages/ui-kit/src/common/__lint_probe__.ts',
+    'packages/grid/src/__lint_probe__.ts',
+    'packages/sql-editor/src/__lint_probe__.ts',
+  ])('reports in %s', async (file) => {
+    expect(await colourMessages(file)).toHaveLength(1);
+  });
+
+  it.each([
+    'packages/app/src/features/a/__tests__/__lint_probe__.ts',
+    'packages/app/src/__lint_probe__.test.ts',
+    'packages/app/test/__lint_probe__.ts',
+    'packages/ui-kit/src/themes/__lint_probe__.ts',
+    'packages/grid/src/__tests__/__lint_probe__.ts',
+  ])('leaves %s alone', async (file) => {
+    expect(await colourMessages(file)).toEqual([]);
+  });
+});
