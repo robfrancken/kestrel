@@ -1,5 +1,6 @@
 import { brand } from '@suite/brand';
 
+import { createProjectsService } from '../projects/service';
 import type { CoreServices } from '../services';
 import { createConnectionManager } from './connection-manager';
 import { createEditsService } from './edits';
@@ -62,6 +63,7 @@ export function createRuntime(deps: RuntimeDeps, overrides: RuntimeOverrides = {
     table: createTableService({ connections, results, safety, schema }),
     edits: createEditsService({ connections, safety, schema }),
     structure: createStructureService({ connections, safety, schema, events }),
+    projects: createProjectsService({ store, events, logger }),
   });
   return { secrets, connections, results, safety };
 }

@@ -1,5 +1,6 @@
 import { suiteError, type ConnectionState, type SuiteError } from '@suite/contracts';
 
+import type { ProjectsService } from '../projects/service';
 import type { ConnectionManager, OriginPort } from '../services';
 import type { RuntimeConnectionManager } from './connection-manager';
 import type { EditsService } from './edits';
@@ -28,6 +29,8 @@ export interface RuntimeInternals {
   edits: EditsService;
   /** structure.* (1.6d). */
   structure: StructureService;
+  /** projects.* and the Project folder watcher (suite integration I2). */
+  projects: ProjectsService;
   /** Drops cached structure for a connection (after DDL; used by 1.6c and 1.6d). */
   invalidate(connectionId: string): void;
   connectionState(connectionId: string): { state: ConnectionState; error: SuiteError | null };
@@ -38,7 +41,10 @@ export interface RuntimeInternals {
 }
 
 /** The services createRuntime builds after the connection manager. */
-export type DataServices = Pick<RuntimeInternals, 'queries' | 'schema' | 'table' | 'edits' | 'structure'>;
+export type DataServices = Pick<
+  RuntimeInternals,
+  'queries' | 'schema' | 'table' | 'edits' | 'structure' | 'projects'
+>;
 
 const registry = new WeakMap<ConnectionManager, Omit<RuntimeInternals, keyof DataServices>>();
 const dataServices = new WeakMap<ConnectionManager, DataServices>();
@@ -93,5 +99,13 @@ export function runtimeInternals(services: { connections: ConnectionManager }): 
     get structure() {
       return data().structure;
     },
+    get projects() {
+      return data().projects;
+    },
   };
+}
+
+/** The projects service when `services` came from createRuntime; null for handler tests with hand-built services. */
+export function projectsOf(services: { connections: ConnectionManager }): ProjectsService | null {
+  return dataServices.get(services.connections)?.projects ?? null;
 }

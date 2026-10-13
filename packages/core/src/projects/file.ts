@@ -5,6 +5,8 @@ import path from 'node:path';
 import { brand } from '@suite/brand';
 import { ProjectFileSchema, suiteError, type ProjectEnvironment, type ProjectFile } from '@suite/contracts';
 
+import { jsonErrorOffset } from '../util/json-error';
+
 // Suite integration design §3.2: the committed project file at <rootPath>/.<executableName>/project.json. The core
 // owns version, name and environments; every other key belongs to an applet and is kept as it is, in its place.
 
@@ -19,20 +21,20 @@ export type ReadResult =
 
 const errorCode = (error: unknown): string | undefined => (error as NodeJS.ErrnoException | null)?.code;
 
-/** The 1-based line of a JSON.parse error: V8 names it, or gives the offset into `text`. */
+/** The 1-based line of a JSON.parse error: V8 names it, else the scanner finds where the text goes wrong. */
 function syntaxErrorLine(error: Error, text: string): number | null {
   const named = /\(line (\d+) column \d+\)/.exec(error.message);
   if (named) return Number(named[1]);
-  const position = /at position (\d+)/.exec(error.message);
-  if (position) return text.slice(0, Number(position[1])).split('\n').length;
-  return null;
+  const offset = jsonErrorOffset(text);
+  return offset === null ? null : text.slice(0, offset).split('\n').length;
 }
 
 /** Parses project-file text; the message never quotes the file's values. */
-function parse(text: string): ReadResult {
+function parse(raw: string): ReadResult {
+  const text = raw.replace(/^\uFEFF/, '');
   let value: unknown;
   try {
-    value = JSON.parse(text.replace(/^\uFEFF/, ''));
+    value = JSON.parse(text);
   } catch (error) {
     const line = syntaxErrorLine(error as Error, text);
     return { state: 'invalid', message: 'The project file is not valid JSON', line };

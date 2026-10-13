@@ -13,6 +13,12 @@ import { debounce } from '../../src/util/debounce';
 // fs.watch batches events (FSEvents on macOS), so the window and the waits are generous.
 const settle = (ms = 400) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** fs.watch on macOS misses changes made in the first moments after it starts. */
+async function watchNow(watcher: ProjectWatcher, projectId: string, root: string): Promise<void> {
+  watcher.watch(projectId, root);
+  await settle(150);
+}
+
 describe('debounce', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -65,7 +71,7 @@ describe('createProjectWatcher', () => {
   });
 
   it('reports a burst of writes to detected files once', async () => {
-    watcher.watch('p1', root);
+    await watchNow(watcher, 'p1', root);
     for (let i = 0; i < 10; i++) {
       writeFileSync(path.join(root, 'composer.json'), `{"n": ${i}}`);
       writeFileSync(path.join(root, '.env'), `A=${i}`);
@@ -76,14 +82,14 @@ describe('createProjectWatcher', () => {
   });
 
   it('reports project file changes as file', async () => {
-    watcher.watch('p1', root);
+    await watchNow(watcher, 'p1', root);
     writeFileSync(path.join(root, `.${brand.executableName}`, 'project.json'), '{}');
     await settle();
     expect(changes).toEqual([['p1', 'file']]);
   });
 
   it('ignores files detection does not read', async () => {
-    watcher.watch('p1', root);
+    await watchNow(watcher, 'p1', root);
     writeFileSync(path.join(root, 'README.md'), 'hi');
     await settle();
     expect(changes).toEqual([]);
@@ -91,7 +97,7 @@ describe('createProjectWatcher', () => {
 
   it('notices the project folder being created later', async () => {
     rmSync(path.join(root, `.${brand.executableName}`), { recursive: true });
-    watcher.watch('p1', root);
+    await watchNow(watcher, 'p1', root);
     mkdirSync(path.join(root, `.${brand.executableName}`));
     await settle();
     changes.length = 0;
@@ -101,7 +107,7 @@ describe('createProjectWatcher', () => {
   });
 
   it('reports a deleted root as missing without throwing', async () => {
-    watcher.watch('p1', root);
+    await watchNow(watcher, 'p1', root);
     rmSync(root, { recursive: true, force: true });
     await settle();
     expect(changes).toContainEqual(['p1', 'missing']);
@@ -114,7 +120,7 @@ describe('createProjectWatcher', () => {
   });
 
   it('stops reporting after unwatch', async () => {
-    watcher.watch('p1', root);
+    await watchNow(watcher, 'p1', root);
     watcher.unwatch('p1');
     writeFileSync(path.join(root, 'package.json'), '{}');
     await settle();
