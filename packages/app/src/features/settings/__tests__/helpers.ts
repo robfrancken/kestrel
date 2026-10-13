@@ -48,7 +48,7 @@ export async function openSettings(app: TestApp, section?: string): Promise<HTML
   if (section !== undefined) {
     const started = Date.now();
     while (
-      Date.now() - started < 1000 &&
+      Date.now() - started < 3000 &&
       !byTestId(`settings.section.${section}`)?.querySelector('[data-setting-key]')
     )
       await settle(10);

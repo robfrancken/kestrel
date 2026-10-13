@@ -28,6 +28,8 @@ export const ALLOWED = /** @type {Readonly<Record<string, string>>} */ ({
   'packages/core/src/importers/beekeeper.ts': "maps another tool's colour names to stored connection colours",
   'packages/core/src/importers/sequel-ace.ts':
     "maps another tool's colour indexes to stored connection colours",
+  'packages/mock-core/src/fixtures/':
+    'sample connections and projects with the colours a user picked (data, not styling)',
   'packages/contracts/src/themes.ts':
     'the syntax of a theme colour, a pattern built from a string (contracts are frozen)',
 });
