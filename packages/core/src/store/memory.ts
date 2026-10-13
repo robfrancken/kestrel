@@ -7,15 +7,19 @@ import {
   type Draft,
   type HistoryEntry,
   type KnownHost,
+  type ProjectLinkRef,
   type SavedQuery,
   type SavedQueryFolder,
   type SecretKey,
+  type Server,
+  type ServerDraft,
   type Settings,
   type WorkspaceState,
 } from '@suite/contracts';
 import { v7 as uuidv7 } from 'uuid';
 
-import type { AppStore } from './types';
+import { folderTaken, notFound } from './errors';
+import type { AppStore, ProjectRecord, StoredSecret } from './types';
 
 export interface MemoryStoreOptions {
   /** ISO timestamp source; tests pin it. */
@@ -48,6 +52,10 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   const drafts = new Map<string, Draft>();
   let settings: Settings = defaultSettings();
   const uiState = new Map<string, unknown>();
+  const projects = new Map<string, ProjectRecord>();
+  let links: (ProjectLinkRef & { createdAt: string })[] = [];
+  const servers = new Map<string, Server>();
+  const serverSecrets = new Map<string, StoredSecret>();
   let closed = false;
 
   const open = (): void => {
@@ -59,6 +67,25 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       .filter((id) => id.startsWith(`${connectionId}\u0000`))
       .map((id) => id.slice(connectionId.length + 1) as SecretKey)
       .sort();
+  const sameLink = (a: ProjectLinkRef, b: ProjectLinkRef): boolean =>
+    a.projectId === b.projectId &&
+    a.environmentKey === b.environmentKey &&
+    a.applet === b.applet &&
+    a.kind === b.kind &&
+    a.targetId === b.targetId;
+  const toRef = ({ projectId, environmentKey, applet, kind, targetId }: ProjectLinkRef): ProjectLinkRef => ({
+    projectId,
+    environmentKey,
+    applet,
+    kind,
+    targetId,
+  });
+  const dropServerSecrets = (serverId: string): void => {
+    for (const key of [...serverSecrets.keys()])
+      if (key.startsWith(`${serverId}\u0000`)) serverSecrets.delete(key);
+  };
+  const ownerOf = (rootPath: string): ProjectRecord | undefined =>
+    [...projects.values()].find((project) => project.rootPath === rootPath);
   const withSecrets = (config: Omit<ConnectionConfig, 'storedSecrets'>): ConnectionConfig => ({
     ...copy(config),
     storedSecrets: secretKeys(config.id),
@@ -314,6 +341,148 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       set(key, value) {
         open();
         uiState.set(key, copy(value));
+      },
+    },
+    projects: {
+      list() {
+        open();
+        return [...projects.values()].sort((a, b) => a.data.name.localeCompare(b.data.name)).map(copy);
+      },
+      get(id) {
+        open();
+        const record = projects.get(id);
+        return record ? copy(record) : null;
+      },
+      byRoot(rootPath) {
+        open();
+        const record = ownerOf(rootPath);
+        return record ? copy(record) : null;
+      },
+      insert(record) {
+        open();
+        if (ownerOf(record.rootPath)) throw folderTaken(record.rootPath);
+        const stored: ProjectRecord = {
+          id: newId(),
+          rootPath: record.rootPath,
+          createdAt: now(),
+          data: copy(record.data),
+        };
+        projects.set(stored.id, stored);
+        return copy(stored);
+      },
+      update(id, patch) {
+        open();
+        const record = projects.get(id);
+        if (!record) throw notFound('Project', id);
+        const { rootPath = record.rootPath, ...data } = copy(patch);
+        const owner = ownerOf(rootPath);
+        if (owner && owner.id !== id) throw folderTaken(rootPath);
+        const updated: ProjectRecord = { ...record, rootPath, data: { ...record.data, ...data } };
+        projects.set(id, updated);
+        return copy(updated);
+      },
+      remove(id) {
+        open();
+        projects.delete(id);
+        links = links.filter((link) => link.projectId !== id);
+      },
+    },
+    projectLinks: {
+      forProject(projectId, environmentKey) {
+        open();
+        return links
+          .filter(
+            (link) =>
+              link.projectId === projectId &&
+              (environmentKey === undefined || link.environmentKey === environmentKey),
+          )
+          .map(toRef);
+      },
+      forTarget(applet, kind, targetId) {
+        open();
+        return links
+          .filter((link) => link.applet === applet && link.kind === kind && link.targetId === targetId)
+          .map(toRef);
+      },
+      targets(applet, kind) {
+        open();
+        return [
+          ...new Set(
+            links.filter((link) => link.applet === applet && link.kind === kind).map((link) => link.targetId),
+          ),
+        ];
+      },
+      add(ref) {
+        open();
+        // A link needs its Project, as the SQLite store's foreign key does.
+        if (!projects.has(ref.projectId)) throw suiteError('INTERNAL', `No Project with id ${ref.projectId}`);
+        if (!links.some((link) => sameLink(link, ref))) links.push({ ...toRef(ref), createdAt: now() });
+      },
+      remove(ref) {
+        open();
+        links = links.filter((link) => !sameLink(link, ref));
+      },
+      removeTarget(applet, kind, targetId) {
+        open();
+        const doomed = links.filter(
+          (link) => link.applet === applet && link.kind === kind && link.targetId === targetId,
+        );
+        links = links.filter((link) => !doomed.includes(link));
+        return [...new Set(doomed.map((link) => link.projectId))];
+      },
+      removeEnvironment(projectId, environmentKey) {
+        open();
+        links = links.filter(
+          (link) => link.projectId !== projectId || link.environmentKey !== environmentKey,
+        );
+      },
+    },
+    servers: {
+      list() {
+        open();
+        return [...servers.values()].sort((a, b) => a.name.localeCompare(b.name)).map(copy);
+      },
+      get(id) {
+        open();
+        const server = servers.get(id);
+        return server ? copy(server) : null;
+      },
+      insert(draft: ServerDraft) {
+        open();
+        const server: Server = { ...copy(draft), id: newId() };
+        servers.set(server.id, server);
+        return copy(server);
+      },
+      update(id, draft) {
+        open();
+        if (!servers.has(id)) throw notFound('Server', id);
+        const server: Server = { ...copy(draft), id };
+        servers.set(id, server);
+        return copy(server);
+      },
+      remove(id) {
+        open();
+        servers.delete(id);
+        dropServerSecrets(id);
+      },
+    },
+    serverSecrets: {
+      get(serverId, key) {
+        open();
+        const value = serverSecrets.get(`${serverId}\u0000${key}`);
+        return value ? copy(value) : null;
+      },
+      set(serverId, key, value) {
+        open();
+        // A secret needs its Server, as the SQLite store's foreign key does.
+        if (value !== null && !servers.has(serverId))
+          throw suiteError('INTERNAL', `No Server with id ${serverId}`);
+        if (value === null) serverSecrets.delete(`${serverId}\u0000${key}`);
+        else serverSecrets.set(`${serverId}\u0000${key}`, copy(value));
+      },
+      removeAll(serverId) {
+        open();
+        dropServerSecrets(serverId);
       },
     },
     close() {

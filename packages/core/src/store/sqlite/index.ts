@@ -9,8 +9,12 @@ import { openDatabase } from './database';
 import { createGroupsRepo } from './groups';
 import { createHistoryRepo } from './history';
 import { createKnownHostsRepo } from './known-hosts';
+import { createProjectLinksRepo } from './project-links';
+import { createProjectsRepo } from './projects';
 import { createSavedQueriesRepo } from './saved-queries';
 import { createSecretsRepo } from './secrets';
+import { createServerSecretsRepo } from './server-secrets';
+import { createServersRepo } from './servers';
 import { createSettingsRepo } from './settings';
 import { createUiStateRepo } from './ui-state';
 import { createDraftsRepo, createWorkspaceRepo } from './workspace';
@@ -44,6 +48,10 @@ export function createSqliteStore(file: string, options: SqliteStoreOptions = {}
     drafts: createDraftsRepo(ctx),
     settings: createSettingsRepo(ctx),
     uiState: createUiStateRepo(ctx),
+    projects: createProjectsRepo(ctx),
+    projectLinks: createProjectLinksRepo(ctx),
+    servers: createServersRepo(ctx),
+    serverSecrets: createServerSecretsRepo(ctx),
     close() {
       if (closed) return;
       closed = true;

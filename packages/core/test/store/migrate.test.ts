@@ -52,6 +52,10 @@ describe('migrate', () => {
         'drafts',
         'settings',
         'ui_state',
+        'projects',
+        'project_links',
+        'servers',
+        'server_secrets',
         'schema_migrations',
       ]),
     );
