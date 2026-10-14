@@ -143,6 +143,7 @@ describe('links.open and open requests', () => {
     expect(seen[0]).toMatchObject({
       external: true,
       problem: null,
+      description: 'The timeline',
       link: { commandId: 'shell.openTimeline', project: 'shop', env: 'production', payload: {} },
     });
   });
@@ -163,7 +164,7 @@ describe('links.open and open requests', () => {
     const { commands } = app.shell;
     const execute = vi.spyOn(commands, 'execute');
     await app.shell.featureContext.links.open(url, { external: true });
-    expect(seen).toEqual([{ external: true, link: null, problem }]);
+    expect(seen).toEqual([{ external: true, link: null, problem, description: null }]);
     expect(execute).not.toHaveBeenCalled();
   });
 

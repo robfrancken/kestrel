@@ -127,10 +127,13 @@ export interface LinkService {
   copy(commandId: string, envelope: HandoffEnvelope): Promise<void>;
 }
 
-/** A link the shell has validated, or why it refused it, for the presenter. */
+/**
+ * A link the shell has validated, or why it refused it, for the presenter. `description` is the receiving command's
+ * `handoff.describe` line; null when nobody registered the command (its applet isn't in this version).
+ */
 export type LinkRequest =
-  | { external: boolean; link: DeepLink; problem: null }
-  | { external: boolean; link: null; problem: DeepLinkProblem };
+  | { external: boolean; link: DeepLink; problem: null; description: string | null }
+  | { external: boolean; link: null; problem: DeepLinkProblem; description: null };
 
 /**
  * Resolves a link against this machine's Projects, confirms it and runs its command (the handoffs feature registers

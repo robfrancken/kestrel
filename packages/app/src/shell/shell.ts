@@ -142,6 +142,13 @@ export function createShell(options: ShellOptions): Shell {
     scheme: brand.executableName,
     core: () => core.client,
     presenter: () => services.get('linkPresenter'),
+    describe: (commandId, payload) => {
+      try {
+        return registry.commands.get(commandId)?.handoff?.describe?.(payload, t) ?? null;
+      } catch {
+        return null;
+      }
+    },
     clipboard: platform.clipboard,
     toasts,
     t,

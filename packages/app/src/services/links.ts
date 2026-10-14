@@ -19,6 +19,8 @@ export interface LinkDeps {
   scheme: string;
   core: () => CoreClient;
   presenter: () => LinkPresenter;
+  /** The registered command's `handoff.describe` line for a payload; null when there is none. */
+  describe: (commandId: string, payload: unknown) => string | null;
   clipboard: PlatformService['clipboard'];
   toasts: ToastService;
   t: (key: string, params?: Record<string, unknown>) => string;
@@ -51,11 +53,12 @@ export function createLinkService(deps: LinkDeps): LinkService {
     async open(url, { external }) {
       let request: Parameters<LinkPresenter['present']>[0];
       try {
-        request = { external, link: parseDeepLink(url, deps.scheme), problem: null };
+        const link = parseDeepLink(url, deps.scheme);
+        request = { external, link, problem: null, description: deps.describe(link.commandId, link.payload) };
       } catch (error) {
         const problem = problemOf(error);
         if (problem === null) throw error;
-        request = { external, link: null, problem };
+        request = { external, link: null, problem, description: null };
       }
       await deps.presenter().present(request);
     },

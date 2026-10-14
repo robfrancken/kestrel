@@ -58,7 +58,9 @@
       "development": "Development",
       "testing": "Testing",
       "staging": "Staging",
-      "production": "Production"
+      "production": "Production",
+      "days": "Days",
+      "maxEntries": "Entries"
     },
     "record": {
       "name": "Name",
@@ -247,6 +249,24 @@
         "confirmTags": {
           "label": "Ask before risky actions in",
           "description": "Applets ask before running code, deploying and other risky actions in environments with these tags. Database statements have their own safety settings."
+        }
+      },
+      "shell": {
+        "editorCommand": {
+          "label": "Editor command",
+          "description": "Opens files from hand-offs and links in your editor, without a shell: {'{'}path{'}'}, {'{'}line{'}'} and {'{'}column{'}'} are replaced. VS Code: code -g {'{'}path{'}'}:{'{'}line{'}'}:{'{'}column{'}'}. PhpStorm: phpstorm --line {'{'}line{'}'} {'{'}path{'}'}. Sublime Text: subl {'{'}path{'}'}:{'{'}line{'}'}."
+        }
+      },
+      "notifications": {
+        "os": {
+          "label": "System notifications",
+          "description": "When a long job such as a backup finishes while no {brand} window is focused, your system shows a notification. They are always listed in the app."
+        }
+      },
+      "timeline": {
+        "retention": {
+          "label": "Project timeline",
+          "description": "Each Project keeps its timeline of approvals and changes for this many days, and at most this many entries. It stays on this computer."
         }
       }
     },

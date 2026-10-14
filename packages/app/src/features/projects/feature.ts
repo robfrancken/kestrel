@@ -80,9 +80,11 @@ export default defineFeature({
       title: 'projects.command.showOverview',
       category: 'projects.category',
       when: hasActive,
-      run: () => {
-        const active = useProjectsStore().active;
-        if (active) useProjectsUiStore().showOverview(active.project.id);
+      // With `{ projectId }` (the link sheet's Link one…) it shows that Project; without, the active one.
+      run: (args) => {
+        const projectId =
+          (args as { projectId?: string } | undefined)?.projectId ?? useProjectsStore().active?.project.id;
+        if (projectId !== undefined) useProjectsUiStore().showOverview(projectId);
       },
     },
     {
