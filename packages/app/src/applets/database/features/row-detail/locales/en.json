@@ -31,6 +31,32 @@
       "load": "Load full value",
       "loadFailed": "Couldn't load the full value",
       "pick": "Choose…"
+    },
+    "pick": {
+      "button": "Pick…",
+      "alsoIn": "Also in {keys}",
+      "picker": {
+        "name": "Rows of {table}",
+        "search": "Search {table}",
+        "nullItem": "NULL",
+        "noRows": "No matching rows",
+        "loading": "Searching…",
+        "footer": "{table} · shown by {column}",
+        "footerKeysOnly": "{table} · keys only",
+        "shownBy": "Shown by",
+        "keysOnly": "Keys only",
+        "slow": "Searching {table} is slow: type a key instead",
+        "failed": "Couldn't search {table}"
+      }
+    },
+    "referencedBy": {
+      "title": "Referenced by",
+      "item": "{table} · {columns}",
+      "open": "Open",
+      "count": "Count",
+      "cancel": "Cancel",
+      "counting": "Counting…",
+      "rows": "{count} row | {count} rows"
     }
   }
 }

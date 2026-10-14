@@ -13,7 +13,8 @@ The demo has controls for the dataset size, fetch latency, density, row numbers,
 the last event the grid emitted. It is also the edit-state playground: it stages every `edit`, `set-null`,
 `insert-row` and `delete-rows` in a local `GridEditState` (`dev/edit-state.ts`), as an owner would, so the overlay
 can be tried; "Discard changes" clears it. The browser tests drive it through the query string: `?rows=`,
-`?latency=` (ms), `?cacheRows=`, `?rowNumbers=1`, `?readOnly=1`, `?theme=dark` and `?density=comfortable`. `test:web` saves light and dark,
+`?latency=` (ms), `?cacheRows=`, `?rowNumbers=1`, `?readOnly=1`, `?theme=dark`, `?density=comfortable` and
+`?editorSlot=1` (an `editor-owner_id` slot that offers three owners and stages one with `commit`). `test:web` saves light and dark,
 compact and comfortable screenshots to `test-results/grid/`.
 
 ## Props and events
@@ -21,7 +22,8 @@ compact and comfortable screenshots to `test-results/grid/`.
 Props: `source`, `editState`, `readOnly`, `pinnable`, `sort`, `density` (default: follow `data-density` on `<html>`), `nullText`, `rowNumbers`,
 `alternateRows`, `contextMenu` (`(target: GridTarget) => GridMenuItem[]`), and `labels` (the grid's own text,
 English by default, for the owner to localize). A `cell-<column key>` slot replaces a column's renderer and gets
-`{ value, row, column }`.
+`{ value, row, column }`; its editing twin, an `editor-<column key>` slot, replaces the built-in editor for that
+column (see Editing).
 
 Events: `sort-change`, `header-filter`, `column-resize`, `column-reorder`, `column-visibility`, `column-pin`
 (`{ pinned }`: every pinned column, in display order, after the column menu's Pin/Unpin column, which shows only
@@ -110,6 +112,17 @@ The grid never applies an edit. It emits `edit { row, column, value }` (an `Edit
 - **Read-only:** with `readOnly`, or on a column with `editable: false`, no editor opens by any path (Enter, F2,
   typing, the menu), nothing is cleared (a read-only grid emits no `delete-rows` either), Set NULL and Set DEFAULT skip the cell, and Mod+V emits no `paste` when
   the active cell can't be edited. Deleted rows can't be edited either.
+- **Editor slot** (database 1.x §3.3): an `editor-<column key>` slot replaces the built-in editor for its column,
+  rendered in the same editor box (pinned or scrolling pane). It gets `EditorSlotProps` (exported as a type):
+  `row`, `column`, `value` (staged, else the source's), `initialText` (the printable key that started the edit),
+  `labels`, `commit(value, move)` (emits `edit` once, nothing when the value is unchanged), `finish(move)` (ends the
+  edit without emitting, after the owner staged several cells itself) and `validate(text)` (the built-in editor's
+  rules for the column: `{ ok: true, value }` or `{ ok: false, message }` with the localized error). The grid keeps
+  everything else: when an editor may open (never read-only, on `editable: false` or on deleted rows), its position,
+  focus return and Tab movement (`move` as for the built-in editors, `blur` leaves focus where it went), closing
+  when the source, its columns or the rows change, and pointer and context-menu events stopping at the editor box.
+  Only the first `commit` or `finish` of an edit counts; a slot's calls after its edit closed do nothing. The slot
+  focuses its own control when it mounts. The table browser fills it with the foreign-key picker.
 
 ## Edit-state overlay
 

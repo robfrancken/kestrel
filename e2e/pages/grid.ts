@@ -9,6 +9,9 @@ export class Grid {
   readonly viewport: Locator;
   readonly editor: Locator;
   readonly editorInput: Locator;
+  /** The foreign-key picker an edit of a foreign-key column opens instead of the plain editor (DATA-12). */
+  readonly picker: Locator;
+  readonly pickerInput: Locator;
 
   constructor(
     readonly page: Page,
@@ -18,6 +21,8 @@ export class Grid {
     this.viewport = this.root.getByTestId('grid.viewport');
     this.editor = page.getByTestId('grid.editor');
     this.editorInput = page.getByTestId('grid.editor.input');
+    this.picker = page.getByTestId('foreignKeys.picker');
+    this.pickerInput = page.getByTestId('foreignKeys.picker.input');
   }
 
   /** Resolves once the grid has painted its first rows (the `grid-first-rows` mark, 04 §6). */
@@ -68,6 +73,32 @@ export class Grid {
     await this.editorInput.fill(value);
     await this.page.keyboard.press('Enter');
     await expect(this.editor).toBeHidden();
+  }
+
+  /**
+   * Picks a referenced row for a foreign-key cell from the keyboard: Enter opens the picker, `search` replaces its
+   * text, and Enter picks the first row once it shows `expected`.
+   */
+  async pickForeignKey(
+    row: number,
+    column: string,
+    search: string,
+    expected: string | RegExp,
+  ): Promise<void> {
+    await this.select(row, column);
+    await this.page.keyboard.press('Enter');
+    await expect(this.pickerInput).toBeFocused();
+    await this.pickerInput.fill(search);
+    await expect(this.page.getByTestId('foreignKeys.picker.option.0')).toContainText(expected);
+    await this.page.keyboard.press('Enter');
+    await expect(this.picker).toBeHidden();
+  }
+
+  /** Opens a cell's Referenced by submenu and picks a referencing key by its label (`suite_orders · customer_id`). */
+  async referencedBy(row: number, column: string, label: string | RegExp): Promise<void> {
+    await (await this.cell(row, column)).click({ button: 'right' });
+    await this.page.getByTestId('grid.menu.submenu').filter({ hasText: 'Referenced by' }).click();
+    await this.page.getByTestId('grid.menu.item').filter({ hasText: label }).click();
   }
 
   /** Cells whose edits are staged but not committed. */

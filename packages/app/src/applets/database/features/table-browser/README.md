@@ -36,20 +36,38 @@ staged (`shared/edits`), reviewed as exact SQL and committed in one transaction.
 - Closing the tab, or changing page, sort or filters, with staged changes asks: Review & commit, Discard, or Cancel.
 - The active row is published to the `activeRow` service (the row detail panel edits it through `setValue`).
 - **Foreign keys:** `follow-fk` opens the referenced table in a new tab filtered with `eq` on every column of the
-  key.
+  key (`referencedRowTarget` from `shared/foreign-keys`, so a MySQL key into another database opens that
+  database's table).
+- **Foreign-key picker** (database 1.x §3.1, DATA-12; `composables/fk.ts`): once the structure is in, each foreign
+  key's referenced table (`schema.table`) and saved display column (`uiState`
+  `tableBrowser.fkDisplay:<conn>:<db>.<schema>.<table>`) load in the background and become a lookup
+  (`createForeignKeyLookup`). A column whose narrowest key is loaded and has no generated column gets the picker as
+  the grid's `editor-<column key>` slot (`FkCellEditor.vue`): a pick stages every column of the key through
+  `editMany`, one undo step; typed text commits like the plain editor. Lookups are `table.page` reads, so they are
+  gated and in the console log; nothing is written before review.
+- **Referenced by** (DATA-13): the cell and gutter menu has **Referenced by ▸**, one item per foreign key that points
+  at this table (`orders · customer_id`, the constraint as tooltip; at most 50, then **All in Structure…**). It opens
+  the referencing table in a new tab filtered to the rows that point at the selected rows (their original values,
+  whatever is staged): `eq` for one row, `in` or an OR of AND groups for up to 1,000. For new rows, NULL referenced
+  values or more than 1,000 rows the submenu holds one disabled item that says why. `tableBrowser.showReferencedBy`
+  lists the same choices in a dialog.
+- **Active row:** besides `setValue`, it publishes `setValues` (one undo step), `foreignKeyLookup` (the picker's
+  lookup, null for other columns) and `referencedBy` (the row's `RowReference`s, with Count on request; none when
+  several rows are selected).
 - **Copy:** the grid's `copy` events call `results.copy` in the chosen format (the table name for SQL `INSERT`) and
   write the text to the clipboard.
 
 ## Commands
 
-| Command                      | Key             | Notes                                                |
-| ---------------------------- | --------------- | ---------------------------------------------------- |
-| `tableBrowser.open`          | —               | `{ ref, filters?, newTab? }`; reuses the table's tab |
-| `tableBrowser.commit`        | ⌘S / Ctrl+S     | Opens the review when changes are staged             |
-| `tableBrowser.refresh`       | ⌘R / Ctrl+R, F5 | F5 is `tableBrowser.refreshF5` (one chord each)      |
-| `tableBrowser.toggleFilters` | ⌘F / Ctrl+F     | Not while an editor has focus                        |
-| `tableBrowser.addRow`        | ⌘I / Ctrl+I     |                                                      |
-| `tableBrowser.discard`       | —               |                                                      |
+| Command                         | Key             | Notes                                                |
+| ------------------------------- | --------------- | ---------------------------------------------------- |
+| `tableBrowser.open`             | —               | `{ ref, filters?, newTab? }`; reuses the table's tab |
+| `tableBrowser.commit`           | ⌘S / Ctrl+S     | Opens the review when changes are staged             |
+| `tableBrowser.refresh`          | ⌘R / Ctrl+R, F5 | F5 is `tableBrowser.refreshF5` (one chord each)      |
+| `tableBrowser.toggleFilters`    | ⌘F / Ctrl+F     | Not while an editor has focus                        |
+| `tableBrowser.addRow`           | ⌘I / Ctrl+I     |                                                      |
+| `tableBrowser.discard`          | —               |                                                      |
+| `tableBrowser.showReferencedBy` | —               | Referenced by choices for the selected rows          |
 
 Menus: `objectContext` "Open data" on tables, views and materialized views; the grid's context menu has the quick
 filters, duplicate and delete, and every feature's `gridContext` items (`target: { ref, connectionId, tabId,
@@ -57,7 +75,8 @@ resultId }`).
 
 ## Services and core calls
 
-`table.page`, `table.count`, `table.sql`, `table.key`, `schema.table`, `results.copy`, `results.close`,
+`table.page` (also the picker's lookups), `table.count` (also Referenced by's Count), `table.sql`, `table.key`,
+`schema.table` (also referenced and referencing tables), `results.copy`, `results.close`,
 `edits.preview`, `edits.commit`, `uiState.get`/`set`; the `activeRow` and `executionConfirm` services, toasts and
 the clipboard.
 
