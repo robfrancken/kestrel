@@ -9,7 +9,6 @@ import {
   settle,
   sqliteRef,
   useLayoutStub,
-  waitFor,
   type TestApp,
 } from './helpers';
 
@@ -28,18 +27,23 @@ const viewport = () => document.querySelector<HTMLElement>('[data-testid="grid.v
 const cell = (row: number, column: string) =>
   document.querySelector<HTMLElement>(`[data-row="${row}"] [role="gridcell"][data-column="${column}"]`);
 
-async function editCell(row: number, column: string): Promise<void> {
-  const target = await eventually(() => {
-    const found = cell(row, column);
-    if (!found) throw new Error(`no cell ${row}:${column}`);
-    return found;
-  });
-  target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
-  window.dispatchEvent(new PointerEvent('pointerup'));
-  viewport().focus();
-  await settle();
-  viewport().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-  await settle();
+/** Starts editing a cell from the keyboard; on a busy machine the first grid can still be settling, so it retries. */
+async function editCell(row: number, column: string, opens = 'foreignKeys.picker'): Promise<void> {
+  await eventually(async () => {
+    if (!byTestId(opens)) {
+      const target = cell(row, column);
+      if (!target) throw new Error(`no cell ${row}:${column}`);
+      target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+      window.dispatchEvent(new PointerEvent('pointerup'));
+      viewport().focus();
+      await settle();
+      viewport().dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+      );
+      await settle();
+    }
+    expect(byTestId(opens)).not.toBeNull();
+  }, 15_000);
 }
 
 const input = () => byTestId('foreignKeys.picker.input') as HTMLInputElement | null;
@@ -55,65 +59,81 @@ function press(key: string): void {
   input()!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 }
 
+// Driving the real grid and the mock core takes a few seconds; on a busy machine much longer.
+const GRID_TEST_MS = 60_000;
+
 describe('the picker in the grid', () => {
-  it('picks a customer by name with the keyboard; the review shows one UPDATE', async () => {
-    app = await mountTable();
-    const customers = await app.shell.core.client.table.page({
-      ref: sqliteRef('customers'),
-      filters: null,
-      sort: [{ column: 'id', direction: 'asc' }],
-      offset: 7,
-      limit: 1,
-      columns: ['id', 'full_name'],
-    });
-    const [id, name] = customers.rows[0] as [number, string];
-    const c = await openTable(app, sqliteRef('orders'));
-    await eventually(() => expect(c.foreignKeys.pickerColumns.value.has('customer_id')).toBe(true));
-    await editCell(0, 'customer_id');
-    await waitFor('foreignKeys.picker');
-    expect(byTestId('grid.editor.input')).toBeNull();
-    await type(name);
-    await eventually(
-      () => expect(byTestId('foreignKeys.picker.option.0')?.textContent).toContain(name),
-      5000,
-    );
-    press('Enter');
-    await settle();
-    expect(byTestId('foreignKeys.picker')).toBeNull();
-    expect(c.edits.staged(0, 'customer_id')).toBe(id);
-    await c.review.start();
-    await eventually(() => expect(c.review.review.value).not.toBeNull());
-    const statements = c.review.review.value?.statements ?? [];
-    expect(statements).toHaveLength(1);
-    expect(statements[0]).toMatch(/^UPDATE/);
-    await settle();
-    c.review.close();
-  });
+  it(
+    'picks a customer by name with the keyboard; the review shows one UPDATE',
+    async () => {
+      app = await mountTable();
+      const customers = await app.shell.core.client.table.page({
+        ref: sqliteRef('customers'),
+        filters: null,
+        sort: [{ column: 'id', direction: 'asc' }],
+        offset: 7,
+        limit: 1,
+        columns: ['id', 'full_name'],
+      });
+      const [id, name] = customers.rows[0] as [number, string];
+      const c = await openTable(app, sqliteRef('orders'));
+      await eventually(() => expect(c.foreignKeys.pickerColumns.value.has('customer_id')).toBe(true));
+      // A column layout that loads late gives the grid a new source, which closes an open editor (as it should):
+      // open it again and type again until the search shows the customer.
+      await eventually(async () => {
+        await editCell(0, 'customer_id');
+        expect(byTestId('grid.editor.input')).toBeNull();
+        if (input()?.value !== name) await type(name);
+        await eventually(
+          () => expect(byTestId('foreignKeys.picker.option.0')?.textContent).toContain(name),
+          5_000,
+        );
+      }, 40_000);
+      press('Enter');
+      await settle();
+      expect(byTestId('foreignKeys.picker')).toBeNull();
+      expect(c.edits.staged(0, 'customer_id')).toBe(id);
+      await c.review.start();
+      await eventually(() => expect(c.review.review.value).not.toBeNull());
+      const statements = c.review.review.value?.statements ?? [];
+      expect(statements).toHaveLength(1);
+      expect(statements[0]).toMatch(/^UPDATE/);
+      await settle();
+      c.review.close();
+    },
+    GRID_TEST_MS,
+  );
 
-  it('Escape keeps the cell as it was', async () => {
-    app = await mountTable();
-    const c = await openTable(app, sqliteRef('orders'));
-    await eventually(() => expect(c.foreignKeys.pickerColumns.value.has('customer_id')).toBe(true));
-    await editCell(0, 'customer_id');
-    await waitFor('foreignKeys.picker');
-    press('Escape');
-    await settle();
-    expect(byTestId('foreignKeys.picker')).toBeNull();
-    expect(c.edits.pending.value).toBe(0);
-  });
+  it(
+    'Escape keeps the cell as it was',
+    async () => {
+      app = await mountTable();
+      const c = await openTable(app, sqliteRef('orders'));
+      await eventually(() => expect(c.foreignKeys.pickerColumns.value.has('customer_id')).toBe(true));
+      await editCell(0, 'customer_id');
+      press('Escape');
+      await settle();
+      expect(byTestId('foreignKeys.picker')).toBeNull();
+      expect(c.edits.pending.value).toBe(0);
+    },
+    GRID_TEST_MS,
+  );
 
-  it('typed text that isn’t a key value is refused like the plain editor', async () => {
-    app = await mountTable();
-    const c = await openTable(app, sqliteRef('orders'));
-    await eventually(() => expect(c.foreignKeys.pickerColumns.value.has('customer_id')).toBe(true));
-    await editCell(0, 'customer_id');
-    await waitFor('foreignKeys.picker');
-    await type('abc');
-    press('Enter');
-    await settle();
-    expect(byTestId('foreignKeys.picker.invalid')?.textContent).toContain('Enter a number');
-    expect(c.edits.pending.value).toBe(0);
-  });
+  it(
+    'typed text that isn’t a key value is refused like the plain editor',
+    async () => {
+      app = await mountTable();
+      const c = await openTable(app, sqliteRef('orders'));
+      await eventually(() => expect(c.foreignKeys.pickerColumns.value.has('customer_id')).toBe(true));
+      await editCell(0, 'customer_id');
+      await type('abc');
+      press('Enter');
+      await settle();
+      expect(byTestId('foreignKeys.picker.invalid')?.textContent).toContain('Enter a number');
+      expect(c.edits.pending.value).toBe(0);
+    },
+    GRID_TEST_MS,
+  );
 });
 
 const fk = (patch: Partial<ForeignKeyDef>): ForeignKeyDef => ({

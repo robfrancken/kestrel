@@ -1,7 +1,7 @@
 import type { GridColumn } from '@suite/grid';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { setOtherKeys } from '../../../../../shared/foreign-keys';
+import { withOtherKeys } from '../../../../../shared/foreign-keys';
 import { fixtureCatalog, fixtureFeature } from '../../../../../shell/__tests__/fixtures/everything';
 import {
   byTestId,
@@ -136,8 +136,9 @@ describe('Pick… in row detail', () => {
 
   it('lists the other keys a column is in', async () => {
     app = await mount();
-    const { customers } = publish(app);
-    setOtherKeys(customers, (key) => (key === 'customer_id' ? ['orders_billed_customer_fkey'] : []));
+    const customers = withOtherKeys(lookup(), (key) =>
+      key === 'customer_id' ? ['orders_billed_customer_fkey'] : [],
+    );
     publish(app, { foreignKeyLookup: (key) => (key === 'customer_id' ? customers : null) });
     const others = await waitFor('rowDetail.pick.customer_id.others');
     expect(others.textContent).toContain('Also in orders_billed_customer_fkey');

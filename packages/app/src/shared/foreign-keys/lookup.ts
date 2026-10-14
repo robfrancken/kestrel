@@ -43,8 +43,25 @@ export interface LookupInput {
   targetRef: ObjectRef;
   /** The saved display choice (uiState), read by the owner. */
   override: string | null;
+  /** The constraint names of the other keys a column is in (row detail lists them). */
+  otherKeys?: (columnKey: string) => readonly string[];
   timeoutMs?: number;
 }
+
+const OTHER_KEYS = Symbol('otherKeys');
+type WithOtherKeys = ForeignKeyLookup & { readonly [OTHER_KEYS]?: (columnKey: string) => readonly string[] };
+
+/** `lookup`, telling row detail the other keys each column is in: only the owner knows the table. */
+export function withOtherKeys<T extends ForeignKeyLookup>(
+  lookup: T,
+  of: (columnKey: string) => readonly string[],
+): T {
+  return Object.assign(lookup, { [OTHER_KEYS]: of });
+}
+
+/** The constraint names of the other keys `columnKey` is in, besides the one `lookup` fills; [] when unknown. */
+export const otherKeys = (lookup: ForeignKeyLookup, columnKey: string): readonly string[] =>
+  (lookup as WithOtherKeys)[OTHER_KEYS]?.(columnKey) ?? [];
 
 /** The key containing `column` with the fewest columns, then the first constraint name; and the others. */
 export function narrowestKey(
@@ -103,7 +120,7 @@ export function createForeignKeyLookup(core: LookupCore, input: LookupInput): Fo
     return { values, label: label === null ? null : cellText(label).full };
   }
 
-  return {
+  const lookup: ForeignKeyLookup = {
     target: targetRef,
     columns: keyColumns.map((column) => column.key),
     displayColumns: choices,
@@ -162,4 +179,5 @@ export function createForeignKeyLookup(core: LookupCore, input: LookupInput): Fo
       }
     },
   };
+  return input.otherKeys ? withOtherKeys(lookup, input.otherKeys) : lookup;
 }

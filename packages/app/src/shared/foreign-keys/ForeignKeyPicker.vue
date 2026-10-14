@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { isSuiteError } from '@suite/contracts';
+import { toSuiteError } from '@suite/contracts';
 import type { EditMove } from '@suite/grid';
 import {
   CommonCombobox,
@@ -80,11 +80,11 @@ async function search(): Promise<void> {
   } catch (cause) {
     if (controller !== mine || mine.signal.aborted) return;
     options.value = [];
-    const message = isSuiteError(cause) || cause instanceof Error ? cause.message : String(cause);
+    const error = toSuiteError(cause);
     failure.value =
-      isSuiteError(cause) && cause.code === 'TIMEOUT'
+      error.code === 'TIMEOUT'
         ? { title: null, message: fill(props.labels.slow, { table: table.value }) }
-        : { title: fill(props.labels.failed, { table: table.value }), message };
+        : { title: fill(props.labels.failed, { table: table.value }), message: error.message };
   }
 }
 

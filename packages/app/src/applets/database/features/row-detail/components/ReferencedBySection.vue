@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { isSuiteError } from '@suite/contracts';
+import { toSuiteError } from '@suite/contracts';
 import { CommonButton, CommonSpinner } from '@suite/ui-kit';
 import { computed, onBeforeUnmount, shallowRef, triggerRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -42,8 +42,7 @@ async function count(reference: RowReference): Promise<void> {
     if (!controller.signal.aborted) set(reference.constraint, { status: 'done', count: found });
   } catch (cause) {
     if (controller.signal.aborted) return;
-    const message = isSuiteError(cause) || cause instanceof Error ? cause.message : String(cause);
-    set(reference.constraint, { status: 'failed', message });
+    set(reference.constraint, { status: 'failed', message: toSuiteError(cause).message });
   }
 }
 

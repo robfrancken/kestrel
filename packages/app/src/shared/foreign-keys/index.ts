@@ -15,6 +15,8 @@ export {
   LOOKUP_LIMIT,
   LOOKUP_TIMEOUT_MS,
   narrowestKey,
+  otherKeys,
+  withOtherKeys,
   type LookupCore,
   type LookupInput,
 } from './lookup';
@@ -29,4 +31,3 @@ export {
 } from './references';
 export { default as ForeignKeyPicker } from './ForeignKeyPicker.vue';
 export { fill, foreignKeyLabels, type ForeignKeyPickerLabels } from './labels';
-export { otherKeys, setOtherKeys } from './other-keys';

@@ -11,7 +11,13 @@ import type { GridColumn } from '@suite/grid';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { KEYS_ONLY } from '../display';
-import { createForeignKeyLookup, LOOKUP_TIMEOUT_MS, narrowestKey, type LookupCore } from '../lookup';
+import {
+  createForeignKeyLookup,
+  LOOKUP_TIMEOUT_MS,
+  narrowestKey,
+  otherKeys,
+  type LookupCore,
+} from '../lookup';
 
 // The lookup (database 1.x §3.4, review focus 2): one or two table.page reads with the key and display columns
 // only, sorted by the key, at most 50 rows, the exact key match first and no duplicate; every result closed on
@@ -424,5 +430,21 @@ describe('narrowestKey', () => {
 
   it('null for a column in no key', () => {
     expect(narrowestKey({ foreignKeys: [wide] }, 'email')).toBeNull();
+  });
+});
+
+describe('otherKeys', () => {
+  it('reads the other keys the owner gave the lookup, and none otherwise', () => {
+    const fake = fakeCore();
+    const input = {
+      foreignKey: fk(),
+      keyColumns: [gridColumn('customer_id', 'number')],
+      target: customers,
+      targetRef: ref('customers'),
+      override: null,
+    };
+    const told = createForeignKeyLookup(fake.core, { ...input, otherKeys: () => ['fk_billed'] });
+    expect(otherKeys(told, 'customer_id')).toEqual(['fk_billed']);
+    expect(otherKeys(createForeignKeyLookup(fake.core, input), 'customer_id')).toEqual([]);
   });
 });

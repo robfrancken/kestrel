@@ -1,16 +1,17 @@
 import type { CellValue, EditValue, ObjectRef, TableStructure } from '@suite/contracts';
+import type { GridMenuItem } from '@suite/grid';
 import { computed, markRaw, shallowRef, watch, type ComputedRef, type ShallowRef } from 'vue';
 
 import {
   createForeignKeyLookup,
   fkDisplayKey,
   narrowestKey,
+  REFERENCE_MENU_LIMIT,
   REFERENCE_ROW_LIMIT,
   referenceFilter,
   relatedRef,
   resolveReferences,
   rowReference,
-  setOtherKeys,
   type ReferenceBlock,
   type ResolvedReference,
 } from '../../../../../shared/foreign-keys';
@@ -25,7 +26,8 @@ import { plain } from '../types';
 
 // Foreign keys in a table tab (database 1.x §3, DATA-12, DATA-13): a lookup per foreign key once the structure is in
 // (the referenced table's structure and the saved display column load in the background; the page never waits),
-// the foreign keys that point at this table, and staging a pick on every column of the key as one undo step.
+// the foreign keys that point at this table with the grid menu's Referenced by, and staging a pick on every column
+// of the key as one undo step.
 
 export interface TableForeignKeys {
   /** Columns whose narrowest key is loaded and has no generated column: they get the picker (grid column keys). */
@@ -44,6 +46,8 @@ export interface TableForeignKeys {
   ): { blocked: ReferenceBlock } | { reference: ResolvedReference; open(): Promise<void> }[];
   /** RowReferences for one row (row detail); [] when there are none or the row can't be referenced. */
   rowReferences(row: number): RowReference[];
+  /** The grid menu's Referenced by ▸ for `rows`: one item per key, or one disabled item saying why; null when none. */
+  menu(rows: number[]): GridMenuItem | null;
   /** The palette's Referenced by dialog (`tableBrowser.showReferencedBy`) is open. */
   readonly dialogOpen: ShallowRef<boolean>;
   dispose(): void;
@@ -148,9 +152,9 @@ export function createTableForeignKeys(
           target: loaded.target,
           targetRef: loaded.ref,
           override: loaded.override,
+          otherKeys: (column) => (keyOf(column)?.others ?? []).map((other) => other.name),
         }),
       );
-      setOtherKeys(found, (column) => (keyOf(column)?.others ?? []).map((other) => other.name));
       lookups.set(key.name, found);
     }
     return found;
@@ -177,7 +181,9 @@ export function createTableForeignKeys(
       .execute('tableBrowser.open', { ref: plain(ref), filters: plain(filters), newTab: true })
       .then(() => undefined);
 
-  return {
+  const t = (key: string, params?: Record<string, unknown>): string => ctx.i18n.t(key, params);
+
+  const foreignKeys: TableForeignKeys = {
     pickerColumns,
     lookup,
     allowsNull(columnKey) {
@@ -189,6 +195,43 @@ export function createTableForeignKeys(
       const values: Record<string, EditValue> = {};
       for (const column of picked.columns) values[column] = option ? (option.values[column] ?? null) : null;
       controller.editing.setValues(row, values);
+    },
+    menu(rows) {
+      if (!references.value?.length) return null;
+      const label = t('tableBrowser.referencedBy.menu');
+      const targets = foreignKeys.referenceTargets(rows);
+      if ('blocked' in targets)
+        return {
+          type: 'submenu',
+          label,
+          items: [
+            {
+              type: 'item',
+              id: 'referencedBy.blocked',
+              label: t(`tableBrowser.referencedBy.blocked.${targets.blocked}`),
+              disabled: true,
+              run: () => undefined,
+            },
+          ],
+        };
+      const items: GridMenuItem[] = targets.slice(0, REFERENCE_MENU_LIMIT).map((target) => ({
+        type: 'item',
+        id: `referencedBy.${target.reference.constraint}`,
+        label: t('tableBrowser.referencedBy.item', {
+          table: target.reference.table.name,
+          columns: target.reference.columns.join(', '),
+        }),
+        title: target.reference.constraint,
+        run: () => void target.open().catch(() => undefined),
+      }));
+      if (targets.length > REFERENCE_MENU_LIMIT && ctx.commands.exists('structure.open'))
+        items.push({
+          type: 'item',
+          id: 'referencedBy.structure',
+          label: t('tableBrowser.referencedBy.allInStructure'),
+          run: () => void ctx.commands.execute('structure.open', { ref: from() }).catch(() => undefined),
+        });
+      return { type: 'submenu', label, items };
     },
     referenceTargets(rows) {
       const resolved = references.value ?? [];
@@ -222,4 +265,5 @@ export function createTableForeignKeys(
       lookups.clear();
     },
   };
+  return foreignKeys;
 }
