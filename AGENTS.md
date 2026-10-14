@@ -36,6 +36,7 @@
 | `pnpm test`                                                                                                      | Unit tests for every package                                                  |
 | `pnpm test:integration` | Driver conformance, SSH and core integration tests against the Docker test environment (run `pnpm test:env:up` first) |
 | `pnpm test:contract`                                                                                             | RPC contract tests (`test/contract/`) against the mock and the core           |
+| `pnpm test:egress`                                                                                               | The contract suite with every TCP destination recorded: fails on a host the egress ledger doesn't list (`test/egress/`) |
 | `pnpm test:electron` / `pnpm test:packaged`                                                                     | Launch the built / packaged app and check that the renderer reaches the core  |
 | `pnpm test:env:up` / `pnpm test:env:check` / `pnpm test:env:status` / `pnpm test:env:down`                      | The shared Docker databases and SSH bastions (see `test/env/README.md`)       |
 | `pnpm test:env:swap-host-key`                                                                                    | Rotate a bastion's SSH host key, to exercise host-key-change handling         |

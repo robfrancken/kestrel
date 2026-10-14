@@ -296,7 +296,7 @@
       }
     },
     "privacy": {
-      "statement": "{brand} has no telemetry. It connects only to your databases, your SSH hosts, and GitHub to check for updates (if enabled).",
+      "statement": "{brand} has no telemetry. It connects only to what you configured or explicitly started: your databases, your SSH hosts and Servers, and GitHub to check for updates (if enabled). Settings → Network lists every host it has connected to.",
       "logsTitle": "Logs",
       "logsPath": "Log files are in {path}",
       "openLogs": "Open logs folder",
