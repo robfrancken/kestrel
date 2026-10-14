@@ -1,4 +1,5 @@
 import {
+  CUSTOM_THEME_PREFIX,
   DEFAULT_THEME_FOR_KIND,
   isSuiteError,
   type ResolvedTheme,
@@ -31,6 +32,9 @@ export interface ThemeActions {
   remove(option: ThemeOption): Promise<void>;
 }
 
+/** A custom theme's file name in the themes folder: `custom:midnight` → `midnight.json`. */
+export const themeFileName = (id: string): string => `${id.slice(CUSTOM_THEME_PREFIX.length)}.json`;
+
 /** Why a themes.* call failed, for a toast or the import dialog. */
 export function describeThemeError(
   error: unknown,
@@ -61,7 +65,7 @@ export function useThemeActions(): ThemeActions {
 
   /** A file path in the themes folder, with the separator the OS uses. */
   const inFolder = (folder: string, id: ThemeSummary['id']): string =>
-    `${folder}${platform.platform === 'win32' ? '\\' : '/'}${id.slice('custom:'.length)}.json`;
+    `${folder}${platform.platform === 'win32' ? '\\' : '/'}${themeFileName(id)}`;
 
   async function importTheme(): Promise<void> {
     if (!platform.isElectron) {

@@ -16,6 +16,7 @@ import { writeAtomically } from '../projects/file';
 import type { CorePaths, CoreServices, EventBus, Logger } from '../services';
 import { parseThemeFile, serializeThemeFile } from './files';
 import { customId, fileStemOf, listThemeFiles, slugifyThemeName, themeFilePath, themesDir } from './paths';
+import { errnoCode } from './util';
 
 // Theming design §5 and §10: custom themes are the {brand} theme files in <dataFolder>/themes/, judged by the same
 // validator as the renderer's. The folder is read once, then kept current by `refresh` (the watcher) and by `save`
@@ -48,8 +49,6 @@ interface Entry {
   /** The line of the current text's syntax error, while it doesn't parse. */
   syntax: { line: number | null } | null;
 }
-
-const code = (error: unknown): string | undefined => (error as NodeJS.ErrnoException).code;
 
 const syntaxProblem = (line: number | null): ThemeProblem => ({
   code: 'syntax',
@@ -104,8 +103,8 @@ export function createThemesService(deps: {
       }
       return await readFile(file, 'utf8');
     } catch (error) {
-      if (code(error) !== 'ENOENT')
-        logger.warn('A theme file could not be read', { theme: stem, code: code(error) });
+      if (errnoCode(error) !== 'ENOENT')
+        logger.warn('A theme file could not be read', { theme: stem, code: errnoCode(error) });
       return null;
     }
   };
@@ -192,8 +191,8 @@ export function createThemesService(deps: {
       try {
         await unlink(target);
       } catch (error) {
-        if (code(error) === 'ENOENT') throw notFound(id);
-        throw suiteError('IO_ERROR', `The theme file could not be removed (${code(error) ?? 'error'})`);
+        if (errnoCode(error) === 'ENOENT') throw notFound(id);
+        throw suiteError('IO_ERROR', `The theme file could not be removed (${errnoCode(error) ?? 'error'})`);
       }
       entries.delete(stem);
       events.broadcast('themes.changed', { id, reason: 'removed' });

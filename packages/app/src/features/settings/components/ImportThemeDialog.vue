@@ -17,7 +17,7 @@ import { ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useShell, useShellInternal } from '../../../shell/use-shell';
-import { describeThemeError, type ImportDraft } from '../composables/theme-actions';
+import { describeThemeError, themeFileName, type ImportDraft } from '../composables/theme-actions';
 import ThemeProblems from './ThemeProblems.vue';
 import ThemeSwatch from './ThemeSwatch.vue';
 
@@ -71,7 +71,7 @@ async function save(overwrite: boolean): Promise<void> {
     emit('close');
   } catch (cause) {
     const id = isSuiteError(cause) && cause.code === 'THEME_EXISTS' ? cause.data?.['id'] : undefined;
-    if (typeof id === 'string') existing.value = `${id.slice('custom:'.length)}.json`;
+    if (typeof id === 'string') existing.value = themeFileName(id);
     else error.value = describeThemeError(cause, t);
   } finally {
     busy.value = false;

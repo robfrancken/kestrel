@@ -4,6 +4,7 @@ import path from 'node:path';
 import { CUSTOM_THEME_PREFIX, isCustomThemeName } from '@suite/contracts';
 
 import type { CorePaths } from '../services';
+import { errnoCode } from './util';
 
 // Theming design §5: custom themes are `<dataFolder>/themes/<name>.json`. A name reaches the file system only after
 // it passes CUSTOM_THEME_NAME_PATTERN (no separators, no leading dot, no `..`), and the real path of every file must
@@ -43,7 +44,12 @@ export function fileStemOf(id: string): string | null {
 
 const isSafeStem = (stem: string): boolean => isCustomThemeName(stem) && !RESERVED.test(stem);
 
-const code = (error: unknown): string | undefined => (error as NodeJS.ErrnoException).code;
+/** The stem of a theme file's name (`<stem>.json` with a safe stem), or null for any other file. */
+export function themeStemOf(fileName: string): string | null {
+  if (!fileName.endsWith(EXTENSION)) return null;
+  const stem = fileName.slice(0, -EXTENSION.length);
+  return isSafeStem(stem) ? stem : null;
+}
 
 /** `real` when it sits directly inside `realDir`. */
 const inside = (realDir: string, real: string): boolean => path.dirname(real) === realDir;
@@ -64,14 +70,14 @@ export async function themeFilePath(dir: string, stem: string): Promise<string |
   try {
     return inside(realDir, await realpath(file)) ? file : null;
   } catch (error) {
-    if (code(error) !== 'ENOENT') return null;
+    if (errnoCode(error) !== 'ENOENT') return null;
   }
   // Missing, or a symlink whose target is missing: only the first may be written.
   try {
     await lstat(file);
     return null;
   } catch (error) {
-    return code(error) === 'ENOENT' ? file : null;
+    return errnoCode(error) === 'ENOENT' ? file : null;
   }
 }
 
@@ -86,14 +92,13 @@ export async function listThemeFiles(dir: string): Promise<{ stem: string; path:
     realDir = await realpath(dir);
     names = await readdir(realDir);
   } catch (error) {
-    if (code(error) === 'ENOENT') return [];
+    if (errnoCode(error) === 'ENOENT') return [];
     throw error;
   }
   const files: { stem: string; path: string; size: number }[] = [];
   for (const name of names.sort()) {
-    if (!name.endsWith(EXTENSION)) continue;
-    const stem = name.slice(0, -EXTENSION.length);
-    if (!isSafeStem(stem)) continue;
+    const stem = themeStemOf(name);
+    if (stem === null) continue;
     const file = path.join(realDir, name);
     try {
       const real = await realpath(file);

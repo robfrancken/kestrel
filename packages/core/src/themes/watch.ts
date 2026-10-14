@@ -1,8 +1,7 @@
 import { mkdirSync, readdirSync, watch, type FSWatcher } from 'node:fs';
 
-import { isCustomThemeName } from '@suite/contracts';
-
 import { debounce } from '../util/debounce';
+import { themeStemOf } from './paths';
 
 // Theming design §5: one non-recursive fs.watch on the themes folder, debounced per file (250 ms), so a burst of
 // writes from an editor is one refresh. A watcher that fails (the folder deleted, EPERM) is closed and armed again a
@@ -13,14 +12,6 @@ export interface ThemesWatcher {
 }
 
 const REARM_MS = 1000;
-const EXTENSION = '.json';
-
-/** The stem of a theme file's name, or null for anything else (temp files of atomic saves, hidden files). */
-function stemOf(name: string): string | null {
-  if (!name.endsWith(EXTENSION)) return null;
-  const stem = name.slice(0, -EXTENSION.length);
-  return isCustomThemeName(stem) ? stem : null;
-}
 
 export function watchThemes(
   dir: string,
@@ -69,13 +60,13 @@ export function watchThemes(
       return rearm();
     }
     for (const name of names) {
-      const stem = stemOf(name);
+      const stem = themeStemOf(name);
       if (stem !== null) known.add(stem);
     }
     if (again) for (const stem of known) report(stem);
     watcher.on('error', rearm);
     watcher.on('change', (_event, filename) => {
-      const stem = filename === null ? null : stemOf(String(filename));
+      const stem = filename === null ? null : themeStemOf(String(filename));
       if (stem !== null) report(stem);
     });
   };

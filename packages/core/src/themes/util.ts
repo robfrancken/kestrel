@@ -14,10 +14,11 @@ export function themeInvalid(
   return suiteError('THEME_INVALID', message, { data: line === undefined ? { reason } : { reason, line } });
 }
 
+/** A file-system error's code (ENOENT, EACCES…), if it has one. */
+export const errnoCode = (error: unknown): string | undefined =>
+  (error as NodeJS.ErrnoException | null)?.code;
+
 /** IO_ERROR for a file the user chose that can't be read; the message names the error code, not the path. */
 export function unreadable(error: unknown): SuiteErrorException {
-  return suiteError(
-    'IO_ERROR',
-    `The file could not be read (${(error as NodeJS.ErrnoException).code ?? 'error'})`,
-  );
+  return suiteError('IO_ERROR', `The file could not be read (${errnoCode(error) ?? 'error'})`);
 }
