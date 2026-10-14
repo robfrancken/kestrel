@@ -1,28 +1,13 @@
 // @vitest-environment node
-/// <reference types="node" />
-import { readFileSync } from 'node:fs';
-
+import { THEME_LADDER } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { BUILTIN_THEMES, themeVariables as variables } from '../src/themes';
+import { declarations, stylesCss as css } from './css';
 
 // Theming design §3 and the T2 plan's Review Focus 1: styles.css is the first paint before scripts run, so its
 // `:root` must be exactly Graphite Light and its `.dark` (over `:root`) exactly Graphite, the defaults
 // (design-language design DL1), and Tailwind must map every token, the design language's included.
-
-const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
-
-/** Custom properties declared directly in the first `<selector> { … }` block. */
-function declarations(selector: string): Map<string, string> {
-  const start = css.indexOf(`\n${selector} {`);
-  if (start === -1) throw new Error(`No "${selector}" block in styles.css`);
-  const body = css.slice(css.indexOf('{', start) + 1, css.indexOf('\n}', start));
-  const found = new Map<string, string>();
-  for (const match of body.matchAll(/(--[\w-]+):\s*([^;]+);/g)) {
-    if (match[1] && match[2]) found.set(match[1], match[2].trim());
-  }
-  return found;
-}
 
 const root = declarations(':root');
 const dark = declarations('.dark');
@@ -52,6 +37,35 @@ describe('styles.css matches the Graphite Light and Graphite themes', () => {
       expect(block.has('--warning')).toBe(true);
       expect(block.has('--success')).toBe(true);
     }
+  });
+});
+
+// Design-language D2 (Review Focus 2): every ladder rung is a Tailwind colour. A rung that is a token of its own is
+// mapped above; the others alias the shadcn token that holds them (THEME_LADDER). The spec's `accent` rung is
+// `accent-strong`, so `bg-accent` stays shadcn's hover surface.
+describe('the ladder in Tailwind', () => {
+  const ALIASES = {
+    '--color-frame': 'var(--sidebar)',
+    '--color-surface-1': 'var(--card)',
+    '--color-surface-2': 'var(--background)',
+    '--color-surface-3': 'var(--accent)',
+    '--color-line': 'var(--border)',
+    '--color-line-strong': 'var(--input)',
+    '--color-text': 'var(--foreground)',
+    '--color-text-2': 'var(--muted-foreground)',
+  };
+
+  it.each(Object.entries(ALIASES))('%s is %s', (name, value) => {
+    expect(themeInline.get(name)).toBe(value);
+  });
+
+  it.each(Object.entries(THEME_LADDER))('the %s rung is a colour on its token, %s', (rung, token) => {
+    const name = rung === 'accent' ? '--color-accent-strong' : `--color-${rung}`;
+    expect(themeInline.get(name)).toBe(`var(--${token})`);
+  });
+
+  it("leaves --color-accent on shadcn's accent", () => {
+    expect(themeInline.get('--color-accent')).toBe('var(--accent)');
   });
 });
 

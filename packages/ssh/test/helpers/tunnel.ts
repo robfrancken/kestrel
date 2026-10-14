@@ -1,3 +1,5 @@
+import type { EgressPurpose } from '@suite/contracts';
+import { createEgressGate, memoryLedgerSink } from '@suite/egress';
 import pg from 'pg';
 import { vi } from 'vitest';
 
@@ -13,7 +15,13 @@ export interface TestOptions extends SshTunnelOptions {
   verifyHostKey: ReturnType<typeof vi.fn<SshTunnelOptions['verifyHostKey']>>;
   getSecret: ReturnType<typeof vi.fn<SshTunnelOptions['getSecret']>>;
   keyboardInteractive: ReturnType<typeof vi.fn<SshTunnelOptions['keyboardInteractive']>>;
+  openSocket: ReturnType<typeof vi.fn<SshTunnelOptions['openSocket']>>;
 }
+
+// Hop 1's socket comes from an egress gate, as in the core. The test bastions are published on loopback, which the
+// gate allows without a rule.
+const gate = createEgressGate({ sink: memoryLedgerSink() });
+const purpose: EgressPurpose = { applet: 'core', reason: 'ssh test', source: { kind: 'tunnel', id: 'test' } };
 
 /** Tunnel options that accept exactly the test bastions' host keys and answer every secret from test/env/.env. */
 export function tunnelOptions(
@@ -38,6 +46,9 @@ export function tunnelOptions(
     ),
   );
   const keyboardInteractive = vi.fn<SshTunnelOptions['keyboardInteractive']>(answerTwoFactor);
+  const openSocket = vi.fn<SshTunnelOptions['openSocket']>((target, signal) =>
+    gate.connectTcp({ ...target, protocol: 'ssh' }, purpose, signal),
+  );
   return {
     hops,
     target,
@@ -47,6 +58,7 @@ export function tunnelOptions(
     verifyHostKey,
     getSecret,
     keyboardInteractive,
+    openSocket,
     onEvent: (event) => events.push(event),
     events,
     ...overrides,

@@ -12,7 +12,9 @@ import {
   type TestResult,
 } from '@suite/contracts';
 import type { DriverDescriptor } from '@suite/driver-api';
+import type { EgressGate } from '@suite/egress';
 
+import { connectionOwner, EGRESS_REASONS, endpointRules, standingGrant } from '../egress';
 import type {
   ConnectionManager,
   DriverRegistry,
@@ -43,6 +45,8 @@ export interface ConnectionManagerDeps {
   logger: Logger;
   prompts: PromptManager;
   ssh: SshApi;
+  /** The core's egress gate (suite principles §3.2): every socket a connection opens comes from it. */
+  egress: EgressGate;
   /** `brand.name`; sent to the server as the client's application name. */
   applicationName: string;
   readFile?: (path: string) => Promise<string>;
@@ -62,6 +66,11 @@ export interface RuntimeConnectionManager extends ConnectionManager {
   releaseOrigin(origin: OriginPort): Promise<void>;
   /** The open runtime of a connection; NOT_FOUND when it isn't open. */
   ready(connectionId: string): ConnectionRuntime;
+  /**
+   * The connection was edited to reach another endpoint, or deleted (suite principles §3.2): its egress rules end now,
+   * unless an open runtime still works on them; then they end when it closes.
+   */
+  forgetEndpoint(connectionId: string): void;
   maxSessions(): number;
   debugState(): unknown[];
 }
@@ -74,7 +83,7 @@ const hopSecret = (hop: number, kind: 'password' | 'passphrase') =>
  * opened it and closed when the last one lets go.
  */
 export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeConnectionManager {
-  const { store, secrets, drivers, events, logger } = deps;
+  const { store, secrets, drivers, events, logger, egress } = deps;
   const readFile = deps.readFile ?? ((path: string) => readFileFromDisk(path, 'utf8'));
   const runtimes = new Map<string, ConnectionRuntime>();
   const opening = new Map<string, Promise<ConnectionInfo>>();
@@ -127,6 +136,9 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
       if (controller.signal.aborted || runtimes.get(config.id) !== runtime)
         throw suiteError('CANCELLED', 'The connection was closed while it was opening');
     };
+    // The connection's rules (suite principles §3.2): registered just before it connects, replaced on each open,
+    // revoked when it's changed or deleted.
+    const grant = standingGrant(egress, connectionOwner(config.id), 'database');
     try {
       if (previous) await previous.shutdown();
       runtime.setState('opening');
@@ -137,6 +149,7 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
           connectionId: config.id,
           descriptor,
           origin,
+          grant,
           signal: attempt,
           getSecret: (hop, kind) => secrets.get(config.id, hopSecret(hop, kind), origin, attempt),
           onEvent: (event) => {
@@ -156,6 +169,8 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
       // Captured once: a connection with hops never falls back to connecting directly.
       const tunnel = runtime.tunnel;
       if (hops.length > 0 && !tunnel) throw suiteError('CANCELLED', 'The SSH tunnel is gone');
+      if (!tunnel) grant.allow(endpointRules(config, descriptor.info.defaultPort), EGRESS_REASONS.database);
+      const socketFactory = () => egress.socket(grant.purpose(EGRESS_REASONS.database));
       runtime.setState('connecting');
       runtime.password = seal(await secrets.get(config.id, 'dbPassword', origin, attempt));
       stillWanted();
@@ -175,6 +190,7 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
               settings: settings(),
               applicationName: deps.applicationName,
               readFile,
+              socketFactory,
             },
           ),
       };
@@ -244,6 +260,8 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
     runtimes.delete(connectionId);
     runtime.abortOpen?.();
     await runtime.shutdown();
+    // Nothing connects for it any more: its next open registers what its configuration needs then.
+    standingGrant(egress, connectionOwner(connectionId), 'database').end();
     runtime.setState('closed');
     logger.info('Connection closed', { connectionId });
   };
@@ -307,9 +325,18 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
     async toolEndpoint(connectionId, database, origin) {
       if (!manager.info(connectionId)) await manager.open(connectionId, origin);
       const runtime = ready(connectionId);
-      const { config, tunnel } = runtime;
+      const { config, tunnel, descriptor } = runtime;
+      const host = tunnel ? tunnel.localHost : (config.host ?? 'localhost');
+      const port = tunnel ? tunnel.localPort : (config.port ?? descriptor.info.defaultPort);
+      // The tool (pg_dump, mysqldump) connects from its own process, so the ledger lists it here (suite principles
+      // §3.2); a host nothing allows is refused like any socket.
+      if ((tunnel || (config.socketPath === null && config.file === null)) && port !== null)
+        egress.noteUse(
+          { host, port, protocol: 'tcp' },
+          { applet: 'database', reason: EGRESS_REASONS.tool, source: connectionOwner(connectionId) },
+        );
       return {
-        host: tunnel ? tunnel.localHost : (config.host ?? 'localhost'),
+        host,
         port: tunnel ? tunnel.localPort : config.port,
         socketPath: tunnel ? null : config.socketPath,
         user: config.user,
@@ -334,9 +361,14 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
     },
 
     ready,
+    forgetEndpoint(connectionId) {
+      const state = runtimes.get(connectionId)?.state;
+      if (state === undefined || state === 'error' || state === 'closed')
+        egress.revokeOwner(connectionOwner(connectionId));
+    },
     maxSessions,
     debugState: () => [...runtimes.values()].map((r) => r.debugState()),
   };
-  registerInternals(manager, deps.prompts, deps.ssh);
+  registerInternals(manager, deps.prompts, deps.ssh, egress);
   return manager;
 }

@@ -24,8 +24,11 @@ export function applyThemeToElement(root: HTMLElement, theme: ResolvedTheme): vo
   root.classList.toggle('dark', theme.kind === 'dark');
 }
 
-/** The theme's background as '#rrggbb' for the native window; a translucent one over white or black by kind. */
+/**
+ * The native window's background as '#rrggbb': the theme's frame (the `sidebar` token), the colour around the inset
+ * panel, so a new window's first frame matches the title bar. A translucent one goes over white or black by kind.
+ */
 export function themeBackgroundHex(theme: ResolvedTheme): string {
   const canvas = theme.kind === 'dark' ? { r: 0, g: 0, b: 0, a: 1 } : { r: 1, g: 1, b: 1, a: 1 };
-  return toHex(over(parseColor(theme.tokens.background) ?? canvas, canvas));
+  return toHex(over(parseColor(theme.tokens.sidebar) ?? canvas, canvas));
 }

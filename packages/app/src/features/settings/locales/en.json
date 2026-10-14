@@ -38,6 +38,8 @@
       "dark": "Dark",
       "compact": "Compact",
       "comfortable": "Comfortable",
+      "crisp": "Crisp",
+      "soft": "Soft",
       "stable": "Stable",
       "beta": "Beta",
       "upper": "UPPER CASE",
@@ -84,9 +86,17 @@
           "label": "Density",
           "description": "Compact fits more rows and controls on screen."
         },
+        "shape": {
+          "label": "Shape",
+          "description": "Crisp has tight corners; Soft rounds controls, menus and dialogs more."
+        },
         "uiFontSize": {
           "label": "Interface font size",
           "description": "Text size of menus, lists and dialogs, in pixels."
+        },
+        "reducedMotion": {
+          "label": "Reduce motion",
+          "description": "Turn off animations, even when your operating system allows them."
         },
         "lightTheme": {
           "label": "Light theme",
@@ -116,7 +126,7 @@
       "editor": {
         "fontFamily": {
           "label": "Editor font family",
-          "description": "Leave empty to use the system monospace font."
+          "description": "Leave empty to use Geist Mono, the default."
         },
         "fontSize": {
           "label": "Editor font size",
@@ -146,7 +156,7 @@
       "grid": {
         "fontFamily": {
           "label": "Grid font family",
-          "description": "Leave empty to use the system monospace font."
+          "description": "Leave empty to use Geist Mono, the default."
         },
         "fontSize": {
           "label": "Grid font size",
@@ -296,7 +306,7 @@
       }
     },
     "privacy": {
-      "statement": "{brand} has no telemetry. It connects only to your databases, your SSH hosts, and GitHub to check for updates (if enabled).",
+      "statement": "{brand} has no telemetry. It connects only to what you configured or explicitly started: your databases, your SSH hosts and Servers, and GitHub to check for updates (if enabled). Settings → Network lists every host it has connected to.",
       "logsTitle": "Logs",
       "logsPath": "Log files are in {path}",
       "openLogs": "Open logs folder",
@@ -329,6 +339,70 @@
         "solarized-dark": "Solarized dark",
         "nord": "Nord",
         "dracula": "Dracula-style"
+      },
+      "custom": "Custom",
+      "problemCount": "{count} problem | {count} problems",
+      "problem": {
+        "syntax": "The file doesn’t read as JSON (line {line}), so its last good version is used.",
+        "invalidColor": "{key} isn’t a colour this app can read.",
+        "unknownKey": "{key} isn’t a theme setting and is ignored.",
+        "unknownBase": "“extends” doesn’t name a built-in theme, so the default one is used.",
+        "textContrast": "{key} on {against} has a contrast of {ratio}:1; text needs {required}:1.",
+        "nonTextContrast": "{key} on {against} has a contrast of {ratio}:1; it needs {required}:1.",
+        "envContrast": "{key} on {against} has a contrast of {ratio}:1; badge text needs {required}:1.",
+        "envHue": "{key} must stay red, so production stays unmistakable.",
+        "replaced": "It was replaced by the base theme’s colour.",
+        "envWash": "{key} is too opaque to be a faint wash; it may be at most 18% opaque."
+      },
+      "error": {
+        "syntax": "The file isn’t valid JSON (line {line}).",
+        "notATheme": "The file isn’t a colour theme.",
+        "tooLarge": "The file is too large.",
+        "tooManyEntries": "The extension holds too many files.",
+        "unsafeEntry": "The extension holds files in unsafe places, so it wasn’t read.",
+        "nestedArchive": "The extension holds another archive, so it wasn’t read.",
+        "noThemes": "The extension has no colour themes.",
+        "unsupportedType": "Only .json and .vsix files can be imported.",
+        "io": "The file couldn’t be read."
+      },
+      "import": {
+        "button": "Import VS Code theme…",
+        "dialogTitle": "Import a VS Code theme",
+        "filter": "VS Code themes",
+        "failed": "Couldn’t import the theme",
+        "browserOnly": "Importing a theme needs the desktop app."
+      },
+      "importDialog": {
+        "title": "Import theme",
+        "description": "Check the converted theme, then save it to your themes folder.",
+        "pick": "Theme",
+        "name": "Name",
+        "fileName": "File name",
+        "problems": "Problems",
+        "noProblems": "No problems found.",
+        "exists": "{file} already exists. Replace it?",
+        "cancel": "Cancel",
+        "save": "Save",
+        "replace": "Replace",
+        "saved": "Theme “{name}” saved"
+      },
+      "newFromCurrent": {
+        "button": "New from current…",
+        "name": "{name} copy",
+        "done": "Theme “{name}” created in your themes folder",
+        "failed": "Couldn’t create the theme",
+        "noName": "No free file name was found."
+      },
+      "openFolder": {
+        "button": "Open themes folder",
+        "failed": "Couldn’t open the themes folder"
+      },
+      "remove": {
+        "button": "Remove…",
+        "title": "Remove theme?",
+        "message": "“{name}” will be deleted from your themes folder.",
+        "confirm": "Remove",
+        "failed": "Couldn’t remove the theme"
       }
     },
     "protection": {

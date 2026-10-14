@@ -7,6 +7,7 @@ import { defineConfig } from 'electron-vite';
 import type { Plugin } from 'vite';
 
 import { asciiSource } from './build/ascii-source.mjs';
+import { CSP_PLACEHOLDER, rendererCsp } from './src/shared/csp';
 
 /**
  * Runtime dependencies the core needs only once a session uses their driver or an SSH tunnel (PERF-2, #62): instead
@@ -54,6 +55,18 @@ function asciiOutput(): Plugin {
   };
 }
 
+/** Writes the renderer's CSP into index.html: the dev server's WebSocket is allowed only when serving (§3.3). */
+function rendererCspPlugin(): Plugin {
+  let dev = false;
+  return {
+    name: 'suite:renderer-csp',
+    configResolved(config) {
+      dev = config.command === 'serve';
+    },
+    transformIndexHtml: (html) => html.replace(CSP_PLACEHOLDER, rendererCsp({ dev })),
+  };
+}
+
 // Workspace packages are devDependencies, so electron-vite bundles them.
 // Runtime `dependencies` (native or large modules) stay external and ship in node_modules.
 export default defineConfig({
@@ -82,7 +95,7 @@ export default defineConfig({
   // The renderer is the Vue app shell from @suite/app (WP 1.8): Vue SFCs and the ui-kit's Tailwind styles.
   renderer: {
     root: resolve(__dirname, 'src/renderer'),
-    plugins: [vue(), tailwindcss()],
+    plugins: [vue(), tailwindcss(), rendererCspPlugin()],
     build: {
       // electron-vite leaves the renderer unminified; minified, the start-up chunks are half the size, and so is
       // what the renderer keeps of them in memory (the source and the web cache's copy; PERF-2, #62).

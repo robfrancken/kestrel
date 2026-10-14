@@ -86,6 +86,7 @@ describe('serveMainRpc', () => {
     const stop = serveMainRpc(
       mainSide,
       createSecretService(fakeSafeStorage({ backend: 'basic_text' }), 'linux'),
+      { ledger: () => [] },
     );
     const main = createMainClient(coreSide);
     const { ciphertext } = await main.main.secrets.encrypt({ plaintext: 'hunter2' });
@@ -97,7 +98,9 @@ describe('serveMainRpc', () => {
 
   it('answers SECRET_UNAVAILABLE as an RPC error', async () => {
     const [coreSide, mainSide] = createMemoryPair();
-    const stop = serveMainRpc(mainSide, createSecretService(fakeSafeStorage({ available: false }), 'linux'));
+    const stop = serveMainRpc(mainSide, createSecretService(fakeSafeStorage({ available: false }), 'linux'), {
+      ledger: () => [],
+    });
     const main = createMainClient(coreSide);
     await expect(main.main.secrets.encrypt({ plaintext: 'x' })).rejects.toMatchObject({
       code: 'SECRET_UNAVAILABLE',

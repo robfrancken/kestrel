@@ -1,3 +1,5 @@
+import type { Socket } from 'node:net';
+
 import { suiteError } from '@suite/contracts';
 import type { DriverSession, ExecuteOptions } from '@suite/driver-api';
 import pg from 'pg';
@@ -25,13 +27,19 @@ interface RawConnection {
 
 const CANCEL_TIMEOUT_MS = 5000;
 
-/** Asks the server to cancel whatever `client`'s backend is running. Never rejects. */
-export function sendCancelRequest(client: pg.Client): Promise<void> {
+/**
+ * Asks the server to cancel whatever `client`'s backend is running, over a socket from `socketFactory` when the
+ * session has one (the core's egress gate). Never rejects.
+ */
+export function sendCancelRequest(client: pg.Client, socketFactory?: () => Socket): Promise<void> {
   const target = client as unknown as CancelTarget;
   if (target.processID === null || target.secretKey === null) return Promise.resolve();
   const { processID, secretKey } = target;
   return new Promise((resolve) => {
-    const con = new pg.Connection() as unknown as RawConnection;
+    const unix = target.host.startsWith('/');
+    const con = new pg.Connection(
+      socketFactory && !unix ? { stream: () => socketFactory() } : undefined,
+    ) as unknown as RawConnection;
     const done = () => {
       clearTimeout(timer);
       con.stream.destroy();
@@ -41,7 +49,7 @@ export function sendCancelRequest(client: pg.Client): Promise<void> {
     con.on('error', done);
     con.on('end', done);
     con.once('connect', () => con.cancel(processID, secretKey));
-    if (target.host.startsWith('/')) con.connect(`${target.host}/.s.PGSQL.${target.port}`);
+    if (unix) con.connect(`${target.host}/.s.PGSQL.${target.port}`);
     else con.connect(target.port, target.host);
   });
 }

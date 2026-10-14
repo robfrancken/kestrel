@@ -10,9 +10,9 @@ import {
   type UiToken,
 } from '@suite/contracts';
 
-// Design-language D1: the tokens D1 added, derived from each built-in's own until D2 (the Graphite twins) and D5
-// (every other built-in) author them on the ladder. Nothing looks different: no existing token changes, and the
-// five new ids copy their kind's Graphite twin, hidden from Settings, axe and the gallery. D5 deletes this file.
+// Design-language D1: the tokens D1 added, derived from each legacy palette's own until D5 authors it on the ladder
+// (D2 did the Graphite twins). Nothing looks different: no existing token changes, and the five new ids copy their
+// kind's Graphite twin, hidden from Settings, axe and the gallery. D5 deletes this file.
 
 /** Each UI token D1 added, and the existing token it copies for now. */
 const COPIES = {
@@ -80,6 +80,19 @@ export const PENDING_THEME_IDS: ReadonlySet<BuiltinThemeId> = new Set<BuiltinThe
   'glacier',
   'plum',
   'paper',
+]);
+
+/**
+ * Built-ins still on withInterimTokens until D5 writes them on the ladder: they keep passing the theming spec's
+ * validator rules, not yet the design language's (validate.ts).
+ */
+export const LEGACY_PALETTE_IDS: ReadonlySet<BuiltinThemeId> = new Set<BuiltinThemeId>([
+  'hc-light',
+  'hc-dark',
+  'solarized-light',
+  'solarized-dark',
+  'nord',
+  'dracula',
 ]);
 
 /** The built-ins Settings, axe and the gallery show: every one but the pending ones, in BUILTIN_THEME_IDS order. */

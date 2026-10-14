@@ -5,7 +5,16 @@ import { CONNECTION_IDS } from './connections';
 
 // Fixture sets, picked with ?scenario=<name> (spec 03 §13).
 
-export const SCENARIO_NAMES = ['default', 'empty', 'huge', 'slow', 'errors', 'projects', 'code'] as const;
+export const SCENARIO_NAMES = [
+  'default',
+  'empty',
+  'huge',
+  'slow',
+  'errors',
+  'projects',
+  'code',
+  'themes',
+] as const;
 export type ScenarioName = (typeof SCENARIO_NAMES)[number];
 
 export interface Scenario {
@@ -18,6 +27,8 @@ export interface Scenario {
   projects: boolean;
   /** Start with the code applet's scratchpads (run-code design §7 "Mock core"); needs `projects`. */
   code: boolean;
+  /** Start with two custom themes, one of them with problems (theming design §5). */
+  customThemes: boolean;
   /** Delay before every method answers. */
   latency(rng: Rng): number;
   /** Delay between connection-state steps while opening. */
@@ -57,6 +68,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     huge: false,
     projects: false,
     code: false,
+    customThemes: false,
     latency: none,
     stepMs: 20,
     connectFailures: {},
@@ -68,6 +80,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     huge: false,
     projects: false,
     code: false,
+    customThemes: false,
     latency: none,
     stepMs: 20,
     connectFailures: {},
@@ -79,6 +92,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     huge: true,
     projects: false,
     code: false,
+    customThemes: false,
     latency: none,
     stepMs: 20,
     connectFailures: {},
@@ -90,6 +104,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     huge: false,
     projects: false,
     code: false,
+    customThemes: false,
     latency: (rng) => 200 + Math.floor(rng() * 1800),
     stepMs: 600,
     connectFailures: {},
@@ -101,6 +116,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     huge: false,
     projects: false,
     code: false,
+    customThemes: false,
     latency: none,
     stepMs: 20,
     connectFailures: ERRORS,
@@ -117,6 +133,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     huge: false,
     projects: true,
     code: false,
+    customThemes: false,
     latency: none,
     stepMs: 20,
     connectFailures: {},
@@ -128,6 +145,19 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     huge: false,
     projects: true,
     code: true,
+    customThemes: false,
+    latency: none,
+    stepMs: 20,
+    connectFailures: {},
+    queryFailure: null,
+  },
+  themes: {
+    name: 'themes',
+    fixtures: true,
+    huge: false,
+    projects: false,
+    code: false,
+    customThemes: true,
     latency: none,
     stepMs: 20,
     connectFailures: {},

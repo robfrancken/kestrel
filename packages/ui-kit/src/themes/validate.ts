@@ -11,6 +11,7 @@ import {
 
 import { builtinTheme, isBuiltinThemeId } from './builtins';
 import { contrastRatio, over, parseColor, toOklch, type Rgba } from './color';
+import { LEGACY_PALETTE_IDS } from './interim';
 import { resolveTheme } from './resolve';
 
 // The theme validator (theming design §4, §10): pure, used by the renderer, the core and tests. Built-ins must pass
@@ -22,10 +23,45 @@ export interface ValidateOptions {
   textRatio?: number;
   /** `border` and `input` are decorative separators, exempt from 3:1 (default); false holds them to it. */
   decorativeBorders?: boolean;
+  /**
+   * Apply the design language's rules (its text and non-text pairs, the pill text, the wash, production-text's hue).
+   * Defaults to on, except over a legacy palette (LEGACY_PALETTE_IDS), which keeps only the theming spec's rules until
+   * D5 writes it on the ladder; a custom theme extending one is held to what its base is. D5 deletes the exception.
+   */
+  designRules?: boolean;
 }
 
-/** `group.token` keys: text, then the background it sits on (a translucent one is composited over the background). */
-export const TEXT_PAIRS = [
+/**
+ * `group.token` keys: text, the background it sits on, and the page under that background (`tokens.background` when
+ * left out). A translucent background is composited over its page, itself over the background.
+ */
+type Pair = readonly [text: string, background: string, page?: string];
+
+const ENV_TAGS = EnvironmentTagSchema.options;
+
+/** The design language's text pairs (design-language design §2.2): the ladder's text tiers, pills and syntax. */
+export const DESIGN_TEXT_PAIRS: readonly Pair[] = [
+  ['tokens.text-3', 'tokens.background'],
+  ['tokens.text-3', 'tokens.sidebar'],
+  ['tokens.text-3', 'tokens.card'],
+  ['tokens.muted-foreground', 'tokens.sidebar'],
+  ['tokens.muted-foreground', 'tokens.card'],
+  // The active rail tile: accent-soft on the frame.
+  ['tokens.accent-strong', 'tokens.accent-soft', 'tokens.sidebar'],
+  ['tokens.accent-strong', 'tokens.background'],
+  ['tokens.success', 'tokens.success-soft'],
+  ['tokens.warning', 'tokens.warning-soft'],
+  ['tokens.danger', 'tokens.danger-soft'],
+  ['tokens.neutral', 'tokens.neutral-soft'],
+  ['tokens.destructive', 'tokens.background'],
+  ['grid.null', 'grid.selection'],
+  ...['keyword', 'string', 'number', 'function', 'comment', 'operator'].map(
+    (token) => [`editor.${token}`, 'tokens.background'] as const,
+  ),
+];
+
+/** The theming spec's text pairs. */
+const THEMING_TEXT_PAIRS: readonly Pair[] = [
   ['tokens.foreground', 'tokens.background'],
   ['tokens.muted-foreground', 'tokens.muted'],
   ['tokens.muted-foreground', 'grid.selection'],
@@ -34,17 +70,35 @@ export const TEXT_PAIRS = [
   ['tokens.sidebar-foreground', 'tokens.sidebar'],
   ['tokens.warning', 'tokens.background'],
   ['tokens.success', 'tokens.background'],
-] as const satisfies readonly (readonly [text: string, background: string])[];
+];
 
-const ENV_TAGS = EnvironmentTagSchema.options;
+/** Text pairs: the theming spec's, then the design language's. */
+export const TEXT_PAIRS: readonly Pair[] = [...THEMING_TEXT_PAIRS, ...DESIGN_TEXT_PAIRS];
 
-/** Non-text colours that must stand out from the background at 3:1 (WCAG 1.4.11). */
-export const NON_TEXT_PAIRS: readonly (readonly [string, string])[] = [
+/** The design language's non-text pairs: the selection marks, and the cues' hairline and dots on the frame. */
+export const DESIGN_NON_TEXT_PAIRS: readonly Pair[] = [
+  ['tokens.selection-bar', 'tokens.background'],
+  ['grid.active-cell', 'tokens.background'],
+  ...ENV_TAGS.map((tag) => [`env.${tag}`, 'tokens.sidebar'] as const),
+];
+
+/** The theming spec's non-text pairs. */
+const THEMING_NON_TEXT_PAIRS: readonly Pair[] = [
   ['tokens.border', 'tokens.background'],
   ['tokens.input', 'tokens.background'],
   ['tokens.ring', 'tokens.background'],
   ...ENV_TAGS.map((tag) => [`env.${tag}`, 'tokens.background'] as const),
 ];
+
+/** Non-text colours that must stand out from what they sit on at 3:1 (WCAG 1.4.11). */
+export const NON_TEXT_PAIRS: readonly Pair[] = [...THEMING_NON_TEXT_PAIRS, ...DESIGN_NON_TEXT_PAIRS];
+
+/** The most opaque an environment's `-soft` wash may be (design-language design §3 item 5). */
+export const ENV_WASH_MAX_ALPHA = 0.18;
+/** The surfaces an environment pill sits on: the title bar's frame and cards (Settings, the Projects UI). */
+const PILL_SURFACES = ['tokens.sidebar', 'tokens.card'] as const;
+/** Each tag's tokens, replaced together by the base's when one of them breaks a safety rule. */
+const ENV_SET = ['', '-foreground', '-soft', '-border', '-text'] as const;
 
 const DECORATIVE = new Set(['tokens.border', 'tokens.input']);
 const NON_TEXT_RATIO = 3;
@@ -80,8 +134,9 @@ function isRed(color: Rgba): boolean {
 const twoDecimals = (ratio: number): number => Math.floor(ratio * 100) / 100;
 
 /**
- * Checks `input` against the rules of theming design §4 and fills it from `base` (normally `baseFor(input)`).
- * Problems come in rule order: unknown keys, base, colours, text contrast, non-text contrast, badge text, hue.
+ * Checks `input` against the rules of theming design §4 and design-language design §2.2 and §3 item 5, and fills it
+ * from `base` (normally `baseFor(input)`). Problems come in rule order: unknown keys, base, colours, text contrast,
+ * non-text contrast, badge text, pill text, wash, hue.
  */
 export function validateTheme(
   input: Input,
@@ -90,6 +145,7 @@ export function validateTheme(
 ): { theme: ResolvedTheme; problems: ThemeProblem[] } {
   const textRatio = options.textRatio ?? 4.5;
   const decorativeBorders = options.decorativeBorders ?? true;
+  const designRules = options.designRules ?? !(isBuiltinThemeId(base.id) && LEGACY_PALETTE_IDS.has(base.id));
   const problems: ThemeProblem[] = [];
 
   // Unknown keys: reported, ignored.
@@ -128,14 +184,16 @@ export function validateTheme(
     return (theme[group] as Record<string, string>)[token] ?? '';
   };
   const background = parseColor(theme.tokens.background) ?? { r: 1, g: 1, b: 1, a: 1 };
-  /** A colour as shown: composited over the background, so translucent values measure what's on screen. */
-  const shown = (key: string): Rgba => over(parseColor(raw(key)) ?? background, background);
-  /** `key` on the surface `against`: a translucent `key` is composited over that surface, not the page. */
-  const ratio = (key: string, against: string): number =>
-    contrastRatio(parseColor(raw(key)) ?? background, shown(against));
+  const color = (key: string): Rgba => parseColor(raw(key)) ?? background;
+  /** A colour as shown on `page`: composited over it, itself over the background, so translucency measures what's on screen. */
+  const shown = (key: string, page = 'tokens.background'): Rgba =>
+    over(color(key), page === 'tokens.background' ? background : shown(page));
+  /** `key` on the surface `against` (over `page`): a translucent `key` is composited over that surface, not the page. */
+  const ratio = (key: string, against: string, page?: string): number =>
+    contrastRatio(color(key), shown(against, page));
 
-  for (const [text, against] of TEXT_PAIRS) {
-    const measured = ratio(text, against);
+  for (const [text, against, page] of designRules ? TEXT_PAIRS : THEMING_TEXT_PAIRS) {
+    const measured = ratio(text, against, page);
     if (measured < textRatio) {
       problems.push(
         problem('textContrast', text, { against, ratio: twoDecimals(measured), required: textRatio }),
@@ -147,9 +205,9 @@ export function validateTheme(
   const unsafeEnv = new Set<string>();
   const replace = !isBuiltinThemeId(input.id);
 
-  for (const [key, against] of NON_TEXT_PAIRS) {
+  for (const [key, against, page] of designRules ? NON_TEXT_PAIRS : THEMING_NON_TEXT_PAIRS) {
     if (decorativeBorders && DECORATIVE.has(key)) continue;
-    const measured = ratio(key, against);
+    const measured = ratio(key, against, page);
     if (measured >= NON_TEXT_RATIO) continue;
     const env = key.startsWith('env.');
     if (env) unsafeEnv.add(key.slice('env.'.length));
@@ -177,14 +235,39 @@ export function validateTheme(
     );
   }
 
-  if (!isRed(shown('env.production'))) {
+  // The pill's text on its wash, wherever the pill sits: the lower of the two surfaces is reported.
+  for (const tag of designRules ? ENV_TAGS : []) {
+    const measured = Math.min(
+      ...PILL_SURFACES.map((page) => ratio(`env.${tag}-text`, `env.${tag}-soft`, page)),
+    );
+    if (measured >= ENV_TEXT_RATIO) continue;
+    unsafeEnv.add(tag);
+    problems.push(
+      problem('envContrast', `env.${tag}-text`, {
+        against: `env.${tag}-soft`,
+        ratio: twoDecimals(measured),
+        required: ENV_TEXT_RATIO,
+        replaced: replace,
+      }),
+    );
+  }
+
+  for (const tag of designRules ? ENV_TAGS : []) {
+    if (color(`env.${tag}-soft`).a <= ENV_WASH_MAX_ALPHA) continue;
+    unsafeEnv.add(tag);
+    problems.push(problem('envWash', `env.${tag}-soft`, { replaced: replace }));
+  }
+
+  for (const key of designRules ? ['env.production', 'env.production-text'] : ['env.production']) {
+    if (isRed(shown(key))) continue;
     unsafeEnv.add('production');
-    problems.push(problem('envHue', 'env.production', { replaced: replace }));
+    problems.push(problem('envHue', key, { replaced: replace }));
   }
 
   if (replace) {
     for (const tag of unsafeEnv) {
-      for (const token of [tag, `${tag}-foreground`] as const) {
+      for (const suffix of ENV_SET) {
+        const token = `${tag}${suffix}`;
         (theme.env as Record<string, string>)[token] = (base.env as Record<string, string>)[token] ?? '';
       }
     }

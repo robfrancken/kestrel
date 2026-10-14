@@ -222,10 +222,10 @@ describe('console row height', () => {
   it('follows density and the UI font size', async () => {
     await openPanel();
     await emit({ sql: 'SELECT 1' });
-    expect(rows()[0]?.style.height).toBe('24px');
+    expect(rows()[0]?.style.height).toBe('28px');
     await app!.shell.core.client.settings.set({ key: 'appearance.density', value: 'comfortable' });
     await app!.shell.core.client.settings.set({ key: 'appearance.uiFontSize', value: 16 });
     await settle();
-    expect(rows()[0]?.style.height).toBe('34px');
+    expect(rows()[0]?.style.height).toBe('39px'); // 32 px comfortable × 16 / 13 (design-language D2 row heights)
   });
 });

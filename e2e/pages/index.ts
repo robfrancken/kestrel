@@ -6,6 +6,7 @@ import { Editor } from './editor';
 import { Explorer } from './explorer';
 import { Grid } from './grid';
 import { JobsPanel } from './jobs';
+import { Network } from './network';
 import { OpenAnything } from './open-anything';
 import { RowDetail } from './row-detail';
 import { Safety } from './safety';
@@ -24,6 +25,7 @@ export {
   Explorer,
   Grid,
   JobsPanel,
+  Network,
   OpenAnything,
   Prompts,
   ReviewSqlDialog,
@@ -51,6 +53,7 @@ export function pagesFor(page: Page) {
     jobs: new JobsPanel(page),
     safety: new Safety(page),
     settings: new Settings(page),
+    network: new Network(page),
     structure: new Structure(page),
   };
 }

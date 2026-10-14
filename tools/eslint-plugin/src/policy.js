@@ -8,7 +8,9 @@ export const ALLOWED_DEPENDENCIES = /** @type {Readonly<Record<string, readonly 
   'driver-postgres': ['driver-api', 'contracts', 'sql-tools'],
   'driver-mysql': ['driver-api', 'contracts', 'sql-tools'],
   'driver-sqlite': ['driver-api', 'contracts', 'sql-tools'],
-  ssh: ['contracts'],
+  // The egress gate (suite principles §3.2): only the processes that open connections import it.
+  egress: ['contracts'],
+  ssh: ['contracts', 'egress'],
   core: [
     'contracts',
     'rpc',
@@ -16,6 +18,7 @@ export const ALLOWED_DEPENDENCIES = /** @type {Readonly<Record<string, readonly 
     'driver-postgres',
     'driver-mysql',
     'driver-sqlite',
+    'egress',
     'ssh',
     'sql-tools',
     'ui-kit',
@@ -25,7 +28,7 @@ export const ALLOWED_DEPENDENCIES = /** @type {Readonly<Record<string, readonly 
   grid: ['ui-kit', 'contracts'],
   'sql-editor': ['ui-kit', 'contracts', 'sql-tools'],
   app: ['ui-kit', 'grid', 'sql-editor', 'contracts', 'rpc', 'sql-tools', 'mock-core'],
-  desktop: ['core', 'app', 'contracts', 'rpc'],
+  desktop: ['core', 'app', 'contracts', 'rpc', 'egress'],
 });
 
 /**
