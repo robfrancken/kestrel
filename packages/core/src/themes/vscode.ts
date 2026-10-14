@@ -8,6 +8,7 @@ import {
 } from '@suite/contracts';
 import { contrastRatio, parseColor } from '@suite/ui-kit/themes';
 
+import { isRecord } from './util';
 import { VSCODE_COLOR_MAP, VSCODE_SCOPE_MAP } from './vscode-map';
 
 // Theming design §5, §10: converting a VS Code colour theme to a {brand} theme file. Only the mapped colours are
@@ -39,9 +40,6 @@ const BASE_OF: Readonly<Record<VsCodeType, BuiltinThemeId>> = {
 const NAME_MAX = 64;
 const WHITE = { r: 1, g: 1, b: 1, a: 1 };
 const BLACK = { r: 0, g: 0, b: 0, a: 1 };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** `#rgb` → `#rrggbb`, `#rgba` → `#rrggbbaa`, `#rrggbb(aa)` kept; lower case. Anything else → null. */
 export function normalizeVsCodeColor(value: string): string | null {

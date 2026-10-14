@@ -2,10 +2,11 @@ import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { Readable } from 'node:stream';
 
-import { suiteError, type SuiteErrorException, type ThemeInvalidReason } from '@suite/contracts';
+import type { SuiteErrorException } from '@suite/contracts';
 import yauzl from 'yauzl';
 
 import { parseJsonc } from './jsonc';
+import { isRecord, themeInvalid, unreadable } from './util';
 import { mergeVsCodeThemes, type VsCodeTheme } from './vscode';
 
 // Theming design §5: a .vsix is a zip. Only extension/package.json and the theme files it lists under
@@ -39,9 +40,6 @@ const TYPE_OF_UI_THEME: Readonly<Record<string, VsCodeTheme['type']>> = {
   'hc-light': 'hcLight',
 };
 
-const invalid = (reason: ThemeInvalidReason, message: string, line?: number) =>
-  suiteError('THEME_INVALID', message, { data: line === undefined ? { reason } : { reason, line } });
-
 /** yauzl's own checks of entry names, which it reports as errors while reading the central directory. */
 const UNSAFE_NAME = /^(?:invalid characters in fileName|absolute path|invalid relative path)/;
 
@@ -59,10 +57,10 @@ function insideExtension(name: string): string | null {
 /** Why an entry name is refused, given the names seen before it; null when it is fine. */
 function nameProblem(name: string, seen: ReadonlyMap<string, unknown>): SuiteErrorException | null {
   if (!ROOT_FILES.has(name) && insideExtension(name) !== name) {
-    return invalid('unsafeEntry', 'The archive has an entry outside extension/');
+    return themeInvalid('unsafeEntry', 'The archive has an entry outside extension/');
   }
-  if (seen.has(name)) return invalid('unsafeEntry', 'The archive has two entries with one name');
-  if (NESTED_ARCHIVE.test(name)) return invalid('nestedArchive', 'The archive holds another archive');
+  if (seen.has(name)) return themeInvalid('unsafeEntry', 'The archive has two entries with one name');
+  if (NESTED_ARCHIVE.test(name)) return themeInvalid('nestedArchive', 'The archive holds another archive');
   return null;
 }
 
@@ -72,12 +70,9 @@ async function open(file: string): Promise<Archive> {
   try {
     size = (await stat(file)).size;
   } catch (error) {
-    throw suiteError(
-      'IO_ERROR',
-      `The file could not be read (${(error as NodeJS.ErrnoException).code ?? 'error'})`,
-    );
+    throw unreadable(error);
   }
-  if (size > VSIX_LIMITS.archiveBytes) throw invalid('tooLarge', 'The archive is larger than 20 MB');
+  if (size > VSIX_LIMITS.archiveBytes) throw themeInvalid('tooLarge', 'The archive is larger than 20 MB');
   let zip: yauzl.ZipFile;
   try {
     zip = await yauzl.openPromise(file, {
@@ -87,11 +82,11 @@ async function open(file: string): Promise<Archive> {
       strictFileNames: true,
     });
   } catch {
-    throw invalid('notATheme', 'The file is not a zip archive');
+    throw themeInvalid('notATheme', 'The file is not a zip archive');
   }
   try {
     if (zip.entryCount > VSIX_LIMITS.entries) {
-      throw invalid('tooManyEntries', `The archive has more than ${VSIX_LIMITS.entries} entries`);
+      throw themeInvalid('tooManyEntries', `The archive has more than ${VSIX_LIMITS.entries} entries`);
     }
     const entries = await new Promise<Map<string, yauzl.Entry>>((resolve, reject) => {
       const found = new Map<string, yauzl.Entry>();
@@ -105,8 +100,8 @@ async function open(file: string): Promise<Archive> {
       zip.on('error', (error: Error) =>
         reject(
           UNSAFE_NAME.test(error.message)
-            ? invalid('unsafeEntry', 'The archive has an unsafe entry name')
-            : invalid('notATheme', 'The zip archive is damaged'),
+            ? themeInvalid('unsafeEntry', 'The archive has an unsafe entry name')
+            : themeInvalid('notATheme', 'The zip archive is damaged'),
         ),
       );
       zip.readEntry();
@@ -132,12 +127,12 @@ async function readEntry({ zip, entries }: Archive, name: string): Promise<strin
   const entry = entries.get(name);
   if (entry === undefined) return null;
   if (entry.uncompressedSize > VSIX_LIMITS.entryBytes)
-    throw invalid('tooLarge', `${name} is larger than 1 MB`);
+    throw themeInvalid('tooLarge', `${name} is larger than 1 MB`);
   let stream: Readable;
   try {
     stream = await zip.openReadStreamPromise(entry);
   } catch {
-    throw invalid('notATheme', `${name} could not be read`);
+    throw themeInvalid('notATheme', `${name} could not be read`);
   }
   return new Promise<string>((resolve, reject) => {
     const chunks: Buffer[] = [];
@@ -146,7 +141,7 @@ async function readEntry({ zip, entries }: Archive, name: string): Promise<strin
       total += chunk.length;
       if (total > VSIX_LIMITS.entryBytes) {
         stream.destroy();
-        reject(invalid('tooLarge', `${name} is larger than 1 MB`));
+        reject(themeInvalid('tooLarge', `${name} is larger than 1 MB`));
         return;
       }
       chunks.push(chunk);
@@ -154,8 +149,8 @@ async function readEntry({ zip, entries }: Archive, name: string): Promise<strin
     stream.on('error', (error: Error) =>
       reject(
         /^too many bytes/.test(error.message)
-          ? invalid('tooLarge', `${name} is larger than it says`)
-          : invalid('notATheme', `${name} could not be read`),
+          ? themeInvalid('tooLarge', `${name} is larger than it says`)
+          : themeInvalid('notATheme', `${name} could not be read`),
       ),
     );
     stream.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
@@ -164,20 +159,17 @@ async function readEntry({ zip, entries }: Archive, name: string): Promise<strin
 
 async function readJson(archive: Archive, name: string): Promise<unknown> {
   const text = await readEntry(archive, name);
-  if (text === null) throw invalid('notATheme', `The archive has no ${name}`);
+  if (text === null) throw themeInvalid('notATheme', `The archive has no ${name}`);
   const read = parseJsonc(text);
-  if (!read.ok) throw invalid('syntax', `${name}: ${read.message}`, read.line);
+  if (!read.ok) throw themeInvalid('syntax', `${name}: ${read.message}`, read.line);
   return read.value;
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** `relative` resolved from the folder of `from`; unsafeEntry when it leaves extension/. */
 function resolveInside(from: string, relative: string): string {
   const joined = relative.startsWith('/') ? relative : path.posix.join(path.posix.dirname(from), relative);
   const name = insideExtension(joined);
-  if (name === null) throw invalid('unsafeEntry', 'The archive refers to a file outside extension/');
+  if (name === null) throw themeInvalid('unsafeEntry', 'The archive refers to a file outside extension/');
   return name;
 }
 
@@ -193,7 +185,7 @@ async function themesOf(archive: Archive): Promise<VsixTheme[]> {
     const uiTheme = typeof theme['uiTheme'] === 'string' ? theme['uiTheme'] : '';
     return [{ label, uiTheme, path: name }];
   });
-  if (themes.length === 0) throw invalid('noThemes', 'The extension contributes no colour themes');
+  if (themes.length === 0) throw themeInvalid('noThemes', 'The extension contributes no colour themes');
   return themes;
 }
 
@@ -206,12 +198,12 @@ export function listVsixThemes(file: string): Promise<VsixTheme[]> {
 export function readVsixTheme(file: string, theme: VsixTheme): Promise<VsCodeTheme> {
   return withArchive(file, async (archive) => {
     const listed = (await themesOf(archive)).some((known) => known.path === theme.path);
-    if (!listed) throw invalid('notATheme', 'The theme is not listed in the extension');
+    if (!listed) throw themeInvalid('notATheme', 'The theme is not listed in the extension');
     const seen = new Set<string>();
     const load = async (name: string, depth: number): Promise<VsCodeTheme> => {
       seen.add(name);
       const value = await readJson(archive, name);
-      if (!isRecord(value)) throw invalid('notATheme', `${name} is not a colour theme`);
+      if (!isRecord(value)) throw themeInvalid('notATheme', `${name} is not a colour theme`);
       const own = value as VsCodeTheme;
       const include = own.include;
       if (typeof include !== 'string' || depth >= VSIX_LIMITS.includeDepth) return own;
