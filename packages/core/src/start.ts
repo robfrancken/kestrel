@@ -84,6 +84,8 @@ export function startCore(options: StartCoreOptions): CoreHandle {
   // Drops links to targets deleted while the app was closed, and watches the Projects open in a window.
   const projects = runtimeInternals(services).projects;
   projects.start();
+  // Applies timeline.retention once per start; appends prune their Project as they go.
+  runtimeInternals(services).timeline.pruneAll();
 
   const handlers = collectHandlers(loadHandlerModules());
   server = createCoreServer({

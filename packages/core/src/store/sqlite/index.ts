@@ -17,6 +17,7 @@ import { createSecretsRepo } from './secrets';
 import { createServerSecretsRepo } from './server-secrets';
 import { createServersRepo } from './servers';
 import { createSettingsRepo } from './settings';
+import { createTimelineRepo } from './timeline';
 import { createUiStateRepo } from './ui-state';
 import { createDraftsRepo, createWorkspaceRepo } from './workspace';
 
@@ -54,6 +55,7 @@ export function createSqliteStore(file: string, options: SqliteStoreOptions = {}
     servers: createServersRepo(ctx),
     serverSecrets: createServerSecretsRepo(ctx),
     codeScratchpads: createCodeScratchpadsRepo(ctx),
+    timeline: createTimelineRepo(ctx),
     close() {
       if (closed) return;
       closed = true;

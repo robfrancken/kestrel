@@ -20,6 +20,9 @@ import type {
   ServerSecretKey,
   SettingKey,
   Settings,
+  TimelineEvent,
+  TimelineFilter,
+  TimelineRetention,
   WorkspaceState,
 } from '@suite/contracts';
 
@@ -160,5 +163,25 @@ export interface AppStore {
     update(id: string, patch: CodeScratchpadPatch): CodeScratchpad;
     remove(id: string): void;
   };
+  /** Suite principles §6: per Project, newest first. Removing a Project removes its events. */
+  timeline: {
+    /** The Project must exist. */
+    append(event: TimelineEvent): void;
+    /** Up to `limit` events older than the one at `before` (null: the newest); `lastSeq` continues, null at the end. */
+    page(
+      projectId: string,
+      filter: TimelineFilter,
+      before: number | null,
+      limit: number,
+    ): { events: TimelineEvent[]; lastSeq: number | null };
+    /** Every matching event, for export; at most TIMELINE_EXPORT_MAX. */
+    all(projectId: string, filter: TimelineFilter): TimelineEvent[];
+    /** Drops the Project's events older than `days` before `now` and beyond the newest `maxEntries`; returns how many. */
+    prune(projectId: string, policy: TimelineRetention, now: Date): number;
+    projectsWithEvents(): string[];
+  };
   close(): void;
 }
+
+/** The most events one timeline export writes. */
+export const TIMELINE_EXPORT_MAX = 100_000;

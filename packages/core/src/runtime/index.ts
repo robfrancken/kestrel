@@ -3,6 +3,7 @@ import { brand } from '@suite/brand';
 import { createProjectsService } from '../projects/service';
 import { createServersService } from '../servers/service';
 import type { CoreServices } from '../services';
+import { createTimelineService } from '../timeline/service';
 import { createConnectionManager } from './connection-manager';
 import { createEditsService } from './edits';
 import { registerServices } from './internals';
@@ -71,6 +72,7 @@ export function createRuntime(deps: RuntimeDeps, overrides: RuntimeOverrides = {
     projects,
     servers: createServersService({ store, events, ssh, prompts, secrets }),
     protection,
+    timeline: createTimelineService({ store, events, logger, ...now }),
   });
   return { secrets, connections, results, safety };
 }
