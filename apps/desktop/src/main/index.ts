@@ -38,7 +38,7 @@ import { onMessage, registerWindowIpc } from './ipc';
 import { createMainLogger } from './logging';
 import { serveMainRpc, utilityProcessTransport } from './main-rpc';
 import { createMenuController } from './menu';
-import { createOpenRequestRouter, parseOpenRequests } from './open-requests';
+import { createOpenRequestRouter, parseOpenRequests, protocolRegistration } from './open-requests';
 import { createSecretService } from './secrets';
 import { enableSandbox, hardenWebContents } from './security';
 import { devToolsAllowed } from './security-policy';
@@ -390,6 +390,28 @@ if (!app.requestSingleInstanceLock()) {
     event.preventDefault();
     openRequest({ kind: 'file', path: filePath });
   });
+
+  // The app's links (suite principles §5.2). macOS delivers them as `open-url`, possibly before the app is ready;
+  // Windows and Linux start the app (or a second instance) with the link in argv. The renderer always shows them on
+  // a confirmation sheet first.
+  app.on('open-url', (event, url) => {
+    event.preventDefault();
+    openRequest({ kind: 'url', url });
+  });
+  const registration = protocolRegistration({
+    scheme: brand.executableName,
+    isPackaged: app.isPackaged,
+    env: process.env,
+    platform: process.platform,
+    execPath: process.execPath,
+    argv: process.argv,
+  });
+  if (registration) {
+    const registered = registration.path
+      ? app.setAsDefaultProtocolClient(registration.scheme, registration.path, registration.args)
+      : app.setAsDefaultProtocolClient(registration.scheme);
+    log.info('Registered the link scheme', { scheme: registration.scheme, registered });
+  }
 
   // macOS keeps the app running with no windows; `activate` reopens one.
   app.on('window-all-closed', () => {

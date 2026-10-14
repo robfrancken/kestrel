@@ -90,6 +90,9 @@ export function builderConfig(brand, env = {}, repository = undefined) {
     // Rendered from packages/brand by build/render-icons.mjs; electron-builder derives .icns and .ico from it.
     icon: 'build/icon.png',
     artifactName: `${brand.executableName}-\${version}-\${os}-\${arch}.\${ext}`,
+    // The app's links (suite principles §5.2): Info.plist CFBundleURLTypes, the NSIS registry entries and the Linux
+    // desktop entry's x-scheme-handler MIME type.
+    protocols: [{ name: brand.name, schemes: [brand.executableName] }],
     fileAssociations: [
       { ext: ['sqlite', 'sqlite3'], name: 'SQLite Database', role: 'Editor', mimeType: SQLITE_MIME },
       { ext: ['db', 'db3'], name: 'SQLite Database', role: 'Editor', mimeType: SQLITE_MIME },

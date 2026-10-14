@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 
 import { expect, test, type Page } from '@playwright/test';
+import { brand } from '@suite/brand';
 import type { OpenRequest, PreloadApi } from '@suite/contracts';
 
 import { appEnv } from './app-env';
@@ -38,6 +39,27 @@ test('a second instance launched with a file path delivers an OpenRequest to the
     });
     expect(exitCode).toBe(0);
     await expect.poll(() => page.evaluate(() => window.openRequests)).toEqual([{ kind: 'file', path: file }]);
+    expect(app.windows()).toHaveLength(1);
+  } finally {
+    await app.close();
+    removeDataDir(dataDir);
+  }
+});
+
+test('a second instance launched with an app link delivers a url request to the existing window', async () => {
+  const dataDir = freshDataDir();
+  const app = await launch(dataDir);
+  try {
+    const page = await app.firstWindow();
+    await subscribe(page);
+    const link = `${brand.executableName}://shell/openTimeline?project=shop&env=production`;
+    const { default: electronBinary } = (await import('electron')) as unknown as { default: string };
+    const exitCode = await new Promise<number | null>((resolve) => {
+      const second = spawn(electronBinary, [mainEntry, link], { env: appEnv(dataDir), stdio: 'ignore' });
+      second.on('exit', (code) => resolve(code));
+    });
+    expect(exitCode).toBe(0);
+    await expect.poll(() => page.evaluate(() => window.openRequests)).toEqual([{ kind: 'url', url: link }]);
     expect(app.windows()).toHaveLength(1);
   } finally {
     await app.close();
