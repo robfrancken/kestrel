@@ -143,6 +143,19 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.EgressDeniedDataSchema>>().toEqualTypeOf<c.EgressDeniedData>();
   });
 
+  it('timeline and notifications (suite principles §6, §7)', () => {
+    expectTypeOf<Out<typeof c.TimelineKindSchema>>().toEqualTypeOf<c.TimelineKind>();
+    expectTypeOf<(typeof c.TIMELINE_KINDS)[number]>().toEqualTypeOf<c.TimelineKind>();
+    expectTypeOf<Out<typeof c.TimelineOutcomeSchema>>().toEqualTypeOf<c.TimelineOutcome>();
+    expectTypeOf<(typeof c.TIMELINE_OUTCOMES)[number]>().toEqualTypeOf<c.TimelineOutcome>();
+    expectTypeOf<Out<typeof c.TimelineActorSchema>>().toEqualTypeOf<c.TimelineActor>();
+    expectTypeOf<Out<typeof c.TimelineEventSchema>>().toEqualTypeOf<c.TimelineEvent>();
+    expectTypeOf<Out<typeof c.TimelineFilterSchema>>().toEqualTypeOf<c.TimelineFilter>();
+    expectTypeOf<Out<typeof c.TimelinePageSchema>>().toEqualTypeOf<c.TimelinePage>();
+    expectTypeOf<Out<typeof c.TimelineRetentionSchema>>().toEqualTypeOf<c.TimelineRetention>();
+    expectTypeOf<Out<typeof c.SuiteNotificationSchema>>().toEqualTypeOf<c.SuiteNotification>();
+  });
+
   it('servers', () => {
     expectTypeOf<Out<typeof c.ServerSchema>>().toEqualTypeOf<c.Server>();
     expectTypeOf<Out<typeof c.ServerDraftSchema>>().branded.toEqualTypeOf<c.ServerDraft>();

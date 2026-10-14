@@ -176,6 +176,9 @@ export interface PreviewRequiredData {
   reason: 'missing' | 'expired' | 'mismatch';
 }
 
+/** A deep link to one item (§5.2) in an approval, a timeline event or a notification: ids only, never a payload. */
+export const ItemLinkSchema = z.string().min(1).max(2048);
+
 const sha256Hex = z.string().regex(/^[0-9a-f]{64}$/);
 const summary = z.string().min(1).max(4000);
 
@@ -241,7 +244,7 @@ export const ApprovalRequestSchema = z.object({
   context: ApprovalContextSchema,
   previewHash: sha256Hex.optional(),
   summary,
-  link: z.string().max(2048).optional(),
+  link: ItemLinkSchema.optional(),
 });
 
 export const PreviewRegistrationSchema = z.object({
