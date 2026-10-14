@@ -17,7 +17,7 @@ Each type is exported twice: as a TypeScript type (`ConnectionConfig`) and as a 
 | File                                                     | Contents                                                                                                                                                                                                                                                       |
 | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `applets.ts`                                             | applet ids (`APPLET_IDS`, `isAppletId`), the owner of every pre-suite RPC namespace (`NAMESPACE_OWNERS`) and `catalogNameProblems`, which keeps a later applet's names under its own id (02 §5)                                                                |
-| `connections.ts`                                         | connections, drafts, groups, SSH hops, known hosts, environments, safe-mode levels, connection state, external import                                                                                                                                          |
+| `connections.ts`                                         | connections, drafts, groups, SSH hops, known hosts, environments, safe-mode levels, connection state, external import, startup SQL and pre-connect commands (`PreConnectCommand`, `PRE_CONNECT_LIMITS`, `ENV_NAME_PATTERN`, `SECRET_NAME_PATTERN`)             |
 | `drivers.ts`                                             | `EngineId`, `ObjectKind`, `DriverCapabilities`, `ConnectionFieldSpec`, `DriverInfo`                                                                                                                                                                            |
 | `objects.ts`                                             | object references, schema tree nodes, completion schema                                                                                                                                                                                                        |
 | `structure.ts`                                           | table structure, column and index definitions, structure operations                                                                                                                                                                                            |
@@ -59,5 +59,5 @@ Each type is exported twice: as a TypeScript type (`ConnectionConfig`) and as a 
 
 ### Versions
 
-- `CONTRACT_VERSION`: the contract's semver, `2.3.0`.
+- `CONTRACT_VERSION`: the contract's semver, `2.4.0`.
 - `contractMajor(version)`: the major version, or `null` if the string isn't semver.

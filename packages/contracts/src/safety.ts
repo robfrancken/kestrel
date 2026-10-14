@@ -21,7 +21,9 @@ export interface Classification {
   returnsRows: boolean; // best guess, used to decide result tabs
 }
 
-export type SafetyOrigin = 'editor' | 'grid' | 'structure' | 'import' | 'sqlFile' | 'restore' | 'app';
+// 'startup' (database 1.x §7.3): a connection's startup SQL, allowed or rejected at every level, never confirmed.
+export type SafetyOrigin =
+  'editor' | 'grid' | 'structure' | 'import' | 'sqlFile' | 'restore' | 'app' | 'startup';
 
 export interface StatementSummary {
   index: number;
@@ -78,6 +80,7 @@ export const SafetyOriginSchema = z.enum([
   'sqlFile',
   'restore',
   'app',
+  'startup',
 ]);
 
 export const StatementSummarySchema = z.object({

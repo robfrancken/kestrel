@@ -14,7 +14,12 @@ import {
 } from '@lucide/vue';
 
 import { useConnectionsStore } from '../../../../shell/stores/connections';
-import { defineFeature, type FeatureContext, type MenuContext } from '../../../../shell/types';
+import {
+  defineFeature,
+  type FeatureContext,
+  type HandoffArgs,
+  type MenuContext,
+} from '../../../../shell/types';
 import { connectionActions } from './composables/actions';
 import { closeConnection } from './composables/close';
 import { openConnection } from './composables/open';
@@ -133,6 +138,24 @@ export default defineFeature({
           background: background === true,
         });
       },
+    },
+    {
+      // A hand-off from the Project overview (suite integration §5.5): opens a connection linked to an environment.
+      id: 'database.openEnvironmentConnection',
+      title: 'connections.command.openEnvironmentConnection',
+      category: 'connections.category',
+      icon: Plug,
+      palette: false,
+      handoff: { kinds: [{ applet: 'database', kind: 'connection' }] },
+      run: (args) =>
+        openConnection(
+          feature(),
+          connectionIdOf({ connectionId: (args as HandoffArgs | undefined)?.targetId }, null),
+          {
+            newWindow: false,
+            background: false,
+          },
+        ),
     },
     {
       id: 'connections.openInNewWindow',

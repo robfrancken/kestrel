@@ -3,6 +3,7 @@ import {
   type ActiveProject,
   type AppletWorkspace,
   type ConnectionTabs,
+  type EnvironmentTag,
   type PanelLayout,
   type TabState,
   type WorkspaceState,
@@ -40,8 +41,10 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const databaseLayout = ref<PanelLayout>(structuredClone(DEFAULT_LAYOUT));
   /** Later applets' parts, including ones this version doesn't know (kept as loaded). */
   const applets = ref<Record<string, AppletWorkspace>>({});
-  // Kept as loaded until the Project picker (suite integration I4) sets it.
+  /** The window's Project and environment (suite integration §4.5); the projects feature sets it. */
   const activeProject = ref<ActiveProject | null>(null);
+  /** The active environment's tag, once the projects feature has resolved it; the window accent reads it. Not saved. */
+  const environmentTag = ref<EnvironmentTag | null>(null);
 
   /** The layout of the applet on screen; panels and the shell layout read and write it. */
   const layout = computed<PanelLayout>({
@@ -122,6 +125,11 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     return tab;
   }
 
+  function setActiveProject(project: ActiveProject | null): void {
+    activeProject.value = project ? { ...project } : null;
+    if (project === null) environmentTag.value = null;
+  }
+
   /**
    * Replaces state with a loaded workspace. Without `restoreTabs`, keeps the layouts and applet data but no tabs.
    * `known` lists the registered applets: an unknown saved `activeApplet` falls back to the first of them.
@@ -161,6 +169,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     activeConnectionId,
     connections,
     applets,
+    activeProject,
+    environmentTag,
     layout,
     closed,
     activeBucket,
@@ -168,6 +178,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     activeTab,
     setActiveConnection,
     setActiveApplet,
+    setActiveProject,
     current,
     pushClosed,
     popClosed,

@@ -52,6 +52,8 @@ export type GridMenuItem =
       type: 'item';
       id: string;
       label: string;
+      /** A tooltip, such as a foreign key's constraint name (database 1.x §3.1). */
+      title?: string;
       icon?: Component;
       shortcut?: string;
       disabled?: boolean;

@@ -9,8 +9,10 @@ import AccentStrip from './shell/components/AccentStrip.vue';
 import AppletSwitcher from './shell/components/AppletSwitcher.vue';
 import CommandPalette from './shell/components/CommandPalette.vue';
 import DialogHost from './shell/components/DialogHost.vue';
+import LazyFeatureComponent from './shell/components/LazyFeatureComponent.vue';
 import ReconnectBanner from './shell/components/ReconnectBanner.vue';
 import ShellLayout from './shell/components/ShellLayout.vue';
+import TitleBar from './shell/components/TitleBar.vue';
 import WelcomeHost from './shell/components/WelcomeHost.vue';
 import { DATABASE_APPLET } from './shell/stores/workspace';
 import { useShellInternal } from './shell/use-shell';
@@ -35,6 +37,7 @@ const showWorkspace = computed(
     data-testid="shell.root"
   >
     <AccentStrip />
+    <TitleBar v-if="shell.titleBar.value && !gallery" />
     <ReconnectBanner />
     <DevGallery v-if="gallery" />
     <div v-else class="flex min-h-0 flex-1">
@@ -54,6 +57,11 @@ const showWorkspace = computed(
     </div>
     <CommandPalette />
     <DialogHost />
+    <LazyFeatureComponent
+      v-for="(overlay, index) in shell.registry.overlays"
+      :key="index"
+      :loader="overlay"
+    />
     <CommonSonner />
   </div>
 </template>

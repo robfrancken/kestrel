@@ -19,8 +19,8 @@ const id = `settings-${useId()}`;
 const base = `settings.setting.${props.settingKey}`;
 const label = computed(() => text.label(props.settingKey));
 const description = computed(() => text.description(props.settingKey));
-// A record or object has no single control a label can point at.
-const single = !['record', 'object'].includes(setting.descriptor.kind);
+// A record, object or list of checkboxes has no single control a label can point at.
+const single = !['record', 'object', 'enumList'].includes(setting.descriptor.kind);
 </script>
 
 <template>

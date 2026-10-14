@@ -196,6 +196,7 @@ describe('RPC catalog (spec 02 §5)', () => {
 
   it('has the main-process methods', () => {
     expect(Object.keys(MAIN_METHODS).sort()).toEqual([
+      'main.confirmCommand',
       'main.egress.ledger',
       'main.secrets.decrypt',
       'main.secrets.encrypt',
@@ -246,6 +247,33 @@ describe('RPC catalog (spec 02 §5)', () => {
         'notifications.markRead',
       ]),
     ).toEqual(['11.4', '11.4', '11.4', '11.4', '11.4']);
+  });
+
+  it('asks main to confirm a pre-connect command, owned by WP 10.5 (database 1.x §7, amendment 2)', () => {
+    const confirm = MAIN_METHODS['main.confirmCommand'];
+    expect(confirm.impl).toBe('10.5');
+    const params = {
+      windowId: 'w1',
+      connectionName: 'shop-prod',
+      destination: 'app@db.example.com:5432/shop',
+      program: '/opt/homebrew/bin/aws',
+      args: ['rds', 'generate-db-auth-token', '--hostname', 'db.example.com'],
+      env: { AWS_PROFILE: 'prod' },
+      cwd: '/Users/me',
+    };
+    expect(confirm.params.parse(params)).toEqual(params);
+    expect(confirm.params.safeParse({ ...params, windowId: null }).success).toBe(true);
+    for (const patch of [
+      { windowId: undefined },
+      { connectionName: 'x'.repeat(201) },
+      { destination: 'x'.repeat(1_001) },
+      { args: Array.from({ length: 65 }, () => 'x') },
+      { cwd: null },
+      { program: undefined },
+    ])
+      expect(confirm.params.safeParse({ ...params, ...patch }).success, JSON.stringify(patch)).toBe(false);
+    expect(confirm.result.parse({ confirmed: true })).toEqual({ confirmed: true });
+    expect(confirm.result.safeParse({}).success).toBe(false);
   });
 
   it('takes a Project environment or a bare tag for the effective policy', () => {

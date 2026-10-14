@@ -29,7 +29,8 @@
       "connections": "Connections",
       "history": "History",
       "keymap": "Keyboard shortcuts",
-      "privacy": "Privacy and diagnostics"
+      "privacy": "Privacy and diagnostics",
+      "protection": "Protected environments"
     },
     "option": {
       "system": "System",
@@ -236,6 +237,12 @@
         "logLevel": {
           "label": "Log level",
           "description": "How much detail goes into the local log files. Secrets are never logged."
+        }
+      },
+      "protection": {
+        "confirmTags": {
+          "label": "Ask before risky actions in",
+          "description": "Applets ask before running code, deploying and other risky actions in environments with these tags. Database statements have their own safety settings."
         }
       }
     },

@@ -1,6 +1,7 @@
 import { getActivePinia } from 'pinia';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { usePromptsStore } from '../composables/prompts';
 import {
   byTestId,
   click,
@@ -183,6 +184,33 @@ describe('keyboard-interactive prompt', () => {
     expect(app.shell.workspace.activeConnectionId).toBe(localSqlite);
     promptEvents(app).emit('prompt.request', request);
     await waitFor('connections.prompt.keyboardInteractive', 5000);
+  });
+});
+
+describe('prompts another feature answers (suite integration I4)', () => {
+  it('ignores confirm prompts and Server secrets', async () => {
+    app = await mountConnections();
+    const events = promptEvents(app);
+    events.emit('prompt.request', {
+      promptId: 'p-confirm',
+      kind: 'confirm',
+      applet: 'code',
+      action: 'Run',
+      target: 'x',
+      environment: { name: 'Production', tag: 'production' },
+    });
+    events.emit('prompt.request', {
+      promptId: 'p-server',
+      kind: 'secret',
+      connectionId: null,
+      serverId: 's1',
+      secret: 'password',
+      label: 'Password for deploy@shop-prod',
+      canRemember: true,
+    });
+    await settle(20);
+    expect(usePromptsStore().queue).toEqual([]);
+    expect(byTestId('connections.prompt.secret')).toBeNull();
   });
 });
 

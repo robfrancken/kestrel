@@ -301,7 +301,6 @@ test('the settings UI covers every setting', { tag: ['@APP-8'] }, async ({ page,
   // Keys with no editor yet, as in the unit coverage test's allowed gaps.
   const notYetEditable = new Set([
     'labs.projects',
-    'protection.confirmTags',
     'appearance.lightTheme', // theme cards arrive with WP 9.2
     'appearance.darkTheme',
     'code.timeoutSeconds', // the code applet's settings section arrives with WP 8.4
@@ -312,6 +311,7 @@ test('the settings UI covers every setting', { tag: ['@APP-8'] }, async ({ page,
     'shell.editorCommand',
     'appearance.shape', // the shape and reduced-motion controls arrive with WP 12.2 (design language D2)
     'appearance.reducedMotion',
+    'editor.keyBindings', // the Editor section's control arrives with WP 10.3 (database 1.x)
   ]);
   const keys = Object.keys(await core.settings.get())
     .filter((key) => !notYetEditable.has(key))

@@ -10,6 +10,7 @@ import type {
   SettingsSectionDefinition,
   StatusBarItemDefinition,
   TabTypeDefinition,
+  TitleBarItemDefinition,
 } from './types';
 
 // The applet and feature registry (WP 0.4 item 3, spec 01 §3.2–3.3). Applets are discovered from
@@ -33,6 +34,10 @@ export interface Registry {
   /** Sorted by `order`, then id. */
   panels: readonly PanelDefinition[];
   statusBarItems: readonly StatusBarItemDefinition[];
+  /** Sorted by `order`, then id. */
+  titleBarItems: readonly TitleBarItemDefinition[];
+  /** Suite-wide dialogs' hosts, in registration order. */
+  overlays: readonly AsyncComponentLoader[];
   settingsSections: readonly SettingsSectionDefinition[];
   menus: readonly MenuContribution[];
   /** The applet that owns each feature, command, tab type, panel and status bar item (null: suite-wide). */
@@ -79,6 +84,8 @@ export function buildRegistry(
   const tabTypes = new Map<string, TabTypeDefinition<unknown>>();
   const panels: PanelDefinition[] = [];
   const statusBarItems: StatusBarItemDefinition[] = [];
+  const titleBarItems: TitleBarItemDefinition[] = [];
+  const overlays: AsyncComponentLoader[] = [];
   const settingsSections: SettingsSectionDefinition[] = [];
   const menus: MenuContribution[] = [];
   const appletOf = {
@@ -117,6 +124,11 @@ export function buildRegistry(
       statusBarItems.push(item);
       appletOf.statusBarItem.set(item.id, applet);
     }
+    for (const item of feature.titleBarItems ?? []) {
+      claim('title bar item', item.id, feature.id);
+      titleBarItems.push(item);
+    }
+    overlays.push(...(feature.overlays ?? []));
     for (const section of feature.settingsSections ?? []) {
       claim('settings section', section.id, feature.id);
       settingsSections.push(section);
@@ -138,6 +150,8 @@ export function buildRegistry(
     tabTypes,
     panels: panels.sort(byOrder),
     statusBarItems: statusBarItems.sort(byOrder),
+    titleBarItems: titleBarItems.sort(byOrder),
+    overlays,
     settingsSections: settingsSections.sort(byOrder),
     menus,
     appletOf,
