@@ -1,0 +1,256 @@
+import { z } from 'zod';
+
+import { ENVIRONMENT_KEY_PATTERN } from './projects';
+import { ObjectRefSchema } from './objects';
+import { SafetyReasonSchema } from './safety';
+import { TimelineFilterSchema } from './timeline';
+import { CellValueSchema } from './values';
+
+// Suite principles and shell design §5.1 and §5.3: the hand-off commands that carry context between applets, and
+// their payloads. A hand-off arrives pre-filled and never executes on arrival. F4 (WP 11.4) registers them as
+// commands; each applet's own spec builds its side. Payloads carry ids that resolve through the recipient's own
+// configuration, never secrets.
+
+/** What a hand-off command runs with. Ids resolve through the recipient's own configuration; none are secrets. */
+export interface HandoffEnvelope<P = unknown> {
+  projectId?: string;
+  environmentKey?: string;
+  targetId?: string;
+  payload: P;
+}
+
+export interface HandoffSpec {
+  commandId: string;
+  applet: string; // the receiving applet id, or 'shell'
+  workflows: readonly number[]; // §5.3 rows; [] for shell-only commands
+  link: boolean; // on the link allowlist (§5.2)
+  target: { applet: string; kind: string } | null; // the Project link kind the receiver resolves targetId from
+  payload: z.ZodType; // always strict
+  provisional: boolean; // its applet's own spec may still change it (in its contract PR)
+}
+
+/** The envelope around a command's payload schema: the ids are optional, nothing else is allowed. */
+export const HandoffEnvelopeSchema = <P extends z.ZodType>(payload: P) =>
+  z.strictObject({
+    projectId: z.string().optional(),
+    environmentKey: z.string().regex(ENVIRONMENT_KEY_PATTERN).optional(),
+    targetId: z.string().optional(),
+    payload,
+  });
+
+const MIB = 1024 * 1024;
+const id = z.string().min(1).max(256);
+const sql = z.string().max(MIB);
+const bindings = z.array(z.union([z.string(), z.number(), z.boolean(), z.null()])).max(1000);
+const environmentKey = z.string().regex(ENVIRONMENT_KEY_PATTERN);
+const branch = z.string().min(1).max(256);
+const table = z.strictObject(ObjectRefSchema.shape);
+const cells = z.record(z.string(), CellValueSchema);
+const connectionTarget = { applet: 'database', kind: 'connection' };
+
+/** One catalogue entry; the receiving applet is the command id's namespace. */
+function handoff(
+  commandId: string,
+  options: Pick<HandoffSpec, 'workflows' | 'link'> & {
+    payload: z.ZodType;
+    target?: HandoffSpec['target'];
+    provisional?: boolean;
+  },
+): HandoffSpec {
+  return Object.freeze({
+    commandId,
+    applet: commandId.slice(0, commandId.indexOf('.')),
+    workflows: Object.freeze([...options.workflows]),
+    link: options.link,
+    target: options.target ?? null,
+    payload: options.payload,
+    provisional: options.provisional ?? false,
+  });
+}
+
+// `provisional` marks entries whose applet has no spec yet (coordinator decision 7): the maintainer may strike or
+// reshape them, and the owning applet's contract PR finalises them. Commands that take a local path, or act on a
+// run or a job, are never on the link allowlist.
+const ENTRIES: readonly HandoffSpec[] = [
+  handoff('database.openSqlWithPlan', {
+    workflows: [1],
+    link: true,
+    target: connectionTarget,
+    payload: z.strictObject({ sql, bindings, mode: z.literal('plan') }),
+  }),
+  handoff('database.openSqlAtError', {
+    workflows: [2],
+    link: true,
+    target: connectionTarget,
+    payload: z.strictObject({
+      sql,
+      bindings,
+      // Editor coordinates: 1-based line and column.
+      position: z
+        .strictObject({
+          offset: z.number().int().nonnegative(),
+          line: z.number().int().min(1),
+          column: z.number().int().min(1),
+        })
+        .nullable(),
+    }),
+  }),
+  // Query lens §4: the captured query at `queryIndex` of the run.
+  handoff('code.explainInDatabase', {
+    workflows: [1],
+    link: false,
+    payload: z.strictObject({ runId: id, queryIndex: z.number().int().nonnegative() }),
+  }),
+  handoff('code.openFailingSql', { workflows: [2], link: false, payload: z.strictObject({ runId: id }) }),
+  handoff('code.newScratchpad', {
+    workflows: [3, 4, 9],
+    link: true,
+    payload: z.strictObject({
+      code: z.string().max(MIB).optional(),
+      level: z.enum(['readOnly', 'dryRun', 'write']).optional(),
+      name: z.string().min(1).max(200).optional(),
+    }),
+  }),
+  handoff('database.inspectRowAsModel', {
+    workflows: [3],
+    link: false,
+    payload: z.strictObject({ table, key: cells }),
+  }),
+  handoff('database.fixThroughApp', {
+    workflows: [4],
+    link: false,
+    payload: z.strictObject({ table, where: sql, changes: cells }),
+  }),
+  // A local path: never from a link.
+  handoff('sites.openProject', {
+    workflows: [5],
+    link: false,
+    provisional: true,
+    payload: z.strictObject({ rootPath: z.string().min(1) }),
+  }),
+  // Reads the Project's detected `.env`.
+  handoff('database.createConnectionFromEnv', {
+    workflows: [5],
+    link: false,
+    provisional: true,
+    payload: z.strictObject({}),
+  }),
+  handoff('sites.openRequest', {
+    workflows: [6],
+    link: true,
+    provisional: true,
+    payload: z.strictObject({ requestId: id }),
+  }),
+  // A pull request's URL, or its number as text.
+  handoff('review.testPullRequest', {
+    workflows: [7],
+    link: true,
+    provisional: true,
+    payload: z.strictObject({ pr: z.string().min(1).max(2048) }),
+  }),
+  handoff('sites.runBranch', {
+    workflows: [7],
+    link: true,
+    provisional: true,
+    payload: z.strictObject({ branch }),
+  }),
+  handoff('review.openFinding', {
+    workflows: [7],
+    link: true,
+    provisional: true,
+    payload: z.strictObject({ findingId: id }),
+  }),
+  handoff('deploy.previewMigrations', {
+    workflows: [8],
+    link: true,
+    provisional: true,
+    payload: z.strictObject({ siteId: id }),
+  }),
+  handoff('database.openSqlReview', {
+    workflows: [8],
+    link: true,
+    provisional: true,
+    target: connectionTarget,
+    payload: z.strictObject({
+      sql,
+      flags: z
+        .array(z.strictObject({ statement: z.number().int().nonnegative(), reason: SafetyReasonSchema }))
+        .max(1000),
+    }),
+  }),
+  // Two environment keys of the Project.
+  handoff('database.compareSchemas', {
+    workflows: [8],
+    link: true,
+    provisional: true,
+    payload: z.strictObject({ environments: z.tuple([environmentKey, environmentKey]) }),
+  }),
+  handoff('deploy.openFailedDeploy', {
+    workflows: [9],
+    link: true,
+    provisional: true,
+    payload: z.strictObject({ deployId: id }),
+  }),
+  handoff('database.openConnection', {
+    workflows: [9],
+    link: true,
+    target: connectionTarget,
+    payload: z.strictObject({}),
+  }),
+  handoff('deploy.runSmokeChecks', {
+    workflows: [10],
+    link: false,
+    provisional: true,
+    payload: z.strictObject({ deployId: id }),
+  }),
+  handoff('review.approvalFor', {
+    workflows: [10],
+    link: true,
+    provisional: true,
+    payload: z.strictObject({ branch }),
+  }),
+  // Masking waits for its design (§10).
+  handoff('database.cloneTables', {
+    workflows: [11],
+    link: false,
+    provisional: true,
+    payload: z.strictObject({
+      fromEnv: environmentKey,
+      toEnv: environmentKey,
+      tables: z.array(z.string().min(1)).min(1).max(1000),
+    }),
+  }),
+  // §5.3's environmentKey is the envelope's.
+  handoff('sites.compareEnvironment', {
+    workflows: [12],
+    link: true,
+    provisional: true,
+    payload: z.strictObject({}),
+  }),
+  // The user's editor command (setting shell.editorCommand); a local path, so never from a link.
+  handoff('shell.openInEditor', {
+    workflows: [9],
+    link: false,
+    payload: z.strictObject({
+      path: z.string().min(1),
+      line: z.number().int().min(1).optional(),
+      column: z.number().int().min(1).optional(),
+      remoteRoot: z.string().min(1).optional(),
+    }),
+  }),
+  // The Project is the envelope's projectId.
+  handoff('shell.openTimeline', {
+    workflows: [],
+    link: true,
+    payload: z.strictObject({ filter: TimelineFilterSchema.optional() }),
+  }),
+];
+
+export const HANDOFF_CATALOGUE: Readonly<Record<string, HandoffSpec>> = Object.freeze(
+  Object.fromEntries(ENTRIES.map((spec) => [spec.commandId, spec])),
+);
+
+/** The catalogue entry for a command id, or null (never an inherited property). */
+export function handoffSpec(commandId: string): HandoffSpec | null {
+  return Object.hasOwn(HANDOFF_CATALOGUE, commandId) ? (HANDOFF_CATALOGUE[commandId] ?? null) : null;
+}
