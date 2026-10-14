@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { openApp, startMockApp, type MockApp } from './_harness';
+import { openApp, openPalette, startMockApp, type MockApp } from './_harness';
 
 // Suite integration I4 (§5.1, §5.6), Review Focus 3: the title bar behind labs.projects, its pickers in a narrow
 // window, and the accent following the environment. Light and dark screenshots go to test-results/.
@@ -93,4 +93,19 @@ test('switching environment changes the accent; This project follows', async ({ 
     .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--accent-window')))
     .toBe('var(--env-staging)');
   await expect(page.getByTestId('connections.project.title')).toContainText('Staging');
+});
+
+test('palette verbs act on the Project and environment (suite principles §5.4)', async ({ page }) => {
+  await withProjects(page);
+  await page.getByTestId('projects.picker.trigger').click();
+  await page.getByTestId('projects.picker.project.0191f0a0-0000-7000-8000-00000000b001').click();
+  await page.getByTestId('projects.environment.trigger').click();
+  await page.getByTestId('projects.environment.staging').click();
+  await openPalette(page);
+  await expect(page.getByTestId('shell.palette.scope')).toContainText('shop · Staging');
+  await page.getByTestId('shell.palette.input').fill('timeline');
+  await expect(page.getByTestId('shell.palette.verb.shell.openTimeline')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('projects.timeline')).toBeVisible();
+  await expect(page.getByTestId('projects.timeline.filter.environment')).toHaveValue('staging');
 });
