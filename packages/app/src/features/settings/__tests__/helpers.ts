@@ -1,7 +1,7 @@
 import type { MenuModel, PreloadApi } from '@suite/contracts';
-import { createMockCore } from '@suite/mock-core/testing';
+import { createMockCore, type MockCore } from '@suite/mock-core/testing';
 import { createMemoryPair, type CoreClient, type RpcMessage, type RpcTransport } from '@suite/rpc';
-import type { StorageLike } from '@suite/mock-core';
+import type { ScenarioName, StorageLike } from '@suite/mock-core';
 import { vi } from 'vitest';
 
 import { fixtureCatalog, fixtureFeature } from '../../../shell/__tests__/fixtures/everything';
@@ -49,7 +49,7 @@ export async function mountSettingsApp(
  * Opens the settings view through its command and waits for it, and for the section's rows when one is named. The
  * view loads lazily, which is slow the first time in a file.
  */
-export async function openSettings(app: TestApp, section?: string): Promise<HTMLElement> {
+export async function openSettings(app: Pick<MountedApp, 'shell'>, section?: string): Promise<HTMLElement> {
   await app.shell.commands.execute('settings.open', section === undefined ? {} : { section });
   const view = await waitFor('settings.view', 10_000);
   // A section with its own component loads it lazily (General, History, …): wait for its first setting row.
@@ -166,6 +166,36 @@ export async function mountWithAppInfo(
   await settle();
   return {
     ...mounted,
+    unmount() {
+      mounted.unmount();
+      mock.close();
+      el.remove();
+    },
+  };
+}
+
+/** The app with the settings feature on a mock core in `scenario` (the shell harness offers only two scenarios). */
+export async function mountOnScenario(
+  scenario: ScenarioName,
+  preload: PreloadApi | null = null,
+): Promise<MountedApp & { mock: MockCore }> {
+  const mock = createMockCore({ scenario, storage: memoryStorage(), validateResults: true });
+  const el = document.createElement('div');
+  document.body.append(el);
+  const mounted = await mountApp(el, {
+    connector: () => {
+      const [client, server] = createMemoryPair();
+      mock.connect(server);
+      return Promise.resolve(client);
+    },
+    preload,
+    features: [settingsFeature],
+    catalogs: [settingsCatalog],
+  });
+  await settle();
+  return {
+    ...mounted,
+    mock,
     unmount() {
       mounted.unmount();
       mock.close();

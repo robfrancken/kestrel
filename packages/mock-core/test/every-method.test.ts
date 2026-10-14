@@ -328,9 +328,6 @@ describe('every RPC method', () => {
       }),
     );
 
-    // themes and the suite principles methods: UNSUPPORTED until their WPs implement them.
-    const unsupported = async (method: CoreMethodName, run: () => Promise<unknown>) =>
-      expect(call(method, run), method).rejects.toMatchObject({ code: 'UNSUPPORTED' });
     const serverDraft = {
       name: 'web',
       host: 'web.example.com',
@@ -372,17 +369,16 @@ describe('every RPC method', () => {
     await call('servers.update', () => core.servers.update({ id: server.id, draft: serverDraft }));
     await call('servers.test', () => core.servers.test({ id: server.id }));
     await call('servers.remove', () => core.servers.remove({ id: server.id }));
-    await unsupported('themes.list', () => core.themes.list());
-    await unsupported('themes.get', () => core.themes.get({ id: 'nord' }));
-    await unsupported('themes.import', () => core.themes.import({ path: '/tmp/theme.json' }));
-    await unsupported('themes.save', () =>
+    await call('themes.list', () => core.themes.list());
+    await call('themes.get', () => core.themes.get({ id: 'nord' }));
+    await call('themes.import', () => core.themes.import({ path: '/tmp/one-light.json' }));
+    await call('themes.save', () =>
       core.themes.save({ theme: { version: 1, name: 'Midnight', kind: 'dark' }, fileName: 'Midnight' }),
     );
-    await unsupported('themes.remove', () => core.themes.remove({ id: 'custom:Midnight' }));
-    await unsupported('themes.reveal', () => core.themes.reveal());
-    // Suite principles and shell: egress.* is UNSUPPORTED until WP 11.2 implements it.
-    await unsupported('egress.ledger', () => core.egress.ledger());
-    await unsupported('egress.export', () => core.egress.export({ filePath: '/tmp/ledger.json' }));
+    await call('themes.remove', () => core.themes.remove({ id: 'custom:midnight' }));
+    await call('themes.reveal', () => core.themes.reveal());
+    await call('egress.ledger', () => core.egress.ledger());
+    await call('egress.export', () => core.egress.export({ filePath: '/tmp/ledger.json' }));
     const codeProject = await core.projects.create({ rootPath: '/Users/dev/Code/shop' });
     await core.settings.set({ key: 'shell.editorCommand', value: 'code -g {path}:{line}' });
     await call('app.openInEditor', () =>

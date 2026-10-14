@@ -20,6 +20,7 @@ import {
   type TimelineFilter,
   type WorkspaceState,
 } from '@suite/contracts';
+import { memoryLedgerSink, sourceKey } from '@suite/egress';
 import { v7 as uuidv7 } from 'uuid';
 
 import { folderTaken, notFound } from './errors';
@@ -73,6 +74,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   let timelineSeq = 0;
   // Newest first.
   let notifications: SuiteNotification[] = [];
+  const ledger = memoryLedgerSink();
   let closed = false;
 
   const open = (): void => {
@@ -607,6 +609,25 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         notifications = notifications.map((n) =>
           marked === null || marked.has(n.id) ? { ...n, read: true } : n,
         );
+      },
+    },
+    egressLedger: {
+      record(use) {
+        open();
+        ledger.use(copy(use));
+      },
+      list() {
+        open();
+        return ledger
+          .rows()
+          .sort(
+            (a, b) =>
+              a.applet.localeCompare(b.applet) ||
+              a.host.localeCompare(b.host) ||
+              a.port - b.port ||
+              a.protocol.localeCompare(b.protocol) ||
+              sourceKey(a.source).localeCompare(sourceKey(b.source)),
+          );
       },
     },
     close() {

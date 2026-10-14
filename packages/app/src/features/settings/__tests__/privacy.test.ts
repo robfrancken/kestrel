@@ -33,7 +33,7 @@ describe('privacy section', () => {
     app = await mountSettingsApp();
     await openPrivacy(app);
     expect(byTestId('settings.privacy.statement')?.textContent?.trim()).toBe(
-      `${brand.name} has no telemetry. It connects only to your databases, your SSH hosts, and GitHub to check for updates (if enabled).`,
+      `${brand.name} has no telemetry. It connects only to what you configured or explicitly started: your databases, your SSH hosts and Servers, and GitHub to check for updates (if enabled). Settings → Network lists every host it has connected to.`,
     );
   });
 

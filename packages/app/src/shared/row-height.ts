@@ -3,11 +3,12 @@ import { computed, type ComputedRef } from 'vue';
 
 import { useSettingsStore } from '../shell/stores/settings';
 
-// The height of a row in a sidebar or panel list (WP 3.6, CONS-15): --suite-sidebar-row-height (24 px compact,
-// 28 px comfortable, ui-kit styles.css) at the default 13 px UI font, scaled with the font size. Virtualized lists
-// need it as a number, so it is computed here rather than read from CSS.
+// The height of a row in a sidebar or panel list (WP 3.6, CONS-15): --suite-sidebar-row-height (8 spacing steps:
+// 28 px compact, 32 px comfortable, ui-kit styles.css) at the default 13 px UI font, scaled with the font size.
+// Virtualized lists need it as a number, so it is computed here rather than read from CSS. The grid's 31 / 36 px rows
+// (--suite-row-height) arrive with design-language D4.
 
-const BASE: Record<Settings['appearance.density'], number> = { compact: 24, comfortable: 28 };
+const BASE: Record<Settings['appearance.density'], number> = { compact: 28, comfortable: 32 };
 const DEFAULT_FONT_SIZE = 13;
 
 export function sidebarRowHeight(density: Settings['appearance.density'], uiFontSize: number): number {

@@ -1,4 +1,5 @@
 import type { PromptRequest, PromptResponse, ServerDraft } from '@suite/contracts';
+import { createEgressGate, memoryLedgerSink } from '@suite/egress';
 import { describe, expect, it } from 'vitest';
 
 import { createPromptManager } from '../../src/runtime/prompts';
@@ -52,6 +53,7 @@ function setup(answer: (request: PromptRequest) => PromptResponse | null = () =>
     ssh,
     prompts,
     secrets,
+    egress: createEgressGate({ sink: memoryLedgerSink() }),
   });
   return { store, events, logger, ssh, requests, service };
 }

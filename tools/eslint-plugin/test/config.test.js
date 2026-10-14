@@ -77,3 +77,42 @@ describe('eslint.config.js bans raw colours in shipped code (theming design §6)
     expect(await colourMessages(file)).toEqual([]);
   });
 });
+
+describe('eslint.config.js bans raw networking outside @suite/egress (suite principles §3.3)', () => {
+  /** @param {string} file */
+  const networkMessages = async (file) => {
+    const [result] = await eslint.lintText("import net from 'node:net';\nexport const s = net;\n", {
+      filePath: path.join(root, file),
+    });
+    return (result?.messages ?? []).filter((message) => message.ruleId === 'suite/no-raw-network');
+  };
+
+  it.each([
+    'packages/core/src/__lint_probe__.ts',
+    'packages/ssh/src/__lint_probe__.ts',
+    'apps/desktop/src/main/__lint_probe__.ts',
+    'apps/desktop/src/renderer/__lint_probe__.ts',
+    'packages/app/src/__lint_probe__.ts',
+    // Packages with their own eslint.config.js restate the rule.
+    'packages/ui-kit/src/common/__lint_probe__.ts',
+    'packages/grid/src/__lint_probe__.ts',
+    'packages/sql-editor/src/__lint_probe__.ts',
+  ])('reports in %s', async (file) => {
+    expect(await networkMessages(file)).toHaveLength(1);
+  });
+
+  it.each([
+    'packages/egress/src/__lint_probe__.ts',
+    'packages/driver-api/src/conformance/__lint_probe__.ts',
+    'packages/core/src/runtime/__tests__/__lint_probe__.ts',
+    'packages/core/src/__lint_probe__.test.ts',
+    'packages/app/test/__lint_probe__.ts',
+    'apps/desktop/test/__lint_probe__.ts',
+    'apps/desktop/src/__lint_probe__.e2e.ts',
+    'packages/grid/src/__tests__/__lint_probe__.ts',
+    'test/egress/__lint_probe__.ts',
+    'test/env/__lint_probe__.ts',
+  ])('leaves %s alone', async (file) => {
+    expect(await networkMessages(file)).toEqual([]);
+  });
+});

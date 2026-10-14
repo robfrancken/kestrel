@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 
+import { rendererCsp } from '../src/shared/csp';
 import { freshDataDir, launch, mainHook, removeDataDir } from './launch';
 
 // WP 1.8 item 9, acceptance criterion 6: every window is sandboxed and isolated, navigation is blocked, window.open
@@ -22,6 +23,7 @@ test('every window is sandboxed, context-isolated, without Node, with web securi
         nodeIntegrationInSubFrames: false,
         webSecurity: true,
         devTools: true,
+        spellcheck: false,
       });
     // And in effect: the pages have no Node globals.
     for (const page of app.windows())
@@ -104,6 +106,37 @@ test('permission requests are denied', async () => {
     });
     // (getUserMedia is left out: on macOS it waits on the OS camera/microphone prompt before Electron asks the app.)
     expect(results).toEqual({ notification: 'denied', geolocation: 'denied', midi: 'NotAllowedError' });
+  } finally {
+    await app.close();
+    removeDataDir(dataDir);
+  }
+});
+
+test('the renderer reaches no outside host: its CSP stops a fetch (suite principles §3.3)', async () => {
+  const dataDir = freshDataDir();
+  const app = await launch(dataDir);
+  try {
+    const page = await app.firstWindow();
+    await page.waitForLoadState('load');
+    expect(
+      await page.evaluate(() =>
+        document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content'),
+      ),
+    ).toBe(rendererCsp({ dev: false }));
+    const outcome = await page.evaluate(async () => {
+      const violation = new Promise<string>((resolve) =>
+        document.addEventListener('securitypolicyviolation', (event) => resolve(event.effectiveDirective), {
+          once: true,
+        }),
+      );
+      const fetched = await fetch('https://example.com/').then(
+        () => 'fetched',
+        (error: unknown) => String(error),
+      );
+      return { fetched, directive: await violation };
+    });
+    expect(outcome.fetched).toContain('TypeError');
+    expect(outcome.directive).toBe('connect-src');
   } finally {
     await app.close();
     removeDataDir(dataDir);

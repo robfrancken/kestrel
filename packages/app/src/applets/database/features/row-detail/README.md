@@ -22,6 +22,20 @@ switch, list or NULL toggle) calls `ActiveRow.setValue(columnKey, value)`; the g
 doesn't parse for the kind shows an error under the field and isn't committed. Turning NULL off sets `''` for text
 and `false` for booleans; other kinds wait for a value.
 
+## Foreign keys (database 1.x §3.1, DATA-12, DATA-13)
+
+Row detail still knows nothing about tables: everything comes through `ActiveRow`.
+
+- **Pick…** on each field where `foreignKeyLookup(columnKey)` is non-null and the row is editable opens the shared
+  `ForeignKeyPicker` (`variant: 'popover'`) in a popover. A pick calls `setValues` with every column of the key (one
+  undo step; `setValue` when the owner has no `setValues` and the key has one column); typed text is committed like
+  typing in the field; Escape closes it and returns focus to the button. A column in several keys lists the others
+  ("Also in …", from `otherKeys` in `shared/foreign-keys`, which the owner registers).
+- **Referenced by** under the fields: one line per `referencedBy()` entry (`orders · customer_id`, the constraint as
+  tooltip) with **Open** and **Count**. Count runs an exact count only when clicked, shows a spinner and Cancel, then
+  "12 rows"; it is cancelled when the row changes or the panel closes. The owner returns no entries when several
+  rows are selected.
+
 ## Commands
 
 | Command            | Key                | What it does             |

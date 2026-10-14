@@ -1,4 +1,4 @@
-import type { Readable, Writable } from 'node:stream';
+import type { Duplex, Readable, Writable } from 'node:stream';
 
 import type { SuiteError, SshAuthMethod } from '@suite/contracts';
 
@@ -44,6 +44,12 @@ export interface SshTunnelOptions {
   ): Promise<string[] | null>;
   /** Requested lazily, only when needed. */
   getSecret(hop: number, kind: 'password' | 'passphrase'): Promise<string | null>;
+  /**
+   * Hop 1's TCP socket, made by the caller's egress gate (suite principles §3.2); resolves once connected. Later hops
+   * ride forwardOut channels, so nothing else in the chain opens a socket. It's called again on every reconnect, and
+   * `signal` aborts it when the chain is cancelled or `readyTimeoutMs` passes.
+   */
+  openSocket(target: { host: string; port: number }, signal: AbortSignal): Promise<Duplex>;
   onEvent?(event: SshEvent): void;
   signal?: AbortSignal;
 }

@@ -1,3 +1,5 @@
+import type { Duplex } from 'node:stream';
+
 import { suiteError, isSuiteError, type SuiteError, type SuiteErrorException } from '@suite/contracts';
 import { Client, type ClientChannel } from 'ssh2';
 
@@ -5,8 +7,8 @@ import { createAuthHandler, hopLabel } from '../auth/methods';
 import { fingerprintOf } from '../known-hosts/fingerprint';
 import type { ResolvedSshHop, SshEvent, SshTunnelOptions } from '../types';
 
-// The hop chain (spec 01 §4.8): hop 1 connects over TCP, hop n over a forwardOut stream from hop n−1. Tunnels and
-// exec sessions share it.
+// The hop chain (spec 01 §4.8): hop 1 connects over a TCP socket the caller's openSocket makes (the core's egress
+// gate, suite principles §3.2), hop n over a forwardOut stream from hop n−1. Tunnels and exec sessions share it.
 
 /** What the chain needs: a tunnel's options without its target. */
 export type ChainOptions = Omit<SshTunnelOptions, 'target'>;
@@ -64,7 +66,7 @@ function connectHop(
   client: Client,
   index: number,
   hop: ResolvedSshHop,
-  sock: ClientChannel | undefined,
+  sock: Duplex,
   context: ChainContext,
 ): Promise<void> {
   const { options, debug } = context;
@@ -125,7 +127,7 @@ function connectHop(
     client.once('close', () => settle(failure()));
 
     client.connect({
-      ...(sock === undefined ? { host: hop.host, port: hop.port } : { sock }),
+      sock,
       username: hop.user,
       authHandler: auth.handler,
       agentForward: false,
@@ -170,6 +172,38 @@ function connectHop(
   });
 }
 
+/**
+ * Hop 1's socket from the caller, within the ready timeout. A refusal keeps its code as `data.cause` and its
+ * retryability: a host the egress gate refused stays refused, so reconnecting gives up.
+ */
+async function openFirstSocket(hop: ResolvedSshHop, context: ChainContext): Promise<Duplex> {
+  const label = hopLabel(0, hop);
+  const timeout = AbortSignal.timeout(context.options.readyTimeoutMs);
+  try {
+    return await context.options.openSocket(
+      { host: hop.host, port: hop.port },
+      AbortSignal.any([context.signal, timeout]),
+    );
+  } catch (error) {
+    if (context.signal.aborted) throw cancelled();
+    if (timeout.aborted)
+      throw suiteError('SSH_CONNECT_FAILED', `Timed out connecting to ${label}`, {
+        retryable: true,
+        data: { hop: 0 },
+      });
+    if (isSuiteError(error))
+      throw suiteError('SSH_CONNECT_FAILED', `Could not connect to ${label}: ${error.message}`, {
+        retryable: error.retryable,
+        data: { hop: 0, cause: error.code },
+      });
+    const reason = error instanceof Error ? error.message : String(error);
+    throw suiteError('SSH_CONNECT_FAILED', `Could not connect to ${label}: ${context.redact(reason)}`, {
+      retryable: true,
+      data: { hop: 0 },
+    });
+  }
+}
+
 /** Connects every hop in order; on any failure the hops already connected are closed. */
 export async function connectChain(context: ChainContext): Promise<Chain> {
   const { options, emit } = context;
@@ -186,9 +220,11 @@ export async function connectChain(context: ChainContext): Promise<Chain> {
     for (const [index, hop] of options.hops.entries()) {
       emit({ type: 'hopConnecting', hop: index });
       const started = performance.now();
-      let sock: ClientChannel | undefined;
+      let sock: Duplex;
       const previous = clients.at(-1);
-      if (previous !== undefined) {
+      if (previous === undefined) {
+        sock = await openFirstSocket(hop, context);
+      } else {
         try {
           sock = await forwardOut(previous, hop.host, hop.port);
         } catch (error) {

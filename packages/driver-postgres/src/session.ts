@@ -1,3 +1,5 @@
+import type { Socket } from 'node:net';
+
 import { suiteError } from '@suite/contracts';
 import type {
   DriverSession,
@@ -72,6 +74,8 @@ export class PostgresSession implements DriverSession {
     private readonly database: string,
     /** `standard_conforming_strings` at connect time: the dialect escapes literals for it. */
     readonly standardStrings: boolean,
+    /** Where the protocol-level cancel request gets its socket: ConnectParams.socketFactory, for TCP sessions. */
+    private readonly cancelSockets: (() => Socket) | undefined,
   ) {
     const catalog: Catalog = (this.catalog = {
       database,
@@ -112,7 +116,7 @@ export class PostgresSession implements DriverSession {
   }
 
   /** Reads what the session needs to know about the server right after connecting. */
-  static async start(client: pg.Client): Promise<PostgresSession> {
+  static async start(client: pg.Client, cancelSockets?: () => Socket): Promise<PostgresSession> {
     const protocol = new ProtocolState(client);
     const { rows } = await client.query<StartupFacts>(
       `SELECT pg_backend_pid()::text AS pid, current_setting('server_version') AS version,
@@ -136,6 +140,7 @@ export class PostgresSession implements DriverSession {
       facts.pid,
       facts.database,
       facts.standard_strings === 'on',
+      cancelSockets,
     );
   }
 
@@ -155,7 +160,7 @@ export class PostgresSession implements DriverSession {
         },
         requestCancel: () => {
           this.cancelRequested = true;
-          void sendCancelRequest(this.client);
+          void sendCancelRequest(this.client, this.cancelSockets);
         },
         setNoticeHandler: (handler) => {
           this.noticeHandler = handler;

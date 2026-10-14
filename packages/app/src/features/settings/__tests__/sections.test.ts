@@ -49,7 +49,9 @@ describe('owned sections', () => {
     expect(generalSection.keys).toEqual([
       'appearance.theme',
       'appearance.density',
+      'appearance.shape',
       'appearance.uiFontSize',
+      'appearance.reducedMotion',
       'startup.restoreTabs',
       'query.confirmCloseWithTransaction',
       'updates.autoCheck',

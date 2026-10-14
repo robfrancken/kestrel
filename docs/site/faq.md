@@ -10,11 +10,14 @@ PostgreSQL 14 to 18, MySQL 8.0, 8.4 and 9.x, MariaDB 10.11, 11.4 and 11.8, and S
 
 ## Does {brand} collect any data about me?
 
-No. {brand} has no telemetry and no analytics of any kind. It connects only to:
+No. {brand} has no telemetry and no analytics of any kind. It connects only to endpoints you configured or explicitly invoked:
 
 - the databases you connect to;
-- the SSH hosts you connect through;
-- GitHub, to check for updates, if **Check for updates** is on in **Settings → General**.
+- the SSH hosts you connect through, and the Servers you add;
+- GitHub, to check for updates, if **Check for updates** is on in **Settings → General**;
+- as more of {brand} arrives: services you sign in to, cloud providers whose tokens you add, and downloads you start.
+
+It never connects to a service run by the {brand} project, and it blocks a connection to any host nothing you configured needs. **Settings → Network** lists every host it has connected to, and what configured it.
 
 Logs stay on your computer. Nothing is sent anywhere unless you copy it yourself, for example with **Copy diagnostics** for a bug report.
 

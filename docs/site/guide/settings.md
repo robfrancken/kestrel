@@ -116,7 +116,7 @@ Shortcuts you've changed are marked **Custom**. They are saved with your setting
 
 ## Privacy and diagnostics
 
-{brand} has no telemetry. It connects only to your databases, your SSH hosts and, if **Check for updates** is on, GitHub.
+{brand} has no telemetry. It connects only to what you configured or explicitly started: your databases, your SSH hosts and Servers and, if **Check for updates** is on, GitHub. **Network**, below, lists each host.
 
 | Setting or action    | What it does                                                                                                                                               |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -126,3 +126,22 @@ Shortcuts you've changed are marked **Custom**. They are saved with your setting
 | **Secret storage**   | Shows how saved passwords and keys are encrypted: the macOS keychain, Windows DPAPI, or your Linux keyring.                                                |
 
 If the Linux secret storage is weak or missing, this section says so and what to do. See [secret storage on Linux](../troubleshooting.md#secret-storage-on-linux).
+
+## Network
+
+Every host {brand} has connected to, or tried to reach, grouped by applet. It's kept on your computer and never sent anywhere.
+
+| Column                        | What it shows                                                                                            |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------- |
+| **Host**                      | The host and port. Never a path, a user name or a password.                                              |
+| **Reason**                    | Why {brand} connected: a database, an SSH hop, a Server, a backup or restore tool, the update check.     |
+| **Configured by**             | What asked for it: a connection, a Server, the update check. A connection you've deleted says so.        |
+| **First seen**, **Last used** | When {brand} first and last connected there.                                                             |
+| **Connections**, **Blocked**  | How many connections it made, and how many attempts it refused.                                          |
+| **Status**                    | **Allowed** while what configured the host still needs it; **Not allowed** once it's changed or deleted. |
+
+{brand} blocks a connection to any host nothing you configured needs, and the error offers **Open Network ledger**. Change a connection's host, or delete the connection, and its old row stays but is no longer allowed.
+
+- **Open** goes to what configured the row: the connection's settings, or **General** for the update check.
+- **Refresh** reloads the list.
+- **Export…** saves it as a JSON file, for an audit.

@@ -112,7 +112,7 @@ export function createWindowManager(options: WindowManagerOptions): WindowManage
           screen.getAllDisplays(),
           display,
         );
-    // Spec 01 §7: sandboxed, isolated, no Node, web security on.
+    // Spec 01 §7: sandboxed, isolated, no Node, web security on; spellcheck off.
     const webPreferences = {
       preload: options.preloadPath,
       sandbox: true,
@@ -120,6 +120,9 @@ export function createWindowManager(options: WindowManagerOptions): WindowManage
       nodeIntegration: false,
       nodeIntegrationInSubFrames: false,
       webSecurity: true,
+      // On Windows and Linux Chromium downloads Hunspell dictionaries from a Google CDN (suite principles §3.1); the
+      // app has no prose to check.
+      spellcheck: false,
       devTools: options.devTools,
       additionalArguments: options.preloadArguments(windowId),
     };

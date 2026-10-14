@@ -10,7 +10,9 @@ export const generalSection: SettingsSectionDefinition = {
   keys: [
     'appearance.theme',
     'appearance.density',
+    'appearance.shape',
     'appearance.uiFontSize',
+    'appearance.reducedMotion',
     'startup.restoreTabs',
     'query.confirmCloseWithTransaction',
     'updates.autoCheck',

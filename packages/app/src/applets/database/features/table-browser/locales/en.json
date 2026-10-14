@@ -8,7 +8,8 @@
       "commit": "Commit changes",
       "discard": "Discard changes",
       "toggleFilters": "Toggle filters",
-      "addRow": "Add row"
+      "addRow": "Add row",
+      "showReferencedBy": "Show rows that reference this row"
     },
     "toolbar": {
       "label": "Table toolbar",
@@ -201,6 +202,37 @@
       "pin": "Pin",
       "reset": "Reset layout",
       "empty": "No columns yet"
+    },
+    "foreignKeys": {
+      "picker": {
+        "name": "Rows of {table}",
+        "search": "Search {table}",
+        "nullItem": "NULL",
+        "noRows": "No matching rows",
+        "loading": "Searching…",
+        "footer": "{table} · shown by {column}",
+        "footerKeysOnly": "{table} · keys only",
+        "shownBy": "Shown by",
+        "keysOnly": "Keys only",
+        "slow": "Searching {table} is slow: type a key instead",
+        "failed": "Couldn't search {table}"
+      }
+    },
+    "referencedBy": {
+      "menu": "Referenced by",
+      "item": "{table} · {columns}",
+      "allInStructure": "All in Structure…",
+      "blocked": {
+        "inserted": "New rows aren’t referenced yet: commit them first",
+        "null": "The referenced columns are NULL",
+        "tooMany": "Select at most 1,000 rows"
+      },
+      "title": "Referenced by",
+      "description": "Open the rows that point at the selected rows.",
+      "filter": "Filter foreign keys…",
+      "none": "No foreign keys point at this table.",
+      "loading": "Loading foreign keys…",
+      "noMatch": "No foreign key matches."
     }
   }
 }

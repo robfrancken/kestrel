@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { SuiteError } from '@suite/contracts';
 import { CommonAlert, CommonAlertDescription, CommonAlertTitle, CommonButton } from '@suite/ui-kit';
-import { Copy } from '@lucide/vue';
+import { Copy, Network } from '@lucide/vue';
 import { shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -9,7 +9,8 @@ import { useShellInternal } from '../../shell/use-shell';
 
 // A SuiteError as the user should see it: the message, the database's own words in monospace, the hint and the
 // engine code, with a copy button (spec 03 §8). An optional title says what failed ("Couldn't load history") above
-// the message.
+// the message. A connection the egress gate refused (EGRESS_DENIED) also offers the Network ledger (suite
+// principles §3.2), which the network feature's catalog words.
 const props = defineProps<{ error: SuiteError; title?: string }>();
 const shell = useShellInternal();
 const { t } = useI18n();
@@ -26,6 +27,10 @@ async function copy(): Promise<void> {
   ].filter(Boolean);
   await shell.platform.clipboard.writeText(lines.join('\n'));
   copied.value = true;
+}
+
+function openLedger(): void {
+  void shell.featureContext.commands.execute('settings.open', { section: 'network' });
 }
 </script>
 
@@ -53,6 +58,16 @@ async function copy(): Promise<void> {
         data-testid="shared.errorBlock.detail"
         >{{ error.detail }}</pre>
       <p v-if="error.hint" data-testid="shared.errorBlock.hint">{{ error.hint }}</p>
+      <CommonButton
+        v-if="error.code === 'EGRESS_DENIED'"
+        size="xs"
+        variant="outline"
+        class="justify-self-start"
+        data-testid="shared.errorBlock.openLedger"
+        @click="openLedger"
+      >
+        <Network />{{ t('network.openLedger') }}
+      </CommonButton>
       <p class="text-xs opacity-70" data-testid="shared.errorBlock.code">
         {{
           error.engineCode

@@ -18,6 +18,16 @@ export const noRawColors = {
   rules: { 'suite/no-raw-colors': 'error' },
 };
 
+/**
+ * Suite principles §3.3: shipped code opens connections only through @suite/egress (the rule's ALLOWED_PATHS lists
+ * the gate itself). Tests are exempt. Packages with their own eslint.config.js restate this block with their own
+ * `files`.
+ */
+export const noRawNetwork = {
+  ignores: ['**/__tests__/**', '**/*.test.ts', '**/*.e2e.ts'],
+  rules: { 'suite/no-raw-network': 'error' },
+};
+
 export default defineConfig([
   globalIgnores([
     '**/node_modules/**',
@@ -60,6 +70,7 @@ export default defineConfig([
     rules: { 'no-console': 'error' },
   },
   { files: ['packages/*/src/**/*.{ts,vue}', 'apps/*/src/**/*.{ts,vue}'], ...noRawColors },
+  { files: ['packages/*/src/**/*.{ts,vue}', 'apps/*/src/**/*.{ts,vue}'], ...noRawNetwork },
   {
     files: ['packages/app/src/**/*.vue'],
     plugins: { '@intlify/vue-i18n': vueI18n },
