@@ -54,7 +54,12 @@
       },
       "statements": "Statements to run",
       "destructive": "Destructive",
+      "teamFloor": {
+        "confirm": "The team’s project file for {project} asks for a confirmation in {environment}.",
+        "typed": "The team’s project file for {project} asks you to type the connection name in {environment}."
+      },
       "typedExplanation": "This is a production connection and at least one statement can't be undone. Type {name} to confirm.",
+      "typedExplanationTeam": "Type {name} to confirm.",
       "typedLabel": "Connection name",
       "cancel": "Cancel"
     },

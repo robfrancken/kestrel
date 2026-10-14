@@ -11,10 +11,12 @@ import { classify, splitStatements } from '@suite/sql-tools';
 import type { SafetyGate } from '../../services';
 import type { AppStore } from '../../store/types';
 import { effectiveLevel } from '../levels';
-import { decide, requiresTypedName } from './rules';
+import type { Protection } from '../protection';
+import { applyFloor, decide, requiresTypedName, teamFor } from './rules';
 import { createTokenIssuer, statementsDigest } from './tokens';
 
-// The safety gate (spec 01 §4.5, 02 §6.3): every SQL path asks it before running anything.
+// The safety gate (spec 01 §4.5, 02 §6.3): every SQL path asks it before running anything. A connection's safe mode
+// decides; the team floors of the Project environments it is linked to (suite principles §4.3) only tighten that.
 
 /** Splits and classifies a script; offsets are in `sql`. */
 export function summarize(sql: string, dialect: SqlDialect): StatementSummary[] {
@@ -32,7 +34,12 @@ const invalid = (): SuiteErrorException =>
     hint: 'Review the statements and confirm again.',
   });
 
-export function createSafetyGate(deps: { store: AppStore; now?: () => Date }): SafetyGate {
+export function createSafetyGate(deps: {
+  store: AppStore;
+  /** Team floors; none without it (handler tests with hand-built services). */
+  floors?: Pick<Protection, 'floorForConnection'>;
+  now?: () => Date;
+}): SafetyGate {
   const { store } = deps;
   const tokens = createTokenIssuer(deps.now ? { now: deps.now } : {});
 
@@ -49,20 +56,44 @@ export function createSafetyGate(deps: { store: AppStore; now?: () => Date }): S
     const config = configOf(input.connectionId);
     const settings = store.settings.get();
     const { level } = effectiveLevel(config, settings);
-    const decision = decide({ level, origin: input.origin, statements: input.statements });
+    const base = decide({ level, origin: input.origin, statements: input.statements });
+    const floors = deps.floors?.floorForConnection(input.connectionId) ?? null;
+    const team = floors ? teamFor(floors, input.statements) : null;
+    const floored =
+      floors && team
+        ? applyFloor({
+            decision: base,
+            origin: input.origin,
+            statements: input.statements,
+            floor: floors.floor,
+            team,
+          })
+        : { decision: base, rung: null, typed: false, raised: false };
+    const { decision } = floored;
     if (typeof decision === 'object') throw new SuiteErrorException(decision.reject);
     const binding = {
       connectionId: input.connectionId,
       sessionKey: input.sessionKey,
       level,
       statementsDigest: statementsDigest(input.statements.map((s) => s.sql)),
+      floor: floored.rung,
     };
-    return { config, settings, level, decision, binding };
+    return { config, settings, level, decision, binding, floored, team };
   }
 
   function confirmationFor(input: Input): ConfirmationRequired | null {
-    const { config, settings, level, decision, binding } = evaluate(input);
+    const { config, settings, level, decision, binding, floored, team } = evaluate(input);
     if (decision === 'allow') return null;
+    const typedBySafeMode = requiresTypedName(
+      config.environment,
+      input.statements,
+      settings['safety.typedConfirmationForProduction'],
+    );
+    // The team line shows when the floor asked for more than the safe mode did.
+    const teamFloor =
+      team && floored.rung !== null && (floored.raised || (floored.typed && !typedBySafeMode))
+        ? { teamFloor: { ...team, rung: floored.rung } }
+        : {};
     return {
       status: 'needsConfirmation',
       token: tokens.issue(binding),
@@ -70,11 +101,8 @@ export function createSafetyGate(deps: { store: AppStore; now?: () => Date }): S
       environment: config.environment,
       connectionName: config.name,
       statements: input.statements,
-      requireTypedName: requiresTypedName(
-        config.environment,
-        input.statements,
-        settings['safety.typedConfirmationForProduction'],
-      ),
+      requireTypedName: typedBySafeMode || floored.typed,
+      ...teamFloor,
     };
   }
 

@@ -1,9 +1,26 @@
-import type { ConnectionDraft } from '@suite/contracts';
-import { expect } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { DEFAULT_SAFETY_LADDER, type ConnectionDraft, type SafetyLadder } from '@suite/contracts';
+import { afterAll, expect } from 'vitest';
 
 import { contract } from './_harness';
 
 // safety.* (spec 02 §5.15). Owner: WP 1.6. Classifying uses the driver's dialect (the built-in drivers' since WP 1.3).
+// safety.effectivePolicy (suite principles §4, coordinator decision 2026-10-14): owner F3 (WP 11.3). The core needs a
+// real folder for a Project; the mock takes any folder under the OS temp folder as an empty one.
+
+const dirs: string[] = [];
+afterAll(() => {
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+function folder(): string {
+  const dir = mkdtempSync(path.join(tmpdir(), 'suite-contract-safety-'));
+  dirs.push(dir);
+  return dir;
+}
 
 const draft = (extra: Partial<ConnectionDraft> = {}): ConnectionDraft => ({
   name: 'Safety',
@@ -68,5 +85,58 @@ contract('safety', ({ test }) => {
         classification: { kind: 'ddl', destructive: true },
       },
     ]);
+  });
+
+  test('effectivePolicy of a bare tag is the default ladder', async ({ core }) => {
+    const production = await core.safety.effectivePolicy({ tag: 'production' });
+    expect(production).toMatchObject({
+      tag: 'production',
+      environment: null,
+      rungs: { write: 'preview', destructive: 'typed', execute: 'confirm' },
+      sources: { write: 'default', execute: 'default' },
+      flags: { readOnlyByDefault: true },
+      team: null,
+      protected: true,
+    });
+    expect(await core.safety.effectivePolicy({ tag: 'local' })).toMatchObject({
+      rungs: { execute: 'allow' },
+      flags: { readOnlyByDefault: false },
+      protected: false,
+    });
+  });
+
+  test("effectivePolicy follows the user's safety.ladder", async ({ core }) => {
+    const ladder = structuredClone(DEFAULT_SAFETY_LADDER) as SafetyLadder;
+    ladder.local.execute = 'confirm';
+    await core.settings.set({ key: 'safety.ladder', value: ladder });
+    expect(await core.safety.effectivePolicy({ tag: 'local' })).toMatchObject({
+      rungs: { execute: 'confirm' },
+      sources: { execute: 'personal', write: 'default' },
+      protected: true,
+    });
+  });
+
+  test('effectivePolicy of a Project environment without a project file has no team floor', async ({
+    core,
+  }) => {
+    const project = await core.projects.create({ rootPath: folder() });
+    const policy = await core.safety.effectivePolicy({ projectId: project.id, environmentKey: 'local' });
+    expect(policy).toMatchObject({
+      tag: 'local',
+      environment: { projectId: project.id, key: 'local', name: 'Local' },
+      team: null,
+      protected: false,
+    });
+    expect(Object.values(policy.sources)).not.toContain('team');
+  });
+
+  test('effectivePolicy answers NOT_FOUND for an unknown Project or environment', async ({ core }) => {
+    const project = await core.projects.create({ rootPath: folder() });
+    await expect(
+      core.safety.effectivePolicy({ projectId: project.id, environmentKey: 'nope' }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(
+      core.safety.effectivePolicy({ projectId: 'no-such-project', environmentKey: 'local' }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 });
