@@ -29,3 +29,4 @@ export {
 } from './references';
 export { default as ForeignKeyPicker } from './ForeignKeyPicker.vue';
 export { fill, foreignKeyLabels, type ForeignKeyPickerLabels } from './labels';
+export { otherKeys, setOtherKeys } from './other-keys';

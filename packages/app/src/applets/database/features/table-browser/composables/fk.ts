@@ -1,4 +1,4 @@
-import type { CellValue, EditValue, ForeignKeyDef, ObjectRef, TableStructure } from '@suite/contracts';
+import type { CellValue, EditValue, ObjectRef, TableStructure } from '@suite/contracts';
 import { computed, markRaw, shallowRef, watch, type ComputedRef, type ShallowRef } from 'vue';
 
 import {
@@ -10,6 +10,7 @@ import {
   relatedRef,
   resolveReferences,
   rowReference,
+  setOtherKeys,
   type ReferenceBlock,
   type ResolvedReference,
 } from '../../../../../shared/foreign-keys';
@@ -33,8 +34,6 @@ export interface TableForeignKeys {
   lookup(columnKey: string): ForeignKeyLookup | null;
   /** Whether every column of the column's key takes NULL (the picker offers NULL). */
   allowsNull(columnKey: string): boolean;
-  /** The other keys a column is in, besides the one its picker fills. */
-  otherKeys(columnKey: string): ForeignKeyDef[];
   /** The foreign keys that point at this table, resolved; null until loaded. */
   readonly references: ShallowRef<ResolvedReference[] | null>;
   /** Stages a pick on `row`: every column of the key (NULL when `option` is null), as one undo step. */
@@ -151,6 +150,7 @@ export function createTableForeignKeys(
           override: loaded.override,
         }),
       );
+      setOtherKeys(found, (column) => (keyOf(column)?.others ?? []).map((other) => other.name));
       lookups.set(key.name, found);
     }
     return found;
@@ -184,7 +184,6 @@ export function createTableForeignKeys(
       const key = keyOf(columnKey)?.key;
       return key !== undefined && key.columns.every((name) => columnByName(name)?.nullable !== false);
     },
-    otherKeys: (columnKey) => keyOf(columnKey)?.others ?? [],
     references,
     pick(row, picked, option) {
       const values: Record<string, EditValue> = {};
