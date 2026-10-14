@@ -19,6 +19,7 @@ const ALLOWED_GAPS: Partial<Record<SettingKey, string>> = {
   'shell.editorCommand': '11.4 (suite principles F4)',
   'appearance.shape': '12.2 (design language D2) adds the shape and reduced-motion controls',
   'appearance.reducedMotion': '12.2 (design language D2) adds the shape and reduced-motion controls',
+  'editor.keyBindings': '10.3 (vim) adds it to the Editor section',
 };
 
 // Each section loads lazily: in a busy full run that takes longer than the harness's 2 s wait. (The helpers set the

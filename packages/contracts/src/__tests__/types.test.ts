@@ -52,6 +52,7 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.SshConfigHostSchema>>().toEqualTypeOf<c.SshConfigHost>();
     expectTypeOf<Out<typeof c.ExternalSourceSchema>>().toEqualTypeOf<c.ExternalSource>();
     expectTypeOf<Out<typeof c.ImportCandidateSchema>>().branded.toEqualTypeOf<c.ImportCandidate>();
+    expectTypeOf<Out<typeof c.PreConnectCommandSchema>>().toEqualTypeOf<c.PreConnectCommand>();
   });
 
   it('structure, filters and edits', () => {

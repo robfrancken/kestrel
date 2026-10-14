@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import type { MainMethods } from '@suite/contracts';
 import { silentLogger, startCore } from '@suite/core';
 import { createMockCore } from '@suite/mock-core';
 import {
@@ -20,8 +21,13 @@ export type TargetName = 'mock' | 'core';
 
 export const TARGETS: readonly TargetName[] = ['mock', 'core'];
 
+/** What the core asked the main process to confirm before running a pre-connect command (database 1.x §7). */
+export type ConfirmCommandCall = MainMethods['main.confirmCommand']['params'];
+
 export interface Target {
   readonly name: TargetName;
+  /** Every `main.confirmCommand` the core sent; the stand-in approves each. Always empty on the mock, which never asks. */
+  readonly confirmCommandCalls: readonly ConfirmCommandCall[];
   /** Connects another window to the same target, for broadcast and origin-routing cases. */
   openWindow(windowId?: string): CoreClient;
   close(): void;
@@ -31,6 +37,7 @@ function mockTarget(): Target {
   const mock = createMockCore({ validateResults: true });
   return {
     name: 'mock',
+    confirmCommandCalls: [],
     openWindow: (windowId = 'contract') => mock.createClient({ windowId, validateResults: true }),
     close: () => mock.close(),
   };
@@ -38,9 +45,10 @@ function mockTarget(): Target {
 
 /**
  * A stand-in for the main process's secret service (WP 1.8's `safeStorage`), so secret flows run on the real core. Its
- * "ciphertext" is the reversed plaintext with a prefix: clearly not the plaintext, and checkable in tests.
+ * "ciphertext" is the reversed plaintext with a prefix: clearly not the plaintext, and checkable in tests. It approves
+ * every pre-connect command, as if the user chose Run in main's dialog, and records the request in `confirmCommandCalls`.
  */
-function testMainClient(): MainClient {
+export function testMainClient(confirmCommandCalls: ConfirmCommandCall[]): MainClient {
   const [client, server] = createMemoryPair();
   createMainServer({
     handlers: {
@@ -51,6 +59,10 @@ function testMainClient(): MainClient {
         plaintext: [...ciphertext.replace(/^test:/, '')].reverse().join(''),
       }),
       'main.secrets.status': () => ({ available: true, backend: 'test', weak: false }),
+      'main.confirmCommand': (params) => {
+        confirmCommandCalls.push(params);
+        return { confirmed: true };
+      },
     },
   }).connect(server);
   return createMainClient(client);
@@ -62,15 +74,17 @@ function testMainClient(): MainClient {
  */
 function coreTarget(): Target {
   const dataDir = mkdtempSync(path.join(tmpdir(), 'suite-contract-'));
+  const confirmCommandCalls: ConfirmCommandCall[] = [];
   const core = startCore({
     parentPort: null,
     paths: { dataDir, tempDir: path.join(dataDir, 'tmp'), logsDir: path.join(dataDir, 'logs') },
     logger: silentLogger,
-    main: testMainClient(),
+    main: testMainClient(confirmCommandCalls),
     validateResults: true,
   });
   return {
     name: 'core',
+    confirmCommandCalls,
     openWindow(windowId = 'contract') {
       const [client, server] = createMemoryPair();
       core.connect(server);

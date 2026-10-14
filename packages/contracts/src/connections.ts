@@ -33,6 +33,42 @@ export interface SshConfig {
   hops: SshHop[];
 } // 1–5 hops; the last hop forwards to the database host
 
+// Database 1.x §7.2 (WP 10.5): startup SQL and the pre-connect command. Only the connection form sets them: they are
+// never exported, imported, synced or set from a URL, and the core enforces that.
+
+export const PRE_CONNECT_LIMITS = {
+  command: 1_024,
+  args: 64,
+  arg: 4_096,
+  env: 32,
+  envValue: 4_096,
+  cwd: 4_096,
+  timeoutMin: 1,
+  timeoutMax: 300,
+  timeoutDefault: 30,
+} as const;
+
+export const STARTUP_SQL_MAX_LENGTH = 10_000;
+
+/** A name a pre-connect command's extra environment variable may have. */
+export const ENV_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
+
+/**
+ * Names that look secret. The core logger redacts fields so named; a pre-connect command's variables may not use them,
+ * because they aren't stored encrypted (the tool should sign in itself).
+ */
+export const SECRET_NAME_PATTERN =
+  /pass(word|phrase)?|secret|token|private.?key|ciphertext|plaintext|credential/i;
+
+export interface PreConnectCommand {
+  command: string; // an absolute path or a bare program name looked up on PATH; one line
+  args: string[]; // one argv entry each, passed as typed (no shell); {host} {port} {user} {database} are replaced
+  env: Record<string, string>; // extra variables: ENV_NAME_PATTERN names, never SECRET_NAME_PATTERN ones
+  cwd: string | null; // absolute (the core checks it, as it knows the OS); null = the home folder
+  output: 'password' | 'credentials' | 'none'; // first line | JSON { password, user? | username? } | only succeed
+  timeoutSeconds: number; // 1–300, default 30
+}
+
 export interface ConnectionConfig {
   id: string;
   name: string;
@@ -56,6 +92,9 @@ export interface ConnectionConfig {
   createdAt: string;
   updatedAt: string;
   lastUsedAt: string | null;
+  // Database 1.x §7.2: absent = none, so existing rows and producers stay valid.
+  startupSql?: string | null; // run on every new session; session settings and reads only (the core checks)
+  preConnect?: PreConnectCommand | null; // run before connecting; its output never leaves the core
 }
 
 export type ConnectionDraft = Omit<
@@ -76,7 +115,14 @@ export interface ConnectionGroup {
 }
 
 export type ConnectionState =
-  'closed' | 'opening' | 'sshConnecting' | 'connecting' | 'ready' | 'reconnecting' | 'error';
+  | 'closed'
+  | 'opening'
+  | 'preConnecting'
+  | 'sshConnecting'
+  | 'connecting'
+  | 'ready'
+  | 'reconnecting'
+  | 'error';
 
 export interface ConnectionInfo {
   connectionId: string;
@@ -91,7 +137,7 @@ export interface ConnectionInfo {
 }
 
 export interface TestStep {
-  step: 'sshHop' | 'tcp' | 'tls' | 'auth' | 'ready';
+  step: 'preConnect' | 'sshHop' | 'tcp' | 'tls' | 'auth' | 'startup' | 'ready';
   hop?: number;
   status: 'ok' | 'error' | 'skipped';
   durationMs: number;
@@ -169,6 +215,36 @@ export const SshHopSchema = z.object({
 
 export const SshConfigSchema = z.object({ hops: z.array(SshHopSchema).min(1).max(5) });
 
+const NO_NUL = /^[^\0]*$/;
+const ONE_LINE = /^[^\0\r\n]*$/;
+
+export const PreConnectCommandSchema = z.object({
+  command: z.string().min(1).max(PRE_CONNECT_LIMITS.command).regex(ONE_LINE, 'One line, no NUL characters'),
+  args: z
+    .array(z.string().max(PRE_CONNECT_LIMITS.arg).regex(NO_NUL, 'No NUL characters'))
+    .max(PRE_CONNECT_LIMITS.args),
+  env: z
+    .record(
+      z
+        .string()
+        .regex(ENV_NAME_PATTERN)
+        .refine((name) => !SECRET_NAME_PATTERN.test(name), 'Secret-looking names are not stored'),
+      z.string().max(PRE_CONNECT_LIMITS.envValue).regex(NO_NUL, 'No NUL characters'),
+    )
+    .refine(
+      (env) => Object.keys(env).length <= PRE_CONNECT_LIMITS.env,
+      `At most ${PRE_CONNECT_LIMITS.env} variables`,
+    ),
+  cwd: z.string().max(PRE_CONNECT_LIMITS.cwd).regex(NO_NUL, 'No NUL characters').nullable(),
+  output: z.enum(['password', 'credentials', 'none']),
+  timeoutSeconds: z
+    .number()
+    .int()
+    .min(PRE_CONNECT_LIMITS.timeoutMin)
+    .max(PRE_CONNECT_LIMITS.timeoutMax)
+    .default(PRE_CONNECT_LIMITS.timeoutDefault),
+});
+
 const connectionFields = {
   name: z.string().min(1),
   engine: EngineIdSchema,
@@ -189,6 +265,8 @@ const connectionFields = {
   ssh: SshConfigSchema.nullable(),
   options: z.record(z.string(), z.string()),
   secretPolicy: z.partialRecord(SecretKeySchema, SecretPolicySchema),
+  startupSql: z.string().max(STARTUP_SQL_MAX_LENGTH).nullable().optional(),
+  preConnect: PreConnectCommandSchema.nullable().optional(),
 };
 
 export const ConnectionConfigSchema = z.object({
@@ -219,6 +297,7 @@ export const ConnectionGroupSchema = z.object({
 export const ConnectionStateSchema = z.enum([
   'closed',
   'opening',
+  'preConnecting',
   'sshConnecting',
   'connecting',
   'ready',
@@ -244,7 +323,7 @@ export const ConnectionInfoSchema = z.object({
 });
 
 export const TestStepSchema = z.object({
-  step: z.enum(['sshHop', 'tcp', 'tls', 'auth', 'ready']),
+  step: z.enum(['preConnect', 'sshHop', 'tcp', 'tls', 'auth', 'startup', 'ready']),
   hop: z.number().int().optional(),
   status: z.enum(['ok', 'error', 'skipped']),
   durationMs: z.number(),
