@@ -6,7 +6,7 @@ import { inApplet } from '../registry';
 import { useShellInternal } from '../use-shell';
 import LazyFeatureComponent from './LazyFeatureComponent.vue';
 
-// Sidebar panels stack (spec 02 §9.1); on macOS the top is a drag region beside the traffic lights (spec 03 §4).
+// Sidebar panels stack (spec 02 §9.1). The title bar above is the window's drag region.
 const shell = useShellInternal();
 const { t } = useI18n();
 const panels = computed(() =>
@@ -17,10 +17,6 @@ const panels = computed(() =>
       (p.when?.(shell.context.view) ?? true),
   ),
 );
-// The title bar, when it shows, is the drag region instead.
-const dragRegion = computed(
-  () => shell.platform.isElectron && shell.platform.platform === 'darwin' && !shell.titleBar.value,
-);
 </script>
 
 <template>
@@ -29,7 +25,6 @@ const dragRegion = computed(
     data-testid="shell.sidebar"
     @focusin="shell.context.set('focus', 'sidebar')"
   >
-    <div v-if="dragRegion" class="h-9 shrink-0" style="-webkit-app-region: drag" />
     <section
       v-for="panel in panels"
       :key="panel.id"

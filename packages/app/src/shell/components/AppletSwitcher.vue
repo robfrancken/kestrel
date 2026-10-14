@@ -7,13 +7,9 @@ import { useI18n } from 'vue-i18n';
 import { useShellInternal } from '../use-shell';
 
 // The applet switcher (spec 03 §4.1): one button per applet in switcher order, Settings at the bottom. App.vue shows
-// it only when more than one applet is registered. On macOS its top is a drag region below the traffic lights.
+// it only when more than one applet is registered. The title bar above it is the window's drag region.
 const shell = useShellInternal();
 const { t } = useI18n();
-// The title bar, when it shows, is the drag region instead.
-const dragRegion = computed(
-  () => shell.platform.isElectron && shell.platform.platform === 'darwin' && !shell.titleBar.value,
-);
 const hasSettings = computed(() => shell.commands.exists('settings.open'));
 
 function select(appletId: string): void {
@@ -27,8 +23,7 @@ function select(appletId: string): void {
     :aria-label="t('shell.switcher.label')"
     data-testid="shell.switcher"
   >
-    <div v-if="dragRegion" class="h-9 w-full shrink-0" style="-webkit-app-region: drag" />
-    <div v-else class="h-2 shrink-0" />
+    <div class="h-2 shrink-0" />
     <CommonButton
       v-for="applet in shell.registry.applets"
       :key="applet.id"

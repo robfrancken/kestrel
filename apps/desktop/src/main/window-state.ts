@@ -153,15 +153,24 @@ export function fitToDisplays(bounds: Rect, displays: DisplayLike[], primary: Di
   };
 }
 
-/** Frame options per platform (spec 03 §4): inset traffic lights on macOS, a native frame elsewhere. */
+/**
+ * Frame options per platform (spec 03 §4): inset traffic lights on macOS, centred in the app's 44 px title bar
+ * (design-language design §3 item 1), and a native frame elsewhere.
+ */
 export function windowFrameOptions(platform: NodeJS.Platform): {
   minWidth: number;
   minHeight: number;
   titleBarStyle?: 'hiddenInset';
+  trafficLightPosition?: { x: number; y: number };
   autoHideMenuBar?: boolean;
 } {
   return platform === 'darwin'
-    ? { minWidth: MIN_WIDTH, minHeight: MIN_HEIGHT, titleBarStyle: 'hiddenInset' }
+    ? {
+        minWidth: MIN_WIDTH,
+        minHeight: MIN_HEIGHT,
+        titleBarStyle: 'hiddenInset',
+        trafficLightPosition: { x: 16, y: 16 },
+      }
     : // Windows and Linux: a per-window menu bar, hidden until Alt is pressed (WP 1.8 item 6).
       { minWidth: MIN_WIDTH, minHeight: MIN_HEIGHT, autoHideMenuBar: true };
 }

@@ -140,7 +140,7 @@ const { pointerMoved } = useActiveOptionInView(useTemplateRef<HTMLElement>('list
 /** The window's Project and environment, when labs.projects is on and one is active. */
 async function loadScope(): Promise<void> {
   const active = shell.workspace.activeProject;
-  if (!shell.titleBar.value || active === null) return;
+  if (!shell.settings.settings['labs.projects'] || active === null) return;
   try {
     const resolved = await shell.core.client.projects.resolve({
       projectId: active.projectId,

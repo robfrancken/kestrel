@@ -50,7 +50,7 @@ export interface FeatureDefinition {
   menus?: MenuContribution[];
   panels?: PanelDefinition[];
   statusBarItems?: StatusBarItemDefinition[];
-  /** Items in the title bar, which shows only with `labs.projects` on (suite integration §5.1). */
+  /** Items at the left of the title bar (suite integration §5.1); the projects feature's show only with `labs.projects` on. */
   titleBarItems?: TitleBarItemDefinition[];
   /** Rendered next to the app at all times, for a suite-wide feature's dialogs (no connection or applet needed). */
   overlays?: AsyncComponentLoader[];

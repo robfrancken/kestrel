@@ -363,13 +363,6 @@ describe('accent (criterion 6)', () => {
     await settle();
     expect(document.documentElement.style.getPropertyValue('--accent-window')).toBe('');
   });
-
-  it('draws the strip 4 px tall, as 03 §3 says, so it can be noticed', async () => {
-    app = await mountTestApp();
-    const strip = byTestId('shell.accent');
-    // 4 px exactly: Tailwind's h-1 is 0.25rem, which is 3.5 px at the app's 14 px root size.
-    expect(strip?.classList.contains('h-[4px]')).toBe(true);
-  });
 });
 
 describe('native menu (criterion 7)', () => {

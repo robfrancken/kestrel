@@ -12,12 +12,15 @@ import { useI18n } from 'vue-i18n';
 
 import { useShell } from '#app/shell/use-shell';
 import { manageProjects, openFolderAsProject } from '../composables/actions';
+import { useProjectsFlag } from '../composables/flag';
 import { useProjectsStore } from '../stores/projects';
 import { useProjectsUiStore } from '../stores/ui';
 import PickerTrigger from './PickerTrigger.vue';
 
 // The Project picker (suite integration §5.1): No project, the Projects, Open folder as Project… and Manage Projects….
+// The title bar always shows; the picker only with labs.projects on.
 const ctx = useShell();
+const flag = useProjectsFlag();
 const { t } = useI18n();
 const store = useProjectsStore();
 const ui = useProjectsUiStore();
@@ -26,7 +29,7 @@ const activeId = computed(() => store.active?.project.id ?? null);
 </script>
 
 <template>
-  <CommonDropdownMenu v-model:open="ui.projectMenu">
+  <CommonDropdownMenu v-if="flag" v-model:open="ui.projectMenu">
     <CommonDropdownMenuTrigger as-child>
       <PickerTrigger
         :label="label"
@@ -34,7 +37,7 @@ const activeId = computed(() => store.active?.project.id ?? null);
         :aria-label="t('projects.picker.projectLabel', { name: label })"
         data-testid="projects.picker.trigger"
       >
-        <FolderKanban class="size-3.5 shrink-0" aria-hidden="true" />
+        <FolderKanban class="text-text-2 size-3.5 shrink-0" aria-hidden="true" />
       </PickerTrigger>
     </CommonDropdownMenuTrigger>
     <CommonDropdownMenuContent align="start" class="max-w-80" data-testid="projects.picker.menu">

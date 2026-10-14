@@ -3,8 +3,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { byTestId, CONNECTION_IDS, mountTestApp, openConnection, settle, type TestApp } from './harness';
 
-// Suite integration §5.1 and §5.6, I4 task 2: the title bar shows only with labs.projects on, and then replaces the
-// macOS drag strips; the accent follows the active Project environment unless a connection is active.
+// Suite integration §5.1 and design language D3 (§3 items 1 and 5): the title bar is always shown, with the pickers
+// left, a breadcrumb in the centre and the search field right; it is the macOS drag region in place of the old strips.
+// The environment cue draws a hairline across the window and a wash behind the bar for production and staging. The
+// accent (the macOS frame tint and the connection dot) still follows the active Project environment unless a
+// connection is active.
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -41,29 +44,86 @@ const macPreload: PreloadApi = {
 const accent = (): string => document.documentElement.style.getPropertyValue('--accent-window');
 
 describe('title bar', () => {
-  it('is absent with the flag off, and the macOS drag strips are there as before', async () => {
+  it('shows with the flag off, clears the traffic lights and leaves no drag strips', async () => {
     app = await mountTestApp({ preload: macPreload });
-    expect(byTestId('shell.titlebar')).toBeNull();
-    expect(byTestId('shell.welcome.drag')).not.toBeNull();
-  });
-
-  it('shows with the flag on, clears the traffic lights and replaces the drag strips', async () => {
-    app = await mountTestApp({ preload: macPreload, settings: { 'labs.projects': true } });
     const bar = byTestId('shell.titlebar');
     expect(bar).not.toBeNull();
     expect(bar?.className).toContain('pl-[80px]');
+    expect(byTestId('shell.titlebar.breadcrumb')).not.toBeNull();
+    expect(byTestId('shell.titlebar.search')).not.toBeNull();
     // happy-dom drops -webkit-app-region; the browser test checks the drag regions.
     expect(byTestId('shell.welcome.drag')).toBeNull();
-    // Turning it off brings the strips back.
-    await app.shell.settings.set('labs.projects', false);
-    await settle();
-    expect(byTestId('shell.titlebar')).toBeNull();
-    expect(byTestId('shell.welcome.drag')).not.toBeNull();
   });
 
   it('has no traffic-light inset outside macOS', async () => {
     app = await mountTestApp({ settings: { 'labs.projects': true } });
-    expect(byTestId('shell.titlebar')?.className).toContain('pl-2');
+    expect(byTestId('shell.titlebar')?.className).toContain('pl-3');
+  });
+
+  it('names the applet, the connection and the tab in the breadcrumb', async () => {
+    app = await mountTestApp();
+    const crumbs = (): string[] =>
+      [
+        ...(byTestId('shell.titlebar.breadcrumb')?.querySelectorAll(
+          '[data-testid^="shell.titlebar.crumb."]',
+        ) ?? []),
+      ].map((el) => el.textContent?.trim() ?? '');
+    expect(crumbs()).toHaveLength(1);
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    expect(crumbs().slice(1)).toEqual(['local.sqlite']);
+    app.shell.tabs.open({
+      type: 'fixture.note',
+      title: 'note',
+      connectionId: CONNECTION_IDS.localSqlite,
+      pinned: false,
+      payload: { text: 'orders' },
+    });
+    await settle();
+    expect(crumbs().slice(1)).toEqual(['local.sqlite', 'Note orders']);
+  });
+
+  it('opens the palette from the search field, which shows its shortcut', async () => {
+    app = await mountTestApp();
+    const search = byTestId('shell.titlebar.search');
+    expect(search?.getAttribute('aria-label')).toBe('Search or run a command');
+    expect(search?.querySelector('[data-testid="shared.shortcut.app.commandPalette"]')).not.toBeNull();
+    search?.click();
+    await settle();
+    expect(app.shell.palette.value).toBe(true);
+  });
+});
+
+describe('environment cue', () => {
+  const hairline = (): HTMLElement | null => byTestId('shell.envCue.hairline');
+  const wash = (): string => byTestId('shell.titlebar')?.style.backgroundImage ?? '';
+
+  it('draws the hairline and the wash for production, red whatever the colour, and drops them for local', async () => {
+    app = await mountTestApp();
+    expect(hairline()).toBeNull();
+    // The SQLite fixture opens without prompts; saved as production with a green colour of its own.
+    const config = await app.shell.core.client.connections.get({ id: CONNECTION_IDS.localSqlite });
+    const save = async (fields: Partial<typeof config>): Promise<void> => {
+      app?.shell.connections.upsert(
+        await app.shell.core.client.connections.save({ draft: { ...config, ...fields } }),
+      );
+      await settle();
+    };
+    await save({ environment: 'production', color: '#16a34a' });
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    expect(hairline()?.style.backgroundImage).toContain('var(--env-production) 22%');
+    expect(wash()).toContain('var(--env-production-soft)');
+    await save({ environment: 'local', color: null });
+    expect(hairline()).toBeNull();
+    expect(wash()).toBe('');
+  });
+
+  it("uses the Project environment's cue without a connection", async () => {
+    app = await mountTestApp({ settings: { 'labs.projects': true } });
+    app.shell.workspace.environmentTag = 'staging';
+    app.shell.workspace.scopeLabel = 'shop · Staging';
+    await settle();
+    expect(hairline()?.style.backgroundImage).toContain('var(--env-staging) 22%');
+    expect(wash()).toContain('var(--env-staging-soft)');
   });
 });
 

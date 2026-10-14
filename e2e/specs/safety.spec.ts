@@ -233,30 +233,39 @@ test.describe('on Postgres', () => {
 });
 
 test(
-  'environment cues: the accent and badge use the connection colour, else the environment colour; production stands out',
+  'environment cues: the hairline and badge use the connection colour, else the environment colour; production is always red',
   { tag: ['@SAFE-4'] },
   async ({ page, app, core, dataDir }) => {
     await sqliteWith(core, dataDir, 'violet', { environment: 'staging', safeMode: 'off', color: '#7c3aed' });
-    await sqliteWith(core, dataDir, 'prod', { environment: 'production', safeMode: 'off', color: null });
+    await sqliteWith(core, dataDir, 'prod', { environment: 'production', safeMode: 'off', color: '#16a34a' });
     await sqliteWith(core, dataDir, 'dev', { environment: 'development', safeMode: 'off', color: null });
 
     await reloadApp(page);
     await openSaved(page, 'violet');
     const violet = pagesFor(page).safety;
-    await expect.poll(() => violet.accentColor()).toBe('rgb(124, 58, 237)');
+    await expect.poll(() => violet.hairlineImage()).toContain('rgb(124, 58, 237)');
     await expect(violet.badge).toHaveCSS('background-color', 'rgb(124, 58, 237)');
 
+    // Development is quiet: no hairline, and each window keeps its own cue.
     const devWindow = await openNewWindow(app);
     await openSaved(devWindow, 'dev');
-    const development = await pagesFor(devWindow).safety.accentColor();
-    expect(development).not.toBe('rgba(0, 0, 0, 0)');
+    await expect(pagesFor(devWindow).safety.hairline).toHaveCount(0);
+    await expect.poll(() => violet.hairlineImage()).toContain('rgb(124, 58, 237)');
 
+    // Production ignores its own green: the hairline is the production red.
     const prodWindow = await openNewWindow(app);
     await openSaved(prodWindow, 'prod');
     const { safety } = pagesFor(prodWindow);
-    const production = await safety.accentColor();
-    expect(production).not.toBe('rgba(0, 0, 0, 0)');
-    expect(production).not.toBe(development);
+    const red = await prodWindow.evaluate(() => {
+      const probe = document.createElement('div');
+      probe.style.color = 'var(--env-production)';
+      document.body.append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    });
+    await expect.poll(() => safety.hairlineImage()).toContain(red);
+    expect(await safety.hairlineImage()).not.toContain('rgb(22, 163, 74)');
     await expect(safety.badge).toHaveAttribute('data-emphasis', 'production');
     await expect(safety.badge).toContainText(/production/i);
   },

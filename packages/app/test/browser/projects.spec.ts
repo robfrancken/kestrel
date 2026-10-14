@@ -2,8 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { openApp, openPalette, startMockApp, type MockApp } from './_harness';
 
-// Suite integration I4 (§5.1, §5.6), Review Focus 3: the title bar behind labs.projects, its pickers in a narrow
-// window, and the accent following the environment. Light and dark screenshots go to test-results/.
+// Suite integration I4 (§5.1, §5.6), Review Focus 3, and design language D3: the pickers behind labs.projects in the
+// always-shown title bar, in a narrow window, and the accent following the environment. Light and dark screenshots go
+// to test-results/.
 
 let app: MockApp;
 test.beforeAll(async () => {
@@ -20,16 +21,17 @@ async function withProjects(page: Page): Promise<void> {
     localStorage.setItem('suite.mock.v1.projects.settings', JSON.stringify({ 'labs.projects': true })),
   );
   await page.reload();
-  await expect(page.getByTestId('shell.titlebar')).toBeVisible();
+  await expect(page.getByTestId('projects.picker.trigger')).toBeVisible();
 }
 
 const LONG = 'a-project-with-a-really-quite-remarkably-long-name-for-a-narrow-window';
 
-test('flag off: no title bar, no pickers', async ({ page }) => {
+test('flag off: the title bar without pickers', async ({ page }) => {
   await openApp(page, app, { scenario: 'projects' });
   await expect(page.getByTestId('shell.welcome')).toBeVisible();
-  await expect(page.getByTestId('shell.titlebar')).toHaveCount(0);
+  await expect(page.getByTestId('shell.titlebar')).toBeVisible();
   await expect(page.getByTestId('projects.picker.trigger')).toHaveCount(0);
+  await expect(page.getByTestId('projects.environment.trigger')).toHaveCount(0);
 });
 
 test('pickers truncate in a narrow window, the bar never wraps, and the accent follows', async ({
@@ -50,14 +52,14 @@ test('pickers truncate in a narrow window, the bar never wraps, and the accent f
   await expect(page.getByTestId('projects.openFolder')).toBeHidden();
 
   const bar = page.getByTestId('shell.titlebar');
-  expect((await bar.boundingBox())?.height).toBe(36);
+  expect((await bar.boundingBox())?.height).toBe(44);
   const project = page.getByTestId('projects.picker.trigger');
   const environment = page.getByTestId('projects.environment.trigger');
   await expect(project).toContainText(LONG.slice(0, 10));
   const truncated = await project.locator('span.truncate').evaluate((el) => el.scrollWidth > el.clientWidth);
   expect(truncated).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(640);
-  // Both pickers sit on the one 36 px row.
+  // Both pickers sit on the one 44 px row.
   const [p, e] = [await project.boundingBox(), await environment.boundingBox()];
   expect(p && e && Math.abs(p.y - e.y) < 2).toBe(true);
   // The tooltip shows the whole name.

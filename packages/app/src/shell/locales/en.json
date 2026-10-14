@@ -96,6 +96,10 @@
       "label": "Applets",
       "settings": "Settings"
     },
+    "titlebar": {
+      "search": "Search or run a command",
+      "location": "Location"
+    },
     "links": {
       "copied": "Link copied"
     }
