@@ -59,15 +59,16 @@ export function createRuntime(deps: RuntimeDeps, overrides: RuntimeOverrides = {
     invalidateRuntime(connectionId);
     schema.invalidate(connectionId);
   };
+  const projects = createProjectsService({ store, events, logger });
   registerServices(connections, {
     queries: createQueryRunner({ connections, results, safety, store, events, logger, schema, ...now }),
     schema,
     table: createTableService({ connections, results, safety, schema }),
     edits: createEditsService({ connections, safety, schema }),
     structure: createStructureService({ connections, safety, schema, events }),
-    projects: createProjectsService({ store, events, logger }),
+    projects,
     servers: createServersService({ store, events, ssh, prompts, secrets }),
-    protection: createProtection({ store, prompts }),
+    protection: createProtection({ store, prompts, projects, logger, ...now }),
   });
   return { secrets, connections, results, safety };
 }
