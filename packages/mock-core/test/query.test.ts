@@ -1,3 +1,4 @@
+import type { ProjectFile } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -199,5 +200,104 @@ describe('the safety gate in query.run', () => {
     expect((await run('SELECT * FROM orders LIMIT 1', { connectionId: ids.prodEu })).started.status).toBe(
       'started',
     );
+  });
+});
+
+describe('team floors in the mock gate (suite principles §4.3)', () => {
+  // The mock takes any folder under the OS temp folder as an empty one.
+  const ROOT = '/tmp/suite-mock-floors/shop';
+
+  /** A Project whose file gives `live` a floor, with the local SQLite connection linked to it. */
+  async function withFloor(t: ReturnType<typeof setup>, safety: ProjectFile['safety']) {
+    const project = await t.core.projects.create({ rootPath: ROOT });
+    const file: ProjectFile = {
+      version: 1,
+      environments: [{ key: 'live', name: 'Live', tag: 'production' }],
+      ...(safety ? { safety } : {}),
+    };
+    t.mock.state.projectFiles.set(ROOT, file);
+    await t.core.projects.link({
+      projectId: project.id,
+      environmentKey: 'live',
+      applet: 'database',
+      kind: 'connection',
+      targetId: ids.localSqlite,
+    });
+    return (next: ProjectFile['safety']) =>
+      t.mock.state.projectFiles.set(ROOT, { ...file, ...(next ? { safety: next } : { safety: {} }) });
+  }
+
+  const runOn = (t: ReturnType<typeof setup>, sql: string, confirmationToken?: string) =>
+    t.core.query.run({
+      connectionId: ids.localSqlite,
+      sessionKey: 'tab:f',
+      sql,
+      sqlOffset: 0,
+      ...(confirmationToken ? { confirmationToken } : {}),
+    });
+
+  it('typed asks for the typed name and names the team; reads stay free', async () => {
+    const t = setup();
+    await open(t.core, ids.localSqlite);
+    await withFloor(t, { live: { write: 'typed' } });
+    expect(await runOn(t, "UPDATE orders SET status = 'paid' WHERE id = 1")).toMatchObject({
+      status: 'needsConfirmation',
+      requireTypedName: true,
+      teamFloor: { projectName: 'shop', environmentKey: 'live', rung: 'typed' },
+    });
+    expect((await runOn(t, 'SELECT 1')).status).toBe('started');
+    t.close();
+  });
+
+  it('block rejects READ_ONLY_VIOLATION naming the Project environment', async () => {
+    const t = setup();
+    await open(t.core, ids.localSqlite);
+    await withFloor(t, { live: { write: 'block' } });
+    await expect(runOn(t, "UPDATE orders SET status = 'paid' WHERE id = 1")).rejects.toMatchObject({
+      code: 'READ_ONLY_VIOLATION',
+      hint: 'The project file of shop blocks this in live.',
+    });
+    t.close();
+  });
+
+  it('refuses a token issued before the floor changed', async () => {
+    const t = setup();
+    await open(t.core, ids.localSqlite);
+    const setFloor = await withFloor(t, { live: { write: 'confirm' } });
+    const asked = await runOn(t, "UPDATE orders SET status = 'paid' WHERE id = 1");
+    if (asked.status !== 'needsConfirmation') throw new Error('expected a confirmation');
+    expect(asked.teamFloor).toEqual({ projectName: 'shop', environmentKey: 'live', rung: 'confirm' });
+    setFloor({ live: { write: 'typed' } });
+    await expect(
+      runOn(t, "UPDATE orders SET status = 'paid' WHERE id = 1", asked.token),
+    ).rejects.toMatchObject({
+      code: 'CONFIRMATION_INVALID',
+    });
+    t.close();
+  });
+
+  it('names the Project environment whose floor set the rung', async () => {
+    const t = setup();
+    await open(t.core, ids.localSqlite);
+    await withFloor(t, { live: { write: 'confirm' } });
+    const blogRoot = '/tmp/suite-mock-floors/blog';
+    const blog = await t.core.projects.create({ rootPath: blogRoot });
+    t.mock.state.projectFiles.set(blogRoot, {
+      version: 1,
+      environments: [{ key: 'prod', name: 'Prod', tag: 'production' }],
+      safety: { prod: { write: 'block' } },
+    });
+    await t.core.projects.link({
+      projectId: blog.id,
+      environmentKey: 'prod',
+      applet: 'database',
+      kind: 'connection',
+      targetId: ids.localSqlite,
+    });
+    await expect(runOn(t, "UPDATE orders SET status = 'paid' WHERE id = 1")).rejects.toMatchObject({
+      code: 'READ_ONLY_VIOLATION',
+      hint: 'The project file of blog blocks this in prod.',
+    });
+    t.close();
   });
 });

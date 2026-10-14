@@ -1,4 +1,4 @@
-# Releasing {brand}
+# Releasing Kestrel
 
 How to cut a release, which secrets the release workflow uses, how to roll one back, and how to test auto-update on your own machine. The workflow is [`.github/workflows/release.yml`](../.github/workflows/release.yml); the installers come from [`apps/desktop/electron-builder.config.mjs`](../apps/desktop/electron-builder.config.mjs).
 

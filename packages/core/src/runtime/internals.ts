@@ -35,7 +35,7 @@ export interface RuntimeInternals {
   projects: ProjectsService;
   /** servers.*, and `servers.open` for applet core code that needs an SSH session (suite integration I2). */
   servers: ServersService;
-  /** confirmForEnvironment, for applet core handlers before a risky action (suite integration design §4.3). */
+  /** The safety ladder: requireApproval and registerPreview for applet core code before a risky action (suite principles §4.4). */
   protection: Protection;
   /** Drops cached structure for a connection (after DDL; used by 1.6c and 1.6d). */
   invalidate(connectionId: string): void;

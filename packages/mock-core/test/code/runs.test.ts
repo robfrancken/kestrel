@@ -281,13 +281,37 @@ describe('protected environments (Review Focus 3)', () => {
       expect.objectContaining({
         kind: 'confirm',
         applet: 'code',
-        action: 'run',
+        action: 'scratchpad on shop-prod:/var/www/shop/current',
         target: 'shop-prod:/var/www/shop/current',
         environment: { name: 'Production', tag: 'production' },
+        riskClass: 'execute',
+        rung: 'confirm',
       }),
     ]);
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(seen).toEqual([]);
+    close();
+  });
+
+  it('asks before a staging run too (the ladder: staging execute is confirm)', async () => {
+    const { core, close } = setup({ scenario: 'code' });
+    await core.code.environments.save({
+      projectId: SHOP,
+      environmentKey: 'staging',
+      settings: { target: 'docker', service: 'laravel.test', path: '/var/www/html' },
+    });
+    const asked: string[] = [];
+    core.on('prompt.request', (prompt) => {
+      if (prompt.kind === 'confirm') asked.push(prompt.environment.tag);
+      void core.prompts.respond({
+        promptId: prompt.promptId,
+        response: { kind: 'confirm', confirmed: true },
+      });
+    });
+    const seen = watch(core);
+    await core.code.run({ code: 'return 1;', projectId: SHOP, environmentKey: 'staging', rollback: true });
+    await done(seen);
+    expect(asked).toEqual(['staging']);
     close();
   });
 

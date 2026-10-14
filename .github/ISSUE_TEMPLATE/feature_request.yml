@@ -1,10 +1,10 @@
 name: Feature request
-description: Suggest something {brand} should do.
+description: Suggest something Kestrel should do.
 labels: [enhancement]
 body:
   - type: markdown
     attributes:
-      value: Every feature in {brand} is free, so tell us what would make your day-to-day work better.
+      value: Every feature in Kestrel is free, so tell us what would make your day-to-day work better.
   - type: textarea
     id: problem
     attributes:

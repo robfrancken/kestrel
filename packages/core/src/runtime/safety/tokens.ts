@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
-import type { SafeModeLevel } from '@suite/contracts';
+import type { Rung, SafeModeLevel } from '@suite/contracts';
 
 import type { InternalSessionKey } from '#core/services';
 
@@ -16,6 +16,8 @@ export interface TokenBinding {
   level: SafeModeLevel;
   /** `statementsDigest` of the exact statements confirmed. */
   statementsDigest: string;
+  /** The team floor's rung for these statements, if one applied: a changed floor voids the token. */
+  floor: Rung | null;
 }
 
 /** SHA-256 of the statements, each length-prefixed so that how the text splits matters. */
@@ -39,7 +41,11 @@ export function createTokenIssuer(deps: { now?: () => Date } = {}): TokenIssuer 
 
   const mac = (nonce: string, expiresAt: number, b: TokenBinding): Buffer =>
     createHmac('sha256', key)
-      .update([nonce, expiresAt, b.connectionId, b.sessionKey, b.level, b.statementsDigest].join('\u0000'))
+      .update(
+        [nonce, expiresAt, b.connectionId, b.sessionKey, b.level, b.statementsDigest, b.floor ?? ''].join(
+          '\u0000',
+        ),
+      )
       .digest();
 
   const prune = (at: number): void => {

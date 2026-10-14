@@ -7,9 +7,9 @@ import {
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 
-import { projectRecord } from '#mock-core/runtime/projects';
-import { confirmForEnvironment, type ProtectedAction } from '#mock-core/runtime/protection';
-import type { MockState } from '#mock-core/runtime/state';
+import { projectRecord } from '../../runtime/projects';
+import { requireApproval } from '../../runtime/protection';
+import type { MockState } from '../../runtime/state';
 import { cannedRun, PHP_VERSION, type CannedContext, type CannedStep } from './canned';
 import { environmentTarget } from './environments';
 import { FAKE_CODE_FOLDERS, FAKE_PHP, type FakeCodeFolder, type FakePhp } from './fixtures';
@@ -83,7 +83,8 @@ function runsOf(mock: MockState): Map<string, CodeRun> {
 }
 
 interface Plan extends Omit<CannedContext, 'rollback' | 'delay' | 'name'> {
-  protect: ProtectedAction | null;
+  /** The Project environment and the target as the prompt shows it; null for local and global runs. */
+  protect: { target: string; context: { projectId: string; environmentKey: string } } | null;
 }
 
 /** Resolves where a run happens and what would make it fail before it starts (the core's planRun). */
@@ -120,12 +121,7 @@ function planRun(mock: MockState, params: CodeRunParams): Plan {
   return {
     laravel,
     failure,
-    protect: {
-      applet: 'code',
-      action: 'run',
-      target,
-      context: { projectId: params.projectId, environmentKey: params.environmentKey },
-    },
+    protect: { target, context: { projectId: params.projectId, environmentKey: params.environmentKey } },
   };
 }
 
@@ -182,7 +178,19 @@ export async function startRun(
 ): Promise<{ runId: string }> {
   const name = params.scratchpadId === undefined ? 'scratchpad' : scratchpad(mock, params.scratchpadId).name;
   const plan = planRun(mock, params);
-  if (plan.protect) await confirmForEnvironment(mock, plan.protect, origin, signal);
+  if (plan.protect)
+    await requireApproval(
+      mock,
+      {
+        applet: 'code',
+        riskClass: 'execute',
+        target: plan.protect.target,
+        context: plan.protect.context,
+        summary: `${name} on ${plan.protect.target}`,
+      },
+      origin,
+      signal,
+    );
   const steps = cannedRun(params.code, {
     laravel: plan.laravel,
     rollback: params.rollback,

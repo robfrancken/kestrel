@@ -1,6 +1,6 @@
 # @suite/ui-kit
 
-{brand}'s UI components and theme: every shadcn-vue component, used only through typed `Common*` wrappers
+Kestrel's UI components and theme: every shadcn-vue component, used only through typed `Common*` wrappers
 (spec 03 §2), plus the design tokens (spec 03 §3).
 
 ## Public API

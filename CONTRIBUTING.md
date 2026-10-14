@@ -1,4 +1,4 @@
-# Contributing to {brand}
+# Contributing to Kestrel
 
 Thanks for helping build a free database client for everyone. This page covers setup and day-to-day work.
 
@@ -15,7 +15,7 @@ Found a bug? Use the bug report form, and paste the output of **Settings → Pri
 
 ## Prerequisites
 
-- Node.js 22.12 or newer (24 LTS recommended; see `.nvmrc`).
+- Node.js 22.18 or newer (24 LTS recommended; see `.nvmrc`).
 - pnpm. Any recent pnpm switches itself to the version pinned in `package.json`. Install it with `npm install -g pnpm`.
 - Docker with Compose v2.10 or newer, for the database test environment (`pnpm test:env:*`). Allow about 4 GB of RAM and 4 GB of disk for images.
 - Git.
@@ -55,6 +55,7 @@ It works the same for `pnpm typecheck`, `pnpm test:integration` and `pnpm test:e
 
 ## Decisions worth knowing
 
+- **Product and applet names live in `packages/brand/brand.json`,** because they aren't final. Code reads them from `@suite/brand`, and locale strings and the documentation site write placeholders that the app and the site build fill in (AGENTS.md has the rule), so `pnpm lint` fails on a name written anywhere else. The files people read on GitHub, such as this one, the READMEs, SECURITY.md and the issue templates, use the real names instead; `BRAND_READER_FILES` in `scripts/brand.mjs` lists them. After changing `brand.json`, run `pnpm brand:rename` to rewrite them (`--dry-run` shows the changes first; add `--from <the old brand.json>` if the change is already committed). Always run it after editing `brand.json`: `pnpm brand:check` notices a renamed product, but not a renamed applet.
 - **Hoisted `node_modules`.** `pnpm-workspace.yaml` sets `nodeLinker: hoisted` because Electron packaging expects a flat `node_modules`. The boundaries lint rule replaces the strictness pnpm's isolated layout would give.
 - **Import paths.** Inside a package, an import stays relative when its target is in the same folder or a sibling (`./x`, `../x`). One that would climb two or more folders uses the package's own prefix instead, `#<pkg>/` (`#app/shell/types` for `packages/app/src/shell/types`), so moving a folder doesn't break the imports that climb out of it. Other packages are imported by name (`@suite/<pkg>`), never through their prefix. A prefix is defined twice: in the package's `package.json` `"imports"` (`"#app/*": "./src/*"`, which Vite, Vitest and electron-vite read) and in `tsconfig.base.json` `paths` (TypeScript adds no extensions to subpath-import targets); `tools/eslint-plugin/test/aliases.test.js` keeps the two in sync, and the lint rule says what to add when a package needs a prefix it doesn't have yet. `suite/no-deep-relative` reports deep relative imports and `pnpm lint:fix` rewrites them, so run it after merging main. (`pnpm lint --fix` doesn't: pnpm passes `--fix` to the brand check that runs after ESLint.)
 - **Reviewed install scripts.** Only dependencies listed under `allowBuilds` in `pnpm-workspace.yaml` may run install scripts. If `pnpm install` stops with `ERR_PNPM_IGNORED_BUILDS`, add the package there with `false`, or with `true` if it genuinely must build, and explain why in your PR.
@@ -85,7 +86,7 @@ To guard against supply-chain attacks (a hijacked maintainer account publishing 
 
 ## Working on a work package
 
-{brand} is built in work packages (spec 05). Read the spec README, then 00–04, then your work package's file, and stay inside the paths it owns. The Definition of Done is in spec 04 §8, and the [work packages page](https://robfrancken.github.io/kestrel/contributing/work-packages) sums it up; the pull request template has it as a checklist.
+Kestrel is built in work packages (spec 05). Read the spec README, then 00–04, then your work package's file, and stay inside the paths it owns. The Definition of Done is in spec 04 §8, and the [work packages page](https://robfrancken.github.io/kestrel/contributing/work-packages) sums it up; the pull request template has it as a checklist.
 
 ## Review skills
 

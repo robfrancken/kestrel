@@ -9,6 +9,7 @@ const binding = (overrides: Partial<TokenBinding> = {}): TokenBinding => ({
   sessionKey: 'tab:t1',
   level: 'confirmWrites',
   statementsDigest: statementsDigest(['DELETE FROM t WHERE id = 1']),
+  floor: null,
   ...overrides,
 });
 
@@ -40,6 +41,7 @@ describe('createTokenIssuer', () => {
       { sessionKey: 'tab:t2' as const },
       { level: 'confirmAll' as const },
       { statementsDigest: statementsDigest(['DELETE FROM t']) },
+      { floor: 'typed' as const },
     ]) {
       const token = tokens.issue(binding());
       expect(tokens.redeem(token, binding(other))).toBe(false);

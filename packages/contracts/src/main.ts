@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { method, NoParams, type ParamsOf, type ResultOf } from './catalog';
+import { PRE_CONNECT_LIMITS } from './connections';
 import { LedgerEntrySchema } from './egress';
 
 // Spec 02 §5.21: methods the core calls on the main process over its parent port. The renderer cannot reach them.
@@ -26,6 +27,21 @@ export const MAIN_METHODS = {
   // beyond spec §9 (suite principles §3.4): the main process's own ledger rows (the update check), which the core
   // merges into egress.ledger.
   'main.egress.ledger': method(NoParams, z.array(LedgerEntrySchema), '11.2'),
+  // Database 1.x amendment 2: a native dialog approves the first run of a new or changed pre-connect command, so a
+  // compromised renderer can't. Renderers have no route to main.*; the core asks, and stores the approval itself.
+  'main.confirmCommand': method(
+    z.object({
+      windowId: z.string().nullable(), // parents the dialog; a wrong id only misplaces it
+      connectionName: z.string().max(200),
+      destination: z.string().max(1_000), // 'user@host:port/database', for context only
+      program: z.string(), // the resolved absolute path
+      args: z.array(z.string()).max(PRE_CONNECT_LIMITS.args), // after placeholders
+      env: z.record(z.string(), z.string()), // the user's variables
+      cwd: z.string(),
+    }),
+    z.object({ confirmed: z.boolean() }),
+    '10.5',
+  ),
 } as const;
 
 /** The main process exposes no events to the core. */

@@ -314,6 +314,44 @@ export interface ActiveRow {
   editable: boolean;
   /** Stages an edit when editable. */
   setValue?(columnKey: string, value: EditValue): void;
+  // Database 1.x §3.3 (WP 10.1): foreign keys, offered by an owner that knows its table's structure.
+  /** Stages several cells of this row as one undo step (a composite foreign key). */
+  setValues?(values: Record<string, EditValue>): void;
+  /** The owner's picker for a column; null when the column is in no foreign key. */
+  foreignKeyLookup?(columnKey: string): ForeignKeyLookup | null;
+  /** Foreign keys that point at this row's table; [] when none. */
+  referencedBy?(): readonly RowReference[];
+}
+
+/** Searches the table a foreign key references, for the picker (database 1.x §3.3). */
+export interface ForeignKeyLookup {
+  /** The referenced table. */
+  readonly target: ObjectRef;
+  /** This row's column keys the key fills, in key order. */
+  readonly columns: readonly string[];
+  /** The choices for "Shown by". */
+  readonly displayColumns: readonly string[];
+  displayColumn(): string | null;
+  setDisplayColumn(name: string | null): void;
+  /** At most 50: the exact key match first, then display-column matches in key order. */
+  search(text: string, signal: AbortSignal): Promise<ForeignKeyOption[]>;
+}
+
+/** A row of the referenced table: `values` are keyed by this row's column keys. */
+export interface ForeignKeyOption {
+  values: Record<string, CellValue>;
+  label: string | null;
+}
+
+/** A foreign key in another table (or this one) that points at the active row's table. */
+export interface RowReference {
+  readonly table: ObjectRef;
+  readonly constraint: string;
+  /** The referencing table's columns. */
+  readonly columns: readonly string[];
+  count(signal: AbortSignal): Promise<number>;
+  /** Opens the referencing table filtered to the rows that point at this row. */
+  open(): Promise<void>;
 }
 
 /** Declares an applet (spec 02 §9.1). The shell discovers `applets/<id>/applet.ts` files automatically. */

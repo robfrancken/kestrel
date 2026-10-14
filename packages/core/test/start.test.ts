@@ -63,6 +63,15 @@ function electronPort(transport: RpcTransport): ElectronPortLike {
 }
 
 describe('startCore', () => {
+  it('folds protection.confirmTags into safety.ladder before it serves (suite principles §4.2)', async () => {
+    const store = createMemoryStore();
+    store.settings.set('protection.confirmTags', ['development']);
+    const handle = startCore({ parentPort: null, paths, store, logger: silentLogger });
+    handles.push(handle);
+    const settings = await connectedClient(handle).settings.get();
+    expect(settings['safety.ladder'].development).toMatchObject({ execute: 'confirm', deploy: 'confirm' });
+  });
+
   it('answers drivers.list with the four built-in engines', async () => {
     const core = connectedClient(start());
     const drivers = await core.drivers.list();

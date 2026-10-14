@@ -91,7 +91,16 @@
       "title": "Confirm: {action}",
       "message": "{applet} asks before it acts on {target} in this environment.",
       "run": "Run",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "source": {
+        "default": "Default for {environment}",
+        "personal": "Set by you",
+        "team": "The team’s project file for {project} requires this"
+      },
+      "preview": "Previewed {age}: {summary}",
+      "previewAge": "just now | {count} minute ago | {count} minutes ago",
+      "typedExplanation": "Type {expected} to confirm.",
+      "typedLabel": "Name to type"
     },
     "prompt": {
       "remember": "Remember in the system keychain",
