@@ -365,6 +365,52 @@ describe('accent (criterion 6)', () => {
   });
 });
 
+// Design language D3 (§3 item 3), Review Focus 5: the workspace and the welcome view sit on one inset panel inside the
+// frame; tabs carry a selection-bar underline.
+describe('inset panel and tabs', () => {
+  it('puts the welcome view on the inset panel', async () => {
+    app = await mountTestApp();
+    const inset = byTestId('shell.inset');
+    expect(inset?.className).toContain('bg-surface-2');
+    expect(inset?.querySelector('[data-testid="shell.welcome"]')).not.toBeNull();
+  });
+
+  it('puts the tabs and panels on the inset panel, the sidebar on the frame', async () => {
+    app = await mountTestApp();
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    await app.shell.commands.execute('app.toggleBottomPanel');
+    await settle();
+    const inset = byTestId('shell.inset');
+    expect(inset?.className).toContain('bg-surface-2');
+    for (const id of ['shell.tabs', 'shell.tabContent', 'shell.panel.bottom'])
+      expect(inset?.querySelector(`[data-testid="${id}"]`), id).not.toBeNull();
+    expect(inset?.querySelector('[data-testid="shell.sidebar"]')).toBeNull();
+  });
+
+  it('underlines the active tab with the selection bar', async () => {
+    app = await mountTestApp();
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    const open = (text: string): string =>
+      app!.shell.tabs.open({
+        type: 'fixture.note',
+        title: text,
+        connectionId: CONNECTION_IDS.localSqlite,
+        pinned: false,
+        payload: { text },
+      });
+    const first = open('one');
+    const second = open('two');
+    await settle();
+    const tab = (id: string) => byTestId(`shell.tab.${id}`);
+    expect(tab(second)?.getAttribute('aria-selected')).toBe('true');
+    expect(tab(second)?.querySelector('[data-testid="shell.tab.underline"]')?.className).toContain(
+      'bg-selection-bar',
+    );
+    expect(tab(first)?.getAttribute('aria-selected')).toBe('false');
+    expect(tab(first)?.querySelector('[data-testid="shell.tab.underline"]')).toBeNull();
+  });
+});
+
 describe('native menu (criterion 7)', () => {
   it('sends the menu model when registrations change and runs commands from the menu', async () => {
     const models: MenuModel[] = [];

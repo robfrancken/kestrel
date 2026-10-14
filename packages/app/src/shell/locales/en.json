@@ -96,6 +96,9 @@
       "label": "Applets",
       "settings": "Settings"
     },
+    "rail": {
+      "projects": "Projects"
+    },
     "titlebar": {
       "search": "Search or run a command",
       "location": "Location"

@@ -11,7 +11,7 @@ const { t } = useI18n();
   <div
     v-if="shell.core.status.value !== 'ready' && shell.core.status.value !== 'connecting'"
     role="status"
-    class="bg-muted text-muted-foreground border-b px-3 py-1 text-center text-xs"
+    class="bg-warning-soft text-warning border-line border-b px-3 py-1 text-center text-xs"
     data-testid="shell.reconnecting"
   >
     {{
