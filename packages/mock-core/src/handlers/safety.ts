@@ -1,7 +1,6 @@
-import { suiteError } from '@suite/contracts';
-
 import { asMockEngine } from '../fixtures/engines';
 import { defineMockHandlers } from '../runtime/define';
+import { effective } from '../runtime/protection';
 import { effectiveLevel, summarize } from '../runtime/safety';
 
 export default defineMockHandlers({
@@ -9,8 +8,6 @@ export default defineMockHandlers({
     statements: summarize(sql, asMockEngine(mock.connection(connectionId).engine)),
   }),
   'safety.level': ({ connectionId }, { mock }) => effectiveLevel(mock, connectionId),
-  // Suite principles §4 (coordinator decision 2026-10-14). Owner: F3 (WP 11.3); rejects with UNSUPPORTED until then.
-  'safety.effectivePolicy': () => {
-    throw suiteError('UNSUPPORTED', 'The mock core gets safety.effectivePolicy in WP 11.3');
-  },
+  // Suite principles §4 (coordinator decision 2026-10-14): an environment's effective rungs, their sources and flags.
+  'safety.effectivePolicy': (params, { mock }) => effective(mock, params).policy,
 });

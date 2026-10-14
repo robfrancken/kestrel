@@ -119,6 +119,7 @@ describe('every RPC method', () => {
       core.safety.classify({ connectionId: ids.prodEu, sql: 'SELECT 1; DELETE FROM orders' }),
     );
     await call('safety.level', () => core.safety.level({ connectionId: ids.prodEu }));
+    await call('safety.effectivePolicy', () => core.safety.effectivePolicy({ tag: 'production' }));
     let resultId: string | null = null;
     core.on('query.resultOpened', (e) => (resultId = e.result.resultId));
     let finished = false;
@@ -379,13 +380,12 @@ describe('every RPC method', () => {
     );
     await unsupported('themes.remove', () => core.themes.remove({ id: 'custom:Midnight' }));
     await unsupported('themes.reveal', () => core.themes.reveal());
-    // Suite principles and shell: UNSUPPORTED until WPs 11.2–11.4 implement them.
+    // Suite principles and shell: UNSUPPORTED until WPs 11.2 and 11.4 implement them.
     await unsupported('app.openInEditor', () =>
       core.app.openInEditor({ path: 'app/Models/User.php', line: 3 }),
     );
     await unsupported('egress.ledger', () => core.egress.ledger());
     await unsupported('egress.export', () => core.egress.export({ filePath: '/tmp/ledger.json' }));
-    await unsupported('safety.effectivePolicy', () => core.safety.effectivePolicy({ tag: 'production' }));
     await unsupported('timeline.list', () => core.timeline.list({ projectId: 'p1' }));
     await unsupported('timeline.export', () =>
       core.timeline.export({ projectId: 'p1', format: 'json', filePath: '/tmp/timeline.json' }),
