@@ -1,0 +1,53 @@
+{
+  "network": {
+    "settings": {
+      "title": "Network"
+    },
+    "intro": "Every host {brand} has connected to or tried to reach, and what configured it. {brand} connects only to what you configured or explicitly started, and blocks anything else. This list stays on this computer.",
+    "refresh": "Refresh",
+    "export": "Export…",
+    "exportTitle": "Export the Network ledger",
+    "exportPath": "File path",
+    "exportFilter": "Network ledger",
+    "exported": "Exported {count} rows",
+    "exportFailed": "Couldn't export the Network ledger",
+    "loadFailed": "Couldn't load the Network ledger",
+    "empty": "{brand} hasn't connected to anything yet.",
+    "open": "Open",
+    "openLedger": "Open Network ledger",
+    "allowed": "Allowed",
+    "notAllowed": "Not allowed",
+    "column": {
+      "host": "Host",
+      "reason": "Reason",
+      "configuredBy": "Configured by",
+      "firstSeen": "First seen",
+      "lastUsed": "Last used",
+      "count": "Connections",
+      "blocked": "Blocked",
+      "status": "Status",
+      "actions": "Actions"
+    },
+    "reason": {
+      "database": "Database",
+      "ssh": "SSH hop",
+      "server": "Server",
+      "tool": "Backup or restore",
+      "update": "Update check"
+    },
+    "owner": {
+      "connection": "Connection {name}",
+      "connectionGone": "A connection that no longer exists",
+      "draft": "Testing an unsaved connection",
+      "server": "Server {name}",
+      "serverGone": "A Server that no longer exists",
+      "account": "{name} sign-in",
+      "accountGone": "A sign-in that no longer exists",
+      "provider": "Provider {name}",
+      "providerGone": "A provider that no longer exists",
+      "download": "A download",
+      "update": "The update check",
+      "tunnel": "A tunnel"
+    }
+  }
+}
