@@ -167,6 +167,8 @@ export default defineFeature({
       icon: Plug,
       palette: false,
       handoff: { kinds: [{ applet: 'database', kind: 'connection' }] },
+      // "connect" in the palette (suite principles §5.4): the environment's connection.
+      verb: { phrase: 'connections.verb.connect', needs: { applet: 'database', kind: 'connection' } },
       run: (args) => openEnvironmentConnection(feature(), (args ?? { payload: {} }) as HandoffArgs),
     },
     {

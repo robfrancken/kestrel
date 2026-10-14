@@ -269,6 +269,9 @@
         "title": "The SSH server asks"
       }
     },
-    "menuFailed": "Couldn't run {action}"
+    "menuFailed": "Couldn't run {action}",
+    "verb": {
+      "connect": "connect"
+    }
   }
 }

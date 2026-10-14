@@ -37,6 +37,12 @@ export default defineFeature({
       category: 'openAnything.category',
       icon: Search,
       keybinding: { key: 'Mod+P' },
+      // "open users" in the palette (suite principles §5.4) searches for users.
+      verb: {
+        phrase: 'openAnything.verb.open',
+        needs: { applet: 'database', kind: 'connection' },
+        argument: { placeholder: 'openAnything.verb.name' },
+      },
       run: (args) => show(args),
     },
   ],

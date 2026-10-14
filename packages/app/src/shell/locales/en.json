@@ -39,7 +39,12 @@
     "palette": {
       "title": "Command palette",
       "placeholder": "Type a command",
-      "empty": "No matching commands."
+      "empty": "No matching commands.",
+      "verbs": "Verbs",
+      "scope": "{project} · {environment}",
+      "scopeLabel": "Verbs act on {project} · {environment}",
+      "linkStep": "Link a {kind} to {project} · {environment}…",
+      "argument": "{phrase} ‹{placeholder}›"
     },
     "tabs": {
       "label": "Open tabs",

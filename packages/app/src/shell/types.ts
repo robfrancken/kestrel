@@ -107,7 +107,22 @@ export interface CommandDefinition<A> {
      */
     describe?(payload: unknown, t: (key: string, params?: Record<string, unknown>) => string): string;
   };
+  /** A palette verb scoped to the window's Project and environment (suite principles §5.4). */
+  verb?: VerbDefinition;
   run(args: A, ctx: CommandContext): unknown;
+}
+
+/**
+ * A palette verb (suite principles §5.4): with a Project active, the palette lists it first and runs its command with
+ * the envelope (`projectId`, `environmentKey`, an empty payload) plus `query` when it takes an argument.
+ */
+export interface VerbDefinition {
+  /** i18n key of the words the user types ("connect", "open", "timeline"). */
+  phrase: string;
+  /** The Project link the verb acts on; without it in the active environment the palette offers the link step. */
+  needs?: { applet: string; kind: string };
+  /** Text after the phrase becomes args.query ("open users" → { query: 'users' }); `placeholder` is an i18n key. */
+  argument?: { placeholder: string };
 }
 
 /**
