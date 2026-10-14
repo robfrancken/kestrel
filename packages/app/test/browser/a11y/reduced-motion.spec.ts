@@ -70,10 +70,23 @@ test('the app setting alone removes motion', async ({ page }) => {
   await expectNoMotion(page);
 });
 
-test('dialogs animate when neither the OS nor the setting asks for reduced motion', async ({ page }) => {
+test('dialogs and toasts animate when neither the OS nor the setting asks for reduced motion', async ({
+  page,
+}) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await openApp(page, app);
   await activate(page, 'connections.welcome.new');
   await expect(page.getByTestId('connections.form')).toBeVisible();
   expect(await longestMotion(page, DIALOG)).toBeGreaterThan(0.01);
+  await page.keyboard.press('Escape');
+
+  // vue-sonner's stylesheet is loaded: the toaster floats over the app, and its toasts move.
+  await page.keyboard.press('ControlOrMeta+Shift+P');
+  await page.keyboard.type('Copy diagnostics');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-sonner-toast]').first()).toBeVisible();
+  expect(await page.locator('[data-sonner-toaster]').evaluate((el) => getComputedStyle(el).position)).toBe(
+    'fixed',
+  );
+  expect(await longestMotion(page, '[data-sonner-toast]')).toBeGreaterThan(0.01);
 });

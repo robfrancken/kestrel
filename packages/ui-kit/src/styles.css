@@ -6,6 +6,8 @@
  */
 @import 'tailwindcss';
 @import './fonts.css';
+/* CommonSonner's toasts: vue-sonner ships its layout and motion as a stylesheet, under Tailwind's utilities. */
+@import 'vue-sonner/style.css' layer(components);
 
 /* Dark mode puts .dark on <html>; the app sets it from the theme setting or prefers-color-scheme. */
 @custom-variant dark (&:is(.dark *));
@@ -496,6 +498,53 @@
   }
   [data-slot='skeleton'].animate-pulse {
     animation: none;
+  }
+  /* The navigation menu's popup (its viewport, or its content without one) is an overlay: the overlay shadow, not
+     Tailwind's black `shadow`. */
+  [data-slot='navigation-menu-viewport'].shadow,
+  [data-slot='navigation-menu'][data-viewport='false'] [data-slot='navigation-menu-content'] {
+    @apply shadow-md;
+  }
+}
+
+/*
+ * vue-sonner's own palette on tokens (design-language D2): its greys from the ladder, its rich colours from the
+ * status tones. In the components layer after its stylesheet, so these beat it and utilities still beat both.
+ * CommonSonner's shadcn part sets --normal-bg, --normal-text and --normal-border inline.
+ */
+@layer components {
+  [data-sonner-toaster][data-sonner-theme] {
+    --gray1: var(--popover);
+    --gray2: var(--accent);
+    --gray3: var(--accent);
+    --gray4: var(--border);
+    --gray5: var(--border);
+    --gray6: var(--border);
+    --gray7: var(--input);
+    --gray8: var(--input);
+    --gray9: var(--muted-foreground);
+    --gray10: var(--muted-foreground);
+    --gray11: var(--muted-foreground);
+    --gray12: var(--foreground);
+    --success-bg: var(--success-soft);
+    --success-border: var(--border);
+    --success-text: var(--success);
+    --info-bg: var(--neutral-soft);
+    --info-border: var(--border);
+    --info-text: var(--neutral);
+    --warning-bg: var(--warning-soft);
+    --warning-border: var(--border);
+    --warning-text: var(--warning);
+    --error-bg: var(--danger-soft);
+    --error-border: var(--border);
+    --error-text: var(--danger);
+  }
+  [data-sonner-toaster] [data-sonner-toast] [data-description] {
+    color: var(--muted-foreground);
+  }
+  [data-sonner-toaster] [data-sonner-toast] [data-cancel] {
+    background: var(--secondary);
+    color: var(--secondary-foreground);
   }
 }
 
