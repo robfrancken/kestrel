@@ -32,6 +32,8 @@ test('a Project: environments, links, the accent, the project file and a missing
   const root = path.join(dataDir, 'shop');
   mkdirSync(root);
   const connection = await sqliteConnection(core, dataDir, { name: 'shop-local' });
+  // The window reads saved connections when it starts; one saved through the core comes in on a reload.
+  await reloadApp(page);
   await core.settings.set({ key: 'labs.projects', value: true });
   await expect(page.getByTestId('shell.titlebar')).toBeVisible();
 
