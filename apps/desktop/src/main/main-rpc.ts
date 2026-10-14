@@ -1,17 +1,24 @@
 import { createMainServer, type RpcTransport } from '@suite/rpc';
 
+import type { MainEgress } from './egress';
 import type { SecretService } from './secrets';
 
 // The `main.*` API (spec 02 §5.21) the core calls over its parent port. Only the core reaches it: renderers talk to
 // the main process through the preload's IPC channels, which have no route to these handlers.
 
 /** Serves `main.*` over `transport`; returns a function that stops serving. */
-export function serveMainRpc(transport: RpcTransport, secrets: SecretService): () => void {
+export function serveMainRpc(
+  transport: RpcTransport,
+  secrets: SecretService,
+  egress: Pick<MainEgress, 'ledger'>,
+): () => void {
   const server = createMainServer({
     handlers: {
       'main.secrets.encrypt': (params) => secrets.encrypt(params),
       'main.secrets.decrypt': (params) => secrets.decrypt(params),
       'main.secrets.status': () => secrets.status(),
+      // Suite principles §3.4: the core merges these rows into egress.ledger.
+      'main.egress.ledger': () => egress.ledger(),
     },
   });
   const origin = server.connect(transport);

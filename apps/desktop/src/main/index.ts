@@ -2,6 +2,7 @@ import path from 'node:path';
 
 import { brand } from '@suite/brand';
 import type { OpenRequest } from '@suite/contracts';
+import { installRecorder } from '@suite/egress/testing';
 import { createCoreClient, electronPortTransport, type CoreClient } from '@suite/rpc';
 import {
   app,
@@ -11,6 +12,7 @@ import {
   MessageChannelMain,
   nativeImage,
   safeStorage,
+  session,
   type MessagePortMain,
   type UtilityProcess,
 } from 'electron';
@@ -33,6 +35,7 @@ import { forkCoreProcess } from './core-process';
 import { createCoreSupervisor } from './core-supervisor';
 import { resolveDataDir } from './data-dir';
 import { registerDialogIpc } from './dialogs';
+import { readUpdateHosts, startMainEgress, UPDATER_PARTITION } from './egress';
 import { showFatalScreen, type FatalScreen } from './fatal';
 import { onMessage, registerWindowIpc } from './ipc';
 import { createMainLogger } from './logging';
@@ -93,6 +96,19 @@ function main(): void {
   let testClipboard = '';
   let stopMainRpc: (() => void) | null = null;
   const secrets = createSecretService(safeStorage, process.platform);
+  // Every request the main process's sessions make is judged by its egress gate (suite principles §3.2, §3.3).
+  // Test builds can list loopback too and record every destination into a file, for the Network e2e.
+  const listedLoopback = testBuild && process.env['SUITE_EGRESS_LOOPBACK'] === 'listed';
+  const egressRecord = testBuild ? process.env['SUITE_EGRESS_RECORD'] : undefined;
+  if (egressRecord) installRecorder({ file: egressRecord, loopback: listedLoopback });
+  const egress = startMainEgress({
+    dataDir,
+    updateHosts: readUpdateHosts(process.resourcesPath),
+    log,
+    loopback: listedLoopback ? 'listed' : 'exempt',
+    dev: !app.isPackaged,
+    sessions: { default: session.defaultSession, updater: session.fromPartition(UPDATER_PARTITION) },
+  });
   // The app icon where the platform takes it from the running app rather than the bundle (app-icon.ts).
   if (icon.dock) app.dock?.setIcon(icon.path);
   // On Linux the About panel shows only what is set here.
@@ -111,7 +127,7 @@ function main(): void {
       log.info('Core started', { pid: currentCore.pid });
       // Each core gets its own `main.*` server on its parent port; the previous one died with its core.
       stopMainRpc?.();
-      stopMainRpc = serveMainRpc(utilityProcessTransport(currentCore), secrets);
+      stopMainRpc = serveMainRpc(utilityProcessTransport(currentCore), secrets, egress);
     },
     onCrash: (exitCode) => log.error('Core crashed', { exitCode }),
     onRestart() {
@@ -288,6 +304,7 @@ function main(): void {
           nodeIntegrationInSubFrames: prefs?.nodeIntegrationInSubFrames,
           webSecurity: prefs?.webSecurity,
           devTools: prefs?.devTools,
+          spellcheck: prefs?.spellcheck,
         };
       },
       appIcon: () => ({ ...icon, loads: !nativeImage.createFromPath(icon.path).isEmpty() }),
@@ -339,6 +356,7 @@ function main(): void {
     event.preventDefault();
     void supervisor.shutdown().finally(() => {
       coreStopped = true;
+      egress.stop();
       log.info('Quit');
       app.quit();
     });
