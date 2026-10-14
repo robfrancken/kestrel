@@ -3,18 +3,16 @@ import { isSuiteError } from '@suite/contracts';
 import type { ApprovalDecision, ApprovalRecorder } from '../runtime/protection';
 import type { Logger } from '../services';
 import type { TimelineService } from './service';
+import { summaryLine } from './text';
 
 // The safety ladder's decisions on protected Project environments go to the Project's timeline (suite principles §4.4,
 // §6): approved, blocked or cancelled, with the rung and where it came from. The protection only hands over
 // protected decisions; one without a Project (a bare tag) has no timeline. Recording never fails the approval.
 
-const SUMMARY_MAX = 500;
-
-/** The summary's first line, at most SUMMARY_MAX characters; the class and target when that line is blank. */
+/** The summary's first line; the class and target when that line is blank. */
 function firstLine(decision: ApprovalDecision): string {
   const line = decision.request.summary.split(/\r?\n/)[0]?.trim() ?? '';
-  const text = line === '' ? `${decision.request.riskClass}: ${decision.request.target}` : line;
-  return text.length <= SUMMARY_MAX ? text : `${text.slice(0, SUMMARY_MAX - 1)}…`;
+  return summaryLine(line === '' ? `${decision.request.riskClass}: ${decision.request.target}` : line);
 }
 
 export function timelineApprovalRecorder(

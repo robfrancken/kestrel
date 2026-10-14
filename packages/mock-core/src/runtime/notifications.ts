@@ -1,11 +1,7 @@
-import {
-  NOTIFICATIONS_KEPT,
-  suiteError,
-  SuiteNotificationSchema,
-  type SuiteNotification,
-} from '@suite/contracts';
+import { NOTIFICATIONS_KEPT, SuiteNotificationSchema, type SuiteNotification } from '@suite/contracts';
 
 import type { MockState } from './state';
+import { invalidInput } from './timeline';
 
 // Notifications in the mock (suite principles §7): the twin of the core's notifications/service.ts.
 
@@ -24,13 +20,7 @@ export function postNotification(mock: MockState, input: NotificationInput): Sui
     at: mock.iso(),
     read: false,
   });
-  if (!parsed.success) {
-    const issue = parsed.error.issues[0];
-    throw suiteError(
-      'INVALID_INPUT',
-      `${issue?.path.join('.') || 'notification'}: ${issue?.message ?? 'invalid'}`,
-    );
-  }
+  if (!parsed.success) throw invalidInput('the notification', parsed.error);
   const notification = parsed.data;
   mock.notifications = [structuredClone(notification), ...mock.notifications].slice(0, NOTIFICATIONS_KEPT);
   mock.persist('notifications');

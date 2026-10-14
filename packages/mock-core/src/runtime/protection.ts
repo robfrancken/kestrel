@@ -18,7 +18,7 @@ import type { OriginPort } from '@suite/rpc';
 
 import { projectFileAt, projectRecord, projectView } from './projects';
 import type { MockState } from './state';
-import { appendTimeline } from './timeline';
+import { appendTimeline, invalidInput } from './timeline';
 
 // The safety ladder in the mock (suite principles §4): the twin of the core's runtime/protection.ts. A team floor comes
 // from the folder's project file; the mock's files are fixtures, so there is no last valid copy to fall back to.
@@ -125,12 +125,6 @@ function previewsOf(mock: MockState): Map<string, StoredPreview> {
 
 const previewKey = (p: Pick<PreviewRegistration, 'applet' | 'riskClass' | 'target'>, hash: string): string =>
   JSON.stringify([p.applet, p.riskClass, p.target, hash]);
-
-function invalidInput(what: string, error: { issues: { path: PropertyKey[]; message: string }[] }): Error {
-  const issue = error.issues[0];
-  const where = issue === undefined || issue.path.length === 0 ? what : issue.path.map(String).join('.');
-  return suiteError('INVALID_INPUT', `${where}: ${issue?.message ?? 'invalid'}`);
-}
 
 /** Registers a preview of exactly what an action will do; valid PREVIEW_TTL_MS, approves once. */
 export function registerPreview(mock: MockState, input: PreviewRegistration): { previewId: string } {

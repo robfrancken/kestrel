@@ -1,13 +1,10 @@
-import {
-  NOTIFICATIONS_KEPT,
-  suiteError,
-  SuiteNotificationSchema,
-  type SuiteNotification,
-} from '@suite/contracts';
+import { NOTIFICATIONS_KEPT, SuiteNotificationSchema, type SuiteNotification } from '@suite/contracts';
 import { v7 as uuidv7 } from 'uuid';
 
 import type { EventBus } from '../services';
 import type { AppStore } from '../store/types';
+import { invalidInput } from '../timeline/service';
+import { clampText } from '../timeline/text';
 
 // Notifications (suite principles §7): long jobs post one when they finish or fail. The core keeps the newest
 // NOTIFICATIONS_KEPT; windows list them, and the main process shows an OS notification while no window is focused.
@@ -35,10 +32,6 @@ export interface NotificationsDeps {
 const TITLE_MAX = 200;
 const BODY_MAX = 1000;
 
-/** At most `max` characters, ending in an ellipsis when cut. */
-const clamp = (text: string, max: number): string =>
-  text.length <= max ? text : `${text.slice(0, max - 1)}…`;
-
 export function createNotificationsService(deps: NotificationsDeps): NotificationsService {
   const { store, events } = deps;
   const now = deps.now ?? (() => new Date());
@@ -48,19 +41,13 @@ export function createNotificationsService(deps: NotificationsDeps): Notificatio
     post(input) {
       const parsed = SuiteNotificationSchema.safeParse({
         ...input,
-        title: clamp(input.title, TITLE_MAX),
-        body: clamp(input.body, BODY_MAX),
+        title: clampText(input.title, TITLE_MAX),
+        body: clampText(input.body, BODY_MAX),
         id: newId(),
         at: now().toISOString(),
         read: false,
       });
-      if (!parsed.success) {
-        const issue = parsed.error.issues[0];
-        throw suiteError(
-          'INVALID_INPUT',
-          `${issue?.path.join('.') || 'notification'}: ${issue?.message ?? 'invalid'}`,
-        );
-      }
+      if (!parsed.success) throw invalidInput('the notification', parsed.error);
       const notification = parsed.data;
       store.notifications.add(notification, NOTIFICATIONS_KEPT);
       events.broadcast('notification.posted', { notification });

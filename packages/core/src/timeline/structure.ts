@@ -2,6 +2,7 @@ import { isSuiteError, type ObjectRef, type StructureOperation } from '@suite/co
 
 import { runtimeInternals } from '../runtime/internals';
 import type { CoreServices } from '../services';
+import { summaryLine } from './text';
 
 // Structure changes the database applet applies go to the timeline of every Project environment the connection is
 // linked to that is protected (suite principles §6). Recording never fails the change: a problem only logs.
@@ -15,8 +16,6 @@ const VERBS: Record<StructureOperation['kind'], string> = {
   createSchema: 'Created',
   createDatabase: 'Created',
 };
-
-const SUMMARY_MAX = 500;
 
 /** The object an operation changed. */
 function refOf(op: StructureOperation, connectionId: string): ObjectRef {
@@ -34,12 +33,9 @@ function refOf(op: StructureOperation, connectionId: string): ObjectRef {
   }
 }
 
-/** One line of at most SUMMARY_MAX characters, whatever the object's name holds. */
+/** "Created friends (1 statement)", as one line whatever the object's name holds. */
 function summaryOf(op: StructureOperation, ref: ObjectRef, statements: number): string {
-  // eslint-disable-next-line no-control-regex
-  const name = ref.name.replace(/[\u0000-\u001f\u007f]+/g, ' ');
-  const text = `${VERBS[op.kind]} ${name} (${statements} statement${statements === 1 ? '' : 's'})`;
-  return text.length <= SUMMARY_MAX ? text : `${text.slice(0, SUMMARY_MAX - 1)}…`;
+  return summaryLine(`${VERBS[op.kind]} ${ref.name} (${statements} statement${statements === 1 ? '' : 's'})`);
 }
 
 export async function recordStructureChange(

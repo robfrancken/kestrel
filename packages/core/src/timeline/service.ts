@@ -55,10 +55,10 @@ export interface TimelineDeps {
 /** Appends to one Project between retention passes. */
 const PRUNE_EVERY = 100;
 
-/** The first issue's path, never its value. */
-function invalid(error: z.ZodError): Error {
+/** INVALID_INPUT naming the first issue's path (or `what`), never its value. */
+export function invalidInput(what: string, error: z.ZodError): Error {
   const issue = error.issues[0];
-  const where = issue === undefined || issue.path.length === 0 ? 'the timeline event' : issue.path.join('.');
+  const where = issue === undefined || issue.path.length === 0 ? what : issue.path.join('.');
   return suiteError('INVALID_INPUT', `${where}: ${issue?.message ?? 'invalid'}`);
 }
 
@@ -108,7 +108,7 @@ export function createTimelineService(deps: TimelineDeps): TimelineService {
         at: time(input.at),
         actor: input.actor ?? { kind: 'user' },
       });
-      if (!parsed.success) throw invalid(parsed.error);
+      if (!parsed.success) throw invalidInput('the timeline event', parsed.error);
       const event = parsed.data;
       requireProject(event.projectId);
       store.timeline.append(event);

@@ -17,6 +17,16 @@ export type TimelineInput = Omit<TimelineEvent, 'id' | 'at' | 'actor'> & {
   actor?: TimelineActor;
 };
 
+/** INVALID_INPUT naming the first issue's path (or `what`), never its value; as the core's. */
+export function invalidInput(
+  what: string,
+  error: { issues: { path: PropertyKey[]; message: string }[] },
+): Error {
+  const issue = error.issues[0];
+  const where = issue === undefined || issue.path.length === 0 ? what : issue.path.map(String).join('.');
+  return suiteError('INVALID_INPUT', `${where}: ${issue?.message ?? 'invalid'}`);
+}
+
 const requireProject = (mock: MockState, projectId: string): void => {
   if (!mock.projectRecords.has(projectId)) throw suiteError('NOT_FOUND', `Project ${projectId} not found`);
 };
@@ -68,12 +78,7 @@ export function appendTimeline(mock: MockState, input: TimelineInput): TimelineE
     at: new Date(ms).toISOString(),
     actor: input.actor ?? { kind: 'user' },
   });
-  if (!parsed.success) {
-    const issue = parsed.error.issues[0];
-    const where =
-      issue === undefined || issue.path.length === 0 ? 'the timeline event' : issue.path.join('.');
-    throw suiteError('INVALID_INPUT', `${where}: ${issue?.message ?? 'invalid'}`);
-  }
+  if (!parsed.success) throw invalidInput('the timeline event', parsed.error);
   const event = parsed.data;
   requireProject(mock, event.projectId);
   mock.timeline.push({ seq: ++mock.timelineSeq, event: structuredClone(event) });
