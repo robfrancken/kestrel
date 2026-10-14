@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/breadcrumb/BreadcrumbList.vue';
+import Inner from '#ui-kit/ui/breadcrumb/BreadcrumbList.vue';
 
 defineOptions({ name: 'CommonBreadcrumbList', inheritAttrs: false });
 const props = defineProps<{

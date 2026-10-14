@@ -2,7 +2,7 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards, expectWrapperDefaults } from '../../../test/wrapper-check';
-import InnerInput from '../../ui/input/Input.vue';
+import InnerInput from '#ui-kit/ui/input/Input.vue';
 import CommonInput from './CommonInput.vue';
 
 describe('input wrappers', () => {

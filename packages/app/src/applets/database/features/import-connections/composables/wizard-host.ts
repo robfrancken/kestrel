@@ -1,6 +1,6 @@
 import { createApp, inject, type App, type InjectionKey } from 'vue';
 
-import type { FeatureContext } from '../../../../../shell/types';
+import type { FeatureContext } from '#app/shell/types';
 
 // The wizard opens from the welcome view, where the shell renders no tab, panel or status bar, and the shell has no
 // extension point for a feature's own dialog. So the command mounts the dialog as a small app of its own, next to the

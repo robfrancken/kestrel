@@ -1,14 +1,14 @@
 import type { ObjectKind, ObjectRef } from '@suite/contracts';
 import { Grid2x2Plus, TableProperties } from '@lucide/vue';
 
-import { useConnectionsStore } from '../../../../shell/stores/connections';
+import { useConnectionsStore } from '#app/shell/stores/connections';
 import {
   defineFeature,
   type ContextKeys,
   type FeatureContext,
   type MenuContext,
   type TabOf,
-} from '../../../../shell/types';
+} from '#app/shell/types';
 import { editableDefinition, rewriteDefinition } from './composables/definition';
 import { closeDialog, openDialog } from './composables/dialog-host';
 import { connectionLabel, type ConnectionLabel } from './composables/labels';

@@ -3,7 +3,7 @@
 import type { ContextMenuTriggerProps } from 'reka-ui';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/context-menu/ContextMenuTrigger.vue';
+import Inner from '#ui-kit/ui/context-menu/ContextMenuTrigger.vue';
 
 defineOptions({ name: 'CommonContextMenuTrigger', inheritAttrs: false });
 const props = defineProps<ContextMenuTriggerProps>();

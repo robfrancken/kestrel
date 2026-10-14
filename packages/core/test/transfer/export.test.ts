@@ -5,9 +5,9 @@ import type { CellValue, ExportFormat, ExportOptions } from '@suite/contracts';
 import { postgresDescriptor } from '@suite/driver-postgres';
 import { describe, expect, it, vi } from 'vitest';
 
-import { exportFileNames, startExport } from '../../src/transfer/export/export';
-import { resolveSource } from '../../src/transfer/export/sources';
-import { createExportFormatter, createTempFileWriter } from '../../src/transfer/export/writer';
+import { exportFileNames, startExport } from '#core/transfer/export/export';
+import { resolveSource } from '#core/transfer/export/sources';
+import { createExportFormatter, createTempFileWriter } from '#core/transfer/export/writer';
 import { setupTransfer } from './setup';
 
 // Exports (WP 2.5 item 2, acceptance criterion 1): every format against golden files, every source kind, and the

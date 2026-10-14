@@ -4,9 +4,9 @@ import path from 'node:path';
 import type { CsvImportOptions, ObjectRef, TableDefinition } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import type { CoreServices, OriginPort } from '../../src/services';
-import { startImportCsv } from '../../src/transfer/csv/import';
-import { startExport } from '../../src/transfer/export/export';
+import type { CoreServices, OriginPort } from '#core/services';
+import { startImportCsv } from '#core/transfer/csv/import';
+import { startExport } from '#core/transfer/export/export';
 import { windowB } from '../runtime/fakes';
 import { setupTransfer } from '../transfer/setup';
 import { server } from './live';

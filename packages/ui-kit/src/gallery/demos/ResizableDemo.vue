@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonResizableHandle, CommonResizablePanel, CommonResizablePanelGroup } from '../../common';
+import { CommonResizableHandle, CommonResizablePanel, CommonResizablePanelGroup } from '#ui-kit/common';
 </script>
 
 <template>

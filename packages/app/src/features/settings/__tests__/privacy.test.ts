@@ -1,7 +1,7 @@
 import { brand } from '@suite/brand';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { MountedApp } from '../../../shell/mount';
+import type { MountedApp } from '#app/shell/mount';
 import {
   byTestId,
   fakePreload,

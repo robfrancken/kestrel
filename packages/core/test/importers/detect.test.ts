@@ -4,9 +4,9 @@ import path from 'node:path';
 import type { ExternalSource } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { importEnvironment } from '../../src/importers/paths';
-import { detectSources, readSource } from '../../src/importers/registry';
-import type { ImportEnvironment } from '../../src/importers/types';
+import { importEnvironment } from '#core/importers/paths';
+import { detectSources, readSource } from '#core/importers/registry';
+import type { ImportEnvironment } from '#core/importers/types';
 import { beekeeperDb, fixture, place, tempDir } from './helpers';
 
 const TABLEPLUS = fixture('tableplus', 'Connections.plist');

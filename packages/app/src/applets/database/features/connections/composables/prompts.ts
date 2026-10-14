@@ -2,7 +2,7 @@ import type { PromptRequest, PromptResponse } from '@suite/contracts';
 import { defineStore } from 'pinia';
 import { computed, shallowRef } from 'vue';
 
-import type { FeatureContext } from '../../../../../shell/types';
+import type { FeatureContext } from '#app/shell/types';
 
 // The prompts the core sends this window (WP 1.11 scope item 5, spec 02 §2.12). `setup` listens for
 // `prompt.request` and `prompt.cancelled`; the dialogs show the oldest open prompt. Every prompt settles: an

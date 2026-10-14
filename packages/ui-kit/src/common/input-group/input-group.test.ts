@@ -2,12 +2,12 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerInputGroup from '../../ui/input-group/InputGroup.vue';
-import InnerInputGroupAddon from '../../ui/input-group/InputGroupAddon.vue';
-import InnerInputGroupButton from '../../ui/input-group/InputGroupButton.vue';
-import InnerInputGroupInput from '../../ui/input-group/InputGroupInput.vue';
-import InnerInputGroupText from '../../ui/input-group/InputGroupText.vue';
-import InnerInputGroupTextarea from '../../ui/input-group/InputGroupTextarea.vue';
+import InnerInputGroup from '#ui-kit/ui/input-group/InputGroup.vue';
+import InnerInputGroupAddon from '#ui-kit/ui/input-group/InputGroupAddon.vue';
+import InnerInputGroupButton from '#ui-kit/ui/input-group/InputGroupButton.vue';
+import InnerInputGroupInput from '#ui-kit/ui/input-group/InputGroupInput.vue';
+import InnerInputGroupText from '#ui-kit/ui/input-group/InputGroupText.vue';
+import InnerInputGroupTextarea from '#ui-kit/ui/input-group/InputGroupTextarea.vue';
 import CommonInputGroup from './CommonInputGroup.vue';
 import CommonInputGroupAddon from './CommonInputGroupAddon.vue';
 import CommonInputGroupButton from './CommonInputGroupButton.vue';

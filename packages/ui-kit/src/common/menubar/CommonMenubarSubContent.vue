@@ -4,7 +4,7 @@ import type { MenubarSubContentEmits, MenubarSubContentProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/menubar/MenubarSubContent.vue';
+import Inner from '#ui-kit/ui/menubar/MenubarSubContent.vue';
 
 defineOptions({ name: 'CommonMenubarSubContent', inheritAttrs: false });
 const props = defineProps<MenubarSubContentProps & { class?: HTMLAttributes['class'] }>();

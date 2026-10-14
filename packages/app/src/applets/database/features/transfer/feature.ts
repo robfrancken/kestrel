@@ -1,8 +1,8 @@
 import { suiteError, type ExportSource, type ObjectKind, type ObjectRef } from '@suite/contracts';
 import { ArchiveRestore, DatabaseBackup, Download } from '@lucide/vue';
 
-import { defineFeature, type FeatureContext, type MenuContext } from '../../../../shell/types';
-import { ICONS } from '../../../../shared/icons';
+import { defineFeature, type FeatureContext, type MenuContext } from '#app/shell/types';
+import { ICONS } from '#app/shared/icons';
 import { listenForJobs } from './composables/job-events';
 import { useTransferUiStore } from './stores/ui';
 

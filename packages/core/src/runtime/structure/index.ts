@@ -1,6 +1,6 @@
 import type { ConfirmationRequired, StructureOperation } from '@suite/contracts';
 
-import type { EventBus, SafetyGate } from '../../services';
+import type { EventBus, SafetyGate } from '#core/services';
 import type { RuntimeConnectionManager } from '../connection-manager';
 import { PreviewLog } from '../edits/previews';
 import type { SchemaService } from '../schema/service';

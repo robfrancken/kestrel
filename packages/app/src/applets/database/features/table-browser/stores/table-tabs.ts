@@ -19,14 +19,10 @@ import {
   type EditCommit,
   type EditStore,
   type ReviewController,
-} from '../../../../../shared/edits';
-import {
-  createResultRowSource,
-  gridColumns,
-  type ResultRowSource,
-} from '../../../../../shared/grid/result-row-source';
-import { useSettingsStore } from '../../../../../shell/stores/settings';
-import type { FeatureContext } from '../../../../../shell/types';
+} from '#app/shared/edits';
+import { createResultRowSource, gridColumns, type ResultRowSource } from '#app/shared/grid/result-row-source';
+import { useSettingsStore } from '#app/shell/stores/settings';
+import type { FeatureContext } from '#app/shell/types';
 import type { GridColumn } from '@suite/grid';
 
 import { createColumns, decorateColumns, type ColumnsController } from '../composables/columns';

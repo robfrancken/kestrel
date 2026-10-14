@@ -2,9 +2,9 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerNativeSelect from '../../ui/native-select/NativeSelect.vue';
-import InnerNativeSelectOptGroup from '../../ui/native-select/NativeSelectOptGroup.vue';
-import InnerNativeSelectOption from '../../ui/native-select/NativeSelectOption.vue';
+import InnerNativeSelect from '#ui-kit/ui/native-select/NativeSelect.vue';
+import InnerNativeSelectOptGroup from '#ui-kit/ui/native-select/NativeSelectOptGroup.vue';
+import InnerNativeSelectOption from '#ui-kit/ui/native-select/NativeSelectOption.vue';
 import CommonNativeSelect from './CommonNativeSelect.vue';
 import CommonNativeSelectOptGroup from './CommonNativeSelectOptGroup.vue';
 import CommonNativeSelectOption from './CommonNativeSelectOption.vue';

@@ -10,7 +10,7 @@ import {
   type SortSpec,
 } from '@suite/contracts';
 
-import type { CorePaths, Logger, OriginPort, ResultStore, ResultWriter } from '../../services';
+import type { CorePaths, Logger, OriginPort, ResultStore, ResultWriter } from '#core/services';
 import { newResultId } from './ids';
 import { MemoryTier } from './memory-tier';
 import { removeStaleSpillDirs, SpillDb } from './spill-db';

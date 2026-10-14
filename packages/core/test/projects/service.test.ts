@@ -5,11 +5,11 @@ import path from 'node:path';
 import type { ProjectLinkRef, ServerDraft, WorkspaceState } from '@suite/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { projectFilePath } from '../../src/projects/file';
-import { createProjectsService, type ProjectsService } from '../../src/projects/service';
-import { silentLogger } from '../../src/server/logger';
-import { createMemoryStore } from '../../src/store/memory';
-import type { AppStore } from '../../src/store/types';
+import { projectFilePath } from '#core/projects/file';
+import { createProjectsService, type ProjectsService } from '#core/projects/service';
+import { silentLogger } from '#core/server/logger';
+import { createMemoryStore } from '#core/store/memory';
+import type { AppStore } from '#core/store/types';
 import { connectionConfig, recordingEvents } from '../runtime/fakes';
 
 // projects.* behaviour (suite integration design §3–§4.1) on real temp folders, a memory store and recorded events.

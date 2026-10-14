@@ -4,7 +4,7 @@ import type { DrawerOverlayProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/drawer/DrawerOverlay.vue';
+import Inner from '#ui-kit/ui/drawer/DrawerOverlay.vue';
 
 defineOptions({ name: 'CommonDrawerOverlay', inheritAttrs: false });
 const props = defineProps<DrawerOverlayProps & { class?: HTMLAttributes['class'] }>();

@@ -4,7 +4,7 @@ import type { NavigationMenuTriggerProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/navigation-menu/NavigationMenuTrigger.vue';
+import Inner from '#ui-kit/ui/navigation-menu/NavigationMenuTrigger.vue';
 
 defineOptions({ name: 'CommonNavigationMenuTrigger', inheritAttrs: false });
 const props = defineProps<NavigationMenuTriggerProps & { class?: HTMLAttributes['class'] }>();

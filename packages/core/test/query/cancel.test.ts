@@ -2,7 +2,7 @@ import type { EventPayload } from '@suite/contracts';
 import { fakeSql, type DriverDescriptor, type DriverSession, type FakeDriver } from '@suite/driver-api';
 import { vi, describe, expect, it } from 'vitest';
 
-import { runtimeInternals } from '../../src/runtime/internals';
+import { runtimeInternals } from '#core/runtime/internals';
 import { windowA, windowB } from '../runtime/fakes';
 import { setupQuery, waitForRun, type QuerySetup } from './setup';
 

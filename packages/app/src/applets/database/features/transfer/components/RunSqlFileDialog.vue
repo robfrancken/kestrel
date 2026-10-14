@@ -14,7 +14,7 @@ import {
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { useShell } from '../../../../../shell/use-shell';
+import { useShell } from '#app/shell/use-shell';
 import { submitConfirmed } from '../composables/confirm';
 import { summarizeStatements } from '../composables/summary';
 import { connectionTarget } from '../composables/target';

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonProgress } from '../../common';
+import { CommonProgress } from '#ui-kit/common';
 </script>
 
 <template>

@@ -3,8 +3,8 @@ import { CommonBadge } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import EmptyState from '../../../../../shared/components/EmptyState.vue';
-import { useShell } from '../../../../../shell/use-shell';
+import EmptyState from '#app/shared/components/EmptyState.vue';
+import { useShell } from '#app/shell/use-shell';
 import RowField from './RowField.vue';
 
 // The right panel `rowDetail` (WP 2.2 item 9, DATA-8): the active row from any grid owner, one field per column.

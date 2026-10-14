@@ -3,8 +3,8 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { parseKey } from '../../src/importers/common';
-import { dbeaver } from '../../src/importers/dbeaver';
+import { parseKey } from '#core/importers/common';
+import { dbeaver } from '#core/importers/dbeaver';
 import { fixture, tempDir } from './helpers';
 
 const read = (file = fixture('dbeaver', 'data-sources.json')) =>

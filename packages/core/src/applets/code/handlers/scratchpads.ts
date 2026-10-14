@@ -1,4 +1,4 @@
-import { defineHandlers } from '../../../server/handlers';
+import { defineHandlers } from '#core/server/handlers';
 import { codeService } from '../service';
 
 // code.scratchpads.* (run-code design §4, §5, §10).

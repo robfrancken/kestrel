@@ -6,10 +6,10 @@ import type { EventPayload, ObjectRef, ResultInfo } from '@suite/contracts';
 import { sqliteDescriptor } from '@suite/driver-sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { createMemoryStore, silentLogger } from '../../src';
-import { createRuntime } from '../../src/runtime';
-import { runtimeInternals } from '../../src/runtime/internals';
-import { createDriverRegistry } from '../../src/server/drivers';
+import { createMemoryStore, silentLogger } from '#core/index';
+import { createRuntime } from '#core/runtime';
+import { runtimeInternals } from '#core/runtime/internals';
+import { createDriverRegistry } from '#core/server/drivers';
 import { waitForRun } from '../query/setup';
 import { connectionConfig, fakeMain, recordingEvents, windowA } from '../runtime/fakes';
 import { createItems, liveDatabase, server } from './live';

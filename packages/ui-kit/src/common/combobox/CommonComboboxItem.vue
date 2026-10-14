@@ -4,7 +4,7 @@ import type { ComboboxItemEmits, ComboboxItemProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/combobox/ComboboxItem.vue';
+import Inner from '#ui-kit/ui/combobox/ComboboxItem.vue';
 
 defineOptions({ name: 'CommonComboboxItem', inheritAttrs: false });
 const props = defineProps<ComboboxItemProps & { class?: HTMLAttributes['class'] }>();

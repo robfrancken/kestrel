@@ -2,7 +2,7 @@ import { defaultSettings, type SettingKey, type Settings } from '@suite/contract
 import { computed, shallowRef, type ComputedRef, type ShallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { useShellInternal } from '../../../shell/use-shell';
+import { useShellInternal } from '#app/shell/use-shell';
 import { describeSetting, type ControlDescriptor } from './schema';
 
 // One setting's value, default and inline error (WP 2.7 item 2). Values go through `settings.set`, which the core

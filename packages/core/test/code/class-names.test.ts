@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { classmapKeys, classNames } from '../../src/applets/code/class-names';
+import { classmapKeys, classNames } from '#core/applets/code/class-names';
 
 // code.classNames: Composer's classmap and PSR-4 folders, read as text.
 

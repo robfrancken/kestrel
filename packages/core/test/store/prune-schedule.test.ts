@@ -4,8 +4,8 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { openStore } from '../../src/store';
-import { createSqliteStore } from '../../src/store/sqlite';
+import { openStore } from '#core/store';
+import { createSqliteStore } from '#core/store/sqlite';
 import { historyEntry } from './fixtures';
 
 // Spec 01 §4.6: history is pruned at startup and every 24 hours, with the history.* settings.

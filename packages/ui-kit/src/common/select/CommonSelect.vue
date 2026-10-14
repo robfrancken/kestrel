@@ -3,7 +3,7 @@
 import type { SelectRootEmits, SelectRootProps } from 'reka-ui';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/select/Select.vue';
+import Inner from '#ui-kit/ui/select/Select.vue';
 
 defineOptions({ name: 'CommonSelect', inheritAttrs: false });
 const props = defineProps<SelectRootProps>();

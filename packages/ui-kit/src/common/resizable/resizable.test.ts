@@ -2,9 +2,9 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerResizableHandle from '../../ui/resizable/ResizableHandle.vue';
-import InnerResizablePanel from '../../ui/resizable/ResizablePanel.vue';
-import InnerResizablePanelGroup from '../../ui/resizable/ResizablePanelGroup.vue';
+import InnerResizableHandle from '#ui-kit/ui/resizable/ResizableHandle.vue';
+import InnerResizablePanel from '#ui-kit/ui/resizable/ResizablePanel.vue';
+import InnerResizablePanelGroup from '#ui-kit/ui/resizable/ResizablePanelGroup.vue';
 import CommonResizableHandle from './CommonResizableHandle.vue';
 import CommonResizablePanel from './CommonResizablePanel.vue';
 import CommonResizablePanelGroup from './CommonResizablePanelGroup.vue';

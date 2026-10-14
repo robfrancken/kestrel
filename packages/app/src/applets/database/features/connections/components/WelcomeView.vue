@@ -4,12 +4,12 @@ import { Download, FolderPlus, Plus, Search, Upload } from '@lucide/vue';
 import { computed, onMounted, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import EmptyState from '../../../../../shared/components/EmptyState.vue';
-import ErrorDialog from '../../../../../shared/components/ErrorDialog.vue';
-import type { Failure } from '../../../../../shared/failure';
-import ShortcutHint from '../../../../../shared/components/ShortcutHint.vue';
-import { useConnectionsStore } from '../../../../../shell/stores/connections';
-import { useCore, useShell } from '../../../../../shell/use-shell';
+import EmptyState from '#app/shared/components/EmptyState.vue';
+import ErrorDialog from '#app/shared/components/ErrorDialog.vue';
+import type { Failure } from '#app/shared/failure';
+import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
+import { useConnectionsStore } from '#app/shell/stores/connections';
+import { useCore, useShell } from '#app/shell/use-shell';
 import { connectionActions } from '../composables/actions';
 import { useMenuEntries } from '../composables/menus';
 import { layoutTree, useConnectionsTreeStore, type DropPosition, type TreeRow } from '../stores/tree';

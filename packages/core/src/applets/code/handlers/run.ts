@@ -1,4 +1,4 @@
-import { defineHandlers } from '../../../server/handlers';
+import { defineHandlers } from '#core/server/handlers';
 import { codeService } from '../service';
 
 // code.run and code.cancel (run-code design §3.1, §5). Everything about a run arrives as code.run.event and

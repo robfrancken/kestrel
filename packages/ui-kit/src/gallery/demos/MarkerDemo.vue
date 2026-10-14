@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ClockIcon } from '@lucide/vue';
 
-import { CommonMarker, CommonMarkerContent, CommonMarkerIcon } from '../../common';
+import { CommonMarker, CommonMarkerContent, CommonMarkerIcon } from '#ui-kit/common';
 </script>
 
 <template>

@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/sidebar/SidebarSeparator.vue';
+import Inner from '#ui-kit/ui/sidebar/SidebarSeparator.vue';
 
 defineOptions({ name: 'CommonSidebarSeparator', inheritAttrs: false });
 const props = defineProps<{

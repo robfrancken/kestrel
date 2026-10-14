@@ -5,10 +5,10 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { mysqlDumpArgs } from '../../src/transfer/backup/mysql';
-import { pgDumpArgs } from '../../src/transfer/backup/postgres';
-import { runTool } from '../../src/transfer/tools/run';
-import { mysqlOptionFileText, pgEnvironment, withMysqlOptionFile } from '../../src/transfer/tools/secrets';
+import { mysqlDumpArgs } from '#core/transfer/backup/mysql';
+import { pgDumpArgs } from '#core/transfer/backup/postgres';
+import { runTool } from '#core/transfer/tools/run';
+import { mysqlOptionFileText, pgEnvironment, withMysqlOptionFile } from '#core/transfer/tools/secrets';
 import { setupTransfer } from './setup';
 
 // Passwords never on a command line or in logs (WP 2.5 acceptance criterion 9): PGPASSWORD in the child's environment

@@ -2,7 +2,7 @@ import type { SuiteError, ResultInfo, StatementSummary } from '@suite/contracts'
 import type { CoreClient } from '@suite/rpc';
 import { markRaw, shallowRef, type ShallowRef } from 'vue';
 
-import { createResultRowSource, type ResultRowSource } from '../../../../../shared/grid/result-row-source';
+import { createResultRowSource, type ResultRowSource } from '#app/shared/grid/result-row-source';
 
 // A run's progress (WP 2.3 items 3–4), reduced from the query.* events of spec 02 §5.10 into one state object per
 // run: a message per statement and a result per row-returning statement. The state is replaced, never mutated, so a

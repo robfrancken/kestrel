@@ -9,9 +9,9 @@ import {
 import { computed, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { fuzzyMatch } from '../../services/fuzzy';
-import ShortcutHint from '../../shared/components/ShortcutHint.vue';
-import { useActiveOptionInView } from '../../shared/composables/listbox';
+import { fuzzyMatch } from '#app/services/fuzzy';
+import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
+import { useActiveOptionInView } from '#app/shared/composables/listbox';
 import { useShellInternal } from '../use-shell';
 
 // The command palette (WP 0.4 item 7): fuzzy search over every available command, grouped by category, with

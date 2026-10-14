@@ -5,7 +5,7 @@ import {
   CommonTooltipContent,
   CommonTooltipProvider,
   CommonTooltipTrigger,
-} from '../../common';
+} from '#ui-kit/common';
 </script>
 
 <template>

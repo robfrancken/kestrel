@@ -1,7 +1,7 @@
 import type { ObjectRef } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { defineFeature } from '../../../../../shell/types';
+import { defineFeature } from '#app/shell/types';
 import { editableDefinition, rewriteDefinition } from '../composables/definition';
 import { CONNECTION_IDS, eventually, findRef, mountStructure, type TestApp } from './helpers';
 

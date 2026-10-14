@@ -6,7 +6,7 @@ import type {
   SafeModeLevel,
   TableStructure,
 } from '@suite/contracts';
-import { gridColumns } from '../../../../../shared/grid/result-row-source';
+import { gridColumns } from '#app/shared/grid/result-row-source';
 import { computed, markRaw, shallowRef, toRaw, type ComputedRef, type ShallowRef } from 'vue';
 
 import {
@@ -19,8 +19,8 @@ import {
   type EditStore,
   type EditTarget,
   type ReviewController,
-} from '../../../../../shared/edits';
-import type { FeatureContext } from '../../../../../shell/types';
+} from '#app/shared/edits';
+import type { FeatureContext } from '#app/shell/types';
 import type { ResultView } from '../composables/result-view';
 import { createPatchedSource, type PatchedSource } from './patched-source';
 

@@ -1,8 +1,8 @@
 import { scratchpadFileName, suiteError, type CodeScratchpad } from '@suite/contracts';
 
-import { defineMockHandlers } from '../../../runtime/define';
-import { existingFolder, projectRecord } from '../../../runtime/projects';
-import type { MockState } from '../../../runtime/state';
+import { defineMockHandlers } from '#mock-core/runtime/define';
+import { existingFolder, projectRecord } from '#mock-core/runtime/projects';
+import type { MockState } from '#mock-core/runtime/state';
 import {
   CODE_SLICE,
   scratchpad,

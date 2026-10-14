@@ -4,7 +4,7 @@ import path from 'node:path';
 import { defaultSettings } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { detectCode } from '../../src/applets/code/detect';
+import { detectCode } from '#core/applets/code/detect';
 import { hasPhp } from './php';
 import { FIXTURES, useCore } from './core';
 

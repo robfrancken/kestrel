@@ -4,7 +4,7 @@ import type { MenubarContentProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/menubar/MenubarContent.vue';
+import Inner from '#ui-kit/ui/menubar/MenubarContent.vue';
 
 defineOptions({ name: 'CommonMenubarContent', inheritAttrs: false });
 const props = defineProps<MenubarContentProps & { class?: HTMLAttributes['class'] }>();

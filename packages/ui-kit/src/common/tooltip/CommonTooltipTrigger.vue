@@ -3,7 +3,7 @@
 import type { TooltipTriggerProps } from 'reka-ui';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/tooltip/TooltipTrigger.vue';
+import Inner from '#ui-kit/ui/tooltip/TooltipTrigger.vue';
 
 defineOptions({ name: 'CommonTooltipTrigger', inheritAttrs: false });
 const props = defineProps<TooltipTriggerProps>();

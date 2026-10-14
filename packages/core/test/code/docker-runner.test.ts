@@ -4,8 +4,8 @@ import type { ChildProcess } from 'node:child_process';
 
 import { describe, expect, it, vi } from 'vitest';
 
-import { createDockerRunner, type DockerDeps } from '../../src/applets/code/runners/docker';
-import type { RunContext } from '../../src/applets/code/runners/types';
+import { createDockerRunner, type DockerDeps } from '#core/applets/code/runners/docker';
+import type { RunContext } from '#core/applets/code/runners/types';
 
 // The docker runner's commands (run-code design §3.3), with a fake docker CLI.
 

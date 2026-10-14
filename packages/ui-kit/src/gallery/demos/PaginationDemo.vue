@@ -8,7 +8,7 @@ import {
   CommonPaginationLast,
   CommonPaginationNext,
   CommonPaginationPrevious,
-} from '../../common';
+} from '#ui-kit/common';
 </script>
 
 <template>

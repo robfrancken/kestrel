@@ -4,8 +4,8 @@ import { Copy, Filter, Plus, RefreshCw, TableProperties, Trash2 } from '@lucide/
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import ShortcutHint from '../../../../../shared/components/ShortcutHint.vue';
-import { useShellInternal } from '../../../../../shell/use-shell';
+import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
+import { useShellInternal } from '#app/shell/use-shell';
 import type { TableTabController } from '../stores/table-tabs';
 import { plain } from '../types';
 import ColumnsMenu from './ColumnsMenu.vue';

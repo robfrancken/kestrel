@@ -7,4 +7,4 @@ export { default as CommonNavigationMenuLink } from './CommonNavigationMenuLink.
 export { default as CommonNavigationMenuList } from './CommonNavigationMenuList.vue';
 export { default as CommonNavigationMenuTrigger } from './CommonNavigationMenuTrigger.vue';
 export { default as CommonNavigationMenuViewport } from './CommonNavigationMenuViewport.vue';
-export { navigationMenuTriggerStyle as commonNavigationMenuTriggerStyle } from '../../ui/navigation-menu';
+export { navigationMenuTriggerStyle as commonNavigationMenuTriggerStyle } from '#ui-kit/ui/navigation-menu';

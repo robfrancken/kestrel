@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonToggle } from '../../common';
+import { CommonToggle } from '#ui-kit/common';
 </script>
 
 <template>

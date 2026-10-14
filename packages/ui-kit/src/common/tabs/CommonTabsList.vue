@@ -4,7 +4,7 @@ import type { TabsListProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/tabs/TabsList.vue';
+import Inner from '#ui-kit/ui/tabs/TabsList.vue';
 
 defineOptions({ name: 'CommonTabsList', inheritAttrs: false });
 const props = defineProps<TabsListProps & { class?: HTMLAttributes['class'] }>();

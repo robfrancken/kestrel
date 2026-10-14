@@ -9,7 +9,7 @@ import {
   CommonEmptyHeader,
   CommonEmptyMedia,
   CommonEmptyTitle,
-} from '../../common';
+} from '#ui-kit/common';
 </script>
 
 <template>

@@ -1,7 +1,7 @@
 import { suiteError, type ConfirmationRequired, type StructureOperation } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { FeatureContext } from '../../../../../shell/types';
+import type { FeatureContext } from '#app/shell/types';
 import { createStructureApply } from '../composables/apply';
 import {
   byTestId,

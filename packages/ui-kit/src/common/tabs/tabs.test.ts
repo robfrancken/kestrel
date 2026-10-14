@@ -2,10 +2,10 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerTabs from '../../ui/tabs/Tabs.vue';
-import InnerTabsContent from '../../ui/tabs/TabsContent.vue';
-import InnerTabsList from '../../ui/tabs/TabsList.vue';
-import InnerTabsTrigger from '../../ui/tabs/TabsTrigger.vue';
+import InnerTabs from '#ui-kit/ui/tabs/Tabs.vue';
+import InnerTabsContent from '#ui-kit/ui/tabs/TabsContent.vue';
+import InnerTabsList from '#ui-kit/ui/tabs/TabsList.vue';
+import InnerTabsTrigger from '#ui-kit/ui/tabs/TabsTrigger.vue';
 import CommonTabs from './CommonTabs.vue';
 import CommonTabsContent from './CommonTabsContent.vue';
 import CommonTabsList from './CommonTabsList.vue';

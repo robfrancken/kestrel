@@ -4,7 +4,7 @@ import type { PopoverContentEmits, PopoverContentProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/popover/PopoverContent.vue';
+import Inner from '#ui-kit/ui/popover/PopoverContent.vue';
 
 defineOptions({ name: 'CommonPopoverContent', inheritAttrs: false });
 const props = defineProps<PopoverContentProps & { class?: HTMLAttributes['class'] }>();

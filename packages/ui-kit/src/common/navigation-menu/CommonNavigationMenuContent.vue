@@ -4,7 +4,7 @@ import type { NavigationMenuContentEmits, NavigationMenuContentProps } from 'rek
 import type { HTMLAttributes } from 'vue';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/navigation-menu/NavigationMenuContent.vue';
+import Inner from '#ui-kit/ui/navigation-menu/NavigationMenuContent.vue';
 
 defineOptions({ name: 'CommonNavigationMenuContent', inheritAttrs: false });
 const props = defineProps<NavigationMenuContentProps & { class?: HTMLAttributes['class'] }>();

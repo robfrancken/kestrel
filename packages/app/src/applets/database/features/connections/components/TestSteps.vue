@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import type { SuiteError, TestResult, TestStep } from '@suite/contracts';
 import { CommonButton } from '@suite/ui-kit';
-import { STATUS_ICONS } from '../../../../../shared/icons';
+import { STATUS_ICONS } from '#app/shared/icons';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import ErrorBlock from '../../../../../shared/components/ErrorBlock.vue';
-import { useShell } from '../../../../../shell/use-shell';
+import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
+import { useShell } from '#app/shell/use-shell';
 import { formatDuration } from '../composables/format';
 
 // The steps of connections.test (WP 1.11 scope item 3): every SSH hop, TCP, TLS, auth and ready, each with its

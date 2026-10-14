@@ -4,7 +4,7 @@ import { CommonAlert, CommonAlertDescription, CommonButton } from '@suite/ui-kit
 import { computed, onMounted, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { useCore, useShell } from '../../../shell/use-shell';
+import { useCore, useShell } from '#app/shell/use-shell';
 import SettingRow from './controls/SettingRow.vue';
 
 // Privacy and diagnostics (WP 2.7 item 3, APP-7): what the app sends, the log level and folder, diagnostics for bug

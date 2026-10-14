@@ -11,4 +11,4 @@ export { default as CommonCalendarHeader } from './CommonCalendarHeader.vue';
 export { default as CommonCalendarHeading } from './CommonCalendarHeading.vue';
 export { default as CommonCalendarNextButton } from './CommonCalendarNextButton.vue';
 export { default as CommonCalendarPrevButton } from './CommonCalendarPrevButton.vue';
-export type { LayoutTypes as CommonLayoutTypes } from '../../ui/calendar';
+export type { LayoutTypes as CommonLayoutTypes } from '#ui-kit/ui/calendar';

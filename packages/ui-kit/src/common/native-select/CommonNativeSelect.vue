@@ -4,7 +4,7 @@ import type { AcceptableValue } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/native-select/NativeSelect.vue';
+import Inner from '#ui-kit/ui/native-select/NativeSelect.vue';
 
 defineOptions({ name: 'CommonNativeSelect', inheritAttrs: false });
 const props = defineProps<{

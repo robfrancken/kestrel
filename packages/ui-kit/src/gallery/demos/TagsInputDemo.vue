@@ -5,7 +5,7 @@ import {
   CommonTagsInputItem,
   CommonTagsInputItemDelete,
   CommonTagsInputItemText,
-} from '../../common';
+} from '#ui-kit/common';
 </script>
 
 <template>

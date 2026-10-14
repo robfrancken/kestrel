@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/input-group/InputGroupInput.vue';
+import Inner from '#ui-kit/ui/input-group/InputGroupInput.vue';
 
 defineOptions({ name: 'CommonInputGroupInput', inheritAttrs: false });
 const props = defineProps<{

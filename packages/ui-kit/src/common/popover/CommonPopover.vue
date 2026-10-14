@@ -3,7 +3,7 @@
 import type { PopoverRootEmits, PopoverRootProps } from 'reka-ui';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/popover/Popover.vue';
+import Inner from '#ui-kit/ui/popover/Popover.vue';
 
 defineOptions({ name: 'CommonPopover', inheritAttrs: false });
 const props = defineProps<PopoverRootProps>();

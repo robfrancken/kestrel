@@ -2,7 +2,7 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerSwitch from '../../ui/switch/Switch.vue';
+import InnerSwitch from '#ui-kit/ui/switch/Switch.vue';
 import CommonSwitch from './CommonSwitch.vue';
 
 describe('switch wrappers', () => {

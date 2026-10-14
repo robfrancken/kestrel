@@ -3,7 +3,7 @@
 import type { DialogRootEmits, DialogRootProps } from 'reka-ui';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/dialog/Dialog.vue';
+import Inner from '#ui-kit/ui/dialog/Dialog.vue';
 
 defineOptions({ name: 'CommonDialog', inheritAttrs: false });
 const props = defineProps<DialogRootProps>();

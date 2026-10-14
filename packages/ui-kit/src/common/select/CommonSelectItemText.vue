@@ -3,7 +3,7 @@
 import type { SelectItemTextProps } from 'reka-ui';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/select/SelectItemText.vue';
+import Inner from '#ui-kit/ui/select/SelectItemText.vue';
 
 defineOptions({ name: 'CommonSelectItemText', inheritAttrs: false });
 const props = defineProps<SelectItemTextProps>();

@@ -5,9 +5,9 @@ import { CommonButton, CommonCheckbox, CommonLabel } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { parseCellText } from '../../../../../shared/edits';
-import { useShell } from '../../../../../shell/use-shell';
-import type { ActiveRow } from '../../../../../shell/types';
+import { parseCellText } from '#app/shared/edits';
+import { useShell } from '#app/shell/use-shell';
+import type { ActiveRow } from '#app/shell/types';
 import BinaryViewer from './editors/BinaryViewer.vue';
 import ChoiceEditor from './editors/ChoiceEditor.vue';
 import JsonEditor from './editors/JsonEditor.vue';

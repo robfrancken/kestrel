@@ -4,7 +4,7 @@ import type { ContextMenuSubTriggerProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/context-menu/ContextMenuSubTrigger.vue';
+import Inner from '#ui-kit/ui/context-menu/ContextMenuSubTrigger.vue';
 
 defineOptions({ name: 'CommonContextMenuSubTrigger', inheritAttrs: false });
 const props = defineProps<

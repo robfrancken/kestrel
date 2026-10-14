@@ -1,8 +1,8 @@
 import { toSuiteError } from '@suite/contracts';
 
-import { useConnectionsStore } from '../../../../../shell/stores/connections';
-import { useWorkspaceStore } from '../../../../../shell/stores/workspace';
-import type { FeatureContext } from '../../../../../shell/types';
+import { useConnectionsStore } from '#app/shell/stores/connections';
+import { useWorkspaceStore } from '#app/shell/stores/workspace';
+import type { FeatureContext } from '#app/shell/types';
 
 // Closing the window's connection (C2 gap 8, CONN-8): its tabs close first, each tab type asking about what it
 // would lose (pending edits, an open transaction); if one stays open, so does the connection. Then the window shows

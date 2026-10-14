@@ -3,13 +3,13 @@ import { PassThrough } from 'node:stream';
 import { suiteError, type CodeRunEvent } from '@suite/contracts';
 import { describe, expect, it, vi } from 'vitest';
 
-import { createCodeRuns, type Runners } from '../../src/applets/code/runs';
-import { RunnerStartError, type Runner, type RunnerProcess } from '../../src/applets/code/runners/types';
-import { CODE_RUN_LIMITS } from '../../src/applets/code/script';
-import type { RunPlan } from '../../src/applets/code/targets';
-import { silentLogger } from '../../src/server/logger';
-import type { CoreServices, OriginPort } from '../../src/services';
-import { createMemoryStore } from '../../src/store/memory';
+import { createCodeRuns, type Runners } from '#core/applets/code/runs';
+import { RunnerStartError, type Runner, type RunnerProcess } from '#core/applets/code/runners/types';
+import { CODE_RUN_LIMITS } from '#core/applets/code/script';
+import type { RunPlan } from '#core/applets/code/targets';
+import { silentLogger } from '#core/server/logger';
+import type { CoreServices, OriginPort } from '#core/services';
+import { createMemoryStore } from '#core/store/memory';
 
 // The run manager (run-code design §3.1, §10) with fake runners: event order, outcomes, output, cancel and timeout.
 

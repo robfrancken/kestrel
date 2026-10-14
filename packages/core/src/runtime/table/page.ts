@@ -6,7 +6,7 @@ import {
   type ResultInfo,
 } from '@suite/contracts';
 
-import type { OriginPort, ResultWriter } from '../../services';
+import type { OriginPort, ResultWriter } from '#core/services';
 import type { TableDeps } from './index';
 import { keyColumns } from './key';
 import { browseSession, checkAppReads, summaries } from './statements';

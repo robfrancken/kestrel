@@ -5,11 +5,11 @@ import type { BackupOptions, RestoreOptions } from '@suite/contracts';
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 
-import { mysqlDumpArgs } from '../../src/transfer/backup/mysql';
-import { pgDumpArgs } from '../../src/transfer/backup/postgres';
-import { backupSqlite } from '../../src/transfer/backup/sqlite';
-import { mysqlRestoreArgs } from '../../src/transfer/restore/mysql';
-import { isCustomDump, pgRestoreArgs, psqlArgs } from '../../src/transfer/restore/postgres';
+import { mysqlDumpArgs } from '#core/transfer/backup/mysql';
+import { pgDumpArgs } from '#core/transfer/backup/postgres';
+import { backupSqlite } from '#core/transfer/backup/sqlite';
+import { mysqlRestoreArgs } from '#core/transfer/restore/mysql';
+import { isCustomDump, pgRestoreArgs, psqlArgs } from '#core/transfer/restore/postgres';
 import {
   compatibility,
   commonLocations,
@@ -17,8 +17,8 @@ import {
   parseVersion,
   serverMajor,
   type ToolFileSystem,
-} from '../../src/transfer/tools/detect';
-import { runTool } from '../../src/transfer/tools/run';
+} from '#core/transfer/tools/detect';
+import { runTool } from '#core/transfer/tools/run';
 import { setupTransfer } from './setup';
 
 // Backup and restore tools (WP 2.5 item 5): detection, versions, arguments, the runner, and SQLite's online backup.

@@ -4,7 +4,12 @@ import { CommonInput, CommonNativeSelect, CommonNativeSelectOption } from '@suit
 import { computed, nextTick, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { parseFilterValue, valueShape, valueText, type FilterColumn } from '../../composables/operators';
+import {
+  parseFilterValue,
+  valueShape,
+  valueText,
+  type FilterColumn,
+} from '#app/applets/database/features/table-browser/composables/operators';
 
 // The value of one condition, with an input suited to the column kind and operator (WP 2.2 item 4): numbers keep
 // their exact text, booleans and enums pick from a list, `in` takes a comma-separated list, `between` two values,

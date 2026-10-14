@@ -4,7 +4,7 @@ import type { ContextMenuSeparatorProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/context-menu/ContextMenuSeparator.vue';
+import Inner from '#ui-kit/ui/context-menu/ContextMenuSeparator.vue';
 
 defineOptions({ name: 'CommonContextMenuSeparator', inheritAttrs: false });
 const props = defineProps<ContextMenuSeparatorProps & { class?: HTMLAttributes['class'] }>();

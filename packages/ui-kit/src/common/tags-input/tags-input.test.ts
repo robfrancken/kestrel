@@ -2,11 +2,11 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerTagsInput from '../../ui/tags-input/TagsInput.vue';
-import InnerTagsInputInput from '../../ui/tags-input/TagsInputInput.vue';
-import InnerTagsInputItem from '../../ui/tags-input/TagsInputItem.vue';
-import InnerTagsInputItemDelete from '../../ui/tags-input/TagsInputItemDelete.vue';
-import InnerTagsInputItemText from '../../ui/tags-input/TagsInputItemText.vue';
+import InnerTagsInput from '#ui-kit/ui/tags-input/TagsInput.vue';
+import InnerTagsInputInput from '#ui-kit/ui/tags-input/TagsInputInput.vue';
+import InnerTagsInputItem from '#ui-kit/ui/tags-input/TagsInputItem.vue';
+import InnerTagsInputItemDelete from '#ui-kit/ui/tags-input/TagsInputItemDelete.vue';
+import InnerTagsInputItemText from '#ui-kit/ui/tags-input/TagsInputItemText.vue';
 import CommonTagsInput from './CommonTagsInput.vue';
 import CommonTagsInputInput from './CommonTagsInputInput.vue';
 import CommonTagsInputItem from './CommonTagsInputItem.vue';

@@ -2,11 +2,11 @@ import type { ConnectionConfig, ConnectionDraft, SuiteError } from '@suite/contr
 import { createFakeDriver } from '@suite/driver-api';
 import { describe, expect, it } from 'vitest';
 
-import { createPromptManager } from '../../src/runtime/prompts';
-import { createSecretBroker } from '../../src/runtime/secrets';
-import { createConnectionTester } from '../../src/runtime/test-connection';
-import { createDriverRegistry } from '../../src/server/drivers';
-import { createMemoryStore } from '../../src/store/memory';
+import { createPromptManager } from '#core/runtime/prompts';
+import { createSecretBroker } from '#core/runtime/secrets';
+import { createConnectionTester } from '#core/runtime/test-connection';
+import { createDriverRegistry } from '#core/server/drivers';
+import { createMemoryStore } from '#core/store/memory';
 import { connectionConfig, fakeMain, fakeSsh, recordingEvents, recordingLogger, windowA } from './fakes';
 
 const PASSWORD = 'draft-secret-71';

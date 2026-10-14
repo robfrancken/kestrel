@@ -3,7 +3,7 @@
 import type { DialogCloseProps } from 'reka-ui';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/dialog/DialogClose.vue';
+import Inner from '#ui-kit/ui/dialog/DialogClose.vue';
 
 defineOptions({ name: 'CommonDialogClose', inheritAttrs: false });
 const props = defineProps<DialogCloseProps>();

@@ -4,7 +4,7 @@ import type { CheckboxRootEmits, CheckboxRootProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/checkbox/Checkbox.vue';
+import Inner from '#ui-kit/ui/checkbox/Checkbox.vue';
 
 defineOptions({ name: 'CommonCheckbox', inheritAttrs: false });
 const props = defineProps<CheckboxRootProps & { class?: HTMLAttributes['class'] }>();

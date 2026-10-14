@@ -12,7 +12,7 @@ import {
 } from '@suite/ui-kit';
 import { computed, onBeforeUnmount, onMounted, reactive, shallowRef } from 'vue';
 
-import type { TabOf } from '../../../../../shell/types';
+import type { TabOf } from '#app/shell/types';
 import { useFeature, useT } from '../composables/context';
 import { tableDefinition, typeText } from '../composables/diff';
 import { createStagedEditor, useStagedStore } from '../stores/staged';

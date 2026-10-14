@@ -1,7 +1,7 @@
 import { createFakeDialect, fakeSql } from '@suite/driver-api';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { disableQueryTimings, enableQueryTimings, queryTimings } from '../../src/runtime/query/test-timings';
+import { disableQueryTimings, enableQueryTimings, queryTimings } from '#core/runtime/query/test-timings';
 import { setupQuery } from './setup';
 
 // PERF-3's core timestamps (WP 3.3, 04 §6): when the first query.resultOpened went out and when the first rows came

@@ -2,4 +2,4 @@
 // user's column order; results.copy wants the result's. The mapping lives in shared/grid, as query results need it
 // too.
 
-export { mapRanges } from '../../../../../shared/grid/column-layout';
+export { mapRanges } from '#app/shared/grid/column-layout';

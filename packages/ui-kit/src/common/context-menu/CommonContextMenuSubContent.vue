@@ -4,7 +4,7 @@ import type { DropdownMenuSubContentEmits, DropdownMenuSubContentProps } from 'r
 import type { HTMLAttributes } from 'vue';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/context-menu/ContextMenuSubContent.vue';
+import Inner from '#ui-kit/ui/context-menu/ContextMenuSubContent.vue';
 
 defineOptions({ name: 'CommonContextMenuSubContent', inheritAttrs: false });
 const props = defineProps<DropdownMenuSubContentProps & { class?: HTMLAttributes['class'] }>();

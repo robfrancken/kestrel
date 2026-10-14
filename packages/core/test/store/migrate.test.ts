@@ -7,7 +7,7 @@ import {
   migrationsFrom,
   schemaVersion,
   type Migration,
-} from '../../src/store/sqlite/migrate';
+} from '#core/store/sqlite/migrate';
 
 const open: Database.Database[] = [];
 afterEach(() => {

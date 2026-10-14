@@ -1,8 +1,8 @@
 import pg from 'pg';
 import { vi } from 'vitest';
 
-import { fingerprintSha256 } from '../../src';
-import type { ResolvedSshHop, SshEvent, SshTunnelOptions } from '../../src/types';
+import { fingerprintSha256 } from '#ssh/index';
+import type { ResolvedSshHop, SshEvent, SshTunnelOptions } from '#ssh/types';
 import { answerTwoFactor, bastionHostKeys, credentials } from './env';
 
 /** Which bastion a hop reaches: bastion-a is published on 127.0.0.1, bastion-b is only reachable by name. */

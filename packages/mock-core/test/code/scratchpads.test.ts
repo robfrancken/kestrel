@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { CODE_SCRATCHPAD_IDS } from '../../src/applets/code/fixtures';
-import { PROJECT_IDS } from '../../src/testing';
+import { CODE_SCRATCHPAD_IDS } from '#mock-core/applets/code/fixtures';
+import { PROJECT_IDS } from '#mock-core/testing';
 import { record, setup } from '../helpers';
 
 const SHOP = PROJECT_IDS.shop;

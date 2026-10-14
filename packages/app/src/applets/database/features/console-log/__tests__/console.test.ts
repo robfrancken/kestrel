@@ -10,7 +10,7 @@ import {
   settle,
   waitFor,
   type TestApp,
-} from '../../../../../shell/__tests__/harness';
+} from '#app/shell/__tests__/harness';
 import feature from '../feature';
 import catalog from '../locales/en.json';
 import { MAX_ENTRIES, useConsoleLogStore } from '../stores/console';

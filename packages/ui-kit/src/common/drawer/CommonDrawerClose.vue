@@ -3,7 +3,7 @@
 import type { DrawerCloseProps } from 'reka-ui';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/drawer/DrawerClose.vue';
+import Inner from '#ui-kit/ui/drawer/DrawerClose.vue';
 
 defineOptions({ name: 'CommonDrawerClose', inheritAttrs: false });
 const props = defineProps<DrawerCloseProps>();

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonTabs, CommonTabsContent, CommonTabsList, CommonTabsTrigger } from '../../common';
+import { CommonTabs, CommonTabsContent, CommonTabsList, CommonTabsTrigger } from '#ui-kit/common';
 </script>
 
 <template>

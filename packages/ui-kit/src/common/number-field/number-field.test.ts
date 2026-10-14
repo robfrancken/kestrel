@@ -2,11 +2,11 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerNumberField from '../../ui/number-field/NumberField.vue';
-import InnerNumberFieldContent from '../../ui/number-field/NumberFieldContent.vue';
-import InnerNumberFieldDecrement from '../../ui/number-field/NumberFieldDecrement.vue';
-import InnerNumberFieldIncrement from '../../ui/number-field/NumberFieldIncrement.vue';
-import InnerNumberFieldInput from '../../ui/number-field/NumberFieldInput.vue';
+import InnerNumberField from '#ui-kit/ui/number-field/NumberField.vue';
+import InnerNumberFieldContent from '#ui-kit/ui/number-field/NumberFieldContent.vue';
+import InnerNumberFieldDecrement from '#ui-kit/ui/number-field/NumberFieldDecrement.vue';
+import InnerNumberFieldIncrement from '#ui-kit/ui/number-field/NumberFieldIncrement.vue';
+import InnerNumberFieldInput from '#ui-kit/ui/number-field/NumberFieldInput.vue';
 import CommonNumberField from './CommonNumberField.vue';
 import CommonNumberFieldContent from './CommonNumberFieldContent.vue';
 import CommonNumberFieldDecrement from './CommonNumberFieldDecrement.vue';

@@ -6,7 +6,7 @@ import path from 'node:path';
 
 import { BASTION_A, BASTION_B, COMPOSE_PROJECT, GENERATED_DIR, testCredentials } from '@suite/test-env';
 
-import type { ResolvedSshHop, SshTunnelOptions } from '../../src/types';
+import type { ResolvedSshHop, SshTunnelOptions } from '#ssh/types';
 
 // The shared Docker test environment (test/env/README.md), as the SSH integration tests use it.
 

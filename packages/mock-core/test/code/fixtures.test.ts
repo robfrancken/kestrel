@@ -1,9 +1,9 @@
 import { CodeProjectSectionSchema, ProjectFileSchema } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { CODE_SCRATCHPAD_IDS, FAKE_CODE_FOLDERS, FAKE_PHP } from '../../src/applets/code/fixtures';
-import { readProjectFile } from '../../src/runtime/projects';
-import { FAKE_FOLDERS, PROJECT_IDS } from '../../src/testing';
+import { CODE_SCRATCHPAD_IDS, FAKE_CODE_FOLDERS, FAKE_PHP } from '#mock-core/applets/code/fixtures';
+import { readProjectFile } from '#mock-core/runtime/projects';
+import { FAKE_FOLDERS, PROJECT_IDS } from '#mock-core/testing';
 import { setup } from '../helpers';
 
 const SHOP = '/Users/dev/Code/shop';

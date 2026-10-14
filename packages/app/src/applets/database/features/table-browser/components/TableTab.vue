@@ -6,12 +6,12 @@ import { Lock } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import ErrorBlock from '../../../../../shared/components/ErrorBlock.vue';
-import { ReviewDialog, type ReviewLabels } from '../../../../../shared/edits';
-import { useSettingsStore } from '../../../../../shell/stores/settings';
-import type { TabOf } from '../../../../../shell/types';
-import { gridLabels } from '../../../../../shared/grid/labels';
-import { useShellInternal } from '../../../../../shell/use-shell';
+import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
+import { ReviewDialog, type ReviewLabels } from '#app/shared/edits';
+import { useSettingsStore } from '#app/shell/stores/settings';
+import type { TabOf } from '#app/shell/types';
+import { gridLabels } from '#app/shared/grid/labels';
+import { useShellInternal } from '#app/shell/use-shell';
 import { dialectOf } from '../composables/dialect';
 import { setMenuSource } from '../composables/editing';
 import { formatCount } from '../composables/format';

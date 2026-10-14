@@ -1,4 +1,4 @@
-import { defineMockHandlers } from '../../../runtime/define';
+import { defineMockHandlers } from '#mock-core/runtime/define';
 import { environmentInfos, saveEnvironment } from '../environments';
 
 // code.environments.* (run-code design §3.3, §10): the `code` section of the Project's fake project file.

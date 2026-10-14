@@ -10,7 +10,7 @@ import {
   settle,
   waitFor as waitForTestId,
   type TestApp,
-} from '../../../../../shell/__tests__/harness';
+} from '#app/shell/__tests__/harness';
 import type { QueryTab } from '../composables/tab-controller';
 import feature from '../feature';
 import catalog from '../locales/en.json';

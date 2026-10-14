@@ -2,9 +2,9 @@
 import { CommonInput } from '@suite/ui-kit';
 import { useI18n } from 'vue-i18n';
 
-import EmptyState from '../../../../../shared/components/EmptyState.vue';
-import ErrorBlock from '../../../../../shared/components/ErrorBlock.vue';
-import ErrorDialog from '../../../../../shared/components/ErrorDialog.vue';
+import EmptyState from '#app/shared/components/EmptyState.vue';
+import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
+import ErrorDialog from '#app/shared/components/ErrorDialog.vue';
 import { useExplorerStore } from '../stores/explorer';
 import ConnectionHeader from './ConnectionHeader.vue';
 import ObjectTree from './ObjectTree.vue';

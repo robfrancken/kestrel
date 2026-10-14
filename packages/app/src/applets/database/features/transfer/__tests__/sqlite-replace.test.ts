@@ -2,8 +2,8 @@ import { suiteError } from '@suite/contracts';
 import { createPinia, setActivePinia } from 'pinia';
 import { describe, expect, it, vi } from 'vitest';
 
-import { useConnectionsStore } from '../../../../../shell/stores/connections';
-import type { FeatureContext } from '../../../../../shell/types';
+import { useConnectionsStore } from '#app/shell/stores/connections';
+import type { FeatureContext } from '#app/shell/types';
 import { reconnect, withConnectionClosed } from '../composables/sqlite-replace';
 import { useTransferUiStore } from '../stores/ui';
 

@@ -4,7 +4,7 @@ import type { DropdownMenuSubTriggerProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/dropdown-menu/DropdownMenuSubTrigger.vue';
+import Inner from '#ui-kit/ui/dropdown-menu/DropdownMenuSubTrigger.vue';
 
 defineOptions({ name: 'CommonDropdownMenuSubTrigger', inheritAttrs: false });
 const props = defineProps<

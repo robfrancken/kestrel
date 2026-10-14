@@ -7,7 +7,7 @@ import {
   type RowChange,
 } from '@suite/contracts';
 
-import type { CoreClient, ServiceRegistry } from '../../shell/types';
+import type { CoreClient, ServiceRegistry } from '#app/shell/types';
 import type { EditStore, Staged } from './store';
 import { toRowChangesWithOrigin, type ChangeOrigin } from './to-row-changes';
 import type { EditWarning } from './validate';

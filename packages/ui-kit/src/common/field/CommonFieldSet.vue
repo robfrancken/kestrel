@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/field/FieldSet.vue';
+import Inner from '#ui-kit/ui/field/FieldSet.vue';
 
 defineOptions({ name: 'CommonFieldSet', inheritAttrs: false });
 const props = defineProps<{

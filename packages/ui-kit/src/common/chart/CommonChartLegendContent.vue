@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/chart/ChartLegendContent.vue';
+import Inner from '#ui-kit/ui/chart/ChartLegendContent.vue';
 
 defineOptions({ name: 'CommonChartLegendContent', inheritAttrs: false });
 const props = defineProps<{

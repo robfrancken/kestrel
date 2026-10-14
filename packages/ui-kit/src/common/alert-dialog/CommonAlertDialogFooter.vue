@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/alert-dialog/AlertDialogFooter.vue';
+import Inner from '#ui-kit/ui/alert-dialog/AlertDialogFooter.vue';
 
 defineOptions({ name: 'CommonAlertDialogFooter', inheritAttrs: false });
 const props = defineProps<{

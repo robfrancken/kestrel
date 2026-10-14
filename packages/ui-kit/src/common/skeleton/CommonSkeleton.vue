@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/skeleton/Skeleton.vue';
+import Inner from '#ui-kit/ui/skeleton/Skeleton.vue';
 
 interface SkeletonProps {
   class?: HTMLAttributes['class'];

@@ -2,11 +2,11 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerFormControl from '../../ui/form/FormControl.vue';
-import InnerFormDescription from '../../ui/form/FormDescription.vue';
-import InnerFormItem from '../../ui/form/FormItem.vue';
-import InnerFormLabel from '../../ui/form/FormLabel.vue';
-import InnerFormMessage from '../../ui/form/FormMessage.vue';
+import InnerFormControl from '#ui-kit/ui/form/FormControl.vue';
+import InnerFormDescription from '#ui-kit/ui/form/FormDescription.vue';
+import InnerFormItem from '#ui-kit/ui/form/FormItem.vue';
+import InnerFormLabel from '#ui-kit/ui/form/FormLabel.vue';
+import InnerFormMessage from '#ui-kit/ui/form/FormMessage.vue';
 import { Form as InnerForm } from 'vee-validate';
 import { Field as InnerFormField } from 'vee-validate';
 import { FieldArray as InnerFormFieldArray } from 'vee-validate';

@@ -25,7 +25,7 @@ import {
   CommonSidebarRail,
   CommonSidebarSeparator,
   CommonSidebarTrigger,
-} from '../../common';
+} from '#ui-kit/common';
 </script>
 
 <template>

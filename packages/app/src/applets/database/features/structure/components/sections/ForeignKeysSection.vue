@@ -13,10 +13,10 @@ import {
 import { ArrowRight, Plus, Trash2, Undo2, X } from '@lucide/vue';
 import { computed, onMounted, shallowRef, triggerRef, watch } from 'vue';
 
-import { useFeature, useT } from '../../composables/context';
-import type { ForeignKeyDraft } from '../../composables/diff';
-import type { StagedEditor } from '../../stores/staged';
-import { plain } from '../../types';
+import { useFeature, useT } from '#app/applets/database/features/structure/composables/context';
+import type { ForeignKeyDraft } from '#app/applets/database/features/structure/composables/diff';
+import type { StagedEditor } from '#app/applets/database/features/structure/stores/staged';
+import { plain } from '#app/applets/database/features/structure/types';
 import PickSelect, { type PickOption } from '../PickSelect.vue';
 import ChangeMarker from './ChangeMarker.vue';
 

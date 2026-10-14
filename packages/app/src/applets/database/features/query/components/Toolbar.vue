@@ -9,7 +9,7 @@ import {
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { useShell } from '../../../../../shell/use-shell';
+import { useShell } from '#app/shell/use-shell';
 import type { QueryTab } from '../composables/tab-controller';
 import ToolbarButton from './ToolbarButton.vue';
 

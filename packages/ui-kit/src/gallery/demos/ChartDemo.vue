@@ -9,7 +9,7 @@ import {
   CommonChartTooltipContent,
   commonComponentToString,
   type CommonChartConfig,
-} from '../../common';
+} from '#ui-kit/common';
 
 interface Point {
   second: number;

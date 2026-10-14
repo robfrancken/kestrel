@@ -4,7 +4,7 @@ import type { NumberFieldRootEmits, NumberFieldRootProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/number-field/NumberField.vue';
+import Inner from '#ui-kit/ui/number-field/NumberField.vue';
 
 defineOptions({ name: 'CommonNumberField', inheritAttrs: false });
 const props = defineProps<NumberFieldRootProps & { class?: HTMLAttributes['class'] }>();

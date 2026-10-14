@@ -11,12 +11,12 @@ import { Clock, FileCode, Plug } from '@lucide/vue';
 import { computed, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { fuzzyMatch } from '../../../../../services/fuzzy';
-import EngineIcon from '../../../../../shared/components/EngineIcon.vue';
-import { useActiveOptionInView } from '../../../../../shared/composables/listbox';
-import { useConnectionsStore } from '../../../../../shell/stores/connections';
-import { useWorkspaceStore } from '../../../../../shell/stores/workspace';
-import { useCore, useShell } from '../../../../../shell/use-shell';
+import { fuzzyMatch } from '#app/services/fuzzy';
+import EngineIcon from '#app/shared/components/EngineIcon.vue';
+import { useActiveOptionInView } from '#app/shared/composables/listbox';
+import { useConnectionsStore } from '#app/shell/stores/connections';
+import { useWorkspaceStore } from '#app/shell/stores/workspace';
+import { useCore, useShell } from '#app/shell/use-shell';
 import { loadRecent, recordRecent } from '../composables/recent';
 import { createLatestSearch, objectAction } from '../composables/sources';
 import type { PaletteState } from '../feature';

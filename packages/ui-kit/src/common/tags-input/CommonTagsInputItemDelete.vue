@@ -4,7 +4,7 @@ import type { TagsInputItemDeleteProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/tags-input/TagsInputItemDelete.vue';
+import Inner from '#ui-kit/ui/tags-input/TagsInputItemDelete.vue';
 
 defineOptions({ name: 'CommonTagsInputItemDelete', inheritAttrs: false });
 const props = defineProps<TagsInputItemDeleteProps & { class?: HTMLAttributes['class'] }>();

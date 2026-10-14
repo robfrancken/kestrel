@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { PROJECT_IDS } from '../../src/testing';
+import { PROJECT_IDS } from '#mock-core/testing';
 import { setup } from '../helpers';
 
 describe('code.detect', () => {

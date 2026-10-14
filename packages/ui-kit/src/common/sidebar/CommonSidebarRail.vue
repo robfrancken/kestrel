@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/sidebar/SidebarRail.vue';
+import Inner from '#ui-kit/ui/sidebar/SidebarRail.vue';
 
 defineOptions({ name: 'CommonSidebarRail', inheritAttrs: false });
 const props = defineProps<{

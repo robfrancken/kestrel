@@ -2,5 +2,5 @@
 export { default as CommonMarker } from './CommonMarker.vue';
 export { default as CommonMarkerContent } from './CommonMarkerContent.vue';
 export { default as CommonMarkerIcon } from './CommonMarkerIcon.vue';
-export { markerVariants as commonMarkerVariants } from '../../ui/marker';
-export type { MarkerVariants as CommonMarkerVariants } from '../../ui/marker';
+export { markerVariants as commonMarkerVariants } from '#ui-kit/ui/marker';
+export type { MarkerVariants as CommonMarkerVariants } from '#ui-kit/ui/marker';

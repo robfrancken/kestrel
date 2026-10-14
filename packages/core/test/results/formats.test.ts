@@ -2,7 +2,7 @@ import type { CellValue } from '@suite/contracts';
 import { createFakeDialect } from '@suite/driver-api';
 import { describe, expect, it } from 'vitest';
 
-import { createFormatter, formatRows, type RowFormat } from '../../src/formats';
+import { createFormatter, formatRows, type RowFormat } from '#core/formats';
 
 // Row formatters shared by results.copy and WP 2.5's exports (spec 1.6 item 6).
 

@@ -1,6 +1,6 @@
 import { createApp, type App, type Component } from 'vue';
 
-import type { FeatureContext } from '../../../../../shell/types';
+import type { FeatureContext } from '#app/shell/types';
 import { STRUCTURE_CONTEXT } from './context';
 
 // The object dialogs (drop, truncate, rename, create schema and database) open from menus and the palette, where

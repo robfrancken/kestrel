@@ -4,7 +4,7 @@ import type { SliderRootEmits, SliderRootProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/slider/Slider.vue';
+import Inner from '#ui-kit/ui/slider/Slider.vue';
 
 defineOptions({ name: 'CommonSlider', inheritAttrs: false });
 const props = defineProps<SliderRootProps & { class?: HTMLAttributes['class'] }>();

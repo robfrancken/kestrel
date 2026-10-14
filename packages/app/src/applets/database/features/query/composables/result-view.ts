@@ -2,7 +2,7 @@ import type { ResultInfo, SortSpec } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import { computed, markRaw, shallowRef, type ComputedRef, type ShallowRef } from 'vue';
 
-import { createResultRowSource, type ResultRowSource } from '../../../../../shared/grid/result-row-source';
+import { createResultRowSource, type ResultRowSource } from '#app/shared/grid/result-row-source';
 import type { ResultEntry } from './run-events';
 
 // Local sort and quick filter of one result (WP 2.3 item 4, SQL-14). Both go through results.view, which needs the

@@ -1,6 +1,6 @@
 import type { Settings } from '@suite/contracts';
 
-import { detectProject } from '../../projects/detect';
+import { detectProject } from '#core/projects/detect';
 import { dockerServices } from './docker';
 import { findPhp, type PhpBinary } from './php';
 

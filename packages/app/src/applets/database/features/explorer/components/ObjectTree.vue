@@ -11,8 +11,8 @@ import { useVirtualizer } from '@tanstack/vue-virtual';
 import { computed, nextTick, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { useSettingsStore } from '../../../../../shell/stores/settings';
-import { useShell, useShellInternal } from '../../../../../shell/use-shell';
+import { useSettingsStore } from '#app/shell/stores/settings';
+import { useShell, useShellInternal } from '#app/shell/use-shell';
 import { objectMenu } from '../composables/menu';
 import { substringMatcher } from '../composables/filter';
 import { buildRows, defaultAction, groupKinds, type TreeRow } from '../composables/tree-model';

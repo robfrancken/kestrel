@@ -12,8 +12,8 @@ import { X } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { useSecretBag } from '../../composables/secrets';
-import { useConnectionDraftStore } from '../../stores/draft';
+import { useSecretBag } from '#app/applets/database/features/connections/composables/secrets';
+import { useConnectionDraftStore } from '#app/applets/database/features/connections/stores/draft';
 
 // A write-only secret (WP 1.11 scope item 2, Review Focus 1). A stored value shows only as a "saved" placeholder:
 // typing replaces it, the clear button deletes it, and leaving it alone keeps it. What the user types goes to the

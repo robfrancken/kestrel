@@ -8,9 +8,9 @@ import {
   emptyLayout,
   type ColumnLayout,
   type ColumnView,
-} from '../../../../../shared/grid/column-layout';
-import { gridColumns } from '../../../../../shared/grid/result-row-source';
-import type { FeatureContext } from '../../../../../shell/types';
+} from '#app/shared/grid/column-layout';
+import { gridColumns } from '#app/shared/grid/result-row-source';
+import type { FeatureContext } from '#app/shell/types';
 import { plain } from '../types';
 
 // Column layouts (WP 2.2 item 5, DATA-5): order, widths, hidden and pinned columns, persisted per table in uiState

@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import type { EventPayload } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { startRunSqlFile } from '../../src/transfer/sql-file/run';
+import { startRunSqlFile } from '#core/transfer/sql-file/run';
 import { windowA } from '../runtime/fakes';
 import { server, type Server } from './live';
 import { liveTransfer } from './transfer-live';

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { CodeValueNodeSchema, type CodeValueNode } from '../../../index';
+import { CodeValueNodeSchema, type CodeValueNode } from '#contracts/index';
 
 // Run-code design §3.2 "Encodes": the loader's bounded value tree.
 const leaves: CodeValueNode[] = [

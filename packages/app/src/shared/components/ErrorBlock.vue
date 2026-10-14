@@ -5,7 +5,7 @@ import { Copy } from '@lucide/vue';
 import { shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { useShellInternal } from '../../shell/use-shell';
+import { useShellInternal } from '#app/shell/use-shell';
 
 // A SuiteError as the user should see it: the message, the database's own words in monospace, the hint and the
 // engine code, with a copy button (spec 03 §8). An optional title says what failed ("Couldn't load history") above

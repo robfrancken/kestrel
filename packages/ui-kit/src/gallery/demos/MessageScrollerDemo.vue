@@ -6,7 +6,7 @@ import {
   CommonMessageScrollerItem,
   CommonMessageScrollerProvider,
   CommonMessageScrollerViewport,
-} from '../../common';
+} from '#ui-kit/common';
 </script>
 
 <template>

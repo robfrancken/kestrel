@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/sidebar/SidebarMenuBadge.vue';
+import Inner from '#ui-kit/ui/sidebar/SidebarMenuBadge.vue';
 
 defineOptions({ name: 'CommonSidebarMenuBadge', inheritAttrs: false });
 const props = defineProps<{

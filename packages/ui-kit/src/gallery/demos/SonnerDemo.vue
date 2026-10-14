@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { toast } from 'vue-sonner';
 
-import { CommonButton, CommonSonner } from '../../common';
+import { CommonButton, CommonSonner } from '#ui-kit/common';
 </script>
 
 <template>

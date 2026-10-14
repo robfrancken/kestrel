@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { useShell } from '../../../../../../shell/use-shell';
-import { useOtherDialogOpen } from '../../composables/other-dialog';
-import { answerPrompt, usePromptsStore } from '../../composables/prompts';
-import { useConnectionsUiStore } from '../../stores/ui';
+import { useShell } from '#app/shell/use-shell';
+import { useOtherDialogOpen } from '#app/applets/database/features/connections/composables/other-dialog';
+import {
+  answerPrompt,
+  usePromptsStore,
+} from '#app/applets/database/features/connections/composables/prompts';
+import { useConnectionsUiStore } from '#app/applets/database/features/connections/stores/ui';
 import HostKeyPrompt from './HostKeyPrompt.vue';
 import KeyboardInteractivePrompt from './KeyboardInteractivePrompt.vue';
 import SecretPrompt from './SecretPrompt.vue';

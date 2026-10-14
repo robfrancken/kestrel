@@ -3,7 +3,7 @@
 import type { AlertDialogEmits, AlertDialogProps } from 'reka-ui';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/alert-dialog/AlertDialog.vue';
+import Inner from '#ui-kit/ui/alert-dialog/AlertDialog.vue';
 
 defineOptions({ name: 'CommonAlertDialog', inheritAttrs: false });
 const props = defineProps<AlertDialogProps>();

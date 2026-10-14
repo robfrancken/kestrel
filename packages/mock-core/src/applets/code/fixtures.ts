@@ -1,7 +1,7 @@
 import type { CodeScratchpad } from '@suite/contracts';
 
-import { PROJECT_IDS } from '../../fixtures/projects';
-import type { MockState } from '../../runtime/state';
+import { PROJECT_IDS } from '#mock-core/fixtures/projects';
+import type { MockState } from '#mock-core/runtime/state';
 import { linkScratchpad } from './scratchpads';
 
 // The code applet's fixtures (run-code design §7 "Mock core"): the PHP the fake detector finds, what each fake folder

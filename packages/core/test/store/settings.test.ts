@@ -3,7 +3,7 @@ import path from 'node:path';
 import { defaultSettings } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { createSqliteStore } from '../../src/store/sqlite';
+import { createSqliteStore } from '#core/store/sqlite';
 import { STORES, useStore } from './fixtures';
 
 describe.each(STORES)('%s store: settings', (_name, make) => {

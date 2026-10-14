@@ -4,7 +4,7 @@ import type { AlertDialogActionProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/alert-dialog/AlertDialogAction.vue';
+import Inner from '#ui-kit/ui/alert-dialog/AlertDialogAction.vue';
 
 defineOptions({ name: 'CommonAlertDialogAction', inheritAttrs: false });
 const props = defineProps<AlertDialogActionProps & { class?: HTMLAttributes['class'] }>();

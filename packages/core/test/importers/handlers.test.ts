@@ -6,13 +6,13 @@ import type { CORE_METHODS, CoreMethodName, ParsedParamsOf, ResultOf } from '@su
 import { createFakeDriver } from '@suite/driver-api';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import external from '../../src/handlers/connections.external';
-import connections from '../../src/handlers/connections.store';
-import type { CoreHandlerMap, HandlerContext } from '../../src/server/handlers';
-import { silentLogger } from '../../src/server/logger';
-import type { CoreServices } from '../../src/services';
-import { createSqliteStore } from '../../src/store/sqlite';
-import type { AppStore } from '../../src/store/types';
+import external from '#core/handlers/connections.external';
+import connections from '#core/handlers/connections.store';
+import type { CoreHandlerMap, HandlerContext } from '#core/server/handlers';
+import { silentLogger } from '#core/server/logger';
+import type { CoreServices } from '#core/services';
+import { createSqliteStore } from '#core/store/sqlite';
+import type { AppStore } from '#core/store/types';
 import { beekeeperDb, fixture, place, tempDir } from './helpers';
 
 const HANDLERS: CoreHandlerMap = { ...connections, ...external };

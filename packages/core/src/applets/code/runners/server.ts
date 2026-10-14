@@ -3,7 +3,7 @@ import { Transform } from 'node:stream';
 import { isSuiteError } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 
-import type { OriginPort } from '../../../services';
+import type { OriginPort } from '#core/services';
 import { KILL_WAIT_MS, once, RunnerStartError, shellQuote, within, type Runner } from './types';
 
 // The server target (run-code design §3.3): the interpreter over SSH on the environment's linked Server, in `path`.

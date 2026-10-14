@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { planRun } from '../../src/applets/code/targets';
+import { planRun } from '#core/applets/code/targets';
 import { useCore } from './core';
 import { putProjectFile, serverDraft } from './projects';
 

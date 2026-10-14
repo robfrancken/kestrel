@@ -1,6 +1,6 @@
 import { suiteError, type ConnectionConfig, type EngineId, type ToolStatus } from '@suite/contracts';
 
-import type { CoreServices } from '../../services';
+import type { CoreServices } from '#core/services';
 import {
   compatibility,
   locateTool,

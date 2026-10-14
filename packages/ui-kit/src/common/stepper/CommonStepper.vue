@@ -4,7 +4,7 @@ import type { StepperRootEmits, StepperRootProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/stepper/Stepper.vue';
+import Inner from '#ui-kit/ui/stepper/Stepper.vue';
 
 defineOptions({ name: 'CommonStepper', inheritAttrs: false });
 const props = defineProps<StepperRootProps & { class?: HTMLAttributes['class'] }>();

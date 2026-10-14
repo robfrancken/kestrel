@@ -1,7 +1,7 @@
 import { inject, type InjectionKey } from 'vue';
 
-import { useShell } from '../../../../../shell/use-shell';
-import type { FeatureContext } from '../../../../../shell/types';
+import { useShell } from '#app/shell/use-shell';
+import type { FeatureContext } from '#app/shell/types';
 
 // The feature context inside the feature's components. Tab components run inside the shell's app and use
 // useShell(); the object dialogs (drop, rename…) open from menus where the shell renders nothing of ours, so they

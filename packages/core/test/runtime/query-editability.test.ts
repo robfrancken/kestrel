@@ -2,7 +2,7 @@ import type { EventPayload, ObjectRef, ResultInfo } from '@suite/contracts';
 import { createFakeDialect, fakeSql } from '@suite/driver-api';
 import { describe, expect, it, vi } from 'vitest';
 
-import { runtimeInternals } from '../../src/runtime/internals';
+import { runtimeInternals } from '#core/runtime/internals';
 import { setupQuery } from '../query/setup';
 
 // The query runner reports a result's editability when it opens (WP 3.1): query.resultOpened carries `editable` and

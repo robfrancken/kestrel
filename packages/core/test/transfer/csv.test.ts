@@ -5,10 +5,10 @@ import type { CsvImportOptions, TableDefinition } from '@suite/contracts';
 import Database from 'better-sqlite3';
 import { describe, expect, it, vi } from 'vitest';
 
-import { detectDelimiter, detectEncoding, detectHeader } from '../../src/transfer/csv/detect';
-import { startImportCsv } from '../../src/transfer/csv/import';
-import { inferColumnType } from '../../src/transfer/csv/infer';
-import { csvPreview } from '../../src/transfer/csv/preview';
+import { detectDelimiter, detectEncoding, detectHeader } from '#core/transfer/csv/detect';
+import { startImportCsv } from '#core/transfer/csv/import';
+import { inferColumnType } from '#core/transfer/csv/infer';
+import { csvPreview } from '#core/transfer/csv/preview';
 import { setupTransfer } from './setup';
 
 // CSV preview and import (WP 2.5 item 3, acceptance criteria 2, 3 and 7).

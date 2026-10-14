@@ -9,9 +9,9 @@ import type {
 import type { SqlDialect } from '@suite/sql-tools';
 import { effectScope, nextTick, shallowRef, watch, type ShallowRef } from 'vue';
 
-import type { useConnectionsStore } from '../../../../../shell/stores/connections';
-import type { useSettingsStore } from '../../../../../shell/stores/settings';
-import type { FeatureContext } from '../../../../../shell/types';
+import type { useConnectionsStore } from '#app/shell/stores/connections';
+import type { useSettingsStore } from '#app/shell/stores/settings';
+import type { FeatureContext } from '#app/shell/types';
 import { disposePendingPrompt, settlePendingEdits } from '../editing/pending';
 import type { CloseChoice, ClosePrompt } from './close-prompt';
 import { createDraftSaver } from './drafts';

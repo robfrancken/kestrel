@@ -3,7 +3,7 @@ import { createMockCore } from '@suite/mock-core/testing';
 import { createMemoryPair, type CoreClient, type RpcMessage, type RpcTransport } from '@suite/rpc';
 import type { StorageLike } from '@suite/mock-core';
 
-import { fixtureCatalog, fixtureFeature } from '../../../shell/__tests__/fixtures/everything';
+import { fixtureCatalog, fixtureFeature } from '#app/shell/__tests__/fixtures/everything';
 import {
   byTestId,
   memoryStorage,
@@ -11,9 +11,9 @@ import {
   settle,
   waitFor,
   type TestApp,
-} from '../../../shell/__tests__/harness';
-import { mountApp, type MountedApp } from '../../../shell/mount';
-import type { FeatureDefinition } from '../../../shell/types';
+} from '#app/shell/__tests__/harness';
+import { mountApp, type MountedApp } from '#app/shell/mount';
+import type { FeatureDefinition } from '#app/shell/types';
 import settingsFeature from '../feature';
 import settingsCatalog from '../locales/en.json';
 

@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/avatar/Avatar.vue';
+import Inner from '#ui-kit/ui/avatar/Avatar.vue';
 
 defineOptions({ name: 'CommonAvatar', inheritAttrs: false });
 const props = defineProps<{

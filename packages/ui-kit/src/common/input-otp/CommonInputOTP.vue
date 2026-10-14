@@ -4,7 +4,7 @@ import type { HTMLAttributes } from 'vue';
 import type { OTPInputEmits, OTPInputProps } from 'vue-input-otp';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/input-otp/InputOTP.vue';
+import Inner from '#ui-kit/ui/input-otp/InputOTP.vue';
 
 defineOptions({ name: 'CommonInputOTP', inheritAttrs: false });
 const props = defineProps<OTPInputProps & { class?: HTMLAttributes['class'] }>();

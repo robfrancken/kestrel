@@ -6,8 +6,8 @@ import {
   type ProjectLinkRef,
 } from '@suite/contracts';
 
-import { projectRecord, projectView, sameLink, type ProjectRecord } from '../../runtime/projects';
-import type { MockState } from '../../runtime/state';
+import { projectRecord, projectView, sameLink, type ProjectRecord } from '#mock-core/runtime/projects';
+import type { MockState } from '#mock-core/runtime/state';
 
 // Scratchpads in the mock core (run-code design §4): a Project scratchpad is also a code/scratchpad link, and shared
 // scratchpads are files in <rootPath>/.<executableName>/code/, kept in memory per root path.

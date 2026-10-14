@@ -1,6 +1,6 @@
 import { PanelRight } from '@lucide/vue';
 
-import { defineFeature, type FeatureContext } from '../../../../shell/types';
+import { defineFeature, type FeatureContext } from '#app/shell/types';
 
 // The row detail panel (WP 2.2 item 9, DATA-8): the active row of whichever grid published one through the shell's
 // `activeRow` service, as a form with an editor per column kind. Edits go back through `ActiveRow.setValue`, so

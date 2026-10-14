@@ -1,8 +1,8 @@
 import { Search } from '@lucide/vue';
 import { defineAsyncComponent, shallowRef, watch } from 'vue';
 
-import { useWorkspaceStore } from '../../../../shell/stores/workspace';
-import { defineFeature, type FeatureContext } from '../../../../shell/types';
+import { useWorkspaceStore } from '#app/shell/stores/workspace';
+import { defineFeature, type FeatureContext } from '#app/shell/types';
 import { createHost, type Host } from './composables/host';
 import { recordRecent, refOfPayload } from './composables/recent';
 import { createTypeahead, type Typeahead, type TypeaheadTarget } from './composables/typeahead';

@@ -13,8 +13,8 @@ import { Trash2 } from '@lucide/vue';
 import { shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import ErrorBlock from '../../../../../shared/components/ErrorBlock.vue';
-import { useShell } from '../../../../../shell/use-shell';
+import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
+import { useShell } from '#app/shell/use-shell';
 import { useConnectionsUiStore } from '../stores/ui';
 
 // The known SSH hosts (WP 1.11 scope item 6): {brand}'s own entries, which can be removed, and the user's

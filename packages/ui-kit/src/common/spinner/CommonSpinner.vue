@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/spinner/Spinner.vue';
+import Inner from '#ui-kit/ui/spinner/Spinner.vue';
 
 defineOptions({ name: 'CommonSpinner', inheritAttrs: false });
 const props = defineProps<{

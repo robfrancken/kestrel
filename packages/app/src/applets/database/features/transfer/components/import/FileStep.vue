@@ -2,7 +2,7 @@
 import { CommonLabel } from '@suite/ui-kit';
 import { useI18n } from 'vue-i18n';
 
-import type { ImportWizard } from '../../composables/import-wizard';
+import type { ImportWizard } from '#app/applets/database/features/transfer/composables/import-wizard';
 import PathInput from '../PathInput.vue';
 
 // Step 1: the CSV file.

@@ -4,7 +4,7 @@ import type { DialogDescriptionProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/dialog/DialogDescription.vue';
+import Inner from '#ui-kit/ui/dialog/DialogDescription.vue';
 
 defineOptions({ name: 'CommonDialogDescription', inheritAttrs: false });
 const props = defineProps<DialogDescriptionProps & { class?: HTMLAttributes['class'] }>();

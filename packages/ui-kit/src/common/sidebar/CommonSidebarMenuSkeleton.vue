@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/sidebar/SidebarMenuSkeleton.vue';
+import Inner from '#ui-kit/ui/sidebar/SidebarMenuSkeleton.vue';
 
 defineOptions({ name: 'CommonSidebarMenuSkeleton', inheritAttrs: false });
 const props = defineProps<{

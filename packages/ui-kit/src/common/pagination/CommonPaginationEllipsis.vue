@@ -4,7 +4,7 @@ import type { PaginationEllipsisProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/pagination/PaginationEllipsis.vue';
+import Inner from '#ui-kit/ui/pagination/PaginationEllipsis.vue';
 
 defineOptions({ name: 'CommonPaginationEllipsis', inheritAttrs: false });
 const props = defineProps<PaginationEllipsisProps & { class?: HTMLAttributes['class'] }>();

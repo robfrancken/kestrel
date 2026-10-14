@@ -2,7 +2,7 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerAspectRatio from '../../ui/aspect-ratio/AspectRatio.vue';
+import InnerAspectRatio from '#ui-kit/ui/aspect-ratio/AspectRatio.vue';
 import CommonAspectRatio from './CommonAspectRatio.vue';
 
 describe('aspect-ratio wrappers', () => {

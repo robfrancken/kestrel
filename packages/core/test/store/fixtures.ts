@@ -5,9 +5,9 @@ import path from 'node:path';
 import type { ConnectionConfig, HistoryEntry } from '@suite/contracts';
 import { afterEach, beforeEach } from 'vitest';
 
-import { createMemoryStore, type MemoryStoreOptions } from '../../src/store/memory';
-import { createSqliteStore } from '../../src/store/sqlite';
-import type { AppStore } from '../../src/store/types';
+import { createMemoryStore, type MemoryStoreOptions } from '#core/store/memory';
+import { createSqliteStore } from '#core/store/sqlite';
+import type { AppStore } from '#core/store/types';
 
 // Shared by the repository tests: the same cases run against the memory store (the behavioural reference) and the
 // SQLite store, so the two stay equivalent.

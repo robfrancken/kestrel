@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/sidebar/SidebarGroup.vue';
+import Inner from '#ui-kit/ui/sidebar/SidebarGroup.vue';
 
 defineOptions({ name: 'CommonSidebarGroup', inheritAttrs: false });
 const props = defineProps<{

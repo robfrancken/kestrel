@@ -20,8 +20,8 @@ import {
 import { Undo2 } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue';
 
-import ErrorBlock from '../../../../../shared/components/ErrorBlock.vue';
-import type { TabOf } from '../../../../../shell/types';
+import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
+import type { TabOf } from '#app/shell/types';
 import { useFeature, useT } from '../composables/context';
 import { describeChange } from '../composables/describe';
 import { createStagedEditor, useStagedStore, type StagedEditor } from '../stores/staged';

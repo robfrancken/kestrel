@@ -3,10 +3,13 @@ import type { ObjectRef, StructureOperation } from '@suite/contracts';
 import { CommonInput, CommonLabel } from '@suite/ui-kit';
 import { computed, shallowRef } from 'vue';
 
-import { useFeature, useT } from '../../composables/context';
-import { plain, sameObject, type StructurePayload } from '../../types';
+import { useFeature, useT } from '#app/applets/database/features/structure/composables/context';
+import { plain, sameObject, type StructurePayload } from '#app/applets/database/features/structure/types';
 import ReviewDialog from '../ReviewDialog.vue';
-import { objectTitle, type ConnectionLabel } from '../../composables/labels';
+import {
+  objectTitle,
+  type ConnectionLabel,
+} from '#app/applets/database/features/structure/composables/labels';
 
 // Rename (WP 2.4 item 5). An open structure tab of the object follows it to its new name.
 const props = defineProps<{ target: ObjectRef; connection: ConnectionLabel }>();

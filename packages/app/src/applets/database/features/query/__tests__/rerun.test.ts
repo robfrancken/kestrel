@@ -4,7 +4,7 @@ import { flushPromises } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 import { shallowRef } from 'vue';
 
-import type { ServiceRegistry } from '../../../../../shell/types';
+import type { ServiceRegistry } from '#app/shell/types';
 import { createRunFlow } from '../composables/run';
 import { createRunTracker } from '../composables/run-events';
 

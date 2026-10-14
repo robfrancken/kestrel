@@ -5,7 +5,7 @@ import {
   CommonPopoverAnchor,
   CommonPopoverContent,
   CommonPopoverTrigger,
-} from '../../common';
+} from '#ui-kit/common';
 </script>
 
 <template>

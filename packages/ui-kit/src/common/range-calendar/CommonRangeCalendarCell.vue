@@ -4,7 +4,7 @@ import type { RangeCalendarCellProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/range-calendar/RangeCalendarCell.vue';
+import Inner from '#ui-kit/ui/range-calendar/RangeCalendarCell.vue';
 
 defineOptions({ name: 'CommonRangeCalendarCell', inheritAttrs: false });
 const props = defineProps<RangeCalendarCellProps & { class?: HTMLAttributes['class'] }>();

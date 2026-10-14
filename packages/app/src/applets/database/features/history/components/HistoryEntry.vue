@@ -5,7 +5,7 @@ import { Copy, TextCursorInput, Trash2 } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ICONS, STATUS_ICONS } from '../../../../../shared/icons';
+import { ICONS, STATUS_ICONS } from '#app/shared/icons';
 
 // One history entry: status, SQL (two lines), connection, time and figures, and its actions. Actions whose command
 // isn't registered are not passed in, so they don't render.

@@ -3,7 +3,7 @@
 import type { DialogCloseProps } from 'reka-ui';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/sheet/SheetClose.vue';
+import Inner from '#ui-kit/ui/sheet/SheetClose.vue';
 
 defineOptions({ name: 'CommonSheetClose', inheritAttrs: false });
 const props = defineProps<DialogCloseProps>();

@@ -1,9 +1,9 @@
 import { suiteError, type EventPayload } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createJobManager, jobSessionKey } from '../../src/jobs';
-import { killTreeOnAbort, spawnInGroup } from '../../src/jobs/process-tree';
-import type { ConnectionManager, JobHandle } from '../../src/services';
+import { createJobManager, jobSessionKey } from '#core/jobs';
+import { killTreeOnAbort, spawnInGroup } from '#core/jobs/process-tree';
+import type { ConnectionManager, JobHandle } from '#core/services';
 import { recordingEvents, recordingLogger, windowA, windowB } from '../runtime/fakes';
 
 // The job manager (spec 01 §4.9, 02 §6.3): one job: session per job, throttled progress, one job.finished, cancel.

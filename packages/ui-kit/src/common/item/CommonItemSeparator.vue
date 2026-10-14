@@ -4,7 +4,7 @@ import type { SeparatorProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/item/ItemSeparator.vue';
+import Inner from '#ui-kit/ui/item/ItemSeparator.vue';
 
 defineOptions({ name: 'CommonItemSeparator', inheritAttrs: false });
 const props = defineProps<SeparatorProps & { class?: HTMLAttributes['class'] }>();

@@ -1,5 +1,5 @@
-import { defineMockHandlers } from '../../../runtime/define';
-import { projectRecord } from '../../../runtime/projects';
+import { defineMockHandlers } from '#mock-core/runtime/define';
+import { projectRecord } from '#mock-core/runtime/projects';
 import { codeFolder, configuredPhp } from '../runs';
 
 // code.detect and code.classNames (run-code design §5, §10), from the fake folders.

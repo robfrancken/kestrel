@@ -3,7 +3,7 @@
 import type { ContextMenuSubEmits, ContextMenuSubProps } from 'reka-ui';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/context-menu/ContextMenuSub.vue';
+import Inner from '#ui-kit/ui/context-menu/ContextMenuSub.vue';
 
 defineOptions({ name: 'CommonContextMenuSub', inheritAttrs: false });
 const props = defineProps<ContextMenuSubProps>();

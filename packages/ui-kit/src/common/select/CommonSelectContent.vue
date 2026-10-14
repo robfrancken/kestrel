@@ -4,7 +4,7 @@ import type { SelectContentEmits, SelectContentProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/select/SelectContent.vue';
+import Inner from '#ui-kit/ui/select/SelectContent.vue';
 
 defineOptions({ name: 'CommonSelectContent', inheritAttrs: false });
 const props = defineProps<SelectContentProps & { class?: HTMLAttributes['class'] }>();

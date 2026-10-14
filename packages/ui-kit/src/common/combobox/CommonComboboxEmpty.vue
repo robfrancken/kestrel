@@ -4,7 +4,7 @@ import type { ComboboxEmptyProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/combobox/ComboboxEmpty.vue';
+import Inner from '#ui-kit/ui/combobox/ComboboxEmpty.vue';
 
 defineOptions({ name: 'CommonComboboxEmpty', inheritAttrs: false });
 const props = defineProps<ComboboxEmptyProps & { class?: HTMLAttributes['class'] }>();

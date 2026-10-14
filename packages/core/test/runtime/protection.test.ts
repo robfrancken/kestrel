@@ -1,9 +1,9 @@
 import type { PromptRequest, PromptResponse } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { createProtection } from '../../src/runtime/protection';
-import { createPromptManager } from '../../src/runtime/prompts';
-import { createMemoryStore } from '../../src/store/memory';
+import { createProtection } from '#core/runtime/protection';
+import { createPromptManager } from '#core/runtime/prompts';
+import { createMemoryStore } from '#core/store/memory';
 import { recordingEvents, windowA } from './fakes';
 
 // confirmForEnvironment (suite integration design §4.3).

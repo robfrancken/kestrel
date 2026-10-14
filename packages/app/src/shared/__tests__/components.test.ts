@@ -2,8 +2,8 @@ import { mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import { createI18n } from 'vue-i18n';
 
-import en from '../../shell/locales/en.json';
-import { SHELL_KEY } from '../../shell/use-shell';
+import en from '#app/shell/locales/en.json';
+import { SHELL_KEY } from '#app/shell/use-shell';
 import EngineIcon from '../components/EngineIcon.vue';
 import EnvironmentBadge from '../components/EnvironmentBadge.vue';
 import ErrorBlock from '../components/ErrorBlock.vue';

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 
-import type { ImportWizard } from '../../composables/use-import-wizard';
-import { useWizardT } from '../../composables/wizard-host';
+import type { ImportWizard } from '#app/applets/database/features/import-connections/composables/use-import-wizard';
+import { useWizardT } from '#app/applets/database/features/import-connections/composables/wizard-host';
 
 // Step 5: what was imported, what was skipped and why, and which connections will ask for a password.
 const props = defineProps<{ wizard: ImportWizard }>();

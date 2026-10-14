@@ -4,7 +4,7 @@ import type { DropdownMenuRadioItemEmits, DropdownMenuRadioItemProps } from 'rek
 import type { HTMLAttributes } from 'vue';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/dropdown-menu/DropdownMenuRadioItem.vue';
+import Inner from '#ui-kit/ui/dropdown-menu/DropdownMenuRadioItem.vue';
 
 defineOptions({ name: 'CommonDropdownMenuRadioItem', inheritAttrs: false });
 const props = defineProps<DropdownMenuRadioItemProps & { class?: HTMLAttributes['class'] }>();

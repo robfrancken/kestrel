@@ -4,7 +4,7 @@ import type { NumberFieldIncrementProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/number-field/NumberFieldIncrement.vue';
+import Inner from '#ui-kit/ui/number-field/NumberFieldIncrement.vue';
 
 defineOptions({ name: 'CommonNumberFieldIncrement', inheritAttrs: false });
 const props = defineProps<NumberFieldIncrementProps & { class?: HTMLAttributes['class'] }>();

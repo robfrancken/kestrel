@@ -16,7 +16,7 @@ import {
   CommonDropdownMenuSubContent,
   CommonDropdownMenuSubTrigger,
   CommonDropdownMenuTrigger,
-} from '../../common';
+} from '#ui-kit/common';
 </script>
 
 <template>

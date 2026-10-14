@@ -1,8 +1,8 @@
 import { suiteError } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { memoryStorage } from '../../../../../shell/__tests__/harness';
-import { defineFeature } from '../../../../../shell/types';
+import { memoryStorage } from '#app/shell/__tests__/harness';
+import { defineFeature } from '#app/shell/types';
 import { useConnectionsUiStore } from '../stores/ui';
 import {
   byTestId,

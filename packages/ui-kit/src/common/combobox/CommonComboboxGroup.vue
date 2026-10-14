@@ -4,7 +4,7 @@ import type { ComboboxGroupProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/combobox/ComboboxGroup.vue';
+import Inner from '#ui-kit/ui/combobox/ComboboxGroup.vue';
 
 defineOptions({ name: 'CommonComboboxGroup', inheritAttrs: false });
 const props = defineProps<

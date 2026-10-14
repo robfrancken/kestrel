@@ -4,7 +4,7 @@ import type { PrimitiveProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/questionnaire/QuestionnaireChoices.vue';
+import Inner from '#ui-kit/ui/questionnaire/QuestionnaireChoices.vue';
 
 defineOptions({ name: 'CommonQuestionnaireChoices', inheritAttrs: false });
 const props = defineProps<

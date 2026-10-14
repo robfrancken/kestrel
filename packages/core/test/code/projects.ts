@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import type { ServerDraft } from '@suite/contracts';
 
-import { projectFilePath } from '../../src/projects/file';
+import { projectFilePath } from '#core/projects/file';
 
 // Project files and Servers for the code applet's tests.
 

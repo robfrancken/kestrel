@@ -5,8 +5,8 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { childEnv, localRunner } from '../../src/applets/code/runners/local';
-import type { RunContext, RunnerProcess } from '../../src/applets/code/runners/types';
+import { childEnv, localRunner } from '#core/applets/code/runners/local';
+import type { RunContext, RunnerProcess } from '#core/applets/code/runners/types';
 
 // The local runner (run-code design §3.3) with the real php; skipped without it.
 

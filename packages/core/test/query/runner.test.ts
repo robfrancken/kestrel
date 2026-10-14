@@ -2,7 +2,7 @@ import { suiteError, toPlainSuiteError, type EventPayload, type HistoryEntry } f
 import { createFakeDialect, fakeSql, type DriverDescriptor } from '@suite/driver-api';
 import { describe, expect, it, vi } from 'vitest';
 
-import { runtimeInternals } from '../../src/runtime/internals';
+import { runtimeInternals } from '#core/runtime/internals';
 import { windowA } from '../runtime/fakes';
 import { setupQuery, waitForRun } from './setup';
 

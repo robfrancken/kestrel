@@ -2,9 +2,9 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerHoverCard from '../../ui/hover-card/HoverCard.vue';
-import InnerHoverCardContent from '../../ui/hover-card/HoverCardContent.vue';
-import InnerHoverCardTrigger from '../../ui/hover-card/HoverCardTrigger.vue';
+import InnerHoverCard from '#ui-kit/ui/hover-card/HoverCard.vue';
+import InnerHoverCardContent from '#ui-kit/ui/hover-card/HoverCardContent.vue';
+import InnerHoverCardTrigger from '#ui-kit/ui/hover-card/HoverCardTrigger.vue';
 import CommonHoverCard from './CommonHoverCard.vue';
 import CommonHoverCardContent from './CommonHoverCardContent.vue';
 import CommonHoverCardTrigger from './CommonHoverCardTrigger.vue';

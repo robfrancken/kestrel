@@ -3,7 +3,7 @@
 import type { SelectValueProps } from 'reka-ui';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/select/SelectValue.vue';
+import Inner from '#ui-kit/ui/select/SelectValue.vue';
 
 defineOptions({ name: 'CommonSelectValue', inheritAttrs: false });
 const props = defineProps<SelectValueProps>();

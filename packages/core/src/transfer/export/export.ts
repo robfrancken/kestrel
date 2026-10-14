@@ -2,7 +2,7 @@ import path from 'node:path';
 
 import type { ExportFormat, ExportOptions, ExportSource } from '@suite/contracts';
 
-import type { CoreServices, JobHandle, OriginPort } from '../../services';
+import type { CoreServices, JobHandle, OriginPort } from '#core/services';
 import { ensureOpen, plural, throwIfCancelled } from '../common';
 import { requireFolder } from '../io';
 import { dialectFor, resolveSource, type ExportUnit } from './sources';

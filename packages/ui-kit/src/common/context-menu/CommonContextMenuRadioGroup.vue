@@ -3,7 +3,7 @@
 import type { ContextMenuRadioGroupEmits, ContextMenuRadioGroupProps } from 'reka-ui';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/context-menu/ContextMenuRadioGroup.vue';
+import Inner from '#ui-kit/ui/context-menu/ContextMenuRadioGroup.vue';
 
 defineOptions({ name: 'CommonContextMenuRadioGroup', inheritAttrs: false });
 const props = defineProps<ContextMenuRadioGroupProps>();

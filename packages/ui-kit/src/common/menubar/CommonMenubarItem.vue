@@ -4,7 +4,7 @@ import type { MenubarItemEmits, MenubarItemProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/menubar/MenubarItem.vue';
+import Inner from '#ui-kit/ui/menubar/MenubarItem.vue';
 
 defineOptions({ name: 'CommonMenubarItem', inheritAttrs: false });
 const props = defineProps<

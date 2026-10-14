@@ -3,7 +3,7 @@
 import type { PopoverTriggerProps } from 'reka-ui';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/popover/PopoverTrigger.vue';
+import Inner from '#ui-kit/ui/popover/PopoverTrigger.vue';
 
 defineOptions({ name: 'CommonPopoverTrigger', inheritAttrs: false });
 const props = defineProps<PopoverTriggerProps>();

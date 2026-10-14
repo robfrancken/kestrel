@@ -3,7 +3,7 @@
 import type { DialogTriggerProps } from 'reka-ui';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/sheet/SheetTrigger.vue';
+import Inner from '#ui-kit/ui/sheet/SheetTrigger.vue';
 
 defineOptions({ name: 'CommonSheetTrigger', inheritAttrs: false });
 const props = defineProps<DialogTriggerProps>();

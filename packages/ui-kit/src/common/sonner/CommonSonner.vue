@@ -3,7 +3,7 @@
 import type { ToasterProps } from 'vue-sonner';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/sonner/Sonner.vue';
+import Inner from '#ui-kit/ui/sonner/Sonner.vue';
 
 defineOptions({ name: 'CommonSonner', inheritAttrs: false });
 const props = withDefaults(defineProps<ToasterProps>(), { position: 'bottom-right' });

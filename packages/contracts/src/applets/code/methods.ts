@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { method, VoidResult } from '../../catalog';
+import { method, VoidResult } from '#contracts/catalog';
 import {
   CodeScratchpadDraftSchema,
   CodeScratchpadListSchema,

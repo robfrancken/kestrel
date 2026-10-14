@@ -1,8 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { byTestId, type TestApp } from '../../../../../../shell/__tests__/harness';
-import type { QueryTab } from '../../composables/tab-controller';
-import { CONNECTION_IDS, mountQuery, newTab, settle, until, waitFor } from '../../__tests__/helpers';
+import { byTestId, type TestApp } from '#app/shell/__tests__/harness';
+import type { QueryTab } from '#app/applets/database/features/query/composables/tab-controller';
+import {
+  CONNECTION_IDS,
+  mountQuery,
+  newTab,
+  settle,
+  until,
+  waitFor,
+} from '#app/applets/database/features/query/__tests__/helpers';
 import { findResultEditing, type ResultEditing } from '../use-result-editing';
 
 // Editing query results in place (WP 3.1 acceptance criteria 2 and 3, SQL-15, SAFE-5): grid edits go into the

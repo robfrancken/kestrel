@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { ENVIRONMENT_KEY_PATTERN } from '../../projects';
+import { ENVIRONMENT_KEY_PATTERN } from '#contracts/projects';
 
 // Run-code design §3.3 and §10: where a run happens. Environments name their target in the `code` section of the
 // project file; a global scratchpad runs in a local folder picked with "Local folder…".

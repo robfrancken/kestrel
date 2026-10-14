@@ -2,7 +2,7 @@
 import { CommonLabel } from '@suite/ui-kit';
 import { useI18n } from 'vue-i18n';
 
-import type { ControlDescriptor } from '../../composables/schema';
+import type { ControlDescriptor } from '#app/features/settings/composables/schema';
 import SettingControl from './SettingControl.vue';
 
 // An object of simple values → one control per field (safety.defaultLevels: a select per environment). Field names

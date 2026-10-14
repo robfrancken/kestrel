@@ -9,8 +9,8 @@ import {
   type ProjectLinkRef,
 } from '@suite/contracts';
 
-import { existingFolder, sameLink, type ProjectsService } from '../../projects/service';
-import type { CoreServices } from '../../services';
+import { existingFolder, sameLink, type ProjectsService } from '#core/projects/service';
+import type { CoreServices } from '#core/services';
 import { projectRecord } from './project';
 import { listShared, sharedExists, sharedFilePath, writeSharedFile } from './shared-files';
 

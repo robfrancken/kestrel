@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { ENVIRONMENT_KEY_PATTERN } from '../../projects';
+import { ENVIRONMENT_KEY_PATTERN } from '#contracts/projects';
 
 // Run-code design §4: personal scratchpads (in the core's database) and shared ones (files in the Project folder).
 

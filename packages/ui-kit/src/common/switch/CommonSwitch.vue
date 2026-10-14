@@ -4,7 +4,7 @@ import type { SwitchRootEmits, SwitchRootProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/switch/Switch.vue';
+import Inner from '#ui-kit/ui/switch/Switch.vue';
 
 defineOptions({ name: 'CommonSwitch', inheritAttrs: false });
 const props = defineProps<SwitchRootProps & { class?: HTMLAttributes['class'] }>();

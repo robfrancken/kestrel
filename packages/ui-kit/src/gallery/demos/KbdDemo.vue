@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonKbd, CommonKbdGroup } from '../../common';
+import { CommonKbd, CommonKbdGroup } from '#ui-kit/common';
 </script>
 
 <template>

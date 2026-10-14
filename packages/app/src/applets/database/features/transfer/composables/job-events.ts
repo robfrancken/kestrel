@@ -1,6 +1,6 @@
 import type { EventPayload } from '@suite/contracts';
 
-import type { FeatureContext } from '../../../../../shell/types';
+import type { FeatureContext } from '#app/shell/types';
 import { useJobsStore, type JobEntry } from '../stores/jobs';
 
 // Keeps the jobs store current from the core's events (spec 02 §6.3) and shows a toast when a job finishes. A

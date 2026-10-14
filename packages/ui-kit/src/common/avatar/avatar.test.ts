@@ -2,9 +2,9 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerAvatar from '../../ui/avatar/Avatar.vue';
-import InnerAvatarFallback from '../../ui/avatar/AvatarFallback.vue';
-import InnerAvatarImage from '../../ui/avatar/AvatarImage.vue';
+import InnerAvatar from '#ui-kit/ui/avatar/Avatar.vue';
+import InnerAvatarFallback from '#ui-kit/ui/avatar/AvatarFallback.vue';
+import InnerAvatarImage from '#ui-kit/ui/avatar/AvatarImage.vue';
 import CommonAvatar from './CommonAvatar.vue';
 import CommonAvatarFallback from './CommonAvatarFallback.vue';
 import CommonAvatarImage from './CommonAvatarImage.vue';

@@ -22,10 +22,10 @@ import {
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import ErrorBlock from '../../../../../shared/components/ErrorBlock.vue';
-import { useConnectionsStore } from '../../../../../shell/stores/connections';
-import { plain } from '../../../../../shell/stores/workspace';
-import { useCore, useShell } from '../../../../../shell/use-shell';
+import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
+import { useConnectionsStore } from '#app/shell/stores/connections';
+import { plain } from '#app/shell/stores/workspace';
+import { useCore, useShell } from '#app/shell/use-shell';
 import { openConnection } from '../composables/open';
 import { createSecretBag, provideSecretBag } from '../composables/secrets';
 import { importUrl } from '../composables/url-paste';

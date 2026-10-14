@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseKey } from '../../src/importers/common';
-import { sequelAce } from '../../src/importers/sequel-ace';
+import { parseKey } from '#core/importers/common';
+import { sequelAce } from '#core/importers/sequel-ace';
 import { fixture } from './helpers';
 
 const read = (file = fixture('sequel-ace', 'Favorites.plist')) =>

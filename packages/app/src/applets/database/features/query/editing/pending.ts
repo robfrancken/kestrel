@@ -1,6 +1,6 @@
 import { shallowRef, type ShallowRef } from 'vue';
 
-import type { FeatureContext } from '../../../../../shell/types';
+import type { FeatureContext } from '#app/shell/types';
 import { pendingResults } from './use-result-editing';
 
 // Leaving staged result edits behind (WP 3.1, as WP 2.2 does for tables): closing the tab, or a run that would

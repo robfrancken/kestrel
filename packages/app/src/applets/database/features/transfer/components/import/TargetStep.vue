@@ -11,7 +11,10 @@ import {
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import type { ImportWizard, NewColumn } from '../../composables/import-wizard';
+import type {
+  ImportWizard,
+  NewColumn,
+} from '#app/applets/database/features/transfer/composables/import-wizard';
 
 // Step 3: an existing table, or a new one whose inferred definition the user can edit before anything is created.
 const props = defineProps<{ wizard: ImportWizard }>();

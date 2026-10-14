@@ -2,7 +2,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 
 import type { SafeModeLevel } from '@suite/contracts';
 
-import type { InternalSessionKey } from '../../services';
+import type { InternalSessionKey } from '#core/services';
 
 // Confirmation tokens (spec 01 §4.5): an HMAC-SHA256 under a random per-process key over a nonce, the expiry and
 // what the confirmation was for. A token is only ever issued and redeemed in memory, so nothing persists the key.

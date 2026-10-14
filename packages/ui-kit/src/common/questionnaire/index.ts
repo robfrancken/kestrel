@@ -14,10 +14,10 @@ export { default as CommonQuestionnaireProgress } from './CommonQuestionnairePro
 export { default as CommonQuestionnaireSkip } from './CommonQuestionnaireSkip.vue';
 export { default as CommonQuestionnaireSubmit } from './CommonQuestionnaireSubmit.vue';
 export { default as CommonQuestionnaireTitle } from './CommonQuestionnaireTitle.vue';
-export type { QuestionnaireChoiceDefinition as CommonQuestionnaireChoiceDefinition } from '../../ui/questionnaire';
-export type { QuestionnaireInputType as CommonQuestionnaireInputType } from '../../ui/questionnaire';
-export type { QuestionnaireItemDefinition as CommonQuestionnaireItemDefinition } from '../../ui/questionnaire';
-export type { QuestionnaireItemStatus as CommonQuestionnaireItemStatus } from '../../ui/questionnaire';
-export type { QuestionnaireShortcutMode as CommonQuestionnaireShortcutMode } from '../../ui/questionnaire';
-export { injectQuestionnaireItemContext as commonInjectQuestionnaireItemContext } from '../../ui/questionnaire';
-export { injectQuestionnaireRootContext as commonInjectQuestionnaireRootContext } from '../../ui/questionnaire';
+export type { QuestionnaireChoiceDefinition as CommonQuestionnaireChoiceDefinition } from '#ui-kit/ui/questionnaire';
+export type { QuestionnaireInputType as CommonQuestionnaireInputType } from '#ui-kit/ui/questionnaire';
+export type { QuestionnaireItemDefinition as CommonQuestionnaireItemDefinition } from '#ui-kit/ui/questionnaire';
+export type { QuestionnaireItemStatus as CommonQuestionnaireItemStatus } from '#ui-kit/ui/questionnaire';
+export type { QuestionnaireShortcutMode as CommonQuestionnaireShortcutMode } from '#ui-kit/ui/questionnaire';
+export { injectQuestionnaireItemContext as commonInjectQuestionnaireItemContext } from '#ui-kit/ui/questionnaire';
+export { injectQuestionnaireRootContext as commonInjectQuestionnaireRootContext } from '#ui-kit/ui/questionnaire';

@@ -4,7 +4,7 @@ import type { CalendarGridRowProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/calendar/CalendarGridRow.vue';
+import Inner from '#ui-kit/ui/calendar/CalendarGridRow.vue';
 
 defineOptions({ name: 'CommonCalendarGridRow', inheritAttrs: false });
 const props = defineProps<CalendarGridRowProps & { class?: HTMLAttributes['class'] }>();

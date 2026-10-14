@@ -7,12 +7,12 @@ import { postgresDescriptor } from '@suite/driver-postgres';
 import * as ssh from '@suite/ssh';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { createConnectionManager, type RuntimeConnectionManager } from '../../src/runtime/connection-manager';
-import { createPromptManager } from '../../src/runtime/prompts';
-import { createSecretBroker } from '../../src/runtime/secrets';
-import { defaultSshApi } from '../../src/runtime/ssh-api';
-import { createDriverRegistry } from '../../src/server/drivers';
-import { createMemoryStore } from '../../src/store/memory';
+import { createConnectionManager, type RuntimeConnectionManager } from '#core/runtime/connection-manager';
+import { createPromptManager } from '#core/runtime/prompts';
+import { createSecretBroker } from '#core/runtime/secrets';
+import { defaultSshApi } from '#core/runtime/ssh-api';
+import { createDriverRegistry } from '#core/server/drivers';
+import { createMemoryStore } from '#core/store/memory';
 import { connectionConfig, fakeMain, recordingEvents, recordingLogger, windowA } from '../runtime/fakes';
 
 // The connection runtime against the shared Docker environment (test/env, spec 04 §2): Postgres directly and

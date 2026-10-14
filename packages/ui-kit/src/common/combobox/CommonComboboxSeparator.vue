@@ -4,7 +4,7 @@ import type { ComboboxSeparatorProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/combobox/ComboboxSeparator.vue';
+import Inner from '#ui-kit/ui/combobox/ComboboxSeparator.vue';
 
 defineOptions({ name: 'CommonComboboxSeparator', inheritAttrs: false });
 const props = defineProps<ComboboxSeparatorProps & { class?: HTMLAttributes['class'] }>();

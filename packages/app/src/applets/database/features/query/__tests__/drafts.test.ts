@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import type { TestApp } from '../../../../../shell/__tests__/harness';
+import type { TestApp } from '#app/shell/__tests__/harness';
 import { RETRY_DELAY_MS, SAVE_DELAY_MS } from '../composables/drafts';
 import {
   CONNECTION_IDS,

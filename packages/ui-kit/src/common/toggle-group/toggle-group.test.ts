@@ -2,8 +2,8 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards, expectWrapperDefaults } from '../../../test/wrapper-check';
-import InnerToggleGroup from '../../ui/toggle-group/ToggleGroup.vue';
-import InnerToggleGroupItem from '../../ui/toggle-group/ToggleGroupItem.vue';
+import InnerToggleGroup from '#ui-kit/ui/toggle-group/ToggleGroup.vue';
+import InnerToggleGroupItem from '#ui-kit/ui/toggle-group/ToggleGroupItem.vue';
 import CommonToggleGroup from './CommonToggleGroup.vue';
 import CommonToggleGroupItem from './CommonToggleGroupItem.vue';
 

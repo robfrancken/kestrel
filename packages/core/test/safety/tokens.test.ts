@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createTokenIssuer, statementsDigest, type TokenBinding } from '../../src/runtime/safety/tokens';
+import { createTokenIssuer, statementsDigest, type TokenBinding } from '#core/runtime/safety/tokens';
 
 // Confirmation tokens (spec 01 §4.5): HMAC-bound to the exact statements, single use, 5-minute expiry.
 

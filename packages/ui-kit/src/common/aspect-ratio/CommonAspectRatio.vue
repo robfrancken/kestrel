@@ -3,7 +3,7 @@
 import type { AspectRatioProps } from 'reka-ui';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/aspect-ratio/AspectRatio.vue';
+import Inner from '#ui-kit/ui/aspect-ratio/AspectRatio.vue';
 
 defineOptions({ name: 'CommonAspectRatio', inheritAttrs: false });
 const props = defineProps<AspectRatioProps>();

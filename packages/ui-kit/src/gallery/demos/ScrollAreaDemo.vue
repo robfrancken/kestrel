@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonScrollArea, CommonScrollBar } from '../../common';
+import { CommonScrollArea, CommonScrollBar } from '#ui-kit/common';
 </script>
 
 <template>

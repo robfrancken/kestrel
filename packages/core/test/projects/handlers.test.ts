@@ -6,8 +6,8 @@ import type { WorkspaceState } from '@suite/contracts';
 import { createCoreClient, createMemoryPair, type CoreClient } from '@suite/rpc';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { createMemoryStore, silentLogger, startCore, type AppStore, type CoreHandle } from '../../src';
-import { runtimeInternals } from '../../src/runtime/internals';
+import { createMemoryStore, silentLogger, startCore, type AppStore, type CoreHandle } from '#core/index';
+import { runtimeInternals } from '#core/runtime/internals';
 import { connectionConfig } from '../runtime/fakes';
 
 // projects.* wiring through startCore and a real RPC client: handlers, start-up sweep, connection clean-up and the

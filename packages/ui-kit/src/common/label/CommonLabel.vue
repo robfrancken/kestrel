@@ -4,7 +4,7 @@ import type { LabelProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/label/Label.vue';
+import Inner from '#ui-kit/ui/label/Label.vue';
 
 defineOptions({ name: 'CommonLabel', inheritAttrs: false });
 const props = defineProps<LabelProps & { class?: HTMLAttributes['class'] }>();

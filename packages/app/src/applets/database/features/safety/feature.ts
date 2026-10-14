@@ -2,7 +2,7 @@ import { ShieldCheck } from '@lucide/vue';
 import type { EnvironmentTag, SafeModeLevel } from '@suite/contracts';
 import { createApp } from 'vue';
 
-import { defineFeature, type FeatureContext } from '../../../../shell/types';
+import { defineFeature, type FeatureContext } from '#app/shell/types';
 import {
   createConfirmQueue,
   type ConfirmQueue,

@@ -3,8 +3,8 @@ import type { ConnectionGroup } from '@suite/contracts';
 import { CommonLabel, CommonNativeSelect, CommonNativeSelectOption } from '@suite/ui-kit';
 import { computed } from 'vue';
 
-import type { ImportWizard } from '../../composables/use-import-wizard';
-import { useWizardT } from '../../composables/wizard-host';
+import type { ImportWizard } from '#app/applets/database/features/import-connections/composables/use-import-wizard';
+import { useWizardT } from '#app/applets/database/features/import-connections/composables/wizard-host';
 
 // Step 4: the target group: a new group named after the source (the default), or an existing one.
 const props = defineProps<{ wizard: ImportWizard; sourceName: string; groups: readonly ConnectionGroup[] }>();

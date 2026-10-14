@@ -4,7 +4,7 @@ import type { ListboxContentProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/command/CommandList.vue';
+import Inner from '#ui-kit/ui/command/CommandList.vue';
 
 defineOptions({ name: 'CommonCommandList', inheritAttrs: false });
 const props = defineProps<ListboxContentProps & { class?: HTMLAttributes['class'] }>();

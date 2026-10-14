@@ -3,10 +3,13 @@ import type { EngineId, ObjectRef, StructureOperation } from '@suite/contracts';
 import { CommonCheckbox, CommonLabel } from '@suite/ui-kit';
 import { computed, shallowRef } from 'vue';
 
-import { useFeature, useT } from '../../composables/context';
-import { plain } from '../../types';
+import { useFeature, useT } from '#app/applets/database/features/structure/composables/context';
+import { plain } from '#app/applets/database/features/structure/types';
 import ReviewDialog from '../ReviewDialog.vue';
-import { objectTitle, type ConnectionLabel } from '../../composables/labels';
+import {
+  objectTitle,
+  type ConnectionLabel,
+} from '#app/applets/database/features/structure/composables/labels';
 
 // Truncate (WP 2.4 item 5): every row goes; "restart identity" and "cascade" where the engine has them.
 const props = defineProps<{ target: ObjectRef; connection: ConnectionLabel; engine: EngineId | null }>();

@@ -2,16 +2,16 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerField from '../../ui/field/Field.vue';
-import InnerFieldContent from '../../ui/field/FieldContent.vue';
-import InnerFieldDescription from '../../ui/field/FieldDescription.vue';
-import InnerFieldError from '../../ui/field/FieldError.vue';
-import InnerFieldGroup from '../../ui/field/FieldGroup.vue';
-import InnerFieldLabel from '../../ui/field/FieldLabel.vue';
-import InnerFieldLegend from '../../ui/field/FieldLegend.vue';
-import InnerFieldSeparator from '../../ui/field/FieldSeparator.vue';
-import InnerFieldSet from '../../ui/field/FieldSet.vue';
-import InnerFieldTitle from '../../ui/field/FieldTitle.vue';
+import InnerField from '#ui-kit/ui/field/Field.vue';
+import InnerFieldContent from '#ui-kit/ui/field/FieldContent.vue';
+import InnerFieldDescription from '#ui-kit/ui/field/FieldDescription.vue';
+import InnerFieldError from '#ui-kit/ui/field/FieldError.vue';
+import InnerFieldGroup from '#ui-kit/ui/field/FieldGroup.vue';
+import InnerFieldLabel from '#ui-kit/ui/field/FieldLabel.vue';
+import InnerFieldLegend from '#ui-kit/ui/field/FieldLegend.vue';
+import InnerFieldSeparator from '#ui-kit/ui/field/FieldSeparator.vue';
+import InnerFieldSet from '#ui-kit/ui/field/FieldSet.vue';
+import InnerFieldTitle from '#ui-kit/ui/field/FieldTitle.vue';
 import CommonField from './CommonField.vue';
 import CommonFieldContent from './CommonFieldContent.vue';
 import CommonFieldDescription from './CommonFieldDescription.vue';

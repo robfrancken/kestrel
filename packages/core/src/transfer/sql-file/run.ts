@@ -4,7 +4,7 @@ import path from 'node:path';
 import { suiteError, isSuiteError, toSuiteError, type ConfirmationRequired } from '@suite/contracts';
 import { classify } from '@suite/sql-tools';
 
-import type { CoreServices, InternalSessionKey, OriginPort } from '../../services';
+import type { CoreServices, InternalSessionKey, OriginPort } from '#core/services';
 import { closeSessionOnAbort, ensureOpen, jobSession, plural, throwIfCancelled } from '../common';
 import { fileStatements, moreStatementsNotShown, summarizeSqlFile, type SqlFileSummary } from './summary';
 

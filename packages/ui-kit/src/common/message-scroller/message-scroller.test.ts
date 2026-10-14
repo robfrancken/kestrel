@@ -2,12 +2,12 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerMessageScroller from '../../ui/message-scroller/MessageScroller.vue';
-import InnerMessageScrollerButton from '../../ui/message-scroller/MessageScrollerButton.vue';
-import InnerMessageScrollerContent from '../../ui/message-scroller/MessageScrollerContent.vue';
-import InnerMessageScrollerItem from '../../ui/message-scroller/MessageScrollerItem.vue';
-import InnerMessageScrollerProvider from '../../ui/message-scroller/MessageScrollerProvider.vue';
-import InnerMessageScrollerViewport from '../../ui/message-scroller/MessageScrollerViewport.vue';
+import InnerMessageScroller from '#ui-kit/ui/message-scroller/MessageScroller.vue';
+import InnerMessageScrollerButton from '#ui-kit/ui/message-scroller/MessageScrollerButton.vue';
+import InnerMessageScrollerContent from '#ui-kit/ui/message-scroller/MessageScrollerContent.vue';
+import InnerMessageScrollerItem from '#ui-kit/ui/message-scroller/MessageScrollerItem.vue';
+import InnerMessageScrollerProvider from '#ui-kit/ui/message-scroller/MessageScrollerProvider.vue';
+import InnerMessageScrollerViewport from '#ui-kit/ui/message-scroller/MessageScrollerViewport.vue';
 import CommonMessageScroller from './CommonMessageScroller.vue';
 import CommonMessageScrollerButton from './CommonMessageScrollerButton.vue';
 import CommonMessageScrollerContent from './CommonMessageScrollerContent.vue';

@@ -4,7 +4,7 @@ import type { ListboxItemEmits, ListboxItemProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/command/CommandItem.vue';
+import Inner from '#ui-kit/ui/command/CommandItem.vue';
 
 defineOptions({ name: 'CommonCommandItem', inheritAttrs: false });
 const props = defineProps<ListboxItemProps & { class?: HTMLAttributes['class'] }>();

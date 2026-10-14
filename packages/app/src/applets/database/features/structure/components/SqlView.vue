@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import SqlPreview from '../../../../../shared/components/SqlPreview.vue';
+import SqlPreview from '#app/shared/components/SqlPreview.vue';
 import { dialectOf, useEditorSettings } from '../composables/editor-settings';
 import { useFeature } from '../composables/context';
 

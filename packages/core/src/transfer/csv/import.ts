@@ -13,8 +13,8 @@ import {
 import type { Dialect } from '@suite/driver-api';
 import { classify } from '@suite/sql-tools';
 
-import { runtimeInternals } from '../../runtime/internals';
-import type { CoreServices, InternalSessionKey, JobHandle, ManagedSession, OriginPort } from '../../services';
+import { runtimeInternals } from '#core/runtime/internals';
+import type { CoreServices, InternalSessionKey, JobHandle, ManagedSession, OriginPort } from '#core/services';
 import { ensureOpen, jobSession, plural, throwIfCancelled } from '../common';
 import { createExportFormatter } from '../export/writer';
 import { createTempFileWriter, removeQuietly, type TempFileWriter } from '../io';

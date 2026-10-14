@@ -4,7 +4,7 @@ import type { SelectScrollUpButtonProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/select/SelectScrollUpButton.vue';
+import Inner from '#ui-kit/ui/select/SelectScrollUpButton.vue';
 
 defineOptions({ name: 'CommonSelectScrollUpButton', inheritAttrs: false });
 const props = defineProps<SelectScrollUpButtonProps & { class?: HTMLAttributes['class'] }>();

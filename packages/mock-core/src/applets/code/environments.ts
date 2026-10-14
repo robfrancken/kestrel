@@ -7,8 +7,8 @@ import {
   type Project,
 } from '@suite/contracts';
 
-import { projectFileAt, projectRecord, projectView } from '../../runtime/projects';
-import type { MockState } from '../../runtime/state';
+import { projectFileAt, projectRecord, projectView } from '#mock-core/runtime/projects';
+import type { MockState } from '#mock-core/runtime/state';
 
 // Environment targets (run-code design §3.3): the `code` section of a Project's (fake) project file, and why an
 // environment can't run (the same problems as the core's).

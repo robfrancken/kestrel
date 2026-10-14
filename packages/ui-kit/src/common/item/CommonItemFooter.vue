@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/item/ItemFooter.vue';
+import Inner from '#ui-kit/ui/item/ItemFooter.vue';
 
 defineOptions({ name: 'CommonItemFooter', inheritAttrs: false });
 const props = defineProps<{

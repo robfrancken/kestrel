@@ -15,8 +15,8 @@ import {
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import ErrorBlock from '../../../../../shared/components/ErrorBlock.vue';
-import { useShell } from '../../../../../shell/use-shell';
+import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
+import { useShell } from '#app/shell/use-shell';
 import { defaultState, FORMATS, optionsFor, type ExportState } from '../composables/export-options';
 import { baseName, defaultFileName, describeSource, EXTENSIONS } from '../composables/source';
 import { useJobsStore } from '../stores/jobs';

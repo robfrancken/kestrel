@@ -2,7 +2,7 @@ import type { CellValue, EditValue } from '@suite/contracts';
 import type { GridColumn } from '@suite/grid';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { fixtureCatalog, fixtureFeature } from '../../../../../shell/__tests__/fixtures/everything';
+import { fixtureCatalog, fixtureFeature } from '#app/shell/__tests__/fixtures/everything';
 import {
   byTestId,
   CONNECTION_IDS,
@@ -11,8 +11,8 @@ import {
   settle,
   waitFor,
   type TestApp,
-} from '../../../../../shell/__tests__/harness';
-import type { ActiveRow } from '../../../../../shell/types';
+} from '#app/shell/__tests__/harness';
+import type { ActiveRow } from '#app/shell/types';
 import rowDetail from '../feature';
 import catalog from '../locales/en.json';
 

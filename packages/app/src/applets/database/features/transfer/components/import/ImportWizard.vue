@@ -11,13 +11,17 @@ import {
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ReviewDialog, type ReviewLabels } from '../../../../../../shared/edits';
-import { useConnectionsStore } from '../../../../../../shell/stores/connections';
-import { useShell } from '../../../../../../shell/use-shell';
-import { dialectOf } from '../../composables/import-sql';
-import { createImportWizard, IMPORT_STEPS, type ImportWizard } from '../../composables/import-wizard';
-import { useJobsStore } from '../../stores/jobs';
-import { useTransferUiStore } from '../../stores/ui';
+import { ReviewDialog, type ReviewLabels } from '#app/shared/edits';
+import { useConnectionsStore } from '#app/shell/stores/connections';
+import { useShell } from '#app/shell/use-shell';
+import { dialectOf } from '#app/applets/database/features/transfer/composables/import-sql';
+import {
+  createImportWizard,
+  IMPORT_STEPS,
+  type ImportWizard,
+} from '#app/applets/database/features/transfer/composables/import-wizard';
+import { useJobsStore } from '#app/applets/database/features/transfer/stores/jobs';
+import { useTransferUiStore } from '#app/applets/database/features/transfer/stores/ui';
 import SafetyError from '../SafetyError.vue';
 import FileStep from './FileStep.vue';
 import MappingStep from './MappingStep.vue';

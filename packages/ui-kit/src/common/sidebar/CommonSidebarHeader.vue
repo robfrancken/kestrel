@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/sidebar/SidebarHeader.vue';
+import Inner from '#ui-kit/ui/sidebar/SidebarHeader.vue';
 
 defineOptions({ name: 'CommonSidebarHeader', inheritAttrs: false });
 const props = defineProps<{

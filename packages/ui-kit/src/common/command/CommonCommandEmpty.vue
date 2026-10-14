@@ -4,7 +4,7 @@ import type { PrimitiveProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/command/CommandEmpty.vue';
+import Inner from '#ui-kit/ui/command/CommandEmpty.vue';
 
 defineOptions({ name: 'CommonCommandEmpty', inheritAttrs: false });
 const props = defineProps<PrimitiveProps & { class?: HTMLAttributes['class'] }>();

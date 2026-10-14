@@ -20,8 +20,8 @@ import {
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import ErrorBlock from '../../../../../shared/components/ErrorBlock.vue';
-import { useShell } from '../../../../../shell/use-shell';
+import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
+import { useShell } from '#app/shell/use-shell';
 import { defaultRestoreOptions, isPlainSql } from '../composables/backup-options';
 import { submitConfirmed } from '../composables/confirm';
 import { isOpen, withConnectionClosed } from '../composables/sqlite-replace';

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonSpinner } from '../../common';
+import { CommonSpinner } from '#ui-kit/common';
 </script>
 
 <template>

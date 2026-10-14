@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/menubar/MenubarShortcut.vue';
+import Inner from '#ui-kit/ui/menubar/MenubarShortcut.vue';
 
 defineOptions({ name: 'CommonMenubarShortcut', inheritAttrs: false });
 const props = defineProps<{

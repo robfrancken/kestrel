@@ -6,10 +6,10 @@ import type { EventPayload } from '@suite/contracts';
 import { mariadbDescriptor, mysqlDescriptor } from '@suite/driver-mysql';
 import { postgresDescriptor } from '@suite/driver-postgres';
 
-import { silentLogger } from '../../src';
-import { createJobManager } from '../../src/jobs';
-import { createDriverRegistry } from '../../src/server/drivers';
-import type { CoreServices } from '../../src/services';
+import { silentLogger } from '#core/index';
+import { createJobManager } from '#core/jobs';
+import { createDriverRegistry } from '#core/server/drivers';
+import type { CoreServices } from '#core/services';
 import { fakeMain } from '../runtime/fakes';
 import { liveDatabase, type Server } from './live';
 

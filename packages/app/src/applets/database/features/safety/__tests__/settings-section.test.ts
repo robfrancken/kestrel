@@ -9,8 +9,8 @@ import {
   settle,
   waitFor,
   type TestApp,
-} from '../../../../../shell/__tests__/harness';
-import { SHELL_KEY } from '../../../../../shell/use-shell';
+} from '#app/shell/__tests__/harness';
+import { SHELL_KEY } from '#app/shell/use-shell';
 import feature from '../feature';
 import catalog from '../locales/en.json';
 import { openAccepting } from './fixtures/open';

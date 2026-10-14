@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/input-otp/InputOTPSeparator.vue';
+import Inner from '#ui-kit/ui/input-otp/InputOTPSeparator.vue';
 
 defineOptions({ name: 'CommonInputOTPSeparator', inheritAttrs: false });
 const props = defineProps<{ class?: HTMLAttributes['class'] }>();
