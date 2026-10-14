@@ -1,7 +1,11 @@
 import {
+  stricterRung,
   suiteError,
   toPlainSuiteError,
   type EnvironmentTag,
+  type Rung,
+  type SafetyFloor,
+  type TeamOrigin,
   type SuiteError,
   type SafeModeLevel,
   type SafetyOrigin,
@@ -9,7 +13,8 @@ import {
 } from '@suite/contracts';
 import { tokenize } from '@suite/sql-tools';
 
-// The safety gate's rules (spec 01 §4.5): what a level does with a set of classified statements from an origin.
+// The safety gate's rules (spec 01 §4.5): what a level does with a set of classified statements from an origin, and how
+// a team floor (suite principles §4.3) tightens that.
 
 export type Decision = 'allow' | 'confirm' | { reject: SuiteError };
 
@@ -72,4 +77,66 @@ export function requiresTypedName(
   typedConfirmationForProduction: boolean,
 ): boolean {
   return environment === 'production' && typedConfirmationForProduction && statements.some(isDestructive);
+}
+
+/**
+ * The rung a team floor asks of a batch (suite principles §4.3): a destructive statement needs the floor's destructive
+ * rung, and never less than its write rung (it writes too); any other statement that isn't a read needs the write
+ * rung. The strictest over the batch; null when the floor names nothing that applies.
+ */
+export function floorRung(statements: StatementSummary[], floor: SafetyFloor): Rung | null {
+  let needed: Rung | null = null;
+  for (const s of statements) {
+    if (isRead(s)) continue;
+    for (const rung of isDestructive(s) ? [floor.destructive, floor.write] : [floor.write])
+      if (rung !== undefined) needed = needed === null ? rung : stricterRung(needed, rung);
+  }
+  return needed;
+}
+
+/**
+ * The Project environment a team line names: the first whose own floor asks the merged rung of these statements, so a
+ * block from one Project is never blamed on another's confirm.
+ */
+export function teamFor(
+  floors: { floor: SafetyFloor; from: (TeamOrigin & { rungs: SafetyFloor })[] },
+  statements: StatementSummary[],
+): TeamOrigin | null {
+  const rung = floorRung(statements, floors.floor);
+  const found = floors.from.find((f) => floorRung(statements, f.rungs) === rung) ?? floors.from[0];
+  return found ? { projectName: found.projectName, environmentKey: found.environmentKey } : null;
+}
+
+/**
+ * Tightens a safe-mode decision with a team floor; never loosens it. `block` rejects READ_ONLY_VIOLATION naming the
+ * Project environment; `typed` asks at least for confirmation with the typed name; `preview` and `confirm` ask at least
+ * for confirmation (the dialog shows the exact statements, which is the preview). The `app` origin is left as it is.
+ * `raised` is true when the floor changed the decision.
+ */
+export function applyFloor(input: {
+  decision: Decision;
+  origin: SafetyOrigin;
+  statements: StatementSummary[];
+  floor: SafetyFloor;
+  team: TeamOrigin;
+}): { decision: Decision; rung: Rung | null; typed: boolean; raised: boolean } {
+  const { decision, origin } = input;
+  const unchanged = { decision, rung: null, typed: false, raised: false };
+  if (origin === 'app' || typeof decision === 'object') return unchanged;
+  const rung = floorRung(input.statements, input.floor);
+  if (rung === null || rung === 'allow') return unchanged;
+  if (rung === 'block')
+    return {
+      decision: {
+        reject: toPlainSuiteError(
+          suiteError('READ_ONLY_VIOLATION', 'The team’s project file blocks these statements here', {
+            hint: `The project file of ${input.team.projectName} blocks this in ${input.team.environmentKey}.`,
+          }),
+        ),
+      },
+      rung,
+      typed: false,
+      raised: true,
+    };
+  return { decision: 'confirm', rung, typed: rung === 'typed', raised: decision === 'allow' };
 }

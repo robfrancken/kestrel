@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in {brand} doesn't work the way it should.
+description: Something in Kestrel doesn't work the way it should.
 labels: [bug]
 body:
   - type: markdown
@@ -30,7 +30,7 @@ body:
     attributes:
       label: Diagnostics
       description: |
-        In {brand}, open **Settings → Privacy and diagnostics** and click **Copy diagnostics**, then paste the text here.
+        In Kestrel, open **Settings → Privacy and diagnostics** and click **Copy diagnostics**, then paste the text here.
         It lists the versions, your OS and recent log lines. Passwords and other secrets are removed, but please read it before posting.
       render: text
     validations:

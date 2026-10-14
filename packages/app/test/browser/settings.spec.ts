@@ -137,3 +137,29 @@ test('works from the keyboard alone', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('settings.view')).toBeHidden();
 });
+
+test('Protected environments edits the safety ladder (suite principles F3)', async ({ page }, testInfo) => {
+  await openApp(page, app);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await openSettings(page);
+  await page.getByTestId('settings.sections.protection').click();
+  const write = page.getByTestId('settings.protection.rung.production.write');
+  await expect(write).toHaveValue('preview');
+  await page.screenshot({ path: testInfo.outputPath('protection-light.png') });
+  await write.selectOption('allow');
+  await expect(page.getByTestId('settings.protection.looser.production.write')).toBeVisible();
+  await page.getByTestId('settings.protection.readOnly.staging').click();
+  await expect(page.getByTestId('settings.protection.readOnly.staging')).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.screenshot({ path: testInfo.outputPath('protection-dark.png') });
+  await page.getByTestId('settings.protection.reset').click();
+  await expect(write).toHaveValue('preview');
+  await expect(page.getByTestId('settings.protection.readOnly.staging')).toHaveAttribute(
+    'aria-checked',
+    'false',
+  );
+  await expect(page.getByTestId('settings.protection.looser.production.write')).toBeHidden();
+});

@@ -34,7 +34,13 @@ const row = (key: string, part?: string): HTMLElement | null =>
 const othersFeature = defineFeature({
   id: 'others',
   settingsSections: [
-    { id: 'others', title: 'others.title', order: 90, keys: ['transfer.toolPaths', 'safety.defaultLevels'] },
+    {
+      id: 'others',
+      title: 'others.title',
+      order: 90,
+      // protection.confirmTags is retired (no section shows it), but it is still the schema's list of an enum.
+      keys: ['transfer.toolPaths', 'safety.defaultLevels', 'protection.confirmTags'],
+    },
   ],
 });
 
@@ -166,9 +172,9 @@ describe('controls', () => {
     );
   });
 
-  it('edits a list of environment tags with a checkbox each (protection.confirmTags)', async () => {
-    app = await mountSettingsApp();
-    await openSettings(app, 'protection');
+  it('edits a list of enum values with a checkbox each', async () => {
+    app = await mountSettingsApp({ features: [othersFeature] });
+    await openSettings(app, 'others');
     const box = (tag: string) => row('protection.confirmTags', tag);
     expect(box('production')?.getAttribute('aria-checked')).toBe('true');
     expect(box('staging')?.getAttribute('aria-checked')).toBe('false');

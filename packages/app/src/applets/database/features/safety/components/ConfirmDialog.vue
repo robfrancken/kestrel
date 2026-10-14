@@ -20,7 +20,8 @@ import { actionKey, headingKey, originKey } from '../composables/reasons';
 import StatementList from './StatementList.vue';
 
 // The rich executionConfirm dialog (WP 2.6 item 1, SAFE-1, SAFE-2). Default focus is Cancel; with
-// `requireTypedName`, nothing confirms (button, Enter, double-click) until the exact connection name is typed.
+// `requireTypedName`, nothing confirms (button, Enter, double-click) until the exact connection name is typed. A team
+// floor that asked for more (suite principles §4.3) gets one line naming the Project environment.
 const props = defineProps<{ queue: ConfirmQueue<ExecutionRequest> }>();
 const ctx = useSafetyContext();
 const t = (key: string, params?: Record<string, unknown>): string => ctx.i18n.t(key, params);
@@ -112,9 +113,24 @@ function focusCancel(event: Event): void {
         }}</CommonAlertDialogDescription>
       </CommonAlertDialogHeader>
       <StatementList :statements="request.statements" :t="t" />
+      <p v-if="request.teamFloor" class="text-sm" data-testid="safety.confirm.teamFloor">
+        {{
+          t(`safety.confirm.teamFloor.${request.teamFloor.rung === 'typed' ? 'typed' : 'confirm'}`, {
+            project: request.teamFloor.projectName,
+            environment: request.teamFloor.environmentKey,
+          })
+        }}
+      </p>
       <div v-if="request.requireTypedName" class="grid gap-1.5">
         <p class="text-sm" data-testid="safety.confirm.typedExplanation">
-          {{ t('safety.confirm.typedExplanation', { name: request.connectionName }) }}
+          {{
+            t(
+              request.teamFloor?.rung === 'typed'
+                ? 'safety.confirm.typedExplanationTeam'
+                : 'safety.confirm.typedExplanation',
+              { name: request.connectionName },
+            )
+          }}
         </p>
         <CommonLabel for="safety-confirm-typed">{{ t('safety.confirm.typedLabel') }}</CommonLabel>
         <CommonInput

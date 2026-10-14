@@ -119,6 +119,7 @@ describe('every RPC method', () => {
       core.safety.classify({ connectionId: ids.prodEu, sql: 'SELECT 1; DELETE FROM orders' }),
     );
     await call('safety.level', () => core.safety.level({ connectionId: ids.prodEu }));
+    await call('safety.effectivePolicy', () => core.safety.effectivePolicy({ tag: 'production' }));
     let resultId: string | null = null;
     core.on('query.resultOpened', (e) => (resultId = e.result.resultId));
     let finished = false;
@@ -381,11 +382,10 @@ describe('every RPC method', () => {
     await unsupported('themes.reveal', () => core.themes.reveal());
     await call('egress.ledger', () => core.egress.ledger());
     await call('egress.export', () => core.egress.export({ filePath: '/tmp/ledger.json' }));
-    // Suite principles and shell: UNSUPPORTED until WPs 11.3–11.4 implement them.
+    // Suite principles and shell: UNSUPPORTED until WP 11.4 implements them.
     await unsupported('app.openInEditor', () =>
       core.app.openInEditor({ path: 'app/Models/User.php', line: 3 }),
     );
-    await unsupported('safety.effectivePolicy', () => core.safety.effectivePolicy({ tag: 'production' }));
     await unsupported('timeline.list', () => core.timeline.list({ projectId: 'p1' }));
     await unsupported('timeline.export', () =>
       core.timeline.export({ projectId: 'p1', format: 'json', filePath: '/tmp/timeline.json' }),
@@ -417,6 +417,14 @@ describe('every RPC method', () => {
         settings: { target: 'local' },
       }),
     );
+    // Staging code runs ask first (the safety ladder's staging execute rung is confirm).
+    const offConfirm = core.on('prompt.request', (prompt) => {
+      if (prompt.kind === 'confirm')
+        void core.prompts.respond({
+          promptId: prompt.promptId,
+          response: { kind: 'confirm', confirmed: true },
+        });
+    });
     const { runId } = await call('code.run', () =>
       core.code.run({
         code: 'sleep(60);',
@@ -425,6 +433,7 @@ describe('every RPC method', () => {
         rollback: false,
       }),
     );
+    offConfirm();
     await call('code.cancel', () => core.code.cancel({ runId }));
     await call('code.detect', () => core.code.detect({ projectId: codeProject.id }));
     await call('code.classNames', () => core.code.classNames({ projectId: codeProject.id }));

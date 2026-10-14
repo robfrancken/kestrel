@@ -1,6 +1,6 @@
 # @suite/sql-editor
 
-{brand}'s SQL editor: `<SqlEditor>`, a CodeMirror 6 component (spec 02 §9.5, WP 1.10). It provides dialect
+Kestrel's SQL editor: `<SqlEditor>`, a CodeMirror 6 component (spec 02 §9.5, WP 1.10). It provides dialect
 highlighting, schema- and alias-aware autocomplete, highlighting of the statement at the cursor, run events with
 exact offsets, error markers, multiple cursors, find and replace, and themes from ui-kit's editor tokens.
 

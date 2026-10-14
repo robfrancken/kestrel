@@ -7,7 +7,7 @@
   "type": "module",
   "packageManager": "pnpm@12.8.1",
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=22.18.0"
   },
   "scripts": {
     "test": "vitest run",
@@ -30,6 +30,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && node scripts/typecheck-packages.mjs",
     "lint": "eslint . && node scripts/check-brand.mjs",
     "brand:check": "node scripts/check-brand.mjs",
+    "brand:rename": "node scripts/rename-brand.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "dev": "pnpm --filter @suite/desktop dev",
