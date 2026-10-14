@@ -1,16 +1,22 @@
 import {
+  stricterRung,
   suiteError,
   type ConfirmationRequired,
+  type Rung,
   type SafeModeLevel,
+  type SafetyFloor,
   type SafetyOrigin,
   type StatementSummary,
+  type TeamOrigin,
 } from '@suite/contracts';
 import { classify, splitStatements } from '@suite/sql-tools';
 
 import { sqlDialect, type MockEngine } from '../fixtures/engines';
+import { floorForConnection } from './protection';
 import type { MockState } from './state';
 
-// The safety gate, emulated (spec 01 §4.5): classify, apply the level, issue single-use confirmation tokens.
+// The safety gate, emulated (spec 01 §4.5): classify, apply the level, tighten it with the team floors of the
+// connection's Project environments (suite principles §4.3), issue single-use confirmation tokens.
 
 const TOKEN_TTL_MS = 5 * 60 * 1000;
 
@@ -82,8 +88,45 @@ function needsConfirmation(level: SafeModeLevel, { statements, origin }: Gate): 
   }
 }
 
-const digest = (gate: Gate, level: SafeModeLevel): string =>
-  [gate.connectionId, gate.sessionKey, level, ...gate.statements.map((s) => s.sql)].join('\u0000');
+/** The floor's rung for a batch: destructive statements need its destructive rung and at least its write rung. */
+function floorRung(statements: StatementSummary[], floor: SafetyFloor): Rung | null {
+  let needed: Rung | null = null;
+  for (const s of statements) {
+    if (s.classification.kind === 'read') continue;
+    for (const rung of s.classification.destructive ? [floor.destructive, floor.write] : [floor.write])
+      if (rung !== undefined) needed = needed === null ? rung : stricterRung(needed, rung);
+  }
+  return needed;
+}
+
+interface Decision {
+  confirm: boolean;
+  /** The floor's rung, when one applied. */
+  rung: Rung | null;
+  typed: boolean;
+  raised: boolean;
+  team: TeamOrigin | null;
+}
+
+/** The level's answer, tightened (never loosened) by a team floor. Throws READ_ONLY_VIOLATION. */
+function decide(mock: MockState, level: SafeModeLevel, gate: Gate): Decision {
+  const confirm = needsConfirmation(level, gate);
+  const floors = gate.origin === 'app' ? null : floorForConnection(mock, gate.connectionId);
+  const team = floors?.from[0] ?? null;
+  const rung = floors ? floorRung(gate.statements, floors.floor) : null;
+  if (team === null || rung === null || rung === 'allow')
+    return { confirm, rung: null, typed: false, raised: false, team: null };
+  if (rung === 'block')
+    throw suiteError('READ_ONLY_VIOLATION', 'The team’s project file blocks these statements here', {
+      hint: `The project file of ${team.projectName} blocks this in ${team.environmentKey}.`,
+    });
+  return { confirm: true, rung, typed: rung === 'typed', raised: !confirm, team };
+}
+
+const digest = (gate: Gate, level: SafeModeLevel, rung: Rung | null): string =>
+  [gate.connectionId, gate.sessionKey, level, rung ?? '', ...gate.statements.map((s) => s.sql)].join(
+    '\u0000',
+  );
 
 /** Issues confirmation tokens and checks them: bound to the exact statements, valid 5 minutes, usable once. */
 export class TokenStore {
@@ -93,13 +136,19 @@ export class TokenStore {
 
   confirmationFor(gate: Gate): ConfirmationRequired | null {
     const { level } = effectiveLevel(this.mock, gate.connectionId);
-    if (!needsConfirmation(level, gate)) return null;
+    const decision = decide(this.mock, level, gate);
+    if (!decision.confirm) return null;
     const connection = this.mock.connection(gate.connectionId);
     const token = `tok_${this.mock.id()}`;
     this.tokens.set(token, {
-      digest: digest(gate, level),
+      digest: digest(gate, level, decision.rung),
       expiresAt: this.mock.now().getTime() + TOKEN_TTL_MS,
     });
+    const typedBySafeMode =
+      connection.environment === 'production' &&
+      this.mock.settings['safety.typedConfirmationForProduction'] &&
+      gate.statements.some((s) => s.classification.destructive);
+    const { team, rung } = decision;
     return {
       status: 'needsConfirmation',
       token,
@@ -107,24 +156,29 @@ export class TokenStore {
       environment: connection.environment,
       connectionName: connection.name,
       statements: gate.statements,
-      requireTypedName:
-        connection.environment === 'production' &&
-        this.mock.settings['safety.typedConfirmationForProduction'] &&
-        gate.statements.some((s) => s.classification.destructive),
+      requireTypedName: typedBySafeMode || decision.typed,
+      ...(team && rung && (decision.raised || (decision.typed && !typedBySafeMode))
+        ? { teamFloor: { ...team, rung } }
+        : {}),
     };
   }
 
   /** Allows the statements, asks for confirmation, or throws READ_ONLY_VIOLATION / CONFIRMATION_INVALID. */
   check(gate: Gate & { confirmationToken?: string | undefined }): { allowed: true } | ConfirmationRequired {
     const { level } = effectiveLevel(this.mock, gate.connectionId);
-    if (!needsConfirmation(level, gate)) return { allowed: true };
+    const decision = decide(this.mock, level, gate);
+    if (!decision.confirm) return { allowed: true };
     if (gate.confirmationToken === undefined) {
       const confirmation = this.confirmationFor(gate);
       return confirmation ?? { allowed: true };
     }
     const issued = this.tokens.get(gate.confirmationToken);
     this.tokens.delete(gate.confirmationToken);
-    if (!issued || issued.expiresAt < this.mock.now().getTime() || issued.digest !== digest(gate, level))
+    if (
+      !issued ||
+      issued.expiresAt < this.mock.now().getTime() ||
+      issued.digest !== digest(gate, level, decision.rung)
+    )
       throw suiteError(
         'CONFIRMATION_INVALID',
         'The confirmation has expired or does not match these statements',

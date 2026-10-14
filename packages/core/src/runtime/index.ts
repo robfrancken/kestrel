@@ -50,7 +50,10 @@ export function createRuntime(deps: RuntimeDeps, overrides: RuntimeOverrides = {
   });
   const now = overrides.now ? { now: overrides.now } : {};
   const results = createResultStore({ paths: deps.paths, logger });
-  const safety = createSafetyGate({ store, ...now });
+  const projects = createProjectsService({ store, events, logger });
+  // The gate reads team floors from the safety ladder, so the ladder comes first.
+  const protection = createProtection({ store, prompts, projects, logger, ...now });
+  const safety = createSafetyGate({ store, floors: protection, ...now });
   const invalidateRuntime = connections.invalidate.bind(connections);
   const schema = createSchemaService({ connections, events, invalidateRuntime });
   // Every path that reports DDL (the query runner, RuntimeInternals.invalidate) goes through the manager's
@@ -59,7 +62,6 @@ export function createRuntime(deps: RuntimeDeps, overrides: RuntimeOverrides = {
     invalidateRuntime(connectionId);
     schema.invalidate(connectionId);
   };
-  const projects = createProjectsService({ store, events, logger });
   registerServices(connections, {
     queries: createQueryRunner({ connections, results, safety, store, events, logger, schema, ...now }),
     schema,
@@ -68,7 +70,7 @@ export function createRuntime(deps: RuntimeDeps, overrides: RuntimeOverrides = {
     structure: createStructureService({ connections, safety, schema, events }),
     projects,
     servers: createServersService({ store, events, ssh, prompts, secrets }),
-    protection: createProtection({ store, prompts, projects, logger, ...now }),
+    protection,
   });
   return { secrets, connections, results, safety };
 }
