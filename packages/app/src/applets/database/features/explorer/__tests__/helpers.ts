@@ -63,7 +63,8 @@ export async function mountExplorer(
 /** Opens a connection and waits for the explorer panel to load its top level. */
 export async function openInExplorer(app: TestApp, connectionId: string): Promise<void> {
   await openConnection(app, connectionId);
-  await waitFor('explorer.panel');
+  // The panel is one of those lazily loaded components: allow more than the harness's 2 s for the first one.
+  await waitFor('explorer.panel', 10_000);
   await settle();
 }
 

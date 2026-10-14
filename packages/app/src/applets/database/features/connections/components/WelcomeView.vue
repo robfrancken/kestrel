@@ -15,6 +15,7 @@ import { useMenuEntries } from '../composables/menus';
 import { layoutTree, useConnectionsTreeStore, type DropPosition, type TreeRow } from '../stores/tree';
 import ConnectionTree from './ConnectionTree.vue';
 import ConnectionsOverlay from './ConnectionsOverlay.vue';
+import ProjectSection from './ProjectSection.vue';
 import RecentStrip from './RecentStrip.vue';
 
 // The database applet's welcome view (WP 1.11 scope item 1, spec 03 §4): every saved connection, grouped, searchable, with
@@ -103,6 +104,7 @@ function drop(target: TreeRow, position: DropPosition): void {
       </header>
 
       <RecentStrip :connections="store.connections" @open="open" />
+      <ProjectSection @open="open" />
 
       <div class="relative">
         <Search class="text-muted-foreground absolute top-1/2 left-2 size-3.5 -translate-y-1/2" />

@@ -15,7 +15,8 @@
       "moveToGroup": "Move connection to group…",
       "newGroup": "New connection group…",
       "exportFile": "Export connections…",
-      "importFile": "Import connections…"
+      "importFile": "Import connections…",
+      "openEnvironmentConnection": "Connect"
     },
     "welcome": {
       "new": "New connection",
@@ -26,7 +27,12 @@
       "search": "Search connections by name, host or database",
       "noMatches": "No connections match your search.",
       "emptyTitle": "No connections yet",
-      "emptyBody": "Connections you save appear here, grouped the way you like."
+      "emptyBody": "Connections you save appear here, grouped the way you like.",
+      "project": {
+        "title": "This project · {environment}",
+        "link": "Link a connection…",
+        "empty": "No connections are linked to {environment} yet."
+      }
     },
     "recent": {
       "title": "Recent"

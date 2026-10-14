@@ -1,0 +1,127 @@
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { useProjectsStore } from '../stores/projects';
+import { useServersStore } from '../stores/servers';
+import {
+  byTestId,
+  click,
+  mountProjects,
+  openMenu,
+  PROJECT_IDS,
+  SAVED_SERVER_IDS,
+  settle,
+  until,
+  waitFor,
+  type TestApp,
+} from './helpers';
+
+// Suite integration §5.4, I4 task 6: Settings → Servers lists, creates, edits, tests and removes Servers.
+
+let app: TestApp | null = null;
+afterEach(() => {
+  app?.unmount();
+  app = null;
+});
+
+async function type(testId: string, value: string): Promise<void> {
+  const input = (await waitFor(testId)) as HTMLInputElement;
+  input.value = value;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  await settle();
+}
+
+async function openServers(options: Parameters<typeof mountProjects>[0] = {}): Promise<void> {
+  app = await mountProjects(options);
+  await app.shell.commands.execute('settings.open', { section: 'servers' });
+  await waitFor('projects.servers');
+  await settle(20);
+}
+
+describe('Settings → Servers', () => {
+  it('is listed only with labs.projects on', async () => {
+    app = await mountProjects({ settings: { 'labs.projects': false } });
+    await app.shell.commands.execute('settings.open');
+    await waitFor('settings.sections');
+    expect(byTestId('settings.sections.servers')).toBeNull();
+    await app.shell.settings.set('labs.projects', true);
+    await settle();
+    expect(byTestId('settings.sections.servers')).not.toBeNull();
+  });
+
+  it('lists the saved Servers', async () => {
+    await openServers();
+    const item = await waitFor(`projects.servers.item.${SAVED_SERVER_IDS.shopProd}`);
+    expect(item.textContent).toContain('shop-prod');
+    expect(item.textContent).toContain('deploy@shop-prod.example.com:22');
+    expect(item.textContent).toContain('via 1 jump host');
+    expect(item.textContent).not.toContain('|');
+  });
+
+  it('creates a Server with a jump host', async () => {
+    await openServers();
+    await click('projects.servers.new');
+    await waitFor('projects.servers.form');
+    expect((byTestId('projects.servers.form.save') as HTMLButtonElement).disabled).toBe(true);
+    await type('projects.servers.form.name', 'staging-box');
+    await type('projects.servers.form.host', 'staging.example.com');
+    await type('projects.servers.form.user', 'deploy');
+    await click('projects.servers.form.addJump');
+    await type('projects.servers.form.jump.0.host', 'bastion.example.com');
+    await click('projects.servers.form.save');
+    await until(() => byTestId('projects.servers.form') === null);
+    const created = useServersStore().servers.find((s) => s.name === 'staging-box');
+    expect(created).toMatchObject({ host: 'staging.example.com', user: 'deploy', port: 22 });
+    expect(created?.jumpHosts[0]?.host).toBe('bastion.example.com');
+  });
+
+  it('edits a Server', async () => {
+    await openServers();
+    await click(`projects.servers.edit.${SAVED_SERVER_IDS.shopProd}`);
+    await type('projects.servers.form.port', '2222');
+    await click('projects.servers.form.save');
+    await until(() => useServersStore().servers[0]?.port === 2222);
+  });
+
+  it('tests a Server and shows the round trip', async () => {
+    await openServers();
+    await click(`projects.servers.test.${SAVED_SERVER_IDS.shopProd}`);
+    expect((await waitFor(`projects.servers.testOk.${SAVED_SERVER_IDS.shopProd}`)).textContent).toMatch(
+      /\d+ ms/,
+    );
+  });
+
+  it('refuses to remove a Server in use and shows its uses', async () => {
+    await openServers();
+    void click(`projects.servers.remove.${SAVED_SERVER_IDS.shopProd}`);
+    await waitFor('shell.dialog');
+    await click('shell.dialog.confirm');
+    const uses = await waitFor(`projects.servers.inUse.${SAVED_SERVER_IDS.shopProd}`);
+    expect(uses.textContent).toContain('shop · production');
+    expect(useServersStore().servers).toHaveLength(1);
+  });
+
+  it('removes a Server nothing uses', async () => {
+    await openServers();
+    app?.mock.state.projectLinks.splice(0);
+    void click(`projects.servers.remove.${SAVED_SERVER_IDS.shopProd}`);
+    await waitFor('shell.dialog');
+    await click('shell.dialog.confirm');
+    await until(() => useServersStore().servers.length === 0);
+    expect(byTestId('projects.servers.empty')).not.toBeNull();
+  });
+
+  it("the overview's Create new… → Server opens the same form and links the new Server", async () => {
+    app = await mountProjects();
+    await until(() => useProjectsStore().projects.length === 3);
+    useProjectsStore().select(PROJECT_IDS.shop);
+    await app.shell.commands.execute('projects.showOverview');
+    await openMenu('projects.overview.createNew.staging');
+    await click('projects.overview.create.staging.shared.server');
+    await type('projects.servers.form.name', 'shop-staging');
+    await type('projects.servers.form.host', 'staging.shop.example.com');
+    await click('projects.servers.form.save');
+    await until(() => useServersStore().servers.some((s) => s.name === 'shop-staging'));
+    const id = useServersStore().servers.find((s) => s.name === 'shop-staging')?.id ?? '';
+    await waitFor(`projects.overview.link.shared.server.${id}`);
+  });
+});

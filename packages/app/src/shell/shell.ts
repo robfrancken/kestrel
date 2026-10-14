@@ -14,7 +14,7 @@ import { buildMenuModel, createMenuSync } from '../services/menu';
 import { createPanelService } from '../services/panels';
 import { createActiveRow, createServiceRegistry } from '../services/service-registry';
 import { createTabService, type ShellTabs } from '../services/tabs';
-import { applyAccent, applyTheme, builtinResolver } from '../services/theme';
+import { accentSource, applyAccent, applyTheme, builtinResolver } from '../services/theme';
 import { createToasts } from '../services/toasts';
 import { appFeature } from './app-feature';
 import { autosaveWorkspace, loadWorkspace } from './persistence';
@@ -66,6 +66,8 @@ export interface Shell {
   platform: ShellPlatform;
   /** Whether the command palette is open. */
   palette: Ref<boolean>;
+  /** Whether the title bar shows: the hidden setting `labs.projects` (suite integration §5.6). */
+  titleBar: ComputedRef<boolean>;
   /** What every feature's `setup` receives. */
   featureContext: FeatureContext;
   workspace: ReturnType<typeof useWorkspaceStore>;
@@ -82,6 +84,7 @@ export function createShell(options: ShellOptions): Shell {
   const connections = useConnectionsStore(pinia);
   const settings = useSettingsStore(pinia);
   const palette = shallowRef(false);
+  const titleBar = computed(() => settings.settings['labs.projects']);
   const dialogs = createDialogs();
   const toasts = createToasts();
   const i18n = createShellI18n(options.catalogs ?? []);
@@ -141,7 +144,11 @@ export function createShell(options: ShellOptions): Shell {
   );
   const featureContext: FeatureContext = {
     core: core.client,
-    commands: { execute: (id, args) => commands.execute(id, args), exists: (id) => commands.exists(id) },
+    commands: {
+      execute: (id, args) => commands.execute(id, args),
+      exists: (id) => commands.exists(id),
+      handoffsFor: (target) => commands.handoffsFor(target),
+    },
     tabs,
     panels,
     dialogs,
@@ -250,7 +257,7 @@ export function createShell(options: ShellOptions): Shell {
     );
     disposers.push(
       applyAccent(
-        computed(() => connections.active),
+        computed(() => accentSource(connections.active, titleBar.value ? workspace.environmentTag : null)),
         (color) => platform.setAccent(color),
       ),
     );
@@ -336,6 +343,7 @@ export function createShell(options: ShellOptions): Shell {
     services,
     platform,
     palette,
+    titleBar,
     featureContext,
     workspace,
     connections,

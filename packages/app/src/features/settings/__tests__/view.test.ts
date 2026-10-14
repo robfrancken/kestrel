@@ -36,6 +36,7 @@ describe('settings view', () => {
       'editor',
       'grid',
       'connections',
+      'protection',
       'history',
       'keymap',
       'privacy',
