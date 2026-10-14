@@ -59,6 +59,8 @@ const options: SshSessionOptions = {
   verifyHostKey: () => Promise.resolve('accept'),
   keyboardInteractive: () => Promise.resolve(null),
   getSecret: () => Promise.resolve(null),
+  // The chain is a fake here: it never opens a socket.
+  openSocket: () => Promise.reject(new Error('not used')),
 };
 
 describe('openSshSession', () => {

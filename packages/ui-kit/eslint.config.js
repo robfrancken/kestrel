@@ -1,6 +1,6 @@
 import { defineConfig, globalIgnores } from 'eslint/config';
 
-import root, { noRawColors } from '../../eslint.config.js';
+import root, { noRawColors, noRawNetwork } from '../../eslint.config.js';
 
 // ESLint uses the config file nearest to each linted file, so inside packages/ui-kit this file replaces the root
 // config. It keeps every root rule and adds what is specific to this package (spec 03 §2).
@@ -15,6 +15,7 @@ export default defineConfig([
     rules: { 'no-console': 'error' },
   },
   { files: ['src/**/*.{ts,vue}'], ...noRawColors },
+  { files: ['src/**/*.{ts,vue}'], ...noRawNetwork },
   {
     // Generated wrappers copy shadcn-vue's prop and slot types verbatim, including their `any`s. They must not
     // default their props either: a default would override the inner part's own (spec 03 §2.3).

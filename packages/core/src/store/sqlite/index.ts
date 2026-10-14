@@ -7,6 +7,7 @@ import type { RepoContext } from './context';
 import { createCodeScratchpadsRepo } from './code-scratchpads';
 import { createConnectionsRepo } from './connections';
 import { openDatabase } from './database';
+import { createEgressLedgerRepo } from './egress-ledger';
 import { createGroupsRepo } from './groups';
 import { createHistoryRepo } from './history';
 import { createKnownHostsRepo } from './known-hosts';
@@ -54,6 +55,7 @@ export function createSqliteStore(file: string, options: SqliteStoreOptions = {}
     servers: createServersRepo(ctx),
     serverSecrets: createServerSecretsRepo(ctx),
     codeScratchpads: createCodeScratchpadsRepo(ctx),
+    egressLedger: createEgressLedgerRepo(ctx),
     close() {
       if (closed) return;
       closed = true;

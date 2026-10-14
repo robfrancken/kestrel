@@ -119,6 +119,12 @@ describe('2-hop tunnels to pg-private', () => {
       { type: 'hopConnected', hop: 1, durationMs: expect.any(Number) as number },
       { type: 'ready', localPort: tunnel.localPort },
     ]);
+    // One socket for the whole chain: hop 1's, from openSocket; hop 2 rides a channel through it.
+    expect(options.openSocket).toHaveBeenCalledTimes(1);
+    expect(options.openSocket).toHaveBeenCalledWith(
+      { host: bastionA().host, port: bastionA().port },
+      expect.any(AbortSignal),
+    );
     await tunnel.close();
   });
 
@@ -224,6 +230,20 @@ describe('failures', () => {
     );
     expect(second.code).toBe('SSH_CONNECT_FAILED');
     expect(second.message).toContain('hop 2 (suite@no-such-bastion:22)');
+  });
+
+  it('a first hop the egress gate refuses is SSH_CONNECT_FAILED naming the hop, and keeps the refusal', async () => {
+    const options = tunnelOptions([bastionA()], PG14);
+    options.openSocket.mockRejectedValue(
+      suiteError(
+        'EGRESS_DENIED',
+        'blocked a connection to 127.0.0.1:22022 that nothing you configured needs',
+      ),
+    );
+    const error = await failure(openTunnel(options));
+    expect(error).toMatchObject({ code: 'SSH_CONNECT_FAILED', data: { hop: 0, cause: 'EGRESS_DENIED' } });
+    expect(error.message).toContain(`hop 1 (suite@${bastionA().host}:${bastionA().port})`);
+    expect(options.verifyHostKey).not.toHaveBeenCalled();
   });
 
   it('wrong credentials are SSH_AUTH_FAILED listing the methods tried', async () => {

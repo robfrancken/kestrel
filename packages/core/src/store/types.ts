@@ -22,6 +22,7 @@ import type {
   Settings,
   WorkspaceState,
 } from '@suite/contracts';
+import type { LedgerRow, LedgerUse } from '@suite/egress';
 
 /** What the app store keeps of a Project (suite integration design §3.1); `missing` and the file state are live. */
 export interface ProjectRecordData {
@@ -159,6 +160,13 @@ export interface AppStore {
     /** Throws NOT_FOUND for an unknown id; bumps updatedAt. */
     update(id: string, patch: CodeScratchpadPatch): CodeScratchpad;
     remove(id: string): void;
+  };
+  /** Suite principles §3.4: the Network ledger, written by the core's egress gate. */
+  egressLedger: {
+    /** Adds one use to its row: count or blocked goes up, firstSeen stays, lastUsed and reason follow the latest. */
+    record(use: LedgerUse): void;
+    /** Every row, by applet, host and port. */
+    list(): LedgerRow[];
   };
   close(): void;
 }

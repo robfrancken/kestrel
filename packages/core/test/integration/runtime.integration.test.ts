@@ -4,6 +4,7 @@ import path from 'node:path';
 import { isSuiteError, type ConnectionConfig, type PromptRequest } from '@suite/contracts';
 import type { DriverDescriptor } from '@suite/driver-api';
 import { postgresDescriptor } from '@suite/driver-postgres';
+import { createEgressGate, memoryLedgerSink } from '@suite/egress';
 import * as ssh from '@suite/ssh';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -94,6 +95,7 @@ function setup(config: Partial<Omit<ConnectionConfig, 'storedSecrets'>>) {
     logger,
     prompts,
     ssh: defaultSshApi,
+    egress: createEgressGate({ sink: memoryLedgerSink() }),
     applicationName: 'suite-integration',
   });
   managers.push(manager);

@@ -2,6 +2,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { enableQueryTimings, queryTimings, startCore } from '@suite/core';
+import { installRecorder, listLoopbackConnections } from '@suite/egress/testing';
 import Database from 'better-sqlite3';
 
 import { parseCoreArgs } from './main/core-args';
@@ -30,6 +31,16 @@ assertSqliteLoads();
 const args = parseCoreArgs(process.argv, process.env);
 // The main process's log, for diagnostics (spec 01 §4.10); it sits in the same logs folder as the core's.
 if (args.mainLogFile) process.env['SUITE_MAIN_LOG'] = args.mainLogFile;
+
+// Test builds only (SUITE_TEST=1), before the core creates its egress gate (suite principles §3.3): list loopback
+// connections in the ledger too (SUITE_EGRESS_LOOPBACK=listed), and record every TCP destination this process
+// reaches into a file (SUITE_EGRESS_RECORD), for the e2e that compares the ledger with what the app used.
+if (process.env['SUITE_TEST'] === '1') {
+  const listed = process.env['SUITE_EGRESS_LOOPBACK'] === 'listed';
+  if (listed) listLoopbackConnections();
+  const file = process.env['SUITE_EGRESS_RECORD'];
+  if (file) installRecorder({ file, loopback: listed });
+}
 
 const core = startCore({
   parentPort: process.parentPort,

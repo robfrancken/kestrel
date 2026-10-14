@@ -1,5 +1,7 @@
 import { brand } from '@suite/brand';
+import type { EgressGate } from '@suite/egress';
 
+import { createCoreEgress } from '../egress';
 import { createProjectsService } from '../projects/service';
 import { createServersService } from '../servers/service';
 import type { CoreServices } from '../services';
@@ -26,6 +28,7 @@ export type Runtime = Pick<CoreServices, 'secrets' | 'connections' | 'results' |
 export interface RuntimeOverrides {
   ssh?: SshApi;
   now?: () => Date;
+  egress?: EgressGate;
 }
 
 /**
@@ -37,6 +40,8 @@ export function createRuntime(deps: RuntimeDeps, overrides: RuntimeOverrides = {
   const { store, main, drivers, events, logger } = deps;
   const prompts = createPromptManager({ events });
   const ssh = overrides.ssh ?? defaultSshApi;
+  // Created now, opens nothing until asked (suite principles §3.2, PERF-1).
+  const egress = overrides.egress ?? createCoreEgress({ store, logger });
   const secrets = createSecretBroker({ store, main, prompts, logger, drivers });
   const connections = createConnectionManager({
     store,
@@ -46,6 +51,7 @@ export function createRuntime(deps: RuntimeDeps, overrides: RuntimeOverrides = {
     logger,
     prompts,
     ssh,
+    egress,
     applicationName: brand.name,
   });
   const now = overrides.now ? { now: overrides.now } : {};
@@ -69,7 +75,7 @@ export function createRuntime(deps: RuntimeDeps, overrides: RuntimeOverrides = {
     edits: createEditsService({ connections, safety, schema }),
     structure: createStructureService({ connections, safety, schema, events }),
     projects,
-    servers: createServersService({ store, events, ssh, prompts, secrets }),
+    servers: createServersService({ store, events, ssh, prompts, secrets, egress }),
     protection,
   });
   return { secrets, connections, results, safety };

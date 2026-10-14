@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import net from 'node:net';
 
 import type { ConnectParams } from '@suite/driver-api';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -221,6 +222,19 @@ describe('TLS modes against mysql84', () => {
     await expect(connect(server, tls('verify-ca', { ca: otherCa }))).rejects.toMatchObject({
       code: 'TLS_ERROR',
     });
+  });
+
+  it('verify-full through a socket factory: TLS over the socket it made (suite principles §3.2)', async () => {
+    const made: net.Socket[] = [];
+    const socketFactory = () => {
+      const socket = new net.Socket();
+      made.push(socket);
+      return socket;
+    };
+    expect(await cipher(await connect(server, { ...tls('verify-full', { ca }), socketFactory }))).not.toBe(
+      '',
+    );
+    expect(made).toHaveLength(1);
   });
 
   it('verify-full: checks the CA and the host name', async () => {

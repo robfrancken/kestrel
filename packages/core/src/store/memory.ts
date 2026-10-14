@@ -17,6 +17,7 @@ import {
   type Settings,
   type WorkspaceState,
 } from '@suite/contracts';
+import { memoryLedgerSink, sourceKey } from '@suite/egress';
 import { v7 as uuidv7 } from 'uuid';
 
 import { folderTaken, notFound } from './errors';
@@ -59,6 +60,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   const servers = new Map<string, Server>();
   const serverSecrets = new Map<string, StoredSecret>();
   const scratchpads = new Map<string, CodeScratchpad>();
+  const ledger = memoryLedgerSink();
   let closed = false;
 
   const open = (): void => {
@@ -528,6 +530,25 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       remove(id) {
         open();
         scratchpads.delete(id);
+      },
+    },
+    egressLedger: {
+      record(use) {
+        open();
+        ledger.use(copy(use));
+      },
+      list() {
+        open();
+        return ledger
+          .rows()
+          .sort(
+            (a, b) =>
+              a.applet.localeCompare(b.applet) ||
+              a.host.localeCompare(b.host) ||
+              a.port - b.port ||
+              a.protocol.localeCompare(b.protocol) ||
+              sourceKey(a.source).localeCompare(sourceKey(b.source)),
+          );
       },
     },
     close() {

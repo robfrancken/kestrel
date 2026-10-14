@@ -77,6 +77,8 @@ describe('a dropped bastion connection', () => {
     expect(dropped).toMatchObject({ error: { code: 'CONNECTION_LOST' } });
     const reconnecting = options.events.find((event) => event.type === 'reconnecting');
     expect(reconnecting).toMatchObject({ attempt: 1 });
+    // The reconnect asked openSocket for a new first-hop socket.
+    expect(options.openSocket).toHaveBeenCalledTimes(2);
 
     await expect(pgQuery(port, 'select 2 as two')).resolves.toEqual([{ two: 2 }]);
     await tunnel.close();
