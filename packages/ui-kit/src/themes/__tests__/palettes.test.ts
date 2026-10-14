@@ -127,7 +127,7 @@ const PALETTES: Readonly<Record<Exclude<BuiltinThemeId, 'graphite' | 'graphite-l
       neutral: { text: '#475569', soft: '#eef1f5' },
       danger: { text: '#be123c', soft: '#fdecef' },
     },
-    syntax: { keyword: '#5b3fd9', string: '#0e7f57', number: '#a14c06', function: '#0369a1' },
+    syntax: { keyword: '#5b3fd9', string: '#0a7d56', number: '#a14c06', function: '#0369a1' },
     grid: {
       'row-alt': '#0f0f1e05',
       'row-hover': '#0f0f1e09',
@@ -352,7 +352,7 @@ const PALETTES: Readonly<Record<Exclude<BuiltinThemeId, 'graphite' | 'graphite-l
       neutral: { text: '#57534e', soft: '#efece6' },
       danger: { text: '#a61b2f', soft: '#fbe9ea' },
     },
-    syntax: { keyword: '#6b3fc9', string: '#1f7a4d', number: '#9a4a07', function: '#0b6aa2' },
+    syntax: { keyword: '#6b3fc9', string: '#1c784b', number: '#9a4a07', function: '#0b6aa2' },
     grid: {
       'row-alt': '#281e0a05',
       'row-hover': '#281e0a09',
@@ -428,7 +428,7 @@ const PALETTES: Readonly<Record<Exclude<BuiltinThemeId, 'graphite' | 'graphite-l
       neutral: { text: '#3d3d3d', soft: '#eeeeee' },
       danger: { text: '#8f0b0b', soft: '#fae6e6' },
     },
-    syntax: { keyword: '#0f4a85', string: '#0b5c2a', number: '#8a3a00', function: '#5b2a9e' },
+    syntax: { keyword: '#0f4a85', string: '#065928', number: '#843400', function: '#5b2a9e' },
     grid: {
       'row-alt': '#f7f7f7',
       'row-hover': '#e8eef7',
@@ -579,7 +579,7 @@ const PALETTES: Readonly<Record<Exclude<BuiltinThemeId, 'graphite' | 'graphite-l
       neutral: { text: '#4f656c', soft: '#93a1a129' },
       danger: { text: '#c42b28', soft: '#dc322f1a' },
     },
-    syntax: { keyword: '#617300', string: '#007870', number: '#bf3f00', function: '#006fb4' },
+    syntax: { keyword: '#596a00', string: '#006f68', number: '#b53500', function: '#0066aa' },
     grid: {
       'row-alt': '#f7f0dc',
       'row-hover': '#0736420a',
@@ -654,7 +654,7 @@ const PALETTES: Readonly<Record<Exclude<BuiltinThemeId, 'graphite' | 'graphite-l
       neutral: { text: '#a3b1b1', soft: '#93a1a124' },
       danger: { text: '#fd6a5f', soft: '#dc322f29' },
     },
-    syntax: { keyword: '#899e0f', string: '#31a69d', number: '#f95ba2', function: '#3a9be3' },
+    syntax: { keyword: '#8da218', string: '#34a99f', number: '#fd5ea5', function: '#3e9fe7' },
     grid: {
       'row-alt': '#01303c',
       'row-hover': '#073642',
@@ -715,7 +715,7 @@ const PALETTES: Readonly<Record<Exclude<BuiltinThemeId, 'graphite' | 'graphite-l
       'line-faint': '#eceff40d',
       text: '#eceff4',
       'text-2': '#c0c8d4',
-      'text-3': '#a3aec0',
+      'text-3': '#a4afc1',
       accent: '#88c0d0',
       'accent-soft': '#88c0d024',
       'accent-ring': '#88c0d052',
@@ -729,7 +729,7 @@ const PALETTES: Readonly<Record<Exclude<BuiltinThemeId, 'graphite' | 'graphite-l
       neutral: { text: '#d8dee9', soft: '#d8dee91a' },
       danger: { text: '#f7949b', soft: '#bf616a33' },
     },
-    syntax: { keyword: '#89a9c9', string: '#a3be8c', number: '#bf99b8', function: '#88c0d0' },
+    syntax: { keyword: '#92b2d2', string: '#a3be8c', number: '#c9a3c2', function: '#88c0d0' },
     grid: {
       'row-alt': '#323846',
       'row-hover': '#3b4252',

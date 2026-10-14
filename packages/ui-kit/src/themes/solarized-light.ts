@@ -32,7 +32,7 @@ export const solarizedLight = ladderTheme({
     neutral: { text: '#4f656c', soft: '#93a1a129' },
     danger: { text: '#c42b28', soft: '#dc322f1a' },
   },
-  syntax: { keyword: '#617300', string: '#007870', number: '#bf3f00', function: '#006fb4' },
+  syntax: { keyword: '#596a00', string: '#006f68', number: '#b53500', function: '#0066aa' },
   grid: {
     'row-alt': '#f7f0dc',
     'row-hover': '#0736420a',

@@ -2,7 +2,7 @@ import { BUILTIN_THEME_IDS } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { BUILTIN_THEMES, BUILTIN_VALIDATION } from '../builtins';
-import { contrastRatio, parseColor, toOklch, type Rgba } from '../color';
+import { contrastRatio, over, parseColor, toOklch, type Rgba } from '../color';
 import { validateTheme } from '../validate';
 
 // Theming design §4 (TH5) and design-language design §2.2: every built-in passes every validator rule with no
@@ -22,6 +22,16 @@ describe.each(BUILTIN_THEME_IDS)('the %s theme', (id) => {
   it('passes the validator', () => {
     const { problems } = validateTheme(theme, theme, BUILTIN_VALIDATION[id]);
     expect(problems).toEqual([]);
+  });
+
+  // The editor's current statement (and a read-only SQL preview, which highlights it) is drawn in surface-3: axe found
+  // syntax colours that met their ratio on the panel but not there (D5, Task 5).
+  it('keeps its syntax readable on the current statement', () => {
+    const statement = over(parse(theme.editor['current-statement']), parse(theme.tokens.background));
+    for (const token of ['keyword', 'string', 'number', 'function', 'comment', 'operator'] as const) {
+      const ratio = contrastRatio(parse(theme.editor[token]), statement);
+      expect(ratio, `editor.${token}`).toBeGreaterThanOrEqual(BUILTIN_VALIDATION[id].textRatio ?? 4.5);
+    }
   });
 
   it('keeps production red, readable and visible', () => {

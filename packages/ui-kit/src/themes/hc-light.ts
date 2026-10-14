@@ -31,7 +31,7 @@ export const hcLight = ladderTheme({
     neutral: { text: '#3d3d3d', soft: '#eeeeee' },
     danger: { text: '#8f0b0b', soft: '#fae6e6' },
   },
-  syntax: { keyword: '#0f4a85', string: '#0b5c2a', number: '#8a3a00', function: '#5b2a9e' },
+  syntax: { keyword: '#0f4a85', string: '#065928', number: '#843400', function: '#5b2a9e' },
   grid: {
     'row-alt': '#f7f7f7',
     'row-hover': '#e8eef7',

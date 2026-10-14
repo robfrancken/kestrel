@@ -32,7 +32,7 @@ export const paper = ladderTheme({
     neutral: { text: '#57534e', soft: '#efece6' },
     danger: { text: '#a61b2f', soft: '#fbe9ea' },
   },
-  syntax: { keyword: '#6b3fc9', string: '#1f7a4d', number: '#9a4a07', function: '#0b6aa2' },
+  syntax: { keyword: '#6b3fc9', string: '#1c784b', number: '#9a4a07', function: '#0b6aa2' },
   grid: {
     'row-alt': '#281e0a05',
     'row-hover': '#281e0a09',

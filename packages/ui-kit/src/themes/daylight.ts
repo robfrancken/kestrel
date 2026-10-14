@@ -31,7 +31,7 @@ export const daylight = ladderTheme({
     neutral: { text: '#475569', soft: '#eef1f5' },
     danger: { text: '#be123c', soft: '#fdecef' },
   },
-  syntax: { keyword: '#5b3fd9', string: '#0e7f57', number: '#a14c06', function: '#0369a1' },
+  syntax: { keyword: '#5b3fd9', string: '#0a7d56', number: '#a14c06', function: '#0369a1' },
   grid: {
     'row-alt': '#0f0f1e05',
     'row-hover': '#0f0f1e09',
