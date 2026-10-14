@@ -81,6 +81,21 @@ export const BUNDLED_WORKS = [
     url: 'https://github.com/dracula/dracula-theme',
     files: ['packages/ui-kit/src/themes/dracula.ts'],
   },
+  {
+    // Test fixtures only (the VS Code theme importer's tests); nothing of it ships.
+    name: 'VS Code themes',
+    license: 'MIT',
+    notice: 'Copyright (c) 2015 - present Microsoft Corporation',
+    url: 'https://github.com/microsoft/vscode',
+    files: [
+      'packages/core/test/themes/fixtures/vscode/NOTICE',
+      'packages/core/test/themes/fixtures/vscode/dark_plus.json',
+      'packages/core/test/themes/fixtures/vscode/dark_vs.json',
+      'packages/core/test/themes/fixtures/vscode/light_plus.json',
+      'packages/core/test/themes/fixtures/vscode/light_vs.json',
+      'packages/core/test/themes/fixtures/vscode/solarized-light-color-theme.json',
+    ],
+  },
 ];
 
 /**

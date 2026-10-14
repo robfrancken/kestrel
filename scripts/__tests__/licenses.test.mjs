@@ -83,7 +83,7 @@ describe('bundledWorkProblems (theming design §2 TH2, §10)', () => {
         return null;
       }
     };
-    expect(BUNDLED_WORKS.map((w) => w.name)).toEqual(['Solarized', 'Nord', 'Dracula']);
+    expect(BUNDLED_WORKS.map((w) => w.name)).toEqual(['Solarized', 'Nord', 'Dracula', 'VS Code themes']);
     expect(bundledWorkProblems(BUNDLED_WORKS, read)).toEqual([]);
   });
 });

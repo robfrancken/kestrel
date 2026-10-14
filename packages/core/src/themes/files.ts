@@ -7,9 +7,9 @@ import { jsonErrorOffset } from '../util/json-error';
 export type ReadThemeResult =
   { ok: true; file: ThemeFile } | { ok: false; message: string; line: number | null };
 
-/** The 1-based line where JSON text first goes wrong, or null. */
-export function lineAt(text: string, offset: number | null): number | null {
-  return offset === null ? null : text.slice(0, offset).split('\n').length;
+/** The 1-based line of an offset into text. */
+export function lineAt(text: string, offset: number): number {
+  return text.slice(0, offset).split('\n').length;
 }
 
 export function parseThemeFile(raw: string): ReadThemeResult {
@@ -18,10 +18,11 @@ export function parseThemeFile(raw: string): ReadThemeResult {
   try {
     value = JSON.parse(text);
   } catch {
+    const offset = jsonErrorOffset(text);
     return {
       ok: false,
       message: 'The theme file is not valid JSON',
-      line: lineAt(text, jsonErrorOffset(text)),
+      line: offset === null ? null : lineAt(text, offset),
     };
   }
   const result = ThemeFileSchema.safeParse(value);
