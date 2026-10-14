@@ -17,8 +17,21 @@ export interface ThemeResolver {
   resolve(id: string): ResolvedTheme | 'pending' | null;
 }
 
-/** Built-in themes only; theming T3 adds custom ones. */
+/** Built-in themes only; custom ones resolve through services/custom-themes.ts. */
 export const builtinResolver: ThemeResolver = { resolve: (id) => builtinTheme(id) };
+
+/** The first answer that isn't null, asking each resolver in turn. */
+export function chainResolvers(...resolvers: ThemeResolver[]): ThemeResolver {
+  return {
+    resolve(id) {
+      for (const resolver of resolvers) {
+        const found = resolver.resolve(id);
+        if (found !== null) return found;
+      }
+      return null;
+    },
+  };
+}
 
 const isDark = (settings: Settings, prefersDark: boolean): boolean =>
   settings['appearance.theme'] === 'dark' || (settings['appearance.theme'] === 'system' && prefersDark);

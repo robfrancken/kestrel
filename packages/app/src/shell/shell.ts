@@ -14,7 +14,8 @@ import { buildMenuModel, createMenuSync } from '../services/menu';
 import { createPanelService } from '../services/panels';
 import { createActiveRow, createServiceRegistry } from '../services/service-registry';
 import { createTabService, type ShellTabs } from '../services/tabs';
-import { applyAccent, applyTheme, builtinResolver } from '../services/theme';
+import { createCustomThemes } from '../services/custom-themes';
+import { applyAccent, applyTheme, builtinResolver, chainResolvers } from '../services/theme';
 import { createToasts } from '../services/toasts';
 import { appFeature } from './app-feature';
 import { autosaveWorkspace, loadWorkspace } from './persistence';
@@ -237,11 +238,15 @@ export function createShell(options: ShellOptions): Shell {
       }),
     );
 
+    // Custom themes resolve through the core and restyle the window when their file changes (theming design §5).
+    const customThemes = createCustomThemes(core.client);
+    disposers.push(() => customThemes.dispose());
+    disposers.push(core.onReconnected(() => void customThemes.refresh()));
     disposers.push(
       applyTheme(
         computed(() => settings.settings),
         {
-          resolver: builtinResolver,
+          resolver: chainResolvers(builtinResolver, customThemes.resolver),
           onMissing: (id) =>
             toasts.show({ kind: 'warning', title: t('settings.themes.toast.missing', { id }) }),
           setBackground: (hex) => platform.setBackground(hex),
