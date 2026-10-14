@@ -66,6 +66,11 @@ export interface RuntimeConnectionManager extends ConnectionManager {
   releaseOrigin(origin: OriginPort): Promise<void>;
   /** The open runtime of a connection; NOT_FOUND when it isn't open. */
   ready(connectionId: string): ConnectionRuntime;
+  /**
+   * The connection was edited to reach another endpoint, or deleted (suite principles §3.2): its egress rules end now,
+   * unless an open runtime still works on them; then they end when it closes.
+   */
+  forgetEndpoint(connectionId: string): void;
   maxSessions(): number;
   debugState(): unknown[];
 }
@@ -255,6 +260,8 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
     runtimes.delete(connectionId);
     runtime.abortOpen?.();
     await runtime.shutdown();
+    // Nothing connects for it any more: its next open registers what its configuration needs then.
+    standingGrant(egress, connectionOwner(connectionId), 'database').end();
     runtime.setState('closed');
     logger.info('Connection closed', { connectionId });
   };
@@ -354,6 +361,11 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
     },
 
     ready,
+    forgetEndpoint(connectionId) {
+      const state = runtimes.get(connectionId)?.state;
+      if (state === undefined || state === 'error' || state === 'closed')
+        egress.revokeOwner(connectionOwner(connectionId));
+    },
     maxSessions,
     debugState: () => [...runtimes.values()].map((r) => r.debugState()),
   };

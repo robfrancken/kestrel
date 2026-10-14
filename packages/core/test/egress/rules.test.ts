@@ -24,6 +24,7 @@ import {
   recordingEvents,
   recordingLogger,
   windowA,
+  windowB,
 } from '../runtime/fakes';
 
 const HANDLERS = collectHandlers(loadHandlerModules());
@@ -200,19 +201,45 @@ describe('a saved connection', () => {
     expect(error).toMatchObject({ code: 'EGRESS_DENIED' });
   });
 
-  it('loses its rule when its host changes, and keeps it when only its name does', async () => {
+  const edited = (extra: Partial<ConnectionDraft>): ConnectionDraft => ({
+    ...connectionDraft(),
+    id: 'conn-1',
+    ...extra,
+  });
+
+  it('keeps serving an open connection whose host is edited, and drops the old host once it closes', async () => {
     const { internals, gate, ctx } = setup();
     await internals.connections.open('conn-1', windowA);
-    const draft = (extra: Partial<ConnectionDraft>): ConnectionDraft => ({
-      ...connectionDraft(),
-      id: 'conn-1',
-      ...extra,
-    });
-    await call('connections.save', { draft: draft({ name: 'Renamed' }) }, ctx());
+    await call('connections.save', { draft: edited({ name: 'Renamed' }) }, ctx());
+    await call('connections.save', { draft: edited({ host: 'new.internal' }) }, ctx());
+    // The open runtime still reaches the host it was opened with: new sessions, cancel requests, backups.
     expect(gate.isAllowed(tcp('db.internal', 5432))).toBe(true);
-    await call('connections.save', { draft: draft({ host: 'new.internal' }) }, ctx());
+    await expect(internals.connections.session('conn-1', 'tab:after-edit')).resolves.toBeDefined();
+    await internals.connections.close('conn-1', windowA);
     expect(gate.isAllowed(tcp('db.internal', 5432))).toBe(false);
-    expect(gate.isAllowed(tcp('new.internal', 5432))).toBe(false);
+    await internals.connections.open('conn-1', windowA);
+    expect(gate.isAllowed(tcp('new.internal', 5432))).toBe(true);
+    expect(gate.isAllowed(tcp('db.internal', 5432))).toBe(false);
+  });
+
+  it('keeps a connection deleted in one window working in the other until that one lets go', async () => {
+    const { internals, gate, ctx } = setup();
+    await internals.connections.open('conn-1', windowA);
+    await internals.connections.open('conn-1', windowB);
+    await call('connections.delete', { id: 'conn-1' }, ctx());
+    await expect(internals.connections.session('conn-1', 'tab:other-window')).resolves.toBeDefined();
+    await internals.connections.close('conn-1', windowB);
+    expect(gate.isAllowed(tcp('db.internal', 5432))).toBe(false);
+  });
+
+  it('drops the rule of a connection that failed to open as soon as its host is edited', async () => {
+    const { internals, gate, ctx } = setup({ connectTo: { host: 'elsewhere.example.com', port: 443 } });
+    await expect(internals.connections.open('conn-1', windowA)).rejects.toMatchObject({
+      code: 'EGRESS_DENIED',
+    });
+    expect(gate.isAllowed(tcp('db.internal', 5432))).toBe(true);
+    await call('connections.save', { draft: edited({ host: 'new.internal' }) }, ctx());
+    expect(gate.isAllowed(tcp('db.internal', 5432))).toBe(false);
   });
 });
 

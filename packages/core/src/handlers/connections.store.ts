@@ -13,9 +13,8 @@ import {
 import type { DriverDescriptor } from '@suite/driver-api';
 import { v7 as uuidv7 } from 'uuid';
 
-import { connectionOwner } from '../egress';
 import { removeTargetLinks } from '../projects/service';
-import { egressOf } from '../runtime/internals';
+import { egressOf, runtimeInternals } from '../runtime/internals';
 import { defineHandlers, type HandlerContext } from '../server/handlers';
 import type { CoreServices } from '../services';
 import type { AppStore } from '../store/types';
@@ -51,6 +50,11 @@ async function secretStorageWeak(services: CoreServices): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** Ends a connection's egress rules once nothing open still works on them (hand-built test services have none). */
+function forgetEndpoint(services: CoreServices, id: string): void {
+  if (egressOf(services)) runtimeInternals(services).connections.forgetEndpoint(id);
 }
 
 /** Whether a saved connection now reaches a different host: its egress rule no longer fits. */
@@ -97,8 +101,7 @@ async function saveDraft(services: CoreServices, draft: ConnectionDraft): Promis
   };
   store.connections.save(config);
   // A new endpoint needs its own rule, registered when it next connects (suite principles §3.2).
-  if (existing && endpointChanged(existing, config))
-    egressOf(services)?.revokeOwner(connectionOwner(config.id));
+  if (existing && endpointChanged(existing, config)) forgetEndpoint(services, config.id);
   for (const [key, value] of writes) if (value === null) store.secrets.set(config.id, key, null);
   for (const [key, value] of ciphertexts) store.secrets.set(config.id, key, value);
   // A secret whose policy is 'ask' is never stored.
@@ -252,10 +255,11 @@ async function importFile(
 async function deleteConnection({ services, origin }: HandlerContext, id: string): Promise<void> {
   connection(services.store, id);
   if (services.connections.info(id) !== null) await services.connections.close(id, origin);
-  // Its secrets go with it (foreign key cascade); its Project links are dropped (suite integration design §3.4); its
-  // egress rules end, and its ledger rows stay, no longer allowed (suite principles §3.4).
+  // Its egress rules end once no other window works on it, and its ledger rows stay, no longer allowed (suite
+  // principles §3.4); its secrets go with it (foreign key cascade); its Project links are dropped (suite integration
+  // design §3.4).
+  forgetEndpoint(services, id);
   services.store.connections.delete(id);
-  egressOf(services)?.revokeOwner(connectionOwner(id));
   removeTargetLinks(services, 'database', 'connection', id);
 }
 

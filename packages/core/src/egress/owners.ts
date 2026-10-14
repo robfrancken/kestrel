@@ -28,16 +28,19 @@ export const serverOwner = (id: string): EgressSource => ({ kind: 'server', id }
 export interface EgressGrant {
   purpose(reason: string): EgressPurpose;
   allow(rules: HostRule[], reason: string): void;
-  /** A one-off grant's rules end here; a standing grant's stay with its owner. */
+  /** The rules end: a one-off's after its action, a standing grant's when nothing uses them any more. */
   end(): void;
 }
 
-/** A saved configuration's rules: each connect replaces them, and revoking the owner removes them. */
+/**
+ * A saved configuration's rules: each connect replaces them; they end with end() (an open connection closing) or
+ * when the owner is revoked. One-off rules of the same owner aren't touched.
+ */
 export function standingGrant(gate: EgressGate, owner: EgressSource, applet: string): EgressGrant {
   return {
     purpose: (reason) => ({ applet, reason, source: owner }),
     allow: (rules, reason) => gate.allowFor(owner, rules, { applet, reason }),
-    end: () => undefined,
+    end: () => gate.allowFor(owner, [], { applet, reason: EGRESS_REASONS.database }),
   };
 }
 

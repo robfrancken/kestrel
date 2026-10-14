@@ -6,5 +6,6 @@ import { defineHandlers } from '../server/handlers';
 // chose.
 export default defineHandlers({
   'egress.ledger': (_params, { services }) => ledgerEntries(services),
-  'egress.export': async ({ filePath }, { services }) => exportLedger(await ledgerEntries(services), filePath),
+  'egress.export': async ({ filePath }, { services }) =>
+    exportLedger(await ledgerEntries(services), filePath),
 });
