@@ -1,3 +1,4 @@
+import { brand } from '@suite/brand';
 import {
   DEFAULT_SAFETY_LADDER,
   type ApprovalRequest,
@@ -63,7 +64,7 @@ function setup(
     target: 'prod-eu',
     context: { projectId: project.id, environmentKey: 'live' },
     summary: 'User::count()\nand more',
-    link: 'kestrel://shell/openTimeline?project=shop&env=live',
+    link: `${brand.executableName}://shell/openTimeline?project=shop&env=live`,
     ...extra,
   });
   const entries = () => timeline.list(project.id, {}, null, 100).events;
@@ -86,7 +87,7 @@ describe('timelineApprovalRecorder', () => {
         actor: { kind: 'user' },
         rung: 'confirm',
         rungSource: 'default',
-        link: 'kestrel://shell/openTimeline?project=shop&env=live',
+        link: `${brand.executableName}://shell/openTimeline?project=shop&env=live`,
         data: { riskClass: 'execute', target: 'prod-eu', team: null },
       }),
     ]);
