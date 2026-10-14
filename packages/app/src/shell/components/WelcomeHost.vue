@@ -25,7 +25,12 @@ const welcome = computed(
   <InsetPanel :flush="shell.registry.applets.length <= 1">
     <div class="flex min-h-0 flex-1 flex-col" data-testid="shell.welcome">
       <LazyFeatureComponent v-if="welcome" :key="shell.workspace.activeApplet" :loader="welcome" />
-      <EmptyState v-else :title="t('shell.welcome.title')" :description="t('shell.welcome.body')" />
+      <EmptyState
+        v-else
+        :title="t('shell.welcome.title')"
+        :description="t('shell.welcome.body')"
+        :action="{ label: t('shell.command.commandPalette'), commandId: 'app.commandPalette' }"
+      />
     </div>
   </InsetPanel>
 </template>

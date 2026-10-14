@@ -9,6 +9,12 @@ import LazyFeatureComponent from './LazyFeatureComponent.vue';
 const shell = useShellInternal();
 const { t } = useI18n();
 const tab = computed(() => shell.workspace.activeTab);
+/** No tab open: the one next action is a new query tab, when the query feature is there (features own commands). */
+const NEW_TAB = 'query.newTab';
+const newTab = computed(() => {
+  const command = shell.registry.commands.get(NEW_TAB);
+  return command ? { label: t(command.title), commandId: NEW_TAB } : undefined;
+});
 const type = computed(() => (tab.value ? (shell.registry.tabTypes.get(tab.value.type) ?? null) : null));
 </script>
 
@@ -19,7 +25,7 @@ const type = computed(() => (tab.value ? (shell.registry.tabTypes.get(tab.value.
     data-testid="shell.tabContent"
     @focusin="shell.context.set('focus', 'other')"
   >
-    <EmptyState v-if="!tab" :title="t('shell.tabs.empty')" />
+    <EmptyState v-if="!tab" :title="t('shell.tabs.empty')" :action="newTab" />
     <EmptyState
       v-else-if="!type"
       :title="t('shell.tabs.unavailable')"

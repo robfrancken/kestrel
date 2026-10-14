@@ -1,7 +1,8 @@
 import type { MenuModel, PreloadApi } from '@suite/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { calls, confirmations } from './fixtures/everything';
+import { defineFeature } from '../types';
+import { calls, confirmations, fixtureCatalog, fixtureFeature } from './fixtures/everything';
 import {
   byTestId,
   CONNECTION_IDS,
@@ -408,6 +409,38 @@ describe('inset panel and tabs', () => {
     );
     expect(tab(first)?.getAttribute('aria-selected')).toBe('false');
     expect(tab(first)?.querySelector('[data-testid="shell.tab.underline"]')).toBeNull();
+  });
+});
+
+// Design language D3 (§3 item 7): the shell's own empty states offer one next action with its shortcut.
+describe('empty states', () => {
+  it('offers a new query tab when no tab is open, once the query feature is there', async () => {
+    app = await mountTestApp();
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    expect(byTestId('shared.emptyState.action')).toBeNull();
+    app.unmount();
+    const opened: string[] = [];
+    const query = defineFeature({
+      id: 'query',
+      commands: [{ id: 'query.newTab', title: 'fixture.hello', run: () => void opened.push('new') }],
+    });
+    app = await mountTestApp({ features: [fixtureFeature, query], catalogs: [fixtureCatalog] });
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    const action = byTestId('shared.emptyState.action');
+    expect(action?.textContent?.trim()).toBe('Say hello');
+    action?.click();
+    await settle();
+    expect(opened).toEqual(['new']);
+  });
+
+  it('offers the command palette on the fallback welcome view', async () => {
+    app = await mountTestApp({ features: [] });
+    expect(byTestId('shell.welcome')?.textContent).toContain('Open a connection to start.');
+    const action = byTestId('shared.emptyState.action');
+    expect(action?.textContent?.trim()).toBe('Show command palette');
+    action?.click();
+    await settle();
+    expect(app.shell.palette.value).toBe(true);
   });
 });
 
