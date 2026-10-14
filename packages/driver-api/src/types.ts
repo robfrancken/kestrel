@@ -1,3 +1,5 @@
+import type { Socket } from 'node:net';
+
 import type {
   CellKind,
   CellValue,
@@ -74,6 +76,13 @@ export interface ConnectParams {
   applicationName: string;
   connectTimeoutMs: number;
   statementTimeoutMs: number | null;
+  /**
+   * The core's egress gate (suite principles §3.2): a new, unconnected socket whose `connect()` the gate checks and
+   * records. A driver that opens TCP connections must use it for every one when it's set, including cancel
+   * requests and auxiliary sessions; TLS upgrades run over the same socket. Unset (external tools, older cores),
+   * the driver opens its own sockets. Unix-socket connections (`socketPath`) don't use it.
+   */
+  socketFactory?: () => Socket;
 }
 
 /** Spec 02 §7.3. */
