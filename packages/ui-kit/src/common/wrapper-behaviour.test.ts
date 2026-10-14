@@ -28,9 +28,13 @@ describe('wrapper behaviour', () => {
 
   it("lets the consumer's class beat a wrapper's default class", () => {
     const wrapper = shallowMount(CommonInput, { attrs: { class: 'h-12' } });
-    const received = wrapper.findComponent(InnerInput).props('class');
-    expect(received).toBe('h-12'); // the wrapper's cn('h-8', class) already drops its own conflicting default
-    expect(cn('h-9', received)).toBe('h-12'); // and the inner part's cn() keeps it over shadcn's h-9
+    const received = String(wrapper.findComponent(InnerInput).props('class')).split(' ');
+    // The wrapper's cn('h-8 …', class) already drops its own conflicting default, keeping the others.
+    expect(received).toContain('h-12');
+    expect(received).not.toContain('h-8');
+    // And the inner part's cn() keeps it over shadcn's h-9.
+    expect(cn('h-9', received).split(' ')).toEqual(expect.arrayContaining(['h-12']));
+    expect(cn('h-9', received).split(' ')).not.toContain('h-9');
   });
 
   // WP 0.3 criterion 2: a render-function wrapper (CommonForm wraps vee-validate's <Form>) must forward the

@@ -8,7 +8,14 @@ import {
 import { describe, expect, it } from 'vitest';
 
 import { BUILTIN_THEMES } from '../builtins';
-import { NON_TEXT_PAIRS, TEXT_PAIRS, validateTheme } from '../validate';
+import {
+  DESIGN_NON_TEXT_PAIRS,
+  DESIGN_TEXT_PAIRS,
+  ENV_WASH_MAX_ALPHA,
+  NON_TEXT_PAIRS,
+  TEXT_PAIRS,
+  validateTheme,
+} from '../validate';
 
 const light = BUILTIN_THEMES['graphite-light'];
 const dark = BUILTIN_THEMES.graphite;
@@ -65,7 +72,7 @@ describe('validateTheme', () => {
     });
 
     it('accepts a built-in or no extends', () => {
-      expect(validateTheme(file('nord'), BUILTIN_THEMES.nord).problems).toEqual([]);
+      expect(validateTheme(file('graphite'), dark).problems).toEqual([]);
       expect(validateTheme(file(), dark).problems).toEqual([]);
     });
 
@@ -126,8 +133,10 @@ describe('validateTheme', () => {
       expect(theme.tokens.foreground).toBe('#aaaaaa');
     });
 
-    it('checks every text pair', () => {
-      const pairs = TEXT_PAIRS.map(([text, background]) => `${text}/${background}`);
+    it("checks every text pair: the theming spec's, then the design language's", () => {
+      const pairs = TEXT_PAIRS.map(
+        ([text, background, page]) => `${text}/${background}${page ? ` on ${page}` : ''}`,
+      );
       expect(pairs).toEqual([
         'tokens.foreground/tokens.background',
         'tokens.muted-foreground/tokens.muted',
@@ -137,20 +146,88 @@ describe('validateTheme', () => {
         'tokens.sidebar-foreground/tokens.sidebar',
         'tokens.warning/tokens.background',
         'tokens.success/tokens.background',
+        'tokens.text-3/tokens.background',
+        'tokens.text-3/tokens.sidebar',
+        'tokens.text-3/tokens.card',
+        'tokens.muted-foreground/tokens.sidebar',
+        'tokens.muted-foreground/tokens.card',
+        'tokens.accent-strong/tokens.accent-soft on tokens.sidebar',
+        'tokens.accent-strong/tokens.background',
+        'tokens.success/tokens.success-soft',
+        'tokens.warning/tokens.warning-soft',
+        'tokens.danger/tokens.danger-soft',
+        'tokens.neutral/tokens.neutral-soft',
+        'tokens.destructive/tokens.background',
+        'grid.null/grid.selection',
+        'editor.keyword/tokens.background',
+        'editor.string/tokens.background',
+        'editor.number/tokens.background',
+        'editor.function/tokens.background',
+        'editor.comment/tokens.background',
+        'editor.operator/tokens.background',
       ]);
+      expect(TEXT_PAIRS.slice(-DESIGN_TEXT_PAIRS.length)).toEqual(DESIGN_TEXT_PAIRS);
       const { problems } = validateTheme(
         custom({ tokens: { warning: '#f59e0b', success: '#4ade80' } }),
         light,
       );
-      expect(codes(problems)).toEqual(['textContrast tokens.warning', 'textContrast tokens.success']);
+      expect(codes(problems)).toEqual([
+        'textContrast tokens.warning',
+        'textContrast tokens.success',
+        'textContrast tokens.success',
+        'textContrast tokens.warning',
+      ]);
+      expect(problems.map((p) => p.against)).toEqual([
+        'tokens.background',
+        'tokens.background',
+        'tokens.success-soft',
+        'tokens.warning-soft',
+      ]);
+    });
+
+    it('reports faint tertiary text on the panel, the frame and cards (design language §2.2)', () => {
+      const { problems } = validateTheme(custom({ tokens: { 'text-3': '#b0b0b8' } }), light);
+      expect(problems.map((p) => `${p.code} ${p.key}/${p.against}`)).toEqual([
+        'textContrast tokens.text-3/tokens.background',
+        'textContrast tokens.text-3/tokens.sidebar',
+        'textContrast tokens.text-3/tokens.card',
+      ]);
+    });
+
+    it('measures text on a translucent accent-soft over the frame, not the page', () => {
+      // A dark frame under a light panel: the selected rail tile is dark, so dark accent text fails there only.
+      const { problems } = validateTheme(
+        custom({ tokens: { sidebar: '#333336', 'sidebar-foreground': '#ffffff' } }),
+        light,
+      );
+      const accent = problems.filter((p) => p.key === 'tokens.accent-strong');
+      expect(accent).toEqual([
+        expect.objectContaining({ code: 'textContrast', against: 'tokens.accent-soft', required: 4.5 }),
+      ]);
+    });
+
+    it('reads status pill text on its soft fill', () => {
+      const { problems } = validateTheme(custom({ tokens: { 'danger-soft': '#f87171' } }), light);
+      expect(problems).toEqual([
+        expect.objectContaining({
+          code: 'textContrast',
+          key: 'tokens.danger',
+          against: 'tokens.danger-soft',
+        }),
+      ]);
+    });
+
+    it('reads every syntax colour on the editor background', () => {
+      const { problems } = validateTheme(custom({ editor: { keyword: '#c4b5fd' } }), light);
+      expect(codes(problems)).toEqual(['textContrast editor.keyword']);
     });
 
     it('measures against a translucent grid selection composited over the background', () => {
       // Fully transparent: the row shows the background, whatever the selection's own colour.
       expect(validateTheme(custom({ grid: { selection: '#0000ff00' } }), light).problems).toEqual([]);
       const { problems } = validateTheme(custom({ grid: { selection: '#00000080' } }), light);
-      expect(codes(problems)).toEqual(['textContrast tokens.muted-foreground']);
-      expect(problems[0]?.against).toBe('grid.selection');
+      expect(codes(problems)).toEqual(['textContrast tokens.muted-foreground', 'textContrast grid.null']);
+      expect(problems.map((p) => p.against)).toEqual(['grid.selection', 'grid.selection']);
     });
 
     it('measures translucent text over the surface it sits on, not the page background', () => {
@@ -179,7 +256,7 @@ describe('validateTheme', () => {
   });
 
   describe('non-text contrast', () => {
-    it('checks the ring, borders and every environment colour against the background', () => {
+    it('checks the ring, borders, the selection marks and every environment colour on the panel and the frame', () => {
       expect(NON_TEXT_PAIRS.map(([key, against]) => `${key}/${against}`)).toEqual([
         'tokens.border/tokens.background',
         'tokens.input/tokens.background',
@@ -189,6 +266,25 @@ describe('validateTheme', () => {
         'env.testing/tokens.background',
         'env.staging/tokens.background',
         'env.production/tokens.background',
+        'tokens.selection-bar/tokens.background',
+        'grid.active-cell/tokens.background',
+        'env.local/tokens.sidebar',
+        'env.development/tokens.sidebar',
+        'env.testing/tokens.sidebar',
+        'env.staging/tokens.sidebar',
+        'env.production/tokens.sidebar',
+      ]);
+      expect(NON_TEXT_PAIRS.slice(-DESIGN_NON_TEXT_PAIRS.length)).toEqual(DESIGN_NON_TEXT_PAIRS);
+    });
+
+    it('reports a selection bar or active cell that disappears into the panel', () => {
+      const { problems } = validateTheme(
+        custom({ tokens: { 'selection-bar': '#e4e4e7' }, grid: { 'active-cell': '#d4d4d8' } }),
+        light,
+      );
+      expect(codes(problems)).toEqual([
+        'nonTextContrast tokens.selection-bar',
+        'nonTextContrast grid.active-cell',
       ]);
     });
 
@@ -210,20 +306,76 @@ describe('validateTheme', () => {
   });
 
   describe('environment safety', () => {
-    it('replaces an environment colour that disappears into the background with the base pair', () => {
+    /** A custom environment set: every one of the tag's five tokens is its own, so a replacement shows. */
+    const cues = (tag: string, color: string, rest: Partial<Record<string, string>> = {}) => ({
+      [tag]: color,
+      [`${tag}-foreground`]: '#ffffff',
+      [`${tag}-soft`]: `${color}12`,
+      [`${tag}-border`]: `${color}47`,
+      [`${tag}-text`]: '#18181b',
+      ...rest,
+    });
+    const baseSet = (tag: string) =>
+      Object.fromEntries(
+        [tag, `${tag}-foreground`, `${tag}-soft`, `${tag}-border`, `${tag}-text`].map((key) => [
+          key,
+          (light.env as Record<string, string>)[key],
+        ]),
+      );
+
+    it("replaces an environment colour that disappears into the panel and the frame with the base's set", () => {
       const { theme, problems } = validateTheme(
-        custom({ env: { testing: '#f0f0ff', 'testing-foreground': '#000000' } }),
+        custom({ env: cues('testing', '#f0f0ff', { 'testing-foreground': '#000000' }) }),
         light,
       );
       expect(problems).toEqual([
-        expect.objectContaining({ code: 'nonTextContrast', key: 'env.testing', replaced: true }),
+        expect.objectContaining({
+          code: 'nonTextContrast',
+          key: 'env.testing',
+          against: 'tokens.background',
+          replaced: true,
+        }),
+        expect.objectContaining({
+          code: 'nonTextContrast',
+          key: 'env.testing',
+          against: 'tokens.sidebar',
+          replaced: true,
+        }),
       ]);
-      expect(theme.env.testing).toBe(light.env.testing);
-      expect(theme.env['testing-foreground']).toBe(light.env['testing-foreground']);
+      expect(theme.env).toMatchObject(baseSet('testing'));
+    });
+
+    it('replaces an environment colour that disappears into the frame only', () => {
+      // The title-bar hairline and the pill's dot sit on the frame.
+      const frame = {
+        sidebar: '#7c7c84',
+        'sidebar-foreground': '#000000',
+        'text-3': '#000000',
+        'muted-foreground': '#3f3f46',
+      };
+      const { theme, problems } = validateTheme(
+        custom({
+          tokens: frame,
+          env: cues('local', '#808088', { 'local-foreground': '#000000', 'local-text': '#000000' }),
+        }),
+        light,
+      );
+      expect(problems.filter((p) => p.key.startsWith('env.local'))).toEqual([
+        expect.objectContaining({
+          code: 'nonTextContrast',
+          key: 'env.local',
+          against: 'tokens.sidebar',
+          replaced: true,
+        }),
+      ]);
+      expect(theme.env).toMatchObject(baseSet('local'));
     });
 
     it('replaces badge text that is hard to read on its colour', () => {
-      const { theme, problems } = validateTheme(custom({ env: { 'staging-foreground': '#ffffff' } }), light);
+      const { theme, problems } = validateTheme(
+        custom({ env: cues('staging', '#b45309', { 'staging-foreground': '#fbbf24' }) }),
+        light,
+      );
       expect(problems).toEqual([
         expect.objectContaining({
           code: 'envContrast',
@@ -233,7 +385,47 @@ describe('validateTheme', () => {
           replaced: true,
         }),
       ]);
-      expect(theme.env['staging-foreground']).toBe(light.env['staging-foreground']);
+      expect(theme.env).toMatchObject(baseSet('staging'));
+    });
+
+    it("replaces pill text that is hard to read on its wash, over the frame or a card, with the base's set", () => {
+      const { theme, problems } = validateTheme(
+        custom({ env: cues('staging', '#b45309', { 'staging-text': '#f59e0b' }) }),
+        light,
+      );
+      expect(problems).toEqual([
+        expect.objectContaining({
+          code: 'envContrast',
+          key: 'env.staging-text',
+          against: 'env.staging-soft',
+          required: 4.5,
+          replaced: true,
+        }),
+      ]);
+      expect(theme.env).toMatchObject(baseSet('staging'));
+      expect(validateTheme(custom({ env: cues('staging', '#b45309') }), light).problems).toEqual([]);
+    });
+
+    it(`keeps the wash faint: a -soft above ${ENV_WASH_MAX_ALPHA * 100} % opacity goes back to the base's set`, () => {
+      // 0x2d / 255 = 17.6 %, 0x2e / 255 = 18.04 %.
+      const at = (alpha: string) =>
+        validateTheme(
+          custom({
+            env: cues('production', '#e11d48', {
+              'production-soft': `#e11d48${alpha}`,
+              'production-text': '#881337',
+            }),
+          }),
+          light,
+        );
+      expect(at('2d').problems).toEqual([]);
+      const { theme, problems } = at('80');
+      expect(problems).toContainEqual(
+        expect.objectContaining({ code: 'envWash', key: 'env.production-soft', replaced: true }),
+      );
+      expect(problems.every((p) => p.key.startsWith('env.production'))).toBe(true);
+      expect(theme.env).toMatchObject(baseSet('production'));
+      expect(codes(at('2e').problems)).toEqual(['envWash env.production-soft']);
     });
 
     it('keeps production red: a blue production goes back to the base red', () => {
@@ -241,6 +433,21 @@ describe('validateTheme', () => {
       expect(codes(problems)).toEqual(['envHue env.production']);
       expect(problems[0]?.replaced).toBe(true);
       expect(theme.env.production).toBe(light.env.production);
+    });
+
+    it("keeps production's pill text red too", () => {
+      const { theme, problems } = validateTheme(
+        custom({ env: cues('production', '#dc2626', { 'production-text': '#1d4ed8' }) }),
+        light,
+      );
+      expect(problems).toEqual([
+        expect.objectContaining({ code: 'envHue', key: 'env.production-text', replaced: true }),
+      ]);
+      expect(theme.env).toMatchObject(baseSet('production'));
+      expect(
+        validateTheme(custom({ env: cues('production', '#dc2626', { 'production-text': '#991b1b' }) }), light)
+          .problems,
+      ).toEqual([]);
     });
 
     it('needs a saturated red, not a grey one', () => {
@@ -258,15 +465,18 @@ describe('validateTheme', () => {
 
     // The D1 plan's Review Focus 4: ENV_TOKENS also lists each tag's cue tokens, which are not tags.
     it('checks exactly the five environment tags', () => {
-      const { problems } = validateTheme(custom({ env: { 'local-soft': '#000000' } }), light);
+      const { problems } = validateTheme(custom({ env: { 'local-border': '#000000' } }), light);
       expect(problems).toEqual([]);
-      // Every tag white with white badge text: each tag fails both rules once, and nothing else is a tag.
+      // Every tag white with white badge text: each tag fails each rule once per surface, and nothing else is a tag.
       const white = Object.fromEntries(
         TAGS.flatMap((tag) => [tag, `${tag}-foreground`]).map((k) => [k, '#ffffff']),
       );
       const { problems: all } = validateTheme(custom({ env: white }), light);
       const keys = (code: string) => all.filter((p) => p.code === code).map((p) => p.key);
-      expect(keys('nonTextContrast')).toEqual(TAGS.map((tag) => `env.${tag}`));
+      expect(keys('nonTextContrast')).toEqual([
+        ...TAGS.map((tag) => `env.${tag}`),
+        ...TAGS.map((tag) => `env.${tag}`),
+      ]);
       expect(keys('envContrast')).toEqual(TAGS.map((tag) => `env.${tag}-foreground`));
     });
 

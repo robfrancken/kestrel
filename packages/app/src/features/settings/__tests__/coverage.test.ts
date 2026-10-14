@@ -18,8 +18,6 @@ const ALLOWED_GAPS: Partial<Record<SettingKey, string>> = {
   'timeline.retention': '11.4 (suite principles F4)',
   'notifications.os': '11.4 (suite principles F4)',
   'shell.editorCommand': '11.4 (suite principles F4)',
-  'appearance.shape': '12.2 (design language D2) adds the shape and reduced-motion controls',
-  'appearance.reducedMotion': '12.2 (design language D2) adds the shape and reduced-motion controls',
   'editor.keyBindings': '10.3 (vim) adds it to the Editor section',
 };
 
@@ -35,7 +33,8 @@ afterEach(() => {
 });
 
 describe('settings coverage', () => {
-  it('renders a control for every setting key, except the allowed gaps', async () => {
+  // Mounts the whole app and visits every section: seconds on a loaded machine, so more than the default 5 s.
+  it('renders a control for every setting key, except the allowed gaps', { timeout: 20_000 }, async () => {
     app = await mountTestApp({ features: discoverFeatures(), catalogs: discoverFeatureLocales() });
     await openSettings(app);
     const rendered = new Set<string>();

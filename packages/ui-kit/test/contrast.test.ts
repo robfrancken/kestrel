@@ -1,28 +1,13 @@
 // @vitest-environment node
-/// <reference types="node" />
-import { readFileSync } from 'node:fs';
-
 import { describe, expect, it } from 'vitest';
 
 import { contrastRatio, over, parseColor, type Rgba } from '../src/themes';
+import { declarations } from './css';
 
 // The contrast of styles.css as the first paint shows it (WP 0.3, WP 3.6). The themes' validator covers the same
 // pairs for every built-in (src/themes/__tests__/builtins.test.ts); this pins the CSS itself.
 
-const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
 const ENVIRONMENTS = ['local', 'development', 'testing', 'staging', 'production'] as const;
-
-/** Custom properties declared directly in the first `<selector> { … }` block. */
-function declarations(selector: string): Map<string, string> {
-  const start = css.indexOf(`\n${selector} {`);
-  if (start === -1) throw new Error(`No "${selector}" block in styles.css`);
-  const body = css.slice(css.indexOf('{', start) + 1, css.indexOf('\n}', start));
-  const found = new Map<string, string>();
-  for (const match of body.matchAll(/(--[\w-]+):\s*([^;]+);/g)) {
-    if (match[1] && match[2]) found.set(match[1], match[2].trim());
-  }
-  return found;
-}
 
 const light = declarations(':root');
 const dark = new Map([...light, ...declarations('.dark')]); // .dark only overrides what it redeclares
@@ -68,8 +53,9 @@ describe('muted text contrast', () => {
       expect(ratio(tokens, '--grid-null', '--background')).toBeGreaterThanOrEqual(4.5);
       expect(ratio(tokens, '--grid-null', '--grid-row-alt')).toBeGreaterThanOrEqual(4.5);
       expect(ratio(tokens, '--grid-null', '--grid-selection')).toBeGreaterThanOrEqual(4.5);
-      // A selected alternate row: --grid-selection over --grid-row-alt.
-      const selectedAlt = over(color(tokens, '--grid-selection'), color(tokens, '--grid-row-alt'));
+      // A selected alternate row: --grid-selection over --grid-row-alt, itself over the page (both may be translucent).
+      const alt = over(color(tokens, '--grid-row-alt'), color(tokens, '--background'));
+      const selectedAlt = over(color(tokens, '--grid-selection'), alt);
       expect(contrastRatio(color(tokens, '--grid-null'), selectedAlt)).toBeGreaterThanOrEqual(4.5);
     });
   }

@@ -8,9 +8,8 @@ import type { EditorSettings } from '../types';
 // WP 1.10 item 7: the editor's look, from ui-kit's tokens only (spec 03 §3). The tokens change with `.dark` on
 // <html>, so one theme serves light and dark. Fonts come from the settings.
 
-/** Spec 03 §3: the grid and editor font when the user sets none. */
-export const MONOSPACE =
-  'ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace';
+/** Spec 03 §3: the editor font when the user sets none, the ui-kit's mono stack (Geist Mono, design language §2.1). */
+export const MONOSPACE = 'var(--suite-font-mono, ui-monospace, monospace)';
 
 const fontFamily = (family: string): string =>
   family.trim() ? `${JSON.stringify(family.trim())}, monospace` : MONOSPACE;

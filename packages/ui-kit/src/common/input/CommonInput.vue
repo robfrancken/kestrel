@@ -17,7 +17,10 @@ const emits = defineEmits<{
   (e: 'update:modelValue', payload: string | number): void;
 }>();
 const forwarded = useForwardPropsEmits(props, emits);
-const bound = computed(() => ({ ...forwarded.value, class: cn('h-8', props.class) }));
+const bound = computed(() => ({
+  ...forwarded.value,
+  class: cn('h-8 border-line-strong bg-surface-1 dark:bg-surface-1', props.class),
+}));
 </script>
 
 <template>

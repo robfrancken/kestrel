@@ -1,7 +1,11 @@
 <script setup lang="ts">
-import { CommonKbd, CommonKbdGroup } from '../../common';
+import { CommonButton, CommonKbd, CommonKbdGroup } from '../../common';
 </script>
 
 <template>
-  <CommonKbdGroup><CommonKbd>⇧</CommonKbd><CommonKbd>⌘</CommonKbd><CommonKbd>P</CommonKbd></CommonKbdGroup>
+  <div class="flex items-center gap-3">
+    <CommonKbdGroup><CommonKbd>⇧</CommonKbd><CommonKbd>⌘</CommonKbd><CommonKbd>P</CommonKbd></CommonKbdGroup>
+    <!-- An empty state's primary action with its shortcut (design language §3 items 7 and 8). -->
+    <CommonButton>New connection <CommonKbd>⌘N</CommonKbd></CommonButton>
+  </div>
 </template>

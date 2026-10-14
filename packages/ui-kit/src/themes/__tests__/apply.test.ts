@@ -9,7 +9,7 @@ describe('themeVariables', () => {
   it('lists every token of every group as a custom property', () => {
     const variables = themeVariables(light);
     expect(variables).toHaveLength(90); // 46 UI, 8 editor, 11 grid and 25 environment tokens
-    expect(variables).toContainEqual(['--background', 'oklch(1 0 0)']);
+    expect(variables).toContainEqual(['--background', '#ffffff']);
     expect(variables).toContainEqual(['--warning', light.tokens.warning]);
     expect(variables).toContainEqual(['--editor-keyword', light.editor.keyword]);
     expect(variables).toContainEqual(['--grid-selection', light.grid.selection]);
@@ -35,17 +35,15 @@ describe('applyThemeToElement', () => {
 });
 
 describe('themeBackgroundHex', () => {
-  it("gives the theme's background as #rrggbb", () => {
-    expect(themeBackgroundHex(light)).toBe('#ffffff');
-    expect(themeBackgroundHex(BUILTIN_THEMES.graphite)).toBe('#0a0a0a');
-    expect(themeBackgroundHex(nord)).toBe('#2e3440');
+  it("gives the theme's frame, the colour around the inset panel, as #rrggbb", () => {
+    expect(themeBackgroundHex(light)).toBe('#f4f4f5');
+    expect(themeBackgroundHex(BUILTIN_THEMES.graphite)).toBe('#0b0b0c');
+    expect(themeBackgroundHex(nord)).toBe('#3b4252');
   });
 
-  it('composites a translucent background over white or black by kind', () => {
-    expect(themeBackgroundHex({ ...nord, tokens: { ...nord.tokens, background: '#ffffff00' } })).toBe(
-      '#000000',
-    );
-    expect(themeBackgroundHex({ ...light, tokens: { ...light.tokens, background: '#00000000' } })).toBe(
+  it('composites a translucent frame over white or black by kind', () => {
+    expect(themeBackgroundHex({ ...nord, tokens: { ...nord.tokens, sidebar: '#ffffff00' } })).toBe('#000000');
+    expect(themeBackgroundHex({ ...light, tokens: { ...light.tokens, sidebar: '#00000000' } })).toBe(
       '#ffffff',
     );
   });

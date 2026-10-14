@@ -4,7 +4,14 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { BUNDLED_WORKS, bundledWorkProblems, findDisallowed, isLicenseAllowed } from '../licenses.mjs';
+import {
+  BUNDLED_WORKS,
+  bundledWorkProblems,
+  findDisallowed,
+  FONT_LICENSES,
+  FONT_PACKAGES,
+  isLicenseAllowed,
+} from '../licenses.mjs';
 
 describe('isLicenseAllowed (spec 04 §7)', () => {
   it.each([
@@ -35,6 +42,43 @@ describe('findDisallowed', () => {
 
   it('skips approved exceptions', () => {
     expect(findDisallowed(report, { copyleft: 'approved by the maintainer' })).toEqual([]);
+  });
+});
+
+describe('font licences (design language DL5)', () => {
+  const fonts = {
+    'OFL-1.1': [
+      { name: '@fontsource-variable/geist', versions: ['5.3.0'] },
+      { name: '@fontsource-variable/geist-mono', versions: ['5.3.0'] },
+    ],
+  };
+
+  it('allows OFL-1.1 for the two Geist packages', () => {
+    expect(FONT_LICENSES).toEqual(new Set(['OFL-1.1']));
+    expect(Object.keys(FONT_PACKAGES).sort()).toEqual([
+      '@fontsource-variable/geist',
+      '@fontsource-variable/geist-mono',
+    ]);
+    expect(findDisallowed(fonts, {})).toEqual([]);
+  });
+
+  it('rejects OFL-1.1 for a package that is not a listed font package', () => {
+    expect(findDisallowed({ 'OFL-1.1': [{ name: 'some-lib', versions: ['1.0.0'] }] }, {})).toEqual([
+      { name: 'some-lib', versions: ['1.0.0'], license: 'OFL-1.1' },
+    ]);
+  });
+
+  it('rejects a font package under a licence that is neither allowed nor a font licence', () => {
+    const gpl = { 'GPL-3.0': [{ name: '@fontsource-variable/geist', versions: ['9.0.0'] }] };
+    expect(findDisallowed(gpl, {})).toEqual([
+      { name: '@fontsource-variable/geist', versions: ['9.0.0'], license: 'GPL-3.0' },
+    ]);
+  });
+
+  it('allows an expression mixing OFL-1.1 with an allowed licence for a font package only', () => {
+    const mixed = (/** @type {string} */ name) => ({ 'OFL-1.1 AND MIT': [{ name, versions: ['1.0.0'] }] });
+    expect(findDisallowed(mixed('@fontsource-variable/geist'), {})).toEqual([]);
+    expect(findDisallowed(mixed('some-lib'), {})).toHaveLength(1);
   });
 });
 
