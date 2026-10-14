@@ -44,6 +44,7 @@ export interface Project {
   missing: boolean; // rootPath doesn't exist
   fileState: ProjectFileState;
   fileError: { message: string; line: number | null } | null; // set when fileState is 'invalid'
+  fileName?: string | null; // the valid project file's `name`, if it has one; deep links match it (suite principles §5.2)
 }
 
 /** `projects.update`'s patch: absent fields are left as they are. */
@@ -182,6 +183,7 @@ export const ProjectSchema = z.object({
   missing: z.boolean(),
   fileState: ProjectFileStateSchema,
   fileError: z.object({ message: z.string(), line: z.number().int().nullable() }).nullable(),
+  fileName: z.string().nullable().optional(),
 });
 
 export const ProjectPatchSchema = z.object({

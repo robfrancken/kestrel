@@ -6,6 +6,7 @@ import {
   type EnvironmentTag,
   type SafeModeLevel,
 } from './connections';
+import { RungSchema, TeamOriginSchema, type Rung } from './protection';
 
 // Spec 02 §2.8.
 
@@ -38,6 +39,8 @@ export interface ConfirmationRequired {
   connectionName: string;
   statements: StatementSummary[];
   requireTypedName: boolean; // production + at least one destructive statement
+  // Suite principles §4.3 (F3): the team floor that raised this decision, shown in the dialog as "team: …".
+  teamFloor?: { projectName: string; environmentKey: string; rung: Rung };
 }
 
 /** The default safe-mode level per environment (setting `safety.defaultLevels`, spec 02 §2.8). */
@@ -93,4 +96,5 @@ export const ConfirmationRequiredSchema = z.object({
   connectionName: z.string(),
   statements: z.array(StatementSummarySchema),
   requireTypedName: z.boolean(),
+  teamFloor: TeamOriginSchema.extend({ rung: RungSchema }).optional(),
 });

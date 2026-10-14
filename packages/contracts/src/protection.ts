@@ -89,6 +89,12 @@ export function mergeFloors(floors: readonly SafetyFloor[]): SafetyFloor {
 export const RUNG_SOURCES = ['default', 'personal', 'team', 'connection'] as const;
 export type RungSource = (typeof RUNG_SOURCES)[number];
 
+/** The Project environment whose team floor set a rung: shown as "team: …" in Settings and every confirm dialog. */
+export interface TeamOrigin {
+  projectName: string;
+  environmentKey: string;
+}
+
 /** safety.effectivePolicy's result (coordinator decision 2026-10-14). */
 export interface EffectiveSafetyPolicy {
   tag: EnvironmentTag;
@@ -96,7 +102,7 @@ export interface EffectiveSafetyPolicy {
   rungs: ClassRungs;
   sources: Record<RiskClass, RungSource>;
   flags: { readOnlyByDefault: boolean }; // the personal policy's flags; floors carry none
-  team: { projectName: string; environmentKey: string } | null; // the floor's origin, when one applies
+  team: TeamOrigin | null; // the floor's origin, when one applies
   protected: boolean; // rungRank(rungs.execute) > rungRank('allow')
 }
 
@@ -113,7 +119,7 @@ export function effectivePolicy(input: {
   tag: EnvironmentTag;
   environment: EffectiveSafetyPolicy['environment'];
   personal: SafetyLadder;
-  floor: { rungs: SafetyFloor; projectName: string; environmentKey: string } | null;
+  floor: (TeamOrigin & { rungs: SafetyFloor }) | null;
 }): EffectiveSafetyPolicy {
   const personal = input.personal[input.tag];
   const defaults = DEFAULT_SAFETY_LADDER[input.tag];
@@ -214,7 +220,7 @@ export const SafetyFloorSchema = z.strictObject({
   provision: RungSchema.optional(),
 });
 
-const teamOrigin = z.object({ projectName: z.string(), environmentKey: z.string() });
+export const TeamOriginSchema = z.object({ projectName: z.string(), environmentKey: z.string() });
 
 export const EffectiveSafetyPolicySchema = z.object({
   tag: EnvironmentTagSchema,
@@ -228,7 +234,7 @@ export const EffectiveSafetyPolicySchema = z.object({
     provision: RungSourceSchema,
   }),
   flags: z.object({ readOnlyByDefault: z.boolean() }),
-  team: teamOrigin.nullable(),
+  team: TeamOriginSchema.nullable(),
   protected: z.boolean(),
 });
 
