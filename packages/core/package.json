@@ -20,6 +20,7 @@
     "@suite/rpc": "workspace:*",
     "@suite/sql-tools": "workspace:*",
     "@suite/ssh": "workspace:*",
+    "@suite/ui-kit": "workspace:*",
     "@xmldom/xmldom": "^0.8.15",
     "better-sqlite3": "^13.0.3",
     "csv-parse": "^7.0.3",

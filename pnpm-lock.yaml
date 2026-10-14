@@ -413,6 +413,9 @@ importers:
       '@suite/ssh':
         specifier: workspace:*
         version: link:../ssh
+      '@suite/ui-kit':
+        specifier: workspace:*
+        version: link:../ui-kit
       '@xmldom/xmldom':
         specifier: ^0.8.15
         version: 0.8.15
