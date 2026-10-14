@@ -22,10 +22,19 @@ export type Mix = keyof typeof MIXES;
 export const MIX_ORDER = Object.keys(MIXES) as Mix[];
 
 /**
+ * Origins added after the snapshot was taken. They have no pre-F3 decisions to reproduce; each one's own work package
+ * tests it (`startup`: WP 10.5, which the spec says is allowed or rejected at every level and never confirmed).
+ */
+export const ORIGINS_AFTER_SNAPSHOT = ['startup'] as const satisfies readonly SafetyOrigin[];
+
+/** The origins the snapshot covers. */
+export type SnapshotOrigin = Exclude<SafetyOrigin, (typeof ORIGINS_AFTER_SNAPSHOT)[number]>;
+
+/**
  * environment → level → origin → one letter per mix, in MIX_ORDER: a allow, c confirm, t confirm with the typed
  * connection name, r READ_ONLY_VIOLATION.
  */
-export const DECISIONS: Record<EnvironmentTag, Record<SafeModeLevel, Record<SafetyOrigin, string>>> = {
+export const DECISIONS: Record<EnvironmentTag, Record<SafeModeLevel, Record<SnapshotOrigin, string>>> = {
   local: {
     off: {
       editor: 'aaaaaaaa',
