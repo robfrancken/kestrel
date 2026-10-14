@@ -146,6 +146,20 @@ describe('requireApproval: every rung, for every risk class (Review Focus 1)', (
     expect(requests[0]).toMatchObject({ rung: 'typed', typed: { expected: 'web-1' } });
   });
 
+  it('typed with an empty context name types the target instead', async () => {
+    const { store, requests, protection } = setup(() => ({
+      kind: 'confirm',
+      confirmed: true,
+      typedText: '',
+    }));
+    store.settings.set('safety.ladder', ladderWith('production', { execute: 'typed' }));
+    const blank = request({ context: { tag: 'production', name: ' ' } });
+    expect(await rejection(protection.requireApproval(blank, windowA))).toMatchObject({
+      code: 'PROMPT_CANCELLED',
+    });
+    expect(requests[0]).toMatchObject({ typed: { expected: 'web-1' } });
+  });
+
   it('a preview matches only its applet, class and target', async () => {
     const { store, protection } = setup();
     store.settings.set('safety.ladder', ladderWith('production', { execute: 'preview' }));

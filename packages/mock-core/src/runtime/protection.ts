@@ -177,7 +177,10 @@ export async function requireApproval(
   const parsed = ApprovalRequestSchema.safeParse(input);
   if (!parsed.success) throw invalidInput('the approval request', parsed.error);
   const request = parsed.data;
-  const { policy, environment, typed } = effective(mock, request.context);
+  const resolved = effective(mock, request.context);
+  const { policy, environment } = resolved;
+  // Typed confirmation never degrades to a plain confirm: a blank name types the target instead.
+  const typed = resolved.typed.trim() === '' ? request.target : resolved.typed;
   const rung = policy.rungs[request.riskClass];
   const source = policy.sources[request.riskClass];
   const approvalId = `apr_${mock.id()}`;
