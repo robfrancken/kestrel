@@ -1,12 +1,26 @@
-import { BUILTIN_THEME_IDS } from '@suite/contracts';
+import { BUILTIN_THEME_IDS, type ThemeProblem } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { BUILTIN_THEMES, BUILTIN_VALIDATION } from '../builtins';
 import { contrastRatio, parseColor, toOklch, type Rgba } from '../color';
-import { validateTheme } from '../validate';
+import { LEGACY_PALETTE_IDS } from '../interim';
+import { DESIGN_NON_TEXT_PAIRS, DESIGN_TEXT_PAIRS, validateTheme } from '../validate';
 
 // Theming design §4 (TH5): every built-in passes the validator with no problems; the high-contrast ones at 7:1 with
 // borders that must meet 3:1 too. The T2 plan's Review Focus 4: production stays red in every built-in.
+// Design-language D2: the legacy palettes keep passing the theming spec's rules, not yet the design language's, until
+// D5 writes them on the ladder (D5 deletes that branch).
+
+const DESIGN_PAIRS = new Set(
+  [...DESIGN_TEXT_PAIRS, ...DESIGN_NON_TEXT_PAIRS].map(([key, against]) => `${key}/${against}`),
+);
+
+/** A problem from a rule the design language added (D2). */
+const isDesignRule = (p: ThemeProblem): boolean =>
+  DESIGN_PAIRS.has(`${p.key}/${p.against}`) ||
+  p.code === 'envWash' ||
+  (p.code === 'envContrast' && p.key.endsWith('-text')) ||
+  (p.code === 'envHue' && p.key === 'env.production-text');
 
 const parse = (value: string): Rgba => {
   const color = parseColor(value);
@@ -19,7 +33,7 @@ describe.each(BUILTIN_THEME_IDS)('the %s theme', (id) => {
 
   it('passes the validator', () => {
     const { problems } = validateTheme(theme, theme, BUILTIN_VALIDATION[id]);
-    expect(problems).toEqual([]);
+    expect(LEGACY_PALETTE_IDS.has(id) ? problems.filter((p) => !isDesignRule(p)) : problems).toEqual([]);
   });
 
   it('keeps production red, readable and visible', () => {

@@ -30,7 +30,16 @@ describe('fixture connections and drivers', () => {
   });
 
   it('defines the five scenarios of spec 03 §13', () => {
-    expect([...SCENARIO_NAMES]).toEqual(['default', 'empty', 'huge', 'slow', 'errors', 'projects', 'code']);
+    expect([...SCENARIO_NAMES]).toEqual([
+      'default',
+      'empty',
+      'huge',
+      'slow',
+      'errors',
+      'projects',
+      'code',
+      'themes',
+    ]);
     expect(Object.keys(SCENARIOS).sort()).toEqual([...SCENARIO_NAMES].sort());
   });
 });

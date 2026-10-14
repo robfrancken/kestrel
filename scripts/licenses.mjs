@@ -18,6 +18,21 @@ export const ALLOWED_LICENSES = new Set([
  */
 export const PACKAGE_EXCEPTIONS = {};
 
+/** Licences allowed for font files only (design-language DL5). */
+export const FONT_LICENSES = new Set(['OFL-1.1']);
+
+/**
+ * Packages that ship nothing but font files, with the reason. A package with a FONT_LICENSES licence must be listed.
+ * @type {Readonly<Record<string, string>>}
+ */
+export const FONT_PACKAGES = {
+  '@fontsource-variable/geist': 'Geist, the UI font (design language DL5): woff2 files and CSS only',
+  '@fontsource-variable/geist-mono':
+    'Geist Mono, the code and data font (design language DL5): woff2 files and CSS only',
+};
+
+const WITH_FONT_LICENSES = new Set([...ALLOWED_LICENSES, ...FONT_LICENSES]);
+
 /**
  * True when an SPDX expression is acceptable: some OR alternative whose AND terms are all allowed.
  * @param {string} expression e.g. "MIT", "(MIT OR Apache-2.0)", "Apache-2.0 AND MIT"
@@ -32,19 +47,23 @@ export function isLicenseAllowed(expression, allowed = ALLOWED_LICENSES) {
 }
 
 /**
- * Packages from `pnpm licenses list --prod --json` whose licence is outside the policy.
+ * Packages from `pnpm licenses list --prod --json` whose licence is outside the policy. A font licence (OFL-1.1) is
+ * allowed only for the packages in `fonts`.
  * @param {Record<string, { name: string, versions: string[] }[]>} report
  * @param {Readonly<Record<string, string>>} [exceptions]
+ * @param {Readonly<Record<string, string>>} [fonts]
  * @returns {{ name: string, versions: string[], license: string }[]}
  */
-export function findDisallowed(report, exceptions = PACKAGE_EXCEPTIONS) {
+export function findDisallowed(report, exceptions = PACKAGE_EXCEPTIONS, fonts = FONT_PACKAGES) {
   /** @type {{ name: string, versions: string[], license: string }[]} */
   const problems = [];
   for (const [license, packages] of Object.entries(report)) {
     if (isLicenseAllowed(license)) continue;
+    const fontLicense = isLicenseAllowed(license, WITH_FONT_LICENSES);
     for (const pkg of packages) {
-      if (!Object.hasOwn(exceptions, pkg.name))
-        problems.push({ name: pkg.name, versions: pkg.versions, license });
+      if (Object.hasOwn(exceptions, pkg.name)) continue;
+      if (fontLicense && Object.hasOwn(fonts, pkg.name)) continue;
+      problems.push({ name: pkg.name, versions: pkg.versions, license });
     }
   }
   return problems.sort((a, b) => a.name.localeCompare(b.name));
@@ -80,6 +99,21 @@ export const BUNDLED_WORKS = [
     notice: 'Copyright (c) 2023 Dracula Theme',
     url: 'https://github.com/dracula/dracula-theme',
     files: ['packages/ui-kit/src/themes/dracula.ts'],
+  },
+  {
+    // Test fixtures only (the VS Code theme importer's tests); nothing of it ships.
+    name: 'VS Code themes',
+    license: 'MIT',
+    notice: 'Copyright (c) 2015 - present Microsoft Corporation',
+    url: 'https://github.com/microsoft/vscode',
+    files: [
+      'packages/core/test/themes/fixtures/vscode/NOTICE',
+      'packages/core/test/themes/fixtures/vscode/dark_plus.json',
+      'packages/core/test/themes/fixtures/vscode/dark_vs.json',
+      'packages/core/test/themes/fixtures/vscode/light_plus.json',
+      'packages/core/test/themes/fixtures/vscode/light_vs.json',
+      'packages/core/test/themes/fixtures/vscode/solarized-light-color-theme.json',
+    ],
   },
 ];
 

@@ -3,24 +3,28 @@ import { describe, expect, it } from 'vitest';
 
 import { BUILTIN_THEMES } from '../builtins';
 import { dracula } from '../dracula';
-import { graphite } from '../graphite';
-import { graphiteLight } from '../graphite-light';
 import { hcDark } from '../hc-dark';
 import { hcLight } from '../hc-light';
-import { PENDING_THEME_IDS, READY_THEME_IDS, withInterimTokens, type LegacyTheme } from '../interim';
+import {
+  LEGACY_PALETTE_IDS,
+  PENDING_THEME_IDS,
+  READY_THEME_IDS,
+  withInterimTokens,
+  type LegacyTheme,
+} from '../interim';
 import { nord } from '../nord';
 import { solarizedDark } from '../solarized-dark';
 import { solarizedLight } from '../solarized-light';
 
-// Design-language D1 (plan Task 4): until D2 and D5 author every built-in on the ladder, the tokens D1 added are
-// derived from each theme's own, and the five new ids are copies of their kind's Graphite twin. Nothing looks
-// different: no existing token changes.
+// Design-language D1 (plan Task 4): until D5 authors every built-in on the ladder (D2 did the Graphite twins), the
+// tokens D1 added are derived from each legacy palette's own, and the five new ids are copies of their kind's Graphite
+// twin. Nothing looks different: no existing token changes.
 
 const TAGS = EnvironmentTagSchema.options;
 
 describe.each([
-  ['a light theme', graphiteLight, '#0000001f'],
-  ['a dark theme', graphite, '#00000099'],
+  ['a light theme', solarizedLight, '#0000001f'],
+  ['a dark theme', nord, '#00000099'],
 ] as const)('withInterimTokens on %s', (_, legacy, shadow) => {
   const theme = withInterimTokens(legacy);
   const { tokens } = legacy;
@@ -56,14 +60,12 @@ describe.each([
 
 describe('withInterimTokens', () => {
   it("throws when an environment colour isn't #rrggbb", () => {
-    const legacy: LegacyTheme = { ...graphite, env: { ...graphite.env, local: 'oklch(0.5 0 0)' } };
+    const legacy: LegacyTheme = { ...nord, env: { ...nord.env, local: 'oklch(0.5 0 0)' } };
     expect(() => withInterimTokens(legacy)).toThrow(/env\.local/);
   });
 });
 
 const LEGACY = {
-  graphite,
-  'graphite-light': graphiteLight,
   'hc-light': hcLight,
   'hc-dark': hcDark,
   'solarized-light': solarizedLight,
@@ -73,11 +75,15 @@ const LEGACY = {
 } satisfies Partial<Record<BuiltinThemeId, LegacyTheme>>;
 
 describe('the built-ins on interim values', () => {
-  it("are the design language's thirteen, five of them pending", () => {
+  it("are the design language's thirteen: the Graphite twins, five pending and six legacy palettes", () => {
     expect(Object.keys(BUILTIN_THEMES)).toEqual([...BUILTIN_THEME_IDS]);
     expect([...PENDING_THEME_IDS]).toEqual(['indigo', 'daylight', 'glacier', 'plum', 'paper']);
-    for (const id of BUILTIN_THEME_IDS) expect(id in LEGACY !== PENDING_THEME_IDS.has(id), id).toBe(true);
-    expect(READY_THEME_IDS).toEqual(Object.keys(LEGACY));
+    expect([...LEGACY_PALETTE_IDS]).toEqual(Object.keys(LEGACY));
+    for (const id of BUILTIN_THEME_IDS) {
+      const kinds = [id.startsWith('graphite'), PENDING_THEME_IDS.has(id), LEGACY_PALETTE_IDS.has(id)];
+      expect(kinds.filter(Boolean), id).toHaveLength(1);
+    }
+    expect(READY_THEME_IDS).toEqual(['graphite', 'graphite-light', ...Object.keys(LEGACY)]);
   });
 
   it.each(Object.entries(LEGACY))('%s is withInterimTokens of its file', (id, legacy) => {

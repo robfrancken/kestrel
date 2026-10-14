@@ -33,9 +33,9 @@ describe('theme (acceptance criterion 6)', () => {
     expect(highlightStyle.module?.getRules()).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(|hsl\(|oklch\(/i);
   });
 
-  it('applies the font settings, with the system monospace stack by default', () => {
+  it('applies the font settings, with the ui-kit mono stack (Geist Mono) by default', () => {
     expect(JSON.stringify(editorTheme(SETTINGS).spec)).toContain(JSON.stringify(MONOSPACE).slice(1, -1));
-    expect(MONOSPACE).toMatch(/^ui-monospace, "SF Mono", "Cascadia Mono", Consolas/);
+    expect(MONOSPACE).toBe('var(--suite-font-mono, ui-monospace, monospace)');
     const custom = JSON.stringify(editorTheme({ ...SETTINGS, fontFamily: 'Fira Code', fontSize: 16 }).spec);
     expect(custom).toContain('\\"Fira Code\\", monospace');
     expect(custom).toContain('16px');

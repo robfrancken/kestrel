@@ -16,20 +16,18 @@ import { solarizedDark } from './solarized-dark';
 import { solarizedLight } from './solarized-light';
 import type { ValidateOptions } from './validate';
 
-// The thirteen built-in themes (design-language design DL3), complete: every token of every group is set. Until
-// design-language D2 and D5 they carry interim values (interim.ts).
-
-const graphiteTheme = withInterimTokens(graphite);
-const graphiteLightTheme = withInterimTokens(graphiteLight);
+// The thirteen built-in themes (design-language design DL3), complete: every token of every group is set. The
+// Graphite twins are written on the ladder (ladder.ts); until design-language D5 the others carry interim values
+// (interim.ts).
 
 export const BUILTIN_THEMES: Readonly<Record<BuiltinThemeId, ResolvedTheme>> = {
-  graphite: graphiteTheme,
-  'graphite-light': graphiteLightTheme,
-  indigo: pendingCopy(graphiteTheme, 'indigo', 'Indigo night'),
-  daylight: pendingCopy(graphiteLightTheme, 'daylight', 'Daylight'),
-  glacier: pendingCopy(graphiteTheme, 'glacier', 'Glacier'),
-  plum: pendingCopy(graphiteTheme, 'plum', 'Plum'),
-  paper: pendingCopy(graphiteLightTheme, 'paper', 'Paper'),
+  graphite,
+  'graphite-light': graphiteLight,
+  indigo: pendingCopy(graphite, 'indigo', 'Indigo night'),
+  daylight: pendingCopy(graphiteLight, 'daylight', 'Daylight'),
+  glacier: pendingCopy(graphite, 'glacier', 'Glacier'),
+  plum: pendingCopy(graphite, 'plum', 'Plum'),
+  paper: pendingCopy(graphiteLight, 'paper', 'Paper'),
   'hc-light': withInterimTokens(hcLight),
   'hc-dark': withInterimTokens(hcDark),
   'solarized-light': withInterimTokens(solarizedLight),

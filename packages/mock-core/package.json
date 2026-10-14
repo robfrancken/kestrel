@@ -14,6 +14,7 @@
     "@suite/brand": "workspace:*",
     "@suite/contracts": "workspace:*",
     "@suite/rpc": "workspace:*",
-    "@suite/sql-tools": "workspace:*"
+    "@suite/sql-tools": "workspace:*",
+    "@suite/ui-kit": "workspace:*"
   }
 }

@@ -10,6 +10,9 @@ describe('input wrappers', () => {
     expectWrapperForwards(CommonInput, InnerInput);
   });
   it('CommonInput applies its defaults from DEFAULTS.md', () => {
-    expectWrapperDefaults(CommonInput, InnerInput, { props: {}, class: 'h-8' });
+    expectWrapperDefaults(CommonInput, InnerInput, {
+      props: {},
+      class: 'h-8 border-line-strong bg-surface-1 dark:bg-surface-1',
+    });
   });
 });

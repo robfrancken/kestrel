@@ -5,12 +5,12 @@ Kestrel's UI components and theme: every shadcn-vue component, used only through
 
 ## Public API
 
-| Import                     | What you get                                                                                                                                                                                |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@suite/ui-kit`            | Every `Common*` wrapper (`CommonButton`, `CommonDialogContent`…), prefixed helpers (`commonButtonVariants`, `useCommonSidebar`), prefixed types (`CommonButtonVariants`), and `cn()`        |
-| `@suite/ui-kit/styles.css` | Tailwind v4 with every token: shadcn colors, environment colors, grid and editor tokens, typography, density                                                                                |
-| `@suite/ui-kit/gallery`    | `UiGallery`, which renders a demo of every component family                                                                                                                                 |
-| `@suite/ui-kit/themes`     | The eight built-in themes, `resolveTheme`, `validateTheme`, colour and contrast maths, and `applyThemeToElement`. No Vue and no DOM at load, so the core can import it (theming design §10) |
+| Import                     | What you get                                                                                                                                                                                                  |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@suite/ui-kit`            | Every `Common*` wrapper (`CommonButton`, `CommonDialogContent`…), prefixed helpers (`commonButtonVariants`, `useCommonSidebar`), prefixed types (`CommonButtonVariants`), and `cn()`                          |
+| `@suite/ui-kit/styles.css` | Tailwind v4 with every token: shadcn colors, environment colors, grid and editor tokens, typography, density                                                                                                  |
+| `@suite/ui-kit/gallery`    | `UiGallery`, which renders a demo of every component family                                                                                                                                                   |
+| `@suite/ui-kit/themes`     | The thirteen built-in themes, `ladderTheme`, `resolveTheme`, `validateTheme`, colour and contrast maths, and `applyThemeToElement`. No Vue and no DOM at load, so the core can import it (theming design §10) |
 
 Never import `@suite/ui-kit/ui/...` or anything under `src/ui`: the `suite/boundaries` lint rule and
 `pnpm ui:check` both reject it.
@@ -22,6 +22,26 @@ Never import `@suite/ui-kit/ui/...` or anything under `src/ui`: the `suite/bound
   controls (compact is the default). Set `--suite-ui-font-size` from the `appearance.uiFontSize` setting, and
   `--accent-window` to the connection or environment color.
 - **Icons.** shadcn-vue parts use `@lucide/vue`; use it in new code too.
+- **The colour ladder** (design-language design §2.2). Every theme is written on sixteen rungs with `ladderTheme()`
+  (`src/themes/ladder.ts`), which fills shadcn's tokens from them. Each rung is a Tailwind colour:
+
+  | Rung                                  | Token (`THEME_LADDER`)                             | Classes                                      |
+  | ------------------------------------- | -------------------------------------------------- | -------------------------------------------- |
+  | `frame`                               | `--sidebar`                                        | `bg-frame`: window, rail, sidebars           |
+  | `surface-1`                           | `--card`                                           | `bg-surface-1`: cards, inputs, menus         |
+  | `surface-2`                           | `--background`                                     | `bg-surface-2`: the main inset panel         |
+  | `surface-3`                           | `--accent`                                         | `bg-surface-3`: hover, selected tree row     |
+  | `line` / `line-strong` / `line-faint` | `--border` / `--input` / `--line-faint`            | `border-line`, `border-line-strong`, …       |
+  | `text` / `text-2` / `text-3`          | `--foreground` / `--muted-foreground` / `--text-3` | `text-text`, `text-text-2`, `text-text-3`    |
+  | `accent`                              | `--accent-strong`                                  | `text-accent-strong`, `bg-accent-strong`     |
+  | `accent-soft` / `accent-ring`         | `--accent-soft` / `--accent-ring`                  | `bg-accent-soft`, `ring-accent-ring`         |
+  | `primary` / `primary-foreground`      | `--primary` / `--primary-foreground`               | `bg-primary text-primary-foreground`         |
+  | `selection-bar`                       | `--selection-bar`                                  | `border-selection-bar`: the selected row/tab |
+
+  The spec's `accent` rung is `accent-strong`: `bg-accent` stays shadcn's hover surface (`surface-3`). Status pills
+  use `success` / `warning` / `neutral` / `danger` with their `-soft` fills; environment cues use `env-<tag>`,
+  `-soft`, `-border` and `-text`.
+
 - **Linting `.vue` imports.** A package that imports wrappers from `.ts` files needs a `*.vue` module declaration for
   typescript-eslint, like [`src/vue-shims.d.ts`](src/vue-shims.d.ts).
 
@@ -48,7 +68,8 @@ header: `pnpm ui:wrap` then never overwrites it. Prefer an entry in `scripts/def
 - `src/ui/`: the shadcn-vue CLI's output (generated).
 - `src/common/`: the wrappers, one folder per component family, each with a generated smoke test (generated).
 - `src/gallery/`: `UiGallery` and one demo per family in `demos/`.
-- `src/styles.css`: the tokens, with Light in `:root` and Dark in `.dark`. `src/lib/utils.ts`: `cn()`.
+- `src/styles.css`: the tokens, with Graphite Light in `:root` and Graphite in `.dark`; `src/fonts.css`: Geist and
+  Geist Mono. `src/lib/utils.ts`: `cn()`.
 - `src/themes/`: one file per built-in theme, the validator and the colour maths (`@suite/ui-kit/themes`).
 - `scripts/`: `ui:add`, `ui:wrap`, `ui:check` and their tests.
 - `test/`: the wrapper test helper, contrast, theme-CSS, lint-fixture and defaults checks, the type test, the gallery test.
