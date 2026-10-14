@@ -1,9 +1,10 @@
 import { z } from 'zod';
 
 // Theming design §3 and §5: the token lists, theme ids and the wire shapes of themes. The token lists are the single
-// source of truth for tokens: built-in themes, `styles.css` and the validator are all checked against them.
+// source of truth for tokens: built-in themes, `styles.css` and the validator are all checked against them. The
+// design language (design-language design §2.2) only appends to them, so T1's tokens keep their order.
 
-/** UI tokens, written as `--<token>` (shadcn's names plus `warning` and `success`). */
+/** UI tokens, written as `--<token>` (shadcn's names plus `warning` and `success`, then the design language's). */
 export const UI_TOKENS = [
   'background',
   'foreground',
@@ -38,6 +39,22 @@ export const UI_TOKENS = [
   'sidebar-ring',
   'warning',
   'success',
+  // Design-language design §2.2. Ladder rungs shadcn already has stay on shadcn's tokens (THEME_LADDER), so no role
+  // gets two tokens: the spec's `accent` rung is `accent-strong`, its `status-success` / `status-warning` are
+  // `success` / `warning`, and `shadow` is the overlay shadow's colour (its geometry is CSS).
+  'text-3',
+  'line-faint',
+  'accent-strong',
+  'accent-soft',
+  'accent-ring',
+  'selection-bar',
+  'success-soft',
+  'warning-soft',
+  'danger',
+  'danger-soft',
+  'neutral',
+  'neutral-soft',
+  'shadow',
 ] as const;
 
 /** SQL editor tokens, written as `--editor-<token>`. */
@@ -79,12 +96,51 @@ export const ENV_TOKENS = [
   'staging-foreground',
   'production',
   'production-foreground',
+  // Design-language design §3 item 5, the environment cues: `-soft` fills the pill and washes the title bar,
+  // `-border` outlines the pill and rings its dot, `-text` is the pill's text.
+  'local-soft',
+  'local-border',
+  'local-text',
+  'development-soft',
+  'development-border',
+  'development-text',
+  'testing-soft',
+  'testing-border',
+  'testing-text',
+  'staging-soft',
+  'staging-border',
+  'staging-text',
+  'production-soft',
+  'production-border',
+  'production-text',
 ] as const;
 
 export type UiToken = (typeof UI_TOKENS)[number];
 export type EditorToken = (typeof EDITOR_TOKENS)[number];
 export type GridToken = (typeof GRID_TOKENS)[number];
 export type EnvToken = (typeof ENV_TOKENS)[number];
+
+/** The design language's colour ladder (design-language design §2.2): each rung and the UI token that holds it. */
+export const THEME_LADDER = {
+  frame: 'sidebar',
+  'surface-1': 'card',
+  'surface-2': 'background',
+  'surface-3': 'accent',
+  line: 'border',
+  'line-strong': 'input',
+  'line-faint': 'line-faint',
+  text: 'foreground',
+  'text-2': 'muted-foreground',
+  'text-3': 'text-3',
+  accent: 'accent-strong',
+  'accent-soft': 'accent-soft',
+  'accent-ring': 'accent-ring',
+  primary: 'primary',
+  'primary-foreground': 'primary-foreground',
+  'selection-bar': 'selection-bar',
+} as const satisfies Readonly<Record<string, UiToken>>;
+
+export type LadderRung = keyof typeof THEME_LADDER;
 
 export type ThemeGroup = 'tokens' | 'editor' | 'grid' | 'env';
 
@@ -199,7 +255,8 @@ export type ThemeProblemCode =
   | 'textContrast'
   | 'nonTextContrast'
   | 'envContrast'
-  | 'envHue';
+  | 'envHue'
+  | 'envWash'; // an environment's `-soft` colour is more than 18 % opaque (design-language design §3 item 5)
 
 export interface ThemeProblem {
   code: ThemeProblemCode;
@@ -297,6 +354,7 @@ export const ThemeProblemCodeSchema = z.enum([
   'nonTextContrast',
   'envContrast',
   'envHue',
+  'envWash',
 ]);
 
 export const ThemeProblemSchema = z.object({

@@ -139,6 +139,25 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.ThemeImportResultSchema>>().toEqualTypeOf<c.ThemeImportResult>();
     expectTypeOf<Out<typeof c.ThemeExistsDataSchema>>().toEqualTypeOf<c.ThemeExistsData>();
     expectTypeOf<Out<typeof c.ThemeInvalidDataSchema>>().toEqualTypeOf<c.ThemeInvalidData>();
+    expectTypeOf<c.LadderRung>().toEqualTypeOf<
+      | 'frame'
+      | 'surface-1'
+      | 'surface-2'
+      | 'surface-3'
+      | 'line'
+      | 'line-strong'
+      | 'line-faint'
+      | 'text'
+      | 'text-2'
+      | 'text-3'
+      | 'accent'
+      | 'accent-soft'
+      | 'accent-ring'
+      | 'primary'
+      | 'primary-foreground'
+      | 'selection-bar'
+    >();
+    expectTypeOf<(typeof c.THEME_LADDER)[c.LadderRung]>().toExtend<c.UiToken>();
   });
 
   it('transfer and the UI types', () => {
