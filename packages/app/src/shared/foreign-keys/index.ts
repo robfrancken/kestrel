@@ -27,3 +27,5 @@ export {
   type ReferenceBlock,
   type ResolvedReference,
 } from './references';
+export { default as ForeignKeyPicker, type PickMove } from './ForeignKeyPicker.vue';
+export { fill, foreignKeyLabels, type ForeignKeyPickerLabels } from './labels';
