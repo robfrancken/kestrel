@@ -1,14 +1,9 @@
-import {
-  BUILTIN_THEME_IDS,
-  type ResolvedTheme,
-  type ThemeId,
-  type ThemeKind,
-  type ThemeProblem,
-} from '@suite/contracts';
-import { BUILTIN_THEMES } from '@suite/ui-kit/themes';
+import type { ResolvedTheme, ThemeId, ThemeKind, ThemeProblem } from '@suite/contracts';
+import { BUILTIN_THEMES, READY_THEME_IDS } from '@suite/ui-kit/themes';
 import { computed, type ComputedRef } from 'vue';
 
-// The themes Settings offers as cards (theming design §3): the built-ins here; theming T3 adds custom themes.
+// The themes Settings offers as cards (theming design §3): the built-ins here, except the five whose palettes arrive
+// with design-language D5; theming T3 adds custom themes.
 
 export interface ThemeOption {
   id: ThemeId;
@@ -18,7 +13,7 @@ export interface ThemeOption {
 }
 
 /** Built-ins pass the validator by test (builtins.test.ts), so they carry no problems. */
-const BUILTIN_OPTIONS: readonly ThemeOption[] = BUILTIN_THEME_IDS.map((id) => ({
+const BUILTIN_OPTIONS: readonly ThemeOption[] = READY_THEME_IDS.map((id) => ({
   id,
   theme: BUILTIN_THEMES[id],
   source: 'builtin',

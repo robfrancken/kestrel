@@ -11,6 +11,25 @@ import { freshDataDir, launch, mainHook, removeDataDir } from './launch';
 const readState = (dataDir: string): { windows: { id: string }[] } =>
   JSON.parse(readFileSync(path.join(dataDir, 'windows.json'), 'utf8')) as { windows: { id: string }[] };
 
+test('a dev build loads the app icon from build/icons for the Dock or the windows (app-icon.ts)', async () => {
+  const dataDir = freshDataDir();
+  try {
+    const app = await launch(dataDir);
+    try {
+      await app.firstWindow();
+      const icon = await mainHook(app, 'appIcon');
+      expect(icon.path).toBe(path.resolve(__dirname, '../build/icons/512x512.png'));
+      expect(icon.loads).toBe(true);
+      expect(icon.dock).toBe(process.platform === 'darwin');
+      expect(icon.window).toBe(process.platform !== 'darwin');
+    } finally {
+      await app.close();
+    }
+  } finally {
+    removeDataDir(dataDir);
+  }
+});
+
 test('window bounds and ids are restored after a relaunch', async () => {
   const dataDir = freshDataDir();
   const bounds = { x: 120, y: 140, width: 1000, height: 700 };

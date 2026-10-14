@@ -25,5 +25,10 @@
       "name": "Airlock",
       "descriptor": "Test & approve"
     }
+  },
+  "icon": {
+    "mark": "profile",
+    "style": "midnight",
+    "colour": "blue"
   }
 }

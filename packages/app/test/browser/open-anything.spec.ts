@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { openApp, startMockApp, type MockApp } from './_harness';
+import { expectArrowKeysKeepHighlightInView, openApp, startMockApp, type MockApp } from './_harness';
 
 // WP 2.1 acceptance criterion 5 in a real browser: Open Anything finds a connection, a table by fuzzy input and a
 // saved query, runs their default actions, and `>` switches to the command palette. Screenshots in test-results/.
@@ -61,6 +61,24 @@ test('finds and opens a connection, a table and a saved query; > switches to com
   await palette(page, '>');
   await expect(page.getByTestId('shell.palette.input')).toBeVisible();
   await expect(page.getByTestId('openAnything.input')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('keeps the highlighted item in view while the arrow keys move it, wrapping both ways', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  // The huge scenario's bulk schema fills the list: `table_0` matches 50 of its tables.
+  await openApp(page, app, { scenario: 'huge', errors });
+  await palette(page, 'prod-eu');
+  await expect(page.getByTestId(`openAnything.item.connection.${PROD_EU}`)).toBeVisible();
+  await page.keyboard.press('Enter');
+  await answerOpenPrompts(page);
+  await expect(page.getByTestId('explorer.header.name')).toHaveText('prod-eu');
+
+  await palette(page, 'table_0');
+  await expect(page.getByTestId('openAnything.item.object.bulk.table_00001')).toBeVisible();
+  await expectArrowKeysKeepHighlightInView(page, page.getByTestId('openAnything.list'));
   expect(errors).toEqual([]);
 });
 

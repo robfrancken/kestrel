@@ -1,4 +1,4 @@
-import type { ResolvedTheme } from '@suite/contracts';
+import type { LegacyTheme } from './interim';
 
 // High contrast dark: white on black, text at 7:1 or more (WCAG AAA), borders and focus rings at 3:1 or more, and
 // brighter environment colours (theming design §2 TH2, §10).
@@ -76,4 +76,4 @@ export const hcDark = {
     production: '#f87171',
     'production-foreground': '#000000',
   },
-} as const satisfies ResolvedTheme;
+} as const satisfies LegacyTheme;

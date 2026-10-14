@@ -1,5 +1,5 @@
 import {
-  ENV_TOKENS,
+  EnvironmentTagSchema,
   THEME_GROUPS,
   type ResolvedTheme,
   type Theme,
@@ -9,7 +9,7 @@ import {
   type ThemeProblem,
 } from '@suite/contracts';
 
-import { isBuiltinThemeId } from './builtins';
+import { builtinTheme, isBuiltinThemeId } from './builtins';
 import { contrastRatio, over, parseColor, toOklch, type Rgba } from './color';
 import { resolveTheme } from './resolve';
 
@@ -36,7 +36,7 @@ export const TEXT_PAIRS = [
   ['tokens.success', 'tokens.background'],
 ] as const satisfies readonly (readonly [text: string, background: string])[];
 
-const ENV_TAGS = ENV_TOKENS.filter((token) => !token.endsWith('-foreground'));
+const ENV_TAGS = EnvironmentTagSchema.options;
 
 /** Non-text colours that must stand out from the background at 3:1 (WCAG 1.4.11). */
 export const NON_TEXT_PAIRS: readonly (readonly [string, string])[] = [
@@ -103,7 +103,8 @@ export function validateTheme(
     if (!TOP_LEVEL.has(key)) problems.push(problem('unknownKey', key));
   }
 
-  if ('extends' in input && input.extends !== undefined && !isBuiltinThemeId(input.extends)) {
+  // A retired id (`light`, `dark`) is a known base: it reads as its Graphite twin.
+  if ('extends' in input && input.extends !== undefined && builtinTheme(input.extends) === null) {
     problems.push(problem('unknownBase', 'extends'));
   }
 

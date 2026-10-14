@@ -72,6 +72,8 @@ export function showFatalScreen(options: {
   onRestart(): void;
   /** The clipboard; test builds pass a fake so tests never touch the user's clipboard. */
   writeClipboard?(text: string): void;
+  /** The window's icon, where the platform takes it from the window (app-icon.ts). */
+  icon?: string;
 }): FatalScreen {
   const window = new BrowserWindow({
     width: 560,
@@ -79,6 +81,7 @@ export function showFatalScreen(options: {
     resizable: false,
     minimizable: false,
     title: t('fatal.title'),
+    ...(options.icon ? { icon: options.icon } : {}),
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false },
   });
   const load = (copied: boolean): void => {
