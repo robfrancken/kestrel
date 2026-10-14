@@ -1,13 +1,19 @@
-import type { Theme, ThemeFile, ThemeId, ThemeProblem } from '@suite/contracts';
+import {
+  EnvironmentTagSchema,
+  type Theme,
+  type ThemeFile,
+  type ThemeId,
+  type ThemeProblem,
+} from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { BUILTIN_THEMES } from '../builtins';
 import { NON_TEXT_PAIRS, TEXT_PAIRS, validateTheme } from '../validate';
 
-const light = BUILTIN_THEMES.light;
-const dark = BUILTIN_THEMES.dark;
+const light = BUILTIN_THEMES['graphite-light'];
+const dark = BUILTIN_THEMES.graphite;
 
-/** A custom theme over `light` that changes only what's given. */
+/** A custom theme over Graphite Light that changes only what's given. */
 const custom = (overrides: Partial<Theme> = {}): Theme => ({
   id: 'custom:test',
   name: 'Test',
@@ -15,6 +21,8 @@ const custom = (overrides: Partial<Theme> = {}): Theme => ({
   tokens: {},
   ...overrides,
 });
+
+const TAGS = EnvironmentTagSchema.options;
 
 const codes = (problems: ThemeProblem[]): string[] => problems.map((p) => `${p.code} ${p.key}`);
 
@@ -59,6 +67,11 @@ describe('validateTheme', () => {
     it('accepts a built-in or no extends', () => {
       expect(validateTheme(file('nord'), BUILTIN_THEMES.nord).problems).toEqual([]);
       expect(validateTheme(file(), dark).problems).toEqual([]);
+    });
+
+    it('accepts a retired id, which reads as its Graphite twin (design-language design DL3)', () => {
+      expect(validateTheme(file('dark'), dark).problems).toEqual([]);
+      expect(validateTheme(file('light'), light).problems).toEqual([]);
     });
   });
 
@@ -241,6 +254,20 @@ describe('validateTheme', () => {
     it('accepts reds on both sides of 0°', () => {
       expect(validateTheme(custom({ env: { production: '#c4123a' } }), light).problems).toEqual([]); // ≈ 18°
       expect(validateTheme(custom({ env: { production: '#c0136a' } }), light).problems).toEqual([]); // ≈ 359°
+    });
+
+    // The D1 plan's Review Focus 4: ENV_TOKENS also lists each tag's cue tokens, which are not tags.
+    it('checks exactly the five environment tags', () => {
+      const { problems } = validateTheme(custom({ env: { 'local-soft': '#000000' } }), light);
+      expect(problems).toEqual([]);
+      // Every tag white with white badge text: each tag fails both rules once, and nothing else is a tag.
+      const white = Object.fromEntries(
+        TAGS.flatMap((tag) => [tag, `${tag}-foreground`]).map((k) => [k, '#ffffff']),
+      );
+      const { problems: all } = validateTheme(custom({ env: white }), light);
+      const keys = (code: string) => all.filter((p) => p.code === code).map((p) => p.key);
+      expect(keys('nonTextContrast')).toEqual(TAGS.map((tag) => `env.${tag}`));
+      expect(keys('envContrast')).toEqual(TAGS.map((tag) => `env.${tag}-foreground`));
     });
 
     it("reports a built-in's own problems without replacing anything", () => {

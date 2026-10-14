@@ -1,4 +1,4 @@
-import type { ResolvedTheme } from '@suite/contracts';
+import type { LegacyTheme } from './interim';
 
 // A dark theme in the style of Dracula, our own palette derived from Dracula's. MIT licence,
 // https://github.com/dracula/dracula-theme: Copyright (c) 2023 Dracula Theme
@@ -76,4 +76,4 @@ export const dracula = {
     production: '#ff6e6e',
     'production-foreground': '#21222c',
   },
-} as const satisfies ResolvedTheme;
+} as const satisfies LegacyTheme;

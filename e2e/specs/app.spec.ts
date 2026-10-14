@@ -306,6 +306,8 @@ test('the settings UI covers every setting', { tag: ['@APP-8'] }, async ({ page,
     'appearance.darkTheme',
     'code.timeoutSeconds', // the code applet's settings section arrives with WP 8.4
     'code.phpBinary',
+    'appearance.shape', // the shape and reduced-motion controls arrive with WP 12.2 (design language D2)
+    'appearance.reducedMotion',
   ]);
   const keys = Object.keys(await core.settings.get())
     .filter((key) => !notYetEditable.has(key))

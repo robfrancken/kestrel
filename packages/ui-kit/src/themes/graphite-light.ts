@@ -1,10 +1,11 @@
-import type { ResolvedTheme } from '@suite/contracts';
+import type { LegacyTheme } from './interim';
 
-// Light: shadcn-vue's neutral theme, as styles.css's `:root` declares it (the first paint before scripts run, kept
-// equal by test/themes-css.test.ts). `ring` is darker than shadcn's so focus rings meet 3:1 (theming design §10).
-export const light = {
-  id: 'light',
-  name: 'Light',
+// Interim: the theming spec's Light values until design-language D2 brings the Graphite Light palette. shadcn-vue's
+// neutral theme, as styles.css's `:root` declares it (the first paint before scripts run, kept equal by
+// test/themes-css.test.ts). `ring` is darker than shadcn's so focus rings meet 3:1 (theming design §10).
+export const graphiteLight = {
+  id: 'graphite-light',
+  name: 'Graphite Light',
   kind: 'light',
   tokens: {
     background: 'oklch(1 0 0)',
@@ -76,4 +77,4 @@ export const light = {
     production: '#dc2626',
     'production-foreground': '#ffffff',
   },
-} as const satisfies ResolvedTheme;
+} as const satisfies LegacyTheme;
