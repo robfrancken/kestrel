@@ -1,6 +1,3 @@
-import { tmpdir } from 'node:os';
-import path from 'node:path';
-
 import { DEFAULT_SAFETY_LADDER, type SafetyLadder } from '@suite/contracts';
 import { createCoreClient, createMemoryPair, type OriginPort } from '@suite/rpc';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -34,7 +31,7 @@ async function setup() {
       response: { kind: 'confirm', confirmed: true, ...(typedText === undefined ? {} : { typedText }) },
     });
   });
-  const project = await core.projects.create({ rootPath: path.join(tmpdir(), 'suite-mock-ladder', 'shop') });
+  const project = await core.projects.create({ rootPath: '/tmp/suite-mock-ladder/shop' });
   await core.projects.update({
     projectId: project.id,
     patch: {
@@ -82,10 +79,9 @@ describe('requireApproval in the mock: every rung, for every risk class', () => 
   it('a tag-only context types the name it was given; staging asks for code runs, local never', async () => {
     const t = await setup();
     t.typeText('web-1');
-    t.state.settings['safety.ladder'] = {
-      ...structuredClone(DEFAULT_SAFETY_LADDER),
-      production: { ...DEFAULT_SAFETY_LADDER.production, execute: 'typed' },
-    } as SafetyLadder;
+    const ladder = structuredClone(DEFAULT_SAFETY_LADDER) as SafetyLadder;
+    ladder.production.execute = 'typed';
+    t.state.settings['safety.ladder'] = ladder;
     const request = (tag: 'production' | 'staging' | 'local') => ({
       applet: 'code',
       riskClass: 'execute' as const,

@@ -1,5 +1,3 @@
-import { tmpdir } from 'node:os';
-
 import type { ProjectFile } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -206,7 +204,8 @@ describe('the safety gate in query.run', () => {
 });
 
 describe('team floors in the mock gate (suite principles §4.3)', () => {
-  const ROOT = `${tmpdir()}/suite-mock-floors/shop`.replace(/\/+/g, '/');
+  // The mock takes any folder under the OS temp folder as an empty one.
+  const ROOT = '/tmp/suite-mock-floors/shop';
 
   /** A Project whose file gives `live` a floor, with the local SQLite connection linked to it. */
   async function withFloor(t: ReturnType<typeof setup>, safety: ProjectFile['safety']) {

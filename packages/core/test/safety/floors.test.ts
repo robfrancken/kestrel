@@ -81,7 +81,7 @@ describe('a team floor on the SQL gate', () => {
     });
   });
 
-  it('confirm or preview raises an allowed write to a confirmation', async () => {
+  it('confirm or preview raises an allowed write to a confirmation', () => {
     for (const rung of ['confirm', 'preview'] as const) {
       const { gate } = setup({ environment: 'local', safeMode: 'off' }, team({ write: rung }));
       expect(gate.confirmationFor(input('UPDATE t SET a = 1 WHERE id = 1'))).toMatchObject({
