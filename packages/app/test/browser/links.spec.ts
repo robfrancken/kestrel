@@ -17,6 +17,13 @@ test.afterAll(async () => {
 
 const scheme = brand.executableName;
 
+/** A screenshot once the theme has finished switching (its colours transition). */
+async function shoot(page: Page, path: string, colorScheme: 'light' | 'dark'): Promise<void> {
+  await page.emulateMedia({ colorScheme });
+  await page.waitForTimeout(500);
+  await page.screenshot({ path });
+}
+
 /** The projects scenario with labs.projects on, then the same page opened with a link. */
 async function openWithLink(page: Page, link: string): Promise<void> {
   await openApp(page, app, { scenario: 'projects', settings: { 'labs.projects': true } });
@@ -32,10 +39,8 @@ test('a link shows the sheet, and Open shows the Timeline filtered to its enviro
   await expect(sheet).toBeVisible();
   await expect(page.getByTestId('handoffs.sheet.message')).toContainText('shop · Production');
   await expect(page.getByTestId('projects.timeline')).toHaveCount(0);
-  await page.emulateMedia({ colorScheme: 'light' });
-  await page.screenshot({ path: testInfo.outputPath('link-sheet-light.png') });
-  await page.emulateMedia({ colorScheme: 'dark' });
-  await page.screenshot({ path: testInfo.outputPath('link-sheet-dark.png') });
+  await shoot(page, testInfo.outputPath('link-sheet-light.png'), 'light');
+  await shoot(page, testInfo.outputPath('link-sheet-dark.png'), 'dark');
 
   await page.getByTestId('handoffs.sheet.open').click();
   await expect(sheet).toBeHidden();
@@ -43,10 +48,8 @@ test('a link shows the sheet, and Open shows the Timeline filtered to its enviro
   await expect(page.getByTestId('projects.timeline.filter.environment')).toHaveValue('production');
   await expect(page.getByTestId('projects.timeline.entry.tl_seed_12')).toBeVisible();
   await expect(page.getByTestId('projects.timeline.entry.tl_seed_180')).toHaveCount(0);
-  await page.emulateMedia({ colorScheme: 'light' });
-  await page.screenshot({ path: testInfo.outputPath('timeline-light.png') });
-  await page.emulateMedia({ colorScheme: 'dark' });
-  await page.screenshot({ path: testInfo.outputPath('timeline-dark.png') });
+  await shoot(page, testInfo.outputPath('timeline-light.png'), 'light');
+  await shoot(page, testInfo.outputPath('timeline-dark.png'), 'dark');
 });
 
 test('Cancel runs nothing', async ({ page }) => {

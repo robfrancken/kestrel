@@ -226,7 +226,7 @@ function seedTimeline(mock: MockState): void {
       data: { riskClass: 'destructive', target: 'prod-eu' },
     }),
     event(12, {
-      kind: 'approval',
+      applet: 'deploy',
       outcome: 'blocked',
       summary: 'Deploy main to production',
       rung: 'block',
