@@ -315,6 +315,13 @@ describe('connections.test', () => {
     ]);
   });
 
+  it('keeps one row per host however often an unsaved draft is tested', async () => {
+    const { internals, gate } = setup();
+    await internals.connections.test(draft(), windowA);
+    await internals.connections.test(draft(), windowA);
+    expect(rowsFor(gate, 'draft.internal')).toEqual([expect.objectContaining({ count: 2 })]);
+  });
+
   it('leaves an open connection’s rule alone when that connection is tested', async () => {
     const { internals, gate } = setup();
     await internals.connections.open('conn-1', windowA);

@@ -12,7 +12,6 @@ import {
 import type { DriverSession } from '@suite/driver-api';
 import type { EgressGate } from '@suite/egress';
 import type { SshTunnel } from '@suite/ssh';
-import { v7 as uuidv7 } from 'uuid';
 
 import { connectionOwner, EGRESS_REASONS, endpointRules, oneOffGrant } from '../egress';
 import type { DriverRegistry, OriginPort } from '../services';
@@ -34,6 +33,9 @@ export interface ConnectionTesterDeps {
   applicationName: string;
   readFile?: (path: string) => Promise<string>;
 }
+
+/** The egress owner of an unsaved draft's test (the Network ledger words it "Testing an unsaved connection"). */
+const UNSAVED_DRAFT = 'draft:unsaved';
 
 type DbStep = 'tcp' | 'tls' | 'auth' | 'ready';
 const DB_STEPS: DbStep[] = ['tcp', 'tls', 'auth', 'ready'];
@@ -90,8 +92,9 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
       const tls = usesTls(descriptor.info, draft);
       let tunnel: SshTunnel | null = null;
       let session: DriverSession | null = null;
-      // A saved connection's test keeps that connection's own rules: these are separate one-offs.
-      const grant = oneOffGrant(deps.egress, connectionOwner(draft.id ?? `draft:${uuidv7()}`), 'database');
+      // A saved connection's test keeps that connection's own rules: these are separate one-offs. Every unsaved draft
+      // shares one owner, so testing it again adds to its rows instead of starting new ones.
+      const grant = oneOffGrant(deps.egress, connectionOwner(draft.id ?? UNSAVED_DRAFT), 'database');
 
       const skipRest = (from: number): void => {
         for (const step of DB_STEPS.slice(from)) steps.push({ step, status: 'skipped', durationMs: 0 });
