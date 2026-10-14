@@ -92,7 +92,7 @@ coverage or this file is out of date.
 ### CONN-6: Saved passwords live in the OS secret store (macOS Keychain)
 
 1. Build the app (pnpm build) and save a connection with a stored password in it, by hand or with pnpm test:e2e (its connection specs do).
-2. Open Keychain Access and search for "{brand} Safe Storage", or run security find-generic-password -s "{brand} Safe Storage" (without -w, so no secret is printed).
+2. Open Keychain Access and search for "Kestrel Safe Storage", or run security find-generic-password -s "Kestrel Safe Storage" (without -w, so no secret is printed).
 3. Expect one application-password item that the app created; it holds the key safeStorage encrypts with, not any connection's password.
 4. That no file in the data folder holds the password is automated (connections.spec.ts, "secrets are never written in plain text").
 

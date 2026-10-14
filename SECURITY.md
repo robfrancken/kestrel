@@ -1,6 +1,6 @@
 # Security policy
 
-{brand} handles database passwords, SSH keys and connections to production databases, so we take security reports seriously.
+Kestrel handles database passwords, SSH keys and connections to production databases, so we take security reports seriously.
 
 ## Reporting a vulnerability
 
@@ -27,7 +27,7 @@ Only the maintainers can see the report.
 | Older releases                 | No: update to the latest release |
 | Development builds from `main` | Best effort                      |
 
-{brand} has no stable release yet. Until 1.0 ships, fixes land on `main` and in the next pre-release.
+Kestrel has no stable release yet. Until 1.0 ships, fixes land on `main` and in the next pre-release.
 
 ## What's in scope
 
