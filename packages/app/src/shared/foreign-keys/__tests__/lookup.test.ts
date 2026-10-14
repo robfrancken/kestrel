@@ -69,10 +69,10 @@ function fakeCore() {
     results: {
       close: vi.fn(({ resultIds }: { resultIds: string[] }) => {
         for (const id of resultIds) open.delete(id);
-        return Promise.resolve();
+        return Promise.resolve(null);
       }),
     },
-    uiState: { set: vi.fn(() => Promise.resolve()) },
+    uiState: { set: vi.fn(() => Promise.resolve(null)) },
   };
   return { core, calls, open };
 }
