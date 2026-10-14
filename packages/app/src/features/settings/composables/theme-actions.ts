@@ -2,7 +2,9 @@ import {
   CUSTOM_THEME_PREFIX,
   DEFAULT_THEME_FOR_KIND,
   isSuiteError,
+  THEME_GROUPS,
   type ResolvedTheme,
+  type ThemeGroup,
   type ThemeFile,
   type ThemeImportResult,
   type ThemeSummary,
@@ -51,6 +53,17 @@ export function describeThemeError(
 const NAME_MAX = 64;
 /** How many `-2`, `-3`… names New from current tries before giving up. */
 const FREE_NAME_TRIES = 50;
+
+/** A group's colours in the contract's key order, so a written theme file lists them the same way every time. */
+function inContractOrder(theme: ResolvedTheme, group: ThemeGroup): Record<string, string> {
+  const colours = theme[group] as Record<string, string>;
+  return Object.fromEntries(
+    THEME_GROUPS[group].keys.flatMap((key) => {
+      const colour = colours[key];
+      return colour === undefined ? [] : [[key, colour] as const];
+    }),
+  );
+}
 
 export function useThemeActions(): ThemeActions {
   const shell = useShell();
@@ -112,10 +125,10 @@ export function useThemeActions(): ThemeActions {
         name,
         kind: current.kind,
         extends: isBuiltinThemeId(current.id) ? current.id : DEFAULT_THEME_FOR_KIND[current.kind],
-        tokens: { ...current.tokens },
-        editor: { ...current.editor },
-        grid: { ...current.grid },
-        env: { ...current.env },
+        tokens: inContractOrder(current, 'tokens'),
+        editor: inContractOrder(current, 'editor'),
+        grid: inContractOrder(current, 'grid'),
+        env: inContractOrder(current, 'env'),
       };
       let saved: ThemeSummary | null = null;
       for (let n = 1; saved === null && n <= FREE_NAME_TRIES; n++) {
