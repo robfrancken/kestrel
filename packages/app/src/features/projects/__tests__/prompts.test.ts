@@ -12,7 +12,8 @@ import {
   type TestApp,
 } from './helpers';
 
-// Suite integration §3.5 and §4.3, I4 task 5, Review Focus 4: the confirm and Server-secret prompts.
+// Suite integration §3.5 and §4.3, I4 task 5, Review Focus 4: the confirm and Server-secret prompts. Suite principles
+// §4.4 (F3 Review Focus 5): the safety ladder's typed and preview states, the summary and where the rung came from.
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -29,7 +30,7 @@ const confirmRequest: Ask = {
   environment: { name: 'Production', tag: 'production' },
 };
 
-/** Asks this window, as an applet's core handler would through confirmForEnvironment. */
+/** Asks this window, as an applet's core code would through requireApproval. */
 const ask = (request: Ask = confirmRequest) => {
   if (!app) throw new Error('no app');
   return app.mock.state.prompts.ask<'confirm'>(app.origin(), request);
@@ -84,6 +85,96 @@ describe('confirm prompt', () => {
     void ask().catch(() => undefined);
     await waitFor('projects.confirm');
     expect(document.querySelector('[data-testid^="connections.prompt"]')).toBeNull();
+  });
+});
+
+/** Sets an input's value as typing would. */
+function type(testId: string, value: string): void {
+  const input = byTestId(testId) as HTMLInputElement;
+  input.value = value;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+const ladderRequest: Ask = {
+  ...confirmRequest,
+  action: 'users on shop · Production',
+  riskClass: 'execute',
+  rung: 'confirm',
+  rungSource: 'default',
+  summary: 'users on shop · Production',
+};
+
+describe('confirm prompt: the safety ladder (F3)', () => {
+  it('typed: Run stays disabled until the expected text is typed, Enter does nothing before, and the answer carries it', async () => {
+    app = await mountProjects();
+    let settled = false;
+    const answer = ask({ ...ladderRequest, rung: 'typed', typed: { expected: 'production' } }).finally(() => {
+      settled = true;
+    });
+    await waitFor('projects.confirm');
+    expect(byTestId('projects.confirm.typedExplanation')?.textContent).toContain('production');
+    const run = byTestId('projects.confirm.run') as HTMLButtonElement;
+    expect(run.disabled).toBe(true);
+    type('projects.confirm.typed', 'Production');
+    await settle();
+    expect(run.disabled).toBe(true);
+    byTestId('projects.confirm.typed')?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+    );
+    await settle(50);
+    expect(settled).toBe(false);
+    type('projects.confirm.typed', '  production ');
+    await settle();
+    expect(run.disabled).toBe(false);
+    byTestId('projects.confirm.typed')?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+    );
+    expect(await answer).toEqual({ kind: 'confirm', confirmed: true, typedText: 'production' });
+  });
+
+  it('preview: shows what was previewed and how long ago', async () => {
+    app = await mountProjects();
+    const registeredAt = new Date(Date.now() - 3 * 60 * 1000).toISOString();
+    void ask({ ...ladderRequest, preview: { summary: 'UPDATE orders … (3 rows)', registeredAt } });
+    await waitFor('projects.confirm');
+    const preview = byTestId('projects.confirm.preview')?.textContent ?? '';
+    expect(preview).toContain('UPDATE orders … (3 rows)');
+    expect(preview).toContain('3 minutes ago');
+  });
+
+  it('shows the summary as plain text', async () => {
+    app = await mountProjects();
+    void ask({ ...ladderRequest, summary: '<script>window.hacked = true</script>\nsecond <b>line</b>' });
+    const dialog = await waitFor('projects.confirm');
+    const summary = byTestId('projects.confirm.summary');
+    expect(summary?.textContent).toBe('<script>window.hacked = true</script>\nsecond <b>line</b>');
+    expect(dialog.querySelector('script, b')).toBeNull();
+  });
+
+  it('says where the rung came from', async () => {
+    app = await mountProjects();
+    const source = async (extra: Partial<Ask>) => {
+      const answer = ask({ ...ladderRequest, ...extra });
+      const text = (await waitFor('projects.confirm.source')).textContent ?? '';
+      await click('projects.confirm.cancel');
+      await answer;
+      await until(() => byTestId('projects.confirm') === null);
+      return text;
+    };
+    expect(await source({ rungSource: 'default' })).toContain('Default for Production');
+    expect(await source({ rungSource: 'personal' })).toContain('Set by you');
+    expect(
+      await source({ rungSource: 'team', team: { projectName: 'shop', environmentKey: 'production' } }),
+    ).toContain('The team’s project file for shop requires this');
+  });
+
+  it('a prompt without the ladder fields renders as before', async () => {
+    app = await mountProjects();
+    void ask();
+    await waitFor('projects.confirm');
+    for (const id of ['summary', 'source', 'preview', 'typed', 'typedExplanation'])
+      expect(byTestId(`projects.confirm.${id}`), id).toBeNull();
+    expect((byTestId('projects.confirm.run') as HTMLButtonElement).disabled).toBe(false);
   });
 });
 
