@@ -20,6 +20,7 @@ import type {
   ServerSecretKey,
   SettingKey,
   Settings,
+  SuiteNotification,
   TimelineEvent,
   TimelineFilter,
   TimelineRetention,
@@ -179,6 +180,15 @@ export interface AppStore {
     /** Drops the Project's events older than `days` before `now` and beyond the newest `maxEntries`; returns how many. */
     prune(projectId: string, policy: TimelineRetention, now: Date): number;
     projectsWithEvents(): string[];
+  };
+  /** Suite principles §7: the in-app list of finished jobs. */
+  notifications: {
+    /** Adds one and keeps only the newest `keep`. */
+    add(notification: SuiteNotification, keep: number): void;
+    /** Newest first. */
+    list(): SuiteNotification[];
+    /** Marks these read; every one without ids. Unknown ids are ignored. */
+    markRead(ids?: string[]): void;
   };
   close(): void;
 }

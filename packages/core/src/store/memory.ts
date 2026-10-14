@@ -15,6 +15,7 @@ import {
   type Server,
   type ServerDraft,
   type Settings,
+  type SuiteNotification,
   type TimelineEvent,
   type TimelineFilter,
   type WorkspaceState,
@@ -70,6 +71,8 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   // Oldest first; seq grows like SQLite's INTEGER PRIMARY KEY.
   let timeline: { seq: number; event: TimelineEvent }[] = [];
   let timelineSeq = 0;
+  // Newest first.
+  let notifications: SuiteNotification[] = [];
   let closed = false;
 
   const open = (): void => {
@@ -587,6 +590,23 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       projectsWithEvents() {
         open();
         return [...new Set(timeline.map((row) => row.event.projectId))];
+      },
+    },
+    notifications: {
+      add(notification, keep) {
+        open();
+        notifications = [copy(notification), ...notifications].slice(0, keep);
+      },
+      list() {
+        open();
+        return notifications.map(copy);
+      },
+      markRead(ids) {
+        open();
+        const marked = ids === undefined ? null : new Set(ids);
+        notifications = notifications.map((n) =>
+          marked === null || marked.has(n.id) ? { ...n, read: true } : n,
+        );
       },
     },
     close() {

@@ -79,7 +79,10 @@ export function startCore(options: StartCoreOptions): CoreHandle {
   if (migrated.changed.length > 0)
     logger.info('Folded protection.confirmTags into safety.ladder', { tags: migrated.changed });
   const withRuntime = { ...base, ...createRuntime(base) };
-  const services: CoreServices = { ...withRuntime, jobs: createJobManager(withRuntime) };
+  const services: CoreServices = {
+    ...withRuntime,
+    jobs: createJobManager({ ...withRuntime, notifications: runtimeInternals(withRuntime).notifications }),
+  };
 
   // Drops links to targets deleted while the app was closed, and watches the Projects open in a window.
   const projects = runtimeInternals(services).projects;

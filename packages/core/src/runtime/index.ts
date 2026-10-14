@@ -1,5 +1,6 @@
 import { brand } from '@suite/brand';
 
+import { createNotificationsService } from '../notifications/service';
 import { createProjectsService } from '../projects/service';
 import { createServersService } from '../servers/service';
 import type { CoreServices } from '../services';
@@ -73,6 +74,7 @@ export function createRuntime(deps: RuntimeDeps, overrides: RuntimeOverrides = {
     servers: createServersService({ store, events, ssh, prompts, secrets }),
     protection,
     timeline: createTimelineService({ store, events, logger, ...now }),
+    notifications: createNotificationsService({ store, events, ...now }),
   });
   return { secrets, connections, results, safety };
 }

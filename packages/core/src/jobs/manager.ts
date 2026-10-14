@@ -9,13 +9,17 @@ import {
   type JobKind,
 } from '@suite/contracts';
 
+import type { NotificationsService } from '../notifications/service';
 import type { CoreServices, JobHandle, JobManager, OriginPort } from '../services';
 import { createThrottle, type Throttle } from './throttle';
 
 // The job manager (spec 01 §4.9, 02 §6.3): each job runs on its own `job:<id>` session, reports progress at most 4
 // times per second and finishes exactly once; cancel aborts its signal, and the job's code closes what it holds.
 
-export type JobManagerDeps = Pick<CoreServices, 'connections' | 'events' | 'logger'>;
+export type JobManagerDeps = Pick<CoreServices, 'connections' | 'events' | 'logger'> & {
+  /** Where finished long jobs are announced (suite principles §7); none in tests that don't need it. */
+  notifications?: Pick<NotificationsService, 'post'>;
+};
 
 export interface JobManagerOptions {
   /** Minimum gap between job.progress events; default 250 ms (4 per second). */
@@ -24,12 +28,24 @@ export interface JobManagerOptions {
   cancelGraceMs?: number;
   /** Finished jobs kept for jobs.list; default 100. */
   keepFinished?: number;
+  /** Test seam: the clock that times jobs, in ms. */
+  now?: () => number;
 }
+
+/** Jobs of other kinds notify only when they ran at least this long. Backup and restore always do. */
+export const NOTIFY_AFTER_MS = 10_000;
+const ALWAYS_NOTIFY: ReadonlySet<JobKind> = new Set(['backup', 'restore']);
 
 export const jobSessionKey = (jobId: string): `job:${string}` => `job:${jobId}`;
 
+type Outcome =
+  | { status: 'ok'; summary: string | null; outputPath: string | null }
+  | { status: 'error'; error: SuiteError }
+  | { status: 'cancelled' };
+
 interface Job {
   info: JobInfo;
+  startedMs: number;
   origin: OriginPort;
   controller: AbortController;
   throttle: Throttle<{ message?: string }>;
@@ -41,20 +57,39 @@ export function createJobManager(deps: JobManagerDeps, options: JobManagerOption
   const interval = options.progressIntervalMs ?? 250;
   const grace = options.cancelGraceMs ?? 1500;
   const keep = options.keepFinished ?? 100;
+  const now = options.now ?? Date.now;
   const jobs = new Map<string, Job>();
+
+  /** Announces a finished or failed long job. Its title and messages are secret-free; a failure here only logs. */
+  function notify(job: Job, outcome: Outcome): void {
+    const { notifications } = deps;
+    if (!notifications || outcome.status === 'cancelled') return;
+    if (!ALWAYS_NOTIFY.has(job.info.kind) && now() - job.startedMs < NOTIFY_AFTER_MS) return;
+    const ok = outcome.status === 'ok';
+    try {
+      notifications.post({
+        applet: 'database',
+        level: ok ? 'success' : 'error',
+        title: `${job.info.title} ${ok ? 'finished' : 'failed'}`,
+        body: ok ? (outcome.summary ?? '') : outcome.error.message,
+        link: null,
+        projectId: null,
+        environmentKey: null,
+      });
+    } catch (error) {
+      logger.warn('Posting a job notification failed', {
+        jobId: job.info.jobId,
+        code: isSuiteError(error) ? error.code : undefined,
+      });
+    }
+  }
 
   function prune(): void {
     const finished = [...jobs.values()].filter((j) => j.done);
     for (const job of finished.slice(0, Math.max(0, finished.length - keep))) jobs.delete(job.info.jobId);
   }
 
-  function finish(
-    job: Job,
-    outcome:
-      | { status: 'ok'; summary: string | null; outputPath: string | null }
-      | { status: 'error'; error: SuiteError }
-      | { status: 'cancelled' },
-  ): void {
+  function finish(job: Job, outcome: Outcome): void {
     if (job.done) return;
     job.done = true;
     job.throttle.flush();
@@ -77,6 +112,7 @@ export function createJobManager(deps: JobManagerDeps, options: JobManagerOption
           outputPath: outcome.status === 'ok' ? outcome.outputPath : null,
         });
         logger.info('Job finished', { jobId, kind: job.info.kind, status: outcome.status });
+        notify(job, outcome);
         prune();
       });
   }
@@ -98,6 +134,7 @@ export function createJobManager(deps: JobManagerDeps, options: JobManagerOption
       };
       const job: Job = {
         info,
+        startedMs: now(),
         origin: meta.origin,
         controller: new AbortController(),
         done: false,

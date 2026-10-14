@@ -1,5 +1,6 @@
 import { suiteError, type ConnectionState, type SuiteError } from '@suite/contracts';
 
+import type { NotificationsService } from '../notifications/service';
 import type { ProjectsService } from '../projects/service';
 import type { ServersService } from '../servers/service';
 import type { TimelineService } from '../timeline/service';
@@ -40,6 +41,8 @@ export interface RuntimeInternals {
   protection: Protection;
   /** The local Project timeline: applet core code appends significant actions on protected environments (suite principles §6). */
   timeline: TimelineService;
+  /** Notifications for finished long jobs (suite principles §7). */
+  notifications: NotificationsService;
   /** Drops cached structure for a connection (after DDL; used by 1.6c and 1.6d). */
   invalidate(connectionId: string): void;
   connectionState(connectionId: string): { state: ConnectionState; error: SuiteError | null };
@@ -52,7 +55,16 @@ export interface RuntimeInternals {
 /** The services createRuntime builds after the connection manager. */
 export type DataServices = Pick<
   RuntimeInternals,
-  'queries' | 'schema' | 'table' | 'edits' | 'structure' | 'projects' | 'servers' | 'protection' | 'timeline'
+  | 'queries'
+  | 'schema'
+  | 'table'
+  | 'edits'
+  | 'structure'
+  | 'projects'
+  | 'servers'
+  | 'protection'
+  | 'timeline'
+  | 'notifications'
 >;
 
 const registry = new WeakMap<ConnectionManager, Omit<RuntimeInternals, keyof DataServices>>();
@@ -119,6 +131,9 @@ export function runtimeInternals(services: { connections: ConnectionManager }): 
     },
     get timeline() {
       return data().timeline;
+    },
+    get notifications() {
+      return data().notifications;
     },
   };
 }

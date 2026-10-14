@@ -10,6 +10,7 @@ import { openDatabase } from './database';
 import { createGroupsRepo } from './groups';
 import { createHistoryRepo } from './history';
 import { createKnownHostsRepo } from './known-hosts';
+import { createNotificationsRepo } from './notifications';
 import { createProjectLinksRepo } from './project-links';
 import { createProjectsRepo } from './projects';
 import { createSavedQueriesRepo } from './saved-queries';
@@ -56,6 +57,7 @@ export function createSqliteStore(file: string, options: SqliteStoreOptions = {}
     serverSecrets: createServerSecretsRepo(ctx),
     codeScratchpads: createCodeScratchpadsRepo(ctx),
     timeline: createTimelineRepo(ctx),
+    notifications: createNotificationsRepo(ctx),
     close() {
       if (closed) return;
       closed = true;
