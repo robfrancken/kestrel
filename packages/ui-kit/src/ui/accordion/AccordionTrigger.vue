@@ -4,7 +4,7 @@ import type { HTMLAttributes } from 'vue';
 import { ChevronDown } from '@lucide/vue';
 import { reactiveOmit } from '@vueuse/core';
 import { AccordionHeader, AccordionTrigger } from 'reka-ui';
-import { cn } from '../../lib/utils';
+import { cn } from '#ui-kit/lib/utils';
 
 const props = defineProps<AccordionTriggerProps & { class?: HTMLAttributes['class'] }>();
 

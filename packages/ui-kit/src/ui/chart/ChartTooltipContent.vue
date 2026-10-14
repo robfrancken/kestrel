@@ -2,7 +2,7 @@
 import type { HTMLAttributes } from 'vue';
 import type { ChartConfig } from '.';
 import { computed } from 'vue';
-import { cn } from '../../lib/utils';
+import { cn } from '#ui-kit/lib/utils';
 
 const props = withDefaults(
   defineProps<{

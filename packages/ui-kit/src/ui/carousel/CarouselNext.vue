@@ -2,7 +2,7 @@
 import type { WithClassAsProps } from './interface';
 import type { ButtonVariants } from '../button';
 import { ArrowRight } from '@lucide/vue';
-import { cn } from '../../lib/utils';
+import { cn } from '#ui-kit/lib/utils';
 import { Button } from '../button';
 import { useCarousel } from './useCarousel';
 

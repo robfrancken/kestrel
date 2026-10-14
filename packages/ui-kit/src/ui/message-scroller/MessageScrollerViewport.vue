@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { HTMLAttributes } from 'vue';
 import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue';
-import { cn } from '../../lib/utils';
+import { cn } from '#ui-kit/lib/utils';
 import { SCROLL_KEYS, useMessageScrollerContext } from './useMessageScroller';
 
 const props = withDefaults(
