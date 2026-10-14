@@ -15,7 +15,7 @@ Found a bug? Use the bug report form, and paste the output of **Settings → Pri
 
 ## Prerequisites
 
-- Node.js 22.12 or newer (24 LTS recommended; see `.nvmrc`).
+- Node.js 22.18 or newer (24 LTS recommended; see `.nvmrc`).
 - pnpm. Any recent pnpm switches itself to the version pinned in `package.json`. Install it with `npm install -g pnpm`.
 - Docker with Compose v2.10 or newer, for the database test environment (`pnpm test:env:*`). Allow about 4 GB of RAM and 4 GB of disk for images.
 - Git.
@@ -55,7 +55,7 @@ It works the same for `pnpm typecheck`, `pnpm test:integration` and `pnpm test:e
 
 ## Decisions worth knowing
 
-- **Product and applet names live in `packages/brand/brand.json`,** because they aren't final. Code reads them from `@suite/brand`, and locale strings and the documentation site write placeholders that the app and the site build fill in (AGENTS.md has the rule), so `pnpm lint` fails on a name written anywhere else. The files people read on GitHub, such as this one, the READMEs, SECURITY.md and the issue templates, use the real names instead; `BRAND_READER_FILES` in `scripts/brand.mjs` lists them. After changing `brand.json`, run `pnpm brand:rename` to rewrite them (`--dry-run` shows the changes first; add `--from <the old brand.json>` if the change is already committed).
+- **Product and applet names live in `packages/brand/brand.json`,** because they aren't final. Code reads them from `@suite/brand`, and locale strings and the documentation site write placeholders that the app and the site build fill in (AGENTS.md has the rule), so `pnpm lint` fails on a name written anywhere else. The files people read on GitHub, such as this one, the READMEs, SECURITY.md and the issue templates, use the real names instead; `BRAND_READER_FILES` in `scripts/brand.mjs` lists them. After changing `brand.json`, run `pnpm brand:rename` to rewrite them (`--dry-run` shows the changes first; add `--from <the old brand.json>` if the change is already committed). Always run it after editing `brand.json`: `pnpm brand:check` notices a renamed product, but not a renamed applet.
 - **Hoisted `node_modules`.** `pnpm-workspace.yaml` sets `nodeLinker: hoisted` because Electron packaging expects a flat `node_modules`. The boundaries lint rule replaces the strictness pnpm's isolated layout would give.
 - **Reviewed install scripts.** Only dependencies listed under `allowBuilds` in `pnpm-workspace.yaml` may run install scripts. If `pnpm install` stops with `ERR_PNPM_IGNORED_BUILDS`, add the package there with `false`, or with `true` if it genuinely must build, and explain why in your PR.
 - **Supply-chain policy.** `pnpm-workspace.yaml` only lets pnpm install versions at least 48 hours old, refuses trust downgrades and blocks git or tarball subdependencies. See [Adding or updating dependencies](#adding-or-updating-dependencies).
