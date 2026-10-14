@@ -6,6 +6,7 @@ import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import EnvironmentBadge from '../../../shared/components/EnvironmentBadge.vue';
+import type { HandoffArgs } from '../../../shell/types';
 import { useShell } from '../../../shell/use-shell';
 import { attempt } from '../composables/actions';
 import { appletLabel } from '../composables/labels';
@@ -39,10 +40,11 @@ const groups = computed(() => {
   return [...byApplet].map(([applet, items]) => ({ applet, label: appletLabel(applet, t), items }));
 });
 
-const args = (link: ResolvedLink) => ({
+const args = (link: ResolvedLink): HandoffArgs => ({
   projectId: props.project.id,
   environmentKey: props.environment.key,
   targetId: link.targetId,
+  payload: {},
 });
 const handoffs = (link: ResolvedLink) => ctx.commands.handoffsFor({ applet: link.applet, kind: link.kind });
 const isServer = (link: ResolvedLink): boolean => link.applet === 'shared' && link.kind === 'server';

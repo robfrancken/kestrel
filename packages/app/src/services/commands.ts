@@ -2,6 +2,7 @@ import { suiteError } from '@suite/contracts';
 
 import { inApplet, type Registry } from '../shell/registry';
 import type { CommandContext, CommandDefinition, CommandService, ContextKeys } from '../shell/types';
+import { handoffArgs } from './handoffs';
 
 export interface CommandRegistry extends CommandService {
   /**
@@ -31,20 +32,22 @@ export function createCommands(
   /** The registered applet a hand-off's id starts with (suite integration §5.5); null when it isn't there. */
   const handoffApplet = (command: CommandDefinition<unknown>): string | null =>
     registry.applets.find((a) => command.id.startsWith(`${a.id}.`))?.id ?? null;
-  /** A hand-off shows only while its applet is registered. */
+  /** A hand-off shows only while its applet is registered; the shell's own (`shell.*`) belong to every applet. */
   const appletPresent = (command: CommandDefinition<unknown>): boolean =>
-    !command.handoff || handoffApplet(command) !== null;
+    !command.handoff || command.id.startsWith('shell.') || handoffApplet(command) !== null;
   const enabled = (id: string): boolean => {
     const command = registry.commands.get(id);
     return (
       command !== undefined && appletPresent(command) && inScope(id) && (command.when?.(context) ?? true)
     );
   };
-  // A promise even when `run` throws synchronously or returns a plain value.
-  const run = (id: string, args: unknown, source: CommandContext['source']): Promise<unknown> =>
+  // A promise even when `run` throws synchronously or returns a plain value. A catalogue hand-off's arguments are
+  // validated first: when they don't fit, nothing runs.
+  const run = (id: string, raw: unknown, source: CommandContext['source']): Promise<unknown> =>
     new Promise((resolve) => {
       const command = registry.commands.get(id);
       if (!command) throw suiteError('NOT_FOUND', `Command ${id} is not registered`);
+      const args = handoffArgs(id, raw);
       if (source !== 'api') {
         resolve(enabled(id) ? command.run(args, { context, source }) : undefined);
         return;

@@ -90,6 +90,9 @@
     "switcher": {
       "label": "Applets",
       "settings": "Settings"
+    },
+    "links": {
+      "copied": "Link copied"
     }
   }
 }

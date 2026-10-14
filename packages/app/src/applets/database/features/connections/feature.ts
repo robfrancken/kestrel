@@ -51,6 +51,26 @@ function connectionIdOf(args: { connectionId?: string } | undefined, active: str
   return id;
 }
 
+/**
+ * The hand-off from a Project environment (suite integration §5.5, widened by suite principles §5.1): opens the target;
+ * without one, the connection linked to the environment; without a Project or a link, the connections list.
+ */
+async function openEnvironmentConnection(ctx: FeatureContext, args: HandoffArgs): Promise<unknown> {
+  let connectionId = args.targetId;
+  if (connectionId === undefined && args.projectId !== undefined && args.environmentKey !== undefined) {
+    const { links } = await ctx.core.projects.resolve({
+      projectId: args.projectId,
+      environmentKey: args.environmentKey,
+    });
+    connectionId = links.find((l) => l.applet === 'database' && l.kind === 'connection')?.targetId;
+  }
+  if (connectionId !== undefined)
+    return openConnection(ctx, connectionId, { newWindow: false, background: false });
+  if (ctx.commands.exists('openAnything.show'))
+    return ctx.commands.execute('openAnything.show', { query: '' });
+  return undefined;
+}
+
 const hasConnection = (c: { 'connection.id': string | null }): boolean => c['connection.id'] !== null;
 const connectionArg = (args: unknown, context: { 'connection.id': string | null }): string =>
   connectionIdOf(args as { connectionId?: string } | undefined, context['connection.id']);
@@ -147,15 +167,7 @@ export default defineFeature({
       icon: Plug,
       palette: false,
       handoff: { kinds: [{ applet: 'database', kind: 'connection' }] },
-      run: (args) =>
-        openConnection(
-          feature(),
-          connectionIdOf({ connectionId: (args as HandoffArgs | undefined)?.targetId }, null),
-          {
-            newWindow: false,
-            background: false,
-          },
-        ),
+      run: (args) => openEnvironmentConnection(feature(), (args ?? { payload: {} }) as HandoffArgs),
     },
     {
       id: 'connections.openInNewWindow',
