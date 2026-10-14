@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
 import { openApp, runFromPalette, startMockApp, type MockApp } from './_harness';
@@ -5,7 +6,8 @@ import { openApp, runFromPalette, startMockApp, type MockApp } from './_harness'
 // WP 2.2 in a real browser on the mock core: the 1,000,000-row big_events table (first page, estimated count,
 // paging, sorting and filtering, with the SQL shown matching what ran); a keyboard-only walkthrough of browse →
 // filter → edit → review → commit, and discard; the row detail panel; light and dark screenshots in test-results/
-// (acceptance criteria 1, 3, 6 and 9).
+// (acceptance criteria 1, 3, 6 and 9). Database 1.x §3 (WP 10.1): the foreign-key picker by keyboard alone, axe on
+// it open, and Referenced by.
 
 test.describe.configure({ timeout: 180_000 });
 
@@ -225,5 +227,93 @@ test('a table without a key is read-only and says why; closing with changes asks
   await tabTo(page, 'tableBrowser.pending.discard');
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('tableBrowser.pending')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('foreign keys: pick a customer by name with the keyboard, review one UPDATE, commit; Referenced by', async ({
+  page,
+}, testInfo) => {
+  const errors: string[] = [];
+  await openApp(page, app, { errors });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await openConnection(page, 'local.sqlite', LOCAL_SQLITE);
+  await openTable(page, 'orders');
+  await expect(page.getByTestId('tableBrowser.status.range')).toContainText('Rows 1–');
+
+  // customer_id is the second column: Enter opens the picker instead of the plain editor.
+  await tabTo(page, 'grid.viewport');
+  await page.keyboard.press('ControlOrMeta+Home');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  const input = page.getByTestId('foreignKeys.picker.input');
+  await expect(input).toBeFocused();
+  await expect(page.getByTestId('grid.editor.input')).toHaveCount(0);
+
+  // Empty text lists the first rows in key order; take the fourth customer's name and search for it.
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.press('Backspace');
+  const fourth = page.getByTestId('foreignKeys.picker.option.3');
+  await expect(fourth).toBeVisible();
+  const id = (await fourth.locator('span').nth(0).innerText()).trim();
+  const name = (await fourth.locator('span').nth(1).innerText()).trim();
+  expect(name).not.toBe('');
+  await page.keyboard.type(name);
+  await expect(page.getByTestId('foreignKeys.picker.option.0')).toContainText(name);
+  await expect(page.getByTestId('foreignKeys.picker.footer')).toContainText('customers · shown by full_name');
+  await page.screenshot({ path: testInfo.outputPath('fk-picker-light.png') });
+
+  // axe on the open picker: no serious or critical violations.
+  const results = await new AxeBuilder({ page })
+    .include('[data-testid="foreignKeys.picker"]')
+    .include('[data-testid="foreignKeys.picker.list"]')
+    .analyze();
+  expect(
+    results.violations
+      .filter((v) => v.impact === 'serious' || v.impact === 'critical')
+      .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`),
+  ).toEqual([]);
+
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('foreignKeys.picker')).toBeHidden();
+  await expect(cell(page, 0, 'customer_id')).toHaveText(id);
+  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toHaveText('1 change');
+
+  // The review shows exactly one UPDATE; commit from the keyboard.
+  await page.getByTestId('grid.viewport').focus();
+  await page.keyboard.press('ControlOrMeta+S');
+  await expect(page.getByTestId('edits.review')).toBeVisible();
+  const statements = page.getByTestId('edits.review.sql').locator('.cm-line');
+  await expect(statements).toHaveCount(1);
+  await expect(statements.first()).toContainText('UPDATE');
+  await expect(statements.first()).toContainText('customer_id');
+  await tabTo(page, 'edits.review.commit');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('edits.review')).toBeHidden();
+  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toBeHidden();
+  await expect(cell(page, 0, 'customer_id')).toHaveText(id);
+
+  // Dark: the picker again, for its screenshot; Escape leaves the cell as it was.
+  await runFromPalette(page, 'toggle theme');
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await page.getByTestId('grid.viewport').focus();
+  await page.keyboard.press('Enter');
+  await expect(input).toBeFocused();
+  await expect(page.getByTestId('foreignKeys.picker.option.0')).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('fk-picker-dark.png') });
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('foreignKeys.picker')).toBeHidden();
+  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toBeHidden();
+
+  // Referenced by from a customer row opens orders filtered to that customer.
+  await openTable(page, 'customers');
+  await cell(page, 0, 'id').click();
+  const customer = await cell(page, 0, 'id').innerText();
+  await page.keyboard.press('Shift+F10');
+  await page.getByTestId('grid.menu.submenu').filter({ hasText: 'Referenced by' }).click();
+  await page.getByTestId('grid.menu.item').filter({ hasText: 'orders · customer_id' }).click();
+  await expect(page.getByTestId('tableBrowser.tab')).toBeVisible();
+  await expect(sqlShown(page)).toHaveAttribute('title', new RegExp(`WHERE .*"customer_id" = ${customer}`), {
+    timeout: 30_000,
+  });
   expect(errors).toEqual([]);
 });

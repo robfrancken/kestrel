@@ -7,6 +7,7 @@ import { Explorer } from './explorer';
 import { Grid } from './grid';
 import { JobsPanel } from './jobs';
 import { OpenAnything } from './open-anything';
+import { RowDetail } from './row-detail';
 import { Safety } from './safety';
 import { Settings } from './settings';
 import { Shell } from './shell';
@@ -26,6 +27,7 @@ export {
   OpenAnything,
   Prompts,
   ReviewSqlDialog,
+  RowDetail,
 };
 export { Safety, Settings, Shell, Structure, TableBrowser, Transfer, Welcome };
 
@@ -43,6 +45,7 @@ export function pagesFor(page: Page) {
     reviewSql: new ReviewSqlDialog(page),
     editsReview: new EditsReview(page),
     tableBrowser: new TableBrowser(page),
+    rowDetail: new RowDetail(page),
     transfer: new Transfer(page),
     prompts: new Prompts(page),
     jobs: new JobsPanel(page),

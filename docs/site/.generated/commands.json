@@ -1455,6 +1455,18 @@
       "menus": []
     },
     {
+      "id": "tableBrowser.showReferencedBy",
+      "title": "Show rows that reference this row",
+      "category": "Table",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
       "id": "tableBrowser.addRow",
       "title": "Add row",
       "category": "Table",

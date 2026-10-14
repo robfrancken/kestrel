@@ -1,5 +1,6 @@
 <!-- verify-after-merge: WP 2.2 -->
 <!-- verify-after-merge: WP 3.1 -->
+<!-- verify-after-merge: WP 10.1 -->
 
 # Data grid and editing
 
@@ -66,9 +67,30 @@ If you close a tab with changes still waiting, {brand} asks whether to commit th
 
 {brand} needs a way to find each row again, so it only edits tables with a primary key or a unique key whose columns can't be NULL. A table without one opens read-only, with a banner that says why. A connection whose safe mode is **Read-only** can't be edited either.
 
-## Follow a foreign key
+## Foreign keys
 
-A cell that holds a foreign key has a link. Click it to open the referenced table in a new tab, filtered to the row it points to.
+### Follow a foreign key
+
+A cell that holds a foreign key has a link. Click it to open the referenced table in a new tab, filtered to the row it points to. On MySQL and MariaDB this works for keys that point into another database too.
+
+### Pick a value
+
+Editing a foreign-key cell (<kbd>Enter</kbd>, <kbd>F2</kbd> or typing) opens a picker instead of a plain text box. It searches the table the key points to:
+
+- Type a key value, or part of the row's name. A moment after you stop typing, the list shows up to 50 matching rows: the row whose key is exactly what you typed first, then the rows whose name contains it.
+- <kbd>↑</kbd> and <kbd>↓</kbd> move through the list, <kbd>Enter</kbd> picks the highlighted row, <kbd>Tab</kbd> and <kbd>⇧Tab</kbd> pick it and move to the next or previous cell, and <kbd>Esc</kbd> cancels. With nothing highlighted, <kbd>Enter</kbd> takes what you typed, checked like any other edit.
+- **NULL** ends the list when the key can be empty. It is never picked unless you move to it.
+- A pick fills every column of the key, for keys with several columns too, and is one change: one undo puts it back. Like any edit, it's staged, and the review shows the exact `UPDATE`.
+
+The footer names the table and the column the rows are shown by, for example "customers · shown by full_name". {brand} chooses a name-like text column; **Shown by** picks another one, or keys only, and {brand} remembers the choice for that table. If the search fails or takes too long, the picker says so, and you can still type a key.
+
+In the row detail panel, a foreign-key field has a **Pick…** button that opens the same picker. Searching only reads the other table, through the same safety checks as browsing, and every search appears in the console log.
+
+### Rows that reference a row
+
+Right-click a row (or several) and open **Referenced by** to see every foreign key that points at this table, such as "orders · customer_id". Choose one to open that table in a new tab, filtered to the rows that point at the selected rows. It works for up to 1,000 selected rows; it isn't available for new rows that aren't committed yet, or when the referenced columns are empty. The command **Show rows that reference this row** in the command palette offers the same choices.
+
+With one row selected, the row detail panel lists the same keys under **Referenced by**, each with **Open** and **Count**. Counting can be slow on big tables, so it runs only when you click it, and you can cancel it.
 
 ## Row details
 
@@ -78,6 +100,7 @@ Press <kbd>Space</kbd> in the grid to open the row detail panel. It shows the ac
 - Binary values show their size and the first bytes in hex. **Save to file…** saves the whole value.
 - Very large values load in full when you open them.
 - On a table you can edit, changes in the panel are staged like any other edit.
+- Foreign-key fields have **Pick…**, and the panel lists the rows that reference this row. See [Foreign keys](#foreign-keys).
 
 ## Copy
 
