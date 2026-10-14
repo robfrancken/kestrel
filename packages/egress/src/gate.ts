@@ -23,13 +23,18 @@ import { tapUse } from './tap';
 // every refusal goes into the ledger; loopback is always allowed and listed only in the test-only 'listed' mode.
 
 export interface EgressGate {
+  /** A one-off rule (a test, a download): it lasts until revoke(), revokeOwner or its expiresAt. */
   allow(rule: AllowRule): { revoke(): void };
-  /** Replaces every rule `owner` registered with `rules` (all share the owner as purpose.source). */
+  /**
+   * Replaces the standing rules `owner` registered with `rules` (all share the owner as purpose.source). One-off
+   * rules from allow() stay until they're revoked.
+   */
   allowFor(
     owner: EgressSource,
     rules: Omit<AllowRule, 'purpose'>[],
     purpose: Omit<EgressPurpose, 'source'>,
   ): void;
+  /** Removes every rule of `owner`: its configuration changed or was deleted. */
   revokeOwner(owner: EgressSource): void;
   /** Throws EGRESS_DENIED (and records it) unless a live rule or loopback covers host:port for this protocol. */
   check(target: Target, purpose: EgressPurpose): void;

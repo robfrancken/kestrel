@@ -112,6 +112,21 @@ describe('RuleSet matching', () => {
     });
   });
 
+  it("replaces only what replaceOwner registered: an owner's one-off rule stays until it's revoked", () => {
+    const set = new RuleSet();
+    const owner = { kind: 'connection', id: 'c1' } as const;
+    const oneOff = set.add(rule({ host: 'test.example.com' }));
+    set.replaceOwner(owner, [rule()]);
+    set.replaceOwner(owner, [rule({ host: 'new.example.com' })]);
+    expect(set.find(target('test.example.com'), at)).not.toBeNull();
+    oneOff();
+    expect(set.find(target('test.example.com'), at)).toBeNull();
+    set.add(rule({ host: 'again.example.com' }));
+    set.revokeOwner(owner);
+    expect(set.find(target('again.example.com'), at)).toBeNull();
+    expect(set.find(target('new.example.com'), at)).toBeNull();
+  });
+
   it('tells whether a given owner still has a rule for a host', () => {
     const set = new RuleSet();
     set.add(rule({ purpose: purpose('other') }));

@@ -50,35 +50,44 @@ interface Entry {
   host: string;
   owner: string;
   expiresAt: number | null;
+  /** Registered by replaceOwner (a configuration's standing rules), not by add (a one-off's). */
+  standing: boolean;
 }
 
 /** The live rules of one gate. */
 export class RuleSet {
   private entries: Entry[] = [];
 
-  /** Adds a rule; the returned function removes it again. */
+  /** Adds a one-off rule; the returned function removes it again. */
   add(rule: AllowRule): () => void {
+    return this.push(rule, false);
+  }
+
+  /** Replaces the standing rules `owner` registered here with `rules`; its one-off rules stay. */
+  replaceOwner(owner: EgressSource, rules: AllowRule[]): void {
+    const key = sourceKey(owner);
+    this.entries = this.entries.filter((e) => !(e.standing && e.owner === key));
+    for (const rule of rules) this.push(rule, true);
+  }
+
+  /** Removes every rule of `owner`, standing and one-off: its configuration changed or is gone. */
+  revokeOwner(owner: EgressSource): void {
+    const key = sourceKey(owner);
+    this.entries = this.entries.filter((e) => e.owner !== key);
+  }
+
+  private push(rule: AllowRule, standing: boolean): () => void {
     const entry: Entry = {
       rule,
       host: normalizeHost(rule.host),
       owner: sourceKey(rule.purpose.source),
       expiresAt: rule.expiresAt === undefined ? null : Date.parse(rule.expiresAt),
+      standing,
     };
     this.entries.push(entry);
     return () => {
       this.entries = this.entries.filter((e) => e !== entry);
     };
-  }
-
-  /** Replaces every rule `owner` registered with `rules`. */
-  replaceOwner(owner: EgressSource, rules: AllowRule[]): void {
-    this.revokeOwner(owner);
-    for (const rule of rules) this.add(rule);
-  }
-
-  revokeOwner(owner: EgressSource): void {
-    const key = sourceKey(owner);
-    this.entries = this.entries.filter((e) => e.owner !== key);
   }
 
   /** The first live rule that covers `target`, dropping expired ones on the way. */
