@@ -260,6 +260,9 @@ importers:
       '@suite/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@suite/egress':
+        specifier: workspace:*
+        version: link:../../packages/egress
       '@suite/rpc':
         specifier: workspace:*
         version: link:../../packages/rpc
@@ -404,6 +407,9 @@ importers:
       '@suite/driver-sqlite':
         specifier: workspace:*
         version: link:../driver-sqlite
+      '@suite/egress':
+        specifier: workspace:*
+        version: link:../egress
       '@suite/rpc':
         specifier: workspace:*
         version: link:../rpc
@@ -512,6 +518,15 @@ importers:
       '@types/better-sqlite3':
         specifier: ^9.6.0
         version: 9.6.0
+
+  packages/egress:
+    dependencies:
+      '@suite/brand':
+        specifier: workspace:*
+        version: link:../brand
+      '@suite/contracts':
+        specifier: workspace:*
+        version: link:../contracts
 
   packages/grid:
     dependencies:
@@ -648,6 +663,9 @@ importers:
       '@suite/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@suite/egress':
+        specifier: workspace:*
+        version: link:../egress
       ssh-config:
         specifier: ^5.3.0
         version: 5.3.0
