@@ -17,10 +17,10 @@ import { buildScript, CODE_RUN_LIMITS, newMarker } from './script';
 import { createStreamParser } from './stream';
 import { planRun, type CodeRunParams, type RunPlan } from './targets';
 
-// code.run and code.cancel (run-code design §3.1, §10). Like query.run, the handler validates, confirms and answers
-// with the run id; the process starts after the response, so no event can reach a window before it knows the id.
-// Every run ends with exactly one code.run.finished, its last event. Logs carry run ids, target kinds and outcomes,
-// never code or output.
+// code.run and code.cancel (run-code design §3.1, §10). Like query.run, the handler validates, asks the safety ladder
+// (suite principles §4.4, risk class execute) and answers with the run id; the process starts after the response, so
+// no event can reach a window before it knows the id. Every run ends with exactly one code.run.finished, its last
+// event. Logs carry run ids, target kinds and outcomes, never code or output.
 
 export interface CodeRuns {
   start(params: CodeRunParams, origin: OriginPort, signal: AbortSignal): Promise<{ runId: string }>;
@@ -35,7 +35,7 @@ export type Runners = { [K in ResolvedTarget['kind']]: Runner<Extract<ResolvedTa
 
 export interface CodeRunsDeps {
   services: CoreServices;
-  protection: Protection;
+  protection: Pick<Protection, 'requireApproval'>;
   runners: Runners;
   /** Test seams. */
   plan?: typeof planRun;
@@ -232,8 +232,14 @@ export function createCodeRuns(deps: CodeRunsDeps): CodeRuns {
     async start(params, origin, signal) {
       const planned = await plan(params, { services });
       if (planned.protection)
-        await deps.protection.confirmForEnvironment(
-          { applet: 'code', action: 'run', target: planned.label, context: planned.protection },
+        await deps.protection.requireApproval(
+          {
+            applet: 'code',
+            riskClass: 'execute',
+            target: planned.label,
+            context: planned.protection,
+            summary: `${planned.scratchpadName} on ${planned.label}`,
+          },
           origin,
           signal,
         );

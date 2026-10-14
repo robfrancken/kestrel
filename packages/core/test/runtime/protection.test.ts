@@ -4,15 +4,12 @@ import path from 'node:path';
 
 import {
   DEFAULT_SAFETY_LADDER,
-  PREVIEW_TTL_MS,
-  RISK_CLASSES,
   type ApprovalRequest,
   type EnvironmentTag,
   type ProjectEnvironment,
   type ProjectFile,
   type PromptRequest,
   type PromptResponse,
-  type Rung,
   type SafetyLadder,
 } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -24,15 +21,13 @@ import { createProtection, type ApprovalDecision } from '../../src/runtime/prote
 import { createMemoryStore } from '../../src/store/memory';
 import type { AppStore } from '../../src/store/types';
 import { recordingEvents, recordingLogger, windowA } from './fakes';
+import { checkRung, HASH_A, LADDER_CASES } from './ladder-cases';
 
 // The safety ladder in the core (suite principles §4.4, F3 Review Focus 1 and 2): requireApproval, registerPreview,
 // effective and floorForConnection, with a fake recorder and a fake clock.
 
 type ConfirmRequest = Extract<PromptRequest, { kind: 'confirm' }>;
 type Answer = (request: ConfirmRequest) => PromptResponse | null;
-
-const HASH_A = 'a'.repeat(64);
-const HASH_B = 'b'.repeat(64);
 
 let dirs: string[] = [];
 afterEach(() => {
@@ -116,88 +111,28 @@ const rejection = (promise: Promise<unknown>) =>
   );
 
 describe('requireApproval: every rung, for every risk class (Review Focus 1)', () => {
-  const cases = RISK_CLASSES.flatMap((riskClass) =>
-    (['allow', 'confirm', 'preview', 'typed', 'block'] as Rung[]).map((rung) => ({ riskClass, rung })),
-  );
-
-  it.each(cases)('$riskClass at $rung', async ({ riskClass, rung }) => {
-    let typedText: string | undefined = 'live';
+  it.each(LADDER_CASES)('$riskClass at $rung', async ({ riskClass, rung }) => {
+    let typedText: string | undefined;
     const { store, requests, protection, clock } = setup(() => ({
       kind: 'confirm',
       confirmed: true,
       ...(typedText === undefined ? {} : { typedText }),
     }));
-    store.settings.set('safety.ladder', ladderWith('production', { [riskClass]: rung }));
     const project = insertProject(store);
-    const context = { projectId: project.id, environmentKey: 'live' };
-    const ask = (extra: Partial<ApprovalRequest> = {}) =>
-      protection.requireApproval(request({ riskClass, context, ...extra }), windowA);
-
-    switch (rung) {
-      case 'allow':
-        await expect(ask()).resolves.toEqual({ approvalId: expect.stringMatching(/^apr_[0-9a-f-]{36}$/) });
-        expect(requests).toEqual([]);
-        break;
-      case 'confirm':
-        await expect(ask()).resolves.toMatchObject({ approvalId: expect.any(String) });
-        expect(requests).toHaveLength(1);
-        expect(requests[0]).toMatchObject({
-          riskClass,
-          rung: 'confirm',
-          rungSource: DEFAULT_SAFETY_LADDER.production[riskClass] === 'confirm' ? 'default' : 'personal',
-        });
-        expect(requests[0]?.typed).toBeUndefined();
-        break;
-      case 'preview': {
-        const missing = await rejection(ask());
-        expect(missing).toMatchObject({ code: 'PREVIEW_REQUIRED', data: { reason: 'missing', riskClass } });
-        expect(await rejection(ask({ previewHash: HASH_A }))).toMatchObject({ data: { reason: 'missing' } });
-        protection.registerPreview({
-          applet: 'code',
-          riskClass,
-          target: 'web-1',
-          payloadHash: HASH_B,
-          summary: 'b',
-        });
-        expect(await rejection(ask({ previewHash: HASH_A }))).toMatchObject({
-          code: 'PREVIEW_REQUIRED',
-          data: { reason: 'mismatch', target: 'web-1' },
-        });
-        // 16 minutes later.
-        clock.now = new Date(clock.now.getTime() + PREVIEW_TTL_MS + 60 * 1000);
-        expect(await rejection(ask({ previewHash: HASH_B }))).toMatchObject({ data: { reason: 'expired' } });
-        protection.registerPreview({
-          applet: 'code',
-          riskClass,
-          target: 'web-1',
-          payloadHash: HASH_A,
-          summary: 'UPDATE orders … (3 rows)',
-        });
-        expect(requests).toEqual([]);
-        await expect(ask({ previewHash: HASH_A })).resolves.toMatchObject({ approvalId: expect.any(String) });
-        expect(requests).toHaveLength(1);
-        expect(requests[0]).toMatchObject({
-          rung: 'confirm',
-          preview: { summary: 'UPDATE orders … (3 rows)', registeredAt: clock.now.toISOString() },
-        });
-        // Single use: the approval consumed it.
-        expect(await rejection(ask({ previewHash: HASH_A }))).toMatchObject({ data: { reason: 'missing' } });
-        break;
-      }
-      case 'typed':
-        typedText = 'Live shop';
-        expect(await rejection(ask())).toMatchObject({ code: 'PROMPT_CANCELLED' });
-        expect(requests[0]).toMatchObject({ rung: 'typed', typed: { expected: 'live' } });
-        typedText = undefined;
-        expect(await rejection(ask())).toMatchObject({ code: 'PROMPT_CANCELLED' });
-        typedText = '  live ';
-        await expect(ask()).resolves.toMatchObject({ approvalId: expect.any(String) });
-        break;
-      case 'block':
-        expect(await rejection(ask())).toMatchObject({ code: 'READ_ONLY_VIOLATION' });
-        expect(requests).toEqual([]);
-        break;
-    }
+    await checkRung(
+      {
+        setRung: (c, r) => store.settings.set('safety.ladder', ladderWith('production', { [c]: r })),
+        context: { projectId: project.id, environmentKey: 'live' },
+        requireApproval: (r) => protection.requireApproval(r, windowA),
+        registerPreview: (p) => protection.registerPreview(p),
+        advance: (ms) => (clock.now = new Date(clock.now.getTime() + ms)),
+        now: () => clock.now,
+        prompts: requests,
+        typeText: (text) => (typedText = text),
+      },
+      riskClass,
+      rung,
+    );
   });
 
   it('typed in a tag-only context types the name it was given', async () => {
@@ -272,7 +207,7 @@ describe('requireApproval: every rung, for every risk class (Review Focus 1)', (
         payloadHash: HASH_A,
         summary: 's',
       }),
-    ).toEqual({ previewId: expect.stringMatching(/^prv_[0-9a-f-]{36}$/) });
+    ).toEqual({ previewId: expect.stringMatching(/^prv_[0-9a-f-]{36}$/) as string });
     expect(() =>
       protection.registerPreview({
         applet: 'code',
@@ -281,7 +216,7 @@ describe('requireApproval: every rung, for every risk class (Review Focus 1)', (
         payloadHash: 'nope',
         summary: 's',
       }),
-    ).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }));
+    ).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }) as unknown);
   });
 
   it('keeps at most 200 previews, dropping the oldest', async () => {
@@ -555,7 +490,7 @@ describe('the approval recorder', () => {
     ]);
     expect(decisions[0]).toEqual({
       approvalId: allowed.approvalId,
-      request: expect.objectContaining({ applet: 'code', riskClass: 'write' }),
+      request: expect.objectContaining({ applet: 'code', riskClass: 'write' }) as unknown,
       outcome: 'approved',
       rung: 'allow',
       source: 'personal',
@@ -597,7 +532,7 @@ describe('the approval recorder', () => {
       },
     });
     await expect(protection.requireApproval(request(), windowA)).resolves.toMatchObject({
-      approvalId: expect.any(String),
+      approvalId: expect.any(String) as string,
     });
     expect(logger.lines.some((line) => line.includes('recorder'))).toBe(true);
   });

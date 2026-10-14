@@ -71,12 +71,6 @@ export interface Protection {
   /** The merged floor of every Project environment linked to a database connection (sync, from lastGoodFile). */
   floorForConnection(connectionId: string): ConnectionFloor | null;
   setRecorder(recorder: ApprovalRecorder): void;
-  /** @deprecated I2's check, until the code applet's call site moves to requireApproval. */
-  confirmForEnvironment(
-    request: { applet: string; action: string; target: string; context: ApprovalRequest['context'] },
-    origin: OriginPort,
-    signal?: AbortSignal,
-  ): Promise<void>;
 }
 
 /** How many previews the core keeps; the oldest go first. */
@@ -307,23 +301,6 @@ export function createProtection(deps: {
 
     setRecorder(next) {
       recorder = next;
-    },
-
-    async confirmForEnvironment(request, origin, signal) {
-      const { environment } = await resolve(request.context);
-      if (!store.settings.get()['protection.confirmTags'].includes(environment.tag)) return;
-      const answer = await prompts.ask<'confirm'>(
-        origin,
-        {
-          kind: 'confirm',
-          applet: request.applet,
-          action: request.action,
-          target: request.target,
-          environment,
-        },
-        signal,
-      );
-      if (!answer.confirmed) throw suiteError('PROMPT_CANCELLED', `${request.action} was not confirmed`);
     },
   };
 }

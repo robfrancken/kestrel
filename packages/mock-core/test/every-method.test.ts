@@ -417,6 +417,14 @@ describe('every RPC method', () => {
         settings: { target: 'local' },
       }),
     );
+    // Staging code runs ask first (the safety ladder's staging execute rung is confirm).
+    const offConfirm = core.on('prompt.request', (prompt) => {
+      if (prompt.kind === 'confirm')
+        void core.prompts.respond({
+          promptId: prompt.promptId,
+          response: { kind: 'confirm', confirmed: true },
+        });
+    });
     const { runId } = await call('code.run', () =>
       core.code.run({
         code: 'sleep(60);',
@@ -425,6 +433,7 @@ describe('every RPC method', () => {
         rollback: false,
       }),
     );
+    offConfirm();
     await call('code.cancel', () => core.code.cancel({ runId }));
     await call('code.detect', () => core.code.detect({ projectId: codeProject.id }));
     await call('code.classNames', () => core.code.classNames({ projectId: codeProject.id }));

@@ -1,8 +1,14 @@
 import {
+  ApprovalRequestSchema,
   effectivePolicy,
   mergeFloors,
+  PREVIEW_TTL_MS,
+  PreviewRegistrationSchema,
   suiteError,
   type ApprovalContext,
+  type ApprovalRequest,
+  type PreviewRegistration,
+  type PreviewRequiredData,
   type EffectiveSafetyPolicy,
   type EnvironmentTag,
   type SafetyFloor,
@@ -15,6 +21,7 @@ import type { MockState } from './state';
 
 // The safety ladder in the mock (suite principles §4): the twin of the core's runtime/protection.ts. A team floor comes
 // from the folder's project file; the mock's files are fixtures, so there is no last valid copy to fall back to.
+// Previews live in memory per mock state, like the core's; nothing records approvals (the timeline is F4's).
 
 export type PolicyContext = { projectId: string; environmentKey: string } | { tag: EnvironmentTag };
 
@@ -92,28 +99,127 @@ export function effective(mock: MockState, context: ApprovalContext | PolicyCont
   };
 }
 
-export interface ProtectedAction {
-  /** An applet id: 'code', 'sites'… */
-  applet: string;
-  action: string;
-  /** What the action runs against, as the prompt shows it. */
-  target: string;
-  context: ApprovalContext;
+/** How many previews the mock keeps; the oldest go first. */
+const MAX_PREVIEWS = 200;
+
+interface StoredPreview {
+  registration: PreviewRegistration;
+  registeredAt: number;
 }
 
-/** @deprecated I2's check, until the code applet's call site moves to requireApproval. */
-export async function confirmForEnvironment(
+const previewStores = new WeakMap<MockState, Map<string, StoredPreview>>();
+function previewsOf(mock: MockState): Map<string, StoredPreview> {
+  let previews = previewStores.get(mock);
+  if (!previews) {
+    previews = new Map();
+    previewStores.set(mock, previews);
+  }
+  return previews;
+}
+
+const previewKey = (p: Pick<PreviewRegistration, 'applet' | 'riskClass' | 'target'>, hash: string): string =>
+  JSON.stringify([p.applet, p.riskClass, p.target, hash]);
+
+function invalidInput(what: string, error: { issues: { path: PropertyKey[]; message: string }[] }): Error {
+  const issue = error.issues[0];
+  const where = issue === undefined || issue.path.length === 0 ? what : issue.path.map(String).join('.');
+  return suiteError('INVALID_INPUT', `${where}: ${issue?.message ?? 'invalid'}`);
+}
+
+/** Registers a preview of exactly what an action will do; valid PREVIEW_TTL_MS, approves once. */
+export function registerPreview(mock: MockState, input: PreviewRegistration): { previewId: string } {
+  const parsed = PreviewRegistrationSchema.safeParse(input);
+  if (!parsed.success) throw invalidInput('the preview', parsed.error);
+  const previews = previewsOf(mock);
+  const key = previewKey(parsed.data, parsed.data.payloadHash);
+  previews.delete(key);
+  previews.set(key, { registration: parsed.data, registeredAt: mock.now().getTime() });
+  while (previews.size > MAX_PREVIEWS) {
+    const oldest = previews.keys().next().value;
+    if (oldest === undefined) break;
+    previews.delete(oldest);
+  }
+  return { previewId: `prv_${mock.id()}` };
+}
+
+/** Takes the preview for the request's hash, or throws PREVIEW_REQUIRED saying why. */
+function takePreview(mock: MockState, request: ApprovalRequest): StoredPreview {
+  const fail = (reason: PreviewRequiredData['reason']) =>
+    suiteError('PREVIEW_REQUIRED', 'Preview this first, then approve exactly what was previewed', {
+      hint: 'Any change to what runs needs a new preview.',
+      data: { riskClass: request.riskClass, target: request.target, reason } satisfies PreviewRequiredData,
+    });
+  const hash = request.previewHash;
+  if (hash === undefined) throw fail('missing');
+  const previews = previewsOf(mock);
+  const key = previewKey(request, hash);
+  const found = previews.get(key);
+  if (found) {
+    previews.delete(key);
+    if (mock.now().getTime() - found.registeredAt > PREVIEW_TTL_MS) throw fail('expired');
+    return found;
+  }
+  const known = [...previews.values()].some(
+    ({ registration: p }) =>
+      p.payloadHash === hash ||
+      (p.applet === request.applet && p.riskClass === request.riskClass && p.target === request.target),
+  );
+  throw fail(known ? 'mismatch' : 'missing');
+}
+
+/** The twin of the core's requireApproval: the same rungs, prompts and errors; nothing is recorded. */
+export async function requireApproval(
   mock: MockState,
-  request: ProtectedAction,
+  input: ApprovalRequest,
   origin: OriginPort,
   signal?: AbortSignal,
-): Promise<void> {
-  const { environment } = effective(mock, request.context);
-  if (!mock.settings['protection.confirmTags'].includes(environment.tag)) return;
+): Promise<{ approvalId: string }> {
+  const parsed = ApprovalRequestSchema.safeParse(input);
+  if (!parsed.success) throw invalidInput('the approval request', parsed.error);
+  const request = parsed.data;
+  const { policy, environment, typed } = effective(mock, request.context);
+  const rung = policy.rungs[request.riskClass];
+  const source = policy.sources[request.riskClass];
+  const approvalId = `apr_${mock.id()}`;
+  if (rung === 'allow') return { approvalId };
+  if (rung === 'block')
+    throw suiteError(
+      'READ_ONLY_VIOLATION',
+      `${environment.name} doesn’t allow ${request.riskClass} actions`,
+      source === 'team' && policy.team
+        ? {
+            hint: `The project file of ${policy.team.projectName} blocks this in ${policy.team.environmentKey}.`,
+          }
+        : { hint: 'Change it in Settings → Protected environments.' },
+    );
+  const preview = rung === 'preview' || request.previewHash !== undefined ? takePreview(mock, request) : null;
   const answer = await mock.prompts.ask<'confirm'>(
     origin,
-    { kind: 'confirm', applet: request.applet, action: request.action, target: request.target, environment },
+    {
+      kind: 'confirm',
+      applet: request.applet,
+      action: request.summary.split('\n')[0] ?? request.summary,
+      target: request.target,
+      environment,
+      riskClass: request.riskClass,
+      rung: rung === 'typed' ? 'typed' : 'confirm',
+      rungSource: source,
+      ...(source === 'team' && policy.team ? { team: policy.team } : {}),
+      summary: request.summary,
+      ...(rung === 'typed' ? { typed: { expected: typed } } : {}),
+      ...(preview
+        ? {
+            preview: {
+              summary: preview.registration.summary,
+              registeredAt: new Date(preview.registeredAt).toISOString(),
+            },
+          }
+        : {}),
+    },
     signal,
   );
   if (!answer.confirmed) throw suiteError('PROMPT_CANCELLED', `${environment.name}: not confirmed`);
+  if (rung === 'typed' && answer.typedText?.trim() !== typed)
+    throw suiteError('PROMPT_CANCELLED', `${environment.name}: the typed name didn’t match`);
+  return { approvalId };
 }
