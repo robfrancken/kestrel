@@ -7,7 +7,7 @@ import tls from 'node:tls';
 import { connectTarget, type Args } from '../connect-args';
 import { isLoopback } from '../loopback';
 import { normalizeHost } from '../rules';
-import { addTap } from '../tap';
+import { addTap, setLoopbackListed } from '../tap';
 
 // The network recorder (suite principles §3.3), for tests and test builds only: it patches Node's networking to
 // record every TCP destination this process reaches, so a run can fail on any destination the ledger doesn't list.
@@ -23,6 +23,14 @@ export interface Recorder {
   destinations(): Destination[];
   /** Puts Node's own functions back. */
   uninstall(): void;
+}
+
+/**
+ * Test builds only (SUITE_EGRESS_LOOPBACK=listed): gates created afterwards that don't choose list loopback
+ * connections in their ledger too, so an e2e can compare the ledger with everything it used. Still allowed.
+ */
+export function listLoopbackConnections(listed = true): void {
+  setLoopbackListed(listed);
 }
 
 const used = new Map<string, { host: string; port: number }>();

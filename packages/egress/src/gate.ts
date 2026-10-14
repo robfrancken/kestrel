@@ -16,7 +16,7 @@ import { gatedFetch } from './fetch';
 import type { LedgerSink, LedgerUse } from './ledger';
 import { isLoopback } from './loopback';
 import { RuleSet, normalizeHost, type AllowRule, type Target } from './rules';
-import { tapUse } from './tap';
+import { defaultLoopback, tapUse } from './tap';
 
 // The egress gate (suite principles §3.2): the only code that opens outbound connections. Configuration owners
 // register allow rules just before they connect; anything else is refused with EGRESS_DENIED. Every connection and
@@ -65,7 +65,10 @@ export interface EgressGate {
 
 export interface EgressGateOptions {
   sink: LedgerSink;
-  /** 'listed' (test builds only) records loopback connections too; they're still allowed. */
+  /**
+   * 'listed' (test builds only) records loopback connections too; they're still allowed. Unset: 'exempt', unless a
+   * test build called listLoopbackConnections().
+   */
   loopback?: 'exempt' | 'listed';
   now?: () => Date;
   /** Told about every refusal: the core and main log it. */
@@ -82,7 +85,7 @@ export function createEgressGate(options: EgressGateOptions): EgressGate {
   const { sink } = options;
   const rules = new RuleSet();
   const now = options.now ?? (() => new Date());
-  const listed = options.loopback === 'listed';
+  const listed = (options.loopback ?? defaultLoopback()) === 'listed';
 
   const record = (target: Target, purpose: EgressPurpose, outcome: 'connected' | 'blocked'): void => {
     const use: LedgerUse = {
