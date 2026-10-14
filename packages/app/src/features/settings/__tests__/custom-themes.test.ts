@@ -64,12 +64,17 @@ describe('custom theme cards', () => {
     await until(() => card('custom:midnight') !== null);
     expect(cardIds('light')).toEqual([
       'graphite-light',
+      'daylight',
+      'paper',
       'hc-light',
       'solarized-light',
       'custom:low-contrast',
     ]);
     expect(cardIds('dark')).toEqual([
       'graphite',
+      'indigo',
+      'glacier',
+      'plum',
       'hc-dark',
       'solarized-dark',
       'nord',

@@ -14,8 +14,9 @@ import { themeDisplayName, type ThemeOption } from '../composables/themes';
 import ThemeProblems from './ThemeProblems.vue';
 import ThemeSwatch from './ThemeSwatch.vue';
 
-// One theme as a card (theming design §3, §5): its mini window, its name and the radio that picks it; a custom theme
-// also has a badge, its problems and Remove….
+// One theme as a card (theming design §3, §5; design-language D5): its mini window, its name and the radio that picks
+// it; a custom theme also has a badge, its problems and Remove…. The card is surface-1 with the card radius of the
+// current shape; the picked one has an accent-ring outline and a selection-bar marker.
 const props = defineProps<{ option: ThemeOption }>();
 const emit = defineEmits<{ remove: [option: ThemeOption] }>();
 const i18n = useI18n();
@@ -27,8 +28,13 @@ const testid = (part: string) => `settings.themes.card.${props.option.id}.${part
 
 <template>
   <div
-    class="has-[[data-state=checked]]:border-primary hover:bg-accent/50 flex w-40 flex-col gap-2 rounded-lg border p-2"
+    class="group/card bg-card hover:bg-accent has-[[data-state=checked]]:outline-accent-ring relative flex w-44 flex-col gap-2 rounded-xl border p-2 has-[[data-state=checked]]:outline-2"
+    data-theme-card
   >
+    <span
+      class="bg-selection-bar invisible absolute inset-x-4 -bottom-px h-0.5 rounded-full group-has-[[data-state=checked]]/card:visible"
+      aria-hidden="true"
+    />
     <label :for="id" class="flex cursor-pointer flex-col gap-2">
       <ThemeSwatch :theme="option.theme" />
       <span class="flex items-center gap-2 text-sm">

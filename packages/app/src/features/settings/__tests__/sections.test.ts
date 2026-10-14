@@ -48,8 +48,8 @@ describe('owned sections', () => {
   it('hold the keys the work package lists', () => {
     expect(generalSection.keys).toEqual([
       'appearance.theme',
-      'appearance.density',
       'appearance.shape',
+      'appearance.density',
       'appearance.uiFontSize',
       'appearance.reducedMotion',
       'startup.restoreTabs',
