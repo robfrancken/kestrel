@@ -117,6 +117,23 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.ActiveProjectSchema>>().toEqualTypeOf<c.ActiveProject>();
   });
 
+  it('protection (suite principles §4)', () => {
+    expectTypeOf<Out<typeof c.RiskClassSchema>>().toEqualTypeOf<c.RiskClass>();
+    expectTypeOf<(typeof c.RISK_CLASSES)[number]>().toEqualTypeOf<c.RiskClass>();
+    expectTypeOf<Out<typeof c.RungSchema>>().toEqualTypeOf<c.Rung>();
+    expectTypeOf<(typeof c.RUNGS)[number]>().toEqualTypeOf<c.Rung>();
+    expectTypeOf<Out<typeof c.EnvironmentPolicySchema>>().toEqualTypeOf<c.EnvironmentPolicy>();
+    expectTypeOf<Out<typeof c.SafetyLadderSchema>>().toEqualTypeOf<c.SafetyLadder>();
+    expectTypeOf<Out<typeof c.SafetyFloorSchema>>().toEqualTypeOf<c.SafetyFloor>();
+    expectTypeOf<Out<typeof c.ProjectSafetySchema>>().toEqualTypeOf<c.ProjectSafety>();
+    expectTypeOf<Out<typeof c.RungSourceSchema>>().toEqualTypeOf<c.RungSource>();
+    expectTypeOf<Out<typeof c.EffectiveSafetyPolicySchema>>().toEqualTypeOf<c.EffectiveSafetyPolicy>();
+    expectTypeOf<Out<typeof c.ApprovalContextSchema>>().toEqualTypeOf<c.ApprovalContext>();
+    expectTypeOf<Out<typeof c.ApprovalRequestSchema>>().toEqualTypeOf<c.ApprovalRequest>();
+    expectTypeOf<Out<typeof c.PreviewRegistrationSchema>>().toEqualTypeOf<c.PreviewRegistration>();
+    expectTypeOf<Out<typeof c.PreviewRequiredDataSchema>>().toEqualTypeOf<c.PreviewRequiredData>();
+  });
+
   it('servers', () => {
     expectTypeOf<Out<typeof c.ServerSchema>>().toEqualTypeOf<c.Server>();
     expectTypeOf<Out<typeof c.ServerDraftSchema>>().branded.toEqualTypeOf<c.ServerDraft>();

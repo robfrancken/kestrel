@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { FORBIDDEN_FILE_KEYS, ProjectFileSchema, ProjectPatchSchema } from '../index';
+import {
+  FORBIDDEN_FILE_KEYS,
+  ProjectFileSchema,
+  ProjectPatchSchema,
+  SECRET_KEY_NAMES,
+  keyPathsNamed,
+} from '../index';
 
 // Suite integration design §3.2–§3.3: the committed project file.
 const example = {
@@ -60,6 +66,34 @@ describe('ProjectFileSchema', () => {
     expect(
       ProjectFileSchema.safeParse({ ...example, deploy: { hostname: 'shop.example.com' } }).success,
     ).toBe(true);
+  });
+});
+
+describe('keyPathsNamed', () => {
+  it('finds keys by name at any depth, case-insensitively, through arrays', () => {
+    expect(keyPathsNamed({ a: { b: [1, 2, { Password: 'x', ok: 1 }] } }, ['password'])).toEqual([
+      ['a', 'b', 2, 'Password'],
+    ]);
+    expect(keyPathsNamed({ token: { password: 1 } }, ['token', 'password'])).toEqual([['token']]);
+    expect(keyPathsNamed('text', ['password'])).toEqual([]);
+    expect(keyPathsNamed(null, ['password'])).toEqual([]);
+  });
+
+  it('names the secret-looking keys free-form data may not hold (suite principles §6)', () => {
+    expect(SECRET_KEY_NAMES).toEqual([
+      'password',
+      'secret',
+      'token',
+      'passphrase',
+      'privateKey',
+      'apiKey',
+      'authorization',
+      'cookie',
+    ]);
+    expect(keyPathsNamed({ headers: { Authorization: 'Bearer x', APIKEY: 'k' } }, SECRET_KEY_NAMES)).toEqual([
+      ['headers', 'Authorization'],
+      ['headers', 'APIKEY'],
+    ]);
   });
 });
 

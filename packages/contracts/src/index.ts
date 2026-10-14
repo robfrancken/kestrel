@@ -16,6 +16,7 @@ export * from './methods';
 export * from './objects';
 export * from './projects';
 export * from './prompts';
+export * from './protection';
 export * from './results';
 export * from './safety';
 export * from './servers';

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { EnvironmentTagSchema, type EnvironmentTag } from './connections';
+import { SafetyFloorSchema, type SafetyFloor } from './protection';
 
 // Suite integration design §3.1–§3.4 and §4.1: Projects, their environments and links, and the committed project
 // file. The file's folder name comes from @suite/brand at runtime, so it isn't named here.
@@ -54,13 +55,20 @@ export interface ProjectPatch {
 }
 
 /**
- * The committed project file. The core owns `version`, `name` and `environments`; every other top-level key belongs
- * to the applet with that id, and keys the core doesn't know are kept.
+ * The project file's core-owned `safety` key (suite principles §4.3): environment key → that environment's team
+ * floor. Keys not in `environments` are ignored.
+ */
+export type ProjectSafety = Record<string, SafetyFloor>;
+
+/**
+ * The committed project file. The core owns `version`, `name`, `environments` and `safety`; every other top-level key
+ * belongs to the applet with that id, and keys the core doesn't know are kept.
  */
 export interface ProjectFile {
   version: 1;
   name?: string;
   environments: ProjectEnvironment[];
+  safety?: ProjectSafety;
   [applet: string]: unknown;
 }
 
@@ -75,6 +83,21 @@ export const FORBIDDEN_FILE_KEYS: readonly string[] = [
   'username',
   'connectionId',
   'serverId',
+];
+
+/**
+ * Secret-looking key names that free-form data (timeline `data`) may not hold, compared case-insensitively.
+ * Notification text is never free-form.
+ */
+export const SECRET_KEY_NAMES: readonly string[] = [
+  'password',
+  'secret',
+  'token',
+  'passphrase',
+  'privateKey',
+  'apiKey',
+  'authorization',
+  'cookie',
 ];
 
 export interface ProjectLinkRef {
@@ -168,25 +191,34 @@ export const ProjectPatchSchema = z.object({
   environments: environmentsSchema.optional(),
 });
 
-const FORBIDDEN = new Set(FORBIDDEN_FILE_KEYS.map((key) => key.toLowerCase()));
-
-/** The path of every forbidden key in a JSON value. */
-function forbiddenKeyPaths(value: unknown, path: (string | number)[] = []): (string | number)[][] {
-  if (Array.isArray(value)) return value.flatMap((item, index) => forbiddenKeyPaths(item, [...path, index]));
-  if (typeof value !== 'object' || value === null) return [];
-  return Object.entries(value).flatMap(([key, child]) =>
-    FORBIDDEN.has(key.toLowerCase()) ? [[...path, key]] : forbiddenKeyPaths(child, [...path, key]),
-  );
+/**
+ * The path of every key in a JSON value whose name is in `names` (case-insensitively), at any depth. A matching key's
+ * children aren't searched.
+ */
+export function keyPathsNamed(value: unknown, names: readonly string[]): (string | number)[][] {
+  const wanted = new Set(names.map((name) => name.toLowerCase()));
+  const walk = (node: unknown, path: (string | number)[]): (string | number)[][] => {
+    if (Array.isArray(node)) return node.flatMap((item, index) => walk(item, [...path, index]));
+    if (typeof node !== 'object' || node === null) return [];
+    return Object.entries(node).flatMap(([key, child]) =>
+      wanted.has(key.toLowerCase()) ? [[...path, key]] : walk(child, [...path, key]),
+    );
+  };
+  return walk(value, []);
 }
+
+/** Suite principles §4.3: environment key → team floor. */
+export const ProjectSafetySchema = z.record(z.string().regex(ENVIRONMENT_KEY_PATTERN), SafetyFloorSchema);
 
 export const ProjectFileSchema = z
   .looseObject({
     version: z.literal(1),
     name: z.string().min(1).optional(),
     environments: environmentsSchema,
+    safety: ProjectSafetySchema.optional(),
   })
   .superRefine((file, ctx) => {
-    for (const path of forbiddenKeyPaths(file))
+    for (const path of keyPathsNamed(file, FORBIDDEN_FILE_KEYS))
       ctx.addIssue({
         code: 'custom',
         message: `The project file may not contain "${path.join('.')}": keep personal and secret data out of it`,
