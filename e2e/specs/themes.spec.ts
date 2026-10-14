@@ -60,9 +60,9 @@ test(
       writeFileSync(file, JSON.stringify({ ...saved, tokens: { ...saved.tokens, background: '#10243a' } }));
       await expect.poll(() => token(page, '--background')).toBe('#10243a');
 
-      // Removed outside the app: the dark default applies, with a toast saying so.
+      // Removed outside the app: the dark default (Graphite) applies, with a toast saying so.
       rmSync(file);
-      await expect(theme(page)).toHaveAttribute('data-theme', 'dark');
+      await expect(theme(page)).toHaveAttribute('data-theme', 'graphite');
       await expect(page.getByText(/custom:dark-visual-studio.*isn't available/)).toBeVisible();
     } finally {
       rmSync(folder, { recursive: true, force: true });

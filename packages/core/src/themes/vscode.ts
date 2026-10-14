@@ -31,8 +31,8 @@ const KIND_OF: Readonly<Record<VsCodeType, ThemeKind>> = {
   hc: 'dark',
 };
 const BASE_OF: Readonly<Record<VsCodeType, BuiltinThemeId>> = {
-  light: 'light',
-  dark: 'dark',
+  light: DEFAULT_THEME_FOR_KIND.light,
+  dark: DEFAULT_THEME_FOR_KIND.dark,
   hc: 'hc-dark',
   hcLight: 'hc-light',
 };

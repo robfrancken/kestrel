@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { ENV_TOKENS, type ThemeFile } from '@suite/contracts';
+import { ENV_TOKENS, UI_TOKENS, type ThemeFile } from '@suite/contracts';
 import { baseFor, BUILTIN_THEMES, validateTheme } from '@suite/ui-kit/themes';
 import { describe, expect, it } from 'vitest';
 
@@ -27,10 +27,10 @@ function fixture(name: string): VsCodeTheme {
 const validate = (file: ThemeFile) => validateTheme({ ...file, id: 'custom:test' }, baseFor(file));
 
 describe('convertVsCodeTheme', () => {
-  it('converts Dark+ (with its include merged) to a dark theme on the Dark base', () => {
+  it('converts Dark+ (with its include merged) to a dark theme on the Graphite base', () => {
     const theme = mergeVsCodeThemes(fixture('vscode/dark_vs.json'), fixture('vscode/dark_plus.json'));
     const file = convertVsCodeTheme(theme, 'dark_plus');
-    expect(file).toMatchObject({ version: 1, name: 'Dark+', kind: 'dark', extends: 'dark' });
+    expect(file).toMatchObject({ version: 1, name: 'Dark+', kind: 'dark', extends: 'graphite' });
     expect(file.tokens).toMatchObject({ background: '#1e1e1e', foreground: '#d4d4d4' });
     expect(file.editor).toMatchObject({
       keyword: '#569cd6',
@@ -42,16 +42,19 @@ describe('convertVsCodeTheme', () => {
     });
   });
 
-  it('converts Solarized Light to a light theme on the Light base', () => {
+  it('converts Solarized Light to a light theme on the Graphite Light base', () => {
     const file = convertVsCodeTheme(fixture('vscode/solarized-light-color-theme.json'), 'solarized');
-    expect(file).toMatchObject({ kind: 'light', extends: 'light' });
+    expect(file).toMatchObject({ kind: 'light', extends: 'graphite-light' });
     expect(file.tokens).toMatchObject({ background: '#fdf6e3', primary: '#ac9d57', ring: '#b49471' });
     expect(file.editor).toMatchObject({ keyword: '#859900', string: '#2aa198', number: '#d33682' });
   });
 
   it('takes the kind and base from the VS Code type', () => {
-    expect(convertVsCodeTheme({ type: 'light' }, 'x')).toMatchObject({ kind: 'light', extends: 'light' });
-    expect(convertVsCodeTheme({ type: 'dark' }, 'x')).toMatchObject({ kind: 'dark', extends: 'dark' });
+    expect(convertVsCodeTheme({ type: 'light' }, 'x')).toMatchObject({
+      kind: 'light',
+      extends: 'graphite-light',
+    });
+    expect(convertVsCodeTheme({ type: 'dark' }, 'x')).toMatchObject({ kind: 'dark', extends: 'graphite' });
     expect(convertVsCodeTheme({ type: 'hc' }, 'x')).toMatchObject({ kind: 'dark', extends: 'hc-dark' });
     expect(convertVsCodeTheme({ type: 'hcLight' }, 'x')).toMatchObject({
       kind: 'light',
@@ -87,7 +90,7 @@ describe('convertVsCodeTheme', () => {
     );
     expect(file.env).toBeUndefined();
     const { theme, problems } = validate(file);
-    expect(theme.env).toEqual(BUILTIN_THEMES.dark.env);
+    expect(theme.env).toEqual(BUILTIN_THEMES.graphite.env);
     expect(problems.filter((p) => p.key.startsWith('env.'))).toEqual([]);
     expect(Object.keys(theme.env)).toEqual([...ENV_TOKENS]);
   });
@@ -100,7 +103,7 @@ describe('convertVsCodeTheme', () => {
     const { theme, problems } = validate(file);
     expect(problems).toContainEqual(expect.objectContaining({ code: 'invalidColor', key: 'tokens.primary' }));
     expect(problems).toContainEqual(expect.objectContaining({ code: 'invalidColor', key: 'tokens.ring' }));
-    expect(theme.tokens.primary).toBe(BUILTIN_THEMES.dark.tokens.primary);
+    expect(theme.tokens.primary).toBe(BUILTIN_THEMES.graphite.tokens.primary);
   });
 
   it('maps only the colours in its table, reading own keys only', () => {
@@ -110,6 +113,41 @@ describe('convertVsCodeTheme', () => {
     expect(file.tokens).toEqual({});
     expect(file.editor).toBeUndefined();
     expect(file.grid).toBeUndefined();
+  });
+
+  it('maps the design-language tokens VS Code has a colour for', () => {
+    const file = convertVsCodeTheme(
+      {
+        type: 'dark',
+        colors: {
+          'widget.shadow': '#0000005c',
+          'tab.activeBorder': '#f4f4f5',
+          disabledForeground: '#8b8b91',
+          'list.inactiveSelectionBackground': '#37373d',
+          'list.focusOutline': '#007fd4',
+        },
+      },
+      'x',
+    );
+    expect(file.tokens).toEqual({
+      shadow: '#0000005c',
+      'selection-bar': '#f4f4f5',
+      'text-3': '#8b8b91',
+      'accent-soft': '#37373d',
+      'accent-ring': '#007fd4',
+    });
+  });
+
+  it('covers every token: what the VS Code theme has no colour for comes from the base', () => {
+    const file = convertVsCodeTheme(fixture('vscode/dark_vs.json'), 'dark_vs');
+    const { theme } = validate(file);
+    const base = BUILTIN_THEMES.graphite;
+    expect(Object.keys(theme.tokens)).toEqual([...UI_TOKENS]);
+    expect(Object.keys(theme.env)).toEqual([...ENV_TOKENS]);
+    for (const token of ['danger', 'neutral-soft', 'line-faint'] as const) {
+      expect(theme.tokens[token], token).toBe(base.tokens[token]);
+    }
+    expect(theme.env['production-soft']).toBe(base.env['production-soft']);
   });
 
   it('maps selection and statement colours to the grid and the editor', () => {

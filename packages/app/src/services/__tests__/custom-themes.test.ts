@@ -111,28 +111,28 @@ describe('createCustomThemes', () => {
     expect(onMissing).not.toHaveBeenCalled();
   });
 
-  it('falls back to the dark default with one toast when the active theme is removed', async () => {
+  it('falls back to the dark default (Graphite) with one toast when the active theme is removed', async () => {
     const core = client();
     await core.themes.save({ theme: midnight, fileName: 'midnight' });
     const { root, onMissing } = apply(core, 'custom:midnight');
     await until(() => root.dataset['theme'] === 'custom:midnight');
     await core.themes.remove({ id: 'custom:midnight' });
-    await until(() => root.dataset['theme'] === 'dark');
+    await until(() => root.dataset['theme'] === 'graphite');
     expect(onMissing).toHaveBeenCalledTimes(1);
-    expect(onMissing).toHaveBeenCalledWith('custom:midnight', 'dark');
+    expect(onMissing).toHaveBeenCalledWith('custom:midnight', 'graphite');
   });
 
   it('falls back with a toast for a custom theme that does not exist', async () => {
     const core = client();
     const { root, onMissing } = apply(core, 'custom:gone');
-    await until(() => root.dataset['theme'] === 'dark');
+    await until(() => root.dataset['theme'] === 'graphite');
     expect(onMissing).toHaveBeenCalledTimes(1);
   });
 
   it('applies the theme again when a removed one comes back', async () => {
     const core = client();
     const { root } = apply(core, 'custom:midnight');
-    await until(() => root.dataset['theme'] === 'dark');
+    await until(() => root.dataset['theme'] === 'graphite');
     await core.themes.save({ theme: midnight, fileName: 'midnight' });
     await until(() => root.dataset['theme'] === 'custom:midnight');
   });
@@ -162,7 +162,7 @@ describe('createCustomThemes', () => {
     const { client: wrapped, override } = intercepted(core);
     override.get = () => Promise.reject(suiteError('INTERNAL', 'the folder could not be read'));
     const { root, onMissing } = apply(wrapped, 'custom:midnight');
-    await until(() => root.dataset['theme'] === 'dark');
+    await until(() => root.dataset['theme'] === 'graphite');
     expect(onMissing).toHaveBeenCalledTimes(1);
     override.get = null;
     await core.themes.save({ theme: midnight, fileName: 'midnight', overwrite: true });

@@ -1,4 +1,4 @@
-import type { PreloadApi } from '@suite/contracts';
+import { ENV_TOKENS, UI_TOKENS, type PreloadApi } from '@suite/contracts';
 import type { MockCore } from '@suite/mock-core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -62,9 +62,14 @@ describe('custom theme cards', () => {
   it('show custom themes after the built-ins of their kind, with a badge', async () => {
     app = await openGeneral('themes');
     await until(() => card('custom:midnight') !== null);
-    expect(cardIds('light')).toEqual(['light', 'hc-light', 'solarized-light', 'custom:low-contrast']);
+    expect(cardIds('light')).toEqual([
+      'graphite-light',
+      'hc-light',
+      'solarized-light',
+      'custom:low-contrast',
+    ]);
     expect(cardIds('dark')).toEqual([
-      'dark',
+      'graphite',
       'hc-dark',
       'solarized-dark',
       'nord',
@@ -234,22 +239,27 @@ describe('New from current… and Open themes folder', () => {
     const { preload, revealed } = electron();
     app = await openGeneral('default', preload);
     byTestId('settings.themes.newFromCurrent')?.click();
-    await until(() => app?.mock.state.customThemes.has('light-copy') === true);
-    const file = app.mock.state.customThemes.get('light-copy');
-    expect(file).toMatchObject({ version: 1, name: 'Light copy', kind: 'light', extends: 'light' });
-    expect(Object.keys(file?.tokens ?? {}).length).toBeGreaterThan(30);
-    expect(Object.keys(file?.env ?? {}).length).toBe(10);
+    await until(() => app?.mock.state.customThemes.has('graphite-light-copy') === true);
+    const file = app.mock.state.customThemes.get('graphite-light-copy');
+    expect(file).toMatchObject({
+      version: 1,
+      name: 'Graphite Light copy',
+      kind: 'light',
+      extends: 'graphite-light',
+    });
+    expect(Object.keys(file?.tokens ?? {})).toEqual([...UI_TOKENS]);
+    expect(Object.keys(file?.env ?? {})).toEqual([...ENV_TOKENS]);
     await until(() => revealed.length === 1);
-    expect(revealed[0]).toBe('/mock/themes/light-copy.json');
+    expect(revealed[0]).toBe('/mock/themes/graphite-light-copy.json');
   });
 
   it('takes the next free file name when the copy exists', async () => {
     const { preload } = electron();
     app = await openGeneral('default', preload);
     byTestId('settings.themes.newFromCurrent')?.click();
-    await until(() => app?.mock.state.customThemes.has('light-copy') === true);
+    await until(() => app?.mock.state.customThemes.has('graphite-light-copy') === true);
     byTestId('settings.themes.newFromCurrent')?.click();
-    await until(() => app?.mock.state.customThemes.has('light-copy-2') === true);
+    await until(() => app?.mock.state.customThemes.has('graphite-light-copy-2') === true);
   });
 
   it('opens the themes folder in the file manager', async () => {

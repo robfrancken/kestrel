@@ -87,7 +87,7 @@ describe('themes.import', () => {
       fileName: 'dark-visual-studio',
       choices: [],
       picked: 0,
-      file: { name: 'Dark (Visual Studio)', kind: 'dark', extends: 'dark' },
+      file: { name: 'Dark (Visual Studio)', kind: 'dark', extends: 'graphite' },
       theme: { id: 'custom:dark-visual-studio', kind: 'dark' },
     });
     expect(result.theme.tokens.background).toBe('#1e1e1e');
@@ -120,7 +120,7 @@ describe('themes.import', () => {
       file: { kind: 'dark' },
     });
     const second = await client.themes.import({ path: file, pick: 1 });
-    expect(second).toMatchObject({ picked: 1, file: { kind: 'light', extends: 'light' } });
+    expect(second).toMatchObject({ picked: 1, file: { kind: 'light', extends: 'graphite-light' } });
     await expect(client.themes.import({ path: file, pick: 2 })).rejects.toMatchObject({
       code: 'INVALID_INPUT',
     });

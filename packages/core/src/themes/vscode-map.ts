@@ -24,6 +24,12 @@ export const VSCODE_COLOR_MAP: Readonly<Record<string, `${ThemeGroup}.${string}`
   errorForeground: 'tokens.destructive',
   'editorWarning.foreground': 'tokens.warning',
   'gitDecoration.addedResourceForeground': 'tokens.success',
+  // Design-language tokens (design-language design §2.2) with a clear VS Code counterpart; the rest come from the base.
+  'widget.shadow': 'tokens.shadow',
+  'tab.activeBorder': 'tokens.selection-bar',
+  disabledForeground: 'tokens.text-3',
+  'list.inactiveSelectionBackground': 'tokens.accent-soft',
+  'list.focusOutline': 'tokens.accent-ring',
   'list.activeSelectionBackground': 'grid.selection',
   'editor.lineHighlightBackground': 'editor.current-statement',
   'editorError.foreground': 'editor.error',

@@ -12,7 +12,13 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { BUILTIN_THEME_IDS, THEME_FILE_MAX_BYTES, type ThemeFile } from '@suite/contracts';
+import {
+  BUILTIN_THEME_IDS,
+  ENV_TOKENS,
+  THEME_FILE_MAX_BYTES,
+  UI_TOKENS,
+  type ThemeFile,
+} from '@suite/contracts';
 import { BUILTIN_THEMES } from '@suite/ui-kit/themes';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -163,9 +169,25 @@ describe('get', () => {
     expect(theme.editor).toEqual(BUILTIN_THEMES.nord.editor);
   });
 
+  it('fills the design-language tokens a file does not set from its base', async () => {
+    put('midnight', midnight);
+    const { theme } = await service.get('custom:midnight');
+    expect(Object.keys(theme.tokens)).toEqual([...UI_TOKENS]);
+    expect(Object.keys(theme.env)).toEqual([...ENV_TOKENS]);
+    expect(theme.tokens['accent-soft']).toBe(BUILTIN_THEMES.nord.tokens['accent-soft']);
+    expect(theme.env['production-border']).toBe(BUILTIN_THEMES.nord.env['production-border']);
+  });
+
+  it('reads a retired base id as its Graphite twin', async () => {
+    put('old', { version: 1, name: 'Old', kind: 'dark', extends: 'dark', tokens: { primary: '#88c0d0' } });
+    const { theme, problems } = await service.get('custom:old');
+    expect(problems.map((p) => p.code)).not.toContain('unknownBase');
+    expect(theme.tokens.background).toBe(BUILTIN_THEMES.graphite.tokens.background);
+  });
+
   it('extends the default for its kind without extends', async () => {
     put('plain', { version: 1, name: 'Plain', kind: 'light' });
-    expect((await service.get('custom:plain')).theme.tokens).toEqual(BUILTIN_THEMES.light.tokens);
+    expect((await service.get('custom:plain')).theme.tokens).toEqual(BUILTIN_THEMES['graphite-light'].tokens);
   });
 
   it('rejects an unknown custom theme with NOT_FOUND', async () => {

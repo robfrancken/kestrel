@@ -330,7 +330,8 @@
         "nonTextContrast": "{key} on {against} has a contrast of {ratio}:1; it needs {required}:1.",
         "envContrast": "{key} on {against} has a contrast of {ratio}:1; badge text needs {required}:1.",
         "envHue": "{key} must stay red, so production stays unmistakable.",
-        "replaced": "It was replaced by the base theme’s colour."
+        "replaced": "It was replaced by the base theme’s colour.",
+        "envWash": "{key} is too opaque to be a faint wash; it may be at most 18% opaque."
       },
       "error": {
         "syntax": "The file isn’t valid JSON (line {line}).",

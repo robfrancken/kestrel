@@ -38,7 +38,7 @@ describe('themes.list and themes.get', () => {
   it('resolves a custom theme from its base and replaces unsafe environment colours', async () => {
     const { core, close } = setup({ scenario: 'themes' });
     const { theme, problems } = await core.themes.get({ id: 'custom:low-contrast' });
-    expect(theme.env.production).toBe(BUILTIN_THEMES.light.env.production);
+    expect(theme.env.production).toBe(BUILTIN_THEMES['graphite-light'].env.production);
     expect(problems).toContainEqual(expect.objectContaining({ code: 'envHue', replaced: true }));
     expect(problems).toContainEqual(expect.objectContaining({ code: 'textContrast' }));
     const night = await core.themes.get({ id: 'custom:midnight' });

@@ -34,7 +34,7 @@ const contractDark: ThemeFile = {
   version: 1,
   name: 'Contract Dark',
   kind: 'dark',
-  extends: 'dark',
+  extends: 'graphite',
   tokens: { background: '#1e1e1e', foreground: '#d4d4d4' },
   editor: { keyword: '#569cd6' },
 };
@@ -43,7 +43,7 @@ const oneLight: ThemeFile = {
   version: 1,
   name: 'One Light',
   kind: 'light',
-  extends: 'light',
+  extends: 'graphite-light',
   tokens: {
     background: '#fafafa',
     foreground: '#383a42',
@@ -57,7 +57,7 @@ const oneDark: ThemeFile = {
   version: 1,
   name: 'One Dark',
   kind: 'dark',
-  extends: 'dark',
+  extends: 'graphite',
   tokens: { background: '#282c34', foreground: '#abb2bf', sidebar: '#21252b' },
   editor: { keyword: '#c678dd', string: '#98c379', function: '#61afef', comment: '#7f848e' },
 };
