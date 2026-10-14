@@ -1,0 +1,198 @@
+import { brand } from '@suite/brand';
+import { formatDeepLink } from '@suite/contracts';
+import { CONNECTION_IDS, PROJECT_IDS } from '@suite/mock-core/testing';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { byTestId, mountTestApp, settle, waitFor, type TestApp } from '#app/shell/__tests__/harness';
+import { discoverFeatureLocales, discoverFeatures } from '#app/shell/registry';
+import { defineFeature } from '#app/shell/types';
+
+vi.setConfig({ testTimeout: 30_000 });
+
+// Suite principles §5.2 and F4 Review Focus 1 and 2: a link from outside the app always shows the confirmation sheet and
+// runs nothing until Open; a refused link names the reason and only closes; resolution problems say what's wrong and
+// offer the one action that helps. In-app links skip the sheet but not the checks.
+
+const scheme = brand.executableName;
+const url = (commandId: string, project: string | null, env: string | null, payload: unknown = {}) =>
+  formatDeepLink({ commandId, project, env, payload }, scheme);
+const SQL = { sql: 'SELECT * FROM orders\nWHERE id = 1', bindings: [], position: null };
+
+const runs: unknown[] = [];
+/** A receiving command, as the query lens WP will register it. */
+const receiver = defineFeature({
+  id: 'receiver',
+  commands: [
+    {
+      id: 'database.openSqlAtError',
+      title: 'handoffs.category',
+      palette: false,
+      handoff: {
+        kinds: [{ applet: 'database', kind: 'connection' }],
+        describe: () => 'A query tab at the error',
+      },
+      run: (args) => void runs.push(args),
+    },
+  ],
+});
+
+let app: TestApp | null = null;
+afterEach(() => {
+  app?.unmount();
+  app = null;
+  runs.length = 0;
+});
+
+async function mount(): Promise<TestApp> {
+  const mounted = await mountTestApp({
+    features: [...discoverFeatures(), receiver],
+    catalogs: discoverFeatureLocales(),
+    scenario: 'projects',
+    settings: { 'labs.projects': true },
+  });
+  await settle();
+  return mounted;
+}
+
+const open = async (target: TestApp, link: string, external = true) => {
+  await target.shell.featureContext.links.open(link, { external });
+  await settle();
+};
+
+const sheetText = async (): Promise<string> => (await waitFor('handoffs.sheet', 10_000)).textContent ?? '';
+
+describe('the link sheet', () => {
+  it('shows an external link pre-filled and runs it only on Open', async () => {
+    app = await mount();
+    await open(app, url('database.openSqlAtError', 'shop', 'staging', SQL));
+    const text = await sheetText();
+    expect(text).toContain('shop');
+    expect(text).toContain('Staging');
+    expect(text).toContain('A query tab at the error');
+    expect(byTestId('handoffs.sheet.preview')?.textContent).toContain('WHERE id = 1');
+    expect(runs).toEqual([]);
+    byTestId('handoffs.sheet.open')?.click();
+    await settle();
+    expect(runs).toEqual([
+      {
+        projectId: PROJECT_IDS.shop,
+        environmentKey: 'staging',
+        targetId: CONNECTION_IDS.stagingShop,
+        payload: SQL,
+      },
+    ]);
+    expect(byTestId('handoffs.sheet')).toBeNull();
+  });
+
+  it('runs nothing on Cancel', async () => {
+    app = await mount();
+    await open(app, url('database.openSqlAtError', 'shop', 'staging', SQL));
+    await sheetText();
+    byTestId('handoffs.sheet.cancel')?.click();
+    await settle();
+    expect(runs).toEqual([]);
+    expect(byTestId('handoffs.sheet')).toBeNull();
+  });
+
+  it('shows payload text as plain text', async () => {
+    app = await mount();
+    const sql = '<img src=x onerror="window.pwned=1">';
+    await open(app, url('database.openSqlAtError', 'shop', 'staging', { ...SQL, sql }));
+    await sheetText();
+    expect(byTestId('handoffs.sheet.preview')?.textContent).toContain(sql);
+    expect(byTestId('handoffs.sheet')?.querySelector('img')).toBeNull();
+  });
+
+  it.each([
+    ['a command off the catalogue', `${scheme}://connections/delete`, 'allow'],
+    ['a command with link: false', `${scheme}://shell/openInEditor?p=e30`, 'allow'],
+    ['an oversized payload', `${scheme}://shell/openTimeline?p=${'A'.repeat(44_000)}`, 'too large'],
+    ['bad base64url', `${scheme}://shell/openTimeline?p=***`, 'encoded'],
+    ['an extra payload key', `${scheme}://shell/openTimeline?p=${btoa('{"x":1}').replace(/=+$/, '')}`, 'fit'],
+  ])('refuses %s, says why, and offers only Close', async (_what, link, words) => {
+    app = await mount();
+    const { commands } = app.shell;
+    const execute = vi.spyOn(commands, 'execute');
+    await open(app, link);
+    expect((await sheetText()).toLowerCase()).toContain(words);
+    expect(byTestId('handoffs.sheet.open')).toBeNull();
+    byTestId('handoffs.sheet.close')?.click();
+    await settle();
+    expect(execute).not.toHaveBeenCalled();
+    expect(byTestId('handoffs.sheet')).toBeNull();
+  });
+
+  it("says which applet a link needs when this version doesn't have it", async () => {
+    app = await mount();
+    await open(app, url('review.openFinding', null, null, { findingId: 'f1' }));
+    expect(await sheetText()).toContain("which this version doesn't have");
+    expect(byTestId('handoffs.sheet.open')).toBeNull();
+  });
+
+  it("explains a Project or environment this machine doesn't have", async () => {
+    app = await mount();
+    await open(app, url('database.openSqlAtError', 'nope', null, SQL));
+    expect(await sheetText()).toContain("You don't have a Project named nope");
+    byTestId('handoffs.sheet.close')?.click();
+    await settle();
+    await open(app, url('database.openSqlAtError', 'shop', 'qa', SQL));
+    expect(await sheetText()).toContain('shop has no environment qa');
+  });
+
+  it('offers Link one… when the environment has no connection, and opens the overview there', async () => {
+    app = await mount();
+    const blog = await app.shell.core.client.projects.create({ rootPath: '/Users/dev/Code/blog' });
+    const { commands } = app.shell;
+    const execute = vi.spyOn(commands, 'execute');
+    await open(app, url('database.openSqlAtError', 'blog', 'local', SQL));
+    expect(await sheetText()).toContain('No connection is linked to blog · Local');
+    byTestId('handoffs.sheet.linkOne')?.click();
+    await settle();
+    expect(execute).toHaveBeenCalledWith('projects.showOverview', {
+      projectId: blog.id,
+      environmentKey: 'local',
+    });
+    expect(runs).toEqual([]);
+  });
+
+  it('asks which Project when several match, then confirms the one chosen', async () => {
+    app = await mount();
+    const { core } = app.shell.featureContext;
+    await core.projects.create({ rootPath: '/Users/dev/Code/blog', name: 'twin' });
+    const site = await core.projects.create({ rootPath: '/Users/dev/Code/site', name: 'twin' });
+    await open(app, url('database.openSqlAtError', 'twin', null, SQL));
+    await sheetText();
+    (await waitFor(`handoffs.sheet.project.${site.id}`)).click();
+    await settle();
+    expect(await sheetText()).toContain('twin');
+    expect(byTestId('handoffs.sheet.open')).not.toBeNull();
+  });
+
+  it('asks which connection when several are linked', async () => {
+    app = await mount();
+    await app.shell.core.client.projects.link({
+      projectId: PROJECT_IDS.shop,
+      environmentKey: 'staging',
+      applet: 'database',
+      kind: 'connection',
+      targetId: CONNECTION_IDS.devMaria,
+    });
+    await open(app, url('database.openSqlAtError', 'shop', 'staging', SQL));
+    (await waitFor(`handoffs.sheet.target.${CONNECTION_IDS.devMaria}`)).click();
+    await settle();
+    byTestId('handoffs.sheet.open')?.click();
+    await settle();
+    expect(runs).toEqual([expect.objectContaining({ targetId: CONNECTION_IDS.devMaria })]);
+  });
+});
+
+describe('in-app links', () => {
+  it('run at once after the same checks, without the sheet', async () => {
+    app = await mount();
+    await open(app, url('database.openSqlAtError', 'shop', 'staging', SQL), false);
+    expect(runs).toEqual([expect.objectContaining({ targetId: CONNECTION_IDS.stagingShop })]);
+    expect(byTestId('handoffs.sheet')).toBeNull();
+    await open(app, `${scheme}://connections/delete`, false);
+    expect((await sheetText()).toLowerCase()).toContain('allow');
+  });
+});

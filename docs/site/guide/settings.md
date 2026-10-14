@@ -10,17 +10,32 @@ Open settings with <kbd>⌘,</kbd> on macOS or <kbd>Ctrl+,</kbd> on Windows and 
 
 ## General
 
-| Setting                                            | What it does                                                                                       |
-| -------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| **Theme**                                          | **System**, **Light** or **Dark**. System follows your operating system's light or dark mode.      |
-| **Density**                                        | **Compact** fits more rows and controls on screen; **Comfortable** gives them more room.           |
-| **Interface font size**                            | Text size of menus, lists and dialogs, in pixels.                                                  |
-| **Restore tabs on startup**                        | Reopen the tabs you had open when {brand} last closed.                                             |
-| **Confirm closing a tab with an open transaction** | Ask before closing a tab whose transaction hasn't been committed or rolled back.                   |
-| **Check for updates**                              | Ask GitHub for a newer version when {brand} starts. Turn it off and {brand} never contacts GitHub. |
-| **Update channel**                                 | **Stable** or **Beta**. Beta gets new features earlier, with more risk of bugs.                    |
+| Setting                                            | What it does                                                                                                      |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| **Theme**                                          | **System**, **Light** or **Dark**. System follows your operating system's light or dark mode.                     |
+| **Density**                                        | **Compact** fits more rows and controls on screen; **Comfortable** gives them more room.                          |
+| **Interface font size**                            | Text size of menus, lists and dialogs, in pixels.                                                                 |
+| **Restore tabs on startup**                        | Reopen the tabs you had open when {brand} last closed.                                                            |
+| **Confirm closing a tab with an open transaction** | Ask before closing a tab whose transaction hasn't been committed or rolled back.                                  |
+| **Check for updates**                              | Ask GitHub for a newer version when {brand} starts. Turn it off and {brand} never contacts GitHub.                |
+| **Update channel**                                 | **Stable** or **Beta**. Beta gets new features earlier, with more risk of bugs.                                   |
+| **Editor command**                                 | How {brand} opens a file in your editor. See [Opening files in your editor](#opening-files-in-your-editor).       |
+| **System notifications**                           | Show a notification from your operating system when a long job finishes while no {brand} window is focused.       |
+| **Project timeline**                               | How long each Project keeps its timeline: days, and at most how many entries (90 days, 5,000 entries by default). |
 
 To switch between light and dark quickly, run **Toggle light and dark theme** from the command palette.
+
+### Opening files in your editor
+
+Some hand-offs open a file in your own editor, at the right line: a file a failed deploy names, for example. {brand} runs the **Editor command** you set, without a shell: it splits the command into words (quotes group words), and replaces `{path}`, `{line}` and `{column}` in each word, so a path with spaces or shell characters stays one argument. Without `{path}`, the path is added at the end.
+
+| Editor       | Editor command                   |
+| ------------ | -------------------------------- |
+| VS Code      | `code -g {path}:{line}:{column}` |
+| PhpStorm     | `phpstorm --line {line} {path}`  |
+| Sublime Text | `subl {path}:{line}`             |
+
+A path relative to a Project, or on a server, opens the same file in the Project's folder; {brand} never opens a file outside that folder this way. If no command is set, {brand} offers to set one.
 
 ## Editor
 
@@ -101,7 +116,7 @@ Shortcuts you've changed are marked **Custom**. They are saved with your setting
 
 ## Privacy and diagnostics
 
-{brand} has no telemetry. It connects only to your databases, your SSH hosts and, if **Check for updates** is on, GitHub.
+{brand} has no telemetry. It connects only to what you configured or explicitly started: your databases, your SSH hosts and Servers and, if **Check for updates** is on, GitHub. **Network**, below, lists each host.
 
 | Setting or action    | What it does                                                                                                                                               |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -111,3 +126,22 @@ Shortcuts you've changed are marked **Custom**. They are saved with your setting
 | **Secret storage**   | Shows how saved passwords and keys are encrypted: the macOS keychain, Windows DPAPI, or your Linux keyring.                                                |
 
 If the Linux secret storage is weak or missing, this section says so and what to do. See [secret storage on Linux](../troubleshooting.md#secret-storage-on-linux).
+
+## Network
+
+Every host {brand} has connected to, or tried to reach, grouped by applet. It's kept on your computer and never sent anywhere.
+
+| Column                        | What it shows                                                                                            |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------- |
+| **Host**                      | The host and port. Never a path, a user name or a password.                                              |
+| **Reason**                    | Why {brand} connected: a database, an SSH hop, a Server, a backup or restore tool, the update check.     |
+| **Configured by**             | What asked for it: a connection, a Server, the update check. A connection you've deleted says so.        |
+| **First seen**, **Last used** | When {brand} first and last connected there.                                                             |
+| **Connections**, **Blocked**  | How many connections it made, and how many attempts it refused.                                          |
+| **Status**                    | **Allowed** while what configured the host still needs it; **Not allowed** once it's changed or deleted. |
+
+{brand} blocks a connection to any host nothing you configured needs, and the error offers **Open Network ledger**. Change a connection's host, or delete the connection, and its old row stays but is no longer allowed.
+
+- **Open** goes to what configured the row: the connection's settings, or **General** for the update check.
+- **Refresh** reloads the list.
+- **Export…** saves it as a JSON file, for an audit.

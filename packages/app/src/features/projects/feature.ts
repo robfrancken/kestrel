@@ -1,7 +1,7 @@
-import { suiteError } from '@suite/contracts';
-import { FolderOpen, FolderKanban, Layers } from '@lucide/vue';
+import { suiteError, type TimelineFilter } from '@suite/contracts';
+import { FolderOpen, FolderKanban, History, Layers } from '@lucide/vue';
 
-import { defineFeature, type FeatureContext } from '#app/shell/types';
+import { defineFeature, type FeatureContext, type HandoffArgs } from '#app/shell/types';
 import { manageProjects, openFolderAsProject } from './composables/actions';
 import { useProjectsFlag } from './composables/flag';
 import { listenForProjectsPrompts } from './composables/prompts';
@@ -23,6 +23,20 @@ function feature(): FeatureContext {
 
 const flagOn = (): boolean => useProjectsFlag().value;
 const hasActive = (): boolean => flagOn() && useProjectsStore().active !== null;
+
+/**
+ * shell.openTimeline (suite principles §5.3, §6): the envelope's Project (else the active one) on its Timeline tab. A
+ * link's environment filters it unless the payload's filter names one. Links open it whatever labs.projects says.
+ */
+function openTimeline(ctx: FeatureContext, args: HandoffArgs<{ filter?: TimelineFilter }>): void {
+  const projectId = args.projectId ?? useProjectsStore().active?.project.id;
+  if (projectId === undefined) {
+    ctx.toasts.show({ kind: 'info', title: ctx.i18n.t('projects.timeline.noProject') });
+    return;
+  }
+  const environment = args.environmentKey === undefined ? {} : { environmentKey: args.environmentKey };
+  useProjectsUiStore().showTimeline(projectId, { ...environment, ...args.payload.filter });
+}
 
 export default defineFeature({
   id: 'projects',
@@ -80,10 +94,30 @@ export default defineFeature({
       title: 'projects.command.showOverview',
       category: 'projects.category',
       when: hasActive,
-      run: () => {
-        const active = useProjectsStore().active;
-        if (active) useProjectsUiStore().showOverview(active.project.id);
+      // With `{ projectId }` (the link sheet's Link one…) it shows that Project; without, the active one.
+      run: (args) => {
+        const projectId =
+          (args as { projectId?: string } | undefined)?.projectId ?? useProjectsStore().active?.project.id;
+        if (projectId !== undefined) useProjectsUiStore().showOverview(projectId);
       },
+    },
+    {
+      id: 'shell.openTimeline',
+      title: 'projects.command.openTimeline',
+      category: 'projects.category',
+      icon: History,
+      when: flagOn,
+      handoff: {
+        kinds: 'environment',
+        describe: (payload, t) =>
+          t(
+            (payload as { filter?: TimelineFilter } | undefined)?.filter === undefined
+              ? 'projects.timeline.describe'
+              : 'projects.timeline.describeFiltered',
+          ),
+      },
+      verb: { phrase: 'projects.verb.timeline' },
+      run: (args) => openTimeline(feature(), args as HandoffArgs<{ filter?: TimelineFilter }>),
     },
     {
       id: 'projects.editEnvironments',

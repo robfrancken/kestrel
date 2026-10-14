@@ -3,7 +3,9 @@
 import type { SelectTriggerProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
+import { computed } from 'vue';
 
+import { cn } from '#ui-kit/lib/utils';
 import Inner from '#ui-kit/ui/select/SelectTrigger.vue';
 
 defineOptions({ name: 'CommonSelectTrigger', inheritAttrs: false });
@@ -12,10 +14,14 @@ const props = withDefaults(
   { size: 'sm' },
 );
 const forwarded = useForwardProps(props);
+const bound = computed(() => ({
+  ...forwarded.value,
+  class: cn('border-line-strong bg-surface-1 dark:bg-surface-1 dark:hover:bg-surface-3', props.class),
+}));
 </script>
 
 <template>
-  <Inner v-bind="{ ...$attrs, ...forwarded }">
+  <Inner v-bind="{ ...$attrs, ...bound }">
     <template v-for="(_, slotName) in $slots" #[slotName]="slotProps">
       <slot :name="slotName" v-bind="slotProps ?? {}" />
     </template>

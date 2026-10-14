@@ -10,8 +10,10 @@ import {
   type TestStep,
 } from '@suite/contracts';
 import type { DriverSession } from '@suite/driver-api';
+import type { EgressGate } from '@suite/egress';
 import type { SshTunnel } from '@suite/ssh';
 
+import { connectionOwner, EGRESS_REASONS, endpointRules, oneOffGrant } from '../egress';
 import type { DriverRegistry, OriginPort } from '../services';
 import type { AppStore } from '../store/types';
 import { createTunnelOpener } from './tunnel';
@@ -27,9 +29,13 @@ export interface ConnectionTesterDeps {
   drivers: DriverRegistry;
   prompts: PromptManager;
   ssh: SshApi;
+  egress: EgressGate;
   applicationName: string;
   readFile?: (path: string) => Promise<string>;
 }
+
+/** The egress owner of an unsaved draft's test (the Network ledger words it "Testing an unsaved connection"). */
+const UNSAVED_DRAFT = 'draft:unsaved';
 
 type DbStep = 'tcp' | 'tls' | 'auth' | 'ready';
 const DB_STEPS: DbStep[] = ['tcp', 'tls', 'auth', 'ready'];
@@ -58,7 +64,8 @@ const elapsed = (since: number): number => Math.round(performance.now() - since)
 /**
  * `connections.test` (spec 02 §5.4): connects a draft through a temporary tunnel and session, and reports a step
  * per hop, then TCP, TLS, auth and ready. Draft secrets are used as given and never stored; a saved connection's
- * stored secrets fill in what the draft leaves out. Everything opened is closed, whatever happens.
+ * stored secrets fill in what the draft leaves out. Everything opened is closed, whatever happens, and the egress
+ * rules the test needed (the draft's host, or its first SSH hop) end with it (suite principles §3.2).
  */
 export function createConnectionTester(deps: ConnectionTesterDeps) {
   const { store, secrets, drivers } = deps;
@@ -85,6 +92,9 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
       const tls = usesTls(descriptor.info, draft);
       let tunnel: SshTunnel | null = null;
       let session: DriverSession | null = null;
+      // A saved connection's test keeps that connection's own rules: these are separate one-offs. Every unsaved draft
+      // shares one owner, so testing it again adds to its rows instead of starting new ones.
+      const grant = oneOffGrant(deps.egress, connectionOwner(draft.id ?? UNSAVED_DRAFT), 'database');
 
       const skipRest = (from: number): void => {
         for (const step of DB_STEPS.slice(from)) steps.push({ step, status: 'skipped', durationMs: 0 });
@@ -110,6 +120,7 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
               connectionId: draft.id ?? null,
               descriptor,
               origin,
+              grant,
               ...(signal ? { signal } : {}),
               getSecret: (hop, kind) =>
                 secretOf(
@@ -141,6 +152,7 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
         }
 
         const started = performance.now();
+        if (!tunnel) grant.allow(endpointRules(draft, descriptor.info.defaultPort), EGRESS_REASONS.database);
         try {
           const params = await buildConnectParams(draft, {
             password: await secretOf(draft, 'dbPassword', origin, signal),
@@ -149,6 +161,7 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
             settings: store.settings.get(),
             applicationName: deps.applicationName,
             readFile,
+            socketFactory: () => deps.egress.socket(grant.purpose(EGRESS_REASONS.database)),
           });
           session = await descriptor.connect(params, signal ?? new AbortController().signal);
         } catch (error) {
@@ -176,6 +189,7 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
       } finally {
         await session?.close().catch(() => undefined);
         await tunnel?.close().catch(() => undefined);
+        grant.end();
       }
     },
   };

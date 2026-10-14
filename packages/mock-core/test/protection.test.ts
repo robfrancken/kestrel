@@ -118,3 +118,40 @@ describe('team floors in the mock', () => {
     expect(local.team).toBeNull();
   });
 });
+
+describe('approvals on the mock timeline (suite principles §6)', () => {
+  const request = (projectId: string, environmentKey: string) => ({
+    applet: 'code',
+    riskClass: 'execute' as const,
+    target: 'prod-eu',
+    context: { projectId, environmentKey },
+    summary: 'User::count()\nmore',
+  });
+
+  it('records protected decisions with their rung, and nothing for local runs or bare tags', async () => {
+    const t = await setup();
+    const { approvalId } = await requireApproval(t.state, request(t.project.id, 'live'), t.origin);
+    await requireApproval(t.state, request(t.project.id, 'local'), t.origin);
+    await requireApproval(
+      t.state,
+      { ...request(t.project.id, 'live'), context: { tag: 'production', name: 'prod-eu' } },
+      t.origin,
+    );
+    const ladder = structuredClone(DEFAULT_SAFETY_LADDER) as SafetyLadder;
+    ladder.production.execute = 'block';
+    t.state.settings['safety.ladder'] = ladder;
+    await expect(requireApproval(t.state, request(t.project.id, 'live'), t.origin)).rejects.toMatchObject({
+      code: 'READ_ONLY_VIOLATION',
+    });
+    const { events } = await t.core.timeline.list({ projectId: t.project.id });
+    expect(events.map((e) => [e.kind, e.outcome, e.rung, e.rungSource, e.environmentKey])).toEqual([
+      ['approval', 'blocked', 'block', 'personal', 'live'],
+      ['approval', 'approved', 'confirm', 'default', 'live'],
+    ]);
+    expect(events[1]).toMatchObject({
+      summary: 'User::count()',
+      targetRef: approvalId,
+      data: { riskClass: 'execute', target: 'prod-eu', team: null },
+    });
+  });
+});

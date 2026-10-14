@@ -27,6 +27,27 @@ export interface EditorEmits {
   cancel: [];
 }
 
+/**
+ * What an `editor-<column key>` slot gets (database 1.x §3.3): the owner's editor for one column, rendered in the
+ * editor box instead of the built-in editor. The grid keeps when an editor may open, its position, focus return,
+ * Tab movement and closing when the source or its columns change. Only the first `commit` or `finish` counts.
+ */
+export interface EditorSlotProps {
+  row: number;
+  column: GridColumn;
+  /** The staged value when there is one, else the source's. */
+  value: CellValue | undefined;
+  /** A printable key that started the edit. */
+  initialText: string | undefined;
+  labels: GridLabels;
+  /** Emits `edit` once, like the built-in editors; nothing when the value is unchanged. */
+  commit(value: EditValue, move: EditMove): void;
+  /** Ends the edit without emitting: the owner staged the cells itself. */
+  finish(move: EditMove): void;
+  /** The built-in editor's rules for this column: typed text → the value, or the localized error. */
+  validate(text: string): { ok: true; value: EditValue } | { ok: false; message: string };
+}
+
 const ERROR_LABELS: Record<ValidationError, keyof GridLabels> = {
   required: 'required',
   number: 'invalidNumber',

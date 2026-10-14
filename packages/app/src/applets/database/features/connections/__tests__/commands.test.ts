@@ -1,5 +1,7 @@
+import { PROJECT_IDS } from '@suite/mock-core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { defineFeature } from '#app/shell/types';
 import {
   click,
   CONNECTION_IDS,
@@ -9,6 +11,7 @@ import {
   settle,
   type,
   waitFor,
+  watchRequests,
   type TestApp,
 } from './helpers';
 
@@ -119,5 +122,83 @@ describe('connection commands', () => {
     await click('shell.dialog.confirm');
     await done;
     expect(imported).toEqual([{ filePath: '/tmp/in.json' }]);
+  });
+});
+
+describe('database.openEnvironmentConnection, a hand-off', () => {
+  const lists: unknown[] = [];
+  const openAnything = defineFeature({
+    id: 'open-anything-probe',
+    commands: [
+      { id: 'openAnything.show', title: 'connections.category', run: (args) => void lists.push(args) },
+    ],
+  });
+  const opened = (requests: { method: string; params: unknown }[]) =>
+    requests.filter((r) => r.method === 'connections.open').map((r) => (r.params as { id: string }).id);
+
+  it('opens the target, else the connection linked to the environment, else the connections list', async () => {
+    lists.length = 0;
+    app = await mountConnections({ scenario: 'projects', extra: [openAnything] });
+    const requests = watchRequests(app);
+    await app.shell.commands.execute('database.openEnvironmentConnection', {
+      projectId: PROJECT_IDS.shop,
+      environmentKey: 'production',
+      targetId: CONNECTION_IDS.localSqlite,
+      payload: {},
+    });
+    await settle();
+    await app.shell.commands.execute('database.openEnvironmentConnection', {
+      projectId: PROJECT_IDS.shop,
+      environmentKey: 'staging',
+      payload: {},
+    });
+    await settle();
+    expect(opened(requests)).toEqual([CONNECTION_IDS.localSqlite, CONNECTION_IDS.stagingShop]);
+    await app.shell.commands.execute('database.openEnvironmentConnection', { payload: {} });
+    await settle();
+    expect(lists).toEqual([{ query: '' }]);
+    expect(opened(requests)).toHaveLength(2);
+  });
+
+  it('never picks one of several linked connections, nor guesses at none: the overview lets you choose', async () => {
+    lists.length = 0;
+    const overviews: unknown[] = [];
+    const overview = defineFeature({
+      id: 'overview-probe',
+      commands: [
+        {
+          id: 'projects.showOverview',
+          title: 'connections.category',
+          run: (args) => void overviews.push(args),
+        },
+      ],
+    });
+    app = await mountConnections({ scenario: 'projects', extra: [openAnything, overview] });
+    const requests = watchRequests(app);
+    await app.shell.core.client.projects.link({
+      projectId: PROJECT_IDS.shop,
+      environmentKey: 'staging',
+      applet: 'database',
+      kind: 'connection',
+      targetId: devMaria,
+    });
+    await app.shell.commands.execute('database.openEnvironmentConnection', {
+      projectId: PROJECT_IDS.shop,
+      environmentKey: 'staging',
+      payload: {},
+    });
+    const blog = await app.shell.core.client.projects.create({ rootPath: '/Users/dev/Code/blog' });
+    await app.shell.commands.execute('database.openEnvironmentConnection', {
+      projectId: blog.id,
+      environmentKey: 'local',
+      payload: {},
+    });
+    await settle();
+    expect(opened(requests)).toEqual([]);
+    expect(overviews).toEqual([
+      { projectId: PROJECT_IDS.shop, environmentKey: 'staging' },
+      { projectId: blog.id, environmentKey: 'local' },
+    ]);
+    expect(lists).toEqual([]);
   });
 });

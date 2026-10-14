@@ -1,3 +1,5 @@
+import type { Socket } from 'node:net';
+
 import { suiteError, type ConnectionConfig, type Settings } from '@suite/contracts';
 import type { ConnectParams } from '@suite/driver-api';
 
@@ -10,6 +12,8 @@ export interface ConnectParamsInput {
   settings: Pick<Settings, 'connections.connectTimeoutSeconds' | 'query.statementTimeoutSeconds'>;
   applicationName: string;
   readFile(path: string): Promise<string>;
+  /** The egress gate's sockets (suite principles §3.2), for a connection over TCP: direct or to the tunnel's end. */
+  socketFactory?: () => Socket;
 }
 
 const TLS_FILES = {
@@ -41,10 +45,11 @@ export async function buildConnectParams(
   };
   const [ca, cert, key] = await Promise.all([load('caFile'), load('certFile'), load('keyFile')]);
   const statementTimeout = input.settings['query.statementTimeoutSeconds'];
+  const socketPath = input.endpoint ? null : config.socketPath;
   return {
     host: input.endpoint ? input.endpoint.host : config.host,
     port: input.endpoint ? input.endpoint.port : config.port,
-    socketPath: input.endpoint ? null : config.socketPath,
+    socketPath,
     user: config.user,
     password: input.password,
     database: config.database,
@@ -55,5 +60,6 @@ export async function buildConnectParams(
     applicationName: input.applicationName,
     connectTimeoutMs: input.settings['connections.connectTimeoutSeconds'] * 1000,
     statementTimeoutMs: statementTimeout > 0 ? statementTimeout * 1000 : null,
+    ...(input.socketFactory && socketPath === null ? { socketFactory: input.socketFactory } : {}),
   };
 }

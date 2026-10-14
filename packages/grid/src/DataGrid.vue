@@ -21,8 +21,9 @@ import { markFirstRows } from './first-rows-mark';
 import { gridMetrics, readDocumentFontSize, type Density } from './metrics';
 import CellEditor from './editing/CellEditor.vue';
 import { createEditController, selectedCells } from './editing/controller';
-import type { EditMove } from './editing/editor';
+import { errorText, type EditMove, type EditorSlotProps } from './editing/editor';
 import { displayRowCount, overlayValue, rowOverlay, type RowOverlay } from './editing/overlay';
+import { validate } from './editing/validate';
 import { layoutColumns, type ColumnState, type LaidColumn } from './columns';
 import { autosizeWidth, canvasMeasure } from './header/autosize';
 import ColumnMenu from './header/ColumnMenu.vue';
@@ -462,6 +463,32 @@ watch(
   () => editor.cancel(),
 );
 
+// An `editor-<column key>` slot (database 1.x §3.3) replaces the built-in editor for its column; the grid keeps
+// everything else. Its commit and finish act only while their own edit is open, so only the first one counts and a
+// stale slot can't finish the next edit.
+const editorSlotProps = computed<EditorSlotProps | null>(() => {
+  const target = editor.editing.value;
+  if (!target || !slots[`editor-${target.column.key}`]) return null;
+  const open = () => editor.editing.value === target;
+  return {
+    row: target.row,
+    column: target.column,
+    value: target.value,
+    initialText: target.initialText,
+    labels: labels.value,
+    commit: (value, step) => {
+      if (open()) editor.commit(value, step);
+    },
+    finish: (step) => {
+      if (open()) editor.finish(step);
+    },
+    validate: (text) => {
+      const result = validate(target.column, text, target.value);
+      return result.ok ? result : { ok: false, message: errorText(result.error, labels.value) };
+    },
+  };
+});
+
 /** The selected cells for a bulk action; empty when the selection is too big to act on. */
 const bulkCells = () => selectedCells(selection.value.ranges) ?? [];
 
@@ -834,9 +861,12 @@ watch(
   },
 );
 
-// Per-column renderers: a `cell-<column key>` slot gets { value, row, column } and replaces CellView.
-const slots =
-  defineSlots<Record<string, (scope: { value: unknown; row: number; column: unknown }) => unknown>>();
+// Per-column renderers: a `cell-<column key>` slot gets { value, row, column } and replaces CellView; an
+// `editor-<column key>` slot gets EditorSlotProps and replaces the built-in editor.
+const slots = defineSlots<
+  Record<`cell-${string}`, (scope: { value: unknown; row: number; column: unknown }) => unknown> &
+    Record<`editor-${string}`, (scope: EditorSlotProps) => unknown>
+>();
 const slotFor = (key: string) => slots[`cell-${key}`];
 
 const px = (value: number) => `${value}px`;
@@ -1046,7 +1076,11 @@ const px = (value: number) => `${value}px`;
                 :width="editorBox.width"
                 @commit="editor.commit"
                 @cancel="editor.cancel"
-              />
+              >
+                <template v-if="editorSlotProps" #default>
+                  <slot :name="`editor-${editorSlotProps.column.key}`" v-bind="editorSlotProps" />
+                </template>
+              </CellEditor>
             </div>
             <div data-pane="scroll" class="grid-pane" :style="{ width: px(layout.scrollingWidth) }">
               <div class="grid-block" :style="blockStyle">
@@ -1132,7 +1166,11 @@ const px = (value: number) => `${value}px`;
                 :width="editorBox.width"
                 @commit="editor.commit"
                 @cancel="editor.cancel"
-              />
+              >
+                <template v-if="editorSlotProps" #default>
+                  <slot :name="`editor-${editorSlotProps.column.key}`" v-bind="editorSlotProps" />
+                </template>
+              </CellEditor>
             </div>
           </div>
         </div>

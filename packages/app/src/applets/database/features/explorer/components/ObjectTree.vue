@@ -11,7 +11,7 @@ import { useVirtualizer } from '@tanstack/vue-virtual';
 import { computed, nextTick, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { useSettingsStore } from '#app/shell/stores/settings';
+import { useSidebarRowHeight } from '#app/shared/row-height';
 import { useShell, useShellInternal } from '#app/shell/use-shell';
 import { objectMenu } from '../composables/menu';
 import { substringMatcher } from '../composables/filter';
@@ -24,13 +24,12 @@ import TreeNode from './TreeNode.vue';
 // aria-activedescendant names the current row; arrows, Home/End, Enter and type-ahead work as the pattern says.
 const store = useExplorerStore();
 const shell = useShell();
-const settings = useSettingsStore();
 const i18n = useI18n();
 const { t } = i18n;
 const internal = useShellInternal();
 
 const scroller = shallowRef<HTMLElement | null>(null);
-const rowHeight = computed(() => (settings.get('appearance.density') === 'comfortable' ? 28 : 24));
+const rowHeight = useSidebarRowHeight();
 
 const rows = computed<TreeRow[]>(() =>
   buildRows({

@@ -27,6 +27,7 @@ import type { GridColumn } from '@suite/grid';
 
 import { createColumns, decorateColumns, type ColumnsController } from '../composables/columns';
 import { createEditing, type TableEditing } from '../composables/editing';
+import { createTableForeignKeys, type TableForeignKeys } from '../composables/fk';
 import {
   addQuickFilter,
   emptyFilter,
@@ -70,6 +71,8 @@ export interface TableTabController {
   readonly gridColumns: ComputedRef<GridColumn[]>;
   readonly columns: ColumnsController;
   readonly editing: TableEditing;
+  /** Foreign keys: the picker's lookups and the keys that point at this table (database 1.x §3). */
+  readonly foreignKeys: TableForeignKeys;
   readonly edits: EditStore;
   readonly commit: EditCommit;
   readonly review: ReviewController;
@@ -342,6 +345,9 @@ export function createTableTab(ctx: FeatureContext, tabId: string, initial: unkn
     get editing() {
       return editing;
     },
+    get foreignKeys() {
+      return foreignKeys;
+    },
     edits,
     commit,
     review,
@@ -424,6 +430,7 @@ export function createTableTab(ctx: FeatureContext, tabId: string, initial: unkn
     settlePending,
     dispose() {
       disposed = true;
+      foreignKeys.dispose();
       pendingPrompt.value?.('cancel');
       source.value?.dispose();
       const last = result.value;
@@ -431,6 +438,7 @@ export function createTableTab(ctx: FeatureContext, tabId: string, initial: unkn
     },
   };
   const editing = createEditing(ctx, controller);
+  const foreignKeys = createTableForeignKeys(ctx, controller);
   return controller;
 }
 

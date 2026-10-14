@@ -1,13 +1,8 @@
-import { suiteError } from '@suite/contracts';
-
 import { defineMockHandlers } from '../runtime/define';
+import { markNotificationsRead } from '../runtime/notifications';
 
-// notifications.* (suite principles §7). Owner: F4 (WP 11.4); these reject with UNSUPPORTED until then.
-const notYet = (): never => {
-  throw suiteError('UNSUPPORTED', 'The mock core gets notifications.* in WP 11.4');
-};
-
+// notifications.* (suite principles §7).
 export default defineMockHandlers({
-  'notifications.list': notYet,
-  'notifications.markRead': notYet,
+  'notifications.list': (_params, { mock }) => structuredClone(mock.notifications),
+  'notifications.markRead': ({ ids }, { mock }) => markNotificationsRead(mock, ids),
 });

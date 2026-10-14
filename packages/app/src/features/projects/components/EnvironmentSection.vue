@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import type { Project, ProjectEnvironment, ResolvedLink } from '@suite/contracts';
+import { handoffSpec, type Project, type ProjectEnvironment, type ResolvedLink } from '@suite/contracts';
 import { CommonButton } from '@suite/ui-kit';
-import { Unlink } from '@lucide/vue';
+import { Link2, Unlink } from '@lucide/vue';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
+import type { HandoffArgs } from '#app/shell/types';
 import { useShell } from '#app/shell/use-shell';
 import { attempt } from '../composables/actions';
 import { appletLabel } from '../composables/labels';
@@ -39,10 +40,11 @@ const groups = computed(() => {
   return [...byApplet].map(([applet, items]) => ({ applet, label: appletLabel(applet, t), items }));
 });
 
-const args = (link: ResolvedLink) => ({
+const args = (link: ResolvedLink): HandoffArgs => ({
   projectId: props.project.id,
   environmentKey: props.environment.key,
   targetId: link.targetId,
+  payload: {},
 });
 const handoffs = (link: ResolvedLink) => ctx.commands.handoffsFor({ applet: link.applet, kind: link.kind });
 const isServer = (link: ResolvedLink): boolean => link.applet === 'shared' && link.kind === 'server';
@@ -59,6 +61,26 @@ function open(link: ResolvedLink): void {
 function run(commandId: string, link: ResolvedLink): void {
   ui.overview = null;
   void ctx.commands.execute(commandId, args(link)).catch(() => undefined);
+}
+
+// Hand-offs for the whole environment (the timeline, later applets' parity checks), and Copy link for any hand-off on
+// the link allowlist that opens with no payload (suite principles §5.2).
+const environmentHandoffs = computed(() => ctx.commands.handoffsFor('environment'));
+const envelope = (): HandoffArgs => ({
+  projectId: props.project.id,
+  environmentKey: props.environment.key,
+  payload: {},
+});
+const copyable = (commandId: string): boolean => {
+  const spec = handoffSpec(commandId);
+  return spec !== null && spec.link && spec.payload.safeParse({}).success;
+};
+const copyLink = (commandId: string, args: HandoffArgs): Promise<unknown> =>
+  attempt(ctx, 'projects.error.copyLink', () => ctx.links.copy(commandId, args));
+
+function runForEnvironment(commandId: string): void {
+  ui.overview = null;
+  void ctx.commands.execute(commandId, envelope()).catch(() => undefined);
 }
 
 const unlink = (link: ResolvedLink): Promise<unknown> =>
@@ -79,9 +101,31 @@ const unlink = (link: ResolvedLink): Promise<unknown> =>
     :style="{ borderLeftColor: `var(--env-${environment.tag})` }"
     :data-testid="`projects.overview.environment.${environment.key}`"
   >
-    <header class="flex items-center gap-2">
+    <header class="flex flex-wrap items-center gap-2">
       <h3 class="truncate text-sm font-semibold">{{ environment.name }}</h3>
       <EnvironmentBadge :environment="environment.tag" />
+      <span class="ml-auto flex items-center gap-1">
+        <template v-for="command in environmentHandoffs" :key="command.id">
+          <CommonButton
+            size="xs"
+            variant="ghost"
+            :data-testid="`projects.overview.envHandoff.${command.id}.${environment.key}`"
+            @click="runForEnvironment(command.id)"
+            >{{ t(command.title) }}</CommonButton
+          >
+          <CommonButton
+            v-if="copyable(command.id)"
+            size="icon-xs"
+            variant="ghost"
+            :aria-label="t('projects.overview.copyLink', { name: t(command.title) })"
+            :title="t('projects.overview.copyLink', { name: t(command.title) })"
+            :data-testid="`projects.overview.copyLink.${command.id}.${environment.key}`"
+            @click="copyLink(command.id, envelope())"
+          >
+            <Link2 class="size-3" />
+          </CommonButton>
+        </template>
+      </span>
     </header>
     <p v-if="links.length === 0" class="text-muted-foreground text-xs">
       {{ t('projects.overview.noLinks') }}
@@ -113,6 +157,19 @@ const unlink = (link: ResolvedLink): Promise<unknown> =>
             @click="run(command.id, link)"
             >{{ t(command.title) }}</CommonButton
           >
+          <template v-for="command in handoffs(link)" :key="`copy:${command.id}`">
+            <CommonButton
+              v-if="copyable(command.id)"
+              size="icon-xs"
+              variant="ghost"
+              :aria-label="t('projects.overview.copyLink', { name: t(command.title) })"
+              :title="t('projects.overview.copyLink', { name: t(command.title) })"
+              :data-testid="`projects.overview.copyLink.${command.id}.${link.targetId}`"
+              @click="copyLink(command.id, args(link))"
+            >
+              <Link2 class="size-3" />
+            </CommonButton>
+          </template>
           <CommonButton
             size="icon-xs"
             variant="ghost"

@@ -2,15 +2,16 @@ import type { CellValue, EditValue, FilterOperator, RowRange } from '@suite/cont
 import type { GridColumn, GridMenuItem, GridTarget } from '@suite/grid';
 import { shallowRef, type ShallowRef } from 'vue';
 
+import { referencedRowTarget } from '#app/shared/foreign-keys';
 import type { FeatureContext } from '#app/shell/types';
 import type { TableTabController } from '../stores/table-tabs';
 import { plain } from '../types';
 import { mapRanges } from './copy';
-import { foreignKeyTarget } from './foreign-keys';
 
 // The grid's events for a table tab (WP 2.2 items 6–10): edits go into the staged-edit store when the table can
 // be edited; the selection feeds duplicate, delete and the active row; copy goes through results.copy; foreign keys
-// open the referenced row; the context menu adds quick filters and every feature's `gridContext` items.
+// open the referenced row; the context menu adds quick filters, Referenced by (database 1.x §3.1) and every
+// feature's `gridContext` items.
 
 export type CopyFormat = 'tsv' | 'csv' | 'json' | 'markdown' | 'sqlInsert';
 
@@ -22,6 +23,8 @@ export interface Selection {
 export interface TableEditing {
   readonly selection: ShallowRef<Selection>;
   onEdit(event: { row: number; column: string; value: EditValue }): void;
+  /** Stages several cells of one row as one undo step (a foreign-key pick). */
+  setValues(row: number, values: Record<string, EditValue>): void;
   onSetNull(event: { cells: { row: number; column: string }[] }): void;
   onInsertRow(event: { after: number | null }): void;
   onDeleteRows(event: { rows: number[] }): Promise<void>;
@@ -98,6 +101,13 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
       if (!canEdit() || !editable(column)) return;
       after(controller.edits.edit(row, column, value));
     },
+    setValues(row, values) {
+      if (!canEdit()) return;
+      const cells = Object.entries(values)
+        .filter(([column]) => editable(column))
+        .map(([column, value]) => ({ row, column, value }));
+      if (cells.length > 0) after(controller.edits.editMany(cells));
+    },
     onSetNull({ cells }) {
       if (!canEdit()) return;
       after(controller.edits.setNull(cells.filter((c) => editable(c.column))));
@@ -167,11 +177,12 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
     async onFollowFk({ row, column }) {
       const name = baseColumns().find((c) => c.key === column)?.name ?? column;
       const byName = new Map(baseColumns().map((c) => [c.name, c.key]));
-      const target = foreignKeyTarget(
+      const target = referencedRowTarget(
         controller.payload.value.ref,
         controller.structure.value,
         name,
         (other) => valueAt(row, byName.get(other) ?? other),
+        ctx.context.get('connection.capabilities')?.schemas ?? true,
       );
       if (!target) return;
       await ctx.commands.execute('tableBrowser.open', {
@@ -229,6 +240,8 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
         const rows = editing.selectedRows();
         const count = Math.max(rows.length, 1);
         if (items.length > 0) items.push({ type: 'separator' });
+        const referencedBy = controller.foreignKeys.menu(rows.length > 0 ? rows : [target.row]);
+        if (referencedBy) items.push(referencedBy, { type: 'separator' });
         items.push(
           {
             type: 'item',
@@ -310,6 +323,7 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
         return;
       }
       const rowIndex = active.row;
+      const fk = controller.foreignKeys;
       service.set({
         source: 'table',
         tabId: controller.tabId,
@@ -319,6 +333,10 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
         values,
         editable: canEdit() && !controller.edits.state.value.deleted.has(rowIndex),
         setValue: (columnKey, value) => editing.onEdit({ row: rowIndex, column: columnKey, value }),
+        setValues: (changes) => editing.setValues(rowIndex, changes),
+        foreignKeyLookup: (columnKey) => fk.lookup(columnKey),
+        // Row detail shows them for one selected row only.
+        referencedBy: () => (editing.selectedRows().length > 1 ? [] : fk.rowReferences(rowIndex)),
       });
     },
   };

@@ -32,6 +32,9 @@ describe('select wrappers', () => {
   it('CommonSelectContent forwards props, attrs, events and slots', () => {
     expectWrapperForwards(CommonSelectContent, InnerSelectContent);
   });
+  it('CommonSelectContent applies its defaults from DEFAULTS.md', () => {
+    expectWrapperDefaults(CommonSelectContent, InnerSelectContent, { props: {}, class: 'rounded-xl' });
+  });
   it('CommonSelectGroup forwards props, attrs, events and slots', () => {
     expectWrapperForwards(CommonSelectGroup, InnerSelectGroup);
   });
@@ -57,7 +60,10 @@ describe('select wrappers', () => {
     expectWrapperForwards(CommonSelectTrigger, InnerSelectTrigger);
   });
   it('CommonSelectTrigger applies its defaults from DEFAULTS.md', () => {
-    expectWrapperDefaults(CommonSelectTrigger, InnerSelectTrigger, { props: { size: 'sm' }, class: null });
+    expectWrapperDefaults(CommonSelectTrigger, InnerSelectTrigger, {
+      props: { size: 'sm' },
+      class: 'border-line-strong bg-surface-1 dark:bg-surface-1 dark:hover:bg-surface-3',
+    });
   });
   it('CommonSelectValue forwards props, attrs, events and slots', () => {
     expectWrapperForwards(CommonSelectValue, InnerSelectValue);

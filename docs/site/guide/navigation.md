@@ -67,6 +67,20 @@ Every action in {brand} is a command, and the command palette lists them all. Pr
 
 The [keyboard shortcuts](../shortcuts.md) page lists every default shortcut. You can change them in **Settings → Keyboard shortcuts** (see [Settings](./settings.md)).
 
+### Verbs
+
+When the window has a Project, the palette shows the Project and environment at the top and lists **verbs** first: short words that act on that environment. Type `connect` to open the environment's database connection, `open users` to find `users` in it (opening that connection first if the window shows another), or `timeline` to see the Project's timeline. When the environment has several connections, or none yet, they take you to the Project overview to choose or link one. When a verb needs something the environment doesn't have yet, such as a linked connection, the palette offers **Link a connection to shop · Staging…** instead, which opens the Project overview there.
+
+## Links
+
+Many actions that hand work from one part of {brand} to another can be shared as a link: **Copy link** next to a hand-off in the Project overview puts it on the clipboard. A link names the Project by the `name` in its project file and the environment by its key, and carries what the action needs, such as a query. It never carries a password, a token or a connection's address: whoever opens it uses their own connections.
+
+Opening a link (from a chat, a ticket, or your system's notifications) always shows a confirmation first: **Open in {applet.database} · shop · Staging: a query tab with this SQL?**, with what the link carries as plain text. Nothing opens until you press **Open**, and what opens never runs on its own: you check it, then press its own button. {brand} refuses links to anything that can't be opened from a link, and says why. If you have several Projects with that name, or the environment has several connections that fit, it asks which one; if it has none, it says so and offers to link one.
+
+## Notifications
+
+When a long job such as a backup or a restore finishes, {brand} lists it under the bell in the status bar, with the number you haven't seen. Click one to mark it read, and to open what it's about when it points at something; **Mark all read** clears the count. Run **Show notifications** from the command palette to see them anywhere. While no {brand} window is focused, your operating system shows the notification too (turn that off in **Settings → General → System notifications**). Notifications never contain passwords.
+
 ## Panels
 
 Besides the sidebar, there's a right panel and a bottom panel:

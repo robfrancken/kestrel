@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "name": "Midnight",
+  "kind": "dark",
+  "extends": "nord",
+  "tokens": { "primary": "#88c0d0" },
+  "editor": { "keyword": "#b48ead" }
+}

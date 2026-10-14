@@ -1,3 +1,5 @@
+import net from 'node:net';
+
 import { brand } from '@suite/brand';
 import type { ConnectParams } from '@suite/driver-api';
 import pg from 'pg';
@@ -174,6 +176,36 @@ describe('TLS modes', () => {
     await expect(
       connect(pg18, { ssl: ssl('verify-full', { ca: tlsFile('ca.crt'), servername: 'wrong.example' }) }),
     ).rejects.toMatchObject({ code: 'TLS_ERROR' });
+  });
+});
+
+describe('a socket factory (suite principles §3.2)', () => {
+  const pg18 = SERVERS.find((s) => s.label === 'pg18');
+  const pg14 = SERVERS.find((s) => s.label === 'pg14');
+  if (!pg18 || !pg14) throw new Error('pg14 and pg18 must be in the test environment');
+  const counting = () => {
+    const made: net.Socket[] = [];
+    const socketFactory = () => {
+      const socket = new net.Socket();
+      made.push(socket);
+      return socket;
+    };
+    return { made, socketFactory };
+  };
+
+  it('connects through it, with verify-full TLS over the same socket', async () => {
+    const { made, socketFactory } = counting();
+    const session = await track(
+      connect(pg18, { socketFactory, ssl: ssl('verify-full', { ca: tlsFile('ca.crt') }) }),
+    );
+    expect(await usesTls(session)).toBe('t');
+    expect(made).toHaveLength(1);
+  });
+
+  it('takes a second socket from it when prefer falls back to plain', async () => {
+    const { made, socketFactory } = counting();
+    expect(await usesTls(await track(connect(pg14, { socketFactory, ssl: ssl('prefer') })))).toBe('f');
+    expect(made).toHaveLength(2);
   });
 });
 

@@ -15,13 +15,17 @@ import {
   type Server,
   type ServerDraft,
   type Settings,
+  type SuiteNotification,
+  type TimelineEvent,
+  type TimelineFilter,
   type WorkspaceState,
 } from '@suite/contracts';
+import { memoryLedgerSink, sourceKey } from '@suite/egress';
 import { v7 as uuidv7 } from 'uuid';
 
 import { folderTaken, notFound } from './errors';
 import { definedOnly } from './patch';
-import type { AppStore, ProjectRecord, StoredSecret } from './types';
+import { TIMELINE_EXPORT_MAX, type AppStore, type ProjectRecord, type StoredSecret } from './types';
 
 export interface MemoryStoreOptions {
   /** ISO timestamp source; tests pin it. */
@@ -32,6 +36,12 @@ export interface MemoryStoreOptions {
 
 const byOrder = <T extends { order: number; name: string }>(a: T, b: T): number =>
   a.order - b.order || a.name.localeCompare(b.name);
+
+const matchesTimeline = (event: TimelineEvent, filter: TimelineFilter): boolean =>
+  (filter.environmentKey === undefined || event.environmentKey === filter.environmentKey) &&
+  (filter.applet === undefined || event.applet === filter.applet) &&
+  (filter.actor === undefined || event.actor.kind === filter.actor) &&
+  (filter.kind === undefined || event.kind === filter.kind);
 
 /**
  * A complete in-memory AppStore (spec 02 §6.1), used by tests and by the core until WP 1.7's SQLite store lands.
@@ -59,6 +69,12 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   const servers = new Map<string, Server>();
   const serverSecrets = new Map<string, StoredSecret>();
   const scratchpads = new Map<string, CodeScratchpad>();
+  // Oldest first; seq grows like SQLite's INTEGER PRIMARY KEY.
+  let timeline: { seq: number; event: TimelineEvent }[] = [];
+  let timelineSeq = 0;
+  // Newest first.
+  let notifications: SuiteNotification[] = [];
+  const ledger = memoryLedgerSink();
   let closed = false;
 
   const open = (): void => {
@@ -388,6 +404,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         open();
         projects.delete(id);
         links = links.filter((link) => link.projectId !== id);
+        timeline = timeline.filter((row) => row.event.projectId !== id);
         // As the SQLite store's ON DELETE SET NULL does; environmentKey goes with it.
         for (const pad of scratchpads.values())
           if (pad.projectId === id)
@@ -528,6 +545,89 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       remove(id) {
         open();
         scratchpads.delete(id);
+      },
+    },
+    timeline: {
+      append(event) {
+        open();
+        // As the SQLite store's foreign key requires.
+        if (!projects.has(event.projectId))
+          throw suiteError('INTERNAL', `No Project with id ${event.projectId}`);
+        timeline.push({ seq: ++timelineSeq, event: copy(event) });
+      },
+      page(projectId, filter, before, limit) {
+        open();
+        const rows = timeline
+          .filter(
+            (row) =>
+              row.event.projectId === projectId &&
+              (before === null || row.seq < before) &&
+              matchesTimeline(row.event, filter),
+          )
+          .reverse()
+          .slice(0, limit + 1);
+        const kept = rows.slice(0, limit);
+        return {
+          events: kept.map((row) => copy(row.event)),
+          lastSeq: rows.length > limit ? (kept.at(-1)?.seq ?? null) : null,
+        };
+      },
+      all(projectId, filter) {
+        open();
+        return timeline
+          .filter((row) => row.event.projectId === projectId && matchesTimeline(row.event, filter))
+          .reverse()
+          .slice(0, TIMELINE_EXPORT_MAX)
+          .map((row) => copy(row.event));
+      },
+      prune(projectId, { days, maxEntries }, now) {
+        open();
+        const cutoff = new Date(now.getTime() - days * 86_400_000).toISOString();
+        const mine = timeline.filter((row) => row.event.projectId === projectId && row.event.at >= cutoff);
+        const kept = new Set(mine.slice(-maxEntries).map((row) => row.seq));
+        const before = timeline.length;
+        timeline = timeline.filter((row) => row.event.projectId !== projectId || kept.has(row.seq));
+        return before - timeline.length;
+      },
+      projectsWithEvents() {
+        open();
+        return [...new Set(timeline.map((row) => row.event.projectId))];
+      },
+    },
+    notifications: {
+      add(notification, keep) {
+        open();
+        notifications = [copy(notification), ...notifications].slice(0, keep);
+      },
+      list() {
+        open();
+        return notifications.map(copy);
+      },
+      markRead(ids) {
+        open();
+        const marked = ids === undefined ? null : new Set(ids);
+        notifications = notifications.map((n) =>
+          marked === null || marked.has(n.id) ? { ...n, read: true } : n,
+        );
+      },
+    },
+    egressLedger: {
+      record(use) {
+        open();
+        ledger.use(copy(use));
+      },
+      list() {
+        open();
+        return ledger
+          .rows()
+          .sort(
+            (a, b) =>
+              a.applet.localeCompare(b.applet) ||
+              a.host.localeCompare(b.host) ||
+              a.port - b.port ||
+              a.protocol.localeCompare(b.protocol) ||
+              sourceKey(a.source).localeCompare(sourceKey(b.source)),
+          );
       },
     },
     close() {

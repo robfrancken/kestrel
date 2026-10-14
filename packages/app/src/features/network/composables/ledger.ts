@@ -1,0 +1,106 @@
+import { appletName, brand, type BrandAppletId } from '@suite/brand';
+import { APPLET_IDS, toSuiteError, type LedgerEntry, type SuiteError } from '@suite/contracts';
+import type { CoreClient } from '@suite/rpc';
+import { computed, ref, shallowRef } from 'vue';
+
+// The Network ledger as Settings → Network shows it (suite principles §3.4): rows grouped by applet, each with the
+// configuration that owns it.
+
+export interface LedgerGroup {
+  /** An applet id, or 'suite' for the rows of the shell and the core. */
+  id: string;
+  label: string;
+  rows: LedgerEntry[];
+}
+
+/** Rows of the suite itself rather than one applet. */
+const SUITE_APPLETS = new Set(['shell', 'core']);
+const SWITCHER: readonly string[] = APPLET_IDS;
+
+const appletLabel = (id: string): string =>
+  Object.hasOwn(brand.applets, id) ? appletName(id as BrandAppletId) : id;
+
+/** Applets in switcher order, then any this version doesn't know, then {brand}; hosts sorted in each group. */
+export function groupLedger(rows: readonly LedgerEntry[]): LedgerGroup[] {
+  const groups = new Map<string, LedgerEntry[]>();
+  for (const row of rows) {
+    const id = SUITE_APPLETS.has(row.applet) ? 'suite' : row.applet;
+    groups.set(id, [...(groups.get(id) ?? []), row]);
+  }
+  const rank = (id: string): number =>
+    id === 'suite' ? Infinity : SWITCHER.includes(id) ? SWITCHER.indexOf(id) : SWITCHER.length;
+  return [...groups]
+    .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
+    .map(([id, members]) => ({
+      id,
+      label: id === 'suite' ? brand.name : appletLabel(id),
+      rows: [...members].sort((a, b) => a.host.localeCompare(b.host) || a.port - b.port),
+    }));
+}
+
+export type OwnerKey =
+  | 'connection'
+  | 'connectionGone'
+  | 'draft'
+  | 'server'
+  | 'serverGone'
+  | 'account'
+  | 'accountGone'
+  | 'provider'
+  | 'providerGone'
+  | 'download'
+  | 'update'
+  | 'tunnel';
+
+/** The locale key (network.owner.<key>) and name for what configured a row. */
+export function ownerOf(row: LedgerEntry): { key: OwnerKey; name: string | null } {
+  const { source, sourceName: name } = row;
+  switch (source.kind) {
+    case 'connection':
+      // The core tests an unsaved connection under a 'draft:<id>' owner, whose rule ends with the test.
+      if (source.id.startsWith('draft:')) return { key: 'draft', name };
+      return { key: name === null ? 'connectionGone' : 'connection', name };
+    case 'server':
+      return { key: name === null ? 'serverGone' : 'server', name };
+    case 'account':
+      return { key: name === null ? 'accountGone' : 'account', name };
+    case 'provider':
+      return { key: name === null ? 'providerGone' : 'provider', name };
+    default:
+      return { key: source.kind, name };
+  }
+}
+
+/** Where a row's Open goes: the command that shows its owner, when it still exists. */
+export function ownerLink(row: LedgerEntry): { command: string; args: unknown } | null {
+  const { source, sourceName } = row;
+  if (source.kind === 'connection' && sourceName !== null)
+    return { command: 'connections.edit', args: { connectionId: source.id } };
+  if (source.kind === 'server' && sourceName !== null)
+    return { command: 'settings.open', args: { section: 'servers' } };
+  if (source.kind === 'update') return { command: 'settings.open', args: { section: 'general' } };
+  return null;
+}
+
+/** host:port, with an IPv6 host in brackets. */
+export const hostPort = (row: Pick<LedgerEntry, 'host' | 'port'>): string =>
+  row.host.includes(':') ? `[${row.host}]:${row.port}` : `${row.host}:${row.port}`;
+
+/** egress.ledger, loaded on demand. */
+export function useLedger(core: CoreClient) {
+  const rows = shallowRef<LedgerEntry[]>([]);
+  const loading = ref(false);
+  const error = shallowRef<SuiteError | null>(null);
+  async function refresh(): Promise<void> {
+    loading.value = true;
+    try {
+      rows.value = await core.egress.ledger();
+      error.value = null;
+    } catch (cause) {
+      error.value = toSuiteError(cause);
+    } finally {
+      loading.value = false;
+    }
+  }
+  return { rows, groups: computed(() => groupLedger(rows.value)), loading, error, refresh };
+}

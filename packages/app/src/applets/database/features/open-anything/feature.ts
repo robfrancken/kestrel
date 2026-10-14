@@ -18,6 +18,34 @@ let session: { ctx: FeatureContext; state: PaletteState; host: Host; typeahead: 
 /** Loaded with the first Mod+P, not with the app. */
 const OpenAnything = defineAsyncComponent(() => import('./components/OpenAnything.vue'));
 
+/**
+ * The palette verb "open <name>" (suite principles §5.4) carries the window's Project environment: it searches that
+ * environment's connection. When the window shows another, the environment's one opens first; with several linked (or
+ * none), the connections hand-off lets the user choose, and nothing is searched.
+ */
+async function onEnvironmentConnection(args: unknown): Promise<boolean> {
+  const { projectId, environmentKey } = (args ?? {}) as { projectId?: unknown; environmentKey?: unknown };
+  if (!session || typeof projectId !== 'string' || typeof environmentKey !== 'string') return true;
+  const { ctx } = session;
+  const workspace = useWorkspaceStore();
+  const { links } = await ctx.core.projects.resolve({ projectId, environmentKey });
+  const linked = links
+    .filter((l) => l.applet === 'database' && l.kind === 'connection')
+    .map((l) => l.targetId);
+  if (workspace.activeConnectionId !== null && linked.includes(workspace.activeConnectionId)) return true;
+  const [only] = linked;
+  const envelope = { projectId, environmentKey, payload: {} };
+  await ctx.commands.execute(
+    'database.openEnvironmentConnection',
+    linked.length === 1 && only !== undefined ? { ...envelope, targetId: only } : envelope,
+  );
+  return linked.length === 1 && workspace.activeConnectionId === only;
+}
+
+async function showFor(args: unknown): Promise<void> {
+  if (await onEnvironmentConnection(args)) show(args);
+}
+
 function show(args: unknown): void {
   if (!session) return;
   const query = (args as { query?: unknown } | undefined)?.query;
@@ -37,7 +65,13 @@ export default defineFeature({
       category: 'openAnything.category',
       icon: Search,
       keybinding: { key: 'Mod+P' },
-      run: (args) => show(args),
+      // "open users" in the palette (suite principles §5.4) searches for users.
+      verb: {
+        phrase: 'openAnything.verb.open',
+        needs: { applet: 'database', kind: 'connection' },
+        argument: { placeholder: 'openAnything.verb.name' },
+      },
+      run: (args) => showFor(args),
     },
   ],
   setup(ctx) {

@@ -1,7 +1,10 @@
 import { suiteError, type ConnectionState, type SuiteError } from '@suite/contracts';
+import type { EgressGate } from '@suite/egress';
 
+import type { NotificationsService } from '../notifications/service';
 import type { ProjectsService } from '../projects/service';
 import type { ServersService } from '../servers/service';
+import type { TimelineService } from '../timeline/service';
 import type { ConnectionManager, OriginPort } from '../services';
 import type { RuntimeConnectionManager } from './connection-manager';
 import type { EditsService } from './edits';
@@ -21,6 +24,11 @@ export interface RuntimeInternals {
   prompts: PromptManager;
   connections: RuntimeConnectionManager;
   ssh: SshApi;
+  /**
+   * The core's egress gate (suite principles §3.2): applet core code registers its rules and opens its connections
+   * through it (the code applet's downloads, later applets' API calls).
+   */
+  egress: EgressGate;
   /** query.run and query.cancel (1.6c). */
   queries: QueryRunner;
   /** schema.* and the introspection caches (1.6d). */
@@ -37,6 +45,10 @@ export interface RuntimeInternals {
   servers: ServersService;
   /** The safety ladder: requireApproval and registerPreview for applet core code before a risky action (suite principles §4.4). */
   protection: Protection;
+  /** The local Project timeline: applet core code appends significant actions on protected environments (suite principles §6). */
+  timeline: TimelineService;
+  /** Notifications for finished long jobs (suite principles §7). */
+  notifications: NotificationsService;
   /** Drops cached structure for a connection (after DDL; used by 1.6c and 1.6d). */
   invalidate(connectionId: string): void;
   connectionState(connectionId: string): { state: ConnectionState; error: SuiteError | null };
@@ -49,7 +61,16 @@ export interface RuntimeInternals {
 /** The services createRuntime builds after the connection manager. */
 export type DataServices = Pick<
   RuntimeInternals,
-  'queries' | 'schema' | 'table' | 'edits' | 'structure' | 'projects' | 'servers' | 'protection'
+  | 'queries'
+  | 'schema'
+  | 'table'
+  | 'edits'
+  | 'structure'
+  | 'projects'
+  | 'servers'
+  | 'protection'
+  | 'timeline'
+  | 'notifications'
 >;
 
 const registry = new WeakMap<ConnectionManager, Omit<RuntimeInternals, keyof DataServices>>();
@@ -59,11 +80,13 @@ export function registerInternals(
   connections: RuntimeConnectionManager,
   prompts: PromptManager,
   ssh: SshApi,
+  egress: EgressGate,
 ): void {
   registry.set(connections, {
     prompts,
     connections,
     ssh,
+    egress,
     invalidate: (id) => connections.invalidate(id),
     connectionState: (id) => connections.connectionState(id),
     releaseOrigin: (origin) => connections.releaseOrigin(origin),
@@ -114,10 +137,21 @@ export function runtimeInternals(services: { connections: ConnectionManager }): 
     get protection() {
       return data().protection;
     },
+    get timeline() {
+      return data().timeline;
+    },
+    get notifications() {
+      return data().notifications;
+    },
   };
 }
 
 /** The projects service when `services` came from createRuntime; null for handler tests with hand-built services. */
 export function projectsOf(services: { connections: ConnectionManager }): ProjectsService | null {
   return dataServices.get(services.connections)?.projects ?? null;
+}
+
+/** The egress gate when `services` came from createRuntime; null for handler tests with hand-built services. */
+export function egressOf(services: { connections: ConnectionManager }): EgressGate | null {
+  return registry.get(services.connections)?.egress ?? null;
 }

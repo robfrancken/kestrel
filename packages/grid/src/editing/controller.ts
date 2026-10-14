@@ -42,6 +42,8 @@ export interface EditController {
   start(pos: CellPos, initialText?: string): boolean;
   commit(value: EditValue, move: EditMove): void;
   cancel(): void;
+  /** Ends the edit without emitting (an editor slot staged the cells itself); no-op when nothing is edited. */
+  finish(move: EditMove): void;
   /** The cells among `cells` that Set NULL applies to: editable and nullable. */
   nullable(cells: Iterable<CellPos>): CellPos[];
   /** The cells among `cells` that can be edited. */
@@ -85,7 +87,7 @@ export function createEditController(options: EditControllerOptions): EditContro
     editable(cells).filter((pos) => options.column(pos.col)?.nullable !== false);
   const ref = (pos: CellPos) => ({ row: pos.row, column: options.column(pos.col)?.key ?? '' });
 
-  return {
+  const controller: EditController = {
     editing,
     canEdit: (pos) => target(pos) !== null,
     start(pos, initialText) {
@@ -102,9 +104,12 @@ export function createEditController(options: EditControllerOptions): EditContro
       options.finished(move);
     },
     cancel() {
+      controller.finish('none');
+    },
+    finish(move) {
       if (!editing.value) return;
       editing.value = null;
-      options.finished('none');
+      options.finished(move);
     },
     editable,
     nullable,
@@ -142,6 +147,7 @@ export function createEditController(options: EditControllerOptions): EditContro
       return !options.readOnly() && options.column(pos.col)?.editable !== false && !options.deleted(pos.row);
     },
   };
+  return controller;
 }
 
 /**

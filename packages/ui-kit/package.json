@@ -21,6 +21,8 @@
     "test:web": "playwright test -c playwright.config.ts"
   },
   "dependencies": {
+    "@fontsource-variable/geist": "5.3.0",
+    "@fontsource-variable/geist-mono": "5.3.0",
     "@internationalized/date": "^3.12.4",
     "@lucide/vue": "^1.49.0",
     "@suite/contracts": "workspace:*",

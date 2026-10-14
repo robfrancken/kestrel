@@ -1,0 +1,51 @@
+{
+  "handoffs": {
+    "category": "Links",
+    "command": {
+      "openInEditor": "Open in editor"
+    },
+    "sheet": {
+      "title": "Open this link?",
+      "refusedTitle": "This link can't be opened",
+      "where": {
+        "applet": "Open in {applet}: {what}?",
+        "project": "Open in {applet} · {project}: {what}?",
+        "environment": "Open in {applet} · {project} · {environment}: {what}?"
+      },
+      "thisLink": "what this link points at",
+      "nothingRuns": "Opening runs nothing: you check what opens, then press its own button.",
+      "more": "… {count} more lines",
+      "open": "Open",
+      "cancel": "Cancel",
+      "close": "Close",
+      "linkOne": "Link one…",
+      "missing": "This link needs {applet}, which this version doesn't have.",
+      "pickProject": "Several of your Projects are named {name}. Which one?",
+      "pickTarget": "Several of {project} · {environment}'s {kind} links fit. Which one?",
+      "noProject": "You don't have a Project named {name}.",
+      "noEnvironment": "{project} has no environment {env}.",
+      "noTarget": "No {kind} is linked to {project} · {environment}.",
+      "failed": "The link couldn't be opened"
+    },
+    "problem": {
+      "scheme": "It doesn't use this app's link scheme.",
+      "shape": "It is malformed.",
+      "tooLong": "It is too long.",
+      "notAllowed": "What it asks for can't be opened from a link: it isn't on the link allowlist.",
+      "payloadTooLarge": "What it carries is too large.",
+      "payloadEncoding": "What it carries isn't encoded as links are.",
+      "payloadInvalid": "What it carries doesn't fit what it asks for."
+    },
+    "kind": {
+      "connection": "connection",
+      "server": "Server",
+      "scratchpad": "scratchpad"
+    },
+    "editor": {
+      "notSet": "No editor command is set",
+      "notSetHint": "Choose how to open files in your editor in Settings → General.",
+      "set": "Set editor command",
+      "failed": "The file couldn't be opened in your editor"
+    }
+  }
+}

@@ -7,9 +7,11 @@ import type { RepoContext } from './context';
 import { createCodeScratchpadsRepo } from './code-scratchpads';
 import { createConnectionsRepo } from './connections';
 import { openDatabase } from './database';
+import { createEgressLedgerRepo } from './egress-ledger';
 import { createGroupsRepo } from './groups';
 import { createHistoryRepo } from './history';
 import { createKnownHostsRepo } from './known-hosts';
+import { createNotificationsRepo } from './notifications';
 import { createProjectLinksRepo } from './project-links';
 import { createProjectsRepo } from './projects';
 import { createSavedQueriesRepo } from './saved-queries';
@@ -17,6 +19,7 @@ import { createSecretsRepo } from './secrets';
 import { createServerSecretsRepo } from './server-secrets';
 import { createServersRepo } from './servers';
 import { createSettingsRepo } from './settings';
+import { createTimelineRepo } from './timeline';
 import { createUiStateRepo } from './ui-state';
 import { createDraftsRepo, createWorkspaceRepo } from './workspace';
 
@@ -54,6 +57,9 @@ export function createSqliteStore(file: string, options: SqliteStoreOptions = {}
     servers: createServersRepo(ctx),
     serverSecrets: createServerSecretsRepo(ctx),
     codeScratchpads: createCodeScratchpadsRepo(ctx),
+    timeline: createTimelineRepo(ctx),
+    notifications: createNotificationsRepo(ctx),
+    egressLedger: createEgressLedgerRepo(ctx),
     close() {
       if (closed) return;
       closed = true;

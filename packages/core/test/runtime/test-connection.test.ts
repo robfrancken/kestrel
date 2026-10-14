@@ -1,5 +1,6 @@
 import type { ConnectionConfig, ConnectionDraft, SuiteError } from '@suite/contracts';
 import { createFakeDriver } from '@suite/driver-api';
+import { createEgressGate, memoryLedgerSink } from '@suite/egress';
 import { describe, expect, it } from 'vitest';
 
 import { createPromptManager } from '#core/runtime/prompts';
@@ -42,7 +43,15 @@ function setup(options: { failWith?: SuiteError; tunnelFail?: SuiteError } = {})
   const drivers = createDriverRegistry([fake.descriptor]);
   const secrets = createSecretBroker({ store, main: fakeMain().main, prompts, logger, drivers });
   const ssh = fakeSsh({ failWith: options.tunnelFail ?? null });
-  const tester = createConnectionTester({ store, secrets, drivers, prompts, ssh, applicationName: 'App' });
+  const tester = createConnectionTester({
+    store,
+    secrets,
+    drivers,
+    prompts,
+    ssh,
+    egress: createEgressGate({ sink: memoryLedgerSink() }),
+    applicationName: 'App',
+  });
   return { fake, store, ssh, tester };
 }
 

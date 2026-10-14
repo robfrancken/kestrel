@@ -15,6 +15,7 @@
     "dev:web": "pnpm --filter @suite/app dev",
     "test:contract": "tsc --noEmit -p test/contract && vitest run --config test/contract/_harness/vitest.config.ts",
     "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:egress": "tsc --noEmit -p test/egress && vitest run --config test/egress/vitest.config.ts",
     "code:fixtures": "pnpm --filter @suite/core code:fixtures",
     "test:web": "pnpm -r --if-present run test:web",
     "test:e2e": "tsc --noEmit -p e2e && playwright test --project e2e",

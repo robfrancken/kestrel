@@ -40,6 +40,10 @@ describe('electron-builder config', () => {
     });
   });
 
+  it("registers the app's link scheme, its executable name, on every platform (suite principles §5.2)", () => {
+    expect(builderConfig(brand).protocols).toEqual([{ name: 'Acme Tools', schemes: ['acme-tools'] }]);
+  });
+
   it('reads packages/brand/brand.json by default', () => {
     expect(config).toMatchObject({
       appId: brandFile.appId,
@@ -177,6 +181,18 @@ describe('electron-builder config', () => {
     it('leaves channel files to GitHub prereleases (electron-builder ignores per-channel files for GitHub)', () => {
       expect(builderConfig(githubBrand, {})).not.toHaveProperty('generateUpdatesFilesForAllChannels');
     });
+  });
+
+  it('ships the OFL text of both bundled fonts (design language DL5)', () => {
+    const resources = builderConfig(brand, {}).extraResources;
+    for (const [pkg, to] of [
+      ['@fontsource-variable/geist', 'licenses/Geist-OFL.txt'],
+      ['@fontsource-variable/geist-mono', 'licenses/Geist-Mono-OFL.txt'],
+    ]) {
+      const entry = resources.find((resource) => resource.to === to);
+      expect(entry?.from).toMatch(new RegExp(`${pkg}/LICENSE$`));
+      expect(readFileSync(entry.from, 'utf8')).toContain('SIL OPEN FONT LICENSE');
+    }
   });
 
   it('bundles the What’s new excerpt next to the app', () => {

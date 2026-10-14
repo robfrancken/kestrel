@@ -46,6 +46,27 @@ function connectionIdOf(args: { connectionId?: string } | undefined, active: str
   return id;
 }
 
+/**
+ * The hand-off from a Project environment (suite integration §5.5, widened by suite principles §5.1): opens the target;
+ * without one, the environment's linked connection. It never picks one of several, nor guesses at none: the Project
+ * overview shows the environment's links to choose or make one. Without a Project, the connections list.
+ */
+async function openEnvironmentConnection(ctx: FeatureContext, args: HandoffArgs): Promise<unknown> {
+  const { projectId, environmentKey, targetId } = args;
+  if (targetId !== undefined) return openConnection(ctx, targetId, { newWindow: false, background: false });
+  if (projectId !== undefined && environmentKey !== undefined) {
+    const { links } = await ctx.core.projects.resolve({ projectId, environmentKey });
+    const linked = links.filter((l) => l.applet === 'database' && l.kind === 'connection');
+    const [only] = linked;
+    if (linked.length === 1 && only !== undefined)
+      return openConnection(ctx, only.targetId, { newWindow: false, background: false });
+    return ctx.commands.execute('projects.showOverview', { projectId, environmentKey });
+  }
+  if (ctx.commands.exists('openAnything.show'))
+    return ctx.commands.execute('openAnything.show', { query: '' });
+  return undefined;
+}
+
 const hasConnection = (c: { 'connection.id': string | null }): boolean => c['connection.id'] !== null;
 const connectionArg = (args: unknown, context: { 'connection.id': string | null }): string =>
   connectionIdOf(args as { connectionId?: string } | undefined, context['connection.id']);
@@ -142,15 +163,9 @@ export default defineFeature({
       icon: Plug,
       palette: false,
       handoff: { kinds: [{ applet: 'database', kind: 'connection' }] },
-      run: (args) =>
-        openConnection(
-          feature(),
-          connectionIdOf({ connectionId: (args as HandoffArgs | undefined)?.targetId }, null),
-          {
-            newWindow: false,
-            background: false,
-          },
-        ),
+      // "connect" in the palette (suite principles §5.4): the environment's connection.
+      verb: { phrase: 'connections.verb.connect', needs: { applet: 'database', kind: 'connection' } },
+      run: (args) => openEnvironmentConnection(feature(), (args ?? { payload: {} }) as HandoffArgs),
     },
     {
       id: 'connections.openInNewWindow',

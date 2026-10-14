@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 
 import type { PromptRequest, PromptResponse, ServerDraft } from '@suite/contracts';
+import { createEgressGate, memoryLedgerSink } from '@suite/egress';
 import { describe, expect, it } from 'vitest';
 
 import { createPromptManager } from '#core/runtime/prompts';
@@ -83,7 +84,14 @@ function setup(overrides: { password?: string } = {}) {
     logger,
     drivers: createDriverRegistry([]),
   });
-  const service = createServersService({ store, events, ssh: defaultSshApi, prompts, secrets });
+  const service = createServersService({
+    store,
+    events,
+    ssh: defaultSshApi,
+    prompts,
+    secrets,
+    egress: createEgressGate({ sink: memoryLedgerSink() }),
+  });
   return { store, service, requests, logger };
 }
 

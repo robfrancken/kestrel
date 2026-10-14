@@ -2,7 +2,7 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { createOpenRequestRouter, parseOpenRequests } from '../src/main/open-requests';
+import { createOpenRequestRouter, parseOpenRequests, protocolRegistration } from '../src/main/open-requests';
 
 const cwd = path.resolve('/home/someone/work');
 // Unpackaged: [electron, main entry, ...]; packaged: [executable, ...].
@@ -130,5 +130,50 @@ describe('createOpenRequestRouter', () => {
     router.closed('w1');
     router.ready('w2');
     expect(sent).toEqual([['w2', file('/f')]]);
+  });
+});
+
+describe('app links (suite principles §5.2)', () => {
+  it("turns the app's own scheme in argv into a url request", () => {
+    const link = 'acme://shell/openTimeline?project=shop&env=production';
+    expect(parseOpenRequests(packaged(link), { cwd, isPackaged: true })).toEqual([
+      { kind: 'url', url: link },
+    ]);
+    expect(parseOpenRequests(dev(link), { cwd, isPackaged: false })).toEqual([{ kind: 'url', url: link }]);
+  });
+});
+
+describe('protocolRegistration', () => {
+  const base = {
+    scheme: 'acme',
+    platform: 'darwin' as NodeJS.Platform,
+    execPath: '/bin/electron',
+    argv: ['/bin/electron', '/repo/apps/desktop/out/main/index.js'],
+  };
+
+  it('registers the scheme in packaged builds', () => {
+    expect(protocolRegistration({ ...base, isPackaged: true, env: {} })).toEqual({ scheme: 'acme' });
+  });
+
+  it('never registers in development or test runs, which would take links from the installed app', () => {
+    expect(protocolRegistration({ ...base, isPackaged: false, env: {} })).toBeNull();
+    expect(protocolRegistration({ ...base, isPackaged: true, env: { SUITE_TEST: '1' } })).toBeNull();
+  });
+
+  it('registers when SUITE_REGISTER_PROTOCOL=1, passing the app path on Windows development runs', () => {
+    const env = { SUITE_REGISTER_PROTOCOL: '1' };
+    expect(protocolRegistration({ ...base, isPackaged: false, env })).toEqual({ scheme: 'acme' });
+    expect(
+      protocolRegistration({
+        ...base,
+        platform: 'win32',
+        isPackaged: false,
+        env,
+        argv: ['C:\\e.exe', 'out\\main.js'],
+      }),
+    ).toEqual({ scheme: 'acme', path: '/bin/electron', args: [path.resolve('out\\main.js')] });
+    expect(protocolRegistration({ ...base, isPackaged: true, env: { SUITE_TEST: '1', ...env } })).toEqual({
+      scheme: 'acme',
+    });
   });
 });

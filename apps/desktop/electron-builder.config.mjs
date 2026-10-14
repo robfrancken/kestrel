@@ -3,6 +3,7 @@
 // unsigned instead of failing. The product's names come from packages/brand/brand.json (suite foundation design
 // §3.1); the GitHub owner and repo come from the env, the root package.json `repository` field or the brand website.
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 
 const SQLITE_MIME = 'application/vnd.sqlite3';
 const ENTITLEMENTS = 'build/entitlements.mac.plist';
@@ -11,6 +12,12 @@ const BOTH_ARCHES = ['x64', 'arm64'];
 const CLI = 'build/cli';
 // The window and About panel icon src/main/app-icon.ts loads on Windows and Linux (ICON_SOURCE → ICON_RESOURCE).
 const RUNTIME_ICON = { from: 'build/icons/512x512.png', to: 'icon.png' };
+// The OFL-1.1 text travels with the bundled Geist fonts (design language DL5; the fonts are in the renderer's assets).
+const require = createRequire(import.meta.url);
+const FONT_LICENSES = [
+  { from: require.resolve('@fontsource-variable/geist/LICENSE'), to: 'licenses/Geist-OFL.txt' },
+  { from: require.resolve('@fontsource-variable/geist-mono/LICENSE'), to: 'licenses/Geist-Mono-OFL.txt' },
+];
 
 /** True when every one of the env vars is set to a non-empty value. */
 const hasAll = (env, names) => names.every((name) => Boolean(env[name]?.trim()));
@@ -83,13 +90,16 @@ export function builderConfig(brand, env = {}, repository = undefined) {
     extraMetadata: { productName: brand.name, author: `${brand.name} contributors` },
     directories: { output: 'dist', buildResources: 'build' },
     files: ['out/**/*', 'package.json'],
-    extraResources: [{ from: 'build/whats-new.md', to: 'whats-new.md' }],
+    extraResources: [{ from: 'build/whats-new.md', to: 'whats-new.md' }, ...FONT_LICENSES],
     asarUnpack: ['**/*.node'],
     // better-sqlite3 ships N-API prebuilds for every platform, so nothing needs compiling here.
     npmRebuild: false,
     // Rendered from packages/brand by build/render-icons.mjs; electron-builder derives .icns and .ico from it.
     icon: 'build/icon.png',
     artifactName: `${brand.executableName}-\${version}-\${os}-\${arch}.\${ext}`,
+    // The app's links (suite principles §5.2): Info.plist CFBundleURLTypes, the NSIS registry entries and the Linux
+    // desktop entry's x-scheme-handler MIME type.
+    protocols: [{ name: brand.name, schemes: [brand.executableName] }],
     fileAssociations: [
       { ext: ['sqlite', 'sqlite3'], name: 'SQLite Database', role: 'Editor', mimeType: SQLITE_MIME },
       { ext: ['db', 'db3'], name: 'SQLite Database', role: 'Editor', mimeType: SQLITE_MIME },

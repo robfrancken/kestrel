@@ -5,8 +5,9 @@ import { defineFeature, type ContextKeys, type FeatureContext, type TabOf } from
 import { useTableBrowserStore } from './stores/table-tabs';
 import { DATA_KINDS, normalizePayload, plain, sameRef, type TablePayload } from './types';
 
-// The table browser (WP 2.2, DATA-2…DATA-9, DATA-11, SAFE-5): the `table` tab with server-side paging, sorting and
-// filters, staged edits reviewed as exact SQL, foreign-key navigation and copy. Other features open it with
+// The table browser (WP 2.2, DATA-2…DATA-9, DATA-11, SAFE-5; DATA-12, DATA-13): the `table` tab with server-side
+// paging, sorting and filters, staged edits reviewed as exact SQL, foreign-key navigation, picking and reverse
+// navigation, and copy. Other features open it with
 // `tableBrowser.open` and add toolbar items through the `tableToolbar` menu.
 
 const context = (): FeatureContext => {
@@ -131,6 +132,17 @@ export default defineFeature({
       run: () => {
         const controller = activeController();
         controller?.setFiltersOpen(!controller.payload.value.filtersOpen);
+      },
+    },
+    {
+      // Database 1.x §3.1 (DATA-13): the Referenced by choices for the selected rows, from the palette. No key.
+      id: 'tableBrowser.showReferencedBy',
+      title: 'tableBrowser.command.showReferencedBy',
+      category: 'tableBrowser.category',
+      when: inTable,
+      run: () => {
+        const controller = activeController();
+        if (controller) controller.foreignKeys.dialogOpen.value = true;
       },
     },
     {

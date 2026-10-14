@@ -30,7 +30,7 @@ export function codeService(core: CoreServices): CodeService {
       local: localRunner,
       docker: dockerRunner,
       server: createServerRunner((serverId, origin, signal) =>
-        internals.servers.open(serverId, origin, signal),
+        internals.servers.open(serverId, origin, signal, 'code'),
       ),
     },
   });

@@ -1,5 +1,6 @@
 import type { ConnectionConfig, PromptRequest } from '@suite/contracts';
 import { createFakeDriver, fakeSql, type DriverDescriptor, type DriverSession } from '@suite/driver-api';
+import { createEgressGate, memoryLedgerSink } from '@suite/egress';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createConnectionManager } from '#core/runtime/connection-manager';
@@ -97,6 +98,7 @@ function setup(options: SetupOptions = {}) {
     logger,
     prompts,
     ssh,
+    egress: createEgressGate({ sink: memoryLedgerSink() }),
     applicationName: 'App',
     readFile: () => Promise.reject(new Error('no files')),
   });

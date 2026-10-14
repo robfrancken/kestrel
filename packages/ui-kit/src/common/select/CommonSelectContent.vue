@@ -3,17 +3,20 @@
 import type { SelectContentEmits, SelectContentProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardPropsEmits } from 'reka-ui';
+import { computed } from 'vue';
 
+import { cn } from '#ui-kit/lib/utils';
 import Inner from '#ui-kit/ui/select/SelectContent.vue';
 
 defineOptions({ name: 'CommonSelectContent', inheritAttrs: false });
 const props = defineProps<SelectContentProps & { class?: HTMLAttributes['class'] }>();
 const emits = defineEmits<SelectContentEmits>();
 const forwarded = useForwardPropsEmits(props, emits);
+const bound = computed(() => ({ ...forwarded.value, class: cn('rounded-xl', props.class) }));
 </script>
 
 <template>
-  <Inner v-bind="{ ...$attrs, ...forwarded }">
+  <Inner v-bind="{ ...$attrs, ...bound }">
     <template v-for="(_, slotName) in $slots" #[slotName]="slotProps">
       <slot :name="slotName" v-bind="slotProps ?? {}" />
     </template>

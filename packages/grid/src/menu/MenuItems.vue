@@ -30,6 +30,7 @@ defineProps<{ items: readonly GridMenuItem[] }>();
       v-else
       data-testid="grid.menu.item"
       :data-id="item.id"
+      :title="item.title"
       :disabled="item.disabled"
       :variant="item.destructive ? 'destructive' : 'default'"
       @select="item.run()"

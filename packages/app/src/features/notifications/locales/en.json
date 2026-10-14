@@ -1,0 +1,23 @@
+{
+  "notifications": {
+    "category": "Notifications",
+    "command": {
+      "show": "Show notifications",
+      "markAllRead": "Mark all notifications read"
+    },
+    "title": "Notifications",
+    "bell": "Notifications",
+    "bellUnread": "Notifications: {count} unread",
+    "empty": "Finished backups, restores and other long jobs show here.",
+    "markAllRead": "Mark all read",
+    "open": "Open",
+    "justNow": "just now",
+    "minutesAgo": "{count} min ago",
+    "hoursAgo": "{count} h ago",
+    "level": {
+      "info": "Information",
+      "success": "Done",
+      "error": "Failed"
+    }
+  }
+}

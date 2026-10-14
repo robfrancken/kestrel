@@ -2,11 +2,14 @@ import type {
   CellValue,
   ConfirmationRequired,
   ConnectionState,
+  DeepLink,
+  DeepLinkProblem,
   DriverCapabilities,
   EditValue,
   EngineId,
   EnvironmentTag,
   FilterGroup,
+  HandoffEnvelope,
   KeybindingSpec,
   MenuId,
   Settings,
@@ -91,18 +94,68 @@ export interface CommandDefinition<A> {
   /** Active in every applet, not only its own (spec 03 §7.1). Default false. */
   global?: boolean;
   /**
-   * A hand-off between applets (suite integration §5.5): the link kinds it acts on, or 'environment' for one that acts
-   * on a whole environment. It runs with `HandoffArgs`, and shows only while the applet its id starts with is present.
+   * A hand-off between applets (suite integration §5.5, suite principles §5): the link kinds it acts on, or
+   * 'environment' for one that acts on a whole environment. It runs with `HandoffArgs`, and shows only while the applet
+   * its id starts with is present. A command in HANDOFF_CATALOGUE must have one, and its args are validated against
+   * the catalogue's envelope before it runs.
    */
-  handoff?: { kinds: { applet: string; kind: string }[] | 'environment' };
+  handoff?: {
+    kinds: { applet: string; kind: string }[] | 'environment';
+    /**
+     * One line for the link confirmation sheet ("A query tab with this SQL"); the sheet adds the applet, Project and
+     * environment. Required for a catalogue command with `link: true`.
+     */
+    describe?(payload: unknown, t: (key: string, params?: Record<string, unknown>) => string): string;
+  };
+  /** A palette verb scoped to the window's Project and environment (suite principles §5.4). */
+  verb?: VerbDefinition;
   run(args: A, ctx: CommandContext): unknown;
 }
 
-/** What a hand-off command runs with. */
-export interface HandoffArgs {
-  projectId: string;
-  environmentKey: string;
-  targetId?: string;
+/**
+ * A palette verb (suite principles §5.4): with a Project active, the palette lists it first and runs its command with
+ * the envelope (`projectId`, `environmentKey`, an empty payload) plus `query` when it takes an argument.
+ */
+export interface VerbDefinition {
+  /** i18n key of the words the user types ("connect", "open", "timeline"). */
+  phrase: string;
+  /** The Project link the verb acts on; without it in the active environment the palette offers the link step. */
+  needs?: { applet: string; kind: string };
+  /** Text after the phrase becomes args.query ("open users" → { query: 'users' }); `placeholder` is an i18n key. */
+  argument?: { placeholder: string };
+}
+
+/**
+ * What a hand-off command runs with (suite principles §5.1): ids that resolve through the recipient's own configuration,
+ * and the payload. Without a Project it asks for a target.
+ */
+export type HandoffArgs<P = unknown> = HandoffEnvelope<P>;
+
+/** Opens, builds and copies links (suite principles §5.2). */
+export interface LinkService {
+  /** Validates and opens a link. external: from an OpenRequest or an OS notification (always shows the sheet). */
+  open(url: string, options: { external: boolean }): Promise<void>;
+  /** The link for a catalogue command: the Project's file name (else its local name), the environment key and the
+   *  payload; never the target id. INVALID_INPUT for a command that isn't on the link allowlist. */
+  format(commandId: string, envelope: HandoffEnvelope): Promise<string>;
+  /** Formats and puts the link on the clipboard. */
+  copy(commandId: string, envelope: HandoffEnvelope): Promise<void>;
+}
+
+/**
+ * A link the shell has validated, or why it refused it, for the presenter. `description` is the receiving command's
+ * `handoff.describe` line; null when nobody registered the command (its applet isn't in this version).
+ */
+export type LinkRequest =
+  | { external: boolean; link: DeepLink; problem: null; description: string | null }
+  | { external: boolean; link: null; problem: DeepLinkProblem; description: null };
+
+/**
+ * Resolves a link against this machine's Projects, confirms it and runs its command (the handoffs feature registers
+ * it); the default only refuses. A link never executes on arrival: its command opens UI, nothing more.
+ */
+export interface LinkPresenter {
+  present(request: LinkRequest): Promise<void>;
 }
 
 export interface MenuContribution {
@@ -172,6 +225,8 @@ export interface FeatureContext {
   services: ServiceRegistry;
   platform: PlatformService;
   i18n: { t(key: string, params?: Record<string, unknown>): string };
+  /** Links to hand-offs (suite principles §5.2). */
+  links: LinkService;
 }
 
 export interface TabService {
@@ -225,6 +280,8 @@ export interface KnownServices {
   executionConfirm: ExecutionConfirmService;
   /** Store provided by the shell (WP 0.4). */
   activeRow: ActiveRowContext;
+  /** Default: refuses every link; replaced by the handoffs feature (suite principles §5.2). */
+  linkPresenter: LinkPresenter;
 }
 
 export interface PanelService {
