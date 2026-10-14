@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  DEFAULT_SAFETY_LADDER,
   SuiteErrorException,
   SETTING_KEYS,
   SettingsSchema,
@@ -58,8 +59,12 @@ describe('settings (spec 02 §11)', () => {
       'labs.projects': false,
       'code.timeoutSeconds': 30,
       'code.phpBinary': '',
+      'safety.ladder': DEFAULT_SAFETY_LADDER,
+      'timeline.retention': { days: 90, maxEntries: 5000 },
+      'notifications.os': true,
+      'shell.editorCommand': '',
     });
-    expect(SETTING_KEYS).toHaveLength(41);
+    expect(SETTING_KEYS).toHaveLength(45);
   });
 
   it('returns a fresh object every time', () => {
@@ -168,5 +173,105 @@ describe('settings (spec 02 §11)', () => {
       expect(() => parseSettingValue('appearance.darkTheme', value)).toThrow(
         expect.objectContaining({ code: 'INVALID_INPUT' }),
       );
+  });
+
+  it('loads settings saved before the suite principles keys existed, with their defaults (§4.2, §6, §7, §5.3)', () => {
+    const settings = SettingsSchema.parse({
+      'appearance.theme': 'dark',
+      'protection.confirmTags': ['staging'],
+    });
+    expect(settings['safety.ladder']).toEqual({
+      local: {
+        write: 'allow',
+        destructive: 'confirm',
+        execute: 'allow',
+        deploy: 'allow',
+        provision: 'confirm',
+        readOnlyByDefault: false,
+      },
+      development: {
+        write: 'allow',
+        destructive: 'confirm',
+        execute: 'allow',
+        deploy: 'allow',
+        provision: 'confirm',
+        readOnlyByDefault: false,
+      },
+      testing: {
+        write: 'allow',
+        destructive: 'confirm',
+        execute: 'allow',
+        deploy: 'allow',
+        provision: 'confirm',
+        readOnlyByDefault: false,
+      },
+      staging: {
+        write: 'confirm',
+        destructive: 'typed',
+        execute: 'confirm',
+        deploy: 'confirm',
+        provision: 'confirm',
+        readOnlyByDefault: false,
+      },
+      production: {
+        write: 'preview',
+        destructive: 'typed',
+        execute: 'confirm',
+        deploy: 'typed',
+        provision: 'typed',
+        readOnlyByDefault: true,
+      },
+    });
+    expect(settings['timeline.retention']).toEqual({ days: 90, maxEntries: 5000 });
+    expect(settings['notifications.os']).toBe(true);
+    expect(settings['shell.editorCommand']).toBe('');
+    expect(settings['protection.confirmTags']).toEqual(['staging']);
+  });
+
+  it('returns a fresh, unfrozen ladder every time', () => {
+    const first = defaultSettings();
+    first['safety.ladder'].production.write = 'block';
+    expect(defaultSettings()['safety.ladder'].production.write).toBe('preview');
+    expect(DEFAULT_SAFETY_LADDER.production.write).toBe('preview');
+  });
+
+  it('validates the ladder: every tag, every class, only rungs', () => {
+    const ladder = structuredClone(DEFAULT_SAFETY_LADDER);
+    ladder.staging.execute = 'typed';
+    expect(parseSettingValue('safety.ladder', ladder).staging.execute).toBe('typed');
+    const missingTag: Record<string, unknown> = structuredClone(DEFAULT_SAFETY_LADDER);
+    delete missingTag['testing'];
+    const missingClass = structuredClone(DEFAULT_SAFETY_LADDER) as unknown as Record<
+      string,
+      Record<string, unknown>
+    >;
+    delete missingClass['production']?.['provision'];
+    const sometimes = {
+      ...structuredClone(DEFAULT_SAFETY_LADDER),
+      local: { ...DEFAULT_SAFETY_LADDER.local, write: 'sometimes' },
+    };
+    for (const value of [missingTag, missingClass, sometimes])
+      expect(() => parseSettingValue('safety.ladder', value)).toThrow(
+        expect.objectContaining({ code: 'INVALID_INPUT' }),
+      );
+  });
+
+  it('bounds the timeline retention and the editor command', () => {
+    expect(parseSettingValue('timeline.retention', { days: 30, maxEntries: 100 })).toEqual({
+      days: 30,
+      maxEntries: 100,
+    });
+    expect(() => parseSettingValue('timeline.retention', { days: 0, maxEntries: 5000 })).toThrow(
+      SuiteErrorException,
+    );
+    expect(() => parseSettingValue('timeline.retention', { days: 90, maxEntries: 100_001 })).toThrow(
+      SuiteErrorException,
+    );
+    expect(parseSettingValue('shell.editorCommand', 'code --goto {path}:{line}:{column}')).toBe(
+      'code --goto {path}:{line}:{column}',
+    );
+    expect(parseSettingValue('shell.editorCommand', 'x'.repeat(1000))).toHaveLength(1000);
+    expect(() => parseSettingValue('shell.editorCommand', 'x'.repeat(1001))).toThrow(SuiteErrorException);
+    expect(() => parseSettingValue('notifications.os', 'yes')).toThrow(SuiteErrorException);
   });
 });

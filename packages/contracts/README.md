@@ -28,6 +28,10 @@ Each type is exported twice: as a TypeScript type (`ConnectionConfig`) and as a 
 | `transfer.ts`, `prompts.ts`, `console.ts`, `sessions.ts` | jobs and transfer, prompts, console log, sessions                                                                                                                                                                                                              |
 | `themes.ts`                                              | theme token lists (`UI_TOKENS`, `EDITOR_TOKENS`, `GRID_TOKENS`, `ENV_TOKENS`, `THEME_GROUPS`), the colour ladder (`THEME_LADDER`), colours, theme ids (and `RETIRED_THEME_IDS`), `Theme`, `ResolvedTheme`, `ThemeFile`, problems, summaries and import results |
 | `ui.ts`                                                  | `PreloadApi`, `MenuModel`, `MenuModelItem`, `OpenRequest`, `KeybindingSpec`                                                                                                                                                                                    |
+| `protection.ts`                                          | risk classes, rungs and `rungRank`/`stricterRung`, the personal ladder (`DEFAULT_SAFETY_LADDER`), team floors and `mergeFloors`, `effectivePolicy`/`isProtected`, approval and preview requests (suite principles §4)                                          |
+| `egress.ts`                                              | egress purposes and sources, Network ledger rows, `EGRESS_DENIED` data (suite principles §3)                                                                                                                                                                   |
+| `timeline.ts`, `notifications.ts`                        | the Project timeline (events, filters, pages, retention) and `SuiteNotification` (suite principles §6, §7)                                                                                                                                                     |
+| `handoffs.ts`, `links.ts`                                | the hand-off catalogue with strict payload schemas (`HANDOFF_CATALOGUE`, `handoffSpec`), and deep links (`parseDeepLink`, `formatDeepLink`), which take the scheme as a parameter (suite principles §5)                                                        |
 
 ### Errors
 
@@ -55,5 +59,5 @@ Each type is exported twice: as a TypeScript type (`ConnectionConfig`) and as a 
 
 ### Versions
 
-- `CONTRACT_VERSION`: the contract's semver, `2.2.0`.
+- `CONTRACT_VERSION`: the contract's semver, `2.3.0`.
 - `contractMajor(version)`: the major version, or `null` if the string isn't semver.

@@ -141,6 +141,15 @@ const SPEC_METHODS = [
   'code.cancel',
   'code.detect',
   'code.classNames',
+  // Suite principles and shell §3.4, §4, §5, §6, §7
+  'app.openInEditor',
+  'egress.ledger',
+  'egress.export',
+  'safety.effectivePolicy',
+  'timeline.list',
+  'timeline.export',
+  'notifications.list',
+  'notifications.markRead',
 ];
 
 const BROADCAST = [
@@ -152,6 +161,8 @@ const BROADCAST = [
   'projects.changed',
   'servers.changed',
   'themes.changed',
+  'timeline.appended',
+  'notification.posted',
 ];
 const ORIGIN_ROUTED = [
   'prompt.request',
@@ -170,7 +181,7 @@ const ORIGIN_ROUTED = [
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(122);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(130);
   });
 
   it('has exactly the events in the spec, with their routing', () => {
@@ -185,6 +196,7 @@ describe('RPC catalog (spec 02 §5)', () => {
 
   it('has the main-process methods', () => {
     expect(Object.keys(MAIN_METHODS).sort()).toEqual([
+      'main.egress.ledger',
       'main.secrets.decrypt',
       'main.secrets.encrypt',
       'main.secrets.status',
@@ -219,6 +231,70 @@ describe('RPC catalog (spec 02 §5)', () => {
     expect(CORE_METHODS['themes.get'].params.parse({ id: 'dark' })).toEqual({ id: 'graphite' });
   });
 
+  it('gives the suite principles methods to WPs 11.2–11.4 (suite principles §9)', () => {
+    const impl = (names: string[]) =>
+      names.map((name) => ({ ...CORE_METHODS, ...MAIN_METHODS })[name as keyof typeof CORE_METHODS]?.impl);
+    expect(impl(['egress.ledger', 'egress.export'])).toEqual(['11.2', '11.2']);
+    expect(MAIN_METHODS['main.egress.ledger'].impl).toBe('11.2');
+    expect(impl(['safety.effectivePolicy'])).toEqual(['11.3']);
+    expect(
+      impl([
+        'app.openInEditor',
+        'timeline.list',
+        'timeline.export',
+        'notifications.list',
+        'notifications.markRead',
+      ]),
+    ).toEqual(['11.4', '11.4', '11.4', '11.4', '11.4']);
+  });
+
+  it('takes a Project environment or a bare tag for the effective policy', () => {
+    const params = CORE_METHODS['safety.effectivePolicy'].params;
+    expect(params.safeParse({ projectId: 'p1', environmentKey: 'production' }).success).toBe(true);
+    expect(params.safeParse({ tag: 'staging' }).success).toBe(true);
+    expect(params.safeParse({ tag: 'prod' }).success).toBe(false);
+    expect(params.safeParse({ projectId: 'p1' }).success).toBe(false);
+    expect(params.safeParse({ projectId: 'p1', environmentKey: 'production', tag: 'staging' }).success).toBe(
+      false,
+    );
+    expect(params.safeParse({ projectId: 'p1', environmentKey: 'Prod' }).success).toBe(false);
+  });
+
+  it('pages the timeline with defaults and caps the page at 500', () => {
+    const list = CORE_METHODS['timeline.list'].params;
+    expect(list.parse({ projectId: 'p1' })).toEqual({
+      projectId: 'p1',
+      filter: {},
+      cursor: null,
+      limit: 100,
+    });
+    expect(list.safeParse({ projectId: 'p1', limit: 500 }).success).toBe(true);
+    expect(list.safeParse({ projectId: 'p1', limit: 501 }).success).toBe(false);
+    expect(list.safeParse({ projectId: 'p1', limit: 0 }).success).toBe(false);
+    const exportParams = CORE_METHODS['timeline.export'].params;
+    expect(exportParams.parse({ projectId: 'p1', format: 'json', filePath: '/tmp/t.json' })).toMatchObject({
+      filter: {},
+    });
+    expect(exportParams.safeParse({ projectId: 'p1', format: 'csv', filePath: '/tmp/t.csv' }).success).toBe(
+      false,
+    );
+    expect(exportParams.safeParse({ projectId: 'p1', format: 'json', filePath: '' }).success).toBe(false);
+  });
+
+  it('opens a file in the editor at a 1-based line and column', () => {
+    const open = CORE_METHODS['app.openInEditor'].params;
+    expect(open.safeParse({ path: 'app/User.php', line: 3, column: 1, projectId: 'p1' }).success).toBe(true);
+    expect(open.safeParse({ path: '' }).success).toBe(false);
+    expect(open.safeParse({ path: 'a', line: 0 }).success).toBe(false);
+    expect(open.safeParse({ path: 'a', shell: 'rm -rf /' }).success).toBe(false);
+  });
+
+  it('marks all notifications read without ids', () => {
+    const markRead = CORE_METHODS['notifications.markRead'].params;
+    expect(markRead.parse({})).toEqual({});
+    expect(markRead.parse({ ids: ['n1'] })).toEqual({ ids: ['n1'] });
+  });
+
   it('caps row windows as the spec says', () => {
     const rows = CORE_METHODS['results.rows'].params;
     expect(rows.safeParse({ resultId: 'r', offset: 0, limit: 5000 }).success).toBe(true);
@@ -246,6 +322,8 @@ describe('derived catalog types', () => {
       | 'projects.changed'
       | 'servers.changed'
       | 'themes.changed'
+      | 'timeline.appended'
+      | 'notification.posted'
     >();
     expectTypeOf<SettingKey>().toEqualTypeOf<keyof Settings>();
   });

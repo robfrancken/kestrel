@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { FORBIDDEN_FILE_KEYS, ProjectFileSchema, ProjectPatchSchema } from '../index';
+import {
+  FORBIDDEN_FILE_KEYS,
+  ProjectFileSchema,
+  ProjectPatchSchema,
+  SECRET_KEY_NAMES,
+  isSecretKeyName,
+  keyPathsNamed,
+  secretKeyPaths,
+} from '../index';
 
 // Suite integration design §3.2–§3.3: the committed project file.
 const example = {
@@ -60,6 +68,84 @@ describe('ProjectFileSchema', () => {
     expect(
       ProjectFileSchema.safeParse({ ...example, deploy: { hostname: 'shop.example.com' } }).success,
     ).toBe(true);
+  });
+});
+
+describe('keyPathsNamed', () => {
+  it('finds keys by name at any depth, case-insensitively, through arrays', () => {
+    expect(keyPathsNamed({ a: { b: [1, 2, { Password: 'x', ok: 1 }] } }, ['password'])).toEqual([
+      ['a', 'b', 2, 'Password'],
+    ]);
+    expect(keyPathsNamed({ token: { password: 1 } }, ['token', 'password'])).toEqual([['token']]);
+    expect(keyPathsNamed('text', ['password'])).toEqual([]);
+    expect(keyPathsNamed(null, ['password'])).toEqual([]);
+  });
+
+  it('names the secret-looking keys free-form data may not hold (suite principles §6)', () => {
+    expect(SECRET_KEY_NAMES).toEqual([
+      'password',
+      'passwd',
+      'passphrase',
+      'secret',
+      'token',
+      'privateKey',
+      'apiKey',
+      'authorization',
+      'cookie',
+      'credential',
+    ]);
+  });
+});
+
+describe('secretKeyPaths', () => {
+  it('matches secret names as a suffix, ignoring case, separators and a plural s', () => {
+    for (const key of [
+      'password',
+      'Password',
+      'DB_PASSWORD',
+      'accessToken',
+      'refresh_token',
+      'tokens',
+      'clientSecret',
+      'client-secret',
+      'secrets',
+      'api_key',
+      'X-Api-Key',
+      'private_key',
+      'sshPassphrase',
+      'Authorization',
+      'Set-Cookie',
+      'cookies',
+      'awsCredentials',
+      'passwd',
+    ])
+      expect(isSecretKeyName(key), key).toBe(true);
+    for (const key of [
+      'rows',
+      'tokenCount',
+      'secretary',
+      'passwordChangedAt',
+      'keys',
+      'status',
+      'host',
+      'user',
+    ])
+      expect(isSecretKeyName(key), key).toBe(false);
+  });
+
+  it('finds them at any depth, through arrays, without searching inside a match', () => {
+    expect(
+      secretKeyPaths({
+        headers: { Authorization: 'Bearer x', 'X-Api-Key': 'k' },
+        steps: [{ ok: 1 }, { accessToken: 't' }],
+      }),
+    ).toEqual([
+      ['headers', 'Authorization'],
+      ['headers', 'X-Api-Key'],
+      ['steps', 1, 'accessToken'],
+    ]);
+    expect(secretKeyPaths({ secrets: { password: 'x' } })).toEqual([['secrets']]);
+    expect(secretKeyPaths(['a', 1, null])).toEqual([]);
   });
 });
 

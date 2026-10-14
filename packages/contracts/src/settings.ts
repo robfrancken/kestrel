@@ -2,8 +2,10 @@ import { z } from 'zod';
 
 import { EnvironmentTagSchema, SafeModeLevelSchema, type EnvironmentTag } from './connections';
 import { suiteError } from './errors';
+import { DEFAULT_SAFETY_LADDER, SafetyLadderSchema } from './protection';
 import { DEFAULT_SAFE_MODE_LEVELS } from './safety';
 import { DEFAULT_THEME_FOR_KIND, ThemeIdSchema } from './themes';
+import { TimelineRetentionSchema } from './timeline';
 import { KeybindingSpecSchema } from './ui';
 
 // Spec 02 §11. Settings is defined by this one schema, defaults included. Adding a key is a contract change (§12).
@@ -59,13 +61,22 @@ export const SettingsSchema = z.object({
   'transfer.toolPaths': z.record(z.string(), z.string()).default(() => ({})), // tool name → path
   'keymap.overrides': z.record(z.string(), KeybindingSpecSchema.nullable()).default(() => ({})), // null = unbound
   'privacy.logLevel': z.enum(['error', 'warn', 'info', 'debug']).default('info'),
-  // Suite integration design §4.3: environments whose risky applet actions ask for confirmation first.
+  // Suite integration design §4.3: environments whose risky applet actions ask for confirmation first. Superseded by
+  // safety.ladder (suite principles §4.2): F3 migrates it into the ladder once and stops reading it.
   'protection.confirmTags': z.array(EnvironmentTagSchema).default((): EnvironmentTag[] => ['production']),
   // Suite integration design §5.6: hidden (listed in no Settings section) until the code applet ships.
   'labs.projects': z.boolean().default(false),
   // Run-code design §3.3 and §5.
   'code.timeoutSeconds': int(1, 3600).default(30),
   'code.phpBinary': z.string().default(''), // '' = detect (PATH, Herd, Homebrew, /usr/bin/php)
+  // Suite principles and shell §4.2: the personal safety ladder, per environment tag. F3 edits it in Settings.
+  'safety.ladder': SafetyLadderSchema.default(() => structuredClone(DEFAULT_SAFETY_LADDER)),
+  // §6: how long the Project timeline keeps entries, per Project, whichever limit comes first.
+  'timeline.retention': TimelineRetentionSchema.default(() => ({ days: 90, maxEntries: 5000 })),
+  // §7: OS notifications for finished long jobs while no window is focused.
+  'notifications.os': z.boolean().default(true),
+  // §5.3: the command that opens a file in your editor; '' = not set. Placeholders {path}, {line}, {column}.
+  'shell.editorCommand': z.string().max(1000).default(''),
 });
 
 export type Settings = z.output<typeof SettingsSchema>;

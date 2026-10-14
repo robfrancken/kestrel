@@ -1,5 +1,5 @@
 import { brand } from '@suite/brand';
-import { CONTRACT_VERSION } from '@suite/contracts';
+import { CONTRACT_VERSION, suiteError } from '@suite/contracts';
 
 import { DRIVERS } from '../fixtures/drivers';
 import { defineMockHandlers } from '../runtime/define';
@@ -23,4 +23,8 @@ export default defineMockHandlers({
       'Secret storage: mock',
     ].join('\n'),
   }),
+  // Suite principles §5.3. Owner: F4 (WP 11.4); rejects with UNSUPPORTED until then.
+  'app.openInEditor': () => {
+    throw suiteError('UNSUPPORTED', 'The mock core gets app.openInEditor in WP 11.4');
+  },
 });

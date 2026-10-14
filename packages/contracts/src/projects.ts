@@ -1,12 +1,15 @@
 import { z } from 'zod';
 
 import { EnvironmentTagSchema, type EnvironmentTag } from './connections';
+import { SafetyFloorSchema, type SafetyFloor } from './protection';
 
 // Suite integration design §3.1–§3.4 and §4.1: Projects, their environments and links, and the committed project
 // file. The file's folder name comes from @suite/brand at runtime, so it isn't named here.
 
 /** An environment's key: lowercase letters, digits and hyphens, starting with a letter. */
 export const ENVIRONMENT_KEY_PATTERN = /^[a-z][a-z0-9-]*$/;
+
+export const EnvironmentKeySchema = z.string().regex(ENVIRONMENT_KEY_PATTERN);
 
 export interface ProjectEnvironment {
   key: string; // unique within the Project
@@ -43,6 +46,8 @@ export interface Project {
   missing: boolean; // rootPath doesn't exist
   fileState: ProjectFileState;
   fileError: { message: string; line: number | null } | null; // set when fileState is 'invalid'
+  // beyond spec §9 (suite principles §5.2): the valid project file's `name`, if it has one; deep links match it.
+  fileName?: string | null;
 }
 
 /** `projects.update`'s patch: absent fields are left as they are. */
@@ -54,13 +59,20 @@ export interface ProjectPatch {
 }
 
 /**
- * The committed project file. The core owns `version`, `name` and `environments`; every other top-level key belongs
- * to the applet with that id, and keys the core doesn't know are kept.
+ * The project file's core-owned `safety` key (suite principles §4.3): environment key → that environment's team
+ * floor. Keys not in `environments` are ignored.
+ */
+export type ProjectSafety = Record<string, SafetyFloor>;
+
+/**
+ * The committed project file. The core owns `version`, `name`, `environments` and `safety`; every other top-level key
+ * belongs to the applet with that id, and keys the core doesn't know are kept.
  */
 export interface ProjectFile {
   version: 1;
   name?: string;
   environments: ProjectEnvironment[];
+  safety?: ProjectSafety;
   [applet: string]: unknown;
 }
 
@@ -75,6 +87,24 @@ export const FORBIDDEN_FILE_KEYS: readonly string[] = [
   'username',
   'connectionId',
   'serverId',
+];
+
+/**
+ * Secret-looking key names that free-form data (timeline `data`) may not hold. `isSecretKeyName` matches them as a
+ * suffix, ignoring case, separators and a plural s: accessToken, client_secret, DB_PASSWORD, X-Api-Key, cookies.
+ * Notification text is never free-form.
+ */
+export const SECRET_KEY_NAMES: readonly string[] = [
+  'password',
+  'passwd',
+  'passphrase',
+  'secret',
+  'token',
+  'privateKey',
+  'apiKey',
+  'authorization',
+  'cookie',
+  'credential',
 ];
 
 export interface ProjectLinkRef {
@@ -112,7 +142,7 @@ const colorSchema = z
   .nullable();
 
 export const ProjectEnvironmentSchema = z.object({
-  key: z.string().regex(ENVIRONMENT_KEY_PATTERN),
+  key: EnvironmentKeySchema,
   name: z.string().min(1),
   tag: EnvironmentTagSchema,
 });
@@ -159,6 +189,7 @@ export const ProjectSchema = z.object({
   missing: z.boolean(),
   fileState: ProjectFileStateSchema,
   fileError: z.object({ message: z.string(), line: z.number().int().nullable() }).nullable(),
+  fileName: z.string().nullable().optional(),
 });
 
 export const ProjectPatchSchema = z.object({
@@ -168,25 +199,50 @@ export const ProjectPatchSchema = z.object({
   environments: environmentsSchema.optional(),
 });
 
-const FORBIDDEN = new Set(FORBIDDEN_FILE_KEYS.map((key) => key.toLowerCase()));
-
-/** The path of every forbidden key in a JSON value. */
-function forbiddenKeyPaths(value: unknown, path: (string | number)[] = []): (string | number)[][] {
-  if (Array.isArray(value)) return value.flatMap((item, index) => forbiddenKeyPaths(item, [...path, index]));
-  if (typeof value !== 'object' || value === null) return [];
-  return Object.entries(value).flatMap(([key, child]) =>
-    FORBIDDEN.has(key.toLowerCase()) ? [[...path, key]] : forbiddenKeyPaths(child, [...path, key]),
-  );
+/** The path of every key in a JSON value that `matches`, at any depth. A matching key's children aren't searched. */
+function keyPathsWhere(value: unknown, matches: (key: string) => boolean): (string | number)[][] {
+  const walk = (node: unknown, path: (string | number)[]): (string | number)[][] => {
+    if (Array.isArray(node)) return node.flatMap((item, index) => walk(item, [...path, index]));
+    if (typeof node !== 'object' || node === null) return [];
+    return Object.entries(node).flatMap(([key, child]) =>
+      matches(key) ? [[...path, key]] : walk(child, [...path, key]),
+    );
+  };
+  return walk(value, []);
 }
+
+/** The path of every key in a JSON value whose name is in `names` (case-insensitively), at any depth. */
+export function keyPathsNamed(value: unknown, names: readonly string[]): (string | number)[][] {
+  const wanted = new Set(names.map((name) => name.toLowerCase()));
+  return keyPathsWhere(value, (key) => wanted.has(key.toLowerCase()));
+}
+
+const normalizeKey = (key: string): string => key.toLowerCase().replace(/[\s_.-]/g, '');
+const SECRET_SUFFIXES = SECRET_KEY_NAMES.map(normalizeKey);
+
+/** True when a key looks like it holds a secret (SECRET_KEY_NAMES as a suffix). */
+export function isSecretKeyName(key: string): boolean {
+  const normalized = normalizeKey(key).replace(/s$/, '');
+  return SECRET_SUFFIXES.some((suffix) => normalized.endsWith(suffix));
+}
+
+/** The path of every secret-looking key in a JSON value, at any depth. */
+export function secretKeyPaths(value: unknown): (string | number)[][] {
+  return keyPathsWhere(value, isSecretKeyName);
+}
+
+/** Suite principles §4.3: environment key → team floor. */
+export const ProjectSafetySchema = z.record(EnvironmentKeySchema, SafetyFloorSchema);
 
 export const ProjectFileSchema = z
   .looseObject({
     version: z.literal(1),
     name: z.string().min(1).optional(),
     environments: environmentsSchema,
+    safety: ProjectSafetySchema.optional(),
   })
   .superRefine((file, ctx) => {
-    for (const path of forbiddenKeyPaths(file))
+    for (const path of keyPathsNamed(file, FORBIDDEN_FILE_KEYS))
       ctx.addIssue({
         code: 'custom',
         message: `The project file may not contain "${path.join('.')}": keep personal and secret data out of it`,
