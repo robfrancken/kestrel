@@ -137,9 +137,11 @@ async function exportLedger(): Promise<void> {
           </CommonTableHeader>
           <CommonTableBody>
             <CommonTableRow v-for="row in group.rows" :key="rowKey(row)" data-testid="network.row">
-              <CommonTableCell class="font-mono">{{ hostPort(row) }}</CommonTableCell>
+              <CommonTableCell class="font-mono" data-testid="network.row.host">{{
+                hostPort(row)
+              }}</CommonTableCell>
               <CommonTableCell>{{ reasonLabel(row.reason) }}</CommonTableCell>
-              <CommonTableCell>{{ ownerLabel(row) }}</CommonTableCell>
+              <CommonTableCell data-testid="network.row.owner">{{ ownerLabel(row) }}</CommonTableCell>
               <CommonTableCell>{{ when(row.firstSeen) }}</CommonTableCell>
               <CommonTableCell>{{ when(row.lastUsed) }}</CommonTableCell>
               <CommonTableCell class="text-right tabular-nums">{{ row.count }}</CommonTableCell>

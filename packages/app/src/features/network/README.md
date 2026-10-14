@@ -18,4 +18,4 @@ Settings → Network (suite principles §3.4, F2): the Network ledger. A suite-w
 | `components/NetworkSection.vue` | the section                                               |
 | `sections/network.ts`           | the section's definition                                  |
 
-Test ids: `network.section`, `network.refresh`, `network.export`, `network.group.<applet id | suite>`, `network.row`, `network.row.status`, `network.row.open`, `network.empty`; the error block's button is `shared.errorBlock.openLedger`.
+Test ids: `network.section`, `network.refresh`, `network.export`, `network.group.<applet id | suite>`, `network.row`, `network.row.host`, `network.row.owner`, `network.row.status`, `network.row.open`, `network.empty`; the error block's button is `shared.errorBlock.openLedger`.
