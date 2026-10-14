@@ -6,7 +6,7 @@ import {
   CommonMessageFooter,
   CommonMessageGroup,
   CommonMessageHeader,
-} from '../../common';
+} from '#ui-kit/common';
 </script>
 
 <template>

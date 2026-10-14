@@ -9,7 +9,10 @@ import {
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import type { ImportChoices, ImportWizard } from '../../composables/import-wizard';
+import type {
+  ImportChoices,
+  ImportWizard,
+} from '#app/applets/database/features/transfer/composables/import-wizard';
 
 // Step 5: batch size, transaction, what to do with a bad row, and how empty and NULL values read.
 const props = defineProps<{ wizard: ImportWizard }>();

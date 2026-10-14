@@ -3,7 +3,7 @@
 import type { HoverCardTriggerProps } from 'reka-ui';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/hover-card/HoverCardTrigger.vue';
+import Inner from '#ui-kit/ui/hover-card/HoverCardTrigger.vue';
 
 defineOptions({ name: 'CommonHoverCardTrigger', inheritAttrs: false });
 const props = defineProps<HoverCardTriggerProps>();

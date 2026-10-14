@@ -7,7 +7,7 @@ import {
   CommonStepperSeparator,
   CommonStepperTitle,
   CommonStepperTrigger,
-} from '../../common';
+} from '#ui-kit/common';
 
 const steps = [
   { step: 1, title: 'File', description: 'Pick a CSV' },

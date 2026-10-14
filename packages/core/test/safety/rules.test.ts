@@ -8,7 +8,7 @@ import type {
 } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { decide, requiresTypedName } from '../../src/runtime/safety/rules';
+import { decide, requiresTypedName } from '#core/runtime/safety/rules';
 
 // The gate's rules (spec 01 §4.5, acceptance criterion 2): level × origin × statement kind.
 

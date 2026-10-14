@@ -11,8 +11,8 @@ import {
 } from '@suite/ui-kit';
 import { useI18n } from 'vue-i18n';
 
-import ErrorBlock from '../../../../../shared/components/ErrorBlock.vue';
-import { useShell } from '../../../../../shell/use-shell';
+import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
+import { useShell } from '#app/shell/use-shell';
 import { useOtherDialogOpen } from '../composables/other-dialog';
 import { usePromptsStore } from '../composables/prompts';
 import { useConnectionsUiStore } from '../stores/ui';

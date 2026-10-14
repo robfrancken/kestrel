@@ -1,4 +1,4 @@
-import type { MenuContext, MenuContribution } from '../../../../../shell/types';
+import type { MenuContext, MenuContribution } from '#app/shell/types';
 
 // The object context menu (WP 2.1 item 5, spec NAV-3): every feature's `objectContext` contributions, the
 // explorer's own among them. Entries whose command isn't registered (its feature isn't built yet), isn't active in

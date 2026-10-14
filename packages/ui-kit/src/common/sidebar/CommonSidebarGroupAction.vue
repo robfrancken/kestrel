@@ -4,7 +4,7 @@ import type { PrimitiveProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/sidebar/SidebarGroupAction.vue';
+import Inner from '#ui-kit/ui/sidebar/SidebarGroupAction.vue';
 
 defineOptions({ name: 'CommonSidebarGroupAction', inheritAttrs: false });
 const props = defineProps<

@@ -4,7 +4,7 @@ import type { RangeCalendarCellTriggerProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/range-calendar/RangeCalendarCellTrigger.vue';
+import Inner from '#ui-kit/ui/range-calendar/RangeCalendarCellTrigger.vue';
 
 defineOptions({ name: 'CommonRangeCalendarCellTrigger', inheritAttrs: false });
 const props = defineProps<RangeCalendarCellTriggerProps & { class?: HTMLAttributes['class'] }>();

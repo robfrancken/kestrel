@@ -2,15 +2,15 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerDrawer from '../../ui/drawer/Drawer.vue';
-import InnerDrawerClose from '../../ui/drawer/DrawerClose.vue';
-import InnerDrawerContent from '../../ui/drawer/DrawerContent.vue';
-import InnerDrawerDescription from '../../ui/drawer/DrawerDescription.vue';
-import InnerDrawerFooter from '../../ui/drawer/DrawerFooter.vue';
-import InnerDrawerHeader from '../../ui/drawer/DrawerHeader.vue';
-import InnerDrawerOverlay from '../../ui/drawer/DrawerOverlay.vue';
-import InnerDrawerTitle from '../../ui/drawer/DrawerTitle.vue';
-import InnerDrawerTrigger from '../../ui/drawer/DrawerTrigger.vue';
+import InnerDrawer from '#ui-kit/ui/drawer/Drawer.vue';
+import InnerDrawerClose from '#ui-kit/ui/drawer/DrawerClose.vue';
+import InnerDrawerContent from '#ui-kit/ui/drawer/DrawerContent.vue';
+import InnerDrawerDescription from '#ui-kit/ui/drawer/DrawerDescription.vue';
+import InnerDrawerFooter from '#ui-kit/ui/drawer/DrawerFooter.vue';
+import InnerDrawerHeader from '#ui-kit/ui/drawer/DrawerHeader.vue';
+import InnerDrawerOverlay from '#ui-kit/ui/drawer/DrawerOverlay.vue';
+import InnerDrawerTitle from '#ui-kit/ui/drawer/DrawerTitle.vue';
+import InnerDrawerTrigger from '#ui-kit/ui/drawer/DrawerTrigger.vue';
 import CommonDrawer from './CommonDrawer.vue';
 import CommonDrawerClose from './CommonDrawerClose.vue';
 import CommonDrawerContent from './CommonDrawerContent.vue';

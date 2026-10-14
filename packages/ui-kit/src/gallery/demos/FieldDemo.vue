@@ -12,7 +12,7 @@ import {
   CommonFieldTitle,
   CommonInput,
   CommonSwitch,
-} from '../../common';
+} from '#ui-kit/common';
 </script>
 
 <template>

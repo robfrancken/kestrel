@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { CODE_SCRATCHPAD_IDS } from '../../src/applets/code/fixtures';
-import { PROJECT_IDS } from '../../src/testing';
+import { CODE_SCRATCHPAD_IDS } from '#mock-core/applets/code/fixtures';
+import { PROJECT_IDS } from '#mock-core/testing';
 import { memoryStorage, setup } from '../helpers';
 
 // Review Focus 1: a reload (a new mock over the same storage) keeps scratchpads and shared files, per scenario.

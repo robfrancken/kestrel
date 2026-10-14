@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import { CommonButton, CommonHoverCard, CommonHoverCardContent, CommonHoverCardTrigger } from '../../common';
+import {
+  CommonButton,
+  CommonHoverCard,
+  CommonHoverCardContent,
+  CommonHoverCardTrigger,
+} from '#ui-kit/common';
 </script>
 
 <template>

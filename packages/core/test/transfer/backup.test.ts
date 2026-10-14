@@ -5,9 +5,9 @@ import type { BackupOptions, RestoreOptions } from '@suite/contracts';
 import Database from 'better-sqlite3';
 import { describe, expect, it, vi } from 'vitest';
 
-import { startBackup } from '../../src/transfer/backup';
-import { startRestore } from '../../src/transfer/restore';
-import { toolStatuses } from '../../src/transfer/tools/status';
+import { startBackup } from '#core/transfer/backup';
+import { startRestore } from '#core/transfer/restore';
+import { toolStatuses } from '#core/transfer/tools/status';
 import { setupTransfer } from './setup';
 
 // Backup and restore as jobs (WP 2.5 item 5, acceptance criteria 6 and 7), on SQLite; the engines' tools run in the

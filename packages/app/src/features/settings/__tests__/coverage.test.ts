@@ -1,8 +1,8 @@
 import { defaultSettings, SETTING_KEYS, type SettingKey } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { mountTestApp, type TestApp } from '../../../shell/__tests__/harness';
-import { discoverFeatureLocales, discoverFeatures } from '../../../shell/registry';
+import { mountTestApp, type TestApp } from '#app/shell/__tests__/harness';
+import { discoverFeatureLocales, discoverFeatures } from '#app/shell/registry';
 import { byTestId, openSettings, resetDocument, settle, waitFor } from './helpers';
 
 // WP 2.7 acceptance criterion 1: every key in the settings schema (02 §11) is editable from some section. The app

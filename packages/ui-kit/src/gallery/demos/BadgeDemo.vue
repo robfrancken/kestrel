@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonBadge } from '../../common';
+import { CommonBadge } from '#ui-kit/common';
 
 const environments = ['local', 'development', 'testing', 'staging', 'production'] as const;
 </script>

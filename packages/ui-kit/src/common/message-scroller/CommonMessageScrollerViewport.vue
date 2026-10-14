@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/message-scroller/MessageScrollerViewport.vue';
+import Inner from '#ui-kit/ui/message-scroller/MessageScrollerViewport.vue';
 
 defineOptions({ name: 'CommonMessageScrollerViewport', inheritAttrs: false });
 const props = defineProps<{

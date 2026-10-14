@@ -3,7 +3,7 @@ import { mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 
-import type { ForeignKeyLookup, ForeignKeyOption } from '../../../shell/types';
+import type { ForeignKeyLookup, ForeignKeyOption } from '#app/shell/types';
 import ForeignKeyPicker from '../ForeignKeyPicker.vue';
 import type { ForeignKeyPickerLabels } from '../labels';
 

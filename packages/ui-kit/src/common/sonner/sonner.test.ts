@@ -2,7 +2,7 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards, expectWrapperDefaults } from '../../../test/wrapper-check';
-import InnerToaster from '../../ui/sonner/Sonner.vue';
+import InnerToaster from '#ui-kit/ui/sonner/Sonner.vue';
 import CommonSonner from './CommonSonner.vue';
 
 describe('sonner wrappers', () => {

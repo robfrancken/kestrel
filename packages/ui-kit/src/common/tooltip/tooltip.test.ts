@@ -2,10 +2,10 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerTooltip from '../../ui/tooltip/Tooltip.vue';
-import InnerTooltipContent from '../../ui/tooltip/TooltipContent.vue';
-import InnerTooltipProvider from '../../ui/tooltip/TooltipProvider.vue';
-import InnerTooltipTrigger from '../../ui/tooltip/TooltipTrigger.vue';
+import InnerTooltip from '#ui-kit/ui/tooltip/Tooltip.vue';
+import InnerTooltipContent from '#ui-kit/ui/tooltip/TooltipContent.vue';
+import InnerTooltipProvider from '#ui-kit/ui/tooltip/TooltipProvider.vue';
+import InnerTooltipTrigger from '#ui-kit/ui/tooltip/TooltipTrigger.vue';
 import CommonTooltip from './CommonTooltip.vue';
 import CommonTooltipContent from './CommonTooltipContent.vue';
 import CommonTooltipProvider from './CommonTooltipProvider.vue';

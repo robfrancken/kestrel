@@ -12,7 +12,7 @@ import type { GridColumn } from '@suite/grid';
 import type { CoreClient } from '@suite/rpc';
 import { shallowRef } from 'vue';
 
-import type { ForeignKeyLookup, ForeignKeyOption } from '../../shell/types';
+import type { ForeignKeyLookup, ForeignKeyOption } from '#app/shell/types';
 import { isDefault, parseCellText } from '../edits';
 import { cellText } from './cell-text';
 import { displayChoices, fkDisplayKey, KEYS_ONLY, pickDisplayColumn } from './display';

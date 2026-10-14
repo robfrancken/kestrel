@@ -4,7 +4,7 @@ import type { MenubarLabelProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/menubar/MenubarLabel.vue';
+import Inner from '#ui-kit/ui/menubar/MenubarLabel.vue';
 
 defineOptions({ name: 'CommonMenubarLabel', inheritAttrs: false });
 const props = defineProps<MenubarLabelProps & { class?: HTMLAttributes['class']; inset?: boolean }>();

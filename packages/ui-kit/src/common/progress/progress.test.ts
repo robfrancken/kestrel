@@ -2,7 +2,7 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerProgress from '../../ui/progress/Progress.vue';
+import InnerProgress from '#ui-kit/ui/progress/Progress.vue';
 import CommonProgress from './CommonProgress.vue';
 
 describe('progress wrappers', () => {

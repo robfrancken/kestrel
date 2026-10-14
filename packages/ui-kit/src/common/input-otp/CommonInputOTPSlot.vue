@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/input-otp/InputOTPSlot.vue';
+import Inner from '#ui-kit/ui/input-otp/InputOTPSlot.vue';
 
 defineOptions({ name: 'CommonInputOTPSlot', inheritAttrs: false });
 const props = defineProps<{ index: number; class?: HTMLAttributes['class'] }>();

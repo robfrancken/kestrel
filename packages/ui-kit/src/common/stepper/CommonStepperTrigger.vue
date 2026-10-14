@@ -4,7 +4,7 @@ import type { StepperTriggerProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/stepper/StepperTrigger.vue';
+import Inner from '#ui-kit/ui/stepper/StepperTrigger.vue';
 
 defineOptions({ name: 'CommonStepperTrigger', inheritAttrs: false });
 const props = defineProps<StepperTriggerProps & { class?: HTMLAttributes['class'] }>();

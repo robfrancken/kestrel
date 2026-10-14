@@ -7,7 +7,7 @@ import {
   CommonBreadcrumbList,
   CommonBreadcrumbPage,
   CommonBreadcrumbSeparator,
-} from '../../common';
+} from '#ui-kit/common';
 </script>
 
 <template>

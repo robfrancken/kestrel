@@ -2,7 +2,7 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerLabel from '../../ui/label/Label.vue';
+import InnerLabel from '#ui-kit/ui/label/Label.vue';
 import CommonLabel from './CommonLabel.vue';
 
 describe('label wrappers', () => {

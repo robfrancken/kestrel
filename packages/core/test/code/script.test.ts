@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { buildScript, CODE_RUN_LIMITS, newMarker, type LoaderOptions } from '../../src/applets/code/script';
+import { buildScript, CODE_RUN_LIMITS, newMarker, type LoaderOptions } from '#core/applets/code/script';
 
 const loaderSource = readFileSync(
   fileURLToPath(new URL('../../src/applets/code/loader/loader.php', import.meta.url)),

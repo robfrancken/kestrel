@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/field/FieldError.vue';
+import Inner from '#ui-kit/ui/field/FieldError.vue';
 
 defineOptions({ name: 'CommonFieldError', inheritAttrs: false });
 const props = defineProps<{

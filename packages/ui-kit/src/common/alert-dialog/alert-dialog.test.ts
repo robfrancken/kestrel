@@ -2,15 +2,15 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerAlertDialog from '../../ui/alert-dialog/AlertDialog.vue';
-import InnerAlertDialogAction from '../../ui/alert-dialog/AlertDialogAction.vue';
-import InnerAlertDialogCancel from '../../ui/alert-dialog/AlertDialogCancel.vue';
-import InnerAlertDialogContent from '../../ui/alert-dialog/AlertDialogContent.vue';
-import InnerAlertDialogDescription from '../../ui/alert-dialog/AlertDialogDescription.vue';
-import InnerAlertDialogFooter from '../../ui/alert-dialog/AlertDialogFooter.vue';
-import InnerAlertDialogHeader from '../../ui/alert-dialog/AlertDialogHeader.vue';
-import InnerAlertDialogTitle from '../../ui/alert-dialog/AlertDialogTitle.vue';
-import InnerAlertDialogTrigger from '../../ui/alert-dialog/AlertDialogTrigger.vue';
+import InnerAlertDialog from '#ui-kit/ui/alert-dialog/AlertDialog.vue';
+import InnerAlertDialogAction from '#ui-kit/ui/alert-dialog/AlertDialogAction.vue';
+import InnerAlertDialogCancel from '#ui-kit/ui/alert-dialog/AlertDialogCancel.vue';
+import InnerAlertDialogContent from '#ui-kit/ui/alert-dialog/AlertDialogContent.vue';
+import InnerAlertDialogDescription from '#ui-kit/ui/alert-dialog/AlertDialogDescription.vue';
+import InnerAlertDialogFooter from '#ui-kit/ui/alert-dialog/AlertDialogFooter.vue';
+import InnerAlertDialogHeader from '#ui-kit/ui/alert-dialog/AlertDialogHeader.vue';
+import InnerAlertDialogTitle from '#ui-kit/ui/alert-dialog/AlertDialogTitle.vue';
+import InnerAlertDialogTrigger from '#ui-kit/ui/alert-dialog/AlertDialogTrigger.vue';
 import CommonAlertDialog from './CommonAlertDialog.vue';
 import CommonAlertDialogAction from './CommonAlertDialogAction.vue';
 import CommonAlertDialogCancel from './CommonAlertDialogCancel.vue';

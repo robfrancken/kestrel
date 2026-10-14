@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 
-import type {} from '../../store/sqlite/raw';
+import type {} from '#core/store/sqlite/raw';
 
 // Run-code design §3.2 and §10: the script a run pipes to `php` on stdin. A PHP-5.3-safe version check comes first
 // (PHP compiles a whole file before running it, so 8.1 syntax in the same file would make an old PHP fail with a

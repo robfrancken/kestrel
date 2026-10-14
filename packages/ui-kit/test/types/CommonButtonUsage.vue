@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Type test (WP 0.3 acceptance criterion 4), checked by `pnpm typecheck`: correct usage compiles, a wrong prop fails.
-import { CommonButton } from '../../src';
+import { CommonButton } from '#ui-kit/index';
 </script>
 
 <template>

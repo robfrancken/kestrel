@@ -8,7 +8,7 @@ import {
   encodeRow,
   filterText,
   sortKey,
-} from '../../src/runtime/results/encode';
+} from '#core/runtime/results/encode';
 
 // Values survive the spill exactly (spec 02 §2.5), and sort keys order them as their kinds demand.
 

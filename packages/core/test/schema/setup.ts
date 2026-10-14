@@ -7,7 +7,7 @@ import type {
 } from '@suite/contracts';
 import { createFakeDialect } from '@suite/driver-api';
 
-import { runtimeInternals } from '../../src/runtime/internals';
+import { runtimeInternals } from '#core/runtime/internals';
 import { setupQuery } from '../query/setup';
 
 // One open FakeDriver connection with the runtime's internals, plus helpers to create tables behind the core's back

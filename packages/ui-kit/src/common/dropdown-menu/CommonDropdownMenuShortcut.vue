@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/dropdown-menu/DropdownMenuShortcut.vue';
+import Inner from '#ui-kit/ui/dropdown-menu/DropdownMenuShortcut.vue';
 
 defineOptions({ name: 'CommonDropdownMenuShortcut', inheritAttrs: false });
 const props = defineProps<{

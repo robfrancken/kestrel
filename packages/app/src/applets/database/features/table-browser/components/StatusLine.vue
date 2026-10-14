@@ -3,7 +3,7 @@ import { CommonButton } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { useShell } from '../../../../../shell/use-shell';
+import { useShell } from '#app/shell/use-shell';
 import { formatCount, formatDuration } from '../composables/format';
 import type { TableTabController } from '../stores/table-tabs';
 

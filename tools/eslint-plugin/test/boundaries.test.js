@@ -102,6 +102,31 @@ ruleTester.run('boundaries', rule, {
       code: "import { validateTheme } from '@suite/ui-kit/themes';",
       filename: at('packages/mock-core/src/handlers/themes.ts'),
     },
+    // A package's own #<name>/ prefix (subpath imports) is checked like the relative import it replaces.
+    {
+      code: "import { Command } from '#app/shell/types';",
+      filename: at('packages/app/src/applets/database/features/query/feature.ts'),
+    },
+    {
+      code: "import { grid } from '#app/applets/database/features/query/grid';",
+      filename: at('packages/app/src/applets/database/features/query/results/Results.ts'),
+    },
+    {
+      code: "import { run } from '#core/applets/code/handlers/run';",
+      filename: at('packages/core/test/applets/run.test.ts'),
+    },
+    {
+      code: "import { CODE_METHODS } from '#contracts/applets/code/methods';",
+      filename: at('packages/contracts/src/methods.ts'),
+    },
+    {
+      code: "import { Button } from '#ui-kit/ui/button';",
+      filename: at('packages/ui-kit/src/common/button/CommonButton.ts'),
+    },
+    {
+      code: "import { lazyModule } from '#desktop/shared/lazy-module';",
+      filename: at('apps/desktop/src/main/index.ts'),
+    },
   ],
   invalid: [
     {
@@ -259,6 +284,73 @@ ruleTester.run('boundaries', rule, {
       code: "import { gallery } from '@suite/ui-kit/gallery';",
       filename: at('packages/mock-core/src/handlers/themes.ts'),
       errors: [{ messageId: 'uiKitThemesOnly' }],
+    },
+    // The same checks through the #<name>/ prefix: an alias can't get round any of them.
+    {
+      code: "import { x } from '#app/applets/code/features/run/feature';",
+      filename: at('packages/app/src/applets/database/features/query.ts'),
+      errors: [{ messageId: 'appletIsolation' }],
+    },
+    {
+      code: "import { x } from '#core/applets/deploy/handlers/servers';",
+      filename: at('packages/core/src/applets/code/handlers/run.ts'),
+      errors: [{ messageId: 'appletIsolation' }],
+    },
+    {
+      code: "import { x } from '#app/applets/database/applet';",
+      filename: at('packages/app/src/shell/registry.ts'),
+      errors: [{ messageId: 'importsApplet' }],
+    },
+    {
+      code: "import { x } from '#core/applets/code/handlers/run';",
+      filename: at('packages/core/src/server/handlers.ts'),
+      errors: [{ messageId: 'importsApplet' }],
+    },
+    {
+      code: "import { x } from '#app/applets/database/features/explorer/feature';",
+      filename: at('packages/app/src/applets/database/features/query/feature.ts'),
+      errors: [{ messageId: 'featureIsolation' }],
+    },
+    {
+      code: "import { x } from '#app/features/query/store';",
+      filename: at('packages/app/src/features/connections/feature.ts'),
+      errors: [{ messageId: 'featureIsolation' }],
+    },
+    {
+      code: "export { x } from '#app/features/../features/query/store';",
+      filename: at('packages/app/src/features/connections/feature.ts'),
+      errors: [{ messageId: 'featureIsolation' }],
+    },
+    {
+      code: "const m = import('#app/features/query/feature');",
+      filename: at('packages/app/src/shell/registry.ts'),
+      errors: [{ messageId: 'shellImportsFeature' }],
+    },
+    {
+      code: "import { Button } from '#ui-kit/ui/button';",
+      filename: at('packages/ui-kit/src/gallery/Gallery.ts'),
+      errors: [{ messageId: 'uiKitInternal' }],
+    },
+    {
+      code: "import { x } from '#app/../../core/src/index';",
+      filename: at('packages/app/src/main.ts'),
+      errors: [{ messageId: 'relativeCrossPackage' }],
+    },
+    // Each package uses only its own prefix; other packages are imported by name.
+    {
+      code: "import { x } from '#core/server/rpc';",
+      filename: at('packages/app/src/main.ts'),
+      errors: [{ messageId: 'foreignAlias', data: { source: '#core/server/rpc', own: 'app' } }],
+    },
+    {
+      code: "import { Button } from '#ui-kit/ui/button';",
+      filename: at('packages/app/src/shell/App.ts'),
+      errors: [{ messageId: 'foreignAlias' }],
+    },
+    {
+      code: "import { x } from '#app/shell/types';",
+      filename: at('apps/desktop/src/main/index.ts'),
+      errors: [{ messageId: 'foreignAlias' }],
     },
   ],
 });

@@ -9,9 +9,9 @@ import {
   startCore,
   type CoreHandle,
   type StartCoreOptions,
-} from '../../src';
-import { runtimeInternals } from '../../src/runtime/internals';
-import type { OriginPort } from '../../src/services';
+} from '#core/index';
+import { runtimeInternals } from '#core/runtime/internals';
+import type { OriginPort } from '#core/services';
 import { connectionConfig, fakeMain } from './fakes';
 
 // The runtime's handlers through startCore and a real RPC client, with the core's test seams.

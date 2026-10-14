@@ -5,7 +5,7 @@ import { ExternalLink } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import EnvironmentBadge from '../../../shared/components/EnvironmentBadge.vue';
+import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import { appletLabel } from '../composables/labels';
 
 // One timeline entry (suite principles §6): when, where, which applet, what and how it ended, the rung and where it

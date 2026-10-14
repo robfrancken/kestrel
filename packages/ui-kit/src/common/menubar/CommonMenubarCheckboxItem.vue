@@ -4,7 +4,7 @@ import type { MenubarCheckboxItemEmits, MenubarCheckboxItemProps } from 'reka-ui
 import type { HTMLAttributes } from 'vue';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/menubar/MenubarCheckboxItem.vue';
+import Inner from '#ui-kit/ui/menubar/MenubarCheckboxItem.vue';
 
 defineOptions({ name: 'CommonMenubarCheckboxItem', inheritAttrs: false });
 const props = defineProps<MenubarCheckboxItemProps & { class?: HTMLAttributes['class'] }>();

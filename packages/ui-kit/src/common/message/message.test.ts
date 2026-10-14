@@ -2,12 +2,12 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerMessage from '../../ui/message/Message.vue';
-import InnerMessageAvatar from '../../ui/message/MessageAvatar.vue';
-import InnerMessageContent from '../../ui/message/MessageContent.vue';
-import InnerMessageFooter from '../../ui/message/MessageFooter.vue';
-import InnerMessageGroup from '../../ui/message/MessageGroup.vue';
-import InnerMessageHeader from '../../ui/message/MessageHeader.vue';
+import InnerMessage from '#ui-kit/ui/message/Message.vue';
+import InnerMessageAvatar from '#ui-kit/ui/message/MessageAvatar.vue';
+import InnerMessageContent from '#ui-kit/ui/message/MessageContent.vue';
+import InnerMessageFooter from '#ui-kit/ui/message/MessageFooter.vue';
+import InnerMessageGroup from '#ui-kit/ui/message/MessageGroup.vue';
+import InnerMessageHeader from '#ui-kit/ui/message/MessageHeader.vue';
 import CommonMessage from './CommonMessage.vue';
 import CommonMessageAvatar from './CommonMessageAvatar.vue';
 import CommonMessageContent from './CommonMessageContent.vue';

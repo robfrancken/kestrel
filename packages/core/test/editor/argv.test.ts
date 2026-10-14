@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { editorArgv, posixProgram, windowsLaunch } from '../../src/editor/argv';
+import { editorArgv, posixProgram, windowsLaunch } from '#core/editor/argv';
 
 // The editor command (setting shell.editorCommand) becomes argv without a shell: placeholders are replaced after
 // splitting, so a value never becomes two arguments (suite principles §5.3, F4 global constraints).

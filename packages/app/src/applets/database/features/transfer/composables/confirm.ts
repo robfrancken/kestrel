@@ -1,6 +1,6 @@
 import type { ConfirmationRequired, SafetyOrigin } from '@suite/contracts';
 
-import type { FeatureContext } from '../../../../../shell/types';
+import type { FeatureContext } from '#app/shell/types';
 
 // Import, SQL files and restore write through the core's safety gate (SAFE-3). The first call goes without a token;
 // when the core answers ConfirmationRequired, executionConfirm asks, and only a "yes" sends the token back.

@@ -4,7 +4,7 @@ import type { PrimitiveProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/sidebar/SidebarMenuAction.vue';
+import Inner from '#ui-kit/ui/sidebar/SidebarMenuAction.vue';
 
 defineOptions({ name: 'CommonSidebarMenuAction', inheritAttrs: false });
 const props = defineProps<

@@ -1,6 +1,6 @@
 import type { EngineId } from '@suite/contracts';
 
-import { useConnectionsStore } from '../../../../../shell/stores/connections';
+import { useConnectionsStore } from '#app/shell/stores/connections';
 
 // The connection a dialog works on, as the shell's connections store knows it.
 

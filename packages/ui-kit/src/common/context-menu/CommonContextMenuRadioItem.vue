@@ -4,7 +4,7 @@ import type { ContextMenuRadioItemEmits, ContextMenuRadioItemProps } from 'reka-
 import type { HTMLAttributes } from 'vue';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/context-menu/ContextMenuRadioItem.vue';
+import Inner from '#ui-kit/ui/context-menu/ContextMenuRadioItem.vue';
 
 defineOptions({ name: 'CommonContextMenuRadioItem', inheritAttrs: false });
 const props = defineProps<ContextMenuRadioItemProps & { class?: HTMLAttributes['class'] }>();

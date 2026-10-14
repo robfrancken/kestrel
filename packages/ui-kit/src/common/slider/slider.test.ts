@@ -2,7 +2,7 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerSlider from '../../ui/slider/Slider.vue';
+import InnerSlider from '#ui-kit/ui/slider/Slider.vue';
 import CommonSlider from './CommonSlider.vue';
 
 describe('slider wrappers', () => {

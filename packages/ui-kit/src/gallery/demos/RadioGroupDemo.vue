@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonLabel, CommonRadioGroup, CommonRadioGroupItem } from '../../common';
+import { CommonLabel, CommonRadioGroup, CommonRadioGroupItem } from '#ui-kit/common';
 </script>
 
 <template>

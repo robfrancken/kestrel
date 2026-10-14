@@ -14,7 +14,7 @@ import {
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import EnvironmentBadge from '../../../shared/components/EnvironmentBadge.vue';
+import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import { appletLabel } from '../composables/labels';
 
 // Environment protection (suite integration §4.3) and the safety ladder (suite principles §4.4): the core asks before a

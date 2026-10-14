@@ -1,8 +1,8 @@
 import { appletFullTitle, appletTitle, brand } from '@suite/brand';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import databaseApplet from '../../applets/database/applet';
-import { createShellI18n } from '../../i18n';
+import databaseApplet from '#app/applets/database/applet';
+import { createShellI18n } from '#app/i18n';
 import { discoverFeatureLocales } from '../registry';
 import { fixtureCatalog, fixtureFeature } from './fixtures/everything';
 import { labsApplet, labsCatalog, labsFeature, labsRuns } from './fixtures/labs';

@@ -1,7 +1,7 @@
 import type { ObjectRef } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { defineFeature, type MenuContext } from '../../../../../shell/types';
+import { defineFeature, type MenuContext } from '#app/shell/types';
 import { objectNames } from '../composables/clipboard';
 import { objectMenu } from '../composables/menu';
 import {

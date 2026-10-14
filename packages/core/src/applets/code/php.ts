@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { suiteError } from '@suite/contracts';
 
-import { realFileSystem, type ToolFileSystem } from '../../transfer/tools/detect';
+import { realFileSystem, type ToolFileSystem } from '#core/transfer/tools/detect';
 
 // Run-code design §3.3: the local php binary. The code.phpBinary setting wins; '' detects: PATH, then Herd, Homebrew
 // and /usr/bin/php. Detection only asks a binary for its version (`php -r 'echo PHP_VERSION;'`).

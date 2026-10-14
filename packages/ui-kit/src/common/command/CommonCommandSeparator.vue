@@ -4,7 +4,7 @@ import type { SeparatorProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/command/CommandSeparator.vue';
+import Inner from '#ui-kit/ui/command/CommandSeparator.vue';
 
 defineOptions({ name: 'CommonCommandSeparator', inheritAttrs: false });
 const props = defineProps<SeparatorProps & { class?: HTMLAttributes['class'] }>();

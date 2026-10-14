@@ -11,7 +11,7 @@ import {
   CommonDialogScrollContent,
   CommonDialogTitle,
   CommonDialogTrigger,
-} from '../../common';
+} from '#ui-kit/common';
 </script>
 
 <template>

@@ -4,7 +4,7 @@ import type { ComboboxItemIndicatorProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/combobox/ComboboxItemIndicator.vue';
+import Inner from '#ui-kit/ui/combobox/ComboboxItemIndicator.vue';
 
 defineOptions({ name: 'CommonComboboxItemIndicator', inheritAttrs: false });
 const props = defineProps<ComboboxItemIndicatorProps & { class?: HTMLAttributes['class'] }>();

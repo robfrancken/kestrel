@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/dialog/DialogHeader.vue';
+import Inner from '#ui-kit/ui/dialog/DialogHeader.vue';
 
 defineOptions({ name: 'CommonDialogHeader', inheritAttrs: false });
 const props = defineProps<{

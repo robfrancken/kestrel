@@ -12,8 +12,12 @@ import { ChevronDown, ChevronRight } from '@lucide/vue';
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { fieldValue, setFieldValue, useConnectionDraftStore } from '../../stores/draft';
-import { looksLikeUrl } from '../../composables/url-paste';
+import {
+  fieldValue,
+  setFieldValue,
+  useConnectionDraftStore,
+} from '#app/applets/database/features/connections/stores/draft';
+import { looksLikeUrl } from '#app/applets/database/features/connections/composables/url-paste';
 import FileInput from './FileInput.vue';
 import SecretField from './SecretField.vue';
 

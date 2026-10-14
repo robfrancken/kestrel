@@ -1,7 +1,7 @@
 import type { HistoryEntry, ObjectRef, SavedQuery } from '@suite/contracts';
 import { quoteIdentifier } from '@suite/sql-tools';
 
-import type { FeatureContext, MenuContext } from '../../../../../shell/types';
+import type { FeatureContext, MenuContext } from '#app/shell/types';
 import { dialectOf, type QueryTab } from './tab-controller';
 
 // The entry points other features call (WP 2.3 items 7, 8 and 11; spec 03 §7.1): saving a tab, opening a saved query

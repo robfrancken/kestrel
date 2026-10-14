@@ -1,9 +1,9 @@
 import type { ObjectKind, ObjectRef } from '@suite/contracts';
 import { ListTree } from '@lucide/vue';
 
-import { useConnectionsStore } from '../../../../shell/stores/connections';
-import { defineFeature, type FeatureContext, type MenuContext } from '../../../../shell/types';
-import { ICONS } from '../../../../shared/icons';
+import { useConnectionsStore } from '#app/shell/stores/connections';
+import { defineFeature, type FeatureContext, type MenuContext } from '#app/shell/types';
+import { ICONS } from '#app/shared/icons';
 import { dialectOf, objectNames } from './composables/clipboard';
 import { useExplorerStore } from './stores/explorer';
 

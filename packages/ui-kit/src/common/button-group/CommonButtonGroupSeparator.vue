@@ -4,7 +4,7 @@ import type { SeparatorProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/button-group/ButtonGroupSeparator.vue';
+import Inner from '#ui-kit/ui/button-group/ButtonGroupSeparator.vue';
 
 defineOptions({ name: 'CommonButtonGroupSeparator', inheritAttrs: false });
 const props = defineProps<SeparatorProps & { class?: HTMLAttributes['class'] }>();

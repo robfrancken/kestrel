@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { formatChord, parseChord, specFor } from '../../../services/keybindings';
-import { calls } from '../../../shell/__tests__/fixtures/everything';
-import type { TestApp } from '../../../shell/__tests__/harness';
+import { formatChord, parseChord, specFor } from '#app/services/keybindings';
+import { calls } from '#app/shell/__tests__/fixtures/everything';
+import type { TestApp } from '#app/shell/__tests__/harness';
 import { specFromEvent } from '../composables/keymap';
 import {
   byTestId,

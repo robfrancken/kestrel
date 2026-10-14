@@ -2,7 +2,7 @@
 import { onMounted, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import type { Platform } from '../../../services/keybindings';
+import type { Platform } from '#app/services/keybindings';
 import { specFromEvent } from '../composables/keymap';
 
 // Records a key combination (WP 2.7 item 4). It keeps the key press to itself, so no command runs and Escape cancels

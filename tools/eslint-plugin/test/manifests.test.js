@@ -1,34 +1,16 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
 import { ALLOWED_DEPENDENCIES, IMPORTABLE_ANYWHERE } from '../src/policy.js';
-
-const root = fileURLToPath(new URL('../../../', import.meta.url));
+import { root, workspaceManifestDirs } from './workspace.js';
 
 /**
  * Workspace tooling (spec 05-work-plan.md §4) that is not a `packages/*` architecture package and
  * has no entry in ALLOWED_DEPENDENCIES: handled explicitly rather than failing the lookup below.
  */
 const NOT_IN_POLICY = new Set(['eslint-plugin', 'test-env']);
-
-/**
- * Directories, relative to the repo root, that hold a workspace manifest — mirroring the
- * `packages` globs in pnpm-workspace.yaml.
- * @returns {string[]}
- */
-function workspaceManifestDirs() {
-  const dirs = [];
-  for (const group of ['apps', 'packages', 'tools']) {
-    for (const entry of readdirSync(path.join(root, group), { withFileTypes: true })) {
-      if (entry.isDirectory()) dirs.push(`${group}/${entry.name}`);
-    }
-  }
-  dirs.push('test/env');
-  return dirs;
-}
 
 describe('every workspace manifest only depends on @suite/* packages the boundary policy allows (spec 01 §3.1)', () => {
   for (const dir of workspaceManifestDirs()) {

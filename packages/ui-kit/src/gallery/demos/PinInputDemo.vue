@@ -4,7 +4,7 @@ import {
   CommonPinInputGroup,
   CommonPinInputSeparator,
   CommonPinInputSlot,
-} from '../../common';
+} from '#ui-kit/common';
 </script>
 
 <template>

@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { defineComponent, h } from 'vue';
 import { createI18n } from 'vue-i18n';
 
-import { SHELL_KEY } from '../../../../../shell/use-shell';
+import { SHELL_KEY } from '#app/shell/use-shell';
 import TransferOverlay from '../components/TransferOverlay.vue';
 import { useTransferUiStore } from '../stores/ui';
 

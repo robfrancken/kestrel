@@ -1,7 +1,7 @@
 import type { FilterGroup, ObjectRef } from '@suite/contracts';
 import { Table2 } from '@lucide/vue';
 
-import { defineFeature, type ContextKeys, type FeatureContext, type TabOf } from '../../../../shell/types';
+import { defineFeature, type ContextKeys, type FeatureContext, type TabOf } from '#app/shell/types';
 import { useTableBrowserStore } from './stores/table-tabs';
 import { DATA_KINDS, normalizePayload, plain, sameRef, type TablePayload } from './types';
 

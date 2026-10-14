@@ -1,7 +1,7 @@
 import { PROJECT_IDS } from '@suite/mock-core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { defineFeature } from '../../../../../shell/types';
+import { defineFeature } from '#app/shell/types';
 import {
   click,
   CONNECTION_IDS,

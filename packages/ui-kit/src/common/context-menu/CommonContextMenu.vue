@@ -3,7 +3,7 @@
 import type { ContextMenuRootEmits, ContextMenuRootProps } from 'reka-ui';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/context-menu/ContextMenu.vue';
+import Inner from '#ui-kit/ui/context-menu/ContextMenu.vue';
 
 defineOptions({ name: 'CommonContextMenu', inheritAttrs: false });
 const props = defineProps<ContextMenuRootProps>();

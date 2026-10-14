@@ -9,7 +9,7 @@ import {
   CommonFormLabel,
   CommonFormMessage,
   CommonInput,
-} from '../../common';
+} from '#ui-kit/common';
 </script>
 
 <template>

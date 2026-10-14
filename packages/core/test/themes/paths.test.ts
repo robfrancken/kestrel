@@ -11,7 +11,7 @@ import {
   slugifyThemeName,
   themeFilePath,
   themesDir,
-} from '../../src/themes/paths';
+} from '#core/themes/paths';
 
 const fsCalls = vi.hoisted(() => ({ count: 0 }));
 vi.mock('node:fs/promises', async (importOriginal) => {

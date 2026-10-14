@@ -2,7 +2,7 @@ import { ENV_TOKENS, UI_TOKENS, type PreloadApi } from '@suite/contracts';
 import type { MockCore } from '@suite/mock-core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import type { MountedApp } from '../../../shell/mount';
+import type { MountedApp } from '#app/shell/mount';
 import {
   byTestId,
   fakePreload,

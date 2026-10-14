@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonInput, CommonLabel } from '../../common';
+import { CommonInput, CommonLabel } from '#ui-kit/common';
 </script>
 
 <template>

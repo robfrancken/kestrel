@@ -6,7 +6,7 @@ import type { CellValue, ColumnMeta } from '@suite/contracts';
 import { createCoreClient, createMemoryPair, type CoreClient } from '@suite/rpc';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { silentLogger, startCore, type CoreHandle } from '../../src';
+import { silentLogger, startCore, type CoreHandle } from '#core/index';
 import { column, origin } from './helpers';
 
 // results.* through startCore (spec 02 §5.11). Results come from services.results.create, as the query runner (1.6c)

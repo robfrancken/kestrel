@@ -7,7 +7,7 @@ import { expect, test, type Page } from '@playwright/test';
 import {
   destructiveOnProduction,
   ORIGINS,
-} from '../../src/applets/database/features/safety/__tests__/fixtures/origins';
+} from '#app/applets/database/features/safety/__tests__/fixtures/origins';
 import { startMockApp, type MockApp } from './_harness';
 
 // WP 2.6: the rich confirmation for every origin, typed confirmation on production, the safe-mode status control,

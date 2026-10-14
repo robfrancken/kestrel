@@ -2,8 +2,8 @@ import type { StorageLike } from '@suite/mock-core';
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, vi } from 'vitest';
 
-import type { FeatureEntry } from '../../../../../shell/registry';
-import { fixtureCatalog, fixtureFeature } from '../../../../../shell/__tests__/fixtures/everything';
+import type { FeatureEntry } from '#app/shell/registry';
+import { fixtureCatalog, fixtureFeature } from '#app/shell/__tests__/fixtures/everything';
 import {
   byTestId,
   CONNECTION_IDS,
@@ -13,8 +13,8 @@ import {
   settle,
   waitFor,
   type TestApp,
-} from '../../../../../shell/__tests__/harness';
-import type { FeatureDefinition } from '../../../../../shell/types';
+} from '#app/shell/__tests__/harness';
+import type { FeatureDefinition } from '#app/shell/types';
 import explorer from '../feature';
 import catalog from '../locales/en.json';
 

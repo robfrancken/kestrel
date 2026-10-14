@@ -3,7 +3,7 @@
 import type { SelectGroupProps } from 'reka-ui';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/select/SelectGroup.vue';
+import Inner from '#ui-kit/ui/select/SelectGroup.vue';
 
 defineOptions({ name: 'CommonSelectGroup', inheritAttrs: false });
 const props = defineProps<SelectGroupProps>();

@@ -1,7 +1,7 @@
 import { PROMPT_TIMEOUT_MS } from '@suite/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createPromptManager } from '../../src/runtime/prompts';
+import { createPromptManager } from '#core/runtime/prompts';
 import { recordingEvents, windowA, windowB } from './fakes';
 
 const hostKey = {

@@ -4,8 +4,8 @@ import { CommonButton, CommonPopover, CommonPopoverContent, CommonPopoverTrigger
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { cellText, foreignKeyLabels, ForeignKeyPicker } from '../../../../../shared/foreign-keys';
-import type { ActiveRow, ForeignKeyLookup, ForeignKeyOption } from '../../../../../shell/types';
+import { cellText, foreignKeyLabels, ForeignKeyPicker } from '#app/shared/foreign-keys';
+import type { ActiveRow, ForeignKeyLookup, ForeignKeyOption } from '#app/shell/types';
 
 // Pick… on a foreign-key field (database 1.x §3.1, DATA-12): the picker in a popover. A pick fills every column of
 // the key through `setValues` (one undo step); typed text goes back to the field like typing in it; Escape closes the

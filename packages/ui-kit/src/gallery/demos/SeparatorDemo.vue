@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonSeparator } from '../../common';
+import { CommonSeparator } from '#ui-kit/common';
 </script>
 
 <template>

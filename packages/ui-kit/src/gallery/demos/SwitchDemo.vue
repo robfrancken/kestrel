@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonLabel, CommonSwitch } from '../../common';
+import { CommonLabel, CommonSwitch } from '#ui-kit/common';
 </script>
 
 <template>

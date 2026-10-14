@@ -4,7 +4,7 @@ import type { DropdownMenuCheckboxItemEmits, DropdownMenuCheckboxItemProps } fro
 import type { HTMLAttributes } from 'vue';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/dropdown-menu/DropdownMenuCheckboxItem.vue';
+import Inner from '#ui-kit/ui/dropdown-menu/DropdownMenuCheckboxItem.vue';
 
 defineOptions({ name: 'CommonDropdownMenuCheckboxItem', inheritAttrs: false });
 const props = defineProps<DropdownMenuCheckboxItemProps & { class?: HTMLAttributes['class'] }>();

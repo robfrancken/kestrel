@@ -4,8 +4,8 @@ import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 import { computed } from 'vue';
 
-import { cn } from '../../lib/utils';
-import Inner from '../../ui/input-group/InputGroup.vue';
+import { cn } from '#ui-kit/lib/utils';
+import Inner from '#ui-kit/ui/input-group/InputGroup.vue';
 
 defineOptions({ name: 'CommonInputGroup', inheritAttrs: false });
 const props = defineProps<{

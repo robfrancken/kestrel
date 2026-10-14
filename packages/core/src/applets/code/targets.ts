@@ -14,10 +14,10 @@ import {
 } from '@suite/contracts';
 import type { z } from 'zod';
 
-import { readProjectFile } from '../../projects/file';
-import { isFolder } from '../../projects/service';
-import { runtimeInternals } from '../../runtime/internals';
-import type { CoreServices } from '../../services';
+import { readProjectFile } from '#core/projects/file';
+import { isFolder } from '#core/projects/service';
+import { runtimeInternals } from '#core/runtime/internals';
+import type { CoreServices } from '#core/services';
 import { findPhp, phpVersionId, type PhpBinary } from './php';
 import { projectRecord } from './project';
 import type { ResolvedTarget } from './runners/types';

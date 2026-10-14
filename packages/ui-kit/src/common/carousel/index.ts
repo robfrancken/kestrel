@@ -4,5 +4,5 @@ export { default as CommonCarouselContent } from './CommonCarouselContent.vue';
 export { default as CommonCarouselItem } from './CommonCarouselItem.vue';
 export { default as CommonCarouselNext } from './CommonCarouselNext.vue';
 export { default as CommonCarouselPrevious } from './CommonCarouselPrevious.vue';
-export type { CarouselApi as CommonCarouselApi } from '../../ui/carousel';
-export { useCarousel as useCommonCarousel } from '../../ui/carousel';
+export type { CarouselApi as CommonCarouselApi } from '#ui-kit/ui/carousel';
+export { useCarousel as useCommonCarousel } from '#ui-kit/ui/carousel';

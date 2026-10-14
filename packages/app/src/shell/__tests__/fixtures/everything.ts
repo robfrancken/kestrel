@@ -1,6 +1,6 @@
 import { FileText, ListTree, PanelBottom, PanelRight } from '@lucide/vue';
 
-import { defineFeature, type CommandContext } from '../../types';
+import { defineFeature, type CommandContext } from '#app/shell/types';
 
 // A test-only feature that registers one of every extension point (WP 0.4 acceptance criterion 1).
 

@@ -1,9 +1,9 @@
 import type { ObjectRef } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { byTestId, mountTestApp, type TestApp } from '../../../../../shell/__tests__/harness';
-import type { MenuContext } from '../../../../../shell/types';
-import { defineFeature } from '../../../../../shell/types';
+import { byTestId, mountTestApp, type TestApp } from '#app/shell/__tests__/harness';
+import type { MenuContext } from '#app/shell/types';
+import { defineFeature } from '#app/shell/types';
 import feature from '../feature';
 import catalog from '../locales/en.json';
 import {

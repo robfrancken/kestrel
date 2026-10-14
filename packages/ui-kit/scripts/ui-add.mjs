@@ -1,6 +1,7 @@
 // `pnpm ui:add <component…>` (or `pnpm ui:add --all`): installs shadcn-vue components into src/ui with the pinned
-// CLI, then fits them to this repository: relative imports instead of the CLI's "@/" alias, Prettier formatting,
-// and Common* wrappers for any new parts (spec 03 §2.4). Pass --overwrite to update existing components.
+// CLI, then fits them to this repository: imports that follow the import rule (relative up to a sibling folder,
+// #ui-kit/ deeper), Prettier formatting, and Common* wrappers for any new parts (spec 03 §2.4). Pass --overwrite to
+// update existing components.
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 
@@ -31,6 +32,6 @@ const relativized = relativizeTree(path.join(srcDir, 'ui'), srcDir);
 pnpm(['exec', 'prettier', '--write', '--log-level', 'warn', 'src/ui']);
 const result = await generate();
 console.log(
-  `ui:add: ${relativized} files switched to relative imports; ${result.written.length} wrappers written, ` +
+  `ui:add: ${relativized} files' imports fitted to the import rule; ${result.written.length} wrappers written, ` +
     `${result.kept.length} customized wrappers kept.`,
 );

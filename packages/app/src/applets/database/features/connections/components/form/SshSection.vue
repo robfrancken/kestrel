@@ -4,8 +4,8 @@ import { Plus } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { useSecretBag } from '../../composables/secrets';
-import { MAX_HOPS, useConnectionDraftStore } from '../../stores/draft';
+import { useSecretBag } from '#app/applets/database/features/connections/composables/secrets';
+import { MAX_HOPS, useConnectionDraftStore } from '#app/applets/database/features/connections/stores/draft';
 import SshHopRow from './SshHopRow.vue';
 
 // SSH tunnelling through 1–5 hops (WP 1.11 scope item 2, spec 01 §4.8). Moving or removing a hop moves its typed

@@ -4,7 +4,7 @@ import { CommonButton, CommonSpinner } from '@suite/ui-kit';
 import { computed, onBeforeUnmount, shallowRef, triggerRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import type { ActiveRow, RowReference } from '../../../../../shell/types';
+import type { ActiveRow, RowReference } from '#app/shell/types';
 
 // Referenced by (database 1.x §3.1, DATA-13): the foreign keys that point at the active row, each with Open and
 // Count. Counts run only when asked (an exact table.count can scan an unindexed column), can be cancelled, and are

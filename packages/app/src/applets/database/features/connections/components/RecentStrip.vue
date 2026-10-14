@@ -4,8 +4,8 @@ import { CommonButton } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import ConnectionColorDot from '../../../../../shared/components/ConnectionColorDot.vue';
-import EngineIcon from '../../../../../shared/components/EngineIcon.vue';
+import ConnectionColorDot from '#app/shared/components/ConnectionColorDot.vue';
+import EngineIcon from '#app/shared/components/EngineIcon.vue';
 
 // The most recently used connections, newest first (WP 1.11 scope item 1).
 const props = defineProps<{ connections: readonly ConnectionConfig[] }>();

@@ -5,9 +5,9 @@ import { Link2, Unlink } from '@lucide/vue';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import EnvironmentBadge from '../../../shared/components/EnvironmentBadge.vue';
-import type { HandoffArgs } from '../../../shell/types';
-import { useShell } from '../../../shell/use-shell';
+import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
+import type { HandoffArgs } from '#app/shell/types';
+import { useShell } from '#app/shell/use-shell';
 import { attempt } from '../composables/actions';
 import { appletLabel } from '../composables/labels';
 import { useProjectsStore } from '../stores/projects';

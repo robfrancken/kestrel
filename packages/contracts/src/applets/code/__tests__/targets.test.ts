@@ -6,7 +6,7 @@ import {
   CodeProjectSectionSchema,
   CodeRunTargetSchema,
   ProjectFileSchema,
-} from '../../../index';
+} from '#contracts/index';
 
 // Run-code design §3.3 and §10: where a run happens, and the `code` section of the project file.
 const section = {

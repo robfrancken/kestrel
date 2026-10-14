@@ -1,0 +1,7 @@
+{
+  "name": "@suite/desktop",
+  "private": true,
+  "imports": {
+    "#desktop/*": "./src/*"
+  }
+}

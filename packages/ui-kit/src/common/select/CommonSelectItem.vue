@@ -4,7 +4,7 @@ import type { SelectItemProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/select/SelectItem.vue';
+import Inner from '#ui-kit/ui/select/SelectItem.vue';
 
 defineOptions({ name: 'CommonSelectItem', inheritAttrs: false });
 const props = defineProps<SelectItemProps & { class?: HTMLAttributes['class'] }>();

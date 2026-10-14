@@ -7,9 +7,9 @@ import {
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 
-import { projectRecord } from '../../runtime/projects';
-import { requireApproval } from '../../runtime/protection';
-import type { MockState } from '../../runtime/state';
+import { projectRecord } from '#mock-core/runtime/projects';
+import { requireApproval } from '#mock-core/runtime/protection';
+import type { MockState } from '#mock-core/runtime/state';
 import { cannedRun, PHP_VERSION, type CannedContext, type CannedStep } from './canned';
 import { environmentTarget } from './environments';
 import { FAKE_CODE_FOLDERS, FAKE_PHP, type FakeCodeFolder, type FakePhp } from './fixtures';

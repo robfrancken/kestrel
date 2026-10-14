@@ -3,7 +3,7 @@
 import type { DropdownMenuGroupProps } from 'reka-ui';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/dropdown-menu/DropdownMenuGroup.vue';
+import Inner from '#ui-kit/ui/dropdown-menu/DropdownMenuGroup.vue';
 
 defineOptions({ name: 'CommonDropdownMenuGroup', inheritAttrs: false });
 const props = defineProps<DropdownMenuGroupProps>();

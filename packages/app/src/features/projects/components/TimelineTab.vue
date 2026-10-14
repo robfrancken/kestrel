@@ -5,7 +5,7 @@ import { Download } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { useShell } from '../../../shell/use-shell';
+import { useShell } from '#app/shell/use-shell';
 import { exportTimeline, useTimeline } from '../composables/timeline';
 import { useProjectsUiStore } from '../stores/ui';
 import TimelineEntry from './TimelineEntry.vue';

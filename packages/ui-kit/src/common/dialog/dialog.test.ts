@@ -2,16 +2,16 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerDialog from '../../ui/dialog/Dialog.vue';
-import InnerDialogClose from '../../ui/dialog/DialogClose.vue';
-import InnerDialogContent from '../../ui/dialog/DialogContent.vue';
-import InnerDialogDescription from '../../ui/dialog/DialogDescription.vue';
-import InnerDialogFooter from '../../ui/dialog/DialogFooter.vue';
-import InnerDialogHeader from '../../ui/dialog/DialogHeader.vue';
-import InnerDialogOverlay from '../../ui/dialog/DialogOverlay.vue';
-import InnerDialogScrollContent from '../../ui/dialog/DialogScrollContent.vue';
-import InnerDialogTitle from '../../ui/dialog/DialogTitle.vue';
-import InnerDialogTrigger from '../../ui/dialog/DialogTrigger.vue';
+import InnerDialog from '#ui-kit/ui/dialog/Dialog.vue';
+import InnerDialogClose from '#ui-kit/ui/dialog/DialogClose.vue';
+import InnerDialogContent from '#ui-kit/ui/dialog/DialogContent.vue';
+import InnerDialogDescription from '#ui-kit/ui/dialog/DialogDescription.vue';
+import InnerDialogFooter from '#ui-kit/ui/dialog/DialogFooter.vue';
+import InnerDialogHeader from '#ui-kit/ui/dialog/DialogHeader.vue';
+import InnerDialogOverlay from '#ui-kit/ui/dialog/DialogOverlay.vue';
+import InnerDialogScrollContent from '#ui-kit/ui/dialog/DialogScrollContent.vue';
+import InnerDialogTitle from '#ui-kit/ui/dialog/DialogTitle.vue';
+import InnerDialogTrigger from '#ui-kit/ui/dialog/DialogTrigger.vue';
 import CommonDialog from './CommonDialog.vue';
 import CommonDialogClose from './CommonDialogClose.vue';
 import CommonDialogContent from './CommonDialogContent.vue';

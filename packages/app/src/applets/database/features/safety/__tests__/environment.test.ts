@@ -1,7 +1,7 @@
 import { withBrand } from '@suite/brand';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import databaseApplet from '../../../applet';
+import databaseApplet from '#app/applets/database/applet';
 import {
   byTestId,
   CONNECTION_IDS,
@@ -9,8 +9,8 @@ import {
   settle,
   waitFor,
   type TestApp,
-} from '../../../../../shell/__tests__/harness';
-import { labsApplet, labsCatalog, labsFeature } from '../../../../../shell/__tests__/fixtures/labs';
+} from '#app/shell/__tests__/harness';
+import { labsApplet, labsCatalog, labsFeature } from '#app/shell/__tests__/fixtures/labs';
 import feature from '../feature';
 import catalog from '../locales/en.json';
 import { openAccepting } from './fixtures/open';

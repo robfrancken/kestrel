@@ -5,10 +5,10 @@ import path from 'node:path';
 import type { StructureOperation } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import structure from '../../src/handlers/structure';
-import type { HandlerContext } from '../../src/server/handlers';
-import { silentLogger } from '../../src/server/logger';
-import type { CoreServices } from '../../src/services';
+import structure from '#core/handlers/structure';
+import type { HandlerContext } from '#core/server/handlers';
+import { silentLogger } from '#core/server/logger';
+import type { CoreServices } from '#core/services';
 import { windowA } from '../runtime/fakes';
 import { ddl, peopleTable, setupData } from '../schema/setup';
 

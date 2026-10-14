@@ -10,7 +10,7 @@ import {
   readProjectFile,
   writeProjectFile,
   writeProjectFileSection,
-} from '../../src/projects/file';
+} from '#core/projects/file';
 
 // Suite integration design §3.2: the committed project file.
 

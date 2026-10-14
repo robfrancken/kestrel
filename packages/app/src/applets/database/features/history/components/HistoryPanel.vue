@@ -11,11 +11,11 @@ import { useDebounceFn, useVirtualList } from '@vueuse/core';
 import { computed, onBeforeUnmount, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import EmptyState from '../../../../../shared/components/EmptyState.vue';
-import ErrorBlock from '../../../../../shared/components/ErrorBlock.vue';
-import { ICONS } from '../../../../../shared/icons';
-import { useConnectionsStore } from '../../../../../shell/stores/connections';
-import { useCore, useShell } from '../../../../../shell/use-shell';
+import EmptyState from '#app/shared/components/EmptyState.vue';
+import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
+import { ICONS } from '#app/shared/icons';
+import { useConnectionsStore } from '#app/shell/stores/connections';
+import { useCore, useShell } from '#app/shell/use-shell';
 import { createHistorySearch, type HistoryFilters, type HistoryRange } from '../composables/search';
 import HistoryEntry from './HistoryEntry.vue';
 

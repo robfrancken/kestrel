@@ -4,7 +4,7 @@ import type { StepperIndicatorProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/stepper/StepperIndicator.vue';
+import Inner from '#ui-kit/ui/stepper/StepperIndicator.vue';
 
 defineOptions({ name: 'CommonStepperIndicator', inheritAttrs: false });
 const props = defineProps<StepperIndicatorProps & { class?: HTMLAttributes['class'] }>();

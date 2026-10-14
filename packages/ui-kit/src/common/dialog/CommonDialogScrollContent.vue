@@ -4,7 +4,7 @@ import type { DialogContentEmits, DialogContentProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/dialog/DialogScrollContent.vue';
+import Inner from '#ui-kit/ui/dialog/DialogScrollContent.vue';
 
 defineOptions({ name: 'CommonDialogScrollContent', inheritAttrs: false });
 const props = defineProps<DialogContentProps & { class?: HTMLAttributes['class'] }>();

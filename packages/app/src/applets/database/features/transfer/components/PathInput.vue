@@ -2,7 +2,7 @@
 import { CommonButton, CommonInput } from '@suite/ui-kit';
 import { useI18n } from 'vue-i18n';
 
-import { useShell } from '../../../../../shell/use-shell';
+import { useShell } from '#app/shell/use-shell';
 
 // A path field with a Browse button: the platform's open, save or directory dialog. In browser mode the dialogs
 // return nothing, so the path is typed.

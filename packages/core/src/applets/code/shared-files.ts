@@ -4,7 +4,7 @@ import path from 'node:path';
 import { brand } from '@suite/brand';
 import { SHARED_FILE_NAME_PATTERN, suiteError, type CodeSharedScratchpad } from '@suite/contracts';
 
-import { writeAtomically } from '../../projects/file';
+import { writeAtomically } from '#core/projects/file';
 
 // Shared scratchpads (run-code design §4): `*.php` files in <rootPath>/.<executableName>/code/. Writes never leave the
 // Project folder (a symlinked folder pointing outside is refused), are atomic, and never touch git.

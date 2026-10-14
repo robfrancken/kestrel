@@ -13,13 +13,8 @@ import {
   Upload,
 } from '@lucide/vue';
 
-import { useConnectionsStore } from '../../../../shell/stores/connections';
-import {
-  defineFeature,
-  type FeatureContext,
-  type HandoffArgs,
-  type MenuContext,
-} from '../../../../shell/types';
+import { useConnectionsStore } from '#app/shell/stores/connections';
+import { defineFeature, type FeatureContext, type HandoffArgs, type MenuContext } from '#app/shell/types';
 import { connectionActions } from './composables/actions';
 import { closeConnection } from './composables/close';
 import { openConnection } from './composables/open';

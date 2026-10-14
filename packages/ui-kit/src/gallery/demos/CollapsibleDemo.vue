@@ -4,7 +4,7 @@ import {
   CommonCollapsible,
   CommonCollapsibleContent,
   CommonCollapsibleTrigger,
-} from '../../common';
+} from '#ui-kit/common';
 </script>
 
 <template>

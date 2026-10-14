@@ -6,7 +6,7 @@ import {
   CODE_STATUS_CODES,
   CodeRunEventSchema,
   type CodeRunEvent,
-} from '../../../index';
+} from '#contracts/index';
 
 // Run-code design §3.4 and §5: one event per framed line.
 const events: CodeRunEvent[] = [

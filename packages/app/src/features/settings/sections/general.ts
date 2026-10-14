@@ -1,4 +1,4 @@
-import type { SettingsSectionDefinition } from '../../../shell/types';
+import type { SettingsSectionDefinition } from '#app/shell/types';
 
 // General (WP 2.7 item 3). The update settings are stored here; WP 3.4 acts on them. Its component adds the theme
 // cards for appearance.lightTheme and appearance.darkTheme (theming design §10). The editor command, OS notifications

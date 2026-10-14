@@ -3,15 +3,9 @@ import type { ScenarioName, StorageLike } from '@suite/mock-core';
 import { flushPromises } from '@vue/test-utils';
 import { vi } from 'vitest';
 
-import type { FeatureEntry } from '../../../../../shell/registry';
-import type { FeatureDefinition } from '../../../../../shell/types';
-import {
-  byTestId,
-  mountTestApp,
-  settle,
-  waitFor,
-  type TestApp,
-} from '../../../../../shell/__tests__/harness';
+import type { FeatureEntry } from '#app/shell/registry';
+import type { FeatureDefinition } from '#app/shell/types';
+import { byTestId, mountTestApp, settle, waitFor, type TestApp } from '#app/shell/__tests__/harness';
 import { listenForPrompts } from '../composables/prompts';
 import feature from '../feature';
 import catalog from '../locales/en.json';

@@ -4,7 +4,7 @@ import { mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createI18n } from 'vue-i18n';
 
-import ErrorBlock from '../../../shared/components/ErrorBlock.vue';
+import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import {
   byTestId,
   CONNECTION_IDS,
@@ -12,9 +12,9 @@ import {
   settle,
   waitFor,
   type TestApp,
-} from '../../../shell/__tests__/harness';
-import { discoverFeatureLocales, discoverFeatures } from '../../../shell/registry';
-import { SHELL_KEY } from '../../../shell/use-shell';
+} from '#app/shell/__tests__/harness';
+import { discoverFeatureLocales, discoverFeatures } from '#app/shell/registry';
+import { SHELL_KEY } from '#app/shell/use-shell';
 import { groupLedger, ownerOf } from '../composables/ledger';
 import catalog from '../locales/en.json';
 

@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { ICONS } from '../../../shared/icons';
+import { ICONS } from '#app/shared/icons';
 import { CommonButton } from '@suite/ui-kit';
 import { useI18n } from 'vue-i18n';
 
-import { useCore, useShell } from '../../../shell/use-shell';
+import { useCore, useShell } from '#app/shell/use-shell';
 import SettingRow from './controls/SettingRow.vue';
 
 // History (WP 2.7 item 3): retention and size limits, and "Clear all history" after a confirmation.

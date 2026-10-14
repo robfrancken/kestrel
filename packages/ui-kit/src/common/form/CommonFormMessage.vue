@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/form/FormMessage.vue';
+import Inner from '#ui-kit/ui/form/FormMessage.vue';
 
 defineOptions({ name: 'CommonFormMessage', inheritAttrs: false });
 const props = defineProps<{

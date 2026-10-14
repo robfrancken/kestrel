@@ -3,9 +3,9 @@ import type { StructureOperation } from '@suite/contracts';
 import { CommonInput, CommonLabel } from '@suite/ui-kit';
 import { computed, shallowRef } from 'vue';
 
-import { useFeature, useT } from '../../composables/context';
+import { useFeature, useT } from '#app/applets/database/features/structure/composables/context';
 import ReviewDialog from '../ReviewDialog.vue';
-import type { ConnectionLabel } from '../../composables/labels';
+import type { ConnectionLabel } from '#app/applets/database/features/structure/composables/labels';
 
 // Create schema (WP 2.4 item 5), on engines with schemas.
 const props = defineProps<{ connectionId: string; database: string | null; connection: ConnectionLabel }>();

@@ -2,7 +2,7 @@ import { NOTIFICATIONS_KEPT, type SuiteNotification } from '@suite/contracts';
 import { defineStore } from 'pinia';
 import { computed, shallowRef } from 'vue';
 
-import type { CoreClient } from '../../../shell/types';
+import type { CoreClient } from '#app/shell/types';
 
 // The in-app notification list (suite principles §7): what the core keeps (the newest NOTIFICATIONS_KEPT), newest
 // first, and whether the bell's list is open.

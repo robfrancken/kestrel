@@ -1,4 +1,4 @@
-import type { CommandDefinition } from '../../../../../shell/types';
+import type { CommandDefinition } from '#app/shell/types';
 import type { QueryTab } from '../composables/tab-controller';
 import { QUERY_TAB_TYPE } from '../stores/query-tabs';
 import { hasPendingEdits, pendingResults } from './use-result-editing';

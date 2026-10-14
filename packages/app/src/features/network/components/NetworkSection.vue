@@ -14,8 +14,8 @@ import {
 import { onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import ErrorBlock from '../../../shared/components/ErrorBlock.vue';
-import { useCore, useShell, useShellInternal } from '../../../shell/use-shell';
+import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
+import { useCore, useShell, useShellInternal } from '#app/shell/use-shell';
 import { hostPort, ownerLink, ownerOf, useLedger } from '../composables/ledger';
 
 // Settings → Network (suite principles §3.4): every host {brand} reached or tried to, grouped by applet, with what

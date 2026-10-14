@@ -3,7 +3,7 @@ import { PROJECT_IDS } from '@suite/mock-core/testing';
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { fixtureCatalog, fixtureFeature } from '../../../../../shell/__tests__/fixtures/everything';
+import { fixtureCatalog, fixtureFeature } from '#app/shell/__tests__/fixtures/everything';
 import {
   byTestId,
   CONNECTION_IDS,
@@ -13,8 +13,8 @@ import {
   settle,
   waitFor,
   type TestApp,
-} from '../../../../../shell/__tests__/harness';
-import { defineFeature, type FeatureDefinition } from '../../../../../shell/types';
+} from '#app/shell/__tests__/harness';
+import { defineFeature, type FeatureDefinition } from '#app/shell/types';
 import { pushRecent, recentKey } from '../composables/recent';
 import { createLatestSearch, objectAction } from '../composables/sources';
 import openAnything from '../feature';

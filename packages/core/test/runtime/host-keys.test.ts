@@ -2,9 +2,9 @@ import type { PromptRequest, PromptResponse } from '@suite/contracts';
 import type { OpenSshKnownHost } from '@suite/ssh';
 import { describe, expect, it } from 'vitest';
 
-import { createHostKeyVerifier } from '../../src/runtime/host-keys';
-import { createPromptManager } from '../../src/runtime/prompts';
-import { createMemoryStore } from '../../src/store/memory';
+import { createHostKeyVerifier } from '#core/runtime/host-keys';
+import { createPromptManager } from '#core/runtime/prompts';
+import { createMemoryStore } from '#core/store/memory';
 import { fakeSsh, recordingEvents, windowA } from './fakes';
 
 const key = (keyBase64: string) => ({

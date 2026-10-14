@@ -2,8 +2,8 @@
 import { CommonButton } from '@suite/ui-kit';
 import { useI18n } from 'vue-i18n';
 
-import EngineIcon from '../../../../../../shared/components/EngineIcon.vue';
-import { useConnectionDraftStore } from '../../stores/draft';
+import EngineIcon from '#app/shared/components/EngineIcon.vue';
+import { useConnectionDraftStore } from '#app/applets/database/features/connections/stores/draft';
 
 // The engine, from drivers.list (WP 1.11 scope item 2). A radio group: arrows move between engines.
 const store = useConnectionDraftStore();

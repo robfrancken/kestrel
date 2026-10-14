@@ -1,6 +1,6 @@
 import { toSuiteError, type Project, type ProjectEnvironment } from '@suite/contracts';
 
-import type { FeatureContext } from '../../../shell/types';
+import type { FeatureContext } from '#app/shell/types';
 import { useProjectsStore } from '../stores/projects';
 import { useProjectsUiStore } from '../stores/ui';
 

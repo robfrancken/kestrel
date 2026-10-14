@@ -1,6 +1,6 @@
 import type { ConfirmationRequired, ObjectRef, RowChange } from '@suite/contracts';
 
-import type { SafetyGate } from '../../services';
+import type { SafetyGate } from '#core/services';
 import type { RuntimeConnectionManager } from '../connection-manager';
 import type { SchemaService } from '../schema/service';
 import { commit, type CommitResult } from './commit';

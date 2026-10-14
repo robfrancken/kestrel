@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { memoryStorage, mountTestApp } from '../../../../../shell/__tests__/harness';
+import { memoryStorage, mountTestApp } from '#app/shell/__tests__/harness';
 import feature from '../feature';
 import catalog from '../locales/en.json';
 import { byTestId, click, CONNECTION_IDS, settle, type, waitFor, type TestApp } from './helpers';

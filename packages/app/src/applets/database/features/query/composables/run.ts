@@ -3,8 +3,8 @@ import type { CoreClient } from '@suite/rpc';
 import { statementAt, type SqlDialect } from '@suite/sql-tools';
 import { shallowRef, type ShallowRef } from 'vue';
 
-import type { useSettingsStore } from '../../../../../shell/stores/settings';
-import type { ServiceRegistry } from '../../../../../shell/types';
+import type { useSettingsStore } from '#app/shell/stores/settings';
+import type { ServiceRegistry } from '#app/shell/types';
 import { disposeResultEditing } from '../editing/use-result-editing';
 import { createResultView, type ResultView } from './result-view';
 import type { ResultEntry, RunTracker } from './run-events';

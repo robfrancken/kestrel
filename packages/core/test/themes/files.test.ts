@@ -1,7 +1,7 @@
 import type { ThemeFile } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { parseThemeFile, serializeThemeFile } from '../../src/themes/files';
+import { parseThemeFile, serializeThemeFile } from '#core/themes/files';
 
 // Theming design §5: a custom theme file is JSON in the {brand} theme format; a broken one is reported by line.
 

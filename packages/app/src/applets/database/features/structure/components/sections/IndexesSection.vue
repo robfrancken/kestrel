@@ -14,9 +14,9 @@ import {
 import { Plus, Trash2, Undo2, X } from '@lucide/vue';
 import { computed } from 'vue';
 
-import { useFeature, useT } from '../../composables/context';
-import type { IndexColumnDraft, IndexDraft } from '../../composables/diff';
-import type { StagedEditor } from '../../stores/staged';
+import { useFeature, useT } from '#app/applets/database/features/structure/composables/context';
+import type { IndexColumnDraft, IndexDraft } from '#app/applets/database/features/structure/composables/diff';
+import type { StagedEditor } from '#app/applets/database/features/structure/stores/staged';
 import PickSelect, { type PickOption } from '../PickSelect.vue';
 import ChangeMarker from './ChangeMarker.vue';
 

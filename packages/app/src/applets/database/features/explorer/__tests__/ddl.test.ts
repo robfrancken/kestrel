@@ -2,7 +2,7 @@ import type { ObjectKind, ObjectRef } from '@suite/contracts';
 import { EditorView } from '@codemirror/view';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { defineFeature } from '../../../../../shell/types';
+import { defineFeature } from '#app/shell/types';
 import {
   byTestId,
   click,

@@ -1,8 +1,8 @@
 import { NOTIFICATIONS_KEPT } from '@suite/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { createNotificationsService, type NotificationsService } from '../../src/notifications/service';
-import { createMemoryStore } from '../../src/store/memory';
+import { createNotificationsService, type NotificationsService } from '#core/notifications/service';
+import { createMemoryStore } from '#core/store/memory';
 import { recordingEvents } from '../runtime/fakes';
 
 // Notifications (suite principles §7): the core keeps the newest NOTIFICATIONS_KEPT and broadcasts each one.

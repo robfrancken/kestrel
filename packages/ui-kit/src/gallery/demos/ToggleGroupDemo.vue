@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonToggleGroup, CommonToggleGroupItem } from '../../common';
+import { CommonToggleGroup, CommonToggleGroupItem } from '#ui-kit/common';
 </script>
 
 <template>

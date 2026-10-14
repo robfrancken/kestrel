@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/item/ItemHeader.vue';
+import Inner from '#ui-kit/ui/item/ItemHeader.vue';
 
 defineOptions({ name: 'CommonItemHeader', inheritAttrs: false });
 const props = defineProps<{

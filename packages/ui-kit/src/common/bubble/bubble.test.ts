@@ -2,10 +2,10 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerBubble from '../../ui/bubble/Bubble.vue';
-import InnerBubbleContent from '../../ui/bubble/BubbleContent.vue';
-import InnerBubbleGroup from '../../ui/bubble/BubbleGroup.vue';
-import InnerBubbleReactions from '../../ui/bubble/BubbleReactions.vue';
+import InnerBubble from '#ui-kit/ui/bubble/Bubble.vue';
+import InnerBubbleContent from '#ui-kit/ui/bubble/BubbleContent.vue';
+import InnerBubbleGroup from '#ui-kit/ui/bubble/BubbleGroup.vue';
+import InnerBubbleReactions from '#ui-kit/ui/bubble/BubbleReactions.vue';
 import CommonBubble from './CommonBubble.vue';
 import CommonBubbleContent from './CommonBubbleContent.vue';
 import CommonBubbleGroup from './CommonBubbleGroup.vue';

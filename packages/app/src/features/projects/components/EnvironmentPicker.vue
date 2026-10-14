@@ -9,7 +9,7 @@ import {
 import { Check } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 
-import ConnectionColorDot from '../../../shared/components/ConnectionColorDot.vue';
+import ConnectionColorDot from '#app/shared/components/ConnectionColorDot.vue';
 import { useProjectsStore } from '../stores/projects';
 import { useProjectsUiStore } from '../stores/ui';
 import PickerTrigger from './PickerTrigger.vue';

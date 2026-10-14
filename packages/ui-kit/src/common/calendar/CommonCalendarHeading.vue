@@ -4,7 +4,7 @@ import type { CalendarHeadingProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/calendar/CalendarHeading.vue';
+import Inner from '#ui-kit/ui/calendar/CalendarHeading.vue';
 
 defineOptions({ name: 'CommonCalendarHeading', inheritAttrs: false });
 const props = defineProps<CalendarHeadingProps & { class?: HTMLAttributes['class'] }>();

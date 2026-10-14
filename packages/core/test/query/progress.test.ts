@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createProgress } from '../../src/runtime/query/progress';
+import { createProgress } from '#core/runtime/query/progress';
 
 // query.resultProgress (spec 02 §5.10): at most 10 per second per result, and the last count always arrives.
 

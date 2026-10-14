@@ -1,6 +1,6 @@
 import { isSuiteError } from '@suite/contracts';
 
-import type { FeatureContext, HandoffArgs } from '../../../shell/types';
+import type { FeatureContext, HandoffArgs } from '#app/shell/types';
 
 // shell.openInEditor (suite principles §5.3): the core runs the user's editor command (shell.editorCommand) without a
 // shell, mapping the path from the Project's folder. Without a command set, a toast offers the setting.

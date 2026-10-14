@@ -1,7 +1,7 @@
 import { suiteError } from '@suite/contracts';
 import { Bell, CheckCheck } from '@lucide/vue';
 
-import { defineFeature, type FeatureContext } from '../../shell/types';
+import { defineFeature, type FeatureContext } from '#app/shell/types';
 import { listenForNotifications } from './composables/notifications';
 import { useNotificationsStore } from './stores/notifications';
 

@@ -9,8 +9,8 @@ import {
   settle,
   waitFor,
   type TestApp,
-} from '../../../../../shell/__tests__/harness';
-import { defineFeature } from '../../../../../shell/types';
+} from '#app/shell/__tests__/harness';
+import { defineFeature } from '#app/shell/types';
 import { createHistorySearch } from '../composables/search';
 import feature from '../feature';
 import catalog from '../locales/en.json';

@@ -133,6 +133,7 @@ describe('forbiddenImports', () => {
       '<script setup lang="ts">\nimport { Button } from \'../ui/button\';\n</script>',
     ],
     ['packages/ui-kit/test/x.test.ts', "const m = await import('../src/ui/button');"],
+    ['packages/ui-kit/src/gallery/demos/Demo.ts', "import { Button } from '#ui-kit/ui/button';"],
   ])('reports %s', (file, code) => {
     const repo = repoWith(file, code);
     expect(forbiddenImports(repo, path.join(repo, 'packages/ui-kit'))).toEqual([
@@ -162,13 +163,21 @@ describe('forbiddenImports', () => {
 });
 
 describe('relativize', () => {
-  it('rewrites the CLI\'s "@/" imports relative to each file', () => {
-    const src = path.resolve('/repo/packages/ui-kit/src');
-    const file = path.join(src, 'ui/sheet/SheetContent.vue');
+  const src = path.resolve('/repo/packages/ui-kit/src');
+  const file = path.join(src, 'ui/sheet/SheetContent.vue');
+
+  it('fits the CLI\'s "#ui-kit/" imports to the import rule: relative up to a sibling folder, the prefix deeper', () => {
     const before =
-      'import { cn } from "@/lib/utils"\nimport { Button } from \'@/ui/button\'\nimport { X } from "@lucide/vue"';
+      'import { cn } from "#ui-kit/lib/utils"\nimport { Button } from \'#ui-kit/ui/button\'\nimport X from \'#ui-kit/ui/sheet/X.vue\'\nimport { Y } from "@lucide/vue"';
     expect(relativize(file, before, src)).toBe(
-      'import { cn } from "../../lib/utils"\nimport { Button } from \'../button\'\nimport { X } from "@lucide/vue"',
+      'import { cn } from "#ui-kit/lib/utils"\nimport { Button } from \'../button\'\nimport X from \'./X.vue\'\nimport { Y } from "@lucide/vue"',
+    );
+  });
+
+  it('treats the CLI\'s default "@/" alias the same way', () => {
+    const before = 'import { cn } from "@/lib/utils"\nimport { Button } from \'@/ui/button\'';
+    expect(relativize(file, before, src)).toBe(
+      'import { cn } from "#ui-kit/lib/utils"\nimport { Button } from \'../button\'',
     );
   });
 });

@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { suiteError, type BackupOptions } from '@suite/contracts';
 
-import type { CoreServices, OriginPort } from '../../services';
+import type { CoreServices, OriginPort } from '#core/services';
 import { throwIfCancelled } from '../common';
 import { ioError, removeQuietly, requireFolder } from '../io';
 import { runToolInJob, toolTempDir } from '../tools/job';

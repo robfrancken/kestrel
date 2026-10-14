@@ -3,7 +3,7 @@
 import type { AccordionRootEmits, AccordionRootProps } from 'reka-ui';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/accordion/Accordion.vue';
+import Inner from '#ui-kit/ui/accordion/Accordion.vue';
 
 defineOptions({ name: 'CommonAccordion', inheritAttrs: false });
 const props = defineProps<AccordionRootProps>();

@@ -20,9 +20,9 @@ import type {
   SshTunnelOptions,
 } from '@suite/ssh';
 
-import type { SshApi } from '../../src/runtime/ssh-api';
+import type { SshApi } from '#core/runtime/ssh-api';
 
-import type { EventBus, Logger, MainClient, OriginPort } from '../../src/services';
+import type { EventBus, Logger, MainClient, OriginPort } from '#core/services';
 
 // Test doubles shared by the runtime tests.
 

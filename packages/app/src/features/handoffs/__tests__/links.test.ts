@@ -3,9 +3,9 @@ import { formatDeepLink } from '@suite/contracts';
 import { CONNECTION_IDS, PROJECT_IDS } from '@suite/mock-core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { byTestId, mountTestApp, settle, waitFor, type TestApp } from '../../../shell/__tests__/harness';
-import { discoverFeatureLocales, discoverFeatures } from '../../../shell/registry';
-import { defineFeature } from '../../../shell/types';
+import { byTestId, mountTestApp, settle, waitFor, type TestApp } from '#app/shell/__tests__/harness';
+import { discoverFeatureLocales, discoverFeatures } from '#app/shell/registry';
+import { defineFeature } from '#app/shell/types';
 
 vi.setConfig({ testTimeout: 30_000 });
 

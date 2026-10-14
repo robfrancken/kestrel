@@ -2,7 +2,7 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerSeparator from '../../ui/separator/Separator.vue';
+import InnerSeparator from '#ui-kit/ui/separator/Separator.vue';
 import CommonSeparator from './CommonSeparator.vue';
 
 describe('separator wrappers', () => {

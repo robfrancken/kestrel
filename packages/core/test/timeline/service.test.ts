@@ -5,10 +5,10 @@ import path from 'node:path';
 import type { TimelineEvent } from '@suite/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { silentLogger } from '../../src/server/logger';
-import { createMemoryStore } from '../../src/store/memory';
-import type { AppStore, ProjectRecordData } from '../../src/store/types';
-import { createTimelineService, type TimelineService } from '../../src/timeline/service';
+import { silentLogger } from '#core/server/logger';
+import { createMemoryStore } from '#core/store/memory';
+import type { AppStore, ProjectRecordData } from '#core/store/types';
+import { createTimelineService, type TimelineService } from '#core/timeline/service';
 import { recordingEvents } from '../runtime/fakes';
 
 // The Project timeline service (suite principles §6): validation, paging by cursor, retention and export.

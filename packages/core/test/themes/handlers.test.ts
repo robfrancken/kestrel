@@ -8,8 +8,8 @@ import { createCoreClient, createMemoryPair, type CoreClient } from '@suite/rpc'
 import yazl from 'yazl';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { silentLogger, startCore, type CoreHandle } from '../../src';
-import { serializeThemeFile } from '../../src/themes/files';
+import { silentLogger, startCore, type CoreHandle } from '#core/index';
+import { serializeThemeFile } from '#core/themes/files';
 
 // themes.* through startCore and a real RPC client: import of every format, save, remove, and the watched folder.
 

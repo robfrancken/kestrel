@@ -8,8 +8,8 @@ import {
   settle,
   waitFor,
   type TestApp,
-} from '../../../../../shell/__tests__/harness';
-import type { FeatureDefinition } from '../../../../../shell/types';
+} from '#app/shell/__tests__/harness';
+import type { FeatureDefinition } from '#app/shell/types';
 import feature from '../feature';
 import catalog from '../locales/en.json';
 

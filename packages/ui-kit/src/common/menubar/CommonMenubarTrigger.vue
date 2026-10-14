@@ -4,7 +4,7 @@ import type { MenubarTriggerProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/menubar/MenubarTrigger.vue';
+import Inner from '#ui-kit/ui/menubar/MenubarTrigger.vue';
 
 defineOptions({ name: 'CommonMenubarTrigger', inheritAttrs: false });
 const props = defineProps<MenubarTriggerProps & { class?: HTMLAttributes['class'] }>();

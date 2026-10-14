@@ -3,7 +3,7 @@ import type { SuiteError } from '@suite/contracts';
 import { CommonAlert, CommonAlertDescription, CommonAlertTitle } from '@suite/ui-kit';
 import { useI18n } from 'vue-i18n';
 
-import ErrorBlock from '../../../../../shared/components/ErrorBlock.vue';
+import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 
 // An error from a write path: a read-only connection's rejection gets words that say what to change; anything else
 // shows as the error it is.

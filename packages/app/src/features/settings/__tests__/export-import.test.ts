@@ -1,7 +1,7 @@
 import { defaultSettings, type Settings } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { TestApp } from '../../../shell/__tests__/harness';
+import type { TestApp } from '#app/shell/__tests__/harness';
 import { exportSettings, parseSettingsFile } from '../composables/export-import';
 import { byTestId, mountSettingsApp, openSettings, resetDocument, settle, waitFor } from './helpers';
 

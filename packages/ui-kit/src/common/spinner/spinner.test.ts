@@ -2,7 +2,7 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards, expectWrapperDefaults } from '../../../test/wrapper-check';
-import InnerSpinner from '../../ui/spinner/Spinner.vue';
+import InnerSpinner from '#ui-kit/ui/spinner/Spinner.vue';
 import CommonSpinner from './CommonSpinner.vue';
 
 describe('spinner wrappers', () => {

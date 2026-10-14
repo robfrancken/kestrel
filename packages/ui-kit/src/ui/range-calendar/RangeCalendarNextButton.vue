@@ -4,7 +4,7 @@ import type { HTMLAttributes } from 'vue';
 import { ChevronRight } from '@lucide/vue';
 import { reactiveOmit } from '@vueuse/core';
 import { RangeCalendarNext, useForwardProps } from 'reka-ui';
-import { cn } from '../../lib/utils';
+import { cn } from '#ui-kit/lib/utils';
 import { buttonVariants } from '../button';
 
 const props = defineProps<RangeCalendarNextProps & { class?: HTMLAttributes['class'] }>();

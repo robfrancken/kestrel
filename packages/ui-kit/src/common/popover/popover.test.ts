@@ -2,10 +2,10 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards, expectWrapperDefaults } from '../../../test/wrapper-check';
-import InnerPopover from '../../ui/popover/Popover.vue';
-import InnerPopoverAnchor from '../../ui/popover/PopoverAnchor.vue';
-import InnerPopoverContent from '../../ui/popover/PopoverContent.vue';
-import InnerPopoverTrigger from '../../ui/popover/PopoverTrigger.vue';
+import InnerPopover from '#ui-kit/ui/popover/Popover.vue';
+import InnerPopoverAnchor from '#ui-kit/ui/popover/PopoverAnchor.vue';
+import InnerPopoverContent from '#ui-kit/ui/popover/PopoverContent.vue';
+import InnerPopoverTrigger from '#ui-kit/ui/popover/PopoverTrigger.vue';
 import CommonPopover from './CommonPopover.vue';
 import CommonPopoverAnchor from './CommonPopoverAnchor.vue';
 import CommonPopoverContent from './CommonPopoverContent.vue';

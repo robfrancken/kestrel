@@ -5,8 +5,8 @@ import { CommonButton, CommonLabel } from '@suite/ui-kit';
 import { computed, useId } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { useSettingText } from '../../composables/search';
-import { useSetting } from '../../composables/setting';
+import { useSettingText } from '#app/features/settings/composables/search';
+import { useSetting } from '#app/features/settings/composables/setting';
 import SettingControl from './SettingControl.vue';
 
 // One setting: label, description, its schema-driven control, "Reset to default" and an inline error

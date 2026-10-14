@@ -2,7 +2,7 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerBadge from '../../ui/badge/Badge.vue';
+import InnerBadge from '#ui-kit/ui/badge/Badge.vue';
 import CommonBadge from './CommonBadge.vue';
 
 describe('badge wrappers', () => {

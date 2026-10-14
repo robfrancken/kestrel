@@ -1,4 +1,4 @@
-import type { SettingsSectionDefinition } from '../../../shell/types';
+import type { SettingsSectionDefinition } from '#app/shell/types';
 
 // Data grid (WP 2.7 item 3), with the result limit that decides what the grid receives.
 export const gridSection: SettingsSectionDefinition = {

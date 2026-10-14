@@ -4,7 +4,7 @@ import type { DropdownMenuItemProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/dropdown-menu/DropdownMenuItem.vue';
+import Inner from '#ui-kit/ui/dropdown-menu/DropdownMenuItem.vue';
 
 defineOptions({ name: 'CommonDropdownMenuItem', inheritAttrs: false });
 const props = defineProps<

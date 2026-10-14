@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonCheckbox, CommonLabel } from '../../common';
+import { CommonCheckbox, CommonLabel } from '#ui-kit/common';
 </script>
 
 <template>

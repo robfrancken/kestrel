@@ -3,7 +3,7 @@
 import type { MenubarRadioGroupEmits, MenubarRadioGroupProps } from 'reka-ui';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/menubar/MenubarRadioGroup.vue';
+import Inner from '#ui-kit/ui/menubar/MenubarRadioGroup.vue';
 
 defineOptions({ name: 'CommonMenubarRadioGroup', inheritAttrs: false });
 const props = defineProps<MenubarRadioGroupProps>();

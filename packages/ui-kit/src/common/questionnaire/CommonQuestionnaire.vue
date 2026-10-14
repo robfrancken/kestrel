@@ -4,10 +4,10 @@ import type { HTMLAttributes } from 'vue';
 import type {
   QuestionnaireItemDefinition,
   QuestionnaireShortcutMode,
-} from '../../ui/questionnaire/useQuestionnaire';
+} from '#ui-kit/ui/questionnaire/useQuestionnaire';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/questionnaire/Questionnaire.vue';
+import Inner from '#ui-kit/ui/questionnaire/Questionnaire.vue';
 
 defineOptions({ name: 'CommonQuestionnaire', inheritAttrs: false });
 const props = defineProps<{

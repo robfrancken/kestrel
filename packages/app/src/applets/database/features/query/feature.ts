@@ -18,15 +18,10 @@ import { statementAt } from '@suite/sql-tools';
 import { v7 as uuidv7 } from 'uuid';
 import { createApp, watchEffect, type Component } from 'vue';
 
-import { useConnectionsStore } from '../../../../shell/stores/connections';
-import { useSettingsStore } from '../../../../shell/stores/settings';
-import { useWorkspaceStore } from '../../../../shell/stores/workspace';
-import {
-  defineFeature,
-  type CommandDefinition,
-  type FeatureContext,
-  type TabOf,
-} from '../../../../shell/types';
+import { useConnectionsStore } from '#app/shell/stores/connections';
+import { useSettingsStore } from '#app/shell/stores/settings';
+import { useWorkspaceStore } from '#app/shell/stores/workspace';
+import { defineFeature, type CommandDefinition, type FeatureContext, type TabOf } from '#app/shell/types';
 import { createClosePrompt, type ClosePrompt } from './composables/close-prompt';
 import {
   findHistoryEntry,

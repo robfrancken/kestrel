@@ -3,8 +3,8 @@ import { FileText } from '@lucide/vue';
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { buildRegistry } from '../../shell/registry';
-import { useWorkspaceStore } from '../../shell/stores/workspace';
+import { buildRegistry } from '#app/shell/registry';
+import { useWorkspaceStore } from '#app/shell/stores/workspace';
 import { createTabService, type ShellTabs } from '../tabs';
 
 let tabs: ShellTabs;

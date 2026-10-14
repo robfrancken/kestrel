@@ -2,5 +2,5 @@
 export { default as CommonAlert } from './CommonAlert.vue';
 export { default as CommonAlertDescription } from './CommonAlertDescription.vue';
 export { default as CommonAlertTitle } from './CommonAlertTitle.vue';
-export { alertVariants as commonAlertVariants } from '../../ui/alert';
-export type { AlertVariants as CommonAlertVariants } from '../../ui/alert';
+export { alertVariants as commonAlertVariants } from '#ui-kit/ui/alert';
+export type { AlertVariants as CommonAlertVariants } from '#ui-kit/ui/alert';

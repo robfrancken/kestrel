@@ -1,7 +1,7 @@
 import { suiteError } from '@suite/contracts';
 import { FileCode } from '@lucide/vue';
 
-import { defineFeature, type FeatureContext, type HandoffArgs } from '../../shell/types';
+import { defineFeature, type FeatureContext, type HandoffArgs } from '#app/shell/types';
 import { openInEditor, type EditorPayload } from './composables/editor';
 import { useLinkSheet } from './composables/sheet';
 

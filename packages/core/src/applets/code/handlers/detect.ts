@@ -2,7 +2,7 @@ import path from 'node:path';
 
 import { suiteError } from '@suite/contracts';
 
-import { defineHandlers } from '../../../server/handlers';
+import { defineHandlers } from '#core/server/handlers';
 import { classNames } from '../class-names';
 import { detectCode } from '../detect';
 import { projectRecord } from '../project';

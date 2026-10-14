@@ -5,8 +5,8 @@ import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 import { computed } from 'vue';
 
-import { cn } from '../../lib/utils';
-import Inner from '../../ui/hover-card/HoverCardContent.vue';
+import { cn } from '#ui-kit/lib/utils';
+import Inner from '#ui-kit/ui/hover-card/HoverCardContent.vue';
 
 defineOptions({ name: 'CommonHoverCardContent', inheritAttrs: false });
 const props = defineProps<HoverCardContentProps & { class?: HTMLAttributes['class'] }>();

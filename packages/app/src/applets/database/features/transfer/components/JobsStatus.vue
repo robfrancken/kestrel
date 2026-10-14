@@ -2,7 +2,7 @@
 import { CommonButton, CommonSpinner } from '@suite/ui-kit';
 import { useI18n } from 'vue-i18n';
 
-import { useShell } from '../../../../../shell/use-shell';
+import { useShell } from '#app/shell/use-shell';
 import { useJobsStore } from '../stores/jobs';
 
 // The status bar's running-jobs count; opens the jobs panel. Shows nothing while no job runs.

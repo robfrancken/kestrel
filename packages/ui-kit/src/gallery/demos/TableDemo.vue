@@ -9,7 +9,7 @@ import {
   CommonTableHead,
   CommonTableHeader,
   CommonTableRow,
-} from '../../common';
+} from '#ui-kit/common';
 </script>
 
 <template>

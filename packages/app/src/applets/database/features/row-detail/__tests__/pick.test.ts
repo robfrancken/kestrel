@@ -1,8 +1,8 @@
 import type { GridColumn } from '@suite/grid';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { withOtherKeys } from '../../../../../shared/foreign-keys';
-import { fixtureCatalog, fixtureFeature } from '../../../../../shell/__tests__/fixtures/everything';
+import { withOtherKeys } from '#app/shared/foreign-keys';
+import { fixtureCatalog, fixtureFeature } from '#app/shell/__tests__/fixtures/everything';
 import {
   byTestId,
   CONNECTION_IDS,
@@ -11,8 +11,8 @@ import {
   settle,
   waitFor,
   type TestApp,
-} from '../../../../../shell/__tests__/harness';
-import type { ActiveRow, ForeignKeyLookup, ForeignKeyOption } from '../../../../../shell/types';
+} from '#app/shell/__tests__/harness';
+import type { ActiveRow, ForeignKeyLookup, ForeignKeyOption } from '#app/shell/types';
 import rowDetail from '../feature';
 import catalog from '../locales/en.json';
 

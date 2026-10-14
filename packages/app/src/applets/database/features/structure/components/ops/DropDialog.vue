@@ -3,11 +3,11 @@ import type { EngineId, ObjectRef, StructureOperation } from '@suite/contracts';
 import { CommonCheckbox, CommonLabel } from '@suite/ui-kit';
 import { computed, shallowRef } from 'vue';
 
-import { useFeature, useT } from '../../composables/context';
-import { plain, sameObject } from '../../types';
+import { useFeature, useT } from '#app/applets/database/features/structure/composables/context';
+import { plain, sameObject } from '#app/applets/database/features/structure/types';
 import ReviewDialog from '../ReviewDialog.vue';
-import type { ConnectionLabel } from '../../composables/labels';
-import { objectTitle } from '../../composables/labels';
+import type { ConnectionLabel } from '#app/applets/database/features/structure/composables/labels';
+import { objectTitle } from '#app/applets/database/features/structure/composables/labels';
 
 // Drop (WP 2.4 item 5): any object, schema or database, through dropObject; "cascade" where the engine has it.
 // The title names the object and the connection (spec 03 §8); production asks for the typed name on apply.

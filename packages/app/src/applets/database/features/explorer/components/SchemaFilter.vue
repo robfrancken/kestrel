@@ -7,7 +7,7 @@ import {
   CommonPopoverContent,
   CommonPopoverTrigger,
 } from '@suite/ui-kit';
-import { ICONS } from '../../../../../shared/icons';
+import { ICONS } from '#app/shared/icons';
 import { useI18n } from 'vue-i18n';
 
 import { useExplorerStore } from '../stores/explorer';

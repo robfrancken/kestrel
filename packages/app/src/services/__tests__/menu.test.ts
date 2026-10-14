@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { appFeature } from '../../shell/app-feature';
-import { buildRegistry } from '../../shell/registry';
+import { appFeature } from '#app/shell/app-feature';
+import { buildRegistry } from '#app/shell/registry';
 import { createCommands } from '../commands';
 import { createContextKeys } from '../context-keys';
 import { buildKeymap } from '../keybindings';

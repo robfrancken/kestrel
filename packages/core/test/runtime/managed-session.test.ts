@@ -7,7 +7,7 @@ import {
 } from '@suite/driver-api';
 import { describe, expect, it } from 'vitest';
 
-import { createManagedSession } from '../../src/runtime/managed-session';
+import { createManagedSession } from '#core/runtime/managed-session';
 import { recordingEvents } from './fakes';
 
 /** A write the FakeDriver understands (it refuses writes on a read-only session). */

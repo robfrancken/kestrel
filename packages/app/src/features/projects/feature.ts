@@ -1,7 +1,7 @@
 import { suiteError, type TimelineFilter } from '@suite/contracts';
 import { FolderOpen, FolderKanban, History, Layers } from '@lucide/vue';
 
-import { defineFeature, type FeatureContext, type HandoffArgs } from '../../shell/types';
+import { defineFeature, type FeatureContext, type HandoffArgs } from '#app/shell/types';
 import { manageProjects, openFolderAsProject } from './composables/actions';
 import { useProjectsFlag } from './composables/flag';
 import { listenForProjectsPrompts } from './composables/prompts';

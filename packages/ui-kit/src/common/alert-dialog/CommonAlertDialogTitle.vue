@@ -4,7 +4,7 @@ import type { AlertDialogTitleProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/alert-dialog/AlertDialogTitle.vue';
+import Inner from '#ui-kit/ui/alert-dialog/AlertDialogTitle.vue';
 
 defineOptions({ name: 'CommonAlertDialogTitle', inheritAttrs: false });
 const props = defineProps<AlertDialogTitleProps & { class?: HTMLAttributes['class'] }>();

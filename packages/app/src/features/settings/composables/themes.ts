@@ -2,7 +2,7 @@ import type { ResolvedTheme, ThemeId, ThemeKind, ThemeProblem } from '@suite/con
 import { BUILTIN_THEMES, READY_THEME_IDS } from '@suite/ui-kit/themes';
 import { computed, onScopeDispose, shallowRef, type ComputedRef } from 'vue';
 
-import { useShell } from '../../../shell/use-shell';
+import { useShell } from '#app/shell/use-shell';
 
 // The themes Settings offers as cards (theming design §3, §5): the built-ins, except the five whose palettes arrive
 // with design-language D5, then the custom themes the core lists, each with its resolved colours and problems. The

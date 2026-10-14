@@ -2,7 +2,7 @@ import type { ExportSource, ObjectRef } from '@suite/contracts';
 import { defineStore } from 'pinia';
 import { shallowRef } from 'vue';
 
-import type { Failure } from '../../../../../shared/failure';
+import type { Failure } from '#app/shared/failure';
 
 // Which of the feature's dialogs is open. One at a time: each command replaces whatever was showing.
 

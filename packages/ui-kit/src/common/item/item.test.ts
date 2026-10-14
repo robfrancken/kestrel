@@ -2,16 +2,16 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerItem from '../../ui/item/Item.vue';
-import InnerItemActions from '../../ui/item/ItemActions.vue';
-import InnerItemContent from '../../ui/item/ItemContent.vue';
-import InnerItemDescription from '../../ui/item/ItemDescription.vue';
-import InnerItemFooter from '../../ui/item/ItemFooter.vue';
-import InnerItemGroup from '../../ui/item/ItemGroup.vue';
-import InnerItemHeader from '../../ui/item/ItemHeader.vue';
-import InnerItemMedia from '../../ui/item/ItemMedia.vue';
-import InnerItemSeparator from '../../ui/item/ItemSeparator.vue';
-import InnerItemTitle from '../../ui/item/ItemTitle.vue';
+import InnerItem from '#ui-kit/ui/item/Item.vue';
+import InnerItemActions from '#ui-kit/ui/item/ItemActions.vue';
+import InnerItemContent from '#ui-kit/ui/item/ItemContent.vue';
+import InnerItemDescription from '#ui-kit/ui/item/ItemDescription.vue';
+import InnerItemFooter from '#ui-kit/ui/item/ItemFooter.vue';
+import InnerItemGroup from '#ui-kit/ui/item/ItemGroup.vue';
+import InnerItemHeader from '#ui-kit/ui/item/ItemHeader.vue';
+import InnerItemMedia from '#ui-kit/ui/item/ItemMedia.vue';
+import InnerItemSeparator from '#ui-kit/ui/item/ItemSeparator.vue';
+import InnerItemTitle from '#ui-kit/ui/item/ItemTitle.vue';
 import CommonItem from './CommonItem.vue';
 import CommonItemActions from './CommonItemActions.vue';
 import CommonItemContent from './CommonItemContent.vue';

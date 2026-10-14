@@ -2,7 +2,7 @@ import { readFileSync, rmSync } from 'node:fs';
 
 import { describe, expect, it, vi } from 'vitest';
 
-import { projectFilePath } from '../../src/projects/file';
+import { projectFilePath } from '#core/projects/file';
 import { useCore } from './core';
 import { putProjectFile, serverDraft } from './projects';
 

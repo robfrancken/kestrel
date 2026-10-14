@@ -4,7 +4,7 @@ import type { PrimitiveProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/pin-input/PinInputGroup.vue';
+import Inner from '#ui-kit/ui/pin-input/PinInputGroup.vue';
 
 defineOptions({ name: 'CommonPinInputGroup', inheritAttrs: false });
 const props = defineProps<PrimitiveProps & { class?: HTMLAttributes['class'] }>();

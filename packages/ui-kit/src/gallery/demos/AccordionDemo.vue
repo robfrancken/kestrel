@@ -4,7 +4,7 @@ import {
   CommonAccordionContent,
   CommonAccordionItem,
   CommonAccordionTrigger,
-} from '../../common';
+} from '#ui-kit/common';
 </script>
 
 <template>

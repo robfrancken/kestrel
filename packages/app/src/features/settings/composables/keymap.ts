@@ -6,7 +6,7 @@ import {
   parseChord,
   type Keymap,
   type Platform,
-} from '../../../services/keybindings';
+} from '#app/services/keybindings';
 
 // The keymap editor's logic (WP 2.7 item 4): rows for every registered command, recording a combination as a
 // binding spec, and the overrides each action writes to `keymap.overrides`.

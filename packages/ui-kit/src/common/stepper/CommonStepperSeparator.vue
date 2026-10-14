@@ -4,7 +4,7 @@ import type { StepperSeparatorProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/stepper/StepperSeparator.vue';
+import Inner from '#ui-kit/ui/stepper/StepperSeparator.vue';
 
 defineOptions({ name: 'CommonStepperSeparator', inheritAttrs: false });
 const props = defineProps<StepperSeparatorProps & { class?: HTMLAttributes['class'] }>();

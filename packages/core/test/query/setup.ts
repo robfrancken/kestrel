@@ -6,12 +6,12 @@ import type { ConnectionConfig, EventPayload, RoutedEvent } from '@suite/contrac
 import { createFakeDriver, type DriverDescriptor, type FakeDriver } from '@suite/driver-api';
 import { afterEach, vi } from 'vitest';
 
-import { createMemoryStore, silentLogger } from '../../src';
-import { createRuntime } from '../../src/runtime';
-import { runtimeInternals } from '../../src/runtime/internals';
-import { createQueryRunner, type QueryRunner, type RunParams } from '../../src/runtime/query/runner';
-import { createDriverRegistry } from '../../src/server/drivers';
-import type { AppStore } from '../../src/store/types';
+import { createMemoryStore, silentLogger } from '#core/index';
+import { createRuntime } from '#core/runtime';
+import { runtimeInternals } from '#core/runtime/internals';
+import { createQueryRunner, type QueryRunner, type RunParams } from '#core/runtime/query/runner';
+import { createDriverRegistry } from '#core/server/drivers';
+import type { AppStore } from '#core/store/types';
 import { connectionConfig, fakeMain, recordingEvents, windowA } from '../runtime/fakes';
 
 // A connection runtime with one open FakeDriver connection, and a query runner on it.

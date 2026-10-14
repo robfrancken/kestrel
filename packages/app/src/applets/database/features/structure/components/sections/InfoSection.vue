@@ -3,8 +3,8 @@ import type { TableStructure } from '@suite/contracts';
 
 import { CommonTextarea } from '@suite/ui-kit';
 
-import { useT } from '../../composables/context';
-import type { StagedEditor } from '../../stores/staged';
+import { useT } from '#app/applets/database/features/structure/composables/context';
+import type { StagedEditor } from '#app/applets/database/features/structure/stores/staged';
 
 // Info (WP 2.4 item 1): the engine's facts about the table (TableStructure.info) and its comment, editable on tables.
 const props = defineProps<{ structure: TableStructure; editor?: StagedEditor | null }>();

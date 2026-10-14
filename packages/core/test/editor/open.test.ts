@@ -5,9 +5,9 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { openInEditor, type SpawnLike } from '../../src/editor/open';
-import { createMemoryStore } from '../../src/store/memory';
-import type { AppStore, ProjectRecordData } from '../../src/store/types';
+import { openInEditor, type SpawnLike } from '#core/editor/open';
+import { createMemoryStore } from '#core/store/memory';
+import type { AppStore, ProjectRecordData } from '#core/store/types';
 
 // app.openInEditor (suite principles §5.3): the user's editor command, spawned detached without a shell; paths map
 // from Project roots and never leave them.

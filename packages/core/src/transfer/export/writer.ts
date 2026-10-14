@@ -1,7 +1,7 @@
 import type { CellValue, ExportFormat, ExportOptions } from '@suite/contracts';
 import type { Dialect } from '@suite/driver-api';
 
-import { createFormatter, type RowFormat, type RowFormatter } from '../../formats';
+import { createFormatter, type RowFormat, type RowFormatter } from '#core/formats';
 
 export { createTempFileWriter, type TempFileWriter } from '../io';
 

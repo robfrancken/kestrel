@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/table/TableBody.vue';
+import Inner from '#ui-kit/ui/table/TableBody.vue';
 
 defineOptions({ name: 'CommonTableBody', inheritAttrs: false });
 const props = defineProps<{

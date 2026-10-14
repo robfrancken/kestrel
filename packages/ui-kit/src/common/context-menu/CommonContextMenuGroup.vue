@@ -3,7 +3,7 @@
 import type { ContextMenuGroupProps } from 'reka-ui';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/context-menu/ContextMenuGroup.vue';
+import Inner from '#ui-kit/ui/context-menu/ContextMenuGroup.vue';
 
 defineOptions({ name: 'CommonContextMenuGroup', inheritAttrs: false });
 const props = defineProps<ContextMenuGroupProps>();

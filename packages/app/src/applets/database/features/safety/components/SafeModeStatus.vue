@@ -15,9 +15,9 @@ import {
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { useConnectionsStore } from '../../../../../shell/stores/connections';
-import { useSettingsStore } from '../../../../../shell/stores/settings';
-import { useShell } from '../../../../../shell/use-shell';
+import { useConnectionsStore } from '#app/shell/stores/connections';
+import { useSettingsStore } from '#app/shell/stores/settings';
+import { useShell } from '#app/shell/use-shell';
 import { effectiveLevel, LEVELS, levelKey } from '../composables/levels';
 import { statusMenuOpen } from '../composables/safety';
 import SafeModeHelp from './SafeModeHelp.vue';

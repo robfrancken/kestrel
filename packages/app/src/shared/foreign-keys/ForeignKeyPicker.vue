@@ -10,7 +10,7 @@ import {
 } from '@suite/ui-kit';
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useId, useTemplateRef } from 'vue';
 
-import type { ForeignKeyLookup, ForeignKeyOption } from '../../shell/types';
+import type { ForeignKeyLookup, ForeignKeyOption } from '#app/shell/types';
 import { cellText, cutText } from './cell-text';
 import { fill, type ForeignKeyPickerLabels } from './labels';
 import PickerFooter from './PickerFooter.vue';

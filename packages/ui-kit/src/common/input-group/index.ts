@@ -5,7 +5,7 @@ export { default as CommonInputGroupButton } from './CommonInputGroupButton.vue'
 export { default as CommonInputGroupInput } from './CommonInputGroupInput.vue';
 export { default as CommonInputGroupText } from './CommonInputGroupText.vue';
 export { default as CommonInputGroupTextarea } from './CommonInputGroupTextarea.vue';
-export { inputGroupAddonVariants as commonInputGroupAddonVariants } from '../../ui/input-group';
-export type { InputGroupVariants as CommonInputGroupVariants } from '../../ui/input-group';
-export { inputGroupButtonVariants as commonInputGroupButtonVariants } from '../../ui/input-group';
-export type { InputGroupButtonVariants as CommonInputGroupButtonVariants } from '../../ui/input-group';
+export { inputGroupAddonVariants as commonInputGroupAddonVariants } from '#ui-kit/ui/input-group';
+export type { InputGroupVariants as CommonInputGroupVariants } from '#ui-kit/ui/input-group';
+export { inputGroupButtonVariants as commonInputGroupButtonVariants } from '#ui-kit/ui/input-group';
+export type { InputGroupButtonVariants as CommonInputGroupButtonVariants } from '#ui-kit/ui/input-group';

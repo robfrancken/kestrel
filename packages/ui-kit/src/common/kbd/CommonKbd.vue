@@ -4,8 +4,8 @@ import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 import { computed } from 'vue';
 
-import { cn } from '../../lib/utils';
-import Inner from '../../ui/kbd/Kbd.vue';
+import { cn } from '#ui-kit/lib/utils';
+import Inner from '#ui-kit/ui/kbd/Kbd.vue';
 
 defineOptions({ name: 'CommonKbd', inheritAttrs: false });
 const props = defineProps<{

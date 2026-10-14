@@ -3,8 +3,8 @@ import { tmpdir } from 'node:os';
 
 import type { CodeRunEvent } from '@suite/contracts';
 
-import { buildScript, CODE_RUN_LIMITS, newMarker, type LoaderOptions } from '../../src/applets/code/script';
-import { createStreamParser } from '../../src/applets/code/stream';
+import { buildScript, CODE_RUN_LIMITS, newMarker, type LoaderOptions } from '#core/applets/code/script';
+import { createStreamParser } from '#core/applets/code/stream';
 
 // Test helper for the PHP loader (run-code design §7): pipes a built script to the local `php` and parses what it
 // prints with the run's stream parser, like the local runner does.

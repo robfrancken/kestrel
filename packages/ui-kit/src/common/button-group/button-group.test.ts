@@ -2,9 +2,9 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerButtonGroup from '../../ui/button-group/ButtonGroup.vue';
-import InnerButtonGroupSeparator from '../../ui/button-group/ButtonGroupSeparator.vue';
-import InnerButtonGroupText from '../../ui/button-group/ButtonGroupText.vue';
+import InnerButtonGroup from '#ui-kit/ui/button-group/ButtonGroup.vue';
+import InnerButtonGroupSeparator from '#ui-kit/ui/button-group/ButtonGroupSeparator.vue';
+import InnerButtonGroupText from '#ui-kit/ui/button-group/ButtonGroupText.vue';
 import CommonButtonGroup from './CommonButtonGroup.vue';
 import CommonButtonGroupSeparator from './CommonButtonGroupSeparator.vue';
 import CommonButtonGroupText from './CommonButtonGroupText.vue';

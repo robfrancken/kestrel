@@ -2,7 +2,7 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { createSqliteStore } from '../../src/store/sqlite';
+import { createSqliteStore } from '#core/store/sqlite';
 import { historyEntry, useStore } from './fixtures';
 
 // SQLite-only history behaviour: the time-ordered row key behind newest-first paging.

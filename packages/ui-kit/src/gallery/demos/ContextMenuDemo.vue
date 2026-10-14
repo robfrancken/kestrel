@@ -14,7 +14,7 @@ import {
   CommonContextMenuSubContent,
   CommonContextMenuSubTrigger,
   CommonContextMenuTrigger,
-} from '../../common';
+} from '#ui-kit/common';
 </script>
 
 <template>

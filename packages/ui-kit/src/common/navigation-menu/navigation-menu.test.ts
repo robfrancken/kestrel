@@ -2,14 +2,14 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerNavigationMenu from '../../ui/navigation-menu/NavigationMenu.vue';
-import InnerNavigationMenuContent from '../../ui/navigation-menu/NavigationMenuContent.vue';
-import InnerNavigationMenuIndicator from '../../ui/navigation-menu/NavigationMenuIndicator.vue';
-import InnerNavigationMenuItem from '../../ui/navigation-menu/NavigationMenuItem.vue';
-import InnerNavigationMenuLink from '../../ui/navigation-menu/NavigationMenuLink.vue';
-import InnerNavigationMenuList from '../../ui/navigation-menu/NavigationMenuList.vue';
-import InnerNavigationMenuTrigger from '../../ui/navigation-menu/NavigationMenuTrigger.vue';
-import InnerNavigationMenuViewport from '../../ui/navigation-menu/NavigationMenuViewport.vue';
+import InnerNavigationMenu from '#ui-kit/ui/navigation-menu/NavigationMenu.vue';
+import InnerNavigationMenuContent from '#ui-kit/ui/navigation-menu/NavigationMenuContent.vue';
+import InnerNavigationMenuIndicator from '#ui-kit/ui/navigation-menu/NavigationMenuIndicator.vue';
+import InnerNavigationMenuItem from '#ui-kit/ui/navigation-menu/NavigationMenuItem.vue';
+import InnerNavigationMenuLink from '#ui-kit/ui/navigation-menu/NavigationMenuLink.vue';
+import InnerNavigationMenuList from '#ui-kit/ui/navigation-menu/NavigationMenuList.vue';
+import InnerNavigationMenuTrigger from '#ui-kit/ui/navigation-menu/NavigationMenuTrigger.vue';
+import InnerNavigationMenuViewport from '#ui-kit/ui/navigation-menu/NavigationMenuViewport.vue';
 import CommonNavigationMenu from './CommonNavigationMenu.vue';
 import CommonNavigationMenuContent from './CommonNavigationMenuContent.vue';
 import CommonNavigationMenuIndicator from './CommonNavigationMenuIndicator.vue';

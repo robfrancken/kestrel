@@ -3,7 +3,7 @@
 import type { TooltipProviderProps } from 'reka-ui';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/tooltip/TooltipProvider.vue';
+import Inner from '#ui-kit/ui/tooltip/TooltipProvider.vue';
 
 defineOptions({ name: 'CommonTooltipProvider', inheritAttrs: false });
 const props = defineProps<TooltipProviderProps>();

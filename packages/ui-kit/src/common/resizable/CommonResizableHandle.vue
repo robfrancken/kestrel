@@ -4,7 +4,7 @@ import type { SplitterResizeHandleEmits, SplitterResizeHandleProps } from 'reka-
 import type { HTMLAttributes } from 'vue';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/resizable/ResizableHandle.vue';
+import Inner from '#ui-kit/ui/resizable/ResizableHandle.vue';
 
 defineOptions({ name: 'CommonResizableHandle', inheritAttrs: false });
 const props = defineProps<

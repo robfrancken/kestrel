@@ -4,8 +4,8 @@ import { CommonButton } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { useShell, useShellInternal } from '../../../../shell/use-shell';
-import { useSetting } from '../../composables/setting';
+import { useShell, useShellInternal } from '#app/shell/use-shell';
+import { useSetting } from '#app/features/settings/composables/setting';
 import LadderTable from './LadderTable.vue';
 import TeamFloors from './TeamFloors.vue';
 

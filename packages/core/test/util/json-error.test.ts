@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { jsonErrorOffset } from '../../src/util/json-error';
+import { jsonErrorOffset } from '#core/util/json-error';
 
 describe('jsonErrorOffset', () => {
   it('accepts valid JSON', () => {

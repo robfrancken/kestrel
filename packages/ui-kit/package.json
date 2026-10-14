@@ -9,6 +9,9 @@
     "./gallery": "./src/gallery/index.ts",
     "./themes": "./src/themes/index.ts"
   },
+  "imports": {
+    "#ui-kit/*": "./src/*"
+  },
   "scripts": {
     "typecheck": "vue-tsc --noEmit -p tsconfig.json",
     "ui:add": "node scripts/ui-add.mjs",

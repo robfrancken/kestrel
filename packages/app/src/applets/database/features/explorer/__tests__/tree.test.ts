@@ -1,7 +1,7 @@
 import type { ObjectKind, ObjectRef, SchemaNode } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { defineFeature } from '../../../../../shell/types';
+import { defineFeature } from '#app/shell/types';
 import { scopesToLoad, substringMatcher } from '../composables/filter';
 import { buildRows, defaultAction, groupKinds, type TreeRow } from '../composables/tree-model';
 import { createTypeahead } from '../composables/typeahead';

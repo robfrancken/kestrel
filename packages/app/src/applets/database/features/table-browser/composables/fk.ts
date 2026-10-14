@@ -14,13 +14,13 @@ import {
   rowReference,
   type ReferenceBlock,
   type ResolvedReference,
-} from '../../../../../shared/foreign-keys';
+} from '#app/shared/foreign-keys';
 import type {
   FeatureContext,
   ForeignKeyLookup,
   ForeignKeyOption,
   RowReference,
-} from '../../../../../shell/types';
+} from '#app/shell/types';
 import type { TableTabController } from '../stores/table-tabs';
 import { plain } from '../types';
 

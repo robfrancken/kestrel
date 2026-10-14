@@ -11,8 +11,8 @@ import { Ban } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { useConnectionsStore } from '../../../../../../shell/stores/connections';
-import { useConnectionDraftStore } from '../../stores/draft';
+import { useConnectionsStore } from '#app/shell/stores/connections';
+import { useConnectionDraftStore } from '#app/applets/database/features/connections/stores/draft';
 
 // Name, group, color, environment and safe-mode level (WP 1.11 scope item 2). Safe mode defaults to the
 // environment's level; changing it beyond that is WP 2.6's.

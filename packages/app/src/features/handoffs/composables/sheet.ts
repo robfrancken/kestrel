@@ -3,7 +3,7 @@ import type { DeepLink, DeepLinkProblem, HandoffEnvelope } from '@suite/contract
 import { defineStore } from 'pinia';
 import { shallowRef } from 'vue';
 
-import type { FeatureContext, LinkPresenter, LinkRequest } from '../../../shell/types';
+import type { FeatureContext, LinkPresenter, LinkRequest } from '#app/shell/types';
 import { resolveLink, type Choices, type Resolution } from './resolve';
 
 // The link confirmation sheet (suite principles §5.2): the presenter the shell hands every validated link to. A link

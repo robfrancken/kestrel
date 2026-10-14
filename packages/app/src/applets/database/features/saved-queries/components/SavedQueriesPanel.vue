@@ -5,9 +5,9 @@ import { refDebounced } from '@vueuse/core';
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import EmptyState from '../../../../../shared/components/EmptyState.vue';
-import { useConnectionsStore } from '../../../../../shell/stores/connections';
-import { useShell } from '../../../../../shell/use-shell';
+import EmptyState from '#app/shared/components/EmptyState.vue';
+import { useConnectionsStore } from '#app/shell/stores/connections';
+import { useShell } from '#app/shell/use-shell';
 import { useLibrary } from '../composables/host';
 import { buildTree, flattenTree, folderOptions } from '../composables/library';
 import FolderTree from './FolderTree.vue';

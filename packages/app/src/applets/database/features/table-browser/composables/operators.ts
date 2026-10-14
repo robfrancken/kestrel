@@ -1,6 +1,6 @@
 import type { CellKind, CellValue, FilterCondition, FilterGroup, FilterOperator } from '@suite/contracts';
 
-import { parseCellText, type PasteErrorCode } from '../../../../../shared/edits';
+import { parseCellText, type PasteErrorCode } from '#app/shared/edits';
 
 // The filter model (spec 02 §2.6, WP 2.2 item 4): which operators each column kind offers, what value each takes,
 // turning typed text into CellValues without losing precision, and quick filters.

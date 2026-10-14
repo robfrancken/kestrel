@@ -10,8 +10,8 @@ import {
 } from '@suite/contracts';
 import { classify } from '@suite/sql-tools';
 
-import { runtimeInternals } from '../../runtime/internals';
-import type { CoreServices, InternalSessionKey, OriginPort } from '../../services';
+import { runtimeInternals } from '#core/runtime/internals';
+import type { CoreServices, InternalSessionKey, OriginPort } from '#core/services';
 import { jobSession } from '../common';
 import { ioError } from '../io';
 import { moreStatementsNotShown, summarizeSqlFile } from '../sql-file/summary';

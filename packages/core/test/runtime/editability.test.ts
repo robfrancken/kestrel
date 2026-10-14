@@ -1,7 +1,7 @@
 import type { ColumnMeta, ObjectRef } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { decideEditability, fromRelation, joinsSources, resultSource } from '../../src/runtime/editability';
+import { decideEditability, fromRelation, joinsSources, resultSource } from '#core/runtime/editability';
 
 // Editability of a query result (WP 3.1, spec 02 §2.5): one source table, its key present, no computed columns, and
 // a connection that isn't read-only.

@@ -4,7 +4,7 @@ import type { MenubarRadioItemEmits, MenubarRadioItemProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/menubar/MenubarRadioItem.vue';
+import Inner from '#ui-kit/ui/menubar/MenubarRadioItem.vue';
 
 defineOptions({ name: 'CommonMenubarRadioItem', inheritAttrs: false });
 const props = defineProps<MenubarRadioItemProps & { class?: HTMLAttributes['class'] }>();

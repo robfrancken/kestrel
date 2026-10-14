@@ -4,7 +4,7 @@ import type { AccordionContentProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/accordion/AccordionContent.vue';
+import Inner from '#ui-kit/ui/accordion/AccordionContent.vue';
 
 defineOptions({ name: 'CommonAccordionContent', inheritAttrs: false });
 const props = defineProps<AccordionContentProps & { class?: HTMLAttributes['class'] }>();

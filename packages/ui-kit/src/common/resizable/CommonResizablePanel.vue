@@ -3,7 +3,7 @@
 import type { SplitterPanelEmits, SplitterPanelProps } from 'reka-ui';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/resizable/ResizablePanel.vue';
+import Inner from '#ui-kit/ui/resizable/ResizablePanel.vue';
 
 defineOptions({ name: 'CommonResizablePanel', inheritAttrs: false });
 const props = defineProps<SplitterPanelProps>();

@@ -1,6 +1,6 @@
 import { BookMarked } from '@lucide/vue';
 
-import { defineFeature, type FeatureContext } from '../../../../shell/types';
+import { defineFeature, type FeatureContext } from '#app/shell/types';
 import { attach, openSaveDialog, type SaveDialogArgs } from './composables/host';
 
 // Saved queries (WP 2.3 item 8): a right panel with a folder tree, and the "Save query" dialog the query feature

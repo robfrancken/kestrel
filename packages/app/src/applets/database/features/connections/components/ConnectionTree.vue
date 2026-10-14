@@ -14,11 +14,11 @@ import { ChevronDown, ChevronRight, Folder, MoreHorizontal } from '@lucide/vue';
 import { computed, nextTick, shallowRef, useId } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import ConnectionColorDot from '../../../../../shared/components/ConnectionColorDot.vue';
-import EngineIcon from '../../../../../shared/components/EngineIcon.vue';
-import EnvironmentBadge from '../../../../../shared/components/EnvironmentBadge.vue';
-import ErrorDialog from '../../../../../shared/components/ErrorDialog.vue';
-import type { Failure } from '../../../../../shared/failure';
+import ConnectionColorDot from '#app/shared/components/ConnectionColorDot.vue';
+import EngineIcon from '#app/shared/components/EngineIcon.vue';
+import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
+import ErrorDialog from '#app/shared/components/ErrorDialog.vue';
+import type { Failure } from '#app/shared/failure';
 import type { ConnectionActions } from '../composables/actions';
 import { relativeTime, targetOf } from '../composables/format';
 import { useMenuEntries } from '../composables/menus';

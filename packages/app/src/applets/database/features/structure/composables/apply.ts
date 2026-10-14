@@ -6,7 +6,7 @@ import {
 } from '@suite/contracts';
 import { shallowRef, type ShallowRef } from 'vue';
 
-import type { FeatureContext } from '../../../../../shell/types';
+import type { FeatureContext } from '#app/shell/types';
 import { plain } from '../types';
 
 // Review, then apply (WP 2.4 item 3, spec 02 §5.13–5.14). The review dialog showing structure.preview is the user's

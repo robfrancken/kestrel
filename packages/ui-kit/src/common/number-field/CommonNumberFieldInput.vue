@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/number-field/NumberFieldInput.vue';
+import Inner from '#ui-kit/ui/number-field/NumberFieldInput.vue';
 
 defineOptions({ name: 'CommonNumberFieldInput', inheritAttrs: false });
 const props = defineProps<{

@@ -3,7 +3,7 @@
 import type { MenubarMenuProps } from 'reka-ui';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/menubar/MenubarMenu.vue';
+import Inner from '#ui-kit/ui/menubar/MenubarMenu.vue';
 
 defineOptions({ name: 'CommonMenubarMenu', inheritAttrs: false });
 const props = defineProps<MenubarMenuProps>();

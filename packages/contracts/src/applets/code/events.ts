@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { event } from '../../catalog';
+import { event } from '#contracts/catalog';
 import { CodeTraceFrameSchema, CodeValueNodeSchema, type CodeTraceFrame, type CodeValueNode } from './values';
 
 // Run-code design §3.3–§3.4 and §5: what a run streams to the window that started it, one event per framed line.

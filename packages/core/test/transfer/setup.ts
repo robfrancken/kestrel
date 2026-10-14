@@ -7,8 +7,8 @@ import type { CoreClient } from '@suite/rpc';
 import Database from 'better-sqlite3';
 import { afterEach } from 'vitest';
 
-import { createMemoryStore, silentLogger, startCore, type CoreHandle } from '../../src';
-import type { OriginPort } from '../../src/services';
+import { createMemoryStore, silentLogger, startCore, type CoreHandle } from '#core/index';
+import type { OriginPort } from '#core/services';
 import { connectWindow } from '../safety/core';
 import { connectionConfig, fakeMain } from '../runtime/fakes';
 

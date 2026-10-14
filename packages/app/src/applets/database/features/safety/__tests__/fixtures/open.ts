@@ -1,5 +1,5 @@
-import type { MountedApp } from '../../../../../../shell/mount';
-import { openConnection } from '../../../../../../shell/__tests__/harness';
+import type { MountedApp } from '#app/shell/mount';
+import { openConnection } from '#app/shell/__tests__/harness';
 
 /** Opens a fixture connection, accepting SSH host keys once (prod-eu) and typing a password (dev-maria asks). */
 export async function openAccepting(app: MountedApp, id: string): Promise<void> {

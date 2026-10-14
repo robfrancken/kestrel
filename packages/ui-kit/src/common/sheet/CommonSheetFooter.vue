@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/sheet/SheetFooter.vue';
+import Inner from '#ui-kit/ui/sheet/SheetFooter.vue';
 
 defineOptions({ name: 'CommonSheetFooter', inheritAttrs: false });
 const props = defineProps<{ class?: HTMLAttributes['class'] }>();

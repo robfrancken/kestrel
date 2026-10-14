@@ -5,17 +5,17 @@ import { CommonButton, CommonInput } from '@suite/ui-kit';
 import { computed, onBeforeUnmount, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ReviewDialog, type ReviewLabels } from '../../../../../shared/edits';
+import { ReviewDialog, type ReviewLabels } from '#app/shared/edits';
 import {
   applyLayout,
   createViewSource,
   emptyLayout,
   mapRanges,
   type ColumnLayout,
-} from '../../../../../shared/grid/column-layout';
-import { gridLabels } from '../../../../../shared/grid/labels';
-import type { MenuContext } from '../../../../../shell/types';
-import { useShellInternal } from '../../../../../shell/use-shell';
+} from '#app/shared/grid/column-layout';
+import { gridLabels } from '#app/shared/grid/labels';
+import type { MenuContext } from '#app/shell/types';
+import { useShellInternal } from '#app/shell/use-shell';
 import { formatCount } from '../composables/display';
 import type { ResultEntry } from '../composables/run-events';
 import type { QueryTab } from '../composables/tab-controller';

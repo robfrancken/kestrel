@@ -2,17 +2,17 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerCombobox from '../../ui/combobox/Combobox.vue';
-import InnerComboboxAnchor from '../../ui/combobox/ComboboxAnchor.vue';
-import InnerComboboxEmpty from '../../ui/combobox/ComboboxEmpty.vue';
-import InnerComboboxGroup from '../../ui/combobox/ComboboxGroup.vue';
-import InnerComboboxInput from '../../ui/combobox/ComboboxInput.vue';
-import InnerComboboxItem from '../../ui/combobox/ComboboxItem.vue';
-import InnerComboboxItemIndicator from '../../ui/combobox/ComboboxItemIndicator.vue';
-import InnerComboboxList from '../../ui/combobox/ComboboxList.vue';
-import InnerComboboxSeparator from '../../ui/combobox/ComboboxSeparator.vue';
-import InnerComboboxTrigger from '../../ui/combobox/ComboboxTrigger.vue';
-import InnerComboboxViewport from '../../ui/combobox/ComboboxViewport.vue';
+import InnerCombobox from '#ui-kit/ui/combobox/Combobox.vue';
+import InnerComboboxAnchor from '#ui-kit/ui/combobox/ComboboxAnchor.vue';
+import InnerComboboxEmpty from '#ui-kit/ui/combobox/ComboboxEmpty.vue';
+import InnerComboboxGroup from '#ui-kit/ui/combobox/ComboboxGroup.vue';
+import InnerComboboxInput from '#ui-kit/ui/combobox/ComboboxInput.vue';
+import InnerComboboxItem from '#ui-kit/ui/combobox/ComboboxItem.vue';
+import InnerComboboxItemIndicator from '#ui-kit/ui/combobox/ComboboxItemIndicator.vue';
+import InnerComboboxList from '#ui-kit/ui/combobox/ComboboxList.vue';
+import InnerComboboxSeparator from '#ui-kit/ui/combobox/ComboboxSeparator.vue';
+import InnerComboboxTrigger from '#ui-kit/ui/combobox/ComboboxTrigger.vue';
+import InnerComboboxViewport from '#ui-kit/ui/combobox/ComboboxViewport.vue';
 import { ComboboxCancel as InnerComboboxCancel } from 'reka-ui';
 import CommonCombobox from './CommonCombobox.vue';
 import CommonComboboxAnchor from './CommonComboboxAnchor.vue';

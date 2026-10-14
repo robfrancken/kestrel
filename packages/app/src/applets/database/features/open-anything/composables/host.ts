@@ -1,8 +1,8 @@
 import { suiteError } from '@suite/contracts';
 import { createVNode, inject, render, type App, type Component } from 'vue';
 
-import { SHELL_KEY } from '../../../../../shell/use-shell';
-import type { FeatureContext } from '../../../../../shell/types';
+import { SHELL_KEY } from '#app/shell/use-shell';
+import type { FeatureContext } from '#app/shell/types';
 
 // The shell has no overlay slot a feature can use while no connection is open (the status bar shows only with a
 // connection, the welcome view belongs to the connections feature), and Open Anything must work then, to open a

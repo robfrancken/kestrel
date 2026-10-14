@@ -15,7 +15,7 @@ import {
   CommonMenubarSubContent,
   CommonMenubarSubTrigger,
   CommonMenubarTrigger,
-} from '../../common';
+} from '#ui-kit/common';
 </script>
 
 <template>

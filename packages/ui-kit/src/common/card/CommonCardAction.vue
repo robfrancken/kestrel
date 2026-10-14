@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/card/CardAction.vue';
+import Inner from '#ui-kit/ui/card/CardAction.vue';
 
 defineOptions({ name: 'CommonCardAction', inheritAttrs: false });
 const props = defineProps<{

@@ -2,13 +2,13 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerCard from '../../ui/card/Card.vue';
-import InnerCardAction from '../../ui/card/CardAction.vue';
-import InnerCardContent from '../../ui/card/CardContent.vue';
-import InnerCardDescription from '../../ui/card/CardDescription.vue';
-import InnerCardFooter from '../../ui/card/CardFooter.vue';
-import InnerCardHeader from '../../ui/card/CardHeader.vue';
-import InnerCardTitle from '../../ui/card/CardTitle.vue';
+import InnerCard from '#ui-kit/ui/card/Card.vue';
+import InnerCardAction from '#ui-kit/ui/card/CardAction.vue';
+import InnerCardContent from '#ui-kit/ui/card/CardContent.vue';
+import InnerCardDescription from '#ui-kit/ui/card/CardDescription.vue';
+import InnerCardFooter from '#ui-kit/ui/card/CardFooter.vue';
+import InnerCardHeader from '#ui-kit/ui/card/CardHeader.vue';
+import InnerCardTitle from '#ui-kit/ui/card/CardTitle.vue';
 import CommonCard from './CommonCard.vue';
 import CommonCardAction from './CommonCardAction.vue';
 import CommonCardContent from './CommonCardContent.vue';

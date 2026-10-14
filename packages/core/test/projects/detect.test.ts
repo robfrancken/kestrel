@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { detectProject } from '../../src/projects/detect';
+import { detectProject } from '#core/projects/detect';
 
 // Suite integration design §3.1: facts detected from a folder, reading files only.
 

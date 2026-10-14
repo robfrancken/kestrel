@@ -2,8 +2,11 @@
 import type { ExternalSource } from '@suite/contracts';
 import { CommonButton } from '@suite/ui-kit';
 
-import type { DetectedSource, ImportWizard } from '../../composables/use-import-wizard';
-import { useWizardT } from '../../composables/wizard-host';
+import type {
+  DetectedSource,
+  ImportWizard,
+} from '#app/applets/database/features/import-connections/composables/use-import-wizard';
+import { useWizardT } from '#app/applets/database/features/import-connections/composables/wizard-host';
 
 // Step 1: the detected sources with their counts, and "Choose file…" for a non-default location.
 defineProps<{ wizard: ImportWizard }>();

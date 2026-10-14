@@ -2,7 +2,7 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards, expectWrapperDefaults } from '../../../test/wrapper-check';
-import InnerToggle from '../../ui/toggle/Toggle.vue';
+import InnerToggle from '#ui-kit/ui/toggle/Toggle.vue';
 import CommonToggle from './CommonToggle.vue';
 
 describe('toggle wrappers', () => {

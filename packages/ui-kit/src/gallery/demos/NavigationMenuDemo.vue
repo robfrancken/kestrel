@@ -8,7 +8,7 @@ import {
   CommonNavigationMenuList,
   CommonNavigationMenuTrigger,
   CommonNavigationMenuViewport,
-} from '../../common';
+} from '#ui-kit/common';
 </script>
 
 <template>

@@ -3,7 +3,7 @@
 import type { DialogRootEmits, DialogRootProps } from 'reka-ui';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/command/CommandDialog.vue';
+import Inner from '#ui-kit/ui/command/CommandDialog.vue';
 
 defineOptions({ name: 'CommonCommandDialog', inheritAttrs: false });
 const props = defineProps<

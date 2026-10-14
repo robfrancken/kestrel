@@ -4,7 +4,7 @@ import type { PrimitiveProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/breadcrumb/BreadcrumbLink.vue';
+import Inner from '#ui-kit/ui/breadcrumb/BreadcrumbLink.vue';
 
 defineOptions({ name: 'CommonBreadcrumbLink', inheritAttrs: false });
 const props = defineProps<PrimitiveProps & { class?: HTMLAttributes['class'] }>();

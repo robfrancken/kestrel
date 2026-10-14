@@ -5,9 +5,9 @@ import {
   type CodeEnvironmentSettings,
 } from '@suite/contracts';
 
-import { readProjectFile, writeProjectFileSection } from '../../projects/file';
-import type { ProjectsService } from '../../projects/service';
-import type { CoreServices } from '../../services';
+import { readProjectFile, writeProjectFileSection } from '#core/projects/file';
+import type { ProjectsService } from '#core/projects/service';
+import type { CoreServices } from '#core/services';
 import { environmentTarget } from './targets';
 
 // code.environments.* (run-code design §3.3, §10): each environment's target as planRun sees it, and edits to one

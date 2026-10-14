@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
 
-import type { SettingsSectionDefinition } from '../../../shell/types';
+import type { SettingsSectionDefinition } from '#app/shell/types';
 import { useSettingText } from '../composables/search';
 
 // The section list on the left (WP 2.7 item 1). Up and Down move between sections.

@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/table/TableFooter.vue';
+import Inner from '#ui-kit/ui/table/TableFooter.vue';
 
 defineOptions({ name: 'CommonTableFooter', inheritAttrs: false });
 const props = defineProps<{

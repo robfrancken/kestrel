@@ -8,12 +8,12 @@ import {
 } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { createProjectsService } from '../../src/projects/service';
-import { createPromptManager } from '../../src/runtime/prompts';
-import { createProtection } from '../../src/runtime/protection';
-import { createMemoryStore } from '../../src/store/memory';
-import { timelineApprovalRecorder } from '../../src/timeline/approvals';
-import { createTimelineService } from '../../src/timeline/service';
+import { createProjectsService } from '#core/projects/service';
+import { createPromptManager } from '#core/runtime/prompts';
+import { createProtection } from '#core/runtime/protection';
+import { createMemoryStore } from '#core/store/memory';
+import { timelineApprovalRecorder } from '#core/timeline/approvals';
+import { createTimelineService } from '#core/timeline/service';
 import { recordingEvents, recordingLogger, windowA } from '../runtime/fakes';
 
 // Approvals and blocks on protected Project environments go to the Project's timeline (suite principles §4.4, §6; F4

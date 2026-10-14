@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import type { TestApp } from '../../../shell/__tests__/harness';
+import type { TestApp } from '#app/shell/__tests__/harness';
 import { byTestId, mountSettingsApp, openSettings, resetDocument, settle, typeInto } from './helpers';
 
 // WP 2.7 item 6 and acceptance criterion 4: theme, density and fonts apply live, without a reload.

@@ -4,7 +4,7 @@ import type { RangeCalendarRootEmits, RangeCalendarRootProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/range-calendar/RangeCalendar.vue';
+import Inner from '#ui-kit/ui/range-calendar/RangeCalendar.vue';
 
 defineOptions({ name: 'CommonRangeCalendar', inheritAttrs: false });
 const props = defineProps<RangeCalendarRootProps & { class?: HTMLAttributes['class'] }>();

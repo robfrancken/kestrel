@@ -1,7 +1,7 @@
 import type { TimelineEvent } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import type { ProjectRecordData } from '../../src/store/types';
+import type { ProjectRecordData } from '#core/store/types';
 import { STORES, useStore } from './fixtures';
 
 // Suite principles §6: the Project timeline's rows, in both stores.

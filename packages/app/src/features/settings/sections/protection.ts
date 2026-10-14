@@ -1,4 +1,4 @@
-import type { SettingsSectionDefinition } from '../../../shell/types';
+import type { SettingsSectionDefinition } from '#app/shell/types';
 
 // Protected environments (suite principles §4.2): the safety ladder, one rung per environment tag and risk class, and
 // the active Project's team floors. protection.confirmTags is retired (migrated into safety.ladder by the core).

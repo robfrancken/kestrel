@@ -3,8 +3,8 @@ import { CommonBadge } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import EmptyState from '../../../../../shared/components/EmptyState.vue';
-import { useShell } from '../../../../../shell/use-shell';
+import EmptyState from '#app/shared/components/EmptyState.vue';
+import { useShell } from '#app/shell/use-shell';
 import ReferencedBySection from './ReferencedBySection.vue';
 import RowField from './RowField.vue';
 

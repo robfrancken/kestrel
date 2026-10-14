@@ -2,7 +2,7 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards, expectWrapperDefaults } from '../../../test/wrapper-check';
-import InnerButton from '../../ui/button/Button.vue';
+import InnerButton from '#ui-kit/ui/button/Button.vue';
 import CommonButton from './CommonButton.vue';
 
 describe('button wrappers', () => {

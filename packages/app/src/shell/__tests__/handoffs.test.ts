@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import databaseApplet from '../../applets/database/applet';
+import databaseApplet from '#app/applets/database/applet';
 import { buildRegistry } from '../registry';
 import { defineFeature, type CommandDefinition, type HandoffArgs } from '../types';
 import { labsApplet, labsCatalog, labsFeature } from './fixtures/labs';

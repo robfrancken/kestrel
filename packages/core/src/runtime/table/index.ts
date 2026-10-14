@@ -1,6 +1,6 @@
 import type { ObjectRef, ResultInfo, CellValue } from '@suite/contracts';
 
-import type { OriginPort, ResultStore, SafetyGate } from '../../services';
+import type { OriginPort, ResultStore, SafetyGate } from '#core/services';
 import type { RuntimeConnectionManager } from '../connection-manager';
 import type { SchemaService } from '../schema/service';
 import { count, type CountParams } from './count';

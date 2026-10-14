@@ -3,7 +3,7 @@
 import type { RangeCalendarGridBodyProps } from 'reka-ui';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/range-calendar/RangeCalendarGridBody.vue';
+import Inner from '#ui-kit/ui/range-calendar/RangeCalendarGridBody.vue';
 
 defineOptions({ name: 'CommonRangeCalendarGridBody', inheritAttrs: false });
 const props = defineProps<RangeCalendarGridBodyProps>();

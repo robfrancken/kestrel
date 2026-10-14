@@ -2,8 +2,8 @@ import type { ObjectRef } from '@suite/contracts';
 import { fakeSql } from '@suite/driver-api';
 import { describe, expect, it } from 'vitest';
 
-import { createTableService } from '../../src/runtime/table';
-import type { ResultStore } from '../../src/services';
+import { createTableService } from '#core/runtime/table';
+import type { ResultStore } from '#core/services';
 import { windowA } from '../runtime/fakes';
 import { setupData } from '../schema/setup';
 

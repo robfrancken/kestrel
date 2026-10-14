@@ -15,7 +15,7 @@ import {
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import type { DialogRequest } from '../../services/dialogs';
+import type { DialogRequest } from '#app/services/dialogs';
 import { useShellInternal } from '../use-shell';
 
 // Shows the DialogService's requests one at a time (spec 02 §9.3), including the default execution confirmation.

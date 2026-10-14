@@ -10,10 +10,10 @@ import {
 import { computed, shallowRef, useTemplateRef, watch, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { rankVerbs } from '../../services/commands';
-import { fuzzyMatch } from '../../services/fuzzy';
-import ShortcutHint from '../../shared/components/ShortcutHint.vue';
-import { useActiveOptionInView } from '../../shared/composables/listbox';
+import { rankVerbs } from '#app/services/commands';
+import { fuzzyMatch } from '#app/services/fuzzy';
+import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
+import { useActiveOptionInView } from '#app/shared/composables/listbox';
 import { useShellInternal } from '../use-shell';
 
 // The command palette (WP 0.4 item 7): fuzzy search over every available command, grouped by category, with

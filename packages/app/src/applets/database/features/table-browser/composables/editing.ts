@@ -2,8 +2,8 @@ import type { CellValue, EditValue, FilterOperator, RowRange } from '@suite/cont
 import type { GridColumn, GridMenuItem, GridTarget } from '@suite/grid';
 import { shallowRef, type ShallowRef } from 'vue';
 
-import { referencedRowTarget } from '../../../../../shared/foreign-keys';
-import type { FeatureContext } from '../../../../../shell/types';
+import { referencedRowTarget } from '#app/shared/foreign-keys';
+import type { FeatureContext } from '#app/shell/types';
 import type { TableTabController } from '../stores/table-tabs';
 import { plain } from '../types';
 import { mapRanges } from './copy';

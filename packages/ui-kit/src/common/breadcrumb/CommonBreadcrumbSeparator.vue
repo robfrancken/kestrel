@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/breadcrumb/BreadcrumbSeparator.vue';
+import Inner from '#ui-kit/ui/breadcrumb/BreadcrumbSeparator.vue';
 
 defineOptions({ name: 'CommonBreadcrumbSeparator', inheritAttrs: false });
 const props = defineProps<{

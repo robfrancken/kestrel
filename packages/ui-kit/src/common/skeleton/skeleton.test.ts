@@ -2,7 +2,7 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards, expectWrapperDefaults } from '../../../test/wrapper-check';
-import InnerSkeleton from '../../ui/skeleton/Skeleton.vue';
+import InnerSkeleton from '#ui-kit/ui/skeleton/Skeleton.vue';
 import CommonSkeleton from './CommonSkeleton.vue';
 
 describe('skeleton wrappers', () => {

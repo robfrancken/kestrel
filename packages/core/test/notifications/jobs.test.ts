@@ -5,11 +5,11 @@ import path from 'node:path';
 import { suiteError, type JobKind } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { createJobManager } from '../../src/jobs';
-import { createNotificationsService } from '../../src/notifications/service';
-import type { ConnectionManager } from '../../src/services';
-import { createMemoryStore } from '../../src/store/memory';
-import { runTool } from '../../src/transfer/tools/run';
+import { createJobManager } from '#core/jobs';
+import { createNotificationsService } from '#core/notifications/service';
+import type { ConnectionManager } from '#core/services';
+import { createMemoryStore } from '#core/store/memory';
+import { runTool } from '#core/transfer/tools/run';
 import { recordingEvents, recordingLogger, windowA } from '../runtime/fakes';
 
 // Long jobs post a notification when they finish or fail (suite principles §7): backup and restore always, other kinds

@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import type { CodeRunEvent, CodeValueNode } from '@suite/contracts';
 
-import { buildScript, CODE_RUN_LIMITS, newMarker } from '../../src/applets/code/script';
+import { buildScript, CODE_RUN_LIMITS, newMarker } from '#core/applets/code/script';
 import { hasPhp, runRawScript, runScript, type RunOptions, type ScriptRun } from './php';
 
 // Run-code design §3.2 and §7 "Loader": the PHP loader, run through the local `php` against the fixture apps.

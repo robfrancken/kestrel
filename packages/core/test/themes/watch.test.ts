@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { watchThemes, type ThemesWatcher } from '../../src/themes/watch';
+import { watchThemes, type ThemesWatcher } from '#core/themes/watch';
 
 // Theming design §5: the themes folder is watched with fs.watch, debounced per file.
 

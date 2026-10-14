@@ -3,7 +3,7 @@
 import type { CalendarGridBodyProps } from 'reka-ui';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/calendar/CalendarGridBody.vue';
+import Inner from '#ui-kit/ui/calendar/CalendarGridBody.vue';
 
 defineOptions({ name: 'CommonCalendarGridBody', inheritAttrs: false });
 const props = defineProps<CalendarGridBodyProps>();

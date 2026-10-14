@@ -19,8 +19,8 @@ import {
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import ErrorBlock from '../../../../../shared/components/ErrorBlock.vue';
-import { useShell } from '../../../../../shell/use-shell';
+import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
+import { useShell } from '#app/shell/use-shell';
 import { backupExtension, defaultBackupOptions, tableList } from '../composables/backup-options';
 import { connectionTarget } from '../composables/target';
 import { backupTools, toolProblem, toolReady, useTools } from '../composables/tools';

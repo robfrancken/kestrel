@@ -4,7 +4,7 @@ import type { SplitterGroupEmits, SplitterGroupProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/resizable/ResizablePanelGroup.vue';
+import Inner from '#ui-kit/ui/resizable/ResizablePanelGroup.vue';
 
 defineOptions({ name: 'CommonResizablePanelGroup', inheritAttrs: false });
 const props = defineProps<SplitterGroupProps & { class?: HTMLAttributes['class'] }>();

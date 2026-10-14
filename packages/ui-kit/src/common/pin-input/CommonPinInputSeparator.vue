@@ -3,7 +3,7 @@
 import type { PrimitiveProps } from 'reka-ui';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/pin-input/PinInputSeparator.vue';
+import Inner from '#ui-kit/ui/pin-input/PinInputSeparator.vue';
 
 defineOptions({ name: 'CommonPinInputSeparator', inheritAttrs: false });
 const props = defineProps<PrimitiveProps>();

@@ -3,8 +3,8 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { parseKey } from '../../src/importers/common';
-import { tableplus } from '../../src/importers/tableplus';
+import { parseKey } from '#core/importers/common';
+import { tableplus } from '#core/importers/tableplus';
 import { fixture, place, tempDir } from './helpers';
 
 const read = (file = fixture('tableplus', 'Connections.plist')) =>

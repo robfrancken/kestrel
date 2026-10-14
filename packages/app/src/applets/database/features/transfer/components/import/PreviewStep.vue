@@ -13,7 +13,10 @@ import {
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import type { ImportWizard, PreviewChoices } from '../../composables/import-wizard';
+import type {
+  ImportWizard,
+  PreviewChoices,
+} from '#app/applets/database/features/transfer/composables/import-wizard';
 
 // Step 2: what the core detected (encoding, delimiter, header), each one overridable, and the first rows.
 const props = defineProps<{ wizard: ImportWizard }>();

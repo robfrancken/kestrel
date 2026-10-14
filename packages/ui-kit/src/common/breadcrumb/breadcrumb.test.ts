@@ -2,13 +2,13 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerBreadcrumb from '../../ui/breadcrumb/Breadcrumb.vue';
-import InnerBreadcrumbEllipsis from '../../ui/breadcrumb/BreadcrumbEllipsis.vue';
-import InnerBreadcrumbItem from '../../ui/breadcrumb/BreadcrumbItem.vue';
-import InnerBreadcrumbLink from '../../ui/breadcrumb/BreadcrumbLink.vue';
-import InnerBreadcrumbList from '../../ui/breadcrumb/BreadcrumbList.vue';
-import InnerBreadcrumbPage from '../../ui/breadcrumb/BreadcrumbPage.vue';
-import InnerBreadcrumbSeparator from '../../ui/breadcrumb/BreadcrumbSeparator.vue';
+import InnerBreadcrumb from '#ui-kit/ui/breadcrumb/Breadcrumb.vue';
+import InnerBreadcrumbEllipsis from '#ui-kit/ui/breadcrumb/BreadcrumbEllipsis.vue';
+import InnerBreadcrumbItem from '#ui-kit/ui/breadcrumb/BreadcrumbItem.vue';
+import InnerBreadcrumbLink from '#ui-kit/ui/breadcrumb/BreadcrumbLink.vue';
+import InnerBreadcrumbList from '#ui-kit/ui/breadcrumb/BreadcrumbList.vue';
+import InnerBreadcrumbPage from '#ui-kit/ui/breadcrumb/BreadcrumbPage.vue';
+import InnerBreadcrumbSeparator from '#ui-kit/ui/breadcrumb/BreadcrumbSeparator.vue';
 import CommonBreadcrumb from './CommonBreadcrumb.vue';
 import CommonBreadcrumbEllipsis from './CommonBreadcrumbEllipsis.vue';
 import CommonBreadcrumbItem from './CommonBreadcrumbItem.vue';

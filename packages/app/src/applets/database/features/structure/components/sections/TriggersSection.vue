@@ -11,7 +11,7 @@ import {
 } from '@suite/ui-kit';
 import { computed } from 'vue';
 
-import { useFeature, useT } from '../../composables/context';
+import { useFeature, useT } from '#app/applets/database/features/structure/composables/context';
 
 // Triggers (WP 2.4 item 1): the list with timing, events, enabled state and definition. Editing a trigger opens its
 // definition in a query tab (structure.editDefinition), offered only while a query tab can be opened.

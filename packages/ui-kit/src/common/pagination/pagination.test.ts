@@ -2,14 +2,14 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerPagination from '../../ui/pagination/Pagination.vue';
-import InnerPaginationContent from '../../ui/pagination/PaginationContent.vue';
-import InnerPaginationEllipsis from '../../ui/pagination/PaginationEllipsis.vue';
-import InnerPaginationFirst from '../../ui/pagination/PaginationFirst.vue';
-import InnerPaginationItem from '../../ui/pagination/PaginationItem.vue';
-import InnerPaginationLast from '../../ui/pagination/PaginationLast.vue';
-import InnerPaginationNext from '../../ui/pagination/PaginationNext.vue';
-import InnerPaginationPrevious from '../../ui/pagination/PaginationPrevious.vue';
+import InnerPagination from '#ui-kit/ui/pagination/Pagination.vue';
+import InnerPaginationContent from '#ui-kit/ui/pagination/PaginationContent.vue';
+import InnerPaginationEllipsis from '#ui-kit/ui/pagination/PaginationEllipsis.vue';
+import InnerPaginationFirst from '#ui-kit/ui/pagination/PaginationFirst.vue';
+import InnerPaginationItem from '#ui-kit/ui/pagination/PaginationItem.vue';
+import InnerPaginationLast from '#ui-kit/ui/pagination/PaginationLast.vue';
+import InnerPaginationNext from '#ui-kit/ui/pagination/PaginationNext.vue';
+import InnerPaginationPrevious from '#ui-kit/ui/pagination/PaginationPrevious.vue';
 import CommonPagination from './CommonPagination.vue';
 import CommonPaginationContent from './CommonPaginationContent.vue';
 import CommonPaginationEllipsis from './CommonPaginationEllipsis.vue';

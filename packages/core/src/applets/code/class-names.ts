@@ -1,7 +1,7 @@
 import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 
-import { readSmall } from '../../projects/detect';
+import { readSmall } from '#core/projects/detect';
 
 // code.classNames (run-code design §5): the class names the editor completes, from Composer's classmap and the
 // PSR-4 folders of composer.json. Files are read as text, never executed.

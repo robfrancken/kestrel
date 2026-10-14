@@ -2,15 +2,15 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerCommand from '../../ui/command/Command.vue';
-import InnerCommandDialog from '../../ui/command/CommandDialog.vue';
-import InnerCommandEmpty from '../../ui/command/CommandEmpty.vue';
-import InnerCommandGroup from '../../ui/command/CommandGroup.vue';
-import InnerCommandInput from '../../ui/command/CommandInput.vue';
-import InnerCommandItem from '../../ui/command/CommandItem.vue';
-import InnerCommandList from '../../ui/command/CommandList.vue';
-import InnerCommandSeparator from '../../ui/command/CommandSeparator.vue';
-import InnerCommandShortcut from '../../ui/command/CommandShortcut.vue';
+import InnerCommand from '#ui-kit/ui/command/Command.vue';
+import InnerCommandDialog from '#ui-kit/ui/command/CommandDialog.vue';
+import InnerCommandEmpty from '#ui-kit/ui/command/CommandEmpty.vue';
+import InnerCommandGroup from '#ui-kit/ui/command/CommandGroup.vue';
+import InnerCommandInput from '#ui-kit/ui/command/CommandInput.vue';
+import InnerCommandItem from '#ui-kit/ui/command/CommandItem.vue';
+import InnerCommandList from '#ui-kit/ui/command/CommandList.vue';
+import InnerCommandSeparator from '#ui-kit/ui/command/CommandSeparator.vue';
+import InnerCommandShortcut from '#ui-kit/ui/command/CommandShortcut.vue';
 import CommonCommand from './CommonCommand.vue';
 import CommonCommandDialog from './CommonCommandDialog.vue';
 import CommonCommandEmpty from './CommonCommandEmpty.vue';

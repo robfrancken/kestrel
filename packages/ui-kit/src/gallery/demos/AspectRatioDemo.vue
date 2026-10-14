@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonAspectRatio } from '../../common';
+import { CommonAspectRatio } from '#ui-kit/common';
 </script>
 
 <template>

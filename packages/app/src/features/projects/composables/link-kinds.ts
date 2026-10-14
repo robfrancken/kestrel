@@ -1,5 +1,5 @@
-import type { FeatureContext } from '../../../shell/types';
-import { useConnectionsStore } from '../../../shell/stores/connections';
+import type { FeatureContext } from '#app/shell/types';
+import { useConnectionsStore } from '#app/shell/stores/connections';
 import { useServersStore } from '../stores/servers';
 
 // The link kinds the overview can link and create (suite integration §3.4, §5.3). Servers are the suite's own; a

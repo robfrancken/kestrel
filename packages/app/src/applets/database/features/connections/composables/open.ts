@@ -1,8 +1,8 @@
 import { toSuiteError } from '@suite/contracts';
 
-import { useConnectionsStore } from '../../../../../shell/stores/connections';
-import { useWorkspaceStore } from '../../../../../shell/stores/workspace';
-import type { FeatureContext, PlatformService } from '../../../../../shell/types';
+import { useConnectionsStore } from '#app/shell/stores/connections';
+import { useWorkspaceStore } from '#app/shell/stores/workspace';
+import type { FeatureContext, PlatformService } from '#app/shell/types';
 import { useConnectionsUiStore } from '../stores/ui';
 
 // Opening a saved connection (WP 1.11 scope item 4): in this window, with progress from `connection.state` and

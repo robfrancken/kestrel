@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/sidebar/SidebarFooter.vue';
+import Inner from '#ui-kit/ui/sidebar/SidebarFooter.vue';
 
 defineOptions({ name: 'CommonSidebarFooter', inheritAttrs: false });
 const props = defineProps<{

@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/form/FormDescription.vue';
+import Inner from '#ui-kit/ui/form/FormDescription.vue';
 
 defineOptions({ name: 'CommonFormDescription', inheritAttrs: false });
 const props = defineProps<{

@@ -4,10 +4,10 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { openStore } from '../../src/store';
-import { openDatabase } from '../../src/store/sqlite/database';
-import { schemaVersion, MIGRATIONS } from '../../src/store/sqlite/migrate';
-import { createSqliteStore } from '../../src/store/sqlite';
+import { openStore } from '#core/store';
+import { openDatabase } from '#core/store/sqlite/database';
+import { schemaVersion, MIGRATIONS } from '#core/store/sqlite/migrate';
+import { createSqliteStore } from '#core/store/sqlite';
 
 let dir: string;
 beforeEach(() => {

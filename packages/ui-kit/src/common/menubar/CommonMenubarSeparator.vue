@@ -4,7 +4,7 @@ import type { MenubarSeparatorProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/menubar/MenubarSeparator.vue';
+import Inner from '#ui-kit/ui/menubar/MenubarSeparator.vue';
 
 defineOptions({ name: 'CommonMenubarSeparator', inheritAttrs: false });
 const props = defineProps<MenubarSeparatorProps & { class?: HTMLAttributes['class'] }>();

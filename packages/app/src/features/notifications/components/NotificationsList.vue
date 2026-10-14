@@ -4,7 +4,7 @@ import { CommonButton } from '@suite/ui-kit';
 import { CircleAlert, CircleCheck, Info } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 
-import { useShell } from '../../../shell/use-shell';
+import { useShell } from '#app/shell/use-shell';
 import { openNotification } from '../composables/notifications';
 import { useNotificationsStore } from '../stores/notifications';
 

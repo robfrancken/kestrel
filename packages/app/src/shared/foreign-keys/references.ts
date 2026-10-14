@@ -1,7 +1,7 @@
 import type { CellValue, FilterGroup, ObjectRef, TableStructure } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 
-import type { RowReference } from '../../shell/types';
+import type { RowReference } from '#app/shell/types';
 import { condition, eqAll, group } from './filters';
 import { relatedRef } from './related-ref';
 

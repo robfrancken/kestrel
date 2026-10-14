@@ -4,7 +4,7 @@ import { CommonBadge } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { useConnectionsStore } from '../../../../../shell/stores/connections';
+import { useConnectionsStore } from '#app/shell/stores/connections';
 import { readableForeground } from '../composables/contrast';
 
 // The status-bar environment badge (WP 2.6 item 3, SAFE-4). Filled, so its text meets WCAG AA on any colour

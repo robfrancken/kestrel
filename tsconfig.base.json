@@ -15,6 +15,16 @@
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "types": []
-  }
+    "types": [],
+    "paths": {
+      "#app/*": ["./packages/app/src/*"],
+      "#contracts/*": ["./packages/contracts/src/*"],
+      "#core/*": ["./packages/core/src/*"],
+      "#mock-core/*": ["./packages/mock-core/src/*"],
+      "#sql-editor/*": ["./packages/sql-editor/src/*"],
+      "#ssh/*": ["./packages/ssh/src/*"],
+      "#ui-kit/*": ["./packages/ui-kit/src/*"]
+    }
+  },
+  "//": "compilerOptions.paths repeats each package's #<name>/* prefix from its package.json \"imports\": Vite, Vitest and electron-vite read those, TypeScript reads these because it adds no extensions to subpath-import targets. tools/eslint-plugin/test/aliases.test.js keeps the two in sync."
 }

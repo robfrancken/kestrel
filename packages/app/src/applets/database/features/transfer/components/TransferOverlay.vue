@@ -2,9 +2,9 @@
 import { computed, defineAsyncComponent, reactive, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import ErrorDialog from '../../../../../shared/components/ErrorDialog.vue';
-import type { Failure } from '../../../../../shared/failure';
-import { useShell } from '../../../../../shell/use-shell';
+import ErrorDialog from '#app/shared/components/ErrorDialog.vue';
+import type { Failure } from '#app/shared/failure';
+import { useShell } from '#app/shell/use-shell';
 import { reconnect } from '../composables/sqlite-replace';
 import { useTransferUiStore, type TransferDialog } from '../stores/ui';
 

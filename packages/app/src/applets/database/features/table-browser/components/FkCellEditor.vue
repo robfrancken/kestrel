@@ -2,8 +2,8 @@
 import type { EditMove, EditorSlotProps } from '@suite/grid';
 import { computed, shallowRef } from 'vue';
 
-import { cellText, ForeignKeyPicker, type ForeignKeyPickerLabels } from '../../../../../shared/foreign-keys';
-import type { ForeignKeyOption } from '../../../../../shell/types';
+import { cellText, ForeignKeyPicker, type ForeignKeyPickerLabels } from '#app/shared/foreign-keys';
+import type { ForeignKeyOption } from '#app/shell/types';
 import type { TableForeignKeys } from '../composables/fk';
 
 // The grid's editor for a foreign-key column (database 1.x §3.1, DATA-12): the picker in the cell. A pick stages

@@ -1,7 +1,7 @@
 import type { EngineId, ImportTarget, ObjectRef } from '@suite/contracts';
 import { quoteIdentifier, type SqlDialect } from '@suite/sql-tools';
 
-import type { FeatureContext } from '../../../../../shell/types';
+import type { FeatureContext } from '#app/shell/types';
 
 // The SQL a CSV import runs, for its review step (SAFE-5, C2 gap 3): the new table's CREATE statements from
 // structure.preview (the same dialect call the core makes), then the batched INSERT the core sends, as the safety

@@ -4,7 +4,7 @@ import type { HTMLAttributes } from 'vue';
 import type { ButtonVariants } from '../button';
 import { reactiveOmit } from '@vueuse/core';
 import { PaginationListItem } from 'reka-ui';
-import { cn } from '../../lib/utils';
+import { cn } from '#ui-kit/lib/utils';
 import { buttonVariants } from '../button';
 
 const props = withDefaults(

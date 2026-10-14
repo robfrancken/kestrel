@@ -9,7 +9,7 @@ import {
   CommonSheetHeader,
   CommonSheetTitle,
   CommonSheetTrigger,
-} from '../../common';
+} from '#ui-kit/common';
 </script>
 
 <template>

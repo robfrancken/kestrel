@@ -11,13 +11,13 @@ import { createFakeDriver, type DriverDescriptor } from '@suite/driver-api';
 import type { EgressGate } from '@suite/egress';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 
-import { endpointRules } from '../../src/egress';
-import { createRuntime } from '../../src/runtime';
-import { runtimeInternals } from '../../src/runtime/internals';
-import { collectHandlers, loadHandlerModules, type HandlerContext } from '../../src/server/handlers';
-import { createDriverRegistry } from '../../src/server/drivers';
-import type { CoreServices } from '../../src/services';
-import { createMemoryStore } from '../../src/store/memory';
+import { endpointRules } from '#core/egress';
+import { createRuntime } from '#core/runtime';
+import { runtimeInternals } from '#core/runtime/internals';
+import { collectHandlers, loadHandlerModules, type HandlerContext } from '#core/server/handlers';
+import { createDriverRegistry } from '#core/server/drivers';
+import type { CoreServices } from '#core/services';
+import { createMemoryStore } from '#core/store/memory';
 import {
   connectionConfig,
   fakeMain,

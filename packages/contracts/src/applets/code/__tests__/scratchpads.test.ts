@@ -7,7 +7,7 @@ import {
   SCRATCHPAD_CODE_MAX_BYTES,
   scratchpadFileName,
   SharedFileNameSchema,
-} from '../../../index';
+} from '#contracts/index';
 
 // Run-code design §4: personal scratchpads and the shared files in the Project folder.
 const draft = {

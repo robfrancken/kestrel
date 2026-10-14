@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/dialog/DialogFooter.vue';
+import Inner from '#ui-kit/ui/dialog/DialogFooter.vue';
 
 defineOptions({ name: 'CommonDialogFooter', inheritAttrs: false });
 const props = defineProps<{

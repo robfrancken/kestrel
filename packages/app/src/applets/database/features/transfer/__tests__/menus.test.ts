@@ -1,7 +1,7 @@
 import type { ObjectKind, ObjectRef } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import type { MenuContext, MenuContribution } from '../../../../../shell/types';
+import type { MenuContext, MenuContribution } from '#app/shell/types';
 import feature from '../feature';
 import { useTransferUiStore } from '../stores/ui';
 import { CONNECTION_IDS, mountTransfer, type TestApp } from './helpers';

@@ -3,7 +3,7 @@ import { Facet } from '@codemirror/state';
 import type { CompletionSchema } from '@suite/contracts';
 import { quoteIdentifier, statementAt, type SqlDialect } from '@suite/sql-tools';
 
-import type { SchemaProvider } from '../../types';
+import type { SchemaProvider } from '#sql-editor/types';
 import { statementAtOffset } from '../current-statement';
 import { sqlDialect } from '../dialects';
 import { clauseAt, completionTarget, resolveSources, type Clause, type Source } from './aliases';

@@ -4,7 +4,7 @@ import type { AvatarFallbackProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/avatar/AvatarFallback.vue';
+import Inner from '#ui-kit/ui/avatar/AvatarFallback.vue';
 
 defineOptions({ name: 'CommonAvatarFallback', inheritAttrs: false });
 const props = defineProps<AvatarFallbackProps & { class?: HTMLAttributes['class'] }>();

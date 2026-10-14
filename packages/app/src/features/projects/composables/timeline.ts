@@ -1,7 +1,7 @@
 import type { TimelineEvent, TimelineFilter } from '@suite/contracts';
 import { onScopeDispose, shallowRef, watch, type Ref } from 'vue';
 
-import type { FeatureContext } from '../../../shell/types';
+import type { FeatureContext } from '#app/shell/types';
 import { attempt } from './actions';
 
 // The Timeline tab's data (suite principles §6): a Project's entries newest first, a page at a time by cursor, new

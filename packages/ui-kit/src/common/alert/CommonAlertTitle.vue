@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/alert/AlertTitle.vue';
+import Inner from '#ui-kit/ui/alert/AlertTitle.vue';
 
 defineOptions({ name: 'CommonAlertTitle', inheritAttrs: false });
 const props = defineProps<{

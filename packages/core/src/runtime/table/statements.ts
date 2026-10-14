@@ -9,7 +9,7 @@ import {
 import type { ExecuteOptions, ExecuteResult, SqlDialect } from '@suite/driver-api';
 import { classify } from '@suite/sql-tools';
 
-import type { InternalSessionKey, SafetyGate } from '../../services';
+import type { InternalSessionKey, SafetyGate } from '#core/services';
 import type { RuntimeConnectionManager } from '../connection-manager';
 import type { RuntimeSession } from '../managed-session';
 

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import type { TestApp } from '../../../../../shell/__tests__/harness';
+import type { TestApp } from '#app/shell/__tests__/harness';
 import { markersFromMessages, updateMarkers } from '../composables/error-markers';
 import type { StatementMessage } from '../composables/run-events';
 import { editorText, mountQuery, newTab, settle, until, waitFor } from './helpers';

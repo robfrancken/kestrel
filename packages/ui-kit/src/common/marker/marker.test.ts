@@ -2,9 +2,9 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerMarker from '../../ui/marker/Marker.vue';
-import InnerMarkerContent from '../../ui/marker/MarkerContent.vue';
-import InnerMarkerIcon from '../../ui/marker/MarkerIcon.vue';
+import InnerMarker from '#ui-kit/ui/marker/Marker.vue';
+import InnerMarkerContent from '#ui-kit/ui/marker/MarkerContent.vue';
+import InnerMarkerIcon from '#ui-kit/ui/marker/MarkerIcon.vue';
 import CommonMarker from './CommonMarker.vue';
 import CommonMarkerContent from './CommonMarkerContent.vue';
 import CommonMarkerIcon from './CommonMarkerIcon.vue';

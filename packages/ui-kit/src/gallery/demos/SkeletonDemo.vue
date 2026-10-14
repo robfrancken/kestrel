@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonSkeleton } from '../../common';
+import { CommonSkeleton } from '#ui-kit/common';
 </script>
 
 <template>

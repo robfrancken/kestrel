@@ -10,11 +10,11 @@
     "prefix": ""
   },
   "aliases": {
-    "components": "@/components",
-    "composables": "@/composables",
-    "utils": "@/lib/utils",
-    "ui": "@/ui",
-    "lib": "@/lib"
+    "components": "#ui-kit/components",
+    "composables": "#ui-kit/composables",
+    "utils": "#ui-kit/lib/utils",
+    "ui": "#ui-kit/ui",
+    "lib": "#ui-kit/lib"
   },
   "iconLibrary": "lucide"
 }

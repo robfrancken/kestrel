@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { useT } from '../../composables/context';
-import type { RowState } from '../../stores/staged';
+import { useT } from '#app/applets/database/features/structure/composables/context';
+import type { RowState } from '#app/applets/database/features/structure/stores/staged';
 
 // The non-colour marker of a pending change (spec 03 §9): a short word next to the tinted row.
 defineProps<{ state: RowState; testId: string }>();

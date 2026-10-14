@@ -4,7 +4,7 @@ import type { TabsRootEmits, TabsRootProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/tabs/Tabs.vue';
+import Inner from '#ui-kit/ui/tabs/Tabs.vue';
 
 defineOptions({ name: 'CommonTabs', inheritAttrs: false });
 const props = defineProps<TabsRootProps & { class?: HTMLAttributes['class'] }>();

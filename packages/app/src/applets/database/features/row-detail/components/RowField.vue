@@ -5,10 +5,10 @@ import { CommonButton, CommonCheckbox, CommonLabel } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { parseCellText } from '../../../../../shared/edits';
-import { otherKeys } from '../../../../../shared/foreign-keys';
-import { useShell } from '../../../../../shell/use-shell';
-import type { ActiveRow } from '../../../../../shell/types';
+import { parseCellText } from '#app/shared/edits';
+import { otherKeys } from '#app/shared/foreign-keys';
+import { useShell } from '#app/shell/use-shell';
+import type { ActiveRow } from '#app/shell/types';
 import BinaryViewer from './editors/BinaryViewer.vue';
 import ChoiceEditor from './editors/ChoiceEditor.vue';
 import FkPickButton from './FkPickButton.vue';

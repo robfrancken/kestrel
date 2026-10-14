@@ -1,6 +1,6 @@
 import type { DeepLink, HandoffEnvelope, Project, ProjectEnvironment, ResolvedLink } from '@suite/contracts';
 
-import type { CoreClient } from '../../../shell/types';
+import type { CoreClient } from '#app/shell/types';
 
 // Link resolution (suite principles §5.2): a link names a Project and an environment, and the recipient resolves them
 // through its own configuration, from core data only. `project` matches Projects whose file name equals it, else those

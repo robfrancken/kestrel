@@ -2,8 +2,8 @@ import type { Project, ProjectEnvironment, ResolvedEnvironment } from '@suite/co
 import { defineStore } from 'pinia';
 import { computed, shallowRef } from 'vue';
 
-import { useWorkspaceStore } from '../../../shell/stores/workspace';
-import type { CoreClient } from '../../../shell/types';
+import { useWorkspaceStore } from '#app/shell/stores/workspace';
+import type { CoreClient } from '#app/shell/types';
 
 // The Projects this app knows and the window's active one (suite integration §4.5, §5.1). The active Project is per
 // window and lives in the workspace; this store holds the list and what the active environment resolves to.

@@ -1,8 +1,8 @@
 import { CONNECTION_IDS, PROJECT_IDS } from '@suite/mock-core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import databaseApplet from '../../applets/database/applet';
-import { rankVerbs } from '../../services/commands';
+import databaseApplet from '#app/applets/database/applet';
+import { rankVerbs } from '#app/services/commands';
 import { defineFeature, type CommandDefinition } from '../types';
 import { byTestId, mountTestApp, settle, waitFor, type TestApp } from './harness';
 

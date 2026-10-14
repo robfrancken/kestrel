@@ -4,7 +4,7 @@ import type { DrawerDescriptionProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/drawer/DrawerDescription.vue';
+import Inner from '#ui-kit/ui/drawer/DrawerDescription.vue';
 
 defineOptions({ name: 'CommonDrawerDescription', inheritAttrs: false });
 const props = defineProps<DrawerDescriptionProps & { class?: HTMLAttributes['class'] }>();

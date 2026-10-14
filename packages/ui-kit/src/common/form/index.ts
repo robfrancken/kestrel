@@ -7,4 +7,4 @@ export { default as CommonFormMessage } from './CommonFormMessage.vue';
 export { default as CommonForm } from './CommonForm';
 export { default as CommonFormField } from './CommonFormField';
 export { default as CommonFormFieldArray } from './CommonFormFieldArray';
-export { FORM_ITEM_INJECTION_KEY as COMMON_FORM_ITEM_INJECTION_KEY } from '../../ui/form';
+export { FORM_ITEM_INJECTION_KEY as COMMON_FORM_ITEM_INJECTION_KEY } from '#ui-kit/ui/form';

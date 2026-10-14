@@ -3,7 +3,7 @@ import { CommonBadge, CommonButton } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import ShortcutHint from '../../../../../shared/components/ShortcutHint.vue';
+import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
 import type { ResultEditing } from './use-result-editing';
 
 // An editable result's actions in its header bar (WP 3.1): add and delete rows, the pending-changes badge, review &

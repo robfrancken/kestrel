@@ -2,12 +2,12 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerEmpty from '../../ui/empty/Empty.vue';
-import InnerEmptyContent from '../../ui/empty/EmptyContent.vue';
-import InnerEmptyDescription from '../../ui/empty/EmptyDescription.vue';
-import InnerEmptyHeader from '../../ui/empty/EmptyHeader.vue';
-import InnerEmptyMedia from '../../ui/empty/EmptyMedia.vue';
-import InnerEmptyTitle from '../../ui/empty/EmptyTitle.vue';
+import InnerEmpty from '#ui-kit/ui/empty/Empty.vue';
+import InnerEmptyContent from '#ui-kit/ui/empty/EmptyContent.vue';
+import InnerEmptyDescription from '#ui-kit/ui/empty/EmptyDescription.vue';
+import InnerEmptyHeader from '#ui-kit/ui/empty/EmptyHeader.vue';
+import InnerEmptyMedia from '#ui-kit/ui/empty/EmptyMedia.vue';
+import InnerEmptyTitle from '#ui-kit/ui/empty/EmptyTitle.vue';
 import CommonEmpty from './CommonEmpty.vue';
 import CommonEmptyContent from './CommonEmptyContent.vue';
 import CommonEmptyDescription from './CommonEmptyDescription.vue';

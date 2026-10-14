@@ -12,10 +12,10 @@ import { Braces, Code, ListPlus, Plus, SquareTerminal } from '@lucide/vue';
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import SqlPreview from '../../../../../../shared/components/SqlPreview.vue';
-import { useShell } from '../../../../../../shell/use-shell';
-import { dialectOf } from '../../composables/dialect';
-import type { TableTabController } from '../../stores/table-tabs';
+import SqlPreview from '#app/shared/components/SqlPreview.vue';
+import { useShell } from '#app/shell/use-shell';
+import { dialectOf } from '#app/applets/database/features/table-browser/composables/dialect';
+import type { TableTabController } from '#app/applets/database/features/table-browser/stores/table-tabs';
 import FilterGroup from './FilterGroup.vue';
 
 // The filter bar (WP 2.2 item 4, DATA-4): the draft filter tree, Apply all (Enter in any value applies too), and

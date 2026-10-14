@@ -1,6 +1,6 @@
 import type { SuiteNotification } from '@suite/contracts';
 
-import type { FeatureContext } from '../../../shell/types';
+import type { FeatureContext } from '#app/shell/types';
 import { useNotificationsStore } from '../stores/notifications';
 
 // What the feature does with notifications (suite principles §7): keeps the list current, toasts a new one while the

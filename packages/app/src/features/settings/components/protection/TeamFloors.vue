@@ -11,7 +11,7 @@ import {
 import { onBeforeUnmount, onMounted, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { useCore } from '../../../../shell/use-shell';
+import { useCore } from '#app/shell/use-shell';
 
 // The active Project's team floors (suite principles §4.3), read-only: each environment's effective rung per class,
 // and whether it came from the default, from you or from the team's project file (safety.effectivePolicy).

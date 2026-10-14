@@ -1,8 +1,8 @@
 import { SettingsSchema } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { effectiveLevel } from '../../src/runtime/levels';
-import { buildConnectParams } from '../../src/runtime/params';
+import { effectiveLevel } from '#core/runtime/levels';
+import { buildConnectParams } from '#core/runtime/params';
 import { connectionConfig } from './fakes';
 
 const settings = SettingsSchema.parse({});

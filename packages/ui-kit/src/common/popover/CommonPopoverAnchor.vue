@@ -3,7 +3,7 @@
 import type { PopoverAnchorProps } from 'reka-ui';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/popover/PopoverAnchor.vue';
+import Inner from '#ui-kit/ui/popover/PopoverAnchor.vue';
 
 defineOptions({ name: 'CommonPopoverAnchor', inheritAttrs: false });
 const props = defineProps<PopoverAnchorProps>();
