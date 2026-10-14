@@ -2,7 +2,7 @@ import type { CellValue, EditValue, FilterOperator, RowRange } from '@suite/cont
 import type { GridColumn, GridMenuItem, GridTarget } from '@suite/grid';
 import { shallowRef, type ShallowRef } from 'vue';
 
-import { referencedRowTarget } from '../../../../../shared/foreign-keys';
+import { REFERENCE_MENU_LIMIT, referencedRowTarget } from '../../../../../shared/foreign-keys';
 import type { FeatureContext } from '../../../../../shell/types';
 import type { TableTabController } from '../stores/table-tabs';
 import { plain } from '../types';
@@ -10,7 +10,8 @@ import { mapRanges } from './copy';
 
 // The grid's events for a table tab (WP 2.2 items 6–10): edits go into the staged-edit store when the table can
 // be edited; the selection feeds duplicate, delete and the active row; copy goes through results.copy; foreign keys
-// open the referenced row; the context menu adds quick filters and every feature's `gridContext` items.
+// open the referenced row; the context menu adds quick filters, Referenced by (database 1.x §3.1) and every
+// feature's `gridContext` items.
 
 export type CopyFormat = 'tsv' | 'csv' | 'json' | 'markdown' | 'sqlInsert';
 
@@ -22,6 +23,8 @@ export interface Selection {
 export interface TableEditing {
   readonly selection: ShallowRef<Selection>;
   onEdit(event: { row: number; column: string; value: EditValue }): void;
+  /** Stages several cells of one row as one undo step (a foreign-key pick). */
+  setValues(row: number, values: Record<string, EditValue>): void;
   onSetNull(event: { cells: { row: number; column: string }[] }): void;
   onInsertRow(event: { after: number | null }): void;
   onDeleteRows(event: { rows: number[] }): Promise<void>;
@@ -78,6 +81,50 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
     void controller.quickFilter(name, operator, operator === 'isNull' ? null : value);
   }
 
+  /** Referenced by ▸ (DATA-13): one item per foreign key that points at this table, or why none applies. */
+  function referencedByMenu(rows: number[]): GridMenuItem | null {
+    const fk = controller.foreignKeys;
+    const references = fk.references.value;
+    if (!references || references.length === 0) return null;
+    const label = t('tableBrowser.referencedBy.menu');
+    const targets = fk.referenceTargets(rows);
+    if ('blocked' in targets)
+      return {
+        type: 'submenu',
+        label,
+        items: [
+          {
+            type: 'item',
+            id: 'referencedBy.blocked',
+            label: t(`tableBrowser.referencedBy.blocked.${targets.blocked}`),
+            disabled: true,
+            run: () => undefined,
+          },
+        ],
+      };
+    const items: GridMenuItem[] = targets.slice(0, REFERENCE_MENU_LIMIT).map((target) => ({
+      type: 'item',
+      id: `referencedBy.${target.reference.constraint}`,
+      label: t('tableBrowser.referencedBy.item', {
+        table: target.reference.table.name,
+        columns: target.reference.columns.join(', '),
+      }),
+      title: target.reference.constraint,
+      run: () => void target.open().catch(() => undefined),
+    }));
+    if (targets.length > REFERENCE_MENU_LIMIT && ctx.commands.exists('structure.open'))
+      items.push({
+        type: 'item',
+        id: 'referencedBy.structure',
+        label: t('tableBrowser.referencedBy.allInStructure'),
+        run: () =>
+          void ctx.commands
+            .execute('structure.open', { ref: plain(controller.payload.value.ref) })
+            .catch(() => undefined),
+      });
+    return { type: 'submenu', label, items };
+  }
+
   function contributions(): GridMenuItem[] {
     const ref = controller.payload.value.ref;
     const context = {
@@ -97,6 +144,13 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
     onEdit({ row, column, value }) {
       if (!canEdit() || !editable(column)) return;
       after(controller.edits.edit(row, column, value));
+    },
+    setValues(row, values) {
+      if (!canEdit()) return;
+      const cells = Object.entries(values)
+        .filter(([column]) => editable(column))
+        .map(([column, value]) => ({ row, column, value }));
+      if (cells.length > 0) after(controller.edits.editMany(cells));
     },
     onSetNull({ cells }) {
       if (!canEdit()) return;
@@ -230,6 +284,8 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
         const rows = editing.selectedRows();
         const count = Math.max(rows.length, 1);
         if (items.length > 0) items.push({ type: 'separator' });
+        const referencedBy = referencedByMenu(rows.length > 0 ? rows : [target.row]);
+        if (referencedBy) items.push(referencedBy, { type: 'separator' });
         items.push(
           {
             type: 'item',
@@ -311,6 +367,7 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
         return;
       }
       const rowIndex = active.row;
+      const fk = controller.foreignKeys;
       service.set({
         source: 'table',
         tabId: controller.tabId,
@@ -320,6 +377,10 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
         values,
         editable: canEdit() && !controller.edits.state.value.deleted.has(rowIndex),
         setValue: (columnKey, value) => editing.onEdit({ row: rowIndex, column: columnKey, value }),
+        setValues: (changes) => editing.setValues(rowIndex, changes),
+        foreignKeyLookup: (columnKey) => fk.lookup(columnKey),
+        // Row detail shows them for one selected row only.
+        referencedBy: () => (editing.selectedRows().length > 1 ? [] : fk.rowReferences(rowIndex)),
       });
     },
   };

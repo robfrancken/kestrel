@@ -21,8 +21,6 @@ import PickerFooter from './PickerFooter.vue';
 // row or hands the typed text back, Tab and Shift+Tab pick and move (in a cell), Escape cancels. Database text
 // (labels, errors) renders as text, never HTML.
 
-export type PickMove = EditMove;
-
 const props = withDefaults(
   defineProps<{
     lookup: ForeignKeyLookup;
@@ -36,8 +34,8 @@ const props = withDefaults(
   { error: null },
 );
 const emit = defineEmits<{
-  pick: [option: ForeignKeyOption | null, move: PickMove];
-  text: [value: string, move: PickMove];
+  pick: [option: ForeignKeyOption | null, move: EditMove];
+  text: [value: string, move: EditMove];
   cancel: [];
 }>();
 

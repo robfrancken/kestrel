@@ -10,6 +10,7 @@ import ErrorBlock from '../../../../../shared/components/ErrorBlock.vue';
 import { ReviewDialog, type ReviewLabels } from '../../../../../shared/edits';
 import { useSettingsStore } from '../../../../../shell/stores/settings';
 import type { TabOf } from '../../../../../shell/types';
+import { foreignKeyLabels } from '../../../../../shared/foreign-keys';
 import { gridLabels } from '../../../../../shared/grid/labels';
 import { useShellInternal } from '../../../../../shell/use-shell';
 import { dialectOf } from '../composables/dialect';
@@ -18,7 +19,9 @@ import { formatCount } from '../composables/format';
 import { useTableBrowserStore } from '../stores/table-tabs';
 import type { TablePayload } from '../types';
 import FilterBar from './filters/FilterBar.vue';
+import FkCellEditor from './FkCellEditor.vue';
 import PendingDialog from './PendingDialog.vue';
+import ReferencedByDialog from './ReferencedByDialog.vue';
 import StatusLine from './StatusLine.vue';
 import TablePager from './TablePager.vue';
 import TableToolbar from './TableToolbar.vue';
@@ -33,7 +36,7 @@ const settings = useSettingsStore();
 const i18n = useI18n();
 const { t } = i18n;
 const controller = useTableBrowserStore().ensure(props.tab.id, props.tab.payload);
-const { editing, edits, review } = controller;
+const { editing, edits, review, foreignKeys } = controller;
 
 const source = computed(() => controller.columns.source.value);
 const sort = computed<SortSpec[]>(() => controller.payload.value.sort);
@@ -58,6 +61,10 @@ const hasSelection = computed(() => editing.selection.value.active !== null);
 const labels = computed<GridLabels>(() =>
   gridLabels(t, 'tableBrowser.grid', t('tableBrowser.grid.gridName', { table: table.value })),
 );
+
+// Foreign-key columns get the picker as their editor (database 1.x §3.1).
+const pickerColumns = computed(() => [...foreignKeys.pickerColumns.value]);
+const pickerLabels = computed(() => foreignKeyLabels(t, 'tableBrowser.foreignKeys.picker'));
 
 const pending = computed(() => edits.pending.value);
 const reviewLabels = computed<ReviewLabels>(() => ({
@@ -201,7 +208,11 @@ onBeforeUnmount(() => {
         @copy="editing.onCopy"
         @follow-fk="editing.onFollowFk"
         @open-cell="shell.commands.exists('rowDetail.toggle') && shell.commands.execute('rowDetail.toggle')"
-      />
+      >
+        <template v-for="key in pickerColumns" :key="key" #[`editor-${key}`]="editor">
+          <FkCellEditor :editor="editor" :foreign-keys="foreignKeys" :labels="pickerLabels" />
+        </template>
+      </DataGrid>
       <div
         v-if="controller.loading.value"
         class="text-muted-foreground bg-background/80 absolute top-0 right-0 flex items-center gap-2 p-2 text-xs"
@@ -238,5 +249,6 @@ onBeforeUnmount(() => {
       @cancel="review.close()"
     />
     <PendingDialog :controller="controller" />
+    <ReferencedByDialog :controller="controller" />
   </div>
 </template>
