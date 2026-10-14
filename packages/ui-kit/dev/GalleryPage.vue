@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// The gallery dev page (WP 0.3 item 9). ?theme=<built-in theme id> and ?density=comfortable set the starting state;
+// The gallery dev page (WP 0.3 item 9). ?theme=<built-in theme id>, ?density=comfortable and ?shape=soft set the
+// starting state, as the app's settings do (design-language design §2.3, §2.4: data-shape, data-reduced-motion);
 // the theme select applies any built-in the way the app does (theming design §3), except the five whose palettes
 // arrive with design-language D5. ?probe=1 applies a probe theme in which every token is magenta, so a colour that
 // doesn't come from a token stands out (test/raw-colors.e2e.ts).
@@ -9,6 +10,7 @@ import { ref, watchEffect } from 'vue';
 import {
   CommonNativeSelect,
   CommonNativeSelectOption,
+  CommonToggle,
   CommonToggleGroup,
   CommonToggleGroupItem,
 } from '../src';
@@ -19,6 +21,8 @@ const params = new URLSearchParams(window.location.search);
 const requested = params.get('theme') ?? '';
 const theme = ref(isBuiltinThemeId(requested) ? requested : 'graphite-light');
 const density = ref(params.get('density') === 'comfortable' ? 'comfortable' : 'compact');
+const shape = ref(params.get('shape') === 'soft' ? 'soft' : 'crisp');
+const reducedMotion = ref(false);
 const themes = READY_THEME_IDS.map((id) => BUILTIN_THEMES[id]);
 
 /** Every token of every group magenta, in the starting theme's kind. */
@@ -41,6 +45,8 @@ const probe: ResolvedTheme | null =
 watchEffect(() => {
   applyThemeToElement(document.documentElement, probe ?? BUILTIN_THEMES[theme.value]);
   document.documentElement.dataset['density'] = density.value;
+  document.documentElement.dataset['shape'] = shape.value;
+  document.documentElement.toggleAttribute('data-reduced-motion', reducedMotion.value);
 });
 </script>
 
@@ -56,6 +62,13 @@ watchEffect(() => {
       <CommonToggleGroupItem value="compact">Compact</CommonToggleGroupItem>
       <CommonToggleGroupItem value="comfortable">Comfortable</CommonToggleGroupItem>
     </CommonToggleGroup>
+    <CommonToggleGroup v-model="shape" type="single" variant="outline" data-testid="gallery.shape">
+      <CommonToggleGroupItem value="crisp" data-testid="gallery.shape.crisp">Crisp</CommonToggleGroupItem>
+      <CommonToggleGroupItem value="soft" data-testid="gallery.shape.soft">Soft</CommonToggleGroupItem>
+    </CommonToggleGroup>
+    <CommonToggle v-model="reducedMotion" variant="outline" data-testid="gallery.reducedMotion">
+      Reduce motion
+    </CommonToggle>
   </header>
   <UiGallery />
 </template>
