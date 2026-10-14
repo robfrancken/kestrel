@@ -18,10 +18,12 @@ import type { OriginPort } from '@suite/rpc';
 
 import { projectFileAt, projectRecord, projectView } from './projects';
 import type { MockState } from './state';
+import { appendTimeline } from './timeline';
 
 // The safety ladder in the mock (suite principles §4): the twin of the core's runtime/protection.ts. A team floor comes
 // from the folder's project file; the mock's files are fixtures, so there is no last valid copy to fall back to.
-// Previews live in memory per mock state, like the core's; nothing records approvals (the timeline is F4's).
+// Previews live in memory per mock state, like the core's; decisions on protected Project environments go to the
+// mock's timeline, as the core's recorder (timeline/approvals.ts) does.
 
 export type PolicyContext = { projectId: string; environmentKey: string } | { tag: EnvironmentTag };
 
@@ -171,7 +173,42 @@ function takePreview(mock: MockState, request: ApprovalRequest): StoredPreview {
   throw fail(known ? 'mismatch' : 'missing');
 }
 
-/** The twin of the core's requireApproval: the same rungs, prompts and errors; nothing is recorded. */
+/** The core's timelineApprovalRecorder: a protected decision with a Project becomes an approval entry. */
+function recordDecision(
+  mock: MockState,
+  request: ApprovalRequest,
+  resolved: ResolvedContext,
+  decision: { approvalId: string; outcome: 'approved' | 'blocked' | 'cancelled' },
+): void {
+  const { policy, projectId, key } = resolved;
+  if (!policy.protected || projectId === null) return;
+  const source = policy.sources[request.riskClass];
+  const line = request.summary.split(/\r?\n/)[0]?.trim() ?? '';
+  const summary = line === '' ? `${request.riskClass}: ${request.target}` : line;
+  try {
+    appendTimeline(mock, {
+      projectId,
+      environmentKey: key,
+      applet: request.applet,
+      kind: 'approval',
+      outcome: decision.outcome,
+      summary: summary.length <= 500 ? summary : `${summary.slice(0, 499)}…`,
+      targetRef: decision.approvalId,
+      rung: policy.rungs[request.riskClass],
+      rungSource: source,
+      link: request.link ?? null,
+      data: {
+        riskClass: request.riskClass,
+        target: request.target,
+        team: source === 'team' ? policy.team : null,
+      },
+    });
+  } catch {
+    // As in the core: recording never fails the approval.
+  }
+}
+
+/** The twin of the core's requireApproval: the same rungs, prompts, errors and timeline entries. */
 export async function requireApproval(
   mock: MockState,
   input: ApprovalRequest,
@@ -188,8 +225,14 @@ export async function requireApproval(
   const rung = policy.rungs[request.riskClass];
   const source = policy.sources[request.riskClass];
   const approvalId = `apr_${mock.id()}`;
-  if (rung === 'allow') return { approvalId };
-  if (rung === 'block')
+  const decide = (outcome: 'approved' | 'blocked' | 'cancelled'): void =>
+    recordDecision(mock, request, resolved, { approvalId, outcome });
+  if (rung === 'allow') {
+    decide('approved');
+    return { approvalId };
+  }
+  if (rung === 'block') {
+    decide('blocked');
     throw suiteError(
       'READ_ONLY_VIOLATION',
       `${environment.name} doesn’t allow ${request.riskClass} actions`,
@@ -199,34 +242,46 @@ export async function requireApproval(
           }
         : { hint: 'Change it in Settings → Protected environments.' },
     );
+  }
   const preview = rung === 'preview' || request.previewHash !== undefined ? takePreview(mock, request) : null;
-  const answer = await mock.prompts.ask<'confirm'>(
-    origin,
-    {
-      kind: 'confirm',
-      applet: request.applet,
-      action: request.summary.split('\n')[0] ?? request.summary,
-      target: request.target,
-      environment,
-      riskClass: request.riskClass,
-      rung: rung === 'typed' ? 'typed' : 'confirm',
-      rungSource: source,
-      ...(source === 'team' && policy.team ? { team: policy.team } : {}),
-      summary: request.summary,
-      ...(rung === 'typed' ? { typed: { expected: typed } } : {}),
-      ...(preview
-        ? {
-            preview: {
-              summary: preview.registration.summary,
-              registeredAt: new Date(preview.registeredAt).toISOString(),
-            },
-          }
-        : {}),
-    },
-    signal,
-  );
-  if (!answer.confirmed) throw suiteError('PROMPT_CANCELLED', `${environment.name}: not confirmed`);
-  if (rung === 'typed' && answer.typedText?.trim() !== typed)
+  const answer = await mock.prompts
+    .ask<'confirm'>(
+      origin,
+      {
+        kind: 'confirm',
+        applet: request.applet,
+        action: request.summary.split('\n')[0] ?? request.summary,
+        target: request.target,
+        environment,
+        riskClass: request.riskClass,
+        rung: rung === 'typed' ? 'typed' : 'confirm',
+        rungSource: source,
+        ...(source === 'team' && policy.team ? { team: policy.team } : {}),
+        summary: request.summary,
+        ...(rung === 'typed' ? { typed: { expected: typed } } : {}),
+        ...(preview
+          ? {
+              preview: {
+                summary: preview.registration.summary,
+                registeredAt: new Date(preview.registeredAt).toISOString(),
+              },
+            }
+          : {}),
+      },
+      signal,
+    )
+    .catch((error: unknown) => {
+      decide('cancelled');
+      throw error;
+    });
+  if (!answer.confirmed) {
+    decide('cancelled');
+    throw suiteError('PROMPT_CANCELLED', `${environment.name}: not confirmed`);
+  }
+  if (rung === 'typed' && answer.typedText?.trim() !== typed) {
+    decide('cancelled');
     throw suiteError('PROMPT_CANCELLED', `${environment.name}: the typed name didn’t match`);
+  }
+  decide('approved');
   return { approvalId };
 }

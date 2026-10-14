@@ -4,6 +4,7 @@ import { createNotificationsService } from '../notifications/service';
 import { createProjectsService } from '../projects/service';
 import { createServersService } from '../servers/service';
 import type { CoreServices } from '../services';
+import { timelineApprovalRecorder } from '../timeline/approvals';
 import { createTimelineService } from '../timeline/service';
 import { createConnectionManager } from './connection-manager';
 import { createEditsService } from './edits';
@@ -64,6 +65,9 @@ export function createRuntime(deps: RuntimeDeps, overrides: RuntimeOverrides = {
     invalidateRuntime(connectionId);
     schema.invalidate(connectionId);
   };
+  const timeline = createTimelineService({ store, events, logger, ...now });
+  // Decisions on protected Project environments go to the Project's timeline (suite principles §6).
+  protection.setRecorder(timelineApprovalRecorder(timeline, logger));
   registerServices(connections, {
     queries: createQueryRunner({ connections, results, safety, store, events, logger, schema, ...now }),
     schema,
@@ -73,7 +77,7 @@ export function createRuntime(deps: RuntimeDeps, overrides: RuntimeOverrides = {
     projects,
     servers: createServersService({ store, events, ssh, prompts, secrets }),
     protection,
-    timeline: createTimelineService({ store, events, logger, ...now }),
+    timeline,
     notifications: createNotificationsService({ store, events, ...now }),
   });
   return { secrets, connections, results, safety };
