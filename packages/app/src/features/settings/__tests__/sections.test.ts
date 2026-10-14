@@ -54,6 +54,10 @@ describe('owned sections', () => {
       'query.confirmCloseWithTransaction',
       'updates.autoCheck',
       'updates.channel',
+      // Suite principles F4 (WP 11.4).
+      'shell.editorCommand',
+      'notifications.os',
+      'timeline.retention',
     ]);
     expect(editorSection.keys).toEqual([
       'editor.fontFamily',
