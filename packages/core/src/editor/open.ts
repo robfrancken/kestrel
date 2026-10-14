@@ -1,11 +1,12 @@
 import { spawn as nodeSpawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 import { suiteError } from '@suite/contracts';
 
 import type { AppStore } from '../store/types';
-import { editorArgv, editorNotSet, windowsLaunch, type Launch } from './argv';
+import { editorArgv, editorNotSet, posixProgram, windowsLaunch, type Launch } from './argv';
 
 // app.openInEditor (suite principles §5.3, shell.openInEditor's core side): opens a file in the user's editor command.
 // The command runs as argv with shell: false, detached, so the editor outlives the app. Paths relative to a Project,
@@ -34,7 +35,18 @@ export interface EditorDeps {
   spawn?: SpawnLike;
   platform?: NodeJS.Platform;
   env?: NodeJS.ProcessEnv;
+  home?: string;
+  /** Whether a launcher file exists (program lookup only). */
+  exists?: (file: string) => boolean;
 }
+
+const isFile = (file: string): boolean => {
+  try {
+    return statSync(file).isFile();
+  } catch {
+    return false;
+  }
+};
 
 const outside = () => suiteError('INVALID_INPUT', 'The path leaves the Project folder');
 
@@ -84,7 +96,7 @@ function start(launch: Launch, program: string, spawn: SpawnLike): Promise<void>
       reject(
         code === 'ENOENT' || code === 'EACCES'
           ? suiteError('TOOL_NOT_FOUND', `The editor command ${program} could not be started`, {
-              hint: 'Check Settings → General → Editor command.',
+              hint: 'Check Settings → General → Editor command, or give the program’s full path.',
             })
           : suiteError('TOOL_FAILED', `The editor command ${program} failed to start (${code ?? 'error'})`),
       );
@@ -102,9 +114,15 @@ export async function openInEditor(params: OpenInEditorParams, deps: EditorDeps)
   const file = resolveEditorPath(params, deps.store);
   const argv = editorArgv(template, { path: file, line: params.line ?? 1, column: params.column ?? 1 });
   const [program = '', ...args] = argv;
+  const platform = deps.platform ?? process.platform;
+  const lookup = { env: deps.env ?? process.env, exists: deps.exists ?? isFile };
   const launch =
-    (deps.platform ?? process.platform) === 'win32'
-      ? windowsLaunch(argv, { env: deps.env ?? process.env, exists: existsSync })
-      : { command: program, args, verbatim: false };
+    platform === 'win32'
+      ? windowsLaunch(argv, lookup)
+      : {
+          command: posixProgram(program, platform, { ...lookup, home: deps.home ?? os.homedir() }),
+          args,
+          verbatim: false,
+        };
   await start(launch, program, deps.spawn ?? nodeSpawn);
 }

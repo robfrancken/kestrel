@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { editorArgv, windowsLaunch } from '../../src/editor/argv';
+import { editorArgv, posixProgram, windowsLaunch } from '../../src/editor/argv';
 
 // The editor command (setting shell.editorCommand) becomes argv without a shell: placeholders are replaced after
 // splitting, so a value never becomes two arguments (suite principles §5.3, F4 global constraints).
@@ -80,5 +80,32 @@ describe('windowsLaunch', () => {
       args: ['a'],
       verbatim: false,
     });
+  });
+});
+
+describe('posixProgram', () => {
+  // An app started from the Finder or the Dock gets launchd's PATH, without Homebrew or the editors' own folders.
+  const launchd = { PATH: '/usr/bin:/bin:/usr/sbin:/sbin' };
+  const options = (files: string[], env: Record<string, string> = launchd) => ({
+    env,
+    home: '/Users/me',
+    exists: (file: string) => files.includes(file),
+  });
+
+  it("finds a bare name on PATH first, then in the editors' usual folders", () => {
+    expect(posixProgram('code', 'darwin', options(['/usr/bin/code']))).toBe('/usr/bin/code');
+    const vscode = '/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code';
+    expect(posixProgram('code', 'darwin', options([vscode]))).toBe(vscode);
+    expect(posixProgram('subl', 'darwin', options(['/opt/homebrew/bin/subl']))).toBe(
+      '/opt/homebrew/bin/subl',
+    );
+    const toolbox = '/Users/me/Library/Application Support/JetBrains/Toolbox/scripts/phpstorm';
+    expect(posixProgram('phpstorm', 'darwin', options([toolbox]))).toBe(toolbox);
+    expect(posixProgram('code', 'linux', options(['/snap/bin/code']))).toBe('/snap/bin/code');
+  });
+
+  it('leaves a path, or a name found nowhere, as it is', () => {
+    expect(posixProgram('/opt/editor/bin/ed', 'darwin', options([]))).toBe('/opt/editor/bin/ed');
+    expect(posixProgram('nope', 'darwin', options([]))).toBe('nope');
   });
 });

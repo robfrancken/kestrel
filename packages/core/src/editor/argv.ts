@@ -62,6 +62,44 @@ export function editorArgv(template: string, values: EditorValues): string[] {
   return words.some((word) => word.includes('{path}')) ? argv : [...argv, values.path];
 }
 
+/**
+ * Where editors put their command-line launchers. An app started from the Finder or the Dock gets launchd's PATH
+ * (/usr/bin:/bin:/usr/sbin:/sbin), so `code` or `subl` from the presets would not be found on PATH alone.
+ */
+function editorFolders(platform: NodeJS.Platform, home: string): string[] {
+  if (platform === 'darwin')
+    return [
+      '/opt/homebrew/bin',
+      '/usr/local/bin',
+      '/Applications/Visual Studio Code.app/Contents/Resources/app/bin',
+      '/Applications/Cursor.app/Contents/Resources/app/bin',
+      '/Applications/Sublime Text.app/Contents/SharedSupport/bin',
+      path.posix.join(home, 'Library', 'Application Support', 'JetBrains', 'Toolbox', 'scripts'),
+    ];
+  return [
+    '/usr/local/bin',
+    '/usr/bin',
+    '/snap/bin',
+    path.posix.join(home, '.local', 'bin'),
+    path.posix.join(home, '.local', 'share', 'JetBrains', 'Toolbox', 'scripts'),
+  ];
+}
+
+/** macOS and Linux: a bare program name found on PATH, else in the editors' usual folders; anything else as it is. */
+export function posixProgram(
+  program: string,
+  platform: NodeJS.Platform,
+  options: { env: NodeJS.ProcessEnv; home: string; exists: (file: string) => boolean },
+): string {
+  if (program === '' || program.includes('/')) return program;
+  const onPath = (options.env['PATH'] ?? '').split(':').filter(Boolean);
+  for (const dir of [...onPath, ...editorFolders(platform, options.home)]) {
+    const candidate = path.posix.join(dir, program);
+    if (options.exists(candidate)) return candidate;
+  }
+  return program;
+}
+
 export interface Launch {
   command: string;
   args: string[];

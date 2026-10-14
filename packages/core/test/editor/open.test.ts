@@ -77,7 +77,8 @@ describe('openInEditor', () => {
   it('spawns the editor detached, without a shell, and lets it go', async () => {
     const spawn = fakeSpawn();
     const file = path.join(root, 'app', 'User.php');
-    await openInEditor({ path: file, line: 12 }, { store, spawn });
+    // No launcher found anywhere: the name runs as it is.
+    await openInEditor({ path: file, line: 12 }, { store, spawn, env: { PATH: '' }, exists: () => false });
     expect(spawn.calls).toHaveLength(1);
     expect(spawn.calls[0]).toMatchObject({
       command: 'code',
@@ -95,6 +96,24 @@ describe('openInEditor', () => {
     await openInEditor({ path: file }, { store, spawn });
     expect(spawn.calls[0]?.args).toEqual([file]);
     expect(spawn.calls[0]?.options['shell']).toBe(false);
+  });
+
+  it("runs a bare program from its install folder when the app's PATH doesn't have it", async () => {
+    const spawn = fakeSpawn();
+    store.settings.set('shell.editorCommand', 'subl {path}');
+    const file = path.join(root, 'app', 'User.php');
+    await openInEditor(
+      { path: file },
+      {
+        store,
+        spawn,
+        platform: 'darwin',
+        env: { PATH: '/usr/bin:/bin' },
+        home: '/Users/me',
+        exists: (candidate) => candidate === '/opt/homebrew/bin/subl',
+      },
+    );
+    expect(spawn.calls[0]).toMatchObject({ command: '/opt/homebrew/bin/subl', args: [file] });
   });
 
   it('answers UNSUPPORTED with a hint when no editor command is set', async () => {
