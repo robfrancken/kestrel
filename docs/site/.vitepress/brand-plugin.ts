@@ -63,8 +63,8 @@ export function brandData(brand: Brand): {
   };
 }
 
-/** The icon's file name in the site, under its base. */
-const ICON_FILE = 'logo.svg';
+/** The icon's file name in the site, under its base: the nav bar logo and the favicon link to it. */
+export const ICON_FILE = 'logo.svg';
 
 type IconRequestHandler = (
   req: { url?: string },

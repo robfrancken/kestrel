@@ -2,7 +2,7 @@ import { brand, withBrand } from '@suite/brand';
 import { iconSvg } from '@suite/brand/icon';
 import { defineConfig } from 'vitepress';
 
-import { brandData, brandIcon, brandPageData, brandPlugin } from './brand-plugin';
+import { brandData, brandIcon, brandPageData, brandPlugin, ICON_FILE } from './brand-plugin';
 
 // The docs site (WP 3.5). Every name comes from @suite/brand; pages write {brand} and {applet.<id>} (see brand-plugin.ts).
 // DOCS_BASE is the path the site is served under: '/<repo>/' on GitHub Pages, '/' on a custom domain.
@@ -24,11 +24,11 @@ export default defineConfig({
     },
   },
   // The app icon (brand.json's `icon`) as the nav bar logo and the favicon, at <base>logo.svg (brand-plugin.ts).
-  head: [['link', { rel: 'icon', type: 'image/svg+xml', href: `${base}logo.svg` }]],
+  head: [['link', { rel: 'icon', type: 'image/svg+xml', href: `${base}${ICON_FILE}` }]],
   vite: { plugins: [brandData(brand), brandIcon(iconSvg(brand.icon, { size: 256 }), base)] },
   transformPageData: (pageData) => brandPageData(pageData, brand),
   themeConfig: {
-    logo: '/logo.svg',
+    logo: `/${ICON_FILE}`,
     search: { provider: 'local' },
     socialLinks: [{ icon: 'github', link: brand.website }],
     nav: [
