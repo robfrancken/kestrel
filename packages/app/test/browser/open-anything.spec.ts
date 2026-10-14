@@ -76,10 +76,9 @@ test('keeps the highlighted item in view while the arrow keys move it, wrapping 
   await answerOpenPrompts(page);
   await expect(page.getByTestId('explorer.header.name')).toHaveText('prod-eu');
 
-  await expectArrowKeysKeepHighlightInView(page, page.getByTestId('openAnything.list'), async () => {
-    await palette(page, 'table_0');
-    await expect(page.getByTestId('openAnything.item.object.bulk.table_00001')).toBeVisible();
-  });
+  await palette(page, 'table_0');
+  await expect(page.getByTestId('openAnything.item.object.bulk.table_00001')).toBeVisible();
+  await expectArrowKeysKeepHighlightInView(page, page.getByTestId('openAnything.list'));
   expect(errors).toEqual([]);
 });
 

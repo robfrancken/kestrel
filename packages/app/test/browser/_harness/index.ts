@@ -76,24 +76,12 @@ export async function activeTabTitle(page: Page): Promise<string | null> {
 }
 
 /**
- * Walks a palette's list with the arrow keys while the pointer rests over it: down past its visible height, back up to
- * the first option (its group label shown too), up again (wraps to the last) and down (wraps to the first). After every
- * walk the highlight is where the keys put it and inside the list. `open` opens the palette and waits for its options.
+ * Walks an open palette's list with the arrow keys: down past its visible height, back up to the first option (its
+ * group label shown too), up again (wraps to the last) and down (wraps to the first). After every walk the highlight
+ * is where the keys put it and inside the list. (Headless Chromium fires no mousemove under a still pointer when the
+ * list scrolls, so the pointer guard is covered by the composable's unit test, not here.)
  */
-export async function expectArrowKeysKeepHighlightInView(
-  page: Page,
-  list: Locator,
-  open: () => Promise<void>,
-): Promise<void> {
-  await open();
-  const box = await list.boundingBox();
-  if (!box) throw new Error('The list has no box.');
-  await page.keyboard.press('Escape');
-  await expect(list).toBeHidden();
-  // The list scrolls under a still pointer, and Chromium then fires mousemove: that mustn't take the highlight.
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await open();
-
+export async function expectArrowKeysKeepHighlightInView(page: Page, list: Locator): Promise<void> {
   const options = list.getByRole('option');
   const count = await options.count();
   const fits = await list.evaluate(

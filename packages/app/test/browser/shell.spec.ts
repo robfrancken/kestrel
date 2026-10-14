@@ -48,11 +48,10 @@ test('keeps the highlighted command in view while the arrow keys move it, wrappi
 }) => {
   const errors: string[] = [];
   await openApp(page, app, { errors });
+  await openPalette(page);
   const list = page.getByTestId('shell.palette.list');
-  await expectArrowKeysKeepHighlightInView(page, list, async () => {
-    await openPalette(page);
-    await expect(list.getByRole('option').first()).toBeVisible();
-  });
+  await expect(list.getByRole('option').first()).toBeVisible();
+  await expectArrowKeysKeepHighlightInView(page, list);
   expect(errors).toEqual([]);
 });
 
