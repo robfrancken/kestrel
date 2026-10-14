@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
+import marks from '../assets/marks.json';
 import raw from '../brand.json';
-import { appletFullTitle, appletName, appletTitle, brand, parseBrand, withBrand } from '../src/index';
+import {
+  appletFullTitle,
+  appletName,
+  appletTitle,
+  brand,
+  brandMark,
+  parseBrand,
+  withBrand,
+} from '../src/index';
 
 const valid = {
   name: 'Acme Tools',
@@ -136,6 +145,17 @@ describe('applet accessors', () => {
 
   it('throw on an id brand.json lacks', () => {
     expect(() => appletName('sites', acme)).toThrow('no applet "sites"');
+  });
+});
+
+// Design language §7 item 11: the app draws the mark itself, monochrome, so it needs the path data, not the icon.
+describe('brandMark', () => {
+  it("gives the brand's mark: its main shape and its shade", () => {
+    expect(brandMark()).toEqual({ main: marks.profile.main, shade: marks.profile.shade });
+  });
+
+  it('follows the icon in brand.json', () => {
+    expect(brandMark(parseBrand(valid))).toEqual(marks[parseBrand(valid).icon.mark]);
   });
 });
 
