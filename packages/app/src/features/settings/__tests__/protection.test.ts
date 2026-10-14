@@ -2,8 +2,8 @@ import { DEFAULT_SAFETY_LADDER, type SafetyLadder } from '@suite/contracts';
 import { PROJECT_IDS } from '@suite/mock-core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { fixtureCatalog, fixtureFeature } from '../../../shell/__tests__/fixtures/everything';
-import { mountTestApp, type TestApp } from '../../../shell/__tests__/harness';
+import { fixtureCatalog, fixtureFeature } from '#app/shell/__tests__/fixtures/everything';
+import { mountTestApp, type TestApp } from '#app/shell/__tests__/harness';
 import settingsFeature from '../feature';
 import settingsCatalog from '../locales/en.json';
 import {

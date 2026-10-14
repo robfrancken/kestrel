@@ -14,12 +14,12 @@ import {
 } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { projectFilePath } from '../../src/projects/file';
-import { createProjectsService } from '../../src/projects/service';
-import { createPromptManager } from '../../src/runtime/prompts';
-import { createProtection, type ApprovalDecision } from '../../src/runtime/protection';
-import { createMemoryStore } from '../../src/store/memory';
-import type { AppStore } from '../../src/store/types';
+import { projectFilePath } from '#core/projects/file';
+import { createProjectsService } from '#core/projects/service';
+import { createPromptManager } from '#core/runtime/prompts';
+import { createProtection, type ApprovalDecision } from '#core/runtime/protection';
+import { createMemoryStore } from '#core/store/memory';
+import type { AppStore } from '#core/store/types';
 import { recordingEvents, recordingLogger, windowA } from './fakes';
 import { checkRung, HASH_A, LADDER_CASES } from './ladder-cases';
 

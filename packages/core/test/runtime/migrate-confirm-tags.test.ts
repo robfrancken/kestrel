@@ -5,10 +5,10 @@ import path from 'node:path';
 import { DEFAULT_SAFETY_LADDER, type SafetyLadder } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { migrateConfirmTags } from '../../src/runtime/migrate-confirm-tags';
-import { createMemoryStore } from '../../src/store/memory';
-import { createSqliteStore } from '../../src/store/sqlite';
-import type { AppStore } from '../../src/store/types';
+import { migrateConfirmTags } from '#core/runtime/migrate-confirm-tags';
+import { createMemoryStore } from '#core/store/memory';
+import { createSqliteStore } from '#core/store/sqlite';
+import type { AppStore } from '#core/store/types';
 
 // Retiring protection.confirmTags (suite principles §4.2, F3 Review Focus 4): each tag in it gets at least `confirm` for
 // execute, deploy and provision, once; stricter rungs stay; the setting itself is left as it is.
