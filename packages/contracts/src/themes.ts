@@ -164,9 +164,15 @@ const COLOR_PATTERN = new RegExp(
 /** The syntax of a colour only: whether its values are in range is the validator's job. */
 export const ColorSchema = z.string().regex(COLOR_PATTERN);
 
+/** The built-ins (design-language design DL3), in the order Settings and `themes.list` show them. */
 export const BUILTIN_THEME_IDS = [
-  'light',
-  'dark',
+  'graphite',
+  'graphite-light',
+  'indigo',
+  'daylight',
+  'glacier',
+  'plum',
+  'paper',
   'hc-light',
   'hc-dark',
   'solarized-light',
@@ -176,6 +182,17 @@ export const BUILTIN_THEME_IDS = [
 ] as const;
 
 export type BuiltinThemeId = (typeof BUILTIN_THEME_IDS)[number];
+
+/**
+ * The theming spec's Light and Dark, retired by the design language (DL3): accepted as input, read as their Graphite
+ * twin, so saved settings and custom files that name them keep working.
+ */
+export const RETIRED_THEME_IDS = {
+  light: 'graphite-light',
+  dark: 'graphite',
+} as const satisfies Readonly<Record<string, BuiltinThemeId>>;
+
+export type RetiredThemeId = keyof typeof RETIRED_THEME_IDS;
 
 export const CUSTOM_THEME_PREFIX = 'custom:';
 
@@ -193,7 +210,12 @@ export const CustomThemeIdSchema = z
   .templateLiteral([CUSTOM_THEME_PREFIX, z.string()])
   .refine((id) => isCustomThemeName(id.slice(CUSTOM_THEME_PREFIX.length)), 'Invalid custom theme name');
 
-export const ThemeIdSchema = z.union([z.enum(BUILTIN_THEME_IDS), CustomThemeIdSchema]);
+/** A built-in or custom theme id; a retired id parses as its Graphite twin, so it is never an output. */
+export const ThemeIdSchema = z.union([
+  z.enum(BUILTIN_THEME_IDS),
+  z.enum(['light', 'dark']).transform((id) => RETIRED_THEME_IDS[id]),
+  CustomThemeIdSchema,
+]);
 
 export type ThemeId = z.output<typeof ThemeIdSchema>;
 
@@ -201,10 +223,13 @@ export type ThemeKind = 'light' | 'dark';
 
 export const ThemeKindSchema = z.enum(['light', 'dark']);
 
-/** The built-in a mode uses when its setting names no usable theme, and a custom theme's default base. */
+/**
+ * The built-in a mode uses when its setting names no usable theme, and a custom theme's default base: the Graphite
+ * twins (design-language design DL1).
+ */
 export const DEFAULT_THEME_FOR_KIND: Readonly<Record<ThemeKind, BuiltinThemeId>> = {
-  light: 'light',
-  dark: 'dark',
+  light: 'graphite-light',
+  dark: 'graphite',
 };
 
 export const THEME_FILE_MAX_BYTES = 256 * 1024;

@@ -8,6 +8,7 @@ import {
   EDITOR_TOKENS,
   ENV_TOKENS,
   GRID_TOKENS,
+  RETIRED_THEME_IDS,
   ResolvedThemeSchema,
   THEME_FILE_MAX_BYTES,
   THEME_GROUPS,
@@ -16,6 +17,7 @@ import {
   ThemeIdSchema,
   ThemeProblemSchema,
   ThemeSchema,
+  ThemeSummarySchema,
   UI_TOKENS,
 } from '../index';
 
@@ -25,8 +27,8 @@ const fill = (keys: readonly string[], color = '#000000') =>
   Object.fromEntries(keys.map((key) => [key, color]));
 
 const resolved = () => ({
-  id: 'light',
-  name: 'Light',
+  id: 'graphite-light',
+  name: 'Graphite Light',
   kind: 'light',
   tokens: fill(UI_TOKENS),
   editor: fill(EDITOR_TOKENS),
@@ -184,6 +186,27 @@ describe('ColorSchema', () => {
 });
 
 describe('theme ids', () => {
+  it("are the design language's thirteen built-ins, in Settings order (design-language design DL3)", () => {
+    expect(BUILTIN_THEME_IDS).toEqual([
+      'graphite',
+      'graphite-light',
+      'indigo',
+      'daylight',
+      'glacier',
+      'plum',
+      'paper',
+      'hc-light',
+      'hc-dark',
+      'solarized-light',
+      'solarized-dark',
+      'nord',
+      'dracula',
+    ]);
+    expect(new Set(BUILTIN_THEME_IDS).size).toBe(13);
+    expect(BUILTIN_THEME_IDS).not.toContain('light');
+    expect(BUILTIN_THEME_IDS).not.toContain('dark');
+  });
+
   it.each([...BUILTIN_THEME_IDS, 'custom:Midnight', 'custom:my-theme.v2', 'custom:My Theme'])(
     'accepts %s',
     (id) => expect(ThemeIdSchema.safeParse(id).success).toBe(true),
@@ -209,13 +232,41 @@ describe('theme ids', () => {
     expect(CustomThemeIdSchema.safeParse(`custom:${'a'.repeat(64)}`).success).toBe(true);
   });
 
-  it('a custom id is never a built-in id', () => {
-    expect(CustomThemeIdSchema.safeParse('light').success).toBe(false);
+  it('a custom id is never a built-in or retired id', () => {
+    for (const id of ['light', 'dark', 'graphite', 'nord'])
+      expect(CustomThemeIdSchema.safeParse(id).success, id).toBe(false);
   });
 
-  it('defaults to light and dark by kind', () => {
-    expect(DEFAULT_THEME_FOR_KIND).toEqual({ light: 'light', dark: 'dark' });
+  it('defaults to Graphite Light and Graphite by kind (design-language design DL1)', () => {
+    expect(DEFAULT_THEME_FOR_KIND).toEqual({ light: 'graphite-light', dark: 'graphite' });
     expect(THEME_FILE_MAX_BYTES).toBe(256 * 1024);
+  });
+});
+
+// The theming spec's Light and Dark are retired (design-language design DL3, §7 item 2): saved settings and custom
+// files that name them keep working, and read as their Graphite twin.
+describe('retired ids', () => {
+  it('read as their Graphite twin', () => {
+    expect(RETIRED_THEME_IDS).toEqual({ light: 'graphite-light', dark: 'graphite' });
+    expect(ThemeIdSchema.parse('light')).toBe('graphite-light');
+    expect(ThemeIdSchema.parse('dark')).toBe('graphite');
+  });
+
+  it('read as the twin wherever a theme id is', () => {
+    const summary = { id: 'dark', name: 'Dark', kind: 'dark', source: 'builtin', problems: 0 };
+    expect(ThemeSummarySchema.parse(summary).id).toBe('graphite');
+    expect(ResolvedThemeSchema.parse({ ...resolved(), id: 'light' }).id).toBe('graphite-light');
+    expect(ThemeSchema.parse({ id: 'light', name: 'Light', kind: 'light', tokens: {} }).id).toBe(
+      'graphite-light',
+    );
+  });
+
+  it('leave a custom theme called light alone', () => {
+    expect(ThemeIdSchema.parse('custom:light')).toBe('custom:light');
+  });
+
+  it.each(['Light', 'DARK', 'light ', 'graphite-dark'])('are matched exactly: %j is rejected', (id) => {
+    expect(ThemeIdSchema.safeParse(id).success).toBe(false);
   });
 });
 

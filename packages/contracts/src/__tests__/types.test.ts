@@ -129,6 +129,12 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.ColorSchema>>().toEqualTypeOf<c.Color>();
     expectTypeOf<Out<typeof c.CustomThemeIdSchema>>().toEqualTypeOf<`custom:${string}`>();
     expectTypeOf<c.ThemeId>().toEqualTypeOf<c.BuiltinThemeId | `custom:${string}`>();
+    // Retired ids are input only: they parse, but never come out.
+    expectTypeOf<'light'>().not.toExtend<c.ThemeId>();
+    expectTypeOf<'dark'>().not.toExtend<c.ThemeId>();
+    expectTypeOf<'light'>().toExtend<z.input<typeof c.ThemeIdSchema>>();
+    expectTypeOf<c.RetiredThemeId>().toEqualTypeOf<'light' | 'dark'>();
+    expectTypeOf<(typeof c.RETIRED_THEME_IDS)[c.RetiredThemeId]>().toExtend<c.BuiltinThemeId>();
     expectTypeOf<Out<typeof c.ThemeKindSchema>>().toEqualTypeOf<c.ThemeKind>();
     expectTypeOf<Out<typeof c.ThemeSchema>>().toEqualTypeOf<c.Theme>();
     expectTypeOf<Out<typeof c.ResolvedThemeSchema>>().toEqualTypeOf<c.ResolvedTheme>();
