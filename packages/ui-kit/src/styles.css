@@ -325,9 +325,22 @@
 
   --font-sans: var(--suite-font-ui);
   --font-mono: var(--suite-font-mono);
-  /* UI text follows the uiFontSize setting; shadcn parts use text-sm for their labels. */
-  --text-sm: var(--suite-ui-font-size);
-  --text-xs: calc(var(--suite-ui-font-size) - 1px);
+  /*
+   * The type scale (design-language design §2.1), at the default 13 px; every step follows the uiFontSize setting.
+   * shadcn parts use text-sm for their labels and text-lg for dialog titles.
+   */
+  --text-caption: calc(var(--suite-ui-font-size) * 11 / 13); /* keycaps, palette group labels */
+  --text-xs: calc(var(--suite-ui-font-size) * 12 / 13); /* secondary */
+  --text-data: calc(var(--suite-ui-font-size) * 12.5 / 13); /* tree rows, grid and editor chrome */
+  --text-sm: var(--suite-ui-font-size); /* base */
+  --text-lg: calc(var(--suite-ui-font-size) * 15 / 13); /* dialog titles */
+  --text-title: calc(var(--suite-ui-font-size) * 15 / 13); /* palette results */
+  --text-palette: calc(var(--suite-ui-font-size) * 17 / 13); /* palette input */
+  --text-screen: calc(var(--suite-ui-font-size) * 20 / 13); /* screen titles */
+  /* Weights 400 / 500 / 600 only: the heavier names render 600. */
+  --font-weight-bold: 600;
+  --font-weight-extrabold: 600;
+  --font-weight-black: 600;
 }
 
 @layer base {
@@ -336,6 +349,12 @@
   }
   body {
     @apply bg-background text-foreground font-sans text-sm;
+    /* Numbers line up in columns (design-language design §2.1). */
+    font-variant-numeric: tabular-nums;
+  }
+  /* Lucide icons draw at stroke 1.75 (design-language design §2.4); the attribute they carry is weaker than CSS. */
+  .lucide {
+    stroke-width: 1.75;
   }
   /*
    * Until the app applies the chosen theme (data-theme), the window's own background shows: the main process sets
