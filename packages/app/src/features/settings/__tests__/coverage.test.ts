@@ -1,5 +1,5 @@
 import { defaultSettings, SETTING_KEYS, type SettingKey } from '@suite/contracts';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import { mountTestApp, type TestApp } from '../../../shell/__tests__/harness';
 import { discoverFeatureLocales, discoverFeatures } from '../../../shell/registry';
@@ -15,9 +15,8 @@ const ALLOWED_GAPS: Partial<Record<SettingKey, string>> = {
   'code.phpBinary': '8.4 (run-code C4) adds the code section',
 };
 
-// Both tests mount every feature there is, and each section loads lazily: in a busy full run that takes longer
-// than Vitest's 5 s default and the harness's 2 s wait.
-vi.setConfig({ testTimeout: 30_000 });
+// Each section loads lazily: in a busy full run that takes longer than the harness's 2 s wait. (The helpers set the
+// test timeout.)
 const WAIT_MS = 10_000;
 
 let app: TestApp | null = null;

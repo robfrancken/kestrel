@@ -2,6 +2,7 @@ import type { MenuModel, PreloadApi } from '@suite/contracts';
 import { createMockCore } from '@suite/mock-core/testing';
 import { createMemoryPair, type CoreClient, type RpcMessage, type RpcTransport } from '@suite/rpc';
 import type { StorageLike } from '@suite/mock-core';
+import { vi } from 'vitest';
 
 import { fixtureCatalog, fixtureFeature } from '../../../shell/__tests__/fixtures/everything';
 import {
@@ -21,6 +22,10 @@ import settingsCatalog from '../locales/en.json';
 // `fixture.settings` section shows that other features' sections are listed).
 
 export { byTestId, settle, waitFor };
+
+// These tests mount the whole shell and open lazily loaded sections: about a second each alone, more than Vitest's
+// 5 s default in a busy full run.
+vi.setConfig({ testTimeout: 30_000 });
 
 type AppInfo = Awaited<ReturnType<CoreClient['app']['info']>>;
 
