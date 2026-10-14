@@ -3,7 +3,7 @@
 
 export type Args = unknown[];
 
-/** host and port; 'path' for a Unix socket or named pipe; 'invalid' for a port Node itself rejects. */
+/** host and port; 'path' for a Unix socket or named pipe; 'invalid' without a port from 1 to 65535. */
 export function connectTarget(args: Args): { host: string; port: number } | 'path' | 'invalid' {
   const [first, second] = args;
   // net.connect() hands Socket#connect its arguments already normalized, as one array.

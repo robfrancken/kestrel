@@ -198,6 +198,21 @@ describe('a host a rule allows', () => {
     expect(rowFor(gate, 'db.example.com')).toMatchObject({ port: 3306, count: 1 });
   });
 
+  it.each([
+    ['port 0', [0, 'unlisted.example.com']],
+    ['no port', [{ host: 'unlisted.example.com' }]],
+    ['a port out of range', [70_000, 'unlisted.example.com']],
+  ])('refuses %s on a gated socket without a lookup or a connect', async (_name, args) => {
+    const { gate } = newGate();
+    const socket = gate.socket(purpose);
+    const error = await new Promise<unknown>((resolve) => {
+      socket.once('error', resolve);
+      (socket.connect as (...a: unknown[]) => net.Socket)(...(args as unknown[]));
+    });
+    expect(error).toMatchObject({ code: 'INTERNAL' });
+    expect(connectSpy).not.toHaveBeenCalled();
+  });
+
   it('refuses a Unix socket path on a gated socket', async () => {
     const { gate } = newGate();
     const socket = gate.socket(purpose);

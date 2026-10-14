@@ -185,14 +185,14 @@ export function createEgressGate(options: EgressGateOptions): EgressGate {
           return fail(
             suiteError('INTERNAL', 'A socket from the egress gate connects to a host and port only'),
           );
-        if (target !== 'invalid') {
-          try {
-            admit({ ...target, protocol: 'tcp' }, purpose);
-          } catch (error) {
-            return fail(error);
-          }
+        // Node would take a missing port or port 0, look the host up and try to connect: refuse it here.
+        if (target === 'invalid')
+          return fail(suiteError('INTERNAL', 'A socket from the egress gate needs a port from 1 to 65535'));
+        try {
+          admit({ ...target, protocol: 'tcp' }, purpose);
+        } catch (error) {
+          return fail(error);
         }
-        // An invalid port: Node throws its own error and connects nothing.
         return nodeConnect(socket, args);
       };
       return socket;
