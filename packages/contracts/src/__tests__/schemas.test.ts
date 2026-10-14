@@ -4,15 +4,25 @@ import {
   CONTRACT_VERSION,
   CellValueSchema,
   ConfirmationRequiredSchema,
+  ConnectionConfigSchema,
   ConnectionDraftSchema,
+  ConnectionStateSchema,
+  ENV_NAME_PATTERN,
   FilterGroupSchema,
+  PRE_CONNECT_LIMITS,
+  PreConnectCommandSchema,
   PromptRequestSchema,
   ProjectSchema,
   PromptResponseSchema,
+  STARTUP_SQL_MAX_LENGTH,
+  SECRET_NAME_PATTERN,
+  SafetyOriginSchema,
   SecretKeySchema,
   SessionKeySchema,
+  TestStepSchema,
   contractMajor,
   type ConnectionDraft,
+  type PreConnectCommand,
 } from '../index';
 
 const draft: ConnectionDraft = {
@@ -89,8 +99,8 @@ describe('schemas parse what the spec allows and reject the rest', () => {
     expect(ConnectionDraftSchema.safeParse({ ...draft, color: 'blue' }).success).toBe(false);
   });
 
-  it('the contract version is 2.2.0', () => {
-    expect(CONTRACT_VERSION).toBe('2.2.0');
+  it('the contract version is 2.3.0', () => {
+    expect(CONTRACT_VERSION).toBe('2.3.0');
     expect(contractMajor('2.3.4')).toBe(2);
     expect(contractMajor('banana')).toBeNull();
   });
@@ -260,5 +270,151 @@ describe('team floors on confirmations and Project.fileName (suite principles §
     expect(ProjectSchema.parse(project)).toEqual(project);
     expect(ProjectSchema.parse({ ...project, fileName: null })).toEqual({ ...project, fileName: null });
     expect(ProjectSchema.parse({ ...project, fileName: 'shop' })).toEqual({ ...project, fileName: 'shop' });
+  });
+});
+
+describe('startup SQL and the pre-connect command (database 1.x §7.2)', () => {
+  const command: PreConnectCommand = {
+    command: '/opt/homebrew/bin/aws',
+    args: [
+      'rds',
+      'generate-db-auth-token',
+      '--hostname',
+      '{host}',
+      '--port={port}',
+      'a "quoted" & piped | arg',
+    ],
+    env: { AWS_PROFILE: 'prod', VAULT_ADDR: 'https://vault.internal:8200' },
+    cwd: null,
+    output: 'password',
+    timeoutSeconds: 30,
+  };
+  const { secrets: _secrets, ...fields } = draft;
+  const config = {
+    ...fields,
+    id: 'c1',
+    order: 0,
+    storedSecrets: [],
+    createdAt: '2026-10-14T10:00:00.000Z',
+    updatedAt: '2026-10-14T10:00:00.000Z',
+    lastUsedAt: null,
+  };
+  const refused = (patch: Partial<Record<keyof PreConnectCommand, unknown>>): boolean =>
+    !PreConnectCommandSchema.safeParse({ ...command, ...patch }).success;
+
+  it('still parses a stored connection without either field, adding nothing', () => {
+    const parsed = ConnectionConfigSchema.parse(config);
+    expect(parsed).toEqual(config);
+    expect('startupSql' in parsed || 'preConnect' in parsed).toBe(false);
+  });
+
+  it('round-trips both fields on a draft and a stored connection, and null for none', () => {
+    const withHooks = {
+      ...draft,
+      startupSql: "SET search_path = app, public;\nSET statement_timeout = '30s';",
+      preConnect: command,
+    };
+    expect(ConnectionDraftSchema.parse(withHooks)).toEqual(withHooks);
+    expect(ConnectionConfigSchema.parse({ ...config, startupSql: null, preConnect: null })).toEqual({
+      ...config,
+      startupSql: null,
+      preConnect: null,
+    });
+    for (const output of ['credentials', 'none'] as const)
+      expect(PreConnectCommandSchema.parse({ ...command, output, cwd: '/Users/me' })).toEqual({
+        ...command,
+        output,
+        cwd: '/Users/me',
+      });
+  });
+
+  it('defaults the timeout to 30 seconds and bounds it to 1–300 whole seconds', () => {
+    const { timeoutSeconds: _omitted, ...withoutTimeout } = command;
+    expect(PreConnectCommandSchema.parse(withoutTimeout).timeoutSeconds).toBe(
+      PRE_CONNECT_LIMITS.timeoutDefault,
+    );
+    expect(PreConnectCommandSchema.parse({ ...command, timeoutSeconds: 1 }).timeoutSeconds).toBe(1);
+    expect(PreConnectCommandSchema.parse({ ...command, timeoutSeconds: 300 }).timeoutSeconds).toBe(300);
+    for (const timeoutSeconds of [0, 301, 1.5])
+      expect(refused({ timeoutSeconds }), String(timeoutSeconds)).toBe(true);
+  });
+
+  it('caps the command, its arguments and its folder', () => {
+    expect(refused({ command: '' })).toBe(true);
+    expect(refused({ command: 'a'.repeat(1_025) })).toBe(true);
+    expect(refused({ command: 'a'.repeat(1_024) })).toBe(false);
+    expect(refused({ command: 'aws\u0000rm' })).toBe(true);
+    expect(refused({ command: 'aws\nrm' })).toBe(true);
+    expect(refused({ command: 'aws\rrm' })).toBe(true);
+    expect(refused({ args: Array.from({ length: 64 }, () => 'x') })).toBe(false);
+    expect(refused({ args: Array.from({ length: 65 }, () => 'x') })).toBe(true);
+    expect(refused({ args: ['x'.repeat(4_096)] })).toBe(false);
+    expect(refused({ args: ['x'.repeat(4_097)] })).toBe(true);
+    expect(refused({ args: ['--a\u0000b'] })).toBe(true);
+    expect(refused({ args: ['line one\nline two', ''] })).toBe(false); // an argument may hold a line break
+    expect(refused({ cwd: '/tmp/\u0000x' })).toBe(true);
+    expect(refused({ cwd: '/' + 'a'.repeat(PRE_CONNECT_LIMITS.cwd) })).toBe(true);
+    expect(refused({ output: 'stdout' })).toBe(true);
+  });
+
+  it('allows up to 32 environment variables with plain names and no secret-looking ones', () => {
+    const vars = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`VAR_${i}`, 'x']));
+    expect(refused({ env: vars(32) })).toBe(false);
+    expect(refused({ env: vars(33) })).toBe(true);
+    for (const name of ['AWS_PROFILE', 'KUBECONFIG', '_X', 'a'.repeat(128)])
+      expect(refused({ env: { [name]: 'x' } }), name).toBe(false);
+    for (const name of [
+      '1BAD',
+      'BAD-NAME',
+      'A B',
+      '',
+      'a'.repeat(129),
+      'AWS_SESSION_TOKEN',
+      'DB_PASSWORD',
+      'PGPASSFILE',
+      'client_secret',
+      'GH_PRIVATE_KEY',
+      'AZURE_CREDENTIALS',
+    ])
+      expect(refused({ env: { [name]: 'x' } }), name).toBe(true);
+    expect(refused({ env: { AWS_PROFILE: 'x'.repeat(4_096) } })).toBe(false);
+    expect(refused({ env: { AWS_PROFILE: 'x'.repeat(4_097) } })).toBe(true);
+    expect(refused({ env: { AWS_PROFILE: 'pro\u0000d' } })).toBe(true);
+  });
+
+  it('shares the name patterns the form and the core logger use', () => {
+    expect(ENV_NAME_PATTERN.test('VAULT_ADDR')).toBe(true);
+    expect(ENV_NAME_PATTERN.test('9LIVES')).toBe(false);
+    for (const name of [
+      'password',
+      'passphrase',
+      'dbPass',
+      'apiSecret',
+      'token',
+      'private_key',
+      'privateKey',
+      'ciphertext',
+      'plaintext',
+      'credential',
+    ])
+      expect(SECRET_NAME_PATTERN.test(name), name).toBe(true);
+    for (const name of ['AWS_PROFILE', 'VAULT_ADDR', 'KUBECONFIG', 'host'])
+      expect(SECRET_NAME_PATTERN.test(name), name).toBe(false);
+  });
+
+  it('caps startup SQL at 10,000 characters', () => {
+    expect(STARTUP_SQL_MAX_LENGTH).toBe(10_000);
+    expect(ConnectionDraftSchema.safeParse({ ...draft, startupSql: 'x'.repeat(10_000) }).success).toBe(true);
+    expect(ConnectionDraftSchema.safeParse({ ...draft, startupSql: 'x'.repeat(10_001) }).success).toBe(false);
+    expect(ConnectionConfigSchema.safeParse({ ...config, startupSql: 'x'.repeat(10_001) }).success).toBe(
+      false,
+    );
+  });
+
+  it('adds the preConnecting state, the preConnect and startup test steps and the startup origin', () => {
+    expect(ConnectionStateSchema.safeParse('preConnecting').success).toBe(true);
+    for (const step of ['preConnect', 'startup'])
+      expect(TestStepSchema.safeParse({ step, status: 'ok', durationMs: 3 }).success, step).toBe(true);
+    expect(SafetyOriginSchema.safeParse('startup').success).toBe(true);
   });
 });
