@@ -2,7 +2,7 @@
 
 ## What you need
 
-- **Node.js** 22.12 or newer. Version 24 LTS is recommended; `.nvmrc` names it.
+- **Node.js** 22.18 or newer. Version 24 LTS is recommended; `.nvmrc` names it.
 - **pnpm.** Any recent pnpm switches itself to the version pinned in `package.json`. Install it with `npm install -g pnpm`.
 - **Git.**
 - **Docker** with Compose 2.10 or newer, only for the database test environment. Allow about 4 GB of memory and 4 GB of disk for the images.

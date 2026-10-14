@@ -95,3 +95,51 @@ Editing in the data grid is turned off, and the window title ends in "(read-only
 ## Every change shows its SQL first
 
 Edits in the data grid, structure changes and imports all show the exact SQL they will run before you commit. That review counts as the confirmation, so you aren't asked twice.
+
+## The safety ladder: every applet, every risky action
+
+Statements in {applet.database} follow the safe mode levels above. Every other risky action in {brand}, such as running code on a server, deploying, or creating a server, follows the **safety ladder**: a rung for each kind of action, per environment.
+
+| Kind of action  | Examples                                                           |
+| --------------- | ------------------------------------------------------------------ |
+| **Write**       | Code that changes data; editing a file on a server                 |
+| **Destructive** | Deleting a server, a database or a site                            |
+| **Run code**    | Running a scratchpad on a target                                   |
+| **Deploy**      | A release, a rollback, running migrations                          |
+| **Provision**   | Creating, resizing or destroying servers; firewall and key changes |
+
+The rungs, lightest to strictest:
+
+| Rung              | What it does                                                                                                                                              |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Allow**         | Goes ahead without asking.                                                                                                                                |
+| **Confirm**       | Asks once, in the environment's colour, with a summary of what will happen.                                                                               |
+| **Preview first** | Needs a dry run or preview of exactly what will happen, then asks. Any change needs a new preview, and a preview is good for 15 minutes and one approval. |
+| **Type the name** | Asks you to type the environment (in a Project) or the target's name.                                                                                     |
+| **Block**         | Never allowed there.                                                                                                                                      |
+
+Running code can't be previewed yet: until the code applet's dry run arrives, **Preview first** for running code refuses every run, so use **Type the name** or **Block** there for now. The same goes for **Code runs start read-only** in Settings, which takes effect with the code applet's run levels.
+
+Out of the box:
+
+| Environment                 | Write         | Destructive   | Run code | Deploy        | Provision     |
+| --------------------------- | ------------- | ------------- | -------- | ------------- | ------------- |
+| Local, Development, Testing | Allow         | Confirm       | Allow    | Allow         | Confirm       |
+| Staging                     | Confirm       | Type the name | Confirm  | Confirm       | Confirm       |
+| Production                  | Preview first | Type the name | Confirm  | Type the name | Type the name |
+
+Change any of this in **Settings → Protected environments**. An environment is **protected** when running code there asks first; by default that's staging and production.
+
+### Team floors
+
+A team can commit a minimum rung for each environment of a Project in its project file, under `safety`:
+
+```json
+"safety": { "production": { "execute": "typed", "write": "typed" } }
+```
+
+The keys are the environments' keys; the kinds of action are `write`, `destructive`, `execute` (run code), `deploy` and `provision`; the rungs are `allow`, `confirm`, `preview`, `typed` and `block`. Anything else makes the project file invalid.
+
+What applies is the stricter of the team floor and your own setting: you can be stricter than your team, never looser. The confirmation before running code says where its rung came from ("The team's project file for shop requires this"), the SQL confirmation names the Project environment whose floor asked for more, and **Settings → Protected environments** lists the active Project's floors. While the project file is invalid or missing, {brand} keeps the last valid floor; to remove a floor, commit a valid file without it.
+
+Team floors also tighten SQL. For a connection linked to a Project environment with a floor, a statement that writes needs at least the floor's **write** rung, and a destructive one at least its **destructive** rung (and never less than its write rung): **Confirm** or **Preview first** ask for a confirmation (the confirmation shows the exact statements, so it is the preview), **Type the name** asks you to type the connection's name, and **Block** refuses the statement. The dialog says which Project environment asked for it. Without a floor, safe modes work exactly as described above.

@@ -1,11 +1,11 @@
 name: Database engine request
-description: Ask for {brand} to support another database engine.
+description: Ask for Kestrel to support another database engine.
 labels: [driver]
 body:
   - type: markdown
     attributes:
       value: |
-        {brand} supports PostgreSQL, MySQL, MariaDB and SQLite today. Drivers are self-contained packages, and the
+        Kestrel supports PostgreSQL, MySQL, MariaDB and SQLite today. Drivers are self-contained packages, and the
         [driver guide](https://robfrancken.github.io/kestrel/contributing/driver-guide) explains how to write one.
   - type: input
     id: engine
@@ -23,7 +23,7 @@ body:
     id: why
     attributes:
       label: How do you use it?
-      description: What you'd do with it in {brand}, and anything the engine does differently (schemas, types, how you connect).
+      description: What you'd do with it in Kestrel, and anything the engine does differently (schemas, types, how you connect).
     validations:
       required: true
   - type: input

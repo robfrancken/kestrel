@@ -11,6 +11,7 @@ import {
   type ProjectPatch,
   type ResolvedEnvironment,
   type ResolvedLink,
+  type SafetyFloor,
 } from '@suite/contracts';
 
 import type { EventBus, Logger } from '../services';
@@ -35,6 +36,12 @@ export interface ProjectsService {
   link(ref: ProjectLinkRef): Promise<void>;
   unlink(ref: ProjectLinkRef): void;
   resolve(projectId: string, environmentKey: string): Promise<ResolvedEnvironment>;
+  /**
+   * The team floor (suite principles §4.3) of one environment, from the last valid project file the core has seen,
+   * also while the file is invalid or gone. Null without a floor, or for a key the file doesn't define. Sync, so the
+   * SQL safety gate can use it.
+   */
+  floorFor(projectId: string, environmentKey: string): { rungs: SafetyFloor; projectName: string } | null;
   /** The owner of a link target deleted it: drops every link to it (§3.4). */
   targetRemoved(applet: string, kind: string, targetId: string): void;
   /** Watches exactly the Projects that some stored window has active. */
@@ -371,6 +378,15 @@ export function createProjectsService(deps: ProjectsDeps): ProjectsService {
       }
       dropLinks(projectId, dangling);
       return { project, environment, links };
+    },
+
+    floorFor(projectId, environmentKey) {
+      const current = store.projects.get(projectId);
+      const file = current?.data.lastGoodFile;
+      if (!current || !file?.environments.some((e) => e.key === environmentKey)) return null;
+      const rungs = file.safety?.[environmentKey];
+      if (!rungs || Object.keys(rungs).length === 0) return null;
+      return { rungs: structuredClone(rungs), projectName: current.data.name };
     },
 
     targetRemoved,

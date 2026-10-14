@@ -79,7 +79,9 @@ const localPlan = (extra: Partial<RunPlan> = {}): RunPlan => ({
   ...extra,
 });
 
-function setup(opts: { plan?: RunPlan; start?: Runner['start']; confirm?: () => Promise<void> } = {}) {
+function setup(
+  opts: { plan?: RunPlan; start?: Runner['start']; approve?: () => Promise<{ approvalId: string }> } = {},
+) {
   const store = createMemoryStore();
   const sent: Array<{ origin: OriginPort; event: string; payload: unknown }> = [];
   const services = {
@@ -102,10 +104,10 @@ function setup(opts: { plan?: RunPlan; start?: Runner['start']; confirm?: () => 
   );
   const runner = { kind: 'local', start } as unknown as Runner;
   const runners = { local: runner, server: runner, docker: runner } as unknown as Runners;
-  const confirm = vi.fn(opts.confirm ?? (() => Promise.resolve()));
+  const approve = vi.fn(opts.approve ?? (() => Promise.resolve({ approvalId: 'apr_1' })));
   const runs = createCodeRuns({
     services,
-    protection: { confirmForEnvironment: confirm },
+    protection: { requireApproval: approve },
     runners,
     plan: () => Promise.resolve(opts.plan ?? localPlan()),
     flushMs: 5,
@@ -127,7 +129,7 @@ function setup(opts: { plan?: RunPlan; start?: Runner['start']; confirm?: () => 
     await vi.waitFor(() => expect(processes.length).toBeGreaterThan(0));
     return processes.shift() as FakeProcess;
   };
-  return { store, sent, runs, start, confirm, eventsOf, finished, nextProcess };
+  return { store, sent, runs, start, approve, eventsOf, finished, nextProcess };
 }
 
 const params = { code: 'User::count()', rollback: false };
@@ -359,15 +361,25 @@ describe('code runs', () => {
     expect(t.sent).toEqual([]);
   });
 
-  it('asks for confirmation in a protected environment; a decline creates no run', async () => {
+  it('asks the safety ladder before a run on a Project environment; a decline creates no run', async () => {
     const protection = { projectId: 'p1', environmentKey: 'production' };
     const t = setup({
-      plan: localPlan({ protection, label: 'shop · Production (server web-1:/app)' }),
-      confirm: () => Promise.reject(suiteError('PROMPT_CANCELLED', 'run was not confirmed')),
+      plan: localPlan({
+        protection,
+        label: 'shop · Production (server web-1:/app)',
+        scratchpadName: 'users',
+      }),
+      approve: () => Promise.reject(suiteError('PROMPT_CANCELLED', 'run was not confirmed')),
     });
     await expect(t.runs.start(params, W1, signal)).rejects.toMatchObject({ code: 'PROMPT_CANCELLED' });
-    expect(t.confirm).toHaveBeenCalledWith(
-      { applet: 'code', action: 'run', target: 'shop · Production (server web-1:/app)', context: protection },
+    expect(t.approve).toHaveBeenCalledWith(
+      {
+        applet: 'code',
+        riskClass: 'execute',
+        target: 'shop · Production (server web-1:/app)',
+        context: protection,
+        summary: 'users on shop · Production (server web-1:/app)',
+      },
       W1,
       signal,
     );
@@ -379,6 +391,6 @@ describe('code runs', () => {
   it('does not ask for local or global runs', async () => {
     const t = setup();
     await t.runs.start(params, W1, signal);
-    expect(t.confirm).not.toHaveBeenCalled();
+    expect(t.approve).not.toHaveBeenCalled();
   });
 });
