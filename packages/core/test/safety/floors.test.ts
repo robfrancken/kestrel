@@ -12,7 +12,13 @@ import { describe, expect, it } from 'vitest';
 import { createMemoryStore } from '../../src';
 import { createSafetyGate, summarize } from '../../src/runtime/safety';
 import { connectionConfig } from '../runtime/fakes';
-import { DECISIONS, MIX_ORDER, MIXES } from './decisions.snapshot';
+import {
+  DECISIONS,
+  MIX_ORDER,
+  MIXES,
+  ORIGINS_AFTER_SNAPSHOT,
+  type SnapshotOrigin,
+} from './decisions.snapshot';
 import { startWithConnection } from './core';
 
 // Team floors on the database applet's SQL gate (suite principles §4.3–§4.4, F3 Review Focus 3): without a floor
@@ -54,14 +60,25 @@ function letter(
   }
 }
 
+const SNAPSHOT_ORIGINS = SafetyOriginSchema.options.filter(
+  (origin): origin is SnapshotOrigin => !(ORIGINS_AFTER_SNAPSHOT as readonly string[]).includes(origin),
+);
+
 describe('without a team floor the gate decides as before F3', () => {
+  it('covers every origin: each one is in the snapshot or listed as added after it', () => {
+    expect([...SNAPSHOT_ORIGINS, ...ORIGINS_AFTER_SNAPSHOT].sort()).toEqual(
+      [...SafetyOriginSchema.options].sort(),
+    );
+    expect(Object.keys(DECISIONS.local.off).sort()).toEqual([...SNAPSHOT_ORIGINS].sort());
+  });
+
   for (const environment of EnvironmentTagSchema.options)
     it(`every level × origin × statement mix in ${environment}`, () => {
       const seen: Record<string, Record<string, string>> = {};
       for (const level of SafeModeLevelSchema.options) {
         const { gate } = setup({ environment, safeMode: level });
         seen[level] = {};
-        for (const origin of SafetyOriginSchema.options)
+        for (const origin of SNAPSHOT_ORIGINS)
           seen[level][origin] = MIX_ORDER.map((mix) => letter(gate, MIXES[mix], origin)).join('');
       }
       expect(seen).toEqual(DECISIONS[environment]);
