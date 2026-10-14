@@ -24,6 +24,7 @@ import {
   transactionsGroup,
   typeSamplesGroup,
 } from './session-groups';
+import { socketFactoryGroup } from './socket-factory-group';
 
 // @suite/driver-api/conformance: the shared driver conformance suite (spec 02 §7.6, 04 §3). A driver's
 // test/conformance.fixture.ts supplies the data; its *.conformance.test.ts calls runConformanceSuite.
@@ -50,6 +51,7 @@ const GROUPS: Record<ConformanceGroup, (ctx: SuiteContext) => void> = {
   readOnly: readOnlyGroup,
   notices: noticesGroup,
   timestamps: timestampsGroup,
+  socketFactory: socketFactoryGroup,
 };
 
 /**

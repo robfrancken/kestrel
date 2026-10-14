@@ -10,7 +10,10 @@ import { useShellInternal } from '../use-shell';
 // it only when more than one applet is registered. On macOS its top is a drag region below the traffic lights.
 const shell = useShellInternal();
 const { t } = useI18n();
-const dragRegion = computed(() => shell.platform.isElectron && shell.platform.platform === 'darwin');
+// The title bar, when it shows, is the drag region instead.
+const dragRegion = computed(
+  () => shell.platform.isElectron && shell.platform.platform === 'darwin' && !shell.titleBar.value,
+);
 const hasSettings = computed(() => shell.commands.exists('settings.open'));
 
 function select(appletId: string): void {

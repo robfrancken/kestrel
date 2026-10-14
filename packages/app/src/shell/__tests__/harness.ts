@@ -1,7 +1,7 @@
-import type { PreloadApi } from '@suite/contracts';
+import type { PreloadApi, SettingKey, Settings } from '@suite/contracts';
 import { CONNECTION_IDS, createMockCore, type MockCore } from '@suite/mock-core/testing';
-import type { StorageLike } from '@suite/mock-core';
-import { createMemoryPair, type RpcTransport } from '@suite/rpc';
+import type { ScenarioName, StorageLike } from '@suite/mock-core';
+import { createMemoryPair, type OriginPort, type RpcTransport } from '@suite/rpc';
 import { flushPromises } from '@vue/test-utils';
 
 import { mountApp, type MountedApp } from '../mount';
@@ -29,6 +29,8 @@ export interface TestApp extends MountedApp {
   transport(): RpcTransport;
   /** While down, connecting fails, as when the core process is restarting. */
   setCoreDown(down: boolean): void;
+  /** The mock's end of the current connection, to send this window events or prompts. */
+  origin(): OriginPort;
   el: HTMLElement;
 }
 
@@ -40,7 +42,9 @@ export async function mountTestApp(
     applets?: AppletDefinition[];
     catalogs?: Record<string, unknown>[];
     preload?: PreloadApi | null;
-    scenario?: 'default' | 'huge';
+    scenario?: ScenarioName;
+    /** Settings the core has before the app starts (labs.projects). */
+    settings?: Partial<Settings>;
   } = {},
 ): Promise<TestApp> {
   const mock = createMockCore({
@@ -48,7 +52,10 @@ export async function mountTestApp(
     storage: options.storage ?? memoryStorage(),
     validateResults: true,
   });
+  for (const [key, value] of Object.entries(options.settings ?? {}))
+    await mock.createClient().settings.set({ key: key as SettingKey, value });
   let current: RpcTransport | null = null;
+  let origin: OriginPort | null = null;
   let down = false;
   const el = document.createElement('div');
   document.body.append(el);
@@ -56,7 +63,7 @@ export async function mountTestApp(
     connector: () => {
       if (down) return Promise.reject(new Error('core is down'));
       const [client, server] = createMemoryPair();
-      mock.connect(server);
+      origin = mock.connect(server);
       current = client;
       return Promise.resolve(client);
     },
@@ -77,6 +84,10 @@ export async function mountTestApp(
     transport: () => {
       if (!current) throw new Error('not connected');
       return current;
+    },
+    origin: () => {
+      if (!origin) throw new Error('not connected');
+      return origin;
     },
     unmount() {
       mounted.unmount();

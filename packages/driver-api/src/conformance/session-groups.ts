@@ -1,6 +1,7 @@
 import { isSuiteError } from '@suite/contracts';
 import { expect, it } from 'vitest';
 
+import type { DriverSession } from '../types';
 import { column, run, toNumber, type SuiteContext } from './context';
 
 // Groups that exercise one session: connecting, errors, streaming, cancel, values, transactions, read-only,
@@ -114,21 +115,32 @@ export function streamingGroup(ctx: SuiteContext): void {
   });
 }
 
+/**
+ * Starts a 30-second sleep on `session`, cancels it through `descriptor.cancel` with `connectAux`, and expects it
+ * to end CANCELLED within 1 s with the session still usable.
+ */
+export async function expectCancelWithinOneSecond(
+  ctx: SuiteContext,
+  session: DriverSession,
+  connectAux: () => Promise<DriverSession>,
+): Promise<void> {
+  const running = run(session, ctx.fixture.sleepSql(30)).then(
+    () => null,
+    (error: unknown) => error,
+  );
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const started = performance.now();
+  await ctx.fixture.descriptor.cancel(session, connectAux);
+  const error = await running;
+  expect(performance.now() - started).toBeLessThan(1000);
+  expect(error).toMatchObject({ code: 'CANCELLED' });
+  const { rows } = await run(session, 'SELECT 1');
+  expect(toNumber(rows[0]?.[0])).toBe(1);
+}
+
 export function cancelGroup(ctx: SuiteContext): void {
   it('cancels a 30-second sleep within 1 s and keeps the session usable', async () => {
-    const session = await ctx.connect();
-    const running = run(session, ctx.fixture.sleepSql(30)).then(
-      () => null,
-      (error: unknown) => error,
-    );
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    const started = performance.now();
-    await ctx.fixture.descriptor.cancel(session, () => ctx.connect());
-    const error = await running;
-    expect(performance.now() - started).toBeLessThan(1000);
-    expect(error).toMatchObject({ code: 'CANCELLED' });
-    const { rows } = await run(session, 'SELECT 1');
-    expect(toNumber(rows[0]?.[0])).toBe(1);
+    await expectCancelWithinOneSecond(ctx, await ctx.connect(), () => ctx.connect());
   });
 }
 

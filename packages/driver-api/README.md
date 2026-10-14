@@ -7,7 +7,7 @@ The driver API of spec 02 §7: the interfaces every database engine implements, 
 | Export                                                           | What it is                                                                                                                                                                                                                                                                                |
 | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `DriverDescriptor`, `ServerInfo`                                 | What a driver package offers: `info`, `parseUrl`, `createDialect`, `connect`, `cancel`, `capabilitiesFor` (02 §7.1)                                                                                                                                                                       |
-| `ConnectParams`                                                  | Resolved connection parameters; the core fills in secrets, tunnels and file contents first (02 §7.2)                                                                                                                                                                                      |
+| `ConnectParams`                                                  | Resolved connection parameters; the core fills in secrets, tunnels and file contents first (02 §7.2). `socketFactory`, when set, is the core's egress gate: see below                                                                                                                     |
 | `DriverSession`, `ExecuteOptions`, `ExecuteResult`               | One live connection. `execute` runs exactly one statement and streams rows with backpressure (02 §7.3)                                                                                                                                                                                    |
 | `Introspector`                                                   | Catalog queries: databases, schemas, objects, table structure, DDL, completion data (02 §7.4)                                                                                                                                                                                             |
 | `IntrospectOptions`, `IntrospectionStatement`, `reportStatement` | The optional last argument of every introspector method. `onStatement` receives each catalog statement the call sends (text with placeholders, start, duration, row count, error) for the console log (SQL-12). `reportStatement(opts, sql, run, rowCount)` runs one query and reports it |
@@ -21,6 +21,15 @@ The driver API of spec 02 §7: the interfaces every database engine implements, 
 ### FakeDriver
 
 FakeDriver behaves like a small Postgres: sessions are bound to one database, DDL is transactional, an error inside a transaction leaves it `failed`, errors carry SQLSTATE codes, rows stream in `batchSize` batches and each `onRows` is awaited, and `cancel` goes through an auxiliary session (`SELECT fake_cancel('<backendId>')`). Its dialect writes readable SQL followed by one line, `-- fake:<json>`, which is what the engine executes; plain SQL is limited to `BEGIN`/`COMMIT`/`ROLLBACK`, `SET TIME ZONE`, `EXPLAIN`, `SELECT <literal> [AS name], …` and the `fake_*` functions. It doesn't enforce foreign keys or check constraints. Each introspector call reports one statement, `SELECT fake_introspect('<method>')`, to `onStatement`.
+
+### Sockets from the egress gate
+
+`ConnectParams.socketFactory?: () => Socket` (suite principles §3.2) returns a new, unconnected `net.Socket` whose `connect()` the core's egress gate checks and records. A driver that opens TCP connections must use it for every one when it's set: the session itself, protocol-level cancel requests and the auxiliary sessions `cancel` opens. TLS upgrades run over the same socket. Unset (external tools, older cores), the driver opens its own sockets; Unix-socket connections (`socketPath`) never use it.
+
+- `pg`: pass it as `stream` (pg calls `stream.connect(port, host)` itself); for a cancel request, `new pg.Connection({ stream: params.socketFactory() })`.
+- `mysql2`: `stream: () => { const s = params.socketFactory(); s.connect(port, host); return s; }`.
+
+FakeDriver opens no sockets: when the factory is set, each `connect` takes one socket from it and destroys it unconnected, so the conformance group can count it.
 
 ## Conformance suite: `@suite/driver-api/conformance`
 
@@ -36,11 +45,12 @@ runConformanceSuite(fixture, {
   notice: { sql: "DO $$ BEGIN RAISE NOTICE 'hi'; END $$", message: 'hi' },
   setTimeZoneSql: (zone) => `SET TIME ZONE '${zone}'`,
   introspectionStatements: true, // the driver reports its catalog SQL through IntrospectOptions.onStatement
+  socketFactory: true, // the driver opens its TCP connections through ConnectParams.socketFactory
   skip: { ddlRoundTrip: 'reason shown in the report' },
 });
 ```
 
-It creates the database through the fixture, runs `setupSql`, runs the groups in `CONFORMANCE_GROUPS` order (connect, errors, streaming, cancel, typeSamples, literals, nullVsEmpty, introspection, introspectionStatements, ddlRoundTrip, filters, count, rowChanges, structure, transactions, readOnly, notices, timestamps), and drops the database. The filter, count, row-change and structure groups create their own probe tables through the driver's dialect, so the fixture only provides the standard objects of 02 §7.6. The suite relies on `suite_customers` having an integer primary key and a unique `email`, and on `suite_types` having an increasing integer `id`.
+It creates the database through the fixture, runs `setupSql`, runs the groups in `CONFORMANCE_GROUPS` order (connect, errors, streaming, cancel, typeSamples, literals, nullVsEmpty, introspection, introspectionStatements, ddlRoundTrip, filters, count, rowChanges, structure, transactions, readOnly, notices, timestamps, socketFactory), and drops the database. The filter, count, row-change and structure groups create their own probe tables through the driver's dialect, so the fixture only provides the standard objects of 02 §7.6. The `socketFactory` group runs only with `socketFactory: true`: it connects, cancels and aborts with a counting factory and watches `net.Socket.prototype.connect`, so any socket the driver opens itself fails it. The suite relies on `suite_customers` having an integer primary key and a unique `email`, and on `suite_types` having an increasing integer `id`.
 
 Name driver test files `*.conformance.test.ts`: `pnpm test` skips them because they need Docker. FakeDriver's own run is `test/fake-conformance.test.ts`, which `pnpm test` includes.
 

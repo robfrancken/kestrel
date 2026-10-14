@@ -1,0 +1,292 @@
+<script setup lang="ts">
+import {
+  EnvironmentTagSchema,
+  toSuiteError,
+  type EnvironmentTag,
+  type SecretPolicy,
+  type ServerDraft,
+  type SshAuthMethod,
+  type SshHop,
+  type SuiteError,
+} from '@suite/contracts';
+import {
+  CommonButton,
+  CommonDialog,
+  CommonDialogContent,
+  CommonDialogDescription,
+  CommonDialogFooter,
+  CommonDialogHeader,
+  CommonDialogTitle,
+  CommonInput,
+  CommonLabel,
+  CommonNativeSelect,
+  CommonNativeSelectOption,
+} from '@suite/ui-kit';
+import { Plus } from '@lucide/vue';
+import { computed, shallowRef } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import ErrorBlock from '../../../shared/components/ErrorBlock.vue';
+import { useShell } from '../../../shell/use-shell';
+import {
+  draftOf,
+  emptyServer,
+  MAX_JUMP_HOSTS,
+  serverErrors,
+  testServer,
+  type TestOutcome,
+} from '../composables/servers';
+import { useServersStore } from '../stores/servers';
+import { useProjectsUiStore } from '../stores/ui';
+import JumpHostRow from './JumpHostRow.vue';
+import ServerTestOutcome from './ServerTestOutcome.vue';
+
+// Create or edit a Server (suite integration §3.5, §5.4), from Settings → Servers or the overview's Create new….
+// A new Server created from an environment is linked to it. Test connects with the saved settings.
+const props = defineProps<{
+  serverId: string | null;
+  linkTo: { projectId: string; environmentKey: string } | null;
+}>();
+const ctx = useShell();
+const { t } = useI18n();
+const servers = useServersStore();
+const ui = useProjectsUiStore();
+const AUTH: SshAuthMethod[] = ['auto', 'agent', 'key', 'password', 'keyboardInteractive'];
+const POLICIES: SecretPolicy[] = ['store', 'ask'];
+const TAGS = EnvironmentTagSchema.options;
+
+const existing = props.serverId === null ? undefined : servers.servers.find((s) => s.id === props.serverId);
+const draft = shallowRef<ServerDraft>(existing ? draftOf(existing) : emptyServer());
+const errors = computed(() => serverErrors(draft.value));
+const error = shallowRef<SuiteError | null>(null);
+const busy = shallowRef(false);
+const tested = shallowRef<TestOutcome | null>(null);
+const savedId = shallowRef<string | null>(props.serverId);
+
+const set = <K extends keyof ServerDraft>(key: K, value: ServerDraft[K]): void => {
+  draft.value = { ...draft.value, [key]: value };
+};
+const text = (value: string | number): string => String(value);
+
+function setHop(index: number, hop: SshHop): void {
+  set(
+    'jumpHosts',
+    draft.value.jumpHosts.map((h, i) => (i === index ? hop : h)),
+  );
+}
+function moveHop(index: number, delta: -1 | 1): void {
+  const hops = [...draft.value.jumpHosts];
+  const [hop] = hops.splice(index, 1);
+  if (hop) hops.splice(index + delta, 0, hop);
+  set('jumpHosts', hops);
+}
+function addHop(): void {
+  set('jumpHosts', [
+    ...draft.value.jumpHosts,
+    { alias: null, host: null, port: null, user: null, auth: 'auto', keyFile: null },
+  ]);
+}
+
+const close = (): void => {
+  ui.serverForm = null;
+};
+
+async function save(): Promise<void> {
+  if (Object.keys(errors.value).length > 0) return;
+  const clean = draft.value;
+  busy.value = true;
+  error.value = null;
+  try {
+    if (savedId.value === null) {
+      const created = await ctx.core.servers.create({ draft: clean });
+      savedId.value = created.id;
+      if (props.linkTo)
+        await ctx.core.projects.link({
+          ...props.linkTo,
+          applet: 'shared',
+          kind: 'server',
+          targetId: created.id,
+        });
+    } else await ctx.core.servers.update({ id: savedId.value, draft: clean });
+    await servers.refresh(ctx.core);
+    close();
+  } catch (cause) {
+    error.value = toSuiteError(cause);
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function test(): Promise<void> {
+  if (savedId.value === null) return;
+  tested.value = null;
+  busy.value = true;
+  tested.value = await testServer(ctx, savedId.value);
+  busy.value = false;
+}
+</script>
+
+<template>
+  <CommonDialog :open="true" @update:open="(open: boolean) => !open && close()">
+    <CommonDialogContent class="max-h-[85vh] overflow-auto sm:max-w-xl" data-testid="projects.servers.form">
+      <CommonDialogHeader>
+        <CommonDialogTitle>{{
+          serverId === null ? t('projects.servers.form.newTitle') : t('projects.servers.form.editTitle')
+        }}</CommonDialogTitle>
+        <CommonDialogDescription>{{ t('projects.servers.form.description') }}</CommonDialogDescription>
+      </CommonDialogHeader>
+      <form class="grid gap-3" @submit.prevent="save">
+        <div class="grid grid-cols-2 gap-2">
+          <div class="col-span-2 grid gap-1">
+            <CommonLabel for="projects-server-name">{{ t('projects.servers.form.name') }}</CommonLabel>
+            <CommonInput
+              id="projects-server-name"
+              :model-value="draft.name"
+              :aria-invalid="errors['name'] !== undefined || undefined"
+              data-testid="projects.servers.form.name"
+              @update:model-value="(v) => set('name', text(v))"
+            />
+          </div>
+          <div class="grid gap-1">
+            <CommonLabel for="projects-server-host">{{ t('projects.servers.form.host') }}</CommonLabel>
+            <CommonInput
+              id="projects-server-host"
+              :model-value="draft.host"
+              :aria-invalid="errors['host'] !== undefined || undefined"
+              data-testid="projects.servers.form.host"
+              @update:model-value="(v) => set('host', text(v).trim())"
+            />
+          </div>
+          <div class="grid gap-1">
+            <CommonLabel for="projects-server-port">{{ t('projects.servers.form.port') }}</CommonLabel>
+            <CommonInput
+              id="projects-server-port"
+              type="number"
+              :model-value="String(draft.port)"
+              :aria-invalid="errors['port'] !== undefined || undefined"
+              data-testid="projects.servers.form.port"
+              @update:model-value="(v) => set('port', Number(v))"
+            />
+          </div>
+          <div class="grid gap-1">
+            <CommonLabel for="projects-server-user">{{ t('projects.servers.form.user') }}</CommonLabel>
+            <CommonInput
+              id="projects-server-user"
+              :model-value="draft.user"
+              data-testid="projects.servers.form.user"
+              @update:model-value="(v) => set('user', text(v).trim())"
+            />
+          </div>
+          <div class="grid gap-1">
+            <CommonLabel for="projects-server-auth">{{ t('projects.servers.form.auth') }}</CommonLabel>
+            <CommonNativeSelect
+              id="projects-server-auth"
+              :model-value="draft.auth"
+              class="w-full"
+              data-testid="projects.servers.form.auth"
+              @change="(e: Event) => set('auth', (e.target as HTMLSelectElement).value as SshAuthMethod)"
+            >
+              <CommonNativeSelectOption v-for="method in AUTH" :key="method" :value="method">{{
+                t(`projects.servers.authMethods.${method}`)
+              }}</CommonNativeSelectOption>
+            </CommonNativeSelect>
+          </div>
+          <div v-if="draft.auth === 'auto' || draft.auth === 'key'" class="col-span-2 grid gap-1">
+            <CommonLabel for="projects-server-key">{{ t('projects.servers.form.keyPath') }}</CommonLabel>
+            <CommonInput
+              id="projects-server-key"
+              :model-value="draft.keyPath ?? ''"
+              data-testid="projects.servers.form.keyPath"
+              @update:model-value="(v) => set('keyPath', text(v).trim() || null)"
+            />
+          </div>
+          <div class="grid gap-1">
+            <CommonLabel for="projects-server-environment">{{
+              t('projects.servers.form.environment')
+            }}</CommonLabel>
+            <CommonNativeSelect
+              id="projects-server-environment"
+              :model-value="draft.environment"
+              class="w-full"
+              data-testid="projects.servers.form.environment"
+              @change="
+                (e: Event) => set('environment', (e.target as HTMLSelectElement).value as EnvironmentTag)
+              "
+            >
+              <CommonNativeSelectOption v-for="tag in TAGS" :key="tag" :value="tag">{{
+                t(`shell.environment.${tag}`)
+              }}</CommonNativeSelectOption>
+            </CommonNativeSelect>
+          </div>
+          <div class="grid gap-1">
+            <CommonLabel for="projects-server-policy">{{
+              t('projects.servers.form.secretPolicy')
+            }}</CommonLabel>
+            <CommonNativeSelect
+              id="projects-server-policy"
+              :model-value="draft.secretPolicy"
+              class="w-full"
+              data-testid="projects.servers.form.secretPolicy"
+              @change="
+                (e: Event) => set('secretPolicy', (e.target as HTMLSelectElement).value as SecretPolicy)
+              "
+            >
+              <CommonNativeSelectOption v-for="policy in POLICIES" :key="policy" :value="policy">{{
+                t(`projects.servers.policy.${policy}`)
+              }}</CommonNativeSelectOption>
+            </CommonNativeSelect>
+          </div>
+        </div>
+        <JumpHostRow
+          v-for="(hop, index) in draft.jumpHosts"
+          :key="index"
+          :hop="hop"
+          :index="index"
+          :count="draft.jumpHosts.length"
+          :invalid="Object.keys(errors).some((key) => key.startsWith(`jumpHosts.${index}.`))"
+          @update="(next) => setHop(index, next)"
+          @move="(delta) => moveHop(index, delta)"
+          @remove="
+            set(
+              'jumpHosts',
+              draft.jumpHosts.filter((_, i) => i !== index),
+            )
+          "
+        />
+        <CommonButton
+          type="button"
+          variant="outline"
+          size="sm"
+          class="justify-self-start"
+          :disabled="draft.jumpHosts.length >= MAX_JUMP_HOSTS"
+          data-testid="projects.servers.form.addJump"
+          @click="addHop"
+        >
+          <Plus class="size-3.5" />{{ t('projects.servers.form.addJump') }}
+        </CommonButton>
+        <ServerTestOutcome :outcome="tested" testid="projects.servers.form.testOk" />
+        <ErrorBlock v-if="error" :error="error" :title="t('projects.error.saveServer')" />
+      </form>
+      <CommonDialogFooter>
+        <CommonButton
+          v-if="savedId !== null"
+          variant="outline"
+          class="mr-auto"
+          :disabled="busy"
+          data-testid="projects.servers.form.test"
+          @click="test"
+          >{{ t('projects.servers.test') }}</CommonButton
+        >
+        <CommonButton variant="outline" data-testid="projects.servers.form.cancel" @click="close">{{
+          t('projects.action.cancel')
+        }}</CommonButton>
+        <CommonButton
+          :disabled="busy || Object.keys(errors).length > 0"
+          data-testid="projects.servers.form.save"
+          @click="save"
+          >{{ t('projects.action.save') }}</CommonButton
+        >
+      </CommonDialogFooter>
+    </CommonDialogContent>
+  </CommonDialog>
+</template>

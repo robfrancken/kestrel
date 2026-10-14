@@ -1,0 +1,112 @@
+<script setup lang="ts">
+import { toSuiteError, type ProjectEnvironment, type ProjectFacts, type SuiteError } from '@suite/contracts';
+import {
+  CommonButton,
+  CommonDialog,
+  CommonDialogContent,
+  CommonDialogDescription,
+  CommonDialogFooter,
+  CommonDialogHeader,
+  CommonDialogTitle,
+  CommonInput,
+  CommonLabel,
+} from '@suite/ui-kit';
+import { computed, onMounted, shallowRef } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import ErrorBlock from '../../../shared/components/ErrorBlock.vue';
+import { useShell } from '../../../shell/use-shell';
+import { environmentsValid } from '../composables/environments';
+import { useProjectsStore } from '../stores/projects';
+import { useProjectsUiStore } from '../stores/ui';
+import DetectedFacts from './DetectedFacts.vue';
+import EnvironmentsEditor from './EnvironmentsEditor.vue';
+
+// "Open folder as Project…" (suite integration §5.1): what the folder looks like (projects.detect), then a name and
+// environments, then projects.create. A folder with a project file brings its own environments.
+const props = defineProps<{ rootPath: string }>();
+const ctx = useShell();
+const { t } = useI18n();
+const store = useProjectsStore();
+const ui = useProjectsUiStore();
+const facts = shallowRef<ProjectFacts | null>(null);
+const error = shallowRef<SuiteError | null>(null);
+const busy = shallowRef(false);
+const name = shallowRef(
+  props.rootPath
+    .replace(/[\\/]+$/, '')
+    .split(/[\\/]/)
+    .pop() ?? '',
+);
+const environments = shallowRef<ProjectEnvironment[]>([
+  { key: 'local', name: t('shell.environment.local'), tag: 'local' },
+]);
+const valid = computed(() => name.value.trim() !== '' && environmentsValid(environments.value));
+
+onMounted(async () => {
+  try {
+    facts.value = await ctx.core.projects.detect({ rootPath: props.rootPath });
+  } catch (cause) {
+    error.value = toSuiteError(cause);
+  }
+});
+
+const close = (): void => {
+  ui.openFolder = null;
+};
+
+async function create(): Promise<void> {
+  busy.value = true;
+  error.value = null;
+  try {
+    let project = await ctx.core.projects.create({ rootPath: props.rootPath, name: name.value.trim() });
+    // A project file is the source of environments; without one, the ones typed here are the Project's.
+    if (project.fileState === 'absent')
+      project = await ctx.core.projects.update({
+        projectId: project.id,
+        patch: { environments: environments.value },
+      });
+    await store.refresh(ctx.core);
+    store.select(project.id);
+    close();
+  } catch (cause) {
+    error.value = toSuiteError(cause);
+  } finally {
+    busy.value = false;
+  }
+}
+</script>
+
+<template>
+  <CommonDialog :open="true" @update:open="(open: boolean) => !open && close()">
+    <CommonDialogContent class="sm:max-w-lg" data-testid="projects.openFolder">
+      <CommonDialogHeader>
+        <CommonDialogTitle>{{ t('projects.openFolder.title') }}</CommonDialogTitle>
+        <CommonDialogDescription class="truncate" :title="rootPath" data-testid="projects.openFolder.path">{{
+          rootPath
+        }}</CommonDialogDescription>
+      </CommonDialogHeader>
+      <form class="grid gap-4" @submit.prevent="valid && !busy && create()">
+        <div class="grid gap-1.5">
+          <CommonLabel for="projects-open-folder-name">{{ t('projects.openFolder.name') }}</CommonLabel>
+          <CommonInput id="projects-open-folder-name" v-model="name" data-testid="projects.openFolder.name" />
+        </div>
+        <DetectedFacts v-if="facts" :facts="facts" />
+        <div class="grid gap-1.5">
+          <span class="text-sm font-medium">{{ t('projects.environments.title') }}</span>
+          <p class="text-muted-foreground text-xs">{{ t('projects.openFolder.environmentsHint') }}</p>
+          <EnvironmentsEditor v-model="environments" />
+        </div>
+        <ErrorBlock v-if="error" :error="error" :title="t('projects.error.create')" />
+      </form>
+      <CommonDialogFooter>
+        <CommonButton variant="outline" data-testid="projects.openFolder.cancel" @click="close">{{
+          t('projects.action.cancel')
+        }}</CommonButton>
+        <CommonButton :disabled="!valid || busy" data-testid="projects.openFolder.create" @click="create">{{
+          t('projects.openFolder.create')
+        }}</CommonButton>
+      </CommonDialogFooter>
+    </CommonDialogContent>
+  </CommonDialog>
+</template>
