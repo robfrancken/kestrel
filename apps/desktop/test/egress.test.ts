@@ -12,6 +12,7 @@ import {
   readUpdateHosts,
   startMainEgress,
   UPDATER_PARTITION,
+  UPDATER_SESSION_OPTIONS,
   updateHostsFrom,
   type SessionLike,
 } from '../src/main/egress';
@@ -124,6 +125,19 @@ describe('UPDATER_PARTITION', () => {
       'utf8',
     );
     expect(executor).toContain(`NET_SESSION_NAME = "${UPDATER_PARTITION}"`);
+  });
+
+  it('is created with electron-updater’s own options: the first fromPartition call decides them', () => {
+    const executor = readFileSync(
+      path.join(
+        path.dirname(createRequire(import.meta.url).resolve('electron-updater/package.json')),
+        'out',
+        'electronHttpExecutor.js',
+      ),
+      'utf8',
+    );
+    expect(executor).toMatch(/fromPartition\(exports\.NET_SESSION_NAME, \{\s*cache: false,?\s*\}\)/);
+    expect(UPDATER_SESSION_OPTIONS).toEqual({ cache: false });
   });
 });
 

@@ -35,7 +35,7 @@ import { forkCoreProcess } from './core-process';
 import { createCoreSupervisor } from './core-supervisor';
 import { resolveDataDir } from './data-dir';
 import { registerDialogIpc } from './dialogs';
-import { readUpdateHosts, startMainEgress, UPDATER_PARTITION } from './egress';
+import { readUpdateHosts, startMainEgress, UPDATER_PARTITION, UPDATER_SESSION_OPTIONS } from './egress';
 import { showFatalScreen, type FatalScreen } from './fatal';
 import { onMessage, registerWindowIpc } from './ipc';
 import { createMainLogger } from './logging';
@@ -107,7 +107,10 @@ function main(): void {
     log,
     loopback: listedLoopback ? 'listed' : 'exempt',
     dev: !app.isPackaged,
-    sessions: { default: session.defaultSession, updater: session.fromPartition(UPDATER_PARTITION) },
+    sessions: {
+      default: session.defaultSession,
+      updater: session.fromPartition(UPDATER_PARTITION, UPDATER_SESSION_OPTIONS),
+    },
   });
   // The app icon where the platform takes it from the running app rather than the bundle (app-icon.ts).
   if (icon.dock) app.dock?.setIcon(icon.path);

@@ -22,6 +22,11 @@ import type { MainLogger } from './logging';
 export const MAIN_LEDGER_FILE = 'egress-main.json';
 /** electron-updater's session (its NET_SESSION_NAME), named here so the updater isn't loaded at start-up (PERF-2). */
 export const UPDATER_PARTITION = 'electron-updater';
+/**
+ * The options electron-updater creates that session with. Electron applies only the first fromPartition call's
+ * options, and the filter is installed first, so it must pass the same: no HTTP cache for update checks.
+ */
+export const UPDATER_SESSION_OPTIONS = { cache: false } as const;
 const WRITE_DELAY_MS = 1_000;
 const FILE_VERSION = 1;
 
