@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  EgressDeniedDataSchema,
+  PreviewRequiredDataSchema,
   SUITE_ERROR_CODES,
   ServerInUseDataSchema,
   ThemeExistsDataSchema,
@@ -83,5 +85,17 @@ describe('SuiteError helpers (spec 02 §3, 04 §7)', () => {
     });
     expect(ThemeInvalidDataSchema.safeParse({ reason: 'other' }).success).toBe(false);
     expect(ThemeExistsDataSchema.parse({ id: 'custom:Midnight' })).toEqual({ id: 'custom:Midnight' });
+  });
+
+  it('has the egress and preview codes (suite principles §3.2 and §4.4)', () => {
+    for (const code of ['EGRESS_DENIED', 'PREVIEW_REQUIRED']) expect(SUITE_ERROR_CODES, code).toContain(code);
+    const denied = { host: 'tracker.example.com', port: 443, applet: 'code', reason: 'Composer install' };
+    const egress = suiteError('EGRESS_DENIED', 'Blocked a connection', { data: denied });
+    expect(EgressDeniedDataSchema.parse(egress.data)).toEqual(denied);
+    expect(EgressDeniedDataSchema.safeParse({ ...denied, port: 0 }).success).toBe(false);
+    const missing = { riskClass: 'write', target: 'shop-prod', reason: 'mismatch' };
+    const preview = suiteError('PREVIEW_REQUIRED', 'Preview first', { data: missing });
+    expect(PreviewRequiredDataSchema.parse(preview.data)).toEqual(missing);
+    expect(isSuiteError(toPlainSuiteError(preview))).toBe(true);
   });
 });
