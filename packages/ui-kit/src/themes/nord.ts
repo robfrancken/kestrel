@@ -1,4 +1,4 @@
-import type { ResolvedTheme } from '@suite/contracts';
+import type { LegacyTheme } from './interim';
 
 // Nord, from the Nord palette. MIT licence, https://github.com/nordtheme/nord:
 // Copyright (c) 2016-present Sven Greb <development@svengreb.de> (https://www.svengreb.de)
@@ -77,4 +77,4 @@ export const nord = {
     production: '#e6848c',
     'production-foreground': '#2e3440',
   },
-} as const satisfies ResolvedTheme;
+} as const satisfies LegacyTheme;

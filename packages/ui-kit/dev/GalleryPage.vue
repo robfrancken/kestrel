@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // The gallery dev page (WP 0.3 item 9). ?theme=<built-in theme id> and ?density=comfortable set the starting state;
-// the theme select applies any of the eight built-ins the way the app does (theming design §3).
+// the theme select applies any built-in the way the app does (theming design §3), except the five whose palettes
+// arrive with design-language D5.
 import { ref, watchEffect } from 'vue';
 
 import {
@@ -10,13 +11,13 @@ import {
   CommonToggleGroupItem,
 } from '../src';
 import { UiGallery } from '../src/gallery';
-import { applyThemeToElement, BUILTIN_THEMES, isBuiltinThemeId } from '../src/themes';
+import { applyThemeToElement, BUILTIN_THEMES, isBuiltinThemeId, READY_THEME_IDS } from '../src/themes';
 
 const params = new URLSearchParams(window.location.search);
 const requested = params.get('theme') ?? '';
-const theme = ref(isBuiltinThemeId(requested) ? requested : 'light');
+const theme = ref(isBuiltinThemeId(requested) ? requested : 'graphite-light');
 const density = ref(params.get('density') === 'comfortable' ? 'comfortable' : 'compact');
-const themes = Object.values(BUILTIN_THEMES);
+const themes = READY_THEME_IDS.map((id) => BUILTIN_THEMES[id]);
 
 watchEffect(() => {
   applyThemeToElement(document.documentElement, BUILTIN_THEMES[theme.value]);

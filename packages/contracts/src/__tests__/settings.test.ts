@@ -13,10 +13,12 @@ describe('settings (spec 02 §11)', () => {
   it('defaults every key as the spec table says', () => {
     expect(defaultSettings()).toEqual({
       'appearance.theme': 'system',
-      'appearance.lightTheme': 'light',
-      'appearance.darkTheme': 'dark',
+      'appearance.lightTheme': 'graphite-light',
+      'appearance.darkTheme': 'graphite',
       'appearance.density': 'compact',
       'appearance.uiFontSize': 13,
+      'appearance.shape': 'crisp',
+      'appearance.reducedMotion': false,
       'startup.restoreTabs': true,
       'updates.autoCheck': true,
       'updates.channel': 'stable',
@@ -62,7 +64,7 @@ describe('settings (spec 02 §11)', () => {
       'notifications.os': true,
       'shell.editorCommand': '',
     });
-    expect(SETTING_KEYS).toHaveLength(43);
+    expect(SETTING_KEYS).toHaveLength(45);
   });
 
   it('returns a fresh object every time', () => {
@@ -124,8 +126,44 @@ describe('settings (spec 02 §11)', () => {
 
   it('fills defaults for missing theme keys (theming design §3)', () => {
     const settings = SettingsSchema.parse({ 'appearance.theme': 'dark' });
-    expect(settings['appearance.lightTheme']).toBe('light');
-    expect(settings['appearance.darkTheme']).toBe('dark');
+    expect(settings['appearance.lightTheme']).toBe('graphite-light');
+    expect(settings['appearance.darkTheme']).toBe('graphite');
+  });
+
+  // Design-language design DL1, DL3, DL4 and §2.4; the D1 plan's Review Focus 1.
+  it('loads settings saved before the design language', () => {
+    const before = SettingsSchema.parse({
+      'appearance.theme': 'dark',
+      'appearance.lightTheme': 'light',
+      'appearance.darkTheme': 'dark',
+    });
+    expect(before['appearance.lightTheme']).toBe('graphite-light');
+    expect(before['appearance.darkTheme']).toBe('graphite');
+    expect(before['appearance.shape']).toBe('crisp');
+    expect(before['appearance.reducedMotion']).toBe(false);
+    const empty = SettingsSchema.parse({});
+    expect(empty['appearance.lightTheme']).toBe('graphite-light');
+    expect(empty['appearance.darkTheme']).toBe('graphite');
+    expect(parseSettingValue('appearance.darkTheme', 'dark')).toBe('graphite');
+    expect(parseSettingValue('appearance.shape', 'soft')).toBe('soft');
+    expect(parseSettingValue('appearance.reducedMotion', true)).toBe(true);
+    for (const [key, value] of [
+      ['appearance.shape', 'round'],
+      ['appearance.reducedMotion', 'yes'],
+    ] as const)
+      expect(() => parseSettingValue(key, value)).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }));
+  });
+
+  it('keeps the appearance keys together, shape and reduced motion after the font size', () => {
+    expect(SETTING_KEYS.slice(0, 7)).toEqual([
+      'appearance.theme',
+      'appearance.lightTheme',
+      'appearance.darkTheme',
+      'appearance.density',
+      'appearance.uiFontSize',
+      'appearance.shape',
+      'appearance.reducedMotion',
+    ]);
   });
 
   it('validates theme ids', () => {

@@ -13,7 +13,11 @@ const valid = {
     database: { name: 'Gizmo', descriptor: 'Databases' },
     code: { name: 'Widget', descriptor: 'Run code' },
   },
+  icon: { mark: 'profile', style: 'midnight', colour: 'blue' },
 };
+
+/** The Midnight colourways the brand mark decision keeps (2026-10-14). */
+const MIDNIGHT_COLOURS = ['indigo', 'violet', 'blue', 'cyan', 'emerald', 'rose', 'fuchsia', 'ice'];
 
 describe('brand.json', () => {
   it('is valid and is what the package exports', () => {
@@ -74,6 +78,45 @@ describe('parseBrand applets', () => {
     const parsed = parseBrand(valid);
     expect(Object.isFrozen(parsed.applets)).toBe(true);
     expect(Object.isFrozen(parsed.applets.database)).toBe(true);
+  });
+});
+
+describe('parseBrand icon', () => {
+  it.each(MIDNIGHT_COLOURS)('accepts the Midnight colour %s', (colour) => {
+    expect(parseBrand({ ...valid, icon: { ...valid.icon, colour } }).icon.colour).toBe(colour);
+  });
+
+  it('freezes the icon', () => {
+    expect(Object.isFrozen(parseBrand(valid).icon)).toBe(true);
+  });
+
+  it('requires an icon section', () => {
+    expect(() => parseBrand({ ...valid, icon: undefined })).toThrow('"icon" must be an object');
+    expect(() => parseBrand({ ...valid, icon: 'profile' })).toThrow('"icon" must be an object');
+  });
+
+  it('rejects an unknown colour, listing the valid ones', () => {
+    expect(() => parseBrand({ ...valid, icon: { ...valid.icon, colour: 'amber' } })).toThrow(
+      `"icon.colour" must be one of ${MIDNIGHT_COLOURS.join(', ')}`,
+    );
+    expect(() => parseBrand({ ...valid, icon: { ...valid.icon, colour: undefined } })).toThrow(
+      '"icon.colour" must be one of',
+    );
+  });
+
+  it('rejects an unknown mark or style', () => {
+    expect(() => parseBrand({ ...valid, icon: { ...valid.icon, mark: 'crescent' } })).toThrow(
+      '"icon.mark" must be one of profile',
+    );
+    expect(() => parseBrand({ ...valid, icon: { ...valid.icon, style: 'aurora' } })).toThrow(
+      '"icon.style" must be one of midnight',
+    );
+  });
+
+  it('ignores inherited keys', () => {
+    expect(() => parseBrand({ ...valid, icon: { ...valid.icon, colour: 'toString' } })).toThrow(
+      '"icon.colour" must be one of',
+    );
   });
 });
 

@@ -41,8 +41,8 @@ function ratio(tokens: Map<string, string>, text: string, background: string): n
 
 describe('environment badge contrast (WP 0.3 acceptance criterion 6, spec 03 §3)', () => {
   for (const [theme, tokens] of [
-    ['light', light],
-    ['dark', dark],
+    ['Graphite Light', light],
+    ['Graphite', dark],
   ] as const) {
     it.each(ENVIRONMENTS)(`%s badge text meets WCAG AA (4.5:1) in the ${theme} theme`, (environment) => {
       expect(ratio(tokens, `--env-${environment}-foreground`, `--env-${environment}`)).toBeGreaterThanOrEqual(
@@ -55,8 +55,8 @@ describe('environment badge contrast (WP 0.3 acceptance criterion 6, spec 03 §3
 // WP 3.6, A11Y-7: muted text (shortcut hints, details, the grid's NULL) was 4.3:1 on --muted in the light theme.
 describe('muted text contrast', () => {
   for (const [theme, tokens] of [
-    ['light', light],
-    ['dark', dark],
+    ['Graphite Light', light],
+    ['Graphite', dark],
   ] as const) {
     it(`--muted-foreground meets 4.5:1 on --background and --muted in the ${theme} theme`, () => {
       expect(ratio(tokens, '--muted-foreground', '--background')).toBeGreaterThanOrEqual(4.5);

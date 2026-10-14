@@ -312,8 +312,13 @@
         "missing": "The theme “{id}” isn't available, so the default theme is used instead."
       },
       "name": {
-        "light": "Light",
-        "dark": "Dark",
+        "graphite": "Graphite",
+        "graphite-light": "Graphite Light",
+        "indigo": "Indigo night",
+        "daylight": "Daylight",
+        "glacier": "Glacier",
+        "plum": "Plum",
+        "paper": "Paper",
         "hc-light": "High contrast light",
         "hc-dark": "High contrast dark",
         "solarized-light": "Solarized light",
