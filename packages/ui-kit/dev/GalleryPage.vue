@@ -1,9 +1,9 @@
 <script setup lang="ts">
 // The gallery dev page (WP 0.3 item 9). ?theme=<built-in theme id>, ?density=comfortable and ?shape=soft set the
 // starting state, as the app's settings do (design-language design §2.3, §2.4: data-shape, data-reduced-motion);
-// the theme select applies any built-in the way the app does (theming design §3), except the five whose palettes
-// arrive with design-language D5. ?probe=1 applies a probe theme in which every token is magenta, so a colour that
-// doesn't come from a token stands out (test/raw-colors.e2e.ts).
+// the theme select applies any of the thirteen built-ins the way the app does (theming design §3). ?probe=1 applies a
+// probe theme in which every token is magenta, so a colour that doesn't come from a token stands out
+// (test/raw-colors.e2e.ts).
 import { EDITOR_TOKENS, ENV_TOKENS, GRID_TOKENS, UI_TOKENS, type ResolvedTheme } from '@suite/contracts';
 import { ref, watchEffect } from 'vue';
 
@@ -15,7 +15,7 @@ import {
   CommonToggleGroupItem,
 } from '../src';
 import { UiGallery } from '../src/gallery';
-import { applyThemeToElement, BUILTIN_THEMES, isBuiltinThemeId, READY_THEME_IDS } from '../src/themes';
+import { applyThemeToElement, BUILTIN_THEMES, isBuiltinThemeId } from '../src/themes';
 
 const params = new URLSearchParams(window.location.search);
 const requested = params.get('theme') ?? '';
@@ -23,7 +23,7 @@ const theme = ref(isBuiltinThemeId(requested) ? requested : 'graphite-light');
 const density = ref(params.get('density') === 'comfortable' ? 'comfortable' : 'compact');
 const shape = ref(params.get('shape') === 'soft' ? 'soft' : 'crisp');
 const reducedMotion = ref(false);
-const themes = READY_THEME_IDS.map((id) => BUILTIN_THEMES[id]);
+const themes = Object.values(BUILTIN_THEMES);
 
 /** Every token of every group magenta, in the starting theme's kind. */
 const PROBE = '#d946ef';
