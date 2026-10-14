@@ -290,6 +290,7 @@ describe('startup SQL and the pre-connect command (database 1.x §7.2)', () => {
     timeoutSeconds: 30,
   };
   const { secrets: _secrets, ...fields } = draft;
+  void _secrets;
   const config = {
     ...fields,
     id: 'c1',
@@ -330,6 +331,7 @@ describe('startup SQL and the pre-connect command (database 1.x §7.2)', () => {
 
   it('defaults the timeout to 30 seconds and bounds it to 1–300 whole seconds', () => {
     const { timeoutSeconds: _omitted, ...withoutTimeout } = command;
+    void _omitted;
     expect(PreConnectCommandSchema.parse(withoutTimeout).timeoutSeconds).toBe(
       PRE_CONNECT_LIMITS.timeoutDefault,
     );
