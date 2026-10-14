@@ -11,7 +11,10 @@ import { sqliteConnection } from './_harness/live';
 // scenario's canned rows.
 
 contract('egress', ({ test }) => {
-  test('lists the ledger, and opening a SQLite file adds no row: it opens no socket', async ({ core, target }) => {
+  test('lists the ledger, and opening a SQLite file adds no row: it opens no socket', async ({
+    core,
+    target,
+  }) => {
     const before = await core.egress.ledger();
     expect(Array.isArray(before)).toBe(true);
     if (target === 'core') expect(before).toEqual([]);

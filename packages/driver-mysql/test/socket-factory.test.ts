@@ -39,12 +39,12 @@ describe('connectMysql and socketFactory', () => {
       const socket = new net.Socket();
       const keepAlive = vi.spyOn(socket, 'setKeepAlive');
       const noDelay = vi.spyOn(socket, 'setNoDelay');
-      socket.connect = ((...args: unknown[]) => {
+      socket.connect = (...args: unknown[]) => {
         connects.push(args);
         expect(keepAlive).toHaveBeenCalledWith(true);
         expect(noDelay).toHaveBeenCalledWith(true);
         return socket.destroy(suiteError('EGRESS_DENIED', 'blocked a connection to db.example.com:3306'));
-      });
+      };
       made = socket;
       return socket;
     });
