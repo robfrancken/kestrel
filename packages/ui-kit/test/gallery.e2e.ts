@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { createServer, type ViteDevServer } from 'vite';
 
-import { BUILTIN_THEMES } from '../src/themes';
+import { BUILTIN_THEMES, READY_THEME_IDS } from '../src/themes';
 
 let server: ViteDevServer;
 let baseUrl: string;
@@ -26,8 +26,9 @@ test.afterAll(async () => {
   await server.close();
 });
 
-// Theming design §7: a screenshot of the gallery in every built-in theme (saved, no pixel baseline).
-for (const { id: theme, kind } of Object.values(BUILTIN_THEMES)) {
+// Theming design §7: a screenshot of the gallery in every built-in theme (saved, no pixel baseline), except the
+// five whose palettes arrive with design-language D5 (until then copies of a Graphite twin).
+for (const { id: theme, kind } of READY_THEME_IDS.map((id) => BUILTIN_THEMES[id])) {
   test(`the gallery renders every family in the ${theme} theme without console errors`, async ({
     page,
   }, testInfo) => {

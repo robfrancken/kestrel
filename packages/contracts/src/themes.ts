@@ -1,9 +1,10 @@
 import { z } from 'zod';
 
 // Theming design §3 and §5: the token lists, theme ids and the wire shapes of themes. The token lists are the single
-// source of truth for tokens: built-in themes, `styles.css` and the validator are all checked against them.
+// source of truth for tokens: built-in themes, `styles.css` and the validator are all checked against them. The
+// design language (design-language design §2.2) only appends to them, so T1's tokens keep their order.
 
-/** UI tokens, written as `--<token>` (shadcn's names plus `warning` and `success`). */
+/** UI tokens, written as `--<token>` (shadcn's names plus `warning` and `success`, then the design language's). */
 export const UI_TOKENS = [
   'background',
   'foreground',
@@ -38,6 +39,22 @@ export const UI_TOKENS = [
   'sidebar-ring',
   'warning',
   'success',
+  // Design-language design §2.2. Ladder rungs shadcn already has stay on shadcn's tokens (THEME_LADDER), so no role
+  // gets two tokens: the spec's `accent` rung is `accent-strong`, its `status-success` / `status-warning` are
+  // `success` / `warning`, and `shadow` is the overlay shadow's colour (its geometry is CSS).
+  'text-3',
+  'line-faint',
+  'accent-strong',
+  'accent-soft',
+  'accent-ring',
+  'selection-bar',
+  'success-soft',
+  'warning-soft',
+  'danger',
+  'danger-soft',
+  'neutral',
+  'neutral-soft',
+  'shadow',
 ] as const;
 
 /** SQL editor tokens, written as `--editor-<token>`. */
@@ -79,12 +96,51 @@ export const ENV_TOKENS = [
   'staging-foreground',
   'production',
   'production-foreground',
+  // Design-language design §3 item 5, the environment cues: `-soft` fills the pill and washes the title bar,
+  // `-border` outlines the pill and rings its dot, `-text` is the pill's text.
+  'local-soft',
+  'local-border',
+  'local-text',
+  'development-soft',
+  'development-border',
+  'development-text',
+  'testing-soft',
+  'testing-border',
+  'testing-text',
+  'staging-soft',
+  'staging-border',
+  'staging-text',
+  'production-soft',
+  'production-border',
+  'production-text',
 ] as const;
 
 export type UiToken = (typeof UI_TOKENS)[number];
 export type EditorToken = (typeof EDITOR_TOKENS)[number];
 export type GridToken = (typeof GRID_TOKENS)[number];
 export type EnvToken = (typeof ENV_TOKENS)[number];
+
+/** The design language's colour ladder (design-language design §2.2): each rung and the UI token that holds it. */
+export const THEME_LADDER = {
+  frame: 'sidebar',
+  'surface-1': 'card',
+  'surface-2': 'background',
+  'surface-3': 'accent',
+  line: 'border',
+  'line-strong': 'input',
+  'line-faint': 'line-faint',
+  text: 'foreground',
+  'text-2': 'muted-foreground',
+  'text-3': 'text-3',
+  accent: 'accent-strong',
+  'accent-soft': 'accent-soft',
+  'accent-ring': 'accent-ring',
+  primary: 'primary',
+  'primary-foreground': 'primary-foreground',
+  'selection-bar': 'selection-bar',
+} as const satisfies Readonly<Record<string, UiToken>>;
+
+export type LadderRung = keyof typeof THEME_LADDER;
 
 export type ThemeGroup = 'tokens' | 'editor' | 'grid' | 'env';
 
@@ -108,9 +164,15 @@ const COLOR_PATTERN = new RegExp(
 /** The syntax of a colour only: whether its values are in range is the validator's job. */
 export const ColorSchema = z.string().regex(COLOR_PATTERN);
 
+/** The built-ins (design-language design DL3), in the order Settings and `themes.list` show them. */
 export const BUILTIN_THEME_IDS = [
-  'light',
-  'dark',
+  'graphite',
+  'graphite-light',
+  'indigo',
+  'daylight',
+  'glacier',
+  'plum',
+  'paper',
   'hc-light',
   'hc-dark',
   'solarized-light',
@@ -120,6 +182,17 @@ export const BUILTIN_THEME_IDS = [
 ] as const;
 
 export type BuiltinThemeId = (typeof BUILTIN_THEME_IDS)[number];
+
+/**
+ * The theming spec's Light and Dark, retired by the design language (DL3): accepted as input, read as their Graphite
+ * twin, so saved settings and custom files that name them keep working.
+ */
+export const RETIRED_THEME_IDS = {
+  light: 'graphite-light',
+  dark: 'graphite',
+} as const satisfies Readonly<Record<string, BuiltinThemeId>>;
+
+export type RetiredThemeId = keyof typeof RETIRED_THEME_IDS;
 
 export const CUSTOM_THEME_PREFIX = 'custom:';
 
@@ -137,7 +210,12 @@ export const CustomThemeIdSchema = z
   .templateLiteral([CUSTOM_THEME_PREFIX, z.string()])
   .refine((id) => isCustomThemeName(id.slice(CUSTOM_THEME_PREFIX.length)), 'Invalid custom theme name');
 
-export const ThemeIdSchema = z.union([z.enum(BUILTIN_THEME_IDS), CustomThemeIdSchema]);
+/** A built-in or custom theme id; a retired id parses as its Graphite twin, so it is never an output. */
+export const ThemeIdSchema = z.union([
+  z.enum(BUILTIN_THEME_IDS),
+  z.enum(['light', 'dark']).transform((id) => RETIRED_THEME_IDS[id]),
+  CustomThemeIdSchema,
+]);
 
 export type ThemeId = z.output<typeof ThemeIdSchema>;
 
@@ -145,10 +223,13 @@ export type ThemeKind = 'light' | 'dark';
 
 export const ThemeKindSchema = z.enum(['light', 'dark']);
 
-/** The built-in a mode uses when its setting names no usable theme, and a custom theme's default base. */
+/**
+ * The built-in a mode uses when its setting names no usable theme, and a custom theme's default base: the Graphite
+ * twins (design-language design DL1).
+ */
 export const DEFAULT_THEME_FOR_KIND: Readonly<Record<ThemeKind, BuiltinThemeId>> = {
-  light: 'light',
-  dark: 'dark',
+  light: 'graphite-light',
+  dark: 'graphite',
 };
 
 export const THEME_FILE_MAX_BYTES = 256 * 1024;
@@ -199,7 +280,8 @@ export type ThemeProblemCode =
   | 'textContrast'
   | 'nonTextContrast'
   | 'envContrast'
-  | 'envHue';
+  | 'envHue'
+  | 'envWash'; // an environment's `-soft` colour is more than 18 % opaque (design-language design §3 item 5)
 
 export interface ThemeProblem {
   code: ThemeProblemCode;
@@ -297,6 +379,7 @@ export const ThemeProblemCodeSchema = z.enum([
   'nonTextContrast',
   'envContrast',
   'envHue',
+  'envWash',
 ]);
 
 export const ThemeProblemSchema = z.object({

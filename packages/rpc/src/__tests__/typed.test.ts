@@ -114,6 +114,8 @@ describe('typed helpers', () => {
         | 'projects.changed'
         | 'servers.changed'
         | 'themes.changed'
+        | 'timeline.appended'
+        | 'notification.posted'
         | 'prompt.request'
         | 'prompt.cancelled'
         | 'query.statementStarted'

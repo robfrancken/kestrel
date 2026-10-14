@@ -6,11 +6,12 @@ import {
   CommonDialogTitle,
   CommonInput,
 } from '@suite/ui-kit';
-import { computed, shallowRef, watch } from 'vue';
+import { computed, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { fuzzyMatch } from '../../services/fuzzy';
 import ShortcutHint from '../../shared/components/ShortcutHint.vue';
+import { useActiveOptionInView } from '../../shared/composables/listbox';
 import { useShellInternal } from '../use-shell';
 
 // The command palette (WP 0.4 item 7): fuzzy search over every available command, grouped by category, with
@@ -51,6 +52,11 @@ const groups = computed(() => {
   }));
 });
 const flat = computed(() => groups.value.flatMap((g) => g.items));
+const activeId = computed(() => {
+  const item = flat.value[highlighted.value];
+  return item ? `shell-palette-${item.index}` : undefined;
+});
+const { pointerMoved } = useActiveOptionInView(useTemplateRef<HTMLElement>('list'), activeId);
 
 watch(query, () => (highlighted.value = 0));
 watch(
@@ -85,6 +91,10 @@ function onKeydown(event: KeyboardEvent): void {
   else return;
   event.preventDefault();
 }
+
+function hover(event: MouseEvent, index: number): void {
+  if (pointerMoved(event)) highlighted.value = index;
+}
 </script>
 
 <template>
@@ -104,12 +114,13 @@ function onKeydown(event: KeyboardEvent): void {
         aria-expanded="true"
         :aria-label="t('shell.palette.title')"
         aria-controls="shell-palette-list"
-        :aria-activedescendant="flat[highlighted] ? `shell-palette-${flat[highlighted]?.index}` : undefined"
+        :aria-activedescendant="activeId"
         data-testid="shell.palette.input"
         @keydown="onKeydown"
       />
       <div
         id="shell-palette-list"
+        ref="list"
         role="listbox"
         class="max-h-80 overflow-y-auto p-1"
         data-testid="shell.palette.list"
@@ -134,7 +145,7 @@ function onKeydown(event: KeyboardEvent): void {
             class="flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm"
             :class="item.index === highlighted ? 'bg-accent text-accent-foreground' : ''"
             :data-testid="`shell.palette.item.${item.command.id}`"
-            @mousemove="highlighted = item.index"
+            @mousemove="hover($event, item.index)"
             @click="run(item.index)"
           >
             <component :is="item.command.icon" v-if="item.command.icon" class="size-4" />

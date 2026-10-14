@@ -51,6 +51,12 @@ describe('catalog names (suite foundation design §5.2)', () => {
     expect(NAMESPACE_OWNERS.themes).toBe('shared');
   });
 
+  it('owns egress, timeline and notifications as shared namespaces, and keeps safety (suite principles §3–§7)', () => {
+    for (const namespace of ['egress', 'timeline', 'notifications', 'notification'])
+      expect(NAMESPACE_OWNERS[namespace], namespace).toBe('shared');
+    expect(NAMESPACE_OWNERS.safety).toBe('database');
+  });
+
   it('accepts a new applet method that starts with its id', () => {
     expect(catalogNameProblems(['code.run', 'code.session.close'], { code: 'code' })).toEqual([]);
   });

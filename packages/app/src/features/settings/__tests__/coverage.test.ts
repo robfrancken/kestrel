@@ -14,6 +14,12 @@ const ALLOWED_GAPS: Partial<Record<SettingKey, string>> = {
   'protection.confirmTags': 'I4 (suite integration) adds its editor',
   'code.timeoutSeconds': '8.4 (run-code C4) adds the code section',
   'code.phpBinary': '8.4 (run-code C4) adds the code section',
+  'safety.ladder': '11.3 (suite principles F3) adds the policy editor',
+  'timeline.retention': '11.4 (suite principles F4)',
+  'notifications.os': '11.4 (suite principles F4)',
+  'shell.editorCommand': '11.4 (suite principles F4)',
+  'appearance.shape': '12.2 (design language D2) adds the shape and reduced-motion controls',
+  'appearance.reducedMotion': '12.2 (design language D2) adds the shape and reduced-motion controls',
 };
 
 let app: TestApp | null = null;

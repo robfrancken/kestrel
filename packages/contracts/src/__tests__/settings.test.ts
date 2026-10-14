@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  DEFAULT_SAFETY_LADDER,
   SuiteErrorException,
   SETTING_KEYS,
   SettingsSchema,
@@ -12,10 +13,12 @@ describe('settings (spec 02 §11)', () => {
   it('defaults every key as the spec table says', () => {
     expect(defaultSettings()).toEqual({
       'appearance.theme': 'system',
-      'appearance.lightTheme': 'light',
-      'appearance.darkTheme': 'dark',
+      'appearance.lightTheme': 'graphite-light',
+      'appearance.darkTheme': 'graphite',
       'appearance.density': 'compact',
       'appearance.uiFontSize': 13,
+      'appearance.shape': 'crisp',
+      'appearance.reducedMotion': false,
       'startup.restoreTabs': true,
       'updates.autoCheck': true,
       'updates.channel': 'stable',
@@ -56,8 +59,12 @@ describe('settings (spec 02 §11)', () => {
       'labs.projects': false,
       'code.timeoutSeconds': 30,
       'code.phpBinary': '',
+      'safety.ladder': DEFAULT_SAFETY_LADDER,
+      'timeline.retention': { days: 90, maxEntries: 5000 },
+      'notifications.os': true,
+      'shell.editorCommand': '',
     });
-    expect(SETTING_KEYS).toHaveLength(39);
+    expect(SETTING_KEYS).toHaveLength(45);
   });
 
   it('returns a fresh object every time', () => {
@@ -119,8 +126,44 @@ describe('settings (spec 02 §11)', () => {
 
   it('fills defaults for missing theme keys (theming design §3)', () => {
     const settings = SettingsSchema.parse({ 'appearance.theme': 'dark' });
-    expect(settings['appearance.lightTheme']).toBe('light');
-    expect(settings['appearance.darkTheme']).toBe('dark');
+    expect(settings['appearance.lightTheme']).toBe('graphite-light');
+    expect(settings['appearance.darkTheme']).toBe('graphite');
+  });
+
+  // Design-language design DL1, DL3, DL4 and §2.4; the D1 plan's Review Focus 1.
+  it('loads settings saved before the design language', () => {
+    const before = SettingsSchema.parse({
+      'appearance.theme': 'dark',
+      'appearance.lightTheme': 'light',
+      'appearance.darkTheme': 'dark',
+    });
+    expect(before['appearance.lightTheme']).toBe('graphite-light');
+    expect(before['appearance.darkTheme']).toBe('graphite');
+    expect(before['appearance.shape']).toBe('crisp');
+    expect(before['appearance.reducedMotion']).toBe(false);
+    const empty = SettingsSchema.parse({});
+    expect(empty['appearance.lightTheme']).toBe('graphite-light');
+    expect(empty['appearance.darkTheme']).toBe('graphite');
+    expect(parseSettingValue('appearance.darkTheme', 'dark')).toBe('graphite');
+    expect(parseSettingValue('appearance.shape', 'soft')).toBe('soft');
+    expect(parseSettingValue('appearance.reducedMotion', true)).toBe(true);
+    for (const [key, value] of [
+      ['appearance.shape', 'round'],
+      ['appearance.reducedMotion', 'yes'],
+    ] as const)
+      expect(() => parseSettingValue(key, value)).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }));
+  });
+
+  it('keeps the appearance keys together, shape and reduced motion after the font size', () => {
+    expect(SETTING_KEYS.slice(0, 7)).toEqual([
+      'appearance.theme',
+      'appearance.lightTheme',
+      'appearance.darkTheme',
+      'appearance.density',
+      'appearance.uiFontSize',
+      'appearance.shape',
+      'appearance.reducedMotion',
+    ]);
   });
 
   it('validates theme ids', () => {
@@ -130,5 +173,105 @@ describe('settings (spec 02 §11)', () => {
       expect(() => parseSettingValue('appearance.darkTheme', value)).toThrow(
         expect.objectContaining({ code: 'INVALID_INPUT' }),
       );
+  });
+
+  it('loads settings saved before the suite principles keys existed, with their defaults (§4.2, §6, §7, §5.3)', () => {
+    const settings = SettingsSchema.parse({
+      'appearance.theme': 'dark',
+      'protection.confirmTags': ['staging'],
+    });
+    expect(settings['safety.ladder']).toEqual({
+      local: {
+        write: 'allow',
+        destructive: 'confirm',
+        execute: 'allow',
+        deploy: 'allow',
+        provision: 'confirm',
+        readOnlyByDefault: false,
+      },
+      development: {
+        write: 'allow',
+        destructive: 'confirm',
+        execute: 'allow',
+        deploy: 'allow',
+        provision: 'confirm',
+        readOnlyByDefault: false,
+      },
+      testing: {
+        write: 'allow',
+        destructive: 'confirm',
+        execute: 'allow',
+        deploy: 'allow',
+        provision: 'confirm',
+        readOnlyByDefault: false,
+      },
+      staging: {
+        write: 'confirm',
+        destructive: 'typed',
+        execute: 'confirm',
+        deploy: 'confirm',
+        provision: 'confirm',
+        readOnlyByDefault: false,
+      },
+      production: {
+        write: 'preview',
+        destructive: 'typed',
+        execute: 'confirm',
+        deploy: 'typed',
+        provision: 'typed',
+        readOnlyByDefault: true,
+      },
+    });
+    expect(settings['timeline.retention']).toEqual({ days: 90, maxEntries: 5000 });
+    expect(settings['notifications.os']).toBe(true);
+    expect(settings['shell.editorCommand']).toBe('');
+    expect(settings['protection.confirmTags']).toEqual(['staging']);
+  });
+
+  it('returns a fresh, unfrozen ladder every time', () => {
+    const first = defaultSettings();
+    first['safety.ladder'].production.write = 'block';
+    expect(defaultSettings()['safety.ladder'].production.write).toBe('preview');
+    expect(DEFAULT_SAFETY_LADDER.production.write).toBe('preview');
+  });
+
+  it('validates the ladder: every tag, every class, only rungs', () => {
+    const ladder = structuredClone(DEFAULT_SAFETY_LADDER);
+    ladder.staging.execute = 'typed';
+    expect(parseSettingValue('safety.ladder', ladder).staging.execute).toBe('typed');
+    const missingTag: Record<string, unknown> = structuredClone(DEFAULT_SAFETY_LADDER);
+    delete missingTag['testing'];
+    const missingClass = structuredClone(DEFAULT_SAFETY_LADDER) as unknown as Record<
+      string,
+      Record<string, unknown>
+    >;
+    delete missingClass['production']?.['provision'];
+    const sometimes = {
+      ...structuredClone(DEFAULT_SAFETY_LADDER),
+      local: { ...DEFAULT_SAFETY_LADDER.local, write: 'sometimes' },
+    };
+    for (const value of [missingTag, missingClass, sometimes])
+      expect(() => parseSettingValue('safety.ladder', value)).toThrow(
+        expect.objectContaining({ code: 'INVALID_INPUT' }),
+      );
+  });
+
+  it('bounds the timeline retention and the editor command', () => {
+    expect(parseSettingValue('timeline.retention', { days: 30, maxEntries: 100 })).toEqual({
+      days: 30,
+      maxEntries: 100,
+    });
+    expect(() => parseSettingValue('timeline.retention', { days: 0, maxEntries: 5000 })).toThrow(
+      SuiteErrorException,
+    );
+    expect(() => parseSettingValue('timeline.retention', { days: 90, maxEntries: 100_001 })).toThrow(
+      SuiteErrorException,
+    );
+    expect(parseSettingValue('shell.editorCommand', 'code --goto {path}:{line}:{column}')).toBe(
+      'code --goto {path}:{line}:{column}',
+    );
+    expect(parseSettingValue('shell.editorCommand', 'x'.repeat(1000))).toHaveLength(1000);
+    expect(() => parseSettingValue('shell.editorCommand', 'x'.repeat(1001))).toThrow(SuiteErrorException);
+    expect(() => parseSettingValue('notifications.os', 'yes')).toThrow(SuiteErrorException);
   });
 });

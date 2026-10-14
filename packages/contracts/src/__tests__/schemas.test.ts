@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest';
 import {
   CONTRACT_VERSION,
   CellValueSchema,
+  ConfirmationRequiredSchema,
   ConnectionDraftSchema,
   FilterGroupSchema,
   PromptRequestSchema,
+  ProjectSchema,
   PromptResponseSchema,
   SecretKeySchema,
   SessionKeySchema,
@@ -87,8 +89,8 @@ describe('schemas parse what the spec allows and reject the rest', () => {
     expect(ConnectionDraftSchema.safeParse({ ...draft, color: 'blue' }).success).toBe(false);
   });
 
-  it('the contract version is 2.1.0', () => {
-    expect(CONTRACT_VERSION).toBe('2.1.0');
+  it('the contract version is 2.3.0', () => {
+    expect(CONTRACT_VERSION).toBe('2.3.0');
     expect(contractMajor('2.3.4')).toBe(2);
     expect(contractMajor('banana')).toBeNull();
   });
@@ -148,5 +150,115 @@ describe('prompts (spec 02 §2.12, suite integration design §3.5 and §4.3)', (
       kind: 'confirm',
       confirmed: true,
     });
+  });
+});
+
+describe('the ladder on the confirm prompt (suite principles §4.4)', () => {
+  const confirm = {
+    promptId: 'p3',
+    kind: 'confirm',
+    applet: 'code',
+    action: 'Run code',
+    target: 'shop-prod',
+    environment: { name: 'Production', tag: 'production' },
+  };
+  const typed = {
+    ...confirm,
+    riskClass: 'execute',
+    rung: 'typed',
+    rungSource: 'team',
+    team: { projectName: 'shop', environmentKey: 'production' },
+    summary: 'UPDATE orders …\n(3 rows)',
+    typed: { expected: 'production' },
+    preview: { summary: 'Dry run: 3 rows', registeredAt: '2026-10-14T10:00:00.000Z' },
+  };
+
+  it('still parses a confirm prompt and answer from before the ladder', () => {
+    expect(PromptRequestSchema.parse(confirm)).toEqual(confirm);
+    expect(PromptResponseSchema.parse({ kind: 'confirm', confirmed: true })).toEqual({
+      kind: 'confirm',
+      confirmed: true,
+    });
+  });
+
+  it('round-trips a typed confirmation and its typed answer', () => {
+    expect(PromptRequestSchema.parse(typed)).toEqual(typed);
+    const answer = { kind: 'confirm', confirmed: true, typedText: 'production' };
+    expect(PromptResponseSchema.parse(answer)).toEqual(answer);
+    const plain = { ...confirm, riskClass: 'write', rung: 'confirm', rungSource: 'default' };
+    expect(PromptRequestSchema.parse(plain)).toEqual(plain);
+  });
+
+  it('asks for typed text exactly when the rung is typed', () => {
+    const noTyped: Partial<typeof typed> = { ...typed };
+    delete noTyped.typed;
+    expect(PromptRequestSchema.safeParse(noTyped).success).toBe(false);
+    const noRung: Partial<typeof typed> = { ...typed };
+    delete noRung.rung;
+    expect(PromptRequestSchema.safeParse(noRung).success).toBe(false);
+    expect(PromptRequestSchema.safeParse({ ...typed, rung: 'confirm' }).success).toBe(false);
+  });
+
+  it('rejects other rungs, classes and sources, and a summary over 4,000 characters', () => {
+    for (const patch of [
+      { rung: 'preview' },
+      { rung: 'block' },
+      { riskClass: 'delete' },
+      { rungSource: 'boss' },
+      { summary: 'x'.repeat(4001) },
+      { typed: { expected: '' } },
+    ])
+      expect(PromptRequestSchema.safeParse({ ...typed, ...patch }).success, JSON.stringify(patch)).toBe(
+        false,
+      );
+  });
+});
+
+describe('team floors on confirmations and Project.fileName (suite principles §4.3, §5.2)', () => {
+  const confirmation = {
+    status: 'needsConfirmation',
+    token: 't1',
+    level: 'confirmWrites',
+    environment: 'production',
+    connectionName: 'shop-prod',
+    statements: [],
+    requireTypedName: false,
+  };
+
+  it('parses a confirmation with and without a team floor', () => {
+    expect(ConfirmationRequiredSchema.parse(confirmation)).toEqual(confirmation);
+    const floored = {
+      ...confirmation,
+      teamFloor: { projectName: 'shop', environmentKey: 'production', rung: 'typed' },
+    };
+    expect(ConfirmationRequiredSchema.parse(floored)).toEqual(floored);
+    expect(
+      ConfirmationRequiredSchema.safeParse({ ...floored, teamFloor: { ...floored.teamFloor, rung: 'x' } })
+        .success,
+    ).toBe(false);
+  });
+
+  it("parses a Project without fileName, with null and with the project file's name", () => {
+    const project = {
+      id: 'p1',
+      name: 'Shop',
+      rootPath: '/code/shop',
+      color: null,
+      environments: [],
+      detected: {
+        laravel: false,
+        phpConstraint: null,
+        nodeEngines: null,
+        gitRemote: null,
+        defaultBranch: null,
+        envDatabase: null,
+      },
+      missing: false,
+      fileState: 'absent',
+      fileError: null,
+    };
+    expect(ProjectSchema.parse(project)).toEqual(project);
+    expect(ProjectSchema.parse({ ...project, fileName: null })).toEqual({ ...project, fileName: null });
+    expect(ProjectSchema.parse({ ...project, fileName: 'shop' })).toEqual({ ...project, fileName: 'shop' });
   });
 });

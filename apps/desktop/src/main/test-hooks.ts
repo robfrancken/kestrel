@@ -1,5 +1,7 @@
 import type { OpenRequest } from '@suite/contracts';
 
+import type { AppIcon } from './app-icon';
+
 // Main-process hooks for the E2E tests (WP 1.8 item 5): installed as `globalThis.suiteMainTest` only when
 // SUITE_TEST=1, and reached from Playwright with `app.evaluate`. Never present in a normal run.
 
@@ -33,6 +35,8 @@ export interface MainTestHooks {
   openRequestDeliveries(): { windowId: string; request: OpenRequest }[];
   /** The security-relevant webPreferences a window was created with. */
   webPreferences(windowId: string): Record<string, boolean | undefined>;
+  /** The app icon the main process sets (app-icon.ts), and whether Electron can load it. */
+  appIcon(): AppIcon & { loads: boolean };
   /** `app.enableSandbox()` took effect. */
   sandboxEnabled(): boolean;
   /** Has the core encrypt, decrypt and read the status through `main.secrets.*`. */

@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { CONTRACT_VERSION } from '@suite/contracts';
 
-import { defineHandlers } from '../server/handlers';
+import { defineHandlers, pendingHandlers } from '../server/handlers';
 import { redact } from '../server/logger';
 import type { CoreServices } from '../services';
 
@@ -82,4 +82,6 @@ export default defineHandlers({
     secretStorage: await secretStorage(services),
   }),
   'app.diagnostics': async (_params, { services }) => ({ text: await diagnostics(services) }),
+  // Suite principles §5.3. Owner: F4 (WP 11.4); rejects with UNSUPPORTED until then.
+  ...pendingHandlers('11.4', ['app.openInEditor']),
 });

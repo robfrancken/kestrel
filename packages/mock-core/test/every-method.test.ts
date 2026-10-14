@@ -327,6 +327,9 @@ describe('every RPC method', () => {
       }),
     );
 
+    // The suite principles methods: UNSUPPORTED until their WPs implement them.
+    const unsupported = async (method: CoreMethodName, run: () => Promise<unknown>) =>
+      expect(call(method, run), method).rejects.toMatchObject({ code: 'UNSUPPORTED' });
     const serverDraft = {
       name: 'web',
       host: 'web.example.com',
@@ -376,6 +379,19 @@ describe('every RPC method', () => {
     );
     await call('themes.remove', () => core.themes.remove({ id: 'custom:midnight' }));
     await call('themes.reveal', () => core.themes.reveal());
+    // Suite principles and shell: UNSUPPORTED until WPs 11.2–11.4 implement them.
+    await unsupported('app.openInEditor', () =>
+      core.app.openInEditor({ path: 'app/Models/User.php', line: 3 }),
+    );
+    await unsupported('egress.ledger', () => core.egress.ledger());
+    await unsupported('egress.export', () => core.egress.export({ filePath: '/tmp/ledger.json' }));
+    await unsupported('safety.effectivePolicy', () => core.safety.effectivePolicy({ tag: 'production' }));
+    await unsupported('timeline.list', () => core.timeline.list({ projectId: 'p1' }));
+    await unsupported('timeline.export', () =>
+      core.timeline.export({ projectId: 'p1', format: 'json', filePath: '/tmp/timeline.json' }),
+    );
+    await unsupported('notifications.list', () => core.notifications.list());
+    await unsupported('notifications.markRead', () => core.notifications.markRead({}));
     const codeProject = await core.projects.create({ rootPath: '/Users/dev/Code/shop' });
     const pad = await call('code.scratchpads.create', () =>
       core.code.scratchpads.create({

@@ -1,0 +1,95 @@
+import { z } from 'zod';
+
+import { AppletIdSchema } from './applets';
+
+// Suite principles and shell design §3: every outbound connection passes the egress gate (`@suite/egress`, F2,
+// WP 11.2) with a purpose, and appears in the Network ledger. Loopback is always allowed and never listed.
+
+export const EGRESS_PROTOCOLS = ['tcp', 'tls', 'https', 'ssh'] as const;
+export type EgressProtocol = (typeof EGRESS_PROTOCOLS)[number];
+
+/** What configured the connection; removing it revokes its allow rule (§3.2). */
+export type EgressSource =
+  | { kind: 'connection'; id: string }
+  | { kind: 'server'; id: string }
+  | { kind: 'account'; id: string }
+  | { kind: 'provider'; id: string }
+  | { kind: 'download'; jobId: string }
+  | { kind: 'update' }
+  | { kind: 'tunnel'; id: string };
+
+/** Why a connection is made (§3.2). `applet` is an applet id, 'shell' or 'core'. */
+export interface EgressPurpose {
+  applet: string;
+  reason: string;
+  source: EgressSource;
+}
+
+/** One Network ledger row (§3.4). Never a URL, path, query string or credential: host and port only. */
+export interface LedgerEntry {
+  host: string;
+  port: number;
+  protocol: EgressProtocol;
+  applet: string;
+  reason: string;
+  source: EgressSource;
+  sourceName: string | null; // the configuration's own name (a connection's, a Server's); the UI words it per kind
+  firstSeen: string;
+  lastUsed: string;
+  count: number; // connections made
+  blocked: number; // attempts refused with EGRESS_DENIED
+  allowed: boolean; // allowed now: its configuration still exists or a live rule covers it
+}
+
+/** `data` of EGRESS_DENIED (§3.2). */
+export interface EgressDeniedData {
+  host: string;
+  port: number;
+  applet: string;
+  reason: string;
+}
+
+const port = z.number().int().min(1).max(65_535);
+const count = z.number().int().nonnegative();
+
+export const EgressProtocolSchema = z.enum(EGRESS_PROTOCOLS);
+
+export const EgressSourceSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('connection'), id: z.string() }),
+  z.object({ kind: z.literal('server'), id: z.string() }),
+  z.object({ kind: z.literal('account'), id: z.string() }),
+  z.object({ kind: z.literal('provider'), id: z.string() }),
+  z.object({ kind: z.literal('download'), jobId: z.string() }),
+  z.object({ kind: z.literal('update') }),
+  z.object({ kind: z.literal('tunnel'), id: z.string() }),
+]);
+
+const reason = z.string().min(1).max(200);
+
+export const EgressPurposeSchema = z.object({
+  applet: AppletIdSchema,
+  reason,
+  source: EgressSourceSchema,
+});
+
+export const LedgerEntrySchema = z.object({
+  host: z.string().min(1),
+  port,
+  protocol: EgressProtocolSchema,
+  applet: AppletIdSchema,
+  reason,
+  source: EgressSourceSchema,
+  sourceName: z.string().nullable(),
+  firstSeen: z.string(),
+  lastUsed: z.string(),
+  count,
+  blocked: count,
+  allowed: z.boolean(),
+});
+
+export const EgressDeniedDataSchema = z.object({
+  host: z.string().min(1),
+  port,
+  applet: AppletIdSchema,
+  reason: z.string(),
+});

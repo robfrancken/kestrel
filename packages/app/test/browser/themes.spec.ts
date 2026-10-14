@@ -66,7 +66,7 @@ test(
 test('a theme card in Settings applies at once', { tag: ['@APP-3'] }, async ({ page }, testInfo) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await openApp(page, app, { settings: { 'appearance.theme': 'system' } });
-  await expectTheme(page, 'dark');
+  await expectTheme(page, 'graphite');
   await page.keyboard.press('ControlOrMeta+Comma');
   await expect(page.getByTestId('settings.themes.dark')).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('settings-theme-cards.png') });

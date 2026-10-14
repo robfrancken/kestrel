@@ -6,11 +6,13 @@ import { ConnectionStateSchema } from './connections';
 import { ConsoleEntrySchema } from './console';
 import { SuiteErrorSchema } from './errors';
 import { ObjectRefSchema } from './objects';
+import { SuiteNotificationSchema } from './notifications';
 import { PromptRequestSchema } from './prompts';
 import { ResultInfoSchema } from './results';
 import { SessionStateSchema } from './sessions';
 import { SettingKeySchema, SettingsSchema } from './settings';
 import { CustomThemeIdSchema } from './themes';
+import { TimelineEventSchema } from './timeline';
 import { JobUnitSchema } from './transfer';
 
 // Spec 02 §4.4 and §5: every core event, its payload, and its routing. Broadcast events go to every connected window;
@@ -58,6 +60,9 @@ export const CORE_EVENTS = {
     z.object({ id: CustomThemeIdSchema, reason: z.enum(['added', 'changed', 'removed']) }),
     'broadcast',
   ),
+  // Suite principles and shell §6 and §7: a timeline entry was recorded; a notification was posted.
+  'timeline.appended': event(z.object({ event: TimelineEventSchema }), 'broadcast'),
+  'notification.posted': event(z.object({ notification: SuiteNotificationSchema }), 'broadcast'),
   'prompt.request': event(PromptRequestSchema, 'origin'),
   'prompt.cancelled': event(z.object({ promptId: z.string() }), 'origin'),
   'query.statementStarted': event(

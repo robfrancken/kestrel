@@ -1,4 +1,4 @@
-import type { ResolvedTheme } from '@suite/contracts';
+import type { LegacyTheme } from './interim';
 
 // Solarized light, from the Solarized palette. MIT licence, https://github.com/altercation/solarized:
 // Copyright (c) 2011 Ethan Schoonover
@@ -77,4 +77,4 @@ export const solarizedLight = {
     production: '#c42b28',
     'production-foreground': '#ffffff',
   },
-} as const satisfies ResolvedTheme;
+} as const satisfies LegacyTheme;

@@ -28,6 +28,8 @@ export interface WindowManagerOptions {
   preloadPath: string;
   /** Off in packaged builds unless SUITE_DEBUG=1 (security-policy.ts). */
   devTools: boolean;
+  /** Every window's icon, where the platform takes it from the window (app-icon.ts). */
+  icon?: string;
   /** Extra webPreferences arguments, read by the preload from `process.argv`. */
   preloadArguments(windowId: string): string[];
   /** Loads the renderer with the given query parameters. */
@@ -125,6 +127,7 @@ export function createWindowManager(options: WindowManagerOptions): WindowManage
       ...bounds,
       ...windowFrameOptions(process.platform),
       ...windowBackgroundOptions(background),
+      ...(options.icon ? { icon: options.icon } : {}),
       show: false,
       webPreferences,
     });
