@@ -33,6 +33,15 @@ export function normalizeHost(host: string): string {
   return trimmed.startsWith('[') && trimmed.endsWith(']') ? trimmed.slice(1, -1) : trimmed;
 }
 
+/** Whether one rule (its purpose aside) covers `target`: the same host, its port or any, a covering protocol. */
+export function ruleCovers(rule: Pick<AllowRule, 'host' | 'port' | 'protocol'>, target: Target): boolean {
+  return (
+    normalizeHost(rule.host) === normalizeHost(target.host) &&
+    (rule.port === undefined || rule.port === target.port) &&
+    COVERED_BY[target.protocol].includes(rule.protocol)
+  );
+}
+
 /** One string per source, for maps and comparisons. */
 export function sourceKey(source: EgressSource): string {
   switch (source.kind) {
@@ -47,7 +56,6 @@ export function sourceKey(source: EgressSource): string {
 
 interface Entry {
   rule: AllowRule;
-  host: string;
   owner: string;
   expiresAt: number | null;
   /** Registered by replaceOwner (a configuration's standing rules), not by add (a one-off's). */
@@ -79,7 +87,6 @@ export class RuleSet {
   private push(rule: AllowRule, standing: boolean): () => void {
     const entry: Entry = {
       rule,
-      host: normalizeHost(rule.host),
       owner: sourceKey(rule.purpose.source),
       expiresAt: rule.expiresAt === undefined ? null : Date.parse(rule.expiresAt),
       standing,
@@ -103,14 +110,6 @@ export class RuleSet {
   private match(target: Target, now: Date, owner: string | null): Entry | undefined {
     const time = now.getTime();
     this.entries = this.entries.filter((e) => e.expiresAt === null || e.expiresAt > time);
-    const host = normalizeHost(target.host);
-    const protocols = COVERED_BY[target.protocol];
-    return this.entries.find(
-      (e) =>
-        e.host === host &&
-        (e.rule.port === undefined || e.rule.port === target.port) &&
-        protocols.includes(e.rule.protocol) &&
-        (owner === null || e.owner === owner),
-    );
+    return this.entries.find((e) => (owner === null || e.owner === owner) && ruleCovers(e.rule, target));
   }
 }

@@ -1,6 +1,6 @@
 import type { Duplex } from 'node:stream';
 
-import type { ConnectionConfig, EgressPurpose, EgressSource } from '@suite/contracts';
+import type { ConnectionConfig, EgressPurpose, EgressSource, SshHop } from '@suite/contracts';
 import type { AllowRule, EgressGate } from '@suite/egress';
 
 // Configuration owners and the rules they register (suite principles §3.2): a saved connection or Server registers
@@ -71,3 +71,21 @@ export const sshSockets =
   (gate: EgressGate, purpose: EgressPurpose) =>
   (target: { host: string; port: number }, signal: AbortSignal): Promise<Duplex> =>
     gate.connectTcp({ ...target, protocol: 'ssh' }, purpose, signal);
+
+/** The rule a chain's first hop needs once ~/.ssh/config has resolved it (unresolved when resolving fails). */
+export async function firstHopRule(
+  hops: SshHop[],
+  resolveHops: (hops: SshHop[]) => Promise<{ host: string; port: number }[]>,
+): Promise<HostRule[]> {
+  const first = hops[0];
+  if (!first) return [];
+  try {
+    // Resolved as a connect resolves them: a ProxyJump in ~/.ssh/config can put another host first.
+    const resolved = (await resolveHops(hops))[0];
+    if (resolved) return [{ host: resolved.host, port: resolved.port, protocol: 'ssh' }];
+  } catch {
+    // An unreadable ~/.ssh/config: fall back to the hop as written.
+  }
+  const host = first.host ?? first.alias;
+  return host === null ? [] : [{ host, port: first.port ?? 22, protocol: 'ssh' }];
+}

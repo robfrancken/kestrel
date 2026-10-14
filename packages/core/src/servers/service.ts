@@ -57,7 +57,7 @@ function secretKeyFor(hop: number, last: number, kind: 'password' | 'passphrase'
 }
 
 /** The Server's hops: its jump hosts, then the Server itself. */
-const hopsOf = (server: Server): SshHop[] => [
+export const hopsOf = (server: Server): SshHop[] => [
   ...server.jumpHosts,
   {
     alias: null,

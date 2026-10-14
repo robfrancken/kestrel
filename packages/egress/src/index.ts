@@ -5,4 +5,4 @@
 export { createEgressGate, type EgressGate, type EgressGateOptions } from './gate';
 export { memoryLedgerSink, type LedgerRow, type LedgerSink, type LedgerUse } from './ledger';
 export { isLoopback, listenLoopback, type LoopbackListener } from './loopback';
-export { normalizeHost, sourceKey, type AllowRule, type Target } from './rules';
+export { normalizeHost, ruleCovers, sourceKey, type AllowRule, type Target } from './rules';

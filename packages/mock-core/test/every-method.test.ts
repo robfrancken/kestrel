@@ -379,12 +379,12 @@ describe('every RPC method', () => {
     );
     await unsupported('themes.remove', () => core.themes.remove({ id: 'custom:Midnight' }));
     await unsupported('themes.reveal', () => core.themes.reveal());
-    // Suite principles and shell: UNSUPPORTED until WPs 11.2–11.4 implement them.
+    await call('egress.ledger', () => core.egress.ledger());
+    await call('egress.export', () => core.egress.export({ filePath: '/tmp/ledger.json' }));
+    // Suite principles and shell: UNSUPPORTED until WPs 11.3–11.4 implement them.
     await unsupported('app.openInEditor', () =>
       core.app.openInEditor({ path: 'app/Models/User.php', line: 3 }),
     );
-    await unsupported('egress.ledger', () => core.egress.ledger());
-    await unsupported('egress.export', () => core.egress.export({ filePath: '/tmp/ledger.json' }));
     await unsupported('safety.effectivePolicy', () => core.safety.effectivePolicy({ tag: 'production' }));
     await unsupported('timeline.list', () => core.timeline.list({ projectId: 'p1' }));
     await unsupported('timeline.export', () =>

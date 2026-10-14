@@ -1,7 +1,7 @@
 import type { EgressProtocol, EgressPurpose } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { RuleSet, normalizeHost, type AllowRule } from '../src/rules';
+import { RuleSet, normalizeHost, ruleCovers, type AllowRule } from '../src/rules';
 
 // Rule matching (suite principles §3.2): exact hosts, case-insensitive, IPv6 brackets stripped, no wildcards.
 
@@ -31,6 +31,17 @@ describe('normalizeHost', () => {
     expect(normalizeHost('DB.Example.COM')).toBe('db.example.com');
     expect(normalizeHost('[2001:DB8::1]')).toBe('2001:db8::1');
     expect(normalizeHost('  db.example.com ')).toBe('db.example.com');
+  });
+});
+
+describe('ruleCovers', () => {
+  it('matches one rule against one target, as the rule set does', () => {
+    expect(
+      ruleCovers({ host: 'DB.example.com', port: 5432, protocol: 'tls' }, target('db.example.com')),
+    ).toBe(true);
+    expect(ruleCovers({ host: 'db.example.com', protocol: 'tcp' }, target('db.example.com', 1))).toBe(true);
+    expect(ruleCovers({ host: 'db.example.com', protocol: 'https' }, target('db.example.com'))).toBe(false);
+    expect(ruleCovers({ host: 'example.com', protocol: 'tcp' }, target('db.example.com'))).toBe(false);
   });
 });
 
