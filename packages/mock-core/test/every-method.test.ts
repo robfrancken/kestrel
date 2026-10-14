@@ -380,19 +380,20 @@ describe('every RPC method', () => {
     );
     await unsupported('themes.remove', () => core.themes.remove({ id: 'custom:Midnight' }));
     await unsupported('themes.reveal', () => core.themes.reveal());
-    // Suite principles and shell: UNSUPPORTED until WPs 11.2 and 11.4 implement them.
-    await unsupported('app.openInEditor', () =>
-      core.app.openInEditor({ path: 'app/Models/User.php', line: 3 }),
-    );
+    // Suite principles and shell: egress.* is UNSUPPORTED until WP 11.2 implements it.
     await unsupported('egress.ledger', () => core.egress.ledger());
     await unsupported('egress.export', () => core.egress.export({ filePath: '/tmp/ledger.json' }));
-    await unsupported('timeline.list', () => core.timeline.list({ projectId: 'p1' }));
-    await unsupported('timeline.export', () =>
-      core.timeline.export({ projectId: 'p1', format: 'json', filePath: '/tmp/timeline.json' }),
-    );
-    await unsupported('notifications.list', () => core.notifications.list());
-    await unsupported('notifications.markRead', () => core.notifications.markRead({}));
     const codeProject = await core.projects.create({ rootPath: '/Users/dev/Code/shop' });
+    await core.settings.set({ key: 'shell.editorCommand', value: 'code -g {path}:{line}' });
+    await call('app.openInEditor', () =>
+      core.app.openInEditor({ path: 'app/Models/User.php', line: 3, projectId: codeProject.id }),
+    );
+    await call('timeline.list', () => core.timeline.list({ projectId: codeProject.id }));
+    await call('timeline.export', () =>
+      core.timeline.export({ projectId: codeProject.id, format: 'json', filePath: '/tmp/timeline.json' }),
+    );
+    await call('notifications.list', () => core.notifications.list());
+    await call('notifications.markRead', () => core.notifications.markRead({}));
     const pad = await call('code.scratchpads.create', () =>
       core.code.scratchpads.create({
         draft: { name: 'users', code: 'return 1;', projectId: codeProject.id, environmentKey: 'local' },

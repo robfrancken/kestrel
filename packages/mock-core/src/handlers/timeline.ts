@@ -1,13 +1,10 @@
-import { suiteError } from '@suite/contracts';
-
 import { defineMockHandlers } from '../runtime/define';
+import { exportTimeline, listTimeline } from '../runtime/timeline';
 
-// timeline.* (suite principles §6). Owner: F4 (WP 11.4); these reject with UNSUPPORTED until then.
-const notYet = (): never => {
-  throw suiteError('UNSUPPORTED', 'The mock core gets timeline.* in WP 11.4');
-};
-
+// timeline.* (suite principles §6).
 export default defineMockHandlers({
-  'timeline.list': notYet,
-  'timeline.export': notYet,
+  'timeline.list': ({ projectId, filter, cursor, limit }, { mock }) =>
+    listTimeline(mock, projectId, filter, cursor, limit),
+  'timeline.export': ({ projectId, format, filePath, filter }, { mock }) =>
+    exportTimeline(mock, projectId, format, filePath, filter),
 });
