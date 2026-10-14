@@ -36,7 +36,8 @@ staged (`shared/edits`), reviewed as exact SQL and committed in one transaction.
 - Closing the tab, or changing page, sort or filters, with staged changes asks: Review & commit, Discard, or Cancel.
 - The active row is published to the `activeRow` service (the row detail panel edits it through `setValue`).
 - **Foreign keys:** `follow-fk` opens the referenced table in a new tab filtered with `eq` on every column of the
-  key.
+  key (`referencedRowTarget` from `shared/foreign-keys`, so a MySQL key into another database opens that
+  database's table).
 - **Copy:** the grid's `copy` events call `results.copy` in the chosen format (the table name for SQL `INSERT`) and
   write the text to the clipboard.
 

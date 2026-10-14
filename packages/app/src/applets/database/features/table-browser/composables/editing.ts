@@ -2,11 +2,11 @@ import type { CellValue, EditValue, FilterOperator, RowRange } from '@suite/cont
 import type { GridColumn, GridMenuItem, GridTarget } from '@suite/grid';
 import { shallowRef, type ShallowRef } from 'vue';
 
+import { referencedRowTarget } from '../../../../../shared/foreign-keys';
 import type { FeatureContext } from '../../../../../shell/types';
 import type { TableTabController } from '../stores/table-tabs';
 import { plain } from '../types';
 import { mapRanges } from './copy';
-import { foreignKeyTarget } from './foreign-keys';
 
 // The grid's events for a table tab (WP 2.2 items 6–10): edits go into the staged-edit store when the table can
 // be edited; the selection feeds duplicate, delete and the active row; copy goes through results.copy; foreign keys
@@ -167,11 +167,12 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
     async onFollowFk({ row, column }) {
       const name = baseColumns().find((c) => c.key === column)?.name ?? column;
       const byName = new Map(baseColumns().map((c) => [c.name, c.key]));
-      const target = foreignKeyTarget(
+      const target = referencedRowTarget(
         controller.payload.value.ref,
         controller.structure.value,
         name,
         (other) => valueAt(row, byName.get(other) ?? other),
+        ctx.context.get('connection.capabilities')?.schemas ?? true,
       );
       if (!target) return;
       await ctx.commands.execute('tableBrowser.open', {
