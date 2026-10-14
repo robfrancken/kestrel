@@ -70,6 +70,14 @@ describe('installRecorder', () => {
     ).toEqual([]);
   });
 
+  it('ignores a lookup of an IP address: it asks no DNS server', async () => {
+    recorder = installRecorder({ loopback: true });
+    await new Promise<void>((resolve) => dns.lookup('192.0.2.1', () => resolve()));
+    await new Promise<void>((resolve) => dns.lookup('127.0.0.1', () => resolve()));
+    await new Promise<void>((resolve) => dns.lookup('::1', () => resolve()));
+    expect(recorder.destinations()).toEqual([]);
+  });
+
   it('ignores loopback and Unix sockets, unless loopback is asked for', async () => {
     const listener = await listenLoopback((socket) => socket.destroy());
     const dir = mkdtempSync(path.join(tmpdir(), 'egress-recorder-'));

@@ -101,7 +101,8 @@ export function installRecorder(options: { file?: string; loopback?: boolean } =
   };
 
   dnsModule.lookup = function (hostname: unknown, ...rest: Args) {
-    if (typeof hostname === 'string' && hostname !== '') record(hostname, null);
+    // An IP address needs no DNS server: only names are looked up over the network.
+    if (typeof hostname === 'string' && hostname !== '' && net.isIP(hostname) === 0) record(hostname, null);
     return (original.lookup as (...args: Args) => void)(hostname, ...rest);
   } as typeof original.lookup;
 
