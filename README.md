@@ -40,7 +40,7 @@
 ## Principles
 
 - **Free forever.** MIT licensed. No paid tier, no trial, no feature held back.
-- **Local and private.** No accounts and no telemetry. {brand} connects only to your databases, your SSH hosts and, if you allow it, GitHub to check for updates.
+- **Local and private.** No telemetry, ever. {brand} connects only to endpoints you configured or explicitly invoked: your databases and SSH hosts, services you sign in to (such as GitHub), cloud providers whose tokens you add, downloads you start, and the update check. It never connects to a service run by the {brand} project. Every outbound host appears in the Network ledger (**Settings → Network**). Credentials stay in your operating system's secret store.
 - **Safe.** Passwords are encrypted with your operating system's secret store and never shown again. Production gets extra care.
 - **Fast.** Starts quickly and stays smooth with big tables.
 - **Equal on every OS.** The same app on macOS, Windows and Linux.
