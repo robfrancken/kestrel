@@ -53,19 +53,20 @@ function connectionIdOf(args: { connectionId?: string } | undefined, active: str
 
 /**
  * The hand-off from a Project environment (suite integration §5.5, widened by suite principles §5.1): opens the target;
- * without one, the connection linked to the environment; without a Project or a link, the connections list.
+ * without one, the environment's linked connection. It never picks one of several, nor guesses at none: the Project
+ * overview shows the environment's links to choose or make one. Without a Project, the connections list.
  */
 async function openEnvironmentConnection(ctx: FeatureContext, args: HandoffArgs): Promise<unknown> {
-  let connectionId = args.targetId;
-  if (connectionId === undefined && args.projectId !== undefined && args.environmentKey !== undefined) {
-    const { links } = await ctx.core.projects.resolve({
-      projectId: args.projectId,
-      environmentKey: args.environmentKey,
-    });
-    connectionId = links.find((l) => l.applet === 'database' && l.kind === 'connection')?.targetId;
+  const { projectId, environmentKey, targetId } = args;
+  if (targetId !== undefined) return openConnection(ctx, targetId, { newWindow: false, background: false });
+  if (projectId !== undefined && environmentKey !== undefined) {
+    const { links } = await ctx.core.projects.resolve({ projectId, environmentKey });
+    const linked = links.filter((l) => l.applet === 'database' && l.kind === 'connection');
+    const [only] = linked;
+    if (linked.length === 1 && only !== undefined)
+      return openConnection(ctx, only.targetId, { newWindow: false, background: false });
+    return ctx.commands.execute('projects.showOverview', { projectId, environmentKey });
   }
-  if (connectionId !== undefined)
-    return openConnection(ctx, connectionId, { newWindow: false, background: false });
   if (ctx.commands.exists('openAnything.show'))
     return ctx.commands.execute('openAnything.show', { query: '' });
   return undefined;

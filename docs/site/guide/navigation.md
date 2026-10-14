@@ -69,7 +69,7 @@ The [keyboard shortcuts](../shortcuts.md) page lists every default shortcut. You
 
 ### Verbs
 
-When the window has a Project, the palette shows the Project and environment at the top and lists **verbs** first: short words that act on that environment. Type `connect` to open the environment's database connection, `open users` to find `users` in it, or `timeline` to see the Project's timeline. When a verb needs something the environment doesn't have yet, such as a linked connection, the palette offers **Link a connection to shop · Staging…** instead, which opens the Project overview there.
+When the window has a Project, the palette shows the Project and environment at the top and lists **verbs** first: short words that act on that environment. Type `connect` to open the environment's database connection, `open users` to find `users` in it (opening that connection first if the window shows another), or `timeline` to see the Project's timeline. When the environment has several connections, or none yet, they take you to the Project overview to choose or link one. When a verb needs something the environment doesn't have yet, such as a linked connection, the palette offers **Link a connection to shop · Staging…** instead, which opens the Project overview there.
 
 ## Links
 
@@ -79,7 +79,7 @@ Opening a link (from a chat, a ticket, or your system's notifications) always sh
 
 ## Notifications
 
-When a long job such as a backup or a restore finishes, {brand} lists it under the bell in the status bar, with the number you haven't seen. Click one to open what it's about; **Mark all read** clears the count. Run **Show notifications** from the command palette to see them anywhere. While no {brand} window is focused, your operating system shows the notification too (turn that off in **Settings → General → System notifications**). Notifications never contain passwords.
+When a long job such as a backup or a restore finishes, {brand} lists it under the bell in the status bar, with the number you haven't seen. Click one to mark it read, and to open what it's about when it points at something; **Mark all read** clears the count. Run **Show notifications** from the command palette to see them anywhere. While no {brand} window is focused, your operating system shows the notification too (turn that off in **Settings → General → System notifications**). Notifications never contain passwords.
 
 ## Panels
 

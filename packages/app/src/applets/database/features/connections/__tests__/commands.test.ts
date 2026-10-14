@@ -159,4 +159,46 @@ describe('database.openEnvironmentConnection, a hand-off', () => {
     expect(lists).toEqual([{ query: '' }]);
     expect(opened(requests)).toHaveLength(2);
   });
+
+  it('never picks one of several linked connections, nor guesses at none: the overview lets you choose', async () => {
+    lists.length = 0;
+    const overviews: unknown[] = [];
+    const overview = defineFeature({
+      id: 'overview-probe',
+      commands: [
+        {
+          id: 'projects.showOverview',
+          title: 'connections.category',
+          run: (args) => void overviews.push(args),
+        },
+      ],
+    });
+    app = await mountConnections({ scenario: 'projects', extra: [openAnything, overview] });
+    const requests = watchRequests(app);
+    await app.shell.core.client.projects.link({
+      projectId: PROJECT_IDS.shop,
+      environmentKey: 'staging',
+      applet: 'database',
+      kind: 'connection',
+      targetId: devMaria,
+    });
+    await app.shell.commands.execute('database.openEnvironmentConnection', {
+      projectId: PROJECT_IDS.shop,
+      environmentKey: 'staging',
+      payload: {},
+    });
+    const blog = await app.shell.core.client.projects.create({ rootPath: '/Users/dev/Code/blog' });
+    await app.shell.commands.execute('database.openEnvironmentConnection', {
+      projectId: blog.id,
+      environmentKey: 'local',
+      payload: {},
+    });
+    await settle();
+    expect(opened(requests)).toEqual([]);
+    expect(overviews).toEqual([
+      { projectId: PROJECT_IDS.shop, environmentKey: 'staging' },
+      { projectId: blog.id, environmentKey: 'local' },
+    ]);
+    expect(lists).toEqual([]);
+  });
 });
