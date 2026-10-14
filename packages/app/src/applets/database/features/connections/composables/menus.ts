@@ -48,14 +48,12 @@ export function useMenuEntries(
           run: () => {
             const args = m.args?.(ctx);
             // A localized title above the error's own words (WP 3.6, CONS-3, CONS-16).
-            void shell.commands
-              .run(m.command, args, 'menu')
-              .catch((error: unknown) =>
-                onError({
-                  title: t('connections.menuFailed', { action: label }),
-                  error: toSuiteError(error),
-                }),
-              );
+            void shell.commands.run(m.command, args, 'menu').catch((error: unknown) =>
+              onError({
+                title: t('connections.menuFailed', { action: label }),
+                error: toSuiteError(error),
+              }),
+            );
           },
         };
       });

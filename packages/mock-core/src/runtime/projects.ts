@@ -66,6 +66,8 @@ export function projectView(mock: MockState, record: ProjectRecord): Project {
     missing: !folder,
     fileState: file.state,
     fileError: file.state === 'invalid' ? { message: file.message, line: file.line } : null,
+    // The mock's files are fixtures: there is no last valid copy to fall back to.
+    fileName: file.state === 'ok' ? (file.file.name ?? null) : null,
   });
 }
 

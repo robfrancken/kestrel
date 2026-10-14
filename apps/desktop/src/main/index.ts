@@ -11,6 +11,7 @@ import {
   ipcMain,
   MessageChannelMain,
   nativeImage,
+  Notification,
   safeStorage,
   session,
   type MessagePortMain,
@@ -41,7 +42,8 @@ import { onMessage, registerWindowIpc } from './ipc';
 import { createMainLogger } from './logging';
 import { serveMainRpc, utilityProcessTransport } from './main-rpc';
 import { createMenuController } from './menu';
-import { createOpenRequestRouter, parseOpenRequests } from './open-requests';
+import { createNotifier, type Notifier } from './notifications';
+import { createOpenRequestRouter, parseOpenRequests, protocolRegistration } from './open-requests';
 import { createSecretService } from './secrets';
 import { enableSandbox, hardenWebContents } from './security';
 import { devToolsAllowed } from './security-policy';
@@ -121,6 +123,8 @@ function main(): void {
       applicationVersion: app.getVersion(),
       iconPath: icon.path,
     });
+  // OS notifications for finished jobs (suite principles §7); started once the core and the windows are up.
+  let notifier: Notifier | null = null;
   const supervisor = createCoreSupervisor<MessagePortMain>({
     fork: () =>
       forkCoreProcess(path.join(__dirname, 'core.js'), { dataDir, logLevel: 'info', mainLogFile: log.file }),
@@ -135,6 +139,7 @@ function main(): void {
     onCrash: (exitCode) => log.error('Core crashed', { exitCode }),
     onRestart() {
       log.info('Core restarted; windows re-handshake');
+      notifier?.restart();
       fatalScreen?.close();
       fatalScreen = null;
       for (const id of windows.ids()) windows.byId(id)?.webContents.send(CORE_RESTARTED_CHANNEL);
@@ -357,6 +362,7 @@ function main(): void {
     windows.beginQuit();
     if (coreStopped) return;
     event.preventDefault();
+    notifier?.stop();
     void supervisor.shutdown().finally(() => {
       coreStopped = true;
       egress.stop();
@@ -372,6 +378,37 @@ function main(): void {
   });
 
   routeOpenRequest = (request) => openRequests.open(request);
+  notifier = createNotifier({
+    scheme: brand.executableName,
+    openCoreClient() {
+      const port = supervisor.connectMain();
+      return port ? createCoreClient(electronPortTransport(port)) : null;
+    },
+    supported: () => Notification.isSupported(),
+    anyWindowFocused: () => BrowserWindow.getFocusedWindow() !== null,
+    create(options) {
+      const shown = new Notification(options);
+      return {
+        onClick: (cb) => void shown.on('click', cb),
+        onClose: (cb) => void shown.on('close', cb),
+        show: () => shown.show(),
+      };
+    },
+    focusWindow() {
+      const id = lastFocused !== null && windows.byId(lastFocused) ? lastFocused : windows.ids()[0];
+      const window = id === undefined ? undefined : windows.byId(id);
+      if (!window) {
+        void windows.createWindow();
+        return;
+      }
+      if (window.isMinimized()) window.restore();
+      window.show();
+      window.focus();
+    },
+    openRequest,
+    log,
+  });
+  notifier.start();
   for (const request of [
     ...earlyOpenRequests.splice(0),
     ...parseOpenRequests(process.argv, { cwd: process.cwd(), isPackaged: app.isPackaged }),
@@ -411,6 +448,28 @@ if (!app.requestSingleInstanceLock()) {
     event.preventDefault();
     openRequest({ kind: 'file', path: filePath });
   });
+
+  // The app's links (suite principles §5.2). macOS delivers them as `open-url`, possibly before the app is ready;
+  // Windows and Linux start the app (or a second instance) with the link in argv. The renderer always shows them on
+  // a confirmation sheet first.
+  app.on('open-url', (event, url) => {
+    event.preventDefault();
+    openRequest({ kind: 'url', url });
+  });
+  const registration = protocolRegistration({
+    scheme: brand.executableName,
+    isPackaged: app.isPackaged,
+    env: process.env,
+    platform: process.platform,
+    execPath: process.execPath,
+    argv: process.argv,
+  });
+  if (registration) {
+    const registered = registration.path
+      ? app.setAsDefaultProtocolClient(registration.scheme, registration.path, registration.args)
+      : app.setAsDefaultProtocolClient(registration.scheme);
+    log.info('Registered the link scheme', { scheme: registration.scheme, registered });
+  }
 
   // macOS keeps the app running with no windows; `activate` reopens one.
   app.on('window-all-closed', () => {

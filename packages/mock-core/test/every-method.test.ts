@@ -328,9 +328,6 @@ describe('every RPC method', () => {
       }),
     );
 
-    // The suite principles methods: UNSUPPORTED until their WPs implement them.
-    const unsupported = async (method: CoreMethodName, run: () => Promise<unknown>) =>
-      expect(call(method, run), method).rejects.toMatchObject({ code: 'UNSUPPORTED' });
     const serverDraft = {
       name: 'web',
       host: 'web.example.com',
@@ -382,17 +379,17 @@ describe('every RPC method', () => {
     await call('themes.reveal', () => core.themes.reveal());
     await call('egress.ledger', () => core.egress.ledger());
     await call('egress.export', () => core.egress.export({ filePath: '/tmp/ledger.json' }));
-    // Suite principles and shell: UNSUPPORTED until WP 11.4 implements them.
-    await unsupported('app.openInEditor', () =>
-      core.app.openInEditor({ path: 'app/Models/User.php', line: 3 }),
-    );
-    await unsupported('timeline.list', () => core.timeline.list({ projectId: 'p1' }));
-    await unsupported('timeline.export', () =>
-      core.timeline.export({ projectId: 'p1', format: 'json', filePath: '/tmp/timeline.json' }),
-    );
-    await unsupported('notifications.list', () => core.notifications.list());
-    await unsupported('notifications.markRead', () => core.notifications.markRead({}));
     const codeProject = await core.projects.create({ rootPath: '/Users/dev/Code/shop' });
+    await core.settings.set({ key: 'shell.editorCommand', value: 'code -g {path}:{line}' });
+    await call('app.openInEditor', () =>
+      core.app.openInEditor({ path: 'app/Models/User.php', line: 3, projectId: codeProject.id }),
+    );
+    await call('timeline.list', () => core.timeline.list({ projectId: codeProject.id }));
+    await call('timeline.export', () =>
+      core.timeline.export({ projectId: codeProject.id, format: 'json', filePath: '/tmp/timeline.json' }),
+    );
+    await call('notifications.list', () => core.notifications.list());
+    await call('notifications.markRead', () => core.notifications.markRead({}));
     const pad = await call('code.scratchpads.create', () =>
       core.code.scratchpads.create({
         draft: { name: 'users', code: 'return 1;', projectId: codeProject.id, environmentKey: 'local' },

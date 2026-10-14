@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 import type { OpenRequest } from '@suite/contracts';
 
 // Command-line and file opening (WP 1.8 item 8): argv on first launch and from a second instance, and macOS
-// `open-file`, become OpenRequests (spec 02 §10) for the focused window. A window gets them only once its page
+// `open-file` and `open-url` (the app's link scheme, suite principles §5.2), become OpenRequests (spec 02 §10) for the
+// focused window. A window gets them only once its page
 // subscribed (`window.onOpenRequest`); until then they wait, so a request at launch is not lost.
 
 /** A scheme followed by `//`; keeps a Windows drive path (`C:\…`) a file. */
@@ -37,6 +38,29 @@ export function parseOpenRequests(
     }
   }
   return requests;
+}
+
+/**
+ * Whether to register the app's link scheme with the OS (suite principles §5.2): packaged builds only, never in
+ * development or test runs (`SUITE_TEST=1`), which would take links from the installed app, unless
+ * `SUITE_REGISTER_PROTOCOL=1`. A Windows development run registers Electron with the app path, as the OS must start it.
+ */
+export function protocolRegistration(options: {
+  scheme: string;
+  isPackaged: boolean;
+  env: Record<string, string | undefined>;
+  platform: NodeJS.Platform;
+  execPath: string;
+  argv: readonly string[];
+}): { scheme: string; path?: string; args?: string[] } | null {
+  const { scheme, env } = options;
+  const forced = env['SUITE_REGISTER_PROTOCOL'] === '1';
+  if (!forced && (!options.isPackaged || env['SUITE_TEST'] === '1')) return null;
+  if (options.isPackaged || options.platform !== 'win32') return { scheme };
+  const appPath = options.argv.slice(1).find((arg) => arg !== '' && !arg.startsWith('-'));
+  return appPath === undefined
+    ? { scheme }
+    : { scheme, path: options.execPath, args: [path.resolve(appPath)] };
 }
 
 export interface OpenRequestRouter {

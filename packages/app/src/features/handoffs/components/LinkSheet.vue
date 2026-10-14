@@ -1,0 +1,169 @@
+<script setup lang="ts">
+import {
+  CommonAlertDialog,
+  CommonAlertDialogContent,
+  CommonAlertDialogDescription,
+  CommonAlertDialogFooter,
+  CommonAlertDialogHeader,
+  CommonAlertDialogTitle,
+  CommonButton,
+} from '@suite/ui-kit';
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import { appletLabel, previewText, useLinkSheet } from '../composables/sheet';
+
+// The link confirmation sheet (suite principles §5.2): "Open in {applet} · {project} · {environment}: {what}?", what the
+// link carries as plain text, then Open or Cancel. Refusals and resolution problems say what's wrong and offer only
+// the action that helps. Everything a link carries is shown as text, never as markup.
+const sheet = useLinkSheet();
+const i18n = useI18n();
+const { t } = i18n;
+
+const PREVIEW_LINES = 20;
+
+const kindLabel = (kind: string): string =>
+  i18n.te(`handoffs.kind.${kind}`) ? t(`handoffs.kind.${kind}`) : kind;
+
+const title = computed(() => {
+  const kind = sheet.view?.kind;
+  return kind === 'ready' || kind === 'pickProject' || kind === 'pickTarget'
+    ? t('handoffs.sheet.title')
+    : t('handoffs.sheet.refusedTitle');
+});
+
+const message = computed((): string => {
+  const view = sheet.view;
+  if (!view) return '';
+  switch (view.kind) {
+    case 'ready': {
+      const link = sheet.pending?.link;
+      const applet = appletLabel(link?.spec.applet ?? '');
+      const what = sheet.pending?.description ?? t('handoffs.sheet.thisLink');
+      if (view.project === null) return t('handoffs.sheet.where.applet', { applet, what });
+      if (view.environment === null)
+        return t('handoffs.sheet.where.project', { applet, project: view.project.name, what });
+      return t('handoffs.sheet.where.environment', {
+        applet,
+        project: view.project.name,
+        environment: view.environment.name,
+        what,
+      });
+    }
+    case 'refused':
+      return t(`handoffs.problem.${view.problem}`);
+    case 'missing':
+      return t('handoffs.sheet.missing', { applet: appletLabel(view.applet) });
+    case 'pickProject':
+      return t('handoffs.sheet.pickProject', { name: view.name });
+    case 'pickTarget':
+      return t('handoffs.sheet.pickTarget', {
+        project: view.project.name,
+        environment: view.environment.name,
+        kind: kindLabel(view.target.kind),
+      });
+    case 'noProject':
+      return t('handoffs.sheet.noProject', { name: view.name });
+    case 'noEnvironment':
+      return t('handoffs.sheet.noEnvironment', { project: view.project.name, env: view.env });
+    case 'noTarget':
+      return t('handoffs.sheet.noTarget', {
+        kind: kindLabel(view.target.kind),
+        project: view.project.name,
+        environment: view.environment.name,
+      });
+  }
+  return '';
+});
+
+const preview = computed(() => {
+  if (sheet.view?.kind !== 'ready') return null;
+  const lines = previewText(sheet.pending?.link.payload).split('\n');
+  if (lines.length === 1 && lines[0] === '') return null;
+  const shown = lines.slice(0, PREVIEW_LINES).join('\n');
+  const more = lines.length - PREVIEW_LINES;
+  return more > 0 ? `${shown}\n${t('handoffs.sheet.more', { count: more })}` : shown;
+});
+</script>
+
+<template>
+  <CommonAlertDialog :open="sheet.view !== null" @update:open="(open: boolean) => !open && sheet.close()">
+    <CommonAlertDialogContent v-if="sheet.view" class="sm:max-w-lg" data-testid="handoffs.sheet">
+      <CommonAlertDialogHeader>
+        <CommonAlertDialogTitle data-testid="handoffs.sheet.title">{{ title }}</CommonAlertDialogTitle>
+        <CommonAlertDialogDescription class="break-words" data-testid="handoffs.sheet.message">{{
+          message
+        }}</CommonAlertDialogDescription>
+      </CommonAlertDialogHeader>
+      <pre
+        v-if="preview !== null"
+        class="bg-muted max-h-64 overflow-auto rounded-md p-2 font-mono text-xs whitespace-pre-wrap"
+        data-testid="handoffs.sheet.preview"
+        >{{ preview }}</pre>
+      <p v-if="sheet.view.kind === 'ready'" class="text-muted-foreground text-xs">
+        {{ t('handoffs.sheet.nothingRuns') }}
+      </p>
+      <div
+        v-if="sheet.view.kind === 'pickProject'"
+        class="grid gap-1.5"
+        data-testid="handoffs.sheet.projects"
+      >
+        <CommonButton
+          v-for="project in sheet.view.candidates"
+          :key="project.id"
+          variant="outline"
+          class="h-auto justify-start py-1.5 text-left"
+          :data-testid="`handoffs.sheet.project.${project.id}`"
+          @click="sheet.choose({ projectId: project.id })"
+        >
+          <span class="grid min-w-0">
+            <span class="truncate font-medium">{{ project.name }}</span>
+            <span class="text-muted-foreground truncate text-xs">{{ project.rootPath }}</span>
+          </span>
+        </CommonButton>
+      </div>
+      <div v-if="sheet.view.kind === 'pickTarget'" class="grid gap-1.5" data-testid="handoffs.sheet.targets">
+        <CommonButton
+          v-for="target in sheet.view.candidates"
+          :key="target.targetId"
+          variant="outline"
+          class="justify-start truncate"
+          :data-testid="`handoffs.sheet.target.${target.targetId}`"
+          @click="sheet.choose({ targetId: target.targetId })"
+          >{{ target.name }}</CommonButton
+        >
+      </div>
+      <CommonAlertDialogFooter>
+        <template v-if="sheet.view.kind === 'ready'">
+          <CommonButton variant="outline" data-testid="handoffs.sheet.cancel" @click="sheet.close()">{{
+            t('handoffs.sheet.cancel')
+          }}</CommonButton>
+          <CommonButton data-testid="handoffs.sheet.open" @click="sheet.confirm()">{{
+            t('handoffs.sheet.open')
+          }}</CommonButton>
+        </template>
+        <CommonButton
+          v-else-if="sheet.view.kind === 'pickProject' || sheet.view.kind === 'pickTarget'"
+          variant="outline"
+          data-testid="handoffs.sheet.cancel"
+          @click="sheet.close()"
+          >{{ t('handoffs.sheet.cancel') }}</CommonButton
+        >
+        <template v-else>
+          <CommonButton
+            :variant="sheet.view.kind === 'noTarget' ? 'outline' : 'default'"
+            data-testid="handoffs.sheet.close"
+            @click="sheet.close()"
+            >{{ t('handoffs.sheet.close') }}</CommonButton
+          >
+          <CommonButton
+            v-if="sheet.view.kind === 'noTarget'"
+            data-testid="handoffs.sheet.linkOne"
+            @click="sheet.linkOne()"
+            >{{ t('handoffs.sheet.linkOne') }}</CommonButton
+          >
+        </template>
+      </CommonAlertDialogFooter>
+    </CommonAlertDialogContent>
+  </CommonAlertDialog>
+</template>

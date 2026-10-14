@@ -40,6 +40,10 @@ describe('electron-builder config', () => {
     });
   });
 
+  it("registers the app's link scheme, its executable name, on every platform (suite principles §5.2)", () => {
+    expect(builderConfig(brand).protocols).toEqual([{ name: 'Acme Tools', schemes: ['acme-tools'] }]);
+  });
+
   it('reads packages/brand/brand.json by default', () => {
     expect(config).toMatchObject({
       appId: brandFile.appId,

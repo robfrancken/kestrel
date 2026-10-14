@@ -7,7 +7,8 @@
       "switchEnvironment": "Switch environment…",
       "manage": "Manage Projects…",
       "showOverview": "Show Project overview",
-      "editEnvironments": "Edit environments…"
+      "editEnvironments": "Edit environments…",
+      "openTimeline": "Show the Project timeline"
     },
     "action": {
       "cancel": "Cancel",
@@ -81,7 +82,12 @@
       "linkExisting": "Link existing…",
       "createNew": "Create new…",
       "nothingToLink": "Nothing to link",
-      "shared": "Servers"
+      "shared": "Servers",
+      "tab": {
+        "overview": "Overview",
+        "timeline": "Timeline"
+      },
+      "copyLink": "Copy link: {name}"
     },
     "kind": {
       "connection": "{applet.database} connection",
@@ -164,7 +170,72 @@
       "link": "Couldn't link it",
       "unlink": "Couldn't unlink it",
       "saveServer": "Couldn't save the server",
-      "removeServer": "Couldn't remove the server"
+      "removeServer": "Couldn't remove the server",
+      "copyLink": "Couldn't copy the link"
+    },
+    "verb": {
+      "timeline": "timeline"
+    },
+    "timeline": {
+      "describe": "the Project timeline",
+      "describeFiltered": "the Project timeline, filtered",
+      "noProject": "Choose a Project first: the timeline belongs to a Project.",
+      "local": "Approvals, blocks and significant actions on protected environments. Kept on this computer, never sent anywhere.",
+      "loading": "Loading the timeline…",
+      "empty": "Nothing has happened here yet.",
+      "more": "Load more",
+      "open": "Open",
+      "export": "Export…",
+      "exportTitle": "Export the Project timeline",
+      "markdown": "Markdown",
+      "exported": "Timeline exported ({count})",
+      "exportFailed": "Couldn't export the timeline",
+      "loadFailed": "Couldn't load the timeline",
+      "rungFrom": "{rung} · {source}",
+      "filter": {
+        "environment": "Environment",
+        "applet": "Applet",
+        "actor": "Actor",
+        "kind": "Kind",
+        "allEnvironments": "All environments",
+        "allApplets": "All applets",
+        "allActors": "Everyone",
+        "agents": "Agents",
+        "allKinds": "Everything"
+      },
+      "actor": {
+        "user": "You",
+        "agent": "Agent {name}"
+      },
+      "source": {
+        "team": "team",
+        "personal": "you",
+        "default": "default"
+      },
+      "rung": {
+        "allow": "Allowed",
+        "confirm": "Confirm",
+        "preview": "Preview first",
+        "typed": "Typed confirmation",
+        "block": "Blocked"
+      },
+      "outcome": {
+        "approved": "approved",
+        "blocked": "blocked",
+        "cancelled": "cancelled",
+        "ok": "done",
+        "failed": "failed"
+      },
+      "kind": {
+        "approval": "Approval",
+        "codeRun": "Code run",
+        "structureChange": "Structure change",
+        "deploy": "Deploy",
+        "rollback": "Rollback",
+        "reviewSignOff": "Review sign-off",
+        "branchRun": "Branch run",
+        "snapshotRestore": "Snapshot restore"
+      }
     }
   }
 }

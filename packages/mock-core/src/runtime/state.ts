@@ -12,6 +12,8 @@ import {
   ServerSchema,
   ServerSecretKeySchema,
   SettingsSchema,
+  SuiteNotificationSchema,
+  TimelineEventSchema,
   ThemeFileSchema,
   WorkspaceStateSchema,
   type BroadcastEvent,
@@ -32,6 +34,8 @@ import {
   type Server,
   type ServerSecretKey,
   type Settings,
+  type SuiteNotification,
+  type TimelineEvent,
   type ThemeFile,
   type WorkspaceState,
 } from '@suite/contracts';
@@ -90,6 +94,8 @@ type PersistedSlice =
   | 'uiState'
   | 'projects'
   | 'servers'
+  | 'timeline'
+  | 'notifications'
   | 'themes';
 
 const ProjectsSliceSchema = objectOf({
@@ -162,6 +168,13 @@ export class MockState {
   readonly codeScratchpads = new Map<string, CodeScratchpad>();
   /** Shared scratchpads: the files in each folder's .<executableName>/code/, by root path, then file name. */
   readonly codeSharedFiles = new Map<string, Map<string, { code: string; updatedAt: string }>>();
+  /** The Project timeline (suite principles §6), oldest first; seq orders it as the core's does. */
+  timeline: { seq: number; event: TimelineEvent }[] = [];
+  timelineSeq = 0;
+  /** In-app notifications (§7), newest first. */
+  notifications: SuiteNotification[] = [];
+  /** app.openInEditor calls: the mock records them instead of starting an editor. */
+  readonly editorCalls: { path: string; line: number; column: number }[] = [];
   /** Custom theme files (theming design §5), by file stem: the mock's pretend themes folder. */
   readonly customThemes = new Map<string, ThemeFile>();
   readonly lifecycle: MockLifecycle = { released: [], closed: [] };
@@ -218,7 +231,12 @@ export class MockState {
   private loadProjectsAndServers(applets: readonly MockAppletSetup[]): void {
     const projects = this.persistence.load('projects', ProjectsSliceSchema);
     const servers = this.persistence.load('servers', ServersSliceSchema);
+    const timeline = this.persistence.load('timeline', TimelineEventSchema.array());
+    const notifications = this.persistence.load('notifications', SuiteNotificationSchema.array());
     if (!projects && !servers && this.scenario.projects) seedProjects(this);
+    if (timeline) this.timeline = timeline.map((event, index) => ({ seq: index + 1, event }));
+    this.timelineSeq = this.timeline.length;
+    if (notifications) this.notifications = notifications;
     for (const record of projects?.records ?? []) this.projectRecords.set(record.id, record);
     this.projectLinks.push(...(projects?.links ?? []));
     for (const { rootPath, file } of projects?.files ?? []) this.projectFiles.set(rootPath, file);
@@ -278,6 +296,13 @@ export class MockState {
           links: this.projectLinks,
           files: [...this.projectFiles].map(([rootPath, file]) => ({ rootPath, file })),
         });
+      case 'timeline':
+        return this.persistence.save(
+          'timeline',
+          this.timeline.filter((row) => this.projectRecords.has(row.event.projectId)).map((row) => row.event),
+        );
+      case 'notifications':
+        return this.persistence.save('notifications', this.notifications);
       case 'themes':
         return this.persistence.save(
           'themes',

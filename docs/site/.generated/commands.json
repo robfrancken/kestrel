@@ -1576,6 +1576,42 @@
       ]
     },
     {
+      "id": "shell.openInEditor",
+      "title": "Open in editor",
+      "category": "Links",
+      "applet": null,
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "notifications.show",
+      "title": "Show notifications",
+      "category": "Notifications",
+      "applet": null,
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "notifications.markAllRead",
+      "title": "Mark all notifications read",
+      "category": "Notifications",
+      "applet": null,
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
       "id": "projects.open",
       "title": "Open folder as Project…",
       "category": "Projects",
@@ -1626,6 +1662,18 @@
     {
       "id": "projects.showOverview",
       "title": "Show Project overview",
+      "category": "Projects",
+      "applet": null,
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "shell.openTimeline",
+      "title": "Show the Project timeline",
       "category": "Projects",
       "applet": null,
       "keys": {
