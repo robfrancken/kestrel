@@ -21,6 +21,11 @@ import catalog from '../locales/en.json';
 // Settings → Network (suite principles §3.4): the ledger grouped by applet, who configured each host, whether it's
 // allowed now, a jump to its owner, Refresh and Export; and the error block's way there from EGRESS_DENIED.
 
+// The section tests mount every feature there is and load the section lazily: in a busy full run that takes longer
+// than Vitest's 5 s default and the harness's 2 s wait (as the settings coverage test does).
+vi.setConfig({ testTimeout: 30_000 });
+const WAIT_MS = 10_000;
+
 const row = (overrides: Partial<LedgerEntry> = {}): LedgerEntry => ({
   host: 'db.example.com',
   port: 5432,
@@ -85,9 +90,12 @@ afterEach(() => {
 async function openNetwork(preload: PreloadApi | null = null): Promise<TestApp> {
   app = await mountTestApp({ features: discoverFeatures(), catalogs: discoverFeatureLocales(), preload });
   await app.shell.commands.execute('settings.open', { section: 'network' });
-  await waitFor('network.section');
+  await waitFor('network.section', WAIT_MS);
   const started = Date.now();
-  while (Date.now() - started < 3000 && document.querySelectorAll('[data-testid="network.row"]').length === 0)
+  while (
+    Date.now() - started < WAIT_MS &&
+    document.querySelectorAll('[data-testid="network.row"]').length === 0
+  )
     await settle(10);
   return app;
 }
@@ -119,7 +127,8 @@ describe('the Network section', () => {
       .connections.delete({ id: CONNECTION_IDS.stagingShop });
     byTestId('network.refresh')?.click();
     const started = Date.now();
-    while (Date.now() - started < 2000 && !rows()[1]?.includes(catalog.network.notAllowed)) await settle(10);
+    while (Date.now() - started < WAIT_MS && !rows()[1]?.includes(catalog.network.notAllowed))
+      await settle(10);
     expect(rows()[1]).toContain(catalog.network.owner.connectionGone);
     expect(rows()[1]).toContain(catalog.network.notAllowed);
   });
@@ -130,7 +139,7 @@ describe('the Network section', () => {
     // prod-eu's and staging-shop's rows open their connection; the update check's opens General.
     expect(open).toHaveLength(3);
     open[2]?.click();
-    await waitFor('settings.section.general');
+    await waitFor('settings.section.general', WAIT_MS);
   });
 
   it('exports the ledger to the file the user picked', async () => {
