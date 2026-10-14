@@ -9,6 +9,7 @@ import {
   dialog,
   ipcMain,
   MessageChannelMain,
+  nativeImage,
   safeStorage,
   type MessagePortMain,
   type UtilityProcess,
@@ -25,6 +26,7 @@ import {
   TEST_SECRETS_RESULT_MESSAGE,
 } from '../shared/handshake';
 import * as check from '../shared/validate';
+import { appIcon } from './app-icon';
 import { commandLineTool } from './cli';
 import { cliDirs } from './cli-install';
 import { forkCoreProcess } from './core-process';
@@ -64,6 +66,14 @@ const log = createMainLogger({
   level: process.env['SUITE_LOG_LEVEL'] === 'debug' ? 'debug' : 'info',
 });
 enableSandbox();
+const icon = appIcon({
+  platform: process.platform,
+  isPackaged: app.isPackaged,
+  mainDir: __dirname,
+  resourcesPath: process.resourcesPath,
+});
+/** Every window's icon, where the platform takes it from the window. */
+const windowIcon = icon.window ? { icon: icon.path } : {};
 
 /** Open requests that arrive before the windows exist (macOS `open-file` at launch). */
 let routeOpenRequest: ((request: OpenRequest) => void) | null = null;
@@ -83,6 +93,15 @@ function main(): void {
   let testClipboard = '';
   let stopMainRpc: (() => void) | null = null;
   const secrets = createSecretService(safeStorage, process.platform);
+  // The app icon where the platform takes it from the running app rather than the bundle (app-icon.ts).
+  if (icon.dock) app.dock?.setIcon(icon.path);
+  // On Linux the About panel shows only what is set here.
+  if (icon.aboutPanel)
+    app.setAboutPanelOptions({
+      applicationName: brand.name,
+      applicationVersion: app.getVersion(),
+      iconPath: icon.path,
+    });
   const supervisor = createCoreSupervisor<MessagePortMain>({
     fork: () =>
       forkCoreProcess(path.join(__dirname, 'core.js'), { dataDir, logLevel: 'info', mainLogFile: log.file }),
@@ -108,6 +127,7 @@ function main(): void {
         logsDir,
         onRestart: () => supervisor.restart(),
         ...(testBuild ? { writeClipboard: (text: string) => (testClipboard = text) } : {}),
+        ...windowIcon,
       });
     },
   });
@@ -150,6 +170,7 @@ function main(): void {
     stateFile: path.join(dataDir, 'windows.json'),
     preloadPath: path.join(__dirname, '../preload/index.js'),
     devTools: devToolsAllowed({ isPackaged: app.isPackaged, env: process.env }),
+    ...windowIcon,
     preloadArguments: (windowId) => [
       `${PRELOAD_ARG.windowId}${windowId}`,
       `${PRELOAD_ARG.testBuild}${testBuild ? '1' : '0'}`,
@@ -269,6 +290,7 @@ function main(): void {
           devTools: prefs?.devTools,
         };
       },
+      appIcon: () => ({ ...icon, loads: !nativeImage.createFromPath(icon.path).isEmpty() }),
       sandboxEnabled: () => app.commandLine.hasSwitch('enable-sandbox'),
       secretsRoundTrip: (plaintext) =>
         new Promise((resolve, reject) => {
