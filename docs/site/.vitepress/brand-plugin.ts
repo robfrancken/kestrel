@@ -62,3 +62,41 @@ export function brandData(brand: Brand): {
     transform: (code, id) => (/[\\/]\.generated[\\/][^\\/]+\.json$/.test(id) ? fill(code, brand) : null),
   };
 }
+
+/** The icon's file name in the site, under its base. */
+const ICON_FILE = 'logo.svg';
+
+type IconRequestHandler = (
+  req: { url?: string },
+  res: { setHeader(name: string, value: string): void; end(body: string): void },
+  next: () => void,
+) => void;
+
+/**
+ * A Vite plugin that puts the app icon (drawn from brand.json's `icon`, @suite/brand/icon) at `<base>logo.svg`, for
+ * the nav bar logo and the favicon: served by the dev server and written into the built site, so the site holds no
+ * copy of the art to go stale.
+ */
+export function brandIcon(
+  svg: string,
+  base: string,
+): {
+  name: string;
+  configureServer(server: { middlewares: { use(handler: IconRequestHandler): void } }): void;
+  generateBundle(this: { emitFile(file: { type: 'asset'; fileName: string; source: string }): string }): void;
+} {
+  const url = `${base}${ICON_FILE}`;
+  return {
+    name: 'docs-brand-icon',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (req.url?.split('?')[0] !== url) return next();
+        res.setHeader('Content-Type', 'image/svg+xml');
+        res.end(svg);
+      });
+    },
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: ICON_FILE, source: svg });
+    },
+  };
+}
