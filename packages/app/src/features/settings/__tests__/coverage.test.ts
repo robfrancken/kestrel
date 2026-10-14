@@ -28,7 +28,8 @@ afterEach(() => {
 });
 
 describe('settings coverage', () => {
-  it('renders a control for every setting key, except the allowed gaps', async () => {
+  // Mounts the whole app and visits every section: seconds on a loaded machine, so more than the default 5 s.
+  it('renders a control for every setting key, except the allowed gaps', { timeout: 20_000 }, async () => {
     app = await mountTestApp({ features: discoverFeatures(), catalogs: discoverFeatureLocales() });
     await openSettings(app);
     const rendered = new Set<string>();
