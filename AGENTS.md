@@ -14,6 +14,7 @@
 - **Contracts are frozen.** Never edit `packages/contracts`, `packages/rpc` or `packages/driver-api` inside a feature branch. Contract changes go in their own PR (`02-contracts.md` §12).
 - **UI components:** use only the `Common*` wrappers from `@suite/ui-kit`. Never import shadcn-vue components (`@suite/ui-kit/ui/**`) outside `packages/ui-kit/src/common/`.
 - **Features never import each other.** They cooperate through command ids, shell services and core data (`03-ui-conventions.md` §5).
+- **Imports:** same folder or sibling stays relative (`./x`, `../x`); deeper uses the package's own `#<pkg>/` prefix (`#app/shell/types`); other packages use `@suite/<pkg>`. After merging main, run `pnpm lint:fix`, which rewrites deep relative imports (`suite/no-deep-relative`).
 - **Every path that runs SQL goes through the core's safety gate.** Secrets never reach the renderer, logs or error messages.
 - **Never write the product name.** Code reads it from `@suite/brand` (`brand.name`, `withBrand('{brand} …')`); text and docs write `{brand}`. `pnpm lint` runs `pnpm brand:check`, which fails on the literal name anywhere outside `packages/brand/brand.json`, `LICENSE` and `CHANGELOG.md`.
 - **Applet ids are permanent; applet names come from `brand.json`.** The ids are `database`, `code`, `sites`, `deploy` and `review`: folders, saved state, settings, commands, locale keys and `data-testid`s use them. The display names and descriptors live only in `packages/brand/brand.json`. Code reads them from `@suite/brand` (`appletName(id)`, `appletTitle(id)`, `appletFullTitle(id)`); locale strings and docs write `{applet.<id>}`, `{applet.<id>.descriptor}` or `{applet.<id>.title}`. `pnpm brand:check` fails on an applet name too.
@@ -32,6 +33,7 @@
 | `pnpm build`                                                                                                    | Build the app with electron-vite into `apps/desktop/out`                      |
 | `pnpm package`                                                                                                   | Build an unsigned installer for this OS into `apps/desktop/dist`              |
 | `pnpm lint` / `pnpm format` / `pnpm typecheck`                                                                   | ESLint (including the `suite/boundaries` rule) and the brand check / Prettier / type checking |
+| `pnpm lint:fix` | `pnpm lint`, applying ESLint's fixes first (deep relative imports become `#<pkg>/` imports) |
 | `pnpm test`                                                                                                      | Unit tests for every package                                                  |
 | `pnpm test:integration` | Driver conformance, SSH and core integration tests against the Docker test environment (run `pnpm test:env:up` first) |
 | `pnpm test:contract`                                                                                             | RPC contract tests (`test/contract/`) against the mock and the core           |

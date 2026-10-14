@@ -49,13 +49,14 @@ It works the same for `pnpm typecheck`, `pnpm test:integration` and `pnpm test:e
 
 - `apps/desktop`: the Electron app (main process, preload, core utility-process entry, renderer entry, packaging).
 - `packages/*`: the workspace packages described in spec 01 §3. They export TypeScript source, which electron-vite, Vite and Vitest compile.
-- `tools/eslint-plugin`: the `suite/boundaries` rule, which enforces which package may import which (spec 01 §3.1). **When you add a package, add it to `tools/eslint-plugin/src/policy.js`.**
+- `tools/eslint-plugin`: the `suite/boundaries` rule, which enforces which package may import which (spec 01 §3.1), and `suite/no-deep-relative` (see "Import paths" below). **When you add a package, add it to `tools/eslint-plugin/src/policy.js`.**
 - `test/env`: the shared Docker test environment (see [test/env/README.md](test/env/README.md)).
 - `scripts`: repository scripts.
 
 ## Decisions worth knowing
 
 - **Hoisted `node_modules`.** `pnpm-workspace.yaml` sets `nodeLinker: hoisted` because Electron packaging expects a flat `node_modules`. The boundaries lint rule replaces the strictness pnpm's isolated layout would give.
+- **Import paths.** Inside a package, an import stays relative when its target is in the same folder or a sibling (`./x`, `../x`). One that would climb two or more folders uses the package's own prefix instead, `#<pkg>/` (`#app/shell/types` for `packages/app/src/shell/types`), so moving a folder doesn't break the imports that climb out of it. Other packages are imported by name (`@suite/<pkg>`), never through their prefix. A prefix is defined twice: in the package's `package.json` `"imports"` (`"#app/*": "./src/*"`, which Vite, Vitest and electron-vite read) and in `tsconfig.base.json` `paths` (TypeScript adds no extensions to subpath-import targets); `tools/eslint-plugin/test/aliases.test.js` keeps the two in sync, and the lint rule says what to add when a package needs a prefix it doesn't have yet. `suite/no-deep-relative` reports deep relative imports and `pnpm lint:fix` rewrites them, so run it after merging main. (`pnpm lint --fix` doesn't: pnpm passes `--fix` to the brand check that runs after ESLint.)
 - **Reviewed install scripts.** Only dependencies listed under `allowBuilds` in `pnpm-workspace.yaml` may run install scripts. If `pnpm install` stops with `ERR_PNPM_IGNORED_BUILDS`, add the package there with `false`, or with `true` if it genuinely must build, and explain why in your PR.
 - **Supply-chain policy.** `pnpm-workspace.yaml` only lets pnpm install versions at least 48 hours old, refuses trust downgrades and blocks git or tarball subdependencies. See [Adding or updating dependencies](#adding-or-updating-dependencies).
 - **Native modules.** `better-sqlite3` ships N-API prebuilds that load in both Node (tests) and Electron (the app), so there is no rebuild step. A native dependency without N-API prebuilds would need rebuilding for Electron's ABI (`@electron/rebuild`), and its tests would have to run under Electron. Discuss it with the maintainer before adding one.

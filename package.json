@@ -28,6 +28,7 @@
     "ui:check": "pnpm --filter @suite/ui-kit ui:check",
     "typecheck": "tsc --noEmit -p tsconfig.json && node scripts/typecheck-packages.mjs",
     "lint": "eslint . && node scripts/check-brand.mjs",
+    "lint:fix": "eslint --fix . && node scripts/check-brand.mjs",
     "brand:check": "node scripts/check-brand.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
