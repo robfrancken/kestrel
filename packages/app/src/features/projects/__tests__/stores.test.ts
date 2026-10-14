@@ -39,10 +39,13 @@ describe('projects store', () => {
     await until(() => store.resolved?.environment.key === 'production');
     expect(store.active?.environment.name).toBe('Production');
     expect(app.shell.workspace.environmentTag).toBe('production');
+    // The environment cue's pill (design language D3).
+    expect(app.shell.workspace.scopeLabel).toBe('shop · Production');
     expect(store.resolved?.links.map((l) => l.kind).sort()).toEqual(['connection', 'server']);
     store.select(null);
     expect(app.shell.workspace.activeProject).toBeNull();
     expect(app.shell.workspace.environmentTag).toBeNull();
+    expect(app.shell.workspace.scopeLabel).toBeNull();
   });
 
   it('ignores an environment the active Project does not have', async () => {
