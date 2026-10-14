@@ -9,7 +9,8 @@ import { createSyntheticSource } from './synthetic-source';
 
 // The demo harness (WP 1.9 item 12): `pnpm --filter @suite/grid dev`. The browser tests drive it through its
 // data-testids and the query string: ?rows=, ?latency= (ms), ?cacheRows=, ?rowNumbers=1, ?theme=dark,
-// ?density=comfortable, ?readOnly=1. Edits the grid emits are staged in a local edit state (the playground).
+// ?density=comfortable, ?readOnly=1, ?editorSlot=1 (an `editor-owner_id` slot). Edits the grid emits are staged in
+// a local edit state (the playground).
 const query = new URLSearchParams(window.location.search);
 const numberParam = (name: string): number | undefined => {
   const raw = query.get(name);
@@ -28,6 +29,9 @@ const density = ref<'compact' | 'comfortable'>(
   query.get('density') === 'comfortable' ? 'comfortable' : 'compact',
 );
 const readOnly = ref(query.get('readOnly') === '1');
+const editorSlot = query.get('editorSlot') === '1';
+/** The demo's `editor-owner_id` slot offers these instead of a text input. */
+const OWNERS = [1, 2, 3];
 const sort = shallowRef<SortSpec[]>([]);
 const lastEvent = ref('');
 
@@ -142,7 +146,30 @@ function onSort(event: { sort: SortSpec[] }): void {
         "
         @open-cell="log('open-cell', $event)"
         @follow-fk="log('follow-fk', $event)"
-      />
+      >
+        <template v-if="editorSlot" #editor-owner_id="slot">
+          <div class="flex h-full items-center gap-1 px-1 text-xs" data-testid="demo.editorSlot">
+            <CommonButton
+              v-for="owner in OWNERS"
+              :key="owner"
+              size="xs"
+              variant="outline"
+              :data-testid="`demo.editorSlot.${owner}`"
+              @click="slot.commit(owner, 'none')"
+            >
+              {{ owner }}
+            </CommonButton>
+            <CommonButton
+              size="xs"
+              variant="ghost"
+              data-testid="demo.editorSlot.cancel"
+              @click="slot.finish('none')"
+            >
+              ✕
+            </CommonButton>
+          </div>
+        </template>
+      </DataGrid>
     </div>
   </div>
 </template>
