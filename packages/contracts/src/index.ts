@@ -7,6 +7,7 @@ export * from './connections';
 export * from './console';
 export * from './drivers';
 export * from './edits';
+export * from './egress';
 export * from './errors';
 export * from './events';
 export * from './filters';

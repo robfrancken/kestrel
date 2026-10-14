@@ -134,6 +134,15 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.PreviewRequiredDataSchema>>().toEqualTypeOf<c.PreviewRequiredData>();
   });
 
+  it('egress (suite principles §3)', () => {
+    expectTypeOf<Out<typeof c.EgressProtocolSchema>>().toEqualTypeOf<c.EgressProtocol>();
+    expectTypeOf<(typeof c.EGRESS_PROTOCOLS)[number]>().toEqualTypeOf<c.EgressProtocol>();
+    expectTypeOf<Out<typeof c.EgressSourceSchema>>().toEqualTypeOf<c.EgressSource>();
+    expectTypeOf<Out<typeof c.EgressPurposeSchema>>().toEqualTypeOf<c.EgressPurpose>();
+    expectTypeOf<Out<typeof c.LedgerEntrySchema>>().toEqualTypeOf<c.LedgerEntry>();
+    expectTypeOf<Out<typeof c.EgressDeniedDataSchema>>().toEqualTypeOf<c.EgressDeniedData>();
+  });
+
   it('servers', () => {
     expectTypeOf<Out<typeof c.ServerSchema>>().toEqualTypeOf<c.Server>();
     expectTypeOf<Out<typeof c.ServerDraftSchema>>().branded.toEqualTypeOf<c.ServerDraft>();
