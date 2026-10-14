@@ -131,9 +131,8 @@ describe('timelineApprovalRecorder', () => {
     await t.protection.requireApproval(t.request({ summary: 'x'.repeat(900) }), windowA);
     expect(t.entries()[0]?.summary).toHaveLength(500);
     // Over the timeline's 16 KB of data: the entry is refused, the approval stands, and the log says so.
-    await expect(
-      t.protection.requireApproval(t.request({ target: 'x'.repeat(20_000) }), windowA),
-    ).resolves.toMatchObject({ approvalId: expect.any(String) });
+    const approved = await t.protection.requireApproval(t.request({ target: 'x'.repeat(20_000) }), windowA);
+    expect(approved.approvalId).toMatch(/^apr_/);
     expect(t.entries()).toHaveLength(1);
     expect(t.logger.lines.some((line) => line.includes('timeline'))).toBe(true);
   });
