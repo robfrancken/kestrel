@@ -13,7 +13,9 @@ import {
 import type { DriverDescriptor } from '@suite/driver-api';
 import { v7 as uuidv7 } from 'uuid';
 
+import { connectionOwner } from '../egress';
 import { removeTargetLinks } from '../projects/service';
+import { egressOf } from '../runtime/internals';
 import { defineHandlers, type HandlerContext } from '../server/handlers';
 import type { CoreServices } from '../services';
 import type { AppStore } from '../store/types';
@@ -51,6 +53,16 @@ async function secretStorageWeak(services: CoreServices): Promise<boolean> {
   }
 }
 
+/** Whether a saved connection now reaches a different host: its egress rule no longer fits. */
+const endpointChanged = (
+  before: Pick<ConnectionConfig, 'host' | 'port' | 'socketPath' | 'ssh'>,
+  after: Pick<ConnectionConfig, 'host' | 'port' | 'socketPath' | 'ssh'>,
+): boolean =>
+  before.host !== after.host ||
+  before.port !== after.port ||
+  before.socketPath !== after.socketPath ||
+  JSON.stringify(before.ssh) !== JSON.stringify(after.ssh);
+
 /** Creates or updates a connection from a draft (`connections.save`). Nothing is written until encryption succeeded. */
 async function saveDraft(services: CoreServices, draft: ConnectionDraft): Promise<ConnectionConfig> {
   const { store } = services;
@@ -84,6 +96,9 @@ async function saveDraft(services: CoreServices, draft: ConnectionDraft): Promis
     lastUsedAt: existing?.lastUsedAt ?? null,
   };
   store.connections.save(config);
+  // A new endpoint needs its own rule, registered when it next connects (suite principles §3.2).
+  if (existing && endpointChanged(existing, config))
+    egressOf(services)?.revokeOwner(connectionOwner(config.id));
   for (const [key, value] of writes) if (value === null) store.secrets.set(config.id, key, null);
   for (const [key, value] of ciphertexts) store.secrets.set(config.id, key, value);
   // A secret whose policy is 'ask' is never stored.
@@ -237,8 +252,10 @@ async function importFile(
 async function deleteConnection({ services, origin }: HandlerContext, id: string): Promise<void> {
   connection(services.store, id);
   if (services.connections.info(id) !== null) await services.connections.close(id, origin);
-  // Its secrets go with it (foreign key cascade); its Project links are dropped (suite integration design §3.4).
+  // Its secrets go with it (foreign key cascade); its Project links are dropped (suite integration design §3.4); its
+  // egress rules end, and its ledger rows stay, no longer allowed (suite principles §3.4).
   services.store.connections.delete(id);
+  egressOf(services)?.revokeOwner(connectionOwner(id));
   removeTargetLinks(services, 'database', 'connection', id);
 }
 

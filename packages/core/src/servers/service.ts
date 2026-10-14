@@ -7,15 +7,17 @@ import {
   type ServerUse,
   type SshHop,
 } from '@suite/contracts';
+import type { EgressGate } from '@suite/egress';
 import type { SshSession } from '@suite/ssh';
 
+import { EGRESS_REASONS, serverOwner, standingGrant } from '../egress';
 import type { EventBus, OriginPort } from '../services';
 import type { AppStore } from '../store/types';
 import { createHostKeyVerifier } from '../runtime/host-keys';
 import type { PromptManager } from '../runtime/prompts';
 import type { RuntimeSecretBroker } from '../runtime/secrets';
 import type { SshApi } from '../runtime/ssh-api';
-import { sshChainBasics, sshFailure } from '../runtime/tunnel';
+import { firstHopSockets, sshChainBasics, sshFailure } from '../runtime/tunnel';
 
 // servers.* (suite integration design §3.5, §4.2): shared SSH Servers every applet uses. Their secrets go through
 // the secret broker's Server path and never reach the renderer, logs or errors; host keys go through the same
@@ -31,8 +33,11 @@ export interface ServersService {
   remove(serverId: string): void;
   /** Connects through the jump hosts, runs `true` and reports the round trip. */
   test(serverId: string, origin: OriginPort, signal?: AbortSignal): Promise<ServerTestResult>;
-  /** A connected exec session for applet core code (`servers.open`, not an RPC method). The caller closes it. */
-  open(serverId: string, origin: OriginPort, signal?: AbortSignal): Promise<SshSession>;
+  /**
+   * A connected exec session for applet core code (`servers.open`, not an RPC method). The caller closes it.
+   * `applet` is whose connection the Network ledger lists it as (default 'shell').
+   */
+  open(serverId: string, origin: OriginPort, signal?: AbortSignal, applet?: string): Promise<SshSession>;
 }
 
 export interface ServersDeps {
@@ -41,6 +46,8 @@ export interface ServersDeps {
   ssh: SshApi;
   prompts: PromptManager;
   secrets: RuntimeSecretBroker;
+  /** The core's egress gate: a Server's first hop connects through it (suite principles §3.2). */
+  egress: EgressGate;
 }
 
 /** The secret a hop asks for: the Server's own for the last hop, else the jump host's. */
@@ -64,7 +71,7 @@ const hopsOf = (server: Server): SshHop[] => [
 ];
 
 export function createServersService(deps: ServersDeps): ServersService {
-  const { store, events, ssh, prompts, secrets } = deps;
+  const { store, events, ssh, prompts, secrets, egress } = deps;
   const verifiers = createHostKeyVerifier({ store, ssh, prompts });
 
   const get = (serverId: string): Server => {
@@ -75,9 +82,16 @@ export function createServersService(deps: ServersDeps): ServersService {
   const changed = (serverId: string, reason: 'created' | 'updated' | 'removed') =>
     events.broadcast('servers.changed', { serverId, reason });
 
-  const open = async (serverId: string, origin: OriginPort, signal?: AbortSignal): Promise<SshSession> => {
+  const open = async (
+    serverId: string,
+    origin: OriginPort,
+    signal?: AbortSignal,
+    applet = 'shell',
+  ): Promise<SshSession> => {
     const server = get(serverId);
     const hops = await ssh.resolveHops(hopsOf(server));
+    // The Server's rule (its resolved first hop), replaced on each connect and revoked when it changes or goes.
+    const grant = standingGrant(egress, serverOwner(serverId), applet);
     const last = hops.length - 1;
     const verifier = verifiers({ connectionId: null, origin, ...(signal ? { signal } : {}) });
     try {
@@ -87,6 +101,7 @@ export function createServersService(deps: ServersDeps): ServersService {
           { connectionId: null, origin, verifier, ...(signal ? { signal } : {}) },
         ),
         hops,
+        ...firstHopSockets(egress, grant, hops, EGRESS_REASONS.server),
         getSecret: (hop, kind) =>
           secrets.getForServer(serverId, secretKeyFor(hop, last, kind), origin, signal),
       });
@@ -106,6 +121,8 @@ export function createServersService(deps: ServersDeps): ServersService {
     update(serverId, draft) {
       get(serverId);
       const server = store.servers.update(serverId, draft);
+      // Its hosts may have changed: the next connect registers what it needs (suite principles §3.2).
+      egress.revokeOwner(serverOwner(serverId));
       changed(serverId, 'updated');
       return server;
     },
@@ -122,6 +139,7 @@ export function createServersService(deps: ServersDeps): ServersService {
           data: { uses },
         });
       store.servers.remove(serverId);
+      egress.revokeOwner(serverOwner(serverId));
       changed(serverId, 'removed');
     },
     async test(serverId, origin, signal) {

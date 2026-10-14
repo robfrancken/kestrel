@@ -1,4 +1,5 @@
 import { suiteError, type ConnectionState, type SuiteError } from '@suite/contracts';
+import type { EgressGate } from '@suite/egress';
 
 import type { ProjectsService } from '../projects/service';
 import type { ServersService } from '../servers/service';
@@ -21,6 +22,11 @@ export interface RuntimeInternals {
   prompts: PromptManager;
   connections: RuntimeConnectionManager;
   ssh: SshApi;
+  /**
+   * The core's egress gate (suite principles §3.2): applet core code registers its rules and opens its connections
+   * through it (the code applet's downloads, later applets' API calls).
+   */
+  egress: EgressGate;
   /** query.run and query.cancel (1.6c). */
   queries: QueryRunner;
   /** schema.* and the introspection caches (1.6d). */
@@ -59,11 +65,13 @@ export function registerInternals(
   connections: RuntimeConnectionManager,
   prompts: PromptManager,
   ssh: SshApi,
+  egress: EgressGate,
 ): void {
   registry.set(connections, {
     prompts,
     connections,
     ssh,
+    egress,
     invalidate: (id) => connections.invalidate(id),
     connectionState: (id) => connections.connectionState(id),
     releaseOrigin: (origin) => connections.releaseOrigin(origin),
@@ -120,4 +128,9 @@ export function runtimeInternals(services: { connections: ConnectionManager }): 
 /** The projects service when `services` came from createRuntime; null for handler tests with hand-built services. */
 export function projectsOf(services: { connections: ConnectionManager }): ProjectsService | null {
   return dataServices.get(services.connections)?.projects ?? null;
+}
+
+/** The egress gate when `services` came from createRuntime; null for handler tests with hand-built services. */
+export function egressOf(services: { connections: ConnectionManager }): EgressGate | null {
+  return registry.get(services.connections)?.egress ?? null;
 }
