@@ -1,4 +1,4 @@
-# Contributing to {brand}
+# Contributing to Kestrel
 
 Thanks for helping build a free database client for everyone. This page covers setup and day-to-day work.
 
@@ -55,6 +55,7 @@ It works the same for `pnpm typecheck`, `pnpm test:integration` and `pnpm test:e
 
 ## Decisions worth knowing
 
+- **Product and applet names live in `packages/brand/brand.json`,** because they aren't final. Code reads them from `@suite/brand`, and locale strings and the documentation site write placeholders that the app and the site build fill in (AGENTS.md has the rule), so `pnpm lint` fails on a name written anywhere else. The files people read on GitHub, such as this one, the READMEs, SECURITY.md and the issue templates, use the real names instead; `BRAND_READER_FILES` in `scripts/brand.mjs` lists them. After changing `brand.json`, run `pnpm brand:rename` to rewrite them (`--dry-run` shows the changes first; add `--from <the old brand.json>` if the change is already committed).
 - **Hoisted `node_modules`.** `pnpm-workspace.yaml` sets `nodeLinker: hoisted` because Electron packaging expects a flat `node_modules`. The boundaries lint rule replaces the strictness pnpm's isolated layout would give.
 - **Reviewed install scripts.** Only dependencies listed under `allowBuilds` in `pnpm-workspace.yaml` may run install scripts. If `pnpm install` stops with `ERR_PNPM_IGNORED_BUILDS`, add the package there with `false`, or with `true` if it genuinely must build, and explain why in your PR.
 - **Supply-chain policy.** `pnpm-workspace.yaml` only lets pnpm install versions at least 48 hours old, refuses trust downgrades and blocks git or tarball subdependencies. See [Adding or updating dependencies](#adding-or-updating-dependencies).
@@ -84,7 +85,7 @@ To guard against supply-chain attacks (a hijacked maintainer account publishing 
 
 ## Working on a work package
 
-{brand} is built in work packages (spec 05). Read the spec README, then 00–04, then your work package's file, and stay inside the paths it owns. The Definition of Done is in spec 04 §8, and the [work packages page](https://robfrancken.github.io/kestrel/contributing/work-packages) sums it up; the pull request template has it as a checklist.
+Kestrel is built in work packages (spec 05). Read the spec README, then 00–04, then your work package's file, and stay inside the paths it owns. The Definition of Done is in spec 04 §8, and the [work packages page](https://robfrancken.github.io/kestrel/contributing/work-packages) sums it up; the pull request template has it as a checklist.
 
 ## Review skills
 
