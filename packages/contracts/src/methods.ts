@@ -4,6 +4,7 @@ import { CODE_METHODS } from './applets/code/methods';
 import { method, NoParams, VoidResult, type ParamsOf, type ResultOf } from './catalog';
 import {
   ConnectionConfigSchema,
+  EnvironmentTagSchema,
   ConnectionDraftSchema,
   ConnectionGroupSchema,
   ConnectionInfoSchema,
@@ -17,9 +18,11 @@ import {
 } from './connections';
 import { DriverInfoSchema, EngineIdSchema, ObjectKindSchema } from './drivers';
 import { RowChangeSchema } from './edits';
+import { LedgerEntrySchema } from './egress';
 import { SuiteErrorSchema } from './errors';
 import { FilterGroupSchema, SortSpecSchema } from './filters';
 import { HistoryEntrySchema, HistoryQuerySchema, SavedQueryFolderSchema, SavedQuerySchema } from './history';
+import { SuiteNotificationSchema } from './notifications';
 import { CompletionSchemaSchema, ObjectRefSchema, SchemaInfoSchema, SchemaNodeSchema } from './objects';
 import {
   ProjectFactsSchema,
@@ -29,12 +32,14 @@ import {
   ResolvedEnvironmentSchema,
 } from './projects';
 import { PromptResponseSchema } from './prompts';
+import { EffectiveSafetyPolicySchema } from './protection';
 import { ResultInfoSchema } from './results';
 import { ConfirmationRequiredSchema, StatementSummarySchema } from './safety';
 import { ServerDraftSchema, ServerSchema, ServerTestResultSchema } from './servers';
 import { SessionKeySchema, SessionStateSchema } from './sessions';
 import { SettingKeySchema, SettingsSchema } from './settings';
 import { DataTypeSpecSchema, StructureOperationSchema, TableStructureSchema } from './structure';
+import { TIMELINE_PAGE_MAX, TimelineFilterSchema, TimelinePageSchema } from './timeline';
 import {
   CustomThemeIdSchema,
   ResolvedThemeSchema,
@@ -61,7 +66,8 @@ import { DraftSchema, WorkspaceStateSchema } from './workspace';
 
 // Spec 02 §5: every core RPC method, with its params and result schemas and the WP that implements it in the core.
 // The suite integration work packages are numbered 7.x (I1 = 7.1 … I4 = 7.4); the core implements projects.* and
-// servers.* in I2, so their impl is '7.2'. The theming work packages are numbered 9.x (T1 = 9.1 … T3 = 9.3).
+// servers.* in I2, so their impl is '7.2'. The theming work packages are numbered 9.x (T1 = 9.1 … T3 = 9.3), and
+// the suite principles and shell work packages 11.x (F1 = 11.1 … F4 = 11.4).
 
 const byId = z.object({ id: z.string() });
 const connection = { connectionId: z.string() };
@@ -69,6 +75,7 @@ const project = { projectId: z.string() };
 const nullableDatabase = { database: z.string().nullable() };
 const confirmationToken = { confirmationToken: z.string().optional() };
 const jobStarted = z.object({ jobId: z.string() });
+const exported = z.object({ count: z.number().int().nonnegative() });
 const connectionMoves = z.object({
   items: z.array(z.object({ id: z.string(), groupId: z.string().nullable(), order: z.number() })),
 });
@@ -598,6 +605,58 @@ export const CORE_METHODS = {
   'themes.remove': method(z.object({ id: CustomThemeIdSchema }), VoidResult, '9.3'),
   // The themes folder, created if missing; the renderer shows it in the OS file manager.
   'themes.reveal': method(NoParams, z.object({ path: z.string() }), '9.3'),
+
+  // Suite principles and shell (WPs 11.x): the core implements egress.* in 11.2, safety.effectivePolicy in 11.3, and
+  // timeline.*, notifications.* and app.openInEditor in 11.4.
+  // beyond spec §9: shell.openInEditor's core side (§5.3), which runs the editor command (shell.editorCommand).
+  'app.openInEditor': method(
+    z.strictObject({
+      path: z.string().min(1),
+      line: z.number().int().min(1).optional(),
+      column: z.number().int().min(1).optional(),
+      projectId: z.string().optional(),
+      remoteRoot: z.string().optional(),
+    }),
+    VoidResult,
+    '11.4',
+  ),
+  // beyond spec §9: Settings → Network reads the ledger (§3.4), and Export writes it as JSON to a file the user chose.
+  'egress.ledger': method(NoParams, z.array(LedgerEntrySchema), '11.2'),
+  'egress.export': method(z.object({ filePath: z.string().min(1) }), exported, '11.2'),
+  // beyond spec §9 (coordinator decision 2026-10-14): the effective policy of a Project environment or a bare tag.
+  'safety.effectivePolicy': method(
+    z.union([
+      z.object({ projectId: z.string(), environmentKey: z.string() }),
+      z.object({ tag: EnvironmentTagSchema }),
+    ]),
+    EffectiveSafetyPolicySchema,
+    '11.3',
+  ),
+  // §6: newest first.
+  'timeline.list': method(
+    z.object({
+      ...project,
+      filter: TimelineFilterSchema.default({}),
+      cursor: z.string().nullable().default(null),
+      limit: z.number().int().min(1).max(TIMELINE_PAGE_MAX).default(100),
+    }),
+    TimelinePageSchema,
+    '11.4',
+  ),
+  // beyond spec §6: filePath, since the renderer can't write files.
+  'timeline.export': method(
+    z.object({
+      ...project,
+      format: z.enum(['markdown', 'json']),
+      filePath: z.string().min(1),
+      filter: TimelineFilterSchema.default({}),
+    }),
+    exported,
+    '11.4',
+  ),
+  // §7: newest first, at most NOTIFICATIONS_KEPT. markRead without ids marks them all.
+  'notifications.list': method(NoParams, z.array(SuiteNotificationSchema), '11.4'),
+  'notifications.markRead': method(z.object({ ids: z.array(z.string()).optional() }), VoidResult, '11.4'),
 
   // Run-code design §5 and §10.
   ...CODE_METHODS,
