@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   DEFAULT_SAFETY_LADDER,
+  EnvironmentTagSchema,
   RISK_CLASSES,
   rungRank,
   RUNGS,
@@ -28,7 +29,7 @@ const props = defineProps<{ ladder: SafetyLadder }>();
 const emit = defineEmits<{ change: [ladder: SafetyLadder] }>();
 const { t } = useI18n();
 
-const TAGS: EnvironmentTag[] = ['local', 'development', 'testing', 'staging', 'production'];
+const TAGS = EnvironmentTagSchema.options;
 
 const looser = (tag: EnvironmentTag, riskClass: RiskClass): boolean =>
   rungRank(props.ladder[tag][riskClass]) < rungRank(DEFAULT_SAFETY_LADDER[tag][riskClass]);

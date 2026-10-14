@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import {
   ApprovalRequestSchema,
   effectivePolicy,
+  isSuiteError,
   mergeFloors,
   PREVIEW_TTL_MS,
   PreviewRegistrationSchema,
@@ -90,9 +91,6 @@ function invalidInput(what: string, error: z.ZodError): Error {
   const where = issue === undefined || issue.path.length === 0 ? what : issue.path.join('.');
   return suiteError('INVALID_INPUT', `${where}: ${issue?.message ?? 'invalid'}`);
 }
-
-const errorCode = (error: unknown): string =>
-  typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : 'unknown';
 
 export function createProtection(deps: {
   store: AppStore;
@@ -252,7 +250,10 @@ export function createProtection(deps: {
         );
       } catch (error) {
         decide('cancelled');
-        logger.debug('An approval prompt ended without an answer', { approvalId, code: errorCode(error) });
+        logger.debug('An approval prompt ended without an answer', {
+          approvalId,
+          code: isSuiteError(error) ? error.code : 'unknown',
+        });
         throw error;
       }
       if (!answer.confirmed) {
