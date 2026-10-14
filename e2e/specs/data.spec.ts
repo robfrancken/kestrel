@@ -226,7 +226,8 @@ async function pickCustomerByName(page: Page, core: CoreClient, connectionId: st
   await tableBrowser.expectOpen();
   await grid.waitForRows();
   await grid.pickForeignKey(2, 'customer_id', 'Lin', 'Linus');
-  await expect.poll(() => grid.cellText(2, 'customer_id')).toBe('3');
+  // A foreign-key cell also holds its "open referenced row" arrow.
+  await expect.poll(() => grid.cellText(2, 'customer_id')).toMatch(/^3\b/);
   expect(await grid.isDirty(2, 'customer_id')).toBe(true);
   await tableBrowser.review();
   const statements = await editsReview.statementTexts();
@@ -265,7 +266,7 @@ test(
     await tableBrowser.expectOpen();
     await grid.waitForRows();
     await grid.pickForeignKey(0, 'region', 'Auck', 'Auckland');
-    await expect.poll(() => grid.cellText(0, 'region')).toBe('AKL');
+    await expect.poll(() => grid.cellText(0, 'region')).toMatch(/^AKL\b/);
     await expect(tableBrowser.pending).toHaveText('1 change');
     await tableBrowser.review();
     expect(await editsReview.statementTexts()).toHaveLength(1);
