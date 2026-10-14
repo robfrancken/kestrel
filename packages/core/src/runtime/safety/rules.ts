@@ -95,6 +95,19 @@ export function floorRung(statements: StatementSummary[], floor: SafetyFloor): R
 }
 
 /**
+ * The Project environment a team line names: the first whose own floor asks the merged rung of these statements, so a
+ * block from one Project is never blamed on another's confirm.
+ */
+export function teamFor(
+  floors: { floor: SafetyFloor; from: (TeamOrigin & { rungs: SafetyFloor })[] },
+  statements: StatementSummary[],
+): TeamOrigin | null {
+  const rung = floorRung(statements, floors.floor);
+  const found = floors.from.find((f) => floorRung(statements, f.rungs) === rung) ?? floors.from[0];
+  return found ? { projectName: found.projectName, environmentKey: found.environmentKey } : null;
+}
+
+/**
  * Tightens a safe-mode decision with a team floor; never loosens it. `block` rejects READ_ONLY_VIOLATION naming the
  * Project environment; `typed` asks at least for confirmation with the typed name; `preview` and `confirm` ask at least
  * for confirmation (the dialog shows the exact statements, which is the preview). The `app` origin is left as it is.

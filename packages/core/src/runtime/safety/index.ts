@@ -12,7 +12,7 @@ import type { SafetyGate } from '../../services';
 import type { AppStore } from '../../store/types';
 import { effectiveLevel } from '../levels';
 import type { Protection } from '../protection';
-import { applyFloor, decide, requiresTypedName } from './rules';
+import { applyFloor, decide, requiresTypedName, teamFor } from './rules';
 import { createTokenIssuer, statementsDigest } from './tokens';
 
 // The safety gate (spec 01 §4.5, 02 §6.3): every SQL path asks it before running anything. A connection's safe mode
@@ -58,7 +58,7 @@ export function createSafetyGate(deps: {
     const { level } = effectiveLevel(config, settings);
     const base = decide({ level, origin: input.origin, statements: input.statements });
     const floors = deps.floors?.floorForConnection(input.connectionId) ?? null;
-    const team = floors?.from[0];
+    const team = floors ? teamFor(floors, input.statements) : null;
     const floored =
       floors && team
         ? applyFloor({

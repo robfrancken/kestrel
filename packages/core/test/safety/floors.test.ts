@@ -1,5 +1,6 @@
 import {
   EnvironmentTagSchema,
+  mergeFloors,
   SafeModeLevelSchema,
   SafetyOriginSchema,
   type ConnectionConfig,
@@ -18,7 +19,7 @@ import { startWithConnection } from './core';
 // every decision is today's; a floor only tightens, maps write and destructive statements to its rungs, and binds
 // its tokens to the floor it was issued under.
 
-type Floors = { floor: SafetyFloor; from: TeamOrigin[] } | null;
+type Floors = { floor: SafetyFloor; from: (TeamOrigin & { rungs: SafetyFloor })[] } | null;
 
 function setup(config: Partial<Omit<ConnectionConfig, 'storedSecrets'>> = {}, initial: Floors = null) {
   const store = createMemoryStore();
@@ -29,7 +30,7 @@ function setup(config: Partial<Omit<ConnectionConfig, 'storedSecrets'>> = {}, in
 }
 
 const SHOP = { projectName: 'shop', environmentKey: 'production' };
-const team = (floor: SafetyFloor, from: TeamOrigin[] = [SHOP]): Floors => ({ floor, from });
+const team = (floor: SafetyFloor): Floors => ({ floor, from: [{ ...SHOP, rungs: floor }] });
 
 const input = (sql: string, origin: (typeof SafetyOriginSchema.options)[number] = 'editor') => ({
   connectionId: 'conn-1',
@@ -167,15 +168,29 @@ describe('a team floor on the SQL gate', () => {
     );
   });
 
-  it('names the first of several Project environments in the team line', () => {
-    const { gate } = setup(
+  it('names the Project environment whose floor set the rung', () => {
+    const BLOG = { projectName: 'blog', environmentKey: 'live' };
+    const floors = (shop: SafetyFloor, blog: SafetyFloor): Floors => ({
+      floor: mergeFloors([shop, blog]),
+      from: [
+        { ...SHOP, rungs: shop },
+        { ...BLOG, rungs: blog },
+      ],
+    });
+    const { gate, floors: current } = setup(
       { environment: 'local', safeMode: 'off' },
-      team({ write: 'typed' }, [SHOP, { projectName: 'blog', environmentKey: 'live' }]),
+      floors({ write: 'confirm' }, { write: 'typed' }),
     );
     expect(gate.confirmationFor(input('UPDATE t SET a = 1 WHERE id = 1'))?.teamFloor).toEqual({
-      ...SHOP,
+      ...BLOG,
       rung: 'typed',
     });
+    current.current = floors({ write: 'confirm' }, { write: 'block' });
+    expect(() => gate.confirmationFor(input('UPDATE t SET a = 1 WHERE id = 1'))).toThrow(
+      expect.objectContaining({ hint: 'The project file of blog blocks this in live.' }),
+    );
+    current.current = floors({ destructive: 'typed' }, { write: 'confirm' });
+    expect(gate.confirmationFor(input('DROP TABLE t'))?.teamFloor).toEqual({ ...SHOP, rung: 'typed' });
   });
 
   it('refuses a token issued before the floor changed', async () => {

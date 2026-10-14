@@ -53,7 +53,7 @@ export function floorFor(
 export function floorForConnection(
   mock: MockState,
   connectionId: string,
-): { floor: SafetyFloor; from: TeamOrigin[] } | null {
+): { floor: SafetyFloor; from: (TeamOrigin & { rungs: SafetyFloor })[] } | null {
   const found = mock.projectLinks
     .filter((l) => l.applet === 'database' && l.kind === 'connection' && l.targetId === connectionId)
     .flatMap((link) => {
@@ -63,7 +63,11 @@ export function floorForConnection(
   if (found.length === 0) return null;
   return {
     floor: mergeFloors(found.map((f) => f.rungs)),
-    from: found.map((f) => ({ projectName: f.projectName, environmentKey: f.environmentKey })),
+    from: found.map((f) => ({
+      projectName: f.projectName,
+      environmentKey: f.environmentKey,
+      rungs: f.rungs,
+    })),
   };
 }
 

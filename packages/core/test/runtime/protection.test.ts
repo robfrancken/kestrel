@@ -459,13 +459,13 @@ describe('team floors (Review Focus 2)', () => {
     expect(protection.floorForConnection('conn-1')).toEqual({
       floor: { write: 'typed', destructive: 'typed' },
       from: [
-        { projectName: 'shop', environmentKey: 'live' },
-        { projectName: 'blog', environmentKey: 'live' },
+        { projectName: 'shop', environmentKey: 'live', rungs: { write: 'confirm', destructive: 'typed' } },
+        { projectName: 'blog', environmentKey: 'live', rungs: { write: 'typed' } },
       ],
     });
     expect(protection.floorForConnection('conn-2')).toEqual({
       floor: { write: 'block' },
-      from: [{ projectName: 'blog', environmentKey: 'local' }],
+      from: [{ projectName: 'blog', environmentKey: 'local', rungs: { write: 'block' } }],
     });
   });
 

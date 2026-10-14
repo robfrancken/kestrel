@@ -275,4 +275,29 @@ describe('team floors in the mock gate (suite principles §4.3)', () => {
     });
     t.close();
   });
+
+  it('names the Project environment whose floor set the rung', async () => {
+    const t = setup();
+    await open(t.core, ids.localSqlite);
+    await withFloor(t, { live: { write: 'confirm' } });
+    const blogRoot = '/tmp/suite-mock-floors/blog';
+    const blog = await t.core.projects.create({ rootPath: blogRoot });
+    t.mock.state.projectFiles.set(blogRoot, {
+      version: 1,
+      environments: [{ key: 'prod', name: 'Prod', tag: 'production' }],
+      safety: { prod: { write: 'block' } },
+    });
+    await t.core.projects.link({
+      projectId: blog.id,
+      environmentKey: 'prod',
+      applet: 'database',
+      kind: 'connection',
+      targetId: ids.localSqlite,
+    });
+    await expect(runOn(t, "UPDATE orders SET status = 'paid' WHERE id = 1")).rejects.toMatchObject({
+      code: 'READ_ONLY_VIOLATION',
+      hint: 'The project file of blog blocks this in prod.',
+    });
+    t.close();
+  });
 });

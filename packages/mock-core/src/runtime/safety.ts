@@ -112,8 +112,10 @@ interface Decision {
 function decide(mock: MockState, level: SafeModeLevel, gate: Gate): Decision {
   const confirm = needsConfirmation(level, gate);
   const floors = gate.origin === 'app' ? null : floorForConnection(mock, gate.connectionId);
-  const team = floors?.from[0] ?? null;
   const rung = floors ? floorRung(gate.statements, floors.floor) : null;
+  // The Project environment whose own floor set the rung (the core's teamFor).
+  const setBy = floors?.from.find((f) => floorRung(gate.statements, f.rungs) === rung) ?? floors?.from[0];
+  const team = setBy ? { projectName: setBy.projectName, environmentKey: setBy.environmentKey } : null;
   if (team === null || rung === null || rung === 'allow')
     return { confirm, rung: null, typed: false, raised: false, team: null };
   if (rung === 'block')

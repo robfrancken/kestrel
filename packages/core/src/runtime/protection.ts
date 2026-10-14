@@ -56,7 +56,8 @@ export type PolicyContext = { projectId: string; environmentKey: string } | { ta
 
 export interface ConnectionFloor {
   floor: SafetyFloor;
-  from: TeamOrigin[];
+  /** Each Project environment with a floor, and its own rungs: the one that set a rung is named. */
+  from: (TeamOrigin & { rungs: SafetyFloor })[];
 }
 
 export interface Protection {
@@ -299,7 +300,11 @@ export function createProtection(deps: {
       if (found.length === 0) return null;
       return {
         floor: mergeFloors(found.map((f) => f.rungs)),
-        from: found.map((f) => ({ projectName: f.projectName, environmentKey: f.environmentKey })),
+        from: found.map((f) => ({
+          projectName: f.projectName,
+          environmentKey: f.environmentKey,
+          rungs: f.rungs,
+        })),
       };
     },
 
