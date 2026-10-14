@@ -257,6 +257,8 @@ test('foreign keys: pick a customer by name with the keyboard, review one UPDATE
   const id = (await fourth.locator('span').nth(0).innerText()).trim();
   const name = (await fourth.locator('span').nth(1).innerText()).trim();
   expect(name).not.toBe('');
+  // A foreign-key cell also holds its "open referenced row" arrow.
+  const keyShown = new RegExp(`^${id}\\b`);
   await page.keyboard.type(name);
   await expect(page.getByTestId('foreignKeys.picker.option.0')).toContainText(name);
   await expect(page.getByTestId('foreignKeys.picker.footer')).toContainText('customers · shown by full_name');
@@ -275,7 +277,7 @@ test('foreign keys: pick a customer by name with the keyboard, review one UPDATE
 
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('foreignKeys.picker')).toBeHidden();
-  await expect(cell(page, 0, 'customer_id')).toHaveText(id);
+  await expect(cell(page, 0, 'customer_id')).toHaveText(keyShown);
   await expect(page.getByTestId('tableBrowser.toolbar.pending')).toHaveText('1 change');
 
   // The review shows exactly one UPDATE; commit from the keyboard.
@@ -290,7 +292,7 @@ test('foreign keys: pick a customer by name with the keyboard, review one UPDATE
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('edits.review')).toBeHidden();
   await expect(page.getByTestId('tableBrowser.toolbar.pending')).toBeHidden();
-  await expect(cell(page, 0, 'customer_id')).toHaveText(id);
+  await expect(cell(page, 0, 'customer_id')).toHaveText(keyShown);
 
   // Dark: the picker again, for its screenshot; Escape leaves the cell as it was.
   await runFromPalette(page, 'toggle theme');
