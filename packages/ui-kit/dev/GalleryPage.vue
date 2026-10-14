@@ -1,7 +1,9 @@
 <script setup lang="ts">
 // The gallery dev page (WP 0.3 item 9). ?theme=<built-in theme id> and ?density=comfortable set the starting state;
 // the theme select applies any built-in the way the app does (theming design §3), except the five whose palettes
-// arrive with design-language D5.
+// arrive with design-language D5. ?probe=1 applies a probe theme in which every token is magenta, so a colour that
+// doesn't come from a token stands out (test/raw-colors.e2e.ts).
+import { THEME_GROUPS, type ResolvedTheme, type ThemeGroup } from '@suite/contracts';
 import { ref, watchEffect } from 'vue';
 
 import {
@@ -19,8 +21,25 @@ const theme = ref(isBuiltinThemeId(requested) ? requested : 'graphite-light');
 const density = ref(params.get('density') === 'comfortable' ? 'comfortable' : 'compact');
 const themes = READY_THEME_IDS.map((id) => BUILTIN_THEMES[id]);
 
+/** Every token of every group magenta, in the starting theme's kind. */
+const PROBE = '#d946ef';
+const probe: ResolvedTheme | null =
+  params.get('probe') === '1'
+    ? ({
+        id: 'custom:probe',
+        name: 'Probe',
+        kind: BUILTIN_THEMES[theme.value].kind,
+        ...Object.fromEntries(
+          (Object.keys(THEME_GROUPS) as ThemeGroup[]).map((group) => [
+            group,
+            Object.fromEntries(THEME_GROUPS[group].keys.map((key) => [key, PROBE])),
+          ]),
+        ),
+      } as ResolvedTheme)
+    : null;
+
 watchEffect(() => {
-  applyThemeToElement(document.documentElement, BUILTIN_THEMES[theme.value]);
+  applyThemeToElement(document.documentElement, probe ?? BUILTIN_THEMES[theme.value]);
   document.documentElement.dataset['density'] = density.value;
 });
 </script>

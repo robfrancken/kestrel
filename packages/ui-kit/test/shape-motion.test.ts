@@ -38,6 +38,12 @@ describe('depth', () => {
       expect(theme.get(`--shadow-${size}`)).toBe('var(--suite-shadow-overlay)');
   });
 
+  it("gives toasts the overlay shadow instead of vue-sonner's own, keeping its focus ring", () => {
+    expect(stylesCss).toMatch(
+      /\[data-sonner-toast\]\[data-styled='true'\]:not\(:focus-visible\)\s*\{\s*box-shadow: var\(--suite-shadow-overlay\);\s*\}/,
+    );
+  });
+
   it('draws no decorative shadow on surfaces', () => {
     for (const size of ['2xs', 'xs', 'sm']) expect(theme.get(`--shadow-${size}`)).toBe('0 0 #0000');
   });
@@ -88,6 +94,10 @@ describe('motion', () => {
     expect(stylesCss).toMatch(
       /@keyframes suite-pop-in\s*\{\s*from\s*\{\s*opacity: 0;\s*scale: 0\.98;\s*\}\s*\}/,
     );
+  });
+
+  it("stops every skeleton's pulse, the ones inside shadcn's parts included (§7 item 5)", () => {
+    expect(stylesCss).toMatch(/\[data-slot='skeleton'\]\.animate-pulse\s*\{\s*animation: none;\s*\}/);
   });
 
   it('removes all motion under prefers-reduced-motion and under the app setting alike', () => {

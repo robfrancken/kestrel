@@ -3,16 +3,22 @@
 import type { TabsListProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
+import { computed } from 'vue';
 
+import { cn } from '../../lib/utils';
 import Inner from '../../ui/tabs/TabsList.vue';
 
 defineOptions({ name: 'CommonTabsList', inheritAttrs: false });
 const props = defineProps<TabsListProps & { class?: HTMLAttributes['class'] }>();
 const forwarded = useForwardProps(props);
+const bound = computed(() => ({
+  ...forwarded.value,
+  class: cn('h-auto gap-1 rounded-none border-b bg-transparent p-0', props.class),
+}));
 </script>
 
 <template>
-  <Inner v-bind="{ ...$attrs, ...forwarded }">
+  <Inner v-bind="{ ...$attrs, ...bound }">
     <template v-for="(_, slotName) in $slots" #[slotName]="slotProps">
       <slot :name="slotName" v-bind="slotProps ?? {}" />
     </template>

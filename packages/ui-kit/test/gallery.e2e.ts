@@ -1,29 +1,18 @@
-/// <reference types="node" />
-import { fileURLToPath } from 'node:url';
-
 import { expect, test } from '@playwright/test';
-import { createServer, type ViteDevServer } from 'vite';
 
 import { BUILTIN_THEMES, READY_THEME_IDS } from '../src/themes';
+import { startGallery, type Gallery } from './gallery-server';
 
-let server: ViteDevServer;
+let gallery: Gallery;
 let baseUrl: string;
 
 test.beforeAll(async () => {
-  // Port 0: the OS picks a free port, so parallel worktrees never collide (spec 04 §2.4).
-  server = await createServer({
-    configFile: fileURLToPath(new URL('../vite.config.ts', import.meta.url)),
-    server: { port: 0 },
-    logLevel: 'error',
-  });
-  await server.listen();
-  const url = server.resolvedUrls?.local[0];
-  if (!url) throw new Error('The gallery dev server did not report a URL.');
-  baseUrl = url;
+  gallery = await startGallery();
+  baseUrl = gallery.url;
 });
 
 test.afterAll(async () => {
-  await server.close();
+  await gallery.close();
 });
 
 // Theming design §7: a screenshot of the gallery in every built-in theme (saved, no pixel baseline), except the

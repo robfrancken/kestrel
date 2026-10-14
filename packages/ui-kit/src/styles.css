@@ -481,6 +481,38 @@
   }
 }
 
+/*
+ * What shadcn's parts hard-code in src/ui (never edited), on tokens instead (design-language D2,
+ * test/raw-colors.e2e.ts): the dialog, alert-dialog, sheet and drawer scrims, the slider thumb, and the skeleton's
+ * pulse (nothing pulses, §7 item 5). Keyed on the raw class in the utilities layer, so they beat it, and a consumer's
+ * own class (which cn() puts in its place) still wins.
+ */
+@layer utilities {
+  [data-state].bg-black\/80 {
+    @apply bg-frame/70;
+  }
+  [data-slot='slider-thumb'].bg-white {
+    @apply bg-background;
+  }
+  [data-slot='skeleton'].animate-pulse {
+    animation: none;
+  }
+}
+
+/* Toasts are overlays (§2.4): the overlay shadow, not vue-sonner's own; its focus ring stays. */
+[data-sonner-toast][data-styled='true']:not(:focus-visible) {
+  box-shadow: var(--suite-shadow-overlay);
+}
+
+/* @unovis draws axes and the crosshair in its own greys unless told otherwise. */
+[data-slot='chart'] {
+  --vis-axis-tick-color: var(--border);
+  --vis-axis-grid-color: var(--line-faint);
+  --vis-axis-label-color: var(--muted-foreground);
+  --vis-axis-tick-label-color: var(--muted-foreground);
+  --vis-crosshair-line-stroke-color: var(--border);
+}
+
 @keyframes suite-fade-in {
   from {
     opacity: 0;
