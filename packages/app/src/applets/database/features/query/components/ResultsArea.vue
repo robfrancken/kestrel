@@ -4,7 +4,7 @@ import { CommonButton } from '@suite/ui-kit';
 import { computed, onBeforeUnmount, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import ErrorBlock from '../../../../../shared/components/ErrorBlock.vue';
+import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import { formatCount, formatDuration } from '../composables/display';
 import type { QueryTab } from '../composables/tab-controller';
 import MessagesTab from './MessagesTab.vue';

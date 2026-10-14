@@ -1,7 +1,7 @@
 import type { SessionState } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { defineFeature } from '../../../../../shell/types';
+import { defineFeature } from '#app/shell/types';
 import {
   byTestId,
   click,
@@ -49,7 +49,7 @@ describe('sidebar panel and connection header', () => {
           location: 'sidebar',
           title: 'fixture.tree',
           icon: { render: () => null },
-          component: () => import('../../../../../shell/__tests__/fixtures/FixturePanel.vue'),
+          component: () => import('#app/shell/__tests__/fixtures/FixturePanel.vue'),
         },
       ],
     });

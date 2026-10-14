@@ -2,8 +2,8 @@
 import type { ImportCandidate } from '@suite/contracts';
 import { CommonBadge, CommonCheckbox, CommonLabel } from '@suite/ui-kit';
 
-import type { ImportWizard } from '../../composables/use-import-wizard';
-import { useWizardT } from '../../composables/wizard-host';
+import type { ImportWizard } from '#app/applets/database/features/import-connections/composables/use-import-wizard';
+import { useWizardT } from '#app/applets/database/features/import-connections/composables/wizard-host';
 
 // Step 2: the candidates with a checkbox each, their engine, where they point and any warnings. Unsupported ones are
 // shown but can't be selected; their first warning says why.

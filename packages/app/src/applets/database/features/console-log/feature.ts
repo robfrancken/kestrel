@@ -1,6 +1,6 @@
 import { ScrollText } from '@lucide/vue';
 
-import { defineFeature, type FeatureContext } from '../../../../shell/types';
+import { defineFeature, type FeatureContext } from '#app/shell/types';
 import { useConsoleLogStore } from './stores/console';
 
 // The console log (WP 2.3 item 9): a bottom panel listing every statement the core sends for the active connection,

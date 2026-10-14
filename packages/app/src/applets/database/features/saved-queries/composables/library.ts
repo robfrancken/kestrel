@@ -1,7 +1,7 @@
 import type { SavedQuery, SavedQueryFolder } from '@suite/contracts';
 import { readonly, ref, shallowRef, type Ref, type ShallowRef } from 'vue';
 
-import type { CoreClient } from '../../../../../shell/types';
+import type { CoreClient } from '#app/shell/types';
 
 // The saved-query library (WP 2.3 item 8): folders and queries from savedQueries.list, kept in shallow refs and
 // changed optimistically. A move the core rejects is put back.

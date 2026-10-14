@@ -3,7 +3,7 @@ import type { Project } from '@suite/contracts';
 import { CommonAlert, CommonAlertDescription, CommonAlertTitle, CommonButton } from '@suite/ui-kit';
 import { useI18n } from 'vue-i18n';
 
-import { useShell } from '../../../shell/use-shell';
+import { useShell } from '#app/shell/use-shell';
 import { attempt } from '../composables/actions';
 import { useProjectsStore } from '../stores/projects';
 

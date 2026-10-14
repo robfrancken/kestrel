@@ -1,4 +1,4 @@
-import type { SettingsSectionDefinition } from '../../../shell/types';
+import type { SettingsSectionDefinition } from '#app/shell/types';
 
 // Editor (WP 2.7 item 3), with how its statements run (#74).
 export const editorSection: SettingsSectionDefinition = {

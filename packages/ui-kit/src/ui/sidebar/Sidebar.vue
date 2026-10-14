@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { SidebarProps } from '.';
-import { cn } from '../../lib/utils';
+import { cn } from '#ui-kit/lib/utils';
 import { Sheet, SheetContent } from '../sheet';
 import SheetDescription from '../sheet/SheetDescription.vue';
 import SheetHeader from '../sheet/SheetHeader.vue';

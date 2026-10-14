@@ -4,7 +4,7 @@ import type { SelectLabelProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/select/SelectLabel.vue';
+import Inner from '#ui-kit/ui/select/SelectLabel.vue';
 
 defineOptions({ name: 'CommonSelectLabel', inheritAttrs: false });
 const props = defineProps<SelectLabelProps & { class?: HTMLAttributes['class'] }>();

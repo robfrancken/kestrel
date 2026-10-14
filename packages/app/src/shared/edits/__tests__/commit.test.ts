@@ -5,7 +5,7 @@ import { mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, nextTick } from 'vue';
 
-import type { ExecutionConfirmService, ServiceRegistry } from '../../../shell/types';
+import type { ExecutionConfirmService, ServiceRegistry } from '#app/shell/types';
 import { createEditCommit } from '../commit';
 import ReviewDialog from '../ReviewDialog.vue';
 import { createEditStore, type EditColumn } from '../store';

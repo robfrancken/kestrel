@@ -4,7 +4,7 @@ import {
   CommonButtonGroup,
   CommonButtonGroupSeparator,
   CommonButtonGroupText,
-} from '../../common';
+} from '#ui-kit/common';
 </script>
 
 <template>

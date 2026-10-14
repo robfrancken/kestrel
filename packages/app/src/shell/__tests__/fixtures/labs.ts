@@ -1,7 +1,7 @@
 import { FlaskConical, ListTree } from '@lucide/vue';
 
-import type { FeatureEntry } from '../../registry';
-import { defineApplet, defineFeature } from '../../types';
+import type { FeatureEntry } from '#app/shell/registry';
+import { defineApplet, defineFeature } from '#app/shell/types';
 
 // A test-only second applet, so the switcher, command scoping and per-applet layout can be exercised before
 // the code applet exists (suite foundation design §7).

@@ -1,7 +1,7 @@
 import { CodeScratchpadSchema, CodeSharedScratchpadSchema } from '@suite/contracts';
 
-import { arrayOf, objectOf, stringValue } from '../../runtime/persist';
-import type { MockAppletSetup } from '../../runtime/state';
+import { arrayOf, objectOf, stringValue } from '#mock-core/runtime/persist';
+import type { MockAppletSetup } from '#mock-core/runtime/state';
 import { seedCode, seedSharedFiles } from './fixtures';
 import { CODE_SLICE } from './scratchpads';
 

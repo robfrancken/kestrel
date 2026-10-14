@@ -13,7 +13,7 @@ import {
   CommonItemMedia,
   CommonItemSeparator,
   CommonItemTitle,
-} from '../../common';
+} from '#ui-kit/common';
 </script>
 
 <template>

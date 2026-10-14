@@ -2,17 +2,17 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards, expectWrapperDefaults } from '../../../test/wrapper-check';
-import InnerSelect from '../../ui/select/Select.vue';
-import InnerSelectContent from '../../ui/select/SelectContent.vue';
-import InnerSelectGroup from '../../ui/select/SelectGroup.vue';
-import InnerSelectItem from '../../ui/select/SelectItem.vue';
-import InnerSelectItemText from '../../ui/select/SelectItemText.vue';
-import InnerSelectLabel from '../../ui/select/SelectLabel.vue';
-import InnerSelectScrollDownButton from '../../ui/select/SelectScrollDownButton.vue';
-import InnerSelectScrollUpButton from '../../ui/select/SelectScrollUpButton.vue';
-import InnerSelectSeparator from '../../ui/select/SelectSeparator.vue';
-import InnerSelectTrigger from '../../ui/select/SelectTrigger.vue';
-import InnerSelectValue from '../../ui/select/SelectValue.vue';
+import InnerSelect from '#ui-kit/ui/select/Select.vue';
+import InnerSelectContent from '#ui-kit/ui/select/SelectContent.vue';
+import InnerSelectGroup from '#ui-kit/ui/select/SelectGroup.vue';
+import InnerSelectItem from '#ui-kit/ui/select/SelectItem.vue';
+import InnerSelectItemText from '#ui-kit/ui/select/SelectItemText.vue';
+import InnerSelectLabel from '#ui-kit/ui/select/SelectLabel.vue';
+import InnerSelectScrollDownButton from '#ui-kit/ui/select/SelectScrollDownButton.vue';
+import InnerSelectScrollUpButton from '#ui-kit/ui/select/SelectScrollUpButton.vue';
+import InnerSelectSeparator from '#ui-kit/ui/select/SelectSeparator.vue';
+import InnerSelectTrigger from '#ui-kit/ui/select/SelectTrigger.vue';
+import InnerSelectValue from '#ui-kit/ui/select/SelectValue.vue';
 import CommonSelect from './CommonSelect.vue';
 import CommonSelectContent from './CommonSelectContent.vue';
 import CommonSelectGroup from './CommonSelectGroup.vue';

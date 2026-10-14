@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/card/CardTitle.vue';
+import Inner from '#ui-kit/ui/card/CardTitle.vue';
 
 defineOptions({ name: 'CommonCardTitle', inheritAttrs: false });
 const props = defineProps<{

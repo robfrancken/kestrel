@@ -4,7 +4,7 @@ import type { TagsInputInputProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/tags-input/TagsInputInput.vue';
+import Inner from '#ui-kit/ui/tags-input/TagsInputInput.vue';
 
 defineOptions({ name: 'CommonTagsInputInput', inheritAttrs: false });
 const props = defineProps<TagsInputInputProps & { class?: HTMLAttributes['class'] }>();

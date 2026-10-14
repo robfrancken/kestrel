@@ -2,15 +2,15 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerAttachment from '../../ui/attachment/Attachment.vue';
-import InnerAttachmentAction from '../../ui/attachment/AttachmentAction.vue';
-import InnerAttachmentActions from '../../ui/attachment/AttachmentActions.vue';
-import InnerAttachmentContent from '../../ui/attachment/AttachmentContent.vue';
-import InnerAttachmentDescription from '../../ui/attachment/AttachmentDescription.vue';
-import InnerAttachmentGroup from '../../ui/attachment/AttachmentGroup.vue';
-import InnerAttachmentMedia from '../../ui/attachment/AttachmentMedia.vue';
-import InnerAttachmentTitle from '../../ui/attachment/AttachmentTitle.vue';
-import InnerAttachmentTrigger from '../../ui/attachment/AttachmentTrigger.vue';
+import InnerAttachment from '#ui-kit/ui/attachment/Attachment.vue';
+import InnerAttachmentAction from '#ui-kit/ui/attachment/AttachmentAction.vue';
+import InnerAttachmentActions from '#ui-kit/ui/attachment/AttachmentActions.vue';
+import InnerAttachmentContent from '#ui-kit/ui/attachment/AttachmentContent.vue';
+import InnerAttachmentDescription from '#ui-kit/ui/attachment/AttachmentDescription.vue';
+import InnerAttachmentGroup from '#ui-kit/ui/attachment/AttachmentGroup.vue';
+import InnerAttachmentMedia from '#ui-kit/ui/attachment/AttachmentMedia.vue';
+import InnerAttachmentTitle from '#ui-kit/ui/attachment/AttachmentTitle.vue';
+import InnerAttachmentTrigger from '#ui-kit/ui/attachment/AttachmentTrigger.vue';
 import CommonAttachment from './CommonAttachment.vue';
 import CommonAttachmentAction from './CommonAttachmentAction.vue';
 import CommonAttachmentActions from './CommonAttachmentActions.vue';

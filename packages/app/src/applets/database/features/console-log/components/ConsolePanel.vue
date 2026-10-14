@@ -6,10 +6,10 @@ import { useVirtualList } from '@vueuse/core';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import EmptyState from '../../../../../shared/components/EmptyState.vue';
-import { ICONS, STATUS_ICONS } from '../../../../../shared/icons';
-import { useSidebarRowHeight } from '../../../../../shared/row-height';
-import { useShell } from '../../../../../shell/use-shell';
+import EmptyState from '#app/shared/components/EmptyState.vue';
+import { ICONS, STATUS_ICONS } from '#app/shared/icons';
+import { useSidebarRowHeight } from '#app/shared/row-height';
+import { useShell } from '#app/shell/use-shell';
 import { useConsoleLogStore } from '../stores/console';
 
 // The console log panel (WP 2.3 item 9): the active connection's statements, newest last, filtered by origin and

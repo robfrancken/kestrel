@@ -1,6 +1,6 @@
-import { runtimeInternals } from '../../runtime/internals';
-import { onLifecycle } from '../../runtime/lifecycle';
-import type { CoreServices } from '../../services';
+import { runtimeInternals } from '#core/runtime/internals';
+import { onLifecycle } from '#core/runtime/lifecycle';
+import type { CoreServices } from '#core/services';
 import { createEnvironmentService, type EnvironmentService } from './environments';
 import { createCodeRuns, type CodeRuns } from './runs';
 import { dockerRunner } from './runners/docker';

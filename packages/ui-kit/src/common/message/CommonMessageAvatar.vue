@@ -4,7 +4,7 @@ import type { PrimitiveProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/message/MessageAvatar.vue';
+import Inner from '#ui-kit/ui/message/MessageAvatar.vue';
 
 interface Props extends PrimitiveProps {
   class?: HTMLAttributes['class'];

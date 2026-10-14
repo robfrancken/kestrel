@@ -2,7 +2,7 @@ import type { CompletionSchema } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { TestApp } from '../../../../../shell/__tests__/harness';
+import type { TestApp } from '#app/shell/__tests__/harness';
 import { createSchemaCache } from '../composables/schema-provider';
 import { mountQuery, newTab, until } from './helpers';
 

@@ -8,7 +8,7 @@ import {
   CommonInputGroupInput,
   CommonInputGroupText,
   CommonInputGroupTextarea,
-} from '../../common';
+} from '#ui-kit/common';
 </script>
 
 <template>

@@ -1,9 +1,9 @@
 import type { ConnectionConfig, ConnectionDraft, EnvironmentTag, SafeModeLevel } from '@suite/contracts';
 import { shallowRef, watch } from 'vue';
 
-import { useConnectionsStore } from '../../../../../shell/stores/connections';
-import { useSettingsStore } from '../../../../../shell/stores/settings';
-import type { FeatureContext } from '../../../../../shell/types';
+import { useConnectionsStore } from '#app/shell/stores/connections';
+import { useSettingsStore } from '#app/shell/stores/settings';
+import type { FeatureContext } from '#app/shell/types';
 import type { ConfirmQueue, LowerLevelRequest } from './confirm-queue';
 import { effectiveLevel, isLowering } from './levels';
 

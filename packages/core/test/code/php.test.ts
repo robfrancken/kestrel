@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { findPhp, phpCandidates, phpVersion, phpVersionId, type PhpSearch } from '../../src/applets/code/php';
+import { findPhp, phpCandidates, phpVersion, phpVersionId, type PhpSearch } from '#core/applets/code/php';
 
 // Run-code design §3.3: finding the local php.
 

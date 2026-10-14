@@ -2,8 +2,8 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerRadioGroup from '../../ui/radio-group/RadioGroup.vue';
-import InnerRadioGroupItem from '../../ui/radio-group/RadioGroupItem.vue';
+import InnerRadioGroup from '#ui-kit/ui/radio-group/RadioGroup.vue';
+import InnerRadioGroupItem from '#ui-kit/ui/radio-group/RadioGroupItem.vue';
 import CommonRadioGroup from './CommonRadioGroup.vue';
 import CommonRadioGroupItem from './CommonRadioGroupItem.vue';
 

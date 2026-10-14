@@ -3,8 +3,8 @@ import { CommonButton } from '@suite/ui-kit';
 import { ChevronDown } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 
-import EngineIcon from '../../../../../shared/components/EngineIcon.vue';
-import EnvironmentBadge from '../../../../../shared/components/EnvironmentBadge.vue';
+import EngineIcon from '#app/shared/components/EngineIcon.vue';
+import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import { useExplorerStore } from '../stores/explorer';
 import DatabaseSwitcher from './DatabaseSwitcher.vue';
 import SchemaFilter from './SchemaFilter.vue';

@@ -5,5 +5,5 @@ export { default as CommonEmptyDescription } from './CommonEmptyDescription.vue'
 export { default as CommonEmptyHeader } from './CommonEmptyHeader.vue';
 export { default as CommonEmptyMedia } from './CommonEmptyMedia.vue';
 export { default as CommonEmptyTitle } from './CommonEmptyTitle.vue';
-export { emptyMediaVariants as commonEmptyMediaVariants } from '../../ui/empty';
-export type { EmptyMediaVariants as CommonEmptyMediaVariants } from '../../ui/empty';
+export { emptyMediaVariants as commonEmptyMediaVariants } from '#ui-kit/ui/empty';
+export type { EmptyMediaVariants as CommonEmptyMediaVariants } from '#ui-kit/ui/empty';

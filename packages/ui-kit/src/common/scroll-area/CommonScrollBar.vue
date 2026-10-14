@@ -4,7 +4,7 @@ import type { ScrollAreaScrollbarProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/scroll-area/ScrollBar.vue';
+import Inner from '#ui-kit/ui/scroll-area/ScrollBar.vue';
 
 defineOptions({ name: 'CommonScrollBar', inheritAttrs: false });
 const props = defineProps<ScrollAreaScrollbarProps & { class?: HTMLAttributes['class'] }>();

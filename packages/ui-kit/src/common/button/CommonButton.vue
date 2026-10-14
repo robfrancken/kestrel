@@ -5,13 +5,13 @@
 // the others sit on the ladder, and destructive is a soft danger fill. The consumer's class wins (cn).
 import type { PrimitiveProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
-import type { ButtonVariants } from '../../ui/button';
+import type { ButtonVariants } from '#ui-kit/ui/button';
 import { useForwardProps } from 'reka-ui';
 import { computed } from 'vue';
 
-import { cn } from '../../lib/utils';
-import { SOFT_DANGER } from '../../lib/variants';
-import Inner from '../../ui/button/Button.vue';
+import { cn } from '#ui-kit/lib/utils';
+import { SOFT_DANGER } from '#ui-kit/lib/variants';
+import Inner from '#ui-kit/ui/button/Button.vue';
 
 interface Props extends PrimitiveProps {
   variant?: ButtonVariants['variant'];

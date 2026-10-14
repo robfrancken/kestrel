@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/input-otp/InputOTPGroup.vue';
+import Inner from '#ui-kit/ui/input-otp/InputOTPGroup.vue';
 
 defineOptions({ name: 'CommonInputOTPGroup', inheritAttrs: false });
 const props = defineProps<{ class?: HTMLAttributes['class'] }>();

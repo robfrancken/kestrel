@@ -2,10 +2,10 @@ import type { PromptRequest, PromptResponse } from '@suite/contracts';
 import { createFakeDriver } from '@suite/driver-api';
 import { describe, expect, it } from 'vitest';
 
-import { createDriverRegistry } from '../../src/server/drivers';
-import { createMemoryStore } from '../../src/store/memory';
-import { createPromptManager } from '../../src/runtime/prompts';
-import { createSecretBroker } from '../../src/runtime/secrets';
+import { createDriverRegistry } from '#core/server/drivers';
+import { createMemoryStore } from '#core/store/memory';
+import { createPromptManager } from '#core/runtime/prompts';
+import { createSecretBroker } from '#core/runtime/secrets';
 import {
   connectionConfig,
   fakeMain,

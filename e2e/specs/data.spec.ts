@@ -216,6 +216,157 @@ test(
   },
 );
 
+/**
+ * Picks order 3's customer by name with the keyboard ("Lin" finds Linus, id 3), checks the review shows exactly one
+ * UPDATE, commits it and reads the row back (DATA-12).
+ */
+async function pickCustomerByName(page: Page, core: CoreClient, connectionId: string): Promise<void> {
+  const { explorer, tableBrowser, grid, editsReview } = pagesFor(page);
+  await explorer.open('suite_orders');
+  await tableBrowser.expectOpen();
+  await grid.waitForRows();
+  await grid.pickForeignKey(2, 'customer_id', 'Lin', 'Linus');
+  // A foreign-key cell also holds its "open referenced row" arrow.
+  await expect.poll(() => grid.cellText(2, 'customer_id')).toMatch(/^3\b/);
+  expect(await grid.isDirty(2, 'customer_id')).toBe(true);
+  await tableBrowser.review();
+  const statements = await editsReview.statementTexts();
+  expect(statements).toHaveLength(1);
+  expect(statements[0]).toMatch(/^UPDATE .*suite_orders.*customer_id/);
+  await editsReview.commit();
+  await expect(tableBrowser.pending).toBeHidden();
+  expect(await querySql(core, connectionId, 'SELECT customer_id FROM suite_orders WHERE id = 3')).toEqual([
+    [3],
+  ]);
+}
+
+test(
+  'pick a foreign-key value by name on SQLite, a composite key included, and commit',
+  { tag: ['@DATA-12'] },
+  async ({ page, core, dataDir }) => {
+    const connection = await sqliteConnection(core, dataDir, { name: 'shop' });
+    await loadFixture(core, connection.id, 'sqlite');
+    await runSql(
+      core,
+      connection.id,
+      `CREATE TABLE suite_regions (country TEXT NOT NULL, code TEXT NOT NULL, name TEXT NOT NULL,
+         PRIMARY KEY (country, code));
+       INSERT INTO suite_regions VALUES ('NZ', 'WGN', 'Wellington'), ('NZ', 'AKL', 'Auckland');
+       CREATE TABLE suite_offices (id INTEGER PRIMARY KEY, country TEXT, region TEXT,
+         FOREIGN KEY (country, region) REFERENCES suite_regions (country, code));
+       INSERT INTO suite_offices VALUES (1, 'NZ', 'WGN')`,
+    );
+    await reloadApp(page);
+    await openSaved(page, 'shop');
+    await pickCustomerByName(page, core, connection.id);
+
+    // A two-column key: one pick fills both columns, staged as one change.
+    const { explorer, tableBrowser, grid, editsReview } = pagesFor(page);
+    await explorer.open('suite_offices');
+    await tableBrowser.expectOpen();
+    await grid.waitForRows();
+    await grid.pickForeignKey(0, 'region', 'Auck', 'Auckland');
+    await expect.poll(() => grid.cellText(0, 'region')).toMatch(/^AKL\b/);
+    await expect(tableBrowser.pending).toHaveText('1 change');
+    await tableBrowser.review();
+    expect(await editsReview.statementTexts()).toHaveLength(1);
+    await editsReview.commit();
+    expect(await querySql(core, connection.id, 'SELECT country, region FROM suite_offices')).toEqual([
+      ['NZ', 'AKL'],
+    ]);
+  },
+);
+
+test(
+  'open the rows that reference a row, then count them on request',
+  { tag: ['@DATA-13'] },
+  async ({ page, core, dataDir }) => {
+    const connection = await sqliteConnection(core, dataDir, { name: 'shop' });
+    await loadFixture(core, connection.id, 'sqlite');
+    await reloadApp(page);
+    await openSaved(page, 'shop');
+    const { explorer, tableBrowser, grid, shell, rowDetail } = pagesFor(page);
+    await explorer.open('suite_customers');
+    await grid.waitForRows();
+    // Ada (id 1) has two orders.
+    await grid.referencedBy(0, 'name', 'suite_orders · customer_id');
+    await expect(shell.activeTab()).toContainText('suite_orders');
+    await tableBrowser.expectSql(/WHERE .*"customer_id" = 1/);
+    await expect(tableBrowser.range).toHaveText('Rows 1–2');
+
+    // Row detail: Count runs only when asked.
+    await shell.activateTab(/suite_customers/);
+    await grid.select(0, 'name');
+    await tableBrowser.showRowDetail();
+    const line = rowDetail.referencedBy('suite_orders · customer_id');
+    await expect(line).toBeVisible();
+    await expect(line.locator('[data-testid$=".result"]')).toHaveCount(0);
+    await expect(await rowDetail.count('suite_orders · customer_id')).toHaveText('2 rows');
+    expect(
+      await querySql(core, connection.id, 'SELECT count(*) FROM suite_orders WHERE customer_id = 1'),
+    ).toEqual([[2]]);
+  },
+);
+
+test.describe('foreign keys on Postgres', () => {
+  test.use({ requires: ['postgres'] });
+
+  test(
+    'pick a foreign-key value by name and commit',
+    { tag: ['@DATA-12'] },
+    async ({ page, core, databases }) => {
+      const db = await databases.create('postgres');
+      await loadFixture(core, db.connection.id, 'postgres');
+      await reloadApp(page);
+      await openSaved(page, db.connection.name);
+      await pickCustomerByName(page, core, db.connection.id);
+    },
+  );
+});
+
+test.describe('foreign keys on MySQL', () => {
+  test.use({ requires: ['mysql'] });
+
+  test(
+    'pick a foreign-key value by name and commit',
+    { tag: ['@DATA-12'] },
+    async ({ page, core, databases }) => {
+      const db = await databases.create('mysql');
+      await loadFixture(core, db.connection.id, 'mysql');
+      await reloadApp(page);
+      await openSaved(page, db.connection.name);
+      await pickCustomerByName(page, core, db.connection.id);
+    },
+  );
+
+  test(
+    'Open referenced row follows a key into another database',
+    { tag: ['@DATA-7'] },
+    async ({ page, core, databases }) => {
+      const customers = await databases.create('mysql');
+      const orders = await databases.create('mysql');
+      await loadFixture(core, customers.connection.id, 'mysql');
+      await runSql(
+        core,
+        orders.connection.id,
+        `CREATE TABLE suite_orders (id INT PRIMARY KEY, customer_id INT NOT NULL,
+           FOREIGN KEY (customer_id) REFERENCES \`${customers.name}\`.suite_customers (id));
+         INSERT INTO suite_orders VALUES (1, 2)`,
+      );
+      await reloadApp(page);
+      await openSaved(page, orders.connection.name);
+      const { explorer, tableBrowser, grid, shell } = pagesFor(page);
+      await explorer.open('suite_orders');
+      await grid.waitForRows();
+      await grid.followForeignKey(0, 'customer_id');
+      // The orders database has no suite_customers: Grace can only come from the other database's table.
+      await expect(shell.activeTab()).toContainText('suite_customers');
+      await tableBrowser.expectOpen();
+      await expect.poll(() => grid.cellText(0, 'name')).toBe('Grace');
+    },
+  );
+});
+
 test(
   'copy the selection as TSV, CSV, JSON, Markdown or SQL INSERT, with or without headers',
   { tag: ['@DATA-9'] },

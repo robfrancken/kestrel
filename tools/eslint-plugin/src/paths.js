@@ -61,3 +61,57 @@ export function isTestFile(relativePath) {
     /\.(test|spec|e2e)\.[cm]?[jt]sx?$/.test(relativePath)
   );
 }
+
+/**
+ * The workspace package a file belongs to: its folder under packages/, `desktop` for apps/desktop, or null for
+ * anything else. It is also the package's subpath-import prefix, `#<name>/`.
+ * @param {Element} element
+ * @returns {string | null}
+ */
+export function packageName(element) {
+  if (element.kind === 'desktop') return 'desktop';
+  return element.kind === 'package' ? element.name : null;
+}
+
+/**
+ * The repository folder of the package that packageName() calls `name`.
+ * @param {string} name
+ */
+export function packageDir(name) {
+  return name === 'desktop' ? 'apps/desktop' : `packages/${name}`;
+}
+
+/**
+ * What a `#<name>/…` subpath import stands for: the package whose prefix it uses and the repository path it maps to
+ * (`#<name>/*` → `<packageDir>/src/*`), or null for any other specifier. `..` segments are resolved, so the path is
+ * where the import really lands.
+ * @param {string} source
+ * @returns {{ name: string, path: string } | null}
+ */
+export function resolveAlias(source) {
+  const match = /^#([^/]+)(?:\/(.*))?$/.exec(source);
+  if (!match?.[1]) return null;
+  return { name: match[1], path: path.posix.join(packageDir(match[1]), 'src', match[2] ?? '') };
+}
+
+/**
+ * The `#<name>/…` specifier for a relative import that climbs two or more folders to a file in the importing
+ * package's src/, or null when it stays relative: it climbs at most one folder, or its target is outside that src/.
+ * The specifier keeps its extension, if it has one; an import of the src/ folder itself becomes `#<name>/index`.
+ * @param {string} root repository root
+ * @param {string} file the importing file
+ * @param {string} source the import specifier
+ * @param {path.PlatformPath} [pathImpl] injectable so Windows paths can be tested on any OS
+ * @returns {{ name: string, alias: string } | null}
+ */
+export function deepRelativeAlias(root, file, source, pathImpl = path) {
+  if (!source.startsWith('../../')) return null;
+  const own = toRepoRelative(root, file, pathImpl);
+  const name = own === null ? null : packageName(classify(own));
+  if (name === null) return null;
+  const target = toRepoRelative(root, pathImpl.resolve(pathImpl.dirname(file), source), pathImpl);
+  const srcDir = `${packageDir(name)}/src`;
+  if (target === srcDir) return { name, alias: `#${name}/index` };
+  if (target === null || !target.startsWith(`${srcDir}/`)) return null;
+  return { name, alias: `#${name}/${target.slice(srcDir.length + 1)}` };
+}

@@ -2,5 +2,5 @@
 export { default as CommonButtonGroup } from './CommonButtonGroup.vue';
 export { default as CommonButtonGroupSeparator } from './CommonButtonGroupSeparator.vue';
 export { default as CommonButtonGroupText } from './CommonButtonGroupText.vue';
-export { buttonGroupVariants as commonButtonGroupVariants } from '../../ui/button-group';
-export type { ButtonGroupVariants as CommonButtonGroupVariants } from '../../ui/button-group';
+export { buttonGroupVariants as commonButtonGroupVariants } from '#ui-kit/ui/button-group';
+export type { ButtonGroupVariants as CommonButtonGroupVariants } from '#ui-kit/ui/button-group';

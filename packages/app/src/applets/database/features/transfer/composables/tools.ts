@@ -1,8 +1,8 @@
 import { toSuiteError, type EngineId, type SuiteError, type ToolStatus } from '@suite/contracts';
 import { shallowRef, type ShallowRef } from 'vue';
 
-import { useSettingsStore } from '../../../../../shell/stores/settings';
-import type { FeatureContext } from '../../../../../shell/types';
+import { useSettingsStore } from '#app/shell/stores/settings';
+import type { FeatureContext } from '#app/shell/types';
 
 // The engines' own backup and restore tools (WP 2.5 item 5): which one each job needs, whether it was found, and
 // "set path…", which writes `transfer.toolPaths` and asks the core again.

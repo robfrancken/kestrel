@@ -1,4 +1,4 @@
-import { defineMockHandlers } from '../../../runtime/define';
+import { defineMockHandlers } from '#mock-core/runtime/define';
 import { cancelRun, startRun } from '../runs';
 
 // code.run and code.cancel (run-code design §3.1, §5): everything about a run arrives as code.run.event and

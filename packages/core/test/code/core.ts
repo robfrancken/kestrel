@@ -7,7 +7,7 @@ import type { CoreEventName, EventPayload } from '@suite/contracts';
 import { createCoreClient, createMemoryPair, type CoreClient } from '@suite/rpc';
 import { afterEach } from 'vitest';
 
-import { createMemoryStore, silentLogger, startCore, type AppStore, type CoreHandle } from '../../src';
+import { createMemoryStore, silentLogger, startCore, type AppStore, type CoreHandle } from '#core/index';
 
 // The code applet's tests through startCore and a real RPC client.
 

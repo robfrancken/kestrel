@@ -3,7 +3,7 @@ import type { EditorSettings } from '@suite/sql-editor';
 import type { SqlDialect } from '@suite/sql-tools';
 import { shallowRef, type ShallowRef } from 'vue';
 
-import type { CoreClient } from '../../../../../shell/types';
+import type { CoreClient } from '#app/shell/types';
 
 // The SQL editors here are read-only previews; they still follow the user's editor font and size settings.
 

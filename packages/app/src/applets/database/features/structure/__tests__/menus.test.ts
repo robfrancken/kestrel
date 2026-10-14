@@ -1,7 +1,7 @@
 import type { ObjectKind, ObjectRef } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { defineFeature, type MenuContext } from '../../../../../shell/types';
+import { defineFeature, type MenuContext } from '#app/shell/types';
 import { CONNECTION_IDS, mountStructure, type TestApp } from './helpers';
 
 // WP 2.4 item 7: the objectContext items (Open structure, Edit definition, Drop, Truncate, Rename, and "Create

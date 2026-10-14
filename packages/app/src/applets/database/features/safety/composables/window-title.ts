@@ -1,9 +1,9 @@
 import { watchEffect } from 'vue';
 
-import type { ShellPlatform } from '../../../../../platform';
-import { useConnectionsStore } from '../../../../../shell/stores/connections';
-import { DATABASE_APPLET, useWorkspaceStore } from '../../../../../shell/stores/workspace';
-import type { FeatureContext } from '../../../../../shell/types';
+import type { ShellPlatform } from '#app/platform';
+import { useConnectionsStore } from '#app/shell/stores/connections';
+import { DATABASE_APPLET, useWorkspaceStore } from '#app/shell/stores/workspace';
+import type { FeatureContext } from '#app/shell/types';
 
 // The window title names the connection and says " — production" or " (read-only)" (WP 2.6 item 3, SAFE-4). It
 // follows the active applet and connection and the `safety.level` context key.

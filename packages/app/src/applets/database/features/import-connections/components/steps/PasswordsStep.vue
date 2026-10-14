@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { CommonLabel, CommonSwitch } from '@suite/ui-kit';
 
-import type { ImportWizard } from '../../composables/use-import-wizard';
-import { useWizardT } from '../../composables/wizard-host';
+import type { ImportWizard } from '#app/applets/database/features/import-connections/composables/use-import-wizard';
+import { useWizardT } from '#app/applets/database/features/import-connections/composables/wizard-host';
 
 // Step 3: "Also import saved passwords", offered only where the source stores them readably, with what it means.
 defineProps<{ wizard: ImportWizard; sourceName: string }>();

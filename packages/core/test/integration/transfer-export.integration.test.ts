@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { startExport } from '../../src/transfer/export/export';
+import { startExport } from '#core/transfer/export/export';
 import { windowA } from '../runtime/fakes';
 import { server } from './live';
 import { liveTransfer } from './transfer-live';

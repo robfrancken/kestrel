@@ -10,7 +10,7 @@ import { Check, FolderKanban } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { useShell } from '../../../shell/use-shell';
+import { useShell } from '#app/shell/use-shell';
 import { manageProjects, openFolderAsProject } from '../composables/actions';
 import { useProjectsStore } from '../stores/projects';
 import { useProjectsUiStore } from '../stores/ui';

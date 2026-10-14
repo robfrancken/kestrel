@@ -6,12 +6,12 @@ import type { PromptRequest, PromptResponse, ServerDraft } from '@suite/contract
 import { createEgressGate, memoryLedgerSink } from '@suite/egress';
 import { describe, expect, it } from 'vitest';
 
-import { createPromptManager } from '../../src/runtime/prompts';
-import { createSecretBroker } from '../../src/runtime/secrets';
-import { defaultSshApi } from '../../src/runtime/ssh-api';
-import { createDriverRegistry } from '../../src/server/drivers';
-import { createServersService } from '../../src/servers/service';
-import { createMemoryStore } from '../../src/store/memory';
+import { createPromptManager } from '#core/runtime/prompts';
+import { createSecretBroker } from '#core/runtime/secrets';
+import { defaultSshApi } from '#core/runtime/ssh-api';
+import { createDriverRegistry } from '#core/server/drivers';
+import { createServersService } from '#core/servers/service';
+import { createMemoryStore } from '#core/store/memory';
 import { fakeMain, recordingEvents, recordingLogger, windowA } from '../runtime/fakes';
 import { credential } from './live';
 

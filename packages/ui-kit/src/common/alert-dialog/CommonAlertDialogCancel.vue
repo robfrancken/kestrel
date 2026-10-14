@@ -4,7 +4,7 @@ import type { AlertDialogCancelProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/alert-dialog/AlertDialogCancel.vue';
+import Inner from '#ui-kit/ui/alert-dialog/AlertDialogCancel.vue';
 
 defineOptions({ name: 'CommonAlertDialogCancel', inheritAttrs: false });
 const props = defineProps<AlertDialogCancelProps & { class?: HTMLAttributes['class'] }>();

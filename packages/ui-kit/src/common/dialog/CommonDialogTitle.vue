@@ -4,7 +4,7 @@ import type { DialogTitleProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/dialog/DialogTitle.vue';
+import Inner from '#ui-kit/ui/dialog/DialogTitle.vue';
 
 defineOptions({ name: 'CommonDialogTitle', inheritAttrs: false });
 const props = defineProps<DialogTitleProps & { class?: HTMLAttributes['class'] }>();

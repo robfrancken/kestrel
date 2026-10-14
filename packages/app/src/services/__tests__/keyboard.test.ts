@@ -4,7 +4,7 @@ import { createCommands } from '../commands';
 import { createContextKeys } from '../context-keys';
 import { installKeyboard } from '../keyboard';
 import { buildKeymap } from '../keybindings';
-import { buildRegistry } from '../../shell/registry';
+import { buildRegistry } from '#app/shell/registry';
 
 // Keyboard dispatch while typing (WP 0.4 item 6): AltGr arrives as Ctrl+Alt on Windows and Linux, and must type its
 // character instead of running a Ctrl+Alt binding.

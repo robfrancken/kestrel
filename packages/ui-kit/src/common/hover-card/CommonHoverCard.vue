@@ -3,7 +3,7 @@
 import type { HoverCardRootEmits, HoverCardRootProps } from 'reka-ui';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/hover-card/HoverCard.vue';
+import Inner from '#ui-kit/ui/hover-card/HoverCard.vue';
 
 defineOptions({ name: 'CommonHoverCard', inheritAttrs: false });
 const props = defineProps<HoverCardRootProps>();

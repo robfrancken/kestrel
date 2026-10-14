@@ -1,6 +1,6 @@
 import { mkdir, stat } from 'node:fs/promises';
 
-import type { CoreServices, JobHandle } from '../../services';
+import type { CoreServices, JobHandle } from '#core/services';
 import { runTool, type ToolRun } from './run';
 
 // Running a tool inside a job: output into the job log and the progress message, progress in bytes from the input

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ftsPhrase } from '../../src/store/sqlite/fts';
+import { ftsPhrase } from '#core/store/sqlite/fts';
 
 describe('ftsPhrase', () => {
   it('quotes the text as one phrase, doubling double quotes', () => {

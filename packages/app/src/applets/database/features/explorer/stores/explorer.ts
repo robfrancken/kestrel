@@ -2,10 +2,10 @@ import type { DriverCapabilities, SuiteError, ObjectRef, SchemaInfo, SchemaNode 
 import { defineStore } from 'pinia';
 import { computed, ref, shallowRef, watch } from 'vue';
 
-import type { Failure } from '../../../../../shared/failure';
-import { useConnectionsStore } from '../../../../../shell/stores/connections';
-import { useWorkspaceStore } from '../../../../../shell/stores/workspace';
-import type { FeatureContext } from '../../../../../shell/types';
+import type { Failure } from '#app/shared/failure';
+import { useConnectionsStore } from '#app/shell/stores/connections';
+import { useWorkspaceStore } from '#app/shell/stores/workspace';
+import type { FeatureContext } from '#app/shell/types';
 import { createDebouncedSearch, scopesToLoad } from '../composables/filter';
 import { affectedScopes, type Invalidation } from '../composables/invalidation';
 import { versionLabel } from '../composables/version-label';

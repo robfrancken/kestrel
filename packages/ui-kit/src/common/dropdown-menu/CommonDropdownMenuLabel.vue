@@ -4,7 +4,7 @@ import type { DropdownMenuLabelProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/dropdown-menu/DropdownMenuLabel.vue';
+import Inner from '#ui-kit/ui/dropdown-menu/DropdownMenuLabel.vue';
 
 defineOptions({ name: 'CommonDropdownMenuLabel', inheritAttrs: false });
 const props = defineProps<DropdownMenuLabelProps & { class?: HTMLAttributes['class']; inset?: boolean }>();

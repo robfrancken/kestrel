@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/drawer/DrawerFooter.vue';
+import Inner from '#ui-kit/ui/drawer/DrawerFooter.vue';
 
 defineOptions({ name: 'CommonDrawerFooter', inheritAttrs: false });
 const props = defineProps<{

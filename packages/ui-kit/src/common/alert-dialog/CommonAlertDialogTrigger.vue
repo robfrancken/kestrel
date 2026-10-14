@@ -3,7 +3,7 @@
 import type { AlertDialogTriggerProps } from 'reka-ui';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/alert-dialog/AlertDialogTrigger.vue';
+import Inner from '#ui-kit/ui/alert-dialog/AlertDialogTrigger.vue';
 
 defineOptions({ name: 'CommonAlertDialogTrigger', inheritAttrs: false });
 const props = defineProps<AlertDialogTriggerProps>();

@@ -1,8 +1,8 @@
 import { defaultSettings } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import type { TestApp } from '../../../shell/__tests__/harness';
-import { defineFeature } from '../../../shell/types';
+import type { TestApp } from '#app/shell/__tests__/harness';
+import { defineFeature } from '#app/shell/types';
 import { connectionsSection } from '../sections/connections';
 import { editorSection } from '../sections/editor';
 import { generalSection } from '../sections/general';
@@ -56,6 +56,10 @@ describe('owned sections', () => {
       'query.confirmCloseWithTransaction',
       'updates.autoCheck',
       'updates.channel',
+      // Suite principles F4 (WP 11.4).
+      'shell.editorCommand',
+      'notifications.os',
+      'timeline.retention',
     ]);
     expect(editorSection.keys).toEqual([
       'editor.fontFamily',

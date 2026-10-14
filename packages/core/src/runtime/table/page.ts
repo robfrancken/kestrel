@@ -6,7 +6,7 @@ import {
   type ResultInfo,
 } from '@suite/contracts';
 
-import type { OriginPort, ResultWriter } from '../../services';
+import type { OriginPort, ResultWriter } from '#core/services';
 import type { TableDeps } from './index';
 import { keyColumns } from './key';
 import { browseSession, checkAppReads, summaries } from './statements';
@@ -68,12 +68,19 @@ export async function page(
   opened.complete({ truncated: false });
 
   let notEditableReason: ResultInfo['notEditableReason'] = 'readOnly';
-  const key =
-    ref.kind === 'table' || ref.kind === 'partition' ? keyColumns(await schema.table(ref), ref.kind) : null;
-  if (key) {
-    results.setEditable(opened.id, { table: ref, keyColumns: key });
-    notEditableReason = null;
-  } else if (ref.kind === 'table' || ref.kind === 'partition') notEditableReason = 'noKeyColumns';
+  try {
+    const key =
+      ref.kind === 'table' || ref.kind === 'partition' ? keyColumns(await schema.table(ref), ref.kind) : null;
+    if (key) {
+      results.setEditable(opened.id, { table: ref, keyColumns: key });
+      notEditableReason = null;
+    } else if (ref.kind === 'table' || ref.kind === 'partition') notEditableReason = 'noKeyColumns';
+    // Cancelled after the statement finished: the client never sees this result's id, so nobody else closes it.
+    if (signal?.aborted) throw suiteError('CANCELLED', 'Cancelled');
+  } catch (error) {
+    results.close([opened.id]);
+    throw error;
+  }
   // The store keeps no reason; the page reports it with the result it opened.
   const result = { ...results.info(opened.id), notEditableReason };
   return { result, sql, rows: results.rows(opened.id, 0, FIRST_WINDOW) };

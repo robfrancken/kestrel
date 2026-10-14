@@ -9,7 +9,7 @@ import {
   CommonCommandList,
   CommonCommandSeparator,
   CommonCommandShortcut,
-} from '../../common';
+} from '#ui-kit/common';
 </script>
 
 <template>

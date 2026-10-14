@@ -3,8 +3,8 @@ import { CommonBadge, CommonButton, CommonInput, CommonKbd } from '@suite/ui-kit
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { parseChord, formatChord } from '../../../services/keybindings';
-import { useShellInternal } from '../../../shell/use-shell';
+import { parseChord, formatChord } from '#app/services/keybindings';
+import { useShellInternal } from '#app/shell/use-shell';
 import {
   collisions,
   keymapRows,

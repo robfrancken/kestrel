@@ -3,11 +3,13 @@ import { CommonBadge } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import EmptyState from '../../../../../shared/components/EmptyState.vue';
-import { useShell } from '../../../../../shell/use-shell';
+import EmptyState from '#app/shared/components/EmptyState.vue';
+import { useShell } from '#app/shell/use-shell';
+import ReferencedBySection from './ReferencedBySection.vue';
 import RowField from './RowField.vue';
 
-// The right panel `rowDetail` (WP 2.2 item 9, DATA-8): the active row from any grid owner, one field per column.
+// The right panel `rowDetail` (WP 2.2 item 9, DATA-8): the active row from any grid owner, one field per column, and
+// the foreign keys that point at it (database 1.x §3.1, DATA-13).
 const shell = useShell();
 const { t } = useI18n();
 const row = computed(() => shell.services.get('activeRow').get());
@@ -32,6 +34,7 @@ const row = computed(() => shell.services.get('activeRow').get());
           :column="column"
           :index="index"
         />
+        <ReferencedBySection :row="row" />
       </div>
     </template>
     <EmptyState v-else :title="t('rowDetail.panel.empty')" data-testid="rowDetail.empty" />

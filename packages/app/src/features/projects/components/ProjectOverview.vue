@@ -10,12 +10,16 @@ import {
   CommonDialogDescription,
   CommonDialogHeader,
   CommonDialogTitle,
+  CommonTabs,
+  CommonTabsContent,
+  CommonTabsList,
+  CommonTabsTrigger,
 } from '@suite/ui-kit';
 import { Copy, FolderSearch, Pencil, Trash2 } from '@lucide/vue';
 import { computed, onMounted, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { useShell } from '../../../shell/use-shell';
+import { useShell } from '#app/shell/use-shell';
 import { attempt, locateFolder, removeProject, saveEnvironments } from '../composables/actions';
 import { environmentsValid } from '../composables/environments';
 import { useProjectsStore } from '../stores/projects';
@@ -25,10 +29,12 @@ import DetectedFacts from './DetectedFacts.vue';
 import EnvironmentSection from './EnvironmentSection.vue';
 import EnvironmentsEditor from './EnvironmentsEditor.vue';
 import FileStateBanner from './FileStateBanner.vue';
+import TimelineTab from './TimelineTab.vue';
 
 // The Project overview (suite integration §5.3), a shell view rather than an applet: every Project on the left
 // (Manage Projects…), the chosen one on the right with its file state, detected facts, the .env suggestion and one
-// section per environment. Other windows' changes arrive through `projects.changed`.
+// section per environment, and its Timeline tab (suite principles §6). Other windows' changes arrive through
+// `projects.changed`.
 const ctx = useShell();
 const { t } = useI18n();
 const store = useProjectsStore();
@@ -57,6 +63,13 @@ const close = (): void => {
   ui.overview = null;
   ui.editingEnvironments = false;
 };
+
+/** Another Project from the list: its overview, with no filter carried over from this one. */
+function choose(projectId: string): void {
+  ui.overview = projectId;
+  ui.timelineFilter = {};
+  cancelEdit();
+}
 
 const envSuggestion = computed(() => {
   const db = project.value?.detected.envDatabase;
@@ -114,7 +127,7 @@ async function remove(): Promise<void> {
                 :aria-current="item.id === ui.overview ? 'page' : undefined"
                 :title="item.rootPath"
                 :data-testid="`projects.overview.project.${item.id}`"
-                @click="((ui.overview = item.id), cancelEdit())"
+                @click="choose(item.id)"
               >
                 <span class="truncate">{{ item.name }}</span>
               </CommonButton>
@@ -123,7 +136,7 @@ async function remove(): Promise<void> {
         </nav>
         <div
           v-if="project"
-          class="grid min-h-0 content-start gap-4 overflow-auto pr-1"
+          class="grid min-h-0 grid-rows-[auto_1fr] gap-3"
           data-testid="projects.overview.detail"
         >
           <header class="flex items-start gap-2">
@@ -140,82 +153,105 @@ async function remove(): Promise<void> {
             </CommonButton>
           </header>
 
-          <CommonAlert v-if="project.missing" variant="destructive" data-testid="projects.overview.missing">
-            <CommonAlertTitle>{{ t('projects.overview.missingTitle') }}</CommonAlertTitle>
-            <CommonAlertDescription class="flex items-center gap-2">
-              <span class="flex-1">{{ t('projects.overview.missingBody') }}</span>
-              <CommonButton
-                size="sm"
-                variant="outline"
-                data-testid="projects.overview.locate"
-                @click="locateFolder(ctx, project.id)"
-              >
-                <FolderSearch class="size-3.5" />{{ t('projects.overview.locate') }}
-              </CommonButton>
-            </CommonAlertDescription>
-          </CommonAlert>
-
-          <FileStateBanner :project="project" />
-          <DetectedFacts :facts="project.detected" />
-          <div
-            v-if="envSuggestion"
-            class="flex items-center gap-2 text-xs"
-            data-testid="projects.overview.envSuggestion"
+          <CommonTabs
+            :model-value="ui.tab"
+            class="flex min-h-0 flex-col"
+            @update:model-value="(tab) => (ui.tab = tab === 'timeline' ? 'timeline' : 'overview')"
           >
-            <span class="text-muted-foreground">{{ t('projects.overview.envSuggestion') }}</span>
-            <code class="min-w-0 truncate">{{ envSuggestion }}</code>
-            <CommonButton
-              size="icon-xs"
-              variant="ghost"
-              :aria-label="t('projects.overview.copySuggestion')"
-              data-testid="projects.overview.copySuggestion"
-              @click="copySuggestion"
-            >
-              <Copy class="size-3" />
-            </CommonButton>
-          </div>
-
-          <section class="grid gap-2">
-            <header class="flex items-center gap-2">
-              <h3 class="flex-1 text-sm font-medium">{{ t('projects.environments.title') }}</h3>
-              <CommonButton
-                v-if="draft === null"
-                size="sm"
-                variant="outline"
-                data-testid="projects.overview.editEnvironments"
-                @click="editEnvironments"
+            <CommonTabsList class="self-start">
+              <CommonTabsTrigger value="overview" data-testid="projects.overview.tab.overview">{{
+                t('projects.overview.tab.overview')
+              }}</CommonTabsTrigger>
+              <CommonTabsTrigger value="timeline" data-testid="projects.overview.tab.timeline">{{
+                t('projects.overview.tab.timeline')
+              }}</CommonTabsTrigger>
+            </CommonTabsList>
+            <CommonTabsContent value="overview" class="grid min-h-0 content-start gap-4 overflow-auto pr-1">
+              <CommonAlert
+                v-if="project.missing"
+                variant="destructive"
+                data-testid="projects.overview.missing"
               >
-                <Pencil class="size-3.5" />{{ t('projects.command.editEnvironments') }}
-              </CommonButton>
-            </header>
-            <template v-if="draft !== null">
-              <EnvironmentsEditor v-model="draft" />
-              <div class="flex justify-end gap-2">
+                <CommonAlertTitle>{{ t('projects.overview.missingTitle') }}</CommonAlertTitle>
+                <CommonAlertDescription class="flex items-center gap-2">
+                  <span class="flex-1">{{ t('projects.overview.missingBody') }}</span>
+                  <CommonButton
+                    size="sm"
+                    variant="outline"
+                    data-testid="projects.overview.locate"
+                    @click="locateFolder(ctx, project.id)"
+                  >
+                    <FolderSearch class="size-3.5" />{{ t('projects.overview.locate') }}
+                  </CommonButton>
+                </CommonAlertDescription>
+              </CommonAlert>
+
+              <FileStateBanner :project="project" />
+              <DetectedFacts :facts="project.detected" />
+              <div
+                v-if="envSuggestion"
+                class="flex items-center gap-2 text-xs"
+                data-testid="projects.overview.envSuggestion"
+              >
+                <span class="text-muted-foreground">{{ t('projects.overview.envSuggestion') }}</span>
+                <code class="min-w-0 truncate">{{ envSuggestion }}</code>
                 <CommonButton
-                  size="sm"
-                  variant="outline"
-                  data-testid="projects.environments.cancel"
-                  @click="cancelEdit"
-                  >{{ t('projects.action.cancel') }}</CommonButton
+                  size="icon-xs"
+                  variant="ghost"
+                  :aria-label="t('projects.overview.copySuggestion')"
+                  data-testid="projects.overview.copySuggestion"
+                  @click="copySuggestion"
                 >
-                <CommonButton
-                  size="sm"
-                  :disabled="!environmentsValid(draft)"
-                  data-testid="projects.environments.save"
-                  @click="save"
-                  >{{ t('projects.action.save') }}</CommonButton
-                >
+                  <Copy class="size-3" />
+                </CommonButton>
               </div>
-            </template>
-            <template v-else>
-              <EnvironmentSection
-                v-for="environment in project.environments"
-                :key="environment.key"
-                :project="project"
-                :environment="environment"
-              />
-            </template>
-          </section>
+
+              <section class="grid gap-2">
+                <header class="flex items-center gap-2">
+                  <h3 class="flex-1 text-sm font-medium">{{ t('projects.environments.title') }}</h3>
+                  <CommonButton
+                    v-if="draft === null"
+                    size="sm"
+                    variant="outline"
+                    data-testid="projects.overview.editEnvironments"
+                    @click="editEnvironments"
+                  >
+                    <Pencil class="size-3.5" />{{ t('projects.command.editEnvironments') }}
+                  </CommonButton>
+                </header>
+                <template v-if="draft !== null">
+                  <EnvironmentsEditor v-model="draft" />
+                  <div class="flex justify-end gap-2">
+                    <CommonButton
+                      size="sm"
+                      variant="outline"
+                      data-testid="projects.environments.cancel"
+                      @click="cancelEdit"
+                      >{{ t('projects.action.cancel') }}</CommonButton
+                    >
+                    <CommonButton
+                      size="sm"
+                      :disabled="!environmentsValid(draft)"
+                      data-testid="projects.environments.save"
+                      @click="save"
+                      >{{ t('projects.action.save') }}</CommonButton
+                    >
+                  </div>
+                </template>
+                <template v-else>
+                  <EnvironmentSection
+                    v-for="environment in project.environments"
+                    :key="environment.key"
+                    :project="project"
+                    :environment="environment"
+                  />
+                </template>
+              </section>
+            </CommonTabsContent>
+            <CommonTabsContent value="timeline" class="min-h-0 overflow-auto pr-1">
+              <TimelineTab :project="project" />
+            </CommonTabsContent>
+          </CommonTabs>
         </div>
         <p v-else class="text-muted-foreground text-sm" data-testid="projects.overview.empty">
           {{ t('projects.overview.empty') }}

@@ -1,4 +1,4 @@
-import { defineHandlers } from '../../../server/handlers';
+import { defineHandlers } from '#core/server/handlers';
 import { codeService } from '../service';
 
 // code.environments.* (run-code design §10): the targets the target chip shows, and edits to them.

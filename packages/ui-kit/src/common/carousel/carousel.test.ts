@@ -2,11 +2,11 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerCarousel from '../../ui/carousel/Carousel.vue';
-import InnerCarouselContent from '../../ui/carousel/CarouselContent.vue';
-import InnerCarouselItem from '../../ui/carousel/CarouselItem.vue';
-import InnerCarouselNext from '../../ui/carousel/CarouselNext.vue';
-import InnerCarouselPrevious from '../../ui/carousel/CarouselPrevious.vue';
+import InnerCarousel from '#ui-kit/ui/carousel/Carousel.vue';
+import InnerCarouselContent from '#ui-kit/ui/carousel/CarouselContent.vue';
+import InnerCarouselItem from '#ui-kit/ui/carousel/CarouselItem.vue';
+import InnerCarouselNext from '#ui-kit/ui/carousel/CarouselNext.vue';
+import InnerCarouselPrevious from '#ui-kit/ui/carousel/CarouselPrevious.vue';
 import CommonCarousel from './CommonCarousel.vue';
 import CommonCarouselContent from './CommonCarouselContent.vue';
 import CommonCarouselItem from './CommonCarouselItem.vue';

@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import EmptyState from '../../shared/components/EmptyState.vue';
+import EmptyState from '#app/shared/components/EmptyState.vue';
 import { useShellInternal } from '../use-shell';
 import LazyFeatureComponent from './LazyFeatureComponent.vue';
 

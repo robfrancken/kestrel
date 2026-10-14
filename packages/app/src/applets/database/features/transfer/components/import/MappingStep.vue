@@ -3,7 +3,7 @@ import { CommonLabel, CommonNativeSelect, CommonNativeSelectOption } from '@suit
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import type { ImportWizard } from '../../composables/import-wizard';
+import type { ImportWizard } from '#app/applets/database/features/transfer/composables/import-wizard';
 
 // Step 4: which table column each CSV column fills. Columns left on "Skip" are not imported.
 const props = defineProps<{ wizard: ImportWizard }>();

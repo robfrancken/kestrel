@@ -8,7 +8,7 @@ import {
 import { BUILTIN_THEMES } from '@suite/ui-kit/themes';
 import { computed, onScopeDispose, shallowRef, type ComputedRef } from 'vue';
 
-import { useShell } from '../../../shell/use-shell';
+import { useShell } from '#app/shell/use-shell';
 
 // The themes Settings offers as cards (theming design §3, §5): the thirteen built-ins (design-language design DL3), then
 // the custom themes the core lists, each with its resolved colours and problems. The list is read again whenever a

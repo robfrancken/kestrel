@@ -64,6 +64,13 @@ export default defineConfig([
     languageOptions: { parserOptions: { parser: tseslint.parser } },
   },
   {
+    // Imports climbing two or more folders use the package's #<name>/ prefix. The rule applies only in packages/* and
+    // apps/desktop, so this glob also reaches packages with their own eslint.config.js. Not .js or .mjs: Node runs
+    // those without a bundler, and adds no extensions to subpath-import targets.
+    files: ['**/*.{ts,vue}'],
+    rules: { 'suite/no-deep-relative': 'error' },
+  },
+  {
     // Shipped code logs through the structured logger (spec 04 §7), never console.
     files: ['packages/**/*.{ts,vue}', 'apps/**/*.{ts,vue}'],
     ignores: ['**/test/**', '**/*.test.ts', '**/*.e2e.ts'],

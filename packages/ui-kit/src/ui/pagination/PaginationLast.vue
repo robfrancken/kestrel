@@ -5,7 +5,7 @@ import type { ButtonVariants } from '../button';
 import { ChevronRightIcon } from '@lucide/vue';
 import { reactiveOmit } from '@vueuse/core';
 import { PaginationLast, useForwardProps } from 'reka-ui';
-import { cn } from '../../lib/utils';
+import { cn } from '#ui-kit/lib/utils';
 import { buttonVariants } from '../button';
 
 const props = withDefaults(

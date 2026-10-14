@@ -4,7 +4,7 @@ import type { PinInputInputProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/pin-input/PinInputSlot.vue';
+import Inner from '#ui-kit/ui/pin-input/PinInputSlot.vue';
 
 defineOptions({ name: 'CommonPinInputSlot', inheritAttrs: false });
 const props = defineProps<PinInputInputProps & { class?: HTMLAttributes['class'] }>();

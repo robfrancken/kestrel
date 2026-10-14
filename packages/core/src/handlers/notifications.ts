@@ -1,4 +1,8 @@
-import { pendingHandlers } from '../server/handlers';
+import { runtimeInternals } from '../runtime/internals';
+import { defineHandlers } from '../server/handlers';
 
-// notifications.* (suite principles §7). Owner: F4 (WP 11.4); these reject with UNSUPPORTED until then.
-export default pendingHandlers('11.4', ['notifications.list', 'notifications.markRead']);
+// notifications.* (suite principles §7), onto the notifications service.
+export default defineHandlers({
+  'notifications.list': (_params, { services }) => runtimeInternals(services).notifications.list(),
+  'notifications.markRead': ({ ids }, { services }) => runtimeInternals(services).notifications.markRead(ids),
+});

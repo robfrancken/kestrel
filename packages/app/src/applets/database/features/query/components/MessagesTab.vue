@@ -3,8 +3,8 @@ import { CommonButton } from '@suite/ui-kit';
 import { computed, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import ErrorBlock from '../../../../../shared/components/ErrorBlock.vue';
-import { STATUS_ICONS } from '../../../../../shared/icons';
+import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
+import { STATUS_ICONS } from '#app/shared/icons';
 import { formatCount, formatDuration, snippet } from '../composables/display';
 import type { MessageStatus, StatementMessage } from '../composables/run-events';
 import type { QueryTab } from '../composables/tab-controller';

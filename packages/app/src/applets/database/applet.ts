@@ -1,6 +1,6 @@
 import { Database } from '@lucide/vue';
 
-import { defineApplet } from '../../shell/types';
+import { defineApplet } from '#app/shell/types';
 
 // The database applet (spec 00 §1.1): the first applet. Its features live in ./features/ (spec 03 §5).
 export default defineApplet({

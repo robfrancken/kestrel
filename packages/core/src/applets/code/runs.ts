@@ -9,8 +9,8 @@ import {
   type CodeStatusCode,
 } from '@suite/contracts';
 
-import type { Protection } from '../../runtime/protection';
-import type { CoreServices, OriginPort } from '../../services';
+import type { Protection } from '#core/runtime/protection';
+import type { CoreServices, OriginPort } from '#core/services';
 import type { Runner, RunnerProcess, ResolvedTarget } from './runners/types';
 import { RunnerStartError, within } from './runners/types';
 import { buildScript, CODE_RUN_LIMITS, newMarker } from './script';

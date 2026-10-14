@@ -4,7 +4,7 @@ import type { ListboxGroupProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/command/CommandGroup.vue';
+import Inner from '#ui-kit/ui/command/CommandGroup.vue';
 
 defineOptions({ name: 'CommonCommandGroup', inheritAttrs: false });
 const props = defineProps<

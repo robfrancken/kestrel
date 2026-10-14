@@ -3,6 +3,40 @@ import { CONTRACT_VERSION, suiteError } from '@suite/contracts';
 
 import { DRIVERS } from '../fixtures/drivers';
 import { defineMockHandlers } from '../runtime/define';
+import { projectRecord } from '../runtime/projects';
+import type { MockState } from '../runtime/state';
+
+const outside = () => suiteError('INVALID_INPUT', 'The path leaves the Project folder');
+
+/** `rest` (slash-separated) under `root`; INVALID_INPUT when its `..` segments would leave it. */
+function inside(root: string, rest: string): string {
+  const parts: string[] = [];
+  for (const part of rest.split(/[\\/]+/)) {
+    if (part === '' || part === '.') continue;
+    if (part === '..') {
+      if (parts.pop() === undefined) throw outside();
+    } else parts.push(part);
+  }
+  return [root.replace(/[\\/]+$/, ''), ...parts].join('/');
+}
+
+/** The core's path mapping (editor/open.ts) without its file check: the mock's folders are pretend. */
+function editorPath(
+  mock: MockState,
+  input: { path: string; projectId?: string | undefined; remoteRoot?: string | undefined },
+): string {
+  const absolute = input.path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(input.path);
+  if (input.projectId === undefined) {
+    if (input.remoteRoot !== undefined) throw suiteError('INVALID_INPUT', 'remoteRoot needs a Project');
+    if (!absolute) throw suiteError('INVALID_INPUT', 'A relative path needs a Project');
+    return input.path;
+  }
+  const { rootPath } = projectRecord(mock, input.projectId);
+  const remote = input.remoteRoot?.replace(/\/+$/, '') ?? null;
+  if (remote !== null && (input.path === remote || input.path.startsWith(`${remote}/`)))
+    return inside(rootPath, input.path.slice(remote.length));
+  return absolute ? input.path : inside(rootPath, input.path);
+}
 
 export default defineMockHandlers({
   'app.info': () => ({
@@ -23,8 +57,13 @@ export default defineMockHandlers({
       'Secret storage: mock',
     ].join('\n'),
   }),
-  // Suite principles §5.3. Owner: F4 (WP 11.4); rejects with UNSUPPORTED until then.
-  'app.openInEditor': () => {
-    throw suiteError('UNSUPPORTED', 'The mock core gets app.openInEditor in WP 11.4');
+  // Suite principles §5.3: the mock records the call instead of starting an editor.
+  'app.openInEditor': ({ path, line, column, projectId, remoteRoot }, { mock }) => {
+    if (mock.settings['shell.editorCommand'].trim() === '')
+      throw suiteError('UNSUPPORTED', 'No editor command is set', {
+        hint: 'Settings → General → Editor command',
+      });
+    const file = editorPath(mock, { path, projectId, remoteRoot });
+    mock.editorCalls.push({ path: file, line: line ?? 1, column: column ?? 1 });
   },
 });

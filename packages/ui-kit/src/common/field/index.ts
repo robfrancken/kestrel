@@ -9,5 +9,5 @@ export { default as CommonFieldLegend } from './CommonFieldLegend.vue';
 export { default as CommonFieldSeparator } from './CommonFieldSeparator.vue';
 export { default as CommonFieldSet } from './CommonFieldSet.vue';
 export { default as CommonFieldTitle } from './CommonFieldTitle.vue';
-export { fieldVariants as commonFieldVariants } from '../../ui/field';
-export type { FieldVariants as CommonFieldVariants } from '../../ui/field';
+export { fieldVariants as commonFieldVariants } from '#ui-kit/ui/field';
+export type { FieldVariants as CommonFieldVariants } from '#ui-kit/ui/field';

@@ -3,8 +3,8 @@ import { CommonInput } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import LazyFeatureComponent from '../../../shell/components/LazyFeatureComponent.vue';
-import { useShellInternal } from '../../../shell/use-shell';
+import LazyFeatureComponent from '#app/shell/components/LazyFeatureComponent.vue';
+import { useShellInternal } from '#app/shell/use-shell';
 import { searchSettings, useSettingText } from '../composables/search';
 import { useSettingsUi } from '../composables/state';
 import SettingRow from './controls/SettingRow.vue';

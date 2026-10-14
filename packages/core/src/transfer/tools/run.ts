@@ -3,7 +3,7 @@ import { createInterface } from 'node:readline';
 
 import { suiteError } from '@suite/contracts';
 
-import { killTreeOnAbort, spawnInGroup } from '../../jobs/process-tree';
+import { killTreeOnAbort, spawnInGroup } from '#core/jobs/process-tree';
 import { scrub } from './secrets';
 
 // Running a backup or restore tool as a child process of the core (spec 01 §4.9): its output streams line by line

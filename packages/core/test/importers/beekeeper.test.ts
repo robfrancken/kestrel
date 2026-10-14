@@ -4,8 +4,8 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 
-import { beekeeper } from '../../src/importers/beekeeper';
-import { parseKey } from '../../src/importers/common';
+import { beekeeper } from '#core/importers/beekeeper';
+import { parseKey } from '#core/importers/common';
 import { beekeeperDb, fixture, tempDir } from './helpers';
 
 const read = (file = beekeeperDb()) => beekeeper.read(file, { includeSecrets: false });

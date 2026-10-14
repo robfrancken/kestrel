@@ -5,16 +5,19 @@ import { CommonButton, CommonCheckbox, CommonLabel } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { parseCellText } from '../../../../../shared/edits';
-import { useShell } from '../../../../../shell/use-shell';
-import type { ActiveRow } from '../../../../../shell/types';
+import { parseCellText } from '#app/shared/edits';
+import { otherKeys } from '#app/shared/foreign-keys';
+import { useShell } from '#app/shell/use-shell';
+import type { ActiveRow } from '#app/shell/types';
 import BinaryViewer from './editors/BinaryViewer.vue';
 import ChoiceEditor from './editors/ChoiceEditor.vue';
+import FkPickButton from './FkPickButton.vue';
 import JsonEditor from './editors/JsonEditor.vue';
 import TextEditor from './editors/TextEditor.vue';
 
 // One column of the active row (WP 2.2 item 9): name, type, a NULL toggle and an editor for the kind. Large values
-// load in full through results.cell; binary saves to a file through results.saveCell. Edits go to setValue.
+// load in full through results.cell; binary saves to a file through results.saveCell. Edits go to setValue; a
+// foreign-key field also gets Pick… when the row's owner offers a lookup (database 1.x §3.1).
 const props = defineProps<{ row: ActiveRow; column: GridColumn; index: number }>();
 const shell = useShell();
 const { t } = useI18n();
@@ -35,6 +38,11 @@ const editable = computed(
   () => props.row.editable && props.column.editable !== false && !!props.row.setValue,
 );
 const readOnly = computed(() => !editable.value || large.value !== null);
+/** The owner's foreign-key picker for this column (database 1.x §3.1); null when it is in no key. */
+const lookup = computed(() =>
+  editable.value ? (props.row.foreignKeyLookup?.(props.column.key) ?? null) : null,
+);
+const alsoIn = computed(() => (lookup.value ? otherKeys(lookup.value, props.column.key) : []));
 const error = shallowRef<string | null>(null);
 /** NULL was switched off on a kind with no obvious empty value: the editor waits for one. */
 const unNulled = shallowRef(false);
@@ -177,6 +185,14 @@ async function save(): Promise<void> {
       <span class="text-muted-foreground font-mono text-xs" :data-testid="`${testId}.type`">{{
         column.typeName
       }}</span>
+      <FkPickButton
+        v-if="lookup"
+        :row="row"
+        :lookup="lookup"
+        :column-key="column.key"
+        :value="value"
+        @text="commitText"
+      />
       <label class="text-muted-foreground flex items-center gap-1 text-xs">
         <CommonCheckbox
           :model-value="isNull"
@@ -243,6 +259,13 @@ async function save(): Promise<void> {
       :test-id="`${testId}.value`"
       @commit="commitText"
     />
+    <p
+      v-if="alsoIn.length > 0"
+      class="text-muted-foreground text-xs"
+      :data-testid="`rowDetail.pick.${column.key}.others`"
+    >
+      {{ t('rowDetail.pick.alsoIn', { keys: alsoIn.join(', ') }) }}
+    </p>
     <p v-if="error" class="text-destructive text-xs" role="alert" :data-testid="`${testId}.error`">
       {{ error }}
     </p>

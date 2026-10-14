@@ -4,7 +4,7 @@ import type { HTMLAttributes } from 'vue';
 import { ChevronLeft } from '@lucide/vue';
 import { reactiveOmit } from '@vueuse/core';
 import { CalendarPrev, useForwardProps } from 'reka-ui';
-import { cn } from '../../lib/utils';
+import { cn } from '#ui-kit/lib/utils';
 import { buttonVariants } from '../button';
 
 const props = defineProps<CalendarPrevProps & { class?: HTMLAttributes['class'] }>();

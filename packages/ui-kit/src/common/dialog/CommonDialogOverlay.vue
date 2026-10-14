@@ -4,7 +4,7 @@ import type { DialogOverlayProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/dialog/DialogOverlay.vue';
+import Inner from '#ui-kit/ui/dialog/DialogOverlay.vue';
 
 defineOptions({ name: 'CommonDialogOverlay', inheritAttrs: false });
 const props = defineProps<DialogOverlayProps & { class?: HTMLAttributes['class'] }>();

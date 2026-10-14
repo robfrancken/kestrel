@@ -2,9 +2,9 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerAlert from '../../ui/alert/Alert.vue';
-import InnerAlertDescription from '../../ui/alert/AlertDescription.vue';
-import InnerAlertTitle from '../../ui/alert/AlertTitle.vue';
+import InnerAlert from '#ui-kit/ui/alert/Alert.vue';
+import InnerAlertDescription from '#ui-kit/ui/alert/AlertDescription.vue';
+import InnerAlertTitle from '#ui-kit/ui/alert/AlertTitle.vue';
 import CommonAlert from './CommonAlert.vue';
 import CommonAlertDescription from './CommonAlertDescription.vue';
 import CommonAlertTitle from './CommonAlertTitle.vue';

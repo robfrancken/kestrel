@@ -10,7 +10,7 @@ import {
   CommonAlertDialogTitle,
   CommonAlertDialogTrigger,
   CommonButton,
-} from '../../common';
+} from '#ui-kit/common';
 </script>
 
 <template>

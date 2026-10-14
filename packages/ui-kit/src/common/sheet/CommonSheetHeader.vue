@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/sheet/SheetHeader.vue';
+import Inner from '#ui-kit/ui/sheet/SheetHeader.vue';
 
 defineOptions({ name: 'CommonSheetHeader', inheritAttrs: false });
 const props = defineProps<{ class?: HTMLAttributes['class'] }>();

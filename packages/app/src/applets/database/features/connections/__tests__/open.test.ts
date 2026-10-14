@@ -2,7 +2,7 @@ import { suiteError } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { watch } from 'vue';
 
-import { useConnectionsStore } from '../../../../../shell/stores/connections';
+import { useConnectionsStore } from '#app/shell/stores/connections';
 import { useConnectionsUiStore } from '../stores/ui';
 import {
   byTestId,

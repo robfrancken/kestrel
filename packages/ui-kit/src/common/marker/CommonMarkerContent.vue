@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/marker/MarkerContent.vue';
+import Inner from '#ui-kit/ui/marker/MarkerContent.vue';
 
 interface Props {
   class?: HTMLAttributes['class'];

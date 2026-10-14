@@ -4,7 +4,7 @@ import type { HTMLAttributes } from 'vue';
 import type { ButtonVariants } from '../button';
 import { Primitive } from 'reka-ui';
 import { computed } from 'vue';
-import { cn } from '../../lib/utils';
+import { cn } from '#ui-kit/lib/utils';
 import { buttonVariants } from '../button';
 import { injectQuestionnaireRootContext } from './useQuestionnaire';
 

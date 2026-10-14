@@ -14,8 +14,8 @@ import { useVirtualList } from '@vueuse/core';
 import { computed, nextTick, ref, toRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ICONS } from '../../../../../shared/icons';
-import { useSidebarRowHeight } from '../../../../../shared/row-height';
+import { ICONS } from '#app/shared/icons';
+import { useSidebarRowHeight } from '#app/shared/row-height';
 import type { TreeRow } from '../composables/library';
 
 // The saved-query tree as a flat, virtualized list of rows (role tree). Rows are draggable: drop a query or folder on

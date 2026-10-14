@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonNativeSelect, CommonNativeSelectOptGroup, CommonNativeSelectOption } from '../../common';
+import { CommonNativeSelect, CommonNativeSelectOptGroup, CommonNativeSelectOption } from '#ui-kit/common';
 </script>
 
 <template>

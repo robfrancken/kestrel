@@ -1,7 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { TestApp } from '../../../../../../shell/__tests__/harness';
-import { mountQuery, newTab, settle, until, waitFor } from '../../__tests__/helpers';
+import type { TestApp } from '#app/shell/__tests__/harness';
+import {
+  mountQuery,
+  newTab,
+  settle,
+  until,
+  waitFor,
+} from '#app/applets/database/features/query/__tests__/helpers';
 import { findResultEditing } from '../use-result-editing';
 
 // Mod+S (WP 3.1 acceptance criterion 3): with pending result edits it opens their review; without, it saves the

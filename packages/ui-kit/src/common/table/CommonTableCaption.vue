@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/table/TableCaption.vue';
+import Inner from '#ui-kit/ui/table/TableCaption.vue';
 
 defineOptions({ name: 'CommonTableCaption', inheritAttrs: false });
 const props = defineProps<{

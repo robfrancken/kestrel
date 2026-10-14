@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseJsonc } from '../../src/themes/jsonc';
+import { parseJsonc } from '#core/themes/jsonc';
 
 // Theming design §5: VS Code theme files are JSONC, with comments and trailing commas.
 

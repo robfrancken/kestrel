@@ -1,6 +1,6 @@
 import { Copy, Settings } from '@lucide/vue';
 
-import { defineFeature, type FeatureContext } from '../../shell/types';
+import { defineFeature, type FeatureContext } from '#app/shell/types';
 import SettingsHost from './components/SettingsHost.vue';
 import { createHost, type Host } from './composables/host';
 import { createSettingsUi, type SettingsUi } from './composables/state';

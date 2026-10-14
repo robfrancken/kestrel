@@ -3,7 +3,7 @@ import { CalendarDate } from '@internationalized/date';
 import type { DateRange } from 'reka-ui';
 import { shallowRef } from 'vue';
 
-import { CommonRangeCalendar } from '../../common';
+import { CommonRangeCalendar } from '#ui-kit/common';
 
 const range = shallowRef<DateRange>({
   start: new CalendarDate(2026, 9, 28),

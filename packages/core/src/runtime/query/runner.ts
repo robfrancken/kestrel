@@ -17,8 +17,8 @@ import {
 import type { ExecuteResult } from '@suite/driver-api';
 import { tokenize } from '@suite/sql-tools';
 
-import type { EventBus, Logger, OriginPort, ResultStore, ResultWriter, SafetyGate } from '../../services';
-import type { AppStore } from '../../store/types';
+import type { EventBus, Logger, OriginPort, ResultStore, ResultWriter, SafetyGate } from '#core/services';
+import type { AppStore } from '#core/store/types';
 import type { RuntimeConnectionManager } from '../connection-manager';
 import { notOpenError, type ConnectionRuntime } from '../connection-runtime';
 import { decideEditability, fromRelation, joinsSources, resultSource } from '../editability';

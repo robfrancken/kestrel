@@ -15,7 +15,8 @@ import type { EditorKind } from './validate';
 
 // The open editor, laid over its cell (WP 1.9 item 6). It sits in the pane outside the virtualized rows, so it
 // stays mounted while its row scrolls out and back. Pointer and context-menu events stop here: a click in the
-// editor is not a click on the grid.
+// editor is not a click on the grid. The default slot, when given, is the owner's editor for the column (an
+// `editor-<column key>` slot of the grid) and replaces the built-in one.
 
 defineProps<{ target: EditTarget; labels: GridLabels; left: number; top: number; width: number }>();
 const emit = defineEmits<{ commit: [value: EditValue, move: EditMove]; cancel: [] }>();
@@ -38,8 +39,10 @@ const EDITORS: Record<EditorKind, Component> = {
     @pointerdown.stop
     @contextmenu.stop
   >
+    <slot v-if="$slots.default" />
     <component
       :is="EDITORS[target.kind]"
+      v-else
       :column="target.column"
       :value="target.value"
       :initial-text="target.initialText"

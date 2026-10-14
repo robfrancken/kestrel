@@ -3,7 +3,7 @@
 import type { ComboboxRootEmits, ComboboxRootProps } from 'reka-ui';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/combobox/Combobox.vue';
+import Inner from '#ui-kit/ui/combobox/Combobox.vue';
 
 defineOptions({ name: 'CommonCombobox', inheritAttrs: false });
 const props = defineProps<ComboboxRootProps>();

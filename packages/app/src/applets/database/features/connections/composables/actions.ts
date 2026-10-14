@@ -1,8 +1,8 @@
 import { brand } from '@suite/brand';
 import { toSuiteError, type ConnectionConfig, type ConnectionGroup } from '@suite/contracts';
 
-import { useConnectionsStore } from '../../../../../shell/stores/connections';
-import type { FeatureContext } from '../../../../../shell/types';
+import { useConnectionsStore } from '#app/shell/stores/connections';
+import type { FeatureContext } from '#app/shell/types';
 import { planConnectionMove, planGroupMove, type DropPosition } from '../stores/tree';
 
 // The welcome view's actions on saved connections and groups. Every change goes through the core, then the shell's

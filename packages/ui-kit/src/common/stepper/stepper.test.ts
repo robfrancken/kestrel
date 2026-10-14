@@ -2,13 +2,13 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerStepper from '../../ui/stepper/Stepper.vue';
-import InnerStepperDescription from '../../ui/stepper/StepperDescription.vue';
-import InnerStepperIndicator from '../../ui/stepper/StepperIndicator.vue';
-import InnerStepperItem from '../../ui/stepper/StepperItem.vue';
-import InnerStepperSeparator from '../../ui/stepper/StepperSeparator.vue';
-import InnerStepperTitle from '../../ui/stepper/StepperTitle.vue';
-import InnerStepperTrigger from '../../ui/stepper/StepperTrigger.vue';
+import InnerStepper from '#ui-kit/ui/stepper/Stepper.vue';
+import InnerStepperDescription from '#ui-kit/ui/stepper/StepperDescription.vue';
+import InnerStepperIndicator from '#ui-kit/ui/stepper/StepperIndicator.vue';
+import InnerStepperItem from '#ui-kit/ui/stepper/StepperItem.vue';
+import InnerStepperSeparator from '#ui-kit/ui/stepper/StepperSeparator.vue';
+import InnerStepperTitle from '#ui-kit/ui/stepper/StepperTitle.vue';
+import InnerStepperTrigger from '#ui-kit/ui/stepper/StepperTrigger.vue';
 import CommonStepper from './CommonStepper.vue';
 import CommonStepperDescription from './CommonStepperDescription.vue';
 import CommonStepperIndicator from './CommonStepperIndicator.vue';

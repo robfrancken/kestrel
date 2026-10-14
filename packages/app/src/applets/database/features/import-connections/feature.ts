@@ -1,6 +1,6 @@
-import { useConnectionsStore } from '../../../../shell/stores/connections';
-import { ICONS } from '../../../../shared/icons';
-import { defineFeature, type FeatureContext } from '../../../../shell/types';
+import { useConnectionsStore } from '#app/shell/stores/connections';
+import { ICONS } from '#app/shared/icons';
+import { defineFeature, type FeatureContext } from '#app/shell/types';
 import { closeWizard, openWizard, type WizardContext } from './composables/wizard-host';
 
 // Import connections from other apps (WP 2.8): TablePlus, DBeaver, Beekeeper Studio and Sequel Ace. The connections

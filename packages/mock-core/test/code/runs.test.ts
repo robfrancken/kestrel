@@ -2,9 +2,9 @@ import type { CodeRunEvent, CoreEvents } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { CODE_SCRATCHPAD_IDS } from '../../src/applets/code/fixtures';
-import { cannedRun } from '../../src/applets/code/canned';
-import { PROJECT_IDS } from '../../src/testing';
+import { CODE_SCRATCHPAD_IDS } from '#mock-core/applets/code/fixtures';
+import { cannedRun } from '#mock-core/applets/code/canned';
+import { PROJECT_IDS } from '#mock-core/testing';
 import { setup, until } from '../helpers';
 
 const SHOP = PROJECT_IDS.shop;

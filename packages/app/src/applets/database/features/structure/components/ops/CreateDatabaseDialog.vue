@@ -3,9 +3,9 @@ import type { EngineId, StructureOperation } from '@suite/contracts';
 import { CommonInput, CommonLabel } from '@suite/ui-kit';
 import { computed, reactive, shallowRef } from 'vue';
 
-import { useFeature, useT } from '../../composables/context';
+import { useFeature, useT } from '#app/applets/database/features/structure/composables/context';
 import ReviewDialog from '../ReviewDialog.vue';
-import type { ConnectionLabel } from '../../composables/labels';
+import type { ConnectionLabel } from '#app/applets/database/features/structure/composables/labels';
 
 // Create database (WP 2.4 item 5), with the options the engine's dialect writes: encoding and collation on
 // Postgres, character set and collation on MySQL and MariaDB.

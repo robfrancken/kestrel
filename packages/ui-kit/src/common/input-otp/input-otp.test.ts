@@ -2,10 +2,10 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerInputOTP from '../../ui/input-otp/InputOTP.vue';
-import InnerInputOTPGroup from '../../ui/input-otp/InputOTPGroup.vue';
-import InnerInputOTPSeparator from '../../ui/input-otp/InputOTPSeparator.vue';
-import InnerInputOTPSlot from '../../ui/input-otp/InputOTPSlot.vue';
+import InnerInputOTP from '#ui-kit/ui/input-otp/InputOTP.vue';
+import InnerInputOTPGroup from '#ui-kit/ui/input-otp/InputOTPGroup.vue';
+import InnerInputOTPSeparator from '#ui-kit/ui/input-otp/InputOTPSeparator.vue';
+import InnerInputOTPSlot from '#ui-kit/ui/input-otp/InputOTPSlot.vue';
 import CommonInputOTP from './CommonInputOTP.vue';
 import CommonInputOTPGroup from './CommonInputOTPGroup.vue';
 import CommonInputOTPSeparator from './CommonInputOTPSeparator.vue';

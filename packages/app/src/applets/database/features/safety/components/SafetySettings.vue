@@ -14,8 +14,8 @@ import {
 } from '@suite/ui-kit';
 import { useI18n } from 'vue-i18n';
 
-import { useSettingsStore } from '../../../../../shell/stores/settings';
-import { useShell } from '../../../../../shell/use-shell';
+import { useSettingsStore } from '#app/shell/stores/settings';
+import { useShell } from '#app/shell/use-shell';
 import { LEVELS, levelKey } from '../composables/levels';
 
 // The "Safety" settings section (WP 2.6 item 5): default level per environment, typed confirmation for production.

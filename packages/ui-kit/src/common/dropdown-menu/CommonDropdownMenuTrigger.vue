@@ -3,7 +3,7 @@
 import type { DropdownMenuTriggerProps } from 'reka-ui';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/dropdown-menu/DropdownMenuTrigger.vue';
+import Inner from '#ui-kit/ui/dropdown-menu/DropdownMenuTrigger.vue';
 
 defineOptions({ name: 'CommonDropdownMenuTrigger', inheritAttrs: false });
 const props = defineProps<DropdownMenuTriggerProps>();

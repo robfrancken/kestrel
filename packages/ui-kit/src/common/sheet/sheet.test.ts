@@ -2,14 +2,14 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerSheet from '../../ui/sheet/Sheet.vue';
-import InnerSheetClose from '../../ui/sheet/SheetClose.vue';
-import InnerSheetContent from '../../ui/sheet/SheetContent.vue';
-import InnerSheetDescription from '../../ui/sheet/SheetDescription.vue';
-import InnerSheetFooter from '../../ui/sheet/SheetFooter.vue';
-import InnerSheetHeader from '../../ui/sheet/SheetHeader.vue';
-import InnerSheetTitle from '../../ui/sheet/SheetTitle.vue';
-import InnerSheetTrigger from '../../ui/sheet/SheetTrigger.vue';
+import InnerSheet from '#ui-kit/ui/sheet/Sheet.vue';
+import InnerSheetClose from '#ui-kit/ui/sheet/SheetClose.vue';
+import InnerSheetContent from '#ui-kit/ui/sheet/SheetContent.vue';
+import InnerSheetDescription from '#ui-kit/ui/sheet/SheetDescription.vue';
+import InnerSheetFooter from '#ui-kit/ui/sheet/SheetFooter.vue';
+import InnerSheetHeader from '#ui-kit/ui/sheet/SheetHeader.vue';
+import InnerSheetTitle from '#ui-kit/ui/sheet/SheetTitle.vue';
+import InnerSheetTrigger from '#ui-kit/ui/sheet/SheetTrigger.vue';
 import CommonSheet from './CommonSheet.vue';
 import CommonSheetClose from './CommonSheetClose.vue';
 import CommonSheetContent from './CommonSheetContent.vue';

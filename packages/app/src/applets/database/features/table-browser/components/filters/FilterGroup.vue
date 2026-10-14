@@ -4,8 +4,8 @@ import { CommonButton, CommonCheckbox, CommonNativeSelect, CommonNativeSelectOpt
 import { X } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 
-import { findItem, removeItem } from '../../composables/operators';
-import type { TableTabController } from '../../stores/table-tabs';
+import { findItem, removeItem } from '#app/applets/database/features/table-browser/composables/operators';
+import type { TableTabController } from '#app/applets/database/features/table-browser/stores/table-tabs';
 import FilterCondition from './FilterCondition.vue';
 
 // A group of conditions joined by AND or OR (WP 2.2 item 4); groups nest. The root group can't be disabled or

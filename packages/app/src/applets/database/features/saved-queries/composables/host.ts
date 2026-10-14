@@ -1,7 +1,7 @@
 import type { SavedQuery } from '@suite/contracts';
 import { createApp, inject, type App, type InjectionKey } from 'vue';
 
-import type { FeatureContext } from '../../../../../shell/types';
+import type { FeatureContext } from '#app/shell/types';
 import { createLibrary, type Library } from './library';
 
 // One library per window, shared by the panel and the save dialog, so a save shows up in an open panel. The save

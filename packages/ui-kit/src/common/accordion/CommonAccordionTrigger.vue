@@ -4,7 +4,7 @@ import type { AccordionTriggerProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/accordion/AccordionTrigger.vue';
+import Inner from '#ui-kit/ui/accordion/AccordionTrigger.vue';
 
 defineOptions({ name: 'CommonAccordionTrigger', inheritAttrs: false });
 const props = defineProps<AccordionTriggerProps & { class?: HTMLAttributes['class'] }>();

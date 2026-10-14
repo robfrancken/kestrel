@@ -4,11 +4,11 @@ import { CommonBadge, CommonButton, CommonProgress } from '@suite/ui-kit';
 import { shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import EmptyState from '../../../../../shared/components/EmptyState.vue';
-import ErrorBlock from '../../../../../shared/components/ErrorBlock.vue';
-import ErrorDialog from '../../../../../shared/components/ErrorDialog.vue';
-import type { Failure } from '../../../../../shared/failure';
-import { useShell } from '../../../../../shell/use-shell';
+import EmptyState from '#app/shared/components/EmptyState.vue';
+import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
+import ErrorDialog from '#app/shared/components/ErrorDialog.vue';
+import type { Failure } from '#app/shared/failure';
+import { useShell } from '#app/shell/use-shell';
 import { formatProgress, percent } from '../composables/progress';
 import { useJobsStore, type JobEntry } from '../stores/jobs';
 

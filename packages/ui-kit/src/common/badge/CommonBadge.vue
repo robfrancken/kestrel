@@ -5,13 +5,13 @@
 // variants already draw from tokens. The consumer's class wins (cn).
 import type { PrimitiveProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
-import type { BadgeVariants } from '../../ui/badge';
+import type { BadgeVariants } from '#ui-kit/ui/badge';
 import { useForwardProps } from 'reka-ui';
 import { computed } from 'vue';
 
-import { cn } from '../../lib/utils';
-import { SOFT_DANGER } from '../../lib/variants';
-import Inner from '../../ui/badge/Badge.vue';
+import { cn } from '#ui-kit/lib/utils';
+import { SOFT_DANGER } from '#ui-kit/lib/variants';
+import Inner from '#ui-kit/ui/badge/Badge.vue';
 
 /** Classes over each shadcn variant's. */
 const VARIANTS: Partial<Record<NonNullable<BadgeVariants['variant']>, string>> = {

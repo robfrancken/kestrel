@@ -9,7 +9,10 @@ import {
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { DELIMITERS, type DelimitedState } from '../../composables/export-options';
+import {
+  DELIMITERS,
+  type DelimitedState,
+} from '#app/applets/database/features/transfer/composables/export-options';
 
 // CSV and TSV: delimiter, quote, escape, header, NULL text, line endings and the BOM Excel wants.
 const model = defineModel<DelimitedState>({ required: true });

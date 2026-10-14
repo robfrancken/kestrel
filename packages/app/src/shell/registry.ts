@@ -1,6 +1,7 @@
 import { suiteError, isAppletId } from '@suite/contracts';
 import type { AsyncComponentLoader } from 'vue';
 
+import { checkHandoffCommand } from '../services/handoffs';
 import type {
   AppletDefinition,
   CommandDefinition,
@@ -106,6 +107,7 @@ export function buildRegistry(
     appletOf.feature.set(feature.id, applet);
     for (const command of feature.commands ?? []) {
       claim('command', command.id, feature.id);
+      checkHandoffCommand(command, feature.id);
       commands.set(command.id, command);
       appletOf.command.set(command.id, applet);
     }

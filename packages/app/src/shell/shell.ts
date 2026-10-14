@@ -1,3 +1,4 @@
+import { brand } from '@suite/brand';
 import { suiteError, SuiteErrorException } from '@suite/contracts';
 import type { Pinia } from 'pinia';
 import { computed, shallowRef, watch, watchEffect, type ComputedRef, type Ref } from 'vue';
@@ -10,6 +11,7 @@ import { createCoreConnection, type CoreConnection, type CoreConnector } from '.
 import { createDialogs, type ShellDialogs } from '../services/dialogs';
 import { installKeyboard } from '../services/keyboard';
 import { buildKeymap, type Keymap } from '../services/keybindings';
+import { createLinkService, isAppLink, refuseLinks } from '../services/links';
 import { buildMenuModel, createMenuSync } from '../services/menu';
 import { createPanelService } from '../services/panels';
 import { createActiveRow, createServiceRegistry } from '../services/service-registry';
@@ -135,6 +137,22 @@ export function createShell(options: ShellOptions): Shell {
   const services = createServiceRegistry({
     executionConfirm: { confirm: (request) => dialogs.confirmExecution(request) },
     activeRow: createActiveRow(),
+    linkPresenter: refuseLinks,
+  });
+  const links = createLinkService({
+    scheme: brand.executableName,
+    core: () => core.client,
+    presenter: () => services.get('linkPresenter'),
+    describe: (commandId, payload) => {
+      try {
+        return registry.commands.get(commandId)?.handoff?.describe?.(payload, t) ?? null;
+      } catch {
+        return null;
+      }
+    },
+    clipboard: platform.clipboard,
+    toasts,
+    t,
   });
   const keymap = computed(() =>
     buildKeymap(
@@ -158,6 +176,7 @@ export function createShell(options: ShellOptions): Shell {
     services,
     platform,
     i18n: { t },
+    links,
   };
 
   const disposers: (() => void)[] = [];
@@ -295,6 +314,11 @@ export function createShell(options: ShellOptions): Shell {
     );
     disposers.push(
       platform.onOpenRequest((request) => {
+        // The app's own links (suite principles §5.2) always show the confirmation sheet; anything else is quick connect.
+        if (request.kind === 'url' && isAppLink(request.url, brand.executableName)) {
+          void links.open(request.url, { external: true }).catch(() => undefined);
+          return;
+        }
         if (!commands.exists('connections.quickConnect')) return;
         const url = request.kind === 'url' ? request.url : request.path;
         void commands.execute('connections.quickConnect', { url }).catch(() => undefined);

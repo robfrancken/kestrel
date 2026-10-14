@@ -8,7 +8,7 @@ import {
   CommonCardFooter,
   CommonCardHeader,
   CommonCardTitle,
-} from '../../common';
+} from '#ui-kit/common';
 </script>
 
 <template>

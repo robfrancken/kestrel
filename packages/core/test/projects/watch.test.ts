@@ -5,8 +5,8 @@ import path from 'node:path';
 import { brand } from '@suite/brand';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createProjectWatcher, type ProjectWatcher } from '../../src/projects/watch';
-import { debounce } from '../../src/util/debounce';
+import { createProjectWatcher, type ProjectWatcher } from '#core/projects/watch';
+import { debounce } from '#core/util/debounce';
 
 // Suite integration design §4.1: watching an open Project's folder with fs.watch, debounced.
 

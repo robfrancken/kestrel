@@ -16,7 +16,7 @@ import {
 import { ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { useShell, useShellInternal } from '../../../shell/use-shell';
+import { useShell, useShellInternal } from '#app/shell/use-shell';
 import { describeThemeError, themeFileName, type ImportDraft } from '../composables/theme-actions';
 import ThemeProblems from './ThemeProblems.vue';
 import ThemeSwatch from './ThemeSwatch.vue';

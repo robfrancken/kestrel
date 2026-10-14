@@ -15,9 +15,9 @@ import {
 import { ArrowDown, ArrowUp, GripVertical, KeyRound, Plus, Trash2, Undo2 } from '@lucide/vue';
 import { shallowRef } from 'vue';
 
-import { useT } from '../../composables/context';
-import type { ColumnDraft } from '../../composables/diff';
-import type { StagedEditor } from '../../stores/staged';
+import { useT } from '#app/applets/database/features/structure/composables/context';
+import type { ColumnDraft } from '#app/applets/database/features/structure/composables/diff';
+import type { StagedEditor } from '#app/applets/database/features/structure/stores/staged';
 import DefaultEditor from '../DefaultEditor.vue';
 import TypePicker from '../TypePicker.vue';
 import ChangeMarker from './ChangeMarker.vue';

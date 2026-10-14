@@ -176,6 +176,8 @@ export function createProjectsService(deps: ProjectsDeps): ProjectsService {
       missing,
       fileState: file.state,
       fileError: file.state === 'invalid' ? { message: file.message, line: file.line } : null,
+      // Links name a Project by its file's name (suite principles §5.2); the last valid file's, as for floors.
+      fileName: latest.data.lastGoodFile?.name ?? null,
     };
   };
 

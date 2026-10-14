@@ -10,7 +10,7 @@ import {
 } from '@suite/contracts';
 import type { Introspector } from '@suite/driver-api';
 
-import type { EventBus } from '../../services';
+import type { EventBus } from '#core/services';
 import type { RuntimeConnectionManager } from '../connection-manager';
 import type { ConnectionRuntime } from '../connection-runtime';
 import { SchemaCache, type DropScope, type EntryLevel } from './cache';

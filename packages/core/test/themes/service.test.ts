@@ -22,9 +22,9 @@ import {
 import { BUILTIN_THEMES } from '@suite/ui-kit/themes';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import type { CoreServices } from '../../src/services';
-import { serializeThemeFile } from '../../src/themes/files';
-import { createThemesService, registerThemes, themesOf, type ThemesService } from '../../src/themes/service';
+import type { CoreServices } from '#core/services';
+import { serializeThemeFile } from '#core/themes/files';
+import { createThemesService, registerThemes, themesOf, type ThemesService } from '#core/themes/service';
 import { recordingEvents, recordingLogger } from '../runtime/fakes';
 
 // Theming design §5 and §10: custom theme files in <dataFolder>/themes/, on a real temp folder with recorded events.

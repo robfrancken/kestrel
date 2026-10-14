@@ -4,7 +4,7 @@ import type { ListboxFilterProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/command/CommandInput.vue';
+import Inner from '#ui-kit/ui/command/CommandInput.vue';
 
 defineOptions({ name: 'CommonCommandInput', inheritAttrs: false });
 const props = defineProps<

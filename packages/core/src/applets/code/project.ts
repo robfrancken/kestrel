@@ -1,6 +1,6 @@
 import { suiteError } from '@suite/contracts';
 
-import type { AppStore, ProjectRecord } from '../../store/types';
+import type { AppStore, ProjectRecord } from '#core/store/types';
 
 /** The stored Project; NOT_FOUND for an unknown id. */
 export function projectRecord(store: AppStore, projectId: string): ProjectRecord {

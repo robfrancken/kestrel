@@ -4,8 +4,8 @@ import { CommonResizableHandle, CommonResizablePanel, CommonResizablePanelGroup 
 import { computed, onBeforeUnmount, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import type { TabOf } from '../../../../../shell/types';
-import { useShell } from '../../../../../shell/use-shell';
+import type { TabOf } from '#app/shell/types';
+import { useShell } from '#app/shell/use-shell';
 import { editorKeymapFor } from '../composables/editor-keys';
 import { formatTab } from '../composables/format';
 import type { QueryTabPayload } from '../composables/tab-controller';

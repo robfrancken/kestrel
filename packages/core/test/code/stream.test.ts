@@ -2,7 +2,7 @@ import type { CodeRunEvent } from '@suite/contracts';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { createStreamParser } from '../../src/applets/code/stream';
+import { createStreamParser } from '#core/applets/code/stream';
 
 // Run-code design §3.4: the framed event stream.
 

@@ -3,7 +3,7 @@
 import type { DrawerRootEmits, DrawerRootProps } from 'reka-ui';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/drawer/Drawer.vue';
+import Inner from '#ui-kit/ui/drawer/Drawer.vue';
 
 defineOptions({ name: 'CommonDrawer', inheritAttrs: false });
 const props = defineProps<DrawerRootProps>();

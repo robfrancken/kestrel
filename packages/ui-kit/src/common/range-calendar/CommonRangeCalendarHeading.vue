@@ -4,7 +4,7 @@ import type { RangeCalendarHeadingProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/range-calendar/RangeCalendarHeading.vue';
+import Inner from '#ui-kit/ui/range-calendar/RangeCalendarHeading.vue';
 
 defineOptions({ name: 'CommonRangeCalendarHeading', inheritAttrs: false });
 const props = defineProps<RangeCalendarHeadingProps & { class?: HTMLAttributes['class'] }>();

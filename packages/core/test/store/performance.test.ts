@@ -6,8 +6,8 @@ import { performance } from 'node:perf_hooks';
 import type { HistoryEntry } from '@suite/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { createSqliteStore } from '../../src/store/sqlite';
-import type { AppStore } from '../../src/store/types';
+import { createSqliteStore } from '#core/store/sqlite';
+import type { AppStore } from '#core/store/types';
 import { connection, historyEntry } from './fixtures';
 
 // Spec 01 §4.6: every store call p95 < 5 ms, full-text history search < 50 ms, at 100,000 history entries.

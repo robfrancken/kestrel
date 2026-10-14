@@ -3,7 +3,7 @@ import { CommonDialog, CommonDialogContent, CommonDialogDescription, CommonDialo
 import { watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { useShellInternal } from '../../../shell/use-shell';
+import { useShellInternal } from '#app/shell/use-shell';
 import { useSettingsUi } from '../composables/state';
 import SettingsView from './SettingsView.vue';
 

@@ -1,6 +1,6 @@
 import type { ChildProcess } from 'node:child_process';
 
-import { killProcessTree, spawnInGroup } from '../../../jobs/process-tree';
+import { killProcessTree, spawnInGroup } from '#core/jobs/process-tree';
 import { KILL_WAIT_MS, once, RunnerStartError, within, type Runner, type RunnerProcess } from './types';
 
 // The local target (run-code design §3.3): the interpreter as the leader of its own process group in the run's

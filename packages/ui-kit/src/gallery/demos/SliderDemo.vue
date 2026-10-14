@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonSlider } from '../../common';
+import { CommonSlider } from '#ui-kit/common';
 </script>
 
 <template>

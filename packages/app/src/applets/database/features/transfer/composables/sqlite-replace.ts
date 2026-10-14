@@ -1,7 +1,7 @@
 import { toSuiteError } from '@suite/contracts';
 
-import { useConnectionsStore } from '../../../../../shell/stores/connections';
-import type { FeatureContext } from '../../../../../shell/types';
+import { useConnectionsStore } from '#app/shell/stores/connections';
+import type { FeatureContext } from '#app/shell/types';
 import { useTransferUiStore } from '../stores/ui';
 
 // SQLite "replace with backup" (XFER-4, C2 gap 17). The core replaces the file only while no session uses it, so an

@@ -4,7 +4,7 @@ import {
   CommonInputOTPGroup,
   CommonInputOTPSeparator,
   CommonInputOTPSlot,
-} from '../../common';
+} from '#ui-kit/common';
 </script>
 
 <template>

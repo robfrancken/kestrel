@@ -1,7 +1,7 @@
 import { toast } from 'vue-sonner';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { memoryStorage } from '../../../shell/__tests__/harness';
+import { memoryStorage } from '#app/shell/__tests__/harness';
 import { useProjectsStore } from '../stores/projects';
 import { mountProjects, PROJECT_IDS, settle, until, watchMethods, type TestApp } from './helpers';
 

@@ -5,7 +5,7 @@ import {
   CommonNumberFieldDecrement,
   CommonNumberFieldIncrement,
   CommonNumberFieldInput,
-} from '../../common';
+} from '#ui-kit/common';
 </script>
 
 <template>

@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import Database from 'better-sqlite3';
 
-import type { Logger } from '../../services';
+import type { Logger } from '#core/services';
 
 // The spill database (spec 01 §4.3, §8): one SQLite file per store in `<tempDir>/results-<pid>-<random>/`, created
 // when the first result spills, deleted when the store is disposed or the process exits, and swept at startup when a

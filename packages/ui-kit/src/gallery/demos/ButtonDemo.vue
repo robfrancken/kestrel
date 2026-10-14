@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { RefreshCwIcon } from '@lucide/vue';
 
-import { CommonButton } from '../../common';
+import { CommonButton } from '#ui-kit/common';
 </script>
 
 <template>

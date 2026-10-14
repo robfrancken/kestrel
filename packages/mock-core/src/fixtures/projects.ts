@@ -1,11 +1,20 @@
-import type { ProjectEnvironment, ProjectFacts, ProjectFile, Server } from '@suite/contracts';
+import { brand } from '@suite/brand';
+import {
+  formatDeepLink,
+  type ProjectEnvironment,
+  type ProjectFacts,
+  type ProjectFile,
+  type Server,
+  type SuiteNotification,
+  type TimelineEvent,
+} from '@suite/contracts';
 
 import type { ProjectRecord } from '../runtime/projects';
 import type { MockState } from '../runtime/state';
 import { CONNECTION_IDS } from './connections';
 
 // The folders the mock's fake detector knows (suite integration design §4.6), and the `projects` scenario's Projects,
-// links and Server. shop's project file carries a team floor.
+// links and Server, a few timeline entries for shop and two notifications. shop's project file carries a team floor.
 
 /** What reading a folder's project file found; mirrors the core's ReadResult. */
 export type ReadResultLike =
@@ -161,4 +170,99 @@ export function seedProjects(mock: MockState): void {
     link('production', 'database', 'connection', CONNECTION_IDS.prodEu),
     link('production', 'shared', 'server', SHOP_PROD.id),
   );
+  seedTimeline(mock);
+}
+
+/** A link that reopens shop's timeline, filtered (suite principles §5.2). */
+const timelineLink = (env: string, filter: Record<string, string>): string =>
+  formatDeepLink(
+    { commandId: 'shell.openTimeline', project: 'shop', env, payload: { filter } },
+    brand.executableName,
+  );
+
+/** shop's recent timeline (oldest first) and two notifications, one that reopens an entry. */
+function seedTimeline(mock: MockState): void {
+  const ago = (minutes: number): string => new Date(mock.now().getTime() - minutes * 60_000).toISOString();
+  const event = (minutes: number, fields: Partial<TimelineEvent>): TimelineEvent => ({
+    id: `tl_seed_${minutes}`,
+    projectId: PROJECT_IDS.shop,
+    environmentKey: 'production',
+    applet: 'database',
+    kind: 'approval',
+    outcome: 'approved',
+    summary: '',
+    targetRef: null,
+    actor: { kind: 'user' },
+    rung: null,
+    rungSource: null,
+    at: ago(minutes),
+    link: null,
+    data: {},
+    ...fields,
+  });
+  const events = [
+    event(180, {
+      environmentKey: 'staging',
+      kind: 'structureChange',
+      outcome: 'ok',
+      summary: 'Changed orders (2 statements)',
+      targetRef: CONNECTION_IDS.stagingShop,
+      data: { statements: 2 },
+    }),
+    event(95, {
+      summary: "UPDATE orders SET status = 'shipped' WHERE id = 1042",
+      rung: 'preview',
+      rungSource: 'default',
+      targetRef: 'apr_seed_1',
+      data: { riskClass: 'write', target: 'prod-eu' },
+    }),
+    event(40, {
+      outcome: 'cancelled',
+      summary: 'DROP TABLE sessions',
+      rung: 'typed',
+      rungSource: 'default',
+      targetRef: 'apr_seed_2',
+      link: timelineLink('production', { kind: 'approval' }),
+      data: { riskClass: 'destructive', target: 'prod-eu' },
+    }),
+    event(12, {
+      applet: 'deploy',
+      outcome: 'blocked',
+      summary: 'Deploy main to production',
+      rung: 'block',
+      rungSource: 'team',
+      targetRef: 'apr_seed_3',
+      data: { riskClass: 'deploy', target: 'shop-prod', team: 'production' },
+    }),
+  ];
+  mock.timeline = events.map((e, index) => ({ seq: index + 1, event: e }));
+  const notification = (minutes: number, fields: Partial<SuiteNotification>): SuiteNotification => ({
+    id: `ntf_seed_${minutes}`,
+    applet: 'database',
+    level: 'success',
+    title: '',
+    body: '',
+    at: ago(minutes),
+    read: false,
+    link: null,
+    projectId: null,
+    environmentKey: null,
+    ...fields,
+  });
+  // Newest first.
+  mock.notifications = [
+    notification(30, {
+      level: 'error',
+      title: 'Restore shop-staging from shop.sql failed',
+      body: 'psql failed (exit code 3)',
+      link: timelineLink('staging', {}),
+      projectId: PROJECT_IDS.shop,
+      environmentKey: 'staging',
+    }),
+    notification(120, {
+      title: 'Back up prod-eu to shop.sql finished',
+      body: 'shop backed up with pg_dump',
+      read: true,
+    }),
+  ];
 }

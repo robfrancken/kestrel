@@ -4,7 +4,7 @@ import type { DialogContentEmits, DialogContentProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/dialog/DialogContent.vue';
+import Inner from '#ui-kit/ui/dialog/DialogContent.vue';
 
 defineOptions({ name: 'CommonDialogContent', inheritAttrs: false });
 const props = defineProps<

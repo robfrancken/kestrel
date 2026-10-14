@@ -4,11 +4,11 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { beekeeper } from '../../src/importers/beekeeper';
-import { dbeaver } from '../../src/importers/dbeaver';
-import { IMPORTERS } from '../../src/importers/registry';
-import { sequelAce } from '../../src/importers/sequel-ace';
-import { tableplus } from '../../src/importers/tableplus';
+import { beekeeper } from '#core/importers/beekeeper';
+import { dbeaver } from '#core/importers/dbeaver';
+import { IMPORTERS } from '#core/importers/registry';
+import { sequelAce } from '#core/importers/sequel-ace';
+import { tableplus } from '#core/importers/tableplus';
 import { beekeeperDb, fixture, place, tempDir } from './helpers';
 
 // DBeaver's documented default key for credentials-config.json: AES-128-CBC, the IV in the file's first 16 bytes.

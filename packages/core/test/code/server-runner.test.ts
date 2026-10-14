@@ -4,8 +4,8 @@ import { suiteError } from '@suite/contracts';
 import type { SshProcess, SshSession } from '@suite/ssh';
 import { describe, expect, it, vi } from 'vitest';
 
-import { createServerRunner, remoteKill, serverCommand } from '../../src/applets/code/runners/server';
-import type { RunContext } from '../../src/applets/code/runners/types';
+import { createServerRunner, remoteKill, serverCommand } from '#core/applets/code/runners/server';
+import type { RunContext } from '#core/applets/code/runners/types';
 
 // The server runner (run-code design §3.3) over a fake SSH session.
 

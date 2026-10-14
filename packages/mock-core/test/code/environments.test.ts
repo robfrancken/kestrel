@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { PROJECT_IDS, SAVED_SERVER_IDS } from '../../src/testing';
+import { PROJECT_IDS, SAVED_SERVER_IDS } from '#mock-core/testing';
 import { record, setup } from '../helpers';
 
 const SHOP = PROJECT_IDS.shop;

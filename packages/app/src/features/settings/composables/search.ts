@@ -1,7 +1,7 @@
 import type { SettingKey } from '@suite/contracts';
 import { useI18n } from 'vue-i18n';
 
-import type { SettingsSectionDefinition } from '../../../shell/types';
+import type { SettingsSectionDefinition } from '#app/shell/types';
 
 // Settings search (WP 2.7 item 1): a setting matches when every word of the query appears in its label or its key; a
 // section matches by its title too.

@@ -2,7 +2,7 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards, expectWrapperDefaults } from '../../../test/wrapper-check';
-import InnerTextarea from '../../ui/textarea/Textarea.vue';
+import InnerTextarea from '#ui-kit/ui/textarea/Textarea.vue';
 import CommonTextarea from './CommonTextarea.vue';
 
 describe('textarea wrappers', () => {

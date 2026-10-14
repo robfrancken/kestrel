@@ -1,8 +1,8 @@
 import { defaultSettings, SETTING_KEYS, type SettingKey } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { mountTestApp, type TestApp } from '../../../shell/__tests__/harness';
-import { discoverFeatureLocales, discoverFeatures } from '../../../shell/registry';
+import { mountTestApp, type TestApp } from '#app/shell/__tests__/harness';
+import { discoverFeatureLocales, discoverFeatures } from '#app/shell/registry';
 import { byTestId, openSettings, resetDocument, settle, waitFor } from './helpers';
 
 // WP 2.7 acceptance criterion 1: every key in the settings schema (02 §11) is editable from some section. The app
@@ -15,9 +15,6 @@ const ALLOWED_GAPS: Partial<Record<SettingKey, string>> = {
   'code.phpBinary': '8.4 (run-code C4) adds the code section',
   'protection.confirmTags':
     'retired by 11.3 (suite principles F3), migrated into safety.ladder; kept so old settings files load',
-  'timeline.retention': '11.4 (suite principles F4)',
-  'notifications.os': '11.4 (suite principles F4)',
-  'shell.editorCommand': '11.4 (suite principles F4)',
   'editor.keyBindings': '10.3 (vim) adds it to the Editor section',
 };
 

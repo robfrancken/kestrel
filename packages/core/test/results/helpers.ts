@@ -5,12 +5,8 @@ import path from 'node:path';
 import type { CellValue, ColumnMeta } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 
-import {
-  createResultStore,
-  type ResultLimits,
-  type ResultStoreHandle,
-} from '../../src/runtime/results/store';
-import { silentLogger } from '../../src/server/logger';
+import { createResultStore, type ResultLimits, type ResultStoreHandle } from '#core/runtime/results/store';
+import { silentLogger } from '#core/server/logger';
 
 export const origin: OriginPort = { id: 'test-origin', windowId: null };
 

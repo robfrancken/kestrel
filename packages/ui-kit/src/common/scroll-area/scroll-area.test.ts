@@ -2,8 +2,8 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerScrollArea from '../../ui/scroll-area/ScrollArea.vue';
-import InnerScrollBar from '../../ui/scroll-area/ScrollBar.vue';
+import InnerScrollArea from '#ui-kit/ui/scroll-area/ScrollArea.vue';
+import InnerScrollBar from '#ui-kit/ui/scroll-area/ScrollBar.vue';
 import CommonScrollArea from './CommonScrollArea.vue';
 import CommonScrollBar from './CommonScrollBar.vue';
 

@@ -2,8 +2,8 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards, expectWrapperDefaults } from '../../../test/wrapper-check';
-import InnerKbd from '../../ui/kbd/Kbd.vue';
-import InnerKbdGroup from '../../ui/kbd/KbdGroup.vue';
+import InnerKbd from '#ui-kit/ui/kbd/Kbd.vue';
+import InnerKbdGroup from '#ui-kit/ui/kbd/KbdGroup.vue';
 import CommonKbd from './CommonKbd.vue';
 import CommonKbdGroup from './CommonKbdGroup.vue';
 

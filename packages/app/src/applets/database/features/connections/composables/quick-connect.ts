@@ -1,7 +1,7 @@
 import { toSuiteError } from '@suite/contracts';
 
-import { useConnectionsStore } from '../../../../../shell/stores/connections';
-import type { FeatureContext } from '../../../../../shell/types';
+import { useConnectionsStore } from '#app/shell/stores/connections';
+import type { FeatureContext } from '#app/shell/types';
 import { blankDraft } from '../stores/draft';
 import { useConnectionsUiStore } from '../stores/ui';
 import { openConnection } from './open';

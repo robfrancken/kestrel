@@ -2,15 +2,15 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerTable from '../../ui/table/Table.vue';
-import InnerTableBody from '../../ui/table/TableBody.vue';
-import InnerTableCaption from '../../ui/table/TableCaption.vue';
-import InnerTableCell from '../../ui/table/TableCell.vue';
-import InnerTableEmpty from '../../ui/table/TableEmpty.vue';
-import InnerTableFooter from '../../ui/table/TableFooter.vue';
-import InnerTableHead from '../../ui/table/TableHead.vue';
-import InnerTableHeader from '../../ui/table/TableHeader.vue';
-import InnerTableRow from '../../ui/table/TableRow.vue';
+import InnerTable from '#ui-kit/ui/table/Table.vue';
+import InnerTableBody from '#ui-kit/ui/table/TableBody.vue';
+import InnerTableCaption from '#ui-kit/ui/table/TableCaption.vue';
+import InnerTableCell from '#ui-kit/ui/table/TableCell.vue';
+import InnerTableEmpty from '#ui-kit/ui/table/TableEmpty.vue';
+import InnerTableFooter from '#ui-kit/ui/table/TableFooter.vue';
+import InnerTableHead from '#ui-kit/ui/table/TableHead.vue';
+import InnerTableHeader from '#ui-kit/ui/table/TableHeader.vue';
+import InnerTableRow from '#ui-kit/ui/table/TableRow.vue';
 import CommonTable from './CommonTable.vue';
 import CommonTableBody from './CommonTableBody.vue';
 import CommonTableCaption from './CommonTableCaption.vue';

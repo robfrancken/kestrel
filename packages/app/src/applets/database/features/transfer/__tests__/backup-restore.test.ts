@@ -1,7 +1,7 @@
 import { suiteError, type ConfirmationRequired } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { discoverFeatureLocales, discoverFeatures } from '../../../../../shell/registry';
+import { discoverFeatureLocales, discoverFeatures } from '#app/shell/registry';
 import feature from '../feature';
 import { useJobsStore } from '../stores/jobs';
 import {
@@ -20,7 +20,7 @@ import {
   watchRequests,
   type TestApp,
 } from './helpers';
-import { mountTestApp } from '../../../../../shell/__tests__/harness';
+import { mountTestApp } from '#app/shell/__tests__/harness';
 
 // WP 2.5 item 6: backup and restore dialogs with tool status ("set path…" writes transfer.toolPaths), options per
 // engine, the restore summary and confirmation, SQLite's "open as a new connection", and the settings section.

@@ -18,7 +18,7 @@ import {
 import { computed, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ICONS as SHARED_ICONS } from '../../../../../shared/icons';
+import { ICONS as SHARED_ICONS } from '#app/shared/icons';
 import { highlightRuns } from '../composables/filter';
 import type { TreeRow } from '../composables/tree-model';
 

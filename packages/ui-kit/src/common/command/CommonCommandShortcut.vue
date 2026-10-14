@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/command/CommandShortcut.vue';
+import Inner from '#ui-kit/ui/command/CommandShortcut.vue';
 
 defineOptions({ name: 'CommonCommandShortcut', inheritAttrs: false });
 const props = defineProps<{

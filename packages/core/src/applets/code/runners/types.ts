@@ -1,6 +1,6 @@
 import type { CodeStatusCode } from '@suite/contracts';
 
-import type { OriginPort } from '../../../services';
+import type { OriginPort } from '#core/services';
 
 // Run-code design §3.3 and CM1: a runner starts an interpreter on a target with the script coming on stdin. Runners
 // are language-neutral: they know nothing of PHP beyond the interpreter name and arguments the run manager gives.

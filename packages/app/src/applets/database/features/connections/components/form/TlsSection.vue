@@ -3,7 +3,7 @@ import type { SslConfig } from '@suite/contracts';
 import { CommonLabel, CommonNativeSelect, CommonNativeSelectOption } from '@suite/ui-kit';
 import { useI18n } from 'vue-i18n';
 
-import { useConnectionDraftStore } from '../../stores/draft';
+import { useConnectionDraftStore } from '#app/applets/database/features/connections/stores/draft';
 import FileInput from './FileInput.vue';
 
 // TLS: the mode, and the CA, client-certificate and client-key files (WP 1.11 scope item 2).

@@ -1,6 +1,6 @@
 import { History } from '@lucide/vue';
 
-import { defineFeature, type FeatureContext } from '../../../../shell/types';
+import { defineFeature, type FeatureContext } from '#app/shell/types';
 
 // Searchable query history (WP 2.3 item 7): a right panel over history.search. Opening and inserting an entry go to
 // the query feature by command id (query.openHistoryEntry, query.insertText or query.newTab).

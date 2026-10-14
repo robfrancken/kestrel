@@ -1,4 +1,4 @@
-import type { SettingsSectionDefinition } from '../../../shell/types';
+import type { SettingsSectionDefinition } from '#app/shell/types';
 
 // Settings → Servers (suite integration §5.4), behind `labs.projects` like the rest of the Projects UI.
 export const serversSection: SettingsSectionDefinition = {

@@ -4,7 +4,7 @@ import type { SelectSeparatorProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/select/SelectSeparator.vue';
+import Inner from '#ui-kit/ui/select/SelectSeparator.vue';
 
 defineOptions({ name: 'CommonSelectSeparator', inheritAttrs: false });
 const props = defineProps<SelectSeparatorProps & { class?: HTMLAttributes['class'] }>();

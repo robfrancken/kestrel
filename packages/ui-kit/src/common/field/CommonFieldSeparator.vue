@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/field/FieldSeparator.vue';
+import Inner from '#ui-kit/ui/field/FieldSeparator.vue';
 
 defineOptions({ name: 'CommonFieldSeparator', inheritAttrs: false });
 const props = defineProps<{

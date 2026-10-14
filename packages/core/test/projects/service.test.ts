@@ -5,11 +5,11 @@ import path from 'node:path';
 import type { ProjectLinkRef, ServerDraft, WorkspaceState } from '@suite/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { projectFilePath } from '../../src/projects/file';
-import { createProjectsService, type ProjectsService } from '../../src/projects/service';
-import { silentLogger } from '../../src/server/logger';
-import { createMemoryStore } from '../../src/store/memory';
-import type { AppStore } from '../../src/store/types';
+import { projectFilePath } from '#core/projects/file';
+import { createProjectsService, type ProjectsService } from '#core/projects/service';
+import { silentLogger } from '#core/server/logger';
+import { createMemoryStore } from '#core/store/memory';
+import type { AppStore } from '#core/store/types';
 import { connectionConfig, recordingEvents } from '../runtime/fakes';
 
 // projects.* behaviour (suite integration design §3–§4.1) on real temp folders, a memory store and recorded events.
@@ -106,6 +106,7 @@ describe('projects.create and projects.detect', () => {
       missing: false,
       fileState: 'absent',
       fileError: null,
+      fileName: null,
     });
     expect(changes()).toEqual([{ projectId: project.id, reason: 'record' }]);
     expect(await service.list()).toEqual([project]);
@@ -424,6 +425,19 @@ describe('a project file edited by hand', () => {
       fileError: null,
       environments: [LOCAL],
     });
+  });
+
+  it("reports the file's name as fileName: the valid file's, else the last good one's, else null", async () => {
+    const root = folder('folder-name');
+    putFile(root, JSON.stringify({ version: 1, name: 'shop', environments: [LOCAL] }));
+    const project = await service.create({ rootPath: root, name: 'My shop' });
+    expect(project).toMatchObject({ name: 'My shop', fileName: 'shop' });
+    putFile(root, '{ "version": 1, ');
+    expect(await service.get(project.id)).toMatchObject({ fileState: 'invalid', fileName: 'shop' });
+    putFile(root, JSON.stringify({ version: 1, environments: [LOCAL] }));
+    expect(await service.get(project.id)).toMatchObject({ fileState: 'ok', fileName: null });
+    const plain = await service.create({ rootPath: folder('plain') });
+    expect(plain.fileName).toBeNull();
   });
 
   it('falls back to local environments when an invalid file was never good', async () => {

@@ -1,4 +1,4 @@
-import type { SettingsSectionDefinition } from '../../../shell/types';
+import type { SettingsSectionDefinition } from '#app/shell/types';
 
 // Connections (WP 2.7 item 3).
 export const connectionsSection: SettingsSectionDefinition = {

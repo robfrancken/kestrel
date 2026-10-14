@@ -6,10 +6,10 @@ import type { ColumnDefinition, ObjectRef } from '@suite/contracts';
 import { mariadbDescriptor, mysqlDescriptor } from '@suite/driver-mysql';
 import { postgresDescriptor } from '@suite/driver-postgres';
 
-import { createMemoryStore, silentLogger } from '../../src';
-import { createRuntime } from '../../src/runtime';
-import { runtimeInternals } from '../../src/runtime/internals';
-import { createDriverRegistry } from '../../src/server/drivers';
+import { createMemoryStore, silentLogger } from '#core/index';
+import { createRuntime } from '#core/runtime';
+import { runtimeInternals } from '#core/runtime/internals';
+import { createDriverRegistry } from '#core/server/drivers';
 import { connectionConfig, fakeMain, recordingEvents, windowA } from '../runtime/fakes';
 
 // The 1.6d services against the shared Docker servers (test/env, `pnpm test:env:up`): one runtime per test with a

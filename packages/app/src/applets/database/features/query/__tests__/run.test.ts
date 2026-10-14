@@ -2,7 +2,7 @@ import type { ConfirmationRequired, SafetyOrigin } from '@suite/contracts';
 import { formatSql } from '@suite/sql-tools';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { byTestId, type TestApp } from '../../../../../shell/__tests__/harness';
+import { byTestId, type TestApp } from '#app/shell/__tests__/harness';
 import {
   CONNECTION_IDS,
   controller,

@@ -2,7 +2,7 @@
 import { CommonCheckbox, CommonLabel } from '@suite/ui-kit';
 import { useI18n } from 'vue-i18n';
 
-import type { JsonState } from '../../composables/export-options';
+import type { JsonState } from '#app/applets/database/features/transfer/composables/export-options';
 
 // JSON: one array, optionally pretty-printed.
 const model = defineModel<JsonState>({ required: true });

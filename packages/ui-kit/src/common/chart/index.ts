@@ -4,6 +4,6 @@ export { default as CommonChartLegendContent } from './CommonChartLegendContent.
 export { default as CommonChartTooltipContent } from './CommonChartTooltipContent.vue';
 export { default as CommonChartCrosshair } from './CommonChartCrosshair';
 export { default as CommonChartTooltip } from './CommonChartTooltip';
-export { componentToString as commonComponentToString } from '../../ui/chart';
-export { THEMES as COMMON_THEMES } from '../../ui/chart';
-export type { ChartConfig as CommonChartConfig } from '../../ui/chart';
+export { componentToString as commonComponentToString } from '#ui-kit/ui/chart';
+export { THEMES as COMMON_THEMES } from '#ui-kit/ui/chart';
+export type { ChartConfig as CommonChartConfig } from '#ui-kit/ui/chart';

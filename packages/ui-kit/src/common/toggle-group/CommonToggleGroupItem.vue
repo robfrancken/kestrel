@@ -3,10 +3,10 @@
 import type { VariantProps } from 'class-variance-authority';
 import type { ToggleGroupItemProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
-import type { toggleVariants } from '../../ui/toggle';
+import type { toggleVariants } from '#ui-kit/ui/toggle';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/toggle-group/ToggleGroupItem.vue';
+import Inner from '#ui-kit/ui/toggle-group/ToggleGroupItem.vue';
 
 type ToggleGroupVariants = VariantProps<typeof toggleVariants> & {
   spacing?: number;

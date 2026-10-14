@@ -4,7 +4,7 @@ import type { ComboboxAnchorProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/combobox/ComboboxAnchor.vue';
+import Inner from '#ui-kit/ui/combobox/ComboboxAnchor.vue';
 
 defineOptions({ name: 'CommonComboboxAnchor', inheritAttrs: false });
 const props = defineProps<ComboboxAnchorProps & { class?: HTMLAttributes['class'] }>();

@@ -5,7 +5,7 @@ import { CommonButton } from '@suite/ui-kit';
 import { shallowRef, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { useShell, useShellInternal } from '../../../shell/use-shell';
+import { useShell, useShellInternal } from '#app/shell/use-shell';
 import { changedKeys, exportSettings, parseSettingsFile } from '../composables/export-import';
 
 // Settings export and import (WP 2.7 item 5). Export is a download (under Electron the save dialog asks where);

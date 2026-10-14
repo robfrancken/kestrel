@@ -1,6 +1,6 @@
 // `pnpm ui:check` (runs in CI): fails when an exported shadcn-vue part has no Common* wrapper, when a file
-// outside packages/ui-kit/src/common imports packages/ui-kit/src/ui (spec 03 §2.4), when a "@/" import the
-// shadcn-vue CLI wrote survived `pnpm ui:add`, or when two families export the same prefixed name.
+// outside packages/ui-kit/src/common imports packages/ui-kit/src/ui (spec 03 §2.4), when a "@/" import (the
+// shadcn-vue CLI's default alias) is left under src, or when two families export the same prefixed name.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
@@ -119,10 +119,10 @@ function* codeFiles(dir) {
 }
 
 /**
- * Surviving "@/…" imports under src. The tsconfig alias exists only so the shadcn-vue CLI can find src/ui and
- * src/lib; `pnpm ui:add` rewrites every "@/" import the CLI writes (scripts/relativize.mjs). One left behind
- * still type-checks through that alias while being invisible to the `suite/boundaries` lint rule and to
- * forbiddenImports() below, so it would defeat spec 03 §2.4 until another package bundles ui-kit.
+ * "@/…" imports under src: the shadcn-vue CLI's default alias, say from a snippet pasted from its docs. Nothing
+ * resolves it here (components.json points the CLI's aliases at #ui-kit/…, and `pnpm ui:add` fits what the CLI
+ * writes to the import rule: scripts/relativize.mjs), and the `suite/boundaries` lint rule and forbiddenImports()
+ * below can't see where it points.
  * @param {string} root the ui-kit package root
  * @returns {string[]} problems, one line each
  */
@@ -134,7 +134,7 @@ export function aliasImports(root) {
       if (!specifier.startsWith('@/')) continue;
       problems.push(
         `${label(file, root)}: imports "${specifier}"; the shadcn-vue CLI's "@/" alias must be rewritten ` +
-          'to a relative path (run pnpm ui:add)',
+          'to a relative path or the #ui-kit/ prefix (run pnpm ui:add)',
       );
     }
   }
@@ -164,7 +164,7 @@ export function forbiddenImports(repoRoot, uiKitRoot) {
           const resolved = path.resolve(path.dirname(file), specifier);
           const intoUi = specifier.startsWith('.')
             ? resolved === uiDir || resolved.startsWith(uiDir + path.sep)
-            : /^@suite\/ui-kit\/ui(\/|$)/.test(specifier);
+            : /^(@suite\/ui-kit|#ui-kit)\/ui(\/|$)/.test(specifier);
           if (intoUi) {
             problems.push(
               `${label(file, repoRoot)}: imports "${specifier}"; use the Common* wrappers from @suite/ui-kit`,

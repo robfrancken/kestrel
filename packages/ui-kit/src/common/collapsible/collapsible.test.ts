@@ -2,9 +2,9 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerCollapsible from '../../ui/collapsible/Collapsible.vue';
-import InnerCollapsibleContent from '../../ui/collapsible/CollapsibleContent.vue';
-import InnerCollapsibleTrigger from '../../ui/collapsible/CollapsibleTrigger.vue';
+import InnerCollapsible from '#ui-kit/ui/collapsible/Collapsible.vue';
+import InnerCollapsibleContent from '#ui-kit/ui/collapsible/CollapsibleContent.vue';
+import InnerCollapsibleTrigger from '#ui-kit/ui/collapsible/CollapsibleTrigger.vue';
 import CommonCollapsible from './CommonCollapsible.vue';
 import CommonCollapsibleContent from './CommonCollapsibleContent.vue';
 import CommonCollapsibleTrigger from './CommonCollapsibleTrigger.vue';

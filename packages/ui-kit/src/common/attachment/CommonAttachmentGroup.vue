@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/attachment/AttachmentGroup.vue';
+import Inner from '#ui-kit/ui/attachment/AttachmentGroup.vue';
 
 defineOptions({ name: 'CommonAttachmentGroup', inheritAttrs: false });
 const props = defineProps<{

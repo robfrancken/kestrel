@@ -10,8 +10,8 @@ import {
   settle,
   waitFor,
   type TestApp,
-} from '../../../../../shell/__tests__/harness';
-import { defineFeature } from '../../../../../shell/types';
+} from '#app/shell/__tests__/harness';
+import { defineFeature } from '#app/shell/types';
 import { attach } from '../composables/host';
 import { buildTree, createLibrary } from '../composables/library';
 import feature from '../feature';

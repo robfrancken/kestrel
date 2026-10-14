@@ -17,13 +17,20 @@ no Project commands in the palette, no Settings → Servers.
 - **Settings → Servers** (`sections/servers.ts`): list, create, edit, test and remove Servers.
 - **Prompts** (`composables/prompts.ts`): `confirm` (environment protection) and Server secrets. These work with the
   flag off too; the connections feature ignores them.
+- **Timeline** (suite principles §6, `components/TimelineTab.vue`): the overview's second tab. Approvals, blocks and
+  significant actions on protected environments, newest first, filtered by environment, applet, actor and kind, a page
+  at a time, live from `timeline.appended`; an entry with a link opens it as an in-app link; **Export…** writes Markdown
+  or JSON through `timeline.export`. Test ids `projects.timeline.*`.
 - **Commands:** `projects.open`, `projects.switch` (⌥⌘P / Ctrl+Alt+P), `projects.switchEnvironment` (⌥⌘N / Ctrl+Alt+N),
-  `projects.manage`, `projects.showOverview`, `projects.editEnvironments`.
+  `projects.manage`, `projects.showOverview` (optionally `{ projectId }`), `projects.editEnvironments`, and
+  `shell.openTimeline`: the envelope's Project (else the active one) on the Timeline tab, filtered by the payload's filter
+  and the link's environment; its palette verb is "timeline", and links open it whatever `labs.projects` says.
 
 The dialogs render through the shell's `overlays` hook (`components/ProjectsOverlay.vue`), so they open in any applet
 and without a connection.
 
-Hand-offs: an applet's command with `handoff` (see `shell/types.ts`) shows in the overview for its link kinds, and
-only while the applet its id starts with is present. Running one switches to that applet. The overview can link and
+Hand-offs: an applet's command with `handoff` (see `shell/types.ts`) shows in the overview for its link kinds (or, with
+`kinds: 'environment'`, in each environment's header), and only while the applet its id starts with is present. One on
+the link allowlist that opens with no payload gets **Copy link** (suite principles §5.2). Running one switches to that applet. The overview can link and
 create Database connections (when that applet is present) and Servers; kinds later applets add get pickers when their
 specs say how to list targets.

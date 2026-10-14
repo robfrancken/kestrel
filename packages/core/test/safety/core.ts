@@ -9,8 +9,8 @@ import {
   startCore,
   type CoreHandle,
   type StartCoreOptions,
-} from '../../src';
-import type { OriginPort } from '../../src/services';
+} from '#core/index';
+import type { OriginPort } from '#core/services';
 import { connectionConfig, fakeMain } from '../runtime/fakes';
 
 // A core with one FakeDriver connection, for the safety and query handler tests.

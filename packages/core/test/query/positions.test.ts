@@ -1,7 +1,7 @@
 import { suiteError, toPlainSuiteError } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { toEditorPosition } from '../../src/runtime/query/positions';
+import { toEditorPosition } from '#core/runtime/query/positions';
 
 // Error positions (spec 02 §3): statement-relative → submitted text → editor, via sqlOffset. Offsets and columns are
 // UTF-16 code units, as the editor counts them.

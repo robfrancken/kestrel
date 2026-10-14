@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { defineFeature } from '../../../../../shell/types';
+import { defineFeature } from '#app/shell/types';
 import { byTestId, CONNECTION_IDS, mountConnections, settle, waitFor, type TestApp } from './helpers';
 
 // C2 gap 8 (CONN-8): "Close connection" closes the window's connection, closes its tabs (each tab type asks about

@@ -4,8 +4,8 @@ import type { HTMLAttributes } from 'vue';
 import { useForwardPropsEmits } from 'reka-ui';
 import { computed } from 'vue';
 
-import { cn } from '../../lib/utils';
-import Inner from '../../ui/textarea/Textarea.vue';
+import { cn } from '#ui-kit/lib/utils';
+import Inner from '#ui-kit/ui/textarea/Textarea.vue';
 
 defineOptions({ name: 'CommonTextarea', inheritAttrs: false });
 const props = defineProps<{

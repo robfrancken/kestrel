@@ -3,7 +3,7 @@
 import type { DropdownMenuRootEmits, DropdownMenuRootProps } from 'reka-ui';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/dropdown-menu/DropdownMenu.vue';
+import Inner from '#ui-kit/ui/dropdown-menu/DropdownMenu.vue';
 
 defineOptions({ name: 'CommonDropdownMenu', inheritAttrs: false });
 const props = defineProps<DropdownMenuRootProps>();

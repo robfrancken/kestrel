@@ -47,13 +47,13 @@ Never import `@suite/ui-kit/ui/...` or anything under `src/ui`: the `suite/bound
 
 ## Commands
 
-| Command                                | What it does                                                                                                                                                                            |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm ui:add <component…>`             | Runs the pinned shadcn-vue CLI (`scripts/ui-add.mjs`), rewrites its `@/` imports to relative paths, formats the files, then generates wrappers. Add `--overwrite` to update components. |
-| `pnpm ui:wrap`                         | Regenerates wrappers, family tests and index files from `src/ui`                                                                                                                        |
-| `pnpm ui:check`                        | Fails if a part has no wrapper, or if anything outside `src/common` imports `src/ui` (runs in CI)                                                                                       |
-| `pnpm --filter @suite/ui-kit dev`      | The gallery in a browser, with a theme select (`?theme=<id>`) and density switches                                                                                                      |
-| `pnpm --filter @suite/ui-kit test:web` | The gallery in Chromium in every built-in theme; fails on console errors and saves screenshots                                                                                          |
+| Command                                | What it does                                                                                                                                                                                                                 |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm ui:add <component…>`             | Runs the pinned shadcn-vue CLI (`scripts/ui-add.mjs`), fits its `#ui-kit/` imports to the import rule (relative up to a sibling folder), formats the files, then generates wrappers. Add `--overwrite` to update components. |
+| `pnpm ui:wrap`                         | Regenerates wrappers, family tests and index files from `src/ui`                                                                                                                                                             |
+| `pnpm ui:check`                        | Fails if a part has no wrapper, or if anything outside `src/common` imports `src/ui` (runs in CI)                                                                                                                            |
+| `pnpm --filter @suite/ui-kit dev`      | The gallery in a browser, with a theme select (`?theme=<id>`) and density switches                                                                                                                                           |
+| `pnpm --filter @suite/ui-kit test:web` | The gallery in Chromium in every built-in theme; fails on console errors and saves screenshots                                                                                                                               |
 
 The root `ui:*` scripts call the package scripts.
 

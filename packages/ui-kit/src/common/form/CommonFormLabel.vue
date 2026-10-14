@@ -4,7 +4,7 @@ import type { LabelProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/form/FormLabel.vue';
+import Inner from '#ui-kit/ui/form/FormLabel.vue';
 
 defineOptions({ name: 'CommonFormLabel', inheritAttrs: false });
 const props = defineProps<LabelProps & { class?: HTMLAttributes['class'] }>();

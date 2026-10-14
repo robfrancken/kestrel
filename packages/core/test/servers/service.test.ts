@@ -2,11 +2,11 @@ import type { PromptRequest, PromptResponse, ServerDraft } from '@suite/contract
 import { createEgressGate, memoryLedgerSink } from '@suite/egress';
 import { describe, expect, it } from 'vitest';
 
-import { createPromptManager } from '../../src/runtime/prompts';
-import { createSecretBroker } from '../../src/runtime/secrets';
-import { createDriverRegistry } from '../../src/server/drivers';
-import { createServersService } from '../../src/servers/service';
-import { createMemoryStore } from '../../src/store/memory';
+import { createPromptManager } from '#core/runtime/prompts';
+import { createSecretBroker } from '#core/runtime/secrets';
+import { createDriverRegistry } from '#core/server/drivers';
+import { createServersService } from '#core/servers/service';
+import { createMemoryStore } from '#core/store/memory';
 import { fakeMain, fakeSsh, recordingEvents, recordingLogger, windowA } from '../runtime/fakes';
 
 // servers.* (suite integration design §3.5, §4.2) with a fake @suite/ssh.

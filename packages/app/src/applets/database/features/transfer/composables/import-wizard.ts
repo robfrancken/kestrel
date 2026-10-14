@@ -10,7 +10,7 @@ import {
 } from '@suite/contracts';
 import { computed, shallowRef, type ComputedRef, type ShallowRef } from 'vue';
 
-import type { FeatureContext } from '../../../../../shell/types';
+import type { FeatureContext } from '#app/shell/types';
 import { submitConfirmed } from './confirm';
 import { importStatements } from './import-sql';
 

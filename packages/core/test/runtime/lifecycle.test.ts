@@ -1,9 +1,9 @@
 import { createMemoryPair } from '@suite/rpc';
 import { describe, expect, it, vi } from 'vitest';
 
-import { createMemoryStore, silentLogger, startCore } from '../../src';
-import { closeHooks, onLifecycle, releaseOriginHooks } from '../../src/runtime/lifecycle';
-import type { CoreServices } from '../../src/services';
+import { createMemoryStore, silentLogger, startCore } from '#core/index';
+import { closeHooks, onLifecycle, releaseOriginHooks } from '#core/runtime/lifecycle';
+import type { CoreServices } from '#core/services';
 
 // Applet-agnostic lifecycle hooks: window close and core shutdown.
 

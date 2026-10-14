@@ -21,7 +21,7 @@ import {
   waitFor,
   type TestApp,
 } from './helpers';
-import { defineFeature } from '../../../../../shell/types';
+import { defineFeature } from '#app/shell/types';
 
 // The filter builder (WP 2.2 item 4, DATA-4, acceptance criteria 1 and 2).
 

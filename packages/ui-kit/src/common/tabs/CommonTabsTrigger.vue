@@ -5,8 +5,8 @@ import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 import { computed } from 'vue';
 
-import { cn } from '../../lib/utils';
-import Inner from '../../ui/tabs/TabsTrigger.vue';
+import { cn } from '#ui-kit/lib/utils';
+import Inner from '#ui-kit/ui/tabs/TabsTrigger.vue';
 
 defineOptions({ name: 'CommonTabsTrigger', inheritAttrs: false });
 const props = defineProps<TabsTriggerProps & { class?: HTMLAttributes['class'] }>();

@@ -1,7 +1,7 @@
 import { builtinModules } from 'node:module';
 import path from 'node:path';
 
-import { classify, isTestFile, toRepoRelative } from '../paths.js';
+import { classify, isTestFile, packageName, resolveAlias, toRepoRelative } from '../paths.js';
 import {
   ALLOWED_DEPENDENCIES,
   BROWSER_SAFE,
@@ -16,6 +16,7 @@ const BUILTINS = new Set(builtinModules);
 
 /**
  * @typedef {{ kind: 'electron' } | { kind: 'builtin' } | { kind: 'relative' }
+ *   | { kind: 'alias', name: string, path: string }
  *   | { kind: 'workspace', name: string, subpath: string } | { kind: 'external', name: string }} Target
  */
 
@@ -29,6 +30,8 @@ function describeSource(source) {
   const workspace = /^@suite\/([^/]+)(\/.*)?$/.exec(source);
   if (workspace) return { kind: 'workspace', name: workspace[1] ?? '', subpath: workspace[2] ?? '' };
   if (source.startsWith('.')) return { kind: 'relative' };
+  const alias = resolveAlias(source);
+  if (alias) return { kind: 'alias', ...alias };
   const name = source.startsWith('@')
     ? source.split('/').slice(0, 2).join('/')
     : (source.split('/')[0] ?? source);
@@ -53,6 +56,8 @@ const rule = {
       uiKitInternal:
         'Use the Common* wrappers from @suite/ui-kit; never import shadcn-vue components directly (spec 03 §2.1).',
       relativeCrossPackage: 'Import other workspace packages by name (@suite/...), not by relative path.',
+      foreignAlias:
+        '"{{source}}" uses another package\'s prefix. A package imports its own files as #{{own}}/… and other packages by name (@suite/<name>).',
       appletIsolation:
         'Applets never import each other ({{from}} → {{to}}). Use command ids, shell services or core data (spec 01 §3.3).',
       importsApplet:
@@ -81,6 +86,58 @@ const rule = {
     const ownArea = own.kind === 'package' ? own.area : 'desktop';
     const allowed = ALLOWED_DEPENDENCIES[ownName];
     const test = isTestFile(relative);
+
+    /**
+     * The checks for an import of a file in this repository, by its repository-relative path: a relative import or
+     * one through the package's #<name>/ prefix.
+     * @param {import('estree').Node} node
+     * @param {string | null} resolved
+     */
+    function checkFile(node, resolved) {
+      if (resolved === null) return;
+      const element = classify(resolved);
+      const targetName = packageName(element);
+      if (targetName !== null && targetName !== ownName) {
+        context.report({ node, messageId: 'relativeCrossPackage' });
+        return;
+      }
+      if (element.kind !== 'package') return;
+      const ownApplet = own.kind === 'package' ? own.applet : undefined;
+      if (element.applet !== undefined && element.applet !== ownApplet) {
+        if (ownApplet !== undefined) {
+          context.report({
+            node,
+            messageId: 'appletIsolation',
+            data: { from: ownApplet, to: element.applet },
+          });
+          return;
+        }
+        // contracts aggregates applet catalogs; tests may import what they test.
+        if (ownName !== 'contracts' && !test) {
+          context.report({ node, messageId: 'importsApplet', data: { to: element.applet } });
+          return;
+        }
+      }
+      if (
+        ownName === 'ui-kit' &&
+        element.area === 'ui' &&
+        ownArea !== 'ui' &&
+        ownArea !== 'common' &&
+        !test
+      ) {
+        context.report({ node, messageId: 'uiKitInternal' });
+      } else if (ownName === 'app' && element.area.startsWith('feature:')) {
+        if (ownArea === 'shell') {
+          context.report({ node, messageId: 'shellImportsFeature' });
+        } else if (ownArea.startsWith('feature:') && ownArea !== element.area) {
+          context.report({
+            node,
+            messageId: 'featureIsolation',
+            data: { from: ownArea.slice('feature:'.length), to: element.area.slice('feature:'.length) },
+          });
+        }
+      }
+    }
 
     /**
      * @param {import('estree').Node} node
@@ -130,54 +187,15 @@ const rule = {
           }
           return;
         }
-        case 'relative': {
-          const resolved = toRepoRelative(rootDir, path.resolve(path.dirname(context.filename), source));
-          if (resolved === null) return;
-          const element = classify(resolved);
-          const targetName =
-            element.kind === 'desktop' ? 'desktop' : element.kind === 'package' ? element.name : null;
-          if (targetName !== null && targetName !== ownName) {
-            context.report({ node, messageId: 'relativeCrossPackage' });
-            return;
-          }
-          if (element.kind !== 'package') return;
-          const ownApplet = own.kind === 'package' ? own.applet : undefined;
-          if (element.applet !== undefined && element.applet !== ownApplet) {
-            if (ownApplet !== undefined) {
-              context.report({
-                node,
-                messageId: 'appletIsolation',
-                data: { from: ownApplet, to: element.applet },
-              });
-              return;
-            }
-            // contracts aggregates applet catalogs; tests may import what they test.
-            if (ownName !== 'contracts' && !test) {
-              context.report({ node, messageId: 'importsApplet', data: { to: element.applet } });
-              return;
-            }
-          }
-          if (
-            ownName === 'ui-kit' &&
-            element.area === 'ui' &&
-            ownArea !== 'ui' &&
-            ownArea !== 'common' &&
-            !test
-          ) {
-            context.report({ node, messageId: 'uiKitInternal' });
-          } else if (ownName === 'app' && element.area.startsWith('feature:')) {
-            if (ownArea === 'shell') {
-              context.report({ node, messageId: 'shellImportsFeature' });
-            } else if (ownArea.startsWith('feature:') && ownArea !== element.area) {
-              context.report({
-                node,
-                messageId: 'featureIsolation',
-                data: { from: ownArea.slice('feature:'.length), to: element.area.slice('feature:'.length) },
-              });
-            }
-          }
+        case 'relative':
+          checkFile(node, toRepoRelative(rootDir, path.resolve(path.dirname(context.filename), source)));
           return;
-        }
+        case 'alias':
+          // Subpath imports resolve against the importing file's own package.json, so #<name>/ is always this
+          // package's prefix; it is checked like the relative import of the file it maps to.
+          if (target.name === ownName) checkFile(node, target.path);
+          else context.report({ node, messageId: 'foreignAlias', data: { source, own: ownName } });
+          return;
         case 'external':
           if (ownName === 'contracts' && !test && !CONTRACTS_EXTERNALS.has(target.name)) {
             context.report({ node, messageId: 'contractsExternal', data: { source } });

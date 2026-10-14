@@ -11,7 +11,7 @@ import {
   CommonAttachmentMedia,
   CommonAttachmentTitle,
   CommonAttachmentTrigger,
-} from '../../common';
+} from '#ui-kit/common';
 </script>
 
 <template>

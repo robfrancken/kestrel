@@ -3,7 +3,7 @@
 import type { MenubarSubEmits } from 'reka-ui';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/menubar/MenubarSub.vue';
+import Inner from '#ui-kit/ui/menubar/MenubarSub.vue';
 
 interface MenubarSubRootProps {
   defaultOpen?: boolean;

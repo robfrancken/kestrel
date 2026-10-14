@@ -4,7 +4,7 @@ import type { MenubarSubTriggerProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/menubar/MenubarSubTrigger.vue';
+import Inner from '#ui-kit/ui/menubar/MenubarSubTrigger.vue';
 
 defineOptions({ name: 'CommonMenubarSubTrigger', inheritAttrs: false });
 const props = defineProps<MenubarSubTriggerProps & { class?: HTMLAttributes['class']; inset?: boolean }>();

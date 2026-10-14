@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonAvatar, CommonAvatarFallback, CommonAvatarImage } from '../../common';
+import { CommonAvatar, CommonAvatarFallback, CommonAvatarImage } from '#ui-kit/common';
 
 const pixel =
   'data:image/svg+xml,' +

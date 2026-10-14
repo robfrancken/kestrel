@@ -11,7 +11,7 @@ import { ArrowDown, ArrowUp, Trash2 } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { useConnectionDraftStore } from '../../stores/draft';
+import { useConnectionDraftStore } from '#app/applets/database/features/connections/stores/draft';
 import FileInput from './FileInput.vue';
 import SecretField from './SecretField.vue';
 

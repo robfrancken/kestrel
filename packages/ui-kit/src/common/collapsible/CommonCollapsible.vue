@@ -3,7 +3,7 @@
 import type { CollapsibleRootEmits, CollapsibleRootProps } from 'reka-ui';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/collapsible/Collapsible.vue';
+import Inner from '#ui-kit/ui/collapsible/Collapsible.vue';
 
 defineOptions({ name: 'CommonCollapsible', inheritAttrs: false });
 const props = defineProps<CollapsibleRootProps>();

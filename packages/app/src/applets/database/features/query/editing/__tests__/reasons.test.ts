@@ -3,7 +3,7 @@ import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 import { createI18n } from 'vue-i18n';
 
-import catalog from '../../locales/en.json';
+import catalog from '#app/applets/database/features/query/locales/en.json';
 import NotEditableHint from '../NotEditableHint.vue';
 import { editHint, type EditHint } from '../use-result-editing';
 

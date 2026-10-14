@@ -5,8 +5,8 @@ import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 import { computed } from 'vue';
 
-import { cn } from '../../lib/utils';
-import Inner from '../../ui/select/SelectTrigger.vue';
+import { cn } from '#ui-kit/lib/utils';
+import Inner from '#ui-kit/ui/select/SelectTrigger.vue';
 
 defineOptions({ name: 'CommonSelectTrigger', inheritAttrs: false });
 const props = withDefaults(

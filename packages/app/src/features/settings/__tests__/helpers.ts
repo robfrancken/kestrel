@@ -4,7 +4,7 @@ import { createMemoryPair, type CoreClient, type RpcMessage, type RpcTransport }
 import type { ScenarioName, StorageLike } from '@suite/mock-core';
 import { vi } from 'vitest';
 
-import { fixtureCatalog, fixtureFeature } from '../../../shell/__tests__/fixtures/everything';
+import { fixtureCatalog, fixtureFeature } from '#app/shell/__tests__/fixtures/everything';
 import {
   byTestId,
   memoryStorage,
@@ -12,9 +12,9 @@ import {
   settle,
   waitFor,
   type TestApp,
-} from '../../../shell/__tests__/harness';
-import { mountApp, type MountedApp } from '../../../shell/mount';
-import type { FeatureDefinition } from '../../../shell/types';
+} from '#app/shell/__tests__/harness';
+import { mountApp, type MountedApp } from '#app/shell/mount';
+import type { FeatureDefinition } from '#app/shell/types';
 import settingsFeature from '../feature';
 import settingsCatalog from '../locales/en.json';
 

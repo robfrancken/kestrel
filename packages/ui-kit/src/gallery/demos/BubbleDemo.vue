@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonBubble, CommonBubbleContent, CommonBubbleGroup, CommonBubbleReactions } from '../../common';
+import { CommonBubble, CommonBubbleContent, CommonBubbleGroup, CommonBubbleReactions } from '#ui-kit/common';
 </script>
 
 <template>

@@ -4,7 +4,7 @@ import type { RadioGroupRootEmits, RadioGroupRootProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/radio-group/RadioGroup.vue';
+import Inner from '#ui-kit/ui/radio-group/RadioGroup.vue';
 
 defineOptions({ name: 'CommonRadioGroup', inheritAttrs: false });
 const props = defineProps<RadioGroupRootProps & { class?: HTMLAttributes['class'] }>();

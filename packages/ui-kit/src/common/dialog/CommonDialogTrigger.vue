@@ -3,7 +3,7 @@
 import type { DialogTriggerProps } from 'reka-ui';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/dialog/DialogTrigger.vue';
+import Inner from '#ui-kit/ui/dialog/DialogTrigger.vue';
 
 defineOptions({ name: 'CommonDialogTrigger', inheritAttrs: false });
 const props = defineProps<DialogTriggerProps>();

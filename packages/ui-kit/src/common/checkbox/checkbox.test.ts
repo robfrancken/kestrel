@@ -2,7 +2,7 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerCheckbox from '../../ui/checkbox/Checkbox.vue';
+import InnerCheckbox from '#ui-kit/ui/checkbox/Checkbox.vue';
 import CommonCheckbox from './CommonCheckbox.vue';
 
 describe('checkbox wrappers', () => {

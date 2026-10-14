@@ -4,7 +4,7 @@ import type { ContextMenuLabelProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/context-menu/ContextMenuLabel.vue';
+import Inner from '#ui-kit/ui/context-menu/ContextMenuLabel.vue';
 
 defineOptions({ name: 'CommonContextMenuLabel', inheritAttrs: false });
 const props = defineProps<ContextMenuLabelProps & { class?: HTMLAttributes['class']; inset?: boolean }>();

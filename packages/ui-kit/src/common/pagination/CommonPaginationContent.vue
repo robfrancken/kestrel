@@ -4,7 +4,7 @@ import type { PaginationListProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/pagination/PaginationContent.vue';
+import Inner from '#ui-kit/ui/pagination/PaginationContent.vue';
 
 defineOptions({ name: 'CommonPaginationContent', inheritAttrs: false });
 const props = defineProps<PaginationListProps & { class?: HTMLAttributes['class'] }>();

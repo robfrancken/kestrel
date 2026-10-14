@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/field/FieldLegend.vue';
+import Inner from '#ui-kit/ui/field/FieldLegend.vue';
 
 defineOptions({ name: 'CommonFieldLegend', inheritAttrs: false });
 const props = defineProps<{

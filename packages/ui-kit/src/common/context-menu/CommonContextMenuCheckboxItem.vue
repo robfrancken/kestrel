@@ -4,7 +4,7 @@ import type { ContextMenuCheckboxItemEmits, ContextMenuCheckboxItemProps } from 
 import type { HTMLAttributes } from 'vue';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/context-menu/ContextMenuCheckboxItem.vue';
+import Inner from '#ui-kit/ui/context-menu/ContextMenuCheckboxItem.vue';
 
 defineOptions({ name: 'CommonContextMenuCheckboxItem', inheritAttrs: false });
 const props = defineProps<ContextMenuCheckboxItemProps & { class?: HTMLAttributes['class'] }>();

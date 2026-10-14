@@ -3,12 +3,12 @@ import { createFakeDriver, fakeSql, type DriverDescriptor, type DriverSession } 
 import { createEgressGate, memoryLedgerSink } from '@suite/egress';
 import { describe, expect, it, vi } from 'vitest';
 
-import { createConnectionManager } from '../../src/runtime/connection-manager';
-import { runtimeInternals } from '../../src/runtime/internals';
-import { createPromptManager } from '../../src/runtime/prompts';
-import { createSecretBroker } from '../../src/runtime/secrets';
-import { createDriverRegistry } from '../../src/server/drivers';
-import { createMemoryStore } from '../../src/store/memory';
+import { createConnectionManager } from '#core/runtime/connection-manager';
+import { runtimeInternals } from '#core/runtime/internals';
+import { createPromptManager } from '#core/runtime/prompts';
+import { createSecretBroker } from '#core/runtime/secrets';
+import { createDriverRegistry } from '#core/server/drivers';
+import { createMemoryStore } from '#core/store/memory';
 import {
   connectionConfig,
   fakeMain,

@@ -2,9 +2,9 @@ import { toSuiteError, type MenuId } from '@suite/contracts';
 import { computed, type ComputedRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import type { Failure } from '../../../../../shared/failure';
-import type { MenuContext } from '../../../../../shell/types';
-import { useShellInternal } from '../../../../../shell/use-shell';
+import type { Failure } from '#app/shared/failure';
+import type { MenuContext } from '#app/shell/types';
+import { useShellInternal } from '#app/shell/use-shell';
 
 // Menu contributions the welcome view renders itself (welcomeActions, connectionContext). FeatureContext has no
 // menu API, so this reads the shell's registry, like the native menu does (services/menu.ts).
@@ -48,14 +48,12 @@ export function useMenuEntries(
           run: () => {
             const args = m.args?.(ctx);
             // A localized title above the error's own words (WP 3.6, CONS-3, CONS-16).
-            void shell.commands
-              .run(m.command, args, 'menu')
-              .catch((error: unknown) =>
-                onError({
-                  title: t('connections.menuFailed', { action: label }),
-                  error: toSuiteError(error),
-                }),
-              );
+            void shell.commands.run(m.command, args, 'menu').catch((error: unknown) =>
+              onError({
+                title: t('connections.menuFailed', { action: label }),
+                error: toSuiteError(error),
+              }),
+            );
           },
         };
       });

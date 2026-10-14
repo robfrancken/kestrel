@@ -3,7 +3,7 @@ import type { DrawerContentEmits, DrawerContentProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
 import { DrawerContent, DrawerHandle, DrawerPortal, useForwardPropsEmits } from 'reka-ui';
-import { cn } from '../../lib/utils';
+import { cn } from '#ui-kit/lib/utils';
 import DrawerOverlay from './DrawerOverlay.vue';
 
 defineOptions({

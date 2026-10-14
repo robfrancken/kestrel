@@ -4,7 +4,7 @@ import type { DropdownMenuSeparatorProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/dropdown-menu/DropdownMenuSeparator.vue';
+import Inner from '#ui-kit/ui/dropdown-menu/DropdownMenuSeparator.vue';
 
 defineOptions({ name: 'CommonDropdownMenuSeparator', inheritAttrs: false });
 const props = defineProps<

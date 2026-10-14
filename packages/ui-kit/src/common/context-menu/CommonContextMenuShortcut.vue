@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/context-menu/ContextMenuShortcut.vue';
+import Inner from '#ui-kit/ui/context-menu/ContextMenuShortcut.vue';
 
 defineOptions({ name: 'CommonContextMenuShortcut', inheritAttrs: false });
 const props = defineProps<{

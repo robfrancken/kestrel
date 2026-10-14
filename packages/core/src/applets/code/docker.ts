@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 
-import { locateTool, realFileSystem } from '../../transfer/tools/detect';
+import { locateTool, realFileSystem } from '#core/transfer/tools/detect';
 
 // The docker CLI for detection and the docker runner: PATH, then the usual install folders (a GUI app's PATH is short).
 

@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { GRID_LABEL_KEYS } from '../../../../../shared/grid/labels';
-import { byTestId, type TestApp } from '../../../../../shell/__tests__/harness';
-import { defineFeature } from '../../../../../shell/types';
+import { GRID_LABEL_KEYS } from '#app/shared/grid/labels';
+import { byTestId, type TestApp } from '#app/shell/__tests__/harness';
+import { defineFeature } from '#app/shell/types';
 import type { QueryTab } from '../composables/tab-controller';
 import feature from '../feature';
 import catalog from '../locales/en.json';
-import { mountTestApp } from '../../../../../shell/__tests__/harness';
+import { mountTestApp } from '#app/shell/__tests__/harness';
 import { CONNECTION_IDS, mountQuery, newTab, openAccepting, settle, until, waitFor } from './helpers';
 
 // WP 2.3 item 4 (SQL-4, SQL-5, SQL-14), acceptance criteria 1, 2 and 10: result sub-tabs, Messages, streaming

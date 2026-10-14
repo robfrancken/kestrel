@@ -3,7 +3,7 @@ import { expect } from 'vitest';
 
 import { contract } from './_harness';
 
-// app.* (spec 02 §5.1). Owner: WP 1.7.
+// app.* (spec 02 §5.1). Owner: WP 1.7; app.openInEditor (suite principles §5.3): F4 (WP 11.4).
 
 contract('app', ({ test }) => {
   test('reports versions, platform, data directory and secret storage', async ({ core }) => {
@@ -18,5 +18,13 @@ contract('app', ({ test }) => {
     const { text } = await core.app.diagnostics();
     expect(text).toContain(CONTRACT_VERSION);
     expect(text).toContain('postgres');
+  });
+
+  test('openInEditor answers UNSUPPORTED while no editor command is set', async ({ core }) => {
+    await expect(
+      core.app.openInEditor({ path: '/tmp/suite-no-such-file.php', line: 3 }),
+    ).rejects.toMatchObject({
+      code: 'UNSUPPORTED',
+    });
   });
 });

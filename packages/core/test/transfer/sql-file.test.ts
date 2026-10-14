@@ -6,8 +6,8 @@ import vm from 'node:vm';
 import Database from 'better-sqlite3';
 import { describe, expect, it, vi } from 'vitest';
 
-import { startRunSqlFile } from '../../src/transfer/sql-file/run';
-import { SUMMARY_SQL_CHARS, summarizeSqlFile } from '../../src/transfer/sql-file/summary';
+import { startRunSqlFile } from '#core/transfer/sql-file/run';
+import { SUMMARY_SQL_CHARS, summarizeSqlFile } from '#core/transfer/sql-file/summary';
 import { setupTransfer } from './setup';
 
 // Running SQL files (WP 2.5 item 4, acceptance criteria 4 and 7): the bound confirmation, sequential execution on

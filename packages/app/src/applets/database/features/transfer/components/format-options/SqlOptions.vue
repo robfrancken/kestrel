@@ -2,7 +2,7 @@
 import { CommonCheckbox, CommonInput, CommonLabel } from '@suite/ui-kit';
 import { useI18n } from 'vue-i18n';
 
-import type { SqlState } from '../../composables/export-options';
+import type { SqlState } from '#app/applets/database/features/transfer/composables/export-options';
 
 // SQL INSERTs: rows per statement, an optional CREATE TABLE, and the table name to write. Several tables each write
 // into their own name, so they get no name field (#80).

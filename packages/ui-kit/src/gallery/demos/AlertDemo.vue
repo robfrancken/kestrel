@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonAlert, CommonAlertDescription, CommonAlertTitle } from '../../common';
+import { CommonAlert, CommonAlertDescription, CommonAlertTitle } from '#ui-kit/common';
 </script>
 
 <template>

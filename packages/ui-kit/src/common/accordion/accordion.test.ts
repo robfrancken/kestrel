@@ -2,10 +2,10 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerAccordion from '../../ui/accordion/Accordion.vue';
-import InnerAccordionContent from '../../ui/accordion/AccordionContent.vue';
-import InnerAccordionItem from '../../ui/accordion/AccordionItem.vue';
-import InnerAccordionTrigger from '../../ui/accordion/AccordionTrigger.vue';
+import InnerAccordion from '#ui-kit/ui/accordion/Accordion.vue';
+import InnerAccordionContent from '#ui-kit/ui/accordion/AccordionContent.vue';
+import InnerAccordionItem from '#ui-kit/ui/accordion/AccordionItem.vue';
+import InnerAccordionTrigger from '#ui-kit/ui/accordion/AccordionTrigger.vue';
 import CommonAccordion from './CommonAccordion.vue';
 import CommonAccordionContent from './CommonAccordionContent.vue';
 import CommonAccordionItem from './CommonAccordionItem.vue';

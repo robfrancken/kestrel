@@ -1,7 +1,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import type { CoreServices } from '../../services';
+import type { CoreServices } from '#core/services';
 
 // Passwords for the tools (spec 01 §4.9, WP 2.5 acceptance criterion 9): never on a command line. Postgres tools get
 // PGPASSWORD in their environment; MySQL and MariaDB tools a temporary 0600 option file named by

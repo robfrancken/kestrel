@@ -6,7 +6,7 @@ import yauzl from 'yauzl';
 import yazl from 'yazl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { listVsixThemes, readVsixTheme, VSIX_LIMITS, type VsixTheme } from '../../src/themes/vsix';
+import { listVsixThemes, readVsixTheme, VSIX_LIMITS, type VsixTheme } from '#core/themes/vsix';
 
 // Theming design §5: a .vsix is a zip of which only extension/package.json and the theme files it lists are read,
 // within strict limits, and nothing in it is extracted or run. Archives are built here with yazl; hostile names are

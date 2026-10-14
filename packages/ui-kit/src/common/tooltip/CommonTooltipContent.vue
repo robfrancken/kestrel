@@ -4,7 +4,7 @@ import type { TooltipContentEmits, TooltipContentProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/tooltip/TooltipContent.vue';
+import Inner from '#ui-kit/ui/tooltip/TooltipContent.vue';
 
 defineOptions({ name: 'CommonTooltipContent', inheritAttrs: false });
 const props = defineProps<TooltipContentProps & { class?: HTMLAttributes['class'] }>();

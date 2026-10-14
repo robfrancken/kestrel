@@ -8,8 +8,8 @@ import {
 import type { SqlDialect } from '@suite/driver-api';
 import { classify, splitStatements } from '@suite/sql-tools';
 
-import type { SafetyGate } from '../../services';
-import type { AppStore } from '../../store/types';
+import type { SafetyGate } from '#core/services';
+import type { AppStore } from '#core/store/types';
 import { effectiveLevel } from '../levels';
 import type { Protection } from '../protection';
 import { applyFloor, decide, requiresTypedName, teamFor } from './rules';

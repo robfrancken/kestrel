@@ -3,7 +3,7 @@
 import type { DialogRootEmits, DialogRootProps } from 'reka-ui';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/sheet/Sheet.vue';
+import Inner from '#ui-kit/ui/sheet/Sheet.vue';
 
 defineOptions({ name: 'CommonSheet', inheritAttrs: false });
 const props = defineProps<DialogRootProps>();

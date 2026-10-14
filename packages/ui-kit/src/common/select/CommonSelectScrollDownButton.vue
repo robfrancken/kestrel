@@ -4,7 +4,7 @@ import type { SelectScrollDownButtonProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/select/SelectScrollDownButton.vue';
+import Inner from '#ui-kit/ui/select/SelectScrollDownButton.vue';
 
 defineOptions({ name: 'CommonSelectScrollDownButton', inheritAttrs: false });
 const props = defineProps<SelectScrollDownButtonProps & { class?: HTMLAttributes['class'] }>();

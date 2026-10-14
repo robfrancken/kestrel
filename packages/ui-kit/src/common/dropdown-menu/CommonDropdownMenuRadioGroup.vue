@@ -3,7 +3,7 @@
 import type { DropdownMenuRadioGroupEmits, DropdownMenuRadioGroupProps } from 'reka-ui';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/dropdown-menu/DropdownMenuRadioGroup.vue';
+import Inner from '#ui-kit/ui/dropdown-menu/DropdownMenuRadioGroup.vue';
 
 defineOptions({ name: 'CommonDropdownMenuRadioGroup', inheritAttrs: false });
 const props = defineProps<DropdownMenuRadioGroupProps>();

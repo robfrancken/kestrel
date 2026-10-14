@@ -156,6 +156,18 @@
     "text": "Tables without a primary key or unique key are read-only, and the UI shows why."
   },
   {
+    "id": "DATA-12",
+    "area": "Data grid and table browsing",
+    "title": "Foreign-key value picker",
+    "text": "Foreign-key value picker: editing a foreign-key cell searches the referenced table by its display column or its key, and the picked row fills the whole key. In the grid and the row detail panel. (1.x, [ergonomics spec](../2026-10-14-database-1x-ergonomics-design.md))"
+  },
+  {
+    "id": "DATA-13",
+    "area": "Data grid and table browsing",
+    "title": "Rows that reference a row",
+    "text": "Rows that reference a row: open each referencing table filtered to the rows that point at the selected rows. Counts on request. (1.x, [ergonomics spec](../2026-10-14-database-1x-ergonomics-design.md))"
+  },
+  {
     "id": "SQL-1",
     "area": "SQL editor and query workspace",
     "title": "Query tabs per connection",

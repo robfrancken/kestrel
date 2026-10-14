@@ -7,11 +7,11 @@ import { createFakeDriver } from '@suite/driver-api';
 import { createMainClient, createMainServer, createMemoryPair } from '@suite/rpc';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { createRuntime } from '../../src/runtime';
-import { collectHandlers, loadHandlerModules, type HandlerContext } from '../../src/server/handlers';
-import { createDriverRegistry } from '../../src/server/drivers';
-import type { CoreServices } from '../../src/services';
-import { createMemoryStore } from '../../src/store/memory';
+import { createRuntime } from '#core/runtime';
+import { collectHandlers, loadHandlerModules, type HandlerContext } from '#core/server/handlers';
+import { createDriverRegistry } from '#core/server/drivers';
+import type { CoreServices } from '#core/services';
+import { createMemoryStore } from '#core/store/memory';
 import { connectionConfig, fakeSsh, recordingEvents, recordingLogger, windowA } from '../runtime/fakes';
 
 // egress.ledger and egress.export (suite principles §3.4): the core's rows named after their owners and allowed while

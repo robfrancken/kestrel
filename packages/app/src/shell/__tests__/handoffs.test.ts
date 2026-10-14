@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import databaseApplet from '../../applets/database/applet';
-import { defineFeature, type HandoffArgs } from '../types';
+import databaseApplet from '#app/applets/database/applet';
+import { buildRegistry } from '../registry';
+import { defineFeature, type CommandDefinition, type HandoffArgs } from '../types';
 import { labsApplet, labsCatalog, labsFeature } from './fixtures/labs';
 import { mountTestApp, type TestApp } from './harness';
 
-// Suite integration §5.5, I4 task 4, Review Focus 5: hand-off commands between applets.
+// Suite integration §5.5, I4 task 4, Review Focus 5: hand-off commands between applets. Suite principles §5.1 and F4:
+// a command in HANDOFF_CATALOGUE runs only with an envelope that fits its payload schema.
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -65,10 +67,76 @@ describe('hand-offs', () => {
     received.length = 0;
     app = await mountWithLabs();
     expect(app.shell.workspace.activeApplet).toBe('database');
-    const args = { projectId: 'p1', environmentKey: 'production', targetId: 't1' };
+    const args = { projectId: 'p1', environmentKey: 'production', targetId: 't1', payload: {} };
     await app.shell.featureContext.commands.execute('labs.openThing', args);
     expect(received).toEqual([args]);
     // A suite-wide feature's hand-off: the applet its id starts with comes on screen.
     expect(app.shell.workspace.activeApplet).toBe('labs');
+  });
+});
+
+const timelineRuns: unknown[] = [];
+
+/** Registers a catalogue command (shell.openTimeline's payload: { filter? }), as the projects feature does. */
+const catalogued = (command: Partial<CommandDefinition<unknown>> = {}) =>
+  defineFeature({
+    id: 'catalogued',
+    commands: [
+      {
+        id: 'shell.openTimeline',
+        title: 'labs.run',
+        handoff: { kinds: 'environment', describe: () => 'The timeline' },
+        run: (args) => void timelineRuns.push(args),
+        ...command,
+      },
+    ],
+  });
+
+describe('hand-offs bound to the catalogue', () => {
+  it('runs a catalogue command with its validated envelope, and an empty one without arguments', async () => {
+    timelineRuns.length = 0;
+    app = await mountTestApp({ features: [catalogued()] });
+    const envelope = {
+      projectId: 'p1',
+      environmentKey: 'production',
+      payload: { filter: { kind: 'approval' } },
+    };
+    await app.shell.featureContext.commands.execute('shell.openTimeline', envelope);
+    await app.shell.featureContext.commands.execute('shell.openTimeline');
+    expect(timelineRuns).toEqual([envelope, { payload: {} }]);
+  });
+
+  it.each([
+    ['an unknown payload key', { payload: { bogus: true } }],
+    ['an unknown envelope key', { payload: {}, query: 'x' }],
+    ['a bad filter', { payload: { filter: { kind: 'nope' } } }],
+    ['a bad environment key', { environmentKey: 'Not A Key', payload: {} }],
+    ['no payload', { projectId: 'p1' }],
+  ])('rejects %s with INVALID_INPUT and runs nothing', async (_what, args) => {
+    timelineRuns.length = 0;
+    app = await mountTestApp({ features: [catalogued()] });
+    await expect(app.shell.featureContext.commands.execute('shell.openTimeline', args)).rejects.toMatchObject(
+      {
+        code: 'INVALID_INPUT',
+      },
+    );
+    expect(timelineRuns).toEqual([]);
+  });
+
+  it("a shell hand-off belongs to the whole suite: it's enabled, in the palette and listed for its kinds", async () => {
+    app = await mountTestApp({ features: [catalogued()] });
+    expect(app.shell.commands.enabled('shell.openTimeline')).toBe(true);
+    expect(app.shell.commands.paletteCommands().map((c) => c.id)).toContain('shell.openTimeline');
+    expect(app.shell.commands.handoffsFor('environment').map((c) => c.id)).toEqual(['shell.openTimeline']);
+  });
+
+  it('refuses to register a catalogue command without a hand-off, or a linkable one without describe', () => {
+    const build = (command: Partial<CommandDefinition<unknown>>) => () =>
+      buildRegistry([catalogued(command)], []);
+    expect(build({ handoff: undefined })).toThrow(expect.objectContaining({ code: 'INTERNAL' }));
+    expect(build({ handoff: { kinds: 'environment' } })).toThrow(
+      expect.objectContaining({ code: 'INTERNAL' }),
+    );
+    expect(build({})).not.toThrow();
   });
 });

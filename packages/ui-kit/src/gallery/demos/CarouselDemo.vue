@@ -5,7 +5,7 @@ import {
   CommonCarouselItem,
   CommonCarouselNext,
   CommonCarouselPrevious,
-} from '../../common';
+} from '#ui-kit/common';
 </script>
 
 <template>

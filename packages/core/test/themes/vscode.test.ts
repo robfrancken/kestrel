@@ -5,14 +5,14 @@ import { ENV_TOKENS, UI_TOKENS, type ThemeFile } from '@suite/contracts';
 import { baseFor, BUILTIN_THEMES, validateTheme } from '@suite/ui-kit/themes';
 import { describe, expect, it } from 'vitest';
 
-import { parseJsonc } from '../../src/themes/jsonc';
+import { parseJsonc } from '#core/themes/jsonc';
 import {
   convertVsCodeTheme,
   isNativeThemeFile,
   mergeVsCodeThemes,
   normalizeVsCodeColor,
   type VsCodeTheme,
-} from '../../src/themes/vscode';
+} from '#core/themes/vscode';
 
 // Theming design §5, §10: converting VS Code colour themes, with real MIT themes from microsoft/vscode as fixtures.
 

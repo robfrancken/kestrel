@@ -5,8 +5,13 @@ import { Play, X } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { findItem, operatorsFor, removeItem, valueShape } from '../../composables/operators';
-import type { TableTabController } from '../../stores/table-tabs';
+import {
+  findItem,
+  operatorsFor,
+  removeItem,
+  valueShape,
+} from '#app/applets/database/features/table-browser/composables/operators';
+import type { TableTabController } from '#app/applets/database/features/table-browser/stores/table-tabs';
 import ValueInput from './ValueInput.vue';
 
 // One condition (WP 2.2 item 4): enabled, column, operator (only those valid for the column kind), value, its own

@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/empty/EmptyContent.vue';
+import Inner from '#ui-kit/ui/empty/EmptyContent.vue';
 
 defineOptions({ name: 'CommonEmptyContent', inheritAttrs: false });
 const props = defineProps<{

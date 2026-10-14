@@ -8,8 +8,8 @@ import {
 } from '@suite/contracts';
 import type { Dialect } from '@suite/driver-api';
 
-import { runtimeInternals } from '../../runtime/internals';
-import type { CoreServices, JobHandle } from '../../services';
+import { runtimeInternals } from '#core/runtime/internals';
+import type { CoreServices, JobHandle } from '#core/services';
 import { classifyFor, closeSessionOnAbort, jobSession, throwIfCancelled } from '../common';
 
 // Where exported rows come from (WP 2.5 item 2): a table (Dialect.select with filters and sort, no limit), a query

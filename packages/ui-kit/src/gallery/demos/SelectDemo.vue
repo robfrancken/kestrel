@@ -11,7 +11,7 @@ import {
   CommonSelectSeparator,
   CommonSelectTrigger,
   CommonSelectValue,
-} from '../../common';
+} from '#ui-kit/common';
 </script>
 
 <template>

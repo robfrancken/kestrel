@@ -1,9 +1,9 @@
 import { suiteError } from '@suite/contracts';
 import { createVNode, inject, render, type App, type Component } from 'vue';
 
-import type { Shell } from '../../../shell/shell';
-import { SHELL_KEY } from '../../../shell/use-shell';
-import type { FeatureContext } from '../../../shell/types';
+import type { Shell } from '#app/shell/shell';
+import { SHELL_KEY } from '#app/shell/use-shell';
+import type { FeatureContext } from '#app/shell/types';
 
 // The shell has no place where a suite-wide feature can put a dialog while no connection is open (the welcome view
 // belongs to the connections feature, the status bar only shows with a connection). So the settings feature renders

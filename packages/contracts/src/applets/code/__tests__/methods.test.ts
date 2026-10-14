@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { CODE_METHODS, CORE_METHODS, SCRATCHPAD_CODE_MAX_BYTES } from '../../../index';
+import { CODE_METHODS, CORE_METHODS, SCRATCHPAD_CODE_MAX_BYTES } from '#contracts/index';
 
 // Run-code design §5 and §10.
 describe('code.run params', () => {

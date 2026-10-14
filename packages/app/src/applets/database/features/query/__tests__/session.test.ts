@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { byTestId, type TestApp } from '../../../../../shell/__tests__/harness';
+import { byTestId, type TestApp } from '#app/shell/__tests__/harness';
 import { CONNECTION_IDS, mountQuery, newTab, settle, until, waitFor } from './helpers';
 import type { QueryTab } from '../composables/tab-controller';
 

@@ -4,7 +4,7 @@ import type { ProgressRootProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/progress/Progress.vue';
+import Inner from '#ui-kit/ui/progress/Progress.vue';
 
 defineOptions({ name: 'CommonProgress', inheritAttrs: false });
 const props = defineProps<ProgressRootProps & { class?: HTMLAttributes['class'] }>();

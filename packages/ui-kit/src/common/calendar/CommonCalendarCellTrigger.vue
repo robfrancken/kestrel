@@ -4,7 +4,7 @@ import type { CalendarCellTriggerProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/calendar/CalendarCellTrigger.vue';
+import Inner from '#ui-kit/ui/calendar/CalendarCellTrigger.vue';
 
 defineOptions({ name: 'CommonCalendarCellTrigger', inheritAttrs: false });
 const props = defineProps<CalendarCellTriggerProps & { class?: HTMLAttributes['class'] }>();

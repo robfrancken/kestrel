@@ -2,10 +2,10 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerPinInput from '../../ui/pin-input/PinInput.vue';
-import InnerPinInputGroup from '../../ui/pin-input/PinInputGroup.vue';
-import InnerPinInputSeparator from '../../ui/pin-input/PinInputSeparator.vue';
-import InnerPinInputSlot from '../../ui/pin-input/PinInputSlot.vue';
+import InnerPinInput from '#ui-kit/ui/pin-input/PinInput.vue';
+import InnerPinInputGroup from '#ui-kit/ui/pin-input/PinInputGroup.vue';
+import InnerPinInputSeparator from '#ui-kit/ui/pin-input/PinInputSeparator.vue';
+import InnerPinInputSlot from '#ui-kit/ui/pin-input/PinInputSlot.vue';
 import CommonPinInput from './CommonPinInput.vue';
 import CommonPinInputGroup from './CommonPinInputGroup.vue';
 import CommonPinInputSeparator from './CommonPinInputSeparator.vue';

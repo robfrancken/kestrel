@@ -26,8 +26,8 @@ import { Plus } from '@lucide/vue';
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import ErrorBlock from '../../../shared/components/ErrorBlock.vue';
-import { useShell } from '../../../shell/use-shell';
+import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
+import { useShell } from '#app/shell/use-shell';
 import {
   draftOf,
   emptyServer,

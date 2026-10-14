@@ -3,7 +3,7 @@
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/drawer/DrawerHeader.vue';
+import Inner from '#ui-kit/ui/drawer/DrawerHeader.vue';
 
 defineOptions({ name: 'CommonDrawerHeader', inheritAttrs: false });
 const props = defineProps<{

@@ -13,8 +13,8 @@ import { BUILTIN_THEMES, isBuiltinThemeId } from '@suite/ui-kit/themes';
 import { shallowRef, type ShallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { activeThemeId } from '../../../services/theme';
-import { useShell, useShellInternal } from '../../../shell/use-shell';
+import { activeThemeId } from '#app/services/theme';
+import { useShell, useShellInternal } from '#app/shell/use-shell';
 import { themeDisplayName, type ThemeOption } from './themes';
 
 // The custom-theme actions of Settings → General (theming design §5): Import VS Code theme… (into the preview dialog),

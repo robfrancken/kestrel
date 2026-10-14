@@ -1,8 +1,8 @@
 import type { ConfirmationRequired, ConnectionConfig } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { createMemoryStore } from '../../src';
-import { createSafetyGate, summarize } from '../../src/runtime/safety';
+import { createMemoryStore } from '#core/index';
+import { createSafetyGate, summarize } from '#core/runtime/safety';
 import { connectionConfig } from '../runtime/fakes';
 
 // The safety gate (spec 01 §4.5, 02 §6.3; acceptance criterion 2): check, confirmationFor and their tokens.

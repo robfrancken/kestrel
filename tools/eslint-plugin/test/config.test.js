@@ -78,6 +78,50 @@ describe('eslint.config.js bans raw colours in shipped code (theming design §6)
   });
 });
 
+describe('eslint.config.js enforces suite/no-deep-relative in packages/* and apps/desktop', () => {
+  /**
+   * @param {string} file
+   * @param {string} code
+   */
+  const deepMessages = async (file, code) => {
+    const [result] = await eslint.lintText(code, { filePath: path.join(root, file) });
+    return (result?.messages ?? []).filter((message) => message.ruleId === 'suite/no-deep-relative');
+  };
+
+  it.each([
+    [
+      'packages/app/src/applets/database/__lint_probe__.ts',
+      "import { x } from '../../shell/types';\nexport const y = x;\n",
+    ],
+    [
+      'packages/app/src/applets/database/__lint_probe__.vue',
+      '<script setup lang="ts">\nimport { x } from \'../../shell/types\';\nconst y = x;\n</script>\n',
+    ],
+    // Packages with their own eslint.config.js get it from the root config.
+    [
+      'packages/ui-kit/src/common/button/__lint_probe__.ts',
+      "import { cn } from '../../lib/utils';\nexport const y = cn;\n",
+    ],
+    [
+      'apps/desktop/src/main/menu/__lint_probe__.ts',
+      "import { x } from '../../shared/x';\nexport const y = x;\n",
+    ],
+  ])('reports in %s', async (file, code) => {
+    expect(await deepMessages(file, code)).toHaveLength(1);
+  });
+
+  it.each([
+    ['e2e/specs/a/__lint_probe__.ts', "import { x } from '../../fixtures/app';\nexport const y = x;\n"],
+    // Node runs .mjs files without a bundler, and it adds no extensions to subpath-import targets.
+    [
+      'packages/ui-kit/scripts/a/__lint_probe__.mjs',
+      "import { x } from '../../src/lib/utils.js';\nexport const y = x;\n",
+    ],
+  ])('leaves %s alone', async (file, code) => {
+    expect(await deepMessages(file, code)).toEqual([]);
+  });
+});
+
 describe('eslint.config.js bans raw networking outside @suite/egress (suite principles §3.3)', () => {
   /** @param {string} file */
   const networkMessages = async (file) => {

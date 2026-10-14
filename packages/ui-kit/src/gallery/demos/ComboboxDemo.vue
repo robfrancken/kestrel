@@ -14,7 +14,7 @@ import {
   CommonComboboxSeparator,
   CommonComboboxTrigger,
   CommonComboboxViewport,
-} from '../../common';
+} from '#ui-kit/common';
 
 const engines = ['PostgreSQL', 'MySQL', 'MariaDB', 'SQLite'];
 </script>

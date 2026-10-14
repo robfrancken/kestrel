@@ -4,7 +4,7 @@ import type { ContextMenuItemEmits, ContextMenuItemProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardPropsEmits } from 'reka-ui';
 
-import Inner from '../../ui/context-menu/ContextMenuItem.vue';
+import Inner from '#ui-kit/ui/context-menu/ContextMenuItem.vue';
 
 defineOptions({ name: 'CommonContextMenuItem', inheritAttrs: false });
 const props = defineProps<

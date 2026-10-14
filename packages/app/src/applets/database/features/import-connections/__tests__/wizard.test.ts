@@ -1,12 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import {
-  byTestId,
-  mountTestApp,
-  settle,
-  waitFor,
-  type TestApp,
-} from '../../../../../shell/__tests__/harness';
+import { byTestId, mountTestApp, settle, waitFor, type TestApp } from '#app/shell/__tests__/harness';
 import feature from '../feature';
 import catalog from '../locales/en.json';
 

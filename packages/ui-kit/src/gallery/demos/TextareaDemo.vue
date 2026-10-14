@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonTextarea } from '../../common';
+import { CommonTextarea } from '#ui-kit/common';
 </script>
 
 <template>

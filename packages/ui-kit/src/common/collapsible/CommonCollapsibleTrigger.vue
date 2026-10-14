@@ -3,7 +3,7 @@
 import type { CollapsibleTriggerProps } from 'reka-ui';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/collapsible/CollapsibleTrigger.vue';
+import Inner from '#ui-kit/ui/collapsible/CollapsibleTrigger.vue';
 
 defineOptions({ name: 'CommonCollapsibleTrigger', inheritAttrs: false });
 const props = defineProps<CollapsibleTriggerProps>();

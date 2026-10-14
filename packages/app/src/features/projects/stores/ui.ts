@@ -1,3 +1,4 @@
+import type { TimelineFilter } from '@suite/contracts';
 import { defineStore } from 'pinia';
 import { shallowRef } from 'vue';
 
@@ -8,6 +9,9 @@ export const useProjectsUiStore = defineStore('projects.ui', () => {
   const overview = shallowRef<string | null>(null);
   /** The overview opens on its environment editor. */
   const editingEnvironments = shallowRef(false);
+  /** The overview's tab, and the Timeline tab's filter (suite principles §6). */
+  const tab = shallowRef<'overview' | 'timeline'>('overview');
+  const timelineFilter = shallowRef<TimelineFilter>({});
   /** The folder picked for "Open folder as Project…", while its dialog is open. */
   const openFolder = shallowRef<string | null>(null);
   /** The Project picker's and the environment picker's menus. */
@@ -22,11 +26,23 @@ export const useProjectsUiStore = defineStore('projects.ui', () => {
   function showOverview(projectId: string, environments = false): void {
     overview.value = projectId;
     editingEnvironments.value = environments;
+    tab.value = 'overview';
+  }
+
+  /** shell.openTimeline: the overview of `projectId` on its Timeline tab, filtered. */
+  function showTimeline(projectId: string, filter: TimelineFilter): void {
+    overview.value = projectId;
+    editingEnvironments.value = false;
+    timelineFilter.value = { ...filter };
+    tab.value = 'timeline';
   }
 
   return {
     overview,
     editingEnvironments,
+    tab,
+    timelineFilter,
+    showTimeline,
     openFolder,
     projectMenu,
     environmentMenu,

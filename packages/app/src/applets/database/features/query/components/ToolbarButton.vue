@@ -2,7 +2,7 @@
 import { CommonButton, CommonTooltip, CommonTooltipContent, CommonTooltipTrigger } from '@suite/ui-kit';
 import type { Component } from 'vue';
 
-import ShortcutHint from '../../../../../shared/components/ShortcutHint.vue';
+import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
 
 defineOptions({ inheritAttrs: false });
 

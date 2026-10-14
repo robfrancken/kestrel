@@ -1,8 +1,9 @@
-import type { ObjectRef } from '@suite/contracts';
+import type { HandoffEnvelope, ObjectRef } from '@suite/contracts';
+import { PROJECT_IDS } from '@suite/mock-core/testing';
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { fixtureCatalog, fixtureFeature } from '../../../../../shell/__tests__/fixtures/everything';
+import { fixtureCatalog, fixtureFeature } from '#app/shell/__tests__/fixtures/everything';
 import {
   byTestId,
   CONNECTION_IDS,
@@ -12,8 +13,8 @@ import {
   settle,
   waitFor,
   type TestApp,
-} from '../../../../../shell/__tests__/harness';
-import { defineFeature, type FeatureDefinition } from '../../../../../shell/types';
+} from '#app/shell/__tests__/harness';
+import { defineFeature, type FeatureDefinition } from '#app/shell/types';
 import { pushRecent, recentKey } from '../composables/recent';
 import { createLatestSearch, objectAction } from '../composables/sources';
 import openAnything from '../feature';
@@ -325,5 +326,80 @@ describe('search requests', () => {
     expect(objectAction(ref, (id) => id === 'explorer.showDdl', false)?.command).toBe('explorer.showDdl');
     expect(objectAction({ ...ref, kind: 'sequence' }, () => true, false)?.command).toBe('explorer.showDdl');
     expect(objectAction(ref, () => false, false)).toBeNull();
+  });
+});
+
+describe('the open verb (suite principles §5.4)', () => {
+  const opened: HandoffEnvelope[] = [];
+  /** database.openEnvironmentConnection as the connections feature runs it: opening makes the target active. */
+  const connections = (target: () => TestApp | null) =>
+    defineFeature({
+      id: 'environment-connections',
+      commands: [
+        {
+          id: 'database.openEnvironmentConnection',
+          title: 'fixture.hello',
+          palette: false,
+          run: (args: unknown) => {
+            const envelope = args as HandoffEnvelope;
+            opened.push(envelope);
+            if (envelope.targetId) target()?.shell.workspace.setActiveConnection(envelope.targetId);
+          },
+        },
+      ],
+    });
+  const verb = { projectId: PROJECT_IDS.shop, environmentKey: 'staging', payload: {}, query: 'cust' };
+
+  async function mountVerbs(active: string): Promise<TestApp> {
+    opened.length = 0;
+    const mounted = await mountTestApp({
+      scenario: 'projects',
+      features: [
+        { feature: openAnything, applet: 'database' },
+        { feature: connections(() => app), applet: 'database' },
+      ],
+      catalogs: [catalog, fixtureCatalog],
+    });
+    await openConnection(mounted, active);
+    return mounted;
+  }
+
+  it("searches the environment's connection when it is the window's", async () => {
+    app = await mountVerbs(CONNECTION_IDS.stagingShop);
+    await app.shell.commands.execute('openAnything.show', verb);
+    await waitFor('openAnything.input');
+    expect(input().value).toBe('cust');
+    expect(opened).toEqual([]);
+  });
+
+  it("opens the environment's connection first when the window shows another", async () => {
+    app = await mountVerbs(CONNECTION_IDS.localSqlite);
+    await app.shell.commands.execute('openAnything.show', verb);
+    expect(opened).toEqual([
+      {
+        projectId: PROJECT_IDS.shop,
+        environmentKey: 'staging',
+        targetId: CONNECTION_IDS.stagingShop,
+        payload: {},
+      },
+    ]);
+    await waitFor('openAnything.input');
+    expect(input().value).toBe('cust');
+    expect(app.shell.workspace.activeConnectionId).toBe(CONNECTION_IDS.stagingShop);
+  });
+
+  it('never picks one of several linked connections: the hand-off asks, and nothing is searched', async () => {
+    app = await mountVerbs(CONNECTION_IDS.localSqlite);
+    await app.shell.core.client.projects.link({
+      projectId: PROJECT_IDS.shop,
+      environmentKey: 'staging',
+      applet: 'database',
+      kind: 'connection',
+      targetId: CONNECTION_IDS.devMaria,
+    });
+    await app.shell.commands.execute('openAnything.show', verb);
+    await settle();
+    expect(opened).toEqual([{ projectId: PROJECT_IDS.shop, environmentKey: 'staging', payload: {} }]);
+    expect(byTestId('openAnything.input')).toBeNull();
   });
 });

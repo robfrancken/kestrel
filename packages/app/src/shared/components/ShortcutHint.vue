@@ -2,8 +2,8 @@
 import { CommonKbd } from '@suite/ui-kit';
 import { computed } from 'vue';
 
-import { formatChord } from '../../services/keybindings';
-import { useShellInternal } from '../../shell/use-shell';
+import { formatChord } from '#app/services/keybindings';
+import { useShellInternal } from '#app/shell/use-shell';
 
 // A command's current shortcut, after the user's overrides, in the platform's style (⇧⌘P or Ctrl+Shift+P).
 const props = defineProps<{ commandId: string }>();

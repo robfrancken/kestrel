@@ -3,7 +3,7 @@
 import type { DrawerTriggerProps } from 'reka-ui';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/drawer/DrawerTrigger.vue';
+import Inner from '#ui-kit/ui/drawer/DrawerTrigger.vue';
 
 defineOptions({ name: 'CommonDrawerTrigger', inheritAttrs: false });
 const props = defineProps<DrawerTriggerProps>();

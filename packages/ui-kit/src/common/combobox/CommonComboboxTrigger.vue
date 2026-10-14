@@ -4,7 +4,7 @@ import type { ComboboxTriggerProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/combobox/ComboboxTrigger.vue';
+import Inner from '#ui-kit/ui/combobox/ComboboxTrigger.vue';
 
 defineOptions({ name: 'CommonComboboxTrigger', inheritAttrs: false });
 const props = defineProps<ComboboxTriggerProps & { class?: HTMLAttributes['class'] }>();

@@ -1,6 +1,6 @@
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
 
-import { spawnInGroup } from '../../../jobs/process-tree';
+import { spawnInGroup } from '#core/jobs/process-tree';
 import { composeArgs, dockerBinary, runCommand, type CommandResult } from '../docker';
 import { childProcess, spawned } from './local';
 import { RunnerStartError, shellQuote, type Runner } from './types';

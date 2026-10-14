@@ -2,9 +2,9 @@
 import { describe, it } from 'vitest';
 
 import { expectWrapperForwards } from '../../../test/wrapper-check';
-import InnerChartContainer from '../../ui/chart/ChartContainer.vue';
-import InnerChartLegendContent from '../../ui/chart/ChartLegendContent.vue';
-import InnerChartTooltipContent from '../../ui/chart/ChartTooltipContent.vue';
+import InnerChartContainer from '#ui-kit/ui/chart/ChartContainer.vue';
+import InnerChartLegendContent from '#ui-kit/ui/chart/ChartLegendContent.vue';
+import InnerChartTooltipContent from '#ui-kit/ui/chart/ChartTooltipContent.vue';
 import { VisCrosshair as InnerChartCrosshair } from '@unovis/vue';
 import { VisTooltip as InnerChartTooltip } from '@unovis/vue';
 import CommonChartContainer from './CommonChartContainer.vue';

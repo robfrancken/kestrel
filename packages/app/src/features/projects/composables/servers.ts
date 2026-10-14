@@ -8,7 +8,7 @@ import {
   type SuiteError,
 } from '@suite/contracts';
 
-import type { FeatureContext } from '../../../shell/types';
+import type { FeatureContext } from '#app/shell/types';
 
 // Settings → Servers and the overview's Server form (suite integration §3.5, §5.4). Secrets are never typed here:
 // the core asks for them when it connects (a Server-secret prompt) and stores them if the user says so.

@@ -4,7 +4,7 @@ import type { CalendarPrevProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { useForwardProps } from 'reka-ui';
 
-import Inner from '../../ui/calendar/CalendarPrevButton.vue';
+import Inner from '#ui-kit/ui/calendar/CalendarPrevButton.vue';
 
 defineOptions({ name: 'CommonCalendarPrevButton', inheritAttrs: false });
 const props = defineProps<CalendarPrevProps & { class?: HTMLAttributes['class'] }>();
