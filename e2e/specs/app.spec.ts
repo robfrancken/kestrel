@@ -310,8 +310,6 @@ test('the settings UI covers every setting', { tag: ['@APP-8'] }, async ({ page,
     'timeline.retention', // these three arrive with WP 11.4 (suite principles F4)
     'notifications.os',
     'shell.editorCommand',
-    'appearance.shape', // the shape and reduced-motion controls arrive with WP 12.2 (design language D2)
-    'appearance.reducedMotion',
   ]);
   const keys = Object.keys(await core.settings.get())
     .filter((key) => !notYetEditable.has(key))

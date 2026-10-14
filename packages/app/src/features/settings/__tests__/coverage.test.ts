@@ -18,8 +18,6 @@ const ALLOWED_GAPS: Partial<Record<SettingKey, string>> = {
   'timeline.retention': '11.4 (suite principles F4)',
   'notifications.os': '11.4 (suite principles F4)',
   'shell.editorCommand': '11.4 (suite principles F4)',
-  'appearance.shape': '12.2 (design language D2) adds the shape and reduced-motion controls',
-  'appearance.reducedMotion': '12.2 (design language D2) adds the shape and reduced-motion controls',
 };
 
 let app: TestApp | null = null;

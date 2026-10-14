@@ -82,6 +82,24 @@ describe('applyTheme', () => {
     stop();
   });
 
+  it('applies shape and reduced motion, and switches them live (design-language design §2.3, §2.4)', async () => {
+    fakeColorScheme(false);
+    const root = document.createElement('div');
+    const settings = settingsWith();
+    const stop = applyTheme(settings, deps(), root);
+    expect(root.dataset['shape']).toBe('crisp');
+    expect(root.hasAttribute('data-reduced-motion')).toBe(false);
+    settings.value = { ...settings.value, 'appearance.shape': 'soft', 'appearance.reducedMotion': true };
+    await nextTick();
+    expect(root.dataset['shape']).toBe('soft');
+    expect(root.hasAttribute('data-reduced-motion')).toBe(true);
+    settings.value = { ...settings.value, 'appearance.shape': 'crisp', 'appearance.reducedMotion': false };
+    await nextTick();
+    expect(root.dataset['shape']).toBe('crisp');
+    expect(root.hasAttribute('data-reduced-motion')).toBe(false);
+    stop();
+  });
+
   it('applies Graphite Light, or Graphite on a dark OS, by default (design-language design DL1)', () => {
     const scheme = fakeColorScheme(false);
     const root = document.createElement('div');

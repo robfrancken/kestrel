@@ -9,8 +9,9 @@ import {
 import { applyThemeToElement, BUILTIN_THEMES, builtinTheme, themeBackgroundHex } from '@suite/ui-kit/themes';
 import { watchEffect, type Ref } from 'vue';
 
-// Theme, density and fonts from settings (WP 0.4 item 17; theming design §3), and the window accent from the active
-// connection (item 9, SAFE-4): its color, else its environment's.
+// Theme, density, shape, reduced motion and fonts from settings (WP 0.4 item 17; theming design §3; design-language
+// design §2.3, §2.4), and the window accent from the active connection (item 9, SAFE-4): its color, else its
+// environment's.
 
 export interface ThemeResolver {
   /** A resolved theme, 'pending' while a custom theme loads (keep the current one, no toast), or null if unknown. */
@@ -72,6 +73,8 @@ export function applyTheme(
     const s = settings.value;
     applyColors(s);
     root.dataset['density'] = s['appearance.density'];
+    root.dataset['shape'] = s['appearance.shape'];
+    root.toggleAttribute('data-reduced-motion', s['appearance.reducedMotion']);
     root.style.setProperty('--suite-ui-font-size', `${s['appearance.uiFontSize']}px`);
     root.style.setProperty('--suite-grid-font-size', `${s['grid.fontSize']}px`);
     root.style.setProperty('--suite-editor-font-size', `${s['editor.fontSize']}px`);

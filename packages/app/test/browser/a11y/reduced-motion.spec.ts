@@ -32,14 +32,13 @@ const longestMotion = (page: Page, selector: string): Promise<number> =>
     return longest;
   }, selector);
 
-test('dialogs, overlays, menus and toasts have no motion under prefers-reduced-motion', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await openApp(page, app);
+const DIALOG = '[role="dialog"], [data-slot="dialog-overlay"]';
+
+/** Opens a dialog, a menu and a toast, and checks each has no motion (≤ 0.01 ms). */
+async function expectNoMotion(page: Page): Promise<void> {
   await activate(page, 'connections.welcome.new');
   await expect(page.getByTestId('connections.form')).toBeVisible();
-  expect(await longestMotion(page, '[role="dialog"], [data-slot="dialog-overlay"]')).toBeLessThanOrEqual(
-    0.01,
-  );
+  expect(await longestMotion(page, DIALOG)).toBeLessThanOrEqual(0.01);
   await page.keyboard.press('Escape');
 
   await openByKeyboard(page, 'local.sqlite');
@@ -56,4 +55,25 @@ test('dialogs, overlays, menus and toasts have no motion under prefers-reduced-m
   const toast = page.locator('[data-sonner-toast]').first();
   await expect(toast).toBeVisible();
   expect(await longestMotion(page, '[data-sonner-toast]')).toBeLessThanOrEqual(0.01);
+}
+
+test('dialogs, overlays, menus and toasts have no motion under prefers-reduced-motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openApp(page, app);
+  await expectNoMotion(page);
+});
+
+// Design-language D2 (Review Focus 4): appearance.reducedMotion removes motion even when the OS doesn't ask.
+test('the app setting alone removes motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await openApp(page, app, { settings: { 'appearance.reducedMotion': true } });
+  await expectNoMotion(page);
+});
+
+test('dialogs animate when neither the OS nor the setting asks for reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await openApp(page, app);
+  await activate(page, 'connections.welcome.new');
+  await expect(page.getByTestId('connections.form')).toBeVisible();
+  expect(await longestMotion(page, DIALOG)).toBeGreaterThan(0.01);
 });

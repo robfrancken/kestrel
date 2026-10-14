@@ -114,7 +114,24 @@
   --editor-current-statement: #efeff1;
   --editor-error: #b91c1c;
 
-  --radius: 0.625rem;
+  /*
+   * Shape (design-language design §2.3): crisp by default, soft with data-shape='soft' on <html> (appearance.shape).
+   * Controls, rail tiles and menu items, cards / menus / toasts, panels / dialogs / the palette.
+   */
+  --suite-radius-control: 5px;
+  --suite-radius-item: 6px;
+  --suite-radius-card: 7px;
+  --suite-radius-panel: 8px;
+  --radius: var(--suite-radius-card); /* Sonner's toasts read --radius */
+
+  /* Depth (§2.4): surfaces carry no shadow; overlays (menus, dialogs, toasts, the palette) get this one. */
+  --suite-shadow-overlay: 0 24px 64px -16px var(--shadow);
+
+  /* Motion (§2.4): ease-out, nothing looping but progress indicators; instant under reduced motion (@layer base). */
+  --suite-motion-fast: 120ms; /* hover, menus */
+  --suite-motion-medium: 160ms; /* panels, tabs */
+  --suite-motion-slow: 180ms; /* palette, dialogs */
+  --suite-ease-out: cubic-bezier(0, 0, 0.2, 1);
 
   /* Set at runtime to the connection color, or the environment color when there is none. */
   --accent-window: var(--env-local);
@@ -128,19 +145,25 @@
     monospace;
 
   /*
-   * Density: compact (the default) or comfortable, from data-density on <html>.
-   * Tailwind derives every size from --spacing, so h-8 is a 28 px control in compact and 32 px in comfortable.
+   * Density (§2.4): compact (the default) or comfortable, from data-density on <html>. Tailwind derives every size
+   * from --spacing, so h-8 is a 28 px control in compact and 32 px in comfortable, and every row derives from it too.
    */
   --spacing: 0.21875rem;
   --suite-control-height: calc(var(--spacing) * 8);
-  --suite-grid-row-height: 24px;
-  --suite-sidebar-row-height: 24px;
+  --suite-row-height: round(down, calc(var(--spacing) * 9), 1px); /* 31 px compact, 36 px comfortable */
+  --suite-sidebar-row-height: calc(var(--spacing) * 8); /* 28 / 32 px; src/shared/row-height.ts in the app */
+  --suite-grid-row-height: var(--suite-row-height);
+}
+
+:root[data-shape='soft'] {
+  --suite-radius-control: 10px;
+  --suite-radius-item: 12px;
+  --suite-radius-card: 16px;
+  --suite-radius-panel: 18px;
 }
 
 :root[data-density='comfortable'] {
   --spacing: 0.25rem;
-  --suite-grid-row-height: 28px;
-  --suite-sidebar-row-height: 28px;
 }
 
 .dark {
@@ -352,10 +375,23 @@
   --color-editor-current-statement: var(--editor-current-statement);
   --color-editor-error: var(--editor-error);
 
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  /* shadcn's parts: rounded-md on controls, rounded-sm on menu items, rounded-lg on dialogs, rounded-xl on cards. */
+  --radius-sm: var(--suite-radius-item);
+  --radius-md: var(--suite-radius-control);
+  --radius-lg: var(--suite-radius-panel);
+  --radius-xl: var(--suite-radius-card);
+
+  /* No decorative shadows (DL2): the small ones draw nothing, the large ones are the overlay shadow. */
+  --shadow-2xs: 0 0 #0000;
+  --shadow-xs: 0 0 #0000;
+  --shadow-sm: 0 0 #0000;
+  --shadow-md: var(--suite-shadow-overlay);
+  --shadow-lg: var(--suite-shadow-overlay);
+  --shadow-xl: var(--suite-shadow-overlay);
+  --shadow-2xl: var(--suite-shadow-overlay);
+
+  --default-transition-duration: var(--suite-motion-fast);
+  --default-transition-timing-function: var(--suite-ease-out);
 
   --font-sans: var(--suite-font-ui);
   --font-mono: var(--suite-font-mono);
@@ -398,7 +434,35 @@
   html:not([data-theme]) body:has(> #app:empty) {
     background-color: transparent;
   }
-  /* Spec 03 §3: no motion under prefers-reduced-motion. */
+  /*
+   * Overlays enter (design-language design §2.4): menus, popovers and tooltips fade in fast; dialogs and sheets fade
+   * and grow from 98 % slowly. Keyed on shadcn's data-slot and Reka's open states; there is no exit animation, so
+   * Reka removes them at once. Drawers keep vaul's slide.
+   */
+  [data-slot='dropdown-menu-content'][data-state$='open'],
+  [data-slot='dropdown-menu-sub-content'][data-state$='open'],
+  [data-slot='context-menu-content'][data-state$='open'],
+  [data-slot='context-menu-sub-content'][data-state$='open'],
+  [data-slot='menubar-content'][data-state$='open'],
+  [data-slot='menubar-sub-content'][data-state$='open'],
+  [data-slot='popover-content'][data-state$='open'],
+  [data-slot='hover-card-content'][data-state$='open'],
+  [data-slot='select-content'][data-state$='open'],
+  [data-slot='tooltip-content'][data-state$='open'] {
+    animation: suite-fade-in var(--suite-motion-fast) var(--suite-ease-out);
+  }
+  [data-slot='dialog-overlay'][data-state$='open'],
+  [data-slot='alert-dialog-overlay'][data-state$='open'],
+  [data-slot='sheet-overlay'][data-state$='open'] {
+    animation: suite-fade-in var(--suite-motion-slow) var(--suite-ease-out);
+  }
+  [data-slot='dialog-content'][data-state$='open'],
+  [data-slot='alert-dialog-content'][data-state$='open'],
+  [data-slot='sheet-content'][data-state$='open'] {
+    animation: suite-pop-in var(--suite-motion-slow) var(--suite-ease-out);
+  }
+
+  /* Spec 03 §3, design-language design §2.4: no motion under prefers-reduced-motion or appearance.reducedMotion. */
   @media (prefers-reduced-motion: reduce) {
     *,
     ::before,
@@ -407,5 +471,26 @@
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
     }
+  }
+  :root[data-reduced-motion] *,
+  :root[data-reduced-motion] ::before,
+  :root[data-reduced-motion] ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@keyframes suite-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* `scale` composes with the dialogs' centring translate, unlike `transform`. */
+@keyframes suite-pop-in {
+  from {
+    opacity: 0;
+    scale: 0.98;
   }
 }

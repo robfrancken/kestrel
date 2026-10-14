@@ -37,6 +37,8 @@
       "dark": "Dark",
       "compact": "Compact",
       "comfortable": "Comfortable",
+      "crisp": "Crisp",
+      "soft": "Soft",
       "stable": "Stable",
       "beta": "Beta",
       "upper": "UPPER CASE",
@@ -83,9 +85,17 @@
           "label": "Density",
           "description": "Compact fits more rows and controls on screen."
         },
+        "shape": {
+          "label": "Shape",
+          "description": "Crisp has tight corners; Soft rounds controls, menus and dialogs more."
+        },
         "uiFontSize": {
           "label": "Interface font size",
           "description": "Text size of menus, lists and dialogs, in pixels."
+        },
+        "reducedMotion": {
+          "label": "Reduce motion",
+          "description": "Turn off animations, even when your operating system allows them."
         },
         "lightTheme": {
           "label": "Light theme",
@@ -115,7 +125,7 @@
       "editor": {
         "fontFamily": {
           "label": "Editor font family",
-          "description": "Leave empty to use the system monospace font."
+          "description": "Leave empty to use Geist Mono, the default."
         },
         "fontSize": {
           "label": "Editor font size",
@@ -145,7 +155,7 @@
       "grid": {
         "fontFamily": {
           "label": "Grid font family",
-          "description": "Leave empty to use the system monospace font."
+          "description": "Leave empty to use Geist Mono, the default."
         },
         "fontSize": {
           "label": "Grid font size",
