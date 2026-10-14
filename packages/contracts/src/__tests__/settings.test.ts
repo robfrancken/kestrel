@@ -26,6 +26,7 @@ describe('settings (spec 02 §11)', () => {
       'editor.lineNumbers': true,
       'editor.wordWrap': false,
       'editor.autocomplete': true,
+      'editor.keyBindings': 'default',
       'editor.formatKeywordCase': 'upper',
       'grid.fontFamily': '',
       'grid.fontSize': 12,
@@ -62,7 +63,7 @@ describe('settings (spec 02 §11)', () => {
       'notifications.os': true,
       'shell.editorCommand': '',
     });
-    expect(SETTING_KEYS).toHaveLength(43);
+    expect(SETTING_KEYS).toHaveLength(44);
   });
 
   it('returns a fresh object every time', () => {
@@ -120,6 +121,16 @@ describe('settings (spec 02 §11)', () => {
         expect.objectContaining({ code: 'INVALID_INPUT' }),
       );
     expect(parseSettingValue('code.phpBinary', '/opt/homebrew/bin/php')).toBe('/opt/homebrew/bin/php');
+  });
+
+  it('offers default or Vim key bindings, default for settings saved before the key existed (database 1.x §5.2)', () => {
+    expect(SettingsSchema.parse({ 'editor.fontSize': 14 })['editor.keyBindings']).toBe('default');
+    expect(parseSettingValue('editor.keyBindings', 'vim')).toBe('vim');
+    expect(parseSettingValue('editor.keyBindings', 'default')).toBe('default');
+    for (const value of ['emacs', 'Vim', null])
+      expect(() => parseSettingValue('editor.keyBindings', value)).toThrow(
+        expect.objectContaining({ code: 'INVALID_INPUT' }),
+      );
   });
 
   it('fills defaults for missing theme keys (theming design §3)', () => {

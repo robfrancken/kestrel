@@ -18,6 +18,7 @@ const ALLOWED_GAPS: Partial<Record<SettingKey, string>> = {
   'timeline.retention': '11.4 (suite principles F4)',
   'notifications.os': '11.4 (suite principles F4)',
   'shell.editorCommand': '11.4 (suite principles F4)',
+  'editor.keyBindings': '10.3 (vim) adds it to the Editor section',
 };
 
 let app: TestApp | null = null;

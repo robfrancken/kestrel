@@ -310,6 +310,7 @@ test('the settings UI covers every setting', { tag: ['@APP-8'] }, async ({ page,
     'timeline.retention', // these three arrive with WP 11.4 (suite principles F4)
     'notifications.os',
     'shell.editorCommand',
+    'editor.keyBindings', // the Editor section's control arrives with WP 10.3 (database 1.x)
   ]);
   const keys = Object.keys(await core.settings.get())
     .filter((key) => !notYetEditable.has(key))
