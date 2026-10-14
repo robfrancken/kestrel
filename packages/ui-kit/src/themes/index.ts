@@ -3,5 +3,6 @@
 export { applyThemeToElement, themeBackgroundHex, themeVariables } from './apply';
 export { BUILTIN_THEMES, BUILTIN_VALIDATION, builtinTheme, isBuiltinThemeId } from './builtins';
 export { contrastRatio, over, parseColor, toHex, toOklch, type Oklch, type Rgba } from './color';
+export { READY_THEME_IDS } from './interim';
 export { baseFor, resolveTheme } from './resolve';
 export { NON_TEXT_PAIRS, TEXT_PAIRS, validateTheme, type ValidateOptions } from './validate';

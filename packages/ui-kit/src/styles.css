@@ -1,7 +1,8 @@
 /*
- * Design tokens (spec 03 §3). Exported as @suite/ui-kit/styles.css. `:root` and `.dark` are the Light and Dark
- * themes (src/themes/light.ts, dark.ts; test/themes-css.test.ts keeps them equal): the first paint before the app
- * applies the chosen theme as inline custom properties on <html> (theming design §3).
+ * Design tokens (spec 03 §3). Exported as @suite/ui-kit/styles.css. `:root` and `.dark` are the Graphite Light and
+ * Graphite themes, the defaults (src/themes/graphite-light.ts, graphite.ts with interim.ts; interim values until
+ * design-language D2; test/themes-css.test.ts keeps them equal): the first paint before the app applies the chosen
+ * theme as inline custom properties on <html> (theming design §3).
  */
 @import 'tailwindcss';
 
@@ -51,6 +52,21 @@
   --warning: #b45309;
   --success: #15803d;
 
+  /* Design-language design §2.2: ladder, status and shadow tokens (interim values until D2). */
+  --text-3: oklch(0.51 0 0);
+  --line-faint: oklch(0.922 0 0);
+  --accent-strong: oklch(0.145 0 0);
+  --accent-soft: oklch(0.97 0 0);
+  --accent-ring: oklch(0.66 0 0);
+  --selection-bar: oklch(0.205 0 0);
+  --success-soft: oklch(0.97 0 0);
+  --warning-soft: oklch(0.97 0 0);
+  --danger: oklch(0.577 0.245 27.325);
+  --danger-soft: oklch(0.97 0 0);
+  --neutral: oklch(0.51 0 0);
+  --neutral-soft: oklch(0.97 0 0);
+  --shadow: #0000001f;
+
   /* Environment colors. Badges draw -foreground text on the color; test/contrast.test.ts checks WCAG AA. */
   --env-local: #6b7280;
   --env-local-foreground: #ffffff;
@@ -62,6 +78,22 @@
   --env-staging-foreground: #0a0a0a;
   --env-production: #dc2626;
   --env-production-foreground: #ffffff;
+  /* Environment cues (design-language design §3 item 5): pill fill and title-bar wash, outline, text. */
+  --env-local-soft: #6b72801a;
+  --env-local-border: #6b72804d;
+  --env-local-text: oklch(0.145 0 0);
+  --env-development-soft: #16a34a1a;
+  --env-development-border: #16a34a4d;
+  --env-development-text: oklch(0.145 0 0);
+  --env-testing-soft: #2563eb1a;
+  --env-testing-border: #2563eb4d;
+  --env-testing-text: oklch(0.145 0 0);
+  --env-staging-soft: #d977061a;
+  --env-staging-border: #d977064d;
+  --env-staging-text: oklch(0.145 0 0);
+  --env-production-soft: #dc26261a;
+  --env-production-border: #dc26264d;
+  --env-production-text: oklch(0.145 0 0);
 
   /* Set at runtime to the connection color, or the environment color when there is none. */
   --accent-window: var(--env-local);
@@ -146,6 +178,26 @@
   --warning: #fbbf24;
   --success: #4ade80;
 
+  --text-3: oklch(0.708 0 0);
+  --line-faint: oklch(1 0 0 / 10%);
+  --accent-strong: oklch(0.985 0 0);
+  --accent-soft: oklch(0.269 0 0);
+  --accent-ring: oklch(0.556 0 0);
+  --selection-bar: oklch(0.922 0 0);
+  --success-soft: oklch(0.269 0 0);
+  --warning-soft: oklch(0.269 0 0);
+  --danger: oklch(0.704 0.191 22.216);
+  --danger-soft: oklch(0.269 0 0);
+  --neutral: oklch(0.708 0 0);
+  --neutral-soft: oklch(0.269 0 0);
+  --shadow: #00000099;
+
+  --env-local-text: oklch(0.985 0 0);
+  --env-development-text: oklch(0.985 0 0);
+  --env-testing-text: oklch(0.985 0 0);
+  --env-staging-text: oklch(0.985 0 0);
+  --env-production-text: oklch(0.985 0 0);
+
   --grid-header: oklch(0.205 0 0);
   --grid-gridline: oklch(1 0 0 / 10%);
   --grid-row-alt: oklch(0.175 0 0);
@@ -201,6 +253,19 @@
   --color-sidebar-ring: var(--sidebar-ring);
   --color-warning: var(--warning);
   --color-success: var(--success);
+  --color-text-3: var(--text-3);
+  --color-line-faint: var(--line-faint);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-ring: var(--accent-ring);
+  --color-selection-bar: var(--selection-bar);
+  --color-success-soft: var(--success-soft);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-neutral: var(--neutral);
+  --color-neutral-soft: var(--neutral-soft);
+  --color-shadow: var(--shadow);
 
   --color-env-local: var(--env-local);
   --color-env-local-foreground: var(--env-local-foreground);
@@ -212,6 +277,21 @@
   --color-env-staging-foreground: var(--env-staging-foreground);
   --color-env-production: var(--env-production);
   --color-env-production-foreground: var(--env-production-foreground);
+  --color-env-local-soft: var(--env-local-soft);
+  --color-env-local-border: var(--env-local-border);
+  --color-env-local-text: var(--env-local-text);
+  --color-env-development-soft: var(--env-development-soft);
+  --color-env-development-border: var(--env-development-border);
+  --color-env-development-text: var(--env-development-text);
+  --color-env-testing-soft: var(--env-testing-soft);
+  --color-env-testing-border: var(--env-testing-border);
+  --color-env-testing-text: var(--env-testing-text);
+  --color-env-staging-soft: var(--env-staging-soft);
+  --color-env-staging-border: var(--env-staging-border);
+  --color-env-staging-text: var(--env-staging-text);
+  --color-env-production-soft: var(--env-production-soft);
+  --color-env-production-border: var(--env-production-border);
+  --color-env-production-text: var(--env-production-text);
   --color-accent-window: var(--accent-window);
 
   --color-grid-header: var(--grid-header);

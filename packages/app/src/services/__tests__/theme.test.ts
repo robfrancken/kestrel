@@ -82,6 +82,16 @@ describe('applyTheme', () => {
     stop();
   });
 
+  it('applies Graphite Light, or Graphite on a dark OS, by default (design-language design DL1)', () => {
+    const scheme = fakeColorScheme(false);
+    const root = document.createElement('div');
+    const stop = applyTheme(settingsWith(), deps(), root);
+    expectTheme(root, BUILTIN_THEMES['graphite-light']);
+    scheme.set(true);
+    expectTheme(root, BUILTIN_THEMES.graphite);
+    stop();
+  });
+
   it('rewrites every token on each switch', async () => {
     const scheme = fakeColorScheme(false);
     const root = document.createElement('div');
@@ -121,8 +131,8 @@ describe('applyTheme', () => {
     const settings = settingsWith({ 'appearance.darkTheme': 'custom:gone' });
     const d = deps();
     const stop = applyTheme(settings, d, root);
-    expectTheme(root, BUILTIN_THEMES.dark);
-    expect(d.onMissing).toHaveBeenCalledExactlyOnceWith('custom:gone', 'dark');
+    expectTheme(root, BUILTIN_THEMES.graphite);
+    expect(d.onMissing).toHaveBeenCalledExactlyOnceWith('custom:gone', 'graphite');
     settings.value = { ...settings.value, 'appearance.density': 'comfortable' };
     await nextTick();
     expect(d.onMissing).toHaveBeenCalledOnce();

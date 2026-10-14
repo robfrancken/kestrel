@@ -36,10 +36,13 @@ async function openGeneral(): Promise<TestApp> {
 }
 
 describe('theme cards', () => {
-  it('show the eight built-ins in a Light and a Dark group', async () => {
+  // The five built-ins whose palettes arrive with design-language D5 stay hidden until then.
+  it('show the eight ready built-ins in a Light and a Dark group', async () => {
     app = await openGeneral();
-    expect(cardIds('light')).toEqual(['light', 'hc-light', 'solarized-light']);
-    expect(cardIds('dark')).toEqual(['dark', 'hc-dark', 'solarized-dark', 'nord', 'dracula']);
+    expect(cardIds('light')).toEqual(['graphite-light', 'hc-light', 'solarized-light']);
+    expect(cardIds('dark')).toEqual(['graphite', 'hc-dark', 'solarized-dark', 'nord', 'dracula']);
+    const graphite = byTestId('settings.themes.card.graphite');
+    expect(document.querySelector(`label[for="${graphite?.id}"]`)?.textContent).toContain('Graphite');
     expect(byTestId('settings.themes.light')?.dataset['settingKey']).toBe('appearance.lightTheme');
     expect(byTestId('settings.themes.dark')?.dataset['settingKey']).toBe('appearance.darkTheme');
     const nord = byTestId('settings.themes.card.nord');
@@ -48,10 +51,10 @@ describe('theme cards', () => {
     expect(byTestId('settings.setting.appearance.theme.control')).not.toBeNull();
   });
 
-  it('mark the current picks as checked', async () => {
+  it('mark the current picks, Graphite Light and Graphite by default, as checked', async () => {
     app = await openGeneral();
-    expect(byTestId('settings.themes.card.light')?.getAttribute('aria-checked')).toBe('true');
-    expect(byTestId('settings.themes.card.dark')?.getAttribute('aria-checked')).toBe('true');
+    expect(byTestId('settings.themes.card.graphite-light')?.getAttribute('aria-checked')).toBe('true');
+    expect(byTestId('settings.themes.card.graphite')?.getAttribute('aria-checked')).toBe('true');
     expect(byTestId('settings.themes.card.nord')?.getAttribute('aria-checked')).toBe('false');
   });
 
@@ -72,13 +75,13 @@ describe('theme cards', () => {
     byTestId('settings.themes.card.solarized-light')?.click();
     await settle();
     expect(app.shell.settings.settings['appearance.lightTheme']).toBe('solarized-light');
-    expect(app.shell.settings.settings['appearance.darkTheme']).toBe('dark');
+    expect(app.shell.settings.settings['appearance.darkTheme']).toBe('graphite');
     expect(document.documentElement.dataset['theme']).toBe('solarized-light');
   });
 
   it('move between cards with the arrow keys, as a radio group', async () => {
     app = await openGeneral();
-    const first = byTestId('settings.themes.card.dark');
+    const first = byTestId('settings.themes.card.graphite');
     first?.focus();
     first?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     await settle();
