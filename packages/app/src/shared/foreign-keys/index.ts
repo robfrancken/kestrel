@@ -18,3 +18,12 @@ export {
   type LookupCore,
   type LookupInput,
 } from './lookup';
+export {
+  REFERENCE_MENU_LIMIT,
+  REFERENCE_ROW_LIMIT,
+  referenceFilter,
+  resolveReferences,
+  rowReference,
+  type ReferenceBlock,
+  type ResolvedReference,
+} from './references';
