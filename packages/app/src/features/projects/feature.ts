@@ -1,0 +1,107 @@
+import { suiteError } from '@suite/contracts';
+import { FolderOpen, FolderKanban, Layers } from '@lucide/vue';
+
+import { defineFeature, type FeatureContext } from '../../shell/types';
+import { manageProjects, openFolderAsProject } from './composables/actions';
+import { useProjectsFlag } from './composables/flag';
+import { listenForProjectsPrompts } from './composables/prompts';
+import { startProjects } from './composables/session';
+import { serversSection } from './sections/servers';
+import { useProjectsStore } from './stores/projects';
+import { useProjectsUiStore } from './stores/ui';
+
+// Projects (suite integration I4, §5): the title bar's Project and environment pickers, the Project overview,
+// Settings → Servers, and the `confirm` and Server-secret prompts. Everything but the prompts sits behind the hidden
+// setting `labs.projects`. See README.md.
+
+let shared: FeatureContext | null = null;
+/** The feature context `setup` received; commands run outside components. */
+function feature(): FeatureContext {
+  if (!shared) throw suiteError('INTERNAL', 'The projects feature is not set up');
+  return shared;
+}
+
+const flagOn = (): boolean => useProjectsFlag().value;
+const hasActive = (): boolean => flagOn() && useProjectsStore().active !== null;
+
+export default defineFeature({
+  id: 'projects',
+  titleBarItems: [
+    { id: 'projects.project', order: 10, component: () => import('./components/ProjectPicker.vue') },
+    { id: 'projects.environment', order: 20, component: () => import('./components/EnvironmentPicker.vue') },
+  ],
+  overlays: [() => import('./components/ProjectsOverlay.vue')],
+  settingsSections: [serversSection],
+  commands: [
+    {
+      id: 'projects.open',
+      title: 'projects.command.open',
+      category: 'projects.category',
+      icon: FolderOpen,
+      when: flagOn,
+      run: () => openFolderAsProject(feature()),
+    },
+    {
+      id: 'projects.switch',
+      title: 'projects.command.switch',
+      category: 'projects.category',
+      icon: FolderKanban,
+      keybinding: { key: 'Mod+Alt+P' },
+      when: flagOn,
+      // With `{ projectId }` (null: No project) it switches; without, it opens the picker.
+      run: (args) => {
+        const projectId = (args as { projectId?: string | null } | undefined)?.projectId;
+        if (projectId === undefined) useProjectsUiStore().projectMenu = true;
+        else useProjectsStore().select(projectId);
+      },
+    },
+    {
+      id: 'projects.switchEnvironment',
+      title: 'projects.command.switchEnvironment',
+      category: 'projects.category',
+      icon: Layers,
+      keybinding: { key: 'Mod+Alt+N' },
+      when: hasActive,
+      run: (args) => {
+        const environmentKey = (args as { environmentKey?: string } | undefined)?.environmentKey;
+        if (environmentKey === undefined) useProjectsUiStore().environmentMenu = true;
+        else useProjectsStore().selectEnvironment(environmentKey);
+      },
+    },
+    {
+      id: 'projects.manage',
+      title: 'projects.command.manage',
+      category: 'projects.category',
+      when: flagOn,
+      run: () => manageProjects(feature()),
+    },
+    {
+      id: 'projects.showOverview',
+      title: 'projects.command.showOverview',
+      category: 'projects.category',
+      when: hasActive,
+      run: () => {
+        const active = useProjectsStore().active;
+        if (active) useProjectsUiStore().showOverview(active.project.id);
+      },
+    },
+    {
+      id: 'projects.editEnvironments',
+      title: 'projects.command.editEnvironments',
+      category: 'projects.category',
+      when: hasActive,
+      run: () => {
+        const active = useProjectsStore().active;
+        if (active) useProjectsUiStore().showOverview(active.project.id, true);
+      },
+    },
+  ],
+  setup(ctx) {
+    shared = ctx;
+    const stops = [listenForProjectsPrompts(ctx), startProjects(ctx)];
+    return () => {
+      for (const stop of stops) stop();
+      if (shared === ctx) shared = null;
+    };
+  },
+});

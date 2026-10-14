@@ -1,4 +1,5 @@
-import type { StorageLike } from '@suite/mock-core';
+import type { Settings } from '@suite/contracts';
+import type { ScenarioName, StorageLike } from '@suite/mock-core';
 import { flushPromises } from '@vue/test-utils';
 import { vi } from 'vitest';
 
@@ -27,12 +28,16 @@ export async function mountConnections(
     storage?: StorageLike;
     extra?: (FeatureDefinition | FeatureEntry)[];
     catalogs?: Record<string, unknown>[];
+    scenario?: ScenarioName;
+    settings?: Partial<Settings>;
   } = {},
 ): Promise<TestApp> {
   const app = await mountTestApp({
     features: [{ applet: 'database', feature }, ...(options.extra ?? [])],
     catalogs: [catalog, ...(options.catalogs ?? [])],
     ...(options.storage ? { storage: options.storage } : {}),
+    ...(options.scenario ? { scenario: options.scenario } : {}),
+    ...(options.settings ? { settings: options.settings } : {}),
   });
   try {
     // Lazy components load slowly while every test file transforms in parallel.

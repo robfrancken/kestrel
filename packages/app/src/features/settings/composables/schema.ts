@@ -2,11 +2,13 @@ import { SettingsSchema, type SettingKey } from '@suite/contracts';
 
 // Schema-driven controls (WP 2.7 item 2): reads the contracts' zod schema for a setting and says which control edits
 // it. boolean → switch, enum → select, number → number input with its range, string → input, string record →
-// key/value editor, object of those → one control per field. Anything else needs a custom section (the keymap).
+// key/value editor, object of those → one control per field, array of an enum → one checkbox per option. Anything
+// else needs a custom section (the keymap).
 
 export type ControlDescriptor =
   | { kind: 'boolean' }
   | { kind: 'enum'; options: string[] }
+  | { kind: 'enumList'; options: string[] }
   | { kind: 'number'; min: number | null; max: number | null; integer: boolean }
   | { kind: 'string' }
   | { kind: 'record' }
@@ -21,6 +23,7 @@ interface ZodLike {
   maxValue?: number | null;
   isInt?: boolean;
   valueType?: ZodLike;
+  element?: ZodLike;
   shape?: Record<string, ZodLike>;
 }
 
@@ -48,6 +51,10 @@ function describe(schema: ZodLike, nested: boolean): ControlDescriptor {
       };
     case 'string':
       return { kind: 'string' };
+    case 'array':
+      return !nested && schema.element?.def.type === 'enum'
+        ? { kind: 'enumList', options: (schema.element.options ?? []).map(String) }
+        : { kind: 'custom' };
     case 'record':
       return !nested && schema.valueType?.def.type === 'string' ? { kind: 'record' } : { kind: 'custom' };
     case 'object': {

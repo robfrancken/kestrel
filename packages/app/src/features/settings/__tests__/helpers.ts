@@ -2,6 +2,7 @@ import type { MenuModel, PreloadApi } from '@suite/contracts';
 import { createMockCore, type MockCore } from '@suite/mock-core/testing';
 import { createMemoryPair, type CoreClient, type RpcMessage, type RpcTransport } from '@suite/rpc';
 import type { ScenarioName, StorageLike } from '@suite/mock-core';
+import { vi } from 'vitest';
 
 import { fixtureCatalog, fixtureFeature } from '../../../shell/__tests__/fixtures/everything';
 import {
@@ -22,6 +23,10 @@ import settingsCatalog from '../locales/en.json';
 
 export { byTestId, settle, waitFor };
 
+// These tests mount the whole shell and open lazily loaded sections: about a second each alone, more than Vitest's
+// 5 s default in a busy full run.
+vi.setConfig({ testTimeout: 30_000 });
+
 type AppInfo = Awaited<ReturnType<CoreClient['app']['info']>>;
 
 export async function mountSettingsApp(
@@ -40,10 +45,13 @@ export async function mountSettingsApp(
   });
 }
 
-/** Opens the settings view through its command and waits for it, and for the section's rows when one is named. */
+/**
+ * Opens the settings view through its command and waits for it, and for the section's rows when one is named. The
+ * view loads lazily, which is slow the first time in a file.
+ */
 export async function openSettings(app: Pick<MountedApp, 'shell'>, section?: string): Promise<HTMLElement> {
   await app.shell.commands.execute('settings.open', section === undefined ? {} : { section });
-  const view = await waitFor('settings.view');
+  const view = await waitFor('settings.view', 10_000);
   // A section with its own component loads it lazily (General, History, …): wait for its first setting row.
   if (section !== undefined) {
     const started = Date.now();

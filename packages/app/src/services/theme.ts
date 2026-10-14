@@ -2,6 +2,7 @@ import {
   DEFAULT_THEME_FOR_KIND,
   type BuiltinThemeId,
   type ConnectionConfig,
+  type EnvironmentTag,
   type ResolvedTheme,
   type Settings,
   type ThemeId,
@@ -10,7 +11,8 @@ import { applyThemeToElement, BUILTIN_THEMES, builtinTheme, themeBackgroundHex }
 import { watchEffect, type Ref } from 'vue';
 
 // Theme, density and fonts from settings (WP 0.4 item 17; theming design §3), and the window accent from the active
-// connection (item 9, SAFE-4): its color, else its environment's.
+// connection (item 9, SAFE-4): its color, else its environment's. Without one, the active Project environment's tag
+// colours it (suite integration §5.1).
 
 export interface ThemeResolver {
   /** A resolved theme, 'pending' while a custom theme loads (keep the current one, no toast), or null if unknown. */
@@ -99,6 +101,17 @@ export function applyTheme(
     stop();
     media?.removeEventListener('change', apply);
   };
+}
+
+/**
+ * What colours the window: the active connection wins (a safety cue), else the active Project environment's tag.
+ */
+export function accentSource(
+  connection: Pick<ConnectionConfig, 'color' | 'environment'> | null,
+  environmentTag: EnvironmentTag | null,
+): Pick<ConnectionConfig, 'color' | 'environment'> | null {
+  if (connection) return connection;
+  return environmentTag === null ? null : { color: null, environment: environmentTag };
 }
 
 /** The accent for a connection: its own color, else its environment token; null without a connection. */
