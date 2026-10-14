@@ -1,0 +1,7 @@
+{
+  "name": "@suite/app",
+  "private": true,
+  "imports": {
+    "#app/*": "./src/*"
+  }
+}
