@@ -106,6 +106,7 @@ describe('projects.create and projects.detect', () => {
       missing: false,
       fileState: 'absent',
       fileError: null,
+      fileName: null,
     });
     expect(changes()).toEqual([{ projectId: project.id, reason: 'record' }]);
     expect(await service.list()).toEqual([project]);
@@ -424,6 +425,19 @@ describe('a project file edited by hand', () => {
       fileError: null,
       environments: [LOCAL],
     });
+  });
+
+  it("reports the file's name as fileName: the valid file's, else the last good one's, else null", async () => {
+    const root = folder('folder-name');
+    putFile(root, JSON.stringify({ version: 1, name: 'shop', environments: [LOCAL] }));
+    const project = await service.create({ rootPath: root, name: 'My shop' });
+    expect(project).toMatchObject({ name: 'My shop', fileName: 'shop' });
+    putFile(root, '{ "version": 1, ');
+    expect(await service.get(project.id)).toMatchObject({ fileState: 'invalid', fileName: 'shop' });
+    putFile(root, JSON.stringify({ version: 1, environments: [LOCAL] }));
+    expect(await service.get(project.id)).toMatchObject({ fileState: 'ok', fileName: null });
+    const plain = await service.create({ rootPath: folder('plain') });
+    expect(plain.fileName).toBeNull();
   });
 
   it('falls back to local environments when an invalid file was never good', async () => {
