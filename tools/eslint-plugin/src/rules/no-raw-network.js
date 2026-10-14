@@ -172,7 +172,8 @@ const rule = {
           // typescript-eslint marks references in type positions (`let socket: WebSocket`).
           if (/** @type {{ isValueReference?: boolean }} */ (reference).isValueReference === false) continue;
           seen.add(identifier);
-          report(identifier, `global ${identifier.name}`);
+          // A global's reference is a plain Identifier (a JSXIdentifier never names one).
+          report(/** @type {import('estree').Identifier} */ (identifier), `global ${identifier.name}`);
         }
       },
     };
