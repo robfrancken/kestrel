@@ -12,6 +12,7 @@ import {
   ServerSchema,
   ServerSecretKeySchema,
   SettingsSchema,
+  ThemeFileSchema,
   WorkspaceStateSchema,
   type BroadcastEvent,
   type CodeScratchpad,
@@ -31,6 +32,7 @@ import {
   type Server,
   type ServerSecretKey,
   type Settings,
+  type ThemeFile,
   type WorkspaceState,
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
@@ -42,6 +44,7 @@ import { FIXTURE_FOLDERS, FIXTURE_HISTORY, FIXTURE_SAVED_QUERIES } from '../fixt
 import { seedProjects } from '../fixtures/projects';
 import type { Scenario } from '../fixtures/scenarios';
 import { buildServer, schemaKey, type MockRelation, type MockServer } from '../fixtures/servers';
+import { seedThemes } from '../fixtures/themes';
 import type { OpenConnection } from './connections';
 import { JobStore } from './jobs';
 import {
@@ -79,7 +82,15 @@ export interface MockStateOptions {
 }
 
 type PersistedSlice =
-  'settings' | 'history' | 'savedQueries' | 'workspaces' | 'drafts' | 'uiState' | 'projects' | 'servers';
+  | 'settings'
+  | 'history'
+  | 'savedQueries'
+  | 'workspaces'
+  | 'drafts'
+  | 'uiState'
+  | 'projects'
+  | 'servers'
+  | 'themes';
 
 const ProjectsSliceSchema = objectOf({
   records: ProjectSchema.pick({
@@ -93,6 +104,8 @@ const ProjectsSliceSchema = objectOf({
   links: ProjectLinkRefSchema.array(),
   files: arrayOf(objectOf({ rootPath: stringValue, file: ProjectFileSchema })),
 });
+
+const ThemesSliceSchema = arrayOf(objectOf({ stem: stringValue, file: ThemeFileSchema }));
 
 const ServersSliceSchema = objectOf({
   servers: ServerSchema.array(),
@@ -149,6 +162,8 @@ export class MockState {
   readonly codeScratchpads = new Map<string, CodeScratchpad>();
   /** Shared scratchpads: the files in each folder's .<executableName>/code/, by root path, then file name. */
   readonly codeSharedFiles = new Map<string, Map<string, { code: string; updatedAt: string }>>();
+  /** Custom theme files (theming design §5), by file stem: the mock's pretend themes folder. */
+  readonly customThemes = new Map<string, ThemeFile>();
   readonly lifecycle: MockLifecycle = { released: [], closed: [] };
   readonly results: ResultStore;
   readonly jobs: JobStore;
@@ -189,6 +204,9 @@ export class MockState {
     for (const draft of this.persistence.load('drafts', DraftSchema.array()) ?? [])
       this.drafts.set(draft.tabId, draft);
     this.uiState = new Map(Object.entries(this.persistence.load('uiState', UiStateSchema) ?? {}));
+    const themes = this.persistence.load('themes', ThemesSliceSchema);
+    if (themes) for (const { stem, file } of themes) this.customThemes.set(stem, file);
+    else if (this.scenario.customThemes) seedThemes(this);
     this.loadProjectsAndServers(options.applets ?? []);
     this.results = new ResultStore(this);
     this.jobs = new JobStore(this);
@@ -260,6 +278,11 @@ export class MockState {
           links: this.projectLinks,
           files: [...this.projectFiles].map(([rootPath, file]) => ({ rootPath, file })),
         });
+      case 'themes':
+        return this.persistence.save(
+          'themes',
+          [...this.customThemes].map(([stem, file]) => ({ stem, file })),
+        );
       case 'servers':
         return this.persistence.save('servers', {
           servers: [...this.savedServers.values()],

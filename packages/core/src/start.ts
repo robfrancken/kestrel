@@ -24,6 +24,9 @@ import { parentPortTransport, windowPortMessage, type ParentPortLike } from './s
 import type { CorePaths, CoreServices, Logger, OriginPort } from './services';
 import { openStore } from './store';
 import type { AppStore } from './store/types';
+import { customId, themesDir } from './themes/paths';
+import { createThemesService, registerThemes } from './themes/service';
+import { watchThemes } from './themes/watch';
 
 export interface StartCoreOptions {
   /** `process.parentPort` in the utility process. null in tests, which connect windows with `connect()`. */
@@ -85,6 +88,23 @@ export function startCore(options: StartCoreOptions): CoreHandle {
   const projects = runtimeInternals(services).projects;
   projects.start();
 
+  // Custom themes (theming design §5): the themes folder, watched for edits made outside the app.
+  const themes = createThemesService({ paths, logger, events: base.events });
+  registerThemes(services, themes);
+  const themesWatcher = watchThemes(themesDir(paths), (stem) => {
+    themes
+      .refresh(stem)
+      .then((reason) => {
+        if (reason !== null) base.events.broadcast('themes.changed', { id: customId(stem), reason });
+      })
+      .catch((error: unknown) =>
+        logger.warn('Reading a changed theme file failed', {
+          theme: stem,
+          code: isSuiteError(error) ? error.code : undefined,
+        }),
+      );
+  });
+
   const handlers = collectHandlers(loadHandlerModules());
   server = createCoreServer({
     handlers: toRpcHandlers(handlers, services),
@@ -145,6 +165,8 @@ export function startCore(options: StartCoreOptions): CoreHandle {
       parentPort?.off('message', onParentMessage);
       closeHooks(services);
       projects.close();
+      themesWatcher.close();
+      themes.close();
       rpc.close();
       main.close();
       services.store.close();
