@@ -74,6 +74,19 @@ To switch between light and dark quickly, run **Toggle light and dark theme** fr
 
 [Safety](./safety.md) explains the levels.
 
+## Protected environments
+
+How careful {brand} is before a risky action outside SQL: running code, deploying, provisioning servers.
+
+| Setting or action             | What it does                                                                                                                                                                                                  |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Rung per environment**      | For each environment and kind of action (write, destructive, run code, deploy, provision): **Allow**, **Confirm**, **Preview first**, **Type the name** or **Block**. A rung looser than the default says so. |
+| **Code runs start read-only** | Per environment: code runs start in a read-only transaction, and writing needs a dry run first. On for production.                                                                                            |
+| **Reset to defaults**         | Puts the whole ladder back to its defaults.                                                                                                                                                                   |
+| **Team floors**               | With a Project open, the rungs its project file sets for each of its environments, and where each rung came from. Read-only: edit the project file to change them.                                            |
+
+SQL in {applet.database} follows each connection's safe mode instead; team floors only make it stricter. [The safety ladder](./safety.md#the-safety-ladder-every-applet-every-risky-action) explains the rungs and team floors.
+
 ## Keyboard shortcuts
 
 Every action in {brand} is a command, and every command can have a shortcut. This section lists them all, with their current keys. The [keyboard shortcuts page](../shortcuts.md) lists the defaults.
