@@ -165,7 +165,7 @@ describe('applyTheme', () => {
     await nextTick();
     scheme.set(true);
     scheme.set(true);
-    expect(d.setBackground.mock.calls).toEqual([['#ffffff'], ['#2e3440']]);
+    expect(d.setBackground.mock.calls).toEqual([['#f4f4f5'], ['#3b4252']]); // the frames
     stop();
   });
 });

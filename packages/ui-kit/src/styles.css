@@ -1,8 +1,8 @@
 /*
- * Design tokens (spec 03 §3). Exported as @suite/ui-kit/styles.css. `:root` and `.dark` are the Graphite Light and
- * Graphite themes, the defaults (src/themes/graphite-light.ts, graphite.ts with interim.ts; interim values until
- * design-language D2; test/themes-css.test.ts keeps them equal): the first paint before the app applies the chosen
- * theme as inline custom properties on <html> (theming design §3).
+ * Design tokens (spec 03 §3, design-language design §2). Exported as @suite/ui-kit/styles.css. `:root` and `.dark`
+ * are the Graphite Light and Graphite themes, the defaults (src/themes/graphite-light.ts, graphite.ts, written on the
+ * ladder; test/themes-css.test.ts keeps them equal): the first paint before the app applies the chosen theme as
+ * inline custom properties on <html> (theming design §3).
  */
 @import 'tailwindcss';
 @import './fonts.css';
@@ -16,111 +16,108 @@
 @source './gallery';
 
 :root {
-  /* shadcn-vue neutral theme (registry colors/neutral, cssVarsV4). */
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.51 0 0); /* 4.5:1 on --muted and the grid's selected rows (WP 3.6, A11Y-7) */
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.66 0 0); /* 3:1 on --background for focus rings (theming design §10) */
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
-  /* Status text (theming design §6): 4.5:1 on --background. */
-  --warning: #b45309;
-  --success: #15803d;
+  /* UI tokens: shadcn's names, then the design language's (§2.2). Ladder rungs are aliased in @theme inline. */
+  --background: #ffffff;
+  --foreground: #111113;
+  --card: #fafafa;
+  --card-foreground: #111113;
+  --popover: #fafafa;
+  --popover-foreground: #111113;
+  --primary: #111113;
+  --primary-foreground: #ffffff;
+  --secondary: #efeff1;
+  --secondary-foreground: #111113;
+  --muted: #efeff1;
+  --muted-foreground: #52525b;
+  --accent: #efeff1;
+  --accent-foreground: #111113;
+  --destructive: #b91c1c;
+  --border: #0a0a0c14;
+  --input: #0a0a0c21;
+  --ring: #6b6b73;
+  --chart-1: #1d4ed8;
+  --chart-2: #166534;
+  --chart-3: #9a3412;
+  --chart-4: #5b21b6;
+  --chart-5: #b91c1c;
+  --sidebar: #f4f4f5;
+  --sidebar-foreground: #111113;
+  --sidebar-primary: #111113;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #efeff1;
+  --sidebar-accent-foreground: #111113;
+  --sidebar-border: #0a0a0c14;
+  --sidebar-ring: #6b6b73;
+  --warning: #854d0e;
+  --success: #166534;
+  --text-3: #6b6b73;
+  --line-faint: #0a0a0c0d;
+  --accent-strong: #111113;
+  --accent-soft: #0a0a0c0f;
+  --accent-ring: #0a0a0c29;
+  --selection-bar: #111113;
+  --success-soft: #e8f5ec;
+  --warning-soft: #fbf3dc;
+  --danger: #b91c1c;
+  --danger-soft: #fdeaea;
+  --neutral: #52525b;
+  --neutral-soft: #f0f0f2;
+  --shadow: #0a0a0c1f;
 
-  /* Design-language design §2.2: ladder, status and shadow tokens (interim values until D2). */
-  --text-3: oklch(0.51 0 0);
-  --line-faint: oklch(0.922 0 0);
-  --accent-strong: oklch(0.145 0 0);
-  --accent-soft: oklch(0.97 0 0);
-  --accent-ring: oklch(0.66 0 0);
-  --selection-bar: oklch(0.205 0 0);
-  --success-soft: oklch(0.97 0 0);
-  --warning-soft: oklch(0.97 0 0);
-  --danger: oklch(0.577 0.245 27.325);
-  --danger-soft: oklch(0.97 0 0);
-  --neutral: oklch(0.51 0 0);
-  --neutral-soft: oklch(0.97 0 0);
-  --shadow: #0000001f;
-
-  /* Environment colors. Badges draw -foreground text on the color; test/contrast.test.ts checks WCAG AA. */
-  --env-local: #6b7280;
+  /* Environment colours and cues (§3 item 5): badges draw -foreground on the colour; pills, washes, outlines. */
+  --env-local: #71717a;
   --env-local-foreground: #ffffff;
-  --env-development: #16a34a;
-  --env-development-foreground: #0a0a0a;
+  --env-development: #15803d;
+  --env-development-foreground: #ffffff;
   --env-testing: #2563eb;
   --env-testing-foreground: #ffffff;
-  --env-staging: #d97706;
-  --env-staging-foreground: #0a0a0a;
+  --env-staging: #b45309;
+  --env-staging-foreground: #ffffff;
   --env-production: #dc2626;
   --env-production-foreground: #ffffff;
-  /* Environment cues (design-language design §3 item 5): pill fill and title-bar wash, outline, text. */
-  --env-local-soft: #6b72801a;
-  --env-local-border: #6b72804d;
-  --env-local-text: oklch(0.145 0 0);
-  --env-development-soft: #16a34a1a;
-  --env-development-border: #16a34a4d;
-  --env-development-text: oklch(0.145 0 0);
-  --env-testing-soft: #2563eb1a;
-  --env-testing-border: #2563eb4d;
-  --env-testing-text: oklch(0.145 0 0);
-  --env-staging-soft: #d977061a;
-  --env-staging-border: #d977064d;
-  --env-staging-text: oklch(0.145 0 0);
-  --env-production-soft: #dc26261a;
-  --env-production-border: #dc26264d;
-  --env-production-text: oklch(0.145 0 0);
+  --env-local-soft: #71717a12;
+  --env-local-border: #71717a47;
+  --env-local-text: #52525b;
+  --env-development-soft: #15803d12;
+  --env-development-border: #15803d47;
+  --env-development-text: #166534;
+  --env-testing-soft: #2563eb12;
+  --env-testing-border: #2563eb47;
+  --env-testing-text: #1d4ed8;
+  --env-staging-soft: #b4530912;
+  --env-staging-border: #b4530947;
+  --env-staging-text: #92400e;
+  --env-production-soft: #dc262612;
+  --env-production-border: #dc262647;
+  --env-production-text: #b91c1c;
+
+  /* Data grid. */
+  --grid-header: #ffffff;
+  --grid-gridline: #0a0a0c0d;
+  --grid-row-alt: #0a0a0c05;
+  --grid-row-hover: #0a0a0c09;
+  --grid-selection: #0a0a0c0f;
+  --grid-selection-border: #111113;
+  --grid-active-cell: #111113;
+  --grid-dirty: #ca8a0433;
+  --grid-inserted: #16a34a26;
+  --grid-deleted: #dc262626;
+  --grid-null: #52525b;
+
+  /* SQL editor. */
+  --editor-keyword: #5b21b6;
+  --editor-string: #166534;
+  --editor-number: #9a3412;
+  --editor-comment: #6b6b73;
+  --editor-operator: #52525b;
+  --editor-function: #1d4ed8;
+  --editor-current-statement: #efeff1;
+  --editor-error: #b91c1c;
+
+  --radius: 0.625rem;
 
   /* Set at runtime to the connection color, or the environment color when there is none. */
   --accent-window: var(--env-local);
-
-  /* Data grid. */
-  --grid-header: oklch(0.97 0 0);
-  --grid-gridline: oklch(0.922 0 0);
-  --grid-row-alt: oklch(0.985 0 0);
-  --grid-row-hover: oklch(0.96 0 0);
-  --grid-selection: oklch(0.623 0.214 259.815 / 0.15);
-  --grid-selection-border: oklch(0.623 0.214 259.815);
-  --grid-active-cell: oklch(0.546 0.245 262.881);
-  --grid-dirty: oklch(0.828 0.189 84.429 / 0.3);
-  --grid-inserted: oklch(0.723 0.219 149.579 / 0.2);
-  --grid-deleted: oklch(0.637 0.237 25.331 / 0.2);
-  --grid-null: oklch(0.51 0 0); /* 4.5:1 on selected rows, like --muted-foreground (WP 3.6, A11Y-8) */
-
-  /* SQL editor. */
-  --editor-keyword: oklch(0.488 0.243 264.376);
-  --editor-string: oklch(0.527 0.154 150.069);
-  --editor-number: oklch(0.555 0.163 48.998);
-  --editor-comment: oklch(0.556 0 0);
-  --editor-operator: oklch(0.371 0 0);
-  --editor-function: oklch(0.496 0.265 301.924);
-  --editor-current-statement: oklch(0.97 0 0);
-  --editor-error: oklch(0.577 0.245 27.325);
 
   /* Typography. The app sets --suite-ui-font-size from appearance.uiFontSize (11–16 px). */
   --suite-ui-font-size: 13px;
@@ -147,79 +144,103 @@
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
-  --warning: #fbbf24;
-  --success: #4ade80;
-
-  --text-3: oklch(0.708 0 0);
-  --line-faint: oklch(1 0 0 / 10%);
-  --accent-strong: oklch(0.985 0 0);
-  --accent-soft: oklch(0.269 0 0);
-  --accent-ring: oklch(0.556 0 0);
-  --selection-bar: oklch(0.922 0 0);
-  --success-soft: oklch(0.269 0 0);
-  --warning-soft: oklch(0.269 0 0);
-  --danger: oklch(0.704 0.191 22.216);
-  --danger-soft: oklch(0.269 0 0);
-  --neutral: oklch(0.708 0 0);
-  --neutral-soft: oklch(0.269 0 0);
+  /* UI tokens: shadcn's names, then the design language's (§2.2). Ladder rungs are aliased in @theme inline. */
+  --background: #151517;
+  --foreground: #ededee;
+  --card: #111113;
+  --card-foreground: #ededee;
+  --popover: #111113;
+  --popover-foreground: #ededee;
+  --primary: #f4f4f5;
+  --primary-foreground: #0b0b0c;
+  --secondary: #1e1e21;
+  --secondary-foreground: #ededee;
+  --muted: #1e1e21;
+  --muted-foreground: #a3a3a8;
+  --accent: #1e1e21;
+  --accent-foreground: #ededee;
+  --destructive: #fca5a5;
+  --border: #ffffff14;
+  --input: #ffffff1f;
+  --ring: #8b8b91;
+  --chart-1: #a9c9f5;
+  --chart-2: #9fdfbe;
+  --chart-3: #e9c27f;
+  --chart-4: #d4d4d8;
+  --chart-5: #fca5a5;
+  --sidebar: #0b0b0c;
+  --sidebar-foreground: #ededee;
+  --sidebar-primary: #f4f4f5;
+  --sidebar-primary-foreground: #0b0b0c;
+  --sidebar-accent: #1e1e21;
+  --sidebar-accent-foreground: #ededee;
+  --sidebar-border: #ffffff14;
+  --sidebar-ring: #8b8b91;
+  --warning: #fde047;
+  --success: #86efac;
+  --text-3: #8b8b91;
+  --line-faint: #ffffff0b;
+  --accent-strong: #f4f4f5;
+  --accent-soft: #ffffff14;
+  --accent-ring: #ffffff2e;
+  --selection-bar: #f4f4f5;
+  --success-soft: #4ade801a;
+  --warning-soft: #facc151a;
+  --danger: #fca5a5;
+  --danger-soft: #f871711a;
+  --neutral: #d4d4d8;
+  --neutral-soft: #a1a1aa24;
   --shadow: #00000099;
 
-  --env-local-text: oklch(0.985 0 0);
-  --env-development-text: oklch(0.985 0 0);
-  --env-testing-text: oklch(0.985 0 0);
-  --env-staging-text: oklch(0.985 0 0);
-  --env-production-text: oklch(0.985 0 0);
+  /* Environment colours and cues (§3 item 5): badges draw -foreground on the colour; pills, washes, outlines. */
+  --env-local: #a1a1aa;
+  --env-local-foreground: #0b0b0c;
+  --env-development: #4ade80;
+  --env-development-foreground: #0b0b0c;
+  --env-testing: #60a5fa;
+  --env-testing-foreground: #0b0b0c;
+  --env-staging: #fbbf24;
+  --env-staging-foreground: #0b0b0c;
+  --env-production: #ff5a6a;
+  --env-production-foreground: #0b0b0c;
+  --env-local-soft: #a1a1aa1a;
+  --env-local-border: #a1a1aa4d;
+  --env-local-text: #d4d4d8;
+  --env-development-soft: #4ade801a;
+  --env-development-border: #4ade804d;
+  --env-development-text: #86efac;
+  --env-testing-soft: #60a5fa1a;
+  --env-testing-border: #60a5fa4d;
+  --env-testing-text: #93c5fd;
+  --env-staging-soft: #fbbf241a;
+  --env-staging-border: #fbbf244d;
+  --env-staging-text: #fcd34d;
+  --env-production-soft: #ff5a6a1a;
+  --env-production-border: #ff5a6a4d;
+  --env-production-text: #ff9aa4;
 
-  --grid-header: oklch(0.205 0 0);
-  --grid-gridline: oklch(1 0 0 / 10%);
-  --grid-row-alt: oklch(0.175 0 0);
-  --grid-row-hover: oklch(0.235 0 0);
-  --grid-selection: oklch(0.623 0.214 259.815 / 0.25);
-  --grid-active-cell: oklch(0.707 0.165 254.624);
-  --grid-dirty: oklch(0.828 0.189 84.429 / 0.25);
-  --grid-inserted: oklch(0.723 0.219 149.579 / 0.2);
-  --grid-deleted: oklch(0.637 0.237 25.331 / 0.25);
-  --grid-null: oklch(0.708 0 0);
+  /* Data grid. */
+  --grid-header: #151517;
+  --grid-gridline: #ffffff0b;
+  --grid-row-alt: #ffffff05;
+  --grid-row-hover: #1e1e21;
+  --grid-selection: #ffffff14;
+  --grid-selection-border: #f4f4f5;
+  --grid-active-cell: #f4f4f5;
+  --grid-dirty: #facc1538;
+  --grid-inserted: #4ade802e;
+  --grid-deleted: #f8717138;
+  --grid-null: #a3a3a8;
 
-  --editor-keyword: oklch(0.707 0.165 254.624);
-  --editor-string: oklch(0.792 0.209 151.711);
-  --editor-number: oklch(0.837 0.128 66.29);
-  --editor-comment: oklch(0.708 0 0);
-  --editor-operator: oklch(0.87 0 0);
-  --editor-function: oklch(0.714 0.203 305.504);
-  --editor-current-statement: oklch(0.205 0 0);
-  --editor-error: oklch(0.704 0.191 22.216);
+  /* SQL editor. */
+  --editor-keyword: #d4d4d8;
+  --editor-string: #9fdfbe;
+  --editor-number: #e9c27f;
+  --editor-comment: #8b8b91;
+  --editor-operator: #a3a3a8;
+  --editor-function: #a9c9f5;
+  --editor-current-statement: #1e1e21;
+  --editor-error: #fca5a5;
 }
 
 @theme inline {
@@ -269,6 +290,19 @@
   --color-neutral: var(--neutral);
   --color-neutral-soft: var(--neutral-soft);
   --color-shadow: var(--shadow);
+  /*
+   * The ladder's rungs (design-language design §2.2) that live on a shadcn token (THEME_LADDER), so bg-frame,
+   * bg-surface-2, border-line, text-text-2 … work everywhere. The spec's `accent` rung is `accent-strong`
+   * (text-accent-strong); bg-accent stays shadcn's hover surface.
+   */
+  --color-frame: var(--sidebar);
+  --color-surface-1: var(--card);
+  --color-surface-2: var(--background);
+  --color-surface-3: var(--accent);
+  --color-line: var(--border);
+  --color-line-strong: var(--input);
+  --color-text: var(--foreground);
+  --color-text-2: var(--muted-foreground);
 
   --color-env-local: var(--env-local);
   --color-env-local-foreground: var(--env-local-foreground);

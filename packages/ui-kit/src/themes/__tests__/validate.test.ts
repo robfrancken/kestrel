@@ -223,7 +223,7 @@ describe('validateTheme', () => {
     });
 
     it('replaces badge text that is hard to read on its colour', () => {
-      const { theme, problems } = validateTheme(custom({ env: { 'staging-foreground': '#ffffff' } }), light);
+      const { theme, problems } = validateTheme(custom({ env: { 'staging-foreground': '#fbbf24' } }), light);
       expect(problems).toEqual([
         expect.objectContaining({
           code: 'envContrast',
