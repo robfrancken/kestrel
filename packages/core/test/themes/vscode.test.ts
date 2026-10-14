@@ -144,7 +144,7 @@ describe('convertVsCodeTheme', () => {
 
   it('takes the third text tier from the line numbers, before disabledForeground', () => {
     const tier = (colors: Record<string, string>) =>
-      convertVsCodeTheme({ type: 'dark', colors }, 'x').tokens['text-3'];
+      convertVsCodeTheme({ type: 'dark', colors }, 'x').tokens?.['text-3'];
     expect(tier({ 'editorLineNumber.foreground': '#858585' })).toBe('#858585');
     expect(tier({ 'editorLineNumber.foreground': '#858585', disabledForeground: '#8b8b91' })).toBe('#858585');
     expect(tier({ disabledForeground: '#8b8b91' })).toBe('#8b8b91');

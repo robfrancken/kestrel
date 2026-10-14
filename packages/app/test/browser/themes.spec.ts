@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import type { BuiltinThemeId, Settings } from '@suite/contracts';
+import { BUILTIN_THEME_IDS, type BuiltinThemeId, type Settings } from '@suite/contracts';
 import { BUILTIN_THEMES, SHAPE_RADII, themeVariables } from '@suite/ui-kit/themes';
 
 import { openApp, startMockApp, type MockApp } from './_harness';
@@ -130,9 +130,10 @@ test("the shape cards switch every card's corners live", { tag: ['@APP-3'] }, as
 
 // Design-language design §5: the welcome view and a production query tab in every built-in theme and both shapes,
 // saved as screen-<theme>-<shape>-<scene>.png (no pixel baselines).
-for (const { id: theme, kind } of Object.values(BUILTIN_THEMES)) {
+for (const theme of BUILTIN_THEME_IDS) {
   for (const shape of ['crisp', 'soft'] as const) {
     test(`screenshots in the ${theme} theme, ${shape}`, async ({ page }, testInfo) => {
+      const { kind } = BUILTIN_THEMES[theme];
       const errors: string[] = [];
       await page.setViewportSize({ width: 1280, height: 800 });
       await page.emulateMedia({ colorScheme: kind, reducedMotion: 'reduce' });

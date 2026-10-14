@@ -66,7 +66,7 @@ const cardsAfter = computed<SettingKey | null>(() => {
           class="flex flex-wrap gap-3"
           orientation="horizontal"
           aria-labelledby="settings-shape"
-          :model-value="shape.value.value"
+          :model-value="String(shape.value.value)"
           @update:model-value="(value) => void shape.apply(value)"
         >
           <ShapeCard v-for="option in SHAPES" :key="option" :shape="option" />

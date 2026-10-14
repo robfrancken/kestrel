@@ -48,6 +48,12 @@ const drawing = (root: Element | null | undefined): Record<string, string> => {
   );
 };
 
+/** Whether the element with test id `first` comes before the one with `second`. */
+const precedes = (first: string, second: string): boolean => {
+  const [a, b] = [byTestId(first), byTestId(second)];
+  return a !== null && b !== null && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+};
+
 const cardOf = (id: string): Element | null | undefined =>
   byTestId(`settings.themes.card.${id}`)?.closest('[data-theme-card]');
 
@@ -157,13 +163,8 @@ describe('shape cards', () => {
     expect(group?.textContent).toContain('Shape');
     // The select row is gone: the cards are the control.
     expect(byTestId('settings.setting.appearance.shape')).toBeNull();
-    const order = ['settings.setting.appearance.theme', 'settings.shape', 'settings.themes.light'].map(
-      byTestId,
-    );
-    expect(order.every(Boolean)).toBe(true);
-    const [row, shape, light] = order as HTMLElement[];
-    expect(row?.compareDocumentPosition(shape as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(shape?.compareDocumentPosition(light as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(precedes('settings.setting.appearance.theme', 'settings.shape')).toBe(true);
+    expect(precedes('settings.shape', 'settings.themes.light')).toBe(true);
     expect(byTestId('settings.shape.crisp')?.getAttribute('aria-checked')).toBe('true');
     expect(byTestId('settings.shape.soft')?.getAttribute('aria-checked')).toBe('false');
     expect(
