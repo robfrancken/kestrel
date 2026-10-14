@@ -9,6 +9,15 @@ import tseslint from 'typescript-eslint';
 
 const rootDir = import.meta.dirname;
 
+/**
+ * Theming design §6: no raw colours in shipped source, so every theme restyles everything (tests may use them).
+ * Packages with their own eslint.config.js restate this block with their own `files`.
+ */
+export const noRawColors = {
+  ignores: ['**/__tests__/**', '**/*.test.ts'],
+  rules: { 'suite/no-raw-colors': 'error' },
+};
+
 export default defineConfig([
   globalIgnores([
     '**/node_modules/**',
@@ -50,6 +59,7 @@ export default defineConfig([
     ignores: ['**/test/**', '**/*.test.ts', '**/*.e2e.ts'],
     rules: { 'no-console': 'error' },
   },
+  { files: ['packages/*/src/**/*.{ts,vue}', 'apps/*/src/**/*.{ts,vue}'], ...noRawColors },
   {
     files: ['packages/app/src/**/*.vue'],
     plugins: { '@intlify/vue-i18n': vueI18n },

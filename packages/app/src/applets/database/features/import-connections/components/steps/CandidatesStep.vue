@@ -61,7 +61,7 @@ const checked = (key: string): boolean => props.wizard.selected.value.includes(k
               </CommonBadge>
             </CommonLabel>
             <span class="text-muted-foreground truncate text-xs">{{ target(candidate) }}</span>
-            <ul v-if="candidate.warnings.length > 0" class="text-xs text-amber-600 dark:text-amber-400">
+            <ul v-if="candidate.warnings.length > 0" class="text-warning text-xs">
               <li v-for="(warning, i) in candidate.warnings" :key="i">{{ warning }}</li>
             </ul>
           </div>

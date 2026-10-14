@@ -2,6 +2,7 @@
 import { fileURLToPath } from 'node:url';
 
 import { expect, type Page } from '@playwright/test';
+import type { Settings } from '@suite/contracts';
 import { createServer, type ViteDevServer } from 'vite';
 
 // Browser flow helpers for feature WPs (WP 0.4 item 20): the app in mock mode, the palette, the active tab.
@@ -27,12 +28,12 @@ export async function startMockApp(): Promise<MockApp> {
 
 /**
  * Opens the app with a scenario and a clean mock (localStorage cleared), and waits for the shell. Records console
- * errors into `errors`.
+ * errors into `errors`. `settings` start in the mock's persisted settings, which fill the rest with defaults.
  */
 export async function openApp(
   page: Page,
   app: MockApp,
-  options: { scenario?: string; errors?: string[] } = {},
+  options: { scenario?: string; errors?: string[]; settings?: Partial<Settings> } = {},
 ): Promise<void> {
   if (options.errors) {
     const errors = options.errors;
@@ -41,8 +42,15 @@ export async function openApp(
     });
     page.on('pageerror', (error) => errors.push(error.message));
   }
-  await page.goto(`${app.url}?scenario=${options.scenario ?? 'default'}`);
-  await page.evaluate(() => localStorage.clear());
+  const scenario = options.scenario ?? 'default';
+  await page.goto(`${app.url}?scenario=${scenario}`);
+  await page.evaluate(
+    ({ key, settings }) => {
+      localStorage.clear();
+      if (settings) localStorage.setItem(key, JSON.stringify(settings));
+    },
+    { key: `suite.mock.v1.${scenario}.settings`, settings: options.settings ?? null },
+  );
   await page.reload();
   await expect(page.getByTestId('shell.root')).toBeVisible();
 }

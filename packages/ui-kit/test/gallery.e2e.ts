@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { createServer, type ViteDevServer } from 'vite';
 
+import { BUILTIN_THEMES } from '../src/themes';
+
 let server: ViteDevServer;
 let baseUrl: string;
 
@@ -24,7 +26,8 @@ test.afterAll(async () => {
   await server.close();
 });
 
-for (const theme of ['light', 'dark'] as const) {
+// Theming design §7: a screenshot of the gallery in every built-in theme (saved, no pixel baseline).
+for (const { id: theme, kind } of Object.values(BUILTIN_THEMES)) {
   test(`the gallery renders every family in the ${theme} theme without console errors`, async ({
     page,
   }, testInfo) => {
@@ -38,8 +41,9 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByTestId('gallery.ready')).toBeVisible();
     await expect(page.locator('section[data-testid^="gallery."]')).toHaveCount(66);
     expect(await page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(
-      theme === 'dark',
+      kind === 'dark',
     );
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 
     await page.screenshot({ path: testInfo.outputPath(`gallery-${theme}.png`), fullPage: true });
     expect(errors).toEqual([]);

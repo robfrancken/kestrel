@@ -1,21 +1,78 @@
-import type { ConnectionConfig, EnvironmentTag, Settings } from '@suite/contracts';
+import {
+  DEFAULT_THEME_FOR_KIND,
+  type BuiltinThemeId,
+  type ConnectionConfig,
+  type EnvironmentTag,
+  type ResolvedTheme,
+  type Settings,
+  type ThemeId,
+} from '@suite/contracts';
+import { applyThemeToElement, BUILTIN_THEMES, builtinTheme, themeBackgroundHex } from '@suite/ui-kit/themes';
 import { watchEffect, type Ref } from 'vue';
 
-// Theme, density and fonts from settings (WP 0.4 item 17), and the window accent from the active connection
-// (item 9, SAFE-4): its color, else its environment's. Without one, the active Project environment's tag colours it
-// (suite integration §5.1).
+// Theme, density and fonts from settings (WP 0.4 item 17; theming design §3), and the window accent from the active
+// connection (item 9, SAFE-4): its color, else its environment's. Without one, the active Project environment's tag
+// colours it (suite integration §5.1).
+
+export interface ThemeResolver {
+  /** A resolved theme, 'pending' while a custom theme loads (keep the current one, no toast), or null if unknown. */
+  resolve(id: string): ResolvedTheme | 'pending' | null;
+}
+
+/** Built-in themes only; theming T3 adds custom ones. */
+export const builtinResolver: ThemeResolver = { resolve: (id) => builtinTheme(id) };
+
+const isDark = (settings: Settings, prefersDark: boolean): boolean =>
+  settings['appearance.theme'] === 'dark' || (settings['appearance.theme'] === 'system' && prefersDark);
+
+/** The theme the mode picks: `appearance.darkTheme` in dark mode (or system mode on a dark OS), else the light one. */
+export function activeThemeId(settings: Settings, prefersDark: boolean): ThemeId {
+  return isDark(settings, prefersDark) ? settings['appearance.darkTheme'] : settings['appearance.lightTheme'];
+}
+
+export interface ApplyThemeDeps {
+  resolver: ThemeResolver;
+  /** The active theme id is unknown (a removed custom theme): called once per id, `fallback` is applied instead. */
+  onMissing(id: string, fallback: BuiltinThemeId): void;
+  /** The native window's background, so new windows open without a flash; called when it changes. */
+  setBackground(hex: string): void;
+}
 
 export function applyTheme(
   settings: Readonly<Ref<Settings>>,
+  deps: ApplyThemeDeps,
   root: HTMLElement = document.documentElement,
 ): () => void {
   const media =
     typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  const reported = new Set<string>();
+  let background: string | null = null;
+
+  const applyColors = (s: Settings): void => {
+    const prefersDark = media?.matches ?? false;
+    const id = activeThemeId(s, prefersDark);
+    const resolved = deps.resolver.resolve(id);
+    if (resolved === 'pending') return;
+    let theme = resolved;
+    if (theme === null) {
+      const fallback = DEFAULT_THEME_FOR_KIND[isDark(s, prefersDark) ? 'dark' : 'light'];
+      theme = BUILTIN_THEMES[fallback];
+      if (!reported.has(id)) {
+        reported.add(id);
+        deps.onMissing(id, fallback);
+      }
+    }
+    applyThemeToElement(root, theme);
+    const hex = themeBackgroundHex(theme);
+    if (hex !== background) {
+      background = hex;
+      deps.setBackground(hex);
+    }
+  };
+
   const apply = (): void => {
     const s = settings.value;
-    const dark =
-      s['appearance.theme'] === 'dark' || (s['appearance.theme'] === 'system' && (media?.matches ?? false));
-    root.classList.toggle('dark', dark);
+    applyColors(s);
     root.dataset['density'] = s['appearance.density'];
     root.style.setProperty('--suite-ui-font-size', `${s['appearance.uiFontSize']}px`);
     root.style.setProperty('--suite-grid-font-size', `${s['grid.fontSize']}px`);

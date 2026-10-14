@@ -5,13 +5,15 @@ import { fileURLToPath } from 'node:url';
 
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
+import { BUILTIN_THEMES } from '@suite/ui-kit/themes';
 
 import { openApp, startMockApp, type MockApp } from '../_harness';
 import { SCREENS } from './screens';
 
-// WP 3.6 Task 1 (acceptance criterion 1): axe-core over every main screen in mock mode, light and dark, reached with
-// data and with its menus and dialogs open. Serious and critical violations fail; every violation is listed in the
-// test's annotations and recorded in docs/audits/1.0.md.
+// WP 3.6 Task 1 (acceptance criterion 1): axe-core over every main screen in mock mode, reached with data and with
+// its menus and dialogs open. Serious and critical violations fail; every violation is listed in the test's
+// annotations and recorded in docs/audits/1.0.md. Theming design §7: in every built-in theme, picked for its mode
+// through the settings (the light and dark results keep their file names, which the audit links to).
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -25,13 +27,15 @@ test.afterAll(async () => {
   await app.close();
 });
 
-for (const theme of ['light', 'dark'] as const) {
+for (const { id: theme, kind } of Object.values(BUILTIN_THEMES)) {
   for (const screen of SCREENS) {
     test(`axe: ${screen.name} (${theme})`, async ({ page }) => {
       await page.setViewportSize({ width: 1280, height: 800 });
-      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
-      await openApp(page, app);
-      await expect(page.locator('html')).toHaveClass(theme === 'dark' ? /\bdark\b/ : /^(?!.*\bdark\b)/);
+      await page.emulateMedia({ colorScheme: kind, reducedMotion: 'reduce' });
+      const pick = kind === 'dark' ? 'appearance.darkTheme' : 'appearance.lightTheme';
+      await openApp(page, app, { settings: { 'appearance.theme': kind, [pick]: theme } });
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await expect(page.locator('html')).toHaveClass(kind === 'dark' ? /\bdark\b/ : /^(?!.*\bdark\b)/);
       await screen.open(page);
       const results = await new AxeBuilder({ page }).analyze();
       // Every violation, whatever its impact, for the audit (docs/audits/1.0.md).

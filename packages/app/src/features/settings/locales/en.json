@@ -87,6 +87,14 @@
         "uiFontSize": {
           "label": "Interface font size",
           "description": "Text size of menus, lists and dialogs, in pixels."
+        },
+        "lightTheme": {
+          "label": "Light theme",
+          "description": "Used in light mode, and in system mode while your operating system is light."
+        },
+        "darkTheme": {
+          "label": "Dark theme",
+          "description": "Used in dark mode, and in system mode while your operating system is dark."
         }
       },
       "startup": {
@@ -298,6 +306,21 @@
       "secretWeak": "This storage is weak: no system keyring was found, so secrets are only obfuscated on disk. Install and unlock a keyring (such as GNOME Keyring or KWallet), then restart {brand}.",
       "secretUnavailable": "No secret storage is available, so passwords can't be saved. You'll be asked for them each time you connect.",
       "loading": "Loading…"
+    },
+    "themes": {
+      "toast": {
+        "missing": "The theme “{id}” isn't available, so the default theme is used instead."
+      },
+      "name": {
+        "light": "Light",
+        "dark": "Dark",
+        "hc-light": "High contrast light",
+        "hc-dark": "High contrast dark",
+        "solarized-light": "Solarized light",
+        "solarized-dark": "Solarized dark",
+        "nord": "Nord",
+        "dracula": "Dracula-style"
+      }
     }
   }
 }

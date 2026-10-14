@@ -9,8 +9,11 @@ import {
   fitToDisplays,
   MIN_HEIGHT,
   MIN_WIDTH,
+  parseWindowBackground,
   parseWindowState,
+  readWindowBackground,
   readWindowState,
+  windowBackgroundOptions,
   windowFrameOptions,
   writeWindowState,
   type SavedWindow,
@@ -76,6 +79,48 @@ describe('readWindowState and writeWindowState', () => {
     const file = path.join(dir, 'windows.json');
     writeFileSync(file, '\u0000garbage');
     expect(readWindowState(file)).toEqual([]);
+    expect(readWindowBackground(file)).toBeNull();
+  });
+
+  // Theming design §3, §10: the theme's background is kept for the next start, so windows open without a flash.
+  it('stores the background next to the windows, still as version 1', () => {
+    dir = mkdtempSync(path.join(tmpdir(), 'suite-ws-'));
+    const file = path.join(dir, 'windows.json');
+    expect(readWindowBackground(file)).toBeNull();
+    writeWindowState(file, [saved()], '#2e3440');
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ version: 1, background: '#2e3440' });
+    expect(readWindowBackground(file)).toBe('#2e3440');
+    expect(readWindowState(file)).toEqual([saved()]);
+    writeWindowState(file, [saved()]);
+    expect(JSON.parse(readFileSync(file, 'utf8'))).not.toHaveProperty('background');
+  });
+});
+
+describe('parseWindowBackground', () => {
+  it('reads a #rrggbb background, lower-cased', () => {
+    expect(parseWindowBackground(JSON.stringify({ version: 1, windows: [], background: '#2E3440' }))).toBe(
+      '#2e3440',
+    );
+  });
+
+  it('is null for a missing file, a file from before theming, or a bad value', () => {
+    expect(parseWindowBackground(null)).toBeNull();
+    expect(parseWindowBackground('{not json')).toBeNull();
+    expect(parseWindowBackground('null')).toBeNull();
+    expect(parseWindowBackground(JSON.stringify({ version: 1, windows: [saved()] }))).toBeNull();
+    for (const background of ['red', '#fff', '#2e344080', 'url(x)', 12, null]) {
+      expect(parseWindowBackground(JSON.stringify({ version: 1, windows: [], background }))).toBeNull();
+    }
+  });
+});
+
+describe('windowBackgroundOptions', () => {
+  it("opens a window in the theme's background", () => {
+    expect(windowBackgroundOptions('#2e3440')).toEqual({ backgroundColor: '#2e3440' });
+  });
+
+  it("leaves Electron's default (Light's white) when no background is known", () => {
+    expect(windowBackgroundOptions(null)).toEqual({});
   });
 });
 

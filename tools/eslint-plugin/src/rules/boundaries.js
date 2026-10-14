@@ -8,6 +8,8 @@ import {
   CONTRACTS_EXTERNALS,
   IMPORTABLE_ANYWHERE,
   TEST_ONLY,
+  UI_KIT_NODE_ENTRY,
+  UI_KIT_THEMES_ONLY,
 } from '../policy.js';
 
 const BUILTINS = new Set(builtinModules);
@@ -64,6 +66,8 @@ const rule = {
       electronImport: 'Only apps/desktop may import electron.',
       contractsExternal: '@suite/contracts may only depend on zod (spec 01 §3.1), not "{{source}}".',
       testOnly: '@suite/{{to}} is test tooling; import it only from test files.',
+      uiKitThemesOnly:
+        '@suite/{{from}} may import @suite/ui-kit only as @suite/ui-kit/themes, the entry without Vue or the DOM (theming design §10).',
     },
   },
   create(context) {
@@ -109,6 +113,10 @@ const rule = {
             return;
           }
           if (to === ownName) return;
+          if (to === 'ui-kit' && UI_KIT_THEMES_ONLY.has(ownName) && target.subpath !== UI_KIT_NODE_ENTRY) {
+            context.report({ node, messageId: 'uiKitThemesOnly', data: { from: ownName } });
+            return;
+          }
           if (to === 'desktop') {
             context.report({ node, messageId: 'desktopImport' });
           } else if (target.subpath.startsWith('/src')) {

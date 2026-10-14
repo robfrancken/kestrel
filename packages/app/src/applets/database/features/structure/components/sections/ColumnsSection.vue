@@ -80,10 +80,7 @@ function drop(index: number): void {
           :data-generated="column.generated ? 'true' : 'false'"
         >
           <CommonTableCell>
-            <span
-              v-if="column.isPrimaryKey"
-              class="inline-flex items-center gap-0.5 text-amber-600 dark:text-amber-400"
-            >
+            <span v-if="column.isPrimaryKey" class="text-warning inline-flex items-center gap-0.5">
               <KeyRound class="size-3.5" aria-hidden="true" />
               <span class="text-[10px] font-semibold">{{ t('structure.columns.pk') }}</span>
             </span>
