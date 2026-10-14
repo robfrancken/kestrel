@@ -1,4 +1,8 @@
-# {brand}
+<p align="center">
+  <img src="packages/brand/assets/generated/icon.svg" alt="{brand} app icon" width="128" height="128">
+</p>
+
+<h1 align="center">{brand}</h1>
 
 **A free, open-source database client for macOS, Windows and Linux. Every feature is free, forever.**
 

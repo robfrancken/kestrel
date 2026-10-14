@@ -9,6 +9,8 @@ const ENTITLEMENTS = 'build/entitlements.mac.plist';
 const BOTH_ARCHES = ['x64', 'arm64'];
 // The command-line launcher (CONN-10); docs/site/install.md says how each platform puts it on the PATH.
 const CLI = 'build/cli';
+// The window and About panel icon src/main/app-icon.ts loads on Windows and Linux (ICON_SOURCE → ICON_RESOURCE).
+const RUNTIME_ICON = { from: 'build/icons/512x512.png', to: 'icon.png' };
 
 /** True when every one of the env vars is set to a non-empty value. */
 const hasAll = (env, names) => names.every((name) => Boolean(env[name]?.trim()));
@@ -85,7 +87,7 @@ export function builderConfig(brand, env = {}, repository = undefined) {
     asarUnpack: ['**/*.node'],
     // better-sqlite3 ships N-API prebuilds for every platform, so nothing needs compiling here.
     npmRebuild: false,
-    // Rendered from build/icon.svg by build/render-icons.mjs; electron-builder derives .icns and .ico from it.
+    // Rendered from packages/brand by build/render-icons.mjs; electron-builder derives .icns and .ico from it.
     icon: 'build/icon.png',
     artifactName: `${brand.executableName}-\${version}-\${os}-\${arch}.\${ext}`,
     fileAssociations: [
@@ -119,6 +121,7 @@ export function builderConfig(brand, env = {}, repository = undefined) {
       extraResources: [
         { from: `${CLI}/launcher.cmd`, to: `bin/${brand.executableName}.cmd` },
         { from: `${CLI}/user-path.ps1`, to: 'user-path.ps1' },
+        RUNTIME_ICON,
       ],
       ...winSigning(env),
     },
@@ -140,6 +143,7 @@ export function builderConfig(brand, env = {}, repository = undefined) {
       ],
       category: 'Development',
       icon: 'build/icons',
+      extraResources: [RUNTIME_ICON],
       mimeTypes: [SQLITE_MIME],
       desktop: {
         entry: {

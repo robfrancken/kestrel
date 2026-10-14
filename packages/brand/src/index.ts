@@ -1,3 +1,5 @@
+import marks from '../assets/marks.json' with { type: 'json' };
+import midnight from '../assets/midnight.json' with { type: 'json' };
 import raw from '../brand.json' with { type: 'json' };
 
 /**
@@ -12,6 +14,22 @@ export interface AppletBrand {
   readonly name: string;
   /** What it's for, in a few words, as in "<name> · <descriptor>". */
   readonly descriptor: string;
+}
+
+/** Each icon style's colourways (packages/brand/assets); Midnight is the only style so far. */
+const ICON_STYLES = { midnight: midnight.colours };
+
+/**
+ * Which app icon to draw: a mark, a style and one of that style's colourways (packages/brand/assets). The art and
+ * every colourway are kept, so changing the icon's colour is a one-word edit to `brand.json`.
+ */
+export interface BrandIcon {
+  /** The drawing: its path data in `assets/marks.json`. */
+  readonly mark: keyof typeof marks;
+  /** How it is drawn: `midnight` is a near-black tile with coloured light behind the mark. */
+  readonly style: keyof typeof ICON_STYLES;
+  /** The style's colourway, from `assets/<style>.json`. */
+  readonly colour: keyof typeof midnight.colours;
 }
 
 /**
@@ -31,6 +49,8 @@ export interface Brand {
   readonly website: string;
   /** Each applet's name and descriptor, keyed by its permanent id. */
   readonly applets: Readonly<Record<BrandAppletId, AppletBrand>>;
+  /** The app icon; `@suite/brand/icon` draws it. */
+  readonly icon: BrandIcon;
 }
 
 const FIELDS = ['name', 'appId', 'executableName', 'dataFolder', 'website'] as const;
@@ -64,6 +84,21 @@ function parseApplets(value: unknown): Brand['applets'] {
   return Object.freeze(applets);
 }
 
+/** `icon[field]` when it is one of `choices`' own keys; throws listing them otherwise. */
+function oneOf<T extends object>(icon: Record<string, unknown>, field: string, choices: T): keyof T {
+  const value = icon[field];
+  if (typeof value === 'string' && Object.hasOwn(choices, value)) return value as keyof T;
+  throw new Error(`brand.json: "icon.${field}" must be one of ${Object.keys(choices).join(', ')}`);
+}
+
+function parseIcon(value: unknown): BrandIcon {
+  if (!isRecord(value)) throw new Error('brand.json: "icon" must be an object');
+  const mark = oneOf(value, 'mark', marks);
+  const style = oneOf(value, 'style', ICON_STYLES);
+  const colour = oneOf(value, 'colour', ICON_STYLES[style]);
+  return Object.freeze({ mark, style, colour });
+}
+
 /** Checks a parsed `brand.json` and returns it typed; throws naming the first bad field. */
 export function parseBrand(value: unknown): Brand {
   if (!isRecord(value)) throw new Error('brand.json must contain a JSON object');
@@ -87,6 +122,7 @@ export function parseBrand(value: unknown): Brand {
     throw new Error('brand.json: "website" must be an https:// URL');
   }
   const applets = parseApplets(record['applets']);
+  const icon = parseIcon(record['icon']);
   return Object.freeze({
     name: record['name'] as string,
     appId: record['appId'] as string,
@@ -94,6 +130,7 @@ export function parseBrand(value: unknown): Brand {
     dataFolder: record['dataFolder'] as string,
     website: record['website'] as string,
     applets,
+    icon,
   });
 }
 
