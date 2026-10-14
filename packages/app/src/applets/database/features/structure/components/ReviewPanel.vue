@@ -49,7 +49,7 @@ const t = useT();
       />
       <ul
         v-if="preview.warnings.length > 0"
-        class="flex flex-col gap-1 text-sm text-amber-700 dark:text-amber-400"
+        class="text-warning flex flex-col gap-1 text-sm"
         data-testid="structure.review.warnings"
       >
         <li v-for="(warning, i) in preview.warnings" :key="i" class="flex items-start gap-1.5">

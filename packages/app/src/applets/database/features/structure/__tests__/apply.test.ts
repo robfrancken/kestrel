@@ -165,6 +165,7 @@ describe('review dialog on the mock core (acceptance criterion 2)', () => {
     expect(sql).toContain('DROP COLUMN');
     expect(sql).toContain('nickname');
     expect(byTestId('structure.review.warnings')?.textContent).toContain('phone');
+    expect(byTestId('structure.review.warnings')?.classList.contains('text-warning')).toBe(true);
     expect(byTestId('structure.review.transactional')?.textContent).toContain('one transaction');
     expect(byTestId('structure.review.apply')?.textContent).toContain('Apply 2 statements');
 

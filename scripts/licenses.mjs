@@ -49,3 +49,64 @@ export function findDisallowed(report, exceptions = PACKAGE_EXCEPTIONS) {
   }
   return problems.sort((a, b) => a.name.localeCompare(b.name));
 }
+
+/**
+ * @typedef {{ name: string, license: string, notice: string, url: string, files: string[] }} BundledWork
+ */
+
+/**
+ * Third-party works copied into the source, not installed from npm (theming design §2 TH2, §10). Each file carries
+ * `notice` in a header comment; `notice` is the copyright line of the work's LICENSE as published upstream.
+ * @type {readonly BundledWork[]}
+ */
+export const BUNDLED_WORKS = [
+  {
+    name: 'Solarized',
+    license: 'MIT',
+    notice: 'Copyright (c) 2011 Ethan Schoonover',
+    url: 'https://github.com/altercation/solarized',
+    files: ['packages/ui-kit/src/themes/solarized-light.ts', 'packages/ui-kit/src/themes/solarized-dark.ts'],
+  },
+  {
+    name: 'Nord',
+    license: 'MIT',
+    notice: 'Copyright (c) 2016-present Sven Greb <development@svengreb.de> (https://www.svengreb.de)',
+    url: 'https://github.com/nordtheme/nord',
+    files: ['packages/ui-kit/src/themes/nord.ts'],
+  },
+  {
+    name: 'Dracula',
+    license: 'MIT',
+    notice: 'Copyright (c) 2023 Dracula Theme',
+    url: 'https://github.com/dracula/dracula-theme',
+    files: ['packages/ui-kit/src/themes/dracula.ts'],
+  },
+];
+
+/**
+ * What's wrong with the bundled works: a licence outside the policy, a missing file, or a file whose header comment
+ * (everything before its first `export`) lacks the work's notice.
+ * @param {readonly BundledWork[]} works
+ * @param {(file: string) => string | null} readFile repository-relative path → contents, null when missing
+ * @returns {string[]}
+ */
+export function bundledWorkProblems(works, readFile) {
+  /** @type {string[]} */
+  const problems = [];
+  for (const work of works) {
+    if (!isLicenseAllowed(work.license))
+      problems.push(`${work.name}: ${work.license} is outside the licence policy`);
+    for (const file of work.files) {
+      const text = readFile(file);
+      if (text === null) {
+        problems.push(`${work.name}: ${file} is missing`);
+        continue;
+      }
+      const exportAt = text.indexOf('export');
+      const header = exportAt === -1 ? text : text.slice(0, exportAt);
+      if (!header.includes(work.notice))
+        problems.push(`${work.name}: ${file} doesn't carry "${work.notice}" in its header comment`);
+    }
+  }
+  return problems;
+}

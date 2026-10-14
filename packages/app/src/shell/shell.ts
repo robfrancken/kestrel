@@ -14,7 +14,7 @@ import { buildMenuModel, createMenuSync } from '../services/menu';
 import { createPanelService } from '../services/panels';
 import { createActiveRow, createServiceRegistry } from '../services/service-registry';
 import { createTabService, type ShellTabs } from '../services/tabs';
-import { applyAccent, applyTheme } from '../services/theme';
+import { applyAccent, applyTheme, builtinResolver } from '../services/theme';
 import { createToasts } from '../services/toasts';
 import { appFeature } from './app-feature';
 import { autosaveWorkspace, loadWorkspace } from './persistence';
@@ -237,7 +237,17 @@ export function createShell(options: ShellOptions): Shell {
       }),
     );
 
-    disposers.push(applyTheme(computed(() => settings.settings)));
+    disposers.push(
+      applyTheme(
+        computed(() => settings.settings),
+        {
+          resolver: builtinResolver,
+          onMissing: (id) =>
+            toasts.show({ kind: 'warning', title: t('settings.themes.toast.missing', { id }) }),
+          setBackground: (hex) => platform.setBackground(hex),
+        },
+      ),
+    );
     disposers.push(
       applyAccent(
         computed(() => connections.active),

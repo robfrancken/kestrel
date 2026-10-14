@@ -18,7 +18,7 @@ const emit = defineEmits<{ open: []; insert: []; copy: []; delete: [] }>();
 const { t, locale } = useI18n();
 
 const STATUS_CLASSES = {
-  ok: 'text-green-600',
+  ok: 'text-success',
   error: 'text-destructive',
   cancelled: 'text-muted-foreground',
 };

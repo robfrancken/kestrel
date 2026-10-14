@@ -6,7 +6,9 @@ import {
   DEFAULT_HEIGHT,
   DEFAULT_WIDTH,
   fitToDisplays,
+  readWindowBackground,
   readWindowState,
+  windowBackgroundOptions,
   windowFrameOptions,
   writeWindowState,
   type SavedWindow,
@@ -49,6 +51,8 @@ export interface WindowManager {
   beginQuit(): void;
   /** Writes windows.json now. */
   save(): void;
+  /** The theme's background ('#rrggbb'): applied to every window and kept for the windows of the next start. */
+  setBackground(color: string): void;
 }
 
 const SAVE_DELAY_MS = 500;
@@ -58,6 +62,8 @@ export function createWindowManager(options: WindowManagerOptions): WindowManage
   const preferences = new Map<string, Electron.WebPreferences>();
   let quitting = false;
   let saveTimer: ReturnType<typeof setTimeout> | null = null;
+  // Theming design §10: new windows open in the last theme's background, so a dark theme doesn't flash white.
+  let background = readWindowBackground(options.stateFile);
 
   const snapshot = (id: string, window: BrowserWindow): SavedWindow => ({
     id,
@@ -71,7 +77,7 @@ export function createWindowManager(options: WindowManagerOptions): WindowManage
     saveTimer = null;
     const saved = [...windows].filter(([, w]) => !w.isDestroyed()).map(([id, w]) => snapshot(id, w));
     try {
-      writeWindowState(options.stateFile, saved);
+      writeWindowState(options.stateFile, saved, background);
     } catch {
       // A read-only or full disk loses window positions, nothing else.
     }
@@ -118,6 +124,7 @@ export function createWindowManager(options: WindowManagerOptions): WindowManage
     const window = new BrowserWindow({
       ...bounds,
       ...windowFrameOptions(process.platform),
+      ...windowBackgroundOptions(background),
       show: false,
       webPreferences,
     });
@@ -182,5 +189,11 @@ export function createWindowManager(options: WindowManagerOptions): WindowManage
     webPreferences: (windowId) => preferences.get(windowId) ?? null,
     beginQuit,
     save,
+    setBackground(color) {
+      if (color === background) return;
+      background = color;
+      for (const window of windows.values()) if (!window.isDestroyed()) window.setBackgroundColor(color);
+      scheduleSave();
+    },
   };
 }

@@ -219,6 +219,9 @@ describe('history panel', () => {
 
   it('filters by status', async () => {
     await openPanel();
+    // Theming design §6: an ok entry's icon takes the theme's success colour.
+    const icon = byTestId(`history.entry.${FIRST}`)?.querySelector('[role="img"]');
+    expect(icon?.classList.contains('text-success')).toBe(true);
     const select = (await waitFor('history.filter.status')) as HTMLSelectElement;
     select.value = 'error';
     select.dispatchEvent(new Event('change'));

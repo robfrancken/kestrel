@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./styles.css": "./src/styles.css",
-    "./gallery": "./src/gallery/index.ts"
+    "./gallery": "./src/gallery/index.ts",
+    "./themes": "./src/themes/index.ts"
   },
   "scripts": {
     "typecheck": "vue-tsc --noEmit -p tsconfig.json",
@@ -19,6 +20,7 @@
   "dependencies": {
     "@internationalized/date": "^3.12.4",
     "@lucide/vue": "^1.49.0",
+    "@suite/contracts": "workspace:*",
     "@unovis/ts": "^1.7.1",
     "@unovis/vue": "^1.7.1",
     "@vee-validate/zod": "^4.15.1",

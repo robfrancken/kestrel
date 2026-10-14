@@ -12,8 +12,6 @@ import { byTestId, openSettings, resetDocument, settle, waitFor } from './helper
 const ALLOWED_GAPS: Partial<Record<SettingKey, string>> = {
   'labs.projects': 'hidden until the code applet ships (C1b turns it on by default)',
   'protection.confirmTags': 'I4 (suite integration) adds its editor',
-  'appearance.lightTheme': '9.2 (theming T2) adds the theme cards',
-  'appearance.darkTheme': '9.2 (theming T2) adds the theme cards',
   'code.timeoutSeconds': '8.4 (run-code C4) adds the code section',
   'code.phpBinary': '8.4 (run-code C4) adds the code section',
 };

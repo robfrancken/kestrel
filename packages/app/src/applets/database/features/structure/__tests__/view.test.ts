@@ -192,58 +192,71 @@ describe('structure tab', () => {
 
 describe('Columns section', () => {
   it('shows generated columns read-only, with their expression', () => {
-    const structure: TableStructure = {
-      ref: { connectionId: 'c', database: 'main', schema: null, name: 't', kind: 'table' },
-      columns: [
-        {
-          name: 'total',
-          ordinal: 1,
-          dataType: 'numeric',
-          baseType: 'numeric',
-          length: null,
-          precision: null,
-          scale: null,
-          nullable: true,
-          default: null,
-          autoIncrement: false,
-          identity: null,
-          generated: { expression: 'price * qty', stored: true },
-          comment: null,
-          collation: null,
-          enumValues: null,
-          isPrimaryKey: false,
-          foreignKey: null,
-        },
-      ],
-      primaryKey: null,
-      indexes: [],
-      foreignKeys: [],
-      referencedBy: [],
-      checks: [],
-      uniques: [],
-      triggers: [],
-      comment: null,
-      info: {},
-      definition: null,
-    };
-    const t = (key: string): string => key;
-    const wrapper = mount(ColumnsSection, {
-      props: { structure, editor: null },
-      global: {
-        provide: {
-          [STRUCTURE_CONTEXT as symbol]: {
-            i18n: { t: (key: string, params?: Record<string, unknown>) => translate(key, params) ?? t(key) },
-          },
-        },
-      },
-    });
+    const wrapper = mountColumns({ generated: { expression: 'price * qty', stored: true } });
     const row = wrapper.find('[data-testid="structure.column.total"]');
     expect(row.attributes('data-generated')).toBe('true');
     expect(row.text()).toContain('price * qty');
     expect(row.find('input').exists()).toBe(false);
     wrapper.unmount();
   });
+
+  // Theming design §6: the primary-key marker takes the theme's warning colour, not a palette colour.
+  it('marks the primary key in the warning colour', () => {
+    const wrapper = mountColumns({ isPrimaryKey: true });
+    expect(wrapper.find('[data-testid="structure.column.total"] .text-warning').exists()).toBe(true);
+    wrapper.unmount();
+  });
 });
+
+/** The Columns section, read-only, for one column `total` with `overrides`. */
+function mountColumns(overrides: Partial<TableStructure['columns'][number]>) {
+  const structure: TableStructure = {
+    ref: { connectionId: 'c', database: 'main', schema: null, name: 't', kind: 'table' },
+    columns: [
+      {
+        name: 'total',
+        ordinal: 1,
+        dataType: 'numeric',
+        baseType: 'numeric',
+        length: null,
+        precision: null,
+        scale: null,
+        nullable: true,
+        default: null,
+        autoIncrement: false,
+        identity: null,
+        generated: null,
+        comment: null,
+        collation: null,
+        enumValues: null,
+        isPrimaryKey: false,
+        foreignKey: null,
+        ...overrides,
+      },
+    ],
+    primaryKey: null,
+    indexes: [],
+    foreignKeys: [],
+    referencedBy: [],
+    checks: [],
+    uniques: [],
+    triggers: [],
+    comment: null,
+    info: {},
+    definition: null,
+  };
+  const t = (key: string): string => key;
+  return mount(ColumnsSection, {
+    props: { structure, editor: null },
+    global: {
+      provide: {
+        [STRUCTURE_CONTEXT as symbol]: {
+          i18n: { t: (key: string, params?: Record<string, unknown>) => translate(key, params) ?? t(key) },
+        },
+      },
+    },
+  });
+}
 
 /** A tiny translator over the feature's catalog, for components mounted without the shell. */
 function translate(key: string, params: Record<string, unknown> = {}): string | null {

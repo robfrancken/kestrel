@@ -92,6 +92,16 @@ ruleTester.run('boundaries', rule, {
       code: "import { x } from '@suite/core';",
       filename: at('packages/core/src/store/db.ts'),
     },
+    // Theming T2: the ui-kit's themes read the token lists from contracts; core and mock-core use the themes entry.
+    { code: "import { x } from '@suite/contracts';", filename: at('packages/ui-kit/src/themes/a.ts') },
+    {
+      code: "import { validateTheme } from '@suite/ui-kit/themes';",
+      filename: at('packages/core/src/themes/a.ts'),
+    },
+    {
+      code: "import { validateTheme } from '@suite/ui-kit/themes';",
+      filename: at('packages/mock-core/src/handlers/themes.ts'),
+    },
   ],
   invalid: [
     {
@@ -239,6 +249,16 @@ ruleTester.run('boundaries', rule, {
       code: "const m = import('@suite/core');",
       filename: at('packages/app/src/lazy.ts'),
       errors: [{ messageId: 'notAllowed' }],
+    },
+    {
+      code: "import { CommonButton } from '@suite/ui-kit';",
+      filename: at('packages/core/src/x.ts'),
+      errors: [{ messageId: 'uiKitThemesOnly' }],
+    },
+    {
+      code: "import { gallery } from '@suite/ui-kit/gallery';",
+      filename: at('packages/mock-core/src/handlers/themes.ts'),
+      errors: [{ messageId: 'uiKitThemesOnly' }],
     },
   ],
 });
