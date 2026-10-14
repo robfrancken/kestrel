@@ -248,6 +248,23 @@ describe('ForeignKeyPicker', () => {
     expect(byTestId('foreignKeys.picker.footer')?.textContent).toContain('customers · shown by email');
   });
 
+  it('keeps the listbox to options: messages are live regions outside it, the cell footer a description', async () => {
+    const { lookup } = fakeLookup((text) => Promise.resolve(text === '' ? [ADA, ADAM] : []));
+    await open(lookup, { allowNull: true });
+    const listbox = document.body.querySelector('[role="listbox"]')!;
+    const exposed = (root: Element) =>
+      [...root.querySelectorAll('*')].filter(
+        (el) =>
+          !el.closest('[aria-hidden="true"]') && el.matches('[role]:not([role="option"]), button, a, input'),
+      );
+    expect(exposed(listbox)).toEqual([]);
+    const description = document.getElementById(input().getAttribute('aria-describedby') ?? '');
+    expect(description?.textContent).toContain('customers · shown by full_name');
+    await type('zzz', 150);
+    expect(byTestId('foreignKeys.picker.status')?.textContent).toContain('No matching rows');
+    expect(exposed(listbox)).toEqual([]);
+  });
+
   it('a cell picker hands the text back when focus leaves it', async () => {
     const { lookup } = fakeLookup();
     const wrapper = await open(lookup, { initialText: '42' });

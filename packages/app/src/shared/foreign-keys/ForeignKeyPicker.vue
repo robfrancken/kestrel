@@ -19,7 +19,8 @@ import PickerFooter from './PickerFooter.vue';
 // grid's editor slot (`variant: 'cell'`) and by row detail's Pick… popover (`variant: 'popover'`). 150 ms after the
 // last keystroke it searches through the lookup, aborting the search before; ↑/↓ move, Enter picks the highlighted
 // row or hands the typed text back, Tab and Shift+Tab pick and move (in a cell), Escape cancels. Database text
-// (labels, errors) renders as text, never HTML.
+// (labels, errors) renders as text, never HTML. A listbox may hold only options, so its messages are said by live
+// regions outside it, and a cell's footer (mouse only there) is the input's description.
 
 const props = withDefaults(
   defineProps<{
@@ -62,6 +63,14 @@ const footerText = computed(() =>
     ? fill(props.labels.footerKeysOnly, { table: table.value })
     : fill(props.labels.footer, { table: table.value, column: shown.value }),
 );
+
+/** What the list says besides its rows, for screen readers: a listbox may hold only options, so it is said here. */
+const status = computed(() => {
+  if (options.value === null) return props.labels.loading;
+  if (failure.value) return [failure.value.title, failure.value.message].filter(Boolean).join(' ');
+  return options.value.length === 0 ? props.labels.noRows : '';
+});
+const describedBy = `${listId}-footer`;
 
 const keyText = (option: ForeignKeyOption): string =>
   props.lookup.columns.map((column) => cellText(option.values[column] ?? null).text).join(', ');
@@ -218,6 +227,7 @@ onBeforeUnmount(() => {
           :aria-label="fill(labels.search, { table })"
           :placeholder="fill(labels.search, { table })"
           :aria-invalid="error ? 'true' : undefined"
+          :aria-describedby="variant === 'cell' ? describedBy : undefined"
           autocomplete="off"
           spellcheck="false"
           class="h-full py-0 text-xs"
@@ -237,7 +247,7 @@ onBeforeUnmount(() => {
         <p
           v-if="error"
           class="text-destructive px-2 py-1 text-xs"
-          role="alert"
+          aria-hidden="true"
           data-testid="foreignKeys.picker.invalid"
         >
           {{ error }}
@@ -246,7 +256,7 @@ onBeforeUnmount(() => {
           <p
             v-if="options === null"
             class="text-muted-foreground px-2 py-1.5 text-xs"
-            role="status"
+            aria-hidden="true"
             data-testid="foreignKeys.picker.loading"
           >
             {{ labels.loading }}
@@ -255,7 +265,7 @@ onBeforeUnmount(() => {
             <div
               v-if="failure"
               class="text-destructive px-2 py-1.5 text-xs"
-              role="alert"
+              aria-hidden="true"
               data-testid="foreignKeys.picker.error"
             >
               <p v-if="failure.title" class="font-medium">{{ failure.title }}</p>
@@ -264,6 +274,7 @@ onBeforeUnmount(() => {
             <p
               v-else-if="options.length === 0"
               class="text-muted-foreground px-2 py-1.5 text-xs"
+              aria-hidden="true"
               data-testid="foreignKeys.picker.empty"
             >
               {{ labels.noRows }}
@@ -296,6 +307,7 @@ onBeforeUnmount(() => {
         <PickerFooter
           v-if="variant === 'cell'"
           v-model:open="menuOpen"
+          aria-hidden="true"
           :text="footerText"
           :shown="shown"
           :choices="lookup.displayColumns"
@@ -307,6 +319,9 @@ onBeforeUnmount(() => {
         />
       </CommonComboboxList>
     </CommonCombobox>
+    <p class="sr-only" role="status" data-testid="foreignKeys.picker.status">{{ status }}</p>
+    <p class="sr-only" role="alert">{{ error ?? '' }}</p>
+    <p v-if="variant === 'cell'" :id="describedBy" class="sr-only">{{ footerText }}</p>
     <PickerFooter
       v-if="variant === 'popover'"
       v-model:open="menuOpen"
