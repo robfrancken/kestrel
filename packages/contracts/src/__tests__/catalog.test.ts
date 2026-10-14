@@ -225,8 +225,10 @@ describe('RPC catalog (spec 02 §5)', () => {
     const remove = CORE_METHODS['themes.remove'].params;
     expect(remove.safeParse({ id: 'custom:Midnight' }).success).toBe(true);
     expect(remove.safeParse({ id: 'nord' }).success).toBe(false);
+    expect(remove.safeParse({ id: 'light' }).success).toBe(false); // a retired id is a built-in too
     expect(remove.safeParse({ id: 'custom:../settings' }).success).toBe(false);
     expect(CORE_METHODS['themes.get'].params.safeParse({ id: 'custom:a/b' }).success).toBe(false);
+    expect(CORE_METHODS['themes.get'].params.parse({ id: 'dark' })).toEqual({ id: 'graphite' });
   });
 
   it('gives the suite principles methods to WPs 11.2–11.4 (suite principles §9)', () => {

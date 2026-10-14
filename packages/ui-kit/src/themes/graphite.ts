@@ -1,10 +1,11 @@
-import type { ResolvedTheme } from '@suite/contracts';
+import type { LegacyTheme } from './interim';
 
-// Dark: shadcn-vue's neutral dark theme, as styles.css's `.dark` over `:root` declares it (kept equal by
-// test/themes-css.test.ts). `.dark` doesn't redeclare the selection border or the environment colours.
-export const dark = {
-  id: 'dark',
-  name: 'Dark',
+// Interim: the theming spec's Dark values until design-language D2 brings the Graphite palette. shadcn-vue's neutral
+// dark theme, as styles.css's `.dark` over `:root` declares it (kept equal by test/themes-css.test.ts). `.dark`
+// doesn't redeclare the selection border or the environment colours.
+export const graphite = {
+  id: 'graphite',
+  name: 'Graphite',
   kind: 'dark',
   tokens: {
     background: 'oklch(0.145 0 0)',
@@ -76,4 +77,4 @@ export const dark = {
     production: '#dc2626',
     'production-foreground': '#ffffff',
   },
-} as const satisfies ResolvedTheme;
+} as const satisfies LegacyTheme;
