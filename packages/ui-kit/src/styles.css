@@ -5,6 +5,7 @@
  * theme as inline custom properties on <html> (theming design §3).
  */
 @import 'tailwindcss';
+@import './fonts.css';
 
 /* Dark mode puts .dark on <html>; the app sets it from the theme setting or prefers-color-scheme. */
 @custom-variant dark (&:is(.dark *));
@@ -123,9 +124,11 @@
 
   /* Typography. The app sets --suite-ui-font-size from appearance.uiFontSize (11–16 px). */
   --suite-ui-font-size: 13px;
-  --suite-font-ui: system-ui, -apple-system, 'Segoe UI', Ubuntu, Cantarell, 'Noto Sans', sans-serif;
+  /* Geist and Geist Mono (fonts.css, design-language design §2.1); the system stacks only if they fail to load. */
+  --suite-font-ui: 'Geist', system-ui, -apple-system, 'Segoe UI', Ubuntu, Cantarell, 'Noto Sans', sans-serif;
   --suite-font-mono:
-    ui-monospace, 'SF Mono', 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace;
+    'Geist Mono', ui-monospace, 'SF Mono', 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', 'Liberation Mono',
+    monospace;
 
   /*
    * Density: compact (the default) or comfortable, from data-density on <html>.
