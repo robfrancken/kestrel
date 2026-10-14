@@ -10,11 +10,13 @@ import {
   type LedgerEntry,
 } from '@suite/contracts';
 
+import { connectTarget, type Args } from './connect-args';
 import { egressDenied } from './errors';
 import { gatedFetch } from './fetch';
-import type { LedgerSink } from './ledger';
+import type { LedgerSink, LedgerUse } from './ledger';
 import { isLoopback } from './loopback';
 import { RuleSet, normalizeHost, type AllowRule, type Target } from './rules';
+import { tapUse } from './tap';
 
 // The egress gate (suite principles §3.2): the only code that opens outbound connections. Configuration owners
 // register allow rules just before they connect; anything else is refused with EGRESS_DENIED. Every connection and
@@ -67,31 +69,6 @@ export interface EgressGateOptions {
 
 const cancelled = () => suiteError('CANCELLED', 'The connection was cancelled');
 
-type Args = unknown[];
-
-/**
- * host and port from net.Socket#connect's arguments, read the way Node reads them; 'path' for a Unix socket or
- * named pipe; 'invalid' for a port Node itself rejects.
- */
-function connectTarget(args: Args): { host: string; port: number } | 'path' | 'invalid' {
-  const [first, second] = args;
-  let port: unknown;
-  let host: unknown;
-  if (typeof first === 'object' && first !== null) {
-    const options = first as { port?: unknown; host?: unknown; path?: unknown };
-    if (options.path !== undefined) return 'path';
-    ({ port, host } = options);
-  } else {
-    // Node treats a string that isn't a non-negative number as a path.
-    if (typeof first === 'string' && !(Number(first) >= 0)) return 'path';
-    port = first;
-    host = second;
-  }
-  const number = Number(port);
-  if (!Number.isInteger(number) || number < 1 || number > 65_535) return 'invalid';
-  return { host: typeof host === 'string' && host !== '' ? host : 'localhost', port: number };
-}
-
 /** Node's own connect, looked up on each call so that a test spy or the network recorder sees it. */
 const nodeConnect = (socket: net.Socket, args: Args): net.Socket =>
   (net.Socket.prototype.connect as (this: net.Socket, ...args: Args) => net.Socket).apply(socket, args);
@@ -102,15 +79,18 @@ export function createEgressGate(options: EgressGateOptions): EgressGate {
   const now = options.now ?? (() => new Date());
   const listed = options.loopback === 'listed';
 
-  const record = (target: Target, purpose: EgressPurpose, outcome: 'connected' | 'blocked'): void =>
-    sink.use({
+  const record = (target: Target, purpose: EgressPurpose, outcome: 'connected' | 'blocked'): void => {
+    const use: LedgerUse = {
       host: normalizeHost(target.host),
       port: target.port,
       protocol: target.protocol,
       purpose,
       at: now().toISOString(),
       outcome,
-    });
+    };
+    sink.use(use);
+    tapUse(use);
+  };
 
   const isAllowed = (target: Target): boolean =>
     isLoopback(target.host) || rules.find(target, now()) !== null;
