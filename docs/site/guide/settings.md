@@ -10,17 +10,32 @@ Open settings with <kbd>⌘,</kbd> on macOS or <kbd>Ctrl+,</kbd> on Windows and 
 
 ## General
 
-| Setting                                            | What it does                                                                                       |
-| -------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| **Theme**                                          | **System**, **Light** or **Dark**. System follows your operating system's light or dark mode.      |
-| **Density**                                        | **Compact** fits more rows and controls on screen; **Comfortable** gives them more room.           |
-| **Interface font size**                            | Text size of menus, lists and dialogs, in pixels.                                                  |
-| **Restore tabs on startup**                        | Reopen the tabs you had open when {brand} last closed.                                             |
-| **Confirm closing a tab with an open transaction** | Ask before closing a tab whose transaction hasn't been committed or rolled back.                   |
-| **Check for updates**                              | Ask GitHub for a newer version when {brand} starts. Turn it off and {brand} never contacts GitHub. |
-| **Update channel**                                 | **Stable** or **Beta**. Beta gets new features earlier, with more risk of bugs.                    |
+| Setting                                            | What it does                                                                                                      |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| **Theme**                                          | **System**, **Light** or **Dark**. System follows your operating system's light or dark mode.                     |
+| **Density**                                        | **Compact** fits more rows and controls on screen; **Comfortable** gives them more room.                          |
+| **Interface font size**                            | Text size of menus, lists and dialogs, in pixels.                                                                 |
+| **Restore tabs on startup**                        | Reopen the tabs you had open when {brand} last closed.                                                            |
+| **Confirm closing a tab with an open transaction** | Ask before closing a tab whose transaction hasn't been committed or rolled back.                                  |
+| **Check for updates**                              | Ask GitHub for a newer version when {brand} starts. Turn it off and {brand} never contacts GitHub.                |
+| **Update channel**                                 | **Stable** or **Beta**. Beta gets new features earlier, with more risk of bugs.                                   |
+| **Editor command**                                 | How {brand} opens a file in your editor. See [Opening files in your editor](#opening-files-in-your-editor).       |
+| **System notifications**                           | Show a notification from your operating system when a long job finishes while no {brand} window is focused.       |
+| **Project timeline**                               | How long each Project keeps its timeline: days, and at most how many entries (90 days, 5,000 entries by default). |
 
 To switch between light and dark quickly, run **Toggle light and dark theme** from the command palette.
+
+### Opening files in your editor
+
+Some hand-offs open a file in your own editor, at the right line: a file a failed deploy names, for example. {brand} runs the **Editor command** you set, without a shell: it splits the command into words (quotes group words), and replaces `{path}`, `{line}` and `{column}` in each word, so a path with spaces or shell characters stays one argument. Without `{path}`, the path is added at the end.
+
+| Editor       | Editor command                   |
+| ------------ | -------------------------------- |
+| VS Code      | `code -g {path}:{line}:{column}` |
+| PhpStorm     | `phpstorm --line {line} {path}`  |
+| Sublime Text | `subl {path}:{line}`             |
+
+A path relative to a Project, or on a server, opens the same file in the Project's folder; {brand} never opens a file outside that folder this way. If no command is set, {brand} offers to set one.
 
 ## Editor
 
