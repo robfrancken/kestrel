@@ -1,4 +1,4 @@
-import { mkdir, readFile, stat, unlink } from 'node:fs/promises';
+import { mkdir, stat, unlink } from 'node:fs/promises';
 
 import {
   BUILTIN_THEME_IDS,
@@ -16,7 +16,7 @@ import { writeAtomically } from '../projects/file';
 import type { CorePaths, CoreServices, EventBus, Logger } from '../services';
 import { parseThemeFile, serializeThemeFile } from './files';
 import { customId, fileStemOf, listThemeFiles, slugifyThemeName, themeFilePath, themesDir } from './paths';
-import { errnoCode } from './util';
+import { errnoCode, readRegularFile } from './util';
 
 // Theming design §5 and §10: custom themes are the {brand} theme files in <dataFolder>/themes/, judged by the same
 // validator as the renderer's. The folder is read once, then kept current by `refresh` (the watcher) and by `save`
@@ -96,12 +96,15 @@ export function createThemesService(deps: {
     const file = await themeFilePath(dir, stem);
     if (file === null) return null;
     try {
-      const { size } = await stat(file);
-      if (size > THEME_FILE_MAX_BYTES) {
-        logger.warn('Skipped a theme file over the size limit', { theme: stem, size });
-        return null;
-      }
-      return await readFile(file, 'utf8');
+      const read = await readRegularFile(file, THEME_FILE_MAX_BYTES);
+      if (read.ok) return read.text;
+      logger.warn(
+        read.reason === 'tooLarge'
+          ? 'Skipped a theme file over the size limit'
+          : 'Skipped a theme file that is not a regular file',
+        { theme: stem },
+      );
+      return null;
     } catch (error) {
       if (errnoCode(error) !== 'ENOENT')
         logger.warn('A theme file could not be read', { theme: stem, code: errnoCode(error) });
@@ -128,10 +131,24 @@ export function createThemesService(deps: {
     return listed(before) ? 'changed' : null;
   };
 
+  /** Reads the folder once; a folder that can't be read is tried again next time, and one bad file spoils nothing. */
   const load = (): Promise<void> =>
     (loaded ??= (async () => {
-      const files = await listThemeFiles(dir);
-      for (const { stem } of files) await sync(stem);
+      let files: { stem: string }[];
+      try {
+        files = await listThemeFiles(dir);
+      } catch (error) {
+        loaded = null;
+        logger.warn('The themes folder could not be read', { code: errnoCode(error) });
+        return;
+      }
+      for (const { stem } of files) {
+        try {
+          await sync(stem);
+        } catch {
+          logger.warn('A theme file could not be read', { theme: stem });
+        }
+      }
     })());
 
   const notFound = (id: string) => suiteError('NOT_FOUND', `No theme ${id}`);

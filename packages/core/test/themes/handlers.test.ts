@@ -1,4 +1,5 @@
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -151,6 +152,31 @@ describe('themes.import', () => {
     await expect(
       client.themes.import({ path: write('native.json', '{"version": 1, "kind": "dark", "name": ""}') }),
     ).rejects.toMatchObject({ code: 'THEME_INVALID', data: { reason: 'notATheme' } });
+  });
+
+  it('refuses JSON nested too deep as a syntax error', async () => {
+    const { client } = start();
+    const file = path.join(temp(), 'deep.json');
+    writeFileSync(file, '['.repeat(100_000));
+    await expect(client.themes.import({ path: file })).rejects.toMatchObject({
+      code: 'THEME_INVALID',
+      data: { reason: 'syntax' },
+    });
+  });
+
+  it('refuses a path that is not a regular file without reading it', async ({ skip }) => {
+    if (process.platform === 'win32') skip('no /dev/zero or FIFOs on Windows');
+    const { client } = start();
+    const dir = temp();
+    symlinkSync('/dev/zero', path.join(dir, 'zero.json'));
+    execFileSync('mkfifo', [path.join(dir, 'pipe.json')]);
+    execFileSync('mkfifo', [path.join(dir, 'pipe.vsix')]);
+    for (const name of ['zero.json', 'pipe.json', 'pipe.vsix']) {
+      await expect(client.themes.import({ path: path.join(dir, name) }), name).rejects.toMatchObject({
+        code: 'THEME_INVALID',
+        data: { reason: 'notATheme' },
+      });
+    }
   });
 
   it('refuses a .json over 1 MB', async () => {

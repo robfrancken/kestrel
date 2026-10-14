@@ -156,6 +156,19 @@ describe('createCustomThemes', () => {
     expect(onMissing).not.toHaveBeenCalled();
   });
 
+  it('falls back with a toast when a theme it never had can not be read, and recovers when it changes', async () => {
+    const core = client();
+    await core.themes.save({ theme: midnight, fileName: 'midnight' });
+    const { client: wrapped, override } = intercepted(core);
+    override.get = () => Promise.reject(suiteError('INTERNAL', 'the folder could not be read'));
+    const { root, onMissing } = apply(wrapped, 'custom:midnight');
+    await until(() => root.dataset['theme'] === 'dark');
+    expect(onMissing).toHaveBeenCalledTimes(1);
+    override.get = null;
+    await core.themes.save({ theme: midnight, fileName: 'midnight', overwrite: true });
+    await until(() => root.dataset['theme'] === 'custom:midnight');
+  });
+
   it('keeps the colours of a file with a syntax error, as the core serves its last good version', async () => {
     const core = client();
     await core.themes.save({ theme: midnight, fileName: 'midnight' });

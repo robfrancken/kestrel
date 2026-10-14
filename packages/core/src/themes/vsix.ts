@@ -1,3 +1,4 @@
+import type { Stats } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { Readable } from 'node:stream';
@@ -66,13 +67,16 @@ function nameProblem(name: string, seen: ReadonlyMap<string, unknown>): SuiteErr
 
 /** Opens the archive and reads its central directory, checking the size, the count and every name. */
 async function open(file: string): Promise<Archive> {
-  let size: number;
+  let info: Stats;
   try {
-    size = (await stat(file)).size;
+    info = await stat(file);
   } catch (error) {
     throw unreadable(error);
   }
-  if (size > VSIX_LIMITS.archiveBytes) throw themeInvalid('tooLarge', 'The archive is larger than 20 MB');
+  // A FIFO or device would block or never end: only a regular file can be an archive.
+  if (!info.isFile()) throw themeInvalid('notATheme', 'The file is not a zip archive');
+  if (info.size > VSIX_LIMITS.archiveBytes)
+    throw themeInvalid('tooLarge', 'The archive is larger than 20 MB');
   let zip: yauzl.ZipFile;
   try {
     zip = await yauzl.openPromise(file, {

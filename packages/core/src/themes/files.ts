@@ -12,18 +12,23 @@ export function lineAt(text: string, offset: number): number {
   return text.slice(0, offset).split('\n').length;
 }
 
+/** Where JSON text goes wrong, or null when the scanner can't say (nesting too deep for it). */
+function errorLine(text: string): number | null {
+  try {
+    const offset = jsonErrorOffset(text);
+    return offset === null ? null : lineAt(text, offset);
+  } catch {
+    return null;
+  }
+}
+
 export function parseThemeFile(raw: string): ReadThemeResult {
   const text = raw.replace(/^\uFEFF/, '');
   let value: unknown;
   try {
     value = JSON.parse(text);
   } catch {
-    const offset = jsonErrorOffset(text);
-    return {
-      ok: false,
-      message: 'The theme file is not valid JSON',
-      line: offset === null ? null : lineAt(text, offset),
-    };
+    return { ok: false, message: 'The theme file is not valid JSON', line: errorLine(text) };
   }
   const result = ThemeFileSchema.safeParse(value);
   // The parsed value, not zod's output, so the file's key order is kept.

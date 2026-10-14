@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -117,6 +118,33 @@ describe('list', () => {
     }
     expect((await service.list()).map((s) => s.id)).not.toContain('custom:evil');
     await expect(service.get('custom:evil')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+});
+
+describe('a hostile file', () => {
+  it('does not stop the other themes from loading', async () => {
+    put('deep', '['.repeat(100_000));
+    put('midnight', midnight);
+    expect((await service.list()).map((s) => s.id)).toContain('custom:midnight');
+    expect((await service.get('custom:midnight')).theme.name).toBe('Midnight');
+  });
+
+  it('is not read when it is not a regular file', async ({ skip }) => {
+    if (process.platform === 'win32') skip('no FIFOs on Windows');
+    execFileSync('mkfifo', [path.join(dir, 'pipe.json')]);
+    await service.list();
+    expect(await service.refresh('pipe')).toBeNull();
+    expect((await service.list()).map((s) => s.id)).not.toContain('custom:pipe');
+  });
+
+  it('leaves the folder to be read again after a scan that failed', async () => {
+    rmSync(dir, { recursive: true });
+    writeFileSync(dir, 'not a folder');
+    expect((await service.list()).map((s) => s.id)).toEqual([...BUILTIN_THEME_IDS]);
+    rmSync(dir);
+    mkdirSync(dir);
+    put('midnight', midnight);
+    expect((await service.list()).map((s) => s.id)).toContain('custom:midnight');
   });
 });
 

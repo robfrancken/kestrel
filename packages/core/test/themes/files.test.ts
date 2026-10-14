@@ -43,6 +43,13 @@ describe('parseThemeFile', () => {
   });
 });
 
+describe('parseThemeFile on hostile text', () => {
+  it('reports nesting too deep to scan as a syntax error instead of throwing', () => {
+    const read = parseThemeFile('['.repeat(100_000));
+    expect(read).toMatchObject({ ok: false });
+  });
+});
+
 describe('serializeThemeFile', () => {
   it('writes indented JSON with a final newline that reads back the same', () => {
     const text = serializeThemeFile(midnight);

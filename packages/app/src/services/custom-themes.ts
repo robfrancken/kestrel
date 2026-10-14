@@ -33,7 +33,10 @@ export function createCustomThemes(core: CoreClient): CustomThemes {
     cache.value = new Map(cache.value).set(id, theme);
   };
 
-  /** Any other error keeps what is cached: a theme in use doesn't vanish because one read failed. */
+  /**
+   * NOT_FOUND (or an id the core refuses) means the theme is gone. Any other error keeps a theme already in use, so
+   * one failed read doesn't restyle the window; with nothing cached it falls back too, rather than waiting forever.
+   */
   const load = async (id: string): Promise<void> => {
     if (loading.has(id)) return;
     loading.add(id);
@@ -41,8 +44,8 @@ export function createCustomThemes(core: CoreClient): CustomThemes {
       const { theme } = await core.themes.get({ id: id as ThemeId });
       put(id, theme);
     } catch (error) {
-      if (isSuiteError(error) && (error.code === 'NOT_FOUND' || error.code === 'INVALID_INPUT'))
-        put(id, null);
+      const gone = isSuiteError(error) && (error.code === 'NOT_FOUND' || error.code === 'INVALID_INPUT');
+      if (gone || !cache.value.has(id)) put(id, null);
     } finally {
       loading.delete(id);
     }

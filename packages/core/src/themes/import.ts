@@ -1,4 +1,3 @@
-import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 
 import { suiteError, ThemeFileSchema, type ThemeFile, type ThemeImportResult } from '@suite/contracts';
@@ -7,7 +6,7 @@ import { baseFor, validateTheme } from '@suite/ui-kit/themes';
 import { parseJsonc } from './jsonc';
 import { customId, slugifyThemeName } from './paths';
 import { convertVsCodeTheme, isNativeThemeFile, type VsCodeTheme } from './vscode';
-import { isRecord, themeInvalid, unreadable } from './util';
+import { isRecord, readRegularFile, themeInvalid, unreadable } from './util';
 import { listVsixThemes, readVsixTheme } from './vsix';
 
 // themes.import (theming design §5, §10): reads only the chosen file, converts it and judges it, and never writes.
@@ -22,20 +21,18 @@ const looksLikeVsCode = (value: unknown): value is VsCodeTheme =>
 async function readJsonTheme(
   file: string,
 ): Promise<{ file: ThemeFile; format: ThemeImportResult['format'] }> {
-  let size: number;
+  let contents: Awaited<ReturnType<typeof readRegularFile>>;
   try {
-    size = (await stat(file)).size;
+    contents = await readRegularFile(file, JSON_MAX_BYTES);
   } catch (error) {
     throw unreadable(error);
   }
-  if (size > JSON_MAX_BYTES) throw themeInvalid('tooLarge', 'The theme file is larger than 1 MB');
-  let text: string;
-  try {
-    text = await readFile(file, 'utf8');
-  } catch (error) {
-    throw unreadable(error);
+  if (!contents.ok) {
+    throw contents.reason === 'tooLarge'
+      ? themeInvalid('tooLarge', 'The theme file is larger than 1 MB')
+      : themeInvalid('notATheme', 'The file is not a regular file');
   }
-  const read = parseJsonc(text);
+  const read = parseJsonc(contents.text);
   if (!read.ok) throw themeInvalid('syntax', read.message, read.line);
   if (isNativeThemeFile(read.value)) {
     if (!ThemeFileSchema.safeParse(read.value).success)

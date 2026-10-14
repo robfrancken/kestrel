@@ -24,6 +24,11 @@ describe('parseJsonc', () => {
     expect(parseJsonc('{}\n{}')).toMatchObject({ ok: false, line: 2 });
   });
 
+  it('reports nesting too deep to parse as an error instead of throwing', () => {
+    expect(parseJsonc('['.repeat(100_000))).toMatchObject({ ok: false, line: 1 });
+    expect(parseJsonc(`{"a":${'{"a":'.repeat(50_000)}`)).toMatchObject({ ok: false });
+  });
+
   it('never quotes the text in its message', () => {
     const read = parseJsonc('{ "token": Hunter2 }');
     expect(read.ok ? '' : read.message).not.toContain('Hunter2');
