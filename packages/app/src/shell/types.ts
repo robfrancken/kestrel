@@ -9,6 +9,7 @@ import type {
   FilterGroup,
   KeybindingSpec,
   MenuId,
+  Settings,
   ObjectRef,
   PreloadApi,
   SafeModeLevel,
@@ -46,6 +47,10 @@ export interface FeatureDefinition {
   menus?: MenuContribution[];
   panels?: PanelDefinition[];
   statusBarItems?: StatusBarItemDefinition[];
+  /** Items in the title bar, which shows only with `labs.projects` on (suite integration §5.1). */
+  titleBarItems?: TitleBarItemDefinition[];
+  /** Rendered next to the app at all times, for a suite-wide feature's dialogs (no connection or applet needed). */
+  overlays?: AsyncComponentLoader[];
   settingsSections?: SettingsSectionDefinition[];
   /** Shown when the feature's applet has nothing open; at most one per applet (database: the connections feature). */
   welcomeView?: AsyncComponentLoader;
@@ -85,7 +90,19 @@ export interface CommandDefinition<A> {
   palette?: boolean;
   /** Active in every applet, not only its own (spec 03 §7.1). Default false. */
   global?: boolean;
+  /**
+   * A hand-off between applets (suite integration §5.5): the link kinds it acts on, or 'environment' for one that acts
+   * on a whole environment. It runs with `HandoffArgs`, and shows only while the applet its id starts with is present.
+   */
+  handoff?: { kinds: { applet: string; kind: string }[] | 'environment' };
   run(args: A, ctx: CommandContext): unknown;
+}
+
+/** What a hand-off command runs with. */
+export interface HandoffArgs {
+  projectId: string;
+  environmentKey: string;
+  targetId?: string;
 }
 
 export interface MenuContribution {
@@ -125,11 +142,19 @@ export interface StatusBarItemDefinition {
   when?(ctx: ContextKeys): boolean;
 }
 
+export interface TitleBarItemDefinition {
+  id: string;
+  order: number;
+  component: AsyncComponentLoader;
+}
+
 export interface SettingsSectionDefinition {
   id: string;
   /** i18n key. */
   title: string;
   order: number;
+  /** Shown only while this returns true (a section behind a hidden setting). Default: always. */
+  when?(settings: Settings): boolean;
   /** Auto-rendered from the settings schema. */
   keys?: SettingKey[];
   /** A custom section. */
@@ -163,6 +188,10 @@ export interface TabService {
 export interface CommandService {
   execute<A>(id: string, args?: A): Promise<unknown>;
   exists(id: string): boolean;
+  /**
+   * Hand-off commands for a link kind, or for a whole environment, whose applet is present (suite integration §5.5).
+   */
+  handoffsFor(target: { applet: string; kind: string } | 'environment'): CommandDefinition<unknown>[];
 }
 
 export interface DialogService {
@@ -285,6 +314,44 @@ export interface ActiveRow {
   editable: boolean;
   /** Stages an edit when editable. */
   setValue?(columnKey: string, value: EditValue): void;
+  // Database 1.x §3.3 (WP 10.1): foreign keys, offered by an owner that knows its table's structure.
+  /** Stages several cells of this row as one undo step (a composite foreign key). */
+  setValues?(values: Record<string, EditValue>): void;
+  /** The owner's picker for a column; null when the column is in no foreign key. */
+  foreignKeyLookup?(columnKey: string): ForeignKeyLookup | null;
+  /** Foreign keys that point at this row's table; [] when none. */
+  referencedBy?(): readonly RowReference[];
+}
+
+/** Searches the table a foreign key references, for the picker (database 1.x §3.3). */
+export interface ForeignKeyLookup {
+  /** The referenced table. */
+  readonly target: ObjectRef;
+  /** This row's column keys the key fills, in key order. */
+  readonly columns: readonly string[];
+  /** The choices for "Shown by". */
+  readonly displayColumns: readonly string[];
+  displayColumn(): string | null;
+  setDisplayColumn(name: string | null): void;
+  /** At most 50: the exact key match first, then display-column matches in key order. */
+  search(text: string, signal: AbortSignal): Promise<ForeignKeyOption[]>;
+}
+
+/** A row of the referenced table: `values` are keyed by this row's column keys. */
+export interface ForeignKeyOption {
+  values: Record<string, CellValue>;
+  label: string | null;
+}
+
+/** A foreign key in another table (or this one) that points at the active row's table. */
+export interface RowReference {
+  readonly table: ObjectRef;
+  readonly constraint: string;
+  /** The referencing table's columns. */
+  readonly columns: readonly string[];
+  count(signal: AbortSignal): Promise<number>;
+  /** Opens the referencing table filtered to the rows that point at this row. */
+  open(): Promise<void>;
 }
 
 /** Declares an applet (spec 02 §9.1). The shell discovers `applets/<id>/applet.ts` files automatically. */

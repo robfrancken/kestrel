@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createTarget, selectedTargets, TARGETS } from './targets';
+import { createTarget, selectedTargets, TARGETS, testMainClient, type ConfirmCommandCall } from './targets';
 
 describe('contract targets', () => {
   it('runs every target unless SUITE_CONTRACT_TARGETS picks some', () => {
@@ -18,6 +18,28 @@ describe('contract targets', () => {
       expect((await a.drivers.list()).length).toBe(4);
     } finally {
       target.close();
+    }
+  });
+
+  it("approves every pre-connect command in the core's stand-in for main, and records each", async () => {
+    const calls: ConfirmCommandCall[] = [];
+    const main = testMainClient(calls);
+    const params = {
+      windowId: null,
+      connectionName: 'shop-prod',
+      destination: 'app@db.example.com:5432/shop',
+      program: '/usr/bin/aws',
+      args: ['rds', 'generate-db-auth-token'],
+      env: { AWS_PROFILE: 'prod' },
+      cwd: '/home/me',
+    };
+    expect(await main.main.confirmCommand(params)).toEqual({ confirmed: true });
+    expect(calls).toEqual([params]);
+    const mock = createTarget('mock');
+    try {
+      expect(mock.confirmCommandCalls).toEqual([]); // the mock never asks
+    } finally {
+      mock.close();
     }
   });
 

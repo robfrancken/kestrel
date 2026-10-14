@@ -32,6 +32,8 @@ export const SettingsSchema = z.object({
   'editor.lineNumbers': z.boolean().default(true),
   'editor.wordWrap': z.boolean().default(false),
   'editor.autocomplete': z.boolean().default(true),
+  // Database 1.x §5.2 (WP 10.3): Vim keys in query tabs' editors; room for more modes later.
+  'editor.keyBindings': z.enum(['default', 'vim']).default('default'),
   'editor.formatKeywordCase': z.enum(['upper', 'lower', 'preserve']).default('upper'),
   'grid.fontFamily': z.string().default(''),
   'grid.fontSize': int(9, 20).default(12),

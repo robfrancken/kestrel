@@ -28,9 +28,17 @@ export function createCommands(
     const command = registry.commands.get(id);
     return command !== undefined && (command.global === true || inApplet(ownerOf(id), context['applet.id']));
   };
+  /** The registered applet a hand-off's id starts with (suite integration §5.5); null when it isn't there. */
+  const handoffApplet = (command: CommandDefinition<unknown>): string | null =>
+    registry.applets.find((a) => command.id.startsWith(`${a.id}.`))?.id ?? null;
+  /** A hand-off shows only while its applet is registered. */
+  const appletPresent = (command: CommandDefinition<unknown>): boolean =>
+    !command.handoff || handoffApplet(command) !== null;
   const enabled = (id: string): boolean => {
     const command = registry.commands.get(id);
-    return command !== undefined && inScope(id) && (command.when?.(context) ?? true);
+    return (
+      command !== undefined && appletPresent(command) && inScope(id) && (command.when?.(context) ?? true)
+    );
   };
   // A promise even when `run` throws synchronously or returns a plain value.
   const run = (id: string, args: unknown, source: CommandContext['source']): Promise<unknown> =>
@@ -41,8 +49,10 @@ export function createCommands(
         resolve(enabled(id) ? command.run(args, { context, source }) : undefined);
         return;
       }
-      const owner = ownerOf(id);
-      if (!inScope(id) && owner !== null) switchApplet(owner);
+      // A hand-off runs in its applet, whichever feature registered it.
+      const owner = command.handoff ? handoffApplet(command) : ownerOf(id);
+      if (owner !== null && owner !== context['applet.id'] && (command.handoff || !inScope(id)))
+        switchApplet(owner);
       resolve(command.run(args, { context, source }));
     });
   return {
@@ -54,5 +64,12 @@ export function createCommands(
     get: (id) => registry.commands.get(id),
     paletteCommands: () =>
       [...registry.commands.values()].filter((c) => c.palette !== false && enabled(c.id)),
+    handoffsFor: (target) =>
+      [...registry.commands.values()].filter((c) => {
+        const kinds = c.handoff?.kinds;
+        if (kinds === undefined || !appletPresent(c)) return false;
+        if (target === 'environment' || kinds === 'environment') return kinds === target;
+        return kinds.some((k) => k.applet === target.applet && k.kind === target.kind);
+      }),
   };
 }

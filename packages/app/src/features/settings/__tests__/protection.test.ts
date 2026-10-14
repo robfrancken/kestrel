@@ -1,0 +1,128 @@
+import { DEFAULT_SAFETY_LADDER, type SafetyLadder } from '@suite/contracts';
+import { PROJECT_IDS } from '@suite/mock-core/testing';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { fixtureCatalog, fixtureFeature } from '../../../shell/__tests__/fixtures/everything';
+import { mountTestApp, type TestApp } from '../../../shell/__tests__/harness';
+import settingsFeature from '../feature';
+import settingsCatalog from '../locales/en.json';
+import {
+  byTestId,
+  mountSettingsApp,
+  openSettings,
+  resetDocument,
+  settle,
+  typeInto,
+  waitFor,
+} from './helpers';
+
+// Settings → Protected environments edits the safety ladder (suite principles §4.2, F3 task 7): one rung per tag and
+// risk class, the read-only-by-default flag, Reset, and the active Project's team floors.
+
+let app: TestApp | null = null;
+afterEach(() => {
+  app?.unmount();
+  app = null;
+  resetDocument();
+});
+
+const ladder = (): SafetyLadder => {
+  if (!app) throw new Error('no app');
+  return app.shell.settings.get('safety.ladder');
+};
+
+const withChange = (tag: keyof SafetyLadder, change: Partial<SafetyLadder['local']>): SafetyLadder => ({
+  ...structuredClone(DEFAULT_SAFETY_LADDER),
+  [tag]: { ...DEFAULT_SAFETY_LADDER[tag], ...change },
+});
+
+async function until(check: () => boolean, timeoutMs = 10_000): Promise<void> {
+  const started = Date.now();
+  while (!check()) {
+    if (Date.now() - started > timeoutMs) throw new Error('timed out');
+    await settle(10);
+  }
+}
+
+describe('Settings → Protected environments', () => {
+  it('shows one rung per tag and class, and changing one sets only that field', async () => {
+    app = await mountSettingsApp();
+    await openSettings(app, 'protection');
+    await waitFor('settings.protection');
+    const select = byTestId('settings.protection.rung.production.write') as HTMLSelectElement;
+    expect(select.value).toBe('preview');
+    expect(byTestId('settings.protection.rung.local.execute')).not.toBeNull();
+    await typeInto(select, 'typed');
+    await until(() => ladder().production.write === 'typed');
+    expect(ladder()).toEqual(withChange('production', { write: 'typed' }));
+  });
+
+  it('switches readOnlyByDefault per tag', async () => {
+    app = await mountSettingsApp();
+    await openSettings(app, 'protection');
+    const toggle = await waitFor('settings.protection.readOnly.staging');
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    toggle.click();
+    await until(() => ladder().staging.readOnlyByDefault);
+    expect(ladder()).toEqual(withChange('staging', { readOnlyByDefault: true }));
+  });
+
+  it('notes a rung looser than the default, and Reset restores the defaults', async () => {
+    app = await mountSettingsApp();
+    await openSettings(app, 'protection');
+    await waitFor('settings.protection');
+    expect(byTestId('settings.protection.looser.production.write')).toBeNull();
+    await typeInto(byTestId('settings.protection.rung.production.write'), 'allow');
+    await waitFor('settings.protection.looser.production.write');
+    expect(byTestId('settings.protection.looser.production.destructive')).toBeNull();
+    byTestId('settings.protection.reset')?.click();
+    await until(() => ladder().production.write === 'preview');
+    expect(ladder()).toEqual(DEFAULT_SAFETY_LADDER);
+  });
+
+  it("says SQL follows each connection's safe mode, and that team floors only tighten", async () => {
+    app = await mountSettingsApp();
+    await openSettings(app, 'protection');
+    const note = await waitFor('settings.protection.sqlNote');
+    expect(note.textContent).toContain('safe mode');
+    expect(byTestId('settings.protection.openSafety')).not.toBeNull();
+  });
+
+  it('no longer offers protection.confirmTags', async () => {
+    app = await mountSettingsApp();
+    await openSettings(app, 'protection');
+    await waitFor('settings.protection');
+    expect(document.querySelector('[data-setting-key="protection.confirmTags"]')).toBeNull();
+    expect(document.querySelector('[data-setting-key="safety.ladder"]')).not.toBeNull();
+  });
+});
+
+describe('Settings → Protected environments: team floors', () => {
+  const mountWithProject = async (labs: boolean) => {
+    app = await mountTestApp({
+      features: [settingsFeature, fixtureFeature],
+      catalogs: [settingsCatalog, fixtureCatalog],
+      scenario: 'projects',
+      settings: { 'labs.projects': labs },
+    });
+    app.shell.workspace.setActiveProject({ projectId: PROJECT_IDS.shop, environmentKey: 'local' });
+    await openSettings(app, 'protection');
+    await waitFor('settings.protection');
+  };
+
+  it("lists the active Project's environments with each class's rung and where it came from", async () => {
+    await mountWithProject(true);
+    await waitFor('settings.protection.team.production.deploy');
+    expect(byTestId('settings.protection.team')?.textContent).toContain('shop');
+    expect(byTestId('settings.protection.team.production.deploy')?.textContent).toContain('Block');
+    expect(byTestId('settings.protection.team.production.deploy')?.dataset['source']).toBe('team');
+    expect(byTestId('settings.protection.team.production.write')?.dataset['source']).toBe('default');
+    expect(byTestId('settings.protection.team.staging.provision')?.dataset['source']).toBe('team');
+  });
+
+  it('is absent with labs.projects off', async () => {
+    await mountWithProject(false);
+    await settle(100);
+    expect(byTestId('settings.protection.team')).toBeNull();
+  });
+});

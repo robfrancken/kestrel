@@ -301,15 +301,15 @@ test('the settings UI covers every setting', { tag: ['@APP-8'] }, async ({ page,
   // Keys with no editor yet, as in the unit coverage test's allowed gaps.
   const notYetEditable = new Set([
     'labs.projects',
-    'protection.confirmTags',
     'appearance.lightTheme', // theme cards arrive with WP 9.2
     'appearance.darkTheme',
     'code.timeoutSeconds', // the code applet's settings section arrives with WP 8.4
     'code.phpBinary',
-    'safety.ladder', // the policy editor arrives with WP 11.3 (suite principles F3)
+    'protection.confirmTags', // retired by WP 11.3 (suite principles F3): migrated into safety.ladder, kept so old settings files load
     'timeline.retention', // these three arrive with WP 11.4 (suite principles F4)
     'notifications.os',
     'shell.editorCommand',
+    'editor.keyBindings', // the Editor section's control arrives with WP 10.3 (database 1.x)
   ]);
   const keys = Object.keys(await core.settings.get())
     .filter((key) => !notYetEditable.has(key))

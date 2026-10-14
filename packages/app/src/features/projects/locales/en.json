@@ -1,0 +1,170 @@
+{
+  "projects": {
+    "category": "Projects",
+    "command": {
+      "open": "Open folder as Project…",
+      "switch": "Switch Project…",
+      "switchEnvironment": "Switch environment…",
+      "manage": "Manage Projects…",
+      "showOverview": "Show Project overview",
+      "editEnvironments": "Edit environments…"
+    },
+    "action": {
+      "cancel": "Cancel",
+      "save": "Save"
+    },
+    "picker": {
+      "none": "No project",
+      "missing": "Folder missing",
+      "projectLabel": "Project: {name}",
+      "projectTooltip": "Project: {name}",
+      "environmentLabel": "Environment: {name}",
+      "environmentTooltip": "Environment: {name}"
+    },
+    "toast": {
+      "restoreMissing": "The Project this window had open is gone, so it shows No project.",
+      "activeGone": "The active Project or environment was removed, so this window shows No project."
+    },
+    "openFolder": {
+      "title": "Open folder as Project",
+      "pathLabel": "Folder path",
+      "name": "Name",
+      "environmentsHint": "Used when the folder has no project file. A project file brings its own environments.",
+      "create": "Create Project"
+    },
+    "environments": {
+      "title": "Environments",
+      "name": "Environment name",
+      "tag": "Environment tag",
+      "newName": "New environment",
+      "add": "Add environment",
+      "remove": "Remove {name}",
+      "removeTitle": "Remove {names}?",
+      "removeLinks": "What is linked to it goes too: {links}.",
+      "removeNoLinks": "Nothing is linked to it.",
+      "removeConfirm": "Remove"
+    },
+    "facts": {
+      "title": "Detected",
+      "none": "Nothing detected in this folder.",
+      "framework": "Framework",
+      "laravel": "Laravel",
+      "php": "PHP",
+      "node": "Node.js",
+      "gitRemote": "Git remote",
+      "defaultBranch": "Default branch"
+    },
+    "file": {
+      "inRepository": "Environments come from the project file in the repository.",
+      "localOnly": "Local only: environments are stored on this computer.",
+      "save": "Save to repository",
+      "invalid": "The project file is invalid",
+      "errorAtLine": "Line {line}: {message}"
+    },
+    "overview": {
+      "title": "Projects",
+      "description": "Every Project, with its environments and what is linked to them.",
+      "list": "Projects",
+      "empty": "No Project yet. Open a folder as a Project to start.",
+      "remove": "Remove Project",
+      "removeTitle": "Remove {name}?",
+      "removeMessage": "Its links go too. The folder and its project file are left as they are.",
+      "missingTitle": "Folder not found",
+      "missingBody": "The Project's folder was moved or deleted.",
+      "locate": "Locate…",
+      "locateTitle": "Locate the Project's folder",
+      "envSuggestion": "Database in .env:",
+      "copySuggestion": "Copy the database details",
+      "noLinks": "Nothing is linked to this environment yet.",
+      "open": "Open",
+      "unlink": "Unlink {name}",
+      "linkExisting": "Link existing…",
+      "createNew": "Create new…",
+      "nothingToLink": "Nothing to link",
+      "shared": "Servers"
+    },
+    "kind": {
+      "connection": "{applet.database} connection",
+      "server": "Server"
+    },
+    "confirm": {
+      "title": "Confirm: {action}",
+      "message": "{applet} asks before it acts on {target} in this environment.",
+      "run": "Run",
+      "cancel": "Cancel",
+      "source": {
+        "default": "Default for {environment}",
+        "personal": "Set by you",
+        "team": "The team’s project file for {project} requires this"
+      },
+      "preview": "Previewed {age}: {summary}",
+      "previewAge": "just now | {count} minute ago | {count} minutes ago",
+      "typedExplanation": "Type {expected} to confirm.",
+      "typedLabel": "Name to type"
+    },
+    "prompt": {
+      "remember": "Remember in the system keychain",
+      "cancel": "Cancel",
+      "continue": "Continue"
+    },
+    "servers": {
+      "title": "Servers",
+      "description": "SSH servers every applet can use. Passwords are asked for when needed, never typed here.",
+      "new": "New server",
+      "empty": "No servers yet.",
+      "edit": "Edit",
+      "test": "Test",
+      "remove": "Remove",
+      "removeTitle": "Remove {name}?",
+      "removeMessage": "This removes the server and its saved secrets.",
+      "testOk": "Connected. Round trip {ms} ms.",
+      "testFailed": "Couldn't connect",
+      "inUse": "This server is still in use:",
+      "usedBy": "{project} · {environment}",
+      "jumps": "via {count} jump host | via {count} jump hosts",
+      "invalid": "Check this field",
+      "authMethods": {
+        "auto": "Automatic",
+        "agent": "SSH agent",
+        "key": "Key file",
+        "password": "Password",
+        "keyboardInteractive": "Keyboard-interactive"
+      },
+      "policy": {
+        "store": "Store secrets in the keychain",
+        "ask": "Ask every time"
+      },
+      "form": {
+        "newTitle": "New server",
+        "editTitle": "Edit server",
+        "description": "Host, user and how to sign in. Jump hosts are tried in order.",
+        "name": "Name",
+        "host": "Host",
+        "port": "Port",
+        "user": "User",
+        "auth": "Authentication",
+        "keyPath": "Key file",
+        "environment": "Environment",
+        "secretPolicy": "Secrets",
+        "jumpHost": "Jump host {n}",
+        "alias": "SSH config alias",
+        "addJump": "Add jump host",
+        "removeJump": "Remove jump host",
+        "up": "Move up",
+        "down": "Move down"
+      }
+    },
+    "error": {
+      "load": "Couldn't load Projects",
+      "create": "Couldn't create the Project",
+      "update": "Couldn't save the environments",
+      "remove": "Couldn't remove the Project",
+      "locate": "Couldn't use that folder",
+      "writeFile": "Couldn't save the project file",
+      "link": "Couldn't link it",
+      "unlink": "Couldn't unlink it",
+      "saveServer": "Couldn't save the server",
+      "removeServer": "Couldn't remove the server"
+    }
+  }
+}

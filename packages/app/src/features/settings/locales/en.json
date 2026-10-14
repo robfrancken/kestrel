@@ -29,7 +29,8 @@
       "connections": "Connections",
       "history": "History",
       "keymap": "Keyboard shortcuts",
-      "privacy": "Privacy and diagnostics"
+      "privacy": "Privacy and diagnostics",
+      "protection": "Protected environments"
     },
     "option": {
       "system": "System",
@@ -228,6 +229,10 @@
         "typedConfirmationForProduction": {
           "label": "Type the connection name on production",
           "description": "Destructive statements on production ask you to type the connection's name."
+        },
+        "ladder": {
+          "label": "Safety ladder",
+          "description": "How careful each applet is before a risky action, per environment tag and risk class."
         }
       },
       "transfer": {
@@ -246,6 +251,12 @@
         "logLevel": {
           "label": "Log level",
           "description": "How much detail goes into the local log files. Secrets are never logged."
+        }
+      },
+      "protection": {
+        "confirmTags": {
+          "label": "Ask before risky actions in",
+          "description": "Applets ask before running code, deploying and other risky actions in environments with these tags. Database statements have their own safety settings."
         }
       }
     },
@@ -328,6 +339,50 @@
         "solarized-dark": "Solarized dark",
         "nord": "Nord",
         "dracula": "Dracula-style"
+      }
+    },
+    "protection": {
+      "intro": "How careful {brand} is before a risky action, for each environment tag and kind of action. A team’s project file can make these stricter for its environments, never looser.",
+      "environment": "Environment",
+      "class": {
+        "write": "Write",
+        "destructive": "Destructive",
+        "execute": "Run code",
+        "deploy": "Deploy",
+        "provision": "Provision"
+      },
+      "cellLabel": "{environment}: {riskClass}",
+      "readOnly": "Code runs start read-only",
+      "readOnlyLabel": "{environment}: code runs start read-only",
+      "rung": {
+        "allow": "Allow",
+        "confirm": "Confirm",
+        "preview": "Preview first",
+        "typed": "Type the name",
+        "block": "Block"
+      },
+      "rungHelp": {
+        "allow": "Goes ahead without asking.",
+        "confirm": "Asks once.",
+        "preview": "Shows exactly what will happen first, then asks.",
+        "typed": "Asks you to type the environment or target name.",
+        "block": "Never allowed here."
+      },
+      "looser": "Looser than the default",
+      "reset": "Reset to defaults",
+      "sqlNote": "SQL in {applet.database} follows each connection’s safe mode instead; team floors only make it stricter.",
+      "openSafety": "Safety settings",
+      "team": {
+        "title": "Team floors for {project}",
+        "explain": "These come from the safety key of the committed project file. To change one, edit the project file.",
+        "failed": "The Project’s floors could not be read.",
+        "source": {
+          "default": "default",
+          "personal": "yours",
+          "team": "team",
+          "connection": "connection"
+        },
+        "cell": "{rung} · {source}"
       }
     }
   }

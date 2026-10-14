@@ -41,7 +41,13 @@ describe('shell text', () => {
   it('has no raw text in templates', async () => {
     const eslint = new ESLint({
       cwd: repo,
-      overrideConfig: { rules: { '@intlify/vue-i18n/no-raw-text': 'error' } },
+      // Only this rule, and no type information: building the TypeScript program is `pnpm lint`'s job, and doing it
+      // here made the test time out in a busy full run.
+      overrideConfig: {
+        languageOptions: { parserOptions: { projectService: false, project: false, program: null } },
+        rules: { '@intlify/vue-i18n/no-raw-text': 'error' },
+      },
+      ruleFilter: ({ ruleId }) => ruleId === '@intlify/vue-i18n/no-raw-text',
     });
     const results = await eslint.lintFiles(shellFiles(/\.vue$/));
     const raw = results.flatMap((r) =>

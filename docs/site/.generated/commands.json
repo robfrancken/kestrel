@@ -473,6 +473,18 @@
       ]
     },
     {
+      "id": "database.openEnvironmentConnection",
+      "title": "Connect",
+      "category": "Connections",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
       "id": "connections.openInNewWindow",
       "title": "Connect in new window",
       "category": "Connections",
@@ -1550,6 +1562,78 @@
           "title": null
         }
       ]
+    },
+    {
+      "id": "projects.open",
+      "title": "Open folder as Project…",
+      "category": "Projects",
+      "applet": null,
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "projects.switch",
+      "title": "Switch Project…",
+      "category": "Projects",
+      "applet": null,
+      "keys": {
+        "mac": "⌥⌘P",
+        "win": "Ctrl+Alt+P",
+        "linux": "Ctrl+Alt+P"
+      },
+      "menus": []
+    },
+    {
+      "id": "projects.switchEnvironment",
+      "title": "Switch environment…",
+      "category": "Projects",
+      "applet": null,
+      "keys": {
+        "mac": "⌥⌘N",
+        "win": "Ctrl+Alt+N",
+        "linux": "Ctrl+Alt+N"
+      },
+      "menus": []
+    },
+    {
+      "id": "projects.manage",
+      "title": "Manage Projects…",
+      "category": "Projects",
+      "applet": null,
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "projects.showOverview",
+      "title": "Show Project overview",
+      "category": "Projects",
+      "applet": null,
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "projects.editEnvironments",
+      "title": "Edit environments…",
+      "category": "Projects",
+      "applet": null,
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
     },
     {
       "id": "settings.open",
