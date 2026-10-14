@@ -327,9 +327,6 @@ describe('every RPC method', () => {
       }),
     );
 
-    // themes: UNSUPPORTED until WP 9.3 implements them.
-    const unsupported = async (method: CoreMethodName, run: () => Promise<unknown>) =>
-      expect(call(method, run), method).rejects.toMatchObject({ code: 'UNSUPPORTED' });
     const serverDraft = {
       name: 'web',
       host: 'web.example.com',
@@ -371,14 +368,14 @@ describe('every RPC method', () => {
     await call('servers.update', () => core.servers.update({ id: server.id, draft: serverDraft }));
     await call('servers.test', () => core.servers.test({ id: server.id }));
     await call('servers.remove', () => core.servers.remove({ id: server.id }));
-    await unsupported('themes.list', () => core.themes.list());
-    await unsupported('themes.get', () => core.themes.get({ id: 'nord' }));
-    await unsupported('themes.import', () => core.themes.import({ path: '/tmp/theme.json' }));
-    await unsupported('themes.save', () =>
+    await call('themes.list', () => core.themes.list());
+    await call('themes.get', () => core.themes.get({ id: 'nord' }));
+    await call('themes.import', () => core.themes.import({ path: '/tmp/one-light.json' }));
+    await call('themes.save', () =>
       core.themes.save({ theme: { version: 1, name: 'Midnight', kind: 'dark' }, fileName: 'Midnight' }),
     );
-    await unsupported('themes.remove', () => core.themes.remove({ id: 'custom:Midnight' }));
-    await unsupported('themes.reveal', () => core.themes.reveal());
+    await call('themes.remove', () => core.themes.remove({ id: 'custom:midnight' }));
+    await call('themes.reveal', () => core.themes.reveal());
     const codeProject = await core.projects.create({ rootPath: '/Users/dev/Code/shop' });
     const pad = await call('code.scratchpads.create', () =>
       core.code.scratchpads.create({
