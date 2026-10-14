@@ -208,7 +208,7 @@ describe('code runs in Docker', () => {
           toOrigin: (_o, event, payload) => sent.push({ event, payload: payload as never }),
         },
       },
-      protection: { confirmForEnvironment: () => Promise.resolve() },
+      protection: { requireApproval: () => Promise.resolve({ approvalId: 'apr_1' }) },
       runners: {
         docker: dockerRunner,
         local: localRunner,

@@ -1,9 +1,11 @@
 import type { SettingsSectionDefinition } from '../../../shell/types';
 
-// Protected environments (suite integration §4.3): the environment tags in which an applet asks before a risky action.
+// Protected environments (suite principles §4.2): the safety ladder, one rung per environment tag and risk class, and
+// the active Project's team floors. protection.confirmTags is retired (migrated into safety.ladder by the core).
 export const protectionSection: SettingsSectionDefinition = {
   id: 'protection',
   title: 'settings.section.protection',
   order: 45,
-  keys: ['protection.confirmTags'],
+  keys: ['safety.ladder'],
+  component: () => import('../components/protection/ProtectionSection.vue'),
 };

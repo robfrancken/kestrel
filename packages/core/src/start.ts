@@ -15,6 +15,7 @@ import { createJobManager } from './jobs';
 import { createRuntime } from './runtime';
 import { runtimeInternals } from './runtime/internals';
 import { closeHooks, releaseOriginHooks } from './runtime/lifecycle';
+import { migrateConfirmTags } from './runtime/migrate-confirm-tags';
 import { createDriverRegistry, loadBuiltinDrivers } from './server/drivers';
 import { createEventBus } from './server/events';
 import { collectHandlers, loadHandlerModules, toRpcHandlers } from './server/handlers';
@@ -76,6 +77,10 @@ export function startCore(options: StartCoreOptions): CoreHandle {
     logger,
     paths,
   };
+  // Once per data folder: protection.confirmTags becomes rungs of the safety ladder (suite principles §4.2).
+  const migrated = migrateConfirmTags(base.store);
+  if (migrated.changed.length > 0)
+    logger.info('Folded protection.confirmTags into safety.ladder', { tags: migrated.changed });
   const withRuntime = { ...base, ...createRuntime(base) };
   const services: CoreServices = { ...withRuntime, jobs: createJobManager(withRuntime) };
 

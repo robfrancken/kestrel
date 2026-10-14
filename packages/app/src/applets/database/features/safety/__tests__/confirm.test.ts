@@ -236,3 +236,44 @@ describe('safety executionConfirm', () => {
     expect(text('safety.confirm.confirm')).toBe('Run 1 statement');
   });
 });
+
+describe('safety executionConfirm: team floors (suite principles §4.3)', () => {
+  it('shows the team line only when a team floor asked for more', async () => {
+    const a = await mountSafety();
+    const plain = confirmService(a).confirm(confirmation());
+    await waitFor('safety.confirm.dialog');
+    expect(byTestId('safety.confirm.teamFloor')).toBeNull();
+    byTestId('safety.confirm.cancel')?.click();
+    await plain;
+    await settle();
+    void confirmService(a).confirm(
+      confirmation({ teamFloor: { projectName: 'shop', environmentKey: 'staging', rung: 'confirm' } }),
+    );
+    await waitFor('safety.confirm.teamFloor');
+    expect(text('safety.confirm.teamFloor')).toBe(
+      'The team’s project file for shop asks for a confirmation in staging.',
+    );
+  });
+
+  it('a typed floor explains itself and demands the connection name', async () => {
+    const a = await mountSafety();
+    const answer = track(
+      confirmService(a).confirm(
+        confirmation({
+          requireTypedName: true,
+          teamFloor: { projectName: 'shop', environmentKey: 'staging', rung: 'typed' },
+        }),
+      ),
+    );
+    await waitFor('safety.confirm.dialog');
+    expect(text('safety.confirm.teamFloor')).toBe(
+      'The team’s project file for shop asks you to type the connection name in staging.',
+    );
+    expect(text('safety.confirm.typedExplanation')).toBe('Type staging-shop to confirm.');
+    expect((byTestId('safety.confirm.confirm') as HTMLButtonElement).disabled).toBe(true);
+    await type('safety.confirm.typedName', 'staging-shop');
+    byTestId('safety.confirm.confirm')?.click();
+    await settle();
+    expect(answer.value).toBe(true);
+  });
+});

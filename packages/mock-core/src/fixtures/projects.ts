@@ -5,7 +5,7 @@ import type { MockState } from '../runtime/state';
 import { CONNECTION_IDS } from './connections';
 
 // The folders the mock's fake detector knows (suite integration design §4.6), and the `projects` scenario's Projects,
-// links and Server.
+// links and Server. shop's project file carries a team floor.
 
 /** What reading a folder's project file found; mirrors the core's ReadResult. */
 export type ReadResultLike =
@@ -58,6 +58,9 @@ export const FAKE_FOLDERS: readonly FakeFolder[] = [
           },
         },
         sites: {},
+        // A team floor (suite principles §4.3) on classes no applet uses yet, so it shows in Settings without
+        // changing what the database or code applets ask.
+        safety: { production: { deploy: 'block' }, staging: { provision: 'typed' } },
       },
     },
   },
