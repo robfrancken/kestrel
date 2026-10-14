@@ -118,6 +118,8 @@ The rungs, lightest to strictest:
 | **Type the name** | Asks you to type the environment (in a Project) or the target's name.                                                                                     |
 | **Block**         | Never allowed there.                                                                                                                                      |
 
+Running code can't be previewed yet: until the code applet's dry run arrives, **Preview first** for running code refuses every run, so use **Type the name** or **Block** there for now. The same goes for **Code runs start read-only** in Settings, which takes effect with the code applet's run levels.
+
 Out of the box:
 
 | Environment                 | Write         | Destructive   | Run code | Deploy        | Provision     |
@@ -126,18 +128,18 @@ Out of the box:
 | Staging                     | Confirm       | Type the name | Confirm  | Confirm       | Confirm       |
 | Production                  | Preview first | Type the name | Confirm  | Type the name | Type the name |
 
-On production, code runs also start read-only. Change any of this in **Settings → Protected environments**. An environment is **protected** when running code there asks first; by default that's staging and production.
+Change any of this in **Settings → Protected environments**. An environment is **protected** when running code there asks first; by default that's staging and production.
 
 ### Team floors
 
 A team can commit a minimum rung for each environment of a Project in its project file, under `safety`:
 
 ```json
-"safety": { "production": { "execute": "preview", "write": "typed" } }
+"safety": { "production": { "execute": "typed", "write": "typed" } }
 ```
 
 The keys are the environments' keys; the kinds of action are `write`, `destructive`, `execute` (run code), `deploy` and `provision`; the rungs are `allow`, `confirm`, `preview`, `typed` and `block`. Anything else makes the project file invalid.
 
-What applies is the stricter of the team floor and your own setting: you can be stricter than your team, never looser. Every confirmation says where its rung came from ("The team's project file for shop requires this"), and **Settings → Protected environments** lists the active Project's floors. While the project file is invalid or missing, {brand} keeps the last valid floor; to remove a floor, commit a valid file without it.
+What applies is the stricter of the team floor and your own setting: you can be stricter than your team, never looser. The confirmation before running code says where its rung came from ("The team's project file for shop requires this"), the SQL confirmation names the Project environment whose floor asked for more, and **Settings → Protected environments** lists the active Project's floors. While the project file is invalid or missing, {brand} keeps the last valid floor; to remove a floor, commit a valid file without it.
 
 Team floors also tighten SQL. For a connection linked to a Project environment with a floor, a statement that writes needs at least the floor's **write** rung, and a destructive one at least its **destructive** rung (and never less than its write rung): **Confirm** or **Preview first** ask for a confirmation (the confirmation shows the exact statements, so it is the preview), **Type the name** asks you to type the connection's name, and **Block** refuses the statement. The dialog says which Project environment asked for it. Without a floor, safe modes work exactly as described above.
