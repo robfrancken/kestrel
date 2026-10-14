@@ -1,13 +1,16 @@
+// Design-language design §2.2–§2.4: fields sit on surface-1 with a line-strong outline; menus, popovers and the
+// select list take the card radius; keycaps are outlined mono caps (in the primary's foreground on a primary fill,
+// such as a primary button's shortcut); tabs are underlined by the selection bar.
+const FIELD = 'border-line-strong bg-surface-1 dark:bg-surface-1';
+const MENU = 'rounded-xl';
+const ON_PRIMARY = '[.bg-primary_&]:border-primary-foreground/30 [.bg-primary_&]:text-primary-foreground';
+
 /**
  * App-wide wrapper defaults for the app's dense desktop UI (spec 03 §2.3).
  * Every entry is explained in src/common/DEFAULTS.md and checked by the generated family tests.
  * `props` values are TypeScript source text; `class` is prepended to the consumer's class, which wins on conflicts.
  * @type {Readonly<Record<string, { props?: Readonly<Record<string, string>>, class?: string }>>}
  */
-// Design-language design §2.2–§2.4: fields sit on surface-1 with a line-strong outline; menus, popovers and the
-// select list take the card radius; keycaps are outlined mono caps; tabs are underlined by the selection bar.
-const FIELD = 'border-line-strong bg-surface-1 dark:bg-surface-1';
-const MENU = 'rounded-xl';
 
 export const WRAPPER_DEFAULTS = {
   CommonButton: { props: { size: "'sm'" } },
@@ -28,7 +31,9 @@ export const WRAPPER_DEFAULTS = {
   CommonPopoverContent: { class: MENU },
   CommonHoverCardContent: { class: MENU },
   CommonSelectContent: { class: MENU },
-  CommonKbd: { class: 'border border-line-strong bg-transparent font-mono text-caption text-text-2' },
+  CommonKbd: {
+    class: `border border-line-strong bg-transparent font-mono text-caption text-text-2 ${ON_PRIMARY}`,
+  },
   CommonTabsList: { class: 'h-auto gap-1 rounded-none border-b bg-transparent p-0' },
   CommonTabsTrigger: {
     class: [

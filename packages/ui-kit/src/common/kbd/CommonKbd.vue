@@ -14,7 +14,10 @@ const props = defineProps<{
 const forwarded = useForwardProps(props);
 const bound = computed(() => ({
   ...forwarded.value,
-  class: cn('border border-line-strong bg-transparent font-mono text-caption text-text-2', props.class),
+  class: cn(
+    'border border-line-strong bg-transparent font-mono text-caption text-text-2 [.bg-primary_&]:border-primary-foreground/30 [.bg-primary_&]:text-primary-foreground',
+    props.class,
+  ),
 }));
 </script>
 

@@ -14,7 +14,8 @@ describe('kbd wrappers', () => {
   it('CommonKbd applies its defaults from DEFAULTS.md', () => {
     expectWrapperDefaults(CommonKbd, InnerKbd, {
       props: {},
-      class: 'border border-line-strong bg-transparent font-mono text-caption text-text-2',
+      class:
+        'border border-line-strong bg-transparent font-mono text-caption text-text-2 [.bg-primary_&]:border-primary-foreground/30 [.bg-primary_&]:text-primary-foreground',
     });
   });
   it('CommonKbdGroup forwards props, attrs, events and slots', () => {
