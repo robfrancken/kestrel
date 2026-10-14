@@ -17,6 +17,10 @@ export const SettingsSchema = z.object({
   'appearance.darkTheme': ThemeIdSchema.default(DEFAULT_THEME_FOR_KIND.dark),
   'appearance.density': z.enum(['compact', 'comfortable']).default('compact'),
   'appearance.uiFontSize': int(11, 16).default(13),
+  // Design-language design §2.3 (DL4): corner radii, independent of the theme.
+  'appearance.shape': z.enum(['crisp', 'soft']).default('crisp'),
+  // Design-language design §2.4: no motion even when the OS doesn't ask for it (the OS setting is always honoured too).
+  'appearance.reducedMotion': z.boolean().default(false),
   'startup.restoreTabs': z.boolean().default(true),
   'updates.autoCheck': z.boolean().default(true),
   'updates.channel': z.enum(['stable', 'beta']).default('stable'),

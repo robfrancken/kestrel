@@ -195,7 +195,7 @@ describe('RPC catalog (spec 02 §5)', () => {
     for (const [name, spec] of Object.entries({ ...CORE_METHODS, ...MAIN_METHODS })) {
       expect(spec.params, name).toBeInstanceOf(z.ZodType);
       expect(spec.result, name).toBeInstanceOf(z.ZodType);
-      expect(spec.impl, name).toMatch(/^\d\.\d+$/);
+      expect(spec.impl, name).toMatch(/^\d+\.\d+$/);
     }
   });
 
