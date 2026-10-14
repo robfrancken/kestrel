@@ -1,7 +1,7 @@
 import { suiteError } from '@suite/contracts';
 import { FolderOpen, FolderKanban, Layers } from '@lucide/vue';
 
-import { defineFeature, type FeatureContext } from '../../shell/types';
+import { defineFeature, type FeatureContext } from '#app/shell/types';
 import { manageProjects, openFolderAsProject } from './composables/actions';
 import { useProjectsFlag } from './composables/flag';
 import { listenForProjectsPrompts } from './composables/prompts';

@@ -9,8 +9,8 @@ import {
   settle,
   waitFor as waitForElement,
   type TestApp,
-} from '../../../shell/__tests__/harness';
-import { discoverFeatureLocales, discoverFeatures } from '../../../shell/registry';
+} from '#app/shell/__tests__/harness';
+import { discoverFeatureLocales, discoverFeatures } from '#app/shell/registry';
 
 vi.setConfig({ testTimeout: 30_000 });
 

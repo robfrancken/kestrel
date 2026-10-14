@@ -5,9 +5,9 @@ import { Plus } from '@lucide/vue';
 import { onMounted, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import EnvironmentBadge from '../../../shared/components/EnvironmentBadge.vue';
-import ErrorBlock from '../../../shared/components/ErrorBlock.vue';
-import { useShell } from '../../../shell/use-shell';
+import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
+import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
+import { useShell } from '#app/shell/use-shell';
 import { attempt } from '../composables/actions';
 import { serverUses, testServer, type TestOutcome } from '../composables/servers';
 import { useServersStore } from '../stores/servers';

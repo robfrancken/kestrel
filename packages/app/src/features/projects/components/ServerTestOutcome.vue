@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
 
-import ErrorBlock from '../../../shared/components/ErrorBlock.vue';
+import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import type { TestOutcome } from '../composables/servers';
 
 // What a Server test found: the round trip, or why it failed. Nothing before a test has run.

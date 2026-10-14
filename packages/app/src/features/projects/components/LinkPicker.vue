@@ -12,7 +12,7 @@ import { Link, Plus } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { useShell } from '../../../shell/use-shell';
+import { useShell } from '#app/shell/use-shell';
 import { attempt } from '../composables/actions';
 import { linkKinds, type LinkKind } from '../composables/link-kinds';
 import { useProjectsUiStore } from '../stores/ui';

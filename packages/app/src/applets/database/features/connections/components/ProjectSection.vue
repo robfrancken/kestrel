@@ -5,12 +5,12 @@ import { Link } from '@lucide/vue';
 import { computed, onScopeDispose, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import ConnectionColorDot from '../../../../../shared/components/ConnectionColorDot.vue';
-import EngineIcon from '../../../../../shared/components/EngineIcon.vue';
-import { useConnectionsStore } from '../../../../../shell/stores/connections';
-import { useSettingsStore } from '../../../../../shell/stores/settings';
-import { useWorkspaceStore } from '../../../../../shell/stores/workspace';
-import { useCore, useShell } from '../../../../../shell/use-shell';
+import ConnectionColorDot from '#app/shared/components/ConnectionColorDot.vue';
+import EngineIcon from '#app/shared/components/EngineIcon.vue';
+import { useConnectionsStore } from '#app/shell/stores/connections';
+import { useSettingsStore } from '#app/shell/stores/settings';
+import { useWorkspaceStore } from '#app/shell/stores/workspace';
+import { useCore, useShell } from '#app/shell/use-shell';
 
 // This project (suite integration §5.2): with `labs.projects` on and a Project active in this window, the connections
 // linked to its active environment come first. The list below still shows every connection. Core data only: the

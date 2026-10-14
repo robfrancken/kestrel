@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import databaseApplet from '../../applets/database/applet';
+import databaseApplet from '#app/applets/database/applet';
 import { defineFeature, type HandoffArgs } from '../types';
 import { labsApplet, labsCatalog, labsFeature } from './fixtures/labs';
 import { mountTestApp, type TestApp } from './harness';

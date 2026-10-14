@@ -1,4 +1,4 @@
-import type { SettingsSectionDefinition } from '../../../shell/types';
+import type { SettingsSectionDefinition } from '#app/shell/types';
 
 // Protected environments (suite integration §4.3): the environment tags in which an applet asks before a risky action.
 export const protectionSection: SettingsSectionDefinition = {

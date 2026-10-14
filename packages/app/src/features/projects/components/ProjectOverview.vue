@@ -15,7 +15,7 @@ import { Copy, FolderSearch, Pencil, Trash2 } from '@lucide/vue';
 import { computed, onMounted, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { useShell } from '../../../shell/use-shell';
+import { useShell } from '#app/shell/use-shell';
 import { attempt, locateFolder, removeProject, saveEnvironments } from '../composables/actions';
 import { environmentsValid } from '../composables/environments';
 import { useProjectsStore } from '../stores/projects';

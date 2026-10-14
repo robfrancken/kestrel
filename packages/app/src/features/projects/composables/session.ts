@@ -1,7 +1,7 @@
 import { watch } from 'vue';
 
-import { useWorkspaceStore } from '../../../shell/stores/workspace';
-import type { FeatureContext } from '../../../shell/types';
+import { useWorkspaceStore } from '#app/shell/stores/workspace';
+import type { FeatureContext } from '#app/shell/types';
 import { useProjectsStore } from '../stores/projects';
 import { useServersStore } from '../stores/servers';
 import { useProjectsFlag } from './flag';

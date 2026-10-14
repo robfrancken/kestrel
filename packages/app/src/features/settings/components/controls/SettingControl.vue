@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ControlDescriptor } from '../../composables/schema';
+import type { ControlDescriptor } from '#app/features/settings/composables/schema';
 import EnumListControl from './EnumListControl.vue';
 import NumberControl from './NumberControl.vue';
 import ObjectControl from './ObjectControl.vue';

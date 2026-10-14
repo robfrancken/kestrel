@@ -2,7 +2,7 @@ import type { PromptRequest, PromptResponse } from '@suite/contracts';
 import { defineStore } from 'pinia';
 import { computed, shallowRef } from 'vue';
 
-import type { FeatureContext } from '../../../shell/types';
+import type { FeatureContext } from '#app/shell/types';
 
 // The prompts this feature answers (suite integration §3.5, §4.3): `confirm` before a risky action in a protected
 // environment, and a Server's secret. The connections feature answers the others. They work whatever `labs.projects`

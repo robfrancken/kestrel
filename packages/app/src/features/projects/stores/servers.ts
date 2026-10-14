@@ -2,7 +2,7 @@ import type { Server } from '@suite/contracts';
 import { defineStore } from 'pinia';
 import { shallowRef } from 'vue';
 
-import type { CoreClient } from '../../../shell/types';
+import type { CoreClient } from '#app/shell/types';
 
 // Saved Servers (suite integration §3.5, §5.4), kept current by `servers.changed` from any window.
 

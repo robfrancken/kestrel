@@ -11,7 +11,7 @@ import {
 } from '@suite/ui-kit';
 import { useI18n } from 'vue-i18n';
 
-import EnvironmentBadge from '../../../shared/components/EnvironmentBadge.vue';
+import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import { appletLabel } from '../composables/labels';
 
 // Environment protection (suite integration §4.3): the core asks before a risky action in a protected environment.

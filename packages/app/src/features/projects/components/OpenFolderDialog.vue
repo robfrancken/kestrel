@@ -14,8 +14,8 @@ import {
 import { computed, onMounted, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import ErrorBlock from '../../../shared/components/ErrorBlock.vue';
-import { useShell } from '../../../shell/use-shell';
+import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
+import { useShell } from '#app/shell/use-shell';
 import { environmentsValid } from '../composables/environments';
 import { useProjectsStore } from '../stores/projects';
 import { useProjectsUiStore } from '../stores/ui';

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useShell } from '../../../shell/use-shell';
+import { useShell } from '#app/shell/use-shell';
 import { answerProjectsPrompt, useProjectsPromptsStore } from '../composables/prompts';
 import ConfirmEnvironmentDialog from './ConfirmEnvironmentDialog.vue';
 import ServerSecretDialog from './ServerSecretDialog.vue';
