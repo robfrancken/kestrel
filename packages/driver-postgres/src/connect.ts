@@ -55,9 +55,9 @@ export function pgClientConfig(params: ConnectParams, how: { plain?: boolean } =
     options: settings.join(' '),
   };
   // The core's egress gate (suite principles §3.2): pg connects the socket itself and upgrades TLS over it. A Unix
-  // socket keeps pg's own path.
+  // socket keeps pg's own path, including a host that names the socket's folder (as libpq reads it).
   const { socketFactory } = params;
-  if (socketFactory && params.socketPath === null) config.stream = () => socketFactory();
+  if (socketFactory && !config.host?.startsWith('/')) config.stream = () => socketFactory();
   if (params.user !== null) config.user = params.user;
   if (params.password !== null) config.password = params.password;
   if (params.database !== null) config.database = params.database;

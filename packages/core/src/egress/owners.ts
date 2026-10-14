@@ -64,7 +64,8 @@ export function endpointRules(
   config: Pick<ConnectionConfig, 'host' | 'port' | 'socketPath' | 'file'>,
   defaultPort: number | null,
 ): HostRule[] {
-  if (config.socketPath !== null || config.file !== null) return [];
+  // A host that is a path names a Unix socket's folder (Postgres reads it so, as libpq does).
+  if (config.socketPath !== null || config.file !== null || config.host?.startsWith('/')) return [];
   const port = config.port ?? defaultPort;
   return [{ host: config.host ?? 'localhost', ...(port === null ? {} : { port }), protocol: 'tcp' }];
 }

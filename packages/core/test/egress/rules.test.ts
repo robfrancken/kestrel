@@ -11,6 +11,7 @@ import { createFakeDriver, type DriverDescriptor } from '@suite/driver-api';
 import type { EgressGate } from '@suite/egress';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 
+import { endpointRules } from '../../src/egress';
 import { createRuntime } from '../../src/runtime';
 import { runtimeInternals } from '../../src/runtime/internals';
 import { collectHandlers, loadHandlerModules, type HandlerContext } from '../../src/server/handlers';
@@ -374,5 +375,18 @@ describe('a Server', () => {
     expect(gate.isAllowed({ host: 'web-1.example.com', port: 22, protocol: 'ssh' })).toBe(true);
     internals.servers.remove(created.id);
     expect(gate.isAllowed({ host: 'web-1.example.com', port: 22, protocol: 'ssh' })).toBe(false);
+  });
+});
+
+describe('endpointRules', () => {
+  it('needs no rule for a Unix socket, a database file or a socket folder given as the host', () => {
+    expect(endpointRules({ host: 'db.internal', port: null, socketPath: null, file: null }, 5432)).toEqual([
+      { host: 'db.internal', port: 5432, protocol: 'tcp' },
+    ]);
+    expect(endpointRules({ host: null, port: null, socketPath: '/tmp', file: null }, 5432)).toEqual([]);
+    expect(endpointRules({ host: null, port: null, socketPath: null, file: '/x.sqlite' }, null)).toEqual([]);
+    expect(
+      endpointRules({ host: '/var/run/postgresql', port: 5432, socketPath: null, file: null }, 5432),
+    ).toEqual([]);
   });
 });

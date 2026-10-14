@@ -33,10 +33,10 @@ function refusingFactory() {
   const connects: unknown[][] = [];
   const socketFactory = vi.fn(() => {
     const socket = new net.Socket();
-    socket.connect = ((...args: unknown[]) => {
+    socket.connect = (...args: unknown[]) => {
       connects.push(args);
       return socket.destroy(suiteError('EGRESS_DENIED', 'blocked a connection to db.example.com:5432'));
-    });
+    };
     return socket;
   });
   return { socketFactory, connects };
@@ -58,6 +58,9 @@ describe('pgClientConfig and socketFactory', () => {
     expect(pgClientConfig(params()).stream).toBeUndefined();
     const unix = params({ socketPath: '/var/run/postgresql', socketFactory: () => new net.Socket() });
     expect(pgClientConfig(unix).stream).toBeUndefined();
+    // pg reads a host that is a directory as the socket's folder, as libpq does.
+    const folder = params({ host: '/var/run/postgresql', socketFactory: () => new net.Socket() });
+    expect(pgClientConfig(folder).stream).toBeUndefined();
   });
 });
 
