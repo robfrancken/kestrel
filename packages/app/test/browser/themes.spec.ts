@@ -100,3 +100,42 @@ test('the page shows the window background until a theme applies', { tag: ['@APP
   expect(before).toBe('rgba(0, 0, 0, 0)');
   expect(await bodyBackground()).toBe(themed);
 });
+
+// Theming design §5 (Settings UI), on the mock's `themes` scenario: custom themes sit with the built-ins of their
+// kind, apply from their card, show their problems, and New from current… adds a card.
+test('a custom theme card applies its theme at once', { tag: ['@APP-3'] }, async ({ page }, testInfo) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await openApp(page, app, { scenario: 'themes', settings: { 'appearance.theme': 'system' } });
+  await page.keyboard.press('ControlOrMeta+Comma');
+  const midnight = page.getByTestId('settings.themes.card.custom:midnight');
+  await expect(midnight).toBeVisible();
+  await expect(page.locator('label', { has: midnight })).toContainText('Custom');
+  await page.screenshot({ path: testInfo.outputPath('settings-custom-theme-cards.png') });
+  await midnight.click();
+  const html = page.locator('html');
+  await expect(html).toHaveAttribute('data-theme', 'custom:midnight');
+  expect(await computedTokens(page, ['--primary', '--background'])).toEqual([
+    '#88c0d0',
+    BUILTIN_THEMES.nord.tokens.background,
+  ]);
+});
+
+test("a custom theme's problems open from its card", { tag: ['@APP-3'] }, async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await openApp(page, app, { scenario: 'themes' });
+  await page.keyboard.press('ControlOrMeta+Comma');
+  await page.getByTestId('settings.themes.card.custom:low-contrast.problems').click();
+  const problems = page.getByTestId('settings.themes.problems');
+  await expect(problems).toContainText('env.production');
+  await expect(problems).toContainText('replaced by the base theme');
+});
+
+test('New from current… adds a copy of the theme on screen', { tag: ['@APP-3'] }, async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await openApp(page, app, { scenario: 'themes', settings: { 'appearance.darkTheme': 'nord' } });
+  await page.keyboard.press('ControlOrMeta+Comma');
+  await page.getByTestId('settings.themes.newFromCurrent').click();
+  const copy = page.getByTestId('settings.themes.card.custom:nord-copy');
+  await expect(copy).toBeVisible();
+  await expect(page.locator('label', { has: copy })).toContainText('Nord copy');
+});
