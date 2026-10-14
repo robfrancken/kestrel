@@ -33,8 +33,16 @@ describe.each(BUILTIN_THEME_IDS)('the %s theme', (id) => {
 
   it('passes the validator', () => {
     const { problems } = validateTheme(theme, theme, BUILTIN_VALIDATION[id]);
-    expect(LEGACY_PALETTE_IDS.has(id) ? problems.filter((p) => !isDesignRule(p)) : problems).toEqual([]);
+    expect(problems).toEqual([]);
   });
+
+  it.runIf(LEGACY_PALETTE_IDS.has(id))(
+    'is held to the design language only once D5 lifts its exception',
+    () => {
+      const { problems } = validateTheme(theme, theme, { ...BUILTIN_VALIDATION[id], designRules: true });
+      expect(problems.every(isDesignRule)).toBe(true);
+    },
+  );
 
   it('keeps production red, readable and visible', () => {
     const production = parse(theme.env.production);
