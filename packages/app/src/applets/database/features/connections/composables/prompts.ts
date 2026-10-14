@@ -7,7 +7,8 @@ import type { FeatureContext } from '#app/shell/types';
 // The prompts the core sends this window (WP 1.11 scope item 5, spec 02 §2.12). `setup` listens for
 // `prompt.request` and `prompt.cancelled`; the dialogs show the oldest open prompt. Every prompt settles: an
 // answer, a cancel, closing its dialog, or the core cancelling it all take it off the queue. Requests carry no
-// secrets, and answers are never kept.
+// secrets, and answers are never kept. `confirm` prompts and Server secrets belong to the projects feature (suite
+// integration §3.5, §4.3), so they never queue here.
 
 export const usePromptsStore = defineStore('connections.prompts', () => {
   const queue = shallowRef<PromptRequest[]>([]);
@@ -21,11 +22,18 @@ export const usePromptsStore = defineStore('connections.prompts', () => {
   return { queue, current, add, remove };
 });
 
+/** Whether this feature answers the prompt: not `confirm`, and not a Server's secret. */
+export function isConnectionsPrompt(request: PromptRequest): boolean {
+  return request.kind !== 'confirm' && !(request.kind === 'secret' && request.serverId !== null);
+}
+
 /** Starts listening; returns the function that stops. */
 export function listenForPrompts(ctx: FeatureContext): () => void {
   const store = usePromptsStore();
   const offs = [
-    ctx.core.on('prompt.request', (request) => store.add(request)),
+    ctx.core.on('prompt.request', (request) => {
+      if (isConnectionsPrompt(request)) store.add(request);
+    }),
     ctx.core.on('prompt.cancelled', ({ promptId }) => store.remove(promptId)),
   ];
   return () => {

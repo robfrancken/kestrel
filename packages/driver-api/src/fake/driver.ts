@@ -78,6 +78,9 @@ export function createFakeDriver(options: FakeDriverOptions = {}): FakeDriver {
       const wait = server.options.latencyMs;
       if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
       if (signal.aborted) throw suiteError('CANCELLED', 'Connection cancelled');
+      // The fake opens no sockets. It takes one from the factory, as a TCP driver would, and destroys it
+      // unconnected, so the conformance suite's socketFactory group can count it.
+      params.socketFactory?.().destroy();
       const failure = server.failures.connect;
       if (failure) {
         server.failures.connect = null;

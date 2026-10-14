@@ -37,6 +37,7 @@ export const CONFORMANCE_GROUPS = [
   'readOnly',
   'notices',
   'timestamps',
+  'socketFactory',
 ] as const;
 
 export type ConformanceGroup = (typeof CONFORMANCE_GROUPS)[number];
@@ -58,6 +59,11 @@ export interface ConformanceOptions {
    * introspectionStatements group is skipped.
    */
   introspectionStatements?: boolean;
+  /**
+   * The driver opens its TCP connections through `ConnectParams.socketFactory` (suite principles §3.2). Without it
+   * the socketFactory group is skipped.
+   */
+  socketFactory?: boolean;
   /** Per-test timeout; default 30 s. Setup gets four times as long. */
   timeoutMs?: number;
 }

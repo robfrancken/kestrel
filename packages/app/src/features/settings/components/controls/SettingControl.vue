@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { ControlDescriptor } from '#app/features/settings/composables/schema';
+import type { ControlDescriptor } from '../../composables/schema';
+import EnumListControl from './EnumListControl.vue';
 import NumberControl from './NumberControl.vue';
 import ObjectControl from './ObjectControl.vue';
 import RecordControl from './RecordControl.vue';
@@ -33,6 +34,14 @@ const emit = defineEmits<{ update: [value: unknown] }>();
     :model-value="String(modelValue)"
     :options="descriptor.options"
     :invalid="invalid"
+    @update="emit('update', $event)"
+  />
+  <EnumListControl
+    v-else-if="descriptor.kind === 'enumList'"
+    :id="id"
+    :testid="testid"
+    :model-value="(modelValue ?? []) as string[]"
+    :options="descriptor.options"
     @update="emit('update', $event)"
   />
   <NumberControl

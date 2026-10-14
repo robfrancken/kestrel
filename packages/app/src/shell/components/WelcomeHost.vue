@@ -13,7 +13,10 @@ const shell = useShellInternal();
 const { t } = useI18n();
 // macOS draws the traffic lights over the content (hiddenInset): a strip the window can be dragged by, as the
 // sidebar has in a workspace (WP 3.6, PLAT-1).
-const dragRegion = computed(() => shell.platform.isElectron && shell.platform.platform === 'darwin');
+// The title bar, when it shows, is the drag region instead.
+const dragRegion = computed(
+  () => shell.platform.isElectron && shell.platform.platform === 'darwin' && !shell.titleBar.value,
+);
 const welcome = computed(
   () =>
     shell.registry.welcomeViews.get(shell.workspace.activeApplet) ??

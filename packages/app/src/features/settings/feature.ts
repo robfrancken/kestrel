@@ -11,6 +11,7 @@ import { gridSection } from './sections/grid';
 import { historySection } from './sections/history';
 import { keymapSection } from './sections/keymap';
 import { privacySection } from './sections/privacy';
+import { protectionSection } from './sections/protection';
 
 // Settings, keymap and themes (WP 2.7): a suite-wide feature. The view is a large dialog because shell tabs belong
 // to a connection, and settings must open without one.
@@ -72,6 +73,7 @@ export default defineFeature({
     editorSection,
     gridSection,
     connectionsSection,
+    protectionSection,
     historySection,
     keymapSection,
     privacySection,

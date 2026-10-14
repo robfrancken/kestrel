@@ -1,0 +1,87 @@
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { brand } from '@suite/brand';
+import type { Page } from '@playwright/test';
+
+import { expect, reloadApp, test } from '../fixtures/app';
+import { pagesFor } from '../pages';
+import { sqliteConnection } from '../seed/connections';
+import { stubFileDialogs } from './helpers';
+
+// Suite integration §7 (I4): Projects behind labs.projects, against the real core. Open a folder as a Project, add an
+// environment, link a connection, switch environments (the accent and the welcome view's This project follow), save
+// the project file and edit it outside the app, and restore a window whose Project's folder is gone.
+
+const accent = (page: Page): Promise<string> =>
+  page.evaluate(() => document.documentElement.style.getPropertyValue('--accent-window'));
+
+test('flag off: no title bar, and the welcome view is as before', async ({ page }) => {
+  await expect(pagesFor(page).welcome.root).toBeVisible();
+  await expect(page.getByTestId('shell.titlebar')).toHaveCount(0);
+  await expect(page.getByTestId('connections.project')).toHaveCount(0);
+});
+
+test('a Project: environments, links, the accent, the project file and a missing folder', async ({
+  app,
+  page,
+  core,
+  dataDir,
+}) => {
+  const { shell } = pagesFor(page);
+  const root = path.join(dataDir, 'shop');
+  mkdirSync(root);
+  const connection = await sqliteConnection(core, dataDir, { name: 'shop-local' });
+  // The window reads saved connections when it starts; one saved through the core comes in on a reload.
+  await reloadApp(page);
+  await core.settings.set({ key: 'labs.projects', value: true });
+  await expect(page.getByTestId('shell.titlebar')).toBeVisible();
+
+  // Open the folder as a Project, with a second environment.
+  await stubFileDialogs(app, { directory: root });
+  await page.getByTestId('projects.picker.trigger').click();
+  await page.getByTestId('projects.picker.openFolder').click();
+  await expect(page.getByTestId('projects.openFolder.name')).toHaveValue('shop');
+  await page.getByTestId('projects.environments.add').click();
+  await page.getByTestId('projects.environments.name.new-environment').fill('Production');
+  await page.getByTestId('projects.environments.tag.new-environment').selectOption('production');
+  await page.getByTestId('projects.openFolder.create').click();
+  await expect(page.getByTestId('projects.picker.trigger')).toContainText('shop');
+  await expect(page.getByTestId('projects.environment.trigger')).toContainText('Local');
+  await expect.poll(() => accent(page)).toBe('var(--env-local)');
+
+  // Link the connection to Local in the overview.
+  await shell.runCommand('Show Project overview', 'projects.showOverview');
+  await page.getByTestId('projects.overview.linkExisting.local').click();
+  await page.getByTestId(`projects.overview.linkTarget.local.${connection.id}`).click();
+  await expect(page.getByTestId(`projects.overview.link.database.connection.${connection.id}`)).toBeVisible();
+
+  // Save to repository, then edit the file outside the app: the overview follows.
+  await page.getByTestId('projects.file.save').click();
+  await expect(page.getByTestId('projects.file.ok')).toBeVisible();
+  const file = path.join(root, `.${brand.executableName}`, 'project.json');
+  const written = JSON.parse(readFileSync(file, 'utf8')) as { environments: { key: string; name: string }[] };
+  expect(written.environments.map((e) => e.key)).toEqual(['local', 'new-environment']);
+  writeFileSync(
+    file,
+    `${JSON.stringify({ ...written, environments: written.environments.map((e) => (e.key === 'local' ? { ...e, name: 'Laptop' } : e)) }, null, 2)}\n`,
+  );
+  await expect(page.getByTestId('projects.overview.environment.local')).toContainText('Laptop');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('projects.overview')).toBeHidden();
+
+  // The welcome view lists the linked connection first; switching environment moves the accent and the section.
+  await expect(page.getByTestId(`connections.project.${connection.id}`)).toBeVisible();
+  await page.getByTestId('projects.environment.trigger').click();
+  await page.getByTestId('projects.environment.new-environment').click();
+  await expect.poll(() => accent(page)).toBe('var(--env-production)');
+  await expect(page.getByTestId('connections.project.title')).toContainText('Production');
+  await expect(page.getByTestId(`connections.project.${connection.id}`)).toHaveCount(0);
+
+  // A window restored on a Project whose folder is gone shows No project.
+  rmSync(root, { recursive: true, force: true });
+  await reloadApp(page);
+  await expect(page.getByTestId('projects.picker.trigger')).toContainText('No project');
+  await expect(page.getByTestId('projects.environment.trigger')).toHaveCount(0);
+  await expect.poll(() => accent(page)).toBe('');
+});
