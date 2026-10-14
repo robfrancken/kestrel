@@ -1,0 +1,70 @@
+{
+  "tileBottom": "#0a0a0f",
+  "light": "#fff",
+  "colours": {
+    "indigo": {
+      "label": "Indigo",
+      "tileTop": "#262734",
+      "glow": "#6d5df6",
+      "glowOpacity": 0.55,
+      "mark": { "mid": "#c7d2fe", "end": "#8b9cf8" },
+      "shade": { "start": "#a5b4fc", "end": "#5b5bd6" }
+    },
+    "violet": {
+      "label": "Violet",
+      "tileTop": "#2a2536",
+      "glow": "#8b5cf6",
+      "glowOpacity": 0.55,
+      "mark": { "mid": "#ddd6fe", "end": "#a78bfa" },
+      "shade": { "start": "#c4b5fd", "end": "#7c3aed" }
+    },
+    "blue": {
+      "label": "Electric blue",
+      "tileTop": "#222a3a",
+      "glow": "#3b82f6",
+      "glowOpacity": 0.55,
+      "mark": { "mid": "#bfdbfe", "end": "#60a5fa" },
+      "shade": { "start": "#93c5fd", "end": "#2563eb" }
+    },
+    "cyan": {
+      "label": "Cyan",
+      "tileTop": "#1f2a31",
+      "glow": "#06b6d4",
+      "glowOpacity": 0.5,
+      "mark": { "mid": "#a5f3fc", "end": "#22d3ee" },
+      "shade": { "start": "#67e8f9", "end": "#0e7490" }
+    },
+    "emerald": {
+      "label": "Emerald",
+      "tileTop": "#1f2a26",
+      "glow": "#10b981",
+      "glowOpacity": 0.5,
+      "mark": { "mid": "#a7f3d0", "end": "#34d399" },
+      "shade": { "start": "#6ee7b7", "end": "#047857" }
+    },
+    "rose": {
+      "label": "Rose",
+      "tileTop": "#2e2329",
+      "glow": "#f43f5e",
+      "glowOpacity": 0.5,
+      "mark": { "mid": "#fecdd3", "end": "#fb7185" },
+      "shade": { "start": "#fda4af", "end": "#be123c" }
+    },
+    "fuchsia": {
+      "label": "Fuchsia",
+      "tileTop": "#2c2331",
+      "glow": "#d946ef",
+      "glowOpacity": 0.5,
+      "mark": { "mid": "#f5d0fe", "end": "#e879f9" },
+      "shade": { "start": "#f0abfc", "end": "#a21caf" }
+    },
+    "ice": {
+      "label": "Ice",
+      "tileTop": "#26272c",
+      "glow": "#cbd5e1",
+      "glowOpacity": 0.28,
+      "mark": { "mid": "#e2e8f0", "end": "#94a3b8" },
+      "shade": { "start": "#cbd5e1", "end": "#64748b" }
+    }
+  }
+}

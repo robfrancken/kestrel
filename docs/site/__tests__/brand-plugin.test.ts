@@ -1,8 +1,9 @@
 import { brand, parseBrand } from '@suite/brand';
+import { iconSvg } from '@suite/brand/icon';
 import { createMarkdownRenderer } from 'vitepress';
 import { describe, expect, it } from 'vitest';
 
-import { brandData, brandPageData, brandPlugin } from '../.vitepress/brand-plugin';
+import { brandData, brandIcon, brandPageData, brandPlugin } from '../.vitepress/brand-plugin';
 import config from '../.vitepress/config';
 
 const ACME = parseBrand({
@@ -101,6 +102,50 @@ describe('brandData', () => {
 
   it('leaves other modules alone', () => {
     expect(transform('{"title":"Quit {brand}"}', '/x/docs/site/data.json')).toBeNull();
+  });
+});
+
+describe('brandIcon', () => {
+  type Icon = ReturnType<typeof brandIcon>;
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg"/>';
+  /** The files the plugin writes into the built site. */
+  const emitted = (plugin: Icon): unknown[] => {
+    const files: unknown[] = [];
+    plugin.generateBundle.call({ emitFile: (file) => String(files.push(file)) });
+    return files;
+  };
+
+  it('writes the icon into the built site as logo.svg', () => {
+    expect(emitted(brandIcon(svg, '/docs/'))).toEqual([{ type: 'asset', fileName: 'logo.svg', source: svg }]);
+  });
+
+  it('serves it from the dev server under the site’s base, and passes every other request on', () => {
+    let handler: Parameters<Parameters<Icon['configureServer']>[0]['middlewares']['use']>[0] | undefined;
+    brandIcon(svg, '/docs/').configureServer({ middlewares: { use: (h) => (handler = h) } });
+    const served: { type?: string; body?: string } = {};
+    const res = {
+      setHeader: (_name: string, value: string) => (served.type = value),
+      end: (body: string) => (served.body = body),
+    };
+    let passedOn = 0;
+    handler?.({ url: '/docs/logo.svg?t=1' }, res, () => passedOn++);
+    expect(served).toEqual({ type: 'image/svg+xml', body: svg });
+    handler?.({ url: '/docs/install' }, res, () => passedOn++);
+    handler?.({ url: '/logo.svg' }, res, () => passedOn++);
+    expect(passedOn).toBe(2);
+  });
+
+  it('is in the site config, with the brand.json icon as the nav bar logo and the favicon', () => {
+    const plugin = config.vite?.plugins?.find(
+      (entry) =>
+        typeof entry === 'object' && entry !== null && 'name' in entry && entry.name === 'docs-brand-icon',
+    ) as Icon | undefined;
+    expect(plugin).toBeDefined();
+    expect(emitted(plugin as Icon)).toEqual([
+      { type: 'asset', fileName: 'logo.svg', source: iconSvg(brand.icon, { size: 256 }) },
+    ]);
+    expect(config.themeConfig?.logo).toBe('/logo.svg');
+    expect(config.head).toContainEqual(['link', { rel: 'icon', type: 'image/svg+xml', href: '/logo.svg' }]);
   });
 });
 

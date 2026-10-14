@@ -39,6 +39,10 @@ export const NAMESPACE_OWNERS: Readonly<Record<string, 'shared' | 'database'>> =
   projects: 'shared', // suite integration design §4
   servers: 'shared',
   themes: 'shared', // theming design §5
+  egress: 'shared', // suite principles and shell §3–§7
+  timeline: 'shared',
+  notifications: 'shared',
+  notification: 'shared',
   drivers: 'database',
   connections: 'database',
   connection: 'database',

@@ -59,13 +59,14 @@ describe('describeSetting', () => {
     });
   });
 
-  it('leaves only the theme picks, the keymap and the protected environments to custom editors', () => {
+  it('leaves only the theme picks, the keymap, the protected environments and the safety ladder to custom editors', () => {
     expect(describeSetting('keymap.overrides')).toEqual({ kind: 'custom' });
     expect(SETTING_KEYS.filter((key) => describeSetting(key).kind === 'custom')).toEqual([
       'appearance.lightTheme',
       'appearance.darkTheme',
       'keymap.overrides',
       'protection.confirmTags',
+      'safety.ladder',
     ]);
   });
 });

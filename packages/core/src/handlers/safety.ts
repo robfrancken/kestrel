@@ -1,7 +1,7 @@
 import { suiteError } from '@suite/contracts';
 
 import { summarize } from '../runtime/safety';
-import { defineHandlers } from '../server/handlers';
+import { defineHandlers, pendingHandlers } from '../server/handlers';
 
 // safety.* (spec 02 §5.15). Classification splits with the connection's driver dialect: the open connection's, which
 // knows the server version, or else the driver's dialect for an unknown server.
@@ -16,4 +16,7 @@ export default defineHandlers({
   },
 
   'safety.level': ({ connectionId }, { services }) => services.safety.effectiveLevel(connectionId),
+
+  // Suite principles §4 (coordinator decision 2026-10-14). Owner: F3 (WP 11.3); rejects with UNSUPPORTED until then.
+  ...pendingHandlers('11.3', ['safety.effectivePolicy']),
 });

@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { fileURLToPath } from 'node:url';
 
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import type { Settings } from '@suite/contracts';
 import { createServer, type ViteDevServer } from 'vite';
 
@@ -73,4 +73,57 @@ export async function runFromPalette(page: Page, query: string): Promise<void> {
 export async function activeTabTitle(page: Page): Promise<string | null> {
   const tab = page.locator('[role="tab"][aria-selected="true"]');
   return (await tab.count()) === 0 ? null : tab.innerText();
+}
+
+/**
+ * Walks an open palette's list with the arrow keys: down past its visible height, back up to the first option (its
+ * group label shown too), up again (wraps to the last) and down (wraps to the first). After every walk the highlight
+ * is where the keys put it and inside the list. (Headless Chromium fires no mousemove under a still pointer when the
+ * list scrolls, so the pointer guard is covered by the composable's unit test, not here.)
+ */
+export async function expectArrowKeysKeepHighlightInView(page: Page, list: Locator): Promise<void> {
+  const options = list.getByRole('option');
+  const count = await options.count();
+  const fits = await list.evaluate(
+    (el) =>
+      [...el.querySelectorAll('[role="option"]')].filter(
+        (option) => option.getBoundingClientRect().bottom <= el.getBoundingClientRect().bottom,
+      ).length,
+  );
+  const deep = fits + 2;
+  expect(count, 'enough options to scroll').toBeGreaterThan(deep);
+
+  const press = async (key: 'ArrowDown' | 'ArrowUp', times: number): Promise<void> => {
+    for (let i = 0; i < times; i++) await page.keyboard.press(key);
+  };
+  const highlighted = async (index: number, label?: Locator): Promise<void> => {
+    await expect(options.nth(index)).toHaveAttribute('aria-selected', 'true');
+    await expectInside(options.nth(index), list);
+    if (label) await expectInside(label, list);
+  };
+  // The first group's first child: its label, or its first option when it has none.
+  const firstLabel = list.getByRole('group').first().locator(':scope > *').first();
+
+  await press('ArrowDown', deep);
+  await highlighted(deep);
+  await press('ArrowUp', deep);
+  await highlighted(0, firstLabel);
+  await press('ArrowUp', 1);
+  await highlighted(count - 1);
+  await press('ArrowDown', 1);
+  await highlighted(0, firstLabel);
+}
+
+/** Fails unless `element` lies wholly inside `container`'s box. */
+async function expectInside(element: Locator, container: Locator): Promise<void> {
+  await expect
+    .poll(async () => {
+      const [outer, inner] = await Promise.all([container.boundingBox(), element.boundingBox()]);
+      if (!outer || !inner) return 'not rendered';
+      // Half a pixel for subpixel layout: an option scrolled to the nearest edge sits exactly on it.
+      return inner.y >= outer.y - 0.5 && inner.y + inner.height <= outer.y + outer.height + 0.5
+        ? 'inside'
+        : `${inner.y}..${inner.y + inner.height} is outside ${outer.y}..${outer.y + outer.height}`;
+    })
+    .toBe('inside');
 }

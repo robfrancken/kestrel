@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import brandFile from '@suite/brand/brand.json' with { type: 'json' };
 
 import config, { builderConfig, resolveRepository } from '../electron-builder.config.mjs';
+import { ICON_RESOURCE, ICON_SOURCE } from '../src/main/app-icon';
 
 const brand = { name: 'Acme Tools', appId: 'dev.acme.tools', executableName: 'acme-tools' };
 const githubBrand = { ...brand, website: 'https://github.com/acme/tools' };
@@ -82,11 +83,19 @@ describe('electron-builder config', () => {
     }
   });
 
-  it('uses the icons and DMG background rendered from build/icon.svg', () => {
+  it('uses the icons and DMG background rendered from packages/brand', () => {
     const built = builderConfig(brand, {});
     expect(built.icon).toBe('build/icon.png');
     expect(built.linux.icon).toBe('build/icons');
     expect(built.dmg.background).toBe('build/background.png');
+  });
+
+  it('ships the window and About panel icon the main process loads on Windows and Linux (src/main/app-icon.ts)', () => {
+    const built = builderConfig(brand, {});
+    for (const platform of [built.win, built.linux])
+      expect(platform.extraResources).toContainEqual({ from: ICON_SOURCE, to: ICON_RESOURCE });
+    expect(built.mac.extraResources).not.toContainEqual(expect.objectContaining({ to: ICON_RESOURCE }));
+    expect(statSync(new URL(`../${ICON_SOURCE}`, import.meta.url)).isFile()).toBe(true);
   });
 
   it('builds one Windows installer for both architectures, not one per architecture as well', () => {
