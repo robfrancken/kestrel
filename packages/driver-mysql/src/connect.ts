@@ -84,8 +84,18 @@ function connectionOptions(params: ConnectParams, ssl: SslOptions | undefined): 
   };
   if (params.socketPath) options.socketPath = params.socketPath;
   else {
-    options.host = params.host ?? 'localhost';
-    options.port = params.port ?? 3306;
+    const host = (options.host = params.host ?? 'localhost');
+    const port = (options.port = params.port ?? 3306);
+    const { socketFactory } = params;
+    // The core's egress gate (suite principles §3.2). mysql2 doesn't connect a stream it's given, and sets keepalive
+    // and no-delay only on sockets it opens itself, so the driver does all three. TLS upgrades over this socket.
+    if (socketFactory)
+      options.stream = () => {
+        const socket = socketFactory();
+        socket.setNoDelay(true);
+        socket.setKeepAlive(true);
+        return socket.connect(port, host);
+      };
   }
   if (params.database) options.database = params.database;
   if (ssl) options.ssl = ssl;

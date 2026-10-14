@@ -54,6 +54,10 @@ export function pgClientConfig(params: ConnectParams, how: { plain?: boolean } =
     types: RAW_TYPES,
     options: settings.join(' '),
   };
+  // The core's egress gate (suite principles §3.2): pg connects the socket itself and upgrades TLS over it. A Unix
+  // socket keeps pg's own path.
+  const { socketFactory } = params;
+  if (socketFactory && params.socketPath === null) config.stream = () => socketFactory();
   if (params.user !== null) config.user = params.user;
   if (params.password !== null) config.password = params.password;
   if (params.database !== null) config.database = params.database;
@@ -81,6 +85,7 @@ async function open(config: pg.ClientConfig, signal: AbortSignal): Promise<pg.Cl
 }
 
 export async function connectPostgres(params: ConnectParams, signal: AbortSignal): Promise<PostgresSession> {
+  const cancelSockets = params.socketPath === null ? params.socketFactory : undefined;
   if (signal.aborted) throw suiteError('CANCELLED', 'Connecting was cancelled.');
   let client: pg.Client;
   try {
@@ -91,7 +96,7 @@ export async function connectPostgres(params: ConnectParams, signal: AbortSignal
     client = await open(pgClientConfig(params, { plain: true }), signal);
   }
   try {
-    return await PostgresSession.start(client);
+    return await PostgresSession.start(client, cancelSockets);
   } catch (error) {
     await client.end().catch(() => undefined);
     throw mapConnectionError(error);
