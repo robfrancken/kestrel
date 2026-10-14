@@ -25,6 +25,7 @@ import { HistoryEntrySchema, HistoryQuerySchema, SavedQueryFolderSchema, SavedQu
 import { SuiteNotificationSchema } from './notifications';
 import { CompletionSchemaSchema, ObjectRefSchema, SchemaInfoSchema, SchemaNodeSchema } from './objects';
 import {
+  EnvironmentKeySchema,
   ProjectFactsSchema,
   ProjectLinkRefSchema,
   ProjectPatchSchema,
@@ -626,8 +627,8 @@ export const CORE_METHODS = {
   // beyond spec §9 (coordinator decision 2026-10-14): the effective policy of a Project environment or a bare tag.
   'safety.effectivePolicy': method(
     z.union([
-      z.object({ projectId: z.string(), environmentKey: z.string() }),
-      z.object({ tag: EnvironmentTagSchema }),
+      z.strictObject({ ...project, environmentKey: EnvironmentKeySchema }),
+      z.strictObject({ tag: EnvironmentTagSchema }),
     ]),
     EffectiveSafetyPolicySchema,
     '11.3',

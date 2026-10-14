@@ -9,6 +9,8 @@ import { SafetyFloorSchema, type SafetyFloor } from './protection';
 /** An environment's key: lowercase letters, digits and hyphens, starting with a letter. */
 export const ENVIRONMENT_KEY_PATTERN = /^[a-z][a-z0-9-]*$/;
 
+export const EnvironmentKeySchema = z.string().regex(ENVIRONMENT_KEY_PATTERN);
+
 export interface ProjectEnvironment {
   key: string; // unique within the Project
   name: string;
@@ -44,7 +46,8 @@ export interface Project {
   missing: boolean; // rootPath doesn't exist
   fileState: ProjectFileState;
   fileError: { message: string; line: number | null } | null; // set when fileState is 'invalid'
-  fileName?: string | null; // the valid project file's `name`, if it has one; deep links match it (suite principles §5.2)
+  // beyond spec §9 (suite principles §5.2): the valid project file's `name`, if it has one; deep links match it.
+  fileName?: string | null;
 }
 
 /** `projects.update`'s patch: absent fields are left as they are. */
@@ -87,18 +90,21 @@ export const FORBIDDEN_FILE_KEYS: readonly string[] = [
 ];
 
 /**
- * Secret-looking key names that free-form data (timeline `data`) may not hold, compared case-insensitively.
+ * Secret-looking key names that free-form data (timeline `data`) may not hold. `isSecretKeyName` matches them as a
+ * suffix, ignoring case, separators and a plural s: accessToken, client_secret, DB_PASSWORD, X-Api-Key, cookies.
  * Notification text is never free-form.
  */
 export const SECRET_KEY_NAMES: readonly string[] = [
   'password',
+  'passwd',
+  'passphrase',
   'secret',
   'token',
-  'passphrase',
   'privateKey',
   'apiKey',
   'authorization',
   'cookie',
+  'credential',
 ];
 
 export interface ProjectLinkRef {
@@ -136,7 +142,7 @@ const colorSchema = z
   .nullable();
 
 export const ProjectEnvironmentSchema = z.object({
-  key: z.string().regex(ENVIRONMENT_KEY_PATTERN),
+  key: EnvironmentKeySchema,
   name: z.string().min(1),
   tag: EnvironmentTagSchema,
 });
@@ -193,24 +199,40 @@ export const ProjectPatchSchema = z.object({
   environments: environmentsSchema.optional(),
 });
 
-/**
- * The path of every key in a JSON value whose name is in `names` (case-insensitively), at any depth. A matching key's
- * children aren't searched.
- */
-export function keyPathsNamed(value: unknown, names: readonly string[]): (string | number)[][] {
-  const wanted = new Set(names.map((name) => name.toLowerCase()));
+/** The path of every key in a JSON value that `matches`, at any depth. A matching key's children aren't searched. */
+function keyPathsWhere(value: unknown, matches: (key: string) => boolean): (string | number)[][] {
   const walk = (node: unknown, path: (string | number)[]): (string | number)[][] => {
     if (Array.isArray(node)) return node.flatMap((item, index) => walk(item, [...path, index]));
     if (typeof node !== 'object' || node === null) return [];
     return Object.entries(node).flatMap(([key, child]) =>
-      wanted.has(key.toLowerCase()) ? [[...path, key]] : walk(child, [...path, key]),
+      matches(key) ? [[...path, key]] : walk(child, [...path, key]),
     );
   };
   return walk(value, []);
 }
 
+/** The path of every key in a JSON value whose name is in `names` (case-insensitively), at any depth. */
+export function keyPathsNamed(value: unknown, names: readonly string[]): (string | number)[][] {
+  const wanted = new Set(names.map((name) => name.toLowerCase()));
+  return keyPathsWhere(value, (key) => wanted.has(key.toLowerCase()));
+}
+
+const normalizeKey = (key: string): string => key.toLowerCase().replace(/[\s_.-]/g, '');
+const SECRET_SUFFIXES = SECRET_KEY_NAMES.map(normalizeKey);
+
+/** True when a key looks like it holds a secret (SECRET_KEY_NAMES as a suffix). */
+export function isSecretKeyName(key: string): boolean {
+  const normalized = normalizeKey(key).replace(/s$/, '');
+  return SECRET_SUFFIXES.some((suffix) => normalized.endsWith(suffix));
+}
+
+/** The path of every secret-looking key in a JSON value, at any depth. */
+export function secretKeyPaths(value: unknown): (string | number)[][] {
+  return keyPathsWhere(value, isSecretKeyName);
+}
+
 /** Suite principles §4.3: environment key → team floor. */
-export const ProjectSafetySchema = z.record(z.string().regex(ENVIRONMENT_KEY_PATTERN), SafetyFloorSchema);
+export const ProjectSafetySchema = z.record(EnvironmentKeySchema, SafetyFloorSchema);
 
 export const ProjectFileSchema = z
   .looseObject({

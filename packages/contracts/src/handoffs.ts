@@ -1,13 +1,14 @@
 import { z } from 'zod';
 
-import { ENVIRONMENT_KEY_PATTERN } from './projects';
+import { EnvironmentKeySchema } from './projects';
 import { ObjectRefSchema } from './objects';
 import { SafetyReasonSchema } from './safety';
 import { TimelineFilterSchema } from './timeline';
 import { CellValueSchema } from './values';
 
 // Suite principles and shell design §5.1 and §5.3: the hand-off commands that carry context between applets, and
-// their payloads. A hand-off arrives pre-filled and never executes on arrival. F4 (WP 11.4) registers them as
+// their payloads. beyond spec §9: the catalogue with payload schemas lives here because links are "validated against
+// the command's argument schema" (§5.2) and only contracts have zod. A hand-off arrives pre-filled and never executes on arrival. F4 (WP 11.4) registers them as
 // commands; each applet's own spec builds its side. Payloads carry ids that resolve through the recipient's own
 // configuration, never secrets.
 
@@ -33,7 +34,7 @@ export interface HandoffSpec {
 export const HandoffEnvelopeSchema = <P extends z.ZodType>(payload: P) =>
   z.strictObject({
     projectId: z.string().optional(),
-    environmentKey: z.string().regex(ENVIRONMENT_KEY_PATTERN).optional(),
+    environmentKey: EnvironmentKeySchema.optional(),
     targetId: z.string().optional(),
     payload,
   });
@@ -42,7 +43,6 @@ const MIB = 1024 * 1024;
 const id = z.string().min(1).max(256);
 const sql = z.string().max(MIB);
 const bindings = z.array(z.union([z.string(), z.number(), z.boolean(), z.null()])).max(1000);
-const environmentKey = z.string().regex(ENVIRONMENT_KEY_PATTERN);
 const branch = z.string().min(1).max(256);
 const table = z.strictObject(ObjectRefSchema.shape);
 const cells = z.record(z.string(), CellValueSchema);
@@ -183,7 +183,7 @@ const ENTRIES: readonly HandoffSpec[] = [
     workflows: [8],
     link: true,
     provisional: true,
-    payload: z.strictObject({ environments: z.tuple([environmentKey, environmentKey]) }),
+    payload: z.strictObject({ environments: z.tuple([EnvironmentKeySchema, EnvironmentKeySchema]) }),
   }),
   handoff('deploy.openFailedDeploy', {
     workflows: [9],
@@ -215,8 +215,8 @@ const ENTRIES: readonly HandoffSpec[] = [
     link: false,
     provisional: true,
     payload: z.strictObject({
-      fromEnv: environmentKey,
-      toEnv: environmentKey,
+      fromEnv: EnvironmentKeySchema,
+      toEnv: EnvironmentKeySchema,
       tables: z.array(z.string().min(1)).min(1).max(1000),
     }),
   }),

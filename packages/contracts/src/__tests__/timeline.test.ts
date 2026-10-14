@@ -96,6 +96,16 @@ describe('timeline events (§6)', () => {
     expect(paths({ ...event, data: { steps: [{ password: 'x' }] } })).toEqual([
       ['data', 'steps', 0, 'password'],
     ]);
+    expect(
+      paths({ ...event, data: { env: { DB_PASSWORD: 'x', client_secret: 'y' }, accessToken: 'z' } }),
+    ).toEqual([
+      ['data', 'env', 'DB_PASSWORD'],
+      ['data', 'env', 'client_secret'],
+      ['data', 'accessToken'],
+    ]);
+    expect(
+      TimelineEventSchema.safeParse({ ...event, data: { tokenCount: 3, passwordChangedAt: 'x' } }).success,
+    ).toBe(true);
   });
 });
 

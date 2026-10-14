@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { AppletIdSchema } from './applets';
-import { ENVIRONMENT_KEY_PATTERN } from './projects';
+import { EnvironmentKeySchema } from './projects';
 import { ItemLinkSchema } from './protection';
 
 // Suite principles and shell design §7: long jobs post a notification when they finish or fail; the core keeps the
@@ -34,5 +34,5 @@ export const SuiteNotificationSchema = z.object({
   read: z.boolean(),
   link: ItemLinkSchema.nullable(),
   projectId: z.string().nullable(),
-  environmentKey: z.string().regex(ENVIRONMENT_KEY_PATTERN).nullable(),
+  environmentKey: EnvironmentKeySchema.nullable(),
 });

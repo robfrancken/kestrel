@@ -252,6 +252,10 @@ describe('RPC catalog (spec 02 §5)', () => {
     expect(params.safeParse({ tag: 'staging' }).success).toBe(true);
     expect(params.safeParse({ tag: 'prod' }).success).toBe(false);
     expect(params.safeParse({ projectId: 'p1' }).success).toBe(false);
+    expect(params.safeParse({ projectId: 'p1', environmentKey: 'production', tag: 'staging' }).success).toBe(
+      false,
+    );
+    expect(params.safeParse({ projectId: 'p1', environmentKey: 'Prod' }).success).toBe(false);
   });
 
   it('pages the timeline with defaults and caps the page at 500', () => {

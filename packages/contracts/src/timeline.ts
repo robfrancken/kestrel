@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { AppletIdSchema } from './applets';
-import { ENVIRONMENT_KEY_PATTERN, keyPathsNamed, SECRET_KEY_NAMES } from './projects';
+import { EnvironmentKeySchema, secretKeyPaths } from './projects';
 import { ItemLinkSchema, RungSchema, RungSourceSchema, type Rung, type RungSource } from './protection';
 
 // Suite principles and shell design §6: the local Project timeline of approvals, blocks and significant actions.
@@ -40,7 +40,7 @@ export interface TimelineEvent {
   rungSource: RungSource | null;
   at: string;
   link: string | null; // deep link to the item, when there is one
-  data: Record<string, unknown>; // ≤ 16 KB as JSON; no secret-looking key at any depth (SECRET_KEY_NAMES)
+  data: Record<string, unknown>; // ≤ 16 KB as JSON; no secret-looking key at any depth (isSecretKeyName)
 }
 
 export interface TimelineFilter {
@@ -72,8 +72,6 @@ export const TimelineActorSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('agent'), name: z.string().min(1) }),
 ]);
 
-const environmentKey = z.string().regex(ENVIRONMENT_KEY_PATTERN);
-
 const timelineData = z.record(z.string(), z.unknown()).superRefine((data, ctx) => {
   if (new TextEncoder().encode(JSON.stringify(data)).length > TIMELINE_DATA_MAX_BYTES)
     ctx.addIssue({
@@ -81,14 +79,14 @@ const timelineData = z.record(z.string(), z.unknown()).superRefine((data, ctx) =
       message: `Timeline data is over ${TIMELINE_DATA_MAX_BYTES} bytes`,
       path: [],
     });
-  for (const path of keyPathsNamed(data, SECRET_KEY_NAMES))
+  for (const path of secretKeyPaths(data))
     ctx.addIssue({ code: 'custom', message: 'Timeline data may not hold secret-looking keys', path });
 });
 
 export const TimelineEventSchema = z.object({
   id: z.string(),
   projectId: z.string(),
-  environmentKey: environmentKey.nullable(),
+  environmentKey: EnvironmentKeySchema.nullable(),
   applet: AppletIdSchema,
   kind: TimelineKindSchema,
   outcome: TimelineOutcomeSchema.nullable(),
@@ -108,7 +106,7 @@ export const TimelineEventSchema = z.object({
 
 /** Strict, so a deep link's filter can't carry anything else. */
 export const TimelineFilterSchema = z.strictObject({
-  environmentKey: environmentKey.optional(),
+  environmentKey: EnvironmentKeySchema.optional(),
   applet: AppletIdSchema.optional(),
   actor: z.enum(['user', 'agent']).optional(),
   kind: TimelineKindSchema.optional(),

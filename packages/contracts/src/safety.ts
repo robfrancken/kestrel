@@ -39,7 +39,7 @@ export interface ConfirmationRequired {
   connectionName: string;
   statements: StatementSummary[];
   requireTypedName: boolean; // production + at least one destructive statement
-  // Suite principles §4.3 (F3): the team floor that raised this decision, shown in the dialog as "team: …".
+  // beyond spec §9 (suite principles §4.3, F3): the team floor that raised this decision, shown as "team: …".
   teamFloor?: { projectName: string; environmentKey: string; rung: Rung };
 }
 

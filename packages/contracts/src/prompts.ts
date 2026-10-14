@@ -54,6 +54,7 @@ export type PromptRequest =
       action: string;
       target: string;
       environment: { name: string; tag: EnvironmentTag };
+      // beyond spec §9 (suite principles §4.4): the ladder's fields, so one dialog serves every applet.
       riskClass?: RiskClass;
       rung?: 'confirm' | 'typed'; // absent: confirm
       rungSource?: RungSource;
@@ -67,7 +68,7 @@ export type PromptResponse =
   | { kind: 'hostKey'; decision: 'acceptOnce' | 'acceptAndSave' | 'reject' }
   | { kind: 'secret'; value: string | null; remember: boolean } // value null = cancel
   | { kind: 'keyboardInteractive'; answers: string[] | null } // null = cancel
-  | { kind: 'confirm'; confirmed: boolean; typedText?: string }; // the core re-checks typedText
+  | { kind: 'confirm'; confirmed: boolean; typedText?: string }; // beyond spec §9: the core re-checks typedText
 
 /** How long the core waits for an answer before failing with PROMPT_CANCELLED. */
 export const PROMPT_TIMEOUT_MS = 5 * 60 * 1000;
