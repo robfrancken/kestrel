@@ -97,7 +97,7 @@ export function resolveAlias(source) {
 /**
  * The `#<name>/…` specifier for a relative import that climbs two or more folders to a file in the importing
  * package's src/, or null when it stays relative: it climbs at most one folder, or its target is outside that src/.
- * The specifier keeps its extension, if it has one.
+ * The specifier keeps its extension, if it has one; an import of the src/ folder itself becomes `#<name>/index`.
  * @param {string} root repository root
  * @param {string} file the importing file
  * @param {string} source the import specifier
@@ -110,7 +110,8 @@ export function deepRelativeAlias(root, file, source, pathImpl = path) {
   const name = own === null ? null : packageName(classify(own));
   if (name === null) return null;
   const target = toRepoRelative(root, pathImpl.resolve(pathImpl.dirname(file), source), pathImpl);
-  const srcDir = `${packageDir(name)}/src/`;
-  if (target === null || !target.startsWith(srcDir)) return null;
-  return { name, alias: `#${name}/${target.slice(srcDir.length)}` };
+  const srcDir = `${packageDir(name)}/src`;
+  if (target === srcDir) return { name, alias: `#${name}/index` };
+  if (target === null || !target.startsWith(`${srcDir}/`)) return null;
+  return { name, alias: `#${name}/${target.slice(srcDir.length + 1)}` };
 }

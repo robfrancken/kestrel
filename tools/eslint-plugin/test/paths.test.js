@@ -136,6 +136,12 @@ describe('deepRelativeAlias', () => {
     ).toEqual({ name: 'core', alias: '#core/server/rpc' });
   });
 
+  it.each(['../../src', '../../src/'])('rewrites %s, the src/ folder itself, to its index', (source) => {
+    expect(
+      deepRelativeAlias('/repo', '/repo/packages/core/test/runtime/handlers.test.ts', source, path.posix),
+    ).toEqual({ name: 'core', alias: '#core/index' });
+  });
+
   it('uses #desktop/ for apps/desktop', () => {
     expect(
       deepRelativeAlias(
