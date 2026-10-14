@@ -13,6 +13,10 @@ const ALLOWED_GAPS: Partial<Record<SettingKey, string>> = {
   'labs.projects': 'hidden until the code applet ships (C1b turns it on by default)',
   'code.timeoutSeconds': '8.4 (run-code C4) adds the code section',
   'code.phpBinary': '8.4 (run-code C4) adds the code section',
+  'safety.ladder': '11.3 (suite principles F3) adds the policy editor',
+  'timeline.retention': '11.4 (suite principles F4)',
+  'notifications.os': '11.4 (suite principles F4)',
+  'shell.editorCommand': '11.4 (suite principles F4)',
 };
 
 // Each section loads lazily: in a busy full run that takes longer than the harness's 2 s wait. (The helpers set the

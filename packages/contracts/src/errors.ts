@@ -38,7 +38,9 @@ export type SuiteErrorCode =
   | 'PROJECT_FILE_INVALID'
   | 'SERVER_IN_USE'
   | 'THEME_EXISTS'
-  | 'THEME_INVALID';
+  | 'THEME_INVALID'
+  | 'EGRESS_DENIED'
+  | 'PREVIEW_REQUIRED';
 
 export interface SuiteError {
   code: SuiteErrorCode;
@@ -90,6 +92,11 @@ export const SUITE_ERROR_CODES = [
   // Theming design §10. THEME_EXISTS carries data: { id }; THEME_INVALID carries data: { reason, line? }.
   'THEME_EXISTS',
   'THEME_INVALID',
+  // Suite principles and shell design §3.2 and §4.4. EGRESS_DENIED carries data: EgressDeniedData
+  // (EgressDeniedDataSchema, egress.ts); PREVIEW_REQUIRED carries data: PreviewRequiredData
+  // (PreviewRequiredDataSchema, protection.ts).
+  'EGRESS_DENIED',
+  'PREVIEW_REQUIRED',
 ] as const satisfies readonly SuiteErrorCode[];
 
 export const SuiteErrorCodeSchema = z.enum(SUITE_ERROR_CODES);

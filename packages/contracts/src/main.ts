@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { method, NoParams, type ParamsOf, type ResultOf } from './catalog';
+import { LedgerEntrySchema } from './egress';
 
 // Spec 02 §5.21: methods the core calls on the main process over its parent port. The renderer cannot reach them.
 
@@ -22,6 +23,9 @@ export const MAIN_METHODS = {
     '1.8',
   ),
   'main.secrets.status': method(NoParams, SecretStorageStatusSchema, '1.8'),
+  // beyond spec §9 (suite principles §3.4): the main process's own ledger rows (the update check), which the core
+  // merges into egress.ledger.
+  'main.egress.ledger': method(NoParams, z.array(LedgerEntrySchema), '11.2'),
 } as const;
 
 /** The main process exposes no events to the core. */

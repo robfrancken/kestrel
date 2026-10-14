@@ -117,6 +117,45 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.ActiveProjectSchema>>().toEqualTypeOf<c.ActiveProject>();
   });
 
+  it('protection (suite principles §4)', () => {
+    expectTypeOf<Out<typeof c.RiskClassSchema>>().toEqualTypeOf<c.RiskClass>();
+    expectTypeOf<(typeof c.RISK_CLASSES)[number]>().toEqualTypeOf<c.RiskClass>();
+    expectTypeOf<Out<typeof c.RungSchema>>().toEqualTypeOf<c.Rung>();
+    expectTypeOf<(typeof c.RUNGS)[number]>().toEqualTypeOf<c.Rung>();
+    expectTypeOf<Out<typeof c.EnvironmentPolicySchema>>().toEqualTypeOf<c.EnvironmentPolicy>();
+    expectTypeOf<Out<typeof c.SafetyLadderSchema>>().toEqualTypeOf<c.SafetyLadder>();
+    expectTypeOf<Out<typeof c.SafetyFloorSchema>>().toEqualTypeOf<c.SafetyFloor>();
+    expectTypeOf<Out<typeof c.ProjectSafetySchema>>().toEqualTypeOf<c.ProjectSafety>();
+    expectTypeOf<Out<typeof c.RungSourceSchema>>().toEqualTypeOf<c.RungSource>();
+    expectTypeOf<Out<typeof c.EffectiveSafetyPolicySchema>>().toEqualTypeOf<c.EffectiveSafetyPolicy>();
+    expectTypeOf<Out<typeof c.ApprovalContextSchema>>().toEqualTypeOf<c.ApprovalContext>();
+    expectTypeOf<Out<typeof c.ApprovalRequestSchema>>().toEqualTypeOf<c.ApprovalRequest>();
+    expectTypeOf<Out<typeof c.PreviewRegistrationSchema>>().toEqualTypeOf<c.PreviewRegistration>();
+    expectTypeOf<Out<typeof c.PreviewRequiredDataSchema>>().toEqualTypeOf<c.PreviewRequiredData>();
+  });
+
+  it('egress (suite principles §3)', () => {
+    expectTypeOf<Out<typeof c.EgressProtocolSchema>>().toEqualTypeOf<c.EgressProtocol>();
+    expectTypeOf<(typeof c.EGRESS_PROTOCOLS)[number]>().toEqualTypeOf<c.EgressProtocol>();
+    expectTypeOf<Out<typeof c.EgressSourceSchema>>().toEqualTypeOf<c.EgressSource>();
+    expectTypeOf<Out<typeof c.EgressPurposeSchema>>().toEqualTypeOf<c.EgressPurpose>();
+    expectTypeOf<Out<typeof c.LedgerEntrySchema>>().toEqualTypeOf<c.LedgerEntry>();
+    expectTypeOf<Out<typeof c.EgressDeniedDataSchema>>().toEqualTypeOf<c.EgressDeniedData>();
+  });
+
+  it('timeline and notifications (suite principles §6, §7)', () => {
+    expectTypeOf<Out<typeof c.TimelineKindSchema>>().toEqualTypeOf<c.TimelineKind>();
+    expectTypeOf<(typeof c.TIMELINE_KINDS)[number]>().toEqualTypeOf<c.TimelineKind>();
+    expectTypeOf<Out<typeof c.TimelineOutcomeSchema>>().toEqualTypeOf<c.TimelineOutcome>();
+    expectTypeOf<(typeof c.TIMELINE_OUTCOMES)[number]>().toEqualTypeOf<c.TimelineOutcome>();
+    expectTypeOf<Out<typeof c.TimelineActorSchema>>().toEqualTypeOf<c.TimelineActor>();
+    expectTypeOf<Out<typeof c.TimelineEventSchema>>().toEqualTypeOf<c.TimelineEvent>();
+    expectTypeOf<Out<typeof c.TimelineFilterSchema>>().toEqualTypeOf<c.TimelineFilter>();
+    expectTypeOf<Out<typeof c.TimelinePageSchema>>().toEqualTypeOf<c.TimelinePage>();
+    expectTypeOf<Out<typeof c.TimelineRetentionSchema>>().toEqualTypeOf<c.TimelineRetention>();
+    expectTypeOf<Out<typeof c.SuiteNotificationSchema>>().toEqualTypeOf<c.SuiteNotification>();
+  });
+
   it('servers', () => {
     expectTypeOf<Out<typeof c.ServerSchema>>().toEqualTypeOf<c.Server>();
     expectTypeOf<Out<typeof c.ServerDraftSchema>>().branded.toEqualTypeOf<c.ServerDraft>();

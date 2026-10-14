@@ -8,11 +8,12 @@ import {
   CommonInput,
 } from '@suite/ui-kit';
 import { Clock, FileCode, Plug } from '@lucide/vue';
-import { computed, shallowRef, watch } from 'vue';
+import { computed, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { fuzzyMatch } from '../../../../../services/fuzzy';
 import EngineIcon from '../../../../../shared/components/EngineIcon.vue';
+import { useActiveOptionInView } from '../../../../../shared/composables/listbox';
 import { useConnectionsStore } from '../../../../../shell/stores/connections';
 import { useWorkspaceStore } from '../../../../../shell/stores/workspace';
 import { useCore, useShell } from '../../../../../shell/use-shell';
@@ -261,6 +262,10 @@ const groups = computed(() => {
     .filter((g) => g.items.length > 0);
 });
 const flat = computed(() => groups.value.flatMap((g) => g.items.map((i) => i.item)));
+const activeId = computed(() =>
+  flat.value[highlighted.value] ? `open-anything-${highlighted.value}` : undefined,
+);
+const { pointerMoved } = useActiveOptionInView(useTemplateRef<HTMLElement>('list'), activeId);
 
 function runAt(index: number, modified: boolean): void {
   const item = flat.value[index];
@@ -282,6 +287,10 @@ function onKeydown(event: KeyboardEvent): void {
   else if (event.key === 'Enter') enter.value = { modified: event.ctrlKey || event.metaKey };
   else return;
   event.preventDefault();
+}
+
+function hover(event: MouseEvent, index: number): void {
+  if (pointerMoved(event)) highlighted.value = index;
 }
 
 watch([enter, settled], ([pending, ready]) => {
@@ -331,7 +340,7 @@ watch(
         role="combobox"
         aria-expanded="true"
         aria-controls="open-anything-list"
-        :aria-activedescendant="flat[highlighted] ? `open-anything-${highlighted}` : undefined"
+        :aria-activedescendant="activeId"
         data-testid="openAnything.input"
         @update:model-value="(value) => (text = String(value))"
         @keydown="onKeydown"
@@ -340,6 +349,7 @@ watch(
       />
       <div
         id="open-anything-list"
+        ref="list"
         role="listbox"
         class="max-h-96 overflow-y-auto p-1"
         data-testid="openAnything.list"
@@ -364,7 +374,7 @@ watch(
             class="flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm"
             :class="index === highlighted ? 'bg-accent text-accent-foreground' : ''"
             :data-testid="`openAnything.item.${item.key}`"
-            @mousemove="highlighted = index"
+            @mousemove="hover($event, index)"
             @click="runAt(index, false)"
           >
             <EngineIcon v-if="engineOf(item.key)" :engine="engineOf(item.key) ?? ''" />
