@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { openApp, startMockApp, type MockApp } from '../_harness';
-import { activate, openByKeyboard, openTableByKeyboard, tabTo } from './keyboard';
+import { activate, expectFocusRing, openByKeyboard, openTableByKeyboard, tabTo } from './keyboard';
 
 test.describe.configure({ timeout: 150_000 });
 
@@ -75,8 +75,10 @@ test('dialogs, menus and Open Anything give focus back in a workspace', async ({
   await page.keyboard.press('Escape');
   await focused(page, 'tableBrowser.filters.showSql');
 
-  // A grid column menu.
-  await activate(page, 'grid.header.menu');
+  // A grid column menu. The walk wraps round the window, past the applet rail (always shown since D3).
+  await tabTo(page, 'grid.header.menu', { max: 200 });
+  await expectFocusRing(page);
+  await page.keyboard.press('Enter');
   await expect(page.getByTestId('grid.columnMenu.hide')).toBeVisible();
   await page.keyboard.press('Escape');
   await focused(page, 'grid.header.menu');

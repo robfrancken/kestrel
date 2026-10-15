@@ -224,7 +224,7 @@ for (const [theme, kind] of [
     const home = page.getByTestId('shell.rail.home');
     await expect(home).toBeVisible();
     await home.hover();
-    await expect(page.getByRole('tooltip').first()).toBeVisible();
+    await expect(page.getByText('Projects', { exact: true }).first()).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath(`rail-${theme}-projects-zoom.png`),
       clip: { x: 0, y: 0, width: 360, height: 220 },
