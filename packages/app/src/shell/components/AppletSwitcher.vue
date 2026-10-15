@@ -1,17 +1,29 @@
 <script setup lang="ts">
-import { CommonButton } from '@suite/ui-kit';
+import { brand } from '@suite/brand';
+import {
+  CommonButton,
+  CommonTooltip,
+  CommonTooltipContent,
+  CommonTooltipProvider,
+  CommonTooltipTrigger,
+} from '@suite/ui-kit';
 import { Settings } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useShellInternal } from '../use-shell';
+import BrandMark from './BrandMark.vue';
 
-// The applet rail (spec 03 §4.1, design-language design §3 item 2): one tile per applet in switcher order, Settings at
-// the bottom. It is always shown, even with one applet, and carries no mark (maintainer, 2026-10-15). The active tile
-// has the accent fill, its ring and the selection bar at the rail's edge; the others are flat.
+// The applet rail (spec 03 §4.1, design-language design §3 item 2): the mark at the top, one tile per applet in
+// switcher order, Settings at the bottom. It is always shown, even with one applet (maintainer, 2026-10-15). The active
+// tile has the accent fill, its ring and the selection bar at the rail's edge; the others are flat. The mark is drawn
+// monochrome (§7 item 11): a button to the Projects overview with labs.projects on, decorative otherwise.
 const shell = useShellInternal();
 const { t } = useI18n();
 const hasSettings = computed(() => shell.commands.exists('settings.open'));
+const projects = computed(
+  () => shell.settings.settings['labs.projects'] && shell.commands.exists('projects.manage'),
+);
 
 const TILE = 'relative size-[36px] rounded-sm p-0 [&_svg:not([class*=size-])]:size-[18px]';
 const ACTIVE =
@@ -29,10 +41,29 @@ function run(commandId: string): void {
 
 <template>
   <nav
-    class="bg-frame flex w-[56px] shrink-0 flex-col items-center gap-[6px] pt-2 pb-3"
+    class="bg-frame flex w-[56px] shrink-0 flex-col items-center gap-[6px] pt-1 pb-3"
     :aria-label="t('shell.switcher.label')"
     data-testid="shell.switcher"
   >
+    <CommonTooltipProvider :delay-duration="400">
+      <CommonTooltip v-if="projects">
+        <CommonTooltipTrigger as-child>
+          <CommonButton
+            variant="ghost"
+            :class="[TILE, 'text-text-2 hover:text-text mb-1 hover:bg-transparent dark:hover:bg-transparent']"
+            :aria-label="brand.name"
+            data-testid="shell.rail.home"
+            @click="run('projects.manage')"
+          >
+            <BrandMark />
+          </CommonButton>
+        </CommonTooltipTrigger>
+        <CommonTooltipContent side="right">{{ t('shell.rail.projects') }}</CommonTooltipContent>
+      </CommonTooltip>
+      <span v-else class="text-text-2 mb-1 flex size-[36px] shrink-0 items-center justify-center">
+        <BrandMark />
+      </span>
+    </CommonTooltipProvider>
     <CommonButton
       v-for="applet in shell.registry.applets"
       :key="applet.id"

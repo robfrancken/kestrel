@@ -44,28 +44,15 @@ const withLabs = (storage = memoryStorage()) =>
   });
 
 describe('with only the database applet', () => {
-  // The rail is always shown (maintainer, 2026-10-15); it carries no mark, and Settings is its last button.
+  // The rail is always shown, so the mark is (design-language design §7 item 11, maintainer 2026-10-15).
   it('shows the rail with its one applet active, and runs everything as the database applet', async () => {
     app = await mountTestApp();
     expect(app.shell.registry.applets.map((a) => a.id)).toEqual(['database']);
     expect(byTestId('shell.switcher')).not.toBeNull();
-    expect(byTestId('shell.rail.mark')).toBeNull();
-    expect(byTestId('shell.rail.home')).toBeNull();
+    expect(byTestId('shell.rail.mark')).not.toBeNull();
     expect(byTestId('shell.switcher.database')?.getAttribute('aria-current')).toBe('page');
     expect(byTestId('shell.applet.database')).not.toBeNull();
     expect(app.shell.context.get('applet.id')).toBe('database');
-  });
-
-  it('ends the rail with the Settings gear when the command exists', async () => {
-    const settings = defineFeature({
-      id: 'settings',
-      commands: [{ id: 'settings.open', title: 'settings.open', run: () => undefined }],
-    });
-    app = await mountTestApp({ features: [fixtureFeature, settings], catalogs: [fixtureCatalog] });
-    const buttons = [...(byTestId('shell.switcher')?.querySelectorAll('button') ?? [])];
-    expect(buttons.at(-1)?.getAttribute('data-testid')).toBe('shell.switcher.settings');
-    expect(byTestId('shell.rail.mark')).toBeNull();
-    expect(byTestId('shell.rail.home')).toBeNull();
   });
 
   it('keeps ⌥⌘1–9 inert', async () => {
@@ -105,6 +92,37 @@ describe('with a second applet', () => {
     expect(other?.className).not.toContain('bg-accent-soft');
     expect(other?.className).toContain('text-text-2');
     expect(other?.querySelector('[data-testid="shell.rail.marker"]')).toBeNull();
+  });
+
+  // Design language §7 item 11: the monochrome mark at the top of the rail.
+  it('shows the mark at the top of the rail, decorative without labs.projects', async () => {
+    app = await withLabs();
+    const mark = byTestId('shell.rail.mark');
+    expect(mark?.getAttribute('aria-hidden')).toBe('true');
+    expect(mark?.closest('button, a, [tabindex]')).toBeNull();
+    expect(mark?.querySelector('svg')?.getAttribute('fill')).toBe('currentColor');
+    expect(byTestId('shell.rail.home')).toBeNull();
+  });
+
+  it('makes the mark a button that opens the Projects overview with labs.projects on', async () => {
+    const opened: string[] = [];
+    const projects = defineFeature({
+      id: 'projects',
+      commands: [{ id: 'projects.manage', title: 'projects.manage', run: () => void opened.push('manage') }],
+    });
+    app = await mountTestApp({
+      applets: [databaseApplet, labsApplet],
+      features: [fixtureFeature, labsFeature, projects],
+      catalogs: [fixtureCatalog, labsCatalog],
+      settings: { 'labs.projects': true },
+    });
+    const home = byTestId('shell.rail.home');
+    expect(home?.tagName).toBe('BUTTON');
+    expect(home?.getAttribute('aria-label')).toBe(brand.name);
+    expect(home?.querySelector('[data-testid="shell.rail.mark"]')).not.toBeNull();
+    home?.click();
+    await settle();
+    expect(opened).toEqual(['manage']);
   });
 
   it('switches with Ctrl+Alt+<n> and offers "Go to" entries in the palette', async () => {
