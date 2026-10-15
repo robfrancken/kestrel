@@ -33,6 +33,69 @@ describe('theme (acceptance criterion 6)', () => {
     expect(highlightStyle.module?.getRules()).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(|hsl\(|oklch\(/i);
   });
 
+  it('sits on the design language ladder, every var(--x) a known token', () => {
+    const spec = editorTheme(SETTINGS).spec as Record<string, Record<string, string>>;
+    const known = new Set([
+      'background',
+      'foreground',
+      'text-3',
+      'line-faint',
+      'accent-soft',
+      'accent-ring',
+      'warning-soft',
+      'popover',
+      'popover-foreground',
+      'border',
+      'input',
+      'card',
+      'muted-foreground',
+      'suite-radius-card',
+      'suite-radius-control',
+      'suite-font-mono',
+      'editor-current-statement',
+      'editor-error',
+      'editor-function',
+    ]);
+    const used = [...JSON.stringify(spec).matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]!.slice(2));
+    for (const name of used) expect(known, name).toContain(name);
+
+    expect(spec['&']).toMatchObject({ backgroundColor: 'var(--background)' });
+    expect(spec['.cm-gutters']).toEqual({
+      backgroundColor: 'var(--background)',
+      color: 'var(--text-3)',
+      border: 'none',
+    });
+    expect(spec['.cm-activeLine']).toMatchObject({ backgroundColor: 'var(--line-faint)' });
+    expect(spec['.cm-activeLineGutter']).toMatchObject({
+      backgroundColor: 'transparent',
+      color: 'var(--foreground)',
+    });
+    expect(JSON.stringify(spec)).toContain('"backgroundColor":"var(--accent-soft)"');
+    expect(spec['.cm-matchingBracket, &.cm-focused .cm-matchingBracket']).toMatchObject({
+      outline: '1px solid var(--accent-ring)',
+    });
+    expect(spec['.cm-searchMatch']).toMatchObject({ backgroundColor: 'var(--warning-soft)' });
+    expect(spec['.cm-tooltip']).toMatchObject({
+      backgroundColor: 'var(--popover)',
+      border: '1px solid var(--border)',
+      borderRadius: 'var(--suite-radius-card)',
+    });
+    expect(spec['.cm-tooltip-autocomplete > ul > li[aria-selected]']).toMatchObject({
+      backgroundColor: 'var(--accent-soft)',
+      outline: '1px solid var(--accent-ring)',
+    });
+    expect(spec['.cm-run-hint']).toMatchObject({
+      border: '1px solid var(--input)',
+      fontFamily: 'var(--suite-font-mono)',
+      fontSize: '11px',
+      backgroundColor: 'transparent',
+    });
+    expect(spec['.cm-panel input, .cm-panel button, .cm-textfield, .cm-button']).toMatchObject({
+      backgroundColor: 'var(--card)',
+      borderRadius: 'var(--suite-radius-control)',
+    });
+  });
+
   it('applies the font settings, with the ui-kit mono stack (Geist Mono) by default', () => {
     expect(JSON.stringify(editorTheme(SETTINGS).spec)).toContain(JSON.stringify(MONOSPACE).slice(1, -1));
     expect(MONOSPACE).toBe('var(--suite-font-mono, ui-monospace, monospace)');

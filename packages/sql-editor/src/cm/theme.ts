@@ -14,9 +14,6 @@ export const MONOSPACE = 'var(--suite-font-mono, ui-monospace, monospace)';
 const fontFamily = (family: string): string =>
   family.trim() ? `${JSON.stringify(family.trim())}, monospace` : MONOSPACE;
 
-const subtle = (token: string, percent: number): string =>
-  `color-mix(in oklab, var(${token}) ${percent}%, transparent)`;
-
 export function editorTheme(
   settings: EditorSettings,
 ): ReturnType<typeof EditorView.theme> & { spec: object } {
@@ -32,25 +29,28 @@ export function editorTheme(
     '.cm-content': { caretColor: 'var(--foreground)' },
     '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--foreground)' },
     '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, ::selection':
-      { backgroundColor: subtle('--ring', 35) },
+      { backgroundColor: 'var(--accent-soft)' },
     '.cm-gutters': {
       backgroundColor: 'var(--background)',
-      color: 'var(--muted-foreground)',
-      borderRight: '1px solid var(--border)',
+      color: 'var(--text-3)',
+      border: 'none',
     },
-    '.cm-activeLineGutter': { backgroundColor: 'var(--muted)', color: 'var(--foreground)' },
-    '.cm-activeLine': { backgroundColor: subtle('--muted', 50) },
+    '.cm-activeLineGutter': { backgroundColor: 'transparent', color: 'var(--foreground)' },
+    '.cm-activeLine': { backgroundColor: 'var(--line-faint)' },
     '.cm-current-statement, .cm-current-statement.cm-activeLine': {
       backgroundColor: 'var(--editor-current-statement)',
     },
     '.cm-matchingBracket, &.cm-focused .cm-matchingBracket': {
-      backgroundColor: subtle('--ring', 30),
-      outline: '1px solid var(--ring)',
+      backgroundColor: 'transparent',
+      outline: '1px solid var(--accent-ring)',
     },
     '.cm-nonmatchingBracket': { color: 'var(--editor-error)' },
-    '.cm-selectionMatch': { backgroundColor: subtle('--ring', 20) },
-    '.cm-searchMatch': { backgroundColor: subtle('--editor-function', 25), outline: '1px solid var(--ring)' },
-    '.cm-searchMatch.cm-searchMatch-selected': { backgroundColor: subtle('--editor-function', 45) },
+    '.cm-selectionMatch': { backgroundColor: 'var(--accent-soft)' },
+    '.cm-searchMatch': { backgroundColor: 'var(--warning-soft)', outline: '1px solid var(--border)' },
+    '.cm-searchMatch.cm-searchMatch-selected': {
+      backgroundColor: 'var(--warning-soft)',
+      outline: '1px solid var(--accent-ring)',
+    },
     '.cm-lintRange-error': {
       backgroundImage: 'none',
       textDecoration: 'underline wavy var(--editor-error)',
@@ -68,11 +68,12 @@ export function editorTheme(
     '.cm-run-hint': {
       marginLeft: '1em',
       padding: '0 0.5em',
-      borderRadius: '4px',
-      fontFamily: 'system-ui, sans-serif',
-      fontSize: '0.85em',
-      color: 'var(--muted-foreground)',
-      backgroundColor: 'var(--muted)',
+      border: '1px solid var(--input)',
+      borderRadius: 'var(--suite-radius-control)',
+      fontFamily: 'var(--suite-font-mono)',
+      fontSize: '11px',
+      color: 'var(--text-3)',
+      backgroundColor: 'transparent',
     },
     '.cm-panels': {
       backgroundColor: 'var(--background)',
@@ -82,20 +83,21 @@ export function editorTheme(
     '.cm-panels.cm-panels-top': { borderBottom: '1px solid var(--border)' },
     '.cm-panel input, .cm-panel button, .cm-textfield, .cm-button': {
       color: 'var(--foreground)',
-      backgroundColor: 'var(--background)',
+      backgroundColor: 'var(--card)',
       backgroundImage: 'none',
       border: '1px solid var(--input)',
-      borderRadius: '4px',
+      borderRadius: 'var(--suite-radius-control)',
     },
     '.cm-tooltip': {
       color: 'var(--popover-foreground)',
       backgroundColor: 'var(--popover)',
       border: '1px solid var(--border)',
-      borderRadius: '6px',
+      borderRadius: 'var(--suite-radius-card)',
     },
     '.cm-tooltip-autocomplete > ul > li[aria-selected]': {
-      color: 'var(--accent-foreground)',
-      backgroundColor: 'var(--accent)',
+      color: 'var(--foreground)',
+      backgroundColor: 'var(--accent-soft)',
+      outline: '1px solid var(--accent-ring)',
     },
     '.cm-completionDetail': { color: 'var(--muted-foreground)' },
     '.cm-completionMatchedText': { textDecoration: 'none', fontWeight: '600' },
