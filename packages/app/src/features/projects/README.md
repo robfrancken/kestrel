@@ -3,9 +3,9 @@
 Suite integration I4 (`docs/superpowers/specs/2026-10-13-suite-integration-design.md` §5): the Projects UI. A
 suite-wide feature: it belongs to no applet.
 
-Behind the hidden setting `labs.projects` (default off, in no Settings section) until the code applet ships. With it
-off, nothing here calls `projects.*` or `servers.*`, and the window looks as before: no title bar, the drag strips,
-no Project commands in the palette, no Settings → Servers.
+Behind the setting `labs.projects`: on by default since code C1b (the maintainer's 2026-10-15 amendment to the suite
+integration design), and listed in no Settings section. With it off, nothing here calls `projects.*` or `servers.*`:
+the title bar has no pickers, the palette no Project commands, and Settings no Servers section.
 
 - **Title bar items:** the Project picker and the environment picker (`components/ProjectPicker.vue`,
   `EnvironmentPicker.vue`), rendered by the shell's `TitleBar`. The active Project is per window

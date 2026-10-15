@@ -207,7 +207,7 @@ for (const [theme, kind] of [
     const pick = kind === 'dark' ? 'appearance.darkTheme' : 'appearance.lightTheme';
     const settings = { 'appearance.theme': kind, [pick]: theme } as const;
     // One applet: the rail still shows, with the mark at its top (maintainer, 2026-10-15).
-    await openApp(page, app, { settings });
+    await openApp(page, app, { settings: { ...settings, 'labs.projects': false } });
     const mark = page.getByTestId('shell.rail.mark');
     await expect(mark).toBeVisible();
     await expect(mark).toHaveAttribute('aria-hidden', 'true');

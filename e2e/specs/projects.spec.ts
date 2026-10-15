@@ -16,7 +16,8 @@ import { stubFileDialogs } from './helpers';
 const accent = (page: Page): Promise<string> =>
   page.evaluate(() => document.documentElement.style.getPropertyValue('--accent-window'));
 
-test('flag off: the title bar has no pickers, and the welcome view is as before', async ({ page }) => {
+test('flag off: the title bar has no pickers, and the welcome view is as before', async ({ page, core }) => {
+  await core.settings.set({ key: 'labs.projects', value: false });
   await expect(pagesFor(page).welcome.root).toBeVisible();
   await expect(page.getByTestId('shell.titlebar')).toBeVisible();
   await expect(page.getByTestId('projects.picker.trigger')).toHaveCount(0);
