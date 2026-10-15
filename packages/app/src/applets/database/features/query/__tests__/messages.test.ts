@@ -50,15 +50,20 @@ describe('Messages row counts', () => {
 });
 
 describe('running indicator', () => {
-  it('is a static icon, not a looping animation', () => {
+  // Ruling R20: a static icon read as a frozen spinner; CommonSpinner turns, except under reduced motion.
+  it('is the spinner (a status) next to its text, and only on the running statement', () => {
     const tab = {
-      run: shallowRef({ messages: [message({ status: 'running' })] }),
+      run: shallowRef({
+        messages: [message({ index: 0, status: 'ok' }), message({ index: 1, status: 'running' })],
+      }),
       jumpToMessage: () => undefined,
     } as unknown as QueryTab;
     const i18n = createI18n({ legacy: false, locale: 'en', messages: { en: catalog } });
     const wrapper = mount(MessagesTab, { props: { tab }, global: { plugins: [i18n] } });
-    expect(wrapper.html()).not.toContain('animate-spin');
-    expect(wrapper.text()).toContain(catalog.query.messages.status.running);
+    const running = wrapper.get('[data-testid="query.messages.row.1"]');
+    expect(running.find('svg[role="status"]').classes()).toContain('animate-spin');
+    expect(running.text()).toContain(catalog.query.messages.status.running);
+    expect(wrapper.get('[data-testid="query.messages.row.0"]').find('[role="status"]').exists()).toBe(false);
     wrapper.unmount();
   });
 });

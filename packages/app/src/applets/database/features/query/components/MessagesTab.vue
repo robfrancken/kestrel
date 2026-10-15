@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonButton } from '@suite/ui-kit';
+import { CommonButton, CommonSpinner } from '@suite/ui-kit';
 import { computed, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -49,8 +49,11 @@ function details(m: StatementMessage): string[] {
         :data-testid="`query.messages.row.${m.index}`"
       >
         <div class="flex items-center gap-2">
+          <!-- The running statement's spinner turns, except under reduced motion (ruling R20). -->
+          <CommonSpinner v-if="m.status === 'running'" class="size-4 shrink-0" />
           <component
             :is="ICONS[m.status]"
+            v-else
             class="size-4 shrink-0"
             :class="tone[m.status]"
             aria-hidden="true"

@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { LoaderCircle, Pin, PinOff } from '@lucide/vue';
-import { CommonButton } from '@suite/ui-kit';
+import { Pin, PinOff } from '@lucide/vue';
+import { CommonButton, CommonSpinner } from '@suite/ui-kit';
 import { computed, onBeforeUnmount, shallowRef, watch } from 'vue';
-import { useI18n } from 'vue-i18n';
+import { I18nT, useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import { formatCount, formatDuration } from '../composables/display';
@@ -47,7 +47,10 @@ const elapsed = computed(() =>
   run.value ? formatDuration(Math.max(0, now.value - run.value.startedAt)) : '',
 );
 
-/** The underline tabs' look (CommonTabs' own, on the keyboard-driven buttons this list keeps). */
+/** The underline tabs' look (CommonTabs' own, on the keyboard-driven buttons this list keeps): no hover fill, in light
+ * or dark (the ghost button's own dark hover fill would win otherwise). */
+const TAB_BASE =
+  'h-full shrink-0 rounded-none border-b-2 px-1 text-xs hover:bg-transparent dark:hover:bg-transparent';
 const TAB_CLASS = {
   active: 'border-selection-bar text-text',
   idle: 'border-transparent text-text-2',
@@ -55,9 +58,6 @@ const TAB_CLASS = {
 
 /** The finished run's dot: success, danger for errors, warning when cancelled. */
 const DOT: Record<string, string> = { ok: 'bg-success', error: 'bg-danger', cancelled: 'bg-warning' };
-
-/** The separator between the status and the duration. */
-const SEP = '·';
 
 const select = (id: string): void => {
   props.tab.flow.select(id);
@@ -90,8 +90,7 @@ function onKey(event: KeyboardEvent): void {
           v-for="entry in entries"
           :key="entry.info.resultId"
           variant="ghost"
-          class="h-full shrink-0 rounded-none border-b-2 px-1 text-xs hover:bg-transparent"
-          :class="TAB_CLASS[active === entry.info.resultId ? 'active' : 'idle']"
+          :class="[TAB_BASE, TAB_CLASS[active === entry.info.resultId ? 'active' : 'idle']]"
           role="tab"
           :aria-selected="active === entry.info.resultId"
           :tabindex="active === entry.info.resultId ? 0 : -1"
@@ -104,8 +103,7 @@ function onKey(event: KeyboardEvent): void {
         </CommonButton>
         <CommonButton
           variant="ghost"
-          class="h-full shrink-0 rounded-none border-b-2 px-1 text-xs hover:bg-transparent"
-          :class="TAB_CLASS[active === 'messages' ? 'active' : 'idle']"
+          :class="[TAB_BASE, TAB_CLASS[active === 'messages' ? 'active' : 'idle']]"
           role="tab"
           :aria-selected="active === 'messages'"
           :tabindex="active === 'messages' ? 0 : -1"
@@ -132,7 +130,7 @@ function onKey(event: KeyboardEvent): void {
       </CommonButton>
       <div class="text-text-2 text-data flex shrink-0 items-center gap-2 px-2 tabular-nums">
         <template v-if="running">
-          <LoaderCircle class="size-3.5" aria-hidden="true" />
+          <CommonSpinner class="size-3.5" />
           <span role="status" data-testid="query.results.progress">
             {{
               liveRows === null
@@ -148,10 +146,20 @@ function onKey(event: KeyboardEvent): void {
             :class="DOT[run.status] ?? 'bg-neutral'"
             aria-hidden="true"
           />
-          <span data-testid="query.results.summary"
-            >{{ t(`query.results.finished.${run.status}`) }}<span class="text-text-3"> {{ SEP }} </span
-            ><span class="font-mono">{{ formatDuration(run.durationMs ?? 0) }}</span></span
+          <I18nT
+            keypath="query.results.summary"
+            tag="span"
+            scope="global"
+            data-testid="query.results.summary"
           >
+            <template #status>{{ t(`query.results.finished.${run.status}`) }}</template>
+            <template #separator>
+              <span class="text-text-3" aria-hidden="true">{{ t('query.results.separator') }}</span>
+            </template>
+            <template #duration>
+              <span class="font-mono">{{ formatDuration(run.durationMs ?? 0) }}</span>
+            </template>
+          </I18nT>
         </template>
       </div>
     </div>
