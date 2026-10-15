@@ -159,21 +159,6 @@ export function appletFullTitle(id: BrandAppletId, current: Brand = brand): stri
   return `${current.name} ${appletOf(id, current).name}`;
 }
 
-/** A mark's drawing: path data on a 100-unit square, its main shape and the far wing in shade. */
-export interface BrandMark {
-  readonly main: string;
-  readonly shade: string;
-}
-
-/**
- * The brand's mark without the icon's tile or colours, for the app to draw in its own (monochrome) colours: the applet
- * rail draws it in `currentColor` (design-language design §7 item 11).
- */
-export function brandMark(current: Brand = brand): BrandMark {
-  const { main, shade } = marks[current.icon.mark];
-  return { main, shade };
-}
-
 const APPLET_PLACEHOLDER = /\{applet\.([a-z][a-z0-9]*)(?:\.(descriptor|title))?\}/g;
 
 /**
