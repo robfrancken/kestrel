@@ -47,6 +47,11 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const environmentTag = ref<EnvironmentTag | null>(null);
   /** "<Project> · <environment>" for the environment cue's pill, set with `environmentTag`. Not saved. */
   const scopeLabel = ref<string | null>(null);
+  /**
+   * Home is on screen in front of the active applet (home design §2); the applet's view stays as it was behind it. The
+   * shell shows it at start. Not saved.
+   */
+  const home = ref(false);
 
   /** The layout of the applet on screen; panels and the shell layout read and write it. */
   const layout = computed<PanelLayout>({
@@ -177,6 +182,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     activeProject,
     environmentTag,
     scopeLabel,
+    home,
     layout,
     closed,
     activeBucket,

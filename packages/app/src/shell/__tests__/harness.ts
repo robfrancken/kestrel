@@ -45,6 +45,8 @@ export async function mountTestApp(
     scenario?: ScenarioName;
     /** Settings the core has before the app starts (labs.projects). */
     settings?: Partial<Settings>;
+    /** A window opened for this connection ("Open in new window"). */
+    connectionId?: string;
   } = {},
 ): Promise<TestApp> {
   const mock = createMockCore({
@@ -72,6 +74,7 @@ export async function mountTestApp(
     ...(options.applets ? { applets: options.applets } : {}),
     catalogs: options.catalogs ?? [fixtureCatalog],
     validateResults: true,
+    connectionId: options.connectionId ?? null,
   });
   await flushPromises();
   return {

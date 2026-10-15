@@ -214,6 +214,37 @@ export interface SettingsSectionDefinition {
   component?: AsyncComponentLoader;
 }
 
+/**
+ * A section of Home (home design §2–§3), added by a feature's `setup` through `FeatureContext.home`. The shell draws its
+ * heading, its one primary action and its empty line; the feature's component draws the rest.
+ */
+export interface HomeSectionDefinition {
+  /** Lowercase letters, digits and hyphens; test ids use it (`home.section.<id>`, `home.action.<id>`). */
+  id: string;
+  /** Position on Home: Projects 10, Databases 20, Servers 30, Recent activity 40. */
+  order: number;
+  /** i18n key: the section's heading. */
+  title: string;
+  /** Receives one prop, `navigateAway: () => void`, which leaves Home for the applet behind it. Shown unless empty. */
+  component: AsyncComponentLoader;
+  /** Reactive. False hides the section (a section behind a hidden setting, or with nothing to show). Default: shown. */
+  when?(): boolean;
+  /**
+   * Reactive. True shows `emptyText` in place of the component; when every shown section is empty, Home shows its own
+   * empty state instead. Default: never empty.
+   */
+  empty?(): boolean;
+  /** i18n key of the short line shown while the section is empty ("No Projects yet"). */
+  emptyText?: string;
+  /** The section's one primary action, in its header. `label` is an i18n key. */
+  action?: { label: string; run(): unknown };
+}
+
+export interface HomeService {
+  /** Adds a section to Home; returns the function that removes it. Throws INTERNAL on a duplicate or malformed id. */
+  section(definition: HomeSectionDefinition): () => void;
+}
+
 export interface FeatureContext {
   core: CoreClient;
   commands: CommandService;
@@ -227,6 +258,8 @@ export interface FeatureContext {
   i18n: { t(key: string, params?: Record<string, unknown>): string };
   /** Links to hand-offs (suite principles §5.2). */
   links: LinkService;
+  /** Home's sections (home design §2). */
+  home: HomeService;
 }
 
 export interface TabService {

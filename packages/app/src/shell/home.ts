@@ -1,0 +1,53 @@
+import { suiteError } from '@suite/contracts';
+import { shallowRef, watch } from 'vue';
+
+import type { useWorkspaceStore } from './stores/workspace';
+import type { HomeSectionDefinition, HomeService } from './types';
+
+// Home (home design §2): the sections features contribute, and when Home steps aside on its own.
+
+type Workspace = ReturnType<typeof useWorkspaceStore>;
+
+export interface HomeSections extends HomeService {
+  /** Registered sections by order, then id. Reactive. */
+  readonly list: readonly HomeSectionDefinition[];
+}
+
+const SECTION_ID = /^[a-z][a-z0-9-]*$/;
+
+const byOrder = (a: HomeSectionDefinition, b: HomeSectionDefinition): number =>
+  a.order - b.order || a.id.localeCompare(b.id);
+
+export function createHomeSections(): HomeSections {
+  const sections = shallowRef<readonly HomeSectionDefinition[]>([]);
+  return {
+    get list() {
+      return sections.value;
+    },
+    section(definition) {
+      if (!SECTION_ID.test(definition.id))
+        throw suiteError('INTERNAL', `Home section id "${definition.id}" must be lowercase letters, digits and hyphens`);
+      if (sections.value.some((s) => s.id === definition.id))
+        throw suiteError('INTERNAL', `Duplicate Home section "${definition.id}"`);
+      sections.value = [...sections.value, definition].sort(byOrder);
+      return () => {
+        sections.value = sections.value.filter((s) => s !== definition);
+      };
+    },
+  };
+}
+
+/**
+ * Leaves Home when something brings another connection or tab to the front behind it (the palette, a link, Open
+ * Anything), so it shows. Setting the same connection again (a background reopen) or none (a reopen that failed) doesn't.
+ * Returns the function that stops.
+ */
+export function leaveHomeOnActivation(workspace: Workspace): () => void {
+  return watch(
+    () => [workspace.activeConnectionId, workspace.activeTab?.id ?? null] as const,
+    ([connection, tab], [previousConnection, previousTab]) => {
+      if ((connection !== null && connection !== previousConnection) || (tab !== null && tab !== previousTab))
+        workspace.home = false;
+    },
+  );
+}
