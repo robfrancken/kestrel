@@ -34,6 +34,7 @@ function mountDialogs(
     if (disposed) return;
     app = createApp(SafetyHost, { queue, lowerQueue });
     app.provide(SAFETY_CONTEXT, ctx);
+    // Only param-less shell keys work through this bridge: `missing` drops interpolation params.
     // The shared environment pill reads vue-i18n; this app has none, so give it one that answers from the shell's.
     app.use(
       createI18n({

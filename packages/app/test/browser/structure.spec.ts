@@ -139,6 +139,8 @@ test('creates a table from the palette', async ({ page }, testInfo) => {
   await expect(page.locator('[data-testid^="shell.tab."][role="tab"][aria-selected="true"]')).toContainText(
     'wishlists',
   );
+  // The tree is virtualized and wishlists sorts last: find it as a user would, with the filter.
+  await page.getByTestId('explorer.filter').fill('wishlists');
   await expect(page.getByTestId('explorer.node.table.main.wishlists')).toBeVisible();
   expect(errors).toEqual([]);
 });

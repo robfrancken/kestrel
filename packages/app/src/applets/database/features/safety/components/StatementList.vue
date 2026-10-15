@@ -26,8 +26,8 @@ const rows = computed(() => props.statements.map((s) => ({ ...s, tokens: tokeniz
     <li
       v-for="s in rows"
       :key="s.index"
-      class="border-line bg-surface-1 rounded-xl border p-2.5"
-      :class="s.classification.destructive ? 'border-danger' : ''"
+      class="bg-surface-1 rounded-xl border p-2.5"
+      :class="s.classification.destructive ? 'border-danger' : 'border-line'"
       data-testid="safety.confirm.statement"
     >
       <div class="mb-1 flex items-center gap-2">

@@ -67,6 +67,18 @@ describe('safety executionConfirm', () => {
     expect(byTestId('shared.environmentBadge.staging')?.textContent?.trim()).toBe('Staging');
     expect(byTestId('shared.environmentBadge.production')).toBeNull();
     expect(byTestId('safety.confirm.statement')?.className).toContain('bg-surface-1');
+    expect(byTestId('safety.confirm.statement')?.className).toContain('border-line');
+  });
+
+  it('outlines a destructive statement in danger, not in the neutral line', async () => {
+    const a = await mountSafety();
+    void confirmService(a).confirm(destructiveOnProduction());
+    await waitFor('safety.confirm.dialog');
+    const destructive = all('safety.confirm.statement').find((el) =>
+      el.querySelector('[data-testid="safety.confirm.destructive"]'),
+    );
+    expect(destructive?.className).toContain('border-danger');
+    expect(destructive?.className).not.toContain('border-line');
   });
 
   it('has exactly one confirming button in the footer: default, or destructive when it is destructive', async () => {
