@@ -20,7 +20,7 @@ import { createCustomThemes } from '../services/custom-themes';
 import { accentSource, applyAccent, applyTheme, builtinResolver, chainResolvers } from '../services/theme';
 import { createToasts } from '../services/toasts';
 import { appFeature } from './app-feature';
-import { createHomeSections, leaveHomeOnActivation, type HomeSections } from './home';
+import { createHomeSections, keepFocusAcrossHome, leaveHomeOnActivation, type HomeSections } from './home';
 import { autosaveWorkspace, loadWorkspace } from './persistence';
 import { buildRegistry, type FeatureEntry, type Registry } from './registry';
 import { useConnectionsStore } from './stores/connections';
@@ -138,7 +138,20 @@ export function createShell(options: ShellOptions): Shell {
     applets,
   );
   const tabs: ShellTabs = createTabService(workspace, registry);
-  const panels: Shell['panels'] = createPanelService(workspace, registry);
+  // Showing a panel shows the applet it belongs to: it leaves Home.
+  const layoutPanels = createPanelService(workspace, registry);
+  const leavingHome =
+    <A extends unknown[]>(action: (...args: A) => void) =>
+    (...args: A): void => {
+      workspace.home = false;
+      action(...args);
+    };
+  const panels: Shell['panels'] = {
+    ...layoutPanels,
+    open: leavingHome(layoutPanels.open),
+    toggle: leavingHome(layoutPanels.toggle),
+    toggleLocation: leavingHome(layoutPanels.toggleLocation),
+  };
   const context = createContextKeys(platform.platform, (id) => registry.commands.has(id));
   const commands = createCommands(registry, context.view, switchApplet);
   const services = createServiceRegistry({
@@ -252,7 +265,7 @@ export function createShell(options: ShellOptions): Shell {
     );
     // The app opens on Home (home design H4), unless the window was opened for a connection.
     workspace.home = (options.connectionId ?? null) === null;
-    disposers.push(leaveHomeOnActivation(workspace));
+    disposers.push(leaveHomeOnActivation(workspace), keepFocusAcrossHome(workspace, document));
     disposers.push(autosaveWorkspace(core.client, workspace));
     disposers.push(core.onReconnected(() => void refreshFromCore().catch(() => undefined)));
     disposers.push(platform.onCoreRestart(() => core.reconnect()));
@@ -321,7 +334,8 @@ export function createShell(options: ShellOptions): Shell {
     );
     disposers.push(
       watch(
-        () => [keymap.value, JSON.stringify(context.view)],
+        // Home isn't a context key, but Go to Home's enabled state follows it.
+        () => [keymap.value, JSON.stringify(context.view), workspace.home],
         () => menu.schedule(),
         { immediate: true },
       ),

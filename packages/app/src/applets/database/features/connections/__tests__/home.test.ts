@@ -149,4 +149,15 @@ describe('the Databases section', () => {
     expect(await waitFor('home.empty')).not.toBeNull();
     expect(byTestId('home.section.databases')).toBeNull();
   });
+
+  it("leaves Home when the window's own connection is opened from elsewhere, but not when the app reopens it", async () => {
+    // Review Focus 1: Open Anything, the palette's "connect", a link or the Project overview open it again.
+    app = await mountConnections();
+    await app.shell.commands.execute('connections.open', { connectionId: localSqlite });
+    await app.shell.commands.execute('shell.home');
+    await app.shell.commands.execute('connections.open', { connectionId: localSqlite, background: true });
+    expect(app.shell.workspace.home).toBe(true);
+    await app.shell.commands.execute('connections.open', { connectionId: localSqlite });
+    expect(app.shell.workspace.home).toBe(false);
+  });
 });

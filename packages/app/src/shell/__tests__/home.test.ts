@@ -1,3 +1,4 @@
+import type { MenuModel, MenuModelItem } from '@suite/contracts';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -382,5 +383,115 @@ describe('the Home view', () => {
     expect(byTestId('fixture.tab.body')).toBe(tab);
     expect(view?.classList.contains('invisible')).toBe(false);
     expect(view?.hasAttribute('inert')).toBe(false);
+  });
+});
+
+describe('on Home, the applet behind it', () => {
+  let app: TestApp | null = null;
+  afterEach(() => {
+    app?.unmount();
+    app = null;
+  });
+
+  /** The app with a connection and one fixture tab, then Home on screen. */
+  async function withTab(): Promise<{ current: TestApp; id: string }> {
+    const current = await mountTestApp();
+    await openConnection(current, CONNECTION_IDS.localSqlite);
+    const id = current.shell.tabs.open({
+      type: 'fixture.note',
+      title: 'n',
+      connectionId: CONNECTION_IDS.localSqlite,
+      pinned: false,
+      payload: { text: 'kept' },
+    });
+    await waitFor('fixture.tab.body');
+    await current.shell.commands.execute('shell.home');
+    await settle();
+    return { current, id };
+  }
+
+  it('comes forward when its active tab is reopened in place (Open Anything on the table on screen)', async () => {
+    const { current, id } = await withTab();
+    app = current;
+    const tab = current.shell.tabs.find((t) => t.id === id);
+    if (!tab) throw new Error('no tab');
+    current.shell.tabs.open({ ...tab, payload: { text: 'again' } }, { replaceId: id, activate: true });
+    await settle();
+    expect(current.shell.workspace.home).toBe(false);
+  });
+
+  it('stays behind when its active tab only changes', async () => {
+    const { current, id } = await withTab();
+    app = current;
+    current.shell.tabs.update(id, { title: 'renamed' });
+    await settle();
+    expect(current.shell.workspace.home).toBe(true);
+  });
+
+  it('comes forward when a panel is opened or toggled', async () => {
+    const { current } = await withTab();
+    app = current;
+    current.shell.panels.open('fixture.detail');
+    expect(current.shell.workspace.home).toBe(false);
+    await current.shell.commands.execute('shell.home');
+    current.shell.panels.toggleLocation('bottom');
+    expect(current.shell.workspace.home).toBe(false);
+    await current.shell.commands.execute('shell.home');
+    current.shell.panels.toggle('fixture.tree');
+    expect(current.shell.workspace.home).toBe(false);
+  });
+
+  it("isn't the active tab commands act on", async () => {
+    const { current, id } = await withTab();
+    app = current;
+    expect(current.shell.tabs.active()).toBeNull();
+    current.shell.workspace.home = false;
+    expect(current.shell.tabs.active()?.id).toBe(id);
+  });
+
+  it('gets its focus back when Home is left', async () => {
+    app = await mountTestApp();
+    app.shell.workspace.home = false;
+    await settle();
+    const button = (await waitFor('shell.welcome')).querySelector<HTMLElement>('button');
+    if (!button) throw new Error('no button in the welcome view');
+    button.focus();
+    await app.shell.commands.execute('shell.home');
+    await settle();
+    // Chromium blurs an element that turns inert; happy-dom doesn't.
+    button.blur();
+    expect(document.activeElement).toBe(document.body);
+    await app.shell.commands.execute('app.switchApplet', { appletId: 'database' });
+    await settle();
+    expect(document.activeElement).toBe(button);
+  });
+});
+
+describe('the native menu', () => {
+  let app: TestApp | null = null;
+  afterEach(() => {
+    app?.unmount();
+    app = null;
+  });
+
+  const goToHome = (model: MenuModel | undefined): boolean | undefined => {
+    const find = (items: MenuModelItem[]): MenuModelItem | undefined =>
+      items
+        .flatMap((item) => (item.type === 'submenu' ? [item, ...item.items] : [item]))
+        .find((item) => item.type === 'command' && item.commandId === 'shell.home');
+    const item = model?.menus.flatMap((menu) => (find(menu.items) ? [find(menu.items)] : []))[0];
+    return item?.type === 'command' ? item.enabled : undefined;
+  };
+
+  it("follows Home even when no context key changes (Go to Home's enabled state)", async () => {
+    app = await mountTestApp();
+    const models: MenuModel[] = [];
+    app.shell.platform.setMenuModel = (model) => void models.push(model);
+    app.shell.workspace.home = false;
+    await settle(150);
+    expect(goToHome(models.at(-1))).toBe(true);
+    app.shell.workspace.home = true;
+    await settle(150);
+    expect(goToHome(models.at(-1))).toBe(false);
   });
 });

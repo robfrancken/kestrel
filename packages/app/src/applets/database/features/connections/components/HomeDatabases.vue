@@ -13,8 +13,8 @@ import { useShell } from '#app/shell/use-shell';
 import { targetOf } from '../composables/format';
 
 // Home's Databases section (home design §3 item 2): saved connections, recently opened first (newest first), then the
-// rest by name; twelve until "Show all". A card opens its connection and, once it is open, leaves Home for it.
-const props = defineProps<{ navigateAway: () => void }>();
+// rest by name; twelve until "Show all". A card opens its connection.
+defineProps<{ navigateAway: () => void }>();
 const ctx = useShell();
 const { t } = useI18n();
 const store = useConnectionsStore();
@@ -26,10 +26,9 @@ const byRecency = (a: ConnectionConfig, b: ConnectionConfig): number =>
 const sorted = computed(() => [...store.connections].sort(byRecency));
 const shown = computed(() => (all.value ? sorted.value : sorted.value.slice(0, FIRST)));
 
-async function open(connectionId: string): Promise<void> {
-  // Resolves false after showing why it couldn't open; Home stays then.
-  const opened = await ctx.commands.execute('connections.open', { connectionId }).catch(() => false);
-  if (opened !== false) props.navigateAway();
+/** Opening a connection leaves Home once it is open (composables/open.ts); a failure shows why and Home stays. */
+function open(connectionId: string): void {
+  void ctx.commands.execute('connections.open', { connectionId }).catch(() => undefined);
 }
 </script>
 
