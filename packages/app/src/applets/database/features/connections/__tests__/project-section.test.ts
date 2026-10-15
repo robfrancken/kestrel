@@ -21,7 +21,7 @@ async function until(check: () => boolean, timeoutMs = 5000): Promise<void> {
 
 describe('This project', () => {
   it('is absent with the flag off, even with an active Project', async () => {
-    app = await mountConnections({ scenario: 'projects' });
+    app = await mountConnections({ scenario: 'projects', settings: { 'labs.projects': false } });
     app.shell.workspace.setActiveProject({ projectId: PROJECT_IDS.shop, environmentKey: 'production' });
     await settle(50);
     expect(byTestId('connections.project')).toBeNull();

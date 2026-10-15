@@ -28,7 +28,7 @@ async function withProjects(page: Page): Promise<void> {
 const LONG = 'a-project-with-a-really-quite-remarkably-long-name-for-a-narrow-window';
 
 test('flag off: the title bar without pickers', async ({ page }) => {
-  await openApp(page, app, { scenario: 'projects' });
+  await openApp(page, app, { scenario: 'projects', settings: { 'labs.projects': false } });
   await expect(page.getByTestId('shell.welcome')).toBeVisible();
   await expect(page.getByTestId('shell.titlebar')).toBeVisible();
   await expect(page.getByTestId('projects.picker.trigger')).toHaveCount(0);

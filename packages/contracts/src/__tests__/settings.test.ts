@@ -57,7 +57,7 @@ describe('settings (spec 02 §11)', () => {
       'keymap.overrides': {},
       'privacy.logLevel': 'info',
       'protection.confirmTags': ['production'],
-      'labs.projects': false,
+      'labs.projects': true,
       'code.timeoutSeconds': 30,
       'code.phpBinary': '',
       'safety.ladder': DEFAULT_SAFETY_LADDER,
@@ -101,12 +101,20 @@ describe('settings (spec 02 §11)', () => {
     const saved = { 'appearance.theme': 'dark', 'grid.nullText': '∅' };
     const settings = SettingsSchema.parse(saved);
     expect(settings['protection.confirmTags']).toEqual(['production']);
-    expect(settings['labs.projects']).toBe(false);
+    expect(settings['labs.projects']).toBe(true);
     expect(parseSettingValue('protection.confirmTags', ['staging', 'production'])).toEqual([
       'staging',
       'production',
     ]);
     expect(() => parseSettingValue('protection.confirmTags', ['prod'])).toThrow(SuiteErrorException);
+  });
+
+  // Code C1b (suite integration design, maintainer amendment 2026-10-15): the Projects UI is on by default, and a saved
+  // `false` keeps it off.
+  it('turns the Projects UI on by default and keeps it off when saved off', () => {
+    expect(SettingsSchema.parse({})['labs.projects']).toBe(true);
+    expect(SettingsSchema.parse({ 'labs.projects': false })['labs.projects']).toBe(false);
+    expect(parseSettingValue('labs.projects', false)).toBe(false);
   });
 
   it('loads settings saved before the code keys existed, with their defaults (run-code design §5)', () => {

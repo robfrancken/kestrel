@@ -45,7 +45,7 @@ const accent = (): string => document.documentElement.style.getPropertyValue('--
 
 describe('title bar', () => {
   it('shows with the flag off, clears the traffic lights and leaves no drag strips', async () => {
-    app = await mountTestApp({ preload: macPreload });
+    app = await mountTestApp({ preload: macPreload, settings: { 'labs.projects': false } });
     const bar = byTestId('shell.titlebar');
     expect(bar).not.toBeNull();
     expect(bar?.className).toContain('pl-[80px]');
@@ -144,7 +144,7 @@ describe('accent', () => {
   });
 
   it('ignores the environment with the flag off', async () => {
-    app = await mountTestApp();
+    app = await mountTestApp({ settings: { 'labs.projects': false } });
     app.shell.workspace.environmentTag = 'production';
     await settle();
     expect(accent()).toBe('');

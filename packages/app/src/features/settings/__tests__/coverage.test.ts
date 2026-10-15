@@ -10,7 +10,7 @@ import { byTestId, openSettings, resetDocument, settle, waitFor } from './helper
 
 /** Keys no section edits yet, each with the work package that will add it. */
 const ALLOWED_GAPS: Partial<Record<SettingKey, string>> = {
-  'labs.projects': 'hidden until the code applet ships (C1b turns it on by default)',
+  'labs.projects': 'on by default since C1b and still listed in no section: no toggle for the Projects UI',
   'code.timeoutSeconds': '8.4 (run-code C4) adds the code section',
   'code.phpBinary': '8.4 (run-code C4) adds the code section',
   'protection.confirmTags':
@@ -35,7 +35,7 @@ describe('settings coverage', () => {
     app = await mountTestApp({ features: discoverFeatures(), catalogs: discoverFeatureLocales() });
     await openSettings(app);
     const rendered = new Set<string>();
-    // A section behind a hidden setting isn't listed (Servers, behind labs.projects; it edits no setting keys).
+    // A section whose setting is off isn't listed (Servers, with labs.projects off; it edits no setting keys).
     const listed = app.shell.registry.settingsSections.filter(
       (s) => s.when?.(app?.shell.settings.settings ?? defaultSettings()) ?? true,
     );
