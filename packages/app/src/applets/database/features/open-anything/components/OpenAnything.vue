@@ -1,19 +1,38 @@
 <script setup lang="ts">
-import type { ObjectRef, PromptRequest, SavedQuery } from '@suite/contracts';
+import type { EngineId, ObjectKind, ObjectRef, PromptRequest, SavedQuery } from '@suite/contracts';
 import {
-  CommonDialog,
-  CommonDialogContent,
-  CommonDialogDescription,
-  CommonDialogTitle,
-  CommonInput,
-} from '@suite/ui-kit';
-import { Clock, FileCode, Plug } from '@lucide/vue';
-import { computed, shallowRef, useTemplateRef, watch } from 'vue';
+  Database,
+  Eye,
+  FolderTree,
+  Layers,
+  ListOrdered,
+  Shapes,
+  Split,
+  SquareFunction,
+  Table,
+  Workflow,
+  Zap,
+} from '@lucide/vue';
+import {
+  computed,
+  h,
+  onScopeDispose,
+  shallowRef,
+  watch,
+  type Component,
+  type FunctionalComponent,
+} from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { fuzzyMatch } from '#app/services/fuzzy';
 import EngineIcon from '#app/shared/components/EngineIcon.vue';
-import { useActiveOptionInView } from '#app/shared/composables/listbox';
+import HighlightedText from '#app/shared/components/palette/HighlightedText.vue';
+import PaletteFrame from '#app/shared/components/palette/PaletteFrame.vue';
+import PaletteGroup from '#app/shared/components/palette/PaletteGroup.vue';
+import PaletteItem from '#app/shared/components/palette/PaletteItem.vue';
+import type { PaletteHint, PaletteScope } from '#app/shared/components/palette/types';
+import { ICONS } from '#app/shared/icons';
+import { useEnvironmentCue } from '#app/shell/cue';
 import { useConnectionsStore } from '#app/shell/stores/connections';
 import { useWorkspaceStore } from '#app/shell/stores/workspace';
 import { useCore, useShell } from '#app/shell/use-shell';
@@ -23,8 +42,10 @@ import type { PaletteState } from '../feature';
 
 // The Open Anything palette (WP 2.1 item 8). Objects come from schema.search (debounced, stale responses dropped);
 // saved queries (cached), connections and recent objects are matched here. Arrow keys move, Enter runs the item's
-// default action, Mod+Enter opens a connection in a new window, `>` switches to the command palette. Enter waits for
-// the objects that match the current text, so a fast typist never opens a row left over from earlier text.
+// default action, Mod+Enter opens a table in a new tab or a connection in a new window, `>` switches to the command
+// palette. Enter waits for the objects that match the current text, so a fast typist never opens a row left over from
+// earlier text. It draws on the shared palette frame (design-language design §3 item 6), with the window's environment
+// cue as its scope pill and footer keycaps for what the highlighted item does.
 const props = defineProps<{ state: PaletteState }>();
 // The palette's state lives in the feature (commands set it); these are its refs, not copies.
 const { open, query: text, focused, enter } = props.state;
@@ -32,16 +53,65 @@ const core = useCore();
 const shell = useShell();
 const connections = useConnectionsStore();
 const workspace = useWorkspaceStore();
+const cue = useEnvironmentCue();
 const { t } = useI18n();
+
+const LIST_ID = 'open-anything-list';
+const optionId = (index: number): string => `open-anything-${index}`;
 
 interface Item {
   key: string;
   group: 'recent' | 'objects' | 'savedQueries' | 'connections';
   label: string;
-  detail: string;
-  highlights: number[];
+  subtitle: string | null;
+  icon: Component | undefined;
+  highlights: readonly number[];
+  /** What Mod+Enter does that Enter doesn't; null when both open the item the same way. */
+  modified: 'newTab' | 'newWindow' | null;
   run(modified: boolean): Promise<void>;
 }
+
+/** The explorer's icon for each kind of object, so an object looks the same in both. */
+const KIND_ICONS: Partial<Record<ObjectKind, Component>> = {
+  database: Database,
+  schema: FolderTree,
+  table: Table,
+  partition: Split,
+  view: Eye,
+  materializedView: Layers,
+  foreignTable: ICONS.foreignTable,
+  function: SquareFunction,
+  procedure: Workflow,
+  trigger: Zap,
+  sequence: ListOrdered,
+  type: Shapes,
+};
+
+/** A connection's engine mark for its icon tile: one component per engine, so a tile never remounts. */
+const engineMarks = new Map<EngineId, Component>();
+function engineMark(engine: EngineId): Component {
+  const known = engineMarks.get(engine);
+  if (known) return known;
+  const mark: FunctionalComponent = () => h(EngineIcon, { engine, size: 15 });
+  engineMarks.set(engine, mark);
+  return mark;
+}
+
+// The frame owns the input; the typeahead holds keys until it has focus (composables/typeahead.ts).
+const isInput = (target: EventTarget | null): boolean =>
+  target instanceof Element && target.getAttribute('aria-controls') === LIST_ID;
+const onFocusIn = (event: FocusEvent): void => {
+  focused.value = isInput(event.target);
+};
+const onFocusOut = (event: FocusEvent): void => {
+  if (isInput(event.target)) focused.value = false;
+};
+document.addEventListener('focusin', onFocusIn);
+document.addEventListener('focusout', onFocusOut);
+onScopeDispose(() => {
+  document.removeEventListener('focusin', onFocusIn);
+  document.removeEventListener('focusout', onFocusOut);
+});
 
 const highlighted = shallowRef(0);
 /** The objects schema.search found for `text` (trimmed). */
@@ -110,8 +180,26 @@ watch(
 );
 
 const plain = (ref: ObjectRef): ObjectRef => JSON.parse(JSON.stringify(ref)) as ObjectRef;
-const objectDetail = (ref: ObjectRef): string =>
-  [t(`openAnything.kind.${ref.kind}`), ref.schema ?? ref.database].filter(Boolean).join(' · ');
+const objectSubtitle = (ref: ObjectRef): string =>
+  [ref.schema ?? ref.database, t(`openAnything.kind.${ref.kind}`)].filter(Boolean).join(' · ');
+/** Whether Mod+Enter opens the object's data in a new tab; other objects open the same way with either key. */
+const opensNewTab = (ref: ObjectRef): boolean =>
+  objectAction(ref, (id) => shell.commands.exists(id), true)?.args['newTab'] === true;
+const objectItem = (
+  ref: ObjectRef,
+  key: string,
+  group: 'recent' | 'objects',
+  highlights: readonly number[],
+): Item => ({
+  key,
+  group,
+  label: ref.name,
+  subtitle: objectSubtitle(ref),
+  icon: KIND_ICONS[ref.kind],
+  highlights,
+  modified: opensNewTab(ref) ? 'newTab' : null,
+  run: (modified) => openObject(ref, modified),
+});
 
 function unavailable(name: string): void {
   shell.toasts.show({
@@ -203,24 +291,17 @@ const items = computed<Item[]>(() => {
   const list: Item[] = [];
   if (needle === '')
     for (const ref of recent.value)
-      list.push({
-        key: `recent.${ref.schema ?? ref.database ?? ''}.${ref.name}`,
-        group: 'recent',
-        label: ref.name,
-        detail: objectDetail(ref),
-        highlights: [],
-        run: (modified) => openObject(ref, modified),
-      });
+      list.push(objectItem(ref, `recent.${ref.schema ?? ref.database ?? ''}.${ref.name}`, 'recent', []));
   else
     for (const { ref, highlights } of objects.value.items)
-      list.push({
-        key: `object.${ref.schema ?? ref.database ?? ''}.${ref.name}${ref.signature ? `(${ref.signature})` : ''}`,
-        group: 'objects',
-        label: ref.name,
-        detail: objectDetail(ref),
-        highlights,
-        run: (modified) => openObject(ref, modified),
-      });
+      list.push(
+        objectItem(
+          ref,
+          `object.${ref.schema ?? ref.database ?? ''}.${ref.name}${ref.signature ? `(${ref.signature})` : ''}`,
+          'objects',
+          highlights,
+        ),
+      );
   const active = activeConnection.value;
   const queries = (saved.value ?? []).filter((q) => q.connectionId === null || q.connectionId === active);
   const scored = <T,>(entries: T[], name: (entry: T) => string) =>
@@ -235,8 +316,10 @@ const items = computed<Item[]>(() => {
       key: `savedQuery.${entry.id}`,
       group: 'savedQueries',
       label: entry.name,
-      detail: entry.sql,
+      subtitle: t('openAnything.savedQuery'),
+      icon: ICONS.query,
       highlights: match.indexes,
+      modified: null,
       run: () => openSaved(entry),
     });
   for (const { entry, match } of scored([...connections.connections], (c) => c.name))
@@ -244,8 +327,10 @@ const items = computed<Item[]>(() => {
       key: `connection.${entry.id}`,
       group: 'connections',
       label: entry.name,
-      detail: t(`shell.environment.${entry.environment}`),
+      subtitle: entry.host || entry.file || null,
+      icon: engineMark(entry.engine),
       highlights: match.indexes,
+      modified: 'newWindow',
       run: (modified) => openConnection(entry.id, entry.name, modified),
     });
   return list;
@@ -262,10 +347,27 @@ const groups = computed(() => {
     .filter((g) => g.items.length > 0);
 });
 const flat = computed(() => groups.value.flatMap((g) => g.items.map((i) => i.item)));
-const activeId = computed(() =>
-  flat.value[highlighted.value] ? `open-anything-${highlighted.value}` : undefined,
+const activeId = computed(() => (flat.value[highlighted.value] ? optionId(highlighted.value) : undefined));
+
+/** The window's effective environment (its connection's, else its Project environment's). */
+const scope = computed((): PaletteScope | null =>
+  cue.value ? { tag: cue.value.tag, label: cue.value.label } : null,
 );
-const { pointerMoved } = useActiveOptionInView(useTemplateRef<HTMLElement>('list'), activeId);
+/** Enter as the frame draws it, with the platform's modifier for Mod+Enter (⌘↵, Ctrl+↵). */
+const modEnter = shell.platform.platform === 'darwin' ? '⌘↵' : 'Ctrl+↵';
+const hints = computed((): PaletteHint[] => {
+  const item = flat.value[highlighted.value];
+  const hint = (keys: string, name: string): PaletteHint => ({
+    keys,
+    label: t(`openAnything.hint.${name}`),
+    testid: `openAnything.hint.${name}`,
+  });
+  return [
+    ...(item ? [hint('↵', 'open')] : []),
+    ...(item?.modified ? [hint(modEnter, item.modified)] : []),
+    hint('>', 'commands'),
+  ];
+});
 
 function runAt(index: number, modified: boolean): void {
   const item = flat.value[index];
@@ -289,113 +391,59 @@ function onKeydown(event: KeyboardEvent): void {
   event.preventDefault();
 }
 
-function hover(event: MouseEvent, index: number): void {
-  if (pointerMoved(event)) highlighted.value = index;
-}
-
 watch([enter, settled], ([pending, ready]) => {
   if (!pending || !ready) return;
   enter.value = null;
   runAt(highlighted.value, pending.modified);
 });
 
-function runs(label: string, highlights: readonly number[]): { text: string; mark: boolean }[] {
-  const marked = new Set(highlights);
-  const out: { text: string; mark: boolean }[] = [];
-  for (let i = 0; i < label.length; i++) {
-    const mark = marked.has(i);
-    const last = out.at(-1);
-    if (last && last.mark === mark) last.text += label[i] ?? '';
-    else out.push({ text: label[i] ?? '', mark });
-  }
-  return out;
-}
-
-const engineOf = (key: string): string | null =>
-  key.startsWith('connection.') ? (connections.byId(key.slice('connection.'.length))?.engine ?? null) : null;
-
 watch(
   () => open.value,
   (open) => {
     if (open) return;
     enter.value = null;
+    focused.value = false;
     if (shell.context.get('focus') === 'palette') shell.context.set('focus', 'other');
   },
 );
 </script>
 
 <template>
-  <CommonDialog :open="open" @update:open="(value: boolean) => (open = value)">
-    <CommonDialogContent
-      class="top-24 translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl"
-      :show-close-button="false"
-      data-testid="openAnything.dialog"
-    >
-      <CommonDialogTitle class="sr-only">{{ t('openAnything.title') }}</CommonDialogTitle>
-      <CommonDialogDescription class="sr-only">{{ t('openAnything.placeholder') }}</CommonDialogDescription>
-      <CommonInput
-        :model-value="text"
-        class="rounded-none border-0 border-b shadow-none focus-visible:ring-0"
-        :placeholder="t('openAnything.placeholder')"
-        role="combobox"
-        aria-expanded="true"
-        aria-controls="open-anything-list"
-        :aria-activedescendant="activeId"
-        data-testid="openAnything.input"
-        @update:model-value="(value) => (text = String(value))"
-        @keydown="onKeydown"
-        @focus="focused = true"
-        @blur="focused = false"
-      />
-      <div
-        id="open-anything-list"
-        ref="list"
-        role="listbox"
-        class="max-h-96 overflow-y-auto p-1"
-        data-testid="openAnything.list"
+  <PaletteFrame
+    v-model:open="open"
+    v-model:query="text"
+    :title="t('openAnything.title')"
+    :placeholder="t('openAnything.placeholder')"
+    :scope="scope"
+    :hints="hints"
+    :list-id="LIST_ID"
+    :active-descendant="activeId"
+    testid="openAnything"
+    @keydown="onKeydown"
+  >
+    <PaletteGroup v-for="g in groups" :key="g.group" :label="t(`openAnything.group.${g.group}`)">
+      <PaletteItem
+        v-for="{ item, index } in g.items"
+        :id="optionId(index)"
+        :key="item.key"
+        :selected="index === highlighted"
+        :icon="item.icon"
+        :subtitle="item.subtitle"
+        :data-testid="`openAnything.item.${item.key}`"
+        @highlight="highlighted = index"
+        @choose="runAt(index, false)"
       >
-        <p
-          v-if="flat.length === 0"
-          class="text-muted-foreground p-4 text-center text-sm"
-          data-testid="openAnything.empty"
-        >
-          {{ t('openAnything.empty') }}
-        </p>
-        <div v-for="g in groups" :key="g.group" role="group" :aria-label="t(`openAnything.group.${g.group}`)">
-          <div class="text-muted-foreground px-2 pt-2 pb-1 text-xs">
-            {{ t(`openAnything.group.${g.group}`) }}
-          </div>
-          <div
-            v-for="{ item, index } in g.items"
-            :id="`open-anything-${index}`"
-            :key="item.key"
-            role="option"
-            :aria-selected="index === highlighted"
-            class="flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm"
-            :class="index === highlighted ? 'bg-accent text-accent-foreground' : ''"
-            :data-testid="`openAnything.item.${item.key}`"
-            @mousemove="hover($event, index)"
-            @click="runAt(index, false)"
-          >
-            <EngineIcon v-if="engineOf(item.key)" :engine="engineOf(item.key) ?? ''" />
-            <Clock v-else-if="item.group === 'recent'" class="text-muted-foreground size-4 shrink-0" />
-            <FileCode
-              v-else-if="item.group === 'savedQueries'"
-              class="text-muted-foreground size-4 shrink-0"
-            />
-            <Plug v-else-if="item.group === 'connections'" class="text-muted-foreground size-4 shrink-0" />
-            <span class="truncate">
-              <template v-for="(run, i) in runs(item.label, item.highlights)" :key="i">
-                <mark v-if="run.mark" class="bg-transparent font-semibold text-inherit underline">{{
-                  run.text
-                }}</mark>
-                <template v-else>{{ run.text }}</template>
-              </template>
-            </span>
-            <span class="text-muted-foreground ml-auto max-w-[45%] truncate text-xs">{{ item.detail }}</span>
-          </div>
-        </div>
-      </div>
-    </CommonDialogContent>
-  </CommonDialog>
+        <HighlightedText :text="item.label" :indexes="item.highlights" />
+      </PaletteItem>
+    </PaletteGroup>
+    <template #empty>
+      <p
+        v-if="flat.length === 0"
+        class="text-text-2 p-4 text-center text-sm"
+        data-testid="openAnything.empty"
+      >
+        {{ t('openAnything.empty') }}
+      </p>
+    </template>
+  </PaletteFrame>
 </template>
