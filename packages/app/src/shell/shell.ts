@@ -140,17 +140,20 @@ export function createShell(options: ShellOptions): Shell {
   const tabs: ShellTabs = createTabService(workspace, registry);
   // Showing a panel shows the applet it belongs to: it leaves Home.
   const layoutPanels = createPanelService(workspace, registry);
-  const leavingHome =
-    <A extends unknown[]>(action: (...args: A) => void) =>
-    (...args: A): void => {
-      workspace.home = false;
-      action(...args);
-    };
   const panels: Shell['panels'] = {
     ...layoutPanels,
-    open: leavingHome(layoutPanels.open),
-    toggle: leavingHome(layoutPanels.toggle),
-    toggleLocation: leavingHome(layoutPanels.toggleLocation),
+    open: (panelId) => {
+      workspace.home = false;
+      layoutPanels.open(panelId);
+    },
+    toggle: (panelId) => {
+      workspace.home = false;
+      layoutPanels.toggle(panelId);
+    },
+    toggleLocation: (location) => {
+      workspace.home = false;
+      layoutPanels.toggleLocation(location);
+    },
   };
   const context = createContextKeys(platform.platform, (id) => registry.commands.has(id));
   const commands = createCommands(registry, context.view, switchApplet);
