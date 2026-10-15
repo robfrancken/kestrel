@@ -144,7 +144,7 @@ describe('useEnvironmentCue', () => {
     return pinia;
   }
 
-  it('follows the active connection and drops the loud cue in the same tick', async () => {
+  it('follows the active connection and drops the loud cue in the same tick', () => {
     const pinia = window();
     const probe = harness(pinia);
     expect(probe.cue()).toBeNull();
