@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { ChevronRight } from '@lucide/vue';
 import { inject, type Component } from 'vue';
 
 import { PALETTE_POINTER } from './types';
 
 // A palette option (design-language design §3 item 6): 44 px, an icon tile, the title (default slot) with an optional
-// subtitle, and an optional trailing keycap. The highlighted one has the accent fill and its ring: flat, no glow.
+// subtitle, and an optional trailing keycap. The highlighted one has the accent fill and its ring: flat, no glow. An
+// item without an icon of its own gets a generic one, so no tile is blank.
 defineProps<{ id: string; selected: boolean; icon?: Component | undefined; subtitle?: string | null }>();
 const emit = defineEmits<{ highlight: []; choose: [] }>();
 const pointerMoved = inject(PALETTE_POINTER, () => true);
@@ -28,8 +30,9 @@ function onMousemove(event: MouseEvent): void {
       class="flex size-[28px] shrink-0 items-center justify-center rounded-sm"
       :class="selected ? 'bg-primary text-primary-foreground' : 'bg-surface-3 text-text-2'"
       aria-hidden="true"
+      data-testid="shared.palette.icon"
     >
-      <component :is="icon" v-if="icon" class="size-[15px]" />
+      <component :is="icon ?? ChevronRight" class="size-[15px]" />
     </span>
     <span class="flex min-w-0 flex-col">
       <span class="text-title truncate font-medium"><slot /></span>

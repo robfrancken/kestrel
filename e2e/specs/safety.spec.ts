@@ -256,14 +256,7 @@ test(
     const prodWindow = await openNewWindow(app);
     await openSaved(prodWindow, 'prod');
     const { safety } = pagesFor(prodWindow);
-    const red = await prodWindow.evaluate(() => {
-      const probe = document.createElement('div');
-      probe.style.color = 'var(--env-production)';
-      document.body.append(probe);
-      const color = getComputedStyle(probe).color;
-      probe.remove();
-      return color;
-    });
+    const red = await safety.cssColor('var(--env-production)');
     await expect.poll(() => safety.hairlineImage()).toContain(red);
     expect(await safety.hairlineImage()).not.toContain('rgb(22, 163, 74)');
     await expect(safety.badge).toHaveAttribute('data-emphasis', 'production');

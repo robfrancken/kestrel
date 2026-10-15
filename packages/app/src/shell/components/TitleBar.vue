@@ -28,7 +28,8 @@ const wash = computed(() =>
   <div
     class="bg-frame flex h-[44px] shrink-0 items-center gap-2 overflow-hidden pr-3 whitespace-nowrap"
     :class="insetForTrafficLights ? 'pl-[80px]' : 'pl-3'"
-    :style="{ backgroundImage: wash, '-webkit-app-region': 'drag' }"
+    style="-webkit-app-region: drag"
+    :style="{ backgroundImage: wash }"
     data-testid="shell.titlebar"
   >
     <CommonTooltipProvider :delay-duration="400">

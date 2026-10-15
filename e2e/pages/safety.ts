@@ -21,6 +21,18 @@ export class Safety {
     return this.hairline.evaluate((el) => getComputedStyle(el).backgroundImage);
   }
 
+  /** The colour a CSS colour expression computes to here, e.g. var(--env-production) → 'rgb(255, 90, 106)'. */
+  async cssColor(css: string): Promise<string> {
+    return this.page.evaluate((value) => {
+      const probe = document.createElement('div');
+      probe.style.color = value;
+      document.body.append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    }, css);
+  }
+
   /** Picks a level in the status bar's safe-mode menu (`off`, `readOnly`, `default`…). */
   async setLevel(level: string): Promise<void> {
     await this.page.getByTestId('safety.status.trigger').click();

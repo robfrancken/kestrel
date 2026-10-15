@@ -69,6 +69,18 @@ export async function runFromPalette(page: Page, query: string): Promise<void> {
   await expect(page.getByTestId('shell.palette')).toBeHidden();
 }
 
+/** The colour a CSS colour expression computes to in the page, e.g. var(--env-production) → 'rgb(255, 90, 106)'. */
+export function cssColor(page: Page, css: string): Promise<string> {
+  return page.evaluate((value) => {
+    const probe = document.createElement('div');
+    probe.style.color = value;
+    document.body.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  }, css);
+}
+
 /** The active tab's title, or null without one. */
 export async function activeTabTitle(page: Page): Promise<string | null> {
   const tab = page.locator('[role="tab"][aria-selected="true"]');

@@ -69,6 +69,14 @@ describe('command palette', () => {
     expect(second?.className).not.toContain('bg-accent-soft');
   });
 
+  it('draws an icon in every tile, a generic one for a command without its own', async () => {
+    app = await mountTestApp();
+    await open(app);
+    const tiles = options().map((option) => option.querySelector('[data-testid="shared.palette.icon"]'));
+    expect(tiles.length).toBeGreaterThan(1);
+    for (const tile of tiles) expect(tile?.querySelector('svg') ?? null).toBeInstanceOf(SVGElement);
+  });
+
   it('highlights the matched characters of a title', async () => {
     app = await mountTestApp();
     await open(app, 'hello');
