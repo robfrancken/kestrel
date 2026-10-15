@@ -30,6 +30,9 @@ export function editorTheme(
     '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--foreground)' },
     '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, ::selection':
       { backgroundColor: 'var(--accent-soft)' },
+    // drawSelection() paints its layer at an inline z-index of -1, under the line backgrounds (the current statement,
+    // the active line); !important lifts it above them and below the cursor layer (150), so a selection always shows.
+    '.cm-selectionLayer': { zIndex: '1 !important' },
     '.cm-gutters': {
       backgroundColor: 'var(--background)',
       color: 'var(--text-3)',

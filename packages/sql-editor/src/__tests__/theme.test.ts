@@ -54,7 +54,6 @@ describe('theme (acceptance criterion 6)', () => {
       'suite-font-mono',
       'editor-current-statement',
       'editor-error',
-      'editor-function',
     ]);
     const used = [...JSON.stringify(spec).matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]!.slice(2));
     for (const name of used) expect(known, name).toContain(name);
@@ -70,7 +69,14 @@ describe('theme (acceptance criterion 6)', () => {
       backgroundColor: 'transparent',
       color: 'var(--foreground)',
     });
-    expect(JSON.stringify(spec)).toContain('"backgroundColor":"var(--accent-soft)"');
+    const selection =
+      spec[
+        '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, ::selection'
+      ];
+    expect(selection).toEqual({ backgroundColor: 'var(--accent-soft)' });
+    expect(spec['.cm-selectionMatch']).toEqual({ backgroundColor: 'var(--accent-soft)' });
+    // The selection layer must paint above the opaque line backgrounds (inline z-index -1 is overridden).
+    expect(spec['.cm-selectionLayer']).toEqual({ zIndex: '1 !important' });
     expect(spec['.cm-matchingBracket, &.cm-focused .cm-matchingBracket']).toMatchObject({
       outline: '1px solid var(--accent-ring)',
     });
@@ -94,6 +100,12 @@ describe('theme (acceptance criterion 6)', () => {
       backgroundColor: 'var(--card)',
       borderRadius: 'var(--suite-radius-control)',
     });
+  });
+
+  it('lifts the selection layer above line backgrounds in the injected CSS', async () => {
+    const { wrapper } = await mountEditor({ modelValue: 'SELECT 1;', settings: SETTINGS });
+    expect(injectedCss()).toMatch(/\.cm-selectionLayer\s*\{[^}]*z-index:\s*1 !important/);
+    wrapper.unmount();
   });
 
   it('applies the font settings, with the ui-kit mono stack (Geist Mono) by default', () => {
