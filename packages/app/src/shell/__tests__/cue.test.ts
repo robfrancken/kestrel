@@ -159,8 +159,10 @@ describe('useEnvironmentCue', () => {
     const pinia = window();
     const probe = harness(pinia);
     const workspace = useWorkspaceStore(pinia);
+    useSettingsStore(pinia).settings = { ...defaultSettings(), 'labs.projects': false };
     workspace.environmentTag = 'staging';
     workspace.scopeLabel = 'shop · Staging';
+    await nextTick();
     expect(probe.cue()).toBeNull();
     useSettingsStore(pinia).settings = { ...defaultSettings(), 'labs.projects': true };
     await nextTick();

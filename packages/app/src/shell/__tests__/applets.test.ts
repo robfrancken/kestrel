@@ -1,4 +1,5 @@
 import { appletFullTitle, appletTitle, brand } from '@suite/brand';
+import type { Settings } from '@suite/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import databaseApplet from '#app/applets/database/applet';
@@ -35,9 +36,10 @@ const key = (k: string, extra: Partial<KeyboardEventInit> & { code?: string } = 
 // Mod is Ctrl in happy-dom (its user agent isn't a Mac).
 const ctrlAlt = (k: string, code: string): void => key(k, { code, ctrlKey: true, altKey: true });
 
-const withLabs = (storage = memoryStorage()) =>
+const withLabs = (storage = memoryStorage(), settings: Partial<Settings> = {}) =>
   mountTestApp({
     storage,
+    settings,
     applets: [databaseApplet, labsApplet],
     features: [fixtureFeature, labsFeature],
     catalogs: [fixtureCatalog, labsCatalog],
@@ -96,7 +98,7 @@ describe('with a second applet', () => {
 
   // Design language §7 item 11: the monochrome mark at the top of the rail.
   it('shows the mark at the top of the rail, decorative without labs.projects', async () => {
-    app = await withLabs();
+    app = await withLabs(memoryStorage(), { 'labs.projects': false });
     const mark = byTestId('shell.rail.mark');
     expect(mark?.getAttribute('aria-hidden')).toBe('true');
     expect(mark?.closest('button, a, [tabindex]')).toBeNull();

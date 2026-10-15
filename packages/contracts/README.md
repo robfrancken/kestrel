@@ -59,5 +59,5 @@ Each type is exported twice: as a TypeScript type (`ConnectionConfig`) and as a 
 
 ### Versions
 
-- `CONTRACT_VERSION`: the contract's semver, `2.4.0`.
+- `CONTRACT_VERSION`: the contract's semver, `2.5.0`.
 - `contractMajor(version)`: the major version, or `null` if the string isn't semver.

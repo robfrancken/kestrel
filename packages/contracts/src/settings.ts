@@ -66,8 +66,9 @@ export const SettingsSchema = z.object({
   // Suite integration design §4.3: environments whose risky applet actions ask for confirmation first. Superseded by
   // safety.ladder (suite principles §4.2): F3 migrates it into the ladder once and stops reading it.
   'protection.confirmTags': z.array(EnvironmentTagSchema).default((): EnvironmentTag[] => ['production']),
-  // Suite integration design §5.6: hidden (listed in no Settings section) until the code applet ships.
-  'labs.projects': z.boolean().default(false),
+  // Suite integration design §5.6 and the maintainer amendment of 2026-10-15 (code C1b): the Projects UI, on by default
+  // ahead of the code applet. Still listed in no Settings section.
+  'labs.projects': z.boolean().default(true),
   // Run-code design §3.3 and §5.
   'code.timeoutSeconds': int(1, 3600).default(30),
   'code.phpBinary': z.string().default(''), // '' = detect (PATH, Herd, Homebrew, /usr/bin/php)
