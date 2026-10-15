@@ -6,8 +6,17 @@ import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
 
 defineOptions({ inheritAttrs: false });
 
-// A toolbar button with a tooltip that names the action and its shortcut (spec 03 §7.3).
-defineProps<{ label: string; icon: Component; commandId: string; disabled?: boolean; showLabel?: boolean }>();
+// A toolbar button with a tooltip that names the action and its shortcut (spec 03 §7.3). `primary` is the toolbar's
+// one `default`-variant button: its icon, label and shortcut keycap sit inside a 30 px fill; the rest are outlined
+// with labels or ghost icons where space is tight.
+defineProps<{
+  label: string;
+  icon: Component;
+  commandId: string;
+  disabled?: boolean;
+  showLabel?: boolean;
+  primary?: boolean;
+}>();
 defineEmits<{ click: [] }>();
 </script>
 
@@ -15,7 +24,9 @@ defineEmits<{ click: [] }>();
   <CommonTooltip>
     <CommonTooltipTrigger as-child>
       <CommonButton
-        variant="ghost"
+        :variant="primary ? 'default' : showLabel ? 'outline' : 'ghost'"
+        :size="showLabel ? 'sm' : 'icon-sm'"
+        :class="primary ? 'h-[30px]' : showLabel ? 'h-[30px]' : 'size-[30px]'"
         :disabled="disabled"
         :aria-label="label"
         v-bind="$attrs"
@@ -23,6 +34,7 @@ defineEmits<{ click: [] }>();
       >
         <component :is="icon" class="size-4" aria-hidden="true" />
         <span v-if="showLabel">{{ label }}</span>
+        <ShortcutHint v-if="primary" :command-id="commandId" class="ml-1" aria-hidden="true" />
       </CommonButton>
     </CommonTooltipTrigger>
     <CommonTooltipContent class="flex items-center gap-2">

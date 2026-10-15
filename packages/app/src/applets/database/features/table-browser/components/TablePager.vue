@@ -89,14 +89,14 @@ function onSize(event: Event): void {
       v-model="jump"
       type="number"
       min="1"
-      class="h-7 w-16"
+      class="h-[30px] w-16"
       :aria-label="t('tableBrowser.pager.jump')"
       data-testid="tableBrowser.pager.jump"
       @keydown.enter.prevent="go"
     />
     <CommonNativeSelect
       :model-value="String(controller.pageSize.value)"
-      class="h-7 py-0 pr-8 pl-2 text-xs"
+      class="h-[30px] py-0 pr-8 pl-2 text-xs"
       :aria-label="t('tableBrowser.pager.size')"
       data-testid="tableBrowser.pager.size"
       @change="onSize"

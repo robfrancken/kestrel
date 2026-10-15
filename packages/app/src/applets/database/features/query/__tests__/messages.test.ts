@@ -48,3 +48,17 @@ describe('Messages row counts', () => {
     expect(out).toContain('3 rows affected');
   });
 });
+
+describe('running indicator', () => {
+  it('is a static icon, not a looping animation', () => {
+    const tab = {
+      run: shallowRef({ messages: [message({ status: 'running' })] }),
+      jumpToMessage: () => undefined,
+    } as unknown as QueryTab;
+    const i18n = createI18n({ legacy: false, locale: 'en', messages: { en: catalog } });
+    const wrapper = mount(MessagesTab, { props: { tab }, global: { plugins: [i18n] } });
+    expect(wrapper.html()).not.toContain('animate-spin');
+    expect(wrapper.text()).toContain(catalog.query.messages.status.running);
+    wrapper.unmount();
+  });
+});

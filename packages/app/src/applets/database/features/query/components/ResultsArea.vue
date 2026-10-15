@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Pin, PinOff } from '@lucide/vue';
+import { LoaderCircle, Pin, PinOff } from '@lucide/vue';
 import { CommonButton } from '@suite/ui-kit';
 import { computed, onBeforeUnmount, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -47,6 +47,18 @@ const elapsed = computed(() =>
   run.value ? formatDuration(Math.max(0, now.value - run.value.startedAt)) : '',
 );
 
+/** The underline tabs' look (CommonTabs' own, on the keyboard-driven buttons this list keeps). */
+const TAB_CLASS = {
+  active: 'border-selection-bar text-text',
+  idle: 'border-transparent text-text-2',
+} as const;
+
+/** The finished run's dot: success, danger for errors, warning when cancelled. */
+const DOT: Record<string, string> = { ok: 'bg-success', error: 'bg-danger', cancelled: 'bg-warning' };
+
+/** The separator between the status and the duration. */
+const SEP = '·';
+
 const select = (id: string): void => {
   props.tab.flow.select(id);
 };
@@ -67,9 +79,9 @@ function onKey(event: KeyboardEvent): void {
 
 <template>
   <div class="flex h-full min-h-0 flex-col" data-testid="query.resultsArea">
-    <div class="flex h-8 shrink-0 items-center gap-2 border-b px-1">
+    <div class="border-line flex h-9 shrink-0 items-center gap-2 border-b px-2">
       <div
-        class="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto"
+        class="flex h-full min-w-0 flex-1 items-stretch gap-3 overflow-x-auto"
         role="tablist"
         :aria-label="t('query.results.label')"
         @keydown="onKey"
@@ -78,8 +90,8 @@ function onKey(event: KeyboardEvent): void {
           v-for="entry in entries"
           :key="entry.info.resultId"
           variant="ghost"
-          class="h-6 shrink-0 rounded-sm text-xs"
-          :class="active === entry.info.resultId ? 'bg-accent' : ''"
+          class="h-full shrink-0 rounded-none border-b-2 px-1 text-xs hover:bg-transparent"
+          :class="TAB_CLASS[active === entry.info.resultId ? 'active' : 'idle']"
           role="tab"
           :aria-selected="active === entry.info.resultId"
           :tabindex="active === entry.info.resultId ? 0 : -1"
@@ -92,8 +104,8 @@ function onKey(event: KeyboardEvent): void {
         </CommonButton>
         <CommonButton
           variant="ghost"
-          class="h-6 shrink-0 rounded-sm text-xs"
-          :class="active === 'messages' ? 'bg-accent' : ''"
+          class="h-full shrink-0 rounded-none border-b-2 px-1 text-xs hover:bg-transparent"
+          :class="TAB_CLASS[active === 'messages' ? 'active' : 'idle']"
           role="tab"
           :aria-selected="active === 'messages'"
           :tabindex="active === 'messages' ? 0 : -1"
@@ -118,8 +130,9 @@ function onKey(event: KeyboardEvent): void {
         <PinOff v-if="activeEntry.pinned" class="size-3" aria-hidden="true" />
         <Pin v-else class="size-3" aria-hidden="true" />
       </CommonButton>
-      <div class="text-muted-foreground flex shrink-0 items-center gap-2 px-2 text-xs tabular-nums">
+      <div class="text-text-2 text-data flex shrink-0 items-center gap-2 px-2 tabular-nums">
         <template v-if="running">
+          <LoaderCircle class="size-3.5" aria-hidden="true" />
           <span role="status" data-testid="query.results.progress">
             {{
               liveRows === null
@@ -127,16 +140,19 @@ function onKey(event: KeyboardEvent): void {
                 : t('query.results.runningRows', { n: formatCount(liveRows) }, liveRows)
             }}
           </span>
-          <span data-testid="query.results.elapsed">{{ elapsed }}</span>
+          <span class="font-mono" data-testid="query.results.elapsed">{{ elapsed }}</span>
         </template>
-        <span v-else-if="run?.finished" data-testid="query.results.summary">
-          {{
-            t('query.results.summary', {
-              status: t(`query.results.finished.${run.status}`),
-              duration: formatDuration(run.durationMs ?? 0),
-            })
-          }}
-        </span>
+        <template v-else-if="run?.finished">
+          <span
+            class="size-[7px] shrink-0 rounded-full"
+            :class="DOT[run.status] ?? 'bg-neutral'"
+            aria-hidden="true"
+          />
+          <span data-testid="query.results.summary"
+            >{{ t(`query.results.finished.${run.status}`) }}<span class="text-text-3"> {{ SEP }} </span
+            ><span class="font-mono">{{ formatDuration(run.durationMs ?? 0) }}</span></span
+          >
+        </template>
       </div>
     </div>
     <div v-if="tab.failure.value" class="grid gap-2 p-3" data-testid="query.runError">

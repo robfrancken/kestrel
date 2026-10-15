@@ -64,7 +64,7 @@ const setRaw = (sql: string): void => edit((c) => void (c.rawSql = sql));
       :data-testid="`tableBrowser.filters.enabled.${id}`"
       @update:model-value="(on) => edit((c) => void (c.enabled = on === true))"
     />
-    <span v-if="condition.operator === 'raw'" class="text-muted-foreground font-mono text-xs">
+    <span v-if="condition.operator === 'raw'" class="text-text-2 font-mono text-xs">
       {{ t('tableBrowser.filters.raw') }}
     </span>
     <template v-else>

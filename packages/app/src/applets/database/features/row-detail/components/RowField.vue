@@ -177,14 +177,12 @@ async function save(): Promise<void> {
 </script>
 
 <template>
-  <div class="flex flex-col gap-1 border-b px-3 py-2" :data-testid="testId">
+  <div class="flex flex-col gap-1 border-line border-b px-3 py-2" :data-testid="testId">
     <div class="flex items-center gap-2">
       <CommonLabel class="min-w-0 flex-1 truncate font-medium" :for="`${testId}-value`">{{
         column.name
       }}</CommonLabel>
-      <span class="text-muted-foreground font-mono text-xs" :data-testid="`${testId}.type`">{{
-        column.typeName
-      }}</span>
+      <span class="text-text-2 font-mono text-xs" :data-testid="`${testId}.type`">{{ column.typeName }}</span>
       <FkPickButton
         v-if="lookup"
         :row="row"
@@ -193,7 +191,7 @@ async function save(): Promise<void> {
         :value="value"
         @text="commitText"
       />
-      <label class="text-muted-foreground flex items-center gap-1 text-xs">
+      <label class="text-text-2 flex items-center gap-1 text-xs">
         <CommonCheckbox
           :model-value="isNull"
           :disabled="!editable || column.nullable === false"
@@ -203,11 +201,7 @@ async function save(): Promise<void> {
         {{ t('rowDetail.field.null') }}
       </label>
     </div>
-    <p
-      v-if="large"
-      class="text-muted-foreground flex items-center gap-2 text-xs"
-      :data-testid="`${testId}.large`"
-    >
+    <p v-if="large" class="text-text-2 flex items-center gap-2 text-xs" :data-testid="`${testId}.large`">
       {{ t('rowDetail.field.large', { size: new Intl.NumberFormat().format(large.size) }) }}
       <CommonButton
         size="xs"
@@ -261,12 +255,12 @@ async function save(): Promise<void> {
     />
     <p
       v-if="alsoIn.length > 0"
-      class="text-muted-foreground text-xs"
+      class="text-text-2 text-xs"
       :data-testid="`rowDetail.pick.${column.key}.others`"
     >
       {{ t('rowDetail.pick.alsoIn', { keys: alsoIn.join(', ') }) }}
     </p>
-    <p v-if="error" class="text-destructive text-xs" role="alert" :data-testid="`${testId}.error`">
+    <p v-if="error" class="text-danger text-xs" role="alert" :data-testid="`${testId}.error`">
       {{ error }}
     </p>
   </div>
