@@ -63,6 +63,7 @@ export default defineConfig({
         {
           text: 'User guide',
           items: [
+            { text: 'Home', link: '/guide/home' },
             { text: 'Connections and SSH', link: '/guide/connections-and-ssh' },
             { text: 'Navigation', link: '/guide/navigation' },
             { text: 'Data grid and editing', link: '/guide/data-grid' },

@@ -2,9 +2,13 @@
 
 This page takes you from a fresh install to your first open connection, then shows how to reach a production database safely over SSH. If you haven't installed {brand} yet, start with [Install](./install.md).
 
+## Home
+
+When {brand} opens, it shows [Home](./guide/home.md): your Projects, databases, servers and recent activity in one place. The first time, it has nothing to show yet and offers **Add a database connection**. You can come back to it any time with the {brand} mark at the top of the applet rail, or <kbd>⌥⌘0</kbd> on macOS and <kbd>Ctrl+Alt+0</kbd> on Windows and Linux.
+
 ## The welcome view
 
-When {brand} opens, it shows the welcome view: your saved connections, grouped the way you like, with a **Recent** strip of the ones you used last. The first time, it's empty and reads **No connections yet**.
+Click **{applet.database}** in the applet rail (or press <kbd>⌥⌘1</kbd> / <kbd>Ctrl+Alt+1</kbd>) for the welcome view: your saved connections, grouped the way you like, with a **Recent** strip of the ones you used last. The first time, it's empty and reads **No connections yet**.
 
 <DocsScreenshot name="welcome" alt="The welcome view with saved connections in groups and a Recent strip" />
 
