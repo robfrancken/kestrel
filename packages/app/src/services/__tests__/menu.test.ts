@@ -17,6 +17,8 @@ const registry = buildRegistry([
     toggleTheme: () => Promise.resolve(),
     applets: [],
     switchApplet: () => undefined,
+    isHome: () => false,
+    showHome: () => undefined,
     openExternal: () => Promise.resolve(),
     execute: () => Promise.resolve(),
   }),

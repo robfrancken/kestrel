@@ -5,7 +5,8 @@
       "view": "View",
       "tabs": "Tabs",
       "goTo": "Go to",
-      "help": "Help"
+      "help": "Help",
+      "window": "Window"
     },
     "command": {
       "commandPalette": "Show command palette",
@@ -25,7 +26,8 @@
       "toggleRightPanel": "Toggle right panel",
       "toggleBottomPanel": "Toggle bottom panel",
       "toggleTheme": "Toggle light and dark theme",
-      "switchApplet": "Switch applet"
+      "switchApplet": "Switch applet",
+      "home": "Go to Home"
     },
     "menu": {
       "file": "File",
@@ -98,15 +100,20 @@
       "label": "Applets",
       "settings": "Settings"
     },
-    "rail": {
-      "projects": "Projects"
-    },
     "titlebar": {
       "search": "Search or run a command",
       "location": "Location"
     },
     "links": {
       "copied": "Link copied"
+    },
+    "home": {
+      "title": "Home",
+      "empty": {
+        "title": "Nothing here yet",
+        "body": "Add a database connection to get started. Your Projects, servers and recent activity show up here too.",
+        "action": "Add a database connection"
+      }
     }
   }
 }

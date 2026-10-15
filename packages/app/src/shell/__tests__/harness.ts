@@ -74,7 +74,7 @@ export async function mountTestApp(
     ...(options.applets ? { applets: options.applets } : {}),
     catalogs: options.catalogs ?? [fixtureCatalog],
     validateResults: true,
-    connectionId: options.connectionId ?? null,
+    ...(options.connectionId === undefined ? {} : { connectionId: options.connectionId }),
   });
   await flushPromises();
   return {

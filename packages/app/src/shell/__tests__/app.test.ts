@@ -369,8 +369,11 @@ describe('accent (criterion 6)', () => {
 // Design language D3 (§3 item 3), Review Focus 5: the workspace and the welcome view sit on one inset panel inside the
 // frame; tabs carry a selection-bar underline.
 describe('inset panel and tabs', () => {
-  it('puts the welcome view on the inset panel', async () => {
+  it('puts Home and the welcome view on the inset panel', async () => {
     app = await mountTestApp();
+    expect(byTestId('shell.inset')?.querySelector('[data-testid="shell.home"]')).not.toBeNull();
+    await app.shell.commands.execute('app.switchApplet', { appletId: 'database' });
+    await settle();
     const inset = byTestId('shell.inset');
     expect(inset?.className).toContain('bg-surface-2');
     expect(inset?.querySelector('[data-testid="shell.welcome"]')).not.toBeNull();

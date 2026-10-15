@@ -125,6 +125,10 @@ export function createShell(options: ShellOptions): Shell {
           ),
         applets,
         switchApplet,
+        isHome: () => workspace.home,
+        showHome: () => {
+          workspace.home = true;
+        },
         openExternal: (url) => platform.openExternal(url),
         // Called only once the shell is built, when a command runs.
         execute: (id, args) => commands.execute(id, args),

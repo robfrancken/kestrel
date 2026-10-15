@@ -1,10 +1,20 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, describe, expect, it } from 'vitest';
+import { defineComponent, h } from 'vue';
 
 import { createHomeSections, leaveHomeOnActivation } from '../home';
 import { useWorkspaceStore } from '../stores/workspace';
-import type { HomeSectionDefinition } from '../types';
-import { CONNECTION_IDS, mountTestApp, openConnection, settle, type TestApp } from './harness';
+import { defineFeature, type HomeSectionDefinition } from '../types';
+import { fixtureCatalog, fixtureFeature } from './fixtures/everything';
+import {
+  byTestId,
+  CONNECTION_IDS,
+  mountTestApp,
+  openConnection,
+  settle,
+  waitFor,
+  type TestApp,
+} from './harness';
 
 // Home (home design §2): the sections features contribute, and the window's start screen.
 
@@ -156,5 +166,192 @@ describe('the start screen', () => {
     expect(app.shell.home.list.map((s) => s.id)).toEqual(['projects']);
     remove();
     expect(app.shell.home.list).toEqual([]);
+  });
+});
+
+describe('the Home view', () => {
+  let app: TestApp | null = null;
+  afterEach(() => {
+    app?.unmount();
+    app = null;
+  });
+
+  const key = (k: string, code: string): void => {
+    // Mod is Ctrl in happy-dom (its user agent isn't a Mac).
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { key: k, code, ctrlKey: true, altKey: true, bubbles: true, cancelable: true }),
+    );
+  };
+  const away = defineComponent({
+    props: { navigateAway: { type: Function, required: true } },
+    setup: (props) => () =>
+      h('button', { 'data-testid': 'test.away', onClick: () => (props.navigateAway as () => void)() }, 'Away'),
+  });
+  const body = (text: string) => defineComponent({ setup: () => () => h('p', { 'data-testid': `test.${text}` }, text) });
+  const catalog = {
+    test: { projects: 'Projects', databases: 'Databases', hidden: 'Hidden', none: 'No databases yet', add: 'Add' },
+  };
+
+  /** Mounts the app with sections a test feature adds in its setup. */
+  const withSections = (sections: HomeSectionDefinition[]) =>
+    mountTestApp({
+      features: [
+        fixtureFeature,
+        defineFeature({
+          id: 'sections',
+          setup: (ctx) => {
+            const removes = sections.map((s) => ctx.home.section(s));
+            return () => removes.forEach((remove) => remove());
+          },
+        }),
+      ],
+      catalogs: [fixtureCatalog, catalog],
+    });
+
+  it('is the start screen: the main region, its heading and the breadcrumb say Home', async () => {
+    app = await mountTestApp();
+    expect(byTestId('shell.home')).not.toBeNull();
+    expect(document.querySelector('main')?.getAttribute('aria-label')).toBe('Home');
+    expect(byTestId('shell.home')?.querySelector('h1')?.textContent).toBe('Home');
+    expect(byTestId('shell.titlebar.crumb.home')?.textContent?.trim()).toBe('Home');
+    expect(byTestId('shell.titlebar.crumb.applet')).toBeNull();
+  });
+
+  it('shows the sections in order, each with its heading, and skips one whose when() is false', async () => {
+    app = await withSections([
+      { ...section('databases', 20), title: 'test.databases', component: () => Promise.resolve(body('db')) },
+      { ...section('projects', 10), title: 'test.projects', component: () => Promise.resolve(body('pr')) },
+      { ...section('hidden', 5), title: 'test.hidden', when: () => false },
+    ]);
+    await waitFor('test.db');
+    const sections = [...document.querySelectorAll('[data-testid^="home.section."]')].filter((el) =>
+      /^home\.section\.[a-z-]+$/.test(el.getAttribute('data-testid') ?? ''),
+    );
+    expect(sections.map((el) => el.getAttribute('data-testid'))).toEqual([
+      'home.section.projects',
+      'home.section.databases',
+    ]);
+    expect(sections.map((el) => el.querySelector('h2')?.textContent)).toEqual(['Projects', 'Databases']);
+    expect(byTestId('home.section.projects')?.getAttribute('aria-labelledby')).toBe(
+      byTestId('home.section.projects')?.querySelector('h2')?.id,
+    );
+  });
+
+  it("shows an empty section's line and keeps its action", async () => {
+    const runs: string[] = [];
+    app = await withSections([
+      { ...section('projects', 10), title: 'test.projects', component: () => Promise.resolve(body('pr')) },
+      {
+        ...section('databases', 20),
+        title: 'test.databases',
+        empty: () => true,
+        emptyText: 'test.none',
+        action: { label: 'test.add', run: () => void runs.push('add') },
+      },
+    ]);
+    await waitFor('test.pr');
+    expect(byTestId('home.section.databases.empty')?.textContent).toBe('No databases yet');
+    const action = byTestId('home.action.databases');
+    expect(action?.textContent?.trim()).toBe('Add');
+    action?.click();
+    expect(runs).toEqual(['add']);
+  });
+
+  it('shows one sentence and one action when every section is empty', async () => {
+    const created: string[] = [];
+    app = await withSections([{ ...section('databases', 20), empty: () => true }]);
+    expect(byTestId('home.empty')).not.toBeNull();
+    expect(byTestId('home.section.databases')).toBeNull();
+    // Without connections.new there is nothing to offer.
+    expect(byTestId('home.empty')?.querySelector('[data-testid="shared.emptyState.action"]')).toBeNull();
+    app.unmount();
+    app = await mountTestApp({
+      features: [
+        fixtureFeature,
+        defineFeature({
+          id: 'connections',
+          commands: [{ id: 'connections.new', title: 'test.add', run: () => void created.push('new') }],
+          setup: (ctx) => ctx.home.section({ ...section('databases', 20), empty: () => true }),
+        }),
+      ],
+      catalogs: [fixtureCatalog, catalog],
+    });
+    const action = byTestId('home.empty')?.querySelector<HTMLElement>('[data-testid="shared.emptyState.action"]');
+    expect(action?.textContent?.trim()).toBe('Add a database connection');
+    action?.click();
+    await settle();
+    expect(created).toEqual(['new']);
+  });
+
+  it('leaves Home through navigateAway', async () => {
+    app = await withSections([{ ...section('projects', 10), component: () => Promise.resolve(away) }]);
+    (await waitFor('test.away')).click();
+    await settle();
+    expect(app.shell.workspace.home).toBe(false);
+    expect(byTestId('shell.home')).toBeNull();
+  });
+
+  it('makes the mark the Home tile: current while Home shows, and it opens Home', async () => {
+    app = await mountTestApp();
+    const tile = byTestId('shell.rail.home');
+    expect(tile?.tagName).toBe('BUTTON');
+    expect(tile?.getAttribute('aria-label')).toBe('Home');
+    expect(tile?.getAttribute('aria-current')).toBe('page');
+    expect(tile?.className).toContain('bg-accent-soft');
+    expect(tile?.querySelector('[data-testid="shell.rail.marker"]')).not.toBeNull();
+    expect(tile?.querySelector('[data-testid="shell.rail.mark"]')).not.toBeNull();
+    expect(byTestId('shell.switcher.database')?.getAttribute('aria-current')).toBeNull();
+
+    byTestId('shell.switcher.database')?.click();
+    await settle();
+    expect(app.shell.workspace.home).toBe(false);
+    expect(byTestId('shell.switcher.database')?.getAttribute('aria-current')).toBe('page');
+    expect(byTestId('shell.rail.home')?.getAttribute('aria-current')).toBeNull();
+
+    byTestId('shell.rail.home')?.click();
+    await settle();
+    expect(app.shell.workspace.home).toBe(true);
+  });
+
+  it('goes Home with Ctrl+Alt+0 and back with Ctrl+Alt+1, even with one applet', async () => {
+    app = await mountTestApp();
+    key('1', 'Digit1');
+    await settle();
+    expect(app.shell.workspace.home).toBe(false);
+    key('0', 'Digit0');
+    await settle();
+    expect(app.shell.workspace.home).toBe(true);
+    // On Home, Go to Home is a no-op and isn't offered; the applet is.
+    expect(app.shell.commands.enabled('shell.home')).toBe(false);
+    const offered = app.shell.commands.paletteCommands().map((c) => c.id);
+    expect(offered).not.toContain('shell.home');
+    expect(offered).toContain('app.goToApplet.database');
+    key('1', 'Digit1');
+    await settle();
+    expect(app.shell.commands.paletteCommands().map((c) => c.id)).toContain('shell.home');
+  });
+
+  it('keeps the applet mounted behind Home, so nothing is lost', async () => {
+    // Review Focus 2 (unit half).
+    app = await mountTestApp();
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    app.shell.tabs.open({
+      type: 'fixture.note',
+      title: 'n',
+      connectionId: CONNECTION_IDS.localSqlite,
+      pinned: false,
+      payload: { text: 'kept' },
+    });
+    const tab = await waitFor('fixture.tab.body');
+    await app.shell.commands.execute('shell.home');
+    await settle();
+    expect(byTestId('shell.home')).not.toBeNull();
+    expect(tab.isConnected).toBe(true);
+    expect(byTestId('shell.workspace')?.closest<HTMLElement>('[data-testid="shell.applet.view"]')?.style.display).toBe(
+      'none',
+    );
+    await app.shell.commands.execute('app.switchApplet', { appletId: 'database' });
+    await settle();
+    expect(byTestId('fixture.tab.body')).toBe(tab);
   });
 });
