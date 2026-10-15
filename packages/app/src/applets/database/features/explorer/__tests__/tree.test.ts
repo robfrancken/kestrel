@@ -390,29 +390,27 @@ describe('design language rows', () => {
   });
 });
 
-describe('filter box keycap', () => {
-  it('shows no keycap while explorer.filter has no shortcut', async () => {
+describe('filter box', () => {
+  // D4 final review, items 7 and 8: no command focuses the filter, so it shows no keycap and keeps no room for one;
+  // it is one row tall (31 / 36 px with the density).
+  it('is one row tall, with no keycap and no room kept for one', async () => {
     app = await mountExplorer();
     await openInExplorer(app, CONNECTION_IDS.prodEu);
-    await waitFor('explorer.filter');
-    expect(byTestId('shared.shortcut.explorer.filter')).toBeNull();
+    const filter = await waitFor('explorer.filter');
+    expect(filter.className).toContain('h-[var(--suite-row-height)]');
+    expect(filter.className).not.toMatch(/\bh-\[\d/);
+    expect(filter.className).not.toContain('pr-12');
+    expect(byTestId('explorer.panel')?.querySelector('[data-testid^="shared.shortcut."]')).toBeNull();
   });
+});
 
-  it('shows the shortcut at the right when the command has one', async () => {
-    const focus = defineFeature({
-      id: 'filter-fixture',
-      commands: [
-        {
-          id: 'explorer.filter',
-          title: 'fixture.hello',
-          keybinding: { key: 'Mod+Alt+F' },
-          run: () => undefined,
-        },
-      ],
-    });
-    app = await mountExplorer({ features: [{ feature: focus, applet: 'database' }] });
+describe('group rows', () => {
+  it('size their count from the UI font size, as the status pill does', async () => {
+    app = await mountExplorer();
     await openInExplorer(app, CONNECTION_IDS.prodEu);
-    await waitFor('explorer.filter');
-    await eventually(() => expect(byTestId('shared.shortcut.explorer.filter')).not.toBeNull());
+    const group = await waitFor('explorer.node.group.public.view');
+    const count = group.querySelector('.tabular-nums');
+    expect(count?.textContent).toBe('2');
+    expect(count?.className).toContain('text-[calc(var(--suite-ui-font-size)*11.5/13)]');
   });
 });

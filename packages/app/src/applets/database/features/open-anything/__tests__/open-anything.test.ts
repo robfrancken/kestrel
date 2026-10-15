@@ -269,6 +269,15 @@ describe('on the shared palette frame', () => {
     expect(item(staging)?.querySelector('[data-testid="shared.engineIcon.mysql"]')).not.toBeNull();
   });
 
+  it("names each connection's host or file and its environment", async () => {
+    app = await mount();
+    await openPalette();
+    const subtitle = (id: string): string | null | undefined =>
+      item(`connection.${id}`)?.querySelector('span.truncate.text-xs')?.textContent;
+    expect(subtitle(CONNECTION_IDS.prodEu)).toBe('db-eu-private.internal · Production');
+    expect(subtitle(CONNECTION_IDS.localSqlite)).toBe('~/Projects/shop/local.sqlite · Local');
+  });
+
   it('lists recent objects first, in their own group, while the query is empty', async () => {
     app = await mount(['tableBrowser.open']);
     await openConnection(app, CONNECTION_IDS.prodEu);
@@ -367,12 +376,18 @@ describe('on the shared palette frame', () => {
   it('lets the input take the keys once it has focus', async () => {
     app = await mount();
     await openPalette();
+    // The typeahead holds keys (in the window's capture phase) only until the input has focus; afterwards a key is
+    // the input's to handle: nothing cancels it on the way.
+    input().blur();
+    await flushPromises();
+    const held = new KeyboardEvent('keydown', { key: 'x', bubbles: true, cancelable: true });
+    document.body.dispatchEvent(held);
+    expect(held.defaultPrevented).toBe(true);
     input().focus();
     await flushPromises();
-    // The typeahead holds keys only until the input has focus; afterwards a key is the input's to handle.
-    input().dispatchEvent(new KeyboardEvent('keydown', { key: 'x', bubbles: true, cancelable: true }));
-    await flushPromises();
-    expect(input().value).toBe('');
+    const passed = new KeyboardEvent('keydown', { key: 'y', bubbles: true, cancelable: true });
+    input().dispatchEvent(passed);
+    expect(passed.defaultPrevented).toBe(false);
   });
 });
 

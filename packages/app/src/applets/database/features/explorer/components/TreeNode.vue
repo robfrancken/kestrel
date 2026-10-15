@@ -95,7 +95,9 @@ const runs = computed(() =>
     </template>
     <template v-else-if="row.type === 'group'">
       <span class="truncate">{{ t(`explorer.kind.${row.kind}`) }}</span>
-      <span class="text-text-3 ml-auto text-[11.5px] tabular-nums">{{ numbers.format(row.count) }}</span>
+      <span class="text-text-3 ml-auto text-[calc(var(--suite-ui-font-size)*11.5/13)] tabular-nums">{{
+        numbers.format(row.count)
+      }}</span>
     </template>
     <template v-else-if="row.type === 'object'">
       <span class="truncate" :title="row.node.comment">

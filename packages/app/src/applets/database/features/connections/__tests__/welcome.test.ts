@@ -124,6 +124,13 @@ describe('the tree', () => {
     expect(byTestId('connections.tree.noMatches')).not.toBeNull();
   });
 
+  it('has a search box one row tall (31 / 36 px with the density)', async () => {
+    app = await mountConnections();
+    const search = await waitFor('connections.welcome.search');
+    expect(search.className).toContain('h-[var(--suite-row-height)]');
+    expect(search.className).not.toMatch(/\bh-\[\d/);
+  });
+
   it('shows recently used connections in a strip, newest first', async () => {
     app = await mountConnections();
     const strip = await waitFor('connections.recent');

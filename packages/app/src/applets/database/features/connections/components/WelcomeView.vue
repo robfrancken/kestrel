@@ -115,7 +115,7 @@ function drop(target: TreeRow, position: DropPosition): void {
         <Search class="text-text-3 absolute top-1/2 left-2.5 size-[13px] -translate-y-1/2" />
         <CommonInput
           v-model="tree.query"
-          class="h-[31px] pl-8"
+          class="h-[var(--suite-row-height)] pl-8"
           type="search"
           :placeholder="t('connections.welcome.search')"
           :aria-label="t('connections.welcome.search')"

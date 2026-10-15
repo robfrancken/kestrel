@@ -87,6 +87,12 @@ const KIND_ICONS: Partial<Record<ObjectKind, Component>> = {
   type: Shapes,
 };
 
+/** A connection's subtitle: where it is (its host or file) and its environment, so production stands out here too. */
+function connectionSubtitle(place: string | null, environment: string): string {
+  const name = t(`shell.environment.${environment}`);
+  return place ? t('openAnything.connectionSubtitle', { place, environment: name }) : name;
+}
+
 /** A connection's engine mark for its icon tile: one component per engine, so a tile never remounts. */
 const engineMarks = new Map<EngineId, Component>();
 function engineMark(engine: EngineId): Component {
@@ -327,7 +333,7 @@ const items = computed<Item[]>(() => {
       key: `connection.${entry.id}`,
       group: 'connections',
       label: entry.name,
-      subtitle: entry.host || entry.file || null,
+      subtitle: connectionSubtitle(entry.host || entry.file, entry.environment),
       icon: engineMark(entry.engine),
       highlights: match.indexes,
       modified: 'newWindow',
