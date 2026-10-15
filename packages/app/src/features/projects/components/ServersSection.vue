@@ -9,7 +9,7 @@ import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import { useShell } from '#app/shell/use-shell';
 import { attempt } from '../composables/actions';
-import { serverUses, testServer, type TestOutcome } from '../composables/servers';
+import { serverAddress, serverUses, testServer, type TestOutcome } from '../composables/servers';
 import { useServersStore } from '../stores/servers';
 import { useProjectsUiStore } from '../stores/ui';
 import ServerTestOutcome from './ServerTestOutcome.vue';
@@ -58,7 +58,6 @@ const outcomeOf = (serverId: string): TestOutcome | null => {
   const outcome = tests.value[serverId];
   return outcome === undefined || outcome === 'running' ? null : outcome;
 };
-const address = (s: Server): string => `${s.user ? `${s.user}@` : ''}${s.host}:${s.port}`;
 </script>
 
 <template>
@@ -90,7 +89,7 @@ const address = (s: Server): string => `${s.user ? `${s.user}@` : ''}${s.host}:$
           <div class="min-w-0 flex-1">
             <p class="truncate text-sm font-medium">{{ server.name }}</p>
             <p class="text-muted-foreground truncate font-mono text-xs">
-              {{ address(server) }}
+              {{ serverAddress(server) }}
               <span v-if="server.jumpHosts.length > 0">{{
                 t('projects.servers.jumps', { count: server.jumpHosts.length }, server.jumpHosts.length)
               }}</span>

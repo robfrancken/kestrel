@@ -236,6 +236,25 @@
         "branchRun": "Branch run",
         "snapshotRestore": "Snapshot restore"
       }
+    },
+    "home": {
+      "projects": {
+        "title": "Projects",
+        "empty": "No Projects yet.",
+        "new": "New project",
+        "active": "Active",
+        "databases": "{count} database | {count} databases",
+        "servers": "{count} server | {count} servers",
+        "counts": "{databases} · {servers}"
+      },
+      "servers": {
+        "title": "Servers",
+        "empty": "No servers yet.",
+        "add": "Add server"
+      },
+      "activity": {
+        "title": "Recent activity"
+      }
     }
   }
 }
