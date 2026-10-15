@@ -1,6 +1,7 @@
 import { suiteError } from '@suite/contracts';
 import { shallowRef, watch } from 'vue';
 
+import { byOrder } from './registry';
 import type { useWorkspaceStore } from './stores/workspace';
 import type { HomeSectionDefinition, HomeService } from './types';
 
@@ -15,9 +16,6 @@ export interface HomeSections extends HomeService {
 
 const SECTION_ID = /^[a-z][a-z0-9-]*$/;
 
-const byOrder = (a: HomeSectionDefinition, b: HomeSectionDefinition): number =>
-  a.order - b.order || a.id.localeCompare(b.id);
-
 export function createHomeSections(): HomeSections {
   const sections = shallowRef<readonly HomeSectionDefinition[]>([]);
   return {
@@ -26,7 +24,10 @@ export function createHomeSections(): HomeSections {
     },
     section(definition) {
       if (!SECTION_ID.test(definition.id))
-        throw suiteError('INTERNAL', `Home section id "${definition.id}" must be lowercase letters, digits and hyphens`);
+        throw suiteError(
+          'INTERNAL',
+          `Home section id "${definition.id}" must be lowercase letters, digits and hyphens`,
+        );
       if (sections.value.some((s) => s.id === definition.id))
         throw suiteError('INTERNAL', `Duplicate Home section "${definition.id}"`);
       sections.value = [...sections.value, definition].sort(byOrder);
