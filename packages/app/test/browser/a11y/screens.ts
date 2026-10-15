@@ -70,6 +70,13 @@ export interface Screen {
 
 export const SCREENS: Screen[] = [
   {
+    name: 'home',
+    open: async (page) => {
+      await page.keyboard.press('ControlOrMeta+Alt+0');
+      await expect(page.locator('[data-testid^="home.card.connection."]').first()).toBeVisible();
+    },
+  },
+  {
     name: 'welcome',
     open: async (page) => {
       await expect(page.getByTestId('connections.welcome')).toBeVisible();

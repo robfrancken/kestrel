@@ -3,11 +3,12 @@ import { expect, test, type Page } from '@playwright/test';
 import {
   cssColor,
   expectArrowKeysKeepHighlightInView,
+  leaveHome,
+  type MockApp,
   openApp,
   openPalette,
   runFromPalette,
   startMockApp,
-  type MockApp,
 } from './_harness';
 import { openConnection, openSqlite, openTable, PROD_EU } from './a11y/screens';
 
@@ -39,6 +40,7 @@ test('loads mock mode, runs commands from the palette, and switches theme', asyn
 
   // The setting persists through the mock's localStorage.
   await page.reload();
+  await leaveHome(page);
   await expect(page.locator('html')).toHaveClass(/dark/);
   await runFromPalette(page, 'toggle theme');
   await expect(page.locator('html')).not.toHaveClass(/dark/);
@@ -199,38 +201,32 @@ for (const [theme, kind] of [
   ['graphite', 'dark'],
   ['graphite-light', 'light'],
 ] as const) {
-  test(`the rail and its mark, decorative and as the Projects button (${theme})`, async ({
-    page,
-  }, testInfo) => {
+  test(`the rail and its mark, the Home tile (${theme})`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.emulateMedia({ colorScheme: kind, reducedMotion: 'reduce' });
     const pick = kind === 'dark' ? 'appearance.darkTheme' : 'appearance.lightTheme';
     const settings = { 'appearance.theme': kind, [pick]: theme } as const;
-    // One applet: the rail still shows, with the mark at its top (maintainer, 2026-10-15).
-    await openApp(page, app, { settings });
-    const mark = page.getByTestId('shell.rail.mark');
-    await expect(mark).toBeVisible();
-    await expect(mark).toHaveAttribute('aria-hidden', 'true');
-    await expect(page.getByTestId('shell.rail.home')).toHaveCount(0);
+    // One applet: the rail still shows, with the mark at its top (maintainer, 2026-10-15), which is Home's tile.
+    await openApp(page, app, { settings, home: true });
+    const home = page.getByTestId('shell.rail.home');
+    await expect(home.getByTestId('shell.rail.mark')).toBeVisible();
+    await expect(home).toHaveAttribute('aria-current', 'page');
+    await expect(home).toHaveAccessibleName('Home');
+    await expect(page.getByTestId('shell.switcher.database')).not.toHaveAttribute('aria-current', 'page');
+    await page.screenshot({
+      path: testInfo.outputPath(`rail-${theme}-home-zoom.png`),
+      clip: { x: 0, y: 0, width: 360, height: 220 },
+    });
+    await page.getByTestId('shell.switcher.database').click();
     await expect(page.getByTestId('shell.switcher.database')).toHaveAttribute('aria-current', 'page');
+    await expect(home).not.toHaveAttribute('aria-current', 'page');
     await page.screenshot({ path: testInfo.outputPath(`rail-${theme}.png`) });
     await page.screenshot({
       path: testInfo.outputPath(`rail-${theme}-zoom.png`),
       clip: { x: 0, y: 0, width: 360, height: 220 },
     });
-
-    // With labs.projects on it is a button with the brand's name that opens the Projects overview.
-    await openApp(page, app, { scenario: 'projects', settings: { ...settings, 'labs.projects': true } });
-    const home = page.getByTestId('shell.rail.home');
-    await expect(home).toBeVisible();
-    await home.hover();
-    await expect(page.getByText('Projects', { exact: true }).first()).toBeVisible();
-    await page.screenshot({
-      path: testInfo.outputPath(`rail-${theme}-projects-zoom.png`),
-      clip: { x: 0, y: 0, width: 360, height: 220 },
-    });
     await home.click();
-    await expect(page.getByTestId('projects.overview')).toBeVisible();
+    await expect(page.getByTestId('shell.home')).toBeVisible();
   });
 }
 
@@ -292,6 +288,7 @@ test('the inset panel: the sidebar, right and bottom panels resize and keep thei
   await page.waitForTimeout(1500);
   await page.reload();
   await expect(page.getByTestId('shell.root')).toBeVisible();
+  await leaveHome(page);
   if ((await page.getByTestId('shell.sidebar').count()) === 0) await openSqlite(page);
   await expect.poll(async () => (await size(page, 'shell.sidebar')).width).toBe(after.sidebar);
   await expect.poll(async () => (await size(page, 'shell.panel.right')).width).toBe(after.right);

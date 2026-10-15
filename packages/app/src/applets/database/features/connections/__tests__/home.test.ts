@@ -53,19 +53,24 @@ describe('the Databases section', () => {
     const config = app.shell.connections.byId(localSqlite);
     expect(card.textContent).toContain(config?.name);
     expect(card.querySelector('svg')).not.toBeNull();
-    expect(card.querySelector(`[data-testid="shared.environmentBadge.${config?.environment}"]`)).not.toBeNull();
+    expect(
+      card.querySelector(`[data-testid="shared.environmentBadge.${config?.environment}"]`),
+    ).not.toBeNull();
     expect(byTestId('home.section.databases')?.querySelector('h2')?.textContent?.trim()).toBe('Databases');
   });
 
   it('puts recently opened connections first, newest first, then the rest by name', async () => {
     app = await mountConnections();
-    seed(app, 4, (i) =>
-      [
-        { name: 'delta' },
-        { name: 'alpha' },
-        { name: 'old', lastUsedAt: '2026-01-01T00:00:00.000Z' },
-        { name: 'new', lastUsedAt: '2026-10-01T00:00:00.000Z' },
-      ][i] ?? {},
+    seed(
+      app,
+      4,
+      (i) =>
+        [
+          { name: 'delta' },
+          { name: 'alpha' },
+          { name: 'old', lastUsedAt: '2026-01-01T00:00:00.000Z' },
+          { name: 'new', lastUsedAt: '2026-10-01T00:00:00.000Z' },
+        ][i] ?? {},
     );
     await settle();
     expect(cardIds()).toEqual(['c03', 'c02', 'c01', 'c00']);
@@ -100,7 +105,8 @@ describe('the Databases section', () => {
     app = await mountConnections();
     (await waitFor(`home.card.connection.${localSqlite}`)).click();
     const current = app;
-    for (let i = 0; i < 100 && current.shell.workspace.activeConnectionId !== localSqlite; i++) await settle(10);
+    for (let i = 0; i < 100 && current.shell.workspace.activeConnectionId !== localSqlite; i++)
+      await settle(10);
     await settle();
     expect(app.shell.workspace.activeConnectionId).toBe(localSqlite);
     expect(app.shell.workspace.home).toBe(false);

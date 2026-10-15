@@ -179,17 +179,35 @@ describe('the Home view', () => {
   const key = (k: string, code: string): void => {
     // Mod is Ctrl in happy-dom (its user agent isn't a Mac).
     document.dispatchEvent(
-      new KeyboardEvent('keydown', { key: k, code, ctrlKey: true, altKey: true, bubbles: true, cancelable: true }),
+      new KeyboardEvent('keydown', {
+        key: k,
+        code,
+        ctrlKey: true,
+        altKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
     );
   };
   const away = defineComponent({
     props: { navigateAway: { type: Function, required: true } },
     setup: (props) => () =>
-      h('button', { 'data-testid': 'test.away', onClick: () => (props.navigateAway as () => void)() }, 'Away'),
+      h(
+        'button',
+        { 'data-testid': 'test.away', onClick: () => (props.navigateAway as () => void)() },
+        'Away',
+      ),
   });
-  const body = (text: string) => defineComponent({ setup: () => () => h('p', { 'data-testid': `test.${text}` }, text) });
+  const body = (text: string) =>
+    defineComponent({ setup: () => () => h('p', { 'data-testid': `test.${text}` }, text) });
   const catalog = {
-    test: { projects: 'Projects', databases: 'Databases', hidden: 'Hidden', none: 'No databases yet', add: 'Add' },
+    test: {
+      projects: 'Projects',
+      databases: 'Databases',
+      hidden: 'Hidden',
+      none: 'No databases yet',
+      add: 'Add',
+    },
   };
 
   /** Mounts the app with sections a test feature adds in its setup. */
@@ -276,7 +294,9 @@ describe('the Home view', () => {
       ],
       catalogs: [fixtureCatalog, catalog],
     });
-    const action = byTestId('home.empty')?.querySelector<HTMLElement>('[data-testid="shared.emptyState.action"]');
+    const action = byTestId('home.empty')?.querySelector<HTMLElement>(
+      '[data-testid="shared.emptyState.action"]',
+    );
     expect(action?.textContent?.trim()).toBe('Add a database connection');
     action?.click();
     await settle();
@@ -347,9 +367,9 @@ describe('the Home view', () => {
     await settle();
     expect(byTestId('shell.home')).not.toBeNull();
     expect(tab.isConnected).toBe(true);
-    expect(byTestId('shell.workspace')?.closest<HTMLElement>('[data-testid="shell.applet.view"]')?.style.display).toBe(
-      'none',
-    );
+    expect(
+      byTestId('shell.workspace')?.closest<HTMLElement>('[data-testid="shell.applet.view"]')?.style.display,
+    ).toBe('none');
     await app.shell.commands.execute('app.switchApplet', { appletId: 'database' });
     await settle();
     expect(byTestId('fixture.tab.body')).toBe(tab);

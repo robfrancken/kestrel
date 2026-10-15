@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { openApp, openPalette, startMockApp, type MockApp } from './_harness';
+import { leaveHome, type MockApp, openApp, openPalette, startMockApp } from './_harness';
 
 // Suite integration I4 (§5.1, §5.6), Review Focus 3, and design language D3: the pickers behind labs.projects in the
 // always-shown title bar, in a narrow window, and the accent following the environment. Light and dark screenshots go
@@ -21,6 +21,7 @@ async function withProjects(page: Page): Promise<void> {
     localStorage.setItem('suite.mock.v1.projects.settings', JSON.stringify({ 'labs.projects': true })),
   );
   await page.reload();
+  await leaveHome(page);
   await expect(page.getByTestId('projects.picker.trigger')).toBeVisible();
 }
 

@@ -19,7 +19,10 @@ const projects = useProjectsStore();
 const ui = useProjectsUiStore();
 
 const what = (event: TimelineEvent): string =>
-  [t(`projects.timeline.kind.${event.kind}`), event.outcome ? t(`projects.timeline.outcome.${event.outcome}`) : '']
+  [
+    t(`projects.timeline.kind.${event.kind}`),
+    event.outcome ? t(`projects.timeline.outcome.${event.outcome}`) : '',
+  ]
     .filter((part) => part !== '')
     .join(' · ');
 const rows = computed(() =>
@@ -48,7 +51,11 @@ const rows = computed(() =>
       <span class="text-text-2 truncate text-xs">{{ row.what }}</span>
       <span class="text-text-2 flex min-w-0 flex-wrap items-center gap-1.5 text-xs">
         <span class="truncate">{{ row.project }}</span>
-        <EnvironmentBadge v-if="row.environment" :environment="row.environment.tag" :label="row.environment.name" />
+        <EnvironmentBadge
+          v-if="row.environment"
+          :environment="row.environment.tag"
+          :label="row.environment.name"
+        />
         <time class="ml-auto" :datetime="row.event.at">{{ row.when }}</time>
       </span>
     </HomeCard>

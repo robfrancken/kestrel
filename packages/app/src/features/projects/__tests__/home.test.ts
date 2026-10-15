@@ -1,7 +1,8 @@
-import type { CoreClient, Project, TimelineEvent, TimelineFilter } from '@suite/contracts';
+import type { Project, TimelineEvent, TimelineFilter } from '@suite/contracts';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { CoreClient } from '#app/shell/types';
 import { useActivityStore } from '../stores/activity';
 import { useProjectsStore } from '../stores/projects';
 import { useProjectsUiStore } from '../stores/ui';
@@ -71,7 +72,9 @@ describe('the Projects section', () => {
   it('marks a Project whose folder is missing', async () => {
     // Review Focus 4.
     app = await mountProjects();
-    expect((await waitFor(`home.card.project.${PROJECT_IDS.oldShop}`)).textContent).toContain('Folder missing');
+    expect((await waitFor(`home.card.project.${PROJECT_IDS.oldShop}`)).textContent).toContain(
+      'Folder missing',
+    );
   });
 
   it("leaves the counts out when a Project can't be resolved", async () => {
@@ -140,7 +143,7 @@ describe('the Servers section', () => {
 });
 
 describe('the Recent activity section', () => {
-  it("lists the newest events across Projects, newest first, with where and when", async () => {
+  it('lists the newest events across Projects, newest first, with where and when', async () => {
     app = await mountProjects();
     await until(() => ids('event').length === SEEDED.length);
     expect(ids('event')).toEqual(SEEDED);
@@ -220,7 +223,18 @@ describe('the activity store', () => {
       },
     } as unknown as CoreClient;
     await store.load(core, [project('a'), project('b'), project('c')]);
-    expect(store.events.map((e) => e.id)).toEqual(['c0', 'a0', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'c1']);
+    expect(store.events.map((e) => e.id)).toEqual([
+      'c0',
+      'a0',
+      'a1',
+      'a2',
+      'a3',
+      'a4',
+      'a5',
+      'a6',
+      'a7',
+      'c1',
+    ]);
     store.add(event('newest', 'a', '2026-10-10T00:00:00.000Z'));
     expect(store.events).toHaveLength(10);
     expect(store.events[0]?.id).toBe('newest');

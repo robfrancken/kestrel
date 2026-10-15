@@ -48,7 +48,11 @@ async function load(): Promise<void> {
   if (mine !== generation) return;
   counts.value = Object.fromEntries(found.filter((entry): entry is [string, Counts] => entry[1] !== null));
 }
-watch(() => [store.projects, store.revision], () => void load(), { immediate: true });
+watch(
+  () => [store.projects, store.revision],
+  () => void load(),
+  { immediate: true },
+);
 
 const countText = (c: Counts): string =>
   t('projects.home.projects.counts', {
@@ -73,7 +77,9 @@ const isActive = (project: Project): boolean => store.active?.project.id === pro
           t('projects.home.projects.active')
         }}</span>
       </span>
-      <span class="text-text-2 truncate font-mono text-xs" :title="project.rootPath">{{ project.rootPath }}</span>
+      <span class="text-text-2 truncate font-mono text-xs" :title="project.rootPath">{{
+        project.rootPath
+      }}</span>
       <span class="flex flex-wrap gap-1">
         <EnvironmentBadge
           v-for="environment in project.environments"

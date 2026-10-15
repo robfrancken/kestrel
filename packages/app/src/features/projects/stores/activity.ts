@@ -21,12 +21,10 @@ export const useActivityStore = defineStore('projects.activity', () => {
     const mine = ++generation;
     const pages = await Promise.all(
       projects.map((project) =>
-        core.timeline
-          .list({ projectId: project.id, filter: {}, cursor: null, limit: HOME_ACTIVITY })
-          .then(
-            (page) => page.events,
-            () => [],
-          ),
+        core.timeline.list({ projectId: project.id, filter: {}, cursor: null, limit: HOME_ACTIVITY }).then(
+          (page) => page.events,
+          () => [],
+        ),
       ),
     );
     // A newer load (the Projects changed meanwhile) owns the list now.
