@@ -106,12 +106,12 @@ function onOpenChange(open: boolean): void {
 
       <CommonDialogFooter>
         <template v-if="step === 'summary'">
-          <CommonButton data-testid="import-connections.done" @click="emit('close')">
+          <CommonButton variant="default" data-testid="import-connections.done" @click="emit('close')">
             {{ t('import-connections.done') }}
           </CommonButton>
         </template>
         <template v-else>
-          <CommonButton variant="ghost" data-testid="import-connections.cancel" @click="emit('close')">
+          <CommonButton variant="outline" data-testid="import-connections.cancel" @click="emit('close')">
             {{ t('import-connections.cancel') }}
           </CommonButton>
           <CommonButton
@@ -125,6 +125,7 @@ function onOpenChange(open: boolean): void {
           </CommonButton>
           <CommonButton
             v-if="step === 'candidates' || step === 'passwords'"
+            variant="default"
             :disabled="busy || !canContinue"
             data-testid="import-connections.next"
             @click="wizard.next()"
@@ -133,6 +134,7 @@ function onOpenChange(open: boolean): void {
           </CommonButton>
           <CommonButton
             v-if="step === 'group'"
+            variant="default"
             :disabled="busy"
             data-testid="import-connections.import"
             @click="wizard.runImport()"

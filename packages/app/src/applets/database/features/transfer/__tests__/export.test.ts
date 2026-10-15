@@ -85,6 +85,18 @@ describe('export dialog: source summary', () => {
   });
 });
 
+describe('export dialog: footer', () => {
+  it('has exactly one default button (start); cancel is outlined', async () => {
+    await openExport(tableSource);
+    const variants = [...(byTestId('transfer.export.dialog')?.querySelectorAll('button[data-variant]') ?? [])]
+      .map((b) => b.getAttribute('data-variant'))
+      .filter((v) => v === 'default' || v === 'destructive');
+    expect(variants).toEqual(['default']);
+    expect(byTestId('transfer.export.start')?.getAttribute('data-variant')).toBe('default');
+    expect(byTestId('transfer.export.cancel')?.getAttribute('data-variant')).toBe('outline');
+  });
+});
+
 describe('export dialog: options per format', () => {
   it('shows the CSV options by default, with a header and comma delimiter', async () => {
     await openExport(tableSource);

@@ -50,23 +50,40 @@ describe('safety executionConfirm', () => {
     expect(a.shell.dialogs.queue.value).toHaveLength(0);
   });
 
-  it('names the connection and environment in the heading, with the badge', async () => {
+  it('names the connection and environment in the heading, with the environment pill', async () => {
     const a = await mountSafety();
     void confirmService(a).confirm(destructiveOnProduction());
     await waitFor('safety.confirm.dialog');
     expect(text('safety.confirm.heading')).toBe('Run 3 statements on prod-eu (production)?');
-    const badge = byTestId('safety.confirm.environment');
-    expect(badge?.textContent?.trim()).toBe('Production');
-    expect(badge?.getAttribute('style')).toContain('--env-production');
+    const pill = byTestId('shared.environmentBadge.production');
+    expect(pill?.textContent?.trim()).toBe('Production');
+    expect(pill?.getAttribute('style')).toContain('--env-production');
   });
 
-  it('fills the environment badge so its text meets AA (env colour + its foreground token)', async () => {
+  it('shows the pill in the request environment, and previews the statements on a surface-1 card', async () => {
     const a = await mountSafety();
     void confirmService(a).confirm(confirmation());
     await waitFor('safety.confirm.dialog');
-    const style = byTestId('safety.confirm.environment')?.getAttribute('style') ?? '';
-    expect(style).toContain('background: var(--env-staging)');
-    expect(style).toContain('color: var(--env-staging-foreground)');
+    expect(byTestId('shared.environmentBadge.staging')?.textContent?.trim()).toBe('Staging');
+    expect(byTestId('shared.environmentBadge.production')).toBeNull();
+    expect(byTestId('safety.confirm.statement')?.className).toContain('bg-surface-1');
+  });
+
+  it('has exactly one confirming button in the footer: default, or destructive when it is destructive', async () => {
+    const a = await mountSafety();
+    void confirmService(a).confirm(confirmation());
+    const confirm = await waitFor('safety.confirm.confirm');
+    const variants = (): (string | null)[] =>
+      [...(byTestId('safety.confirm.dialog')?.querySelectorAll('button[data-variant]') ?? [])]
+        .map((b) => b.getAttribute('data-variant'))
+        .filter((v) => v === 'default' || v === 'destructive');
+    expect(variants()).toEqual(['default']);
+    expect(confirm.getAttribute('data-variant')).toBe('default');
+    confirm.click();
+    await settle(30);
+    void confirmService(a).confirm(destructiveOnProduction());
+    await waitFor('safety.confirm.dialog');
+    expect(variants()).toEqual(['destructive']);
   });
 
   it('moves focus back to Cancel for the next queued request', async () => {

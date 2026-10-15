@@ -54,7 +54,10 @@ const hasLog = (job: JobEntry): boolean =>
 
 <template>
   <div class="flex h-full flex-col overflow-auto text-sm" data-testid="transfer.jobs.panel">
-    <div v-if="jobs.jobs.some((j) => j.status !== 'running')" class="flex justify-end border-b px-3 py-1">
+    <div
+      v-if="jobs.jobs.some((j) => j.status !== 'running')"
+      class="border-line flex justify-end border-b px-3 py-1"
+    >
       <CommonButton
         size="sm"
         variant="ghost"
@@ -130,9 +133,10 @@ const hasLog = (job: JobEntry): boolean =>
           :data-testid="`transfer.jobs.row.${job.jobId}.log`"
         >
           <ErrorBlock v-if="job.error" :error="job.error" />
-          <pre v-if="job.summary" class="rounded-md bg-muted p-2 font-mono text-xs whitespace-pre-wrap">{{
-            job.summary
-          }}</pre>
+          <pre
+            v-if="job.summary"
+            class="border-line bg-surface-1 rounded-xl border p-2 font-mono text-xs whitespace-pre-wrap"
+            >{{ job.summary }}</pre>
         </div>
       </li>
     </ul>

@@ -26,8 +26,8 @@ const rows = computed(() => props.statements.map((s) => ({ ...s, tokens: tokeniz
     <li
       v-for="s in rows"
       :key="s.index"
-      class="rounded border p-2"
-      :class="s.classification.destructive ? 'border-destructive/60' : ''"
+      class="border-line bg-surface-1 rounded-xl border p-2.5"
+      :class="s.classification.destructive ? 'border-danger' : ''"
       data-testid="safety.confirm.statement"
     >
       <div class="mb-1 flex items-center gap-2">
@@ -36,13 +36,13 @@ const rows = computed(() => props.statements.map((s) => ({ ...s, tokens: tokeniz
         }}</CommonBadge>
         <span
           v-if="s.classification.destructive"
-          class="text-destructive flex items-center gap-1 text-xs font-medium"
+          class="text-danger flex items-center gap-1 text-xs font-medium"
           data-testid="safety.confirm.destructive"
         >
           <TriangleAlert class="size-3.5" aria-hidden="true" />{{ t('safety.confirm.destructive') }}
         </span>
       </div>
-      <pre class="bg-muted overflow-x-auto rounded p-1.5 font-mono text-xs whitespace-pre-wrap"><span
+      <pre class="overflow-x-auto font-mono text-xs whitespace-pre-wrap"><span
           v-for="token in s.tokens"
           :key="token.start"
           :data-token="token.type"

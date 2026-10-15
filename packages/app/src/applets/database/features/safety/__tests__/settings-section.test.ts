@@ -98,6 +98,10 @@ describe('Safety settings section', () => {
     await waitFor('safety.lower.dialog');
     expect(text('safety.lower.heading')).toBe('Lower the default safe mode for production connections?');
     expect(byTestId('safety.lower.typedName')).toBeNull();
+    const confirming = [...(byTestId('safety.lower.dialog')?.querySelectorAll('button[data-variant]') ?? [])]
+      .map((b) => b.getAttribute('data-variant'))
+      .filter((v) => v === 'default' || v === 'destructive');
+    expect(confirming).toEqual(['destructive']);
     (await waitFor('safety.lower.cancel')).click();
     await settle(20);
     expect(a.shell.settings.get('safety.defaultLevels').production).toBe('confirmWrites');

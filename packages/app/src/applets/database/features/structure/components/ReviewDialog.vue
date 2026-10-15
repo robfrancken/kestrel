@@ -107,12 +107,14 @@ onBeforeUnmount(() => {
     <CommonDialogContent class="flex max-h-[85vh] flex-col gap-3 sm:max-w-3xl" data-testid="structure.review">
       <CommonDialogHeader>
         <CommonDialogTitle>{{ title }}</CommonDialogTitle>
-        <CommonDialogDescription>{{ t('structure.review.description') }}</CommonDialogDescription>
+        <CommonDialogDescription class="text-text-2">{{
+          t('structure.review.description')
+        }}</CommonDialogDescription>
       </CommonDialogHeader>
       <slot />
       <ReviewPanel :preview="shown" :loading="loading" :preview-error="previewError" :failure="failure" />
       <CommonDialogFooter>
-        <CommonButton variant="ghost" data-testid="structure.review.cancel" @click="emit('close')">
+        <CommonButton variant="outline" data-testid="structure.review.cancel" @click="emit('close')">
           {{ failure ? t('structure.review.close') : t('structure.review.cancel') }}
         </CommonButton>
         <CommonButton

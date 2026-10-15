@@ -50,6 +50,12 @@ describe('object operations', () => {
       'Drop table store_hours on local.sqlite (local)?',
     );
     expect(byTestId('structure.drop.cascade')).toBeNull();
+    // One confirming button, and it is the soft destructive one (never a primary beside it).
+    const footer = [...(byTestId('structure.review')?.querySelectorAll('button[data-variant]') ?? [])]
+      .map((b) => b.getAttribute('data-variant'))
+      .filter((v) => v === 'default' || v === 'destructive');
+    expect(footer).toEqual(['destructive']);
+    expect(byTestId('structure.review.statements')?.className).toContain('bg-surface-1');
     await click('structure.review.apply');
     await eventually(() => expect(byTestId('structure.review')).toBeNull());
     expect(await objects(CONNECTION_IDS.localSqlite, ref.database, ref.schema)).not.toContain('store_hours');

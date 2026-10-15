@@ -70,7 +70,7 @@ function focusCancel(event: Event): void {
             environment: t(`safety.environmentName.${request.environment}`),
           })
         }}</CommonAlertDialogTitle>
-        <CommonAlertDialogDescription data-testid="safety.lower.message">{{
+        <CommonAlertDialogDescription class="text-text-2" data-testid="safety.lower.message">{{
           t('safety.lower.message', { from: t(levelKey(request.from)), to: t(levelKey(request.to)) })
         }}</CommonAlertDialogDescription>
       </CommonAlertDialogHeader>

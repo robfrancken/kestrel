@@ -4,6 +4,7 @@ import { TriangleAlert } from '@lucide/vue';
 
 import type { ApplyOutcome, PreviewState } from '../composables/apply';
 import { useT } from '../composables/context';
+import StatusPill from '#app/shared/components/StatusPill.vue';
 import SqlView from './SqlView.vue';
 
 // What a review shows (WP 2.4 item 3): the exact statements in a read-only editor, the engine's warnings, whether
@@ -38,12 +39,12 @@ const t = useT();
         <pre class="font-mono text-xs whitespace-pre-wrap">{{ previewError }}</pre>
       </CommonAlertDescription>
     </CommonAlert>
-    <div v-if="loading" class="text-muted-foreground flex items-center gap-2 text-sm">
+    <div v-if="loading" class="text-text-2 flex items-center gap-2 text-sm">
       <CommonSpinner /> {{ t('structure.review.loading') }}
     </div>
     <template v-else-if="preview">
       <SqlView
-        class="max-h-72"
+        class="border-line bg-surface-1 max-h-72 !rounded-xl"
         :sql="preview.statements.map((s) => `${s};`).join('\n')"
         data-testid="structure.review.statements"
       />
@@ -57,8 +58,13 @@ const t = useT();
           <span>{{ warning }}</span>
         </li>
       </ul>
-      <p class="text-muted-foreground text-sm" data-testid="structure.review.transactional">
-        {{ preview.transactional ? t('structure.review.transactional') : t('structure.review.stepByStep') }}
+      <p class="text-sm" data-testid="structure.review.transactional">
+        <StatusPill
+          :tone="preview.transactional ? 'success' : 'neutral'"
+          :label="
+            preview.transactional ? t('structure.review.transactional') : t('structure.review.stepByStep')
+          "
+        />
       </p>
       <p
         v-if="preview.confirmation?.requireTypedName"

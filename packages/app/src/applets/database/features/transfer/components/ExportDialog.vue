@@ -168,9 +168,13 @@ async function start(): Promise<void> {
             @click="ui.close()"
             >{{ t('transfer.cancel') }}</CommonButton
           >
-          <CommonButton type="submit" :disabled="!canStart" data-testid="transfer.export.start">{{
-            t('transfer.export.start')
-          }}</CommonButton>
+          <CommonButton
+            type="submit"
+            variant="default"
+            :disabled="!canStart"
+            data-testid="transfer.export.start"
+            >{{ t('transfer.export.start') }}</CommonButton
+          >
         </CommonDialogFooter>
       </form>
     </CommonDialogContent>

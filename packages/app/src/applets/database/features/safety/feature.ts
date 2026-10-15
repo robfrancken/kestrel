@@ -1,6 +1,7 @@
 import { ShieldCheck } from '@lucide/vue';
 import type { EnvironmentTag, SafeModeLevel } from '@suite/contracts';
 import { createApp } from 'vue';
+import { createI18n } from 'vue-i18n';
 
 import { defineFeature, type FeatureContext } from '#app/shell/types';
 import {
@@ -33,6 +34,16 @@ function mountDialogs(
     if (disposed) return;
     app = createApp(SafetyHost, { queue, lowerQueue });
     app.provide(SAFETY_CONTEXT, ctx);
+    // The shared environment pill reads vue-i18n; this app has none, so give it one that answers from the shell's.
+    app.use(
+      createI18n({
+        legacy: false,
+        locale: 'en',
+        messages: { en: {} },
+        missingWarn: false,
+        missing: (_locale, key) => ctx.i18n.t(key),
+      }),
+    );
     app.mount(el);
   });
   return () => {

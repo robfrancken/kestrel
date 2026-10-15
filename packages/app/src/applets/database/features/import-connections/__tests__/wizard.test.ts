@@ -20,6 +20,12 @@ async function openWizard(): Promise<TestApp> {
   return app;
 }
 
+/** The primary (`default`) buttons of the wizard, which has one confirming action per step. */
+const primaries = (): string[] =>
+  [...(byTestId('import-connections.wizard')?.querySelectorAll('button[data-variant="default"]') ?? [])].map(
+    (b) => b.getAttribute('data-testid') ?? '',
+  );
+
 const click = async (id: string): Promise<void> => {
   const element = await waitFor(id);
   element.click();
@@ -46,6 +52,8 @@ describe('import wizard', () => {
 
     // Step 2: candidates with checkboxes, engine, host and warnings; unsupported ones disabled with the reason.
     await waitFor('import-connections.candidate.tp-1');
+    expect(primaries()).toEqual(['import-connections.next']);
+    expect(byTestId('import-connections.cancel')?.getAttribute('data-variant')).toBe('outline');
     expect(byTestId('import-connections.candidate.tp-1')?.textContent).toContain('analytics.example.com');
     expect(byTestId('import-connections.candidate.tp-2')?.textContent).toContain('keychain');
     expect(byTestId('import-connections.candidate.tp-2')?.querySelector('ul.text-warning')).not.toBeNull();
@@ -63,10 +71,12 @@ describe('import wizard', () => {
 
     // Step 4: the target group.
     await waitFor('import-connections.group');
+    expect(primaries()).toEqual(['import-connections.import']);
     await click('import-connections.import');
 
     // Step 5: the summary.
     const summary = await waitFor('import-connections.summary');
+    expect(primaries()).toEqual(['import-connections.done']);
     expect(summary.textContent).toContain('Imported 1 connection');
     expect(summary.textContent).toContain('Analytics');
     expect(byTestId('import-connections.summary.needPassword')?.textContent).toContain('Analytics');
