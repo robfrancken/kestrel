@@ -1,6 +1,5 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, describe, expect, it } from 'vitest';
-import { defineComponent, h } from 'vue';
 
 import { createHomeSections, leaveHomeOnActivation } from '../home';
 import { useWorkspaceStore } from '../stores/workspace';
@@ -189,17 +188,6 @@ describe('the Home view', () => {
       }),
     );
   };
-  const away = defineComponent({
-    props: { navigateAway: { type: Function, required: true } },
-    setup: (props) => () =>
-      h(
-        'button',
-        { 'data-testid': 'test.away', onClick: () => (props.navigateAway as () => void)() },
-        'Away',
-      ),
-  });
-  const body = (text: string) =>
-    defineComponent({ setup: () => () => h('p', { 'data-testid': `test.${text}` }, text) });
   const catalog = {
     test: {
       projects: 'Projects',
@@ -237,11 +225,21 @@ describe('the Home view', () => {
 
   it('shows the sections in order, each with its heading, and skips one whose when() is false', async () => {
     app = await withSections([
-      { ...section('databases', 20), title: 'test.databases', component: () => Promise.resolve(body('db')) },
-      { ...section('projects', 10), title: 'test.projects', component: () => Promise.resolve(body('pr')) },
+      {
+        ...section('databases', 20),
+        title: 'test.databases',
+        component: () => import('./fixtures/HomeBody.vue'),
+      },
+      {
+        ...section('projects', 10),
+        title: 'test.projects',
+        component: () => import('./fixtures/HomeBody.vue'),
+      },
       { ...section('hidden', 5), title: 'test.hidden', when: () => false },
     ]);
-    await waitFor('test.db');
+    await waitFor('test.body');
+    await settle();
+    expect(document.querySelectorAll('[data-testid="test.body"]')).toHaveLength(2);
     const sections = [...document.querySelectorAll('[data-testid^="home.section."]')].filter((el) =>
       /^home\.section\.[a-z-]+$/.test(el.getAttribute('data-testid') ?? ''),
     );
@@ -258,7 +256,11 @@ describe('the Home view', () => {
   it("shows an empty section's line and keeps its action", async () => {
     const runs: string[] = [];
     app = await withSections([
-      { ...section('projects', 10), title: 'test.projects', component: () => Promise.resolve(body('pr')) },
+      {
+        ...section('projects', 10),
+        title: 'test.projects',
+        component: () => import('./fixtures/HomeBody.vue'),
+      },
       {
         ...section('databases', 20),
         title: 'test.databases',
@@ -267,11 +269,12 @@ describe('the Home view', () => {
         action: { label: 'test.add', run: () => void runs.push('add') },
       },
     ]);
-    await waitFor('test.pr');
+    await waitFor('test.body');
     expect(byTestId('home.section.databases.empty')?.textContent).toBe('No databases yet');
     const action = byTestId('home.action.databases');
     expect(action?.textContent?.trim()).toBe('Add');
     action?.click();
+    await settle();
     expect(runs).toEqual(['add']);
   });
 
@@ -304,7 +307,9 @@ describe('the Home view', () => {
   });
 
   it('leaves Home through navigateAway', async () => {
-    app = await withSections([{ ...section('projects', 10), component: () => Promise.resolve(away) }]);
+    app = await withSections([
+      { ...section('projects', 10), component: () => import('./fixtures/HomeAway.vue') },
+    ]);
     (await waitFor('test.away')).click();
     await settle();
     expect(app.shell.workspace.home).toBe(false);
@@ -367,11 +372,15 @@ describe('the Home view', () => {
     await settle();
     expect(byTestId('shell.home')).not.toBeNull();
     expect(tab.isConnected).toBe(true);
-    expect(
-      byTestId('shell.workspace')?.closest<HTMLElement>('[data-testid="shell.applet.view"]')?.style.display,
-    ).toBe('none');
+    const view = byTestId('shell.workspace')?.closest<HTMLElement>('[data-testid="shell.applet.view"]');
+    // Hidden and inert, but still laid out, so its panels keep their sizes.
+    expect(view?.classList.contains('invisible')).toBe(true);
+    expect(view?.hasAttribute('inert')).toBe(true);
+    expect(view?.style.display).not.toBe('none');
     await app.shell.commands.execute('app.switchApplet', { appletId: 'database' });
     await settle();
     expect(byTestId('fixture.tab.body')).toBe(tab);
+    expect(view?.classList.contains('invisible')).toBe(false);
+    expect(view?.hasAttribute('inert')).toBe(false);
   });
 });

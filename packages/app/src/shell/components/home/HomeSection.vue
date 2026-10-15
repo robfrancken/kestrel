@@ -2,7 +2,7 @@
 import { CommonButton } from '@suite/ui-kit';
 import { useI18n } from 'vue-i18n';
 
-import type { HomeSectionDefinition } from '../../types';
+import type { HomeSectionDefinition } from '#app/shell/types';
 import LazyFeatureComponent from '../LazyFeatureComponent.vue';
 
 // One section of Home (home design §2): its heading and its one primary action, then the feature's component, or the
@@ -13,7 +13,10 @@ const headingId = `home-section-${props.section.id}`;
 
 function run(): void {
   const action = props.section.action;
-  if (action) void (async () => action.run())().catch(() => undefined);
+  if (action)
+    void Promise.resolve()
+      .then(() => action.run())
+      .catch(() => undefined);
 }
 </script>
 

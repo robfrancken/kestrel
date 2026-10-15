@@ -44,17 +44,18 @@ const showWorkspace = computed(
     <div v-else class="flex min-h-0 flex-1">
       <AppletSwitcher />
       <!-- The main landmark; a workspace gets the applet's title as its level-one heading, as the welcome view
-           and Home have one of their own (WP 3.6, A11Y-9, A11Y-10). Home sits in front of the applet, which stays
-           mounted behind it so nothing it holds is lost (home design §2). -->
+           and Home have one of their own (WP 3.6, A11Y-9, A11Y-10). Home covers the applet, which stays mounted and
+           laid out behind it, hidden and inert, so nothing it holds is lost and its panels keep their sizes (home
+           design §2). -->
       <main
-        class="flex min-h-0 min-w-0 flex-1 flex-col"
+        class="relative flex min-h-0 min-w-0 flex-1 flex-col"
         :aria-label="shell.workspace.home ? t('shell.home.title') : undefined"
         :data-testid="`shell.applet.${shell.workspace.activeApplet}`"
       >
-        <HomeView v-if="shell.workspace.home" />
         <div
-          v-show="!shell.workspace.home"
           class="flex min-h-0 min-w-0 flex-1 flex-col"
+          :class="{ invisible: shell.workspace.home }"
+          :inert="shell.workspace.home"
           data-testid="shell.applet.view"
         >
           <template v-if="showWorkspace">
@@ -63,6 +64,7 @@ const showWorkspace = computed(
           </template>
           <WelcomeHost v-else />
         </div>
+        <HomeView v-if="shell.workspace.home" />
       </main>
     </div>
     <CommandPalette />

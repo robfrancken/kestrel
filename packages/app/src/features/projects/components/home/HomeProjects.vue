@@ -7,8 +7,8 @@ import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import HomeCard from '#app/shell/components/home/HomeCard.vue';
 import HomeCards from '#app/shell/components/home/HomeCards.vue';
 import { useShell } from '#app/shell/use-shell';
-import { useProjectsStore } from '../../stores/projects';
-import { useProjectsUiStore } from '../../stores/ui';
+import { useProjectsStore } from '#app/features/projects/stores/projects';
+import { useProjectsUiStore } from '#app/features/projects/stores/ui';
 
 // Home's Projects section (home design §3 item 1): each Project with its folder, its environments and how many
 // databases and Servers they link. A card opens the Project overview over Home; the window's Project is marked.

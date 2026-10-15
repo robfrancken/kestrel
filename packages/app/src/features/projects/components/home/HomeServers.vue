@@ -5,9 +5,9 @@ import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import HomeCard from '#app/shell/components/home/HomeCard.vue';
 import HomeCards from '#app/shell/components/home/HomeCards.vue';
 import { useShell } from '#app/shell/use-shell';
-import { serverAddress } from '../../composables/servers';
-import { useServersStore } from '../../stores/servers';
-import { useProjectsUiStore } from '../../stores/ui';
+import { serverAddress } from '#app/features/projects/composables/servers';
+import { useServersStore } from '#app/features/projects/stores/servers';
+import { useProjectsUiStore } from '#app/features/projects/stores/ui';
 
 // Home's Servers section (home design §3 item 3): each saved Server with its address and environment. A card opens
 // Settings → Servers with that Server's form.

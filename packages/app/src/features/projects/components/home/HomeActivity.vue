@@ -6,9 +6,9 @@ import { useI18n } from 'vue-i18n';
 import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import HomeCard from '#app/shell/components/home/HomeCard.vue';
 import HomeCards from '#app/shell/components/home/HomeCards.vue';
-import { useActivityStore } from '../../stores/activity';
-import { useProjectsStore } from '../../stores/projects';
-import { useProjectsUiStore } from '../../stores/ui';
+import { useActivityStore } from '#app/features/projects/stores/activity';
+import { useProjectsStore } from '#app/features/projects/stores/projects';
+import { useProjectsUiStore } from '#app/features/projects/stores/ui';
 
 // Home's Recent activity (home design §3 item 4): the newest events across every Project: what happened, where
 // (the Project and its environment's pill) and when. A card opens that Project's Timeline tab.

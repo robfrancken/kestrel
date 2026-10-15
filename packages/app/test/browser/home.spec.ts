@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import type { Settings } from '@suite/contracts';
 
-import { activeTabTitle, openApp, runFromPalette, startMockApp, type MockApp } from './_harness';
+import { openApp, runFromPalette, startMockApp, type MockApp } from './_harness';
 import { LOCAL_SQLITE } from './a11y/screens';
 
 // Home (home design §2–§4): the start screen with its contributed sections, its empty state, the way back and forth,
@@ -81,7 +81,8 @@ test('a card opens its connection, ⌘⌥0 goes Home and ⌘⌥1 back, and the e
   const editor = page.locator('[data-testid="query.editor"] .cm-content');
   await editor.focus();
   await page.keyboard.type('SELECT 42;');
-  const title = await activeTabTitle(page);
+  const activeTab = page.getByTestId('shell.tabs').getByRole('tab', { selected: true });
+  const title = await activeTab.innerText();
 
   await page.keyboard.press('ControlOrMeta+Alt+0');
   await expect(page.getByTestId('shell.home')).toBeVisible();
@@ -91,7 +92,7 @@ test('a card opens its connection, ⌘⌥0 goes Home and ⌘⌥1 back, and the e
   await page.keyboard.press('ControlOrMeta+Alt+1');
   await expect(page.getByTestId('shell.home')).toHaveCount(0);
   await expect(editor).toContainText('SELECT 42;');
-  expect(await activeTabTitle(page)).toBe(title);
+  await expect(activeTab).toHaveText(title);
 });
 
 test('the keyboard walks Home in reading order', async ({ page }) => {

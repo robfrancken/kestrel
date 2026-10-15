@@ -83,11 +83,12 @@ describe('the Projects section', () => {
     await waitFor(`home.card.project.${PROJECT_IDS.shop}.counts`);
     const ctx = app.shell.featureContext;
     const real = ctx.core;
+    const failing = new Proxy(real.projects, {
+      get: (target, prop): unknown =>
+        prop === 'resolve' ? () => Promise.reject(new Error('resolve failed')) : Reflect.get(target, prop),
+    });
     ctx.core = new Proxy(real, {
-      get: (target, prop) =>
-        prop === 'projects'
-          ? { ...real.projects, resolve: () => Promise.reject(new Error('resolve failed')) }
-          : Reflect.get(target, prop),
+      get: (target, prop): unknown => (prop === 'projects' ? failing : Reflect.get(target, prop)),
     });
     useProjectsStore().revision++;
     await until(() => byTestId(`home.card.project.${PROJECT_IDS.shop}.counts`) === null);
