@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonBadge, CommonButton, CommonInput, CommonKbd } from '@suite/ui-kit';
+import { CommonButton, CommonInput, CommonKbd } from '@suite/ui-kit';
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -167,12 +167,13 @@ const testid = (row: KeymapRow, part: string): string => `settings.keymap.row.${
             <CommonKbd v-if="row.binding">{{ row.binding }}</CommonKbd>
             <span v-else class="text-text-3 text-xs">{{ t('settings.keymap.notBound') }}</span>
           </span>
-          <CommonBadge
-            :variant="row.source === 'user' ? 'default' : 'secondary'"
+          <span
+            :class="row.source === 'user' ? 'text-text' : 'text-text-3'"
+            class="text-xs"
             :data-testid="testid(row, 'source')"
           >
             {{ t(`settings.keymap.source.${row.source}`) }}
-          </CommonBadge>
+          </span>
           <CommonButton
             variant="ghost"
             :aria-label="t('settings.keymap.recordLabel', { command: label(row.title) })"

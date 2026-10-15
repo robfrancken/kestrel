@@ -77,21 +77,23 @@ function copyDiagnostics(): void {
         </p>
         <CommonAlert
           v-if="!info.secretStorage.available"
-          variant="destructive"
           class="bg-danger-soft text-danger border-transparent"
           data-testid="settings.privacy.secretStorage.unavailable"
         >
           <TriangleAlert />
-          <CommonAlertDescription>{{ t('settings.privacy.secretUnavailable') }}</CommonAlertDescription>
+          <CommonAlertDescription class="text-danger">{{
+            t('settings.privacy.secretUnavailable')
+          }}</CommonAlertDescription>
         </CommonAlert>
         <CommonAlert
           v-else-if="info.secretStorage.weak"
-          variant="destructive"
           class="bg-danger-soft text-danger border-transparent"
           data-testid="settings.privacy.secretStorage.weak"
         >
           <TriangleAlert />
-          <CommonAlertDescription>{{ t('settings.privacy.secretWeak') }}</CommonAlertDescription>
+          <CommonAlertDescription class="text-danger">{{
+            t('settings.privacy.secretWeak')
+          }}</CommonAlertDescription>
         </CommonAlert>
       </template>
     </div>

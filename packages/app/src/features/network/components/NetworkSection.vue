@@ -2,7 +2,6 @@
 import { Download, ExternalLink, RefreshCw } from '@lucide/vue';
 import type { LedgerEntry } from '@suite/contracts';
 import {
-  CommonBadge,
   CommonButton,
   CommonTable,
   CommonTableBody,
@@ -15,6 +14,7 @@ import { onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
+import StatusPill from '#app/shared/components/StatusPill.vue';
 import { useCore, useShell, useShellInternal } from '#app/shell/use-shell';
 import { hostPort, ownerLink, ownerOf, useLedger } from '../composables/ledger';
 
@@ -143,12 +143,11 @@ async function exportLedger(): Promise<void> {
               <CommonTableCell class="text-right tabular-nums">{{ row.count }}</CommonTableCell>
               <CommonTableCell class="text-right tabular-nums">{{ row.blocked }}</CommonTableCell>
               <CommonTableCell>
-                <CommonBadge
-                  :variant="row.allowed ? 'secondary' : 'destructive'"
+                <StatusPill
+                  :tone="row.allowed ? 'success' : 'danger'"
+                  :label="row.allowed ? t('network.allowed') : t('network.notAllowed')"
                   data-testid="network.row.status"
-                >
-                  {{ row.allowed ? t('network.allowed') : t('network.notAllowed') }}
-                </CommonBadge>
+                />
               </CommonTableCell>
               <CommonTableCell>
                 <CommonButton
