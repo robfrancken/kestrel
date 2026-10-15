@@ -77,7 +77,11 @@ function onKeydown(event: KeyboardEvent, index: number): void {
 </script>
 
 <template>
-  <div class="border-line flex h-[40px] shrink-0 items-end border-b px-2.5" data-testid="shell.tabs">
+  <!-- The strip's bottom line is an inset shadow, so the active tab's underline covers it without overflowing. -->
+  <div
+    class="flex h-[40px] shrink-0 items-end px-2.5 shadow-[inset_0_-1px_0_var(--border)]"
+    data-testid="shell.tabs"
+  >
     <div
       role="tablist"
       :aria-label="t('shell.tabs.label')"
@@ -132,7 +136,7 @@ function onKeydown(event: KeyboardEvent, index: number): void {
             </span>
             <span
               v-if="tab.id === shell.workspace.activeTab?.id"
-              class="bg-selection-bar absolute inset-x-[10px] bottom-[-1px] h-[2px] rounded-[2px]"
+              class="bg-selection-bar absolute inset-x-[10px] bottom-0 h-[2px] rounded-[2px]"
               aria-hidden="true"
               data-testid="shell.tab.underline"
             />

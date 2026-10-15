@@ -1,8 +1,8 @@
 <script setup lang="ts">
-// The main panel (design-language design §3 item 3, §2.4 depth): inset on the frame with a hairline border and the
-// panel radius at the top, open at the bottom where the status bar meets it; no shadow. The workspace's tabs and
-// panels and the welcome view sit on it. `flush`: nothing to its left (no rail, no sidebar), so it keeps a gap from
-// the window's edge.
+// The main panel (design-language design §3 item 3, §2.4 depth) under the welcome view: inset on the frame with a
+// hairline border and the panel radius at the top, open at the bottom where the status bar meets it; no shadow. The
+// workspace draws the same surface on its splitter panels (ShellLayout.vue). `flush`: nothing to its left (no rail),
+// so it keeps a gap from the window's edge.
 defineProps<{ flush?: boolean }>();
 </script>
 

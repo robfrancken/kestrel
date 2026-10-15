@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 import {
   cssColor,
@@ -135,6 +135,13 @@ test('title bar at 1280 px: the search field shows its text and the palette shor
     ),
   );
   expect(drags).toEqual(['shell.titlebar']);
+  // The breadcrumb takes the pointer, so its tooltip opens in the macOS app too; the space around it still drags.
+  expect(
+    await page
+      .getByTestId('shell.titlebar.breadcrumb')
+      .locator('ol')
+      .evaluate((el) => getComputedStyle(el).getPropertyValue('-webkit-app-region')),
+  ).toBe('no-drag');
   expect(await search.evaluate((el) => getComputedStyle(el).getPropertyValue('-webkit-app-region'))).toBe(
     'no-drag',
   );
@@ -188,31 +195,80 @@ for (const [theme, kind] of [
   }
 }
 
-test('the inset panel: the sidebar resizes from its edge and keeps its width', async ({ page }) => {
+/** Drags a resize handle by (dx, dy). */
+async function drag(page: Page, testId: string, dx: number, dy: number): Promise<void> {
+  const box = await page.getByTestId(testId).boundingBox();
+  if (!box) throw new Error(`${testId} is not on screen`);
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx, y + dy, { steps: 8 });
+  await page.mouse.up();
+}
+
+const size = async (page: Page, testId: string): Promise<{ width: number; height: number }> => {
+  const box = await page.getByTestId(testId).boundingBox();
+  return { width: Math.round(box?.width ?? 0), height: Math.round(box?.height ?? 0) };
+};
+
+test('the inset panel: the sidebar, right and bottom panels resize and keep their sizes', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await openApp(page, app);
   await openSqlite(page);
-  const sidebar = page.getByTestId('shell.sidebar');
-  const before = (await sidebar.boundingBox())?.width ?? 0;
-  const handle = (await page.getByTestId('shell.sidebar.handle').boundingBox())!;
-  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(handle.x + handle.width / 2 + 80, handle.y + handle.height / 2, { steps: 8 });
-  await page.mouse.up();
-  await expect.poll(async () => (await sidebar.boundingBox())?.width ?? 0).toBeGreaterThan(before + 60);
-  const after = (await sidebar.boundingBox())?.width ?? 0;
   // Tabs and panels sit on the inset panel; the sidebar on the frame.
   const inset = page.getByTestId('shell.inset');
   await expect(inset.getByTestId('shell.tabs')).toBeVisible();
   await expect(inset.getByTestId('shell.sidebar')).toHaveCount(0);
   await page.keyboard.press('ControlOrMeta+J');
   await expect(inset.getByTestId('shell.panel.bottom')).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+Alt+B');
+  // The right panel continues the same inset surface beside it.
+  await expect(page.getByTestId('shell.inset.right').getByTestId('shell.panel.right')).toBeVisible();
+
+  const before = {
+    sidebar: await size(page, 'shell.sidebar'),
+    right: await size(page, 'shell.panel.right'),
+    bottom: await size(page, 'shell.panel.bottom'),
+  };
+  await drag(page, 'shell.sidebar.handle', 80, 0);
+  await drag(page, 'shell.panel.right.handle', -60, 0);
+  await drag(page, 'shell.panel.bottom.handle', 0, -50);
+  await expect
+    .poll(async () => (await size(page, 'shell.sidebar')).width)
+    .toBeGreaterThan(before.sidebar.width + 60);
+  await expect
+    .poll(async () => (await size(page, 'shell.panel.right')).width)
+    .toBeGreaterThan(before.right.width + 40);
+  await expect
+    .poll(async () => (await size(page, 'shell.panel.bottom')).height)
+    .toBeGreaterThan(before.bottom.height + 30);
+  const after = {
+    sidebar: (await size(page, 'shell.sidebar')).width,
+    right: (await size(page, 'shell.panel.right')).width,
+    bottom: (await size(page, 'shell.panel.bottom')).height,
+  };
 
   await page.waitForTimeout(1500);
   await page.reload();
   await expect(page.getByTestId('shell.root')).toBeVisible();
-  if ((await sidebar.count()) === 0) await openSqlite(page);
-  await expect
-    .poll(async () => Math.round((await sidebar.boundingBox())?.width ?? 0))
-    .toBe(Math.round(after));
+  if ((await page.getByTestId('shell.sidebar').count()) === 0) await openSqlite(page);
+  await expect.poll(async () => (await size(page, 'shell.sidebar')).width).toBe(after.sidebar);
+  await expect.poll(async () => (await size(page, 'shell.panel.right')).width).toBe(after.right);
+  await expect.poll(async () => (await size(page, 'shell.panel.bottom')).height).toBe(after.bottom);
+});
+
+test("the active tab's underline is 2 px and the tab strip doesn't scroll", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openApp(page, app);
+  await openSqlite(page);
+  await openTable(page, 'customers');
+  const underline = page.locator('[role="tab"][aria-selected="true"] [data-testid="shell.tab.underline"]');
+  expect((await underline.boundingBox())?.height).toBe(2);
+  const tablist = page.getByTestId('shell.tabs').getByRole('tablist');
+  expect(await tablist.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
+  // The underline is drawn whole, on the strip's bottom line.
+  const [line, strip] = [await underline.boundingBox(), await page.getByTestId('shell.tabs').boundingBox()];
+  expect(line && strip && Math.round(line.y + line.height)).toBe(strip && Math.round(strip.y + strip.height));
 });

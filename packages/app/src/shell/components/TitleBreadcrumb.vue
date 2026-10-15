@@ -59,7 +59,11 @@ const path = computed(() => crumbs.value.map((crumb) => crumb.text).join(' / '))
         :aria-label="t('shell.titlebar.location')"
         data-testid="shell.titlebar.breadcrumb"
       >
-        <CommonBreadcrumbList class="text-text-3 text-data min-w-0 flex-nowrap gap-2 sm:gap-2">
+        <!-- No drag over the crumbs themselves, so the tooltip opens in the macOS app; the space around them drags. -->
+        <CommonBreadcrumbList
+          class="text-text-3 text-data min-w-0 flex-nowrap gap-2 sm:gap-2"
+          style="-webkit-app-region: no-drag"
+        >
           <template v-for="(crumb, index) in crumbs" :key="crumb.key">
             <CommonBreadcrumbSeparator v-if="index > 0" class="[&>svg]:size-3">
               <Slash />
