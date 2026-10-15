@@ -61,12 +61,17 @@ function showHelp(): void {
           variant="ghost"
           size="xs"
           class="h-5 font-normal"
-          :class="level === 'readOnly' ? 'text-foreground font-medium' : ''"
+          :class="level === 'readOnly' ? 'text-text font-medium' : 'text-text-2'"
           :aria-label="t('safety.status.label', { level: t(levelKey(level)) })"
           data-testid="safety.status.trigger"
         >
-          <LockOpen v-if="level === 'off'" aria-hidden="true" data-testid="safety.status.icon" />
-          <Lock v-else aria-hidden="true" data-testid="safety.status.icon" />
+          <LockOpen
+            v-if="level === 'off'"
+            class="size-[13px]"
+            aria-hidden="true"
+            data-testid="safety.status.icon"
+          />
+          <Lock v-else class="size-[13px]" aria-hidden="true" data-testid="safety.status.icon" />
           <span data-testid="safety.status.label">{{ t(levelKey(level)) }}</span>
         </CommonButton>
       </CommonDropdownMenuTrigger>

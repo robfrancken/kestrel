@@ -41,38 +41,51 @@ async function open(a: TestApp, id: string): Promise<void> {
 }
 
 describe('environment badge', () => {
-  it('is filled red and reads PRODUCTION on production', async () => {
+  it('is the red production pill and reads PRODUCTION on production', async () => {
     const a = await mountSafety();
     await open(a, CONNECTION_IDS.prodEu);
     const badge = await waitFor('safety.environment.badge');
     expect(badge.textContent?.trim()).toBe('PRODUCTION');
     expect(badge.dataset['emphasis']).toBe('production');
-    expect(badge.getAttribute('style')).toContain('background: var(--env-production)');
-    expect(badge.getAttribute('style')).toContain('color: var(--env-production-foreground)');
+    expect(badge.getAttribute('style')).toContain('background-color: var(--env-production-soft)');
+    expect(badge.getAttribute('style')).toContain('color: var(--env-production-text)');
+    expect(
+      badge.querySelector('[data-testid="shared.environmentBadge.dot"]')?.getAttribute('style'),
+    ).toContain('var(--env-production)');
+    expect(badge.title).not.toBe('');
   });
 
-  it('names other environments in their colour', async () => {
+  it('names other environments in their pill', async () => {
     const a = await mountSafety();
     await open(a, CONNECTION_IDS.stagingShop);
     const badge = await waitFor('safety.environment.badge');
     expect(badge.textContent?.trim()).toBe('Staging');
     expect(badge.dataset['emphasis']).toBeUndefined();
-    expect(badge.getAttribute('style')).toContain('var(--env-staging)');
+    expect(badge.getAttribute('style')).toContain('var(--env-staging-soft)');
   });
 
-  it('uses the connection colour with readable text, except on production', async () => {
+  it('dots a quiet environment in the connection colour, but never staging or production', async () => {
     const a = await mountSafety();
-    const config = a.shell.connections.byId(CONNECTION_IDS.devMaria);
-    if (!config) throw new Error('fixture missing');
-    const { storedSecrets: _s, createdAt: _c, updatedAt: _u, lastUsedAt: _l, ...draft } = config;
-    void [_s, _c, _u, _l];
-    a.shell.connections.upsert(
-      await a.shell.core.client.connections.save({ draft: { ...draft, color: '#ffff00' } }),
-    );
+    const recolour = async (id: string, color: string): Promise<void> => {
+      const config = a.shell.connections.byId(id);
+      if (!config) throw new Error('fixture connection missing');
+      const { storedSecrets: _s, createdAt: _c, updatedAt: _u, lastUsedAt: _l, ...draft } = config;
+      void [_s, _c, _u, _l];
+      a.shell.connections.upsert(await a.shell.core.client.connections.save({ draft: { ...draft, color } }));
+    };
+    await recolour(CONNECTION_IDS.devMaria, '#ffff00');
     await open(a, CONNECTION_IDS.devMaria);
-    const badge = await waitFor('safety.environment.badge');
-    expect(badge.style.background).toMatch(/#ffff00|rgb\(255, 255, 0\)/);
-    expect(badge.style.color).toMatch(/#000000|rgb\(0, 0, 0\)/);
+    const quiet = await waitFor('safety.environment.badge');
+    expect(quiet.querySelector('[data-testid="shared.environmentBadge.dot"]')?.getAttribute('style')).toMatch(
+      /#ffff00|rgb\(255, 255, 0\)/,
+    );
+    await recolour(CONNECTION_IDS.stagingShop, '#7c3aed');
+    await open(a, CONNECTION_IDS.stagingShop);
+    await settle(10);
+    const loud = await waitFor('safety.environment.badge');
+    expect(
+      loud.querySelector('[data-testid="shared.environmentBadge.dot"]')?.getAttribute('style'),
+    ).toContain('var(--env-staging)');
   });
 
   it('is absent without an active connection', async () => {
