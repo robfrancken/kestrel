@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { TestApp } from '#app/shell/__tests__/harness';
 import { defineFeature } from '#app/shell/types';
 import { connectionsSection } from '../sections/connections';
+import { appearanceSection } from '../sections/appearance';
 import { editorSection } from '../sections/editor';
 import { generalSection } from '../sections/general';
 import { gridSection } from '../sections/grid';
@@ -46,12 +47,14 @@ const othersFeature = defineFeature({
 
 describe('owned sections', () => {
   it('hold the keys the work package lists', () => {
-    expect(generalSection.keys).toEqual([
+    expect(appearanceSection.keys).toEqual([
       'appearance.theme',
       'appearance.shape',
       'appearance.density',
       'appearance.uiFontSize',
       'appearance.reducedMotion',
+    ]);
+    expect(generalSection.keys).toEqual([
       'startup.restoreTabs',
       'query.confirmCloseWithTransaction',
       'updates.autoCheck',
@@ -90,9 +93,54 @@ describe('owned sections', () => {
     expect(historySection.keys).toEqual(['history.retentionDays', 'history.maxEntries']);
   });
 
+  it('puts Appearance directly after General', () => {
+    expect(appearanceSection.id).toBe('appearance');
+    expect(appearanceSection.title).toBe('settings.section.appearance');
+    expect(appearanceSection.order).toBeGreaterThan(generalSection.order);
+    expect(appearanceSection.order).toBeLessThan(editorSection.order);
+  });
+
+  it('draws the theme cards, shape cards and custom-theme actions in Appearance, not General', async () => {
+    app = await mountSettingsApp();
+    await openSettings(app, 'appearance');
+    await waitFor('settings.themes.light');
+    expect(byTestId('settings.themes.dark')).not.toBeNull();
+    expect(byTestId('settings.shape.crisp')).not.toBeNull();
+    expect(byTestId('settings.shape.soft')).not.toBeNull();
+    for (const id of ['import', 'newFromCurrent', 'openFolder'])
+      expect(byTestId(`settings.themes.${id}`)).not.toBeNull();
+    for (const key of appearanceSection.keys ?? [])
+      expect(document.querySelector(`[data-setting-key="${key}"]`)).not.toBeNull();
+
+    byTestId('settings.sections.general')?.click();
+    await waitFor('settings.section.general');
+    await settle(50);
+    expect(byTestId('settings.themes.light')).toBeNull();
+    expect(byTestId('settings.shape')).toBeNull();
+    expect(byTestId('settings.themes.import')).toBeNull();
+    expect(row('appearance.theme')).toBeNull();
+    expect(row('updates.channel')).not.toBeNull();
+  });
+
+  it('finds the theme and shape settings in Appearance by search', async () => {
+    app = await mountSettingsApp();
+    await openSettings(app);
+    for (const [query, key] of [
+      ['theme', 'appearance.theme'],
+      ['shape', 'appearance.shape'],
+    ] as const) {
+      await typeInto(byTestId('settings.search'), query, false);
+      await waitFor('settings.themes.dark').catch(() => null);
+      await settle(50);
+      const found = byTestId('settings.section.appearance');
+      expect(found?.querySelector(`[data-setting-key="${key}"]`)).not.toBeNull();
+      expect(byTestId('settings.section.general')).toBeNull();
+    }
+  });
+
   it('shows every setting with its label, description and a reset button', async () => {
     app = await mountSettingsApp();
-    await openSettings(app, 'general');
+    await openSettings(app, 'appearance');
     expect(row('appearance.theme')?.textContent).toContain('Theme');
     expect(row('appearance.theme')?.textContent).toContain('operating system');
     const reset = row('appearance.theme', 'reset') as HTMLButtonElement;
@@ -117,7 +165,7 @@ describe('controls', () => {
 
   it('applies a select, and density changes live', async () => {
     app = await mountSettingsApp();
-    await openSettings(app, 'general');
+    await openSettings(app, 'appearance');
     await typeInto(row('appearance.density', 'control'), 'comfortable');
     expect(app.shell.settings.get('appearance.density')).toBe('comfortable');
     expect(document.documentElement.dataset['density']).toBe('comfortable');
@@ -125,7 +173,7 @@ describe('controls', () => {
 
   it('rejects an out-of-range number inline, keeps the old value, then accepts a valid one', async () => {
     app = await mountSettingsApp();
-    await openSettings(app, 'general');
+    await openSettings(app, 'appearance');
     await typeInto(row('appearance.uiFontSize', 'control'), '99');
     expect(row('appearance.uiFontSize', 'error')?.textContent).toContain('from 11 to 16');
     expect(row('appearance.uiFontSize', 'control')?.getAttribute('aria-invalid')).toBe('true');

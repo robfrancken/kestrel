@@ -51,6 +51,7 @@ test('opens with Mod+, searches, changes and resets a setting, and toggles the t
   await expect(reset).toBeDisabled();
 
   await search(page, '');
+  await page.getByTestId('settings.sections.appearance').click();
   await page.getByTestId('settings.setting.appearance.theme.control').selectOption('dark');
   await expect(page.locator('html')).toHaveClass(/dark/);
   await page.screenshot({ path: testInfo.outputPath('settings-dark.png') });
@@ -130,6 +131,8 @@ test('works from the keyboard alone', async ({ page }) => {
   // The section list moves with the arrow keys.
   await page.getByTestId('settings.search').fill('');
   await page.getByTestId('settings.sections.general').focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByTestId('settings.sections.appearance')).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(page.getByTestId('settings.sections.editor')).toBeFocused();
   await page.keyboard.press('Enter');

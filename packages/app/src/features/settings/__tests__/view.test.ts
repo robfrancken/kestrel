@@ -33,6 +33,7 @@ describe('settings view', () => {
     expect(sectionIds()).toEqual([
       'fixture.settings',
       'general',
+      'appearance',
       'editor',
       'grid',
       'connections',

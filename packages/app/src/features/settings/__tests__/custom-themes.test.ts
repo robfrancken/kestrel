@@ -40,9 +40,12 @@ function electron(paths: string[] | null = null): { preload: PreloadApi; reveale
   return { preload: fake.preload, revealed: fake.revealed };
 }
 
-async function openGeneral(scenario: 'default' | 'themes', preload: PreloadApi | null = null): Promise<App> {
+async function openAppearance(
+  scenario: 'default' | 'themes',
+  preload: PreloadApi | null = null,
+): Promise<App> {
   const mounted = await mountOnScenario(scenario, preload);
-  await openSettings(mounted, 'general');
+  await openSettings(mounted, 'appearance');
   await waitFor('settings.themes.light');
   return mounted;
 }
@@ -60,7 +63,7 @@ const toasts = (mounted: App): string[] => {
 
 describe('custom theme cards', () => {
   it('show custom themes after the built-ins of their kind, with a badge', async () => {
-    app = await openGeneral('themes');
+    app = await openAppearance('themes');
     await until(() => card('custom:midnight') !== null);
     expect(cardIds('light')).toEqual([
       'graphite-light',
@@ -87,7 +90,7 @@ describe('custom theme cards', () => {
   });
 
   it('show a problem count that lists the problems, saying when a colour was replaced', async () => {
-    app = await openGeneral('themes');
+    app = await openAppearance('themes');
     await until(() => byTestId('settings.themes.card.custom:low-contrast.problems') !== null);
     expect(byTestId('settings.themes.card.custom:midnight.problems')).toBeNull();
     const count = byTestId('settings.themes.card.custom:low-contrast.problems');
@@ -100,7 +103,7 @@ describe('custom theme cards', () => {
   });
 
   it('pick a custom theme like a built-in one', async () => {
-    app = await openGeneral('themes');
+    app = await openAppearance('themes');
     await until(() => card('custom:midnight') !== null);
     await typeInto(byTestId('settings.setting.appearance.theme.control'), 'dark');
     card('custom:midnight')?.click();
@@ -111,7 +114,7 @@ describe('custom theme cards', () => {
 
 describe('Remove…', () => {
   it('asks, then removes the theme file and its card', async () => {
-    app = await openGeneral('themes');
+    app = await openAppearance('themes');
     await until(() => card('custom:midnight') !== null);
     byTestId('settings.themes.card.custom:midnight.remove')?.click();
     (await waitFor('shell.dialog.confirm')).click();
@@ -120,7 +123,7 @@ describe('Remove…', () => {
   });
 
   it('keeps the theme when the question is cancelled', async () => {
-    app = await openGeneral('themes');
+    app = await openAppearance('themes');
     await until(() => card('custom:midnight') !== null);
     byTestId('settings.themes.card.custom:midnight.remove')?.click();
     (await waitFor('shell.dialog.cancel')).click();
@@ -129,7 +132,7 @@ describe('Remove…', () => {
   });
 
   it('is offered only on custom cards', async () => {
-    app = await openGeneral('themes');
+    app = await openAppearance('themes');
     await until(() => card('custom:midnight') !== null);
     expect(byTestId('settings.themes.card.nord.remove')).toBeNull();
   });
@@ -138,7 +141,7 @@ describe('Remove…', () => {
 describe('Import VS Code theme…', () => {
   it('previews the converted theme, saves it and picks it for its kind', async () => {
     const { preload } = electron(['/Users/dev/Downloads/one-light.json']);
-    app = await openGeneral('default', preload);
+    app = await openAppearance('default', preload);
     byTestId('settings.themes.import')?.click();
     const name = (await waitFor('settings.themes.importDialog.name')) as HTMLInputElement;
     expect(name.value).toBe('One Light');
@@ -153,7 +156,7 @@ describe('Import VS Code theme…', () => {
 
   it('saves under the name and file name typed in the dialog', async () => {
     const { preload } = electron(['/x/one-light.json']);
-    app = await openGeneral('default', preload);
+    app = await openAppearance('default', preload);
     byTestId('settings.themes.import')?.click();
     await typeInto(await waitFor('settings.themes.importDialog.name'), 'Morning');
     await typeInto(byTestId('settings.themes.importDialog.fileName'), 'morning');
@@ -164,7 +167,7 @@ describe('Import VS Code theme…', () => {
 
   it('lets the user pick among the themes of a .vsix', async () => {
     const { preload } = electron(['/x/two-themes.vsix']);
-    app = await openGeneral('default', preload);
+    app = await openAppearance('default', preload);
     byTestId('settings.themes.import')?.click();
     const pick = (await waitFor('settings.themes.importDialog.pick')) as HTMLSelectElement;
     expect([...pick.options].map((o) => o.textContent?.trim())).toEqual(['One Dark', 'One Light']);
@@ -177,7 +180,7 @@ describe('Import VS Code theme…', () => {
 
   it('saves nothing on Cancel', async () => {
     const { preload } = electron(['/x/one-light.json']);
-    app = await openGeneral('default', preload);
+    app = await openAppearance('default', preload);
     byTestId('settings.themes.import')?.click();
     (await waitFor('settings.themes.importDialog.cancel')).click();
     await until(() => byTestId('settings.themes.importDialog') === null);
@@ -186,7 +189,7 @@ describe('Import VS Code theme…', () => {
 
   it('asks before replacing an existing file, and replaces it only when told to', async () => {
     const { preload } = electron(['/x/one-light.json']);
-    app = await openGeneral('themes', preload);
+    app = await openAppearance('themes', preload);
     byTestId('settings.themes.import')?.click();
     await typeInto(await waitFor('settings.themes.importDialog.fileName'), 'midnight');
     byTestId('settings.themes.importDialog.save')?.click();
@@ -199,7 +202,7 @@ describe('Import VS Code theme…', () => {
 
   it('leaves an existing file as it was when replacing is cancelled', async () => {
     const { preload } = electron(['/x/one-light.json']);
-    app = await openGeneral('themes', preload);
+    app = await openAppearance('themes', preload);
     const before = structuredClone(app.mock.state.customThemes.get('midnight'));
     byTestId('settings.themes.import')?.click();
     await typeInto(await waitFor('settings.themes.importDialog.fileName'), 'midnight');
@@ -212,7 +215,7 @@ describe('Import VS Code theme…', () => {
 
   it('says why a file can not be imported', async () => {
     const { preload } = electron(['/x/bad.vsix']);
-    app = await openGeneral('default', preload);
+    app = await openAppearance('default', preload);
     const shown = toasts(app);
     byTestId('settings.themes.import')?.click();
     await until(() => shown.length > 0);
@@ -222,7 +225,7 @@ describe('Import VS Code theme…', () => {
 
   it('does nothing when no file is chosen', async () => {
     const { preload } = electron(null);
-    app = await openGeneral('default', preload);
+    app = await openAppearance('default', preload);
     const shown = toasts(app);
     byTestId('settings.themes.import')?.click();
     await settle(30);
@@ -231,7 +234,7 @@ describe('Import VS Code theme…', () => {
   });
 
   it('explains that importing needs the desktop app in a browser', async () => {
-    app = await openGeneral('default');
+    app = await openAppearance('default');
     const shown = toasts(app);
     byTestId('settings.themes.import')?.click();
     await until(() => shown.length > 0);
@@ -242,7 +245,7 @@ describe('Import VS Code theme…', () => {
 describe('New from current… and Open themes folder', () => {
   it('writes the current theme as a new file with every token, and shows it', async () => {
     const { preload, revealed } = electron();
-    app = await openGeneral('default', preload);
+    app = await openAppearance('default', preload);
     byTestId('settings.themes.newFromCurrent')?.click();
     await until(() => app?.mock.state.customThemes.has('graphite-light-copy') === true);
     const file = app.mock.state.customThemes.get('graphite-light-copy');
@@ -260,7 +263,7 @@ describe('New from current… and Open themes folder', () => {
 
   it('takes the next free file name when the copy exists', async () => {
     const { preload } = electron();
-    app = await openGeneral('default', preload);
+    app = await openAppearance('default', preload);
     byTestId('settings.themes.newFromCurrent')?.click();
     await until(() => app?.mock.state.customThemes.has('graphite-light-copy') === true);
     byTestId('settings.themes.newFromCurrent')?.click();
@@ -269,7 +272,7 @@ describe('New from current… and Open themes folder', () => {
 
   it('opens the themes folder in the file manager', async () => {
     const { preload, revealed } = electron();
-    app = await openGeneral('default', preload);
+    app = await openAppearance('default', preload);
     byTestId('settings.themes.openFolder')?.click();
     await until(() => revealed.length === 1);
     expect(revealed[0]).toBe('/mock/themes');
