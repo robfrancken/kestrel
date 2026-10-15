@@ -108,7 +108,7 @@ describe('convertVsCodeTheme', () => {
 
   it('maps only the colours in its table, reading own keys only', () => {
     const colors = Object.create({ 'editor.background': '#ff0000' }) as Record<string, string>;
-    colors['editorLineNumber.foreground'] = '#123456';
+    colors['terminal.foreground'] = '#123456';
     const file = convertVsCodeTheme({ type: 'dark', colors }, 'x');
     expect(file.tokens).toEqual({});
     expect(file.editor).toBeUndefined();
@@ -125,6 +125,8 @@ describe('convertVsCodeTheme', () => {
           disabledForeground: '#8b8b91',
           'list.inactiveSelectionBackground': '#37373d',
           'list.focusOutline': '#007fd4',
+          'textLink.foreground': '#3794ff',
+          'editorGroup.border': '#444444',
         },
       },
       'x',
@@ -135,7 +137,17 @@ describe('convertVsCodeTheme', () => {
       'text-3': '#8b8b91',
       'accent-soft': '#37373d',
       'accent-ring': '#007fd4',
+      'accent-strong': '#3794ff',
+      'line-faint': '#444444',
     });
+  });
+
+  it('takes the third text tier from the line numbers, before disabledForeground', () => {
+    const tier = (colors: Record<string, string>) =>
+      convertVsCodeTheme({ type: 'dark', colors }, 'x').tokens?.['text-3'];
+    expect(tier({ 'editorLineNumber.foreground': '#858585' })).toBe('#858585');
+    expect(tier({ 'editorLineNumber.foreground': '#858585', disabledForeground: '#8b8b91' })).toBe('#858585');
+    expect(tier({ disabledForeground: '#8b8b91' })).toBe('#8b8b91');
   });
 
   it('covers every token: what the VS Code theme has no colour for comes from the base', () => {

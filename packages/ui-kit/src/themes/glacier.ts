@@ -1,0 +1,80 @@
+import { ladderTheme } from './ladder';
+
+// Glacier (design-language design DL3, §2.2): a dark blue-grey theme with a teal accent and primary. The ladder,
+// status and syntax values are the design canvas's; the other environment tags, the edit fills and the row fills
+// were derived for a dark theme to pass every validator rule.
+export const glacier = ladderTheme({
+  id: 'glacier',
+  name: 'Glacier',
+  kind: 'dark',
+  ladder: {
+    frame: '#070b10',
+    'surface-1': '#0c1218',
+    'surface-2': '#10171f',
+    'surface-3': '#16202a',
+    line: '#94c5ff14',
+    'line-strong': '#94c5ff24',
+    'line-faint': '#94c5ff0d',
+    text: '#e6eef5',
+    'text-2': '#9db0c2',
+    'text-3': '#7e92a5',
+    accent: '#8ef0e1',
+    'accent-soft': '#2dd4bf21',
+    'accent-ring': '#2dd4bf52',
+    primary: '#2dd4bf',
+    'primary-foreground': '#042f2b',
+    'selection-bar': '#2dd4bf',
+  },
+  status: {
+    success: { text: '#6ee7b7', soft: '#34d3991f' },
+    warning: { text: '#fcd34d', soft: '#fbbf241f' },
+    neutral: { text: '#cbd5e1', soft: '#94a3b824' },
+    danger: { text: '#fda4af', soft: '#fb71851f' },
+  },
+  syntax: { keyword: '#7dd3fc', string: '#86efac', number: '#fdba74', function: '#c4b5fd' },
+  grid: {
+    'row-alt': '#94c5ff05',
+    'row-hover': '#16202a',
+    dirty: '#facc1538',
+    inserted: '#4ade802e',
+    deleted: '#f8717138',
+  },
+  shadow: '#00000099',
+  env: {
+    local: {
+      color: '#a1a1aa',
+      foreground: '#070b10',
+      soft: '#a1a1aa1f',
+      border: '#a1a1aa52',
+      text: '#d4d4d8',
+    },
+    development: {
+      color: '#4ade80',
+      foreground: '#070b10',
+      soft: '#4ade801f',
+      border: '#4ade8052',
+      text: '#86efac',
+    },
+    testing: {
+      color: '#60a5fa',
+      foreground: '#070b10',
+      soft: '#60a5fa1f',
+      border: '#60a5fa52',
+      text: '#93c5fd',
+    },
+    staging: {
+      color: '#fbbf24',
+      foreground: '#070b10',
+      soft: '#fbbf241f',
+      border: '#fbbf2452',
+      text: '#fcd34d',
+    },
+    production: {
+      color: '#ff5a6a',
+      foreground: '#070b10',
+      soft: '#ff5a6a1f',
+      border: '#ff5a6a52',
+      text: '#ff9aa4',
+    },
+  },
+});

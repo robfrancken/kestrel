@@ -5,44 +5,38 @@ import {
   CommonPopover,
   CommonPopoverContent,
   CommonPopoverTrigger,
-  CommonRadioGroupItem,
 } from '@suite/ui-kit';
-import { computed, useId } from 'vue';
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { themeDisplayName, type ThemeOption } from '../composables/themes';
+import SwatchCard from './SwatchCard.vue';
 import ThemeProblems from './ThemeProblems.vue';
-import ThemeSwatch from './ThemeSwatch.vue';
 
-// One theme as a card (theming design §3, §5): its mini window, its name and the radio that picks it; a custom theme
-// also has a badge, its problems and Remove….
+// One theme as a card (theming design §3, §5; design-language D5): its mini window, drawn from the theme's own values
+// in the current shape, its name and the radio that picks it; a custom theme also has a badge, its problems and
+// Remove….
 const props = defineProps<{ option: ThemeOption }>();
 const emit = defineEmits<{ remove: [option: ThemeOption] }>();
 const i18n = useI18n();
-const id = `theme-card-${useId()}`;
 const name = computed(() => themeDisplayName(props.option.theme, i18n));
 const custom = computed(() => props.option.source === 'custom');
 const testid = (part: string) => `settings.themes.card.${props.option.id}.${part}`;
 </script>
 
 <template>
-  <div
-    class="has-[[data-state=checked]]:border-primary hover:bg-accent/50 flex w-40 flex-col gap-2 rounded-lg border p-2"
+  <SwatchCard
+    :value="option.id"
+    :name="name"
+    :testid="`settings.themes.card.${option.id}`"
+    :theme="option.theme"
+    data-theme-card
   >
-    <label :for="id" class="flex cursor-pointer flex-col gap-2">
-      <ThemeSwatch :theme="option.theme" />
-      <span class="flex items-center gap-2 text-sm">
-        <CommonRadioGroupItem
-          :id="id"
-          :value="option.id"
-          :data-testid="`settings.themes.card.${option.id}`"
-        />
-        <span class="min-w-0 truncate">{{ name }}</span>
-        <CommonBadge v-if="custom" variant="secondary" class="ml-auto">{{
-          i18n.t('settings.themes.custom')
-        }}</CommonBadge>
-      </span>
-    </label>
+    <template #badge>
+      <CommonBadge v-if="custom" variant="secondary" class="ml-auto">{{
+        i18n.t('settings.themes.custom')
+      }}</CommonBadge>
+    </template>
     <div v-if="custom" class="flex items-center justify-between gap-1">
       <CommonPopover v-if="option.problems.length > 0">
         <CommonPopoverTrigger as-child>
@@ -69,5 +63,5 @@ const testid = (part: string) => `settings.themes.card.${props.option.id}.${part
         {{ i18n.t('settings.themes.remove.button') }}
       </CommonButton>
     </div>
-  </div>
+  </SwatchCard>
 </template>

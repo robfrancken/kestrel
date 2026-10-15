@@ -38,7 +38,7 @@ describe('themeBackgroundHex', () => {
   it("gives the theme's frame, the colour around the inset panel, as #rrggbb", () => {
     expect(themeBackgroundHex(light)).toBe('#f4f4f5');
     expect(themeBackgroundHex(BUILTIN_THEMES.graphite)).toBe('#0b0b0c');
-    expect(themeBackgroundHex(nord)).toBe('#3b4252');
+    expect(themeBackgroundHex(nord)).toBe('#272c36');
   });
 
   it('composites a translucent frame over white or black by kind', () => {

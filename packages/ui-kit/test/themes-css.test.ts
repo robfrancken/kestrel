@@ -2,7 +2,7 @@
 import { THEME_LADDER } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { BUILTIN_THEMES, themeVariables as variables } from '../src/themes';
+import { BUILTIN_THEMES, SHAPE_RADII, shapeVariables, themeVariables as variables } from '../src/themes';
 import { declarations, stylesCss as css } from './css';
 
 // Theming design §3 and the T2 plan's Review Focus 1: styles.css is the first paint before scripts run, so its
@@ -78,5 +78,16 @@ describe('the first paint before a theme is applied', () => {
       /html:not\(\[data-theme\]\) body:has\(> #app:empty\)\s*\{\s*background-color: transparent;\s*\}/;
     const base = css.slice(css.indexOf('@layer base'));
     expect(base).toMatch(rule);
+  });
+});
+
+// Design-language D5: Settings previews each shape with SHAPE_RADII, so it must be what styles.css declares for it.
+describe("the shapes' radii", () => {
+  const declared = { crisp: root, soft: new Map([...root, ...declarations(":root[data-shape='soft']")]) };
+
+  it.each(Object.keys(SHAPE_RADII) as (keyof typeof SHAPE_RADII)[])('are styles.css’s for %s', (shape) => {
+    for (const [name, value] of Object.entries(shapeVariables(shape))) {
+      expect(declared[shape].get(name), name).toBe(value);
+    }
   });
 });

@@ -13,7 +13,7 @@ export const FIXTURE_CUSTOM_THEMES: Readonly<Record<string, ThemeFile>> = {
     kind: 'dark',
     extends: 'nord',
     tokens: { primary: '#88c0d0' },
-    editor: { keyword: '#b48ead' },
+    editor: { keyword: '#bf99b8' },
   },
   'low-contrast': {
     version: 1,

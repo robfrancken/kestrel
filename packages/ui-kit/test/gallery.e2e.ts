@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { BUILTIN_THEMES, READY_THEME_IDS } from '../src/themes';
+import { BUILTIN_THEMES } from '../src/themes';
 import { startGallery, type Gallery } from './gallery-server';
 
 let gallery: Gallery;
@@ -15,10 +15,9 @@ test.afterAll(async () => {
   await gallery.close();
 });
 
-// Theming design §7 and design-language design §5: a screenshot of the gallery in every built-in theme and both
-// shapes (saved, no pixel baseline), except the five themes whose palettes arrive with design-language D5 (until then
-// copies of a Graphite twin).
-for (const { id: theme, kind } of READY_THEME_IDS.map((id) => BUILTIN_THEMES[id])) {
+// Theming design §7 and design-language design §5: a screenshot of the gallery in all thirteen built-in themes and
+// both shapes (saved, no pixel baseline).
+for (const { id: theme, kind } of Object.values(BUILTIN_THEMES)) {
   for (const shape of ['crisp', 'soft'] as const) {
     test(`the gallery renders every family in the ${theme} theme, ${shape}, without console errors`, async ({
       page,
