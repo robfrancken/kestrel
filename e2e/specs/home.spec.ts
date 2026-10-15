@@ -51,8 +51,7 @@ test('⌘⌥0 returns to Home and ⌘⌥1 to the tabs behind it', async ({ page,
   await home.card('connection', connection.id).click();
   await explorer.expectConnected('shop');
   const editor = await newQuery(page);
-  await editor.content.click();
-  await page.keyboard.type('SELECT 42;');
+  await editor.type('SELECT 42;');
 
   await home.show();
   await expect(home.tile).toHaveAttribute('aria-current', 'page');
