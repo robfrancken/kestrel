@@ -18,7 +18,9 @@
     "header": {
       "database": "Database: {name}",
       "chooseDatabase": "Choose a database",
-      "switchDatabase": "Switch database"
+      "switchDatabase": "Switch database",
+      "via": "via {hop}",
+      "viaSsh": "via SSH"
     },
     "switcher": {
       "placeholder": "Find a database…",

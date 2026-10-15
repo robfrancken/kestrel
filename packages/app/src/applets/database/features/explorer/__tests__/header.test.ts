@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { headerLine } from '../composables/header-line';
 import { versionLabel } from '../composables/version-label';
 import {
   byTestId,
@@ -33,6 +34,33 @@ describe('versionLabel', () => {
   });
 });
 
+describe('headerLine', () => {
+  const via = (hop: string): string => `via ${hop}`;
+  const direct = { host: 'db.local', file: null, ssh: null };
+  const hop = { alias: null, host: 'bastion', port: null, user: null, auth: 'auto' as const, keyFile: null };
+
+  it('joins version, host and route for an SSH connection', () => {
+    expect(
+      headerLine('PostgreSQL 17.2', { ...direct, ssh: { hops: [hop, { ...hop, host: 'inner' }] } }, via),
+    ).toBe('PostgreSQL 17.2 · db.local · via bastion');
+    expect(headerLine('X 1', { ...direct, ssh: { hops: [{ ...hop, alias: 'jump' }] } }, via)).toBe(
+      'X 1 · db.local · via jump',
+    );
+  });
+
+  it('leaves the route out when direct, and shows the file for SQLite', () => {
+    expect(headerLine('MySQL 9.3.0', direct, via)).toBe('MySQL 9.3.0 · db.local');
+    expect(headerLine('SQLite 3.50', { host: null, file: '/tmp/a.sqlite', ssh: null }, via)).toBe(
+      'SQLite 3.50 · /tmp/a.sqlite',
+    );
+  });
+
+  it('has no dangling separators while the version is unknown', () => {
+    expect(headerLine('', direct, via)).toBe('db.local');
+    expect(headerLine('', { ...direct, ssh: { hops: [hop] } }, via)).toBe('db.local · via bastion');
+  });
+});
+
 describe('connection header', () => {
   it('shows the engine name before a bare server version', async () => {
     app = await mountExplorer();
@@ -41,7 +69,7 @@ describe('connection header', () => {
     if (!info) throw new Error('not open');
     app.shell.connections.opened({ ...info, serverVersion: '9.3.0' });
     await eventually(() =>
-      expect(byTestId('explorer.header.version')?.textContent?.trim()).toBe('MySQL 9.3.0'),
+      expect(byTestId('explorer.header.version')?.textContent?.trim()).toMatch(/^MySQL 9\.3\.0 · \S+/),
     );
   });
 

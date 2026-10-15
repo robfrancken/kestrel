@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { CommonButton } from '@suite/ui-kit';
 import { ChevronDown } from '@lucide/vue';
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import EngineIcon from '#app/shared/components/EngineIcon.vue';
 import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
+import { headerLine } from '../composables/header-line';
 import { useExplorerStore } from '../stores/explorer';
 import DatabaseSwitcher from './DatabaseSwitcher.vue';
 import SchemaFilter from './SchemaFilter.vue';
@@ -13,6 +15,13 @@ import SchemaFilter from './SchemaFilter.vue';
 // switcher and schema filter where the engine has them (DriverCapabilities, never engine ids).
 const store = useExplorerStore();
 const { t } = useI18n();
+const line = computed(() =>
+  store.config
+    ? headerLine(store.serverVersion, store.config, (hop) =>
+        hop === '' ? t('explorer.header.viaSsh') : t('explorer.header.via', { hop }),
+      )
+    : '',
+);
 </script>
 
 <template>
@@ -28,8 +37,8 @@ const { t } = useI18n();
       }}</span>
       <EnvironmentBadge class="ml-auto shrink-0" :environment="store.config.environment" />
     </div>
-    <div class="text-text-2 truncate text-xs" data-testid="explorer.header.version">
-      {{ store.serverVersion }}
+    <div class="text-text-2 truncate text-xs" :title="line" data-testid="explorer.header.version">
+      {{ line }}
     </div>
     <div class="flex items-center gap-1">
       <DatabaseSwitcher v-if="store.capabilities?.multipleDatabases">
