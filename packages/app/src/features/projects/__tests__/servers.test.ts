@@ -15,6 +15,10 @@ import {
   type TestApp,
 } from './helpers';
 
+// The wrapper's default variant renders no data-variant, so the primary button is the one without it.
+const DEFAULT_BUTTONS =
+  '[data-slot="button"]:not([data-variant]), [data-slot="button"][data-variant="default"]';
+
 // Suite integration §5.4, I4 task 6: Settings → Servers lists, creates, edits, tests and removes Servers.
 
 let app: TestApp | null = null;
@@ -72,6 +76,23 @@ describe('Settings → Servers', () => {
     const created = useServersStore().servers.find((s) => s.name === 'staging-box');
     expect(created).toMatchObject({ host: 'staging.example.com', user: 'deploy', port: 22 });
     expect(created?.jumpHosts[0]?.host).toBe('bastion.example.com');
+  });
+
+  it('the form dialog has Save as its only default button', async () => {
+    await openServers();
+    await click('projects.servers.new');
+    const dialog = await waitFor('projects.servers.form');
+    expect(dialog.querySelectorAll(DEFAULT_BUTTONS)).toHaveLength(1);
+    expect(byTestId('projects.servers.form.save')?.matches(DEFAULT_BUTTONS)).toBe(true);
+  });
+
+  it('lists Servers as cards on surface-1 with New server as the only default button', async () => {
+    await openServers();
+    const list = await waitFor('projects.servers');
+    expect(list.querySelectorAll(DEFAULT_BUTTONS)).toHaveLength(1);
+    expect(byTestId(`projects.servers.item.${SAVED_SERVER_IDS.shopProd}`)?.className).toContain(
+      'bg-surface-1',
+    );
   });
 
   it('edits a Server', async () => {

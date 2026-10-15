@@ -15,6 +15,9 @@ import {
   type TestApp,
 } from './helpers';
 
+// The wrapper's default variant renders no data-variant, so the primary button is the one without it.
+const DEFAULT_BUTTONS = 'button:not([data-variant]), button[data-variant="default"]';
+
 // Suite integration §5.3, I4 task 3, against the mock's `projects` scenario.
 
 let app: TestApp | null = null;
@@ -136,5 +139,55 @@ describe('Project overview', () => {
       patch: { name: 'shop-two' },
     });
     await until(() => byTestId('projects.overview.name')?.textContent === 'shop-two');
+  });
+});
+
+const primaries = (root: Element | null): number => root?.querySelectorAll(DEFAULT_BUTTONS).length ?? 0;
+
+describe('Project overview: the design language (D4)', () => {
+  it('draws each environment as a card with one primary action', async () => {
+    await overviewOf(PROJECT_IDS.shop);
+    const cards = document.querySelectorAll('[data-testid^="projects.overview.environment."]');
+    expect(cards.length).toBeGreaterThan(0);
+    for (const card of cards) {
+      expect(card.className).toContain('bg-surface-1');
+      expect(card.className).toContain('rounded-xl');
+      expect(primaries(card)).toBe(1);
+    }
+  });
+
+  it('the environments editor has Save as its only primary action', async () => {
+    await overviewOf(PROJECT_IDS.shop);
+    await click('projects.overview.editEnvironments');
+    const editor = await waitFor('projects.environments.editor');
+    const section = editor.closest('section');
+    expect(primaries(section)).toBe(1);
+    expect(byTestId('projects.environments.save')?.matches(DEFAULT_BUTTONS)).toBe(true);
+    expect(byTestId('projects.environments.cancel')?.getAttribute('data-variant')).toBe('outline');
+  });
+
+  it('shows an invalid project file as a soft danger callout', async () => {
+    await overviewOf(PROJECT_IDS.broken);
+    const banner = await waitFor('projects.file.invalid');
+    expect(banner.className).toContain('bg-danger-soft');
+    expect(banner.className).toContain('text-danger');
+    expect(banner.className).not.toContain('bg-warning-soft');
+  });
+
+  it('shows a local-only project file as a soft warning callout, and a saved one as plain text', async () => {
+    app = await mountProjects();
+    await until(() => useProjectsStore().projects.length === 3);
+    const blog = await app.shell.core.client.projects.create({ rootPath: '/Users/dev/Code/blog' });
+    await until(() => useProjectsStore().byId(blog.id) !== undefined);
+    useProjectsStore().select(blog.id);
+    await app.shell.commands.execute('projects.showOverview');
+    const banner = await waitFor('projects.file.absent');
+    expect(banner.className).toContain('bg-warning-soft');
+    expect(banner.className).toContain('text-warning');
+    expect(banner.className).not.toContain('bg-danger-soft');
+    await click('projects.file.save');
+    const ok = await waitFor('projects.file.ok');
+    expect(ok.className).not.toContain('bg-warning-soft');
+    expect(ok.className).not.toContain('bg-danger-soft');
   });
 });

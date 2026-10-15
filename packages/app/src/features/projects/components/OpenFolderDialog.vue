@@ -82,9 +82,12 @@ async function create(): Promise<void> {
     <CommonDialogContent class="sm:max-w-lg" data-testid="projects.openFolder">
       <CommonDialogHeader>
         <CommonDialogTitle>{{ t('projects.openFolder.title') }}</CommonDialogTitle>
-        <CommonDialogDescription class="truncate" :title="rootPath" data-testid="projects.openFolder.path">{{
-          rootPath
-        }}</CommonDialogDescription>
+        <CommonDialogDescription
+          class="text-text-2 truncate"
+          :title="rootPath"
+          data-testid="projects.openFolder.path"
+          >{{ rootPath }}</CommonDialogDescription
+        >
       </CommonDialogHeader>
       <form class="grid gap-4" @submit.prevent="valid && !busy && create()">
         <div class="grid gap-1.5">
@@ -93,8 +96,8 @@ async function create(): Promise<void> {
         </div>
         <DetectedFacts v-if="facts" :facts="facts" />
         <div class="grid gap-1.5">
-          <span class="text-sm font-medium">{{ t('projects.environments.title') }}</span>
-          <p class="text-muted-foreground text-xs">{{ t('projects.openFolder.environmentsHint') }}</p>
+          <span class="text-text text-sm font-semibold">{{ t('projects.environments.title') }}</span>
+          <p class="text-text-2 text-xs">{{ t('projects.openFolder.environmentsHint') }}</p>
           <EnvironmentsEditor v-model="environments" />
         </div>
         <ErrorBlock v-if="error" :error="error" :title="t('projects.error.create')" />

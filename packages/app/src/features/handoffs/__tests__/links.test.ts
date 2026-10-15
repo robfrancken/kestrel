@@ -7,6 +7,10 @@ import { byTestId, mountTestApp, settle, waitFor, type TestApp } from '#app/shel
 import { discoverFeatureLocales, discoverFeatures } from '#app/shell/registry';
 import { defineFeature } from '#app/shell/types';
 
+// The wrapper's default variant renders no data-variant, so the primary button is the one without it.
+const DEFAULT_BUTTONS =
+  '[data-slot="button"]:not([data-variant]), [data-slot="button"][data-variant="default"]';
+
 vi.setConfig({ testTimeout: 30_000 });
 
 // Suite principles §5.2 and F4 Review Focus 1 and 2: a link from outside the app always shows the confirmation sheet and
@@ -82,6 +86,15 @@ describe('the link sheet', () => {
       },
     ]);
     expect(byTestId('handoffs.sheet')).toBeNull();
+  });
+
+  it("has Open as the sheet's only default button, on a surface-1 preview", async () => {
+    app = await mount();
+    await open(app, url('database.openSqlAtError', 'shop', 'staging', SQL));
+    const sheet = await waitFor('handoffs.sheet', 10_000);
+    const defaults = sheet.querySelectorAll(DEFAULT_BUTTONS);
+    expect([...defaults].map((el) => el.getAttribute('data-testid'))).toEqual(['handoffs.sheet.open']);
+    expect(byTestId('handoffs.sheet.preview')?.className).toContain('bg-surface-1');
   });
 
   it('runs nothing on Cancel', async () => {

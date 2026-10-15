@@ -97,12 +97,11 @@ const unlink = (link: ResolvedLink): Promise<unknown> =>
 
 <template>
   <section
-    class="grid gap-2 rounded-md border border-l-4 p-3"
-    :style="{ borderLeftColor: `var(--env-${environment.tag})` }"
+    class="bg-surface-1 border-line grid gap-2 rounded-xl border p-3"
     :data-testid="`projects.overview.environment.${environment.key}`"
   >
     <header class="flex flex-wrap items-center gap-2">
-      <h3 class="truncate text-sm font-semibold">{{ environment.name }}</h3>
+      <h3 class="text-text truncate text-sm font-semibold">{{ environment.name }}</h3>
       <EnvironmentBadge :environment="environment.tag" />
       <span class="ml-auto flex items-center gap-1">
         <template v-for="command in environmentHandoffs" :key="command.id">
@@ -127,16 +126,16 @@ const unlink = (link: ResolvedLink): Promise<unknown> =>
         </template>
       </span>
     </header>
-    <p v-if="links.length === 0" class="text-muted-foreground text-xs">
+    <p v-if="links.length === 0" class="text-text-2 text-xs">
       {{ t('projects.overview.noLinks') }}
     </p>
     <div v-for="group in groups" :key="group.applet" class="grid gap-1">
-      <h4 class="text-muted-foreground text-xs font-medium">{{ group.label }}</h4>
-      <ul class="grid gap-1">
+      <h4 class="text-text-3 text-caption font-medium tracking-wide uppercase">{{ group.label }}</h4>
+      <ul class="divide-line-faint grid divide-y">
         <li
           v-for="link in group.items"
           :key="`${link.kind}:${link.targetId}`"
-          class="flex items-center gap-2 text-sm"
+          class="flex h-[var(--suite-sidebar-row-height)] items-center gap-2 text-sm"
           :data-testid="`projects.overview.link.${link.applet}.${link.kind}.${link.targetId}`"
         >
           <span class="min-w-0 flex-1 truncate" :title="link.name">{{ link.name }}</span>

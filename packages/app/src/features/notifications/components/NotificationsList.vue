@@ -34,8 +34,8 @@ function choose(notification: SuiteNotification): void {
 
 <template>
   <section class="grid" data-testid="notifications.list">
-    <header class="flex items-center gap-2 border-b px-3 py-2">
-      <h2 class="flex-1 text-sm font-medium">{{ t('notifications.title') }}</h2>
+    <header class="border-line-faint flex items-center gap-2 border-b px-3 py-2">
+      <h2 class="text-text flex-1 text-lg font-semibold">{{ t('notifications.title') }}</h2>
       <CommonButton
         size="xs"
         variant="ghost"
@@ -45,34 +45,36 @@ function choose(notification: SuiteNotification): void {
         >{{ t('notifications.markAllRead') }}</CommonButton
       >
     </header>
-    <p v-if="store.items.length === 0" class="text-muted-foreground p-4 text-center text-sm">
+    <p v-if="store.items.length === 0" class="text-text-2 p-4 text-center text-sm">
       {{ t('notifications.empty') }}
     </p>
-    <ol v-else class="max-h-96 overflow-y-auto p-1">
-      <li v-for="notification in store.items" :key="notification.id">
+    <ol v-else class="max-h-96 overflow-y-auto">
+      <li
+        v-for="notification in store.items"
+        :key="notification.id"
+        class="border-line-faint border-b last:border-b-0"
+      >
         <button
           type="button"
-          class="hover:bg-accent focus-visible:ring-ring grid w-full grid-cols-[auto_1fr] gap-x-2 rounded-sm px-2 py-1.5 text-left text-sm focus-visible:ring-2 focus-visible:outline-none"
-          :class="notification.read ? 'text-muted-foreground' : ''"
+          class="hover:bg-surface-3 focus-visible:ring-accent-ring grid w-full grid-cols-[auto_1fr] gap-x-2 px-3 py-2 text-left text-sm focus-visible:ring-2 focus-visible:outline-none"
+          :class="notification.read ? 'text-text-2' : 'text-text'"
           :data-testid="`notifications.item.${notification.id}`"
           @click="choose(notification)"
         >
           <component
             :is="ICONS[notification.level]"
             class="mt-0.5 size-4"
-            :class="notification.level === 'error' ? 'text-destructive' : ''"
+            :class="notification.level === 'error' ? 'text-danger' : 'text-text-2'"
             :aria-label="t(`notifications.level.${notification.level}`)"
           />
           <span class="grid min-w-0">
             <span class="truncate" :class="notification.read ? '' : 'font-medium'">{{
               notification.title
             }}</span>
-            <span v-if="notification.body" class="text-muted-foreground line-clamp-2 text-xs break-words">{{
+            <span v-if="notification.body" class="text-text-2 line-clamp-2 text-xs break-words">{{
               notification.body
             }}</span>
-            <time class="text-muted-foreground text-xs" :datetime="notification.at">{{
-              ago(notification.at)
-            }}</time>
+            <time class="text-text-3 text-xs" :datetime="notification.at">{{ ago(notification.at) }}</time>
           </span>
         </button>
       </li>

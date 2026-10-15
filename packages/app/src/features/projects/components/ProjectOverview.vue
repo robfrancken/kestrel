@@ -1,9 +1,6 @@
 <script setup lang="ts">
 import type { ProjectEnvironment } from '@suite/contracts';
 import {
-  CommonAlert,
-  CommonAlertDescription,
-  CommonAlertTitle,
   CommonButton,
   CommonDialog,
   CommonDialogContent,
@@ -116,14 +113,19 @@ async function remove(): Promise<void> {
         }}</CommonDialogDescription>
       </CommonDialogHeader>
       <div class="grid min-h-0 grid-cols-[12rem_1fr] gap-4">
-        <nav class="min-h-0 overflow-auto border-r pr-2" :aria-label="t('projects.overview.list')">
+        <nav
+          class="border-line min-h-0 overflow-auto border-r pr-2"
+          :aria-label="t('projects.overview.list')"
+        >
           <ul class="grid gap-0.5">
             <li v-for="item in store.projects" :key="item.id">
               <CommonButton
                 variant="ghost"
                 size="sm"
                 class="w-full justify-start"
-                :class="item.id === ui.overview ? 'bg-accent' : ''"
+                :class="
+                  item.id === ui.overview ? 'bg-accent-soft text-text ring-accent-ring ring-1' : 'text-text-2'
+                "
                 :aria-current="item.id === ui.overview ? 'page' : undefined"
                 :title="item.rootPath"
                 :data-testid="`projects.overview.project.${item.id}`"
@@ -141,10 +143,10 @@ async function remove(): Promise<void> {
         >
           <header class="flex items-start gap-2">
             <div class="min-w-0 flex-1">
-              <h2 class="truncate text-base font-semibold" data-testid="projects.overview.name">
+              <h2 class="text-screen truncate font-semibold" data-testid="projects.overview.name">
                 {{ project.name }}
               </h2>
-              <p class="text-muted-foreground truncate font-mono text-xs" :title="project.rootPath">
+              <p class="text-text-2 truncate font-mono text-xs" :title="project.rootPath">
                 {{ project.rootPath }}
               </p>
             </div>
@@ -167,14 +169,16 @@ async function remove(): Promise<void> {
               }}</CommonTabsTrigger>
             </CommonTabsList>
             <CommonTabsContent value="overview" class="grid min-h-0 content-start gap-4 overflow-auto pr-1">
-              <CommonAlert
+              <div
                 v-if="project.missing"
-                variant="destructive"
+                role="alert"
+                class="bg-danger-soft text-danger border-line grid gap-1 rounded-xl border px-3 py-2 text-sm"
+                data-tone="danger"
                 data-testid="projects.overview.missing"
               >
-                <CommonAlertTitle>{{ t('projects.overview.missingTitle') }}</CommonAlertTitle>
-                <CommonAlertDescription class="flex items-center gap-2">
-                  <span class="flex-1">{{ t('projects.overview.missingBody') }}</span>
+                <p class="font-medium">{{ t('projects.overview.missingTitle') }}</p>
+                <div class="flex items-center gap-2">
+                  <span class="flex-1 text-xs">{{ t('projects.overview.missingBody') }}</span>
                   <CommonButton
                     size="sm"
                     variant="outline"
@@ -183,8 +187,8 @@ async function remove(): Promise<void> {
                   >
                     <FolderSearch class="size-3.5" />{{ t('projects.overview.locate') }}
                   </CommonButton>
-                </CommonAlertDescription>
-              </CommonAlert>
+                </div>
+              </div>
 
               <FileStateBanner :project="project" />
               <DetectedFacts :facts="project.detected" />
@@ -193,7 +197,7 @@ async function remove(): Promise<void> {
                 class="flex items-center gap-2 text-xs"
                 data-testid="projects.overview.envSuggestion"
               >
-                <span class="text-muted-foreground">{{ t('projects.overview.envSuggestion') }}</span>
+                <span class="text-text-2">{{ t('projects.overview.envSuggestion') }}</span>
                 <code class="min-w-0 truncate">{{ envSuggestion }}</code>
                 <CommonButton
                   size="icon-xs"
@@ -208,7 +212,9 @@ async function remove(): Promise<void> {
 
               <section class="grid gap-2">
                 <header class="flex items-center gap-2">
-                  <h3 class="flex-1 text-sm font-medium">{{ t('projects.environments.title') }}</h3>
+                  <h3 class="text-text flex-1 text-sm font-semibold">
+                    {{ t('projects.environments.title') }}
+                  </h3>
                   <CommonButton
                     v-if="draft === null"
                     size="sm"
@@ -253,7 +259,7 @@ async function remove(): Promise<void> {
             </CommonTabsContent>
           </CommonTabs>
         </div>
-        <p v-else class="text-muted-foreground text-sm" data-testid="projects.overview.empty">
+        <p v-else class="text-text-2 text-sm" data-testid="projects.overview.empty">
           {{ t('projects.overview.empty') }}
         </p>
       </div>

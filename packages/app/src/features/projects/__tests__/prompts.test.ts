@@ -12,6 +12,10 @@ import {
   type TestApp,
 } from './helpers';
 
+// The wrapper's default variant renders no data-variant, so the primary button is the one without it.
+const DEFAULT_BUTTONS =
+  '[data-slot="button"]:not([data-variant]), [data-slot="button"][data-variant="default"]';
+
 // Suite integration §3.5 and §4.3, I4 task 5, Review Focus 4: the confirm and Server-secret prompts. Suite principles
 // §4.4 (F3 Review Focus 5): the safety ladder's typed and preview states, the summary and where the rung came from.
 
@@ -175,6 +179,28 @@ describe('confirm prompt: the safety ladder (F3)', () => {
     for (const id of ['summary', 'source', 'preview', 'typed', 'typedExplanation'])
       expect(byTestId(`projects.confirm.${id}`), id).toBeNull();
     expect((byTestId('projects.confirm.run') as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
+describe('prompt dialogs: one confirming button (D4)', () => {
+  it('the confirm prompt confirms with the soft destructive button and has no default one', async () => {
+    app = await mountProjects();
+    void ask();
+    const dialog = await waitFor('projects.confirm');
+    expect(byTestId('projects.confirm.run')?.getAttribute('data-variant')).toBe('destructive');
+    expect(dialog.querySelectorAll(DEFAULT_BUTTONS)).toHaveLength(0);
+    await click('projects.confirm.cancel');
+  });
+
+  it('the Server-secret prompt has one default button', async () => {
+    app = await mountProjects();
+    const server = app.mock.state.savedServers.get(SAVED_SERVER_IDS.shopProd);
+    if (server) server.auth = 'password';
+    void app.shell.core.client.servers.test({ id: SAVED_SERVER_IDS.shopProd }).catch(() => undefined);
+    const dialog = await waitFor('projects.prompt.secret');
+    expect(dialog.querySelectorAll(DEFAULT_BUTTONS)).toHaveLength(1);
+    expect(byTestId('projects.prompt.secret.submit')?.matches(DEFAULT_BUTTONS)).toBe(true);
+    await click('projects.prompt.secret.cancel');
   });
 });
 

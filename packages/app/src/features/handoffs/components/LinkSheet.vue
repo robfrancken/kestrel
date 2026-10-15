@@ -91,16 +91,16 @@ const preview = computed(() => {
     <CommonAlertDialogContent v-if="sheet.view" class="sm:max-w-lg" data-testid="handoffs.sheet">
       <CommonAlertDialogHeader>
         <CommonAlertDialogTitle data-testid="handoffs.sheet.title">{{ title }}</CommonAlertDialogTitle>
-        <CommonAlertDialogDescription class="break-words" data-testid="handoffs.sheet.message">{{
+        <CommonAlertDialogDescription class="text-text-2 break-words" data-testid="handoffs.sheet.message">{{
           message
         }}</CommonAlertDialogDescription>
       </CommonAlertDialogHeader>
       <pre
         v-if="preview !== null"
-        class="bg-muted max-h-64 overflow-auto rounded-md p-2 font-mono text-xs whitespace-pre-wrap"
+        class="bg-surface-1 border-line max-h-64 overflow-auto rounded-xl border p-2 font-mono text-xs whitespace-pre-wrap"
         data-testid="handoffs.sheet.preview"
         >{{ preview }}</pre>
-      <p v-if="sheet.view.kind === 'ready'" class="text-muted-foreground text-xs">
+      <p v-if="sheet.view.kind === 'ready'" class="text-text-2 text-xs">
         {{ t('handoffs.sheet.nothingRuns') }}
       </p>
       <div
@@ -118,7 +118,7 @@ const preview = computed(() => {
         >
           <span class="grid min-w-0">
             <span class="truncate font-medium">{{ project.name }}</span>
-            <span class="text-muted-foreground truncate text-xs">{{ project.rootPath }}</span>
+            <span class="text-text-2 truncate text-xs">{{ project.rootPath }}</span>
           </span>
         </CommonButton>
       </div>

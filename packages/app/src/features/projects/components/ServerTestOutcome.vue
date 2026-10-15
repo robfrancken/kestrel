@@ -10,7 +10,7 @@ const { t } = useI18n();
 </script>
 
 <template>
-  <p v-if="outcome?.ok" class="text-sm" :data-testid="testid">
+  <p v-if="outcome?.ok" class="text-success text-sm" :data-testid="testid">
     {{ t('projects.servers.testOk', { ms: Math.round(outcome.roundTripMs) }) }}
   </p>
   <ErrorBlock v-else-if="outcome" :error="outcome.error" :title="t('projects.servers.testFailed')" />

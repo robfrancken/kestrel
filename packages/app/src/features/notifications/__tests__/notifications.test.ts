@@ -15,6 +15,10 @@ import {
 import { discoverFeatureLocales, discoverFeatures } from '#app/shell/registry';
 import type { ToastService } from '#app/shell/types';
 
+// The wrapper's default variant renders no data-variant, so the primary button is the one without it.
+const DEFAULT_BUTTONS =
+  '[data-slot="button"]:not([data-variant]), [data-slot="button"][data-variant="default"]';
+
 vi.setConfig({ testTimeout: 30_000 });
 
 // In-app notifications (suite principles §7, F4 Review Focus 5): the status bar's bell with the unread count, the list
@@ -94,6 +98,18 @@ describe('the notifications bell', () => {
     expect(open).toHaveBeenCalledWith(expect.stringContaining('shell/openTimeline'), { external: false });
     expect(count()).toBe('');
     expect(app.mock.state.notifications.find((n) => n.id === 'ntf_seed_30')?.read).toBe(true);
+  });
+
+  it('draws entries on hairline rows with the unread count as a pill, and no default button', async () => {
+    const mounted = await mount();
+    app = mounted.app;
+    await openList();
+    const list = byTestId('notifications.list');
+    expect(list?.querySelectorAll(DEFAULT_BUTTONS)).toHaveLength(0);
+    expect(byTestId('notifications.item.ntf_seed_30')?.parentElement?.className).toContain(
+      'border-line-faint',
+    );
+    expect(byTestId('notifications.bell.count')?.className).toContain('rounded-full');
   });
 
   it('marks everything read', async () => {
