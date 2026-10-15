@@ -34,7 +34,7 @@ describe('query toolbar', () => {
       expect(button?.getAttribute('data-variant'), id).toBe('outline');
       expect(button?.textContent?.trim().length, id).toBeGreaterThan(0);
     }
-    expect(toolbar.className).toContain('h-11');
+    expect(toolbar.className).toContain('min-h-11');
     expect(toolbar.className).toContain('border-line');
   });
 });

@@ -61,7 +61,7 @@ function onSchema(value: string): void {
 <template>
   <CommonTooltipProvider :delay-duration="400">
     <div
-      class="border-line flex h-11 shrink-0 items-center gap-2 border-b px-3"
+      class="border-line flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b px-3 py-1"
       role="toolbar"
       :aria-label="t('query.toolbar.label')"
       data-testid="query.toolbar"
