@@ -18,17 +18,17 @@ const { t } = useI18n();
 <template>
   <header
     v-if="store.config && store.info"
-    class="flex flex-col gap-1 border-b px-3 py-2"
+    class="border-line bg-surface-1 m-2 flex flex-col gap-1 rounded-xl border px-3 py-2.5"
     data-testid="explorer.header"
   >
     <div class="flex min-w-0 items-center gap-2">
       <EngineIcon :engine="store.info.engine" />
-      <span class="truncate text-sm font-medium" data-testid="explorer.header.name">{{
+      <span class="truncate text-sm font-semibold" data-testid="explorer.header.name">{{
         store.config.name
       }}</span>
       <EnvironmentBadge class="ml-auto shrink-0" :environment="store.config.environment" />
     </div>
-    <div class="text-muted-foreground truncate text-xs" data-testid="explorer.header.version">
+    <div class="text-text-2 truncate text-xs" data-testid="explorer.header.version">
       {{ store.serverVersion }}
     </div>
     <div class="flex items-center gap-1">
@@ -36,17 +36,17 @@ const { t } = useI18n();
         <CommonButton
           variant="ghost"
           size="sm"
-          class="h-6 min-w-0 flex-1 justify-start px-1.5"
+          class="bg-surface-2 border-line h-7 min-w-0 flex-1 justify-start rounded-md border px-2 font-normal"
           :aria-label="t('explorer.header.switchDatabase')"
           data-testid="explorer.header.database"
         >
           <span v-if="store.database !== null" class="truncate">{{
             t('explorer.header.database', { name: store.database })
           }}</span>
-          <span v-else class="text-muted-foreground truncate" data-testid="explorer.header.noDatabase">{{
+          <span v-else class="text-text-3 truncate" data-testid="explorer.header.noDatabase">{{
             t('explorer.header.chooseDatabase')
           }}</span>
-          <ChevronDown class="ml-auto size-3.5" />
+          <ChevronDown class="text-text-3 ml-auto size-3.5" />
         </CommonButton>
       </DatabaseSwitcher>
       <SchemaFilter v-if="store.capabilities?.schemas" />

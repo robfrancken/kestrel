@@ -70,8 +70,12 @@ const runs = computed(() =>
     :aria-expanded="expandable ? open : undefined"
     :aria-selected="selected"
     :aria-disabled="kind === null && row.type !== 'error' ? true : undefined"
-    class="flex cursor-default items-center gap-1 pr-2 text-sm select-none"
-    :class="selected ? 'bg-sidebar-accent text-sidebar-accent-foreground' : 'hover:bg-sidebar-accent/50'"
+    class="flex cursor-default items-center gap-1.5 pr-2 text-sm select-none"
+    :class="
+      selected
+        ? 'bg-accent text-text font-semibold'
+        : [row.type === 'scope' ? 'text-text-2 font-medium' : 'text-text-2', 'hover:bg-accent']
+    "
     :style="{ height: `${size}px`, paddingLeft: `${8 + row.depth * 12}px` }"
     :data-testid="`explorer.node.${row.id}`"
   >
@@ -79,14 +83,19 @@ const runs = computed(() =>
       class="size-3.5 shrink-0 transition-transform motion-reduce:transition-none"
       :class="[expandable ? '' : 'invisible', open ? 'rotate-90' : '']"
     />
-    <component :is="ICONS[kind]" v-if="kind && ICONS[kind]" class="text-muted-foreground size-3.5 shrink-0" />
+    <component
+      :is="ICONS[kind]"
+      v-if="kind && ICONS[kind]"
+      class="size-[13px] shrink-0"
+      :class="selected ? 'text-accent-strong' : 'text-text-2'"
+    />
     <template v-if="row.type === 'scope'">
       <span class="truncate">{{ row.scope.label }}</span>
       <CommonSpinner v-if="row.loading" class="ml-auto size-3" />
     </template>
     <template v-else-if="row.type === 'group'">
       <span class="truncate">{{ t(`explorer.kind.${row.kind}`) }}</span>
-      <span class="text-muted-foreground ml-auto text-xs tabular-nums">{{ numbers.format(row.count) }}</span>
+      <span class="text-text-3 ml-auto text-[11.5px] tabular-nums">{{ numbers.format(row.count) }}</span>
     </template>
     <template v-else-if="row.type === 'object'">
       <span class="truncate" :title="row.node.comment">

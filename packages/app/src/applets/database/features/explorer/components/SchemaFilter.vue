@@ -38,7 +38,7 @@ function toggle(name: string, on: boolean): void {
       </CommonButton>
     </CommonPopoverTrigger>
     <CommonPopoverContent class="w-56 p-2" align="end" data-testid="explorer.schemaFilter">
-      <p class="text-muted-foreground px-1 pb-1 text-xs font-medium">
+      <p class="text-text-3 text-caption px-1 pb-1 font-semibold tracking-[0.06em] uppercase">
         {{ t('explorer.schemaFilter.title') }}
       </p>
       <div class="flex max-h-72 flex-col gap-1 overflow-y-auto">
@@ -51,7 +51,7 @@ function toggle(name: string, on: boolean): void {
           />
           <CommonLabel :for="`explorer-schema-${schema.name}`" class="truncate text-sm font-normal">
             {{ schema.name }}
-            <span v-if="schema.isSystem" class="text-muted-foreground text-xs">{{
+            <span v-if="schema.isSystem" class="text-text-3 text-xs">{{
               t('explorer.schemaFilter.system')
             }}</span>
           </CommonLabel>

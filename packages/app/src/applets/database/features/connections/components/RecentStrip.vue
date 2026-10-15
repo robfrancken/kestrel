@@ -23,7 +23,9 @@ const recent = computed(() =>
 
 <template>
   <section v-if="recent.length > 0" class="grid gap-1.5" data-testid="connections.recent">
-    <h2 class="text-muted-foreground text-xs font-medium">{{ t('connections.recent.title') }}</h2>
+    <h2 class="text-text-3 text-caption font-semibold tracking-[0.06em] uppercase">
+      {{ t('connections.recent.title') }}
+    </h2>
     <div class="flex flex-wrap gap-2">
       <CommonButton
         v-for="connection in recent"

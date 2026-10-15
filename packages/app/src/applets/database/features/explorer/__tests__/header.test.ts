@@ -61,7 +61,9 @@ describe('connection header', () => {
     const button = await waitFor('explorer.header.database');
     await eventually(() => expect(button.textContent).toContain('Choose a database'));
     expect(button.textContent).not.toContain('Database:');
-    expect(button.querySelector('.text-muted-foreground')?.textContent).toContain('Choose a database');
+    expect(button.querySelector('[data-testid="explorer.header.noDatabase"]')?.textContent).toContain(
+      'Choose a database',
+    );
     await click('explorer.header.database');
     await settle();
     await waitFor('explorer.switcher');

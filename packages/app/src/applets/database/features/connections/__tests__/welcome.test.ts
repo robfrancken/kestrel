@@ -372,3 +372,25 @@ describe('contributions', () => {
     expect(ran).toEqual(['hello', { id: prodEu }]);
   });
 });
+
+// Design-language D4: one primary action on the welcome view, and it runs connections.new.
+describe('the primary action', () => {
+  const primaries = (): Element[] =>
+    [...(byTestId('connections.welcome')?.querySelectorAll('button') ?? [])].filter(
+      (b) =>
+        (b.getAttribute('data-variant') ?? 'default') === 'default' && b.closest('[role="tree"]') === null,
+    );
+
+  it('is New connection when connections exist', async () => {
+    app = await mountConnections();
+    expect(primaries().map((b) => b.getAttribute('data-testid'))).toEqual(['connections.welcome.new']);
+  });
+
+  it('is the empty state action when there are none, and runs connections.new', async () => {
+    app = await mountConnections({ scenario: 'empty' });
+    expect(primaries().map((b) => b.getAttribute('data-testid'))).toEqual(['shared.emptyState.action']);
+    const ui = useConnectionsUiStore();
+    await click('shared.emptyState.action');
+    expect(ui.form).toMatchObject({ connectionId: null });
+  });
+});

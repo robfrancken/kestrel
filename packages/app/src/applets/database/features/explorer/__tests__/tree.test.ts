@@ -372,3 +372,47 @@ describe('scopesToLoad', () => {
     expect(scopesToLoad(hits, new Set(['z']), new Set(), 3)).toEqual([]);
   });
 });
+
+describe('design language rows', () => {
+  it('draws the current object on surface-3 in the text colour, bold, with an accent icon', async () => {
+    app = await mountExplorer();
+    await openInExplorer(app, CONNECTION_IDS.prodEu);
+    const row = await waitFor('explorer.node.table.public.orders');
+    row.click();
+    await eventually(() => expect(row.getAttribute('aria-selected')).toBe('true'));
+    for (const cls of ['bg-accent', 'text-text', 'font-semibold']) expect(row.className).toContain(cls);
+    const icon = (el: Element | null): string | null | undefined =>
+      el?.querySelectorAll('svg')[1]?.getAttribute('class');
+    expect(icon(row)).toContain('text-accent-strong');
+    const other = byTestId('explorer.node.table.public.addresses');
+    expect(other?.className).toContain('text-text-2');
+    expect(icon(other ?? null)).not.toContain('text-accent-strong');
+  });
+});
+
+describe('filter box keycap', () => {
+  it('shows no keycap while explorer.filter has no shortcut', async () => {
+    app = await mountExplorer();
+    await openInExplorer(app, CONNECTION_IDS.prodEu);
+    await waitFor('explorer.filter');
+    expect(byTestId('shared.shortcut.explorer.filter')).toBeNull();
+  });
+
+  it('shows the shortcut at the right when the command has one', async () => {
+    const focus = defineFeature({
+      id: 'filter-fixture',
+      commands: [
+        {
+          id: 'explorer.filter',
+          title: 'fixture.hello',
+          keybinding: { key: 'Mod+Alt+F' },
+          run: () => undefined,
+        },
+      ],
+    });
+    app = await mountExplorer({ features: [{ feature: focus, applet: 'database' }] });
+    await openInExplorer(app, CONNECTION_IDS.prodEu);
+    await waitFor('explorer.filter');
+    await eventually(() => expect(byTestId('shared.shortcut.explorer.filter')).not.toBeNull());
+  });
+});
