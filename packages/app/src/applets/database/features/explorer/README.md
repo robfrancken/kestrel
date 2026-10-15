@@ -6,7 +6,7 @@ database switcher, the schema filter, the object tree, object context menus and 
 ## What it shows
 
 - **Connection header:** name, environment badge, engine icon, server version.
-- **Database switcher** (`explorer.switchDatabase`, Mod+Shift+K) where `capabilities.multipleDatabases`: a `CommonCommand`
+- **Database switcher** (`explorer.switchDatabase`, Mod+Shift+O) where `capabilities.multipleDatabases`: a `CommonCommand`
   popover over `schema.databases`. Switching stores `ConnectionTabs.database` (new query tabs start there, and it
   survives a reload), configures the `browse` session (`sessions.configure`) and reloads the tree. Existing tabs keep
   their own database.
@@ -27,7 +27,7 @@ Engine differences come only from `DriverCapabilities`, never engine ids.
 
 | Command                                                                      | Args                                                   | Shortcut           |
 | ---------------------------------------------------------------------------- | ------------------------------------------------------ | ------------------ |
-| `explorer.switchDatabase`                                                    | —                                                      | ⇧⌘K / Ctrl+Shift+K |
+| `explorer.switchDatabase`                                                    | —                                                      | ⇧⌘O / Ctrl+Shift+O |
 | `explorer.refresh`                                                           | `{ connectionId? }` (also `database?`, `schema?`)      | —                  |
 | `explorer.reveal`                                                            | `{ ref: ObjectRef }`: opens the path and selects it    | —                  |
 | `explorer.showDdl`                                                           | `{ ref: ObjectRef }`: opens (or reuses) a `ddl` tab    | —                  |

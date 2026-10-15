@@ -48,7 +48,7 @@ Check the imported connections with **Test** in the connection form; it shows ea
 
 | In Sequel Ace     | In {brand}                                                                                                                                                                        |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Database pop-up   | **Switch database**: <kbd>⇧⌘K</kbd>                                                                                                                                               |
+| Database pop-up   | **Switch database**: <kbd>⇧⌘O</kbd>                                                                                                                                               |
 | Table list        | The object tree, which you can filter. Toggle it with <kbd>⌘B</kbd>.                                                                                                              |
 | Content tab       | The [data grid](../guide/data-grid.md), with a filter builder and staged editing you review as SQL before committing                                                              |
 | Structure tab     | [Structure](../guide/structure.md), with a preview of the DDL before it runs                                                                                                      |

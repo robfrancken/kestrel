@@ -22,7 +22,7 @@ const welcome = computed(
 </script>
 
 <template>
-  <InsetPanel :flush="shell.registry.applets.length <= 1">
+  <InsetPanel>
     <div class="flex min-h-0 flex-1 flex-col" data-testid="shell.welcome">
       <LazyFeatureComponent v-if="welcome" :key="shell.workspace.activeApplet" :loader="welcome" />
       <EmptyState

@@ -41,7 +41,7 @@ const showWorkspace = computed(
     <ReconnectBanner />
     <DevGallery v-if="gallery" />
     <div v-else class="flex min-h-0 flex-1">
-      <AppletSwitcher v-if="shell.registry.applets.length > 1" />
+      <AppletSwitcher />
       <!-- The main landmark; a workspace gets the applet's title as its level-one heading, as the welcome view
            has one of its own (WP 3.6, A11Y-9, A11Y-10). -->
       <main

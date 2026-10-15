@@ -44,10 +44,13 @@ const withLabs = (storage = memoryStorage()) =>
   });
 
 describe('with only the database applet', () => {
-  it('hides the switcher and runs everything as the database applet', async () => {
+  // The rail is always shown, so the mark is (design-language design §7 item 11, maintainer 2026-10-15).
+  it('shows the rail with its one applet active, and runs everything as the database applet', async () => {
     app = await mountTestApp();
     expect(app.shell.registry.applets.map((a) => a.id)).toEqual(['database']);
-    expect(byTestId('shell.switcher')).toBeNull();
+    expect(byTestId('shell.switcher')).not.toBeNull();
+    expect(byTestId('shell.rail.mark')).not.toBeNull();
+    expect(byTestId('shell.switcher.database')?.getAttribute('aria-current')).toBe('page');
     expect(byTestId('shell.applet.database')).not.toBeNull();
     expect(app.shell.context.get('applet.id')).toBe('database');
   });

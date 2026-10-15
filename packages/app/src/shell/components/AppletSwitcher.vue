@@ -15,7 +15,7 @@ import { useShellInternal } from '../use-shell';
 import BrandMark from './BrandMark.vue';
 
 // The applet rail (spec 03 §4.1, design-language design §3 item 2): the mark at the top, one tile per applet in
-// switcher order, Settings at the bottom. App.vue shows it only when more than one applet is registered. The active
+// switcher order, Settings at the bottom. It is always shown, even with one applet (maintainer, 2026-10-15). The active
 // tile has the accent fill, its ring and the selection bar at the rail's edge; the others are flat. The mark is drawn
 // monochrome (§7 item 11): a button to the Projects overview with labs.projects on, decorative otherwise.
 const shell = useShellInternal();

@@ -16,8 +16,6 @@ import TabStrip from './TabStrip.vue';
 // width). Sizes are px and saved in WorkspaceState.layout.
 const shell = useShellInternal();
 const layout = computed(() => shell.workspace.layout);
-/** Nothing left of the inset surface (no rail, no sidebar): it keeps a gap from the window's edge. */
-const flush = computed(() => shell.registry.applets.length <= 1 && layout.value.sidebarWidth <= 0);
 const INSET = 'bg-surface-2 border-line border-t';
 const CORNER_LEFT = 'border-l rounded-tl-[var(--suite-radius-panel)]';
 const CORNER_RIGHT = 'border-r rounded-tr-[var(--suite-radius-panel)]';
@@ -29,7 +27,7 @@ const store = (apply: (size: number) => void) => (size: number) => {
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col" data-testid="shell.workspace">
-    <div class="flex min-h-0 flex-1 pr-[10px]" :class="{ 'pl-[10px]': flush }">
+    <div class="flex min-h-0 flex-1 pr-[10px]">
       <CommonResizablePanelGroup direction="horizontal" class="min-h-0 flex-1">
         <template v-if="layout.sidebarWidth > 0">
           <CommonResizablePanel

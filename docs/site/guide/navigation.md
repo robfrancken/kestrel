@@ -28,7 +28,7 @@ On engines with schemas, such as PostgreSQL, click **Choose visible schemas** to
 
 ### Switch database
 
-Press <kbd>⇧⌘K</kbd> / <kbd>Ctrl+Shift+K</kbd>, or click the database name at the top of the tree, then type to **Find a database…** and press <kbd>Enter</kbd>. The tree reloads, and new query tabs start in that database. Tabs you already have keep their own database. (In the SQL editor, <kbd>⇧⌘K</kbd> / <kbd>Ctrl+Shift+K</kbd> deletes the current line instead.)
+Press <kbd>⇧⌘O</kbd> / <kbd>Ctrl+Shift+O</kbd>, or click the database name at the top of the tree, then type to **Find a database…** and press <kbd>Enter</kbd>. The tree reloads, and new query tabs start in that database. Tabs you already have keep their own database.
 
 ## Object menus
 

@@ -685,9 +685,9 @@
       "category": "Explorer",
       "applet": "database",
       "keys": {
-        "mac": "⇧⌘K",
-        "win": "Ctrl+Shift+K",
-        "linux": "Ctrl+Shift+K"
+        "mac": "⇧⌘O",
+        "win": "Ctrl+Shift+O",
+        "linux": "Ctrl+Shift+O"
       },
       "menus": []
     },

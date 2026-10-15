@@ -72,13 +72,19 @@ describe('sidebar panel and connection header', () => {
   });
 });
 
-/** Mod+Shift+K: the switcher's shortcut since Mod+K went to the command palette (design language D3). */
-const switchDatabase = (): void => key('K', { code: 'KeyK', ctrlKey: true, shiftKey: true });
+/**
+ * Mod+Shift+O: the switcher's shortcut since Mod+K went to the command palette (design language D3); Mod+Shift+K stays
+ * the SQL editor's delete-line.
+ */
+const switchDatabase = (): void => key('O', { code: 'KeyO', ctrlKey: true, shiftKey: true });
 
-describe('database switcher (explorer.switchDatabase, Mod+Shift+K)', () => {
-  it('leaves Mod+K to the command palette', async () => {
+describe('database switcher (explorer.switchDatabase, Mod+Shift+O)', () => {
+  it('leaves Mod+K to the command palette and Mod+Shift+K to the editor', async () => {
     app = await mountExplorer();
     await openInExplorer(app, CONNECTION_IDS.prodEu);
+    key('K', { code: 'KeyK', ctrlKey: true, shiftKey: true });
+    await settle();
+    expect(byTestId('explorer.switcher')).toBeNull();
     mod('k');
     await settle();
     expect(app.shell.palette.value).toBe(true);

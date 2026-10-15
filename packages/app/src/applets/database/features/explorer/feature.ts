@@ -81,8 +81,8 @@ export default defineFeature({
       id: 'explorer.switchDatabase',
       title: 'explorer.command.switchDatabase',
       category: 'explorer.category',
-      // Mod+K is the command palette's (design-language design §7 item 6).
-      keybinding: { key: 'Mod+Shift+K' },
+      // Mod+K is the command palette's and Mod+Shift+K the SQL editor's delete-line (design-language design §7 item 6).
+      keybinding: { key: 'Mod+Shift+O' },
       when: (ctx) => ctx['connection.capabilities']?.multipleDatabases === true,
       run: () => useExplorerStore().openSwitcher(),
     },

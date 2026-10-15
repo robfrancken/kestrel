@@ -195,6 +195,45 @@ for (const [theme, kind] of [
   }
 }
 
+for (const [theme, kind] of [
+  ['graphite', 'dark'],
+  ['graphite-light', 'light'],
+] as const) {
+  test(`the rail and its mark, decorative and as the Projects button (${theme})`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.emulateMedia({ colorScheme: kind, reducedMotion: 'reduce' });
+    const pick = kind === 'dark' ? 'appearance.darkTheme' : 'appearance.lightTheme';
+    const settings = { 'appearance.theme': kind, [pick]: theme } as const;
+    // One applet: the rail still shows, with the mark at its top (maintainer, 2026-10-15).
+    await openApp(page, app, { settings });
+    const mark = page.getByTestId('shell.rail.mark');
+    await expect(mark).toBeVisible();
+    await expect(mark).toHaveAttribute('aria-hidden', 'true');
+    await expect(page.getByTestId('shell.rail.home')).toHaveCount(0);
+    await expect(page.getByTestId('shell.switcher.database')).toHaveAttribute('aria-current', 'page');
+    await page.screenshot({ path: testInfo.outputPath(`rail-${theme}.png`) });
+    await page.screenshot({
+      path: testInfo.outputPath(`rail-${theme}-zoom.png`),
+      clip: { x: 0, y: 0, width: 360, height: 220 },
+    });
+
+    // With labs.projects on it is a button with the brand's name that opens the Projects overview.
+    await openApp(page, app, { scenario: 'projects', settings: { ...settings, 'labs.projects': true } });
+    const home = page.getByTestId('shell.rail.home');
+    await expect(home).toBeVisible();
+    await home.hover();
+    await expect(page.getByRole('tooltip').first()).toBeVisible();
+    await page.screenshot({
+      path: testInfo.outputPath(`rail-${theme}-projects-zoom.png`),
+      clip: { x: 0, y: 0, width: 360, height: 220 },
+    });
+    await home.click();
+    await expect(page.getByTestId('projects.overview')).toBeVisible();
+  });
+}
+
 /** Drags a resize handle by (dx, dy). */
 async function drag(page: Page, testId: string, dx: number, dy: number): Promise<void> {
   const box = await page.getByTestId(testId).boundingBox();
