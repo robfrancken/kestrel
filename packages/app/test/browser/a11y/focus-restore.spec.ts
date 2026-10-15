@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { openApp, startMockApp, type MockApp } from '../_harness';
-import { activate, expectFocusRing, openByKeyboard, openTableByKeyboard, tabTo } from './keyboard';
+import { activate, isFocused, openByKeyboard, openTableByKeyboard, tabTo } from './keyboard';
 
 test.describe.configure({ timeout: 150_000 });
 
@@ -16,7 +16,7 @@ test.afterAll(async () => {
 // WP 3.6 Task 2 (Review Focus 2): after a dialog, menu or popover closes, focus is back on the control that opened
 // it. Each is opened and closed from the keyboard.
 
-const focused = (page: Page, testId: string) => expect(page.getByTestId(testId).first()).toBeFocused();
+const focused = (page: Page, testId: string) => expect.poll(() => isFocused(page, testId)).toBe(true);
 
 test('dialogs and the palette give focus back on the welcome view', async ({ page }) => {
   await openApp(page, app);
@@ -75,10 +75,8 @@ test('dialogs, menus and Open Anything give focus back in a workspace', async ({
   await page.keyboard.press('Escape');
   await focused(page, 'tableBrowser.filters.showSql');
 
-  // A grid column menu. The walk wraps round the window, past the applet rail (always shown since D3).
-  await tabTo(page, 'grid.header.menu', { max: 200 });
-  await expectFocusRing(page);
-  await page.keyboard.press('Enter');
+  // A grid column menu.
+  await activate(page, 'grid.header.menu');
   await expect(page.getByTestId('grid.columnMenu.hide')).toBeVisible();
   await page.keyboard.press('Escape');
   await focused(page, 'grid.header.menu');

@@ -163,9 +163,17 @@ export class Grid {
       .evaluateAll((cells) => cells.map((cell) => cell.getAttribute('data-column') ?? ''));
   }
 
-  /** Drags a column's header onto another's, reordering them. */
+  /**
+   * Drags a column's header onto the leading half of another's, so it lands before that column. The grid picks the side
+   * from the pointer's half of the target; a drop on the exact centre (dragTo's default) could land either side.
+   */
   async moveColumn(column: string, onto: string): Promise<void> {
-    await this.header(column).dragTo(this.header(onto));
+    const target = this.header(onto);
+    const box = await target.boundingBox();
+    if (!box) throw new Error(`The ${onto} column's header is not on screen`);
+    await this.header(column).dragTo(target, {
+      targetPosition: { x: Math.min(8, box.width / 4), y: box.height / 2 },
+    });
   }
 
   /** A data row (0-based), for its inserted and deleted markers. */
