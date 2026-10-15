@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { Settings } from '@suite/contracts';
 
 import { openApp, runFromPalette, startMockApp, type MockApp } from './_harness';
-import { LOCAL_SQLITE } from './a11y/screens';
+import { LOCAL_SQLITE, openTable } from './a11y/screens';
 
 // Home (home design §2–§4): the start screen with its contributed sections, its empty state, the way back and forth,
 // the keyboard, a narrow window, and axe in Graphite and Graphite Light × crisp and soft.
@@ -93,6 +93,18 @@ test('a card opens its connection, ⌘⌥0 goes Home and ⌘⌥1 back, and the e
   await expect(page.getByTestId('shell.home')).toHaveCount(0);
   await expect(editor).toContainText('SELECT 42;');
   await expect(activeTab).toHaveText(title);
+});
+
+test('Open Anything on the table already on screen leaves Home for it', async ({ page }) => {
+  // Review Focus 1: the tab is reopened in place, with the same id.
+  await openApp(page, app, { home: true });
+  await page.getByTestId(`home.card.connection.${LOCAL_SQLITE}`).click();
+  await expect(page.getByTestId('explorer.header.name')).toHaveText('local.sqlite');
+  await openTable(page, 'customers');
+  await page.keyboard.press('ControlOrMeta+Alt+0');
+  await expect(page.getByTestId('shell.home')).toBeVisible();
+  await openTable(page, 'customers');
+  await expect(page.getByTestId('shell.home')).toHaveCount(0);
 });
 
 test('the keyboard walks Home in reading order', async ({ page }) => {
