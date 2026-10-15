@@ -1026,7 +1026,9 @@ const px = (value: number) => `${value}px`;
                       :aria-colindex="ariaColIndex(column.pos)"
                       :aria-selected="isSelected(row.index, column.pos)"
                       :data-active="isActive(row.index, column.pos) ? '' : undefined"
-                      :data-first="column.pos === 0 ? '' : undefined"
+                      :data-row-bar="
+                        column.pos === 0 && !showGutter && rowSelected(row.index) ? '' : undefined
+                      "
                       :data-dirty="isDirty(row, column.key) ? '' : undefined"
                       :style="{ left: px(column.left), width: px(column.width) }"
                     >
@@ -1117,7 +1119,9 @@ const px = (value: number) => `${value}px`;
                       :aria-colindex="ariaColIndex(column.pos)"
                       :aria-selected="isSelected(row.index, column.pos)"
                       :data-active="isActive(row.index, column.pos) ? '' : undefined"
-                      :data-first="column.pos === 0 ? '' : undefined"
+                      :data-row-bar="
+                        column.pos === 0 && !showGutter && rowSelected(row.index) ? '' : undefined
+                      "
                       :data-dirty="isDirty(row, column.key) ? '' : undefined"
                       :style="{ left: px(column.left), width: px(column.width) }"
                     >
@@ -1232,6 +1236,19 @@ const px = (value: number) => `${value}px`;
   background: var(--background);
 }
 
+/* The frozen block's edge against the scrolling columns: cells have no vertical borders. Drawn over the rows (it comes
+   after them) and inside the block, so it never shifts a column. */
+.grid-frozen::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--border);
+  pointer-events: none;
+}
+
 .grid-header-frozen {
   z-index: 4;
   height: 100%;
@@ -1322,9 +1339,10 @@ const px = (value: number) => `${value}px`;
   background: var(--grid-selection);
 }
 
-/* The selected row's bar: on the first column's cell, or on the gutter when the row is selected from it. */
-.grid-cell[data-first][aria-selected='true'],
-.grid-gutter[data-selected] {
+/* The selected row's bar, for a whole selected row only (never a partial selection): on the gutter while it shows,
+   else on the first column's cell. */
+.grid-gutter[data-selected],
+.grid-cell[data-row-bar] {
   box-shadow: inset 2px 0 0 var(--grid-selection-border);
 }
 
@@ -1332,7 +1350,7 @@ const px = (value: number) => `${value}px`;
   box-shadow: inset 0 0 0 2px var(--grid-active-cell);
 }
 
-.grid-cell[data-first][data-active][aria-selected='true'] {
+.grid-cell[data-row-bar][data-active] {
   box-shadow:
     inset 0 0 0 2px var(--grid-active-cell),
     inset 2px 0 0 var(--grid-selection-border);

@@ -71,7 +71,7 @@ describe('theme tokens', () => {
       'background: var(--grid-selection)',
     );
     expect(grid).toMatch(
-      /\[data-first\]\[aria-selected='true'\][^{]*\{[^}]*box-shadow: inset 2px 0 0 var\(--grid-selection-border\)/,
+      /\.grid-cell\[data-row-bar\][^{]*\{[^}]*box-shadow: inset 2px 0 0 var\(--grid-selection-border\)/,
     );
     expect(/\.grid-gutter \{([^}]*)\}/.exec(grid)?.[1]).toContain('var(--text-3)');
     const header = readFileSync(join(SRC, 'header', 'HeaderCell.vue'), 'utf8');
@@ -79,6 +79,21 @@ describe('theme tokens', () => {
       /font-weight: 500;[^}]*color: var\(--muted-foreground\)|color: var\(--muted-foreground\)[^}]*font-weight: 500/,
     );
     expect(/\.grid-header-type \{([^}]*)\}/.exec(header)?.[1]).toContain('color: var(--text-3)');
+  });
+
+  it('edges the frozen block (gutter and pinned columns) with a line hairline, as cells have no vertical borders', () => {
+    const grid = readFileSync(join(SRC, 'DataGrid.vue'), 'utf8');
+    const edge = /\.grid-frozen::after \{([^}]*)\}/.exec(grid)?.[1] ?? '';
+    for (const declaration of [
+      'position: absolute',
+      'top: 0',
+      'right: 0',
+      'bottom: 0',
+      'width: 1px',
+      'background: var(--border)',
+      'pointer-events: none',
+    ])
+      expect(edge, declaration).toContain(declaration);
   });
 
   it('gives the editors surface-1, line-strong and the control radius', () => {

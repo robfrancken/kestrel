@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import type { VueWrapper } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
@@ -146,5 +149,68 @@ describe('<DataGrid> mouse selection', () => {
       active: { row: 1, column: 'c5' },
     });
     expect(cell(wrapper, 1, 'c5').attributes('data-active')).toBeDefined();
+  });
+});
+
+/** The selectors of DataGrid's rules that draw the selected-row bar (a 2 px inset in --grid-selection-border). */
+const BAR_SELECTOR = (() => {
+  const source = readFileSync(join(import.meta.dirname, '..', 'DataGrid.vue'), 'utf8');
+  const css = [...source.matchAll(/<style scoped>([\s\S]*?)<\/style>/g)]
+    .map((m) => m[1])
+    .join('\n')
+    .replace(/\/\*[\s\S]*?\*\//g, '');
+  return [...css.matchAll(/([^{}]+)\{[^}]*inset 2px 0 0 var\(--grid-selection-border\)/g)]
+    .flatMap((m) => m[1]!.split(','))
+    .map((selector) => selector.trim())
+    .join(', ');
+})();
+
+/** The elements of a row (in either pane) that the bar rules paint. */
+const bars = (wrapper: VueWrapper, row: number): Element[] =>
+  [...wrapper.element.querySelectorAll(`[data-row="${row}"]`)].flatMap((el) => [
+    ...el.querySelectorAll(BAR_SELECTOR),
+  ]);
+const allBars = (wrapper: VueWrapper): Element[] => [...wrapper.element.querySelectorAll(BAR_SELECTOR)];
+
+describe('<DataGrid> selected-row bar', () => {
+  it('finds the bar rules', () => {
+    expect(BAR_SELECTOR).not.toBe('');
+  });
+
+  it('draws one bar, on the gutter, for a row selected while row numbers show', async () => {
+    const { wrapper } = await setup();
+    await wrapper
+      .get('[data-pane="pinned"] [data-row="2"] [data-gutter]')
+      .trigger('pointerdown', { button: 0 });
+    const drawn = bars(wrapper, 2);
+    expect(drawn).toHaveLength(1);
+    expect(drawn[0]!.hasAttribute('data-gutter')).toBe(true);
+    expect(allBars(wrapper)).toHaveLength(1);
+  });
+
+  it("draws it on the first column's cell when row numbers are off", async () => {
+    const { wrapper } = await setup({ rowNumbers: false });
+    const viewport = wrapper.get('[data-testid="grid.viewport"]').element;
+    viewport.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true }));
+    await nextTick();
+    const drawn = bars(wrapper, 2);
+    expect(drawn).toHaveLength(1);
+    expect(drawn[0]!.getAttribute('data-column')).toBe('c0');
+  });
+
+  it('draws none for a selected cell in the first column, with or without row numbers', async () => {
+    for (const rowNumbers of [true, false]) {
+      const { wrapper } = await setup({ rowNumbers });
+      await down(wrapper, 2, 'c0');
+      expect(cell(wrapper, 2, 'c0').attributes('aria-selected')).toBe('true');
+      expect(allBars(wrapper), `rowNumbers ${rowNumbers}`).toEqual([]);
+    }
+  });
+
+  it('draws none for a selected first column', async () => {
+    const { wrapper } = await setup();
+    await wrapper.get('[role="columnheader"][data-column="c0"]').trigger('click', { ctrlKey: true });
+    expect(cell(wrapper, 2, 'c0').attributes('aria-selected')).toBe('true');
+    expect(allBars(wrapper)).toEqual([]);
   });
 });
