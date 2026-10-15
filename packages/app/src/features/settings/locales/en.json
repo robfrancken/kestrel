@@ -341,6 +341,10 @@
       "secretUnavailable": "No secret storage is available, so passwords can't be saved. You'll be asked for them each time you connect.",
       "loading": "Loading…"
     },
+    "shape": {
+      "crisp": "Crisp",
+      "soft": "Soft"
+    },
     "themes": {
       "toast": {
         "missing": "The theme “{id}” isn't available, so the default theme is used instead."

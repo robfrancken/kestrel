@@ -1,4 +1,5 @@
 import {
+  BUILTIN_THEME_IDS,
   EnvironmentTagSchema,
   type Theme,
   type ThemeFile,
@@ -488,23 +489,10 @@ describe('validateTheme', () => {
     });
   });
 
-  describe('over a legacy palette (until D5)', () => {
-    const nord = BUILTIN_THEMES.nord;
-
-    it('holds a custom theme to its base: only the theming spec rules', () => {
-      const { problems } = validateTheme(custom({ tokens: { primary: '#88c0d0' } }), nord);
-      expect(problems).toEqual([]);
-    });
-
-    it('still keeps production red', () => {
-      const { problems } = validateTheme(custom({ env: { production: '#2563eb' } }), nord);
-      expect(codes(problems)).toContain('envHue env.production');
-    });
-
-    it('applies the design language when asked', () => {
-      const { problems } = validateTheme(custom(), nord, { designRules: true });
-      expect(codes(problems)).toContain('envHue env.production-text');
-    });
+  // Design-language D5: every built-in is on the ladder, so a custom theme inherits no problem from any base.
+  it.each(BUILTIN_THEME_IDS)('passes a custom theme over %s that changes nothing', (id) => {
+    const base = BUILTIN_THEMES[id];
+    expect(validateTheme(custom({ kind: base.kind }), base).problems).toEqual([]);
   });
 
   it("doesn't change its input or the base", () => {

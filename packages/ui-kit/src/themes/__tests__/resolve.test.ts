@@ -2,7 +2,6 @@ import { BUILTIN_THEME_IDS, THEME_GROUPS, type Theme, type ThemeGroup } from '@s
 import { describe, expect, it } from 'vitest';
 
 import { BUILTIN_THEMES, builtinTheme, isBuiltinThemeId } from '../builtins';
-import { PENDING_THEME_IDS } from '../interim';
 import { baseFor, resolveTheme } from '../resolve';
 
 const GROUPS = Object.keys(THEME_GROUPS) as ThemeGroup[];
@@ -16,10 +15,10 @@ describe('built-in themes', () => {
   describe.each(BUILTIN_THEME_IDS)('%s', (id) => {
     const theme = BUILTIN_THEMES[id];
 
-    it('has its id and, unless its palette is pending (D5), lives in a file of that name', () => {
+    it('has its id and lives in a file of that name', () => {
       expect(theme.id).toBe(id);
       const exported = Object.values(files[`../${id}.ts`] ?? {}) as { id?: unknown }[];
-      expect(exported.map((value) => value.id)).toEqual(PENDING_THEME_IDS.has(id) ? [] : [id]);
+      expect(exported.map((value) => value.id)).toEqual([id]);
     });
 
     it.each(GROUPS)('sets every %s token and nothing else', (group) => {

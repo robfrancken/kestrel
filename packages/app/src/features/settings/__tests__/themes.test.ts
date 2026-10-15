@@ -1,3 +1,4 @@
+import { BUILTIN_THEMES, SHAPE_RADII } from '@suite/ui-kit/themes';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TestApp } from '#app/shell/__tests__/harness';
@@ -12,7 +13,9 @@ import {
 } from './helpers';
 
 // Theming design §3 and §10 (Settings → General): theme cards grouped Light and Dark choose
-// appearance.lightTheme and appearance.darkTheme; the system/light/dark control stays.
+// appearance.lightTheme and appearance.darkTheme; the system/light/dark control stays. Design-language D5 (DL3, DL4):
+// all thirteen built-ins, each card drawn from its own theme in the current shape, and a Crisp and a Soft card above
+// them that pick appearance.shape.
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -35,12 +38,39 @@ async function openGeneral(): Promise<TestApp> {
   return mounted;
 }
 
+/** The drawing's custom properties (`--sw-*`) inside `root`, by name. */
+const drawing = (root: Element | null | undefined): Record<string, string> => {
+  const style = root?.querySelector<HTMLElement>('[data-swatch]')?.style;
+  if (!style) return {};
+  const names = Array.from({ length: style.length }, (_, i) => style.item(i));
+  return Object.fromEntries(
+    names.filter((name) => name.startsWith('--sw-')).map((name) => [name, style.getPropertyValue(name)]),
+  );
+};
+
+/** Whether the element with test id `first` comes before the one with `second`. */
+const precedes = (first: string, second: string): boolean => {
+  const [a, b] = [byTestId(first), byTestId(second)];
+  return a !== null && b !== null && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+};
+
+const cardOf = (id: string): Element | null | undefined =>
+  byTestId(`settings.themes.card.${id}`)?.closest('[data-theme-card]');
+
 describe('theme cards', () => {
-  // The five built-ins whose palettes arrive with design-language D5 stay hidden until then.
-  it('show the eight ready built-ins in a Light and a Dark group', async () => {
+  it('show the thirteen built-ins in a Light and a Dark group, in DL3 order', async () => {
     app = await openGeneral();
-    expect(cardIds('light')).toEqual(['graphite-light', 'hc-light', 'solarized-light']);
-    expect(cardIds('dark')).toEqual(['graphite', 'hc-dark', 'solarized-dark', 'nord', 'dracula']);
+    expect(cardIds('light')).toEqual(['graphite-light', 'daylight', 'paper', 'hc-light', 'solarized-light']);
+    expect(cardIds('dark')).toEqual([
+      'graphite',
+      'indigo',
+      'glacier',
+      'plum',
+      'hc-dark',
+      'solarized-dark',
+      'nord',
+      'dracula',
+    ]);
     const graphite = byTestId('settings.themes.card.graphite');
     expect(document.querySelector(`label[for="${graphite?.id}"]`)?.textContent).toContain('Graphite');
     expect(byTestId('settings.themes.light')?.dataset['settingKey']).toBe('appearance.lightTheme');
@@ -85,8 +115,31 @@ describe('theme cards', () => {
     first?.focus();
     first?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     await settle();
-    expect(document.activeElement).toBe(byTestId('settings.themes.card.hc-dark'));
-    expect(app.shell.settings.settings['appearance.darkTheme']).toBe('hc-dark');
+    expect(document.activeElement).toBe(byTestId('settings.themes.card.indigo'));
+    expect(app.shell.settings.settings['appearance.darkTheme']).toBe('indigo');
+  });
+
+  it("draw each card's mini window from that theme's values only", async () => {
+    app = await openGeneral();
+    for (const id of ['nord', 'paper', 'hc-dark'] as const) {
+      const { tokens, editor, env } = BUILTIN_THEMES[id];
+      expect(drawing(cardOf(id)), id).toEqual({
+        '--sw-frame': tokens.sidebar,
+        '--sw-panel': tokens.background,
+        '--sw-line': tokens.border,
+        '--sw-text': tokens.foreground,
+        '--sw-text-2': tokens['muted-foreground'],
+        '--sw-text-3': tokens['text-3'],
+        '--sw-accent-soft': tokens['accent-soft'],
+        '--sw-accent-ring': tokens['accent-ring'],
+        '--sw-selection-bar': tokens['selection-bar'],
+        '--sw-primary': tokens.primary,
+        '--sw-keyword': editor.keyword,
+        '--sw-string': editor.string,
+        '--sw-function': editor.function,
+        '--sw-production': env.production,
+      });
+    }
   });
 
   it('show only when the search matches the theme setting', async () => {
@@ -98,5 +151,65 @@ describe('theme cards', () => {
     await typeInto(byTestId('settings.search'), 'theme', false);
     await waitFor('settings.themes.dark');
     expect(byTestId('settings.setting.appearance.density')).toBeNull();
+  });
+});
+
+describe('shape cards', () => {
+  it('sit between the theme setting and the theme cards, and pick Crisp by default', async () => {
+    app = await openGeneral();
+    const group = byTestId('settings.shape');
+    expect(group?.dataset['settingKey']).toBe('appearance.shape');
+    expect(group?.querySelector('[role="radiogroup"]')?.getAttribute('aria-labelledby')).toBeTruthy();
+    expect(group?.textContent).toContain('Shape');
+    // The select row is gone: the cards are the control.
+    expect(byTestId('settings.setting.appearance.shape')).toBeNull();
+    expect(precedes('settings.setting.appearance.theme', 'settings.shape')).toBe(true);
+    expect(precedes('settings.shape', 'settings.themes.light')).toBe(true);
+    expect(byTestId('settings.shape.crisp')?.getAttribute('aria-checked')).toBe('true');
+    expect(byTestId('settings.shape.soft')?.getAttribute('aria-checked')).toBe('false');
+    expect(
+      document.querySelector(`label[for="${byTestId('settings.shape.soft')?.id}"]`)?.textContent,
+    ).toContain('Soft');
+  });
+
+  it("draw the current theme in their own shape's radii, whatever the current shape", async () => {
+    app = await openGeneral();
+    for (const shape of ['crisp', 'soft'] as const) {
+      const card = byTestId(`settings.shape.${shape}`)?.closest<HTMLElement>('[data-shape-card]');
+      const radii = SHAPE_RADII[shape];
+      expect(card?.style.getPropertyValue('--suite-radius-card'), shape).toBe(radii.card);
+      expect(card?.style.getPropertyValue('--suite-radius-panel'), shape).toBe(radii.panel);
+      // The current theme's own custom properties, so the drawing follows a theme switch.
+      expect(drawing(card)['--sw-frame']).toBe('var(--sidebar)');
+      expect(drawing(card)['--sw-keyword']).toBe('var(--editor-keyword)');
+      expect(drawing(card)['--sw-production']).toBe('var(--env-production)');
+    }
+  });
+
+  it('pick Soft, which applies at once, and move back with the arrow keys', async () => {
+    app = await openGeneral();
+    byTestId('settings.shape.soft')?.click();
+    await settle();
+    expect(app.shell.settings.settings['appearance.shape']).toBe('soft');
+    expect(document.documentElement.dataset['shape']).toBe('soft');
+    expect(byTestId('settings.shape.soft')?.getAttribute('aria-checked')).toBe('true');
+    // Theme cards carry no radius of their own: they follow the shape on <html>.
+    expect(cardOf('nord')?.getAttribute('style') ?? '').not.toContain('--suite-radius');
+
+    const soft = byTestId('settings.shape.soft');
+    soft?.focus();
+    soft?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    await settle();
+    expect(document.activeElement).toBe(byTestId('settings.shape.crisp'));
+    expect(app.shell.settings.settings['appearance.shape']).toBe('crisp');
+    expect(document.documentElement.dataset['shape']).toBe('crisp');
+  });
+
+  it('show alone when the search matches only the shape setting', async () => {
+    app = await openGeneral();
+    await typeInto(byTestId('settings.search'), 'shape', false);
+    await waitFor('settings.shape');
+    expect(byTestId('settings.themes.light')).toBeNull();
+    expect(byTestId('settings.setting.appearance.theme')).toBeNull();
   });
 });

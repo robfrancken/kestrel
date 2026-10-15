@@ -1,10 +1,10 @@
 import type { EditorToken, ThemeGroup } from '@suite/contracts';
 
 // Theming design §5, §10: the fixed table from VS Code theme colours and TextMate scopes to {brand} tokens. It maps
-// only to existing tokens (TH1). VS Code's `editorLineNumber.foreground` and the `variable` scopes have no token here:
-// the SQL editor has no gutter colour and doesn't colour variables, so they stay with the base theme.
+// only to existing tokens (TH1). The `variable` scopes have no token here: the SQL editor doesn't colour variables, so
+// they stay with the base theme.
 
-/** VS Code `colors` key → `group.token`. */
+/** VS Code `colors` key → `group.token`; when two keys fill one token, the later one wins. */
 export const VSCODE_COLOR_MAP: Readonly<Record<string, `${ThemeGroup}.${string}`>> = {
   'editor.background': 'tokens.background',
   'editor.foreground': 'tokens.foreground',
@@ -28,8 +28,12 @@ export const VSCODE_COLOR_MAP: Readonly<Record<string, `${ThemeGroup}.${string}`
   'widget.shadow': 'tokens.shadow',
   'tab.activeBorder': 'tokens.selection-bar',
   disabledForeground: 'tokens.text-3',
+  // The third text tier is the line numbers' colour first (design-language D5).
+  'editorLineNumber.foreground': 'tokens.text-3',
   'list.inactiveSelectionBackground': 'tokens.accent-soft',
   'list.focusOutline': 'tokens.accent-ring',
+  'textLink.foreground': 'tokens.accent-strong',
+  'editorGroup.border': 'tokens.line-faint',
   'list.activeSelectionBackground': 'grid.selection',
   'editor.lineHighlightBackground': 'editor.current-statement',
   'editorError.foreground': 'editor.error',

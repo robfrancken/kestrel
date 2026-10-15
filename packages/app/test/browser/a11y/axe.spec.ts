@@ -5,16 +5,15 @@ import { fileURLToPath } from 'node:url';
 
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { BUILTIN_THEMES, READY_THEME_IDS } from '@suite/ui-kit/themes';
+import { BUILTIN_THEMES } from '@suite/ui-kit/themes';
 
 import { openApp, startMockApp, type MockApp } from '../_harness';
 import { SCREENS } from './screens';
 
 // WP 3.6 Task 1 (acceptance criterion 1): axe-core over every main screen in mock mode, reached with data and with
 // its menus and dialogs open. Serious and critical violations fail; every violation is listed in the test's
-// annotations and recorded in docs/audits/1.0.md. Theming design §7: in every built-in theme, picked for its mode
-// through the settings, except the five whose palettes arrive with design-language D5 (until then copies of a
-// Graphite twin).
+// annotations and recorded in docs/audits/1.0.md. Theming design §7 and design-language design §5: in all thirteen
+// built-in themes, each picked for its mode through the settings (crisp: contrast doesn't depend on the shape).
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -28,7 +27,7 @@ test.afterAll(async () => {
   await app.close();
 });
 
-for (const { id: theme, kind } of READY_THEME_IDS.map((id) => BUILTIN_THEMES[id])) {
+for (const { id: theme, kind } of Object.values(BUILTIN_THEMES)) {
   for (const screen of SCREENS) {
     test(`axe: ${screen.name} (${theme})`, async ({ page }) => {
       await page.setViewportSize({ width: 1280, height: 800 });

@@ -1,26 +1,14 @@
-import { BUILTIN_THEME_IDS, type ThemeProblem } from '@suite/contracts';
+import { BUILTIN_THEME_IDS } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { BUILTIN_THEMES, BUILTIN_VALIDATION } from '../builtins';
-import { contrastRatio, parseColor, toOklch, type Rgba } from '../color';
-import { LEGACY_PALETTE_IDS } from '../interim';
-import { DESIGN_NON_TEXT_PAIRS, DESIGN_TEXT_PAIRS, validateTheme } from '../validate';
+import { contrastRatio, over, parseColor, toOklch, type Rgba } from '../color';
+import { validateTheme } from '../validate';
 
-// Theming design §4 (TH5): every built-in passes the validator with no problems; the high-contrast ones at 7:1 with
-// borders that must meet 3:1 too. The T2 plan's Review Focus 4: production stays red in every built-in.
-// Design-language D2: the legacy palettes keep passing the theming spec's rules, not yet the design language's, until
-// D5 writes them on the ladder (D5 deletes that branch).
-
-const DESIGN_PAIRS = new Set(
-  [...DESIGN_TEXT_PAIRS, ...DESIGN_NON_TEXT_PAIRS].map(([key, against]) => `${key}/${against}`),
-);
-
-/** A problem from a rule the design language added (D2). */
-const isDesignRule = (p: ThemeProblem): boolean =>
-  DESIGN_PAIRS.has(`${p.key}/${p.against}`) ||
-  p.code === 'envWash' ||
-  (p.code === 'envContrast' && p.key.endsWith('-text')) ||
-  (p.code === 'envHue' && p.key === 'env.production-text');
+// Theming design §4 (TH5) and design-language design §2.2: every built-in passes every validator rule with no
+// problems, the design language's included; the high-contrast ones at 7:1 with borders that must meet 3:1 too. The T2
+// plan's Review Focus 4 and D5's Review Focus 1: production stays red in every built-in, readable as a filled badge
+// and as a pill on its wash, and visible on the panel and the frame.
 
 const parse = (value: string): Rgba => {
   const color = parseColor(value);
@@ -36,13 +24,15 @@ describe.each(BUILTIN_THEME_IDS)('the %s theme', (id) => {
     expect(problems).toEqual([]);
   });
 
-  it.runIf(LEGACY_PALETTE_IDS.has(id))(
-    'is held to the design language only once D5 lifts its exception',
-    () => {
-      const { problems } = validateTheme(theme, theme, { ...BUILTIN_VALIDATION[id], designRules: true });
-      expect(problems.every(isDesignRule)).toBe(true);
-    },
-  );
+  // The editor's current statement (and a read-only SQL preview, which highlights it) is drawn in surface-3: axe found
+  // syntax colours that met their ratio on the panel but not there (D5, Task 5).
+  it('keeps its syntax readable on the current statement', () => {
+    const statement = over(parse(theme.editor['current-statement']), parse(theme.tokens.background));
+    for (const token of ['keyword', 'string', 'number', 'function', 'comment', 'operator'] as const) {
+      const ratio = contrastRatio(parse(theme.editor[token]), statement);
+      expect(ratio, `editor.${token}`).toBeGreaterThanOrEqual(BUILTIN_VALIDATION[id].textRatio ?? 4.5);
+    }
+  });
 
   it('keeps production red, readable and visible', () => {
     const production = parse(theme.env.production);

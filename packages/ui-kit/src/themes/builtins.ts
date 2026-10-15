@@ -5,35 +5,38 @@ import {
   type ResolvedTheme,
 } from '@suite/contracts';
 
+import { daylight } from './daylight';
 import { dracula } from './dracula';
+import { glacier } from './glacier';
 import { graphite } from './graphite';
 import { graphiteLight } from './graphite-light';
 import { hcDark } from './hc-dark';
 import { hcLight } from './hc-light';
-import { pendingCopy, withInterimTokens } from './interim';
+import { indigo } from './indigo';
 import { nord } from './nord';
+import { paper } from './paper';
+import { plum } from './plum';
 import { solarizedDark } from './solarized-dark';
 import { solarizedLight } from './solarized-light';
 import type { ValidateOptions } from './validate';
 
-// The thirteen built-in themes (design-language design DL3), complete: every token of every group is set. The
-// Graphite twins are written on the ladder (ladder.ts); until design-language D5 the others carry interim values
-// (interim.ts).
+// The thirteen built-in themes (design-language design DL3), each written on the ladder (ladder.ts), so every token of
+// every group is set.
 
 export const BUILTIN_THEMES: Readonly<Record<BuiltinThemeId, ResolvedTheme>> = {
   graphite,
   'graphite-light': graphiteLight,
-  indigo: pendingCopy(graphite, 'indigo', 'Indigo night'),
-  daylight: pendingCopy(graphiteLight, 'daylight', 'Daylight'),
-  glacier: pendingCopy(graphite, 'glacier', 'Glacier'),
-  plum: pendingCopy(graphite, 'plum', 'Plum'),
-  paper: pendingCopy(graphiteLight, 'paper', 'Paper'),
-  'hc-light': withInterimTokens(hcLight),
-  'hc-dark': withInterimTokens(hcDark),
-  'solarized-light': withInterimTokens(solarizedLight),
-  'solarized-dark': withInterimTokens(solarizedDark),
-  nord: withInterimTokens(nord),
-  dracula: withInterimTokens(dracula),
+  indigo,
+  daylight,
+  glacier,
+  plum,
+  paper,
+  'hc-light': hcLight,
+  'hc-dark': hcDark,
+  'solarized-light': solarizedLight,
+  'solarized-dark': solarizedDark,
+  nord,
+  dracula,
 };
 
 const HIGH_CONTRAST: ValidateOptions = { textRatio: 7, decorativeBorders: false };
