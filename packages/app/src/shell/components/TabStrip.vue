@@ -18,7 +18,8 @@ import { useI18n } from 'vue-i18n';
 
 import { useShellInternal } from '../use-shell';
 
-// The tab strip (WP 0.4 item 10, spec 03 §9: a WAI-ARIA tablist). Drag to reorder, middle-click to close.
+// The tab strip (WP 0.4 item 10, spec 03 §9: a WAI-ARIA tablist). Drag to reorder, middle-click to close. The active
+// tab has a 2 px selection-bar underline (design-language design §3 item 3).
 const shell = useShellInternal();
 const { t } = useI18n();
 const dragging = shallowRef<string | null>(null);
@@ -76,7 +77,11 @@ function onKeydown(event: KeyboardEvent, index: number): void {
 </script>
 
 <template>
-  <div class="bg-muted/30 flex h-9 shrink-0 items-end border-b" data-testid="shell.tabs">
+  <!-- The strip's bottom line is an inset shadow, so the active tab's underline covers it without overflowing. -->
+  <div
+    class="flex h-[40px] shrink-0 items-end px-2.5 shadow-[inset_0_-1px_0_var(--border)]"
+    data-testid="shell.tabs"
+  >
     <div
       role="tablist"
       :aria-label="t('shell.tabs.label')"
@@ -91,11 +96,11 @@ function onKeydown(event: KeyboardEvent, index: number): void {
             :data-tab-id="tab.id"
             :data-testid="`shell.tab.${tab.id}`"
             draggable="true"
-            class="group flex h-8 max-w-56 shrink-0 cursor-default items-center gap-1.5 border-r px-3 text-xs select-none"
+            class="group relative flex h-[40px] max-w-56 shrink-0 cursor-default items-center gap-[7px] px-3 text-sm transition-colors duration-[var(--suite-motion-medium)] select-none"
             :class="
               tab.id === shell.workspace.activeTab?.id
-                ? 'bg-background text-foreground border-b-2 border-b-[var(--accent-window,var(--primary))]'
-                : 'text-muted-foreground hover:bg-background/60'
+                ? 'text-text font-medium'
+                : 'text-text-2 hover:text-text'
             "
             @click="shell.tabs.activate(tab.id)"
             @auxclick.prevent="(e: MouseEvent) => e.button === 1 && closing(shell.tabs.close(tab.id))"
@@ -104,21 +109,37 @@ function onKeydown(event: KeyboardEvent, index: number): void {
             @dragover.prevent
             @drop.prevent="onDrop(tab)"
           >
-            <Pin v-if="tab.pinned" class="size-3" :data-testid="`shell.tab.${tab.id}.pinned`" />
-            <component :is="iconOf(tab)" v-else-if="iconOf(tab)" class="size-3.5" />
+            <Pin
+              v-if="tab.pinned"
+              class="size-3"
+              :class="{ 'text-accent-strong': tab.id === shell.workspace.activeTab?.id }"
+              :data-testid="`shell.tab.${tab.id}.pinned`"
+            />
+            <component
+              :is="iconOf(tab)"
+              v-else-if="iconOf(tab)"
+              class="size-[13px]"
+              :class="{ 'text-accent-strong': tab.id === shell.workspace.activeTab?.id }"
+            />
             <span class="truncate">{{ titleOf(tab) }}</span>
             <!-- For the mouse only: a button inside a tab is a nested control (WP 3.6, A11Y-4). The keyboard
                  closes the tab with Mod+W or its context menu. -->
             <span
               v-if="!tab.pinned"
               aria-hidden="true"
-              class="hover:bg-accent inline-flex size-5 items-center justify-center rounded-sm opacity-60 group-hover:opacity-100"
+              class="hover:bg-surface-3 inline-flex size-5 items-center justify-center rounded-sm opacity-60 group-hover:opacity-100"
               :title="t('shell.tabs.close')"
               :data-testid="`shell.tab.${tab.id}.close`"
               @click.stop="closing(shell.tabs.close(tab.id))"
             >
               <X class="size-3" />
             </span>
+            <span
+              v-if="tab.id === shell.workspace.activeTab?.id"
+              class="bg-selection-bar absolute inset-x-[10px] bottom-0 h-[2px] rounded-[2px]"
+              aria-hidden="true"
+              data-testid="shell.tab.underline"
+            />
           </div>
         </CommonContextMenuTrigger>
         <CommonContextMenuContent>
@@ -152,6 +173,7 @@ function onKeydown(event: KeyboardEvent, index: number): void {
         <CommonButton
           size="icon-sm"
           variant="ghost"
+          class="text-text-3 mb-[5px]"
           :aria-label="t('shell.tabs.more')"
           data-testid="shell.tabs.overflow"
         >

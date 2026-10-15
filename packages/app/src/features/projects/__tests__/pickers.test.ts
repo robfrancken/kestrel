@@ -45,7 +45,10 @@ describe('pickers', () => {
     ).not.toBeNull();
     await click(`projects.picker.project.${PROJECT_IDS.shop}`);
     await until(() => byTestId('projects.picker.trigger')?.textContent?.includes('shop') === true);
-    expect((await waitFor('projects.environment.trigger')).textContent).toContain('Local');
+    const trigger = await waitFor('projects.environment.trigger');
+    expect(trigger.textContent).toContain('Local');
+    // Its trigger is the environment pill (design language D3).
+    expect(trigger.querySelector('[data-testid="shared.environmentBadge.local"]')).not.toBeNull();
 
     await openMenu('projects.environment.trigger');
     await click('projects.environment.production');
@@ -76,7 +79,10 @@ describe('pickers', () => {
     await app.shell.settings.set('labs.projects', false);
     await settle();
     expect(paletteIds().filter((id) => id.startsWith('projects.'))).toEqual([]);
+    // The title bar stays (design language D3); its pickers go.
+    expect(byTestId('shell.titlebar')).not.toBeNull();
     expect(byTestId('projects.picker.trigger')).toBeNull();
+    expect(byTestId('projects.environment.trigger')).toBeNull();
   });
 
   it('opens a folder as a Project: detected facts, name and environments, then it is active', async () => {

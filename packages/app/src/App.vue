@@ -5,10 +5,10 @@ import { useI18n } from 'vue-i18n';
 
 import DevGallery from './dev/DevGallery.vue';
 import { useDevGalleryRoute } from './dev/route';
-import AccentStrip from './shell/components/AccentStrip.vue';
 import AppletSwitcher from './shell/components/AppletSwitcher.vue';
 import CommandPalette from './shell/components/CommandPalette.vue';
 import DialogHost from './shell/components/DialogHost.vue';
+import EnvironmentHairline from './shell/components/EnvironmentHairline.vue';
 import LazyFeatureComponent from './shell/components/LazyFeatureComponent.vue';
 import ReconnectBanner from './shell/components/ReconnectBanner.vue';
 import ShellLayout from './shell/components/ShellLayout.vue';
@@ -33,15 +33,15 @@ const showWorkspace = computed(
 
 <template>
   <div
-    class="bg-background text-foreground flex h-screen flex-col overflow-hidden text-[length:var(--suite-ui-font-size,13px)]"
+    class="bg-frame text-foreground relative flex h-screen flex-col overflow-hidden text-[length:var(--suite-ui-font-size,13px)]"
     data-testid="shell.root"
   >
-    <AccentStrip />
-    <TitleBar v-if="shell.titleBar.value && !gallery" />
+    <EnvironmentHairline />
+    <TitleBar v-if="!gallery" />
     <ReconnectBanner />
     <DevGallery v-if="gallery" />
     <div v-else class="flex min-h-0 flex-1">
-      <AppletSwitcher v-if="shell.registry.applets.length > 1" />
+      <AppletSwitcher />
       <!-- The main landmark; a workspace gets the applet's title as its level-one heading, as the welcome view
            has one of its own (WP 3.6, A11Y-9, A11Y-10). -->
       <main

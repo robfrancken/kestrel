@@ -1,10 +1,15 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 // Keyboard-only helpers (WP 3.6 Task 2): every control is reached with Tab or Shift+Tab, never clicked or focused
 // from the script, and the focused control must show a visible focus ring.
 
-const isFocused = (target: Locator): Promise<boolean> =>
-  target.evaluate((el) => el === document.activeElement || el.contains(document.activeElement));
+/**
+ * Whether the focus is in an element with this test id, any of them: a virtualized grid re-renders its columns as the
+ * focus moves, so which one comes first changes under the walk. Never waits, so a target that leaves the page (a
+ * running job's status item when the job ends) fails the walk instead of hanging it.
+ */
+export const isFocused = (page: Page, testId: string): Promise<boolean> =>
+  page.evaluate((id) => !!document.activeElement?.closest(`[data-testid="${CSS.escape(id)}"]`), testId);
 
 /** Whether the focus is in a widget that keeps Tab for itself: the SQL editor (indent) or a grid (next cell). */
 const tabIsTaken = (page: Page): Promise<boolean> =>
@@ -21,7 +26,7 @@ export async function tabTo(page: Page, testId: string, options: { back?: boolea
   const target = page.getByTestId(testId).first();
   await expect(target).toBeVisible();
   for (let i = 0; i < (options.max ?? 80); i++) {
-    if (await isFocused(target)) return;
+    if (await isFocused(page, testId)) return;
     if (await tabIsTaken(page)) await page.keyboard.press('Escape');
     await page.keyboard.press(options.back ? 'Shift+Tab' : 'Tab');
   }
@@ -37,7 +42,7 @@ export async function activate(page: Page, testId: string, key = 'Enter'): Promi
 
 /** Runs a command from the palette, by keyboard. */
 export async function palette(page: Page, query: string): Promise<void> {
-  await page.keyboard.press('ControlOrMeta+Shift+P');
+  await page.keyboard.press('ControlOrMeta+K');
   await expect(page.getByTestId('shell.palette.input')).toBeFocused();
   await page.keyboard.type(query);
   await page.keyboard.press('Enter');

@@ -57,7 +57,7 @@ export async function openApp(
 
 /** Opens the command palette with its shortcut. */
 export async function openPalette(page: Page): Promise<void> {
-  await page.keyboard.press('ControlOrMeta+Shift+P');
+  await page.keyboard.press('ControlOrMeta+K');
   await expect(page.getByTestId('shell.palette.input')).toBeFocused();
 }
 
@@ -67,6 +67,18 @@ export async function runFromPalette(page: Page, query: string): Promise<void> {
   await page.getByTestId('shell.palette.input').fill(query);
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('shell.palette')).toBeHidden();
+}
+
+/** The colour a CSS colour expression computes to in the page, e.g. var(--env-production) → 'rgb(255, 90, 106)'. */
+export function cssColor(page: Page, css: string): Promise<string> {
+  return page.evaluate((value) => {
+    const probe = document.createElement('div');
+    probe.style.color = value;
+    document.body.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  }, css);
 }
 
 /** The active tab's title, or null without one. */

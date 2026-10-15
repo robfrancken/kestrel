@@ -8,7 +8,7 @@ Sequel Ace is a Mac app for MySQL and MariaDB. {brand} works with both, and with
 
 {brand} reads your Sequel Ace favourites straight from its file. It only reads them: Sequel Ace is left as it was, and nothing leaves your computer.
 
-1. On the welcome screen, click **Import from other apps…**, or run **Import connections from other apps…** from the command palette (<kbd>⇧⌘P</kbd>).
+1. On the welcome screen, click **Import from other apps…**, or run **Import connections from other apps…** from the command palette (<kbd>⌘K</kbd>).
 2. **Choose an app:** pick **Sequel Ace**. {brand} shows how many favourites it found. If your file is somewhere else, choose **Browse…**.
 3. **Choose connections:** tick the ones you want.
 4. **Passwords:** Sequel Ace keeps passwords in the macOS keychain, which {brand} can't read. You'll be asked for each password the first time you connect, and can save it then.
@@ -48,7 +48,7 @@ Check the imported connections with **Test** in the connection form; it shows ea
 
 | In Sequel Ace     | In {brand}                                                                                                                                                                        |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Database pop-up   | **Switch database**: <kbd>⌘K</kbd>                                                                                                                                                |
+| Database pop-up   | **Switch database**: <kbd>⇧⌘O</kbd>                                                                                                                                               |
 | Table list        | The object tree, which you can filter. Toggle it with <kbd>⌘B</kbd>.                                                                                                              |
 | Content tab       | The [data grid](../guide/data-grid.md), with a filter builder and staged editing you review as SQL before committing                                                              |
 | Structure tab     | [Structure](../guide/structure.md), with a preview of the DDL before it runs                                                                                                      |

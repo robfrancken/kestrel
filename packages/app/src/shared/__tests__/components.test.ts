@@ -1,9 +1,12 @@
 import { mount } from '@vue/test-utils';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createI18n } from 'vue-i18n';
 
+import { calls } from '#app/shell/__tests__/fixtures/everything';
+import { mountTestApp, settle, type TestApp } from '#app/shell/__tests__/harness';
 import en from '#app/shell/locales/en.json';
 import { SHELL_KEY } from '#app/shell/use-shell';
+import EmptyState from '../components/EmptyState.vue';
 import EngineIcon from '../components/EngineIcon.vue';
 import EnvironmentBadge from '../components/EnvironmentBadge.vue';
 import ErrorBlock from '../components/ErrorBlock.vue';
@@ -104,6 +107,52 @@ describe('shared components', () => {
     await wrapper.vm.$nextTick();
     expect(wrapper.emitted('update:failure')?.at(-1)).toEqual([null]);
     expect(wrapper.emitted('action')).toBeUndefined();
+    wrapper.unmount();
+  });
+});
+
+// Design language D3 (§3 item 7): an empty state says what belongs there in one sentence and offers the single best
+// next action as the primary button, with its shortcut.
+describe('EmptyState', () => {
+  let app: TestApp | null = null;
+  afterEach(() => {
+    app?.unmount();
+    app = null;
+  });
+
+  async function empty(action?: { label: string; commandId: string }) {
+    app = await mountTestApp();
+    const wrapper = mount(EmptyState, {
+      props: { title: 'Nothing here.', ...(action ? { action } : {}) },
+      global: { plugins: [app.shell.i18n], provide: { [SHELL_KEY as symbol]: app.shell } },
+    });
+    return wrapper;
+  }
+
+  it('runs its action, a primary button followed by the shortcut', async () => {
+    const wrapper = await empty({ label: 'Say hello', commandId: 'fixture.hello' });
+    const button = wrapper.get('[data-testid="shared.emptyState.action"]');
+    expect(button.text()).toBe('Say hello');
+    expect(button.attributes('data-variant') ?? 'default').toBe('default');
+    expect(wrapper.find('[data-testid="shared.shortcut.fixture.hello"]').text()).toBe('Ctrl+Alt+H');
+    calls.length = 0;
+    await button.trigger('click');
+    await settle();
+    expect(calls.map((c) => c.command)).toEqual(['fixture.hello']);
+    wrapper.unmount();
+  });
+
+  it('hides the action for a command that is not there', async () => {
+    const wrapper = await empty({ label: 'Nope', commandId: 'nobody.home' });
+    expect(wrapper.find('[data-testid="shared.emptyState.action"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("shows the user's own shortcut for the action", async () => {
+    const wrapper = await empty({ label: 'Say hello', commandId: 'fixture.hello' });
+    await app?.shell.settings.set('keymap.overrides', { 'fixture.hello': { key: 'Mod+Alt+Y' } });
+    await settle();
+    expect(wrapper.find('[data-testid="shared.shortcut.fixture.hello"]').text()).toBe('Ctrl+Alt+Y');
     wrapper.unmount();
   });
 });

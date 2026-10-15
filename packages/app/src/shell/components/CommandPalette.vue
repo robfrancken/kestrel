@@ -1,26 +1,26 @@
 <script setup lang="ts">
 import type { ResolvedEnvironment } from '@suite/contracts';
-import {
-  CommonDialog,
-  CommonDialogContent,
-  CommonDialogDescription,
-  CommonDialogTitle,
-  CommonInput,
-} from '@suite/ui-kit';
-import { computed, shallowRef, useTemplateRef, watch, type Component } from 'vue';
+import { computed, shallowRef, watch, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { rankVerbs } from '#app/services/commands';
 import { fuzzyMatch } from '#app/services/fuzzy';
+import HighlightedText from '#app/shared/components/palette/HighlightedText.vue';
+import PaletteFrame from '#app/shared/components/palette/PaletteFrame.vue';
+import PaletteGroup from '#app/shared/components/palette/PaletteGroup.vue';
+import PaletteItem from '#app/shared/components/palette/PaletteItem.vue';
+import type { PaletteHint, PaletteScope } from '#app/shared/components/palette/types';
 import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
-import { useActiveOptionInView } from '#app/shared/composables/listbox';
+import { useEnvironmentCue } from '../cue';
 import { useShellInternal } from '../use-shell';
 
 // The command palette (WP 0.4 item 7): fuzzy search over every available command, grouped by category, with
-// shortcuts. Arrow keys move, Enter runs, Escape closes. With labs.projects on and a Project active, a scope chip and
-// the Project's verbs come first (suite principles §5.4): a verb runs with the window's Project and environment, and a
-// verb whose link the environment lacks offers the link step instead.
+// shortcuts. Arrow keys move, Enter runs, Escape closes. With labs.projects on and a Project active, the Project's verbs
+// come first (suite principles §5.4): a verb runs with the window's Project and environment, and a verb whose link the
+// environment lacks offers the link step instead. It draws on the shared palette frame (design-language design §3 item
+// 6); its scope pill names the Project environment the verbs act on, else the window's environment cue.
 const shell = useShellInternal();
+const cue = useEnvironmentCue();
 const i18n = useI18n();
 const { t } = i18n;
 const query = shallowRef('');
@@ -34,7 +34,9 @@ interface Entry {
   key: string;
   testId: string;
   title: string;
-  /** The command's own title next to a verb. */
+  /** The matched characters of `title`, for highlighting. */
+  matched: readonly number[];
+  /** The command's own title under a verb. */
   detail: string | null;
   icon: Component | undefined;
   /** For the shortcut hint. */
@@ -62,6 +64,7 @@ const verbEntries = computed((): Entry[] => {
         key: `link:${command.id}`,
         testId: `shell.palette.linkStep.${command.id}`,
         title: t('shell.palette.linkStep', { kind: needs.kind, ...where }),
+        matched: [],
         detail: phrase,
         icon: command.icon,
         commandId: null,
@@ -81,6 +84,7 @@ const verbEntries = computed((): Entry[] => {
         : command.verb?.argument
           ? t('shell.palette.argument', { phrase, placeholder: label(command.verb.argument.placeholder) })
           : phrase,
+      matched: argument ? [] : (fuzzyMatch(phrase, query.value)?.indexes ?? []),
       detail: title,
       icon: command.icon,
       commandId: command.id,
@@ -117,6 +121,7 @@ const groups = computed(() => {
       key: command.id,
       testId: `shell.palette.item.${command.id}`,
       title,
+      matched: fuzzyMatch(title, query.value)?.indexes ?? [],
       detail: null,
       icon: command.icon,
       commandId: command.id,
@@ -135,12 +140,28 @@ const activeId = computed(() => {
   const item = flat.value[highlighted.value];
   return item ? `shell-palette-${item.index}` : undefined;
 });
-const { pointerMoved } = useActiveOptionInView(useTemplateRef<HTMLElement>('list'), activeId);
+/** The Project environment the verbs act on, else the window's environment (design-language design §3 item 6). */
+const paletteScope = computed((): PaletteScope | null => {
+  const current = scope.value;
+  if (current)
+    return {
+      tag: current.environment.tag,
+      label: t('shell.palette.scope', {
+        project: current.project.name,
+        environment: current.environment.name,
+      }),
+    };
+  return cue.value ? { tag: cue.value.tag, label: cue.value.label } : null;
+});
+/** Every entry runs on Enter; with nothing highlighted there is nothing to show. */
+const hints = computed((): PaletteHint[] =>
+  activeId.value ? [{ keys: '↵', label: t('shell.palette.hint.run'), testid: 'shell.palette.hint.run' }] : [],
+);
 
 /** The window's Project and environment, when labs.projects is on and one is active. */
 async function loadScope(): Promise<void> {
   const active = shell.workspace.activeProject;
-  if (!shell.titleBar.value || active === null) return;
+  if (!shell.settings.settings['labs.projects'] || active === null) return;
   try {
     const resolved = await shell.core.client.projects.resolve({
       projectId: active.projectId,
@@ -181,87 +202,47 @@ function onKeydown(event: KeyboardEvent): void {
   else return;
   event.preventDefault();
 }
-
-function hover(event: MouseEvent, index: number): void {
-  if (pointerMoved(event)) highlighted.value = index;
-}
 </script>
 
 <template>
-  <CommonDialog :open="shell.palette.value" @update:open="(open: boolean) => (shell.palette.value = open)">
-    <CommonDialogContent
-      class="top-24 translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-lg"
-      :show-close-button="false"
-      data-testid="shell.palette"
-    >
-      <CommonDialogTitle class="sr-only">{{ t('shell.palette.title') }}</CommonDialogTitle>
-      <CommonDialogDescription class="sr-only">{{ t('shell.palette.placeholder') }}</CommonDialogDescription>
-      <div
-        v-if="scope"
-        class="text-muted-foreground flex items-center gap-2 border-b px-3 py-1.5 text-xs"
-        :aria-label="
-          t('shell.palette.scopeLabel', { project: scope.project.name, environment: scope.environment.name })
-        "
-        data-testid="shell.palette.scope"
+  <PaletteFrame
+    v-model:open="shell.palette.value"
+    v-model:query="query"
+    :title="t('shell.palette.title')"
+    :placeholder="t('shell.palette.placeholder')"
+    :scope="paletteScope"
+    :hints="hints"
+    list-id="shell-palette-list"
+    :active-descendant="activeId"
+    testid="shell.palette"
+    @keydown="onKeydown"
+  >
+    <PaletteGroup v-for="group in groups" :key="group.category" :label="group.category">
+      <PaletteItem
+        v-for="item in group.items"
+        :id="`shell-palette-${item.index}`"
+        :key="item.key"
+        :selected="item.index === highlighted"
+        :icon="item.icon"
+        :subtitle="item.detail"
+        :data-testid="item.testId"
+        @highlight="highlighted = item.index"
+        @choose="run(item.index)"
       >
-        <span
-          class="size-2 shrink-0 rounded-full"
-          :style="{ background: `var(--env-${scope.environment.tag})` }"
-          aria-hidden="true"
-        />
-        <span class="truncate">{{
-          t('shell.palette.scope', { project: scope.project.name, environment: scope.environment.name })
-        }}</span>
-      </div>
-      <CommonInput
-        v-model="query"
-        class="rounded-none border-0 border-b shadow-none focus-visible:ring-0"
-        :placeholder="t('shell.palette.placeholder')"
-        role="combobox"
-        aria-expanded="true"
-        :aria-label="t('shell.palette.title')"
-        aria-controls="shell-palette-list"
-        :aria-activedescendant="activeId"
-        data-testid="shell.palette.input"
-        @keydown="onKeydown"
-      />
-      <div
-        id="shell-palette-list"
-        ref="list"
-        role="listbox"
-        class="max-h-80 overflow-y-auto p-1"
-        data-testid="shell.palette.list"
+        <HighlightedText :text="item.title" :indexes="item.matched" />
+        <template v-if="item.commandId" #trailing>
+          <ShortcutHint :command-id="item.commandId" />
+        </template>
+      </PaletteItem>
+    </PaletteGroup>
+    <template #empty>
+      <p
+        v-if="flat.length === 0"
+        class="text-text-2 p-4 text-center text-sm"
+        data-testid="shell.palette.empty"
       >
-        <p
-          v-if="flat.length === 0"
-          class="text-muted-foreground p-4 text-center text-sm"
-          data-testid="shell.palette.empty"
-        >
-          {{ t('shell.palette.empty') }}
-        </p>
-        <div v-for="group in groups" :key="group.category" role="group" :aria-label="group.category">
-          <div v-if="group.category" class="text-muted-foreground px-2 pt-2 pb-1 text-xs">
-            {{ group.category }}
-          </div>
-          <div
-            v-for="item in group.items"
-            :id="`shell-palette-${item.index}`"
-            :key="item.key"
-            role="option"
-            :aria-selected="item.index === highlighted"
-            class="flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm"
-            :class="item.index === highlighted ? 'bg-accent text-accent-foreground' : ''"
-            :data-testid="item.testId"
-            @mousemove="hover($event, item.index)"
-            @click="run(item.index)"
-          >
-            <component :is="item.icon" v-if="item.icon" class="size-4" />
-            <span class="truncate">{{ item.title }}</span>
-            <span v-if="item.detail" class="text-muted-foreground truncate text-xs">{{ item.detail }}</span>
-            <ShortcutHint v-if="item.commandId" class="ml-auto" :command-id="item.commandId" />
-          </div>
-        </div>
-      </div>
-    </CommonDialogContent>
-  </CommonDialog>
+        {{ t('shell.palette.empty') }}
+      </p>
+    </template>
+  </PaletteFrame>
 </template>

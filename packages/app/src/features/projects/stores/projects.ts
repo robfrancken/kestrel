@@ -30,12 +30,18 @@ export const useProjectsStore = defineStore('projects', () => {
     projects.value = await core.projects.list();
   }
 
+  /** What the shell's environment cue reads: the tag, and "<Project> · <environment>" for its pill. */
+  function setCue(result: ResolvedEnvironment | null): void {
+    workspace.environmentTag = result?.environment.tag ?? null;
+    workspace.scopeLabel = result ? `${result.project.name} · ${result.environment.name}` : null;
+  }
+
   /** Resolves the active environment; a Project changed or gone meanwhile leaves the newer answer in place. */
   async function resolve(core: CoreClient): Promise<void> {
     const ref = workspace.activeProject;
     if (!ref) {
       resolved.value = null;
-      workspace.environmentTag = null;
+      setCue(null);
       return;
     }
     const key = JSON.stringify(ref);
@@ -46,11 +52,11 @@ export const useProjectsStore = defineStore('projects', () => {
       });
       if (JSON.stringify(workspace.activeProject) !== key) return;
       resolved.value = result;
-      workspace.environmentTag = result.environment.tag;
+      setCue(result);
     } catch {
       if (JSON.stringify(workspace.activeProject) !== key) return;
       resolved.value = null;
-      workspace.environmentTag = null;
+      setCue(null);
     }
   }
 

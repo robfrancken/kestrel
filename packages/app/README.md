@@ -102,7 +102,7 @@ The default `executionConfirm` service is a basic dialog listing the statements 
 
 | Command                                                                                       | Default shortcut                                |
 | --------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| `app.commandPalette`                                                                          | ⇧⌘P / Ctrl+Shift+P                              |
+| `app.commandPalette`                                                                          | ⌘K / Ctrl+K                                     |
 | `app.newWindow`                                                                               | ⇧⌘N / Ctrl+Shift+N                              |
 | `app.closeTab`, `app.reopenClosedTab`                                                         | ⌘W, ⇧⌘T / Ctrl+W, Ctrl+Shift+T                  |
 | `app.nextTab`, `app.previousTab`                                                              | ⌃Tab, ⌃⇧Tab / Ctrl+Tab, Ctrl+Shift+Tab          |

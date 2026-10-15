@@ -1,48 +1,51 @@
 <script setup lang="ts">
 import { CommonTooltipProvider } from '@suite/ui-kit';
 import { computed } from 'vue';
-import { useI18n } from 'vue-i18n';
 
+import { useEnvironmentCue } from '../cue';
 import { useShellInternal } from '../use-shell';
+import TitleBreadcrumb from './TitleBreadcrumb.vue';
 import LazyFeatureComponent from './LazyFeatureComponent.vue';
+import SearchField from './SearchField.vue';
 
-// The title bar (suite integration §5.1), shown only with `labs.projects` on: features' items (the Project and
-// environment pickers) on the left, the applet's title on the right. It is a drag region except for its controls; on
-// macOS it starts after the traffic lights and replaces the drag strips the switcher, sidebar and welcome view draw.
+// The title bar (suite integration §5.1, design-language design §3 item 1), always shown: features' items (the Project
+// and environment pickers, which show only with labs.projects on) left, the breadcrumb centred, the search field right.
+// It is the window's drag region except for its controls; on macOS it starts after the traffic lights. Production and
+// staging wash it in their cue colour (§3 item 5). On Windows and Linux it sits under the native frame.
 const shell = useShellInternal();
-const { t } = useI18n();
+const cue = useEnvironmentCue();
 const insetForTrafficLights = computed(
   () => shell.platform.isElectron && shell.platform.platform === 'darwin',
 );
-const appletTitle = computed(() => {
-  const applet = shell.registry.applets.find((a) => a.id === shell.workspace.activeApplet);
-  return applet ? t(applet.title) : '';
-});
+const wash = computed(() =>
+  cue.value?.loud
+    ? `radial-gradient(760px 80px at 50% -34px, ${cue.value.wash}, transparent 75%)`
+    : undefined,
+);
 </script>
 
 <template>
   <div
-    class="bg-muted/40 flex h-[36px] shrink-0 items-center gap-1 overflow-hidden border-b pr-3 whitespace-nowrap"
-    :class="insetForTrafficLights ? 'pl-[80px]' : 'pl-2'"
+    class="bg-frame flex h-[44px] shrink-0 items-center gap-2 overflow-hidden pr-3 whitespace-nowrap"
+    :class="insetForTrafficLights ? 'pl-[80px]' : 'pl-3'"
     style="-webkit-app-region: drag"
+    :style="{ backgroundImage: wash }"
     data-testid="shell.titlebar"
   >
-    <div
-      class="flex min-w-0 shrink items-center gap-1"
-      style="-webkit-app-region: no-drag"
-      data-testid="shell.titlebar.items"
-    >
-      <CommonTooltipProvider :delay-duration="400">
+    <CommonTooltipProvider :delay-duration="400">
+      <div
+        class="flex min-w-0 shrink items-center gap-2"
+        style="-webkit-app-region: no-drag"
+        data-testid="shell.titlebar.items"
+      >
         <LazyFeatureComponent
           v-for="item in shell.registry.titleBarItems"
           :key="item.id"
           :loader="item.component"
         />
-      </CommonTooltipProvider>
-    </div>
-    <div class="min-w-0 flex-1" />
-    <span class="text-muted-foreground truncate text-xs" data-testid="shell.titlebar.title">{{
-      appletTitle
-    }}</span>
+      </div>
+      <TitleBreadcrumb />
+      <SearchField />
+    </CommonTooltipProvider>
   </div>
 </template>

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { openApp, startMockApp, type MockApp } from '../_harness';
-import { activate, openByKeyboard, openTableByKeyboard, tabTo } from './keyboard';
+import { activate, isFocused, openByKeyboard, openTableByKeyboard, tabTo } from './keyboard';
 
 test.describe.configure({ timeout: 150_000 });
 
@@ -16,7 +16,7 @@ test.afterAll(async () => {
 // WP 3.6 Task 2 (Review Focus 2): after a dialog, menu or popover closes, focus is back on the control that opened
 // it. Each is opened and closed from the keyboard.
 
-const focused = (page: Page, testId: string) => expect(page.getByTestId(testId).first()).toBeFocused();
+const focused = (page: Page, testId: string) => expect.poll(() => isFocused(page, testId)).toBe(true);
 
 test('dialogs and the palette give focus back on the welcome view', async ({ page }) => {
   await openApp(page, app);
@@ -29,7 +29,7 @@ test('dialogs and the palette give focus back on the welcome view', async ({ pag
 
   // The palette and settings, opened by shortcut from the search box.
   await tabTo(page, 'connections.welcome.search');
-  await page.keyboard.press('ControlOrMeta+Shift+P');
+  await page.keyboard.press('ControlOrMeta+K');
   await expect(page.getByTestId('shell.palette.input')).toBeFocused();
   await page.keyboard.press('Escape');
   await focused(page, 'connections.welcome.search');

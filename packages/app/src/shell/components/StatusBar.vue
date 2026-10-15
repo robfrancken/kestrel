@@ -5,6 +5,7 @@ import { inApplet } from '../registry';
 import { useShellInternal } from '../use-shell';
 import LazyFeatureComponent from './LazyFeatureComponent.vue';
 
+// The status bar (design-language design §3): on the frame below the inset panel, secondary text, items 12 px apart.
 const shell = useShellInternal();
 const visible = computed(() =>
   shell.registry.statusBarItems.filter(
@@ -19,15 +20,15 @@ const right = computed(() => visible.value.filter((item) => item.align === 'righ
 
 <template>
   <footer
-    class="bg-muted/40 text-muted-foreground flex h-6 shrink-0 items-center gap-3 border-t px-2 text-xs"
+    class="bg-frame text-text-2 border-line flex h-[30px] shrink-0 items-center gap-[12px] border-t px-3.5 text-xs"
     data-testid="shell.statusbar"
   >
-    <div class="flex min-w-0 items-center gap-3">
+    <div class="flex min-w-0 items-center gap-[12px]">
       <div v-for="item in left" :key="item.id" :data-testid="`shell.statusbar.${item.id}`">
         <LazyFeatureComponent :loader="item.component" />
       </div>
     </div>
-    <div class="ml-auto flex items-center gap-3">
+    <div class="ml-auto flex items-center gap-[12px]">
       <div v-for="item in right" :key="item.id" :data-testid="`shell.statusbar.${item.id}`">
         <LazyFeatureComponent :loader="item.component" />
       </div>

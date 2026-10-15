@@ -1,7 +1,8 @@
 import type { MenuModel, PreloadApi } from '@suite/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { calls, confirmations } from './fixtures/everything';
+import { defineFeature } from '../types';
+import { calls, confirmations, fixtureCatalog, fixtureFeature } from './fixtures/everything';
 import {
   byTestId,
   CONNECTION_IDS,
@@ -138,7 +139,7 @@ describe('palette and keybindings (criterion 2)', () => {
   // WP 3.6, A11Y-3: a combobox needs aria-expanded (axe aria-required-attr) and a name.
   it('marks its input as an expanded, named combobox', async () => {
     app = await mountTestApp();
-    key('P', { code: 'KeyP', ctrlKey: true, shiftKey: true });
+    key('k', { code: 'KeyK', ctrlKey: true });
     await settle();
     const input = byTestId('shell.palette.input');
     expect(input?.getAttribute('aria-expanded')).toBe('true');
@@ -147,7 +148,7 @@ describe('palette and keybindings (criterion 2)', () => {
 
   it('lists commands with shortcuts, filters fuzzily, and runs the chosen one', async () => {
     app = await mountTestApp();
-    key('P', { code: 'KeyP', ctrlKey: true, shiftKey: true });
+    key('k', { code: 'KeyK', ctrlKey: true });
     await settle();
     expect(byTestId('shell.palette')).not.toBeNull();
     expect(byTestId('shell.palette.item.fixture.hello')?.textContent).toContain('Ctrl+Alt+H');
@@ -363,12 +364,83 @@ describe('accent (criterion 6)', () => {
     await settle();
     expect(document.documentElement.style.getPropertyValue('--accent-window')).toBe('');
   });
+});
 
-  it('draws the strip 4 px tall, as 03 §3 says, so it can be noticed', async () => {
+// Design language D3 (§3 item 3), Review Focus 5: the workspace and the welcome view sit on one inset panel inside the
+// frame; tabs carry a selection-bar underline.
+describe('inset panel and tabs', () => {
+  it('puts the welcome view on the inset panel', async () => {
     app = await mountTestApp();
-    const strip = byTestId('shell.accent');
-    // 4 px exactly: Tailwind's h-1 is 0.25rem, which is 3.5 px at the app's 14 px root size.
-    expect(strip?.classList.contains('h-[4px]')).toBe(true);
+    const inset = byTestId('shell.inset');
+    expect(inset?.className).toContain('bg-surface-2');
+    expect(inset?.querySelector('[data-testid="shell.welcome"]')).not.toBeNull();
+  });
+
+  it('puts the tabs and panels on the inset panel, the sidebar on the frame', async () => {
+    app = await mountTestApp();
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    await app.shell.commands.execute('app.toggleBottomPanel');
+    await settle();
+    const inset = byTestId('shell.inset');
+    expect(inset?.className).toContain('bg-surface-2');
+    for (const id of ['shell.tabs', 'shell.tabContent', 'shell.panel.bottom'])
+      expect(inset?.querySelector(`[data-testid="${id}"]`), id).not.toBeNull();
+    expect(inset?.querySelector('[data-testid="shell.sidebar"]')).toBeNull();
+  });
+
+  it('underlines the active tab with the selection bar', async () => {
+    app = await mountTestApp();
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    const open = (text: string): string =>
+      app!.shell.tabs.open({
+        type: 'fixture.note',
+        title: text,
+        connectionId: CONNECTION_IDS.localSqlite,
+        pinned: false,
+        payload: { text },
+      });
+    const first = open('one');
+    const second = open('two');
+    await settle();
+    const tab = (id: string) => byTestId(`shell.tab.${id}`);
+    expect(tab(second)?.getAttribute('aria-selected')).toBe('true');
+    expect(tab(second)?.querySelector('[data-testid="shell.tab.underline"]')?.className).toContain(
+      'bg-selection-bar',
+    );
+    expect(tab(first)?.getAttribute('aria-selected')).toBe('false');
+    expect(tab(first)?.querySelector('[data-testid="shell.tab.underline"]')).toBeNull();
+  });
+});
+
+// Design language D3 (§3 item 7): the shell's own empty states offer one next action with its shortcut.
+describe('empty states', () => {
+  it('offers a new query tab when no tab is open, once the query feature is there', async () => {
+    app = await mountTestApp();
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    expect(byTestId('shared.emptyState.action')).toBeNull();
+    app.unmount();
+    const opened: string[] = [];
+    const query = defineFeature({
+      id: 'query',
+      commands: [{ id: 'query.newTab', title: 'fixture.hello', run: () => void opened.push('new') }],
+    });
+    app = await mountTestApp({ features: [fixtureFeature, query], catalogs: [fixtureCatalog] });
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    const action = byTestId('shared.emptyState.action');
+    expect(action?.textContent?.trim()).toBe('Say hello');
+    action?.click();
+    await settle();
+    expect(opened).toEqual(['new']);
+  });
+
+  it('offers the command palette on the fallback welcome view', async () => {
+    app = await mountTestApp({ features: [] });
+    expect(byTestId('shell.welcome')?.textContent).toContain('Open a connection to start.');
+    const action = byTestId('shared.emptyState.action');
+    expect(action?.textContent?.trim()).toBe('Show command palette');
+    action?.click();
+    await settle();
+    expect(app.shell.palette.value).toBe(true);
   });
 });
 

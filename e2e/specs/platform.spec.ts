@@ -2,11 +2,11 @@ import { expect, test } from '../fixtures/app';
 import { pagesFor } from '../pages';
 import { openSqlite } from './helpers';
 
-// WP 3.6 platform polish (03 §4): on macOS the window has no title bar (hiddenInset), so the welcome view and the
-// workspace each keep a strip to drag the window by, clear of controls under the traffic lights, and the accent
-// strip is 4 px. Windows and Linux are manual checks (e2e/manual-checks.yaml).
+// WP 3.6 platform polish (03 §4), design language D3: on macOS the window has no native title bar (hiddenInset); the
+// app's 44 px title bar is the one strip to drag the window by, on the welcome view and in a workspace, and no control
+// sits under the traffic lights. Windows and Linux are manual checks (e2e/manual-checks.yaml).
 
-/** Drag regions, controls in the traffic-light corner, and the accent strip's height. */
+/** Drag regions, controls in the traffic-light corner, and the title bar's height. */
 const chrome = (page: import('@playwright/test').Page) =>
   page.evaluate(() => {
     const drags = [...document.querySelectorAll<HTMLElement>('div')]
@@ -16,8 +16,9 @@ const chrome = (page: import('@playwright/test').Page) =>
     const corner = [...document.querySelectorAll<HTMLElement>('button, input, a[href], [role="tab"]')]
       .map((el) => el.getBoundingClientRect())
       .filter((r) => r.width > 0 && r.left < 80 && r.top < 28);
-    const strip = document.querySelector('[data-testid="shell.accent"]')?.getBoundingClientRect().height ?? 0;
-    return { drags: drags.length, corner: corner.length, strip };
+    const titlebar =
+      document.querySelector('[data-testid="shell.titlebar"]')?.getBoundingClientRect().height ?? 0;
+    return { drags: drags.length, corner: corner.length, titlebar };
   });
 
 test(
@@ -26,11 +27,8 @@ test(
   async ({ page, core, dataDir }) => {
     test.skip(process.platform !== 'darwin', 'macOS window chrome');
     await pagesFor(page).welcome.root.waitFor();
-    expect(await chrome(page)).toEqual({ drags: 1, corner: 0, strip: 4 });
+    expect(await chrome(page)).toEqual({ drags: 1, corner: 0, titlebar: 44 });
     await openSqlite(page, core, dataDir);
-    const workspace = await chrome(page);
-    expect(workspace.drags).toBeGreaterThanOrEqual(1);
-    expect(workspace.corner).toBe(0);
-    expect(workspace.strip).toBe(4);
+    expect(await chrome(page)).toEqual({ drags: 1, corner: 0, titlebar: 44 });
   },
 );

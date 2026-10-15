@@ -157,9 +157,10 @@ describe('fitToDisplays', () => {
 });
 
 describe('windowFrameOptions', () => {
-  it('uses the inset title bar on macOS', () => {
+  it('uses the inset title bar on macOS, its traffic lights centred in the 44 px title bar', () => {
     expect(windowFrameOptions('darwin')).toMatchObject({
       titleBarStyle: 'hiddenInset',
+      trafficLightPosition: { x: 16, y: 16 },
       minWidth: 800,
       minHeight: 500,
     });
@@ -169,6 +170,7 @@ describe('windowFrameOptions', () => {
     for (const platform of ['win32', 'linux'] as const) {
       const options = windowFrameOptions(platform);
       expect(options).not.toHaveProperty('titleBarStyle');
+      expect(options).not.toHaveProperty('trafficLightPosition');
       expect(options).toMatchObject({ minWidth: 800, minHeight: 500, autoHideMenuBar: true });
     }
   });

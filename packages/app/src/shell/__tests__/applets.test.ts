@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import databaseApplet from '#app/applets/database/applet';
 import { createShellI18n } from '#app/i18n';
+import { defineFeature } from '../types';
 import { discoverFeatureLocales } from '../registry';
 import { fixtureCatalog, fixtureFeature } from './fixtures/everything';
 import { labsApplet, labsCatalog, labsFeature, labsRuns } from './fixtures/labs';
@@ -43,10 +44,13 @@ const withLabs = (storage = memoryStorage()) =>
   });
 
 describe('with only the database applet', () => {
-  it('hides the switcher and runs everything as the database applet', async () => {
+  // The rail is always shown, so the mark is (design-language design §7 item 11, maintainer 2026-10-15).
+  it('shows the rail with its one applet active, and runs everything as the database applet', async () => {
     app = await mountTestApp();
     expect(app.shell.registry.applets.map((a) => a.id)).toEqual(['database']);
-    expect(byTestId('shell.switcher')).toBeNull();
+    expect(byTestId('shell.switcher')).not.toBeNull();
+    expect(byTestId('shell.rail.mark')).not.toBeNull();
+    expect(byTestId('shell.switcher.database')?.getAttribute('aria-current')).toBe('page');
     expect(byTestId('shell.applet.database')).not.toBeNull();
     expect(app.shell.context.get('applet.id')).toBe('database');
   });
@@ -75,6 +79,50 @@ describe('with a second applet', () => {
     expect(app.shell.context.get('applet.id')).toBe('labs');
     expect(await waitFor('labs.welcome')).not.toBeNull();
     expect(byTestId('shell.switcher.labs')?.getAttribute('aria-current')).toBe('page');
+  });
+
+  // Design language D3, Review Focus 4: the active tile is unmistakable; the others are flat.
+  it('marks the active tile with the accent fill, its ring and the selection bar', async () => {
+    app = await withLabs();
+    const active = byTestId('shell.switcher.database');
+    expect(active?.className).toContain('bg-accent-soft');
+    expect(active?.className).toContain('shadow-[inset_0_0_0_1px_var(--accent-ring)]');
+    expect(active?.querySelector('[data-testid="shell.rail.marker"]')).not.toBeNull();
+    const other = byTestId('shell.switcher.labs');
+    expect(other?.className).not.toContain('bg-accent-soft');
+    expect(other?.className).toContain('text-text-2');
+    expect(other?.querySelector('[data-testid="shell.rail.marker"]')).toBeNull();
+  });
+
+  // Design language §7 item 11: the monochrome mark at the top of the rail.
+  it('shows the mark at the top of the rail, decorative without labs.projects', async () => {
+    app = await withLabs();
+    const mark = byTestId('shell.rail.mark');
+    expect(mark?.getAttribute('aria-hidden')).toBe('true');
+    expect(mark?.closest('button, a, [tabindex]')).toBeNull();
+    expect(mark?.querySelector('svg')?.getAttribute('fill')).toBe('currentColor');
+    expect(byTestId('shell.rail.home')).toBeNull();
+  });
+
+  it('makes the mark a button that opens the Projects overview with labs.projects on', async () => {
+    const opened: string[] = [];
+    const projects = defineFeature({
+      id: 'projects',
+      commands: [{ id: 'projects.manage', title: 'projects.manage', run: () => void opened.push('manage') }],
+    });
+    app = await mountTestApp({
+      applets: [databaseApplet, labsApplet],
+      features: [fixtureFeature, labsFeature, projects],
+      catalogs: [fixtureCatalog, labsCatalog],
+      settings: { 'labs.projects': true },
+    });
+    const home = byTestId('shell.rail.home');
+    expect(home?.tagName).toBe('BUTTON');
+    expect(home?.getAttribute('aria-label')).toBe(brand.name);
+    expect(home?.querySelector('[data-testid="shell.rail.mark"]')).not.toBeNull();
+    home?.click();
+    await settle();
+    expect(opened).toEqual(['manage']);
   });
 
   it('switches with Ctrl+Alt+<n> and offers "Go to" entries in the palette', async () => {

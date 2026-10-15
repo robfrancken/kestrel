@@ -94,7 +94,7 @@ test.describe('on Postgres', () => {
   );
 
   test(
-    'switch the database with Mod+K, and hide a schema',
+    'switch the database with Mod+Shift+O, and hide a schema',
     { tag: ['@NAV-5'] },
     async ({ page, core, databases }) => {
       const { explorer } = pagesFor(page);

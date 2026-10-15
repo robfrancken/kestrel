@@ -1,22 +1,36 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
-// Safety cues and controls (WP 2.6): the window accent, the environment badge, the safe-mode status and its menu,
-// and the dialog that confirms lowering the level.
+// Safety cues and controls (WP 2.6, design language D3): the environment hairline, the environment badge, the
+// safe-mode status and its menu, and the dialog that confirms lowering the level.
 
 export class Safety {
-  readonly accent: Locator;
+  /** The 2 px line across the top of the window, for production and staging only. */
+  readonly hairline: Locator;
   readonly badge: Locator;
   readonly statusLabel: Locator;
 
   constructor(readonly page: Page) {
-    this.accent = page.getByTestId('shell.accent');
+    this.hairline = page.getByTestId('shell.envCue.hairline');
     this.badge = page.getByTestId('safety.environment.badge');
     this.statusLabel = page.getByTestId('safety.status.label');
   }
 
-  /** The accent strip's colour, as the browser computed it. */
-  async accentColor(): Promise<string> {
-    return this.accent.evaluate((el) => getComputedStyle(el).backgroundColor);
+  /** The hairline's gradient, as the browser computed it (its colours as rgb()); '' without a hairline. */
+  async hairlineImage(): Promise<string> {
+    if ((await this.hairline.count()) === 0) return '';
+    return this.hairline.evaluate((el) => getComputedStyle(el).backgroundImage);
+  }
+
+  /** The colour a CSS colour expression computes to here, e.g. var(--env-production) → 'rgb(255, 90, 106)'. */
+  async cssColor(css: string): Promise<string> {
+    return this.page.evaluate((value) => {
+      const probe = document.createElement('div');
+      probe.style.color = value;
+      document.body.append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    }, css);
   }
 
   /** Picks a level in the status bar's safe-mode menu (`off`, `readOnly`, `default`…). */

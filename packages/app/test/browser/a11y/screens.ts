@@ -246,7 +246,7 @@ export const SCREENS: Screen[] = [
     name: 'command palette',
     open: async (page) => {
       await openSqlite(page);
-      await page.keyboard.press('ControlOrMeta+Shift+P');
+      await page.keyboard.press('ControlOrMeta+K');
       await expect(page.getByTestId('shell.palette.input')).toBeFocused();
     },
   },

@@ -80,7 +80,7 @@ export class Shell {
   }
 
   async openPalette(): Promise<void> {
-    await this.page.keyboard.press('ControlOrMeta+Shift+P');
+    await this.page.keyboard.press('ControlOrMeta+K');
     await expect(this.paletteInput).toBeFocused();
   }
 

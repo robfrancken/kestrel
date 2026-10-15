@@ -45,6 +45,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const activeProject = ref<ActiveProject | null>(null);
   /** The active environment's tag, once the projects feature has resolved it; the window accent reads it. Not saved. */
   const environmentTag = ref<EnvironmentTag | null>(null);
+  /** "<Project> · <environment>" for the environment cue's pill, set with `environmentTag`. Not saved. */
+  const scopeLabel = ref<string | null>(null);
 
   /** The layout of the applet on screen; panels and the shell layout read and write it. */
   const layout = computed<PanelLayout>({
@@ -127,7 +129,10 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
   function setActiveProject(project: ActiveProject | null): void {
     activeProject.value = project ? { ...project } : null;
-    if (project === null) environmentTag.value = null;
+    if (project === null) {
+      environmentTag.value = null;
+      scopeLabel.value = null;
+    }
   }
 
   /**
@@ -171,6 +176,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     applets,
     activeProject,
     environmentTag,
+    scopeLabel,
     layout,
     closed,
     activeBucket,

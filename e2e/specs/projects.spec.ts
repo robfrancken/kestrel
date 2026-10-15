@@ -16,9 +16,10 @@ import { stubFileDialogs } from './helpers';
 const accent = (page: Page): Promise<string> =>
   page.evaluate(() => document.documentElement.style.getPropertyValue('--accent-window'));
 
-test('flag off: no title bar, and the welcome view is as before', async ({ page }) => {
+test('flag off: the title bar has no pickers, and the welcome view is as before', async ({ page }) => {
   await expect(pagesFor(page).welcome.root).toBeVisible();
-  await expect(page.getByTestId('shell.titlebar')).toHaveCount(0);
+  await expect(page.getByTestId('shell.titlebar')).toBeVisible();
+  await expect(page.getByTestId('projects.picker.trigger')).toHaveCount(0);
   await expect(page.getByTestId('connections.project')).toHaveCount(0);
 });
 
@@ -35,7 +36,7 @@ test('a Project: environments, links, the accent, the project file and a missing
   // The window reads saved connections when it starts; one saved through the core comes in on a reload.
   await reloadApp(page);
   await core.settings.set({ key: 'labs.projects', value: true });
-  await expect(page.getByTestId('shell.titlebar')).toBeVisible();
+  await expect(page.getByTestId('projects.picker.trigger')).toBeVisible();
 
   // Open the folder as a Project, with a second environment.
   await stubFileDialogs(app, { directory: root });

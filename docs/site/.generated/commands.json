@@ -6,9 +6,9 @@
       "category": "App",
       "applet": null,
       "keys": {
-        "mac": "⇧⌘P",
-        "win": "Ctrl+Shift+P",
-        "linux": "Ctrl+Shift+P"
+        "mac": "⌘K",
+        "win": "Ctrl+K",
+        "linux": "Ctrl+K"
       },
       "menus": [
         {
@@ -685,9 +685,9 @@
       "category": "Explorer",
       "applet": "database",
       "keys": {
-        "mac": "⌘K",
-        "win": "Ctrl+K",
-        "linux": "Ctrl+K"
+        "mac": "⇧⌘O",
+        "win": "Ctrl+Shift+O",
+        "linux": "Ctrl+Shift+O"
       },
       "menus": []
     },

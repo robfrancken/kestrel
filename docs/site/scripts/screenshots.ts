@@ -164,7 +164,7 @@ const SCENES: Record<string, (page: Page) => Promise<void>> = {
     await page.getByTestId('history.panel').waitFor();
   },
   async 'import-connections'(page) {
-    await page.keyboard.press('ControlOrMeta+Shift+P');
+    await page.keyboard.press('ControlOrMeta+K');
     await page.getByTestId('shell.palette.input').fill('import connections from other apps');
     await page.keyboard.press('Enter');
     await page.getByTestId('import-connections.wizard').waitFor();

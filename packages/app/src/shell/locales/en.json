@@ -42,7 +42,9 @@
       "empty": "No matching commands.",
       "verbs": "Verbs",
       "scope": "{project} · {environment}",
-      "scopeLabel": "Verbs act on {project} · {environment}",
+      "hint": {
+        "run": "Run"
+      },
       "linkStep": "Link a {kind} to {project} · {environment}…",
       "argument": "{phrase} ‹{placeholder}›"
     },
@@ -95,6 +97,13 @@
     "switcher": {
       "label": "Applets",
       "settings": "Settings"
+    },
+    "rail": {
+      "projects": "Projects"
+    },
+    "titlebar": {
+      "search": "Search or run a command",
+      "location": "Location"
     },
     "links": {
       "copied": "Link copied"
