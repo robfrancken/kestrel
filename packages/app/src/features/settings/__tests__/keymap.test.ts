@@ -90,6 +90,13 @@ describe('keymap editor', () => {
     expect(row('app.toggleTheme', 'binding')?.textContent).toContain('Not bound');
   });
 
+  it('draws a binding as a keycap', async () => {
+    app = await mountSettingsApp();
+    await openKeymap(app);
+    expect(row('fixture.hello', 'binding')?.querySelector('kbd')?.textContent).toContain('Ctrl+Alt+H');
+    expect(row('app.toggleTheme', 'binding')?.querySelector('kbd')).toBeNull();
+  });
+
   it('searches by command and by key', async () => {
     app = await mountSettingsApp();
     await openKeymap(app);

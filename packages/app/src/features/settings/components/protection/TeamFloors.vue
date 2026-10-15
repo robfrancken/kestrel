@@ -67,9 +67,15 @@ watch(() => [props.projectId, JSON.stringify(props.ladder)], reload);
 
 <template>
   <section class="flex flex-col gap-2" data-testid="settings.protection.team">
-    <h4 class="font-medium">{{ t('settings.protection.team.title', { project: projectName ?? '…' }) }}</h4>
-    <p class="text-muted-foreground text-xs">{{ t('settings.protection.team.explain') }}</p>
-    <p v-if="failed" class="text-destructive text-xs" data-testid="settings.protection.team.failed">
+    <h4 class="text-text text-sm font-medium">
+      {{ t('settings.protection.team.title', { project: projectName ?? '…' }) }}
+    </h4>
+    <p class="text-text-2 text-xs">{{ t('settings.protection.team.explain') }}</p>
+    <p
+      v-if="failed"
+      class="bg-danger-soft text-danger rounded-md p-2 text-xs"
+      data-testid="settings.protection.team.failed"
+    >
       {{ t('settings.protection.team.failed') }}
     </p>
     <CommonTable v-else-if="rows">
@@ -91,7 +97,7 @@ watch(() => [props.projectId, JSON.stringify(props.ladder)], reload);
             :data-testid="`settings.protection.team.${row.key}.${riskClass}`"
           >
             <span
-              :class="row.policy.sources[riskClass] === 'team' ? 'font-medium' : 'text-muted-foreground'"
+              :class="row.policy.sources[riskClass] === 'team' ? 'text-text font-medium' : 'text-text-2'"
               >{{
                 t('settings.protection.team.cell', {
                   rung: t(`settings.protection.rung.${row.policy.rungs[riskClass]}`),

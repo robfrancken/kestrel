@@ -33,7 +33,7 @@ function move(event: KeyboardEvent, delta: number): void {
       :key="section.id"
       type="button"
       :aria-current="section.id === active ? 'page' : undefined"
-      class="hover:bg-accent focus-visible:ring-ring aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground rounded-md px-2 py-1.5 text-left outline-none focus-visible:ring-2"
+      class="text-text-2 hover:bg-surface-3 hover:text-text focus-visible:ring-ring aria-[current=page]:bg-accent-soft aria-[current=page]:text-text aria-[current=page]:shadow-[inset_0_0_0_1px_var(--accent-ring)] aria-[current=page]:hover:bg-accent-soft h-[var(--suite-sidebar-row-height)] rounded-md px-2 text-left text-sm outline-none focus-visible:ring-2"
       :data-testid="`settings.sections.${section.id}`"
       @click="emit('select', section.id)"
     >

@@ -33,13 +33,15 @@ function copyDiagnostics(): void {
 
 <template>
   <div class="flex flex-col gap-6" data-testid="settings.privacy">
-    <p class="text-sm" data-testid="settings.privacy.statement">{{ t('settings.privacy.statement') }}</p>
+    <p class="text-text-2 text-sm" data-testid="settings.privacy.statement">
+      {{ t('settings.privacy.statement') }}
+    </p>
 
     <SettingRow setting-key="privacy.logLevel" />
 
     <div class="flex flex-col gap-2">
-      <h4 class="font-medium">{{ t('settings.privacy.logsTitle') }}</h4>
-      <p v-if="logsPath" class="text-muted-foreground text-xs" data-testid="settings.privacy.logsPath">
+      <h4 class="text-text text-sm font-medium">{{ t('settings.privacy.logsTitle') }}</h4>
+      <p v-if="logsPath" class="text-text-2 text-xs" data-testid="settings.privacy.logsPath">
         {{ t('settings.privacy.logsPath', { path: logsPath }) }}
       </p>
       <CommonButton
@@ -54,8 +56,8 @@ function copyDiagnostics(): void {
     </div>
 
     <div class="flex flex-col gap-2">
-      <h4 class="font-medium">{{ t('settings.privacy.diagnosticsTitle') }}</h4>
-      <p class="text-muted-foreground text-xs">{{ t('settings.privacy.diagnosticsHint') }}</p>
+      <h4 class="text-text text-sm font-medium">{{ t('settings.privacy.diagnosticsTitle') }}</h4>
+      <p class="text-text-2 text-xs">{{ t('settings.privacy.diagnosticsHint') }}</p>
       <CommonButton
         variant="outline"
         class="self-start"
@@ -67,15 +69,16 @@ function copyDiagnostics(): void {
     </div>
 
     <div class="flex flex-col gap-2">
-      <h4 class="font-medium">{{ t('settings.privacy.secretTitle') }}</h4>
-      <p v-if="!info" class="text-muted-foreground text-xs">{{ t('settings.privacy.loading') }}</p>
+      <h4 class="text-text text-sm font-medium">{{ t('settings.privacy.secretTitle') }}</h4>
+      <p v-if="!info" class="text-text-2 text-xs">{{ t('settings.privacy.loading') }}</p>
       <template v-else>
-        <p class="text-sm" data-testid="settings.privacy.secretStorage">
+        <p class="text-text text-sm" data-testid="settings.privacy.secretStorage">
           {{ t('settings.privacy.secretBackend', { backend: info.secretStorage.backend }) }}
         </p>
         <CommonAlert
           v-if="!info.secretStorage.available"
           variant="destructive"
+          class="bg-danger-soft text-danger border-transparent"
           data-testid="settings.privacy.secretStorage.unavailable"
         >
           <TriangleAlert />
@@ -84,6 +87,7 @@ function copyDiagnostics(): void {
         <CommonAlert
           v-else-if="info.secretStorage.weak"
           variant="destructive"
+          class="bg-danger-soft text-danger border-transparent"
           data-testid="settings.privacy.secretStorage.weak"
         >
           <TriangleAlert />

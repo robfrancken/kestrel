@@ -93,7 +93,7 @@ async function exportLedger(): Promise<void> {
 
 <template>
   <div class="flex flex-col gap-6" data-testid="network.section">
-    <p class="text-sm" data-testid="network.intro">{{ t('network.intro') }}</p>
+    <p class="text-text-2 text-sm" data-testid="network.intro">{{ t('network.intro') }}</p>
 
     <div class="flex gap-2">
       <CommonButton variant="outline" :disabled="loading" data-testid="network.refresh" @click="refresh()">
@@ -105,11 +105,7 @@ async function exportLedger(): Promise<void> {
     </div>
 
     <ErrorBlock v-if="error" :error="error" :title="t('network.loadFailed')" />
-    <p
-      v-else-if="!loading && rows.length === 0"
-      class="text-muted-foreground text-sm"
-      data-testid="network.empty"
-    >
+    <p v-else-if="!loading && rows.length === 0" class="text-text-2 text-sm" data-testid="network.empty">
       {{ t('network.empty') }}
     </p>
 
@@ -119,7 +115,7 @@ async function exportLedger(): Promise<void> {
       class="flex flex-col gap-2"
       :data-testid="`network.group.${group.id}`"
     >
-      <h4 class="font-medium">{{ group.label }}</h4>
+      <h4 class="text-text text-sm font-medium">{{ group.label }}</h4>
       <div class="overflow-x-auto">
         <CommonTable>
           <CommonTableHeader>

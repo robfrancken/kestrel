@@ -69,6 +69,20 @@ describe('settings view', () => {
     expect(byTestId('settings.sections.grid')?.getAttribute('aria-current')).toBe('page');
   });
 
+  it('draws the selected section with the accent fill, ring and text; the others plain', async () => {
+    app = await mountSettingsApp();
+    await openSettings(app, 'editor');
+    const selected = byTestId('settings.sections.editor');
+    const other = byTestId('settings.sections.grid');
+    expect(selected?.className).toContain('aria-[current=page]:bg-accent-soft');
+    expect(selected?.className).toContain('aria-[current=page]:shadow-[inset_0_0_0_1px_var(--accent-ring)]');
+    expect(selected?.className).toContain('aria-[current=page]:text-text');
+    expect(selected?.getAttribute('aria-current')).toBe('page');
+    expect(other?.getAttribute('aria-current')).toBeNull();
+    expect(other?.className).toContain('text-text-2');
+    expect(other?.className).not.toMatch(/(^|\s)bg-accent-soft/);
+  });
+
   it('filters settings by label and by key across sections', async () => {
     app = await mountSettingsApp();
     await openSettings(app);
