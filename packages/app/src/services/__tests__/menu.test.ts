@@ -63,7 +63,7 @@ describe('the native menu model', () => {
       type: 'command',
       commandId: 'app.commandPalette',
       label: '<shell.command.commandPalette>',
-      accelerator: 'CmdOrCtrl+Shift+P',
+      accelerator: 'CmdOrCtrl+K',
       enabled: true,
     });
     expect(view?.items.filter((i) => i.type === 'separator')).toHaveLength(2);

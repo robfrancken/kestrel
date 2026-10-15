@@ -37,7 +37,7 @@ export async function activate(page: Page, testId: string, key = 'Enter'): Promi
 
 /** Runs a command from the palette, by keyboard. */
 export async function palette(page: Page, query: string): Promise<void> {
-  await page.keyboard.press('ControlOrMeta+Shift+P');
+  await page.keyboard.press('ControlOrMeta+K');
   await expect(page.getByTestId('shell.palette.input')).toBeFocused();
   await page.keyboard.type(query);
   await page.keyboard.press('Enter');

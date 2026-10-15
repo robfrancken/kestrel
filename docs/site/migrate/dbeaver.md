@@ -8,7 +8,7 @@ If you use DBeaver for PostgreSQL, MySQL, MariaDB or SQLite, {brand} gives you t
 
 {brand} reads DBeaver's saved connections straight from its workspace. It only reads them: DBeaver is left as it was, and nothing leaves your computer.
 
-1. On the welcome screen, click **Import from other apps…**, or run **Import connections from other apps…** from the command palette (<kbd>⇧⌘P</kbd> or <kbd>Ctrl+Shift+P</kbd>).
+1. On the welcome screen, click **Import from other apps…**, or run **Import connections from other apps…** from the command palette (<kbd>⌘K</kbd> or <kbd>Ctrl+K</kbd>).
 2. **Choose an app:** pick **DBeaver**. {brand} shows how many connections it found. If you use another workspace, choose **Browse…** and pick its `data-sources.json`.
 3. **Choose connections:** tick the ones you want. Connections to engines {brand} doesn't support yet, such as Oracle, are listed but can't be selected.
 4. **Passwords:** DBeaver saves passwords in a file it encrypts with a key anyone can look up, so {brand} can read them. Turn on **Also import saved passwords** to bring them over. They go straight into {brand}'s own encrypted secret store; you never see them. Leave it off and you'll be asked for each password the first time you connect.
@@ -53,7 +53,7 @@ Check the imported connections with **Test** in the connection form; it shows ea
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Database Navigator                     | The object tree. Toggle it with <kbd>⌘B</kbd> or <kbd>Ctrl+B</kbd>.                                                                                                            |
 | Quick search for objects               | **Open anything…**: <kbd>⌘P</kbd> or <kbd>Ctrl+P</kbd>. Finds tables, views, functions, saved queries, connections and commands.                                               |
-| Changing the active database           | **Switch database**: <kbd>⌘K</kbd> or <kbd>Ctrl+K</kbd>                                                                                                                        |
+| Changing the active database           | **Switch database**: <kbd>⇧⌘K</kbd> or <kbd>Ctrl+Shift+K</kbd>                                                                                                                 |
 | SQL editor: execute statement / script | The [SQL editor](../guide/sql-editor.md): run the current statement with <kbd>⌘↩</kbd> or <kbd>Ctrl+Enter</kbd>, everything with <kbd>⇧⌘↩</kbd> or <kbd>Ctrl+Shift+Enter</kbd> |
 | Editing data, then Save                | Staged editing in the [data grid](../guide/data-grid.md): review the exact SQL, then commit in one transaction or discard                                                      |
 | Connection types and confirmations     | Environments and [safe mode](../guide/safety.md). Production asks before changes, and can require typing the connection name.                                                  |
@@ -62,6 +62,6 @@ Check the imported connections with **Test** in the connection form; it shows ea
 | Data transfer                          | [Import, export and backup](../guide/import-export-backup.md): CSV, TSV, JSON and SQL, and backup and restore with each engine's own tools                                     |
 | ER diagrams                            | Not in {brand} yet                                                                                                                                                             |
 | Preferences                            | [Settings](../guide/settings.md): <kbd>⌘,</kbd> or <kbd>Ctrl+,</kbd>                                                                                                           |
-| Command search                         | The command palette: <kbd>⇧⌘P</kbd> or <kbd>Ctrl+Shift+P</kbd>                                                                                                                 |
+| Command search                         | The command palette: <kbd>⌘K</kbd> or <kbd>Ctrl+K</kbd>                                                                                                                        |
 
 Every shortcut can be changed in **Settings → Keyboard shortcuts**. The [keyboard shortcuts page](../shortcuts.md) lists the defaults.

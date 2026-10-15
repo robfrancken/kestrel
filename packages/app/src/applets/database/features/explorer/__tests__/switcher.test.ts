@@ -7,6 +7,7 @@ import {
   click,
   CONNECTION_IDS,
   eventually,
+  key,
   memoryStorage,
   mod,
   mountExplorer,
@@ -71,7 +72,19 @@ describe('sidebar panel and connection header', () => {
   });
 });
 
-describe('database switcher (explorer.switchDatabase, Mod+K)', () => {
+/** Mod+Shift+K: the switcher's shortcut since Mod+K went to the command palette (design language D3). */
+const switchDatabase = (): void => key('K', { code: 'KeyK', ctrlKey: true, shiftKey: true });
+
+describe('database switcher (explorer.switchDatabase, Mod+Shift+K)', () => {
+  it('leaves Mod+K to the command palette', async () => {
+    app = await mountExplorer();
+    await openInExplorer(app, CONNECTION_IDS.prodEu);
+    mod('k');
+    await settle();
+    expect(app.shell.palette.value).toBe(true);
+    expect(byTestId('explorer.switcher')).toBeNull();
+  });
+
   it('lists the databases and switches the tree, the tab set and the browse session', async () => {
     app = await mountExplorer();
     const sessions: SessionState[] = [];
@@ -82,7 +95,7 @@ describe('database switcher (explorer.switchDatabase, Mod+K)', () => {
     );
     expect(byTestId('explorer.header.database')?.textContent).toContain('shop');
 
-    mod('k');
+    switchDatabase();
     await waitFor('explorer.switcher');
     expect(testIds('explorer.switcher.item.')).toEqual([
       'explorer.switcher.item.postgres',
@@ -122,7 +135,7 @@ describe('database switcher (explorer.switchDatabase, Mod+K)', () => {
     const storage = memoryStorage();
     app = await mountExplorer({ storage });
     await openInExplorer(app, CONNECTION_IDS.prodEu);
-    mod('k');
+    switchDatabase();
     await click('explorer.switcher.item.postgres');
     await eventually(() => expect(topLevel()).toEqual(['explorer.node.schema.public']));
 
@@ -140,7 +153,7 @@ describe('database switcher (explorer.switchDatabase, Mod+K)', () => {
       expect(topLevel()).toEqual(['explorer.node.database.shop', 'explorer.node.database.shop_archive']),
     );
     expect(byTestId('explorer.schemaFilter.trigger')).toBeNull();
-    mod('k');
+    switchDatabase();
     await click('explorer.switcher.item.shop_archive');
     await eventually(() =>
       expect(bucket(app as TestApp, CONNECTION_IDS.stagingShop)?.database).toBe('shop_archive'),

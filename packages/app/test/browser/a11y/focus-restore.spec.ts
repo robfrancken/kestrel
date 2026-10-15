@@ -29,7 +29,7 @@ test('dialogs and the palette give focus back on the welcome view', async ({ pag
 
   // The palette and settings, opened by shortcut from the search box.
   await tabTo(page, 'connections.welcome.search');
-  await page.keyboard.press('ControlOrMeta+Shift+P');
+  await page.keyboard.press('ControlOrMeta+K');
   await expect(page.getByTestId('shell.palette.input')).toBeFocused();
   await page.keyboard.press('Escape');
   await focused(page, 'connections.welcome.search');

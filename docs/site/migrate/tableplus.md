@@ -8,7 +8,7 @@
 
 {brand} reads TablePlus's saved connections straight from its files. It only reads them: TablePlus is left as it was, and nothing leaves your computer.
 
-1. On the welcome screen, click **Import from other apps…**, or run **Import connections from other apps…** from the command palette (<kbd>⇧⌘P</kbd> or <kbd>Ctrl+Shift+P</kbd>).
+1. On the welcome screen, click **Import from other apps…**, or run **Import connections from other apps…** from the command palette (<kbd>⌘K</kbd> or <kbd>Ctrl+K</kbd>).
 2. **Choose an app:** pick **TablePlus**. {brand} shows how many connections it found. If your file is somewhere else, choose **Browse…**.
 3. **Choose connections:** tick the ones you want. Connections to engines {brand} doesn't support yet, such as Redis, are listed but can't be selected.
 4. **Passwords:** TablePlus keeps passwords in the system keychain, which {brand} can't read. You'll be asked for each password the first time you connect, and can save it then.
@@ -46,7 +46,7 @@ Check the imported connections with **Test** in the connection form; it shows ea
 | In TablePlus                     | In {brand}                                                                                                                                                                     |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Open Anything (<kbd>⌘P</kbd>)    | **Open anything…**: <kbd>⌘P</kbd> or <kbd>Ctrl+P</kbd>. Finds tables, views, functions, saved queries, connections and commands.                                               |
-| Switch database (<kbd>⌘K</kbd>)  | **Switch database**: <kbd>⌘K</kbd> or <kbd>Ctrl+K</kbd>                                                                                                                        |
+| Switch database (<kbd>⌘K</kbd>)  | **Switch database**: <kbd>⇧⌘K</kbd> or <kbd>Ctrl+Shift+K</kbd>                                                                                                                 |
 | The left sidebar                 | The object tree. Toggle it with <kbd>⌘B</kbd> or <kbd>Ctrl+B</kbd>.                                                                                                            |
 | Connection colour and tag        | Colour and environment. Production connections are marked in red and ask before changes.                                                                                       |
 | Safe mode                        | [Safe mode levels](../guide/safety.md) per connection, from **Off** to **Read-only**                                                                                           |

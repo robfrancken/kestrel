@@ -57,7 +57,7 @@ export async function openApp(
 
 /** Opens the command palette with its shortcut. */
 export async function openPalette(page: Page): Promise<void> {
-  await page.keyboard.press('ControlOrMeta+Shift+P');
+  await page.keyboard.press('ControlOrMeta+K');
   await expect(page.getByTestId('shell.palette.input')).toBeFocused();
 }
 

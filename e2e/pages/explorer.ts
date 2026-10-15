@@ -76,10 +76,10 @@ export class Explorer {
     return this.page.getByTestId('explorer.header.database');
   }
 
-  /** Switches the window's database with Mod+K. */
+  /** Switches the window's database with Mod+Shift+K. */
   async switchDatabase(name: string): Promise<void> {
     await this.tree.focus();
-    await this.page.keyboard.press('ControlOrMeta+K');
+    await this.page.keyboard.press('ControlOrMeta+Shift+K');
     await expect(this.page.getByTestId('explorer.switcher')).toBeVisible();
     await this.page.getByTestId(`explorer.switcher.item.${name}`).click();
     await expect(this.database()).toContainText(name);

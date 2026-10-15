@@ -15,7 +15,7 @@ import { useI18n } from 'vue-i18n';
 
 import { useExplorerStore } from '../stores/explorer';
 
-// The database switcher (explorer.switchDatabase, Mod+K): a CommonCommand popover over schema.databases. The
+// The database switcher (explorer.switchDatabase, Mod+Shift+K): a CommonCommand popover over schema.databases. The
 // default slot is the trigger.
 const store = useExplorerStore();
 const { t } = useI18n();

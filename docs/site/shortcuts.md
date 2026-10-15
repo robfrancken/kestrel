@@ -39,7 +39,7 @@ const where = (command) => command.menus.map((m) => MENUS[m.menu] ?? m.menu).joi
 
 # Keyboard shortcuts
 
-These are the default shortcuts. You can change any of them in **Settings → Keyboard shortcuts**, and every command is also in the command palette (<kbd>⇧⌘P</kbd> on macOS, <kbd>Ctrl+Shift+P</kbd> on Windows and Linux).
+These are the default shortcuts. You can change any of them in **Settings → Keyboard shortcuts**, and every command is also in the command palette (<kbd>⌘K</kbd> on macOS, <kbd>Ctrl+K</kbd> on Windows and Linux).
 
 This page is generated from {brand}'s own list of commands, so it always matches the app.
 

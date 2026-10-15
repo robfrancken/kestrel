@@ -28,7 +28,7 @@ On engines with schemas, such as PostgreSQL, click **Choose visible schemas** to
 
 ### Switch database
 
-Press <kbd>⌘K</kbd> / <kbd>Ctrl+K</kbd>, or click the database name at the top of the tree, then type to **Find a database…** and press <kbd>Enter</kbd>. The tree reloads, and new query tabs start in that database. Tabs you already have keep their own database.
+Press <kbd>⇧⌘K</kbd> / <kbd>Ctrl+Shift+K</kbd>, or click the database name at the top of the tree, then type to **Find a database…** and press <kbd>Enter</kbd>. The tree reloads, and new query tabs start in that database. Tabs you already have keep their own database.
 
 ## Object menus
 
@@ -63,7 +63,7 @@ Results come in groups: **Recent**, **Objects**, **Saved queries** and **Connect
 
 ## The command palette
 
-Every action in {brand} is a command, and the command palette lists them all. Press <kbd>⇧⌘P</kbd> / <kbd>Ctrl+Shift+P</kbd>, type part of a command's name and press <kbd>Enter</kbd>. Each command shows its shortcut, if it has one.
+Every action in {brand} is a command, and the command palette lists them all. Press <kbd>⌘K</kbd> / <kbd>Ctrl+K</kbd>, or click **Search or run a command** at the top of the window, type part of a command's name and press <kbd>Enter</kbd>. Each command shows its shortcut, if it has one.
 
 The [keyboard shortcuts](../shortcuts.md) page lists every default shortcut. You can change them in **Settings → Keyboard shortcuts** (see [Settings](./settings.md)).
 

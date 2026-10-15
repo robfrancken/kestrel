@@ -81,7 +81,8 @@ export default defineFeature({
       id: 'explorer.switchDatabase',
       title: 'explorer.command.switchDatabase',
       category: 'explorer.category',
-      keybinding: { key: 'Mod+K' },
+      // Mod+K is the command palette's (design-language design §7 item 6).
+      keybinding: { key: 'Mod+Shift+K' },
       when: (ctx) => ctx['connection.capabilities']?.multipleDatabases === true,
       run: () => useExplorerStore().openSwitcher(),
     },

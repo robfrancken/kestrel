@@ -143,9 +143,9 @@ test('keyboard-only walkthrough, the database switch survives a reload, light an
   await expect(page.getByTestId('explorer.ddl.editor')).toContainText('CREATE TABLE', { timeout: 20_000 });
   await page.screenshot({ path: testInfo.outputPath('explorer-ddl-light.png') });
 
-  // Database switcher (Mod+K).
+  // Database switcher (Mod+Shift+K).
   await page.getByTestId('explorer.tree').focus();
-  await page.keyboard.press('ControlOrMeta+K');
+  await page.keyboard.press('ControlOrMeta+Shift+K');
   await expect(page.getByTestId('explorer.switcher')).toBeVisible();
   await page.keyboard.type('postgres');
   await page.keyboard.press('Enter');

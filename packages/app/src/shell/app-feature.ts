@@ -78,7 +78,8 @@ export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
         title: 'shell.command.commandPalette',
         category: 'shell.category.app',
         palette: false,
-        keybinding: { key: 'Mod+Shift+P' },
+        // ⌘K / Ctrl+K, as in the design language's mockup (design-language design §7 item 6).
+        keybinding: { key: 'Mod+K' },
         run: () => deps.openPalette(),
       },
       {

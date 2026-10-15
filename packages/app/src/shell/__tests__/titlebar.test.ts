@@ -53,6 +53,8 @@ describe('title bar', () => {
     expect(byTestId('shell.titlebar.search')).not.toBeNull();
     // happy-dom drops -webkit-app-region; the browser test checks the drag regions.
     expect(byTestId('shell.welcome.drag')).toBeNull();
+    // ⌘K opens the palette (design language §7 item 6).
+    expect(byTestId('shared.shortcut.app.commandPalette')?.textContent).toBe('⌘K');
   });
 
   it('has no traffic-light inset outside macOS', async () => {

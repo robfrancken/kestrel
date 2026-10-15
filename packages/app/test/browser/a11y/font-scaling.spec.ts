@@ -82,13 +82,13 @@ for (const mode of ['zoom 200%', 'font 16'] as const) {
     await shot('explorer');
     await openTableByKeyboard(page, 'customers');
     await shot('table-browser');
-    await page.keyboard.press('ControlOrMeta+Shift+P');
+    await page.keyboard.press('ControlOrMeta+K');
     await page.keyboard.type('New query tab');
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('query.editor')).toBeVisible();
     await shot('query');
     // A dialog at this scale: the export dialog over the table.
-    await page.keyboard.press('ControlOrMeta+Shift+P');
+    await page.keyboard.press('ControlOrMeta+K');
     await page.keyboard.type('Back up');
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('transfer.backup.dialog')).toBeVisible();

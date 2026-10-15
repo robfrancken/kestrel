@@ -49,7 +49,7 @@ async function expectNoMotion(page: Page): Promise<void> {
   await page.keyboard.press('Escape');
 
   // A toast: Copy diagnostics confirms with one.
-  await page.keyboard.press('ControlOrMeta+Shift+P');
+  await page.keyboard.press('ControlOrMeta+K');
   await page.keyboard.type('Copy diagnostics');
   await page.keyboard.press('Enter');
   const toast = page.locator('[data-sonner-toast]').first();
@@ -81,7 +81,7 @@ test('dialogs and toasts animate when neither the OS nor the setting asks for re
   await page.keyboard.press('Escape');
 
   // vue-sonner's stylesheet is loaded: the toaster floats over the app, and its toasts move.
-  await page.keyboard.press('ControlOrMeta+Shift+P');
+  await page.keyboard.press('ControlOrMeta+K');
   await page.keyboard.type('Copy diagnostics');
   await page.keyboard.press('Enter');
   await expect(page.locator('[data-sonner-toast]').first()).toBeVisible();
