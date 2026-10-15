@@ -3,8 +3,14 @@ import { expect, type Locator, type Page } from '@playwright/test';
 // Keyboard-only helpers (WP 3.6 Task 2): every control is reached with Tab or Shift+Tab, never clicked or focused
 // from the script, and the focused control must show a visible focus ring.
 
+/**
+ * Whether `target` holds the focus. Bounded: a target that leaves the page meanwhile (a running job's status item when
+ * the job ends) fails within seconds instead of waiting out the test's timeout.
+ */
 const isFocused = (target: Locator): Promise<boolean> =>
-  target.evaluate((el) => el === document.activeElement || el.contains(document.activeElement));
+  target.evaluate((el) => el === document.activeElement || el.contains(document.activeElement), undefined, {
+    timeout: 5_000,
+  });
 
 /** Whether the focus is in a widget that keeps Tab for itself: the SQL editor (indent) or a grid (next cell). */
 const tabIsTaken = (page: Page): Promise<boolean> =>
