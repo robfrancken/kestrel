@@ -272,6 +272,13 @@
     "menuFailed": "Couldn't run {action}",
     "verb": {
       "connect": "connect"
+    },
+    "home": {
+      "title": "Databases",
+      "empty": "No database connections yet.",
+      "new": "New connection",
+      "showAll": "Show all ({count})",
+      "showFewer": "Show fewer"
     }
   }
 }

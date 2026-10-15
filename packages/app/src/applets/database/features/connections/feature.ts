@@ -319,7 +319,18 @@ export default defineFeature({
   setup(ctx) {
     shared = ctx;
     const stopPrompts = listenForPrompts(ctx);
+    // Home's Databases section (home design §3 item 2).
+    const removeSection = ctx.home.section({
+      id: 'databases',
+      order: 20,
+      title: 'connections.home.title',
+      component: () => import('./components/HomeDatabases.vue'),
+      empty: () => useConnectionsStore().connections.length === 0,
+      emptyText: 'connections.home.empty',
+      action: { label: 'connections.home.new', run: () => ctx.commands.execute('connections.new') },
+    });
     return () => {
+      removeSection();
       stopPrompts();
       if (shared === ctx) shared = null;
     };
