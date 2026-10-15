@@ -174,7 +174,6 @@ const ariaSort = computed(() =>
   white-space: nowrap;
   cursor: default;
   user-select: none;
-  border-right: 1px solid var(--grid-gridline);
 }
 
 .grid-header-title {
@@ -188,7 +187,8 @@ const ariaSort = computed(() =>
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
-  font-weight: 600;
+  font-weight: 500;
+  color: var(--muted-foreground);
   text-overflow: ellipsis;
 }
 
@@ -197,8 +197,7 @@ const ariaSort = computed(() =>
   overflow: hidden;
   font-size: calc(10em / 12);
   line-height: 1.3;
-  /* Muted, but darker than --muted-foreground: 10 px text on the header needs 4.5:1 (axe, WP 1.9 item 10). */
-  color: color-mix(in oklab, var(--muted-foreground) 70%, var(--foreground));
+  color: var(--text-3);
   text-overflow: ellipsis;
 }
 

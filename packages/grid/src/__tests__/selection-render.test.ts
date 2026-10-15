@@ -2,6 +2,7 @@ import type { VueWrapper } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 
+import { gridMetrics } from '../metrics';
 import { makeColumns, makeSource, render, scrollTo, useGridHarness } from './helpers';
 
 // WP 1.9 item 4: mouse selection and how the selection renders. Only the cells in the DOM carry selection
@@ -84,7 +85,7 @@ describe('<DataGrid> mouse selection', () => {
   it('a drag keeps extending after the grid scrolls far away', async () => {
     const { wrapper } = await setup();
     await down(wrapper, 1, 'c1');
-    await scrollTo(wrapper, 24 * 5_010);
+    await scrollTo(wrapper, gridMetrics(12, 'compact').rowHeight * 5_010);
     await cell(wrapper, 5_012, 'c2').trigger('pointermove');
     expect(last(wrapper)?.ranges).toEqual([{ rowStart: 1, rowEnd: 5_013, colStart: 1, colEnd: 3 }]);
     window.dispatchEvent(new Event('pointerup'));

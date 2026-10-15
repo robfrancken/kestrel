@@ -61,4 +61,32 @@ describe('theme tokens', () => {
     for (const token of ['--grid-header', '--grid-gridline', '--grid-row-alt', '--grid-null'])
       expect(css).toContain(`var(${token})`);
   });
+
+  it('draws hairline rows and the selected-row bar from tokens only', () => {
+    const grid = readFileSync(join(SRC, 'DataGrid.vue'), 'utf8');
+    const cell = /\.grid-cell \{([^}]*)\}/.exec(grid)?.[1] ?? '';
+    expect(cell).not.toContain('border-right');
+    expect(/\.grid-header \{([^}]*)\}/.exec(grid)?.[1]).toContain('border-bottom: 1px solid var(--border)');
+    expect(/\.grid-cell\[aria-selected='true'\] \{([^}]*)\}/.exec(grid)?.[1]).toContain(
+      'background: var(--grid-selection)',
+    );
+    expect(grid).toMatch(
+      /\[data-first\]\[aria-selected='true'\][^{]*\{[^}]*box-shadow: inset 2px 0 0 var\(--grid-selection-border\)/,
+    );
+    expect(/\.grid-gutter \{([^}]*)\}/.exec(grid)?.[1]).toContain('var(--text-3)');
+    const header = readFileSync(join(SRC, 'header', 'HeaderCell.vue'), 'utf8');
+    expect(/\.grid-header-name \{([^}]*)\}/.exec(header)?.[1]).toMatch(
+      /font-weight: 500;[^}]*color: var\(--muted-foreground\)|color: var\(--muted-foreground\)[^}]*font-weight: 500/,
+    );
+    expect(/\.grid-header-type \{([^}]*)\}/.exec(header)?.[1]).toContain('color: var(--text-3)');
+  });
+
+  it('gives the editors surface-1, line-strong and the control radius', () => {
+    for (const file of ['CellEditor.vue', 'PopoverEditor.vue']) {
+      const css = styles(join(SRC, 'editing', file));
+      expect(css, file).toContain('var(--card)');
+      expect(css, file).toContain('var(--input)');
+      expect(css, file).toContain('var(--suite-radius-control)');
+    }
+  });
 });

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 
 import type { GridColumn } from '../types';
+import { gridMetrics } from '../metrics';
 import { makeSource, render, scrollTo, useGridHarness, VIEWPORT } from './helpers';
 
 // WP 1.9 items 5 and 6 (03 §7.2): Enter or F2 edits the active cell, a printable key starts an edit with that
@@ -155,7 +156,7 @@ describe('finishing an edit', () => {
     await click(wrapper, 1, 'name');
     await press(viewport(wrapper), 'Enter');
     await type('kept');
-    await scrollTo(wrapper, 24 * 600);
+    await scrollTo(wrapper, gridMetrics(12, 'compact').rowHeight * 600);
     expect(wrapper.find('[data-row="1"]').exists()).toBe(false);
     expect(editorInput()?.value).toBe('kept');
     await scrollTo(wrapper, 0);

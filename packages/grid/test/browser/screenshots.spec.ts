@@ -52,7 +52,7 @@ for (const theme of ['light', 'dark'] as const)
       const rowHeight = await page
         .locator('[data-pane="scroll"] [data-row="0"]')
         .evaluate((row) => row.getBoundingClientRect().height);
-      expect(rowHeight).toBe(density === 'compact' ? 24 : 28);
+      expect(rowHeight).toBe(density === 'compact' ? 31 : 36);
       expect(await page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(
         theme === 'dark',
       );
