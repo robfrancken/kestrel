@@ -2,6 +2,7 @@ import { ENV_TOKENS, UI_TOKENS, type PreloadApi } from '@suite/contracts';
 import type { MockCore } from '@suite/mock-core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { primaryButtons } from '#app/shared/components/__tests__/buttons';
 import type { MountedApp } from '#app/shell/mount';
 import {
   byTestId,
@@ -149,7 +150,7 @@ describe('Import VS Code theme…', () => {
     expect(byTestId('settings.themes.importDialog.pick')).toBeNull();
     expect(byTestId('settings.themes.importDialog')?.textContent).toContain('One Light');
     const dialog = byTestId('settings.themes.importDialog');
-    expect(dialog?.querySelectorAll('button[data-variant="default"]').length).toBe(1);
+    expect(primaryButtons(dialog)).toHaveLength(1);
     expect(byTestId('settings.themes.importDialog.save')?.getAttribute('data-variant')).toBe('default');
     expect(byTestId('settings.themes.importDialog.cancel')?.getAttribute('data-variant')).toBe('outline');
     byTestId('settings.themes.importDialog.save')?.click();

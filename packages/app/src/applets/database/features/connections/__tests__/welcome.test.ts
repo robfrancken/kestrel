@@ -1,6 +1,7 @@
 import { suiteError } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { primaryButtons } from '#app/shared/components/__tests__/buttons';
 import { memoryStorage } from '#app/shell/__tests__/harness';
 import { defineFeature } from '#app/shell/types';
 import { useConnectionsUiStore } from '../stores/ui';
@@ -382,11 +383,7 @@ describe('contributions', () => {
 
 // Design-language D4: one primary action on the welcome view, and it runs connections.new.
 describe('the primary action', () => {
-  const primaries = (): Element[] =>
-    [...(byTestId('connections.welcome')?.querySelectorAll('button') ?? [])].filter(
-      (b) =>
-        (b.getAttribute('data-variant') ?? 'default') === 'default' && b.closest('[role="tree"]') === null,
-    );
+  const primaries = (): Element[] => primaryButtons(byTestId('connections.welcome'));
 
   it('is New connection when connections exist', async () => {
     app = await mountConnections();

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { primaryButtons } from '#app/shared/components/__tests__/buttons';
 import { byTestId, mountTestApp, settle, waitFor, type TestApp } from '#app/shell/__tests__/harness';
 import feature from '../feature';
 import catalog from '../locales/en.json';
@@ -22,9 +23,7 @@ async function openWizard(): Promise<TestApp> {
 
 /** The primary (`default`) buttons of the wizard, which has one confirming action per step. */
 const primaries = (): string[] =>
-  [...(byTestId('import-connections.wizard')?.querySelectorAll('button[data-variant="default"]') ?? [])].map(
-    (b) => b.getAttribute('data-testid') ?? '',
-  );
+  primaryButtons(byTestId('import-connections.wizard')).map((b) => b.getAttribute('data-testid') ?? '');
 
 const click = async (id: string): Promise<void> => {
   const element = await waitFor(id);

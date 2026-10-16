@@ -1,6 +1,7 @@
 import type { PromptRequest } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { PRIMARY_BUTTON } from '#app/shared/components/__tests__/buttons';
 import {
   byTestId,
   click,
@@ -11,10 +12,6 @@ import {
   waitFor,
   type TestApp,
 } from './helpers';
-
-// The wrapper's default variant renders no data-variant, so the primary button is the one without it.
-const DEFAULT_BUTTONS =
-  '[data-slot="button"]:not([data-variant]), [data-slot="button"][data-variant="default"]';
 
 // Suite integration §3.5 and §4.3, I4 task 5, Review Focus 4: the confirm and Server-secret prompts. Suite principles
 // §4.4 (F3 Review Focus 5): the safety ladder's typed and preview states, the summary and where the rung came from.
@@ -188,7 +185,7 @@ describe('prompt dialogs: one confirming button (D4)', () => {
     void ask();
     const dialog = await waitFor('projects.confirm');
     expect(byTestId('projects.confirm.run')?.getAttribute('data-variant')).toBe('destructive');
-    expect(dialog.querySelectorAll(DEFAULT_BUTTONS)).toHaveLength(0);
+    expect(dialog.querySelectorAll(PRIMARY_BUTTON)).toHaveLength(0);
     await click('projects.confirm.cancel');
   });
 
@@ -198,8 +195,8 @@ describe('prompt dialogs: one confirming button (D4)', () => {
     if (server) server.auth = 'password';
     void app.shell.core.client.servers.test({ id: SAVED_SERVER_IDS.shopProd }).catch(() => undefined);
     const dialog = await waitFor('projects.prompt.secret');
-    expect(dialog.querySelectorAll(DEFAULT_BUTTONS)).toHaveLength(1);
-    expect(byTestId('projects.prompt.secret.submit')?.matches(DEFAULT_BUTTONS)).toBe(true);
+    expect(dialog.querySelectorAll(PRIMARY_BUTTON)).toHaveLength(1);
+    expect(byTestId('projects.prompt.secret.submit')?.matches(PRIMARY_BUTTON)).toBe(true);
     await click('projects.prompt.secret.cancel');
   });
 });

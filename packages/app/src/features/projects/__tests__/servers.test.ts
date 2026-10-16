@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { PRIMARY_BUTTON } from '#app/shared/components/__tests__/buttons';
 import { useProjectsStore } from '../stores/projects';
 import { useServersStore } from '../stores/servers';
 import {
@@ -14,10 +15,6 @@ import {
   waitFor,
   type TestApp,
 } from './helpers';
-
-// The wrapper's default variant renders no data-variant, so the primary button is the one without it.
-const DEFAULT_BUTTONS =
-  '[data-slot="button"]:not([data-variant]), [data-slot="button"][data-variant="default"]';
 
 // Suite integration §5.4, I4 task 6: Settings → Servers lists, creates, edits, tests and removes Servers.
 
@@ -82,14 +79,14 @@ describe('Settings → Servers', () => {
     await openServers();
     await click('projects.servers.new');
     const dialog = await waitFor('projects.servers.form');
-    expect(dialog.querySelectorAll(DEFAULT_BUTTONS)).toHaveLength(1);
-    expect(byTestId('projects.servers.form.save')?.matches(DEFAULT_BUTTONS)).toBe(true);
+    expect(dialog.querySelectorAll(PRIMARY_BUTTON)).toHaveLength(1);
+    expect(byTestId('projects.servers.form.save')?.matches(PRIMARY_BUTTON)).toBe(true);
   });
 
   it('lists Servers as cards on surface-1 with New server as the only default button', async () => {
     await openServers();
     const list = await waitFor('projects.servers');
-    expect(list.querySelectorAll(DEFAULT_BUTTONS)).toHaveLength(1);
+    expect(list.querySelectorAll(PRIMARY_BUTTON)).toHaveLength(1);
     expect(byTestId(`projects.servers.item.${SAVED_SERVER_IDS.shopProd}`)?.className).toContain(
       'bg-surface-1',
     );

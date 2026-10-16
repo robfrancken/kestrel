@@ -1,6 +1,7 @@
 import type { ObjectRef } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { confirmingVariants } from '#app/shared/components/__tests__/buttons';
 import {
   byTestId,
   click,
@@ -51,10 +52,7 @@ describe('object operations', () => {
     );
     expect(byTestId('structure.drop.cascade')).toBeNull();
     // One confirming button, and it is the soft destructive one (never a primary beside it).
-    const footer = [...(byTestId('structure.review')?.querySelectorAll('button[data-variant]') ?? [])]
-      .map((b) => b.getAttribute('data-variant'))
-      .filter((v) => v === 'default' || v === 'destructive');
-    expect(footer).toEqual(['destructive']);
+    expect(confirmingVariants(byTestId('structure.review'))).toEqual(['destructive']);
     expect(byTestId('structure.review.statements')?.className).toContain('bg-surface-1');
     await click('structure.review.apply');
     await eventually(() => expect(byTestId('structure.review')).toBeNull());

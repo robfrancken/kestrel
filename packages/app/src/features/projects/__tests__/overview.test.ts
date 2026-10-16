@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { PRIMARY_BUTTON } from '#app/shared/components/__tests__/buttons';
 import { useProjectsStore } from '../stores/projects';
 import {
   byTestId,
@@ -14,9 +15,6 @@ import {
   waitFor,
   type TestApp,
 } from './helpers';
-
-// The wrapper's default variant renders no data-variant, so the primary button is the one without it.
-const DEFAULT_BUTTONS = 'button:not([data-variant]), button[data-variant="default"]';
 
 // Suite integration §5.3, I4 task 3, against the mock's `projects` scenario.
 
@@ -142,7 +140,7 @@ describe('Project overview', () => {
   });
 });
 
-const primaries = (root: Element | null): number => root?.querySelectorAll(DEFAULT_BUTTONS).length ?? 0;
+const primaries = (root: Element | null): number => root?.querySelectorAll(PRIMARY_BUTTON).length ?? 0;
 
 describe('Project overview: the design language (D4)', () => {
   it('draws each environment as a card with one primary action', async () => {
@@ -162,7 +160,7 @@ describe('Project overview: the design language (D4)', () => {
     const editor = await waitFor('projects.environments.editor');
     const section = editor.closest('section');
     expect(primaries(section)).toBe(1);
-    expect(byTestId('projects.environments.save')?.matches(DEFAULT_BUTTONS)).toBe(true);
+    expect(byTestId('projects.environments.save')?.matches(PRIMARY_BUTTON)).toBe(true);
     expect(byTestId('projects.environments.cancel')?.getAttribute('data-variant')).toBe('outline');
   });
 

@@ -3,6 +3,7 @@ import type { SuiteNotification } from '@suite/contracts';
 import { PROJECT_IDS } from '@suite/mock-core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { PRIMARY_BUTTON } from '#app/shared/components/__tests__/buttons';
 import {
   byTestId,
   CONNECTION_IDS,
@@ -14,10 +15,6 @@ import {
 } from '#app/shell/__tests__/harness';
 import { discoverFeatureLocales, discoverFeatures } from '#app/shell/registry';
 import type { ToastService } from '#app/shell/types';
-
-// The wrapper's default variant renders no data-variant, so the primary button is the one without it.
-const DEFAULT_BUTTONS =
-  '[data-slot="button"]:not([data-variant]), [data-slot="button"][data-variant="default"]';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -105,7 +102,7 @@ describe('the notifications bell', () => {
     app = mounted.app;
     await openList();
     const list = byTestId('notifications.list');
-    expect(list?.querySelectorAll(DEFAULT_BUTTONS)).toHaveLength(0);
+    expect(list?.querySelectorAll(PRIMARY_BUTTON)).toHaveLength(0);
     expect(byTestId('notifications.item.ntf_seed_30')?.parentElement?.className).toContain(
       'border-line-faint',
     );

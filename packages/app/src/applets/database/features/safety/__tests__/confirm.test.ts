@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { byTestId, mountTestApp, settle, waitFor, type TestApp } from '#app/shell/__tests__/harness';
+import { confirmingVariants } from '#app/shared/components/__tests__/buttons';
 import feature from '../feature';
 import catalog from '../locales/en.json';
 import { confirmation, destructiveOnProduction, ORIGINS, statement } from './fixtures/origins';
@@ -85,10 +86,7 @@ describe('safety executionConfirm', () => {
     const a = await mountSafety();
     void confirmService(a).confirm(confirmation());
     const confirm = await waitFor('safety.confirm.confirm');
-    const variants = (): (string | null)[] =>
-      [...(byTestId('safety.confirm.dialog')?.querySelectorAll('button[data-variant]') ?? [])]
-        .map((b) => b.getAttribute('data-variant'))
-        .filter((v) => v === 'default' || v === 'destructive');
+    const variants = (): string[] => confirmingVariants(byTestId('safety.confirm.dialog'));
     expect(variants()).toEqual(['default']);
     expect(confirm.getAttribute('data-variant')).toBe('default');
     confirm.click();
