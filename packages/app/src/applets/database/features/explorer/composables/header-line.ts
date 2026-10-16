@@ -14,10 +14,10 @@ export function routeHop(config: Pick<ConnectionConfig, 'ssh'>): string | null {
 export function headerLine(
   version: string,
   config: Pick<ConnectionConfig, 'host' | 'file' | 'ssh'>,
-  via: (hop: string) => string,
+  labels: { via: (hop: string) => string; separator: string },
 ): string {
   const hop = routeHop(config);
-  return [version, config.file || config.host, hop === null ? '' : via(hop)]
+  return [version, config.file || config.host, hop === null ? '' : labels.via(hop)]
     .filter((part) => part !== null && part !== undefined && part !== '')
-    .join(' · ');
+    .join(` ${labels.separator} `);
 }

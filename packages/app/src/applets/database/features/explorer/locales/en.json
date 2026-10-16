@@ -20,7 +20,8 @@
       "chooseDatabase": "Choose a database",
       "switchDatabase": "Switch database",
       "via": "via {hop}",
-      "viaSsh": "via SSH"
+      "viaSsh": "via SSH",
+      "separator": "·"
     },
     "switcher": {
       "placeholder": "Find a database…",

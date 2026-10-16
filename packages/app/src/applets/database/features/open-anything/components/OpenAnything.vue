@@ -186,8 +186,11 @@ watch(
 );
 
 const plain = (ref: ObjectRef): ObjectRef => JSON.parse(JSON.stringify(ref)) as ObjectRef;
-const objectSubtitle = (ref: ObjectRef): string =>
-  [ref.schema ?? ref.database, t(`openAnything.kind.${ref.kind}`)].filter(Boolean).join(' · ');
+const objectSubtitle = (ref: ObjectRef): string => {
+  const place = ref.schema ?? ref.database;
+  const kind = t(`openAnything.kind.${ref.kind}`);
+  return place ? t('openAnything.objectSubtitle', { place, kind }) : kind;
+};
 /** Whether Mod+Enter opens the object's data in a new tab; other objects open the same way with either key. */
 const opensNewTab = (ref: ObjectRef): boolean =>
   objectAction(ref, (id) => shell.commands.exists(id), true)?.args['newTab'] === true;

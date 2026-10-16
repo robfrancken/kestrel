@@ -26,6 +26,7 @@
     },
     "status": {
       "range": "Rows {first}–{last}",
+      "separator": "·",
       "empty": "No rows",
       "estimate": "About {count} rows",
       "exact": "{count} row | {count} rows",

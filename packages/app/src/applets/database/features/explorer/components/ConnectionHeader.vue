@@ -17,9 +17,10 @@ const store = useExplorerStore();
 const { t } = useI18n();
 const line = computed(() =>
   store.config
-    ? headerLine(store.serverVersion, store.config, (hop) =>
-        hop === '' ? t('explorer.header.viaSsh') : t('explorer.header.via', { hop }),
-      )
+    ? headerLine(store.serverVersion, store.config, {
+        via: (hop) => (hop === '' ? t('explorer.header.viaSsh') : t('explorer.header.via', { hop })),
+        separator: t('explorer.header.separator'),
+      })
     : '',
 );
 </script>

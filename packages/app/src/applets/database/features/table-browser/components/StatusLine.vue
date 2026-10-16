@@ -31,9 +31,6 @@ const elapsed = computed(() => {
   return ms === null ? '' : formatDuration(ms, t);
 });
 
-/** Between the count and the duration. */
-const SEP = '·';
-
 async function copySql(): Promise<void> {
   await shell.platform.clipboard.writeText(props.controller.sql.value);
   shell.toasts.show({ kind: 'success', title: t('tableBrowser.status.sqlCopied') });
@@ -59,7 +56,7 @@ async function copySql(): Promise<void> {
         controller.counting.value ? t('tableBrowser.status.counting') : t('tableBrowser.status.countExactly')
       }}
     </CommonButton>
-    <span v-if="elapsed" class="text-text-3" aria-hidden="true">{{ SEP }}</span>
+    <span v-if="elapsed" class="text-text-3" aria-hidden="true">{{ t('tableBrowser.status.separator') }}</span>
     <span class="font-mono whitespace-nowrap tabular-nums" data-testid="tableBrowser.status.elapsed">{{
       elapsed
     }}</span>
