@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { CodeRunEvent, CodeValueNode } from '@suite/contracts';
 
 import { buildScript, CODE_RUN_LIMITS, newMarker } from '#core/applets/code/script';
-import { hasPhp, runRawScript, runScript, type RunOptions, type ScriptRun } from './php';
+import { hasPhp, NO_PHP_NOTICE, runRawScript, runScript, type RunOptions, type ScriptRun } from './php';
 
 // Run-code design §3.2 and §7 "Loader": the PHP loader, run through the local `php` against the fixture apps.
 
@@ -18,7 +18,7 @@ const laravel = join(fixtures, 'laravel');
 const plain = join(fixtures, 'plain');
 
 const phpPresent = hasPhp();
-const SKIP_NOTICE = '`php` is not on PATH: the PHP loader tests are skipped (install PHP 8.1+ to run them)';
+const SKIP_NOTICE = `${NO_PHP_NOTICE}: the PHP loader tests are skipped (install PHP 8.1+ to run them)`;
 if (!phpPresent) console.warn(`loader.test.ts: ${SKIP_NOTICE}`);
 
 type Node<T extends CodeValueNode['type']> = Extract<CodeValueNode, { type: T }>;
