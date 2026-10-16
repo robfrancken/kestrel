@@ -86,6 +86,16 @@ describe('environment badge', () => {
     expect(
       loud.querySelector('[data-testid="shared.environmentBadge.dot"]')?.getAttribute('style'),
     ).toContain('var(--env-staging)');
+    // Review Focus 3: production stays the red pill whatever the connection colour.
+    await recolour(CONNECTION_IDS.prodEu, '#00ff00');
+    await open(a, CONNECTION_IDS.prodEu);
+    await settle(10);
+    const production = await waitFor('safety.environment.badge');
+    expect(production.dataset['emphasis']).toBe('production');
+    expect(production.getAttribute('style')).toContain('var(--env-production-soft)');
+    expect(
+      production.querySelector('[data-testid="shared.environmentBadge.dot"]')?.getAttribute('style'),
+    ).toContain('var(--env-production)');
   });
 
   it('is absent without an active connection', async () => {

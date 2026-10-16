@@ -26,7 +26,7 @@ defineEmits<{ click: [] }>();
       <CommonButton
         :variant="primary ? 'default' : showLabel ? 'outline' : 'ghost'"
         :size="showLabel ? 'sm' : 'icon-sm'"
-        :class="primary ? 'h-[30px]' : showLabel ? 'h-[30px]' : 'size-[30px]'"
+        :class="primary || showLabel ? 'h-[30px]' : 'size-[30px]'"
         :disabled="disabled"
         :aria-label="label"
         v-bind="$attrs"
