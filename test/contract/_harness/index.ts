@@ -1,4 +1,7 @@
 import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import type { CoreEventName, CoreEvents } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
@@ -38,15 +41,25 @@ export interface ContractApi {
 
 const found = new Map<string, boolean>();
 
-/** Whether `tool` runs from PATH (asked once per tool). */
+/**
+ * Whether `tool` on PATH is usable by the core (asked once per tool). For php that means it runs a script from a fresh
+ * temp folder and reports a PHP_BINARY that exists on this machine: a containerised wrapper such as lerd's `php` does
+ * neither, and the core's runs would fail under it. The core's own PHP suites use the same probe
+ * (packages/core/test/code/php.ts, usablePhp).
+ */
 function onPath(tool: 'php'): boolean {
   let ok = found.get(tool);
   if (ok === undefined) {
+    const folder = mkdtempSync(join(tmpdir(), 'suite-php-probe-'));
     try {
-      execFileSync(tool, ['-r', 'echo 1;'], { stdio: 'ignore', timeout: 5000 });
-      ok = true;
+      const file = join(folder, 'probe.php');
+      writeFileSync(file, '<?php echo PHP_BINARY;');
+      const binary = execFileSync(tool, [file], { encoding: 'utf8', timeout: 10_000 }).trim();
+      ok = binary !== '' && existsSync(binary);
     } catch {
       ok = false;
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
     }
     found.set(tool, ok);
   }
@@ -64,7 +77,7 @@ export function contract(namespace: string, define: (api: ContractApi) => void):
             return;
           }
           if (target === 'core' && options.coreNeeds !== undefined && !onPath(options.coreNeeds)) {
-            it.skip(`${name} (needs ${options.coreNeeds} on PATH)`, () => undefined);
+            it.skip(`${name} (needs a usable ${options.coreNeeds} on PATH)`, () => undefined);
             return;
           }
           it(
