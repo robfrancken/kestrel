@@ -165,12 +165,14 @@ const BAR_SELECTOR = (() => {
     .join(', ');
 })();
 
+/** The grid's root element (a bare VueWrapper types it `any`). */
+const root = (wrapper: VueWrapper): Element => wrapper.element as Element;
 /** The elements of a row (in either pane) that the bar rules paint. */
 const bars = (wrapper: VueWrapper, row: number): Element[] =>
-  [...wrapper.element.querySelectorAll(`[data-row="${row}"]`)].flatMap((el) => [
+  [...root(wrapper).querySelectorAll(`[data-row="${row}"]`)].flatMap((el) => [
     ...el.querySelectorAll(BAR_SELECTOR),
   ]);
-const allBars = (wrapper: VueWrapper): Element[] => [...wrapper.element.querySelectorAll(BAR_SELECTOR)];
+const allBars = (wrapper: VueWrapper): Element[] => [...root(wrapper).querySelectorAll(BAR_SELECTOR)];
 
 describe('<DataGrid> selected-row bar', () => {
   it('finds the bar rules', () => {
