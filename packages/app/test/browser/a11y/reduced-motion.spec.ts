@@ -109,7 +109,9 @@ const loopingElements = (page: Page): Promise<{ progress: string[]; other: strin
         if (!counts.some((c, i) => c.trim() === 'infinite' && names[i]?.trim() !== 'none')) continue;
         // The text caret's blink (CodeMirror's cursor layer) is the editor's caret, not decoration; it stops with the
         // rest under reduced motion, which the first two checks cover.
-        (el.closest('[role="status"], .cm-cursorLayer') ? progress : other).push(describe(el) + (pseudo ?? ''));
+        (el.closest('[role="status"], .cm-cursorLayer') ? progress : other).push(
+          describe(el) + (pseudo ?? ''),
+        );
       }
     }
     return { progress, other };

@@ -26,9 +26,7 @@ describe('table toolbar', () => {
 
     c.editing.onEdit({ row: 0, column: 'name', value: 'Renamed' });
     await settle();
-    expect(primaries(byTestId('tableBrowser.toolbar'))).toEqual([
-      'tableBrowser.toolbar.review',
-    ]);
+    expect(primaries(byTestId('tableBrowser.toolbar'))).toEqual(['tableBrowser.toolbar.review']);
     expect(byTestId('tableBrowser.toolbar.discard')?.getAttribute('data-variant')).toBe('outline');
   });
 });

@@ -56,7 +56,9 @@ async function copySql(): Promise<void> {
         controller.counting.value ? t('tableBrowser.status.counting') : t('tableBrowser.status.countExactly')
       }}
     </CommonButton>
-    <span v-if="elapsed" class="text-text-3" aria-hidden="true">{{ t('tableBrowser.status.separator') }}</span>
+    <span v-if="elapsed" class="text-text-3" aria-hidden="true">{{
+      t('tableBrowser.status.separator')
+    }}</span>
     <span class="font-mono whitespace-nowrap tabular-nums" data-testid="tableBrowser.status.elapsed">{{
       elapsed
     }}</span>
