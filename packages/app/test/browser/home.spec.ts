@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { brand } from '@suite/brand';
 import type { Settings } from '@suite/contracts';
 
 import { openApp, runFromPalette, startMockApp, type MockApp } from './_harness';
@@ -43,7 +44,7 @@ for (const [theme, kind] of THEMES) {
     const home = page.getByTestId('shell.home');
     await expect(home).toBeVisible();
     await expect(page.getByRole('main', { name: 'Home' })).toBeVisible();
-    await expect(page.getByTestId('shell.titlebar.crumb.home')).toHaveText('Home');
+    await expect(page.getByTestId('shell.titlebar.crumb.home')).toHaveText(brand.name);
     await expect(page.getByTestId('shell.rail.home')).toHaveAttribute('aria-current', 'page');
     await expect(page.locator('[data-testid^="home.card.event."]').first()).toBeVisible();
     expect(await sectionIds(page)).toEqual([

@@ -1,3 +1,4 @@
+import { brand } from '@suite/brand';
 import type { MenuModel, MenuModelItem } from '@suite/contracts';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -215,12 +216,12 @@ describe('the Home view', () => {
       catalogs: [fixtureCatalog, catalog],
     });
 
-  it('is the start screen: the main region, its heading and the breadcrumb say Home', async () => {
+  it('is the start screen: the main region and its heading say Home, the breadcrumb names the product', async () => {
     app = await mountTestApp();
     expect(byTestId('shell.home')).not.toBeNull();
     expect(document.querySelector('main')?.getAttribute('aria-label')).toBe('Home');
     expect(byTestId('shell.home')?.querySelector('h1')?.textContent).toBe('Home');
-    expect(byTestId('shell.titlebar.crumb.home')?.textContent?.trim()).toBe('Home');
+    expect(byTestId('shell.titlebar.crumb.home')?.textContent?.trim()).toBe(brand.name);
     expect(byTestId('shell.titlebar.crumb.applet')).toBeNull();
   });
 

@@ -17,7 +17,7 @@ import { DATABASE_APPLET } from '../stores/workspace';
 import { useShellInternal } from '../use-shell';
 
 // The title bar's breadcrumb (design-language design §3 item 1): the applet, the active connection, the active tab; on
-// Home, just "Home" (home design §2). Segments truncate in a narrow window before anything else does; the tooltip shows
+// Home, just the product's name. Segments truncate in a narrow window before anything else does; the tooltip shows
 // the whole path.
 const shell = useShellInternal();
 const { t } = useI18n();
@@ -30,7 +30,7 @@ interface Crumb {
 
 const CURRENT = 'text-accent-strong font-semibold';
 const crumbs = computed((): Crumb[] => {
-  if (shell.workspace.home) return [{ key: 'home', text: t('shell.home.title'), class: CURRENT }];
+  if (shell.workspace.home) return [{ key: 'home', text: brand.name, class: CURRENT }];
   const id = shell.workspace.activeApplet;
   const applet = shell.registry.applets.find((a) => a.id === id);
   // The applet's name as brand.json has it; a test's own applet has only its title.
