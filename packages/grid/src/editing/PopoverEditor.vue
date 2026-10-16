@@ -124,7 +124,6 @@ onMounted(async () => {
   width: 100%;
   height: 100%;
   background: var(--card);
-  border: 1px solid var(--input);
   border-radius: var(--suite-radius-control);
   box-shadow: inset 0 0 0 2px var(--grid-active-cell);
 }

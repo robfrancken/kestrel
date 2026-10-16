@@ -96,12 +96,18 @@ describe('theme tokens', () => {
       expect(edge, declaration).toContain(declaration);
   });
 
-  it('gives the editors surface-1, line-strong and the control radius', () => {
+  it("gives the editors surface-1 and the control radius, and one line, the control's own", () => {
     for (const file of ['CellEditor.vue', 'PopoverEditor.vue']) {
       const css = styles(join(SRC, 'editing', file));
-      expect(css, file).toContain('var(--card)');
-      expect(css, file).toContain('var(--input)');
-      expect(css, file).toContain('var(--suite-radius-control)');
+      expect(css, file).toContain('background: var(--card)');
+      expect(css, file).toContain('border-radius: var(--suite-radius-control)');
+      // A border here would sit beside the input's or select's own (line-strong) border: a double hairline.
+      expect(css, file).not.toMatch(/\bborder:/);
+    }
+    for (const file of ['TextEditor.vue', 'EnumEditor.vue']) {
+      expect(readFileSync(join(SRC, 'editing', 'editors', file), 'utf8'), file).not.toMatch(
+        /rounded-none|border-0/,
+      );
     }
   });
 });

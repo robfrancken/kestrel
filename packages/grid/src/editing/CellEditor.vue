@@ -59,7 +59,6 @@ const EDITORS: Record<EditorKind, Component> = {
   z-index: 2;
   height: var(--grid-row-height);
   background: var(--card);
-  border: 1px solid var(--input);
   border-radius: var(--suite-radius-control);
 }
 </style>
