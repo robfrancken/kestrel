@@ -40,7 +40,7 @@ onMounted(() => {
     <CommonInput
       v-model="text"
       data-testid="grid.editor.input"
-      class="grid-editor-input h-full rounded-none px-2 py-0 text-xs shadow-none md:text-xs"
+      class="grid-editor-input h-full px-2 py-0 text-xs shadow-none md:text-xs"
       :class="align === 'right' ? 'text-right tabular-nums' : ''"
       :inputmode="inputmode"
       :placeholder="placeholder"

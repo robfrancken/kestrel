@@ -3,6 +3,7 @@ import { formatDeepLink } from '@suite/contracts';
 import { CONNECTION_IDS, PROJECT_IDS } from '@suite/mock-core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { PRIMARY_BUTTON } from '#app/shared/components/__tests__/buttons';
 import { byTestId, mountTestApp, settle, waitFor, type TestApp } from '#app/shell/__tests__/harness';
 import { discoverFeatureLocales, discoverFeatures } from '#app/shell/registry';
 import { defineFeature } from '#app/shell/types';
@@ -82,6 +83,15 @@ describe('the link sheet', () => {
       },
     ]);
     expect(byTestId('handoffs.sheet')).toBeNull();
+  });
+
+  it("has Open as the sheet's only default button, on a surface-1 preview", async () => {
+    app = await mount();
+    await open(app, url('database.openSqlAtError', 'shop', 'staging', SQL));
+    const sheet = await waitFor('handoffs.sheet', 10_000);
+    const defaults = sheet.querySelectorAll(PRIMARY_BUTTON);
+    expect([...defaults].map((el) => el.getAttribute('data-testid'))).toEqual(['handoffs.sheet.open']);
+    expect(byTestId('handoffs.sheet.preview')?.className).toContain('bg-surface-1');
   });
 
   it('runs nothing on Cancel', async () => {

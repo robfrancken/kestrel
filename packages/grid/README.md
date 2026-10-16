@@ -33,9 +33,9 @@ with the `pinnable` prop: an owner that sets it must pass the pins back in its c
 changes at once from local state and never mutates its columns; the owner persists them, and new columns from the
 owner replace the local state. Text uses `--suite-grid-font-family` (default `--suite-font-mono`) and
 `--suite-grid-font-size` (default 12 px) from `<html>`, which the app sets from the grid font settings; row and header
-heights follow the font size and the density (`src/metrics.ts`: 24/28 px rows at 12 px). The header has two lines (WP 1.9 §3):
+heights follow the font size and the density (`src/metrics.ts`: 31/36 px rows at 12 px). The header has two lines (WP 1.9 §3):
 key icons, the name, the sort indicator and the filter and menu buttons, then the type name below in a smaller muted
-style, so long names truncate later; its height (39/43 px at 12 px) is two lines plus the density's padding, and the
+style, so long names truncate later; its height (46/51 px at 12 px) is two lines plus the density's padding, and the
 row virtualizer, the frozen panes and the scroll mapping all take it from `gridMetrics`. Autosize fits the wider line. Colours come only from theme tokens (`--grid-*` and the shadcn tokens);
 `src/__tests__/theme.test.ts` fails on a hard-coded colour.
 

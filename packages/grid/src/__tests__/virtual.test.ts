@@ -23,6 +23,7 @@ import {
 useGridHarness();
 
 const HEADER_HEIGHT = gridMetrics(12, 'compact').headerHeight;
+const ROW_HEIGHT = gridMetrics(12, 'compact').rowHeight;
 
 describe('column layout', () => {
   it('splits pinned from scrolling columns, skips hidden ones and sums the widths', () => {
@@ -72,7 +73,7 @@ describe('<DataGrid> virtualization (WP 1.9 item 1)', () => {
     load(0, 100);
     load(5_000, 5_100);
     const wrapper = await render(source);
-    await scrollTo(wrapper, 24 * 5_010, 100 * 20);
+    await scrollTo(wrapper, ROW_HEIGHT * 5_010, 100 * 20);
     const rows = rowsIn(wrapper, 'scroll');
     const indexes = rows.map((row) => Number(row.attributes('data-row')));
     expect(indexes).toContain(5_010);
@@ -91,7 +92,9 @@ describe('<DataGrid> virtualization (WP 1.9 item 1)', () => {
     load(0, 100);
     const wrapper = await render(source);
     const viewport = wrapper.get('[data-testid="grid.viewport"]').element;
-    const scrolls = add.mock.contexts.filter((el, i) => el === viewport && add.mock.calls[i]![0] === 'scroll');
+    const scrolls = add.mock.contexts.filter(
+      (el, i) => el === viewport && add.mock.calls[i]![0] === 'scroll',
+    );
     expect(scrolls).toHaveLength(1);
   });
 
@@ -121,11 +124,12 @@ describe('<DataGrid> virtualization (WP 1.9 item 1)', () => {
     // 1,000,000 rows are past the browser's height cap: scroll to where row 1000 × step is at the top.
     const geometry = {
       rowCount: 1_000_000,
-      rowHeight: 24,
+      rowHeight: ROW_HEIGHT,
       headerHeight: HEADER_HEIGHT,
       viewportHeight: VIEWPORT.height,
     };
-    for (let step = 1; step <= 5; step++) await scrollTo(wrapper, scrollTopFor(geometry, 24 * 1000 * step));
+    for (let step = 1; step <= 5; step++)
+      await scrollTo(wrapper, scrollTopFor(geometry, ROW_HEIGHT * 1000 * step));
     flushFrames();
     expect(ensureRange).toHaveBeenCalledTimes(1);
     const [from, to] = ensureRange.mock.calls[0]!;
@@ -190,11 +194,11 @@ describe('<DataGrid> virtualization (WP 1.9 item 1)', () => {
     const compact = await render(source, { density: 'compact' });
     expect(compact.get('[data-testid="grid.root"]').attributes('data-density')).toBe('compact');
     expect(compact.get('[data-pane="scroll"] [data-row="2"]').attributes('style')).toContain(
-      'translateY(48px)',
+      `translateY(${2 * ROW_HEIGHT}px)`,
     );
     const comfortable = await render(source, { density: 'comfortable' });
     expect(comfortable.get('[data-pane="scroll"] [data-row="2"]').attributes('style')).toContain(
-      'translateY(56px)',
+      `translateY(${2 * gridMetrics(12, 'comfortable').rowHeight}px)`,
     );
   });
 
@@ -223,7 +227,7 @@ describe('<DataGrid> virtualization (WP 1.9 item 1)', () => {
           .attributes('style')!
           .replace(/.*height:\s*/, ''),
       );
-    expect(header + rowTop(999_999) + 24).toBeCloseTo(end + VIEWPORT.height, 0);
+    expect(header + rowTop(999_999) + ROW_HEIGHT).toBeCloseTo(end + VIEWPORT.height, 0);
     expect(wrapper.get('[data-pane="scroll"] [data-row="999999"]').attributes('aria-rowindex')).toBe(
       '1000001',
     );
@@ -236,7 +240,7 @@ describe('<DataGrid> virtualization (WP 1.9 item 1)', () => {
     const middle = rowsIn(wrapper, 'scroll').map((row) => Number(row.attributes('data-row')));
     expect(middle.some((row) => Math.abs(row - 500_000) < 50)).toBe(true);
     const first = Math.min(...middle);
-    expect(rowTop(first + 1) - rowTop(first)).toBe(24);
+    expect(rowTop(first + 1) - rowTop(first)).toBe(ROW_HEIGHT);
     // The rows near the viewport are positioned inside the capped canvas, around the scroll position.
     expect(rowTop(first + 8)).toBeGreaterThan(Math.round(end / 2) - 200);
     expect(rowTop(first + 8)).toBeLessThan(Math.round(end / 2) + VIEWPORT.height);
@@ -287,7 +291,8 @@ describe('<DataGrid> virtualization (WP 1.9 item 1)', () => {
     const { source, load } = makeSource(1_000_000, makeColumns(5));
     load(0, 2_000);
     const wrapper = await render(source);
-    for (let i = 0; i < 5; i++) expect((await wheel(wrapper, { deltaY: 48 })).defaultPrevented).toBe(true);
+    for (let i = 0; i < 5; i++)
+      expect((await wheel(wrapper, { deltaY: 2 * ROW_HEIGHT })).defaultPrevented).toBe(true);
     expect(firstShown(wrapper)).toBe(10);
     // Line mode scrolls by rows; a pinch-zoom (Ctrl+wheel) is the browser's.
     await wheel(wrapper, { deltaY: 3, deltaMode: WheelEvent.DOM_DELTA_LINE });
@@ -301,7 +306,7 @@ describe('<DataGrid> virtualization (WP 1.9 item 1)', () => {
     const small = makeSource(10_000, makeColumns(5));
     small.load(0, 100);
     const plain = await render(small.source);
-    expect((await wheel(plain, { deltaY: 48 })).defaultPrevented).toBe(false);
+    expect((await wheel(plain, { deltaY: 2 * ROW_HEIGHT })).defaultPrevented).toBe(false);
     const plainViewport = plain.get('[data-testid="grid.viewport"]').element;
     expect(
       listen.mock.calls.filter(([type], i) => type === 'wheel' && listen.mock.contexts[i] === plainViewport),

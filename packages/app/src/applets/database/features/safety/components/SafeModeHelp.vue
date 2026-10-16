@@ -24,14 +24,16 @@ const { t } = useI18n();
       </CommonButton>
     </CommonPopoverTrigger>
     <CommonPopoverContent class="w-80 text-xs" side="top" align="end" data-testid="safety.help">
-      <p class="mb-2 text-sm font-medium">{{ t('safety.help.title') }}</p>
+      <p class="text-text-3 mb-2 text-caption font-semibold tracking-[0.06em] uppercase">
+        {{ t('safety.help.title') }}
+      </p>
       <dl class="grid gap-1.5">
         <div v-for="level in LEVELS" :key="level" data-testid="safety.help.level">
           <dt class="font-medium">{{ t(levelKey(level)) }}</dt>
-          <dd class="text-muted-foreground">{{ t(`safety.help.${level}`) }}</dd>
+          <dd class="text-text-2">{{ t(`safety.help.${level}`) }}</dd>
         </div>
       </dl>
-      <p class="text-muted-foreground mt-2">{{ t('safety.help.production') }}</p>
+      <p class="text-text-2 mt-2">{{ t('safety.help.production') }}</p>
     </CommonPopoverContent>
   </CommonPopover>
 </template>

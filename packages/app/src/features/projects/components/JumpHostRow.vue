@@ -25,7 +25,7 @@ const set = <K extends keyof SshHop>(key: K, value: SshHop[K]): void =>
 </script>
 
 <template>
-  <fieldset class="grid gap-2 rounded-md border p-3" :data-testid="base">
+  <fieldset class="bg-surface-1 border-line grid gap-2 rounded-xl border p-3" :data-testid="base">
     <legend class="px-1 text-xs font-medium">
       {{ t('projects.servers.form.jumpHost', { n: index + 1 }) }}
     </legend>

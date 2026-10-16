@@ -40,8 +40,12 @@ const openLink = (link: string): void =>
         <Download class="size-3.5" />{{ t('projects.timeline.export') }}
       </CommonButton>
     </header>
-    <p class="text-muted-foreground text-xs">{{ t('projects.timeline.local') }}</p>
-    <ol v-if="timeline.events.value.length > 0" class="grid gap-1.5" data-testid="projects.timeline.list">
+    <p class="text-text-2 text-xs">{{ t('projects.timeline.local') }}</p>
+    <ol
+      v-if="timeline.events.value.length > 0"
+      class="border-line grid rounded-xl border px-2"
+      data-testid="projects.timeline.list"
+    >
       <TimelineEntry
         v-for="event in timeline.events.value"
         :key="event.id"
@@ -50,16 +54,12 @@ const openLink = (link: string): void =>
         @open="openLink"
       />
     </ol>
-    <p
-      v-if="timeline.loading.value"
-      class="text-muted-foreground text-sm"
-      data-testid="projects.timeline.loading"
-    >
+    <p v-if="timeline.loading.value" class="text-text-2 text-sm" data-testid="projects.timeline.loading">
       {{ t('projects.timeline.loading') }}
     </p>
     <p
       v-else-if="timeline.events.value.length === 0"
-      class="text-muted-foreground text-sm"
+      class="text-text-2 text-sm"
       data-testid="projects.timeline.empty"
     >
       {{ t('projects.timeline.empty') }}

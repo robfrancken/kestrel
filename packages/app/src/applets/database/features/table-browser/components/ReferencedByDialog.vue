@@ -49,14 +49,14 @@ function choose(index: number): void {
     <CommonCommandList data-testid="tableBrowser.referencedBy.list">
       <p
         v-if="blocked"
-        class="text-muted-foreground px-3 py-6 text-center text-sm"
+        class="text-text-2 px-3 py-6 text-center text-sm"
         data-testid="tableBrowser.referencedBy.blocked"
       >
         {{ t(`tableBrowser.referencedBy.blocked.${blocked}`) }}
       </p>
       <p
         v-else-if="choices.length === 0"
-        class="text-muted-foreground px-3 py-6 text-center text-sm"
+        class="text-text-2 px-3 py-6 text-center text-sm"
         data-testid="tableBrowser.referencedBy.none"
       >
         {{
@@ -81,9 +81,7 @@ function choose(index: number): void {
               columns: choice.reference.columns.join(', '),
             })
           }}
-          <span class="text-muted-foreground ml-auto truncate text-xs">{{
-            choice.reference.constraint
-          }}</span>
+          <span class="text-text-2 ml-auto truncate text-xs">{{ choice.reference.constraint }}</span>
         </CommonCommandItem>
       </CommonCommandGroup>
     </CommonCommandList>

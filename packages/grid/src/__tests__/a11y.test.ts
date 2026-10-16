@@ -5,6 +5,7 @@ import { nextTick } from 'vue';
 
 import { sortAnnouncement } from '../a11y/announce';
 import { DEFAULT_LABELS } from '../labels';
+import { gridMetrics } from '../metrics';
 import { makeColumns, makeSource, render, scrollTo, useGridHarness } from './helpers';
 
 // WP 1.9 item 10 and acceptance criterion 8: the WAI-ARIA grid pattern over a virtualized DOM.
@@ -153,7 +154,7 @@ describe('grid semantics', () => {
   it('aria-activedescendant is cleared while the active cell is not rendered', async () => {
     const { wrapper, grid, press } = await setup();
     await press('ArrowDown');
-    await scrollTo(wrapper, 24 * 20_000);
+    await scrollTo(wrapper, gridMetrics(12, 'compact').rowHeight * 20_000);
     expect(grid.attributes('aria-activedescendant')).toBeUndefined();
   });
 });

@@ -71,7 +71,7 @@ function run(command: string, args: unknown): void {
 <template>
   <CommonTooltipProvider :delay-duration="400">
     <div
-      class="flex flex-wrap items-center gap-1 border-b px-2 py-1"
+      class="border-line flex min-h-11 flex-wrap items-center gap-2 border-b px-3 py-1"
       role="toolbar"
       :aria-label="t('tableBrowser.toolbar.label')"
       data-testid="tableBrowser.toolbar"
@@ -92,7 +92,7 @@ function run(command: string, args: unknown): void {
         @click="emit('toggleFilters')"
       />
       <ColumnsMenu :controller="controller" />
-      <CommonSeparator orientation="vertical" class="mx-1 h-5" />
+      <CommonSeparator orientation="vertical" class="h-5" />
       <ToolbarButton
         :label="t('tableBrowser.toolbar.addRow')"
         :icon="Plus"
@@ -119,17 +119,24 @@ function run(command: string, args: unknown): void {
         @click="emit('delete')"
       />
       <template v-if="pending > 0">
-        <CommonSeparator orientation="vertical" class="mx-1 h-5" />
+        <CommonSeparator orientation="vertical" class="h-5" />
         <CommonBadge variant="secondary" data-testid="tableBrowser.toolbar.pending">
           {{ t('tableBrowser.toolbar.pending', { count: pending }, pending) }}
         </CommonBadge>
-        <CommonButton size="sm" data-testid="tableBrowser.toolbar.review" @click="emit('review')">
+        <CommonButton
+          size="sm"
+          variant="default"
+          class="h-[30px]"
+          data-testid="tableBrowser.toolbar.review"
+          @click="emit('review')"
+        >
           {{ t('tableBrowser.toolbar.review') }}
-          <ShortcutHint command-id="tableBrowser.commit" aria-hidden="true" />
+          <ShortcutHint command-id="tableBrowser.commit" class="ml-1" aria-hidden="true" />
         </CommonButton>
         <CommonButton
           size="sm"
-          variant="ghost"
+          variant="outline"
+          class="h-[30px]"
           data-testid="tableBrowser.toolbar.discard"
           @click="emit('discard')"
         >
@@ -141,7 +148,8 @@ function run(command: string, args: unknown): void {
         v-for="item in contributions"
         :key="item.command"
         size="sm"
-        variant="ghost"
+        variant="outline"
+        class="h-[30px]"
         :data-testid="`tableBrowser.toolbar.contribution.${item.command}`"
         @click="run(item.command, item.args)"
       >

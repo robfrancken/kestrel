@@ -1,6 +1,7 @@
 import { suiteError } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { primaryButtons } from '#app/shared/components/__tests__/buttons';
 import { memoryStorage } from '#app/shell/__tests__/harness';
 import { defineFeature } from '#app/shell/types';
 import { useConnectionsUiStore } from '../stores/ui';
@@ -122,6 +123,13 @@ describe('the tree', () => {
     await type(search, 'nothing-like-this');
     expect(visibleRows()).toEqual([]);
     expect(byTestId('connections.tree.noMatches')).not.toBeNull();
+  });
+
+  it('has a search box one row tall (31 / 36 px with the density)', async () => {
+    app = await mountConnections();
+    const search = await waitFor('connections.welcome.search');
+    expect(search.className).toContain('h-[var(--suite-row-height)]');
+    expect(search.className).not.toMatch(/\bh-\[\d/);
   });
 
   it('shows recently used connections in a strip, newest first', async () => {
@@ -370,5 +378,23 @@ describe('contributions', () => {
     await click('connections.welcome.action.extra.hello');
     await pickMenu(`connections.tree.menu.${prodEu}`, 'connections.tree.menuItem.extra.inspect');
     expect(ran).toEqual(['hello', { id: prodEu }]);
+  });
+});
+
+// Design-language D4: one primary action on the welcome view, and it runs connections.new.
+describe('the primary action', () => {
+  const primaries = (): Element[] => primaryButtons(byTestId('connections.welcome'));
+
+  it('is New connection when connections exist', async () => {
+    app = await mountConnections();
+    expect(primaries().map((b) => b.getAttribute('data-testid'))).toEqual(['connections.welcome.new']);
+  });
+
+  it('is the empty state action when there are none, and runs connections.new', async () => {
+    app = await mountConnections({ scenario: 'empty' });
+    expect(primaries().map((b) => b.getAttribute('data-testid'))).toEqual(['shared.emptyState.action']);
+    const ui = useConnectionsUiStore();
+    await click('shared.emptyState.action');
+    expect(ui.form).toMatchObject({ connectionId: null });
   });
 });

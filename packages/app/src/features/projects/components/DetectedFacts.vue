@@ -19,11 +19,11 @@ const rows = computed(() =>
 
 <template>
   <section class="grid gap-1.5" data-testid="projects.facts">
-    <h3 class="text-sm font-medium">{{ t('projects.facts.title') }}</h3>
-    <p v-if="rows.length === 0" class="text-muted-foreground text-xs">{{ t('projects.facts.none') }}</p>
+    <h3 class="text-text text-sm font-semibold">{{ t('projects.facts.title') }}</h3>
+    <p v-if="rows.length === 0" class="text-text-2 text-xs">{{ t('projects.facts.none') }}</p>
     <dl v-else class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
       <template v-for="row in rows" :key="row.key">
-        <dt class="text-muted-foreground">{{ t(`projects.facts.${row.key}`) }}</dt>
+        <dt class="text-text-2">{{ t(`projects.facts.${row.key}`) }}</dt>
         <dd class="truncate font-mono" :data-testid="`projects.facts.${row.key}`">{{ row.value }}</dd>
       </template>
     </dl>

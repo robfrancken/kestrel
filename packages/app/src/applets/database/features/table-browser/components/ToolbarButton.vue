@@ -26,6 +26,7 @@ defineOptions({ inheritAttrs: false });
         <CommonButton
           size="icon-sm"
           variant="ghost"
+          class="size-[30px]"
           :disabled="disabled"
           :aria-label="label"
           :aria-pressed="pressed === undefined ? undefined : pressed"

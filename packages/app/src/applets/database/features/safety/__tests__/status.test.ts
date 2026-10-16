@@ -62,6 +62,20 @@ describe('safe-mode status item', () => {
     expect(text('safety.status.label')).toBe('Confirm writes');
   });
 
+  it('reads the rung in text-2 on a ghost xs trigger, and in text 500 at readOnly', async () => {
+    const a = await mountOn(CONNECTION_IDS.stagingShop);
+    const trigger = await waitFor('safety.status.trigger');
+    expect(trigger.classList.contains('text-text-2')).toBe(true);
+    expect(trigger.classList.contains('text-text')).toBe(false);
+    expect(byTestId('safety.status.icon')?.getAttribute('class')).toContain('size-[13px]');
+    await changeLevel(a, 'readOnly').result;
+    await settle(10);
+    const readOnly = await waitFor('safety.status.trigger');
+    expect(readOnly.classList.contains('text-text')).toBe(true);
+    expect(readOnly.classList.contains('font-medium')).toBe(true);
+    expect(readOnly.classList.contains('text-text-2')).toBe(false);
+  });
+
   it('reads "Read-only" at readOnly and updates the context key', async () => {
     const a = await mountOn(CONNECTION_IDS.stagingShop);
     await changeLevel(a, 'readOnly').result;

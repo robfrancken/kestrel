@@ -116,7 +116,7 @@ function clear(): void {
 
 <template>
   <div class="flex h-full min-h-0 flex-col" data-testid="console-log.panel">
-    <div class="flex shrink-0 items-center gap-1 border-b px-2 py-1 text-xs">
+    <div class="flex shrink-0 items-center gap-1 border-line border-b px-2 py-1 text-xs">
       <CommonNativeSelect
         v-model="origin"
         class="h-6 py-0 text-xs"
@@ -175,7 +175,7 @@ function clear(): void {
         <div
           v-for="{ data: entry } in list"
           :key="entry.id"
-          class="group hover:bg-accent/50 flex items-center gap-2 px-2"
+          class="group hover:bg-surface-3 flex items-center gap-2 px-2"
           :style="{ height: `${rowHeight}px` }"
           :data-origin="entry.origin"
           :data-status="entry.status"
@@ -184,7 +184,7 @@ function clear(): void {
           <span class="text-muted-foreground shrink-0 tabular-nums">{{
             time.format(new Date(entry.startedAt))
           }}</span>
-          <span class="bg-muted shrink-0 rounded px-1 font-sans">{{
+          <span class="bg-surface-3 text-text-2 shrink-0 rounded-sm px-1 font-sans">{{
             t(`console-log.origin.${entry.origin}`)
           }}</span>
           <component

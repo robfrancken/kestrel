@@ -46,8 +46,10 @@ function setTyped(value: boolean): void {
 <template>
   <section class="grid gap-4" data-testid="safety.settings">
     <div class="grid gap-1">
-      <h3 class="text-sm font-medium">{{ t('safety.settings.defaultsTitle') }}</h3>
-      <p class="text-muted-foreground text-xs">{{ t('safety.settings.defaultsHint') }}</p>
+      <h3 class="text-text-3 text-caption font-semibold tracking-[0.06em] uppercase">
+        {{ t('safety.settings.defaultsTitle') }}
+      </h3>
+      <p class="text-text-2 text-xs">{{ t('safety.settings.defaultsHint') }}</p>
     </div>
     <CommonTable data-setting-key="safety.defaultLevels">
       <CommonTableHeader>
@@ -85,7 +87,7 @@ function setTyped(value: boolean): void {
       />
       <div class="grid gap-1">
         <CommonLabel for="safety-settings-typed">{{ t('safety.settings.typedConfirmation') }}</CommonLabel>
-        <p class="text-muted-foreground text-xs">{{ t('safety.settings.typedConfirmationHint') }}</p>
+        <p class="text-text-2 text-xs">{{ t('safety.settings.typedConfirmationHint') }}</p>
       </div>
     </div>
   </section>

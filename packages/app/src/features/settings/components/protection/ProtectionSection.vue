@@ -26,12 +26,14 @@ const openSafety = (): void => void ctx.commands.execute('settings.open', { sect
 
 <template>
   <div class="flex flex-col gap-6" data-testid="settings.protection" data-setting-key="safety.ladder">
-    <p class="text-sm" data-testid="settings.protection.intro">{{ t('settings.protection.intro') }}</p>
+    <p class="text-text-2 text-sm" data-testid="settings.protection.intro">
+      {{ t('settings.protection.intro') }}
+    </p>
     <LadderTable :ladder="ladder" @change="change" />
     <p
       v-if="setting.error.value"
       role="alert"
-      class="text-destructive text-xs"
+      class="text-danger text-xs"
       data-testid="settings.protection.error"
     >
       {{ setting.error.value }}
@@ -45,7 +47,7 @@ const openSafety = (): void => void ctx.commands.execute('settings.open', { sect
         >{{ t('settings.protection.reset') }}</CommonButton
       >
     </div>
-    <p class="text-muted-foreground text-xs" data-testid="settings.protection.sqlNote">
+    <p class="text-text-2 text-xs" data-testid="settings.protection.sqlNote">
       {{ t('settings.protection.sqlNote') }}
       <CommonButton
         variant="link"

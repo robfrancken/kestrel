@@ -7,12 +7,13 @@ import {
   CommonAlertDialogFooter,
   CommonAlertDialogHeader,
   CommonAlertDialogTitle,
-  CommonBadge,
   CommonButton,
   CommonInput,
   CommonLabel,
 } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
+
+import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 
 import type { ConfirmQueue, ExecutionRequest, Pending } from '../composables/confirm-queue';
 import { useSafetyContext } from '../composables/context';
@@ -98,17 +99,11 @@ function focusCancel(event: Event): void {
       <CommonAlertDialogHeader>
         <CommonAlertDialogTitle class="flex flex-wrap items-center gap-2">
           <span data-testid="safety.confirm.heading">{{ t(headingKey(request.origin), params) }}</span>
-          <CommonBadge
-            class="border-transparent font-medium"
-            :style="{
-              background: `var(--env-${request.environment})`,
-              color: `var(--env-${request.environment}-foreground)`,
-            }"
-            data-testid="safety.confirm.environment"
-            >{{ t(`shell.environment.${request.environment}`) }}</CommonBadge
-          >
+          <span class="inline-flex" data-testid="safety.confirm.environment"
+            ><EnvironmentBadge :environment="request.environment"
+          /></span>
         </CommonAlertDialogTitle>
-        <CommonAlertDialogDescription data-testid="safety.confirm.origin">{{
+        <CommonAlertDialogDescription class="text-text-2" data-testid="safety.confirm.origin">{{
           t(originKey(request.origin))
         }}</CommonAlertDialogDescription>
       </CommonAlertDialogHeader>

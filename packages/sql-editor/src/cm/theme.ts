@@ -14,8 +14,17 @@ export const MONOSPACE = 'var(--suite-font-mono, ui-monospace, monospace)';
 const fontFamily = (family: string): string =>
   family.trim() ? `${JSON.stringify(family.trim())}, monospace` : MONOSPACE;
 
-const subtle = (token: string, percent: number): string =>
-  `color-mix(in oklab, var(${token}) ${percent}%, transparent)`;
+/**
+ * The highest alpha a selection or line background may have. The selection paints over the text and the active line
+ * under it, so an opaque token (an imported theme's accent-soft, the high-contrast themes' line-faint) would hide the
+ * selected glyphs or drown the syntax colours. The built-in values sit below it, so they show as they are.
+ */
+const MAX_ALPHA = 0.35;
+
+/** A token's colour with its alpha capped at MAX_ALPHA (CSS relative colour syntax). */
+const capped = (token: string): string =>
+  // eslint-disable-next-line suite/no-raw-colors -- relative colour syntax over a token: no colour value of its own
+  `rgb(from var(--${token}) r g b / min(alpha, ${MAX_ALPHA}))`;
 
 export function editorTheme(
   settings: EditorSettings,
@@ -32,25 +41,34 @@ export function editorTheme(
     '.cm-content': { caretColor: 'var(--foreground)' },
     '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--foreground)' },
     '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, ::selection':
-      { backgroundColor: subtle('--ring', 35) },
+      { backgroundColor: capped('accent-soft') },
+    // drawSelection() paints its layer at an inline z-index of -1, under the line backgrounds (the current statement,
+    // the active line); !important lifts it above them and below the cursor layer (150), so a selection always shows.
+    // CodeMirror listens for the mouse on the content and drops events aimed elsewhere, so the layer lets the pointer
+    // through: a click on selected text must reach the text (to place the caret, pick a word or drag the selection).
+    '.cm-selectionLayer': { zIndex: '1 !important', pointerEvents: 'none' },
     '.cm-gutters': {
       backgroundColor: 'var(--background)',
-      color: 'var(--muted-foreground)',
-      borderRight: '1px solid var(--border)',
+      color: 'var(--text-3)',
+      border: 'none',
     },
-    '.cm-activeLineGutter': { backgroundColor: 'var(--muted)', color: 'var(--foreground)' },
-    '.cm-activeLine': { backgroundColor: subtle('--muted', 50) },
+    '.cm-activeLineGutter': { backgroundColor: 'transparent', color: 'var(--foreground)' },
+    '.cm-activeLine': { backgroundColor: capped('line-faint') },
     '.cm-current-statement, .cm-current-statement.cm-activeLine': {
       backgroundColor: 'var(--editor-current-statement)',
     },
     '.cm-matchingBracket, &.cm-focused .cm-matchingBracket': {
-      backgroundColor: subtle('--ring', 30),
-      outline: '1px solid var(--ring)',
+      backgroundColor: 'transparent',
+      outline: '1px solid var(--accent-ring)',
     },
     '.cm-nonmatchingBracket': { color: 'var(--editor-error)' },
-    '.cm-selectionMatch': { backgroundColor: subtle('--ring', 20) },
-    '.cm-searchMatch': { backgroundColor: subtle('--editor-function', 25), outline: '1px solid var(--ring)' },
-    '.cm-searchMatch.cm-searchMatch-selected': { backgroundColor: subtle('--editor-function', 45) },
+    // Other occurrences of the selected text: outlined, so they never read as part of the selection.
+    '.cm-selectionMatch': { backgroundColor: 'transparent', outline: '1px solid var(--accent-ring)' },
+    '.cm-searchMatch': { backgroundColor: 'var(--warning-soft)', outline: '1px solid var(--border)' },
+    '.cm-searchMatch.cm-searchMatch-selected': {
+      backgroundColor: 'var(--warning-soft)',
+      outline: '1px solid var(--accent-ring)',
+    },
     '.cm-lintRange-error': {
       backgroundImage: 'none',
       textDecoration: 'underline wavy var(--editor-error)',
@@ -68,11 +86,12 @@ export function editorTheme(
     '.cm-run-hint': {
       marginLeft: '1em',
       padding: '0 0.5em',
-      borderRadius: '4px',
-      fontFamily: 'system-ui, sans-serif',
-      fontSize: '0.85em',
-      color: 'var(--muted-foreground)',
-      backgroundColor: 'var(--muted)',
+      border: '1px solid var(--input)',
+      borderRadius: 'var(--suite-radius-control)',
+      fontFamily: 'var(--suite-font-mono)',
+      fontSize: '11px',
+      color: 'var(--text-3)',
+      backgroundColor: 'transparent',
     },
     '.cm-panels': {
       backgroundColor: 'var(--background)',
@@ -82,20 +101,21 @@ export function editorTheme(
     '.cm-panels.cm-panels-top': { borderBottom: '1px solid var(--border)' },
     '.cm-panel input, .cm-panel button, .cm-textfield, .cm-button': {
       color: 'var(--foreground)',
-      backgroundColor: 'var(--background)',
+      backgroundColor: 'var(--card)',
       backgroundImage: 'none',
       border: '1px solid var(--input)',
-      borderRadius: '4px',
+      borderRadius: 'var(--suite-radius-control)',
     },
     '.cm-tooltip': {
       color: 'var(--popover-foreground)',
       backgroundColor: 'var(--popover)',
       border: '1px solid var(--border)',
-      borderRadius: '6px',
+      borderRadius: 'var(--suite-radius-card)',
     },
     '.cm-tooltip-autocomplete > ul > li[aria-selected]': {
-      color: 'var(--accent-foreground)',
-      backgroundColor: 'var(--accent)',
+      color: 'var(--foreground)',
+      backgroundColor: 'var(--accent-soft)',
+      outline: '1px solid var(--accent-ring)',
     },
     '.cm-completionDetail': { color: 'var(--muted-foreground)' },
     '.cm-completionMatchedText': { textDecoration: 'none', fontWeight: '600' },

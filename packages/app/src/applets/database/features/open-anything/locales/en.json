@@ -39,7 +39,15 @@
     "secret": {
       "title": "Password needed"
     },
-    "newWindowHint": "Ctrl/⌘+Enter: new window",
+    "savedQuery": "Saved query",
+    "connectionSubtitle": "{place} · {environment}",
+    "objectSubtitle": "{place} · {kind}",
+    "hint": {
+      "open": "Open",
+      "newTab": "New tab",
+      "newWindow": "New window",
+      "commands": "Commands"
+    },
     "verb": {
       "open": "open",
       "name": "name"

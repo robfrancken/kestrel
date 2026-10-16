@@ -132,7 +132,7 @@ test(
     const dark = () => page.evaluate(() => document.documentElement.classList.contains('dark'));
 
     await settings.open();
-    await settings.section('general');
+    await settings.section('appearance');
     await settings.select('appearance.theme', 'dark');
     await expect.poll(dark).toBe(true);
     await settings.select('appearance.theme', 'light');

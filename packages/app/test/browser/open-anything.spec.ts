@@ -38,7 +38,7 @@ test('finds and opens a connection, a table and a saved query; > switches to com
   await palette(page, 'ordit');
   const table = page.getByTestId('openAnything.item.object.public.order_items');
   await expect(table).toBeVisible();
-  await expect(table.locator('mark')).toHaveText(['ord', 'it']);
+  await expect(table.locator('[data-match]')).toHaveText(['ord', 'it']);
   await page.screenshot({ path: testInfo.outputPath('open-anything-light.png') });
   // A table's default action opens its data in the table browser (WP 2.2).
   await page.keyboard.press('Enter');

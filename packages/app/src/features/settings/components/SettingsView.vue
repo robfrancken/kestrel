@@ -45,8 +45,8 @@ function select(id: string): void {
 
 <template>
   <div class="flex min-h-0 flex-1" data-testid="settings.view">
-    <aside class="flex w-56 shrink-0 flex-col gap-3 overflow-y-auto border-r p-3">
-      <h2 class="px-2 text-base font-semibold">{{ t('settings.title') }}</h2>
+    <aside class="flex w-56 shrink-0 flex-col gap-3 overflow-y-auto border-r border-line-faint bg-frame p-3">
+      <h2 class="text-title text-text px-2 font-semibold">{{ t('settings.title') }}</h2>
       <CommonInput
         v-model="ui.query.value"
         type="search"
@@ -59,10 +59,10 @@ function select(id: string): void {
         <ExportImport />
       </div>
     </aside>
-    <div class="min-h-0 flex-1 overflow-y-auto p-6" data-testid="settings.content">
+    <div class="bg-surface-2 min-h-0 flex-1 overflow-y-auto p-6" data-testid="settings.content">
       <p
         v-if="searching && shown.length === 0"
-        class="text-muted-foreground"
+        class="text-text-2 text-sm"
         data-testid="settings.search.empty"
       >
         {{ t('settings.search.empty', { query: ui.query.value.trim() }) }}
@@ -73,7 +73,7 @@ function select(id: string): void {
         class="mb-8 flex flex-col gap-4"
         :data-testid="`settings.section.${match.section.id}`"
       >
-        <h3 class="text-lg font-semibold">{{ text.title(match.section) }}</h3>
+        <h3 class="text-screen text-text font-semibold">{{ text.title(match.section) }}</h3>
         <LazyFeatureComponent v-if="match.section.component" :loader="match.section.component" />
         <template v-else>
           <SettingRow v-for="key in match.keys" :key="key" :setting-key="key" />

@@ -1026,6 +1026,9 @@ const px = (value: number) => `${value}px`;
                       :aria-colindex="ariaColIndex(column.pos)"
                       :aria-selected="isSelected(row.index, column.pos)"
                       :data-active="isActive(row.index, column.pos) ? '' : undefined"
+                      :data-row-bar="
+                        column.pos === 0 && !showGutter && rowSelected(row.index) ? '' : undefined
+                      "
                       :data-dirty="isDirty(row, column.key) ? '' : undefined"
                       :style="{ left: px(column.left), width: px(column.width) }"
                     >
@@ -1116,6 +1119,9 @@ const px = (value: number) => `${value}px`;
                       :aria-colindex="ariaColIndex(column.pos)"
                       :aria-selected="isSelected(row.index, column.pos)"
                       :data-active="isActive(row.index, column.pos) ? '' : undefined"
+                      :data-row-bar="
+                        column.pos === 0 && !showGutter && rowSelected(row.index) ? '' : undefined
+                      "
                       :data-dirty="isDirty(row, column.key) ? '' : undefined"
                       :style="{ left: px(column.left), width: px(column.width) }"
                     >
@@ -1219,7 +1225,7 @@ const px = (value: number) => `${value}px`;
   display: flex;
   height: var(--grid-header-height);
   background: var(--grid-header);
-  border-bottom: 1px solid var(--grid-gridline);
+  border-bottom: 1px solid var(--border);
 }
 
 .grid-frozen {
@@ -1228,6 +1234,19 @@ const px = (value: number) => `${value}px`;
   z-index: 1;
   flex: none;
   background: var(--background);
+}
+
+/* The frozen block's edge against the scrolling columns: cells have no vertical borders. Drawn over the rows (it comes
+   after them) and inside the block, so it never shifts a column. */
+.grid-frozen::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--border);
+  pointer-events: none;
 }
 
 .grid-header-frozen {
@@ -1244,7 +1263,6 @@ const px = (value: number) => `${value}px`;
 
 .grid-gutter-head {
   height: 100%;
-  border-right: 1px solid var(--grid-gridline);
 }
 
 .grid-body {
@@ -1315,15 +1333,27 @@ const px = (value: number) => `${value}px`;
   padding: 0 8px;
   overflow: hidden;
   white-space: nowrap;
-  border-right: 1px solid var(--grid-gridline);
 }
 
 .grid-cell[aria-selected='true'] {
   background: var(--grid-selection);
 }
 
+/* The selected row's bar, for a whole selected row only (never a partial selection): on the gutter while it shows,
+   else on the first column's cell. */
+.grid-gutter[data-selected],
+.grid-cell[data-row-bar] {
+  box-shadow: inset 2px 0 0 var(--grid-selection-border);
+}
+
 .grid-cell[data-active] {
   box-shadow: inset 0 0 0 2px var(--grid-active-cell);
+}
+
+.grid-cell[data-row-bar][data-active] {
+  box-shadow:
+    inset 0 0 0 2px var(--grid-active-cell),
+    inset 2px 0 0 var(--grid-selection-border);
 }
 
 .grid-gutter[data-selected] {
@@ -1384,11 +1414,9 @@ const px = (value: number) => `${value}px`;
   overflow: hidden;
   line-height: calc(var(--grid-row-height) - 1px);
   text-align: right;
-  /* Darker than --grid-null: row numbers on the header colour need 4.5:1 (axe, WP 1.9 item 10). */
-  color: color-mix(in oklab, var(--grid-null) 70%, var(--foreground));
+  color: var(--text-3);
   font-variant-numeric: tabular-nums;
   background: var(--grid-header);
-  border-right: 1px solid var(--grid-gridline);
 }
 </style>
 

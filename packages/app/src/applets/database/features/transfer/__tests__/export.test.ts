@@ -2,6 +2,7 @@ import type { ExportSource, ObjectRef } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { reactive } from 'vue';
 
+import { confirmingVariants } from '#app/shared/components/__tests__/buttons';
 import { useJobsStore } from '../stores/jobs';
 import {
   byTestId,
@@ -82,6 +83,15 @@ describe('export dialog: source summary', () => {
   it('names a result', async () => {
     await openExport({ kind: 'result', resultId: 'r1' });
     expect(text('transfer.export.source')).toContain('result');
+  });
+});
+
+describe('export dialog: footer', () => {
+  it('has exactly one default button (start); cancel is outlined', async () => {
+    await openExport(tableSource);
+    expect(confirmingVariants(byTestId('transfer.export.dialog'))).toEqual(['default']);
+    expect(byTestId('transfer.export.start')?.getAttribute('data-variant')).toBe('default');
+    expect(byTestId('transfer.export.cancel')?.getAttribute('data-variant')).toBe('outline');
   });
 });
 

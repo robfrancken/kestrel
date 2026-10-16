@@ -312,9 +312,17 @@ const toolAlert = computed(() => {
             @click="ui.close()"
             >{{ t('transfer.cancel') }}</CommonButton
           >
-          <CommonButton type="submit" :disabled="!canStart" data-testid="transfer.restore.start">{{
-            sqlite && sqliteChoice === 'open' ? t('transfer.restore.openStart') : t('transfer.restore.start')
-          }}</CommonButton>
+          <CommonButton
+            type="submit"
+            variant="default"
+            :disabled="!canStart"
+            data-testid="transfer.restore.start"
+            >{{
+              sqlite && sqliteChoice === 'open'
+                ? t('transfer.restore.openStart')
+                : t('transfer.restore.start')
+            }}</CommonButton
+          >
         </CommonDialogFooter>
       </form>
     </CommonDialogContent>

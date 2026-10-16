@@ -80,6 +80,7 @@ test('a theme card in Settings applies at once', { tag: ['@APP-3'] }, async ({ p
   await openApp(page, app, { settings: { 'appearance.theme': 'system' } });
   await expectTheme(page, 'graphite');
   await page.keyboard.press('ControlOrMeta+Comma');
+  await page.getByTestId('settings.sections.appearance').click();
   await expect(page.getByTestId('settings.themes.dark')).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('settings-theme-cards.png') });
   await page.getByTestId('settings.themes.card.dracula').click();
@@ -91,6 +92,7 @@ test("the shape cards switch every card's corners live", { tag: ['@APP-3'] }, as
   for (const id of ['indigo', 'paper'] as const) {
     await openApp(page, app, { settings: showing(id) });
     await page.keyboard.press('ControlOrMeta+Comma');
+    await page.getByTestId('settings.sections.appearance').click();
     await expect(page.getByTestId('settings.shape')).toBeVisible();
     await page.getByTestId('settings.shape').scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath(`settings-appearance-${id}.png`) });
@@ -185,6 +187,7 @@ test('a custom theme card applies its theme at once', { tag: ['@APP-3'] }, async
   await page.emulateMedia({ colorScheme: 'dark' });
   await openApp(page, app, { scenario: 'themes', settings: { 'appearance.theme': 'system' } });
   await page.keyboard.press('ControlOrMeta+Comma');
+  await page.getByTestId('settings.sections.appearance').click();
   const midnight = page.getByTestId('settings.themes.card.custom:midnight');
   await expect(midnight).toBeVisible();
   await expect(page.locator('label', { has: midnight })).toContainText('Custom');
@@ -202,6 +205,7 @@ test("a custom theme's problems open from its card", { tag: ['@APP-3'] }, async 
   await page.emulateMedia({ colorScheme: 'light' });
   await openApp(page, app, { scenario: 'themes' });
   await page.keyboard.press('ControlOrMeta+Comma');
+  await page.getByTestId('settings.sections.appearance').click();
   await page.getByTestId('settings.themes.card.custom:low-contrast.problems').click();
   const problems = page.getByTestId('settings.themes.problems');
   await expect(problems).toContainText('env.production');
@@ -212,6 +216,7 @@ test('New from current… adds a copy of the theme on screen', { tag: ['@APP-3']
   await page.emulateMedia({ colorScheme: 'dark' });
   await openApp(page, app, { scenario: 'themes', settings: { 'appearance.darkTheme': 'nord' } });
   await page.keyboard.press('ControlOrMeta+Comma');
+  await page.getByTestId('settings.sections.appearance').click();
   await page.getByTestId('settings.themes.newFromCurrent').click();
   const copy = page.getByTestId('settings.themes.card.custom:nord-copy');
   await expect(copy).toBeVisible();

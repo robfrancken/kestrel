@@ -184,7 +184,7 @@ const setMenu = (id: string, open: boolean): void => {
       :aria-labelledby="labelledBy(row, index)"
       :tabindex="row.id === tabStop ? 0 : -1"
       draggable="true"
-      class="group/row hover:bg-accent focus-visible:ring-ring flex h-[var(--suite-sidebar-row-height,24px)] min-w-0 cursor-default items-center gap-1.5 rounded pr-1 outline-none focus-visible:ring-2"
+      class="group/row hover:bg-accent focus-visible:ring-ring text-text-2 flex h-[var(--suite-sidebar-row-height,28px)] min-w-0 cursor-default items-center gap-1.5 rounded-sm pr-1 outline-none focus-visible:ring-2"
       :class="{
         'border-t-primary border-t-2': dropTarget?.id === row.id && dropTarget.position === 'before',
         'border-b-primary border-b-2': dropTarget?.id === row.id && dropTarget.position === 'after',
@@ -214,27 +214,23 @@ const setMenu = (id: string, open: boolean): void => {
           <ChevronDown v-if="row.expanded" class="size-3.5" />
           <ChevronRight v-else class="size-3.5" />
         </CommonButton>
-        <Folder class="text-muted-foreground size-3.5 shrink-0" />
+        <Folder class="text-text-3 size-[13px] shrink-0" />
         <span :id="partId(index, 'name')" class="truncate font-medium">{{ row.group.name }}</span>
       </template>
       <template v-else>
         <span class="w-5 shrink-0" />
         <EngineIcon :engine="row.connection.engine" :size="14" />
         <ConnectionColorDot :color="row.connection.color" :environment="row.connection.environment" />
-        <span :id="partId(index, 'name')" class="truncate">{{ row.connection.name }}</span>
-        <EnvironmentBadge
-          :id="partId(index, 'environment')"
-          :environment="row.connection.environment"
-          class="h-4 px-1 text-[10px]"
-        />
+        <span :id="partId(index, 'name')" class="text-text truncate">{{ row.connection.name }}</span>
+        <EnvironmentBadge :id="partId(index, 'environment')" :environment="row.connection.environment" />
         <span
           :id="partId(index, 'target')"
-          class="text-muted-foreground truncate text-xs"
+          class="text-text-3 truncate text-xs"
           data-testid="connections.tree.target"
           >{{ targetOf(row.connection) }}</span
         >
         <span
-          class="text-muted-foreground ml-auto shrink-0 text-xs"
+          class="text-text-3 ml-auto shrink-0 text-xs"
           :title="row.connection.lastUsedAt ?? undefined"
           data-testid="connections.tree.lastUsed"
           >{{

@@ -18,7 +18,7 @@ const row = computed(() => shell.services.get('activeRow').get());
 <template>
   <div class="flex h-full min-h-0 flex-col" data-testid="rowDetail.panel">
     <template v-if="row">
-      <div class="flex items-center gap-2 border-b px-3 py-2 text-xs">
+      <div class="flex items-center gap-2 border-line border-b px-3 py-2 text-xs">
         <span class="font-medium" data-testid="rowDetail.row">
           {{ t('rowDetail.panel.row', { row: new Intl.NumberFormat().format(row.rowIndex + 1) }) }}
         </span>

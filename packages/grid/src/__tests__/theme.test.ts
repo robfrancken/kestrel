@@ -61,4 +61,53 @@ describe('theme tokens', () => {
     for (const token of ['--grid-header', '--grid-gridline', '--grid-row-alt', '--grid-null'])
       expect(css).toContain(`var(${token})`);
   });
+
+  it('draws hairline rows and the selected-row bar from tokens only', () => {
+    const grid = readFileSync(join(SRC, 'DataGrid.vue'), 'utf8');
+    const cell = /\.grid-cell \{([^}]*)\}/.exec(grid)?.[1] ?? '';
+    expect(cell).not.toContain('border-right');
+    expect(/\.grid-header \{([^}]*)\}/.exec(grid)?.[1]).toContain('border-bottom: 1px solid var(--border)');
+    expect(/\.grid-cell\[aria-selected='true'\] \{([^}]*)\}/.exec(grid)?.[1]).toContain(
+      'background: var(--grid-selection)',
+    );
+    expect(grid).toMatch(
+      /\.grid-cell\[data-row-bar\][^{]*\{[^}]*box-shadow: inset 2px 0 0 var\(--grid-selection-border\)/,
+    );
+    expect(/\.grid-gutter \{([^}]*)\}/.exec(grid)?.[1]).toContain('var(--text-3)');
+    const header = readFileSync(join(SRC, 'header', 'HeaderCell.vue'), 'utf8');
+    expect(/\.grid-header-name \{([^}]*)\}/.exec(header)?.[1]).toMatch(
+      /font-weight: 500;[^}]*color: var\(--muted-foreground\)|color: var\(--muted-foreground\)[^}]*font-weight: 500/,
+    );
+    expect(/\.grid-header-type \{([^}]*)\}/.exec(header)?.[1]).toContain('color: var(--text-3)');
+  });
+
+  it('edges the frozen block (gutter and pinned columns) with a line hairline, as cells have no vertical borders', () => {
+    const grid = readFileSync(join(SRC, 'DataGrid.vue'), 'utf8');
+    const edge = /\.grid-frozen::after \{([^}]*)\}/.exec(grid)?.[1] ?? '';
+    for (const declaration of [
+      'position: absolute',
+      'top: 0',
+      'right: 0',
+      'bottom: 0',
+      'width: 1px',
+      'background: var(--border)',
+      'pointer-events: none',
+    ])
+      expect(edge, declaration).toContain(declaration);
+  });
+
+  it("gives the editors surface-1 and the control radius, and one line, the control's own", () => {
+    for (const file of ['CellEditor.vue', 'PopoverEditor.vue']) {
+      const css = styles(join(SRC, 'editing', file));
+      expect(css, file).toContain('background: var(--card)');
+      expect(css, file).toContain('border-radius: var(--suite-radius-control)');
+      // A border here would sit beside the input's or select's own (line-strong) border: a double hairline.
+      expect(css, file).not.toMatch(/\bborder:/);
+    }
+    for (const file of ['TextEditor.vue', 'EnumEditor.vue']) {
+      expect(readFileSync(join(SRC, 'editing', 'editors', file), 'utf8'), file).not.toMatch(
+        /rounded-none|border-0/,
+      );
+    }
+  });
 });

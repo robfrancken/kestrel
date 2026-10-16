@@ -40,7 +40,7 @@ onMounted(() => root.value?.querySelector('select')?.focus());
     <CommonNativeSelect
       v-model="selected"
       data-testid="grid.editor.input"
-      class="h-full rounded-none py-0 text-xs shadow-none"
+      class="h-full py-0 text-xs shadow-none"
       :aria-label="editorName(column, labels)"
       @keydown="finisher.onKeydown"
       @blur="finisher.onBlur"

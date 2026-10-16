@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { byTestId, mountTestApp, settle, waitFor, type TestApp } from '#app/shell/__tests__/harness';
+import { confirmingVariants } from '#app/shared/components/__tests__/buttons';
 import feature from '../feature';
 import catalog from '../locales/en.json';
 import { confirmation, destructiveOnProduction, ORIGINS, statement } from './fixtures/origins';
@@ -50,23 +51,49 @@ describe('safety executionConfirm', () => {
     expect(a.shell.dialogs.queue.value).toHaveLength(0);
   });
 
-  it('names the connection and environment in the heading, with the badge', async () => {
+  it('names the connection and environment in the heading, with the environment pill', async () => {
     const a = await mountSafety();
     void confirmService(a).confirm(destructiveOnProduction());
     await waitFor('safety.confirm.dialog');
     expect(text('safety.confirm.heading')).toBe('Run 3 statements on prod-eu (production)?');
-    const badge = byTestId('safety.confirm.environment');
-    expect(badge?.textContent?.trim()).toBe('Production');
-    expect(badge?.getAttribute('style')).toContain('--env-production');
+    const pill = byTestId('shared.environmentBadge.production');
+    expect(pill?.textContent?.trim()).toBe('Production');
+    expect(pill?.getAttribute('style')).toContain('--env-production');
   });
 
-  it('fills the environment badge so its text meets AA (env colour + its foreground token)', async () => {
+  it('shows the pill in the request environment, and previews the statements on a surface-1 card', async () => {
     const a = await mountSafety();
     void confirmService(a).confirm(confirmation());
     await waitFor('safety.confirm.dialog');
-    const style = byTestId('safety.confirm.environment')?.getAttribute('style') ?? '';
-    expect(style).toContain('background: var(--env-staging)');
-    expect(style).toContain('color: var(--env-staging-foreground)');
+    expect(byTestId('shared.environmentBadge.staging')?.textContent?.trim()).toBe('Staging');
+    expect(byTestId('shared.environmentBadge.production')).toBeNull();
+    expect(byTestId('safety.confirm.statement')?.className).toContain('bg-surface-1');
+    expect(byTestId('safety.confirm.statement')?.className).toContain('border-line');
+  });
+
+  it('outlines a destructive statement in danger, not in the neutral line', async () => {
+    const a = await mountSafety();
+    void confirmService(a).confirm(destructiveOnProduction());
+    await waitFor('safety.confirm.dialog');
+    const destructive = all('safety.confirm.statement').find((el) =>
+      el.querySelector('[data-testid="safety.confirm.destructive"]'),
+    );
+    expect(destructive?.className).toContain('border-danger');
+    expect(destructive?.className).not.toContain('border-line');
+  });
+
+  it('has exactly one confirming button in the footer: default, or destructive when it is destructive', async () => {
+    const a = await mountSafety();
+    void confirmService(a).confirm(confirmation());
+    const confirm = await waitFor('safety.confirm.confirm');
+    const variants = (): string[] => confirmingVariants(byTestId('safety.confirm.dialog'));
+    expect(variants()).toEqual(['default']);
+    expect(confirm.getAttribute('data-variant')).toBe('default');
+    confirm.click();
+    await settle(30);
+    void confirmService(a).confirm(destructiveOnProduction());
+    await waitFor('safety.confirm.dialog');
+    expect(variants()).toEqual(['destructive']);
   });
 
   it('moves focus back to Cancel for the next queued request', async () => {

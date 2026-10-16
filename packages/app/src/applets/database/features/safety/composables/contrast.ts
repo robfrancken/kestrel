@@ -51,11 +51,6 @@ export function blend(color: string, background: string, alpha: number): string 
   return toHex(top.map((c, i) => Math.round(c * alpha + (bottom[i] ?? 0) * (1 - alpha))) as Rgb);
 }
 
-/** Black or white, whichever reads better on `background`; either way at least 4.58:1. */
-export function readableForeground(background: string): '#000000' | '#ffffff' {
-  return contrastRatio(background, '#000000') >= contrastRatio(background, '#ffffff') ? '#000000' : '#ffffff';
-}
-
 /** An accent's contrast against each theme's background; UI components need 3:1. */
 export function accentContrast(
   color: string,

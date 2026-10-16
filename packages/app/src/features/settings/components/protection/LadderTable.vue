@@ -75,7 +75,7 @@ const onRung = (tag: EnvironmentTag, riskClass: RiskClass, event: Event): void =
             </CommonNativeSelect>
             <p
               v-if="looser(tag, riskClass)"
-              class="text-muted-foreground mt-1 text-xs"
+              class="text-warning mt-1 text-xs"
               :data-testid="`settings.protection.looser.${tag}.${riskClass}`"
             >
               {{ t('settings.protection.looser') }}
@@ -95,11 +95,11 @@ const onRung = (tag: EnvironmentTag, riskClass: RiskClass, event: Event): void =
       </CommonTableBody>
     </CommonTable>
     <dl
-      class="text-muted-foreground grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs"
+      class="text-text-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs"
       data-testid="settings.protection.help"
     >
       <template v-for="rung in RUNGS" :key="rung">
-        <dt class="font-medium">{{ t(`settings.protection.rung.${rung}`) }}</dt>
+        <dt class="text-text font-medium">{{ t(`settings.protection.rung.${rung}`) }}</dt>
         <dd>{{ t(`settings.protection.rungHelp.${rung}`) }}</dd>
       </template>
     </dl>

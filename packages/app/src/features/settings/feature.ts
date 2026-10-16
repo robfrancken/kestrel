@@ -4,6 +4,7 @@ import { defineFeature, type FeatureContext } from '#app/shell/types';
 import SettingsHost from './components/SettingsHost.vue';
 import { createHost, type Host } from './composables/host';
 import { createSettingsUi, type SettingsUi } from './composables/state';
+import { appearanceSection } from './sections/appearance';
 import { connectionsSection } from './sections/connections';
 import { editorSection } from './sections/editor';
 import { generalSection } from './sections/general';
@@ -70,6 +71,7 @@ export default defineFeature({
   ],
   settingsSections: [
     generalSection,
+    appearanceSection,
     editorSection,
     gridSection,
     connectionsSection,

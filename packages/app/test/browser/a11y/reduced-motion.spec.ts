@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { openApp, startMockApp, type MockApp } from '../_harness';
 import { activate, openByKeyboard, openTableByKeyboard } from './keyboard';
+import { SCREENS } from './screens';
 
 test.describe.configure({ timeout: 150_000 });
 
@@ -90,3 +91,54 @@ test('dialogs and toasts animate when neither the OS nor the setting asks for re
   );
   expect(await longestMotion(page, '[data-sonner-toast]')).toBeGreaterThan(0.01);
 });
+
+// Design-language D4 (spec §7 item 5, ruling R15): nothing loops except functional progress indicators, and those stop
+// under reduced motion. Checked over every main screen, with the OS preference and with the app setting alone.
+
+/** The elements (and pseudo-elements) whose animation never ends: progress indicators and the caret, and the rest. */
+const loopingElements = (page: Page): Promise<{ progress: string[]; other: string[] }> =>
+  page.evaluate(() => {
+    const progress: string[] = [];
+    const other: string[] = [];
+    const describe = (el: Element) =>
+      `${el.tagName.toLowerCase()}${el.getAttribute('data-testid') ? `[${el.getAttribute('data-testid')}]` : ''}.${String(el.getAttribute('class') ?? '').slice(0, 60)}`;
+    for (const el of document.querySelectorAll('*')) {
+      for (const pseudo of [null, '::before', '::after']) {
+        const counts = getComputedStyle(el, pseudo).animationIterationCount.split(',');
+        const names = getComputedStyle(el, pseudo).animationName.split(',');
+        if (!counts.some((c, i) => c.trim() === 'infinite' && names[i]?.trim() !== 'none')) continue;
+        // The text caret's blink (CodeMirror's cursor layer) is the editor's caret, not decoration; it stops with the
+        // rest under reduced motion, which the first two checks cover.
+        (el.closest('[role="status"], .cm-cursorLayer') ? progress : other).push(
+          describe(el) + (pseudo ?? ''),
+        );
+      }
+    }
+    return { progress, other };
+  });
+
+for (const screen of SCREENS) {
+  const reduced: [string, Parameters<Page['emulateMedia']>[0], Record<string, boolean>][] = [
+    ['the OS asks', { reducedMotion: 'reduce' }, {}],
+    ['only the app setting asks', { reducedMotion: 'no-preference' }, { 'appearance.reducedMotion': true }],
+  ];
+  for (const [how, media, settings] of reduced) {
+    test(`no animation loops under reduced motion, ${how}: ${screen.name}`, async ({ page }) => {
+      await page.emulateMedia(media);
+      await openApp(page, app, {
+        scenario: screen.scenario,
+        settings: { ...screen.settings, ...settings },
+      });
+      await screen.open(page);
+      const { progress, other } = await loopingElements(page);
+      expect([...progress, ...other]).toEqual([]);
+    });
+  }
+
+  test(`only progress indicators loop without reduced motion: ${screen.name}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await openApp(page, app, { scenario: screen.scenario, settings: screen.settings });
+    await screen.open(page);
+    expect((await loopingElements(page)).other).toEqual([]);
+  });
+}

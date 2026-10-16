@@ -151,7 +151,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="flex h-full min-h-0 flex-col" :data-testid="`query.result.${resultId}`">
-    <div class="flex h-8 shrink-0 items-center gap-2 border-b px-2 text-xs">
+    <div class="border-line text-text-2 text-data flex h-9 shrink-0 items-center gap-2 border-b px-2">
       <CommonInput
         class="h-6 w-48 text-xs"
         type="search"
@@ -171,20 +171,16 @@ onBeforeUnmount(() => {
       />
       <span
         v-if="!complete"
-        class="text-muted-foreground"
+        class="text-text-2"
         :title="t('query.result.streamingHint')"
         :data-testid="`query.result.${resultId}.streamingHint`"
       >
         {{ t('query.result.streaming') }}
       </span>
-      <span class="text-muted-foreground tabular-nums" :data-testid="`query.result.${resultId}.count`">
+      <span class="text-text-2 tabular-nums" :data-testid="`query.result.${resultId}.count`">
         {{ t('query.result.rows', { n: formatCount(rowCount) }, rowCount) }}
       </span>
-      <span
-        v-if="truncated"
-        class="text-muted-foreground"
-        :data-testid="`query.result.${resultId}.truncated`"
-      >
+      <span v-if="truncated" class="text-text-2" :data-testid="`query.result.${resultId}.truncated`">
         {{ t('query.result.truncated', { n: formatCount(rowCount) }) }}
       </span>
       <NotEditableHint
@@ -197,7 +193,7 @@ onBeforeUnmount(() => {
         <CommonButton
           v-for="action in actions"
           :key="action.id"
-          variant="ghost"
+          variant="outline"
           class="h-6 text-xs"
           :data-testid="`query.result.${resultId}.action.${action.id}`"
           @click="runAction(action.id, action.args)"

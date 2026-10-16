@@ -25,16 +25,18 @@ const single = !['record', 'object', 'enumList'].includes(setting.descriptor.kin
 
 <template>
   <div
-    class="grid grid-cols-[1fr_auto] items-start gap-x-6 gap-y-1 border-b pb-4 last:border-b-0"
+    class="grid grid-cols-[1fr_auto] items-start gap-x-6 gap-y-1 border-b border-line-faint pb-4 last:border-b-0"
     :data-testid="base"
     :data-setting-key="settingKey"
   >
     <div class="flex min-w-0 flex-col gap-1">
-      <CommonLabel v-if="single" :for="id" :data-testid="`${base}.label`">{{ label }}</CommonLabel>
-      <span v-else :id="`${id}-label`" class="text-sm font-medium" :data-testid="`${base}.label`">{{
+      <CommonLabel v-if="single" :for="id" class="text-text text-sm" :data-testid="`${base}.label`">{{
+        label
+      }}</CommonLabel>
+      <span v-else :id="`${id}-label`" class="text-text text-sm font-medium" :data-testid="`${base}.label`">{{
         label
       }}</span>
-      <p v-if="description" :id="`${id}-description`" class="text-muted-foreground text-xs">
+      <p v-if="description" :id="`${id}-description`" class="text-text-2 text-xs">
         {{ description }}
       </p>
     </div>
@@ -60,7 +62,7 @@ const single = !['record', 'object', 'enumList'].includes(setting.descriptor.kin
     <p
       v-if="setting.error.value"
       role="alert"
-      class="text-destructive col-span-2 text-xs"
+      class="text-danger col-span-2 text-xs"
       :data-testid="`${base}.error`"
     >
       {{ setting.error.value }}

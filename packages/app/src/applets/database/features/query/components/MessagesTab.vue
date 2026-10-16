@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonButton } from '@suite/ui-kit';
+import { CommonButton, CommonSpinner } from '@suite/ui-kit';
 import { computed, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -18,9 +18,9 @@ const messages = computed(() => props.tab.run.value?.messages ?? []);
 const ICONS: Record<MessageStatus, Component> = STATUS_ICONS;
 const tone: Record<MessageStatus, string> = {
   pending: 'text-muted-foreground',
-  running: 'text-muted-foreground animate-spin motion-reduce:animate-none',
-  ok: 'text-[var(--env-development)]',
-  error: 'text-destructive',
+  running: 'text-text-2',
+  ok: 'text-success',
+  error: 'text-danger',
   cancelled: 'text-muted-foreground',
   skipped: 'text-muted-foreground',
 };
@@ -37,14 +37,10 @@ function details(m: StatementMessage): string[] {
 
 <template>
   <div class="h-full overflow-auto" data-testid="query.messages">
-    <p
-      v-if="messages.length === 0"
-      class="text-muted-foreground p-3 text-sm"
-      data-testid="query.messages.empty"
-    >
+    <p v-if="messages.length === 0" class="text-text-2 p-3 text-sm" data-testid="query.messages.empty">
       {{ t('query.messages.empty') }}
     </p>
-    <ol class="divide-y">
+    <ol class="divide-line-faint divide-y">
       <li
         v-for="m in messages"
         :key="m.index"
@@ -53,19 +49,22 @@ function details(m: StatementMessage): string[] {
         :data-testid="`query.messages.row.${m.index}`"
       >
         <div class="flex items-center gap-2">
+          <!-- The running statement's spinner turns, except under reduced motion (ruling R20). -->
+          <CommonSpinner v-if="m.status === 'running'" class="size-4 shrink-0" aria-hidden="true" />
           <component
             :is="ICONS[m.status]"
+            v-else
             class="size-4 shrink-0"
             :class="tone[m.status]"
             aria-hidden="true"
           />
           <span class="text-xs font-medium">{{ t(`query.messages.status.${m.status}`) }}</span>
           <code class="min-w-0 flex-1 truncate font-mono text-xs">{{ snippet(m.sql) }}</code>
-          <span class="text-muted-foreground shrink-0 text-xs tabular-nums">{{
+          <span class="text-text-2 shrink-0 font-mono text-xs tabular-nums">{{
             details(m).join(' · ')
           }}</span>
         </div>
-        <ul v-if="m.notices.length > 0" class="text-muted-foreground ml-6 text-xs">
+        <ul v-if="m.notices.length > 0" class="text-text-2 ml-6 text-xs">
           <li v-for="(notice, i) in m.notices" :key="i" :data-testid="`query.messages.notice.${m.index}`">
             {{ notice }}
           </li>

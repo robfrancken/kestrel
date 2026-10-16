@@ -52,11 +52,7 @@ const link = (kind: LinkKind, targetId: string): Promise<unknown> =>
   <div class="flex gap-2">
     <CommonDropdownMenu>
       <CommonDropdownMenuTrigger as-child>
-        <CommonButton
-          size="xs"
-          variant="outline"
-          :data-testid="`projects.overview.linkExisting.${environment.key}`"
-        >
+        <CommonButton size="xs" :data-testid="`projects.overview.linkExisting.${environment.key}`">
           <Link class="size-3" />{{ t('projects.overview.linkExisting') }}
         </CommonButton>
       </CommonDropdownMenuTrigger>

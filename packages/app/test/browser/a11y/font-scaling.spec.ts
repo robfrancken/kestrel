@@ -63,6 +63,7 @@ for (const mode of ['zoom 200%', 'font 16'] as const) {
     await openApp(page, app);
     if (mode === 'font 16') {
       await page.keyboard.press('ControlOrMeta+Comma');
+      await page.getByTestId('settings.sections.appearance').click();
       const size = page.getByTestId('settings.setting.appearance.uiFontSize.control');
       await tabTo(page, 'settings.setting.appearance.uiFontSize.control');
       await size.selectOption('16').catch(async () => {

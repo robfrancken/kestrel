@@ -34,7 +34,7 @@ function choose(choice: PendingChoice): void {
         <CommonAlertDialogDescription>{{ t('tableBrowser.pending.message') }}</CommonAlertDialogDescription>
       </CommonAlertDialogHeader>
       <CommonAlertDialogFooter>
-        <CommonButton variant="ghost" data-testid="tableBrowser.pending.cancel" @click="choose('cancel')">
+        <CommonButton variant="outline" data-testid="tableBrowser.pending.cancel" @click="choose('cancel')">
           {{ t('tableBrowser.pending.cancel') }}
         </CommonButton>
         <CommonButton

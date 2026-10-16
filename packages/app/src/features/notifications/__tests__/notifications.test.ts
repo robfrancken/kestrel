@@ -3,6 +3,7 @@ import type { SuiteNotification } from '@suite/contracts';
 import { PROJECT_IDS } from '@suite/mock-core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { PRIMARY_BUTTON } from '#app/shared/components/__tests__/buttons';
 import {
   byTestId,
   CONNECTION_IDS,
@@ -94,6 +95,18 @@ describe('the notifications bell', () => {
     expect(open).toHaveBeenCalledWith(expect.stringContaining('shell/openTimeline'), { external: false });
     expect(count()).toBe('');
     expect(app.mock.state.notifications.find((n) => n.id === 'ntf_seed_30')?.read).toBe(true);
+  });
+
+  it('draws entries on hairline rows with the unread count as a pill, and no default button', async () => {
+    const mounted = await mount();
+    app = mounted.app;
+    await openList();
+    const list = byTestId('notifications.list');
+    expect(list?.querySelectorAll(PRIMARY_BUTTON)).toHaveLength(0);
+    expect(byTestId('notifications.item.ntf_seed_30')?.parentElement?.className).toContain(
+      'border-line-faint',
+    );
+    expect(byTestId('notifications.bell.count')?.className).toContain('rounded-full');
   });
 
   it('marks everything read', async () => {

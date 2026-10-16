@@ -8,7 +8,7 @@ export class OpenAnything {
   readonly list: Locator;
 
   constructor(readonly page: Page) {
-    this.dialog = page.getByTestId('openAnything.dialog');
+    this.dialog = page.getByTestId('openAnything');
     this.input = page.getByTestId('openAnything.input');
     this.list = page.getByTestId('openAnything.list');
   }

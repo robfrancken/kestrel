@@ -2,7 +2,6 @@
 import { Download, ExternalLink, RefreshCw } from '@lucide/vue';
 import type { LedgerEntry } from '@suite/contracts';
 import {
-  CommonBadge,
   CommonButton,
   CommonTable,
   CommonTableBody,
@@ -15,6 +14,7 @@ import { onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
+import StatusPill from '#app/shared/components/StatusPill.vue';
 import { useCore, useShell, useShellInternal } from '#app/shell/use-shell';
 import { hostPort, ownerLink, ownerOf, useLedger } from '../composables/ledger';
 
@@ -93,7 +93,7 @@ async function exportLedger(): Promise<void> {
 
 <template>
   <div class="flex flex-col gap-6" data-testid="network.section">
-    <p class="text-sm" data-testid="network.intro">{{ t('network.intro') }}</p>
+    <p class="text-text-2 text-sm" data-testid="network.intro">{{ t('network.intro') }}</p>
 
     <div class="flex gap-2">
       <CommonButton variant="outline" :disabled="loading" data-testid="network.refresh" @click="refresh()">
@@ -105,11 +105,7 @@ async function exportLedger(): Promise<void> {
     </div>
 
     <ErrorBlock v-if="error" :error="error" :title="t('network.loadFailed')" />
-    <p
-      v-else-if="!loading && rows.length === 0"
-      class="text-muted-foreground text-sm"
-      data-testid="network.empty"
-    >
+    <p v-else-if="!loading && rows.length === 0" class="text-text-2 text-sm" data-testid="network.empty">
       {{ t('network.empty') }}
     </p>
 
@@ -119,7 +115,7 @@ async function exportLedger(): Promise<void> {
       class="flex flex-col gap-2"
       :data-testid="`network.group.${group.id}`"
     >
-      <h4 class="font-medium">{{ group.label }}</h4>
+      <h4 class="text-text text-sm font-medium">{{ group.label }}</h4>
       <div class="overflow-x-auto">
         <CommonTable>
           <CommonTableHeader>
@@ -147,12 +143,11 @@ async function exportLedger(): Promise<void> {
               <CommonTableCell class="text-right tabular-nums">{{ row.count }}</CommonTableCell>
               <CommonTableCell class="text-right tabular-nums">{{ row.blocked }}</CommonTableCell>
               <CommonTableCell>
-                <CommonBadge
-                  :variant="row.allowed ? 'secondary' : 'destructive'"
+                <StatusPill
+                  :tone="row.allowed ? 'success' : 'danger'"
+                  :label="row.allowed ? t('network.allowed') : t('network.notAllowed')"
                   data-testid="network.row.status"
-                >
-                  {{ row.allowed ? t('network.allowed') : t('network.notAllowed') }}
-                </CommonBadge>
+                />
               </CommonTableCell>
               <CommonTableCell>
                 <CommonButton

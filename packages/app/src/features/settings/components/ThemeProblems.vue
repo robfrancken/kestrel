@@ -22,7 +22,7 @@ const line = (problem: ThemeProblem): string => {
 
 <template>
   <ul class="flex flex-col gap-1 text-xs" :data-testid="testid">
-    <li v-for="(problem, index) in problems" :key="index" class="text-muted-foreground">
+    <li v-for="(problem, index) in problems" :key="index" class="text-text-2">
       {{ line(problem) }}
     </li>
   </ul>

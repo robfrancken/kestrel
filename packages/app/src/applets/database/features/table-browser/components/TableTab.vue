@@ -215,14 +215,14 @@ onBeforeUnmount(() => {
       </DataGrid>
       <div
         v-if="controller.loading.value"
-        class="text-muted-foreground bg-background/80 absolute top-0 right-0 flex items-center gap-2 p-2 text-xs"
+        class="text-text-2 bg-background/80 absolute top-0 right-0 flex items-center gap-2 p-2 text-xs"
         data-testid="tableBrowser.loading"
       >
         <CommonSpinner class="size-3" />
         {{ t('tableBrowser.tab.loading') }}
       </div>
     </div>
-    <div class="flex items-center justify-between gap-2 border-t px-2 py-1">
+    <div class="flex items-center justify-between gap-2 border-line border-t px-2 py-1">
       <StatusLine :controller="controller" />
       <CommonBadge
         v-if="notEditable === 'readOnly'"

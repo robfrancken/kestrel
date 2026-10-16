@@ -24,6 +24,7 @@
     },
     "section": {
       "general": "General",
+      "appearance": "Appearance",
       "editor": "Editor",
       "grid": "Data grid",
       "connections": "Connections",

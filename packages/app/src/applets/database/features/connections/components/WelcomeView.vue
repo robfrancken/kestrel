@@ -31,6 +31,7 @@ const welcomeEntries = useMenuEntries('welcomeActions', (failure) => (menuFailur
 const now = shallowRef(new Date());
 
 const rows = computed(() => layoutTree(store.connections, store.groups, tree.collapsed, tree.query));
+const isEmpty = computed(() => store.connections.length === 0 && store.groups.length === 0);
 const groupChoices = computed(() => [...store.groups].sort((a, b) => a.name.localeCompare(b.name)));
 
 onMounted(() => {
@@ -66,8 +67,12 @@ function drop(target: TreeRow, position: DropPosition): void {
   <div class="flex min-h-0 flex-1 justify-center overflow-auto p-6" data-testid="connections.welcome">
     <div class="flex w-full max-w-3xl flex-col gap-4">
       <header class="flex flex-wrap items-center gap-2">
-        <h1 class="mr-auto text-lg font-semibold">{{ t('database.fullTitle') }}</h1>
-        <CommonButton data-testid="connections.welcome.new" @click="create()">
+        <h1 class="text-title mr-auto font-semibold">{{ t('database.fullTitle') }}</h1>
+        <CommonButton
+          :variant="isEmpty ? 'outline' : 'default'"
+          data-testid="connections.welcome.new"
+          @click="create()"
+        >
           <Plus class="size-3.5" />{{ t('connections.welcome.new') }}
           <ShortcutHint command-id="connections.new" />
         </CommonButton>
@@ -107,10 +112,10 @@ function drop(target: TreeRow, position: DropPosition): void {
       <ProjectSection @open="open" />
 
       <div class="relative">
-        <Search class="text-muted-foreground absolute top-1/2 left-2 size-3.5 -translate-y-1/2" />
+        <Search class="text-text-3 absolute top-1/2 left-2.5 size-[13px] -translate-y-1/2" />
         <CommonInput
           v-model="tree.query"
-          class="pl-7"
+          class="h-[var(--suite-row-height)] pl-8"
           type="search"
           :placeholder="t('connections.welcome.search')"
           :aria-label="t('connections.welcome.search')"
@@ -119,19 +124,12 @@ function drop(target: TreeRow, position: DropPosition): void {
       </div>
 
       <EmptyState
-        v-if="store.connections.length === 0 && store.groups.length === 0"
+        v-if="isEmpty"
         :title="t('connections.welcome.emptyTitle')"
         :description="t('connections.welcome.emptyBody')"
-      >
-        <CommonButton data-testid="connections.welcome.emptyNew" @click="create()">{{
-          t('connections.welcome.new')
-        }}</CommonButton>
-      </EmptyState>
-      <p
-        v-else-if="rows.length === 0"
-        class="text-muted-foreground text-sm"
-        data-testid="connections.tree.noMatches"
-      >
+        :action="{ label: t('connections.welcome.new'), commandId: 'connections.new' }"
+      />
+      <p v-else-if="rows.length === 0" class="text-text-3 text-sm" data-testid="connections.tree.noMatches">
         {{ t('connections.welcome.noMatches') }}
       </p>
       <ConnectionTree

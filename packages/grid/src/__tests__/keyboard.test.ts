@@ -11,6 +11,7 @@ import { makeColumns, makeSource, render, rowCanvasTop, useGridHarness } from '.
 useGridHarness();
 
 const HEADER_HEIGHT = gridMetrics(12, 'compact').headerHeight;
+const ROW_HEIGHT = gridMetrics(12, 'compact').rowHeight;
 
 const key = (k: string, mods: Partial<Omit<KeyInput, 'key'>> = {}): KeyInput => ({
   key: k,
@@ -227,8 +228,8 @@ describe('<DataGrid> keyboard', () => {
     await press('ArrowDown', { ctrlKey: true });
     expect(changes(wrapper).at(-1)?.active).toEqual({ row: 9_999, column: 'c0' });
     const element = viewport.element as HTMLElement;
-    // The header + 10,000 rows × 24 px − a 240 px viewport.
-    expect(element.scrollTop).toBe(HEADER_HEIGHT + 10_000 * 24 - 240);
+    // The header + 10,000 rows × the row height − a 240 px viewport.
+    expect(element.scrollTop).toBe(HEADER_HEIGHT + 10_000 * ROW_HEIGHT - 240);
   });
 
   it('Mod+A selects everything', async () => {
@@ -321,7 +322,7 @@ describe('<DataGrid> keyboard', () => {
 
 describe('<DataGrid> keyboard past the browser height cap (C2 fix G4)', () => {
   const HEADER = HEADER_HEIGHT;
-  const ROW = 24;
+  const ROW = ROW_HEIGHT;
 
   async function setup() {
     vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');

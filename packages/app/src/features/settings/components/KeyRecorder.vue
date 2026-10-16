@@ -32,7 +32,7 @@ function onKeyDown(event: KeyboardEvent): void {
     tabindex="0"
     role="textbox"
     :aria-label="t('settings.keymap.recorderLabel')"
-    class="border-ring bg-muted text-muted-foreground focus-visible:ring-ring rounded-md border border-dashed px-2 py-1 text-xs outline-none focus-visible:ring-2"
+    class="border-accent-ring bg-accent-soft text-text-2 focus-visible:ring-ring flex h-[var(--suite-control-height)] items-center rounded-md border border-dashed px-2 text-xs outline-none focus-visible:ring-2"
     data-testid="settings.keymap.recorder"
     @keydown="onKeyDown"
   >

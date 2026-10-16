@@ -139,9 +139,13 @@ async function start(): Promise<void> {
             @click="ui.close()"
             >{{ t('transfer.cancel') }}</CommonButton
           >
-          <CommonButton type="submit" :disabled="!canStart" data-testid="transfer.sqlFile.start">{{
-            t('transfer.sqlFile.start')
-          }}</CommonButton>
+          <CommonButton
+            type="submit"
+            variant="default"
+            :disabled="!canStart"
+            data-testid="transfer.sqlFile.start"
+            >{{ t('transfer.sqlFile.start') }}</CommonButton
+          >
         </CommonDialogFooter>
       </form>
     </CommonDialogContent>

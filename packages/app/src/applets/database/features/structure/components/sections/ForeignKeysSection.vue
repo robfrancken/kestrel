@@ -264,7 +264,9 @@ function remove(fk: ForeignKeyDraft): void {
     </template>
 
     <section v-if="structure.referencedBy.length > 0" data-testid="structure.referencedBy">
-      <h3 class="mb-1 px-2 text-sm font-medium">{{ t('structure.foreignKeys.referencedBy') }}</h3>
+      <h3 class="mb-1 px-2 text-text-3 text-caption font-semibold tracking-[0.06em] uppercase">
+        {{ t('structure.foreignKeys.referencedBy') }}
+      </h3>
       <ul class="px-2 font-mono text-xs">
         <li v-for="ref in structure.referencedBy" :key="`${ref.table}.${ref.name}`">
           {{

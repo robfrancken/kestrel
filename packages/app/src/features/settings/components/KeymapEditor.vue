@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonBadge, CommonButton, CommonInput, CommonKbd } from '@suite/ui-kit';
+import { CommonButton, CommonInput, CommonKbd } from '@suite/ui-kit';
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -109,13 +109,13 @@ const testid = (row: KeymapRow, part: string): string => `settings.keymap.row.${
         {{ t('settings.keymap.resetAll') }}
       </CommonButton>
     </div>
-    <p v-if="error" role="alert" class="text-destructive text-xs" data-testid="settings.keymap.error">
+    <p v-if="error" role="alert" class="text-danger text-xs" data-testid="settings.keymap.error">
       {{ error }}
     </p>
     <div
       v-if="pending"
       role="alert"
-      class="border-destructive/50 bg-destructive/5 flex flex-col gap-2 rounded-md border p-3"
+      class="bg-danger-soft text-danger flex flex-col gap-2 rounded-md p-3 text-sm"
       data-testid="settings.keymap.conflict"
     >
       <p>
@@ -128,18 +128,18 @@ const testid = (row: KeymapRow, part: string): string => `settings.keymap.row.${
         }}
       </p>
       <div class="flex gap-2">
-        <CommonButton data-testid="settings.keymap.reassign" @click="reassign()">
+        <CommonButton variant="default" data-testid="settings.keymap.reassign" @click="reassign()">
           {{ t('settings.keymap.reassign', { command: titleOf(pending.id) }) }}
         </CommonButton>
-        <CommonButton variant="ghost" data-testid="settings.keymap.cancel" @click="pending = null">
+        <CommonButton variant="outline" data-testid="settings.keymap.cancel" @click="pending = null">
           {{ t('settings.keymap.cancel') }}
         </CommonButton>
       </div>
     </div>
-    <p v-if="shown.length === 0" class="text-muted-foreground" data-testid="settings.keymap.empty">
+    <p v-if="shown.length === 0" class="text-text-2 text-sm" data-testid="settings.keymap.empty">
       {{ t('settings.keymap.empty') }}
     </p>
-    <ul class="flex flex-col divide-y" :aria-label="t('settings.section.keymap')">
+    <ul class="divide-line-faint flex flex-col divide-y" :aria-label="t('settings.section.keymap')">
       <li
         v-for="row in shown"
         :key="row.id"
@@ -148,16 +148,13 @@ const testid = (row: KeymapRow, part: string): string => `settings.keymap.row.${
         :data-command="row.id"
       >
         <div class="flex min-w-0 flex-col">
-          <span class="truncate">
-            <span
-              v-if="row.category"
-              class="text-muted-foreground mr-1"
-              :data-testid="testid(row, 'category')"
+          <span class="text-text truncate text-sm">
+            <span v-if="row.category" class="text-text-2 mr-1" :data-testid="testid(row, 'category')"
               >{{ t('settings.keymap.category', { category: label(row.category) }) }}
             </span>
             <span :data-testid="testid(row, 'title')">{{ label(row.title) }}</span>
           </span>
-          <span class="text-muted-foreground font-mono text-xs">{{ row.id }}</span>
+          <span class="text-text-3 font-mono text-xs">{{ row.id }}</span>
         </div>
         <div class="flex items-center gap-2">
           <KeyRecorder
@@ -168,14 +165,15 @@ const testid = (row: KeymapRow, part: string): string => `settings.keymap.row.${
           />
           <span v-else :data-testid="testid(row, 'binding')">
             <CommonKbd v-if="row.binding">{{ row.binding }}</CommonKbd>
-            <span v-else class="text-muted-foreground text-xs">{{ t('settings.keymap.notBound') }}</span>
+            <span v-else class="text-text-3 text-xs">{{ t('settings.keymap.notBound') }}</span>
           </span>
-          <CommonBadge
-            :variant="row.source === 'user' ? 'default' : 'secondary'"
+          <span
+            :class="row.source === 'user' ? 'text-text' : 'text-text-3'"
+            class="text-xs"
             :data-testid="testid(row, 'source')"
           >
             {{ t(`settings.keymap.source.${row.source}`) }}
-          </CommonBadge>
+          </span>
           <CommonButton
             variant="ghost"
             :aria-label="t('settings.keymap.recordLabel', { command: label(row.title) })"
@@ -205,7 +203,7 @@ const testid = (row: KeymapRow, part: string): string => `settings.keymap.row.${
         </div>
         <div
           v-if="row.conflicts.length > 0"
-          class="text-destructive col-span-2 flex items-center gap-2 text-xs"
+          class="text-danger col-span-2 flex items-center gap-2 text-xs"
           :data-testid="testid(row, 'conflict')"
         >
           <span>{{ t('settings.keymap.alsoBound', { others: names(row.conflicts) }) }}</span>

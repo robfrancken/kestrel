@@ -1,6 +1,7 @@
 import type { PromptRequest } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { PRIMARY_BUTTON } from '#app/shared/components/__tests__/buttons';
 import {
   byTestId,
   click,
@@ -175,6 +176,28 @@ describe('confirm prompt: the safety ladder (F3)', () => {
     for (const id of ['summary', 'source', 'preview', 'typed', 'typedExplanation'])
       expect(byTestId(`projects.confirm.${id}`), id).toBeNull();
     expect((byTestId('projects.confirm.run') as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
+describe('prompt dialogs: one confirming button (D4)', () => {
+  it('the confirm prompt confirms with the soft destructive button and has no default one', async () => {
+    app = await mountProjects();
+    void ask();
+    const dialog = await waitFor('projects.confirm');
+    expect(byTestId('projects.confirm.run')?.getAttribute('data-variant')).toBe('destructive');
+    expect(dialog.querySelectorAll(PRIMARY_BUTTON)).toHaveLength(0);
+    await click('projects.confirm.cancel');
+  });
+
+  it('the Server-secret prompt has one default button', async () => {
+    app = await mountProjects();
+    const server = app.mock.state.savedServers.get(SAVED_SERVER_IDS.shopProd);
+    if (server) server.auth = 'password';
+    void app.shell.core.client.servers.test({ id: SAVED_SERVER_IDS.shopProd }).catch(() => undefined);
+    const dialog = await waitFor('projects.prompt.secret');
+    expect(dialog.querySelectorAll(PRIMARY_BUTTON)).toHaveLength(1);
+    expect(byTestId('projects.prompt.secret.submit')?.matches(PRIMARY_BUTTON)).toBe(true);
+    await click('projects.prompt.secret.cancel');
   });
 });
 

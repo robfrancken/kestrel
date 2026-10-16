@@ -139,7 +139,7 @@ const testId = computed(() => `tableBrowser.filters.value.${props.condition.id}`
       @keydown.enter.prevent="emit('apply')"
     />
     <template v-if="shape === 'range'">
-      <span class="text-muted-foreground text-xs">{{ t('tableBrowser.filters.and') }}</span>
+      <span class="text-text-2 text-xs">{{ t('tableBrowser.filters.and') }}</span>
       <CommonInput
         :model-value="second"
         class="h-7 w-40"
