@@ -130,7 +130,7 @@ function onKey(event: KeyboardEvent): void {
       </CommonButton>
       <div class="text-text-2 text-data flex shrink-0 items-center gap-2 px-2 tabular-nums">
         <template v-if="running">
-          <CommonSpinner class="size-3.5" />
+          <CommonSpinner class="size-3.5" aria-hidden="true" />
           <span role="status" data-testid="query.results.progress">
             {{
               liveRows === null

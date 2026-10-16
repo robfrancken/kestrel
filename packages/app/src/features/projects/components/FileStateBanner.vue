@@ -47,7 +47,6 @@ const save = (): Promise<unknown> =>
   </div>
   <div
     v-else-if="project.fileState === 'absent'"
-    role="status"
     class="flex items-center gap-2"
     :class="[CALLOUT, TONE.warning]"
     data-tone="warning"

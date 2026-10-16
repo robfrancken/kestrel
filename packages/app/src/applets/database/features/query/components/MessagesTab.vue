@@ -50,7 +50,7 @@ function details(m: StatementMessage): string[] {
       >
         <div class="flex items-center gap-2">
           <!-- The running statement's spinner turns, except under reduced motion (ruling R20). -->
-          <CommonSpinner v-if="m.status === 'running'" class="size-4 shrink-0" />
+          <CommonSpinner v-if="m.status === 'running'" class="size-4 shrink-0" aria-hidden="true" />
           <component
             :is="ICONS[m.status]"
             v-else

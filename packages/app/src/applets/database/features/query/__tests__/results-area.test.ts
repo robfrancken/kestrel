@@ -49,6 +49,8 @@ describe('results area', () => {
     expect(spinner.exists()).toBe(true);
     // CommonSpinner turns, except under reduced motion (design language §7 item 5).
     expect(spinner.classes()).toContain('animate-spin');
+    // The progress text is the live region; the spinner's own "Loading" stays out of the accessibility tree.
+    expect(spinner.attributes('aria-hidden')).toBe('true');
     expect(text(w.get('[data-testid="query.results.progress"]'))).toBe(catalog.query.results.running);
   });
 

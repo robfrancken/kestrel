@@ -62,6 +62,8 @@ describe('running indicator', () => {
     const wrapper = mount(MessagesTab, { props: { tab }, global: { plugins: [i18n] } });
     const running = wrapper.get('[data-testid="query.messages.row.1"]');
     expect(running.find('svg[role="status"]').classes()).toContain('animate-spin');
+    // The text says it; the spinner's own "Loading" stays out of the accessibility tree.
+    expect(running.find('svg[role="status"]').attributes('aria-hidden')).toBe('true');
     expect(running.text()).toContain(catalog.query.messages.status.running);
     expect(wrapper.get('[data-testid="query.messages.row.0"]').find('[role="status"]').exists()).toBe(false);
     wrapper.unmount();
