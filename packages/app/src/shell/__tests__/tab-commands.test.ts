@@ -68,4 +68,21 @@ describe('tab commands', () => {
     await app.shell.commands.execute('app.closeAllTabs');
     expect(titles(app)).toEqual([]);
   });
+
+  // Database 1.x §6.1 (WP 10.4): Cancel in a tab's close prompt stops a bulk close.
+  it('stop at the first tab that refuses to close', async () => {
+    const opened = await withTabs(4);
+    app = opened.app;
+    const [a, b, , d] = opened.ids as [string, string, string, string];
+    app.shell.tabs.update(b, { payload: { text: '1', locked: true } });
+    await app.shell.commands.execute('app.closeTabsToRight', { tabId: a });
+    expect(titles(app)).toEqual(['n0', 'n1', 'n2', 'n3']);
+    await app.shell.commands.execute('app.closeOtherTabs', { tabId: d });
+    expect(titles(app)).toEqual(['n1', 'n2', 'n3']);
+    await app.shell.commands.execute('app.closeAllTabs');
+    expect(titles(app)).toEqual(['n1', 'n2', 'n3']);
+    app.shell.tabs.update(b, { payload: { text: '1' } });
+    await app.shell.commands.execute('app.closeAllTabs');
+    expect(titles(app)).toEqual([]);
+  });
 });

@@ -1,7 +1,7 @@
 import type { MenuId, MenuModel, MenuModelItem } from '@suite/contracts';
 
 import type { Registry } from '../shell/registry';
-import type { ContextKeys } from '../shell/types';
+import type { ContextKeys, MenuContext, MenuContribution } from '../shell/types';
 import type { CommandRegistry } from './commands';
 import { toAccelerator, type Keymap, type Platform } from './keybindings';
 
@@ -29,6 +29,27 @@ const TRAILING_ROLES: Partial<Record<MenuId, string[]>> = {
   'app.help': ['-', 'about'],
 };
 
+/**
+ * The contributions to `menu` that show in `context`: their command is registered and active in the applet on screen,
+ * and their `when` agrees. Sorted by group, then order.
+ */
+export function menuContributions(
+  menus: readonly MenuContribution[],
+  commands: Pick<CommandRegistry, 'exists' | 'inScope'>,
+  menu: MenuId,
+  context: MenuContext,
+): MenuContribution[] {
+  return menus
+    .filter(
+      (m) =>
+        m.menu === menu &&
+        commands.exists(m.command) &&
+        commands.inScope(m.command) &&
+        (m.when?.(context) ?? true),
+    )
+    .sort((a, b) => (a.group ?? '').localeCompare(b.group ?? '') || (a.order ?? 0) - (b.order ?? 0));
+}
+
 const roleItems = (roles: string[]): MenuModelItem[] =>
   roles.map((role) => (role === '-' ? { type: 'separator' } : { type: 'role', role }));
 
@@ -44,15 +65,7 @@ export function buildMenuModel(deps: {
   return {
     menus: APP_MENUS.flatMap((menu) => {
       const roles = roleItems(ROLES[menu] ?? []);
-      const entries = registry.menus
-        .filter(
-          (m) =>
-            m.menu === menu &&
-            commands.exists(m.command) &&
-            commands.inScope(m.command) &&
-            (m.when?.(context) ?? true),
-        )
-        .sort((a, b) => (a.group ?? '').localeCompare(b.group ?? '') || (a.order ?? 0) - (b.order ?? 0));
+      const entries = menuContributions(registry.menus, commands, menu, context);
       const items: MenuModelItem[] = [...roles];
       let group: string | undefined;
       for (const entry of entries) {
