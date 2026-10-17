@@ -142,6 +142,16 @@ describe('preConnectProblems', () => {
       { field: 'preConnect.env.9LIVES', reason: 'invalidName' },
       { field: 'preConnect.env.A-B', reason: 'invalidName' },
     ]);
+    // SUITE_DB_* are the connection's own values, which win: a variable of that name would show but never run.
+    expect(
+      preConnectProblems(
+        command({ env: { SUITE_DB_HOST: 'x', suite_db_password: 'y', SUITE_DBX: 'z' } }),
+        'linux',
+      ),
+    ).toEqual([
+      { field: 'preConnect.env.SUITE_DB_HOST', reason: 'reservedName' },
+      { field: 'preConnect.env.suite_db_password', reason: 'reservedName' },
+    ]);
     const proto = Object.fromEntries([['__proto__', 'x']]) as Record<string, string>;
     expect(preConnectProblems(command({ env: proto }), 'linux')).toEqual([
       { field: 'preConnect.env.__proto__', reason: 'invalidName' },

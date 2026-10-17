@@ -24,13 +24,10 @@ export interface RuntimeConnector {
   /** The params of now; the query runner's cancel connection connects with them directly, so it runs no startup SQL. */
   params(database: string | null): Promise<ConnectParams>;
   /**
-   * A driver session for a database, signed in with the current credentials; after AUTH_FAILED it renews a
-   * pre-connect command's output at most once and retries once (database 1.x §7.1).
-   */
-  connect(database: string | null, signal: AbortSignal): Promise<DriverSession>;
-  /**
-   * A new session's driver (database 1.x §7.3, startup.ts): `connect`, then the connection's startup SQL, then
-   * read-only again at level readOnly. Every session of the runtime opens through it, reconnects included.
+   * A new session's driver (database 1.x §7.3, startup.ts): a connect signed in with the current credentials (after
+   * AUTH_FAILED it renews a pre-connect command's output at most once and retries once, §7.1), then the connection's
+   * startup SQL, then read-only again at level readOnly. Every session of the runtime opens through it, reconnects
+   * included.
    */
   openSession(key: InternalSessionKey, database: string | null, signal: AbortSignal): Promise<DriverSession>;
   /** Whether sessions are read-only now: the connection's effective level, read when it's asked (SAFE-3). */

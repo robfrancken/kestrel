@@ -200,6 +200,8 @@ describe('the pre-connect command', () => {
       ['MY-VAR', 'Use letters, digits and underscores'],
       ['DB_PASSWORD', 'Not stored encrypted: let the tool sign in itself'],
       ['VAULT_TOKEN', 'Not stored encrypted: let the tool sign in itself'],
+      ['SUITE_DB_HOST', "Reserved for the connection's own values"],
+      ['suite_db_password', "Reserved for the connection's own values"],
       ['AWS_PROFILE', ''],
     ] as const) {
       await type(input('connections.form.preConnect.env.0.name'), name);

@@ -401,10 +401,17 @@ test.describe('startup SQL and the pre-connect command on Postgres', () => {
 
         await expectNotInPlainText(page, dataDir, canary);
       } finally {
-        const saved = (await core.connections.list()).connections.find((c) => c.name === 'pre-connect');
-        if (saved) await core.connections.close({ id: saved.id }).catch(() => undefined);
-        await runSql(core, admin.id, `DROP ROLE IF EXISTS "${role}"`, asAdmin);
-        rmSync(secrets, { recursive: true, force: true });
+        // Each clean-up runs whatever the one before it threw.
+        try {
+          const saved = (await core.connections.list()).connections.find((c) => c.name === 'pre-connect');
+          if (saved) await core.connections.close({ id: saved.id }).catch(() => undefined);
+        } finally {
+          try {
+            await runSql(core, admin.id, `DROP ROLE IF EXISTS "${role}"`, asAdmin);
+          } finally {
+            rmSync(secrets, { recursive: true, force: true });
+          }
+        }
       }
     },
   );

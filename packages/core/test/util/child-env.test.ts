@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 
-import { childEnvironment } from '#core/util/child-env';
+import { childEnvironment, INHERITED_SECRETS } from '#core/util/child-env';
 
 describe('childEnvironment', () => {
   it('drops the inherited secrets and keeps the rest', () => {
@@ -14,6 +14,10 @@ describe('childEnvironment', () => {
       PATH: '/x',
       PGPASSWORD: 'own',
     });
+  });
+
+  it('keeps its list of secrets read-only (checked by the type checker)', () => {
+    expectTypeOf(INHERITED_SECRETS).toEqualTypeOf<readonly string[]>();
   });
 
   it('leaves the base untouched', () => {

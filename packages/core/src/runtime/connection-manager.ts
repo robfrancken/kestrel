@@ -263,7 +263,6 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
       const connector: RuntimeConnector = {
         readOnly: readOnlyNow,
         params: (database) => paramsFor(database, signInNow()),
-        connect,
         // §7.3: the startup SQL runs on every session the runtime opens; a failure on meta fails this opening.
         openSession: createSessionOpener({
           config,

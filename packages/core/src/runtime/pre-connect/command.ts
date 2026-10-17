@@ -29,6 +29,7 @@ export type PreConnectProblemReason =
   | 'batchFile' // Windows .cmd / .bat
   | 'invalidName'
   | 'secretName' // looks secret, and variables aren't stored encrypted
+  | 'reservedName' // SUITE_DB_*: the connection's own values, which win over it
   | 'outOfRange';
 
 export interface PreConnectProblem {
@@ -83,9 +84,14 @@ function valueProblem(text: string, max: number): PreConnectProblemReason | null
   return text.includes('\0') ? 'invalidCharacters' : null;
 }
 
+/** The variables a run sets from the connection (SUITE_DB_HOST…); Windows names ignore case, so any case. */
+const RESERVED_NAME = /^SUITE_DB_/i;
+
 function envProblem(name: string, value: string): PreConnectProblemReason | null {
   // `__proto__` matches the pattern but would set a prototype wherever an object is built by assignment.
   if (!ENV_NAME_PATTERN.test(name) || name === '__proto__') return 'invalidName';
+  // The confirmation would show a value the program never gets.
+  if (RESERVED_NAME.test(name)) return 'reservedName';
   if (SECRET_NAME_PATTERN.test(name)) return 'secretName';
   return valueProblem(value, PRE_CONNECT_LIMITS.envValue);
 }
@@ -99,8 +105,8 @@ function cwdProblem(cwd: string, platform: NodeJS.Platform): PreConnectProblemRe
 
 /**
  * Save-time problems, without the file system (§7.4 row 7): the command is absolute or a bare name, never a Windows
- * batch file; the folder is absolute; variable names are well-formed and don't look secret. The schema's limits are
- * checked again for callers that skip it.
+ * batch file; the folder is absolute; variable names are well-formed, not SUITE_DB_*, and don't look secret. The
+ * schema's limits are checked again for callers that skip it.
  */
 export function preConnectProblems(
   command: PreConnectCommand,

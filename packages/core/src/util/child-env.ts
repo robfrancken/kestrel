@@ -1,5 +1,5 @@
 /** Variables a child process must never inherit from the core's own environment. */
-export const INHERITED_SECRETS = ['PGPASSWORD', 'PGPASSFILE', 'MYSQL_PWD'];
+export const INHERITED_SECRETS: readonly string[] = ['PGPASSWORD', 'PGPASSFILE', 'MYSQL_PWD'];
 
 /**
  * A child process's environment: `base` (the core's own) without the inherited secrets, plus `extra` (which wins).

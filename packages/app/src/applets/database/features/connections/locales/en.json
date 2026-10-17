@@ -158,6 +158,7 @@
       "folder": "Enter a full path",
       "envName": "Use letters, digits and underscores",
       "envSecret": "Not stored encrypted: let the tool sign in itself",
+      "envReserved": "Reserved for the connection's own values",
       "envDuplicate": "This name is already used"
     },
     "secret": {

@@ -11,11 +11,11 @@ export interface OutputCredentials {
   user: string | null;
 }
 
-/** Only these keys are read; anything else in the object is ignored. */
+/** Only these keys are read; anything else in the object is ignored. A null user is none. */
 const CredentialsSchema = z.object({
   password: z.string().min(1),
-  user: z.string().optional(),
-  username: z.string().optional(),
+  user: z.string().nullish(),
+  username: z.string().nullish(),
 });
 
 const LINE_END = /\r?\n/;
@@ -44,14 +44,14 @@ function readCredentials(stdout: string): { password: string; user: string | nul
       : CredentialsSchema.safeParse((value as { data?: unknown }).data);
   const parsed = top.success ? top.data : nested?.success ? nested.data : null;
   if (!parsed) return null;
-  // An empty user is no user.
+  // An empty or null user is no user.
   return { password: parsed.password, user: parsed.user || parsed.username || null };
 }
 
 /**
  * The password (and user) in `stdout`: 'password' takes the first line without its ending; 'credentials' a JSON
- * object with a non-empty string `password` and an optional `user` or `username` (`user` wins), at the top level or
- * under `data`; 'none' reads nothing. Empty or unreadable output → TOOL_FAILED, never echoing it.
+ * object with a non-empty string `password` and an optional `user` or `username` (`user` wins; null is none), at the
+ * top level or under `data`; 'none' reads nothing. Empty or unreadable output → TOOL_FAILED, never echoing it.
  */
 export function parseOutput(stdout: string, mode: PreConnectCommand['output']): OutputCredentials {
   if (mode === 'none') return { password: null, user: null };

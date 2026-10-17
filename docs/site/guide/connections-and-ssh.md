@@ -131,7 +131,7 @@ Turn on **Run a command before connecting**, under **Startup**, to run a program
   While the command provides the password, the password field says **Provided by the pre-connect command**. A saved password is kept, but not used.
 
 - **Timeout:** 1 to 300 seconds, 30 by default. **Folder:** where the program runs, your home folder by default.
-- **Environment:** extra variables for the program, such as `AWS_PROFILE`, `VAULT_ADDR` or `KUBECONFIG`. Names that look secret (containing `password`, `secret`, `token`, `credential`, `private_key`…) are refused, because variables aren't stored encrypted: let the tool sign in itself. The program also gets `SUITE_DB_ENGINE`, `SUITE_DB_HOST`, `SUITE_DB_PORT`, `SUITE_DB_USER` and `SUITE_DB_NAME`, and never the `PGPASSWORD`, `PGPASSFILE` or `MYSQL_PWD` of your own environment.
+- **Environment:** extra variables for the program, such as `AWS_PROFILE`, `VAULT_ADDR` or `KUBECONFIG`. Names that look secret (containing `password`, `secret`, `token`, `credential`, `private_key`…) are refused, because variables aren't stored encrypted: let the tool sign in itself. The program also gets `SUITE_DB_ENGINE`, `SUITE_DB_HOST`, `SUITE_DB_PORT`, `SUITE_DB_USER` and `SUITE_DB_NAME` (so names starting with `SUITE_DB_` are reserved for those), and never the `PGPASSWORD`, `PGPASSFILE` or `MYSQL_PWD` of your own environment.
 
 **When it runs:** when the connection opens, before any SSH tunnel; the opening dialog says **Running the pre-connect command…**, and **Cancel** stops it. **Test** runs it as its first step, **Pre-connect command**, and shows the path it found. It runs once per opening, and again when a new session (a new tab, a reconnect) is refused because the credentials expired: once per session, and not within 30 seconds of the last run. That's how a 15-minute token renews itself. Backups and restores run it for fresh credentials, because their tools can't retry.
 
@@ -142,7 +142,7 @@ Turn on **Run a command before connecting**, under **Startup**, to run a program
 The command is never exported to a connection file, and an import never sets one. **Duplicate** copies it.
 
 ::: warning Windows
-Only programs (`.exe` and `.com` files) run, directly. Batch files (`.cmd` and `.bat`) are refused, because they need a shell: that includes the Azure CLI (`az`) and the Google Cloud CLI (`gcloud`) on Windows, so those examples work on macOS and Linux only in this version. For a PowerShell script, set **Command** to `powershell.exe` and the arguments to `-File` and the script's path.
+Only programs (`.exe` and `.com` files) run, directly. Batch files (`.cmd` and `.bat`) are refused, because they need a shell: that includes the Azure CLI (`az`) and the Google Cloud CLI (`gcloud`) on Windows, so those examples work on macOS and Linux only in this version. For a PowerShell script, set **Command** to `powershell.exe` and the arguments to `-File` and the script's path. A full path needs a drive letter (`C:\tools\token.exe`): network and device paths (`\\server\share\…`, `\\?\…`) and paths without a drive letter (`\tools\token.exe`) are refused, for the command and the folder.
 :::
 
 ### Examples

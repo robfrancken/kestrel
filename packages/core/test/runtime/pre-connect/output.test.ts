@@ -91,6 +91,15 @@ describe('parseOutput: as user and password', () => {
     expect(parseOutput('{"password":"p"}', 'credentials')).toEqual({ password: 'p', user: null });
   });
 
+  it('reads a null user or username as none', () => {
+    expect(parseOutput('{"password":"p","user":null}', 'credentials')).toEqual({ password: 'p', user: null });
+    expect(parseOutput('{"password":"p","user":null,"username":"b"}', 'credentials').user).toBe('b');
+    expect(parseOutput('{"data":{"password":"p","username":null}}', 'credentials')).toEqual({
+      password: 'p',
+      user: null,
+    });
+  });
+
   it('fails on empty or blank output', () => {
     for (const stdout of ['', ' \r\n\t']) {
       const error = thrown(() => parseOutput(stdout, 'credentials'));

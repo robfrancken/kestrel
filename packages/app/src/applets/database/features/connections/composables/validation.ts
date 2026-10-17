@@ -42,6 +42,8 @@ function envErrors(rows: readonly EnvRow[]): ValidationErrors {
       if (row.value !== '') errors[key] = 'connections.validation.required';
     } else if (!ENV_NAME_PATTERN.test(row.name) || row.name === '__proto__')
       errors[key] = 'connections.validation.envName';
+    // The connection's own SUITE_DB_* values win over a variable of that name, in any case.
+    else if (/^SUITE_DB_/i.test(row.name)) errors[key] = 'connections.validation.envReserved';
     else if (SECRET_NAME_PATTERN.test(row.name)) errors[key] = 'connections.validation.envSecret';
     else if (rows.slice(0, index).some((other) => other.name === row.name))
       errors[key] = 'connections.validation.envDuplicate';
