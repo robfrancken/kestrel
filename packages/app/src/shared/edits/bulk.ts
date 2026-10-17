@@ -44,11 +44,12 @@ export function stageOnRows(
   store.editMany(rows.flatMap((row) => entries.map(([column, value]) => ({ row, column, value }))));
 }
 
+/** The parts of a table's structure the unique check reads. */
+type UniqueSource = Pick<TableStructure, 'primaryKey' | 'uniques' | 'indexes'>;
+
 /** Table column names that can't take one value on several rows: the primary key, single-column uniques and
  *  single-column unique indexes (expression indexes excluded). */
-export function uniqueColumns(
-  structure: Pick<TableStructure, 'primaryKey' | 'uniques' | 'indexes'> | null,
-): ReadonlySet<string> {
+export function uniqueColumns(structure: UniqueSource | null): ReadonlySet<string> {
   const names = new Set<string>(structure?.primaryKey ?? []);
   for (const unique of structure?.uniques ?? []) {
     const [only] = unique.columns;
@@ -95,7 +96,7 @@ function allValues(store: EditStore, rows: readonly number[]): Map<string, BulkV
 export function createActiveRowBulk(input: {
   store: EditStore;
   selected: { rows: number[]; total: number };
-  structure: TableStructure | null;
+  structure: UniqueSource | null;
   /** The owner's key columns (table names): unique by definition, blocked even before the structure is known. */
   keyColumns?: readonly string[];
   /** Checked again when values are set: the owner may have stopped allowing edits (a page loading). */
@@ -139,7 +140,7 @@ export interface BulkLoadInput {
   store: EditStore;
   source: Pick<RowSource, 'rowCount' | 'ensureRange' | 'getRow'>;
   selected: { rows: number[]; total: number };
-  structure: TableStructure | null;
+  structure: UniqueSource | null;
   /** The owner's key columns (table names). */
   keyColumns?: readonly string[];
   canEdit: () => boolean;
