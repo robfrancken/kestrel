@@ -87,5 +87,17 @@ export function watchToasts(app: TestApp): { kind: string; title: string; descri
   return shown;
 }
 
+/** When the app sent each request for a core method (the typed client is a proxy, so the transport is watched). */
+export function watchMethod(app: TestApp, method: string): number[] {
+  const sent: number[] = [];
+  const transport = app.transport();
+  const send = transport.send.bind(transport);
+  transport.send = (message) => {
+    if (message.t === 'req' && message.method === method) sent.push(Date.now());
+    send(message);
+  };
+  return sent;
+}
+
 /** A second window's client on the same mock core, for changes made elsewhere. */
 export const otherWindow = (app: TestApp) => app.mock.createClient();

@@ -1,7 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { useScratchpadsStore, type ScratchpadRef } from '../stores/scratchpads';
-import { mountCode, otherWindow, PROJECT_IDS, settle, until, watchToasts, type TestApp } from './helpers';
+import { AUTOSAVE_MS, useScratchpadsStore, type ScratchpadRef } from '../stores/scratchpads';
+import {
+  mountCode,
+  otherWindow,
+  PROJECT_IDS,
+  settle,
+  until,
+  watchMethod,
+  watchToasts,
+  type TestApp,
+} from './helpers';
 
 // Run-code C4 task 2, Review Focus 3: no lost keystrokes. Personal scratchpads save 500 ms after the last edit, a
 // pending save is flushed before anything leaves the text behind, a failed save keeps the text, and a shared
@@ -27,17 +36,20 @@ const savedCode = async (id: string): Promise<string> =>
   (await otherWindow(app as TestApp).code.scratchpads.get({ id })).code;
 
 describe('autosave', () => {
-  it('saves a personal scratchpad 500 ms after the last edit', async () => {
+  it('saves a personal scratchpad once, 500 ms after the last edit', async () => {
     app = await mountCode();
     const store = useScratchpadsStore();
     const ref = await personal('users');
+    const updates = watchMethod(app, 'code.scratchpads.update');
     store.editCode(ref, 'return 1;');
-    await settle(200);
+    await settle(100);
     store.editCode(ref, 'return 12;');
-    await settle(300);
-    expect(await savedCode(ref.scratchpadId)).toBe('User::latest()->first();');
+    const lastEdit = Date.now();
     expect(store.dirty(ref)).toBe(true);
     await until(() => !store.dirty(ref));
+    // A busy machine can only make the save later, never earlier.
+    expect(updates).toHaveLength(1);
+    expect((updates[0] ?? 0) - lastEdit).toBeGreaterThanOrEqual(AUTOSAVE_MS - 20);
     expect(await savedCode(ref.scratchpadId)).toBe('return 12;');
     expect(store.text(ref)).toBe('return 12;');
   });
