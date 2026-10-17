@@ -24,6 +24,8 @@ export {
 export { default as ReviewDialog } from './ReviewDialog.vue';
 export { createReview, type ReviewController, type ReviewLabels } from './review';
 export { validateStaged, type EditWarning } from './validate';
+export { fetchRows, MAX_SELECTED_ROWS, selectedRows } from './selection';
+export { bulkValues, createActiveRowBulk, stageOnRows, uniqueColumns } from './bulk';
 
 const stores = new Map<string, EditStore>();
 

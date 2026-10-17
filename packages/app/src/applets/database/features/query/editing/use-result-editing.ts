@@ -14,6 +14,8 @@ import {
   createReview,
   disposeEditStore,
   editStoreFor,
+  fetchRows,
+  selectedRows as rowsOf,
   type CommitOutcome,
   type EditColumn,
   type EditStore,
@@ -84,7 +86,6 @@ export interface ResultEditing {
   dispose(): void;
 }
 
-const MAX_SELECTED_ROWS = 10_000;
 const controllers = new Map<string, ResultEditing>();
 
 /** The editing controller of a result, if one was created. */
@@ -191,9 +192,7 @@ function createResultEditing(ctx: FeatureContext, tabId: string, view: ResultVie
 
   /** Fetches the source rows among `rows` (the store reads a row's original values when it first changes). */
   async function fetched(rows: number[]): Promise<void> {
-    const inSource = rows.filter((row) => row < source.value.rowCount.value);
-    if (inSource.length === 0) return;
-    await source.value.ensureRange(Math.min(...inSource), Math.max(...inSource) + 1);
+    await fetchRows(source.value, rows);
   }
 
   function after<T>(result: T): T {
@@ -202,12 +201,7 @@ function createResultEditing(ctx: FeatureContext, tabId: string, view: ResultVie
   }
 
   function selectedRows(): number[] {
-    const rows = new Set<number>();
-    for (const range of selection.value.ranges)
-      for (let row = range.rowStart; row < range.rowEnd && rows.size < MAX_SELECTED_ROWS; row++)
-        rows.add(row);
-    if (rows.size === 0 && selection.value.active) rows.add(selection.value.active.row);
-    return [...rows].sort((a, b) => a - b);
+    return rowsOf(selection.value.ranges, selection.value.active).rows;
   }
 
   /** A row of the result, in column order, from the values the database returned (table column names). */

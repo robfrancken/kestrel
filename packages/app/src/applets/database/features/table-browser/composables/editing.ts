@@ -2,6 +2,7 @@ import type { CellValue, EditValue, FilterOperator, RowRange } from '@suite/cont
 import type { GridColumn, GridMenuItem, GridTarget } from '@suite/grid';
 import { shallowRef, type ShallowRef } from 'vue';
 
+import { fetchRows, selectedRows as rowsOf } from '#app/shared/edits';
 import { referencedRowTarget } from '#app/shared/foreign-keys';
 import type { FeatureContext } from '#app/shell/types';
 import type { TableTabController } from '../stores/table-tabs';
@@ -46,8 +47,6 @@ export interface TableEditing {
   publishActiveRow(): void;
 }
 
-const MAX_SELECTED_ROWS = 10_000;
-
 export function createEditing(ctx: FeatureContext, controller: TableTabController): TableEditing {
   const selection = shallowRef<Selection>({ ranges: [], active: null });
   const t = (key: string, params?: Record<string, unknown>): string => ctx.i18n.t(key, params);
@@ -65,10 +64,7 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
   /** Fetches the source rows among `rows` (the store reads a row's original values when it first changes). */
   async function fetched(rows: number[]): Promise<void> {
     const source = controller.source.value;
-    if (!source) return;
-    const inSource = rows.filter((row) => row < source.rowCount.value);
-    if (inSource.length === 0) return;
-    await source.ensureRange(Math.min(...inSource), Math.max(...inSource) + 1);
+    if (source) await fetchRows(source, rows);
   }
 
   function after<T>(result: T): T {
@@ -267,12 +263,7 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
       return items;
     },
     selectedRows() {
-      const rows = new Set<number>();
-      for (const range of selection.value.ranges)
-        for (let row = range.rowStart; row < range.rowEnd && rows.size < MAX_SELECTED_ROWS; row++)
-          rows.add(row);
-      if (rows.size === 0 && selection.value.active) rows.add(selection.value.active.row);
-      return [...rows].sort((a, b) => a - b);
+      return rowsOf(selection.value.ranges, selection.value.active).rows;
     },
     addRow() {
       if (!canEdit()) return null;

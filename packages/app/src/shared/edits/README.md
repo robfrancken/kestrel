@@ -57,3 +57,27 @@ const review = createReview(session); // open, loading, busy, review, error; sta
   values), `inserted` (temporary id → real key and values), `deleted`. The owner then reloads its rows.
 - `failed`: everything stays staged and the dialog shows the `SuiteError` in `ErrorBlock`.
 - `ReviewDialog` takes its text as `labels` (shared code has no locale catalog), like the grid.
+
+## Selected rows and bulk edit (database 1.x §4, DATA-14)
+
+```ts
+import { createActiveRowBulk, fetchRows, selectedRows } from '../shared/edits';
+
+const selected = selectedRows(selection.ranges, selection.active); // { rows: ≤ 10,000 sorted, total }
+await fetchRows(source, selected.rows); // one ensureRange over the rows' span, before the store reads them
+activeRow.set({ …, bulk: createActiveRowBulk({ store, selected, structure, canEdit }) });
+```
+
+- `selectedRows` merges overlapping ranges, lists at most `MAX_SELECTED_ROWS` (10,000) and counts the rest. With
+  no range it is the active row. Both grid owners use it for duplicate, delete and bulk edit.
+- `bulkValues(store, rows, column)` is `{ same: true, value }` when every row has the same value (staged values
+  applied, inserted rows included; a staged DEFAULT differs from NULL), else `{ same: false }`.
+- `stageOnRows(store, rows, values)` stages the values on every row through `editMany`: one undo step, one
+  `RowChange` per row (an `UPDATE … WHERE <key>` for a source row, the value in an inserted row's `INSERT`).
+- `uniqueColumns(structure)` is the table's column names that can't take one value on several rows: the primary
+  key, single-column unique constraints and single-column unique indexes (expression indexes are left out). A column
+  of a composite unique key stays editable: the database decides at commit, and its error keeps everything staged.
+- `createActiveRowBulk` is the `ActiveRowBulk` (shell types, 02 §9.3) an owner publishes for two or more selected
+  rows: `rows` without those marked for deletion, `skipped.deleted` and `skipped.overLimit`, `valueOf` memoised per
+  store state, `blocked(key)` by the column's table name (so an aliased result column is still blocked), and
+  `setValues` staging on every row except in blocked columns, and nothing once `canEdit()` says no.

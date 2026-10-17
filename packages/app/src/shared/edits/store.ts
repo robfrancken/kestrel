@@ -218,7 +218,10 @@ export function createEditStore(options: EditStoreOptions): EditStore {
     const source = current.originals.get(row) ?? options.row(row);
     if (!source) return undefined;
     const staged = current.updates.get(row);
-    return new Map(columns.map((c, i) => [c.key, staged?.get(c.key) ?? source[i] ?? null]));
+    // `has`, not `??`: a staged NULL is a value.
+    return new Map(
+      columns.map((c, i) => [c.key, staged?.has(c.key) ? (staged.get(c.key) ?? null) : (source[i] ?? null)]),
+    );
   }
 
   const store: EditStore = {
