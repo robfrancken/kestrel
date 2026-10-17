@@ -25,6 +25,7 @@ export type PreConnectProblemReason =
   | 'tooMany'
   | 'invalidCharacters' // NUL, or a line break in the command
   | 'notAbsolute' // a path that isn't absolute (a command may also be a bare name)
+  | 'networkPath' // Windows UNC or device path
   | 'batchFile' // Windows .cmd / .bat
   | 'invalidName'
   | 'secretName' // looks secret, and variables aren't stored encrypted
@@ -51,10 +52,17 @@ const POWERSHELL_SCRIPT = /\.ps1[. ]*$/i;
 const PROGRAM_FILE = /\.(exe|com)$/i;
 const PROGRAM_EXTENSIONS = ['.exe', '.com'];
 
-/** POSIX `/…`; Windows a drive path (`C:\…`, `C:/…`) or UNC (`\\server\share…`), never rooted without a drive. */
+/** POSIX `/…`; Windows a drive path (`C:\…`, `C:/…`) only: never rooted without a drive, never UNC. */
 function isAbsolute(file: string, platform: NodeJS.Platform): boolean {
-  return platform === 'win32' ? /^[A-Za-z]:[\\/]|^\\\\[^\\/]+[\\/][^\\/]/.test(file) : file.startsWith('/');
+  return platform === 'win32' ? /^[A-Za-z]:[\\/]/.test(file) : file.startsWith('/');
 }
+
+/**
+ * Windows UNC and device paths (`\\server\share`, `\\?\…`, `\\.\…`). Refused before any file system call: checking one
+ * opens an SMB connection (and can leak NTLM credentials) before the user has approved anything.
+ */
+const isNetworkPath = (file: string, platform: NodeJS.Platform): boolean =>
+  platform === 'win32' && /^[\\/]{2}/.test(file);
 
 /** Bare names carry no separator; on Windows `:` counts (`C:aws` is drive-relative). */
 const hasSeparator = (name: string, platform: NodeJS.Platform): boolean =>
@@ -64,6 +72,7 @@ function commandProblem(text: string, platform: NodeJS.Platform): PreConnectProb
   if (text === '') return 'required';
   if (text.length > PRE_CONNECT_LIMITS.command) return 'tooLong';
   if (/[\0\r\n]/.test(text)) return 'invalidCharacters';
+  if (isNetworkPath(text, platform)) return 'networkPath';
   if (platform === 'win32' && BATCH_FILE.test(text)) return 'batchFile';
   if (!isAbsolute(text, platform) && hasSeparator(text, platform)) return 'notAbsolute';
   return null;
@@ -82,7 +91,10 @@ function envProblem(name: string, value: string): PreConnectProblemReason | null
 }
 
 function cwdProblem(cwd: string, platform: NodeJS.Platform): PreConnectProblemReason | null {
-  return valueProblem(cwd, PRE_CONNECT_LIMITS.cwd) ?? (isAbsolute(cwd, platform) ? null : 'notAbsolute');
+  const problem = valueProblem(cwd, PRE_CONNECT_LIMITS.cwd);
+  if (problem) return problem;
+  if (isNetworkPath(cwd, platform)) return 'networkPath';
+  return isAbsolute(cwd, platform) ? null : 'notAbsolute';
 }
 
 /**
@@ -128,7 +140,7 @@ const powershellHint = (script: string) =>
  * The program's absolute path. Windows runs only .exe and .com files, as libuv does without a shell: a batch file
  * needs cmd.exe (amendment 2) and a PowerShell script powershell.exe (§7.4 row 6).
  */
-function resolveProgram(name: string, deps: BuildDeps): string {
+function resolveProgram(name: string, deps: BuildDeps, pathEnv: string): string {
   const windows = deps.platform === 'win32';
   if (isAbsolute(name, deps.platform)) {
     if (windows && POWERSHELL_SCRIPT.test(name))
@@ -138,11 +150,10 @@ function resolveProgram(name: string, deps: BuildDeps): string {
       throw toolNotFound(`${name} isn't a program`, 'Enter the full path to its .exe or .com file.');
     return name;
   }
-  const search = { pathEnv: deps.pathEnv, platform: deps.platform, fs: deps.fs };
-  const found = windows
-    ? which(name, { ...search, extensions: PROGRAM_EXTENSIONS })
-    : which(name, { ...search, extraDirs: GUI_EXTRA_DIRS(deps.home) });
-  if (found) return found;
+  // The child's own PATH (absolute folders only), so the program is the one the child would find itself.
+  const search = { pathEnv, platform: deps.platform, fs: deps.fs };
+  const found = which(name, windows ? { ...search, extensions: PROGRAM_EXTENSIONS } : search);
+  if (found !== null && isAbsolute(found, deps.platform)) return found;
   if (windows) {
     const batch = which(name, { ...search, extensions: ['.cmd', '.bat'] });
     if (batch)
@@ -155,7 +166,7 @@ function resolveProgram(name: string, deps: BuildDeps): string {
   throw toolNotFound(`${name} could not be found`);
 }
 
-interface BuildDeps {
+export interface BuildDeps {
   platform: NodeJS.Platform;
   pathEnv: string | undefined;
   home: string;
@@ -218,18 +229,21 @@ export function buildInvocation(
       data: { phase: 'preConnect', field: 'preConnect.cwd' },
     });
 
-  const program = resolveProgram(command.command, deps);
+  // §7.5: tools spawn helpers, so the child's PATH gets the extra folders too. Only absolute folders: a relative
+  // (or Windows drive-relative) one would find programs in whatever folder the child or its helpers run in.
+  const delimiter = windows ? ';' : ':';
+  const dirs = [...(deps.pathEnv ?? '').split(delimiter), ...(windows ? [] : GUI_EXTRA_DIRS(deps.home))]
+    .map((dir) => (windows ? dir.replace(/^"(.*)"$/, '$1') : dir)) // Windows allows quoted entries
+    .filter((dir) => isAbsolute(dir, deps.platform));
+  const pathEnv = [...new Set(dirs)].join(delimiter);
+
+  const program = resolveProgram(command.command, deps, pathEnv);
 
   const dbEnv: Record<string, string> = { SUITE_DB_ENGINE: config.engine };
   if (values.host !== null) dbEnv.SUITE_DB_HOST = values.host;
   if (values.port !== null) dbEnv.SUITE_DB_PORT = values.port;
   if (values.user !== null) dbEnv.SUITE_DB_USER = values.user;
   if (values.database !== null) dbEnv.SUITE_DB_NAME = values.database;
-
-  // §7.5: tools spawn helpers, so the child's PATH gets the extra folders too.
-  const delimiter = windows ? ';' : ':';
-  const dirs = [...(deps.pathEnv ?? '').split(delimiter), ...(windows ? [] : GUI_EXTRA_DIRS(deps.home))];
-  const pathEnv = [...new Set(dirs.filter(Boolean))].join(delimiter);
 
   return {
     program,
@@ -244,11 +258,28 @@ export function buildInvocation(
 }
 
 /**
- * The key of the user's approval (amendment 2): SHA-256 of canonical JSON over what runs — program, arguments, the
- * environment it is given (`dbEnv` winning, names sorted), folder and output mode. Not the PATH, not the timeout.
+ * The variables the program is given on top of what it inherits: the user's, with SUITE_DB_* winning. Windows names
+ * ignore case, so there a SUITE_DB_* variable also replaces a user variable that differs only in case. The approval
+ * hash and the spawn both use this, so what was approved is exactly what runs.
  */
-export function invocationHash(invocation: Invocation): string {
-  const env = Object.entries({ ...invocation.env, ...invocation.dbEnv }).sort(([a], [b]) => (a < b ? -1 : 1));
+export function invocationEnvironment(
+  invocation: Invocation,
+  platform: NodeJS.Platform = process.platform,
+): Record<string, string> {
+  const fold = (name: string) => (platform === 'win32' ? name.toUpperCase() : name);
+  const builtIn = new Set(Object.keys(invocation.dbEnv).map(fold));
+  const user = Object.entries(invocation.env).filter(([name]) => !builtIn.has(fold(name)));
+  return Object.fromEntries([...user, ...Object.entries(invocation.dbEnv)]);
+}
+
+/**
+ * The key of the user's approval (amendment 2): SHA-256 of canonical JSON over what runs — program, arguments,
+ * `invocationEnvironment` (names sorted), folder and output mode. Not the PATH, not the timeout.
+ */
+export function invocationHash(invocation: Invocation, platform: NodeJS.Platform = process.platform): string {
+  const env = Object.entries(invocationEnvironment(invocation, platform)).sort(([a], [b]) =>
+    a < b ? -1 : 1,
+  );
   const canonical = JSON.stringify([
     invocation.program,
     invocation.args,

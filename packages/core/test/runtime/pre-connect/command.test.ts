@@ -5,6 +5,7 @@ import { isSuiteError, type PreConnectCommand, type SuiteError } from '@suite/co
 import {
   GUI_EXTRA_DIRS,
   buildInvocation,
+  invocationEnvironment,
   invocationHash,
   preConnectProblems,
   type Invocation,
@@ -14,10 +15,10 @@ import {
 
 const HOME = '/home/ada';
 
-const fakeFs = (files: string[], dirs: string[] = [HOME]) => ({
-  isFile: (file: string) => files.includes(file),
+const fakeFs = (files: string[], dirs: string[] = [HOME], touched: string[] = []) => ({
+  isFile: (file: string) => (touched.push(file), files.includes(file)),
   list: () => [],
-  isDirectory: (dir: string) => dirs.includes(dir),
+  isDirectory: (dir: string) => (touched.push(dir), dirs.includes(dir)),
 });
 
 const config = {
@@ -70,7 +71,6 @@ describe('preConnectProblems', () => {
     expect(preConnectProblems(command({ command: 'aws' }), 'linux')).toEqual([]);
     expect(preConnectProblems(command({ command: 'C:\\tools\\aws.exe' }), 'win32')).toEqual([]);
     expect(preConnectProblems(command({ command: 'C:/tools/aws.exe' }), 'win32')).toEqual([]);
-    expect(preConnectProblems(command({ command: '\\\\server\\share\\aws.exe' }), 'win32')).toEqual([]);
     expect(preConnectProblems(command({ command: 'az' }), 'win32')).toEqual([]);
   });
 
@@ -86,6 +86,26 @@ describe('preConnectProblems', () => {
     expect(preConnectProblems(command({ command: 'C:aws.exe' }), 'win32')).toEqual(notAbsolute);
     // A POSIX path means nothing on Windows.
     expect(preConnectProblems(command({ command: '/usr/bin/aws' }), 'win32')).toEqual(notAbsolute);
+  });
+
+  it('refuses Windows network and device paths', () => {
+    const paths = [
+      '\\\\server\\share\\aws.exe',
+      '//server/share/aws.exe',
+      '\\\\?\\C:\\tools\\aws.exe',
+      '\\\\.\\C:\\tools\\aws.exe',
+      '\\\\?\\UNC\\server\\share\\aws.exe',
+    ];
+    for (const file of paths) {
+      expect(preConnectProblems(command({ command: file }), 'win32'), file).toEqual([
+        { field: 'preConnect.command', reason: 'networkPath' },
+      ]);
+      expect(preConnectProblems(command({ cwd: file }), 'win32'), file).toEqual([
+        { field: 'preConnect.cwd', reason: 'networkPath' },
+      ]);
+    }
+    // Off Windows, a leading // is just an absolute path.
+    expect(preConnectProblems(command({ command: '//usr/bin/aws', cwd: '//srv' }), 'linux')).toEqual([]);
   });
 
   it('treats a backslash as an ordinary character off Windows', () => {
@@ -309,6 +329,16 @@ describe('buildInvocation: the program', () => {
     });
   });
 
+  it('never takes a program from a relative PATH entry', () => {
+    const deps = { ...posix(['aws', 'bin/aws', '/usr/bin/aws']), pathEnv: '.:bin:/usr/bin' };
+    expect(buildInvocation(config, command(), deps).program).toBe('/usr/bin/aws');
+    const relativeOnly = { ...posix(['aws', 'bin/aws', '~/bin/aws']), pathEnv: '.:bin:~/bin' };
+    expect(thrown(() => buildInvocation(config, command(), relativeOnly))).toMatchObject({
+      code: 'TOOL_NOT_FOUND',
+      data: { phase: 'preConnect' },
+    });
+  });
+
   it('refuses what save refuses, for callers that skip it', () => {
     const error = thrown(() =>
       buildInvocation(config, command({ command: 'bin/aws' }), posix(['/usr/bin/bin/aws'])),
@@ -329,6 +359,36 @@ describe('buildInvocation: Windows', () => {
     expect(buildInvocation(config, command({ command: 'az' }), windows(['C:\\bin\\az.com'])).program).toBe(
       'C:\\bin\\az.com',
     );
+  });
+
+  it('never takes a program from a relative or drive-relative PATH entry', () => {
+    const files = ['az.exe', 'C:az.exe', 'bin\\az.exe', 'C:\\bin\\az.exe'];
+    const deps = { ...windows(files), pathEnv: '.;C:;bin;C:\\bin' };
+    expect(buildInvocation(config, command({ command: 'az' }), deps).program).toBe('C:\\bin\\az.exe');
+    const relativeOnly = { ...windows(['az.exe', 'C:az.exe', 'bin\\az.exe']), pathEnv: '.;C:;bin' };
+    expect(thrown(() => buildInvocation(config, command({ command: 'az' }), relativeOnly))).toMatchObject({
+      code: 'TOOL_NOT_FOUND',
+      data: { phase: 'preConnect' },
+    });
+  });
+
+  it('refuses a network path before touching the file system', () => {
+    for (const patch of [
+      { command: '\\\\attacker\\share\\az.exe' },
+      { command: 'az', cwd: '\\\\attacker\\share' },
+      { command: '\\\\?\\C:\\tools\\az.exe' },
+    ]) {
+      const touched: string[] = [];
+      const deps = { ...windows([]), fs: fakeFs(['C:\\tools\\az.exe'], ['C:\\Users\\ada'], touched) };
+      expect(
+        thrown(() => buildInvocation(config, command(patch), deps)),
+        JSON.stringify(patch),
+      ).toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { phase: 'preConnect' },
+      });
+      expect(touched, JSON.stringify(patch)).toEqual([]);
+    }
   });
 
   it('never searches the macOS and Linux extra folders', () => {
@@ -446,6 +506,20 @@ describe('buildInvocation: folder and environment', () => {
     expect(buildInvocation(config, command(), noPath).pathEnv).toBe(extra.join(':'));
   });
 
+  it("drops PATH entries that aren't absolute, so helpers never resolve against the folder", () => {
+    const deps = { ...posix(), platform: 'linux' as NodeJS.Platform, pathEnv: '.:bin:/usr/bin::~/bin:/bin' };
+    expect(buildInvocation(config, command(), deps).pathEnv).toBe(
+      ['/usr/bin', '/bin', ...GUI_EXTRA_DIRS(HOME)].join(':'),
+    );
+    const win = {
+      ...windows(['C:\\bin\\az.exe']),
+      pathEnv: '.;C:;bin;\\x;C:\\bin;D:/tools;\\\\srv\\share\\bin;"C:\\Program Files\\x"',
+    };
+    expect(buildInvocation(config, command({ command: 'az' }), win).pathEnv).toBe(
+      'C:\\bin;D:/tools;C:\\Program Files\\x',
+    );
+  });
+
   it('leaves the Windows PATH without the extra folders', () => {
     const invocation = buildInvocation(config, command({ command: 'az' }), windows(['C:\\tools\\az.exe']));
     expect(invocation.pathEnv).toBe('C:\\tools;C:\\bin');
@@ -459,6 +533,45 @@ describe('buildInvocation: folder and environment', () => {
     );
     expect(invocation.timeoutMs).toBe(120_000);
     expect(invocation.output).toBe('credentials');
+  });
+});
+
+describe('invocationEnvironment', () => {
+  const invocation = (env: Record<string, string>): Invocation => ({
+    program: '/usr/bin/aws',
+    args: [],
+    env,
+    dbEnv: { SUITE_DB_HOST: 'db.example.com', SUITE_DB_PORT: '5432' },
+    pathEnv: '/usr/bin',
+    cwd: HOME,
+    output: 'none',
+    timeoutMs: 30_000,
+  });
+
+  it("is the user's variables with SUITE_DB_* winning", () => {
+    expect(
+      invocationEnvironment(invocation({ AWS_PROFILE: 'dev', SUITE_DB_HOST: 'spoofed' }), 'linux'),
+    ).toEqual({
+      AWS_PROFILE: 'dev',
+      SUITE_DB_HOST: 'db.example.com',
+      SUITE_DB_PORT: '5432',
+    });
+  });
+
+  it('replaces a user variable equal ignoring case on Windows only', () => {
+    const cased = invocation({ suite_db_host: 'spoofed', Suite_Db_Port: '1', AWS_PROFILE: 'dev' });
+    expect(invocationEnvironment(cased, 'win32')).toEqual({
+      AWS_PROFILE: 'dev',
+      SUITE_DB_HOST: 'db.example.com',
+      SUITE_DB_PORT: '5432',
+    });
+    expect(invocationEnvironment(cased, 'darwin')).toEqual({
+      suite_db_host: 'spoofed',
+      Suite_Db_Port: '1',
+      AWS_PROFILE: 'dev',
+      SUITE_DB_HOST: 'db.example.com',
+      SUITE_DB_PORT: '5432',
+    });
   });
 });
 
@@ -507,7 +620,11 @@ describe('invocationHash', () => {
 
   it('hashes what runs: a SUITE_DB_* variable wins over a same-named user variable', () => {
     const shadowed = { ...base, env: { ...base.env, SUITE_DB_HOST: 'spoofed' } };
-    expect(invocationHash(shadowed)).toBe(hash);
+    expect(invocationHash(shadowed, 'linux')).toBe(invocationHash(base, 'linux'));
+    // Windows names ignore case, so a differently cased user variable is shadowed there too.
+    const cased = { ...base, env: { ...base.env, suite_db_host: 'spoofed' } };
+    expect(invocationHash(cased, 'win32')).toBe(invocationHash(base, 'win32'));
+    expect(invocationHash(cased, 'linux')).not.toBe(invocationHash(base, 'linux'));
   });
 
   it('changes when the configured destination or the timeout-free command changes, through buildInvocation', () => {
