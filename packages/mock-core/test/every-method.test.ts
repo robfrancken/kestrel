@@ -377,6 +377,15 @@ describe('every RPC method', () => {
     );
     await call('themes.remove', () => core.themes.remove({ id: 'custom:midnight' }));
     await call('themes.reveal', () => core.themes.reveal());
+    // sqlFiles: UNSUPPORTED until WP 10.4 implements them.
+    const unsupported = async (method: CoreMethodName, run: () => Promise<unknown>) =>
+      expect(call(method, run), method).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+    const sqlFile = '/mock/project/queries/orders.sql';
+    await unsupported('sqlFiles.read', () => core.sqlFiles.read({ path: sqlFile }));
+    await unsupported('sqlFiles.write', () =>
+      core.sqlFiles.write({ path: sqlFile, text: 'select 1;\n', encoding: 'utf8', eol: 'lf', expect: 'new' }),
+    );
+    await unsupported('sqlFiles.stat', () => core.sqlFiles.stat({ paths: [sqlFile] }));
     await call('egress.ledger', () => core.egress.ledger());
     await call('egress.export', () => core.egress.export({ filePath: '/tmp/ledger.json' }));
     const codeProject = await core.projects.create({ rootPath: '/Users/dev/Code/shop' });

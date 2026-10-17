@@ -185,7 +185,8 @@ export interface PreviewRequiredData {
 /** A deep link to one item (§5.2) in an approval, a timeline event or a notification: ids only, never a payload. */
 export const ItemLinkSchema = z.string().min(1).max(2048);
 
-const sha256Hex = z.string().regex(/^[0-9a-f]{64}$/);
+/** A SHA-256 digest as lowercase hex: approval payloads here, SQL file versions in sql-files.ts. */
+export const Sha256HexSchema = z.string().regex(/^[0-9a-f]{64}$/);
 const summary = z.string().min(1).max(4000);
 
 export const RiskClassSchema = z.enum(RISK_CLASSES);
@@ -248,7 +249,7 @@ export const ApprovalRequestSchema = z.object({
   riskClass: RiskClassSchema,
   target: z.string().min(1),
   context: ApprovalContextSchema,
-  previewHash: sha256Hex.optional(),
+  previewHash: Sha256HexSchema.optional(),
   summary,
   link: ItemLinkSchema.optional(),
 });
@@ -257,7 +258,7 @@ export const PreviewRegistrationSchema = z.object({
   applet: AppletIdSchema,
   riskClass: RiskClassSchema,
   target: z.string().min(1),
-  payloadHash: sha256Hex,
+  payloadHash: Sha256HexSchema,
   summary,
 });
 

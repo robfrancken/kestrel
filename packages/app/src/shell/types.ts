@@ -72,6 +72,11 @@ export interface TabTypeDefinition<P> {
   /** e.g. pending edits → ask. */
   canClose?(tab: TabOf<P>): boolean | Promise<boolean>;
   onClose?(tab: TabOf<P>): void | Promise<void>;
+  // Database 1.x §6.2 (WP 10.4): file-backed tabs.
+  /** Reactive. `modified` shows the tab strip's dot; `description` is its tooltip (a file's path). */
+  status?(tab: TabOf<P>): { modified: boolean; description?: string } | null;
+  /** `workspace.hydrate` keeps the tab even when `startup.restoreTabs` is off (unsaved file text). */
+  restoreAlways?(tab: TabOf<P>): boolean;
 }
 
 export interface CommandDefinition<A> {
@@ -378,6 +383,21 @@ export interface ActiveRow {
   foreignKeyLookup?(columnKey: string): ForeignKeyLookup | null;
   /** Foreign keys that point at this row's table; [] when none. */
   referencedBy?(): readonly RowReference[];
+  // Database 1.x §4.2 (WP 10.2): bulk edit.
+  /** Present when two or more rows are selected in an editable grid. */
+  bulk?: ActiveRowBulk;
+}
+
+/** The selected rows of an editable grid, edited together in row detail (database 1.x §4.2). */
+export interface ActiveRowBulk {
+  /** At most 10,000; rows marked for deletion are left out. */
+  readonly rows: readonly number[];
+  readonly skipped: { deleted: number; overLimit: number };
+  valueOf(columnKey: string): { same: true; value: CellValue } | { same: false };
+  /** 'unique': a primary key or single-column unique key, which can't take one value on several rows. */
+  blocked(columnKey: string): 'unique' | null;
+  /** Stages the values on every row, as one undo step. */
+  setValues(values: Record<string, EditValue>): void;
 }
 
 /** Searches the table a foreign key references, for the picker (database 1.x §3.3). */

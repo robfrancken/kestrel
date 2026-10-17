@@ -2,9 +2,10 @@ import type { CellValue, EditValue, ObjectRef } from '@suite/contracts';
 import type { GridMenuItem } from '@suite/grid';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
-import type { ActiveRow, ForeignKeyLookup, ForeignKeyOption, RowReference } from '../types';
+import type { ActiveRow, ActiveRowBulk, ForeignKeyLookup, ForeignKeyOption, RowReference } from '../types';
 
-// Database 1.x §3.3 (WP 10.1): the foreign-key members of the active row, checked by `pnpm typecheck`.
+// Database 1.x §3.3 (WP 10.1) and §4.2 (WP 10.2): the foreign-key and bulk members of the active row, checked by
+// `pnpm typecheck`.
 
 const customers: ObjectRef = {
   connectionId: 'c1',
@@ -78,5 +79,57 @@ describe('ActiveRow (database 1.x §3.3)', () => {
       run: () => undefined,
     };
     expect(item.type === 'item' && item.title).toBe('orders_customer_id_fkey');
+  });
+});
+
+describe('ActiveRow.bulk (database 1.x §4.2)', () => {
+  it('edits the selected rows together: mixed values, unique columns and one undo step', () => {
+    const staged: Record<string, EditValue>[] = [];
+    const bulk: ActiveRowBulk = {
+      rows: [0, 1, 2, 5],
+      skipped: { deleted: 2, overLimit: 0 },
+      valueOf: (columnKey) => (columnKey === 'status' ? { same: true, value: 'paid' } : { same: false }),
+      blocked: (columnKey) => (columnKey === 'id' ? 'unique' : null),
+      setValues: (values) => staged.push(values),
+    };
+    const row: ActiveRow = {
+      source: 'result',
+      tabId: 't1',
+      resultId: 'r1',
+      columns: [],
+      rowIndex: 5,
+      values: [],
+      editable: true,
+      bulk,
+    };
+    row.bulk?.setValues({ status: 'sent', note: null });
+    expect(staged).toEqual([{ status: 'sent', note: null }]);
+    expect(row.bulk?.valueOf('status')).toEqual({ same: true, value: 'paid' });
+    expect(row.bulk?.valueOf('note')).toEqual({ same: false });
+    expect(row.bulk?.blocked('id')).toBe('unique');
+    expect(row.bulk?.blocked('status')).toBeNull();
+
+    expectTypeOf<ActiveRowBulk['valueOf']>().returns.toEqualTypeOf<
+      { same: true; value: CellValue } | { same: false }
+    >();
+    expectTypeOf<ActiveRowBulk['blocked']>().returns.toEqualTypeOf<'unique' | null>();
+    expectTypeOf<ActiveRowBulk['rows']>().toEqualTypeOf<readonly number[]>();
+    expectTypeOf<ActiveRowBulk['skipped']>().toEqualTypeOf<{ deleted: number; overLimit: number }>();
+    expectTypeOf<ActiveRowBulk['setValues']>().toEqualTypeOf<(values: Record<string, EditValue>) => void>();
+    // Optional: one selected row, or a grid that can't be edited, publishes none.
+    expectTypeOf<ActiveRow['bulk']>().toEqualTypeOf<ActiveRowBulk | undefined>();
+  });
+
+  it('keeps the rows read-only for the panel', () => {
+    const bulk: ActiveRowBulk = {
+      rows: [3, 4],
+      skipped: { deleted: 0, overLimit: 2_000 },
+      valueOf: () => ({ same: false }),
+      blocked: () => null,
+      setValues: () => undefined,
+    };
+    // @ts-expect-error rows are the owner's: the panel can't replace them
+    bulk.rows = [];
+    expect(bulk.skipped.overLimit).toBe(2_000);
   });
 });
