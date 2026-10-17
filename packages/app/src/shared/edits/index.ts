@@ -25,14 +25,23 @@ export { default as ReviewDialog } from './ReviewDialog.vue';
 export { createReview, type ReviewController, type ReviewLabels } from './review';
 export { validateStaged, type EditWarning } from './validate';
 export { fetchRows, MAX_SELECTED_ROWS, selectedRows } from './selection';
-export { bulkValues, createActiveRowBulk, stageOnRows, uniqueColumns } from './bulk';
+export {
+  bulkValues,
+  createActiveRowBulk,
+  createBulkLoader,
+  stageOnRows,
+  uniqueColumns,
+  type BulkLoadInput,
+} from './bulk';
 export {
   addableRows,
+  displayOrder,
   MAX_PASTE_ROWS,
   pasteRowsLabels,
   planPaste,
   remap,
   stagePaste,
+  visibleEditColumns,
   type PasteMapping,
   type PastePlan,
   type PasteRow,

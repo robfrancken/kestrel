@@ -143,9 +143,15 @@ watch(
   },
 );
 
-// The row detail panel follows the active row, staged values included, and the page's rows as they arrive.
+// The row detail panel follows the active row, staged values included, the page's rows as they arrive, and the
+// structure (bulk edit's unique columns).
 watch(
-  () => [edits.state.value, controller.source.value, controller.source.value?.version.value],
+  () => [
+    edits.state.value,
+    controller.source.value,
+    controller.source.value?.version.value,
+    controller.structure.value,
+  ],
   () => editing.publishActiveRow(),
 );
 onBeforeUnmount(() => {

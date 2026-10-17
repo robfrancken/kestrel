@@ -165,6 +165,8 @@ export default defineFeature({
     },
   ],
   menus: [
+    // Database 1.x §4.2: Edit ▸ Paste as new rows, shown in table tabs (query.pasteAsNewRows in query tabs).
+    { menu: 'app.edit', command: 'tableBrowser.pasteAsNewRows', group: '4-paste', when: inTable },
     {
       menu: 'objectContext',
       command: 'tableBrowser.open',

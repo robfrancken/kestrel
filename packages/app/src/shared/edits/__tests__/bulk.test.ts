@@ -1,7 +1,8 @@
 import type { CellValue, IndexDef, TableStructure } from '@suite/contracts';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { shallowRef } from 'vue';
 
-import { bulkValues, createActiveRowBulk, stageOnRows, uniqueColumns } from '../bulk';
+import { bulkValues, createActiveRowBulk, createBulkLoader, stageOnRows, uniqueColumns } from '../bulk';
 import { selectedRows } from '../selection';
 import { createEditStore, type EditColumn } from '../store';
 import { COLUMNS, people } from './fixtures';
@@ -187,5 +188,70 @@ describe('createActiveRowBulk', () => {
     expect(bulk.valueOf('note')).toBe(first);
     store.edit(1, 'note', null);
     expect(bulk.valueOf('note')).toEqual({ same: true, value: null });
+  });
+});
+
+describe('createBulkLoader', () => {
+  function source(count: number, loaded: Set<number>) {
+    // The rows arrive later, as from the core.
+    const ensureRange = vi.fn((start: number, end: number) =>
+      Promise.resolve().then(() => {
+        for (let row = start; row < end; row++) loaded.add(row);
+      }),
+    );
+    return {
+      rowCount: shallowRef(count),
+      getRow: (row: number) => (loaded.has(row) ? [row + 1, `P${row}`, null, true] : undefined),
+      ensureRange,
+    };
+  }
+
+  it('is undefined for fewer than two rows or when the owner cannot edit', () => {
+    const load = createBulkLoader();
+    const store = many(5);
+    const rowSource = source(5, new Set([0, 1, 2, 3, 4]));
+    const input = { store, source: rowSource, structure: null, loaded: () => undefined };
+    expect(load({ ...input, selected: { rows: [1], total: 1 }, canEdit: () => true })).toBeUndefined();
+    expect(load({ ...input, selected: { rows: [1, 2], total: 2 }, canEdit: () => false })).toBeUndefined();
+    expect(load({ ...input, selected: { rows: [1, 2], total: 2 }, canEdit: () => true })?.rows).toEqual([1, 2]);
+  });
+
+  it('fetches missing rows once, then calls loaded', async () => {
+    const load = createBulkLoader();
+    const store = many(100);
+    const rowSource = source(100, new Set([0]));
+    const loaded = vi.fn();
+    const input = {
+      store,
+      source: rowSource,
+      structure: null,
+      canEdit: () => true,
+      loaded,
+      selected: { rows: [0, 50, 60], total: 3 },
+    };
+    expect(load(input)).toBeUndefined();
+    expect(load(input)).toBeUndefined();
+    expect(rowSource.ensureRange).toHaveBeenCalledTimes(1);
+    expect(rowSource.ensureRange).toHaveBeenCalledWith(0, 61);
+    await vi.waitFor(() => expect(loaded).toHaveBeenCalledTimes(1));
+    expect(load(input)?.rows).toEqual([0, 50, 60]);
+  });
+
+  it('counts inserted rows and rows the store already holds as loaded', () => {
+    const load = createBulkLoader();
+    const store = many(3);
+    store.edit(2, 'note', 'kept');
+    const added = store.insert();
+    const rowSource = source(3, new Set([0]));
+    const bulk = load({
+      store,
+      source: rowSource,
+      structure: null,
+      canEdit: () => true,
+      loaded: () => undefined,
+      selected: { rows: [0, 2, added], total: 3 },
+    });
+    expect(bulk?.rows).toEqual([0, 2, added]);
+    expect(rowSource.ensureRange).not.toHaveBeenCalled();
   });
 });

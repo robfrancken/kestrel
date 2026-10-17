@@ -23,7 +23,8 @@
       "addNextOccurrence": "Add next occurrence",
       "undo": "Undo",
       "redo": "Redo",
-      "commitEdits": "Review and commit result changes"
+      "commitEdits": "Review and commit result changes",
+      "pasteAsNewRows": "Paste as new rows"
     },
     "rename": {
       "title": "Rename query tab",
@@ -88,7 +89,11 @@
       "streamingHint": "Sorting and filtering are available once every row has arrived",
       "rows": "{n} row | {n} rows",
       "truncated": "Showing first {n} rows (limit from settings)",
-      "copyFailed": "Couldn't copy the rows"
+      "copyFailed": "Couldn't copy the rows",
+      "menu": {
+        "bulkEdit": "Edit {count} rows…",
+        "pasteAsNewRows": "Paste as new rows…"
+      }
     },
     "messages": {
       "empty": "Run a statement to see its messages here.",
@@ -209,6 +214,34 @@
       "invalidTime": "Enter a time",
       "invalidTimestamp": "Enter a date and time",
       "invalidJson": "Enter valid JSON"
+    },
+    "pasteRows": {
+      "title": "Paste {count} row into {table} | Paste {count} rows into {table}",
+      "description": "Choose the column each clipboard column goes into. The rows are staged: nothing is saved until you review and commit.",
+      "header": "First row is a header",
+      "clipboardColumn": "Clipboard column",
+      "column": "Column",
+      "skip": "Skip",
+      "unnamed": "Column {position}",
+      "databaseFills": "The database usually fills {column} in",
+      "preview": "Preview: the first 5 rows",
+      "invalid": "doesn't parse",
+      "errors": "{count} row has errors and is skipped: | {count} rows have errors and are skipped:",
+      "error": "Line {line}, {column}: {reason}",
+      "reason": {
+        "required": "a value is required",
+        "invalidNumber": "not a number",
+        "invalidBoolean": "not true or false",
+        "invalidJson": "not valid JSON",
+        "invalidEnum": "not one of the allowed values",
+        "unsupported": "this kind can’t be pasted"
+      },
+      "short": "{count} row is short: its missing cells get the column default | {count} rows are short: their missing cells get the column default",
+      "tooMany": "The clipboard has {count} rows. Paste at most {max} at a time, or import a file instead.",
+      "empty": "The clipboard has no rows to paste.",
+      "cancel": "Cancel",
+      "add": "Add {count} row | Add {count} rows",
+      "clipboardFailed": "Couldn't read the clipboard"
     }
   }
 }

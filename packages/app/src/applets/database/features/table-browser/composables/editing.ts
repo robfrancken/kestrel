@@ -3,15 +3,17 @@ import type { GridColumn, GridMenuItem, GridTarget } from '@suite/grid';
 import { shallowRef, type ShallowRef } from 'vue';
 
 import {
-  createActiveRowBulk,
+  createBulkLoader,
+  displayOrder,
   fetchRows,
   selectedRows as rowsOf,
   stagePaste,
+  visibleEditColumns,
   type EditColumn,
   type PastePlan,
 } from '#app/shared/edits';
 import { referencedRowTarget } from '#app/shared/foreign-keys';
-import type { ActiveRowBulk, FeatureContext } from '#app/shell/types';
+import type { FeatureContext } from '#app/shell/types';
 import type { TableTabController } from '../stores/table-tabs';
 import { plain } from '../types';
 import { mapRanges } from './copy';
@@ -70,13 +72,7 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
   const baseColumns = (): GridColumn[] => controller.gridColumns.value;
   const viewColumns = (): GridColumn[] => controller.columns.view.value.columns;
   const editable = (key: string): boolean => baseColumns().find((c) => c.key === key)?.editable !== false;
-  /** The visible column keys as the grid lays them out: pinned columns first. */
-  const shownOrder = (): string[] => {
-    const shown = viewColumns().filter((c) => !c.hidden);
-    return [...shown.filter((c) => c.pinned), ...shown.filter((c) => !c.pinned)].map((c) => c.key);
-  };
-  /** The selection whose unfetched rows are being fetched for bulk edit, so they are fetched once. */
-  let fetchingBulk: string | null = null;
+  const loadBulk = createBulkLoader();
 
   function valueAt(row: number, key: string): CellValue {
     const index = baseColumns().findIndex((c) => c.key === key);
@@ -92,32 +88,6 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
   function after<T>(result: T): T {
     editing.publishActiveRow();
     return result;
-  }
-
-  /** The bulk edit of two or more selected rows, once the grid has them: unfetched rows are fetched first, once. */
-  function bulkFor(selected: { rows: number[]; total: number }): ActiveRowBulk | undefined {
-    const source = controller.source.value;
-    if (!source) return undefined;
-    const originals = controller.edits.snapshot().originals;
-    const missing = selected.rows.some(
-      (row) => row < source.rowCount.value && source.getRow(row) === undefined && !originals.has(row),
-    );
-    if (!missing)
-      return createActiveRowBulk({
-        store: controller.edits,
-        selected,
-        structure: controller.structure.value,
-        canEdit,
-      });
-    const key = JSON.stringify(selection.value.ranges);
-    if (fetchingBulk !== key) {
-      fetchingBulk = key;
-      void fetchRows(source, selected.rows).then(
-        () => editing.publishActiveRow(),
-        () => (fetchingBulk = null),
-      );
-    }
-    return undefined;
   }
 
   function pasteItem(): GridMenuItem {
@@ -178,7 +148,7 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
       if (!canEdit()) return;
       await fetched(matrix.map((_, i) => anchor.row + i));
       // The grid lays out pinned columns first; paste follows what is on screen.
-      const { errors } = controller.edits.paste(anchor, matrix, shownOrder());
+      const { errors } = controller.edits.paste(anchor, matrix, displayOrder(viewColumns()));
       if (errors.length > 0)
         ctx.toasts.show({
           kind: 'warning',
@@ -345,13 +315,7 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
       }
       if (canEdit()) controller.pastePrompt.value = text;
     },
-    visibleColumns() {
-      const byKey = new Map(controller.edits.columns().map((c) => [c.key, c]));
-      return shownOrder().flatMap((key) => {
-        const column = byKey.get(key);
-        return column ? [column] : [];
-      });
-    },
+    visibleColumns: () => visibleEditColumns(controller.edits, viewColumns()),
     addPastedRows(plan) {
       controller.pastePrompt.value = null;
       if (canEdit()) after(stagePaste(controller.edits, plan));
@@ -400,7 +364,17 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
       }
       // Several rows: their unfetched rows are fetched first (the active row among them), then this runs again.
       const selected = rowsOf(selection.value.ranges, active);
-      const bulk = selected.total > 1 && canEdit() ? bulkFor(selected) : undefined;
+      const source = controller.source.value;
+      const bulk = source
+        ? loadBulk({
+            store: controller.edits,
+            source,
+            selected,
+            structure: controller.structure.value,
+            canEdit,
+            loaded: () => editing.publishActiveRow(),
+          })
+        : undefined;
       const values = controller.edits.rowValues(active.row);
       // Not fetched yet (a new page) or gone (an undone insert): show nothing rather than a stale row.
       if (!values) {

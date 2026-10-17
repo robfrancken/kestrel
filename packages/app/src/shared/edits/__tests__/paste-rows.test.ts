@@ -5,11 +5,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { parseCellText } from '../paste';
 import {
   addableRows,
+  displayOrder,
   MAX_PASTE_ROWS,
   pasteRowsLabels,
   planPaste,
   remap,
   stagePaste,
+  visibleEditColumns,
   type PastePlan,
 } from '../paste-rows';
 import { createEditStore, type EditColumn } from '../store';
@@ -213,5 +215,19 @@ describe('pasteRowsLabels', () => {
     expect(labels.error(4, 'email', 'required')).toBe(
       'owner.pasteRows.error{"line":"4","column":"email","reason":"owner.pasteRows.reason.required"}',
     );
+  });
+});
+
+describe('visibleEditColumns', () => {
+  it("is the grid's visible columns in display order, pinned first, as the store's columns", () => {
+    const grid = [
+      { key: 'id', name: 'id', typeName: 'integer', kind: 'number' as const },
+      { key: 'name', name: 'name', typeName: 'text', kind: 'text' as const, hidden: true },
+      { key: 'email', name: 'email', typeName: 'text', kind: 'text' as const },
+      { key: 'score', name: 'score', typeName: 'integer', kind: 'number' as const, pinned: true },
+      { key: 'gone', name: 'gone', typeName: 'text', kind: 'text' as const },
+    ];
+    expect(displayOrder(grid)).toEqual(['score', 'id', 'email', 'gone']);
+    expect(visibleEditColumns(store(), grid).map((c) => c.key)).toEqual(['score', 'id', 'email']);
   });
 });

@@ -6,23 +6,28 @@ import type {
   SafeModeLevel,
   TableStructure,
 } from '@suite/contracts';
+import type { GridMenuItem, GridTarget } from '@suite/grid';
 import { gridColumns } from '#app/shared/grid/result-row-source';
 import { computed, markRaw, shallowRef, toRaw, type ComputedRef, type ShallowRef } from 'vue';
 
 import {
+  createBulkLoader,
   createEditCommit,
   createReview,
   disposeEditStore,
   editStoreFor,
   fetchRows,
   selectedRows as rowsOf,
+  stagePaste,
   type CommitOutcome,
   type EditColumn,
   type EditStore,
   type EditTarget,
+  type PastePlan,
   type ReviewController,
 } from '#app/shared/edits';
 import type { FeatureContext } from '#app/shell/types';
+import { formatCount } from '../composables/display';
 import type { ResultView } from '../composables/result-view';
 import { createPatchedSource, type PatchedSource } from './patched-source';
 
@@ -30,7 +35,9 @@ import { createPatchedSource, type PatchedSource } from './patched-source';
 // with its key (`ResultInfo.editable`); here an editable, complete result's grid events go into the staged-edit
 // store (shared/edits, as in the table browser), review shows edits.preview's SQL and commit sends it with the
 // preview's token. Result columns map to table columns through `source.column`, so aliases still edit their column.
-// After a commit the rows the database returned are laid over the result (patched-source.ts).
+// After a commit the rows the database returned are laid over the result (patched-source.ts). Database 1.x §4.1: two
+// or more selected rows publish `ActiveRow.bulk` for row detail, and "Paste as new rows" opens the shared mapping
+// preview (both through shared/edits, as in the table browser).
 
 /** Why a result can't be edited right now, or null when it can. */
 export type EditHint = NonNullable<ResultInfo['notEditableReason']> | 'streaming';
@@ -68,6 +75,8 @@ export interface ResultEditing {
   readonly locksView: ComputedRef<boolean>;
   readonly review: ReviewController;
   readonly selection: ShallowRef<Selection>;
+  /** The clipboard text while "Paste as new rows" shows its preview; the result's tab shows it. */
+  readonly pastePrompt: ShallowRef<string | null>;
   target(): EditTarget;
   onEdit(event: { row: number; column: string; value: EditValue }): void;
   onSetNull(event: { cells: { row: number; column: string }[] }): void;
@@ -79,6 +88,12 @@ export interface ResultEditing {
   onKeydown(event: KeyboardEvent): boolean;
   addRow(): number | null;
   deleteSelected(): Promise<void>;
+  /** The grid's context menu items for an editable result: Edit N rows… and Paste as new rows…. */
+  contextMenu(target: GridTarget): GridMenuItem[];
+  /** Reads the clipboard and opens the paste-as-new-rows preview (database 1.x §4.1, DATA-15). */
+  pasteAsNewRows(): Promise<void>;
+  /** Stages the preview's rows as inserts (one undo step) and closes it. */
+  addPastedRows(plan: Extract<PastePlan, { status: 'ready' }>): void;
   /** Commits the reviewed changes and lays the returned rows over the result. */
   commit(): Promise<CommitOutcome>;
   discard(): void;
@@ -128,6 +143,8 @@ function createResultEditing(ctx: FeatureContext, tabId: string, view: ResultVie
     ctx.i18n.t(`${key}${count === 1 ? 'One' : 'Many'}`, { count });
   const structure = shallowRef<TableStructure | null>(null);
   const selection = shallowRef<Selection>({ ranges: [], active: null });
+  const pastePrompt = shallowRef<string | null>(null);
+  const loadBulk = createBulkLoader();
 
   let current: { base: unknown; patched: PatchedSource } | null = null;
   const source = computed(() => {
@@ -184,7 +201,11 @@ function createResultEditing(ctx: FeatureContext, tabId: string, view: ResultVie
   if (editable)
     void ctx.core.schema
       .table({ ref: toRaw(editable.table) })
-      .then((loaded) => (structure.value = loaded))
+      .then((loaded) => {
+        structure.value = loaded;
+        // Bulk edit's unique columns come from it.
+        controller.publishActiveRow();
+      })
       .catch(() => undefined);
 
   const editableColumn = (key: string): boolean =>
@@ -221,6 +242,7 @@ function createResultEditing(ctx: FeatureContext, tabId: string, view: ResultVie
     locksView: computed(() => edits.pending.value > 0 || source.value.patched.value),
     review,
     selection,
+    pastePrompt,
     target,
     onEdit({ row, column, value }) {
       if (!canEdit.value || !editableColumn(column)) return;
@@ -274,6 +296,40 @@ function createResultEditing(ctx: FeatureContext, tabId: string, view: ResultVie
     async deleteSelected() {
       await controller.onDeleteRows({ rows: selectedRows() });
     },
+    contextMenu(target) {
+      if (!canEdit.value) return [];
+      const items: GridMenuItem[] = [];
+      const { total } = rowsOf(selection.value.ranges, selection.value.active);
+      if ((target.kind === 'cell' || target.kind === 'gutter') && total > 1 && ctx.commands.exists('rowDetail.show'))
+        items.push({
+          type: 'item',
+          id: 'row.bulkEdit',
+          label: ctx.i18n.t('query.result.menu.bulkEdit', { count: formatCount(total) }),
+          run: () => void ctx.commands.execute('rowDetail.show').catch(() => undefined),
+        });
+      items.push({
+        type: 'item',
+        id: 'row.pasteAsNewRows',
+        label: ctx.i18n.t('query.result.menu.pasteAsNewRows'),
+        run: () => void controller.pasteAsNewRows(),
+      });
+      return items;
+    },
+    async pasteAsNewRows() {
+      if (!canEdit.value) return;
+      let text: string;
+      try {
+        text = await ctx.platform.clipboard.readText();
+      } catch {
+        ctx.toasts.show({ kind: 'error', title: ctx.i18n.t('query.pasteRows.clipboardFailed') });
+        return;
+      }
+      if (canEdit.value) pastePrompt.value = text;
+    },
+    addPastedRows(plan) {
+      pastePrompt.value = null;
+      if (canEdit.value) after(stagePaste(edits, plan));
+    },
     async commit() {
       // The rows as they were, before the store forgets them.
       const before = edits.snapshot().originals;
@@ -300,6 +356,17 @@ function createResultEditing(ctx: FeatureContext, tabId: string, view: ResultVie
     publishActiveRow() {
       const service = ctx.services.get('activeRow');
       const active = selection.value.active;
+      // Several rows: their unfetched rows are fetched first (the active row among them), then this runs again.
+      const bulk = active
+        ? loadBulk({
+            store: edits,
+            source: source.value,
+            selected: rowsOf(selection.value.ranges, active),
+            structure: structure.value,
+            canEdit: () => canEdit.value,
+            loaded: () => controller.publishActiveRow(),
+          })
+        : undefined;
       const values = active ? edits.rowValues(active.row) : undefined;
       if (!active || !values) {
         if (service.get()?.resultId === resultId) service.set(null);
@@ -315,6 +382,7 @@ function createResultEditing(ctx: FeatureContext, tabId: string, view: ResultVie
         values,
         editable: canEdit.value && !edits.state.value.deleted.has(rowIndex),
         setValue: (columnKey, value) => controller.onEdit({ row: rowIndex, column: columnKey, value }),
+        ...(bulk ? { bulk } : {}),
       });
     },
     dispose() {

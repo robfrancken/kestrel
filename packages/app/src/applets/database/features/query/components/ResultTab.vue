@@ -2,10 +2,16 @@
 import type { RowRange, SortSpec } from '@suite/contracts';
 import { DataGrid, type GridLabels } from '@suite/grid';
 import { CommonButton, CommonInput } from '@suite/ui-kit';
-import { computed, onBeforeUnmount, shallowRef } from 'vue';
+import { computed, onBeforeUnmount, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ReviewDialog, type ReviewLabels } from '#app/shared/edits';
+import {
+  PasteRowsDialog,
+  pasteRowsLabels,
+  ReviewDialog,
+  visibleEditColumns,
+  type ReviewLabels,
+} from '#app/shared/edits';
 import {
   applyLayout,
   createViewSource,
@@ -26,6 +32,8 @@ import { sourceTableName, useResultEditing } from '../editing/use-result-editing
 // One result sub-tab (WP 2.3 item 4): a read-only grid over the result, its row count, the quick filter, local sort
 // through results.view once complete, copy through results.copy, the active row for row detail, and the
 // `resultToolbar` menu slot. WP 3.1: an editable result's grid stages edits, with its edit bar and review dialog.
+// Database 1.x §4.1: its menu has Edit N rows… and Paste as new rows…, with the paste preview; focusing the grid
+// reports `focus: 'grid'` and `grid.editable` (spec 02 §9.2), which query.pasteAsNewRows needs.
 const props = defineProps<{ tab: QueryTab; entry: ResultEntry }>();
 const { t } = useI18n();
 const shell = useShellInternal();
@@ -138,6 +146,33 @@ function onSelection(event: { ranges: RowRange[]; active: { row: number; column:
   editing.onSelection(event);
 }
 
+// Paste as new rows (DATA-15): the shared preview over the visible columns, in the user's layout.
+const pasteText = computed(() => editing.pastePrompt.value);
+const pasteLabels = computed(() => pasteRowsLabels(t, 'query.pasteRows'));
+const pasteColumns = computed(() =>
+  pasteText.value === null ? [] : visibleEditColumns(editing.edits, columnView.value.columns),
+);
+
+/** The grid is ours to report (spec 02 §9.2): the tab content would mark every focus 'other'. */
+let gridFocused = false;
+function onGridFocusIn(event: FocusEvent): void {
+  event.stopPropagation();
+  gridFocused = true;
+  shell.context.set('focus', 'grid');
+  shell.context.set('grid.editable', editing.canEdit.value);
+}
+function onGridFocusOut(event: FocusEvent): void {
+  const next = event.relatedTarget;
+  if (!(next instanceof Node) || !(event.currentTarget as HTMLElement).contains(next)) gridFocused = false;
+}
+// A result that finishes streaming while its grid has focus becomes editable there.
+watch(
+  () => editing.canEdit.value,
+  (editable) => {
+    if (gridFocused) shell.context.set('grid.editable', editable);
+  },
+);
+
 function onOpenCell(): void {
   if (shell.commands.exists('rowDetail.toggle'))
     void shell.commands.execute('rowDetail.toggle').catch(() => undefined);
@@ -202,7 +237,13 @@ onBeforeUnmount(() => {
         </CommonButton>
       </div>
     </div>
-    <div class="min-h-0 flex-1" @keydown="editing.onKeydown">
+    <div
+      class="min-h-0 flex-1"
+      :data-testid="`query.result.${resultId}.grid`"
+      @keydown="editing.onKeydown"
+      @focusin="onGridFocusIn"
+      @focusout="onGridFocusOut"
+    >
       <DataGrid
         :key="view.info.value.resultId"
         :source="gridSource"
@@ -214,6 +255,7 @@ onBeforeUnmount(() => {
         :null-text="settings.settings['grid.nullText']"
         :row-numbers="settings.settings['grid.rowNumbers']"
         :alternate-rows="settings.settings['grid.alternateRows']"
+        :context-menu="editing.contextMenu"
         @sort-change="onSort"
         @column-resize="(e) => setLayout({ widths: { ...layout.widths, [e.column]: Math.round(e.width) } })"
         @column-reorder="(e) => setLayout({ order: [...e.order] })"
@@ -241,6 +283,15 @@ onBeforeUnmount(() => {
       @commit="editing.commit()"
       @discard="discard"
       @cancel="editing.review.close()"
+    />
+    <PasteRowsDialog
+      :open="pasteText !== null"
+      :text="pasteText ?? ''"
+      :visible="pasteColumns"
+      :table="entry.info.editable?.table.name ?? ''"
+      :labels="pasteLabels"
+      @add="(plan) => editing.addPastedRows(plan)"
+      @cancel="editing.pastePrompt.value = null"
     />
   </div>
 </template>

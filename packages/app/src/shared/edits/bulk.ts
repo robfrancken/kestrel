@@ -1,6 +1,8 @@
 import type { CellValue, EditValue, TableStructure } from '@suite/contracts';
+import type { RowSource } from '@suite/grid';
 
 import type { ActiveRowBulk } from '#app/shell/types';
+import { fetchRows } from './selection';
 import { isDefault, type EditStore } from './store';
 
 // Bulk edit (database 1.x §4.1, §4.3, DATA-14): the selected rows of an editable grid edited together in row detail.
@@ -102,4 +104,39 @@ export function createActiveRowBulk(input: {
     },
   };
   return bulk;
+}
+
+export interface BulkLoadInput {
+  store: EditStore;
+  source: Pick<RowSource, 'rowCount' | 'ensureRange' | 'getRow'>;
+  selected: { rows: number[]; total: number };
+  structure: TableStructure | null;
+  canEdit: () => boolean;
+  /** Called once missing rows have arrived: the owner publishes its active row again. */
+  loaded: () => void;
+}
+
+/** What an owner calls each time it publishes its active row: the bulk edit of two or more selected rows when it can
+ *  edit, once the grid has them. Selected rows not fetched yet are fetched first (once per selection), as duplicate
+ *  and delete do; until they arrive there is no bulk. */
+export function createBulkLoader(): (input: BulkLoadInput) => ActiveRowBulk | undefined {
+  let fetching: string | null = null;
+  return (input) => {
+    const { store, source, selected } = input;
+    if (selected.total < 2 || !input.canEdit()) return undefined;
+    const originals = store.snapshot().originals;
+    const missing = selected.rows.some(
+      (row) => row < source.rowCount.value && source.getRow(row) === undefined && !originals.has(row),
+    );
+    if (!missing) {
+      fetching = null;
+      return createActiveRowBulk({ store, selected, structure: input.structure, canEdit: input.canEdit });
+    }
+    const key = `${selected.rows[0]}:${selected.rows.at(-1)}:${selected.rows.length}:${selected.total}`;
+    if (fetching !== key) {
+      fetching = key;
+      void fetchRows(source, selected.rows).then(input.loaded, () => (fetching = null));
+    }
+    return undefined;
+  };
 }

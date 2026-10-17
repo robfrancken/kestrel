@@ -1,3 +1,5 @@
+import type { GridColumn } from '@suite/grid';
+
 import { parseCellText, type PasteErrorCode } from './paste';
 import type { EditColumn, EditStore } from './store';
 
@@ -239,4 +241,19 @@ export function pasteRowsLabels(t: Translate, prefix: string): PasteRowsLabels {
     cancel: t(`${prefix}.cancel`),
     add: counted('add'),
   };
+}
+
+/** The visible column keys in the order the grid lays them out: pinned columns first. */
+export function displayOrder(columns: readonly GridColumn[]): string[] {
+  const shown = columns.filter((c) => !c.hidden);
+  return [...shown.filter((c) => c.pinned), ...shown.filter((c) => !c.pinned)].map((c) => c.key);
+}
+
+/** The grid's visible columns in display order, as the store's columns: what a paste maps onto. */
+export function visibleEditColumns(store: EditStore, columns: readonly GridColumn[]): EditColumn[] {
+  const byKey = new Map(store.columns().map((c) => [c.key, c]));
+  return displayOrder(columns).flatMap((key) => {
+    const column = byKey.get(key);
+    return column ? [column] : [];
+  });
 }
