@@ -105,6 +105,39 @@ describe('the pre-connect command', () => {
     expect(app.mock.state.connections.get(CONNECTION_IDS.stagingShop)?.storedSecrets).toEqual(['dbPassword']);
   });
 
+  it('drops a pending change to the password once the command provides it', async () => {
+    app = await mountConnections();
+    const requests = watchRequests(app);
+    await editShop(app, null);
+    await click('connections.form.secret.dbPassword.clear');
+    expect(input('connections.form.secret.dbPassword').placeholder).toBe('Will be deleted when you save');
+    await enable();
+    expect(input('connections.form.secret.dbPassword').placeholder).toBe(
+      'Provided by the pre-connect command',
+    );
+    await type(input('connections.form.preConnect.command'), 'aws');
+    await click('connections.form.save');
+    const saved = requests.find((r) => r.method === 'connections.save')?.params as {
+      draft: { secrets?: Record<string, unknown> };
+    };
+    expect(saved.draft.secrets ?? {}).not.toHaveProperty('dbPassword');
+    expect(app.mock.state.connections.get(CONNECTION_IDS.stagingShop)?.storedSecrets).toEqual(['dbPassword']);
+
+    // A typed password goes the same way.
+    await editShop(app, null);
+    await type(input('connections.form.secret.dbPassword'), 'typed-pw');
+    await enable();
+    await type(input('connections.form.preConnect.command'), 'aws');
+    await click('connections.form.preConnect.output.none');
+    expect(input('connections.form.secret.dbPassword').placeholder).toBe('Saved — type to replace');
+    await click('connections.form.preConnect.output.password');
+    await click('connections.form.save');
+    const again = requests.filter((r) => r.method === 'connections.save').at(-1)?.params as {
+      draft: { secrets?: Record<string, unknown> };
+    };
+    expect(again.draft.secrets ?? {}).not.toHaveProperty('dbPassword');
+  });
+
   it('offers only "Not at all" for SQLite, and switching to SQLite forces it', async () => {
     app = await mountConnections();
     await newPostgres();

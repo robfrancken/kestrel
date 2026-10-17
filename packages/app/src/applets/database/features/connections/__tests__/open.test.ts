@@ -173,6 +173,54 @@ describe('a connection with a pre-connect command', () => {
     expect(app.mock.state.open.has(stagingShop)).toBe(false);
   });
 
+  it('keeps a cancelled open closed even when the core had already opened it', async () => {
+    app = await mountConnections();
+    const testApp = app;
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    // The real open succeeds in the mock, but its answer reaches the window only after Cancel.
+    overrideCore(testApp, {
+      'connections.open': async (params) => {
+        const info = await testApp.shell.core.client.connections.open(params as { id: string });
+        await held;
+        return info;
+      },
+    });
+    const calls = watchCalls(testApp);
+    const done = testApp.shell.commands.execute('connections.open', { connectionId: stagingShop });
+    await until(() => testApp.mock.state.open.get(stagingShop)?.state === 'ready');
+    await click('connections.opening.cancel');
+    release();
+    await done;
+    await settle(100);
+    expect(useConnectionsStore().infos[stagingShop]).toBeUndefined();
+    expect(testApp.shell.workspace.activeConnectionId).toBeNull();
+    expect(testApp.mock.state.open.has(stagingShop)).toBe(false);
+    expect(calls.filter((m) => m === 'connections.open')).toHaveLength(1);
+    expect(byTestId('connections.opening')).toBeNull();
+  });
+
+  it('a cancelled attempt that fails late leaves the next attempt’s progress alone', async () => {
+    app = await mountConnections();
+    const attempts: { reject(error: unknown): void }[] = [];
+    overrideCore(app, {
+      'connections.open': () => new Promise((_resolve, reject) => attempts.push({ reject })),
+    });
+    const first = app.shell.commands.execute('connections.open', { connectionId: stagingShop });
+    await click('connections.opening.cancel');
+    expect(byTestId('connections.opening')).toBeNull();
+    const second = app.shell.commands.execute('connections.open', { connectionId: stagingShop });
+    await waitFor('connections.opening.state');
+    attempts[0]?.reject(suiteError('CANCELLED', 'The connection was closed while it was opening'));
+    await first;
+    await settle();
+    expect(useConnectionsUiStore().opening).toMatchObject({ connectionId: stagingShop, error: null });
+    expect(byTestId('connections.opening.error')).toBeNull();
+    attempts[1]?.reject(suiteError('CONNECTION_REFUSED', 'connect ECONNREFUSED'));
+    await second;
+    expect((await waitFor('connections.opening.error')).textContent).toContain('ECONNREFUSED');
+  });
+
   it('closes with a note, not an error, when the user declined to run the command', async () => {
     app = await mountConnections();
     withCommand(app, 'decline');

@@ -131,6 +131,8 @@ function outgoing(): ConnectionDraft {
     policyOf: (key) => store.policyOf(key),
     stillValid: (key) => store.stillValid(key),
   });
+  // Database 1.x §7.1: while the command provides the password, the stored one is kept, whatever the field says.
+  if (store.passwordFromCommand) delete secrets.dbPassword;
   return {
     ...plain(sendable(store.draft as NonNullable<typeof store.draft>)),
     ...(original ? { id: original.id, order: original.order } : {}),

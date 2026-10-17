@@ -19,6 +19,8 @@ export interface FormRequest {
 /** A connection being opened in this window, or the error that stopped it. */
 export interface OpeningState {
   connectionId: string;
+  /** This open's own number (composables/open.ts): a cancelled or older attempt never touches a newer one's dialog. */
+  attempt: number;
   name: string;
   state: ConnectionState;
   detail: string | null;

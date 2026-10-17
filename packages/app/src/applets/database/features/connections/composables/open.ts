@@ -17,6 +17,10 @@ function canOpenWindows(
   return typeof (platform as { newWindow?: unknown }).newWindow === 'function';
 }
 
+let lastAttempt = 0;
+/** Attempts the user cancelled from the dialog, until their `connections.open` settles. */
+const cancelled = new Set<number>();
+
 /** Resolves true once the connection is open (or a new window was asked for), false after showing the error. */
 export async function openConnection(
   ctx: FeatureContext,
@@ -31,45 +35,55 @@ export async function openConnection(
   const connections = useConnectionsStore();
   const name = connections.byId(connectionId)?.name ?? connectionId;
   const background = options.background === true;
-  ui.opening = { connectionId, name, state: 'opening', detail: null, error: null, background };
+  const attempt = ++lastAttempt;
+  /** The dialog still shows this attempt. */
+  const showing = (): boolean => ui.opening?.attempt === attempt;
+  ui.opening = { connectionId, attempt, name, state: 'opening', detail: null, error: null, background };
   const off = ctx.core.on('connection.state', (event) => {
-    if (event.connectionId !== connectionId || ui.opening?.connectionId !== connectionId) return;
+    if (event.connectionId !== connectionId || !ui.opening || !showing()) return;
     ui.opening = { ...ui.opening, state: event.state, detail: event.detail ?? null };
   });
   try {
     const info = await ctx.core.connections.open({ id: connectionId });
+    // Cancelled after the core had opened it: cancelOpening's close takes it down, so the window never uses it.
+    if (cancelled.has(attempt)) return false;
     connections.opened(info);
     useWorkspaceStore().setActiveConnection(connectionId);
-    if (ui.opening?.connectionId === connectionId) ui.opening = null;
+    if (showing()) ui.opening = null;
     // lastUsedAt changed: the recents strip reads it.
     void connections.refresh(ctx.core).catch(() => undefined);
     return true;
   } catch (error) {
+    // Cancelled from the dialog (cancelOpening): it is closed already, and may show a newer attempt by now.
+    if (cancelled.has(attempt)) return false;
     const failure = toSuiteError(error);
-    const showing = ui.opening?.connectionId === connectionId;
-    // Cancelled from the dialog (cancelOpening): it is closed already.
-    if (failure.code === 'CANCELLED' && !showing) return false;
+    if (failure.code === 'CANCELLED' && !showing()) return false;
     if (failure.code === 'PROMPT_CANCELLED' && failure.data?.['phase'] === 'preConnect') {
-      if (showing) ui.opening = null;
+      if (showing()) ui.opening = null;
       ctx.toasts.show({ kind: 'info', title: ctx.i18n.t('connections.opening.notRun') });
       return false;
     }
     // A background open's error waits like its progress did, so it doesn't take focus either.
-    ui.opening = { connectionId, name, state: 'error', detail: null, error: failure, background };
+    ui.opening = { connectionId, attempt, name, state: 'error', detail: null, error: failure, background };
     return false;
   } finally {
     off();
+    cancelled.delete(attempt);
   }
 }
 
-/** The opening dialog's Cancel: closes the dialog and lets go of the connection, which stops the open in the core. */
+/**
+ * The opening dialog's Cancel: closes the dialog, marks the attempt cancelled (whatever its open answers now, the
+ * window ignores it) and lets go of the connection, which stops the open in the core or closes what it opened.
+ */
 export async function cancelOpening(ctx: FeatureContext): Promise<void> {
   const ui = useConnectionsUiStore();
-  const connectionId = ui.opening?.connectionId;
+  const opening = ui.opening;
   ui.opening = null;
-  if (!connectionId) return;
+  if (!opening) return;
+  cancelled.add(opening.attempt);
   try {
-    await ctx.core.connections.close({ id: connectionId });
+    await ctx.core.connections.close({ id: opening.connectionId });
   } catch (error) {
     ctx.toasts.show({
       kind: 'error',

@@ -9,7 +9,7 @@ import {
   CommonNativeSelectOption,
 } from '@suite/ui-kit';
 import { X } from '@lucide/vue';
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useSecretBag } from '#app/applets/database/features/connections/composables/secrets';
@@ -42,6 +42,16 @@ const placeholder = computed(() =>
           : saved.value
             ? t('connections.secret.saved')
             : '',
+);
+
+// While the command provides the password, a pending change to it (typed, or a clear) is dropped: the stored one is
+// kept, unused (§7.1).
+watch(
+  provided,
+  (on) => {
+    if (on && status.value !== undefined) bag.forget(props.secretKey);
+  },
+  { immediate: true },
 );
 
 function onInput(event: Event): void {
