@@ -46,15 +46,16 @@ To switch between light and dark quickly, run **Toggle light and dark theme** fr
 
 ## Editor
 
-| Setting                          | What it does                                                                                          |
-| -------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| **Editor font family**           | Leave empty to use the system monospace font.                                                         |
-| **Editor font size**             | In pixels.                                                                                            |
-| **Tab size**                     | Spaces per indentation level.                                                                         |
-| **Line numbers**                 | Show line numbers in the SQL editor.                                                                  |
-| **Word wrap**                    | Wrap long lines instead of scrolling sideways.                                                        |
-| **Autocomplete**                 | Suggest keywords, tables and columns as you type.                                                     |
-| **Keyword case when formatting** | How Format SQL writes keywords such as `SELECT`: **UPPER CASE**, **lower case** or **Keep as typed**. |
+| Setting                          | What it does                                                                                                  |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| **Editor font family**           | Leave empty to use the system monospace font.                                                                 |
+| **Editor font size**             | In pixels.                                                                                                    |
+| **Tab size**                     | Spaces per indentation level.                                                                                 |
+| **Line numbers**                 | Show line numbers in the SQL editor.                                                                          |
+| **Word wrap**                    | Wrap long lines instead of scrolling sideways.                                                                |
+| **Autocomplete**                 | Suggest keywords, tables and columns as you type.                                                             |
+| **Key bindings**                 | **Default**, or **Vim** for Vim's modes and commands in query tabs. See [Vim mode](./sql-editor.md#vim-mode). |
+| **Keyword case when formatting** | How Format SQL writes keywords such as `SELECT`: **UPPER CASE**, **lower case** or **Keep as typed**.         |
 
 ## Data grid
 

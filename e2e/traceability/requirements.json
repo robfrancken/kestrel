@@ -258,6 +258,12 @@
     "text": "Query results are editable when they map to one table and include its key columns."
   },
   {
+    "id": "SQL-16",
+    "area": "SQL editor and query workspace",
+    "title": "Vim keybindings in the SQL editor, off by default, with a mode indicator and `:w` / `:q`",
+    "text": "Vim keybindings in the SQL editor, off by default, with a mode indicator and `:w` / `:q`. (1.x, [ergonomics spec](../2026-10-14-database-1x-ergonomics-design.md))"
+  },
+  {
     "id": "STRUCT-1",
     "area": "Structure",
     "title": "View a table's structure",
