@@ -302,6 +302,22 @@ for (const theme of ['light', 'dark'] as const) {
     expect(colors.barBackground).toBe(colors.background);
     expect(colors.barColor).toBe(colors.foreground);
 
+    // An unknown ex command's message is in the editor's error colour, not the extension's inline red.
+    await page.keyboard.press('Escape');
+    await page.keyboard.type(':nonsense');
+    await page.keyboard.press('Enter');
+    const message = page.locator('.cm-vim-message');
+    await expect(message).toContainText('Not an editor command');
+    const errorColor = await page.evaluate(() => {
+      const probe = document.createElement('span');
+      probe.style.color = 'var(--editor-error)';
+      document.body.append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    });
+    await expect(message).toHaveCSS('color', errorColor);
+
     const results = await new AxeBuilder({ page }).include('[data-testid="sql-editor"]').analyze();
     const serious = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
     expect(serious.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);

@@ -123,6 +123,8 @@ const vimTheme = EditorView.theme({
     color: 'var(--foreground)',
     backgroundColor: 'var(--background)',
   },
+  // The extension colours its messages ("Not an editor command") with an inline red.
+  '.cm-vim-message': { color: 'var(--editor-error) !important' },
   '.cm-panel.cm-vim-panel input': {
     color: 'var(--foreground)',
     backgroundColor: 'transparent',

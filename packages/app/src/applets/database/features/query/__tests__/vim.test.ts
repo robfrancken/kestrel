@@ -80,8 +80,9 @@ describe('Vim mode in query tabs', () => {
     expect(keys.value).toEqual(
       expect.arrayContaining(['Ctrl+W', 'Ctrl+T', 'Ctrl+B', 'Ctrl+S', 'Ctrl+Shift+Tab', 'Ctrl+Alt+E']),
     );
-    // The editor's own keys: find, add next occurrence, undo, and run, which the editor emits itself.
-    for (const key of ['Ctrl+F', 'Ctrl+D', 'Ctrl+Z', 'Ctrl+Enter', 'Shift+Alt+F'])
+    // The editor's own keys: find, add next occurrence, undo, and run, which the editor emits itself. No command
+    // uses CodeMirror's delete line (Mod+Shift+K), so it stays the editor's, as in default mode.
+    for (const key of ['Ctrl+F', 'Ctrl+D', 'Ctrl+Z', 'Ctrl+Enter', 'Shift+Alt+F', 'Ctrl+Shift+K'])
       expect(keys.value, key).not.toContain(key);
 
     await app.shell.settings.set('keymap.overrides', {
