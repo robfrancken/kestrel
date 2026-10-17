@@ -9,7 +9,7 @@ import type { EditorSettings } from '../src/types';
 import { demoSchemaProvider, largeScript, SAMPLE } from './fixture';
 
 // The demo harness (WP 1.10 item 10): `pnpm --filter @suite/sql-editor dev`. Query string: ?theme=dark,
-// ?dialect=mysql. The browser tests (test/browser/editor.spec.ts) drive it through its data-testids.
+// ?dialect=mysql, ?vim=1. The browser tests (test/browser/editor.spec.ts) drive it through its data-testids.
 
 const params = new URLSearchParams(location.search);
 const DIALECTS: SqlDialect[] = ['postgres', 'mysql', 'mariadb', 'sqlite', 'generic'];
@@ -20,6 +20,10 @@ const dialect = ref<SqlDialect>(
     : 'postgres',
 );
 const dark = ref(params.get('theme') === 'dark');
+const vim = ref(params.get('vim') === '1');
+/** A sample of the chords a host reserves in Vim mode (the query tab passes its app commands' chords). */
+const RESERVED_KEYS = ['Mod+W', 'Mod+T', 'Ctrl+B'];
+const lastExCommand = ref('');
 const value = shallowRef(SAMPLE);
 const editorKey = ref(0);
 const errorMarkers = shallowRef<ErrorMarker[]>([]);
@@ -145,6 +149,9 @@ const lastRunText = computed(() => (lastRun.value ? JSON.stringify(lastRun.value
       <CommonButton variant="outline" data-testid="demo.resetTyping" @click="resetTyping"
         >Reset typing stats</CommonButton
       >
+      <CommonButton variant="outline" data-testid="demo.vim" @click="vim = !vim">
+        {{ vim ? 'Default keys' : 'Vim keys' }}
+      </CommonButton>
     </header>
     <main class="min-h-0 flex-1">
       <SqlEditor
@@ -155,13 +162,16 @@ const lastRunText = computed(() => (lastRun.value ? JSON.stringify(lastRun.value
         :settings="settings"
         :schema-provider="demoSchemaProvider"
         :error-markers="errorMarkers"
+        :key-bindings="vim ? 'vim' : 'default'"
+        :reserved-keys="RESERVED_KEYS"
         @update:model-value="onUpdate"
         @run="lastRun = $event"
         @cursor-change="onCursor"
         @format="formatCount++"
+        @ex-command="lastExCommand = $event.name"
       />
     </main>
-    <footer class="grid grid-cols-5 gap-2 border-t border-border p-2 font-mono text-xs text-muted-foreground">
+    <footer class="grid grid-cols-6 gap-2 border-t border-border p-2 font-mono text-xs text-muted-foreground">
       <span
         >run: <output data-testid="demo.lastRun">{{ lastRunText }}</output></span
       >
@@ -176,6 +186,9 @@ const lastRunText = computed(() => (lastRun.value ? JSON.stringify(lastRun.value
       >
       <span
         >typing: <output data-testid="demo.typing">{{ typing ? JSON.stringify(typing) : '' }}</output></span
+      >
+      <span
+        >ex command: <output data-testid="demo.exCommand">{{ lastExCommand }}</output></span
       >
     </footer>
   </div>
