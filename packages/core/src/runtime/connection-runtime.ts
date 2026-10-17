@@ -15,12 +15,18 @@ import type { SshEvent, SshTunnel } from '@suite/ssh';
 
 import type { EventBus, InternalSessionKey, Logger } from '../services';
 import { createManagedSession, type RuntimeSession } from './managed-session';
+import type { PreConnectCredentials, RunContext } from './pre-connect';
 import type { Sealed } from './sealed';
 import { readOnlyStatements } from './session-read-only';
 
-/** What a runtime needs to open driver sessions: params for a database, built from the sealed password. */
+/** What a runtime needs to open driver sessions: params for a database, built from the sealed credentials. */
 export interface RuntimeConnector {
   params(database: string | null): Promise<ConnectParams>;
+  /**
+   * A driver session for a database, signed in with the current credentials; after AUTH_FAILED it renews a
+   * pre-connect command's output at most once and retries once (database 1.x §7.1).
+   */
+  connect(database: string | null, signal: AbortSignal): Promise<DriverSession>;
   /** Whether sessions are read-only now: the connection's effective level, read when it's asked (SAFE-3). */
   readOnly(): boolean;
 }
@@ -63,6 +69,12 @@ export class ConnectionRuntime {
   server: ServerInfo | null = null;
   capabilities: DriverCapabilities | null = null;
   connector: RuntimeConnector | null = null;
+  /** The pre-connect command's credentials for this connection life (database 1.x §7.3); dropped on shutdown. */
+  preConnect: PreConnectCredentials | null = null;
+  /** The opening window: it parents a later run's confirmation, since sessions have no origin. */
+  openerWindowId: string | null = null;
+  /** Aborted on shutdown, ending a pre-connect run started after the open (a re-run, a tool's fresh run). */
+  private readonly lifetime = new AbortController();
   private dialectCache: Dialect | null = null;
   private readonly sessions = new Map<string, RuntimeSession>();
   private readonly creating = new Map<string, Promise<RuntimeSession>>();
@@ -149,6 +161,11 @@ export class ConnectionRuntime {
     return this.closing;
   }
 
+  /** A pre-connect run after the open: until the connection closes, confirmed in the opening window. */
+  laterRun(): RunContext {
+    return { signal: this.lifetime.signal, windowId: this.openerWindowId };
+  }
+
   /** A live session for (database, key), created on first use; switches database in place where the engine can. */
   async session(
     key: InternalSessionKey,
@@ -175,8 +192,7 @@ export class ConnectionRuntime {
     if (!connector) throw notOpenError(this.connectionId);
     // A switching engine connects to the default database, then USEs the one asked for.
     const connectTo = this.switchesInSession ? this.config.database : database;
-    const connect = async (): Promise<DriverSession> =>
-      this.descriptor.connect(await connector.params(connectTo), new AbortController().signal);
+    const connect = (): Promise<DriverSession> => connector.connect(connectTo, new AbortController().signal);
     // Read in the same tick as connect() builds its params: the mode this driver has.
     const initialReadOnly = connector.readOnly();
     const driver = await connect();
@@ -277,9 +293,12 @@ export class ConnectionRuntime {
     this.structures.clear();
   }
 
-  /** Closes sessions and the tunnel, and forgets the password. */
+  /** Closes sessions and the tunnel, and forgets the password and the pre-connect output (ending a run in flight). */
   async shutdown(): Promise<void> {
     this.closing = true;
+    this.lifetime.abort();
+    this.preConnect?.clear();
+    this.preConnect = null;
     const sessions = [...this.sessions.values()];
     this.sessions.clear();
     this.structures.clear();
@@ -300,6 +319,7 @@ export class ConnectionRuntime {
       origins: [...this.origins],
       tunnel: this.tunnel ? { localPort: this.tunnel.localPort } : null,
       password: this.password,
+      preConnect: this.preConnect !== null,
       sessions: [...this.sessions.values()].map((s) => s.state()),
       info: this.info,
     };

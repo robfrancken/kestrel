@@ -1,6 +1,9 @@
-// Database 1.x §7.4 row 9: masking a pre-connect command's secrets in the error output it wrote. Unlike `scrub`
-// (transfer/tools/secrets.ts), which replaces one secret after another, this masks the union of every match, so
-// secrets that overlap, touch or repeat into each other leave nothing behind.
+import { isSuiteError, SuiteErrorException, toPlainSuiteError } from '@suite/contracts';
+
+// Database 1.x §7.4 row 9: masking a pre-connect command's secrets in the error output it wrote, and in the errors of
+// connects signed in with its output. Unlike `scrub` (transfer/tools/secrets.ts), which replaces one secret after
+// another, this masks the union of every match, so secrets that overlap, touch or repeat into each other leave nothing
+// behind.
 
 /**
  * `text` with every occurrence of every non-empty secret (overlapping occurrences included) masked, and its first
@@ -42,4 +45,36 @@ export function maskSecrets(text: string, secrets: readonly string[], maskFirst 
   }
   if (!masked) parts.push(text.slice(plainFrom));
   return parts.join('');
+}
+
+/** Every string inside `value` (keys included), however deep. */
+function strings(value: unknown): string[] {
+  if (typeof value === 'string') return [value];
+  if (typeof value !== 'object' || value === null) return [];
+  return Object.entries(value).flatMap(([key, inner]) => [key, ...strings(inner)]);
+}
+
+/**
+ * `error` with every secret masked in its message, detail, hint and string `data` values; a `data` entry of another
+ * kind that holds one is dropped. A driver's sign-in error names the user it tried, and the credentials output's user
+ * is never shown. Anything but a SuiteError is passed on as is: the boundary makes it INTERNAL, dropping its text.
+ */
+export function maskError(error: unknown, secrets: readonly string[]): unknown {
+  const values = secrets.filter(Boolean);
+  if (!isSuiteError(error)) return error;
+  const holds = (value: unknown) =>
+    strings(value).some((text) => values.some((secret) => text.includes(secret)));
+  const plain = toPlainSuiteError(error);
+  if (!holds([plain.message, plain.detail, plain.hint, plain.data])) return error;
+  const mask = (text: string) => maskSecrets(text, values);
+  if (plain.detail !== undefined) plain.detail = mask(plain.detail);
+  if (plain.hint !== undefined) plain.hint = mask(plain.hint);
+  if (plain.data !== undefined)
+    plain.data = Object.fromEntries(
+      Object.entries(plain.data).flatMap(([key, value]) => {
+        if (typeof value === 'string') return [[key, mask(value)]];
+        return holds(value) ? [] : [[key, value]];
+      }),
+    );
+  return new SuiteErrorException({ ...plain, message: mask(plain.message) });
 }

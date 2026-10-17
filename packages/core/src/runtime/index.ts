@@ -46,19 +46,10 @@ export function createRuntime(deps: RuntimeDeps, overrides: RuntimeOverrides = {
   // Created now, opens nothing until asked (suite principles §3.2, PERF-1).
   const egress = overrides.egress ?? createCoreEgress({ store, logger });
   const secrets = createSecretBroker({ store, main, prompts, logger, drivers });
-  const connections = createConnectionManager({
-    store,
-    secrets,
-    drivers,
-    events,
-    logger,
-    prompts,
-    ssh,
-    egress,
-    applicationName: brand.name,
-  });
   const now = overrides.now ? { now: overrides.now } : {};
   const results = createResultStore({ paths: deps.paths, logger });
+  // The safety gate, with the ladder and the Projects it reads, needs no connection, and the connection manager runs
+  // startup SQL through it (database 1.x §7.3): they come first.
   const projects = createProjectsService({ store, events, logger });
   // The gate reads team floors from the safety ladder, so the ladder comes first.
   const protection = createProtection({ store, prompts, projects, logger, ...now });
@@ -74,6 +65,19 @@ export function createRuntime(deps: RuntimeDeps, overrides: RuntimeOverrides = {
       }
     },
     ...now,
+  });
+  const connections = createConnectionManager({
+    store,
+    secrets,
+    drivers,
+    events,
+    logger,
+    prompts,
+    ssh,
+    egress,
+    applicationName: brand.name,
+    main,
+    safety,
   });
   const invalidateRuntime = connections.invalidate.bind(connections);
   const schema = createSchemaService({ connections, events, invalidateRuntime });

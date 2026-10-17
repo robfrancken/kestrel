@@ -86,7 +86,8 @@ function setup(config: Partial<Omit<ConnectionConfig, 'storedSecrets'>>) {
       );
   };
   const drivers = createDriverRegistry([postgresDescriptor]);
-  const secrets = createSecretBroker({ store, main: fakeMain().main, prompts, logger, drivers });
+  const { main } = fakeMain();
+  const secrets = createSecretBroker({ store, main, prompts, logger, drivers });
   const manager = createConnectionManager({
     store,
     secrets,
@@ -97,6 +98,7 @@ function setup(config: Partial<Omit<ConnectionConfig, 'storedSecrets'>>) {
     ssh: defaultSshApi,
     egress: createEgressGate({ sink: memoryLedgerSink() }),
     applicationName: 'suite-integration',
+    main,
   });
   managers.push(manager);
   return { manager, events };
