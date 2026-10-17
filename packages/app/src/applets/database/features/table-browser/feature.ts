@@ -5,9 +5,9 @@ import { defineFeature, type ContextKeys, type FeatureContext, type TabOf } from
 import { useTableBrowserStore } from './stores/table-tabs';
 import { DATA_KINDS, normalizePayload, plain, sameRef, type TablePayload } from './types';
 
-// The table browser (WP 2.2, DATA-2…DATA-9, DATA-11, SAFE-5; DATA-12, DATA-13): the `table` tab with server-side
+// The table browser (WP 2.2, DATA-2…DATA-9, DATA-11, SAFE-5; DATA-12…DATA-15): the `table` tab with server-side
 // paging, sorting and filters, staged edits reviewed as exact SQL, foreign-key navigation, picking and reverse
-// navigation, and copy. Other features open it with
+// navigation, bulk edit and paste as new rows, and copy. Other features open it with
 // `tableBrowser.open` and add toolbar items through the `tableToolbar` menu.
 
 const context = (): FeatureContext => {
@@ -144,6 +144,16 @@ export default defineFeature({
         const controller = activeController();
         if (controller) controller.foreignKeys.dialogOpen.value = true;
       },
+    },
+    {
+      // Database 1.x §4.1 (DATA-15): clipboard rows as staged inserts after a mapping preview. Mod+V still pastes
+      // over cells; query.pasteAsNewRows has the same chord in query tabs, so their contexts never overlap.
+      id: 'tableBrowser.pasteAsNewRows',
+      title: 'tableBrowser.command.pasteAsNewRows',
+      category: 'tableBrowser.category',
+      keybinding: { key: 'Mod+Shift+V' },
+      when: (ctx) => inTable(ctx) && ctx.focus === 'grid' && ctx['grid.editable'],
+      run: () => activeController()?.editing.pasteAsNewRows(),
     },
     {
       id: 'tableBrowser.addRow',

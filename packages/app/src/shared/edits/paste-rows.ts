@@ -210,3 +210,33 @@ export function stagePaste(store: EditStore, plan: Ready): { added: number; skip
   );
   return { added: inserted.length, skipped };
 }
+
+type Translate = (key: string, params?: Record<string, unknown>, plural?: number) => string;
+
+const format = (n: number): string => new Intl.NumberFormat().format(n);
+
+/** Every preview label from `<prefix>.<key>` in the owner's catalog (counts formatted, and passed for plural forms);
+ *  an error's reason is `<prefix>.reason.<code>`. */
+export function pasteRowsLabels(t: Translate, prefix: string): PasteRowsLabels {
+  const counted = (key: string) => (count: number) => t(`${prefix}.${key}`, { count: format(count) }, count);
+  return {
+    title: (count, table) => t(`${prefix}.title`, { count: format(count), table }, count),
+    description: t(`${prefix}.description`),
+    header: t(`${prefix}.header`),
+    clipboardColumn: t(`${prefix}.clipboardColumn`),
+    column: t(`${prefix}.column`),
+    skip: t(`${prefix}.skip`),
+    unnamed: (position) => t(`${prefix}.unnamed`, { position: format(position) }),
+    databaseFills: (column) => t(`${prefix}.databaseFills`, { column }),
+    preview: t(`${prefix}.preview`),
+    invalid: t(`${prefix}.invalid`),
+    errors: counted('errors'),
+    error: (line, column, code) =>
+      t(`${prefix}.error`, { line: format(line), column, reason: t(`${prefix}.reason.${code}`) }),
+    short: counted('short'),
+    tooMany: (count) => t(`${prefix}.tooMany`, { count: format(count), max: format(MAX_PASTE_ROWS) }, count),
+    empty: t(`${prefix}.empty`),
+    cancel: t(`${prefix}.cancel`),
+    add: counted('add'),
+  };
+}

@@ -29,6 +29,7 @@ export { bulkValues, createActiveRowBulk, stageOnRows, uniqueColumns } from './b
 export {
   addableRows,
   MAX_PASTE_ROWS,
+  pasteRowsLabels,
   planPaste,
   remap,
   stagePaste,

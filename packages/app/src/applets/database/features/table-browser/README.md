@@ -54,6 +54,16 @@ staged (`shared/edits`), reviewed as exact SQL and committed in one transaction.
 - **Active row:** besides `setValue`, it publishes `setValues` (one undo step), `foreignKeyLookup` (the picker's
   lookup, null for other columns) and `referencedBy` (the row's `RowReference`s, with Count on request; none when
   several rows are selected).
+- **Bulk edit** (database 1.x §4.1, DATA-14): with two or more rows selected in an editable table, the active row
+  also publishes `bulk` (`createActiveRowBulk` from `shared/edits`), after fetching any selected rows the grid hasn't
+  loaded. Row detail then edits the rows together: one `UPDATE … WHERE <key>` per row, one undo step; the primary
+  key and single-column unique keys and indexes are blocked; rows marked for deletion are left out. **Edit N rows…**
+  in the cell and gutter menu runs `rowDetail.show` (hidden when row detail isn't installed). A read-only table
+  publishes no `bulk`.
+- **Paste as new rows** (DATA-15): `tableBrowser.pasteAsNewRows` (⇧⌘V / Ctrl+Shift+V with the grid focused and
+  editable), or **Paste as new rows…** in the cell, gutter and empty-space menu, reads the clipboard and opens the
+  shared `PasteRowsDialog` over the visible columns (`PasteRowsHost.vue`); Add stages the rows as inserts, one undo
+  step. Mod+V still pastes over cells.
 - **Copy:** the grid's `copy` events call `results.copy` in the chosen format (the table name for SQL `INSERT`) and
   write the text to the clipboard.
 
@@ -68,9 +78,11 @@ staged (`shared/edits`), reviewed as exact SQL and committed in one transaction.
 | `tableBrowser.addRow`           | ⌘I / Ctrl+I     |                                                      |
 | `tableBrowser.discard`          | —               |                                                      |
 | `tableBrowser.showReferencedBy` | —               | Referenced by choices for the selected rows          |
+| `tableBrowser.pasteAsNewRows`   | ⇧⌘V / Ctrl+Shift+V | Grid focused and editable; the mapping preview    |
 
 Menus: `objectContext` "Open data" on tables, views and materialized views; the grid's context menu has the quick
-filters, duplicate and delete, and every feature's `gridContext` items (`target: { ref, connectionId, tabId,
+filters, Edit N rows…, duplicate and delete, Paste as new rows… (also on the empty space below the rows), and every
+feature's `gridContext` items (`target: { ref, connectionId, tabId,
 resultId }`).
 
 ## Services and core calls

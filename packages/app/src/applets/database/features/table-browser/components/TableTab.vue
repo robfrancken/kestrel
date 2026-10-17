@@ -20,6 +20,7 @@ import { useTableBrowserStore } from '../stores/table-tabs';
 import type { TablePayload } from '../types';
 import FilterBar from './filters/FilterBar.vue';
 import FkCellEditor from './FkCellEditor.vue';
+import PasteRowsHost from './PasteRowsHost.vue';
 import PendingDialog from './PendingDialog.vue';
 import ReferencedByDialog from './ReferencedByDialog.vue';
 import StatusLine from './StatusLine.vue';
@@ -27,7 +28,8 @@ import TablePager from './TablePager.vue';
 import TableToolbar from './TableToolbar.vue';
 
 // The `table` tab (WP 2.2): toolbar, filters, the grid over the current page (in the user's column layout, with
-// staged edits drawn over it), the status line and the pager, plus the review and pending-changes dialogs. Its
+// staged edits drawn over it), the status line and the pager, plus the review, pending-changes and paste-as-new-rows
+// dialogs. Its
 // state is the tab's controller (stores/table-tabs.ts), which outlives this component when another tab is shown.
 const props = defineProps<{ tab: TabOf<TablePayload> }>();
 const internal = useShellInternal();
@@ -249,6 +251,7 @@ onBeforeUnmount(() => {
       @cancel="review.close()"
     />
     <PendingDialog :controller="controller" />
+    <PasteRowsHost :controller="controller" />
     <ReferencedByDialog :controller="controller" />
   </div>
 </template>

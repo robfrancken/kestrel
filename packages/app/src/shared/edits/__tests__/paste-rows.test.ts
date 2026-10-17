@@ -3,7 +3,15 @@ import { parseClipboard } from '@suite/grid';
 import { describe, expect, it, vi } from 'vitest';
 
 import { parseCellText } from '../paste';
-import { addableRows, MAX_PASTE_ROWS, planPaste, remap, stagePaste, type PastePlan } from '../paste-rows';
+import {
+  addableRows,
+  MAX_PASTE_ROWS,
+  pasteRowsLabels,
+  planPaste,
+  remap,
+  stagePaste,
+  type PastePlan,
+} from '../paste-rows';
 import { createEditStore, type EditColumn } from '../store';
 
 // Paste as new rows (database 1.x §4.1, §4.5, DATA-15, review focus 10): header detection, mapping by name and by
@@ -187,5 +195,23 @@ describe('stagePaste', () => {
     expect(addableRows(plan)).toEqual([]);
     expect(stagePaste(edits, plan)).toEqual({ added: 0, skipped: 0 });
     expect(edits.canUndo.value).toBe(false);
+  });
+});
+
+describe('pasteRowsLabels', () => {
+  it("reads every label from the owner's catalog, with counts formatted and passed for plural forms", () => {
+    const calls: [string, Record<string, unknown> | undefined, number | undefined][] = [];
+    const t = (key: string, params?: Record<string, unknown>, plural?: number): string => {
+      calls.push([key, params, plural]);
+      return `${key}${params ? JSON.stringify(params) : ''}`;
+    };
+    const labels = pasteRowsLabels(t, 'owner.pasteRows');
+    expect(labels.header).toBe('owner.pasteRows.header');
+    expect(labels.add(12_345)).toBe('owner.pasteRows.add{"count":"12,345"}');
+    expect(calls.at(-1)?.[2]).toBe(12_345);
+    expect(labels.title(2, 'people')).toBe('owner.pasteRows.title{"count":"2","table":"people"}');
+    expect(labels.error(4, 'email', 'required')).toBe(
+      'owner.pasteRows.error{"line":"4","column":"email","reason":"owner.pasteRows.reason.required"}',
+    );
   });
 });
