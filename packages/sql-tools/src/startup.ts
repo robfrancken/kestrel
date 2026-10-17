@@ -44,7 +44,8 @@ function words(sql: string, dialect: SqlDialect): { text: string; word: boolean 
     }));
 }
 
-/** Refusals on top of the classifier: it calls `USE` and `SET GLOBAL` a session statement; SQLite's `ATTACH` and
+/** Refusals on top of the classifier: it calls `USE`, `SET GLOBAL` and `SET autocommit` (which leaves every session
+ *  inside a transaction) session statements; SQLite's `ATTACH` and
  *  `load_extension` are `unknown` today, checked again here so a classifier change can't let them through. */
 function engineRefusal(sql: string, dialect: SqlDialect): StartupProblemReason | null {
   const list = words(sql, dialect).filter((token) => token.word);
@@ -57,6 +58,13 @@ function engineRefusal(sql: string, dialect: SqlDialect): StartupProblemReason |
       );
       // `@@global.x` lexes as one identifier token, so the marker is a prefix test.
       if (server) return 'changesServer';
+      // Every assignment is refused, 0 or 1. `@@session.autocommit` is one token; `@autocommit` (a user variable) is not.
+      if (
+        list.some(
+          (token) => token.text === 'AUTOCOMMIT' || /^@@((SESSION|LOCAL)\.)?AUTOCOMMIT$/.test(token.text),
+        )
+      )
+        return 'notAllowed';
     }
   }
   if (dialect === 'sqlite') {
