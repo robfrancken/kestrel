@@ -257,3 +257,17 @@ export function visibleEditColumns(store: EditStore, columns: readonly GridColum
     return column ? [column] : [];
   });
 }
+
+/** The clipboard's text for a paste-as-new-rows command; null, after `failed()`, when it can't be read (access
+ *  refused, or no clipboard). */
+export async function clipboardText(
+  clipboard: { readText(): Promise<string> },
+  failed: () => void,
+): Promise<string | null> {
+  try {
+    return await clipboard.readText();
+  } catch {
+    failed();
+    return null;
+  }
+}

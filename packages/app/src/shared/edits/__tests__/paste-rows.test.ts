@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { parseCellText } from '../paste';
 import {
   addableRows,
+  clipboardText,
   displayOrder,
   MAX_PASTE_ROWS,
   pasteRowsLabels,
@@ -229,5 +230,15 @@ describe('visibleEditColumns', () => {
     ];
     expect(displayOrder(grid)).toEqual(['score', 'id', 'email', 'gone']);
     expect(visibleEditColumns(store(), grid).map((c) => c.key)).toEqual(['score', 'id', 'email']);
+  });
+});
+
+describe('clipboardText', () => {
+  it('is the clipboard text, or null after reporting a failure', async () => {
+    const failed = vi.fn();
+    expect(await clipboardText({ readText: () => Promise.resolve('a\tb') }, failed)).toBe('a\tb');
+    expect(failed).not.toHaveBeenCalled();
+    expect(await clipboardText({ readText: () => Promise.reject(new Error('denied')) }, failed)).toBeNull();
+    expect(failed).toHaveBeenCalledTimes(1);
   });
 });

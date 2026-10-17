@@ -35,6 +35,7 @@ export {
 } from './bulk';
 export {
   addableRows,
+  clipboardText,
   displayOrder,
   MAX_PASTE_ROWS,
   pasteRowsLabels,

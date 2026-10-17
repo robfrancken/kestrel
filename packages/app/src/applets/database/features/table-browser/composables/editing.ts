@@ -3,6 +3,7 @@ import type { GridColumn, GridMenuItem, GridTarget } from '@suite/grid';
 import { shallowRef, type ShallowRef } from 'vue';
 
 import {
+  clipboardText,
   createBulkLoader,
   displayOrder,
   fetchRows,
@@ -306,14 +307,10 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
     },
     async pasteAsNewRows() {
       if (!canEdit()) return;
-      let text: string;
-      try {
-        text = await ctx.platform.clipboard.readText();
-      } catch {
-        ctx.toasts.show({ kind: 'error', title: t('tableBrowser.pasteRows.clipboardFailed') });
-        return;
-      }
-      if (canEdit()) controller.pastePrompt.value = text;
+      const text = await clipboardText(ctx.platform.clipboard, () =>
+        ctx.toasts.show({ kind: 'error', title: t('tableBrowser.pasteRows.clipboardFailed') }),
+      );
+      if (text !== null && canEdit()) controller.pastePrompt.value = text;
     },
     visibleColumns: () => visibleEditColumns(controller.edits, viewColumns()),
     addPastedRows(plan) {

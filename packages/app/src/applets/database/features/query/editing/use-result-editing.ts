@@ -11,6 +11,7 @@ import { gridColumns } from '#app/shared/grid/result-row-source';
 import { computed, markRaw, shallowRef, toRaw, type ComputedRef, type ShallowRef } from 'vue';
 
 import {
+  clipboardText,
   createBulkLoader,
   createEditCommit,
   createReview,
@@ -317,14 +318,10 @@ function createResultEditing(ctx: FeatureContext, tabId: string, view: ResultVie
     },
     async pasteAsNewRows() {
       if (!canEdit.value) return;
-      let text: string;
-      try {
-        text = await ctx.platform.clipboard.readText();
-      } catch {
-        ctx.toasts.show({ kind: 'error', title: ctx.i18n.t('query.pasteRows.clipboardFailed') });
-        return;
-      }
-      if (canEdit.value) pastePrompt.value = text;
+      const text = await clipboardText(ctx.platform.clipboard, () =>
+        ctx.toasts.show({ kind: 'error', title: ctx.i18n.t('query.pasteRows.clipboardFailed') }),
+      );
+      if (text !== null && canEdit.value) pastePrompt.value = text;
     },
     addPastedRows(plan) {
       pastePrompt.value = null;
