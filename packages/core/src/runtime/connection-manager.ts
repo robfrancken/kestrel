@@ -1,4 +1,3 @@
-import type { ChildProcess } from 'node:child_process';
 import { readFile as readFileFromDisk } from 'node:fs/promises';
 
 import {
@@ -37,9 +36,8 @@ import { buildConnectParams } from './params';
 import {
   createPreConnectCredentials,
   maskError,
-  preConnectBuildDeps,
-  type BuildDeps,
-  type Spawn,
+  preConnectRunDeps,
+  type PreConnectSeams,
 } from './pre-connect';
 import type { PromptManager } from './prompts';
 import { seal, unseal } from './sealed';
@@ -66,13 +64,8 @@ export interface ConnectionManagerDeps {
   /** The safety gate, which startup statements go through (database 1.x §7.3). */
   safety: SafetyGate;
   readFile?: (path: string) => Promise<string>;
-  /** Test seams for the pre-connect command: its spawn and kill, the clock, and the machine it resolves on. */
-  preConnect?: {
-    spawn?: Spawn;
-    kill?: (child: ChildProcess) => void;
-    now?: () => number;
-    build?: Partial<BuildDeps>;
-  };
+  /** Test seams for the pre-connect command. */
+  preConnect?: PreConnectSeams;
 }
 
 /** The manager plus what the runtime's handlers and later slices need. */
@@ -170,13 +163,8 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
       // config is the one for the whole connection life); closing the window cancels it.
       const credentials = config.preConnect
         ? createPreConnectCredentials(config, {
-            store,
-            main: deps.main,
+            ...preConnectRunDeps(deps, descriptor.info.defaultPort),
             logger,
-            build: { ...preConnectBuildDeps(descriptor.info.defaultPort), ...deps.preConnect?.build },
-            ...(deps.preConnect?.spawn ? { spawn: deps.preConnect.spawn } : {}),
-            ...(deps.preConnect?.kill ? { kill: deps.preConnect.kill } : {}),
-            ...(deps.preConnect?.now ? { now: deps.preConnect.now } : {}),
           })
         : null;
       runtime.preConnect = credentials;

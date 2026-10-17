@@ -1,15 +1,8 @@
-import type { ChildProcess } from 'node:child_process';
-
 import { suiteError, toSuiteError, type ConnectionConfig } from '@suite/contracts';
 
-import type { Logger, MainClient } from '#core/services';
-import type { AppStore } from '#core/store/types';
-import { clampText } from '#core/timeline/text';
+import type { Logger } from '#core/services';
 import { seal, unseal, type Sealed } from '../sealed';
-import { buildInvocation, type BuildDeps } from './command';
-import { ensureApproved } from './confirm';
-import { parseOutput } from './output';
-import { runInvocation, type Spawn } from './run';
+import { runPreConnectCommand, type PreConnectRunDeps, type RunContext } from './run-command';
 
 // Database 1.x §7.1 "When it runs", §7.3 and §7.4 row 9: one connection life's credentials from its pre-connect
 // command. The command runs once per opening and again when a later session fails to sign in (at most once per
@@ -18,15 +11,6 @@ import { runInvocation, type Spawn } from './run';
 
 /** No re-run after AUTH_FAILED within this long of the last successful run. */
 export const RERUN_GUARD_MS = 30_000;
-
-/** The user and database shown in the confirmation's destination are cut to this, so the host always shows. */
-const DESTINATION_PART_MAX = 200;
-
-/** What a run is for: its cancel signal, and the window that parents a confirmation (null: app-modal). */
-export interface RunContext {
-  signal: AbortSignal;
-  windowId: string | null;
-}
 
 export interface PreConnectCredentials {
   /** Whether the output signs in (output 'password' or 'credentials'); with 'none' the command only has to succeed. */
@@ -52,32 +36,10 @@ export interface PreConnectCredentials {
   toJSON(): string;
 }
 
-export interface PreConnectCredentialsDeps {
-  store: Pick<AppStore, 'preConnectApprovals'>;
-  main: MainClient;
+export interface PreConnectCredentialsDeps extends PreConnectRunDeps {
   logger: Logger;
-  build: BuildDeps;
-  /** Test seams; `spawnInGroup`, `killProcessTree` and `Date.now` by default. */
-  spawn?: Spawn;
-  kill?: (child: ChildProcess) => void;
+  /** Test seam; `Date.now` by default. */
   now?: () => number;
-}
-
-/**
- * 'user@host:port/database' from the configured values (never the SSH tunnel's local end), for the confirmation's
- * context: no `user@` or `/database` when blank, the driver's default port when Port is blank.
- */
-function destination(
-  config: Pick<ConnectionConfig, 'host' | 'port' | 'user' | 'database' | 'socketPath' | 'file'>,
-  defaultPort: number | null,
-): string {
-  const port = config.port ?? defaultPort;
-  const where = config.host
-    ? `${config.host}${port === null ? '' : `:${port}`}`
-    : (config.socketPath ?? config.file ?? 'localhost');
-  const user = config.user ? `${clampText(config.user, DESTINATION_PART_MAX)}@` : '';
-  const database = config.database ? `/${clampText(config.database, DESTINATION_PART_MAX)}` : '';
-  return `${user}${where}${database}`;
 }
 
 const discarded = () =>
@@ -104,32 +66,9 @@ export function createPreConnectCredentials(
   /** Bumped by clear(): a run started before it keeps nothing. */
   let generation = 0;
 
-  /** One run: resolve, confirm, spawn and parse. The output leaves only as the parsed values. */
-  const runOnce = async (context: RunContext) => {
-    const invocation = buildInvocation(config, command, deps.build);
-    await ensureApproved(
-      invocation,
-      {
-        connectionName: config.name,
-        destination: destination(config, deps.build.defaultPort),
-        windowId: context.windowId,
-        signal: context.signal,
-      },
-      deps,
-    );
-    // Scrubbed from the error output besides the output's own lines: the user name, and what the run before produced
-    // (a tool may repeat an expired token).
-    const scrubValues = [config.user, unseal(user), unseal(password)].filter(
-      (value): value is string => !!value,
-    );
-    const result = await runInvocation(invocation, {
-      signal: context.signal,
-      scrubValues,
-      ...(deps.spawn ? { spawn: deps.spawn } : {}),
-      ...(deps.kill ? { kill: deps.kill } : {}),
-    });
-    return { result, parsed: parseOutput(result.stdout, command.output) };
-  };
+  /** One run: resolve, confirm, spawn and parse, scrubbing what the run before produced from its error output. */
+  const runOnce = (context: RunContext) =>
+    runPreConnectCommand(config, command, context, deps, [unseal(user), unseal(password)]);
 
   /** The run in flight, or a new one; single-flight, so concurrent callers share one run and its outcome. */
   const start = (context: RunContext): Promise<void> => {
@@ -137,10 +76,10 @@ export function createPreConnectCredentials(
     const mine = generation;
     const run = (async () => {
       try {
-        const { result, parsed } = await runOnce(context);
+        const result = await runOnce(context);
         if (mine !== generation) throw discarded();
-        password = seal(parsed.password);
-        user = seal(parsed.user);
+        password = seal(result.password);
+        user = seal(result.user);
         runs++;
         lastRunAt = now();
         deps.logger.info('Pre-connect command ran', {

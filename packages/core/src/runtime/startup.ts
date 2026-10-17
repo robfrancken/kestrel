@@ -10,7 +10,12 @@ import {
   type StatementSummary,
 } from '@suite/contracts';
 import type { DriverDescriptor, DriverSession } from '@suite/driver-api';
-import { STARTUP_SQL_MAX_STATEMENTS } from '@suite/sql-tools';
+import {
+  STARTUP_SQL_MAX_STATEMENTS,
+  startupProblems,
+  type SqlDialect,
+  type StartupProblemReason,
+} from '@suite/sql-tools';
 
 import type { EventBus, InternalSessionKey, SafetyGate } from '../services';
 import type { AppStore } from '../store/types';
@@ -20,7 +25,8 @@ import { readOnlyStatements } from './session-read-only';
 
 // Startup SQL (database 1.x §7.1, §7.3, CONN-11). Every driver session the runtime opens comes from the opener here:
 // meta, browse, each tab's and job's, and each transparent reconnect of them. The query runner's short-lived cancel
-// connection doesn't: it connects from `connector.params` directly.
+// connection doesn't: it connects from `connector.params` directly. Test connection runs a draft's startup SQL with
+// the same runner, checked by the startup rule itself and logged nowhere.
 
 /** More rows than this from one startup statement fails the session's open (§7.1). */
 export const STARTUP_MAX_ROWS = 1_000;
@@ -49,13 +55,20 @@ export type SessionOpener = (
   signal: AbortSignal,
 ) => Promise<DriverSession>;
 
-const refused = (): SuiteErrorException =>
-  suiteError('READ_ONLY_VIOLATION', 'Startup SQL may only change session settings or read');
+const refused = (message = 'Startup SQL may only change session settings or read'): SuiteErrorException =>
+  suiteError('READ_ONLY_VIOLATION', message);
 
 const tooMany = (): SuiteErrorException =>
   suiteError('INVALID_INPUT', `Startup SQL may have at most ${STARTUP_SQL_MAX_STATEMENTS} statements`, {
     hint: HINT,
   });
+
+/** The startup rule's statement reasons in words (§7.3), besides the general refusal. */
+const REFUSALS: Partial<Record<StartupProblemReason, string>> = {
+  disablesReadOnly: "Startup SQL can't turn read-only mode off",
+  changesServer: "Startup SQL may change this session's settings only, not the server's",
+  switchesDatabase: "Startup SQL can't switch databases; choose the connection's database instead",
+};
 
 const tooLarge = (): SuiteErrorException =>
   suiteError('INVALID_INPUT', "Startup statements mustn't return large results");
@@ -72,21 +85,143 @@ function statementFailure(error: SuiteErrorException, n: number): SuiteErrorExce
   });
 }
 
+/** One startup statement as it ran, for the console. */
+export type StartupEntry = Pick<
+  ConsoleEntry,
+  'origin' | 'sql' | 'startedAt' | 'durationMs' | 'status' | 'rowCount' | 'rowsAffected' | 'error'
+>;
+
+/** Throws unless `statement` may run; the runner numbers its error. */
+export type StartupCheck = (statement: StatementSummary) => Promise<void> | void;
+
+export interface StartupRunOptions {
+  dialect: SqlDialect;
+  /** Asked for every statement before any runs. */
+  check: StartupCheck;
+  /** `connections.connectTimeoutSeconds`: the limit for all the statements together. */
+  timeoutSeconds: number;
+  signal: AbortSignal;
+  /** Each statement that ran, whatever its outcome; nothing is recorded without it. */
+  record?: (entry: StartupEntry) => void;
+  /** Statements to run after the startup ones, with origin `app` and unnumbered; asked once those ran. */
+  after?: () => readonly string[];
+  now?: () => number;
+}
+
+/**
+ * The check without a stored connection for the gate (Test connection's draft): the startup rule itself (§7.3),
+ * whose refusal names its reason.
+ */
+export const startupRule =
+  (dialect: SqlDialect): StartupCheck =>
+  (statement) => {
+    const problem = startupProblems(statement.sql, dialect)[0];
+    if (problem) throw refused(REFUSALS[problem.reason]);
+  };
+
+/** Runs one statement on the raw driver session, reading and dropping its rows, and records it. */
+async function execute(
+  driver: DriverSession,
+  origin: SafetyOrigin,
+  sql: string,
+  within: { signal: AbortSignal; timedOut: () => SuiteErrorException | null },
+  options: Pick<StartupRunOptions, 'record' | 'now'>,
+): Promise<void> {
+  const now = options.now ?? (() => performance.now());
+  const startedAt = new Date().toISOString();
+  const started = now();
+  const stop = new AbortController();
+  let rows = 0;
+  const entry = (outcome: Pick<ConsoleEntry, 'status' | 'rowCount' | 'rowsAffected' | 'error'>): void =>
+    options.record?.({ origin, sql, startedAt, durationMs: Math.round(now() - started), ...outcome });
+  try {
+    const result = await driver.execute(sql, {
+      signal: AbortSignal.any([within.signal, stop.signal]),
+      batchSize: BATCH_SIZE,
+      onColumns: () => undefined,
+      onRows: (batch) => {
+        rows += batch.length;
+        if (rows > STARTUP_MAX_ROWS) stop.abort();
+        return Promise.resolve();
+      },
+    });
+    if (rows > STARTUP_MAX_ROWS) throw tooLarge();
+    entry({
+      status: 'ok',
+      rowCount: result.returnedRows ? rows : null,
+      rowsAffected: result.rowsAffected,
+      error: null,
+    });
+  } catch (error) {
+    const failure = rows > STARTUP_MAX_ROWS ? tooLarge() : (within.timedOut() ?? asSuiteError(error));
+    entry({
+      status: failure.code === 'CANCELLED' ? 'cancelled' : 'error',
+      rowCount: null,
+      rowsAffected: null,
+      error: failure.message,
+    });
+    throw failure;
+  }
+}
+
+/**
+ * Runs `sql`'s startup statements on `driver` (§7.1, §7.3) and returns how many there were. At most 20, each one
+ * checked before any runs; then each runs on the raw driver session, its rows read and dropped (more than 1,000 fail
+ * it), then `after`'s statements, all within `timeoutSeconds`. A failure throws "Startup SQL, statement N: …" with the
+ * original code; the caller closes the driver session.
+ */
+export async function runStartupSql(
+  driver: DriverSession,
+  sql: string,
+  options: StartupRunOptions,
+): Promise<number> {
+  const statements = summarize(sql, options.dialect);
+  if (statements.length === 0) return 0;
+  // The check sees one statement at a time, so the count is checked first (connections.save checks it too).
+  if (statements.length > STARTUP_SQL_MAX_STATEMENTS) throw tooMany();
+  for (const [at, statement] of statements.entries()) {
+    try {
+      await options.check(statement);
+    } catch (error) {
+      throw statementFailure(asSuiteError(error), at + 1);
+    }
+  }
+  const seconds = options.timeoutSeconds;
+  const timer = new AbortController();
+  const timeout = setTimeout(() => timer.abort(), seconds * 1000);
+  const within = {
+    signal: AbortSignal.any([options.signal, timer.signal]),
+    timedOut: () =>
+      timer.signal.aborted ? suiteError('TIMEOUT', `The statement ran longer than ${seconds} s`) : null,
+  };
+  try {
+    for (const [at, statement] of statements.entries()) {
+      try {
+        await execute(driver, 'startup', statement.sql, within, options);
+      } catch (error) {
+        throw statementFailure(asSuiteError(error), at + 1);
+      }
+    }
+    for (const statement of options.after?.() ?? []) await execute(driver, 'app', statement, within, options);
+  } finally {
+    clearTimeout(timeout);
+  }
+  return statements.length;
+}
+
 /**
  * The opener every runtime session goes through (§7.3). Each call connects, then runs the connection's startup SQL,
  * read from the store now so a saved change reaches only the sessions opened after it: every statement is checked by
- * the safety gate (origin `startup`) before any runs, then each runs on the raw driver session within
- * `connections.connectTimeoutSeconds`, as one `console.entry`, its rows read and dropped. At level readOnly the
- * engine's read-only statements follow (defence in depth against a classifier miss). A failure closes the driver
- * session and throws "Startup SQL, statement N: …" with the original code; the caller then applies the window's
- * database and schema, so the user's explicit choice wins.
+ * the safety gate (origin `startup`) before any runs, then each runs within `connections.connectTimeoutSeconds`, as
+ * one `console.entry`. At level readOnly the engine's read-only statements follow (defence in depth against a
+ * classifier miss). A failure closes the driver session and throws "Startup SQL, statement N: …" with the original
+ * code; the caller then applies the window's database and schema, so the user's explicit choice wins.
  */
 export function createSessionOpener(deps: SessionOpenerDeps): SessionOpener {
   const { config, descriptor, store, safety, events } = deps;
-  const now = deps.now ?? (() => performance.now());
   const switchReadOnly = readOnlyStatements(config.engine);
 
-  const record = (key: InternalSessionKey, entry: Omit<ConsoleEntry, 'id' | 'connectionId' | 'sessionKey'>) =>
+  const record = (key: InternalSessionKey, entry: StartupEntry) =>
     events.broadcast('console.entry', {
       id: randomUUID(),
       connectionId: config.id,
@@ -94,102 +229,18 @@ export function createSessionOpener(deps: SessionOpenerDeps): SessionOpener {
       ...entry,
     });
 
-  /** Throws unless the gate allows every statement; nothing has run yet. Anything but `allowed` is a refusal. */
-  async function admit(key: InternalSessionKey, statements: StatementSummary[]): Promise<void> {
-    // The gate checks one statement at a time here, so the count is checked first (connections.save checks it too).
-    if (statements.length > STARTUP_SQL_MAX_STATEMENTS) throw tooMany();
-    for (const [at, statement] of statements.entries()) {
-      let verdict: Awaited<ReturnType<SafetyGate['check']>>;
-      try {
-        verdict = await safety.check({
-          connectionId: config.id,
-          sessionKey: key,
-          statements: [statement],
-          origin: 'startup',
-        });
-      } catch (error) {
-        throw statementFailure(asSuiteError(error), at + 1);
-      }
-      if (!('allowed' in verdict) || verdict.allowed !== true) throw statementFailure(refused(), at + 1);
-    }
-  }
-
-  /** Runs one statement on the raw driver session, reading and dropping its rows, and records it. */
-  async function execute(
-    driver: DriverSession,
-    key: InternalSessionKey,
-    origin: SafetyOrigin,
-    sql: string,
-    within: { signal: AbortSignal; timedOut: () => SuiteErrorException | null },
-  ): Promise<void> {
-    const startedAt = new Date().toISOString();
-    const started = now();
-    const stop = new AbortController();
-    let rows = 0;
-    const entry = (outcome: Pick<ConsoleEntry, 'status' | 'rowCount' | 'rowsAffected' | 'error'>): void =>
-      record(key, { origin, sql, startedAt, durationMs: Math.round(now() - started), ...outcome });
-    try {
-      const result = await driver.execute(sql, {
-        signal: AbortSignal.any([within.signal, stop.signal]),
-        batchSize: BATCH_SIZE,
-        onColumns: () => undefined,
-        onRows: (batch) => {
-          rows += batch.length;
-          if (rows > STARTUP_MAX_ROWS) stop.abort();
-          return Promise.resolve();
-        },
+  /** The gate's verdict for the session `key` opens; anything but `allowed` is a refusal. */
+  const admit =
+    (key: InternalSessionKey): StartupCheck =>
+    async (statement) => {
+      const verdict = await safety.check({
+        connectionId: config.id,
+        sessionKey: key,
+        statements: [statement],
+        origin: 'startup',
       });
-      if (rows > STARTUP_MAX_ROWS) throw tooLarge();
-      entry({
-        status: 'ok',
-        rowCount: result.returnedRows ? rows : null,
-        rowsAffected: result.rowsAffected,
-        error: null,
-      });
-    } catch (error) {
-      const failure = rows > STARTUP_MAX_ROWS ? tooLarge() : (within.timedOut() ?? asSuiteError(error));
-      entry({
-        status: failure.code === 'CANCELLED' ? 'cancelled' : 'error',
-        rowCount: null,
-        rowsAffected: null,
-        error: failure.message,
-      });
-      throw failure;
-    }
-  }
-
-  /** The startup statements, then read-only again at level readOnly, all within the connect timeout. */
-  async function start(
-    driver: DriverSession,
-    key: InternalSessionKey,
-    statements: StatementSummary[],
-    openedReadOnly: boolean,
-    signal: AbortSignal,
-  ): Promise<void> {
-    const seconds = store.settings.get()['connections.connectTimeoutSeconds'];
-    const timer = new AbortController();
-    const timeout = setTimeout(() => timer.abort(), seconds * 1000);
-    const within = {
-      signal: AbortSignal.any([signal, timer.signal]),
-      timedOut: () =>
-        timer.signal.aborted ? suiteError('TIMEOUT', `The statement ran longer than ${seconds} s`) : null,
+      if (!('allowed' in verdict) || verdict.allowed !== true) throw refused();
     };
-    try {
-      for (const [at, statement] of statements.entries()) {
-        try {
-          await execute(driver, key, 'startup', statement.sql, within);
-        } catch (error) {
-          throw statementFailure(asSuiteError(error), at + 1);
-        }
-      }
-      // Logged like the managed session's own switch (managed-session.ts followReadOnly).
-      if (deps.readOnly())
-        for (const sql of switchReadOnly?.(true, openedReadOnly) ?? [])
-          await execute(driver, key, 'app', sql, within);
-    } finally {
-      clearTimeout(timeout);
-    }
-  }
 
   return async (key, database, signal) => {
     // Read in the same tick as connect() builds its params: the mode this driver has.
@@ -198,10 +249,16 @@ export function createSessionOpener(deps: SessionOpenerDeps): SessionOpener {
     const sql = store.connections.get(config.id)?.startupSql ?? '';
     if (sql.trim() === '') return driver;
     try {
-      const statements = summarize(sql, descriptor.createDialect(driver.server).sqlToolsDialect);
-      if (statements.length === 0) return driver;
-      await admit(key, statements);
-      await start(driver, key, statements, openedReadOnly, signal);
+      await runStartupSql(driver, sql, {
+        dialect: descriptor.createDialect(driver.server).sqlToolsDialect,
+        check: admit(key),
+        timeoutSeconds: store.settings.get()['connections.connectTimeoutSeconds'],
+        signal,
+        record: (entry) => record(key, entry),
+        // Logged like the managed session's own switch (managed-session.ts followReadOnly).
+        after: () => (deps.readOnly() ? (switchReadOnly?.(true, openedReadOnly) ?? []) : []),
+        ...(deps.now ? { now: deps.now } : {}),
+      });
       return driver;
     } catch (error) {
       await driver.close().catch(() => undefined);
