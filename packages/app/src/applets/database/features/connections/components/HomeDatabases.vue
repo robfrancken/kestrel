@@ -8,6 +8,7 @@ import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import { homeAge, useNow } from '#app/shell/components/home/age';
 import { useConnectionsStore } from '#app/shell/stores/connections';
 import { useShell } from '#app/shell/use-shell';
+import { whereOf } from '../composables/format';
 import { HOME_DATABASES, useConnectionsUiStore } from '../stores/ui';
 
 // Home's Databases section (home design §3 item 2, approved canvas): one panel of rows, recently opened first (newest
@@ -33,20 +34,11 @@ const byRecency = (a: ConnectionConfig, b: ConnectionConfig): number =>
 const sorted = computed(() => [...store.connections].sort(byRecency));
 const shown = computed(() => (ui.showAllOnHome ? sorted.value : sorted.value.slice(0, HOME_DATABASES)));
 
-/** The file for SQLite; else user@host:port, through the first SSH hop when there is one. */
-function whereOf(c: ConnectionConfig): string {
-  if (c.file) return c.file;
-  const address = `${c.user ? `${c.user}@` : ''}${c.host ?? ''}${c.port === null ? '' : `:${c.port}`}`;
-  const hop = c.ssh?.hops[0];
-  const via = hop?.alias ?? hop?.host;
-  return via ? t('connections.home.via', { address, host: via }) : address;
-}
-
 const rows = computed(() =>
   shown.value.map((connection) => ({
     connection,
     badge: BADGES[connection.engine] ?? connection.engine.slice(0, 2).toUpperCase(),
-    where: whereOf(connection),
+    where: whereOf(connection, (address, host) => t('connections.home.via', { address, host })),
     opened: connection.lastUsedAt
       ? homeAge(connection.lastUsedAt, now.value, 'short', {
           now: t('shell.home.age.now'),
