@@ -44,21 +44,26 @@ const separator = 'text-text-3';
 </script>
 
 <template>
+  <!-- Only the state is a live region: the ticking time beside it would be read out four times a second. -->
   <div
     class="border-line text-text-2 flex h-8 shrink-0 items-center gap-2 overflow-hidden border-t px-3 text-xs tabular-nums"
-    role="status"
     data-testid="code.status"
   >
     <template v-if="starting">
       <CommonSpinner class="size-3.5" aria-hidden="true" />
-      <span data-testid="code.status.starting">{{ t('code.status.starting') }}</span>
+      <span role="status" data-testid="code.status.starting">{{ t('code.status.starting') }}</span>
     </template>
     <template v-else-if="record && record.finished === null">
       <CommonSpinner class="size-3.5" aria-hidden="true" />
-      <span>{{ t('code.status.running') }}</span>
+      <span role="status">{{ t('code.status.running') }}</span>
       <span class="font-mono" data-testid="code.status.elapsed">{{ elapsed }}</span>
     </template>
-    <template v-else-if="record && record.finished">
+    <span
+      v-else-if="record && record.finished"
+      role="status"
+      class="flex min-w-0 items-center gap-2"
+      data-testid="code.status.summary"
+    >
       <StatusPill
         :tone="TONE[record.finished.outcome]"
         :label="t(`code.outcome.${record.finished.outcome}`)"
@@ -79,7 +84,7 @@ const separator = 'text-text-3';
         <span :class="separator" aria-hidden="true">{{ t('code.status.separator') }}</span>
         <span data-testid="code.status.rolledBack">{{ t('code.status.rolledBack') }}</span>
       </template>
-    </template>
+    </span>
     <template v-else>
       <span class="text-text-3 truncate">{{ t('code.status.idle') }}</span>
       <ShortcutHint command-id="code.run" />

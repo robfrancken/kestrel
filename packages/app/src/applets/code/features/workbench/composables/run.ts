@@ -22,10 +22,20 @@ function tabOf(args: unknown): WorkbenchTab | null {
 
 /** Runs the tab's text where its chip says, rolling back as its toggle says (resolved now, not from a stale view). */
 export async function runTab(tab: WorkbenchTab): Promise<void> {
+  const runs = useRunsStore();
+  if (!runs.claim(tab.id)) return;
+  try {
+    await startRun(tab);
+  } finally {
+    runs.release(tab.id);
+  }
+}
+
+/** Resolves where and how the tab runs, then starts it (the tab is already claimed). */
+async function startRun(tab: WorkbenchTab): Promise<void> {
   const scratchpads = useScratchpadsStore();
   const targets = useTargetsStore();
   const runs = useRunsStore();
-  if (runs.running(tab.id)) return;
   const code =
     scratchpads.text(tab.ref) ?? (await attempt('code.error.load', () => scratchpads.load(tab.ref)));
   if (code === undefined) return;

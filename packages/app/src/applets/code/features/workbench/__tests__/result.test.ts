@@ -5,6 +5,7 @@ import { markRaw } from 'vue';
 
 import { createShellI18n } from '#app/i18n';
 import { discoverFeatureLocales } from '#app/shell/registry';
+import StatusLine from '../components/StatusLine.vue';
 import ValueTree from '../components/ValueTree.vue';
 import { tableFromNode } from '../composables/rows';
 import { TREE_PAGE } from '../composables/values';
@@ -285,5 +286,40 @@ describe('the output tabs', () => {
     await click('code.history.latest');
     expect(byTestId('code.history.viewing')).toBeNull();
     expect(byTestId('code.value.root.summary')?.textContent).toBe('3');
+  });
+});
+
+describe('the status line', () => {
+  it('keeps the ticking elapsed time out of the live region', () => {
+    const record = {
+      runId: 'r1',
+      startedAt: Date.now(),
+      events: [],
+      finished: null,
+      target: { kind: 'none' as const },
+      rollback: false,
+      scratchpad: 'personal:a',
+      output: {
+        result: null,
+        dumps: [],
+        output: [],
+        queries: [],
+        exception: null,
+        statuses: [],
+        php: null,
+        rolledBack: false,
+      },
+    };
+    const wrapper = mount(StatusLine, {
+      props: { record, starting: false, targetLabel: '' },
+      global: { plugins: [i18n], provide: {} },
+      attachTo: document.body,
+    });
+    const elapsed = wrapper.find('[data-testid="code.status.elapsed"]').element;
+    expect(elapsed.closest('[role="status"], [aria-live]')).toBeNull();
+    // The spinner is a status of its own, hidden from assistive technology.
+    const live = wrapper.findAll('[role="status"]').filter((el) => el.attributes('aria-hidden') !== 'true');
+    expect(live.map((el) => el.text())).toEqual(['Running']);
+    wrapper.unmount();
   });
 });

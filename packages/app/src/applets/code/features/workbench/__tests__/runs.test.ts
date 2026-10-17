@@ -96,6 +96,21 @@ describe('runs', () => {
     expect(runs.current('tab-1')?.finished?.outcome).toBe('cancelled');
   });
 
+  it('lets Cancel end a run the core lost when it restarted', async () => {
+    app = await mountCode();
+    const runs = useRunsStore();
+    await runs.run('tab-1', params('sleep(60);'), meta());
+    await until(() => (runs.current('tab-1')?.events.length ?? 0) > 0);
+    // The core restarts: the mock drops this window's runs, and no code.run.finished ever comes.
+    app.transport().close();
+    await until(() => app?.shell.core.status.value === 'ready');
+    expect(runs.running('tab-1')).toBe(true);
+    await runs.cancel('tab-1');
+    expect(runs.running('tab-1')).toBe(false);
+    expect(runs.current('tab-1')?.finished?.outcome).toBe('cancelled');
+    expect(runs.history('personal:a')).toHaveLength(1);
+  });
+
   it('leaves the tab idle with an info toast when the confirmation is cancelled', async () => {
     app = await mountCode();
     const runs = useRunsStore();

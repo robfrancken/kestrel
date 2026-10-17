@@ -103,6 +103,18 @@ describe('Run', () => {
     expect(sent[2]).not.toHaveProperty('target');
   });
 
+  it('runs once when Run is pressed twice before the first answer', async () => {
+    app = await mountCode();
+    const sent = watchParams(app, 'code.run');
+    await openScratchpad(app, 'scratch');
+    const first = app.shell.commands.execute('code.run');
+    const second = app.shell.commands.execute('code.run');
+    await Promise.all([first, second]);
+    await until(() => useRunsStore().current(shownTab()?.id ?? '')?.finished != null);
+    await settle(50);
+    expect(sent).toHaveLength(1);
+  });
+
   it('offers Cancel only while running', async () => {
     app = await mountCode();
     await openScratchpad(app, 'scratch');

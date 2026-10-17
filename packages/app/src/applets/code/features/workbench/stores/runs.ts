@@ -119,6 +119,21 @@ export const useRunsStore = defineStore('code.runs', () => {
   };
   const history = (scratchpad: string): readonly RunRecord[] => histories.get(scratchpad) ?? [];
 
+  /**
+   * Marks a tab as starting a run, at once: whatever is decided before `run` (the target, the rollback) takes a round
+   * trip, and a second Run meanwhile must not start another. False when the tab is already running or starting.
+   */
+  function claim(key: string): boolean {
+    if (running(key)) return false;
+    pending.add(key);
+    return true;
+  }
+
+  /** Lets go of a claim that didn't lead to a run. */
+  function release(key: string): void {
+    pending.delete(key);
+  }
+
   /** Starts a run for a tab; a cancelled confirmation leaves the tab as it was, with an info toast. */
   async function run(key: string, params: CodeRunParams, meta: RunMeta): Promise<void> {
     const ctx = workbench();
@@ -150,7 +165,11 @@ export const useRunsStore = defineStore('code.runs', () => {
     currents.set(key, record);
   }
 
-  /** Cancels the tab's run; one that has just finished is no error. */
+  /**
+   * Cancels the tab's run. NOT_FOUND means the core no longer has it: it just finished (its code.run.finished is
+   * already here) or the core restarted and lost it, so no finish will ever come; the run then ends here as cancelled,
+   * and the tab can run again.
+   */
   async function cancel(key: string): Promise<void> {
     const record = currents.get(key);
     if (!record || record.finished !== null) return;
@@ -158,6 +177,13 @@ export const useRunsStore = defineStore('code.runs', () => {
       await workbench().core.code.cancel({ runId: record.runId });
     } catch (error) {
       if (toSuiteError(error).code !== 'NOT_FOUND') throw error;
+      if (record.finished === null)
+        onFinished({
+          runId: record.runId,
+          durationMs: Date.now() - record.startedAt,
+          php: record.output.php === null ? null : { version: record.output.php },
+          outcome: 'cancelled',
+        });
     }
   }
 
@@ -189,5 +215,5 @@ export const useRunsStore = defineStore('code.runs', () => {
     };
   }
 
-  return { current, starting, running, history, run, cancel, forget, listen };
+  return { current, starting, running, history, claim, release, run, cancel, forget, listen };
 });

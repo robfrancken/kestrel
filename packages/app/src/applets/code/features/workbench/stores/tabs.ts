@@ -92,7 +92,11 @@ export function parseSaved(data: unknown): Saved {
   return { tabs, activeId: activeId ?? tabs[0]?.id ?? null };
 }
 
-const withoutRollback = ({ rollback: _forgotten, ...tab }: WorkbenchTab): WorkbenchTab => tab;
+function withoutRollback(tab: WorkbenchTab): WorkbenchTab {
+  const copy = { ...tab };
+  delete copy.rollback;
+  return copy;
+}
 
 export const useWorkbenchTabsStore = defineStore('code.tabs', () => {
   const workspace = useWorkspaceStore();
