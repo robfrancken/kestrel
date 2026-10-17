@@ -184,15 +184,15 @@ describe('the value tree', () => {
       ),
     );
     expect(JSON.stringify(big).length).toBeGreaterThan(1_000_000);
-    // Once warm, as in the app: the first mount of a file pays for loading its components. The best of three, so a
-    // busy machine's scheduling doesn't count as the tree's cost.
+    // Once warm, as in the app: the first mount of a file pays for loading its components. Timed in CPU time, best of
+    // three, so a busy machine's waiting for a core doesn't count as the tree's cost.
     mountTree(collection([model(1, { id: int(1) })])).unmount();
     const times = [0, 1, 2].map(() => {
-      const started = performance.now();
+      const started = process.cpuUsage();
       const wrapper = mountTree(big);
-      const took = performance.now() - started;
+      const took = process.cpuUsage(started);
       wrapper.unmount();
-      return took;
+      return (took.user + took.system) / 1000;
     });
     expect(Math.min(...times)).toBeLessThan(200);
   });
