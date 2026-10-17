@@ -15,7 +15,7 @@ import { createPromptManager } from './prompts';
 import { createProtection } from './protection';
 import { createQueryRunner } from './query/runner';
 import { createResultStore } from './results/store';
-import { createSafetyGate } from './safety';
+import { createSafetyGate, dialectFromEngine } from './safety';
 import { createSchemaService } from './schema/service';
 import { createSecretBroker } from './secrets';
 import { defaultSshApi, type SshApi } from './ssh-api';
@@ -62,7 +62,19 @@ export function createRuntime(deps: RuntimeDeps, overrides: RuntimeOverrides = {
   const projects = createProjectsService({ store, events, logger });
   // The gate reads team floors from the safety ladder, so the ladder comes first.
   const protection = createProtection({ store, prompts, projects, logger, ...now });
-  const safety = createSafetyGate({ store, floors: protection, ...now });
+  const safety = createSafetyGate({
+    store,
+    floors: protection,
+    // No driver for the engine (UNSUPPORTED): the gate's own fallback.
+    dialectOf: (config) => {
+      try {
+        return drivers.get(config.engine).createDialect(null).sqlToolsDialect;
+      } catch {
+        return dialectFromEngine(config);
+      }
+    },
+    ...now,
+  });
   const invalidateRuntime = connections.invalidate.bind(connections);
   const schema = createSchemaService({ connections, events, invalidateRuntime });
   // Every path that reports DDL (the query runner, RuntimeInternals.invalidate) goes through the manager's

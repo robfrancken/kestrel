@@ -34,10 +34,18 @@ const invalid = (): SuiteErrorException =>
     hint: 'Review the statements and confirm again.',
   });
 
+const ENGINE_DIALECTS: readonly SqlDialect[] = ['postgres', 'mysql', 'mariadb', 'sqlite'];
+
+/** The dialect for an engine without a driver at hand: the engine id for the known engines, else generic. */
+export const dialectFromEngine = (config: ConnectionConfig): SqlDialect =>
+  ENGINE_DIALECTS.find((d) => d === config.engine) ?? 'generic';
+
 export function createSafetyGate(deps: {
   store: AppStore;
   /** Team floors; none without it (handler tests with hand-built services). */
   floors?: Pick<Protection, 'floorForConnection'>;
+  /** The SQL dialect of a connection's engine; the engine id for the known engines without it. */
+  dialectOf?: (config: ConnectionConfig) => SqlDialect;
   now?: () => Date;
 }): SafetyGate {
   const { store } = deps;
@@ -56,7 +64,8 @@ export function createSafetyGate(deps: {
     const config = configOf(input.connectionId);
     const settings = store.settings.get();
     const { level } = effectiveLevel(config, settings);
-    const base = decide({ level, origin: input.origin, statements: input.statements });
+    const dialect = (deps.dialectOf ?? dialectFromEngine)(config);
+    const base = decide({ level, origin: input.origin, statements: input.statements, dialect });
     const floors = deps.floors?.floorForConnection(input.connectionId) ?? null;
     const team = floors ? teamFor(floors, input.statements) : null;
     const floored =
