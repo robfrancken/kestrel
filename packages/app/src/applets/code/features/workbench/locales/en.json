@@ -1,7 +1,8 @@
 {
   "code": {
     "scratchpad": {
-      "defaultName": "Scratchpad {n}"
+      "defaultName": "Scratchpad {n}",
+      "sharedBanner": "Shared from the Project folder: edits are saved only when you choose Save."
     },
     "saveToRepository": {
       "existsTitle": "Replace the shared file?",
@@ -13,6 +14,67 @@
       "savedToRepository": "Saved to the Project folder",
       "runCancelled": "The run was cancelled",
       "runFailed": "The run couldn’t start"
+    },
+    "category": "{applet.code}",
+    "command": {
+      "newScratchpad": "New scratchpad",
+      "openScratchpad": "Open scratchpad",
+      "renameScratchpad": "Rename scratchpad…",
+      "deleteScratchpad": "Delete scratchpad…",
+      "saveToRepository": "Save to repository",
+      "closeTab": "Close scratchpad tab"
+    },
+    "verb": {
+      "tinker": "tinker here"
+    },
+    "handoff": {
+      "describe": "A new scratchpad",
+      "describeWithCode": "A new scratchpad with this code"
+    },
+    "sidebar": {
+      "label": "Scratchpads",
+      "project": "This project",
+      "shared": "Shared",
+      "global": "Global",
+      "projectEmpty": "No scratchpads for this Project yet.",
+      "sharedEmpty": "Save to repository shares a scratchpad here.",
+      "globalEmpty": "No global scratchpads yet.",
+      "readOnly": "read-only",
+      "actions": "Actions for {name}",
+      "open": "Open",
+      "rename": "Rename…",
+      "delete": "Delete…"
+    },
+    "tabs": {
+      "label": "Open scratchpads",
+      "close": "Close"
+    },
+    "welcome": {
+      "title": "Write PHP and run it against your app.",
+      "recent": "Recent"
+    },
+    "rename": {
+      "title": "Rename scratchpad",
+      "label": "Name"
+    },
+    "delete": {
+      "title": "Delete scratchpad “{name}”?",
+      "message": "It can’t be restored.",
+      "confirm": "Delete"
+    },
+    "discard": {
+      "title": "Discard your changes to {name}?",
+      "message": "The file in the Project folder stays as it is.",
+      "confirm": "Discard"
+    },
+    "error": {
+      "create": "The scratchpad couldn’t be created",
+      "open": "The scratchpad couldn’t be opened",
+      "load": "The scratchpad couldn’t be loaded",
+      "rename": "The scratchpad couldn’t be renamed",
+      "delete": "The scratchpad couldn’t be deleted",
+      "saveToRepository": "The scratchpad couldn’t be saved to the repository",
+      "close": "The tab couldn’t be closed"
     }
   }
 }

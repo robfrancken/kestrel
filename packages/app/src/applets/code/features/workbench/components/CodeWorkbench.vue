@@ -1,12 +1,55 @@
 <script setup lang="ts">
+import { CommonResizableHandle, CommonResizablePanel, CommonResizablePanelGroup } from '@suite/ui-kit';
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-// The code applet's whole view (run-code design §6): the shell renders a later applet only through its welcome view.
+import { useWorkspaceStore } from '#app/shell/stores/workspace';
+import { useWorkbenchTabsStore } from '../stores/tabs';
+import ScratchpadSidebar from './ScratchpadSidebar.vue';
+import ScratchpadTab from './ScratchpadTab.vue';
+import WelcomeView from './WelcomeView.vue';
+import WorkbenchTabs from './WorkbenchTabs.vue';
+
+// The code applet's whole view (run-code design §6): the shell renders a later applet only through its welcome view,
+// so the workbench lays out its own sidebar (sized and toggled like the shell's, ⌘B, in the applet's saved layout),
+// its tab strip, and the open scratchpad or the view for nothing open.
 const { t } = useI18n();
+const workspace = useWorkspaceStore();
+const tabs = useWorkbenchTabsStore();
+const layout = computed(() => workspace.layout);
+
+function onResize(size: number): void {
+  // Splitters report 0 while hidden or before layout (and always in DOM-less tests): keep the saved size.
+  if (size > 0) layout.value.sidebarWidth = Math.round(size);
+}
 </script>
 
 <template>
   <div class="flex min-h-0 flex-1" data-testid="code.workbench">
     <h1 class="sr-only">{{ t('code.fullTitle') }}</h1>
+    <CommonResizablePanelGroup direction="horizontal" class="min-h-0 flex-1">
+      <template v-if="layout.sidebarWidth > 0">
+        <CommonResizablePanel
+          id="code-sidebar"
+          :order="1"
+          size-unit="px"
+          :default-size="layout.sidebarWidth"
+          :min-size="180"
+          :max-size="480"
+          class="border-line border-r"
+          @resize="onResize"
+        >
+          <ScratchpadSidebar />
+        </CommonResizablePanel>
+        <CommonResizableHandle class="bg-transparent" data-testid="code.sidebar.handle" />
+      </template>
+      <CommonResizablePanel id="code-main" :order="2">
+        <div class="flex h-full min-h-0 flex-col">
+          <WorkbenchTabs v-if="tabs.tabs.length > 0" />
+          <ScratchpadTab v-if="tabs.active" :key="tabs.active.id" :tab="tabs.active" />
+          <WelcomeView v-else />
+        </div>
+      </CommonResizablePanel>
+    </CommonResizablePanelGroup>
   </div>
 </template>

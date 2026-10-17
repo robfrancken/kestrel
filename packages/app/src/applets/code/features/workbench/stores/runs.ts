@@ -63,7 +63,7 @@ const EMPTY: RunOutput = Object.freeze({
   statuses: [],
   php: null,
   rolledBack: false,
-}) as RunOutput;
+});
 
 /** The output with one more event; only the part the event touches is copied. */
 export function foldEvent(output: RunOutput, event: CodeRunEvent): RunOutput {

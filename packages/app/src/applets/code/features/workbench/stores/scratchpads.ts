@@ -69,6 +69,24 @@ export const useScratchpadsStore = defineStore('code.scratchpads', () => {
   const personal = (id: string): CodeScratchpad | undefined =>
     list.value.personal.find((pad) => pad.id === id);
 
+  /** Names of personal scratchpads loaded from outside the list (another Project's, opened by a hand-off). */
+  const names = new Map<string, string>();
+
+  /** What a tab calls the scratchpad: its name, or a shared file's file name; '' while unknown. */
+  const title = (ref: ScratchpadRef): string =>
+    ref.source === 'shared'
+      ? ref.fileName
+      : (personal(ref.scratchpadId)?.name ?? names.get(ref.scratchpadId) ?? '');
+
+  /** Drops an open scratchpad's unsaved text (a shared file's edits the user chose to discard). */
+  function discard(ref: ScratchpadRef): void {
+    const key = refKey(ref);
+    clearTimeout(timers.get(key));
+    timers.delete(key);
+    buffers.delete(key);
+    refs.delete(key);
+  }
+
   /** A shared file, from the list or, for a Project other than the window's, from the core. */
   async function sharedFile(
     ref: Extract<ScratchpadRef, { source: 'shared' }>,
@@ -88,10 +106,12 @@ export const useScratchpadsStore = defineStore('code.scratchpads', () => {
     refs.set(key, ref);
     const open = buffers.get(key);
     if (open) return open.code;
-    const code =
-      ref.source === 'personal'
-        ? (await workbench().core.code.scratchpads.get({ id: ref.scratchpadId })).code
-        : (await sharedFile(ref)).code;
+    let code: string;
+    if (ref.source === 'personal') {
+      const pad = await workbench().core.code.scratchpads.get({ id: ref.scratchpadId });
+      names.set(pad.id, pad.name);
+      code = pad.code;
+    } else code = (await sharedFile(ref)).code;
     // An edit may have arrived meanwhile: it wins.
     if (!buffers.has(key)) buffers.set(key, { code, dirty: false });
     return buffers.get(key)?.code ?? code;
@@ -146,7 +166,7 @@ export const useScratchpadsStore = defineStore('code.scratchpads', () => {
       targets.map((target) =>
         target.source === 'personal' && (timers.has(refKey(target)) || dirty(target))
           ? save(target)
-          : saving.get(refKey(target)),
+          : (saving.get(refKey(target)) ?? Promise.resolve()),
       ),
     );
   }
@@ -164,9 +184,9 @@ export const useScratchpadsStore = defineStore('code.scratchpads', () => {
   /** "Scratchpad N": the first number no listed scratchpad uses. */
   function nextName(): string {
     const taken = new Set(list.value.personal.map((pad) => pad.name));
-    const t = workbench().i18n.t;
+    const { i18n } = workbench();
     for (let n = 1; ; n++) {
-      const name = t('code.scratchpad.defaultName', { n });
+      const name = i18n.t('code.scratchpad.defaultName', { n });
       if (!taken.has(name)) return name;
     }
   }
@@ -206,7 +226,7 @@ export const useScratchpadsStore = defineStore('code.scratchpads', () => {
   /** Writes the scratchpad into the Project folder; asks before replacing a file that is already there. */
   async function saveToRepository(id: string): Promise<void> {
     const ctx = workbench();
-    const t = ctx.i18n.t;
+    const t = (key: string, params?: Record<string, unknown>): string => ctx.i18n.t(key, params);
     await flush(personalRef(id));
     let result = await ctx.core.code.scratchpads.saveToRepository({ id, overwrite: false });
     if (result.status === 'exists') {
@@ -284,6 +304,8 @@ export const useScratchpadsStore = defineStore('code.scratchpads', () => {
     projectId,
     refresh,
     personal,
+    title,
+    discard,
     load,
     text,
     dirty,

@@ -1,0 +1,155 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { memoryStorage } from '#app/shell/__tests__/harness';
+import { useScratchpadsStore } from '../stores/scratchpads';
+import { useWorkbenchTabsStore } from '../stores/tabs';
+import {
+  byTestId,
+  click,
+  mountCode,
+  openMenu,
+  otherWindow,
+  settle,
+  showCode,
+  until,
+  waitFor,
+  type TestApp,
+} from './helpers';
+
+// Run-code C4 task 3 (run-code design §6 "Sidebar"): This project, Shared and Global scratchpads with Open, Rename…,
+// Delete… and Save to repository, the workbench's own tabs, and the view when nothing is open.
+
+let app: TestApp | null = null;
+afterEach(() => {
+  app?.unmount();
+  app = null;
+  vi.restoreAllMocks();
+});
+
+const idOf = (name: string): string =>
+  useScratchpadsStore().list.personal.find((pad) => pad.name === name)?.id ?? '';
+const itemNames = (section: string): string[] =>
+  [...(byTestId(`code.sidebar.section.${section}`)?.querySelectorAll('[data-testid$=".name"]') ?? [])].map(
+    (el) => el.textContent?.trim() ?? '',
+  );
+
+async function ready(options: Parameters<typeof mountCode>[0] = {}): Promise<TestApp> {
+  const mounted = await mountCode(options);
+  await showCode(mounted);
+  await waitFor('code.sidebar');
+  await until(() => useScratchpadsStore().list.personal.length > 0);
+  await settle();
+  return mounted;
+}
+
+describe('the scratchpads sidebar', () => {
+  it('lists This project, Shared and Global', async () => {
+    app = await ready();
+    expect(itemNames('project')).toEqual(['users', 'orders']);
+    expect(itemNames('shared')).toEqual(['top-customers.php']);
+    expect(itemNames('global')).toEqual(['scratch']);
+    expect(byTestId('code.sidebar.shared.top-customers.php.readOnly')).not.toBeNull();
+  });
+
+  it('shows only Global without a Project', async () => {
+    app = await ready({ project: null });
+    expect(byTestId('code.sidebar.section.project')).toBeNull();
+    expect(byTestId('code.sidebar.section.shared')).toBeNull();
+    expect(itemNames('global')).toEqual(['scratch']);
+  });
+
+  it('shows only Global with labs.projects off', async () => {
+    app = await ready({ settings: { 'labs.projects': false } });
+    expect(byTestId('code.sidebar.section.project')).toBeNull();
+    expect(itemNames('global')).toEqual(['scratch']);
+  });
+
+  it('renames through a prompt and refreshes', async () => {
+    app = await ready();
+    const id = idOf('users');
+    vi.spyOn(app.shell.dialogs, 'prompt').mockResolvedValueOnce('people');
+    await openMenu(`code.sidebar.item.${id}.menu`);
+    await click(`code.sidebar.item.${id}.rename`);
+    await until(() => itemNames('project').includes('people'));
+    expect((await otherWindow(app).code.scratchpads.get({ id })).name).toBe('people');
+  });
+
+  it('deletes after a destructive confirmation, and keeps it when declined', async () => {
+    app = await ready();
+    const id = idOf('orders');
+    const confirm = vi.spyOn(app.shell.dialogs, 'confirm').mockResolvedValueOnce(false);
+    await openMenu(`code.sidebar.item.${id}.menu`);
+    await click(`code.sidebar.item.${id}.delete`);
+    await settle(20);
+    expect(itemNames('project')).toContain('orders');
+    expect(confirm.mock.calls[0]?.[0]).toMatchObject({ destructive: true });
+    expect(confirm.mock.calls[0]?.[0].title).toContain('orders');
+    confirm.mockResolvedValueOnce(true);
+    await openMenu(`code.sidebar.item.${id}.menu`);
+    await click(`code.sidebar.item.${id}.delete`);
+    await until(() => !itemNames('project').includes('orders'));
+  });
+
+  it('offers Save to repository for Project scratchpads only', async () => {
+    app = await ready();
+    await openMenu(`code.sidebar.item.${idOf('users')}.menu`);
+    expect(await waitFor(`code.sidebar.item.${idOf('users')}.saveToRepository`)).not.toBeNull();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await settle(20);
+    await openMenu(`code.sidebar.item.${idOf('scratch')}.menu`);
+    await waitFor(`code.sidebar.item.${idOf('scratch')}.rename`);
+    expect(byTestId(`code.sidebar.item.${idOf('scratch')}.saveToRepository`)).toBeNull();
+  });
+
+  it('opens a scratchpad in a tab, and focuses that tab when opened again', async () => {
+    app = await ready();
+    const tabs = useWorkbenchTabsStore();
+    await click(`code.sidebar.item.${idOf('users')}`);
+    await click(`code.sidebar.item.${idOf('scratch')}`);
+    await click(`code.sidebar.item.${idOf('users')}`);
+    expect(tabs.tabs.map((tab) => tab.title)).toEqual(['users', 'scratch']);
+    expect(tabs.active?.title).toBe('users');
+    expect(byTestId(`code.tab.${tabs.active?.id ?? ''}`)?.getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('opens a shared scratchpad marked read-only', async () => {
+    app = await ready();
+    await click('code.sidebar.shared.top-customers.php');
+    const tab = useWorkbenchTabsStore().active;
+    expect(tab?.ref).toMatchObject({ source: 'shared', fileName: 'top-customers.php' });
+    expect(await waitFor('code.scratchpad.readOnly')).not.toBeNull();
+  });
+});
+
+describe('the workbench with nothing open', () => {
+  it('offers New scratchpad and the recent scratchpads', async () => {
+    app = await ready();
+    expect(await waitFor('code.welcome')).not.toBeNull();
+    expect(
+      [...document.querySelectorAll('[data-testid^="code.welcome.recent."]')].map((el) =>
+        el.textContent?.trim(),
+      ),
+    ).toEqual(['users', 'orders', 'scratch']);
+    await click('shared.emptyState.action');
+    await until(() => useWorkbenchTabsStore().active?.title === 'Scratchpad 1');
+    expect(byTestId('code.welcome')).toBeNull();
+    await click(`code.tab.${useWorkbenchTabsStore().active?.id ?? ''}.close`);
+    await waitFor('code.welcome');
+    await click(`code.welcome.recent.${idOf('orders')}`);
+    await until(() => useWorkbenchTabsStore().active?.title === 'orders');
+  });
+
+  it('keeps its open tabs across a reload', async () => {
+    const storage = memoryStorage();
+    app = await ready({ storage });
+    await click(`code.sidebar.item.${idOf('users')}`);
+    await click('code.sidebar.shared.top-customers.php');
+    await settle(650);
+    app.unmount();
+    app = await mountCode({ storage });
+    await settle();
+    expect(app.shell.workspace.activeApplet).toBe('code');
+    expect(useWorkbenchTabsStore().tabs.map((tab) => tab.title)).toEqual(['users', 'top-customers.php']);
+    expect(useWorkbenchTabsStore().active?.title).toBe('top-customers.php');
+  });
+});

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AUTOSAVE_MS, useScratchpadsStore, type ScratchpadRef } from '../stores/scratchpads';
+import { useWorkbenchTabsStore } from '../stores/tabs';
 import {
   mountCode,
   otherWindow,
@@ -73,6 +74,31 @@ describe('autosave', () => {
     await app.shell.commands.execute('app.switchApplet', { appletId: 'database' });
     await settle(50);
     expect(await savedCode(ref.scratchpadId)).toBe('return 6;');
+  });
+
+  it('flushes a pending save when its tab closes', async () => {
+    app = await mountCode();
+    const store = useScratchpadsStore();
+    const tabs = useWorkbenchTabsStore();
+    const ref = await personal('users');
+    const tab = await tabs.open(ref);
+    store.editCode(ref, 'return 10;');
+    await tabs.close(tab);
+    expect(await savedCode(ref.scratchpadId)).toBe('return 10;');
+    expect(tabs.tabs).toEqual([]);
+  });
+
+  it('flushes a pending save when another scratchpad is shown', async () => {
+    app = await mountCode();
+    const store = useScratchpadsStore();
+    const tabs = useWorkbenchTabsStore();
+    const ref = await personal('users');
+    const first = await tabs.open(ref);
+    await tabs.open(await personal('scratch'));
+    await tabs.activate(first);
+    store.editCode(ref, 'return 11;');
+    await tabs.open(await personal('scratch'));
+    expect(await savedCode(ref.scratchpadId)).toBe('return 11;');
   });
 
   it('keeps the text and says so when a save fails', async () => {

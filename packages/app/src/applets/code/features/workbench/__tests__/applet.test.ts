@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createShellI18n } from '#app/i18n';
 import { byTestId, mountTestApp, settle, waitFor, type TestApp } from '#app/shell/__tests__/harness';
 import { discoverApplets, discoverFeatureLocales, discoverFeatures } from '#app/shell/registry';
-import appletCatalog from '../../../locales/en.json';
+import appletCatalog from '#app/applets/code/locales/en.json';
 import featureCatalog from '../locales/en.json';
 
 // Run-code C4, Review Focus 1: registering the code applet puts it on the rail after the database applet, ⌥⌘1 / ⌥⌘2

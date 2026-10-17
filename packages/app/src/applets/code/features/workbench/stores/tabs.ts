@@ -1,0 +1,203 @@
+import { defineStore } from 'pinia';
+import { v7 as uuidv7 } from 'uuid';
+import { computed, shallowRef, watch } from 'vue';
+
+import { useSettingsStore } from '#app/shell/stores/settings';
+import { DEFAULT_LAYOUT, plain, useWorkspaceStore } from '#app/shell/stores/workspace';
+import { workbench } from '../composables/context';
+import { useRunsStore } from './runs';
+import { refKey, useScratchpadsStore, type ScratchpadRef } from './scratchpads';
+import type { TargetChoice } from './targets';
+
+// The workbench's tabs (run-code design §6). The shell keeps tabs for the database applet only and leaves a later
+// applet's to the applet (WorkspaceState.applets, spec 02 §2.10), so the open scratchpads live here and are saved in
+// the window's `applets.code.data`. One tab per scratchpad. Showing another scratchpad, or closing one, saves the
+// text it leaves first.
+
+export interface WorkbenchTab {
+  id: string;
+  ref: ScratchpadRef;
+  /** The scratchpad's name when last seen, so a tab restored before the list loads has one. */
+  title: string;
+  /** The target chip's choice; unset until the tab has made its first one. */
+  target?: TargetChoice;
+  /** The rollback toggle when the user (or a hand-off) set it; unset follows the target's default. */
+  rollback?: boolean;
+}
+
+interface Saved {
+  tabs: WorkbenchTab[];
+  activeId: string | null;
+}
+
+const isString = (value: unknown): value is string => typeof value === 'string';
+
+function isRef(value: unknown): value is ScratchpadRef {
+  const ref = value as Record<string, unknown> | null;
+  if (typeof ref !== 'object' || ref === null) return false;
+  return ref['source'] === 'personal'
+    ? isString(ref['scratchpadId'])
+    : ref['source'] === 'shared' && isString(ref['projectId']) && isString(ref['fileName']);
+}
+
+function isTarget(value: unknown): value is TargetChoice {
+  const target = value as Record<string, unknown> | null;
+  if (typeof target !== 'object' || target === null) return false;
+  switch (target['kind']) {
+    case 'environment':
+      return isString(target['projectId']) && isString(target['environmentKey']);
+    case 'folder':
+      return isString(target['path']);
+    case 'none':
+      return true;
+    default:
+      return false;
+  }
+}
+
+/** The saved tabs, keeping only well-formed ones: the data comes from disk. */
+export function parseSaved(data: unknown): Saved {
+  const saved = data as { tabs?: unknown; activeId?: unknown } | null;
+  const tabs = (Array.isArray(saved?.tabs) ? (saved.tabs as unknown[]) : []).flatMap(
+    (value): WorkbenchTab[] => {
+      const tab = value as Record<string, unknown> | null;
+      if (typeof tab !== 'object' || tab === null || !isString(tab['id']) || !isRef(tab['ref'])) return [];
+      return [
+        {
+          id: tab['id'],
+          ref: tab['ref'],
+          title: isString(tab['title']) ? tab['title'] : '',
+          ...(isTarget(tab['target']) ? { target: tab['target'] } : {}),
+          ...(typeof tab['rollback'] === 'boolean' ? { rollback: tab['rollback'] } : {}),
+        },
+      ];
+    },
+  );
+  const activeId =
+    isString(saved?.activeId) && tabs.some((t) => t.id === saved.activeId) ? saved.activeId : null;
+  return { tabs, activeId: activeId ?? tabs[0]?.id ?? null };
+}
+
+export const useWorkbenchTabsStore = defineStore('code.tabs', () => {
+  const workspace = useWorkspaceStore();
+  const scratchpads = useScratchpadsStore();
+  const runs = useRunsStore();
+  const tabs = shallowRef<WorkbenchTab[]>([]);
+  const activeId = shallowRef<string | null>(null);
+  const active = computed(() => tabs.value.find((tab) => tab.id === activeId.value) ?? null);
+
+  const find = (id: string): WorkbenchTab | undefined => tabs.value.find((tab) => tab.id === id);
+  const findRef = (ref: ScratchpadRef): WorkbenchTab | undefined =>
+    tabs.value.find((tab) => refKey(tab.ref) === refKey(ref));
+
+  /** Saves the shown scratchpad's pending text before something else takes its place. */
+  async function flushActive(): Promise<void> {
+    const shown = active.value;
+    if (shown) await scratchpads.flush(shown.ref);
+  }
+
+  async function activate(id: string): Promise<void> {
+    if (id === activeId.value || !find(id)) return;
+    await flushActive();
+    activeId.value = id;
+  }
+
+  /** Opens a scratchpad, or shows its tab when it is open already; resolves the tab's id. */
+  async function open(
+    ref: ScratchpadRef,
+    options: { title?: string; target?: TargetChoice; rollback?: boolean } = {},
+  ): Promise<string> {
+    const { title, ...state } = options;
+    const existing = findRef(ref);
+    if (existing) {
+      if (Object.keys(state).length > 0) update(existing.id, state);
+      await activate(existing.id);
+      return existing.id;
+    }
+    await flushActive();
+    await scratchpads.load(ref);
+    const tab: WorkbenchTab = { id: uuidv7(), ref, title: title ?? scratchpads.title(ref), ...state };
+    tabs.value = [...tabs.value, tab];
+    activeId.value = tab.id;
+    return tab.id;
+  }
+
+  function update(id: string, patch: Partial<Omit<WorkbenchTab, 'id'>>): void {
+    tabs.value = tabs.value.map((tab) => (tab.id === id ? { ...tab, ...patch } : tab));
+  }
+
+  /** Removes a tab without saving anything (its scratchpad is gone). */
+  function drop(id: string): void {
+    const index = tabs.value.findIndex((tab) => tab.id === id);
+    if (index < 0) return;
+    runs.forget(id);
+    tabs.value = tabs.value.filter((tab) => tab.id !== id);
+    if (activeId.value === id) activeId.value = (tabs.value[index] ?? tabs.value[index - 1])?.id ?? null;
+  }
+
+  /**
+   * Closes a tab after saving its text. A shared scratchpad with edits nobody saved asks first; resolves false when
+   * the tab stays open.
+   */
+  async function close(id: string): Promise<boolean> {
+    const tab = find(id);
+    if (!tab) return false;
+    if (tab.ref.source === 'shared' && scratchpads.dirty(tab.ref)) {
+      const ctx = workbench();
+      const t = (key: string, params?: Record<string, unknown>): string => ctx.i18n.t(key, params);
+      const discard = await ctx.dialogs.confirm({
+        title: t('code.discard.title', { name: tab.title }),
+        message: t('code.discard.message'),
+        confirmLabel: t('code.discard.confirm'),
+        destructive: true,
+      });
+      if (!discard) return false;
+      scratchpads.discard(tab.ref);
+    }
+    await scratchpads.close(tab.ref);
+    drop(id);
+    return true;
+  }
+
+  /** Closes the tabs of a scratchpad that no longer exists. */
+  function dropRef(ref: ScratchpadRef): void {
+    const tab = findRef(ref);
+    if (tab) drop(tab.id);
+  }
+
+  function save(): void {
+    const part = workspace.applets['code'];
+    const data: Saved = { tabs: plain(tabs.value), activeId: activeId.value };
+    workspace.applets = {
+      ...workspace.applets,
+      code: { layout: part?.layout ?? structuredClone(DEFAULT_LAYOUT), data },
+    };
+  }
+
+  /** Restores the window's tabs (unless startup.restoreTabs is off), then saves them as they change. */
+  function listen(): () => void {
+    const restored = useSettingsStore().get('startup.restoreTabs')
+      ? parseSaved(workspace.applets['code']?.data)
+      : { tabs: [], activeId: null };
+    tabs.value = restored.tabs;
+    activeId.value = restored.activeId;
+    const offs = [
+      watch([tabs, activeId], save),
+      // A rename shows in its tab.
+      watch(
+        () => scratchpads.list,
+        () => {
+          tabs.value = tabs.value.map((tab) => {
+            const title = scratchpads.title(tab.ref);
+            return title && title !== tab.title ? { ...tab, title } : tab;
+          });
+        },
+      ),
+    ];
+    return () => {
+      for (const off of offs) off();
+    };
+  }
+
+  return { tabs, activeId, active, find, activate, open, update, close, drop, dropRef, listen };
+});
