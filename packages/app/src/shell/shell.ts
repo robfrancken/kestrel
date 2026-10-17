@@ -238,6 +238,7 @@ export function createShell(options: ShellOptions): Shell {
       platform.windowId,
       settings.get('startup.restoreTabs'),
       registry.applets.map((a) => a.id),
+      (tab) => registry.tabTypes.get(tab.type)?.restoreAlways?.(tab) ?? false,
     );
     disposers.push(autosaveWorkspace(core.client, workspace));
     disposers.push(core.onReconnected(() => void refreshFromCore().catch(() => undefined)));
