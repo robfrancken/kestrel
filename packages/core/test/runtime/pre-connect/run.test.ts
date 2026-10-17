@@ -1,4 +1,5 @@
 import type { ChildProcess } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { tmpdir } from 'node:os';
 import { PassThrough } from 'node:stream';
@@ -377,6 +378,38 @@ describe('runInvocation: failures', () => {
     child.stderr.write('profile xx-ab-yy\n');
     child.finish(1);
     expect((await rejection(run)).detail).toBe('profile ***\n');
+  });
+
+  it('masks secrets that overlap as one, leaving nothing of either', async () => {
+    const { child, run } = setup({ env: { AWS_PROFILE: 'def-ghi' } });
+    child.stdout.write('abc-def\n');
+    child.stderr.write('saw abc-def-ghi.\n');
+    child.finish(1);
+    expect((await rejection(run)).detail).toBe('saw ***.\n');
+  });
+
+  it('leaves no part of a secret the 64 kB stderr cut started inside', async () => {
+    // 1,000 hex characters with no repeats to speak of.
+    const token = Array.from({ length: 16 }, (_, i) => createHash('sha256').update(String(i)).digest('hex'))
+      .join('')
+      .slice(0, 1000);
+    const { child, run } = setup();
+    child.stdout.write(`${token}\n`);
+    child.stderr.write(token.repeat(70)); // the kept 65,536 bytes start 464 characters into a copy
+    child.finish(1);
+    const error = await rejection(run);
+    const texts = [error.message, error.detail ?? '', JSON.stringify(error)];
+    for (let at = 0; at + 16 <= token.length; at++)
+      for (const text of texts) expect(text).not.toContain(token.slice(at, at + 16));
+    expect(error.detail).toBe('***');
+  });
+
+  it('drops a character the 64 kB stderr cut split', async () => {
+    const { child, run } = setup({ env: {} }, ['q']);
+    // 600 + 65,500 + 1 bytes: the kept 65,536 start on the second byte of an "é".
+    child.stderr.write(`${'é'.repeat(300)}${'q'.repeat(65_500)}z`);
+    child.finish(1);
+    expect((await rejection(run)).detail).toBe(`${'é'.repeat(17)}***z`);
   });
 
   it('scrubs the detail of the credentials a JSON output carries', async () => {

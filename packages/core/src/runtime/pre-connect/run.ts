@@ -6,9 +6,9 @@ import { suiteError, type SuiteErrorException } from '@suite/contracts';
 
 import { killProcessTree, spawnInGroup } from '#core/jobs/process-tree';
 import { redact } from '#core/server/logger';
-import { scrub } from '#core/transfer/tools/secrets';
 import { childEnvironment } from '#core/util/child-env';
 import { invocationEnvironment, type Invocation } from './command';
+import { maskSecrets } from './mask';
 import { outputSecrets } from './output';
 
 // Database 1.x §7.1 "Failures", §7.4 rows 6 and 9: running a resolved pre-connect command. No shell, stdin closed, a
@@ -73,6 +73,22 @@ function spawnFailure(name: string, code: string | undefined): SuiteErrorExcepti
 }
 
 /**
+ * The end of what the program wrote to stderr, safe to show (§7.4 row 9): every secret masked, then `redact()`, then
+ * the last 2,048 characters. A tail cut to 64 kB can start inside a secret, where no whole match is left to find, so
+ * there it also loses a character the cut split and masks as many characters as the longest secret could leave.
+ */
+function errorDetail(stderr: Buffer, cut: boolean, secrets: readonly string[]): string {
+  let text = new TextDecoder().decode(stderr);
+  let maskFirst = 0;
+  if (cut) {
+    text = text.replace(/^\uFFFD+/, '');
+    maskFirst = secrets.reduce((max, secret) => Math.max(max, secret.length), 0) - 1;
+  }
+  // Redacted before it's cut, so a URL's credentials are still recognised as such.
+  return (redact(maskSecrets(text, secrets, maskFirst)) as string).slice(-DETAIL_LENGTH);
+}
+
+/**
  * Runs `invocation` with `spawnInGroup(program, args, { shell: false, stdio: ['ignore', 'pipe', 'pipe'], cwd, env })`.
  * Resolves on exit 0 with stdout (UTF-8). Rejects, each with `data.phase: 'preConnect'`: TIMEOUT after
  * `timeoutMs`, CANCELLED when `signal` aborts (nothing is spawned if it already has), TOOL_FAILED for stdout over
@@ -103,6 +119,7 @@ export function runInvocation(invocation: Invocation, deps: RunDeps): Promise<Ru
     const stdout: Buffer[] = [];
     let stdoutBytes = 0;
     let stderr = Buffer.alloc(0);
+    let stderrCut = false;
     let exit: { code: number | null; signal: NodeJS.Signals | null } | null = null;
     let openPipes = 0;
     let settled = false;
@@ -141,13 +158,7 @@ export function runInvocation(invocation: Invocation, deps: RunDeps): Promise<Ru
         return;
       }
       const secrets = [...outputSecrets(stdoutText()), ...deps.scrubValues, ...Object.values(invocation.env)];
-      // Longest first, so a value that contains another is masked whole.
-      const scrubbed = scrub(
-        new TextDecoder().decode(stderr),
-        [...new Set(secrets)].sort((a, b) => b.length - a.length),
-      );
-      // Redacted before it's cut, so a URL's credentials are still recognised as such.
-      const detail = (redact(scrubbed) as string).slice(-DETAIL_LENGTH);
+      const detail = errorDetail(stderr, stderrCut, [...new Set(secrets)]);
       const data = exitSignal === null ? { exitCode: code } : { exitCode: code, signal: exitSignal };
       reject(
         failure(
@@ -190,7 +201,10 @@ export function runInvocation(invocation: Invocation, deps: RunDeps): Promise<Ru
     });
     watch(child.stderr, (chunk) => {
       stderr = Buffer.concat([stderr, chunk]);
-      if (stderr.length > OUTPUT_CAP) stderr = stderr.subarray(stderr.length - OUTPUT_CAP);
+      if (stderr.length > OUTPUT_CAP) {
+        stderr = stderr.subarray(stderr.length - OUTPUT_CAP);
+        stderrCut = true;
+      }
     });
 
     // Only a spawn failure: the tree is killed with process.kill, never child.kill, and there's no IPC.
