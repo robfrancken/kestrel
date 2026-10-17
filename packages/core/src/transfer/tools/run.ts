@@ -4,14 +4,13 @@ import { createInterface } from 'node:readline';
 import { suiteError } from '@suite/contracts';
 
 import { killTreeOnAbort, spawnInGroup } from '#core/jobs/process-tree';
+import { childEnvironment } from '#core/util/child-env';
 import { scrub } from './secrets';
 
 // Running a backup or restore tool as a child process of the core (spec 01 §4.9): its output streams line by line
 // into the job log (secrets scrubbed), an input file can be piped to it with byte progress, and cancel kills its
 // whole process tree.
 
-/** Variables a tool must never inherit from the core's own environment. */
-const INHERITED_SECRETS = ['PGPASSWORD', 'PGPASSFILE', 'MYSQL_PWD'];
 /** Output lines kept for the error message. */
 const TAIL_LINES = 8;
 
@@ -33,11 +32,8 @@ export interface ToolRun {
 
 export function runTool(run: ToolRun): Promise<void> {
   if (run.signal.aborted) return Promise.reject(suiteError('CANCELLED', 'The job was cancelled'));
-  const env: NodeJS.ProcessEnv = { ...process.env };
-  for (const name of INHERITED_SECRETS) delete env[name];
-  Object.assign(env, run.env);
   const child = spawnInGroup(run.command, run.args, {
-    env,
+    env: childEnvironment(run.env),
     stdio: [run.input ? 'pipe' : 'ignore', 'pipe', 'pipe'],
   });
   killTreeOnAbort(run.signal, child);
