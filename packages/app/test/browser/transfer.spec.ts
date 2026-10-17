@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 
-import { runFromPalette, startMockApp, type MockApp } from './_harness';
+import { leaveHome, type MockApp, runFromPalette, startMockApp } from './_harness';
 
 // WP 2.5 item 6 (acceptance criterion 10): export, CSV import, SQL file, backup and restore on the mock core, with
 // a keyboard-only walkthrough (focus and keys; nothing is clicked) and light and dark screenshots in test-results/.
@@ -66,6 +66,7 @@ async function openTestApp(page: Page, errors: string[]): Promise<void> {
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await expect(page.getByTestId('shell.root')).toBeVisible();
+  await leaveHome(page);
   await page.waitForFunction(() => '__transferTest' in window);
 }
 

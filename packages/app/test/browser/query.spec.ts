@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { startMockApp, type MockApp } from './_harness';
+import { leaveHome, type MockApp, startMockApp } from './_harness';
 
 // WP 2.3a in Chromium against the mock core: streaming a 1,000,000-row result with a live count and cancel, and no
 // long main-thread task while it streams (acceptance criterion 2, a preview of PERF-7). No connections UI exists
@@ -74,6 +74,7 @@ async function openTestApp(page: Page, errors: string[], scenario = 'default'): 
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await expect(page.getByTestId('shell.root')).toBeVisible();
+  await leaveHome(page);
   await page.waitForFunction(() => '__queryTest' in window);
 }
 
@@ -332,6 +333,7 @@ test('keeps the draft, cursor and selection through a reload', async ({ page }) 
 
   await page.reload();
   await expect(page.getByTestId('shell.root')).toBeVisible();
+  await leaveHome(page);
   const content = page.locator('[data-testid="query.editor"] .cm-content');
   await expect(content).toContainText('SELECT 2 AS two;');
   await content.focus();
