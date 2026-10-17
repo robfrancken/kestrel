@@ -19,7 +19,8 @@ defineOptions({ name: 'ScratchpadToolbar' });
 
 // The scratchpad toolbar (run-code design §6 "Toolbar"): the target chip, Run (the one primary action), Cancel while a
 // run is going, and the rollback toggle with its note; an edited shared scratchpad adds Save and Save as personal
-// copy. It stays on one line: the chip and the note truncate first.
+// copy. It stays on one line: as it narrows (container queries on the toolbar's own width) the note goes, then the
+// keycap and the secondary buttons' labels, then the toggle's and Run's labels; the chip truncates down to its minimum.
 const props = defineProps<{
   tab: WorkbenchTab;
   target: TargetChoice;
@@ -66,7 +67,7 @@ async function saveCopy(): Promise<void> {
 <template>
   <CommonTooltipProvider :delay-duration="400">
     <div
-      class="border-line flex h-11 shrink-0 items-center gap-2 overflow-hidden border-b px-3"
+      class="border-line @container flex h-11 shrink-0 items-center gap-1.5 overflow-hidden border-b px-3 @xl:gap-2"
       role="toolbar"
       :aria-label="t('code.toolbar.label')"
       data-testid="code.toolbar"
@@ -84,6 +85,8 @@ async function saveCopy(): Promise<void> {
         :icon="Play"
         command-id="code.run"
         primary
+        label-class="@max-xs:sr-only"
+        keycap-class="@max-2xl:hidden"
         :disabled="running"
         data-testid="code.toolbar.run"
         @click="run('code.run')"
@@ -92,11 +95,12 @@ async function saveCopy(): Promise<void> {
         :label="t('code.toolbar.cancel')"
         :icon="Square"
         command-id="code.cancel"
+        label-class="@max-2xl:sr-only"
         :disabled="!running"
         data-testid="code.toolbar.cancel"
         @click="run('code.cancel')"
       />
-      <div class="flex min-w-0 items-center gap-2">
+      <div class="flex shrink-0 items-center gap-2">
         <CommonSwitch
           :id="switchId"
           :model-value="rollback"
@@ -105,17 +109,18 @@ async function saveCopy(): Promise<void> {
           data-testid="code.toolbar.rollback"
           @update:model-value="setRollback"
         />
-        <CommonLabel :for="switchId" class="shrink-0 text-xs whitespace-nowrap">{{
+        <CommonLabel :for="switchId" class="shrink-0 text-xs whitespace-nowrap @max-sm:sr-only">{{
           t('code.toolbar.rollback')
         }}</CommonLabel>
-        <span
-          :id="`${switchId}-note`"
-          class="text-text-3 min-w-0 truncate text-xs"
-          :title="t('code.rollback.note')"
-          data-testid="code.toolbar.rollback.note"
-          >{{ t('code.rollback.note') }}</span
-        >
       </div>
+      <!-- Its own flex item, so it gives way before the toggle does. -->
+      <span
+        :id="`${switchId}-note`"
+        class="text-text-3 min-w-0 truncate text-xs @max-3xl:sr-only"
+        :title="t('code.rollback.note')"
+        data-testid="code.toolbar.rollback.note"
+        >{{ t('code.rollback.note') }}</span
+      >
       <template v-if="edited">
         <CommonButton
           variant="outline"

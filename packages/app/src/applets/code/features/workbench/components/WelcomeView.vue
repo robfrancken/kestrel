@@ -28,7 +28,7 @@ function open(id: string): void {
       :action="{ label: t('code.command.newScratchpad'), commandId: 'code.newScratchpad' }"
     >
       <section v-if="recent.length > 0" class="mt-4 grid w-full max-w-xs gap-1">
-        <h2 class="text-text-3 text-xs font-medium">{{ t('code.welcome.recent') }}</h2>
+        <h2 class="text-text-3 px-3 text-left text-xs font-medium">{{ t('code.welcome.recent') }}</h2>
         <ul class="grid gap-0.5">
           <li v-for="pad in recent" :key="pad.id">
             <CommonButton

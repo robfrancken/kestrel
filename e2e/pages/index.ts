@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 
+import { CodeApplet } from './code';
 import { ConnectionForm } from './connection-form';
 import { ConfirmDialog, EditsReview, Prompts, ReviewSqlDialog } from './dialogs';
 import { Editor } from './editor';
@@ -20,6 +21,7 @@ import { Transfer } from './transfer';
 import { Welcome } from './welcome';
 
 export {
+  CodeApplet,
   ConfirmDialog,
   ConnectionForm,
   Editor,
@@ -60,6 +62,7 @@ export function pagesFor(page: Page) {
     structure: new Structure(page),
     links: new LinkSheet(page),
     timeline: new Timeline(page),
+    code: new CodeApplet(page),
   };
 }
 

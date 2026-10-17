@@ -76,7 +76,7 @@ const infoOf = (key: string): CodeEnvironmentInfo | undefined =>
       <CommonButton
         variant="outline"
         size="sm"
-        class="h-[30px] max-w-[280px] min-w-0 shrink justify-start gap-1.5 px-2"
+        class="h-[30px] max-w-[280px] min-w-24 shrink justify-start gap-1.5 overflow-hidden px-2"
         :title="problem ? `${description} — ${problem}` : description"
         :aria-label="t('code.target.label', { target: description })"
         data-testid="code.target.trigger"

@@ -29,10 +29,12 @@ const time = new Intl.DateTimeFormat(undefined, { timeStyle: 'medium' });
         size="sm"
         class="text-text-2 h-[30px]"
         :disabled="runs.length === 0"
+        :aria-label="t('code.history.label')"
+        :title="t('code.history.label')"
         data-testid="code.toolbar.history"
       >
         <History class="size-4" aria-hidden="true" />
-        {{ t('code.history.label') }}
+        <span class="@max-2xl:sr-only">{{ t('code.history.label') }}</span>
       </CommonButton>
     </CommonDropdownMenuTrigger>
     <CommonDropdownMenuContent align="end" class="min-w-64">

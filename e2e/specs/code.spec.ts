@@ -1,0 +1,167 @@
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { brand } from '@suite/brand';
+import type { ProjectEnvironment } from '@suite/contracts';
+import type { CoreClient } from '@suite/rpc';
+
+import { expect, reloadApp, test } from '../fixtures/app';
+import { pagesFor } from '../pages';
+import { phpAppEndpoint } from '../requires';
+import { sshKeyFile } from '../seed/connections';
+import { answerHostKeys, fingerprintSha256 } from '../seed/host-keys';
+import { testEnv } from '../seed/test-env';
+
+// Run-code design §7 "e2e" (C4): a Project whose environments run on the test environment's php-app container over
+// SSH (a local php may be a containerised wrapper that can't run the runner's scripts, so the e2e doesn't use one).
+// Write and run code and see the model tree and its queries; a production run asks first and rolls back by default;
+// a sleep(60) cancels; Save to repository writes the file into the Project folder.
+
+test.use({ requires: ['php-app'] });
+
+const ENVIRONMENTS: ProjectEnvironment[] = [
+  { key: 'local', name: 'Local', tag: 'local' },
+  { key: 'production', name: 'Production', tag: 'production' },
+];
+
+/** The php-app container's host-key fingerprints, by `host:port`, for accepting its key once and saving it. */
+async function phpAppFingerprints(): Promise<Map<string, string[]>> {
+  const { testEnvHome } = await testEnv();
+  const { host, port } = await phpAppEndpoint();
+  const dir = path.join(testEnvHome(), 'hostkeys', 'php-app');
+  const keys = readdirSync(dir)
+    .filter((file) => file.endsWith('.pub'))
+    .map((file) =>
+      fingerprintSha256(readFileSync(path.join(dir, file), 'utf8').trim().split(/\s+/)[1] ?? ''),
+    );
+  return new Map([[`${host}:${port}`, keys]]);
+}
+
+/**
+ * A Project folder whose local and production environments both run in php-app's fixture Laravel app, through a
+ * saved Server linked to each, with its host key already trusted.
+ */
+async function seedProject(core: CoreClient, dataDir: string): Promise<{ root: string; projectId: string }> {
+  const { host, port, appPath } = await phpAppEndpoint();
+  const root = path.join(dataDir, 'shop');
+  const projectFile = path.join(root, `.${brand.executableName}`, 'project.json');
+  mkdirSync(path.dirname(projectFile), { recursive: true });
+  writeFileSync(
+    projectFile,
+    `${JSON.stringify(
+      {
+        version: 1,
+        name: 'shop',
+        environments: ENVIRONMENTS,
+        code: {
+          environments: {
+            local: { target: 'server', path: appPath },
+            production: { target: 'server', path: appPath },
+          },
+        },
+      },
+      null,
+      2,
+    )}\n`,
+  );
+  const server = await core.servers.create({
+    draft: {
+      name: 'php-app',
+      host,
+      port,
+      user: (await testEnv()).testCredentials().sshUser,
+      auth: 'key',
+      keyPath: await sshKeyFile(),
+      jumpHosts: [],
+      environment: 'production',
+      color: null,
+      secretPolicy: 'ask',
+    },
+  });
+  const answers = await answerHostKeys(core, {
+    decision: 'acceptAndSave',
+    expected: await phpAppFingerprints(),
+  });
+  try {
+    const tested = await core.servers.test({ id: server.id });
+    expect(tested.ok, JSON.stringify(tested)).toBe(true);
+  } finally {
+    answers.stop();
+  }
+  const project = await core.projects.create({ rootPath: root });
+  for (const { key } of ENVIRONMENTS)
+    await core.projects.link({
+      projectId: project.id,
+      environmentKey: key,
+      applet: 'shared',
+      kind: 'server',
+      targetId: server.id,
+    });
+  return { root, projectId: project.id };
+}
+
+test('runs code on a Project environment, asks and rolls back in production, cancels, and shares a scratchpad', async ({
+  page,
+  core,
+  dataDir,
+}) => {
+  test.setTimeout(240_000);
+  const { root, projectId } = await seedProject(core, dataDir);
+  await reloadApp(page);
+  await page.getByTestId('projects.picker.trigger').click();
+  await page.getByTestId(`projects.picker.project.${projectId}`).click();
+  await expect(page.getByTestId('projects.environment.trigger')).toContainText('Local');
+
+  const { code } = pagesFor(page);
+  await code.show();
+  await code.newScratchpad();
+  await expect(code.targetChip).toContainText('Local');
+
+  // A model and the queries Laravel ran.
+  await code.type('User::latest()->first()');
+  await code.runWithKeys();
+  await code.finished('Done');
+  await expect(code.result).toContainText('App\\Models\\User #');
+  await expect(code.outputTab('queries')).not.toHaveText(/\(0\)/);
+  await code.outputTab('queries').click();
+  await expect(page.getByTestId('code.queries.0.sql')).toContainText('users');
+
+  // Production asks first, and rolls back by default.
+  await code.target('production');
+  await expect(code.rollback).toHaveAttribute('aria-checked', 'true');
+  await code.type('User::query()->delete(); return User::count();');
+  await code.run.click();
+  await expect(page.getByTestId('projects.confirm')).toBeVisible();
+  await expect(page.getByTestId('projects.confirm.environment')).toContainText('Production');
+  await page.getByTestId('projects.confirm.run').click();
+  await code.finished('Done');
+  await expect(code.result).toHaveText('0');
+  await expect(page.getByTestId('code.status.rolledBack')).toBeVisible();
+
+  // Nothing was deleted.
+  await code.target('local');
+  await expect(code.rollback).toHaveAttribute('aria-checked', 'false');
+  await code.type('return User::count();');
+  await code.runWithKeys();
+  await code.finished('Done');
+  await expect(code.result).toHaveText('3');
+
+  // A long run cancels within 5 s.
+  await code.type('sleep(60);');
+  await code.runWithKeys();
+  await expect(code.cancel).toBeEnabled();
+  await code.cancel.click();
+  await code.finished('Cancelled', 5_000);
+
+  // Save to repository writes the scratchpad into the Project folder, and it lists under Shared.
+  await code.type('return User::count();');
+  const scratchpads = await core.code.scratchpads.list({ projectId });
+  const pad = scratchpads.personal.find((p) => p.projectId === projectId);
+  expect(pad).toBeDefined();
+  await page.getByTestId(`code.sidebar.item.${pad?.id ?? ''}.menu`).click();
+  await page.getByTestId(`code.sidebar.item.${pad?.id ?? ''}.saveToRepository`).click();
+  const file = path.join(root, `.${brand.executableName}`, 'code', 'scratchpad-1.php');
+  await expect.poll(() => existsSync(file)).toBe(true);
+  expect(readFileSync(file, 'utf8')).toContain('return User::count();');
+  await expect(code.sharedItem('scratchpad-1.php')).toBeVisible();
+});
