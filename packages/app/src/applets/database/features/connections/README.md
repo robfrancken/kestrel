@@ -17,13 +17,28 @@ prompt dialogs the core relies on while connecting (WP 1.11).
   advanced), identity (name, group, color, environment, safe-mode level), TLS, SSH hops (1–5, with
   `~/.ssh/config` aliases from `ssh.configHosts`), inline validation, URL paste into the host field or
   "Import from URL" (`connections.parseUrl`), and "Test" (`connections.test`) with each step and hints.
+- **Startup** section (database 1.x §7.1, CONN-11 and CONN-12; `components/form/StartupSection.vue`): collapsed, after
+  SSH, for every engine, with a one-line summary of what is set ("Startup SQL: 2 statements · Pre-connect: aws").
+  - **Startup SQL** in a small SQL editor (the engine's dialect, default keys). The core's startup rule
+    (`startupProblems` from `@suite/sql-tools`) runs as the user types; its problems show inline in the words of
+    `composables/startup.ts` and keep Save disabled. Blank SQL is sent as `null`.
+  - **Run a command before connecting** (`PreConnectFields.vue`): command (Choose… through the platform's file
+    dialog), arguments one per input (`ArgumentList.vue`; "Paste a command line…" splits a line with POSIX-style
+    quotes and expands nothing, `composables/command-line.ts`), what its output is for (engines without a password
+    offer only "Not at all"), timeout, folder and environment variables. Names that look secret are refused, as are
+    relative paths and Windows batch files (the core checks it all again). While the output is the password, the
+    password field is disabled and a stored password is kept, unused.
+  - Saving replaces the stored connection, so both fields travel with every edit (`stores/draft.ts`). Test shows the
+    `preConnect` step first (with the program the core found) and the `startup` step after authentication.
 - **Secrets are write-only.** A stored secret shows only as a "saved" placeholder; typing replaces it, the clear
   button deletes it (`null`), and an untouched one is not sent. Each secret is "store" or "ask every time"; a weak
   secret store (`app.info`) shows a warning and defaults to "ask". Typed values live in the form's secret bag
   (`composables/secrets.ts`), never in a Pinia store, and are forgotten after saving or closing. A stored hop
   secret whose hop moved is deleted on save (the core keys secrets by hop index).
-- **Opening**: progress from `connection.state`, errors with retry and edit, then the shell's stores
-  (`opened`, `setActiveConnection`); or a new window.
+- **Opening**: progress from `connection.state` (`preConnecting` while the command runs), errors with retry and edit,
+  then the shell's stores (`opened`, `setActiveConnection`); or a new window. Cancel, or closing the progress, calls
+  `connections.close`, which stops the open in the core (and the command's process tree). A command the user declined
+  to run (`PROMPT_CANCELLED` with `data.phase: 'preConnect'`) closes the dialog with a note instead of an error.
 - **Prompts**: `setup` listens to `prompt.request` and `prompt.cancelled` and shows the host-key, secret and
   keyboard-interactive dialogs. Every prompt settles: answering, cancelling, closing the dialog, or the core
   cancelling it. A changed host key never reaches a prompt (the core fails with `SSH_HOST_KEY_MISMATCH`).

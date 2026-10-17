@@ -6,7 +6,9 @@ import type { FeatureContext, PlatformService } from '#app/shell/types';
 import { useConnectionsUiStore } from '../stores/ui';
 
 // Opening a saved connection (WP 1.11 scope item 4): in this window, with progress from `connection.state` and
-// errors with retry and edit, or in a new window.
+// errors with retry and edit, or in a new window. Database 1.x §7.1: the progress can be cancelled (closing the
+// connection in the core stops the open, a pre-connect command's process tree included), and a pre-connect command the
+// user declined to run isn't an error.
 
 /** The shell's platform also opens windows (spec 02 §10 `window.newWindow`); FeatureContext's type leaves it out. */
 function canOpenWindows(
@@ -43,10 +45,36 @@ export async function openConnection(
     void connections.refresh(ctx.core).catch(() => undefined);
     return true;
   } catch (error) {
+    const failure = toSuiteError(error);
+    const showing = ui.opening?.connectionId === connectionId;
+    // Cancelled from the dialog (cancelOpening): it is closed already.
+    if (failure.code === 'CANCELLED' && !showing) return false;
+    if (failure.code === 'PROMPT_CANCELLED' && failure.data?.['phase'] === 'preConnect') {
+      if (showing) ui.opening = null;
+      ctx.toasts.show({ kind: 'info', title: ctx.i18n.t('connections.opening.notRun') });
+      return false;
+    }
     // A background open's error waits like its progress did, so it doesn't take focus either.
-    ui.opening = { connectionId, name, state: 'error', detail: null, error: toSuiteError(error), background };
+    ui.opening = { connectionId, name, state: 'error', detail: null, error: failure, background };
     return false;
   } finally {
     off();
+  }
+}
+
+/** The opening dialog's Cancel: closes the dialog and lets go of the connection, which stops the open in the core. */
+export async function cancelOpening(ctx: FeatureContext): Promise<void> {
+  const ui = useConnectionsUiStore();
+  const connectionId = ui.opening?.connectionId;
+  ui.opening = null;
+  if (!connectionId) return;
+  try {
+    await ctx.core.connections.close({ id: connectionId });
+  } catch (error) {
+    ctx.toasts.show({
+      kind: 'error',
+      title: ctx.i18n.t('connections.closeFailed'),
+      description: toSuiteError(error).message,
+    });
   }
 }

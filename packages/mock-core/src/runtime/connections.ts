@@ -7,6 +7,7 @@ import {
   type ConnectionDraft,
   type ConnectionInfo,
   type ConnectionState,
+  type PreConnectCommand,
   type SuiteError,
   type SessionKey,
   type SessionState,
@@ -14,7 +15,13 @@ import {
   type TestStep,
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
-import { splitStatements, startupProblems } from '@suite/sql-tools';
+import {
+  STARTUP_SQL_MAX_STATEMENTS,
+  startupProblems,
+  startupStatements,
+  type SqlDialect,
+  type StartupProblemReason,
+} from '@suite/sql-tools';
 
 import { FIXTURE_SSH_HOSTS, PROD_EU_HOST_KEY } from '../fixtures/connections';
 import { driverInfo } from '../fixtures/drivers';
@@ -36,6 +43,8 @@ export interface OpenConnection {
   origins: Set<string>;
   info: ConnectionInfo | null;
   sessions: Map<SessionKey, SessionState>;
+  /** Stops an open still in flight: `connections.close` calls it (database 1.x §7.1, "closing it cancels the run"). */
+  abortOpen?: (() => void) | null;
 }
 
 const opening = new WeakMap<MockState, Map<string, Promise<ConnectionInfo>>>();
@@ -53,6 +62,93 @@ function hostKeyOf(host: string, port: number): { keyType: string; fingerprintSh
   if (host === PROD_EU_HOST_KEY.host && port === PROD_EU_HOST_KEY.port) return PROD_EU_HOST_KEY;
   const digest = hashString(`${host}:${port}`).toString(36).padStart(8, '0');
   return { keyType: 'ssh-ed25519', fingerprintSha256: `SHA256:${digest.repeat(5).slice(0, 43)}` };
+}
+
+// Database 1.x §7.1 (WP 10.5). The mock never spawns or asks: a pre-connect command is simulated by its program's base
+// name, and startup statements are only recorded in the console.
+
+const programName = (command: string): string => command.split(/[\\/]/).pop() ?? command;
+
+/** Where the mock "finds" a program: an absolute path as typed, a bare name in /usr/local/bin. */
+const resolvedProgram = (command: string): string =>
+  /^(\/|[A-Za-z]:[\\/])/.test(command) ? command : `/usr/local/bin/${command}`;
+
+const preConnectFailure = (
+  code: 'TOOL_FAILED' | 'TIMEOUT' | 'CANCELLED' | 'PROMPT_CANCELLED',
+  message: string,
+  data: Record<string, unknown> = {},
+): SuiteErrorException => suiteError(code, message, { data: { phase: 'preConnect', ...data } });
+
+/**
+ * A pre-connect run, as the core's would end: `decline` is declined at the confirmation, `fail` exits with code 1,
+ * `wait` runs until its timeout, anything else succeeds after a step. An abort cancels it. Returns the program's path.
+ */
+async function runPreConnect(
+  mock: MockState,
+  command: PreConnectCommand,
+  signal: AbortSignal,
+): Promise<string> {
+  const name = programName(command.command);
+  if (name === 'decline')
+    throw preConnectFailure('PROMPT_CANCELLED', "The pre-connect command wasn't approved");
+  try {
+    await sleep(name === 'wait' ? command.timeoutSeconds * 1000 : mock.scenario.stepMs, signal);
+  } catch {
+    throw preConnectFailure('CANCELLED', 'The pre-connect command was cancelled');
+  }
+  if (name === 'wait')
+    throw preConnectFailure('TIMEOUT', `${name} didn't finish within ${command.timeoutSeconds} s`);
+  if (name === 'fail')
+    throw preConnectFailure('TOOL_FAILED', `${name} failed (exit code 1)`, { exitCode: 1 });
+  return resolvedProgram(command.command);
+}
+
+const STARTUP_HINT = "Edit the connection's startup SQL";
+const STARTUP_REFUSED = 'Startup SQL may only change session settings or read';
+/** The core's words for a refused startup statement (runtime/startup.ts), besides the general refusal. */
+const STARTUP_REFUSALS: Partial<Record<StartupProblemReason, string>> = {
+  disablesReadOnly: "Startup SQL can't turn read-only mode off",
+  changesServer: "Startup SQL may change this session's settings only, not the server's",
+  switchesDatabase: "Startup SQL can't switch databases; choose the connection's database instead",
+};
+
+/** How the core's Test connection refuses startup SQL: too many statements, or the first refused one, numbered. */
+function startupRefusal(sql: string, dialect: SqlDialect): SuiteError | null {
+  const problems = startupProblems(sql, dialect);
+  if (problems.some((p) => p.reason === 'tooManyStatements'))
+    return toSuiteError(
+      suiteError('INVALID_INPUT', `Startup SQL may have at most ${STARTUP_SQL_MAX_STATEMENTS} statements`, {
+        hint: STARTUP_HINT,
+      }),
+    );
+  const first = problems.find((p) => p.statement !== null);
+  if (!first) return null;
+  const reason = STARTUP_REFUSALS[first.reason] ?? STARTUP_REFUSED;
+  return toSuiteError(
+    suiteError('READ_ONLY_VIOLATION', `Startup SQL, statement ${first.statement}: ${reason}`, {
+      hint: STARTUP_HINT,
+    }),
+  );
+}
+
+/** Records a connection's startup statements as one of its sessions opens, each with origin `startup`. */
+function logStartup(mock: MockState, connectionId: string, sessionKey: SessionKey | 'meta'): void {
+  const connection = mock.connections.get(connectionId);
+  const sql = connection?.startupSql ?? '';
+  if (!connection || sql.trim() === '') return;
+  for (const statement of startupStatements(sql, sqlDialect(asMockEngine(connection.engine))))
+    mock.console({
+      connectionId,
+      sessionKey,
+      origin: 'startup',
+      sql: statement.text,
+      startedAt: mock.iso(),
+      durationMs: 1,
+      status: 'ok',
+      rowCount: null,
+      rowsAffected: null,
+      error: null,
+    });
 }
 
 function setState(mock: MockState, open: OpenConnection, state: ConnectionState, detail?: string): void {
@@ -96,10 +192,19 @@ async function doOpen(
     sessions: new Map(),
   };
   mock.open.set(connectionId, open);
-  const step = (): Promise<void> => sleep(mock.scenario.stepMs, signal);
+  // Closing the connection meanwhile stops the open wherever it waits (the core's abortOpen).
+  const controller = new AbortController();
+  open.abortOpen = () => controller.abort();
+  const attempt = AbortSignal.any([signal, controller.signal]);
+  const step = (): Promise<void> => sleep(mock.scenario.stepMs, attempt);
   try {
     setState(mock, open, 'opening');
     await step();
+    // §7.1 "When it runs": first, before SSH.
+    if (connection.preConnect) {
+      setState(mock, open, 'preConnecting');
+      await runPreConnect(mock, connection.preConnect, attempt);
+    }
     const hops = connection.ssh?.hops ?? [];
     for (const [hop, config] of hops.entries()) {
       const { host, port } = hostOf(config);
@@ -113,7 +218,7 @@ async function doOpen(
         const answer = await mock.prompts.ask<'hostKey'>(
           origin,
           { kind: 'hostKey', connectionId, hop, host, port, ...key },
-          signal,
+          attempt,
         );
         if (answer.decision === 'reject')
           throw suiteError('SSH_HOST_KEY_UNKNOWN', `The host key for ${host} was rejected`, {
@@ -133,8 +238,10 @@ async function doOpen(
     }
     const failure = mock.scenario.connectFailures[connectionId];
     if (failure) throw new SuiteErrorException(failure);
+    // A command whose output is the password provides it (§7.1).
     const needsPassword =
       connection.engine !== 'sqlite' &&
+      (connection.preConnect?.output ?? 'none') === 'none' &&
       connection.secretPolicy.dbPassword === 'ask' &&
       !connection.storedSecrets.includes('dbPassword');
     if (needsPassword) {
@@ -148,19 +255,25 @@ async function doOpen(
           label: `Password for ${connection.user ?? 'user'}@${connection.host ?? 'localhost'}`,
           canRemember: true,
         },
-        signal,
+        attempt,
       );
       if (answer.value === null) throw suiteError('PROMPT_CANCELLED', 'No password entered');
       if (answer.remember) connection.storedSecrets = [...connection.storedSecrets, 'dbPassword'];
     }
     setState(mock, open, 'connecting');
     await step();
+    logStartup(mock, connectionId, 'meta');
     open.info = connectionInfo(mock, connection, server);
     connection.lastUsedAt = mock.iso();
     open.origins.add(origin.id);
+    open.abortOpen = null;
     setState(mock, open, 'ready');
     return open.info;
   } catch (error) {
+    open.abortOpen = null;
+    // Closed while opening: the close already reported `closed`.
+    if (controller.signal.aborted)
+      throw suiteError('CANCELLED', 'The connection was closed while it was opening');
     open.error = toSuiteError(error);
     setState(mock, open, 'error');
     open.state = 'error';
@@ -199,6 +312,7 @@ export function closeConnection(mock: MockState, connectionId: string, origin: O
   open.origins.delete(origin.id);
   if (open.origins.size > 0 && open.state === 'ready') return;
   mock.open.delete(connectionId);
+  open.abortOpen?.();
   mock.results.closeForConnection(connectionId);
   open.state = 'closed';
   open.error = null;
@@ -245,24 +359,25 @@ export async function testConnection(
         }
       : null;
   let ok = true;
-  // The mock never runs a program: the command as typed is the message, and a command named `fail` fails (§7.3).
-  const typed = draft.preConnect;
-  if (typed) {
-    const program = typed.command.split(/[\\/]/).pop() ?? '';
-    const failed =
-      program === 'fail'
-        ? {
-            code: 'TOOL_FAILED' as const,
-            message: `${typed.command} exited with code 1`,
-            retryable: false,
-            data: { phase: 'preConnect' },
-          }
-        : null;
-    ok = await run('preConnect', failed, undefined, [typed.command, ...typed.args].join(' '));
-    if (!ok) {
-      // Everything after a failed command is skipped, in the order a run would have taken.
+  // The mock never runs a program (runPreConnect); everything after a failed command is skipped, in run order.
+  const command = draft.preConnect;
+  if (command) {
+    try {
+      const program = await runPreConnect(mock, command, signal);
+      steps.push({ step: 'preConnect', status: 'ok', durationMs: mock.scenario.stepMs, message: program });
+    } catch (error) {
+      if (signal.aborted) throw error;
+      const failure = toSuiteError(error);
+      steps.push({
+        step: 'preConnect',
+        status: 'error',
+        durationMs: 0,
+        message: failure.message,
+        error: failure,
+      });
+      for (const [hop] of (draft.ssh?.hops ?? []).entries())
+        steps.push({ step: 'sshHop', hop, status: 'skipped', durationMs: 0 });
       const later: TestStep['step'][] = [
-        ...(draft.ssh?.hops ?? []).map(() => 'sshHop' as const),
         'tcp',
         'tls',
         'auth',
@@ -270,7 +385,7 @@ export async function testConnection(
         'ready',
       ];
       for (const step of later) steps.push({ step, status: 'skipped', durationMs: 0 });
-      return { ok, steps, serverVersion: null };
+      return { ok: false, steps, serverVersion: null };
     }
   }
   for (const [hop] of (draft.ssh?.hops ?? []).entries()) ok &&= await run('sshHop', null, hop);
@@ -278,20 +393,12 @@ export async function testConnection(
   if (ok && draft.ssl.mode !== 'disable' && engine !== 'sqlite') ok &&= await run('tls', null);
   else steps.push({ step: 'tls', status: 'skipped', durationMs: 0 });
   if (ok) ok &&= await run('auth', failure ?? null);
-  const sql = draft.startupSql?.trim();
-  if (ok && sql) {
-    const problems = startupProblems(sql, sqlDialect(engine));
-    const count = splitStatements(sql, sqlDialect(engine)).length;
+  const sql = draft.startupSql ?? '';
+  if (ok && sql.trim() !== '') {
+    const count = startupStatements(sql, sqlDialect(engine)).length;
     ok &&= await run(
       'startup',
-      problems.length > 0
-        ? {
-            code: 'INVALID_INPUT' as const,
-            message: 'Startup SQL may only change session settings or read',
-            retryable: false,
-            data: { field: 'startupSql', problems },
-          }
-        : null,
+      startupRefusal(sql, sqlDialect(engine)),
       undefined,
       `${count} ${count === 1 ? 'statement' : 'statements'}`,
     );
@@ -325,6 +432,8 @@ export function updateSession(
   state: SessionState,
   change: Partial<SessionState>,
 ): SessionState {
+  // Every session the mock opens runs the startup SQL first (§7.1).
+  if (change.open === true && !state.open) logStartup(mock, state.connectionId, state.sessionKey);
   Object.assign(state, change);
   mock.events.broadcast('session.state', { ...state });
   return state;

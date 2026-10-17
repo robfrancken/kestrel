@@ -3,7 +3,7 @@ import type { StatementKind } from '@suite/contracts';
 import { classify } from './classify';
 import { splitStatements } from './split';
 import { significant, tokenize } from './tokenize';
-import type { SqlDialect } from './types';
+import type { SqlDialect, StatementRange } from './types';
 
 // The startup SQL rule (spec 10.5 §7.3), shared by the connection form, `connections.save` validation and the gate:
 // startup statements may read or change session settings, nothing else.
@@ -82,11 +82,14 @@ function engineRefusal(sql: string, dialect: SqlDialect): StartupProblemReason |
   return null;
 }
 
+/** The statements startup SQL runs: the text split by the dialect, empty and comment-only pieces dropped. The form's
+ *  summary and the mock count these, so their numbers match the rule's. */
+export const startupStatements = (sql: string, dialect: SqlDialect): StatementRange[] =>
+  splitStatements(sql, dialect).filter((range) => significant(tokenize(range.text, dialect)).length > 0);
+
 export function startupProblems(sql: string, dialect: SqlDialect): StartupProblem[] {
   const problems: StartupProblem[] = [];
-  const statements = splitStatements(sql, dialect).filter(
-    (range) => significant(tokenize(range.text, dialect)).length > 0,
-  );
+  const statements = startupStatements(sql, dialect);
   if (sql.length > MAX_LENGTH) problems.push({ statement: null, reason: 'tooLong', kind: null });
   if (statements.length > STARTUP_SQL_MAX_STATEMENTS)
     problems.push({ statement: null, reason: 'tooManyStatements', kind: null });

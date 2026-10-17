@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   startupProblems,
+  startupStatements,
   STARTUP_SQL_MAX_STATEMENTS,
   type SqlDialect,
   type StartupProblemReason,
@@ -119,5 +120,15 @@ describe('startupProblems', () => {
     expect(startupProblems(Array(21).fill('SELECT 1').join(';'), 'postgres')).toEqual([
       { statement: null, reason: 'tooManyStatements', kind: null },
     ]);
+  });
+});
+
+describe('startupStatements', () => {
+  it('lists the statements that run, without empty or comment-only pieces', () => {
+    expect(
+      startupStatements('SET ROLE a;\n;\n-- note\n;  SET search_path = app ;', 'postgres').map((s) => s.text),
+    ).toEqual(['SET ROLE a', 'SET search_path = app']);
+    for (const sql of ['', '  \n ', '-- nothing', '/* a */ ;;'])
+      expect(startupStatements(sql, 'postgres')).toEqual([]);
   });
 });

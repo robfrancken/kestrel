@@ -174,6 +174,20 @@ describe('console panel', () => {
     expect(rows()).toHaveLength(2);
   });
 
+  // Database 1.x §7.1 (CONN-11): startup statements have their own origin.
+  it('labels startup statements and filters by them', async () => {
+    await openPanel();
+    await emit({ sql: 'SET search_path = app', origin: 'startup' });
+    await emit({ sql: 'SELECT editor', origin: 'editor' });
+    const options = [...((await waitFor('console-log.filter.origin')) as HTMLSelectElement).options].map(
+      (o) => [o.value, o.textContent?.trim()],
+    );
+    expect(options).toContainEqual(['startup', 'Startup']);
+    await choose('console-log.filter.origin', 'startup');
+    expect(rows().map((r) => r.textContent)).toEqual([expect.stringContaining('SET search_path = app')]);
+    expect(rows()[0]?.textContent).toContain('Startup');
+  });
+
   // WP 3.6, CONS-2: "No statements yet" contradicted "No statements match these filters".
   it('says no matches, not "yet", when the filters hide every statement', async () => {
     await openPanel();

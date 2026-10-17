@@ -30,12 +30,13 @@ import { openConnection } from '../composables/open';
 import { createSecretBag, provideSecretBag } from '../composables/secrets';
 import { importUrl } from '../composables/url-paste';
 import { fieldKeyOf, validateDraft } from '../composables/validation';
-import { useConnectionDraftStore } from '../stores/draft';
+import { sendable, useConnectionDraftStore } from '../stores/draft';
 import { useConnectionsUiStore } from '../stores/ui';
 import DriverFields from './form/DriverFields.vue';
 import EnginePicker from './form/EnginePicker.vue';
 import IdentitySection from './form/IdentitySection.vue';
 import SshSection from './form/SshSection.vue';
+import StartupSection from './form/StartupSection.vue';
 import TlsSection from './form/TlsSection.vue';
 import TestSteps from './TestSteps.vue';
 
@@ -94,7 +95,9 @@ watch(
   { immediate: true },
 );
 
-const errors = computed(() => (store.draft && store.driver ? validateDraft(store.draft, store.driver) : {}));
+const errors = computed(() =>
+  store.draft && store.driver ? validateDraft(store.draft, store.driver, store.envRows) : {},
+);
 const shownErrors = computed(() =>
   Object.fromEntries(Object.entries(errors.value).filter(([key]) => touched.value.has(key))),
 );
@@ -129,7 +132,7 @@ function outgoing(): ConnectionDraft {
     stillValid: (key) => store.stillValid(key),
   });
   return {
-    ...plain(store.draft as NonNullable<typeof store.draft>),
+    ...plain(sendable(store.draft as NonNullable<typeof store.draft>)),
     ...(original ? { id: original.id, order: original.order } : {}),
     ...(Object.keys(secrets).length > 0 ? { secrets } : {}),
   };
@@ -146,7 +149,7 @@ async function test(): Promise<void> {
     const original = store.original;
     testResult.value = await ctx.core.connections.test({
       draft: {
-        ...plain(store.draft),
+        ...plain(sendable(store.draft)),
         ...(original ? { id: original.id, order: original.order } : {}),
         ...(Object.keys(typed).length > 0 ? { secrets: typed } : {}),
       },
@@ -254,6 +257,8 @@ async function save(): Promise<string | null> {
           <CommonSeparator />
           <SshSection :errors="shownErrors" />
         </template>
+        <CommonSeparator />
+        <StartupSection :errors="shownErrors" />
         <TestSteps :result="testResult" :error="testError" />
         <ErrorBlock v-if="saveError" :error="saveError" data-testid="connections.form.saveError" />
       </form>
