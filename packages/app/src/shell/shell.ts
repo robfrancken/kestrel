@@ -95,7 +95,8 @@ export function createShell(options: ShellOptions): Shell {
     reopen: (connectionId) => reopenConnection(connectionId),
   });
 
-  const applets = options.applets ?? [];
+  // In switcher order, as the registry sorts them: ⌥⌘1–9 and the "Go to" entries follow it, not discovery's.
+  const applets = [...(options.applets ?? [])].sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
   const switchApplet = (appletId: string): void => {
     if (!applets.some((a) => a.id === appletId))
       throw suiteError('NOT_FOUND', `Applet ${appletId} is not registered`);
