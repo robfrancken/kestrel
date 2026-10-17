@@ -16,11 +16,13 @@ import {
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 import {
+  splitStatements,
   STARTUP_SQL_MAX_STATEMENTS,
   startupProblems,
-  startupStatements,
+  tokenize,
   type SqlDialect,
   type StartupProblemReason,
+  type StatementRange,
 } from '@suite/sql-tools';
 
 import { FIXTURE_SSH_HOSTS, PROD_EU_HOST_KEY } from '../fixtures/connections';
@@ -102,6 +104,12 @@ async function runPreConnect(
     throw preConnectFailure('TOOL_FAILED', `${name} failed (exit code 1)`, { exitCode: 1 });
   return resolvedProgram(command.command);
 }
+
+/** The statements startup SQL runs, as the startup rule counts them: empty and comment-only pieces don't. */
+const startupStatements = (sql: string, dialect: SqlDialect): StatementRange[] =>
+  splitStatements(sql, dialect).filter((range) =>
+    tokenize(range.text, dialect).some((token) => token.type !== 'whitespace' && token.type !== 'comment'),
+  );
 
 const STARTUP_HINT = "Edit the connection's startup SQL";
 const STARTUP_REFUSED = 'Startup SQL may only change session settings or read';

@@ -1,11 +1,12 @@
 import { STARTUP_SQL_MAX_LENGTH, type EngineId } from '@suite/contracts';
 import {
+  splitStatements,
   startupProblems,
-  startupStatements,
   STARTUP_SQL_MAX_STATEMENTS,
   tokenize,
   type SqlDialect,
   type StartupProblem,
+  type StatementRange,
 } from '@suite/sql-tools';
 
 import type { FormDraft } from '../stores/draft';
@@ -25,13 +26,17 @@ const DIALECTS: readonly SqlDialect[] = ['postgres', 'mysql', 'mariadb', 'sqlite
 export const dialectOf = (engine: EngineId | null | undefined): SqlDialect =>
   DIALECTS.find((d) => d === engine) ?? 'generic';
 
-/** The words a statement starts with, for "Statement 2: INSERT writes data". */
+/** The first word of SQL that isn't whitespace or a comment, upper-cased ("INSERT"); '' when there is none. */
 function keywordOf(sql: string, dialect: SqlDialect): string {
   const first = tokenize(sql, dialect).find(
     (token) => token.type !== 'whitespace' && token.type !== 'comment',
   );
   return (first?.text ?? '').toUpperCase();
 }
+
+/** The statements startup SQL runs, numbered as the rule numbers them: empty and comment-only pieces don't count. */
+const startupStatements = (sql: string, dialect: SqlDialect): StatementRange[] =>
+  splitStatements(sql, dialect).filter((range) => keywordOf(range.text, dialect) !== '');
 
 /** A problem's message: a whole-text limit, or the statement's reason (by its kind when it isn't allowed at all). */
 function problemMessage(problem: StartupProblem, keyword: string): Message {
