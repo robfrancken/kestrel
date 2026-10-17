@@ -12,7 +12,8 @@ import {
   type TestApp,
 } from './helpers';
 
-// Home's Databases section (home design §3 item 2): saved connections as cards, recently opened first, up to twelve.
+// Home's Databases section (home design §3 item 2, approved canvas): saved connections as rows of one panel, recently
+// opened first, up to twelve.
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -23,7 +24,7 @@ afterEach(() => {
 const { localSqlite, stagingShop } = CONNECTION_IDS;
 
 const cardIds = (): string[] =>
-  [...document.querySelectorAll('[data-testid^="home.card.connection."]')].map(
+  [...document.querySelectorAll('button[data-testid^="home.card.connection."]')].map(
     (el) => el.getAttribute('data-testid')?.slice('home.card.connection.'.length) ?? '',
   );
 
@@ -47,16 +48,114 @@ function seed(
 }
 
 describe('the Databases section', () => {
-  it('shows each connection with its engine, name, target and environment pill', async () => {
+  it('shows each connection as a row: engine, name, where, environment pill and when it was opened', async () => {
     app = await mountConnections();
-    const card = await waitFor(`home.card.connection.${localSqlite}`);
+    const row = await waitFor(`home.card.connection.${localSqlite}`);
     const config = app.shell.connections.byId(localSqlite);
-    expect(card.textContent).toContain(config?.name);
-    expect(card.querySelector('svg')).not.toBeNull();
+    expect(row.textContent).toContain(config?.name);
+    expect(byTestId(`home.card.connection.${localSqlite}.engine`)?.textContent?.trim()).toBe('LT');
+    expect(byTestId(`home.card.connection.${localSqlite}.where`)?.textContent?.trim()).toBe(config?.file);
     expect(
-      card.querySelector(`[data-testid="shared.environmentBadge.${config?.environment}"]`),
+      row.querySelector(`[data-testid="shared.environmentBadge.${config?.environment}"]`),
     ).not.toBeNull();
     expect(byTestId('home.section.databases')?.querySelector('h2')?.textContent?.trim()).toBe('Databases');
+    // The column names are for the eye; each row's button already says what it holds.
+    const columns = byTestId('home.databases.columns');
+    expect(columns?.getAttribute('aria-hidden')).toBe('true');
+    expect([...(columns?.children ?? [])].map((el) => el.textContent?.trim())).toEqual([
+      '',
+      'Name',
+      'Where',
+      'Environment',
+      'Opened',
+    ]);
+    expect(byTestId('home.section.databases.count')?.textContent).toBe(
+      String(app.shell.connections.connections.length),
+    );
+  });
+
+  it('says where a connection points: user, host and port, the first SSH hop, or its file', async () => {
+    app = await mountConnections();
+    const hop = {
+      alias: null,
+      host: 'bastion',
+      port: null,
+      user: null,
+      auth: 'agent',
+      keyFile: null,
+    } as const;
+    seed(
+      app,
+      3,
+      (i) =>
+        [
+          {
+            engine: 'postgres',
+            file: null,
+            user: 'postgres',
+            host: 'db.shop.internal',
+            port: 5432,
+            ssh: null,
+          },
+          {
+            engine: 'mysql',
+            file: null,
+            user: 'readonly',
+            host: 'analytics.internal',
+            port: null,
+            ssh: { hops: [hop] },
+          },
+          { engine: 'sqlite', file: '/data/shop.sqlite', host: null, user: null, port: null, ssh: null },
+        ][i] ?? {},
+    );
+    await settle();
+    const where = (id: string) => byTestId(`home.card.connection.${id}.where`)?.textContent?.trim();
+    expect(where('c00')).toBe('postgres@db.shop.internal:5432');
+    expect(where('c01')).toBe('readonly@analytics.internal via bastion');
+    expect(where('c02')).toBe('/data/shop.sqlite');
+    expect(byTestId('home.card.connection.c00.engine')?.textContent?.trim()).toBe('PG');
+    expect(byTestId('home.card.connection.c01.engine')?.textContent?.trim()).toBe('MY');
+  });
+
+  it('says how long ago each was opened, and nothing for one never opened', async () => {
+    app = await mountConnections();
+    // Twelve and a half minutes, so the few milliseconds since Home took the time don't make it 11.
+    seed(app, 2, (i) => (i === 0 ? { lastUsedAt: new Date(Date.now() - 12.5 * 60_000).toISOString() } : {}));
+    await settle();
+    expect(byTestId('home.card.connection.c00.opened')?.textContent?.trim()).toBe('12m');
+    expect(byTestId('home.card.connection.c01.opened')?.textContent?.trim() ?? '').toBe('');
+  });
+
+  it("selects the window's connection with the bar and ring", async () => {
+    app = await mountConnections();
+    await app.shell.commands.execute('connections.open', { connectionId: localSqlite });
+    await app.shell.commands.execute('shell.home');
+    await settle();
+    const row = await waitFor(`home.card.connection.${localSqlite}`);
+    expect(row.getAttribute('aria-current')).toBe('true');
+    expect(row.className).toContain('bg-accent-soft');
+    expect(byTestId(`home.card.connection.${stagingShop}`)?.getAttribute('aria-current')).toBeNull();
+  });
+
+  it('shows Connecting… with a spinner on the row being opened', async () => {
+    app = await mountConnections();
+    await waitFor(`home.card.connection.${stagingShop}`);
+    const ui = useConnectionsUiStore();
+    ui.opening = {
+      connectionId: stagingShop,
+      name: 'staging',
+      state: 'connecting',
+      detail: null,
+      error: null,
+    };
+    await settle();
+    const connecting = byTestId(`home.card.connection.${stagingShop}.connecting`);
+    expect(connecting?.textContent?.trim()).toBe('Connecting…');
+    expect(byTestId(`home.card.connection.${stagingShop}.opened`)).toBeNull();
+    expect(byTestId(`home.card.connection.${localSqlite}.connecting`)).toBeNull();
+    ui.opening = { ...ui.opening, state: 'error' };
+    await settle();
+    expect(byTestId(`home.card.connection.${stagingShop}.connecting`)).toBeNull();
   });
 
   it('puts recently opened connections first, newest first, then the rest by name', async () => {
@@ -76,20 +175,21 @@ describe('the Databases section', () => {
     expect(cardIds()).toEqual(['c03', 'c02', 'c01', 'c00']);
   });
 
-  it('shows twelve, then Show all; long names and targets keep their full text in a tooltip', async () => {
+  it('shows twelve, then Show all N in the header; long names and targets keep their full text in a tooltip', async () => {
     // Review Focus 5.
     app = await mountConnections();
     const long = `a-very-long-connection-name-${'x'.repeat(80)}`;
     seed(app, 40, (i) => (i === 0 ? { name: long, lastUsedAt: '2026-10-01T00:00:00.000Z' } : {}));
     await settle();
     expect(cardIds()).toHaveLength(12);
-    const more = byTestId('home.action.databases.showAll');
-    expect(more?.textContent).toContain('40');
+    const more = byTestId('home.link.databases');
+    expect(more?.textContent?.trim()).toBe('Show all 40');
     expect(byTestId('home.card.connection.c00')?.querySelector(`[title="${long}"]`)).not.toBeNull();
     more?.click();
     await settle();
     expect(cardIds()).toHaveLength(40);
-    byTestId('home.action.databases.showAll')?.click();
+    expect(byTestId('home.link.databases')?.textContent?.trim()).toBe('Show fewer');
+    byTestId('home.link.databases')?.click();
     await settle();
     expect(cardIds()).toHaveLength(12);
   });
@@ -98,7 +198,7 @@ describe('the Databases section', () => {
     app = await mountConnections();
     seed(app, 12);
     await settle();
-    expect(byTestId('home.action.databases.showAll')).toBeNull();
+    expect(byTestId('home.link.databases')).toBeNull();
   });
 
   it('opens a connection from its card and leaves Home', async () => {
@@ -139,7 +239,14 @@ describe('the Databases section', () => {
 
   it('opens the connection form from New connection', async () => {
     app = await mountConnections();
-    (await waitFor('home.action.databases')).click();
+    (await waitFor('home.action.newConnection')).click();
+    await settle();
+    expect(useConnectionsUiStore().form).toEqual({ connectionId: null, groupId: null });
+  });
+
+  it("opens the connection form from the first run's New connection", async () => {
+    app = await mountConnections({ scenario: 'empty' });
+    (await waitFor('home.empty.action.connect')).click();
     await settle();
     expect(useConnectionsUiStore().form).toEqual({ connectionId: null, groupId: null });
   });

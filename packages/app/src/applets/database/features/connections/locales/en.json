@@ -277,8 +277,17 @@
       "title": "Databases",
       "empty": "No database connections yet.",
       "new": "New connection",
-      "showAll": "Show all ({count})",
-      "showFewer": "Show fewer"
+      "showAll": "Show all {count}",
+      "showFewer": "Show fewer",
+      "columns": {
+        "name": "Name",
+        "where": "Where",
+        "environment": "Environment",
+        "opened": "Opened"
+      },
+      "via": "{address} via {host}",
+      "open": "Open",
+      "connecting": "Connecting…"
     }
   }
 }
