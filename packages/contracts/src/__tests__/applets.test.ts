@@ -57,6 +57,10 @@ describe('catalog names (suite foundation design §5.2)', () => {
     expect(NAMESPACE_OWNERS.safety).toBe('database');
   });
 
+  it('owns sqlFiles as a database namespace (database 1.x §6.2)', () => {
+    expect(NAMESPACE_OWNERS.sqlFiles).toBe('database');
+  });
+
   it('accepts a new applet method that starts with its id', () => {
     expect(catalogNameProblems(['code.run', 'code.session.close'], { code: 'code' })).toEqual([]);
   });

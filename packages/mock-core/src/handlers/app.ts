@@ -45,6 +45,7 @@ export default defineMockHandlers({
     platform: 'linux',
     arch: 'x64',
     dataDir: `/mock/${brand.dataFolder}`,
+    homeDir: '/Users/dev',
     secretStorage: { available: true, backend: 'mock', weak: false },
   }),
   'app.diagnostics': (_params, { mock }) => ({

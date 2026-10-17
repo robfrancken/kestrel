@@ -59,6 +59,7 @@ export const NAMESPACE_OWNERS: Readonly<Record<string, 'shared' | 'database'>> =
   history: 'database',
   savedQueries: 'database',
   transfer: 'database',
+  sqlFiles: 'database', // database 1.x §6.2
 };
 
 /**

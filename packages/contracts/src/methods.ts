@@ -39,6 +39,15 @@ import { ConfirmationRequiredSchema, StatementSummarySchema } from './safety';
 import { ServerDraftSchema, ServerSchema, ServerTestResultSchema } from './servers';
 import { SessionKeySchema, SessionStateSchema } from './sessions';
 import { SettingKeySchema, SettingsSchema } from './settings';
+import {
+  SQL_FILE_STAT_MAX,
+  SqlFileEncodingSchema,
+  SqlFileEolSchema,
+  SqlFileExpectSchema,
+  SqlFileReadSchema,
+  SqlFileStatSchema,
+  SqlFileWriteResultSchema,
+} from './sql-files';
 import { DataTypeSpecSchema, StructureOperationSchema, TableStructureSchema } from './structure';
 import { TIMELINE_PAGE_MAX, TimelineFilterSchema, TimelinePageSchema } from './timeline';
 import {
@@ -67,8 +76,8 @@ import { DraftSchema, WorkspaceStateSchema } from './workspace';
 
 // Spec 02 §5: every core RPC method, with its params and result schemas and the WP that implements it in the core.
 // The suite integration work packages are numbered 7.x (I1 = 7.1 … I4 = 7.4); the core implements projects.* and
-// servers.* in I2, so their impl is '7.2'. The theming work packages are numbered 9.x (T1 = 9.1 … T3 = 9.3), and
-// the suite principles and shell work packages 11.x (F1 = 11.1 … F4 = 11.4).
+// servers.* in I2, so their impl is '7.2'. The theming work packages are numbered 9.x (T1 = 9.1 … T3 = 9.3), the
+// database 1.x work packages 10.x, and the suite principles and shell work packages 11.x (F1 = 11.1 … F4 = 11.4).
 
 const byId = z.object({ id: z.string() });
 const connection = { connectionId: z.string() };
@@ -93,6 +102,8 @@ export const AppInfoSchema = z.object({
   platform: z.enum(['darwin', 'win32', 'linux']),
   arch: z.string(),
   dataDir: z.string(),
+  // Database 1.x §6.1: the renderer shows paths under it with `~`.
+  homeDir: z.string(),
   secretStorage: z.object({ available: z.boolean(), backend: z.string(), weak: z.boolean() }),
 });
 
@@ -658,6 +669,27 @@ export const CORE_METHODS = {
   // §7: newest first, at most NOTIFICATIONS_KEPT. markRead without ids marks them all.
   'notifications.list': method(NoParams, z.array(SuiteNotificationSchema), '11.4'),
   'notifications.markRead': method(z.object({ ids: z.array(z.string()).optional() }), VoidResult, '11.4'),
+
+  // Database 1.x §6.2 sqlFiles: the core reads and writes the .sql files that back query tabs.
+  'sqlFiles.read': method(z.object({ path: z.string().min(1) }), SqlFileReadSchema, '10.4'),
+  // Writes only over the version `expect` names, atomically; text uses `\n` and gets `eol` and the encoding's BOM.
+  'sqlFiles.write': method(
+    z.object({
+      path: z.string().min(1),
+      text: z.string(),
+      encoding: SqlFileEncodingSchema,
+      eol: SqlFileEolSchema,
+      expect: SqlFileExpectSchema,
+    }),
+    SqlFileWriteResultSchema,
+    '10.4',
+  ),
+  // One entry per path, in order: the tabs' outside-change checks.
+  'sqlFiles.stat': method(
+    z.object({ paths: z.array(z.string().min(1)).max(SQL_FILE_STAT_MAX) }),
+    z.array(SqlFileStatSchema),
+    '10.4',
+  ),
 
   // Run-code design §5 and §10.
   ...CODE_METHODS,
