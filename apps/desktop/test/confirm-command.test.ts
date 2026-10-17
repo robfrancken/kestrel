@@ -1,10 +1,12 @@
+import { EventEmitter } from 'node:events';
+
 import type { MainMethods } from '@suite/contracts';
-import { createMainClient, createMemoryPair } from '@suite/rpc';
+import { createMainClient, createMemoryPair, type RpcTransport } from '@suite/rpc';
 import type { BrowserWindow, MessageBoxOptions } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createCommandConfirmer, type MessageBoxLike } from '../src/main/confirm-command';
-import { serveMainRpc } from '../src/main/main-rpc';
+import { serveMainRpc, utilityProcessTransport } from '../src/main/main-rpc';
 import { createSecretService } from '../src/main/secrets';
 import { t } from '../src/main/strings';
 
@@ -24,16 +26,50 @@ const params = (patch: Partial<Params> = {}): Params => ({
   ...patch,
 });
 
-const WINDOW = { id: 'the-window' } as unknown as BrowserWindow;
+/** A BrowserWindow as far as the confirmer uses it; records restore, show and focus in `calls`. */
+function fakeWindow(
+  state: { minimized?: boolean; visible?: boolean } = {},
+  calls: string[] = [],
+): BrowserWindow {
+  let minimized = state.minimized ?? false;
+  let visible = state.visible ?? true;
+  const window = {
+    isMinimized: () => minimized,
+    isVisible: () => visible,
+    restore() {
+      minimized = false;
+      calls.push('restore');
+    },
+    show() {
+      visible = true;
+      calls.push('show');
+    },
+    focus: () => calls.push('focus'),
+  };
+  return window as unknown as BrowserWindow;
+}
 
-function setup(response = 1) {
+const WINDOW = fakeWindow();
+const noWindows = { windowById: () => null, focusedWindow: () => null, anyWindow: () => null };
+
+/** The asking window is WINDOW for id 'w1' unless `windows.asking` says otherwise. */
+function setup(
+  response = 1,
+  windows: { asking?: BrowserWindow | null; focused?: BrowserWindow; any?: BrowserWindow } = {},
+) {
   const shown: { parent: BrowserWindow | null; options: MessageBoxOptions }[] = [];
   const show = vi.fn((parent: BrowserWindow | null, options: MessageBoxOptions) => {
     shown.push({ parent, options });
     return Promise.resolve({ response });
   });
-  const windowById = vi.fn((id: string) => (id === 'w1' ? WINDOW : null));
-  const confirm = createCommandConfirmer({ windowById, box: { show } });
+  const asking = windows.asking === undefined ? WINDOW : windows.asking;
+  const windowById = vi.fn((id: string) => (id === 'w1' ? asking : null));
+  const confirm = createCommandConfirmer({
+    windowById,
+    focusedWindow: () => windows.focused ?? null,
+    anyWindow: () => windows.any ?? null,
+    box: { show },
+  });
   const ask = (patch: Partial<Params> = {}, signal = new AbortController().signal) =>
     confirm(params(patch), signal);
   return { ask, show, shown, windowById, options: () => shown[0]?.options };
@@ -136,6 +172,37 @@ describe('createCommandConfirmer', () => {
     expect(`${options?.message ?? ''}${detail}`).not.toMatch(hidden);
   });
 
+  it('escapes default-ignorable characters and every space but the plain one', async () => {
+    const cp = (...points: number[]): string => String.fromCodePoint(...points);
+    const s = setup();
+    await s.ask({
+      args: [
+        `vs${cp(0xfe0f)}`,
+        `cgj${cp(0x34f)}`,
+        `khmer${cp(0x17b4, 0x17b5)}`,
+        `hangul${cp(0x115f, 0x1160, 0x3164, 0xffa0)}`,
+        `nbsp${cp(0xa0)}x`,
+        `ideographic${cp(0x3000)}x`,
+        `figure${cp(0x2007)}x`,
+        'plain space',
+      ],
+      env: { NAME: `a${cp(0x202f)}b` },
+    });
+    const detail = lines(s.options()?.detail);
+    for (const shown of [
+      'vs\\u{FE0F}',
+      'cgj\\u{034F}',
+      'khmer\\u{17B4}\\u{17B5}',
+      'hangul\\u{115F}\\u{1160}\\u{3164}\\u{FFA0}',
+      'nbsp\\u{00A0}x',
+      'ideographic\\u{3000}x',
+      'figure\\u{2007}x',
+      'plain space',
+      'NAME=a\\u{202F}b',
+    ])
+      expect(detail).toContain(shown);
+  });
+
   it('confirms only when the user chose Run', async () => {
     expect(await setup(0).ask()).toEqual({ confirmed: true });
     expect(await setup(1).ask()).toEqual({ confirmed: false });
@@ -155,23 +222,56 @@ describe('createCommandConfirmer', () => {
       show: (_parent, options) =>
         new Promise((resolve) => options.signal?.addEventListener('abort', () => resolve({ response: 0 }))),
     };
-    const confirm = createCommandConfirmer({ windowById: () => WINDOW, box });
+    const confirm = createCommandConfirmer({ ...noWindows, windowById: () => WINDOW, box });
     const answer = confirm(params(), controller.signal);
     controller.abort();
     expect(await answer).toEqual({ confirmed: false });
   });
 
-  it('parents the box on the asking window, looked up by id; app-modal for no id or an unknown window', async () => {
-    const s = setup();
+  it('parents the box on the asking window, else the focused one, else any; app-modal only with no window', async () => {
+    const focused = fakeWindow();
+    const other = fakeWindow();
+    const s = setup(1, { focused, any: other });
     await s.ask();
     expect(s.windowById).toHaveBeenCalledWith('w1');
     expect(s.shown[0]?.parent).toBe(WINDOW);
     await s.ask({ windowId: 'closed-window' });
-    expect(s.shown[1]?.parent).toBeNull();
+    expect(s.shown[1]?.parent).toBe(focused);
     s.windowById.mockClear();
     await s.ask({ windowId: null });
     expect(s.windowById).not.toHaveBeenCalled();
-    expect(s.shown[2]?.parent).toBeNull();
+    expect(s.shown[2]?.parent).toBe(focused);
+    const unfocused = setup(1, { asking: null, any: other });
+    await unfocused.ask();
+    expect(unfocused.shown[0]?.parent).toBe(other);
+    const none = setup(1, { asking: null });
+    await none.ask();
+    expect(none.shown[0]?.parent).toBeNull();
+  });
+
+  it('restores a minimized window and shows a hidden one, then focuses it, before showing the box', async () => {
+    const cases: [{ minimized?: boolean; visible?: boolean }, string[]][] = [
+      [{ minimized: true }, ['restore', 'focus', 'box']],
+      [{ visible: false }, ['show', 'focus', 'box']],
+      [{ minimized: true, visible: false }, ['restore', 'show', 'focus', 'box']],
+      [{}, ['box']],
+    ];
+    for (const [state, expected] of cases) {
+      const calls: string[] = [];
+      const window = fakeWindow(state, calls);
+      const confirm = createCommandConfirmer({
+        ...noWindows,
+        windowById: () => window,
+        box: {
+          show: () => {
+            calls.push('box');
+            return Promise.resolve({ response: 1 });
+          },
+        },
+      });
+      await confirm(params(), new AbortController().signal);
+      expect(calls, JSON.stringify(state)).toEqual(expected);
+    }
   });
 });
 
@@ -196,7 +296,7 @@ describe('serveMainRpc: main.confirmCommand', () => {
       mainSide,
       secrets,
       { ledger: () => [] },
-      createCommandConfirmer({ windowById: () => null, box }),
+      createCommandConfirmer({ ...noWindows, box }),
     );
     const main = createMainClient(coreSide);
     const controller = new AbortController();
@@ -216,7 +316,7 @@ describe('serveMainRpc: main.confirmCommand', () => {
       mainSide,
       secrets,
       { ledger: () => [] },
-      createCommandConfirmer({ windowById: () => null, box }),
+      createCommandConfirmer({ ...noWindows, box }),
     );
     const main = createMainClient(coreSide);
     expect(await main.main.confirmCommand(params())).toEqual({ confirmed: true });
@@ -231,5 +331,64 @@ describe('serveMainRpc: main.confirmCommand', () => {
     await expect(main.main.confirmCommand(params())).rejects.toMatchObject({ code: 'UNSUPPORTED' });
     main.close();
     stop();
+  });
+
+  /** A core utility process: what the core sends arrives as `message` events, and `postMessage` reaches the core. */
+  function fakeCoreProcess() {
+    const listeners = new Set<(message: unknown) => void>();
+    const child = Object.assign(new EventEmitter(), {
+      postMessage(message: unknown) {
+        queueMicrotask(() => {
+          for (const listener of listeners) listener(message);
+        });
+      },
+    });
+    const coreSide: RpcTransport = {
+      send: (message) => queueMicrotask(() => child.emit('message', message)),
+      onMessage(listener) {
+        listeners.add(listener);
+        return () => void listeners.delete(listener);
+      },
+      close: () => undefined,
+    };
+    return { child, coreSide };
+  }
+
+  it('closes an open box when the core process exits, and stops listening to it', async () => {
+    const opened: AbortSignal[] = [];
+    const box: MessageBoxLike = {
+      show(_parent, options) {
+        const { signal } = options;
+        if (signal) opened.push(signal);
+        return new Promise((resolve) => signal?.addEventListener('abort', () => resolve({ response: 1 })));
+      },
+    };
+    const { child, coreSide } = fakeCoreProcess();
+    const stop = serveMainRpc(
+      utilityProcessTransport(child),
+      secrets,
+      { ledger: () => [] },
+      createCommandConfirmer({ ...noWindows, box }),
+    );
+    const main = createMainClient(coreSide);
+    void main.main.confirmCommand(params()).catch(() => undefined);
+    await vi.waitFor(() => expect(opened).toHaveLength(1));
+    expect(opened[0]?.aborted).toBe(false);
+    child.emit('exit', 1);
+    expect(opened[0]?.aborted).toBe(true);
+    expect(child.listenerCount('message')).toBe(0);
+    expect(child.listenerCount('exit')).toBe(0);
+    // The supervisor stops the old server when the next core starts: still fine after the exit.
+    expect(() => stop()).not.toThrow();
+    main.close();
+  });
+
+  it('stops listening to the core process when it stops serving', () => {
+    const { child } = fakeCoreProcess();
+    const stop = serveMainRpc(utilityProcessTransport(child), secrets, { ledger: () => [] });
+    expect(child.listenerCount('exit')).toBe(1);
+    stop();
+    expect(child.listenerCount('message')).toBe(0);
+    expect(child.listenerCount('exit')).toBe(0);
   });
 });

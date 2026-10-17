@@ -24,14 +24,22 @@ export interface MessageBoxLike {
 export interface CommandConfirmerDeps {
   /** The asking window, or null when it's gone. */
   windowById(id: string): BrowserWindow | null;
+  /** The focused app window, when the asking one is unknown. */
+  focusedWindow(): BrowserWindow | null;
+  /** Any open app window, when none is focused. */
+  anyWindow(): BrowserWindow | null;
   box: MessageBoxLike;
 }
 
 const RUN = 0;
 const CANCEL = 1;
 
-/** Control and format characters (bidi overrides and isolates, zero-width ones, BOM), lone surrogates, U+2028/9. */
-const HIDDEN = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu;
+/**
+ * Characters that could hide or reorder what is shown: control and format ones (bidi overrides and isolates, zero-width
+ * ones, BOM), lone surrogates, line and paragraph separators, default-ignorable ones (variation selectors, Hangul
+ * fillers…), and every space separator but the plain space.
+ */
+const HIDDEN = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]|(?! )\p{Zs}/gu;
 
 /** `text` with every hidden character written as `\u{XXXX}`. */
 const visible = (text: string): string =>
@@ -70,11 +78,29 @@ function boxOptions(params: ConfirmParams, signal: AbortSignal): MessageBoxOptio
   };
 }
 
-/** Shows the box on the asking window (app-modal when it's gone); answers not confirmed if already cancelled. */
+/**
+ * The box's window: the asking one, else the focused one, else any. On macOS a box with no parent runs modally: it
+ * blocks the main process and ignores the signal. So it's app-modal only when no window is open.
+ */
+function parentWindow(deps: CommandConfirmerDeps, windowId: string | null): BrowserWindow | null {
+  return (windowId === null ? null : deps.windowById(windowId)) ?? deps.focusedWindow() ?? deps.anyWindow();
+}
+
+/** A box on a minimized or hidden window can't be seen: bring the window back first. */
+function reveal(window: BrowserWindow): void {
+  const minimized = window.isMinimized();
+  const hidden = !window.isVisible();
+  if (minimized) window.restore();
+  if (hidden) window.show();
+  if (minimized || hidden) window.focus();
+}
+
+/** Shows the box (see `parentWindow`); answers not confirmed if already cancelled. */
 export function createCommandConfirmer(deps: CommandConfirmerDeps): CommandConfirmer {
   return async (params, signal) => {
     if (signal.aborted) return { confirmed: false };
-    const parent = params.windowId === null ? null : deps.windowById(params.windowId);
+    const parent = parentWindow(deps, params.windowId);
+    if (parent) reveal(parent);
     const { response } = await deps.box.show(parent, boxOptions(params, signal));
     return { confirmed: response === RUN && !signal.aborted };
   };

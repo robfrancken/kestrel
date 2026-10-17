@@ -63,7 +63,8 @@ export async function ensureApproved(
     env: invocation.env, // the user's variables; SUITE_DB_* follow from the destination
     cwd: invocation.cwd,
   };
-  let confirmed: boolean;
+  // The production client doesn't validate results, so the answer is typed loosely and only `true` approves.
+  let confirmed: unknown;
   try {
     ({ confirmed } = await deps.main.main.confirmCommand(params, { signal }));
   } catch {
@@ -72,6 +73,6 @@ export async function ensureApproved(
     throw failure('UNSUPPORTED', 'Running a pre-connect command needs the confirmation dialog');
   }
   if (signal.aborted) throw cancelled();
-  if (!confirmed) throw failure('PROMPT_CANCELLED', "The pre-connect command wasn't approved");
+  if (confirmed !== true) throw failure('PROMPT_CANCELLED', "The pre-connect command wasn't approved");
   deps.store.preConnectApprovals.add(hash);
 }

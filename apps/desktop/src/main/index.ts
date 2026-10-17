@@ -127,9 +127,20 @@ function main(): void {
   // OS notifications for finished jobs (suite principles §7); started once the core and the windows are up.
   let notifier: Notifier | null = null;
   // Database 1.x amendment 2: the native dialog that approves a new or changed pre-connect command, on the asking
-  // window (app-modal when it's gone). Nothing about the command is logged.
+  // window, else the focused or last focused or first open one. Nothing about the command is logged.
   const confirmCommand = createCommandConfirmer({
     windowById: (windowId) => windows.byId(windowId),
+    focusedWindow() {
+      const focused = BrowserWindow.getFocusedWindow();
+      return focused ? (windows.windowFor(focused.webContents)?.window ?? null) : null;
+    },
+    anyWindow() {
+      for (const id of lastFocused === null ? windows.ids() : [lastFocused, ...windows.ids()]) {
+        const window = windows.byId(id);
+        if (window) return window;
+      }
+      return null;
+    },
     box: {
       show: (parent, options) =>
         parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options),

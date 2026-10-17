@@ -174,6 +174,25 @@ describe('ensureApproved', () => {
     expect(calls).toHaveLength(2);
   });
 
+  it('approves only a literal true: a truthy answer of another type is not approval', async () => {
+    const store = createMemoryStore();
+    for (const confirmed of ['yes', 'true', 1, {}, [true]]) {
+      const [client, server] = createMemoryPair();
+      // The production client skips result validation, so a malformed answer reaches ensureApproved as is.
+      createMainServer({
+        handlers: { 'main.confirmCommand': () => ({ confirmed: confirmed as unknown as boolean }) },
+      }).connect(server);
+      const error = await failure(
+        ensureApproved(invocation(), context(), { store, main: createMainClient(client) }),
+      );
+      expect(error, JSON.stringify(confirmed)).toMatchObject({
+        code: 'PROMPT_CANCELLED',
+        data: { phase: 'preConnect' },
+      });
+    }
+    expect(store.preConnectApprovals.has(invocationHash(invocation()))).toBe(false);
+  });
+
   it('with no main process (UNSUPPORTED): refused as UNSUPPORTED with the phase, nothing stored', async () => {
     const store = createMemoryStore();
     const error = await failure(ensureApproved(invocation(), context(), { store, main: detachedMain() }));
