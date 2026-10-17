@@ -4,14 +4,16 @@ import path from 'node:path';
 
 import {
   CONTRACT_VERSION,
+  CORE_METHODS,
   defaultSettings,
   type ConnectionDraft,
   type CoreMethodName,
   type ParsedParamsOf,
-  type CORE_METHODS,
+  type PreConnectCommand,
 } from '@suite/contracts';
 import { createFakeDriver, type DriverDescriptor } from '@suite/driver-api';
 import type { OpenSshKnownHost } from '@suite/ssh';
+import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import app from '#core/handlers/app';
@@ -261,6 +263,38 @@ describe('connections.save', () => {
     expect(bytes.includes(encrypted(PASSWORD))).toBe(true); // reading the right bytes
     expect(bytes.includes(PASSWORD)).toBe(false);
     expect(bytes.includes(PASSPHRASE)).toBe(false);
+  });
+
+  it('never approves a pre-connect command, whatever extra fields the request carries (database 1.x amendment 2)', async () => {
+    const preConnect: PreConnectCommand = {
+      command: '/usr/bin/true',
+      args: ['--version'],
+      env: {},
+      cwd: null,
+      output: 'none',
+      timeoutSeconds: 30,
+    };
+    const request = {
+      draft: {
+        ...draft({ preConnect }),
+        preConnectApproved: true,
+        approved: true,
+        approvals: ['a'.repeat(64)],
+      },
+      preConnectApproved: true,
+    };
+    // As the RPC server does: the catalog's schema parses the params, dropping fields it doesn't know.
+    const params = CORE_METHODS['connections.save'].params.parse(request);
+    expect(params.draft).not.toHaveProperty('preConnectApproved');
+    const saved = await h.call('connections.save', params);
+    expect(saved).toMatchObject({ preConnect });
+    expect(JSON.stringify(saved)).not.toMatch(/approv/i);
+    const db = new Database(path.join(h.dir, 'suite.db'), { readonly: true });
+    try {
+      expect(db.prepare('SELECT count(*) AS n FROM pre_connect_approvals').get()).toEqual({ n: 0 });
+    } finally {
+      db.close();
+    }
   });
 });
 
