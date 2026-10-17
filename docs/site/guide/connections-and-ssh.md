@@ -1,6 +1,6 @@
 # Connections and SSH
 
-A connection is everything {brand} needs to reach one database server or file: the address, the user, TLS, an optional SSH tunnel, and how careful to be with it. This page covers creating and organising connections, passwords, TLS, SSH and opening connections in other ways.
+A connection is everything {brand} needs to reach one database server or file: the address, the user, TLS, an optional SSH tunnel, and how careful to be with it. This page covers creating and organising connections, passwords, TLS, SSH, startup SQL, pre-connect commands and opening connections in other ways.
 
 ## Saved connections
 
@@ -91,15 +91,92 @@ In the main fields, enter the database host as the last hop sees it, such as `lo
 
 To see the keys {brand} trusts, choose **Connection → Manage known SSH hosts**, or **Manage known SSH hosts** on the welcome view. Keys you saved in {brand} can be removed there. Keys from your own `~/.ssh/known_hosts` are trusted too, and shown read-only: {brand} never changes that file.
 
+## Startup SQL
+
+Open **Startup** at the bottom of the form to give a connection **Startup SQL**: statements {brand} runs on every new database session right after it connects. Use it for session settings such as a schema search path, a time zone, a statement timeout or a role:
+
+```sql
+SET search_path = app, public;
+SET statement_timeout = '30s';
+```
+
+**What's allowed:** session settings (`SET`, `RESET` of one setting, `SET ROLE`, and SQLite pragmas such as `PRAGMA foreign_keys = ON`) and reads (`SELECT`, `SHOW`). Rows a read returns are dropped; more than 1,000 fails the startup. Up to 20 statements and 10,000 characters.
+
+**What's refused**, as you type and again when you save:
+
+- writes (`INSERT`, `UPDATE`, `DELETE`…), schema changes (`CREATE`, `ALTER`, `DROP`…) and transactions (`BEGIN`, `COMMIT`…);
+- anything that would turn read-only mode off, such as `SET default_transaction_read_only = off`, `SET SESSION TRANSACTION READ WRITE`, `RESET ALL` or `PRAGMA query_only = OFF`;
+- on MySQL and MariaDB: `SET autocommit`, which would leave every session inside a transaction; `SET GLOBAL`, `SET PERSIST` and `@@global.` assignments, which change the server rather than the session; and `USE`: choose the connection's **Database** instead;
+- on SQLite: `ATTACH` and `load_extension`.
+
+**When it runs:** on every new session of the connection: the one that loads the object tree, each query tab's, each background job's, and every reconnect after a dropped connection. It runs through the same safety checks as everything else and never asks for confirmation, at any safe mode. On a **Read-only** connection, {brand} makes the session read-only again after it. A database or schema you pick in a tab still wins over the startup SQL.
+
+Each statement appears in the [console log](./navigation.md#the-console-log) with the origin **Startup**. If one fails, that session doesn't open, and the error starts with the statement's number ("Startup SQL, statement 2: …"). **Test** shows a **Startup SQL** step after **Authentication**.
+
+A change applies to new sessions only: close the connection and open it again to apply it everywhere. Backup, restore and other external tools such as `pg_dump` and `mysqldump` don't run the startup SQL.
+
+## Pre-connect command
+
+Turn on **Run a command before connecting**, under **Startup**, to run a program on your computer each time the connection opens. Its output can be the password, or the user and the password, so short-lived credentials such as cloud database tokens work without storing anything.
+
+- **Command:** a program name, which {brand} looks up on your `PATH` (on macOS and Linux also in `/opt/homebrew/bin`, `/usr/local/bin` and `~/.local/bin`, which an app started from the Dock or a launcher often misses), or a full path: type it or click **Choose…**.
+- **Arguments:** one box per argument, passed to the program exactly as typed. There's no shell, so nothing is expanded: no variables, `~`, wildcards, pipes or quotes. **Paste a command line…** splits a line you paste into the command and its arguments, for you to check; it expands nothing either.
+- **Placeholders:** `{host}`, `{port}`, `{user}` and `{database}` inside an argument become the connection's values: the database's own host, even through an SSH tunnel. A placeholder with no value, such as `{database}` when the connection has none, stops the opening before anything runs.
+- **Use output:**
+  - **As the password (first line)**: the first line the program prints.
+  - **As user and password (JSON)**: a JSON object with a `password` and, optionally, a `user` or `username`, at the top level or under `data`, as `vault read -format=json` prints. That user is used for this opening only; it isn't saved or shown.
+  - **Not at all**: the program only has to succeed, for example to refresh a sign-in.
+
+  Empty output, output over 64 kB or JSON that can't be read fails the opening, and the output is never shown.
+  While the command provides the password, the password field says **Provided by the pre-connect command**. A saved password is kept, but not used.
+
+- **Timeout:** 1 to 300 seconds, 30 by default. **Folder:** where the program runs, your home folder by default.
+- **Environment:** extra variables for the program, such as `AWS_PROFILE`, `VAULT_ADDR` or `KUBECONFIG`. Names that look secret (containing `password`, `secret`, `token`, `credential`, `private_key`…) are refused, because variables aren't stored encrypted: let the tool sign in itself. The program also gets `SUITE_DB_ENGINE`, `SUITE_DB_HOST`, `SUITE_DB_PORT`, `SUITE_DB_USER` and `SUITE_DB_NAME`, and never the `PGPASSWORD`, `PGPASSFILE` or `MYSQL_PWD` of your own environment.
+
+**When it runs:** when the connection opens, before any SSH tunnel; the opening dialog says **Running the pre-connect command…**, and **Cancel** stops it. **Test** runs it as its first step, **Pre-connect command**, and shows the path it found. It runs once per opening, and again when a new session (a new tab, a reconnect) is refused because the credentials expired: once per session, and not within 30 seconds of the last run. That's how a 15-minute token renews itself. Backups and restores run it for fresh credentials, because their tools can't retry.
+
+**Asking first:** before a new or changed command runs for the first time, {brand} shows a system dialog with the connection, the program, each argument, the folder and your variables. Choose **Run** only for a command you recognise; **Cancel** stops the opening. {brand} asks again whenever the command, its arguments, folder, variables or output change, or the connection's host, port, user or database does.
+
+**Where the output goes:** only into the connection's sign-in, in memory, until you close it. {brand} never saves, logs, shows or copies it. When the program fails, the error shows its exit code and the end of what it printed as errors, with the output, the user name and your variables' values blanked out.
+
+The command is never exported to a connection file, and an import never sets one. **Duplicate** copies it.
+
+::: warning Windows
+Only programs (`.exe` and `.com` files) run, directly. Batch files (`.cmd` and `.bat`) are refused, because they need a shell: that includes the Azure CLI (`az`) and the Google Cloud CLI (`gcloud`) on Windows, so those examples work on macOS and Linux only in this version. For a PowerShell script, set **Command** to `powershell.exe` and the arguments to `-File` and the script's path.
+:::
+
+### Examples
+
+| Service                       | Command  | Arguments                                                                                                           | Use output           |
+| ----------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| AWS RDS with IAM sign-in      | `aws`    | `rds` `generate-db-auth-token` `--hostname` `{host}` `--port` `{port}` `--username` `{user}` `--region` `eu-west-1` | As the password      |
+| Azure Database with Entra ID  | `az`     | `account` `get-access-token` `--resource-type` `oss-rdbms` `--query` `accessToken` `-o` `tsv`                       | As the password      |
+| Google Cloud SQL with IAM     | `gcloud` | `sql` `generate-login-token`                                                                                        | As the password      |
+| HashiCorp Vault, dynamic user | `vault`  | `read` `-format=json` `database/creds/readonly`                                                                     | As user and password |
+| 1Password                     | `op`     | `read` `op://Databases/Production/password`                                                                         | As the password      |
+
+Use your own region, Vault path and 1Password item. Each tool must be signed in already (`aws sso login`, `az login`, `gcloud auth login`, `vault login`, `op signin`), or able to sign in within the timeout: one that opens a browser works, one that waits for typed input fails, because the program gets no input.
+
+**A script in a file:** for anything that needs pipes, variables or quoting, write a script and make it the command. On macOS and Linux, make it executable (`chmod +x`) and start it with a `#!` line:
+
+```sh
+#!/bin/sh
+# Prints the database password for the connection's user.
+set -eu
+vault kv get -format=json "secret/databases/$SUITE_DB_USER" | jq -r .data.data.password
+```
+
 ## Test a connection
 
 Click **Test** in the form. {brand} goes through each step and shows which ones **succeeded**, **failed** or were **skipped**:
 
-1. **SSH hop 1**, **SSH hop 2** and so on, if there's a tunnel;
-2. **TCP connection**;
-3. **TLS**;
-4. **Authentication**;
-5. **Ready**, with the server's version.
+1. **Pre-connect command**, if there is one, with the path of the program it ran;
+2. **SSH hop 1**, **SSH hop 2** and so on, if there's a tunnel;
+3. **TCP connection**;
+4. **TLS**;
+5. **Authentication**;
+6. **Startup SQL**, if there is any, with the number of statements;
+7. **Ready**, with the server's version.
 
 <DocsScreenshot name="test-connection" alt="Test results listing each step" />
 
@@ -128,8 +205,8 @@ Opening `.sqlite`, `.sqlite3`, `.db` and `.db3` files by double-clicking them in
 
 To share connections with a teammate or move them to another computer:
 
-- **Export:** click **Export…** on the welcome view for all connections, or choose **Export…** on one connection. Passwords and passphrases are never exported.
-- **Import:** click **Import…** and choose a {brand} connection file. Anything that can't be imported is listed with the reason.
+- **Export:** click **Export…** on the welcome view for all connections, or choose **Export…** on one connection. Passwords, passphrases, startup SQL and pre-connect commands are never exported.
+- **Import:** click **Import…** and choose a {brand} connection file. Anything that can't be imported is listed with the reason. An import never sets startup SQL or a pre-connect command.
 
 To bring connections over from TablePlus, DBeaver, Beekeeper Studio or Sequel Ace, click **Import from other apps…**. The [migration guides](../migrate/tableplus.md) walk through it.
 
