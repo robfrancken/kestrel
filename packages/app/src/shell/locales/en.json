@@ -58,7 +58,9 @@
       "more": "More tabs",
       "unavailable": "This tab's feature isn't available.",
       "empty": "No tabs open.",
-      "closeFailed": "Couldn't close the tab"
+      "closeFailed": "Couldn't close the tab",
+      "menuFailed": "Couldn't run {action}",
+      "modified": "{title} (modified)"
     },
     "panel": {
       "close": "Close panel",

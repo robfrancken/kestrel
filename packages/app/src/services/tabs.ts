@@ -12,6 +12,7 @@ export interface ShellTabs extends TabService {
   activate(tabId: string): void;
   /** Moves a tab; pinned tabs stay ahead of unpinned ones. */
   move(tabId: string, toIndex: number): void;
+  // Bulk closes skip pinned tabs and stop at the first tab that refuses (Cancel in its close prompt).
   closeOthers(tabId: string): Promise<void>;
   closeToRight(tabId: string): Promise<void>;
   /** Closes every unpinned tab of the active connection. */
@@ -63,6 +64,14 @@ export function createTabService(workspace: Workspace, registry: Registry): Shel
     return true;
   }
 
+  /** Closes the unpinned tabs in order; stops when one is still open afterwards (its `canClose` said no). */
+  async function closeEach(tabs: readonly TabState[]): Promise<void> {
+    for (const tab of tabs) {
+      if (tab.pinned) continue;
+      if (!(await close(tab.id)) && locate(tab.id)) return;
+    }
+  }
+
   const step = (delta: number): void => {
     const bucket = workspace.activeBucket;
     if (!bucket || bucket.tabs.length === 0) return;
@@ -108,17 +117,12 @@ export function createTabService(workspace: Workspace, registry: Registry): Shel
       tabs.splice(Math.max(0, Math.min(toIndex, tabs.length)), 0, tab);
       found.bucket.tabs = sortPinned(tabs);
     },
-    async closeOthers(tabId) {
-      for (const tab of [...workspace.tabs]) if (tab.id !== tabId && !tab.pinned) await close(tab.id);
-    },
+    closeOthers: (tabId) => closeEach(workspace.tabs.filter((t) => t.id !== tabId)),
     async closeToRight(tabId) {
       const index = workspace.tabs.findIndex((t) => t.id === tabId);
-      if (index < 0) return;
-      for (const tab of workspace.tabs.slice(index + 1)) if (!tab.pinned) await close(tab.id);
+      if (index >= 0) await closeEach(workspace.tabs.slice(index + 1));
     },
-    async closeAll() {
-      for (const tab of [...workspace.tabs]) if (!tab.pinned) await close(tab.id);
-    },
+    closeAll: () => closeEach([...workspace.tabs]),
     reopenClosed() {
       const connectionId = workspace.activeConnectionId;
       if (connectionId === null) return null;

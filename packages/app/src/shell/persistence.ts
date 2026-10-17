@@ -1,3 +1,4 @@
+import type { TabState } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import { watch } from 'vue';
 
@@ -7,18 +8,22 @@ type Workspace = ReturnType<typeof useWorkspaceStore>;
 
 // Workspace persistence (WP 0.4 item 11): load at start, save at most every 500 ms (spec 02 §5.18).
 
-/** `applets` lists the registered applet ids, in switcher order. */
+/**
+ * `applets` lists the registered applet ids, in switcher order; `keep` picks the tabs that come back even when
+ * `restoreTabs` is off (their tab type's `restoreAlways`).
+ */
 export async function loadWorkspace(
   core: CoreClient,
   workspace: Workspace,
   windowId: string,
   restoreTabs: boolean,
   applets: readonly string[],
+  keep?: (tab: TabState) => boolean,
 ): Promise<void> {
   workspace.windowId = windowId;
   if (applets[0] !== undefined) workspace.setActiveApplet(applets[0]);
   const saved = await core.workspace.load({ windowId });
-  if (saved) workspace.hydrate(saved, restoreTabs, applets);
+  if (saved) workspace.hydrate(saved, restoreTabs, applets, keep);
 }
 
 export function autosaveWorkspace(core: CoreClient, workspace: Workspace, delayMs = 500): () => void {

@@ -13,13 +13,17 @@ import {
   CommonDropdownMenuTrigger,
 } from '@suite/ui-kit';
 import { ChevronDown, Pin, X } from '@lucide/vue';
-import { shallowRef } from 'vue';
+import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { menuContributions } from '#app/services/menu';
+import type { MenuContext } from '../types';
 import { useShellInternal } from '../use-shell';
 
 // The tab strip (WP 0.4 item 10, spec 03 §9: a WAI-ARIA tablist). Drag to reorder, middle-click to close. The active
-// tab has a 2 px selection-bar underline (design-language design §3 item 3).
+// tab has a 2 px selection-bar underline (design-language design §3 item 3). A tab type's `status` puts a dot in
+// place of the close button until hovered, "modified" in the tab's name and its description in the tooltip; other
+// features add `tabContext` entries to the tab's menu (database 1.x §6.1, WP 10.4).
 const shell = useShellInternal();
 const { t } = useI18n();
 const dragging = shallowRef<string | null>(null);
@@ -27,15 +31,63 @@ const dragging = shallowRef<string | null>(null);
 const titleOf = (tab: TabState): string => shell.registry.tabTypes.get(tab.type)?.title(tab) ?? tab.title;
 const iconOf = (tab: TabState) => shell.registry.tabTypes.get(tab.type)?.icon ?? null;
 
-/** A tab's canClose or onClose can throw: show it as a toast instead of leaving an unhandled rejection. */
-function closing(work: Promise<unknown>): void {
+/** Each tab's status, read once per change (tab types compute it from the payload). */
+const statuses = computed(
+  () =>
+    new Map(
+      shell.workspace.tabs.map((tab) => [
+        tab.id,
+        shell.registry.tabTypes.get(tab.type)?.status?.(tab) ?? null,
+      ]),
+    ),
+);
+const modified = (tab: TabState): boolean => statuses.value.get(tab.id)?.modified === true;
+
+/** Work started from the strip can throw (canClose, onClose, a menu command): show it as a toast instead. */
+function reporting(work: Promise<unknown>, title: string): void {
   void work.catch((error: unknown) =>
     shell.toasts.show({
       kind: 'error',
-      title: t('shell.tabs.closeFailed'),
+      title,
       description: isSuiteError(error) || error instanceof Error ? error.message : String(error),
     }),
   );
+}
+
+const closing = (work: Promise<unknown>): void => reporting(work, t('shell.tabs.closeFailed'));
+
+interface TabMenuEntry {
+  key: string;
+  command: string;
+  label: string;
+  /** A separator goes before it: the first entry, and each new group. */
+  separated: boolean;
+  run(): void;
+}
+
+/** Other features' `tabContext` entries for a tab, run with `target: { tabId, connectionId }`. */
+function tabMenu(tab: TabState): TabMenuEntry[] {
+  const context: MenuContext = {
+    ...shell.context.view,
+    target: { tabId: tab.id, ...(tab.connectionId === null ? {} : { connectionId: tab.connectionId }) },
+  };
+  let group: string | undefined;
+  return menuContributions(shell.registry.menus, shell.commands, 'tabContext', context).map((m, index) => {
+    const label = t(m.title ?? shell.commands.get(m.command)?.title ?? m.command);
+    const separated = (m.group ?? '') !== group;
+    group = m.group ?? '';
+    return {
+      key: `${index}:${m.command}`,
+      command: m.command,
+      label,
+      separated,
+      run: () =>
+        reporting(
+          shell.commands.run(m.command, m.args?.(context), 'menu'),
+          t('shell.tabs.menuFailed', { action: label }),
+        ),
+    };
+  });
 }
 
 function onDrop(target: TabState): void {
@@ -95,6 +147,8 @@ function onKeydown(event: KeyboardEvent, index: number): void {
             :tabindex="tab.id === shell.workspace.activeTab?.id ? 0 : -1"
             :data-tab-id="tab.id"
             :data-testid="`shell.tab.${tab.id}`"
+            :aria-label="modified(tab) ? t('shell.tabs.modified', { title: titleOf(tab) }) : undefined"
+            :title="statuses.get(tab.id)?.description"
             draggable="true"
             class="group relative flex h-[40px] max-w-56 shrink-0 cursor-default items-center gap-[7px] px-3 text-sm transition-colors duration-[var(--suite-motion-medium)] select-none"
             :class="
@@ -122,12 +176,23 @@ function onKeydown(event: KeyboardEvent, index: number): void {
               :class="{ 'text-accent-strong': tab.id === shell.workspace.activeTab?.id }"
             />
             <span class="truncate">{{ titleOf(tab) }}</span>
+            <!-- The modified dot; the tab's aria-label says "modified" to screen readers. -->
+            <span
+              v-if="modified(tab)"
+              aria-hidden="true"
+              class="inline-flex size-5 items-center justify-center"
+              :class="{ 'group-hover:hidden': !tab.pinned }"
+              :data-testid="`shell.tab.${tab.id}.modified`"
+            >
+              <span class="bg-text-2 size-2 rounded-full" />
+            </span>
             <!-- For the mouse only: a button inside a tab is a nested control (WP 3.6, A11Y-4). The keyboard
                  closes the tab with Mod+W or its context menu. -->
             <span
               v-if="!tab.pinned"
               aria-hidden="true"
-              class="hover:bg-surface-3 inline-flex size-5 items-center justify-center rounded-sm opacity-60 group-hover:opacity-100"
+              class="hover:bg-surface-3 size-5 items-center justify-center rounded-sm opacity-60 group-hover:opacity-100"
+              :class="modified(tab) ? 'hidden group-hover:inline-flex' : 'inline-flex'"
               :title="t('shell.tabs.close')"
               :data-testid="`shell.tab.${tab.id}.close`"
               @click.stop="closing(shell.tabs.close(tab.id))"
@@ -158,6 +223,14 @@ function onKeydown(event: KeyboardEvent, index: number): void {
             @select="closing(shell.tabs.closeToRight(tab.id))"
             >{{ t('shell.tabs.closeToRight') }}</CommonContextMenuItem
           >
+          <template v-for="entry in tabMenu(tab)" :key="entry.key">
+            <CommonContextMenuSeparator v-if="entry.separated" />
+            <CommonContextMenuItem
+              :data-testid="`shell.tab.${tab.id}.menu.${entry.command}`"
+              @select="entry.run()"
+              >{{ entry.label }}</CommonContextMenuItem
+            >
+          </template>
           <CommonContextMenuSeparator />
           <CommonContextMenuItem
             :data-testid="`shell.tab.${tab.id}.menu.pin`"
