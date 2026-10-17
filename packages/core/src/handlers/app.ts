@@ -80,6 +80,7 @@ export default defineHandlers({
     platform: platform(),
     arch: process.arch,
     dataDir: services.paths.dataDir,
+    homeDir: os.homedir(),
     secretStorage: await secretStorage(services),
   }),
   'app.diagnostics': async (_params, { services }) => ({ text: await diagnostics(services) }),

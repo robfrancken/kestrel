@@ -37,6 +37,8 @@ export interface PreloadApi {
   dialogs: {
     openFile(opts: {
       title?: string;
+      // The folder the dialog opens in (database 1.x §6.2); main re-validates it.
+      defaultPath?: string;
       filters?: { name: string; extensions: string[] }[];
       multiple?: boolean;
     }): Promise<string[] | null>;
