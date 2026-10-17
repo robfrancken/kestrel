@@ -5,7 +5,7 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
-import { useShellInternal } from '../../use-shell';
+import { useShellInternal } from '#app/shell/use-shell';
 
 // Home's first row (approved canvas): a wide field that opens the command palette, then New project (outlined) and New
 // connection, the one primary button. Each button shows while its command can run, so New project goes with

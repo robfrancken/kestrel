@@ -31,6 +31,8 @@ const projects = useProjectsStore();
 const ui = useProjectsUiStore();
 const now = useNow();
 
+/** The Enter keycap, as the palettes draw it. */
+const ENTER = '↵';
 const KIND_ICONS: Record<string, Component> = {
   approval: ShieldCheck,
   codeRun: Play,
@@ -108,7 +110,7 @@ const rows = computed(() =>
             <span
               class="text-text-2 hidden items-center gap-1.5 group-hover:inline-flex group-focus-visible:inline-flex"
               aria-hidden="true"
-              >{{ t('projects.home.activity.timeline') }}<CommonKbd>↵</CommonKbd></span
+              >{{ t('projects.home.activity.timeline') }}<CommonKbd>{{ ENTER }}</CommonKbd></span
             >
           </span>
         </CommonButton>

@@ -24,6 +24,8 @@ const now = useNow();
 /** Two-letter engine badges, monochrome (H6); an engine without one gets its id's first two letters. */
 const BADGES: Record<string, string> = { postgres: 'PG', mysql: 'MY', mariadb: 'MA', sqlite: 'LT' };
 const OPENING = new Set<ConnectionState>(['opening', 'preConnecting', 'sshConnecting', 'connecting']);
+/** The Enter keycap, as the palettes draw it. */
+const ENTER = '↵';
 const COLUMNS = 'grid-cols-[24px_minmax(0,1.15fr)_minmax(0,1.5fr)_112px_92px]';
 
 const byRecency = (a: ConnectionConfig, b: ConnectionConfig): number =>
@@ -123,7 +125,7 @@ function open(connectionId: string): void {
               <span
                 class="text-text-2 hidden items-center gap-1.5 group-hover:inline-flex group-focus-visible:inline-flex"
                 aria-hidden="true"
-                >{{ t('connections.home.open') }}<CommonKbd>↵</CommonKbd></span
+                >{{ t('connections.home.open') }}<CommonKbd>{{ ENTER }}</CommonKbd></span
               >
             </template>
           </span>

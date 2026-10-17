@@ -6,7 +6,7 @@ import { useI18n } from 'vue-i18n';
 
 import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
 import { ICONS } from '#app/shared/icons';
-import { useShellInternal } from '../../use-shell';
+import { useShellInternal } from '#app/shell/use-shell';
 import BrandMark from '../BrandMark.vue';
 
 // Home on a first run, when every section has nothing to show (approved canvas, "first run"): the mark, a welcome, the
