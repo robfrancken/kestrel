@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  AppInfoSchema,
   CONTRACT_VERSION,
   CellValueSchema,
   ConfirmationRequiredSchema,
@@ -16,13 +17,25 @@ import {
   PromptResponseSchema,
   STARTUP_SQL_MAX_LENGTH,
   SECRET_NAME_PATTERN,
+  SQL_FILE_INVALID_REASONS,
+  SQL_FILE_MAX_BYTES,
+  SQL_FILE_STAT_MAX,
   SafetyOriginSchema,
   SecretKeySchema,
   SessionKeySchema,
+  SqlFileEncodingSchema,
+  SqlFileEolSchema,
+  SqlFileExpectSchema,
+  SqlFileInvalidDataSchema,
+  SqlFileReadSchema,
+  SqlFileStatSchema,
+  SqlFileVersionSchema,
+  SqlFileWriteResultSchema,
   TestStepSchema,
   contractMajor,
   type ConnectionDraft,
   type PreConnectCommand,
+  type SqlFileVersion,
 } from '../index';
 
 const draft: ConnectionDraft = {
@@ -99,8 +112,8 @@ describe('schemas parse what the spec allows and reject the rest', () => {
     expect(ConnectionDraftSchema.safeParse({ ...draft, color: 'blue' }).success).toBe(false);
   });
 
-  it('the contract version is 2.5.0', () => {
-    expect(CONTRACT_VERSION).toBe('2.5.0');
+  it('the contract version is 2.6.0', () => {
+    expect(CONTRACT_VERSION).toBe('2.6.0');
     expect(contractMajor('2.3.4')).toBe(2);
     expect(contractMajor('banana')).toBeNull();
   });
@@ -418,5 +431,94 @@ describe('startup SQL and the pre-connect command (database 1.x §7.2)', () => {
     for (const step of ['preConnect', 'startup'])
       expect(TestStepSchema.safeParse({ step, status: 'ok', durationMs: 3 }).success, step).toBe(true);
     expect(SafetyOriginSchema.safeParse('startup').success).toBe(true);
+  });
+});
+
+describe('SQL files on disk (database 1.x §6.2)', () => {
+  const version: SqlFileVersion = {
+    hash: 'a'.repeat(64),
+    size: 1_204,
+    modifiedAt: '2026-10-14T10:00:00.000Z',
+  };
+
+  it('reads a file with its encoding, line endings and version', () => {
+    const read = {
+      path: '/Users/me/queries/orders.sql',
+      text: 'select 1;\n',
+      encoding: 'utf8bom',
+      eol: 'crlf',
+      ...version,
+    };
+    expect(SqlFileReadSchema.parse(read)).toEqual(read);
+    for (const encoding of ['utf8', 'utf8bom', 'utf16le', 'utf16be'])
+      expect(SqlFileEncodingSchema.safeParse(encoding).success, encoding).toBe(true);
+    for (const encoding of ['latin1', 'utf-8', 'ascii'])
+      expect(SqlFileEncodingSchema.safeParse(encoding).success, encoding).toBe(false);
+    expect(SqlFileEolSchema.options).toEqual(['lf', 'crlf']);
+    expect(SqlFileEolSchema.safeParse('cr').success).toBe(false);
+    expect(SqlFileReadSchema.safeParse({ ...read, encoding: 'latin1' }).success).toBe(false);
+  });
+
+  it('versions a file by the SHA-256 of its bytes, its size and its modification time', () => {
+    expect(SqlFileVersionSchema.parse(version)).toEqual(version);
+    for (const hash of ['', 'A'.repeat(64), 'a'.repeat(63), 'g'.repeat(64)])
+      expect(SqlFileVersionSchema.safeParse({ ...version, hash }).success, hash).toBe(false);
+    expect(SqlFileVersionSchema.safeParse({ ...version, size: -1 }).success).toBe(false);
+    expect(SqlFileVersionSchema.safeParse({ ...version, size: 1.5 }).success).toBe(false);
+  });
+
+  it('writes over a known version, only a new file, or anything', () => {
+    for (const value of [{ hash: version.hash }, 'new', 'any'])
+      expect(SqlFileExpectSchema.safeParse(value).success, JSON.stringify(value)).toBe(true);
+    for (const value of ['maybe', { hash: 'x' }, {}, null])
+      expect(SqlFileExpectSchema.safeParse(value).success, JSON.stringify(value)).toBe(false);
+  });
+
+  it('answers a write with written, changed (or gone) and exists', () => {
+    for (const result of [
+      { status: 'written', ...version },
+      { status: 'changed', current: version },
+      { status: 'changed', current: null },
+      { status: 'exists', current: version },
+    ])
+      expect(SqlFileWriteResultSchema.parse(result), result.status).toEqual(result);
+    expect(SqlFileWriteResultSchema.safeParse({ status: 'exists', current: null }).success).toBe(false);
+    expect(SqlFileWriteResultSchema.safeParse({ status: 'written' }).success).toBe(false);
+    expect(SqlFileWriteResultSchema.safeParse({ status: 'skipped', ...version }).success).toBe(false);
+  });
+
+  it('stats files that exist and files that are gone', () => {
+    const there = { path: '/Users/me/queries/orders.sql', exists: true, ...version };
+    const gone = { path: '/Users/me/queries/old.sql', exists: false };
+    expect(SqlFileStatSchema.parse(there)).toEqual(there);
+    expect(SqlFileStatSchema.parse(gone)).toEqual(gone);
+    expect(SqlFileStatSchema.safeParse({ path: gone.path, exists: true }).success).toBe(false);
+  });
+
+  it('caps files at 5 MB and a stat call at 100 paths, and names the reasons a file is refused', () => {
+    expect(SQL_FILE_MAX_BYTES).toBe(5 * 1024 * 1024);
+    expect(SQL_FILE_STAT_MAX).toBe(100);
+    expect(SQL_FILE_INVALID_REASONS).toEqual(['notAFile', 'tooLarge', 'binary', 'encoding', 'appData']);
+    for (const reason of SQL_FILE_INVALID_REASONS)
+      expect(SqlFileInvalidDataSchema.safeParse({ reason }).success, reason).toBe(true);
+    expect(SqlFileInvalidDataSchema.safeParse({ reason: 'tooBig' }).success).toBe(false);
+  });
+});
+
+describe('app.info (spec 02 §5.1, database 1.x §6.1)', () => {
+  it("names the user's home folder, so paths can show it as ~", () => {
+    const info = {
+      appVersion: '1.0.0',
+      contractVersion: CONTRACT_VERSION,
+      platform: 'darwin',
+      arch: 'arm64',
+      dataDir: '/Users/me/Library/Application Support/suite',
+      homeDir: '/Users/me',
+      secretStorage: { available: true, backend: 'keychain', weak: false },
+    };
+    expect(AppInfoSchema.parse(info)).toEqual(info);
+    const { homeDir: _homeDir, ...withoutHome } = info;
+    void _homeDir;
+    expect(AppInfoSchema.safeParse(withoutHome).success).toBe(false);
   });
 });
