@@ -75,6 +75,8 @@ export interface EditStore {
   readonly canRedo: ShallowRef<boolean>;
   /** The owner's columns, as given. */
   columns(): readonly EditColumn[];
+  /** Rows in the source, as the owner gives them; inserted rows are numbered from here. */
+  rowCount(): number;
   edit(row: number, column: string, value: EditValue): void;
   /** Several cells as one undo step. */
   editMany(cells: (CellRef & { value: EditValue })[]): void;
@@ -230,6 +232,7 @@ export function createEditStore(options: EditStoreOptions): EditStore {
     canUndo,
     canRedo,
     columns: () => options.columns(),
+    rowCount: () => options.rowCount(),
     edit(row, column, value) {
       commit(withCells(current, [{ row, column, value }]));
     },
