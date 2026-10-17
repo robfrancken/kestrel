@@ -60,16 +60,21 @@ const COLUMNS = [
 
 type Values = Record<string, { same: true; value: CellValue } | { same: false }>;
 
+/** A bulk edit over the rows, and its setValues spy. */
 function fakeBulk(
   values: Values,
   patch: Partial<Pick<ActiveRowBulk, 'rows' | 'skipped'>> = {},
-): ActiveRowBulk & { setValues: ReturnType<typeof vi.fn<(values: Record<string, EditValue>) => void>> } {
+): { bulk: ActiveRowBulk; setValues: ReturnType<typeof vi.fn<(values: Record<string, EditValue>) => void>> } {
+  const setValues = vi.fn<(values: Record<string, EditValue>) => void>();
   return {
-    rows: patch.rows ?? Array.from({ length: 12 }, (_, i) => i),
-    skipped: patch.skipped ?? { deleted: 0, overLimit: 0 },
-    valueOf: (key) => values[key] ?? { same: false },
-    blocked: (key) => (key === 'id' || key === 'email' ? 'unique' : null),
-    setValues: vi.fn<(values: Record<string, EditValue>) => void>(),
+    bulk: {
+      rows: patch.rows ?? Array.from({ length: 12 }, (_, i) => i),
+      skipped: patch.skipped ?? { deleted: 0, overLimit: 0 },
+      valueOf: (key) => values[key] ?? { same: false },
+      blocked: (key) => (key === 'id' || key === 'email' ? 'unique' : null),
+      setValues,
+    },
+    setValues,
   };
 }
 
@@ -81,7 +86,10 @@ const MIXED: Values = {
   total: { same: true, value: { $t: 'decimal', v: '1.00' } },
 };
 
-function publish(target: TestApp, bulk: ActiveRowBulk | undefined, patch: Partial<ActiveRow> = {}): ActiveRow {
+/** Publishes the active row; returns its setValue and setValues spies. */
+function publish(target: TestApp, bulk: ActiveRowBulk | undefined, patch: Partial<ActiveRow> = {}) {
+  const setValue = vi.fn();
+  const setValues = vi.fn();
   const row: ActiveRow = {
     source: 'table',
     tabId: 't1',
@@ -90,13 +98,13 @@ function publish(target: TestApp, bulk: ActiveRowBulk | undefined, patch: Partia
     columns: COLUMNS,
     values: [1, 'paid', false, 'a@x', { $t: 'decimal', v: '1.00' }],
     editable: true,
-    setValue: vi.fn(),
-    setValues: vi.fn(),
+    setValue,
+    setValues,
     ...(bulk ? { bulk } : {}),
     ...patch,
   };
   target.shell.services.get('activeRow').set(row);
-  return row;
+  return { setValue, setValues };
 }
 
 async function openPanel(target: TestApp): Promise<HTMLElement> {
@@ -120,7 +128,7 @@ async function typeInto(el: HTMLInputElement | HTMLTextAreaElement, value: strin
 describe('bulk mode', () => {
   it('counts the rows and those left out', async () => {
     app = await mount();
-    publish(app, fakeBulk(MIXED, { skipped: { deleted: 2, overLimit: 0 } }));
+    publish(app, fakeBulk(MIXED, { skipped: { deleted: 2, overLimit: 0 } }).bulk);
     await openPanel(app);
     expect(text('rowDetail.bulk.count')).toBe('Editing 12 rows');
     expect(text('rowDetail.bulk.deleted')).toBe('(2 marked for deletion are left out)');
@@ -129,7 +137,7 @@ describe('bulk mode', () => {
 
   it('shows "(multiple values)" with an indeterminate NULL, and a shared value as it is', async () => {
     app = await mount();
-    publish(app, fakeBulk({ ...MIXED, status: { same: false } }));
+    publish(app, fakeBulk({ ...MIXED, status: { same: false } }).bulk);
     await openPanel(app);
     expect(editor('status')?.value).toBe('');
     expect(editor('status')?.getAttribute('placeholder')).toBe('(multiple values)');
@@ -140,7 +148,10 @@ describe('bulk mode', () => {
 
   it('shows a value every row shares, and NULL when they all are', async () => {
     app = await mount();
-    publish(app, fakeBulk({ ...MIXED, status: { same: true, value: 'paid' }, email: { same: true, value: null } }));
+    publish(
+      app,
+      fakeBulk({ ...MIXED, status: { same: true, value: 'paid' }, email: { same: true, value: null } }).bulk,
+    );
     await openPanel(app);
     expect(editor('status')?.value).toBe('paid');
     expect(byTestId('rowDetail.field.email.null')?.getAttribute('data-state')).toBe('checked');
@@ -148,7 +159,7 @@ describe('bulk mode', () => {
 
   it('makes unique columns read-only with the reason, and leaves generated ones read-only', async () => {
     app = await mount();
-    publish(app, fakeBulk(MIXED));
+    publish(app, fakeBulk(MIXED).bulk);
     await openPanel(app);
     expect(text('rowDetail.field.email.unique')).toBe('unique: one value per row');
     expect(editor('email')?.readOnly).toBe(true);
@@ -161,41 +172,41 @@ describe('bulk mode', () => {
 
   it('calls setValues once per committed field: text, switch, NULL and DEFAULT', async () => {
     app = await mount();
-    const bulk = fakeBulk(MIXED);
+    const { bulk, setValues } = fakeBulk(MIXED);
     const row = publish(app, bulk);
     await openPanel(app);
     await typeInto(editor('status')!, 'shipped');
-    expect(bulk.setValues).toHaveBeenCalledTimes(1);
-    expect(bulk.setValues).toHaveBeenLastCalledWith({ status: 'shipped' });
+    expect(setValues).toHaveBeenCalledTimes(1);
+    expect(setValues).toHaveBeenLastCalledWith({ status: 'shipped' });
     editor<HTMLElement>('archived')?.click();
     await settle();
-    expect(bulk.setValues).toHaveBeenLastCalledWith({ archived: true });
+    expect(setValues).toHaveBeenLastCalledWith({ archived: true });
     byTestId('rowDetail.field.status.null')?.click();
     await settle();
-    expect(bulk.setValues).toHaveBeenLastCalledWith({ status: null });
+    expect(setValues).toHaveBeenLastCalledWith({ status: null });
     byTestId('rowDetail.field.archived.default')?.click();
     await settle();
-    expect(bulk.setValues).toHaveBeenLastCalledWith({ archived: { $default: true } });
-    expect(bulk.setValues).toHaveBeenCalledTimes(4);
+    expect(setValues).toHaveBeenLastCalledWith({ archived: { $default: true } });
+    expect(setValues).toHaveBeenCalledTimes(4);
     expect(row.setValue).not.toHaveBeenCalled();
   });
 
   it('waits for a value when NULL is turned off with every row NULL on a non-text kind', async () => {
     app = await mount();
-    const bulk = fakeBulk({ ...MIXED, total: { same: true, value: null } });
+    const { bulk, setValues } = fakeBulk({ ...MIXED, total: { same: true, value: null } });
     publish(app, bulk, { columns: COLUMNS.map((c) => (c.key === 'total' ? { ...c, editable: true } : c)) });
     await openPanel(app);
     expect(byTestId('rowDetail.field.total.null')?.getAttribute('data-state')).toBe('checked');
     expect(editor<HTMLInputElement>('total')).toBeNull();
     byTestId('rowDetail.field.total.null')?.click();
     await settle();
-    expect(bulk.setValues).not.toHaveBeenCalled();
+    expect(setValues).not.toHaveBeenCalled();
     expect(editor<HTMLInputElement>('total')).not.toBeNull();
   });
 
   it('is read-only over the limit, and says so', async () => {
     app = await mount();
-    const bulk = fakeBulk(MIXED, {
+    const { bulk } = fakeBulk(MIXED, {
       rows: Array.from({ length: 10_000 }, (_, i) => i),
       skipped: { deleted: 0, overLimit: 2_000 },
     });
@@ -209,12 +220,12 @@ describe('bulk mode', () => {
   it('discards an edit begun before the selection changed, and resets the field', async () => {
     app = await mount();
     const first = fakeBulk(MIXED, { rows: [0, 1] });
-    publish(app, first);
+    publish(app, first.bulk);
     await openPanel(app);
     const field = editor('status')!;
     field.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
     const second = fakeBulk({ ...MIXED, status: { same: true, value: 'paid' } }, { rows: [0, 1, 2] });
-    publish(app, second);
+    publish(app, second.bulk);
     await settle();
     field.value = 'retargeted?';
     field.dispatchEvent(new Event('input', { bubbles: true }));
@@ -225,7 +236,7 @@ describe('bulk mode', () => {
     expect(editor('status')?.value).toBe('paid');
     // Republished with the same rows (after a staged change): the edit still lands.
     const again = fakeBulk(MIXED, { rows: [0, 1, 2] });
-    publish(app, again);
+    publish(app, again.bulk);
     await settle();
     await typeInto(editor('status')!, 'kept');
     expect(again.setValues).toHaveBeenCalledWith({ status: 'kept' });
@@ -233,7 +244,7 @@ describe('bulk mode', () => {
 
   it('sends a foreign-key pick to every row', async () => {
     app = await mount();
-    const bulk = fakeBulk(MIXED);
+    const { bulk, setValues } = fakeBulk(MIXED);
     const customers: ForeignKeyLookup = {
       target: { connectionId: 'c1', database: 'main', schema: null, name: 'customers', kind: 'table' },
       columns: ['status'],
@@ -249,7 +260,7 @@ describe('bulk mode', () => {
     const option = await waitFor('foreignKeys.picker.option.0');
     option.click();
     await settle();
-    expect(bulk.setValues).toHaveBeenCalledWith({ status: 42 });
+    expect(setValues).toHaveBeenCalledWith({ status: 42 });
     expect(row.setValues).not.toHaveBeenCalled();
   });
 });
@@ -269,7 +280,7 @@ describe('single-row mode', () => {
 describe('rowDetail.show', () => {
   it('opens the panel and focuses the first editable field', async () => {
     app = await mount();
-    publish(app, fakeBulk(MIXED));
+    publish(app, fakeBulk(MIXED).bulk);
     await app.shell.commands.run('rowDetail.show', undefined, 'api');
     await waitFor('rowDetail.panel', 15_000);
     await settle();

@@ -54,6 +54,8 @@ export interface TableEditing {
   visibleColumns(): EditColumn[];
   /** Stages the preview's rows as inserts (one undo step) and closes it. */
   addPastedRows(plan: Extract<PastePlan, { status: 'ready' }>): void;
+  /** Closes the preview without staging anything. */
+  cancelPaste(): void;
   addRow(): number | null;
   duplicateSelected(): Promise<void>;
   deleteSelected(): Promise<void>;
@@ -316,6 +318,9 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
     addPastedRows(plan) {
       controller.pastePrompt.value = null;
       if (canEdit()) after(stagePaste(controller.edits, plan));
+    },
+    cancelPaste() {
+      controller.pastePrompt.value = null;
     },
     addRow() {
       if (!canEdit()) return null;

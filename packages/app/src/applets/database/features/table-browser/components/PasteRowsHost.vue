@@ -22,6 +22,6 @@ const visible = computed(() => (text.value === null ? [] : props.controller.edit
     :table="controller.payload.value.ref.name"
     :labels="labels"
     @add="(plan) => controller.editing.addPastedRows(plan)"
-    @cancel="controller.pastePrompt.value = null"
+    @cancel="controller.editing.cancelPaste()"
   />
 </template>

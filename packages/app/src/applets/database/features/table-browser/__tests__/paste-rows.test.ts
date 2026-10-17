@@ -103,6 +103,25 @@ describe('paste as new rows in a table tab', () => {
     expect(item?.type === 'item' && item.disabled).toBe(true);
   });
 
+  it('is in Edit in a table tab, and off and out of Edit in a query tab (query.pasteAsNewRows has the chord there)', async () => {
+    app = await mountTable();
+    await openTable(app, sqliteRef('countries'));
+    await focusGrid();
+    const context = app.shell.context;
+    const inEdit = (): boolean =>
+      app!.shell.registry.menus.some(
+        (m) =>
+          m.menu === 'app.edit' &&
+          m.command === 'tableBrowser.pasteAsNewRows' &&
+          (m.when?.(context.view) ?? true),
+      );
+    expect(app.shell.commands.enabled('tableBrowser.pasteAsNewRows')).toBe(true);
+    expect(inEdit()).toBe(true);
+    context.set('tab.type', 'query');
+    expect(app.shell.commands.enabled('tableBrowser.pasteAsNewRows')).toBe(false);
+    expect(inEdit()).toBe(false);
+  });
+
   it('refuses a clipboard of more than 10,000 rows with its count', async () => {
     app = await mountTable();
     const c = await openTable(app, sqliteRef('countries'));

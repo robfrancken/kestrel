@@ -1,24 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { byTestId, type TestApp } from '#app/shell/__tests__/harness';
 import {
-  byTestId,
-  CONNECTION_IDS,
-  mountTestApp,
-  openConnection,
-  type TestApp,
-} from '#app/shell/__tests__/harness';
-import { fixtureCatalog } from '#app/shell/__tests__/fixtures/everything';
-import { mountQuery, newTab, settle, until, waitFor } from '#app/applets/database/features/query/__tests__/helpers';
-import feature from '#app/applets/database/features/query/feature';
-import catalog from '#app/applets/database/features/query/locales/en.json';
-import tableBrowser from '#app/applets/database/features/table-browser/feature';
-import tableCatalog from '#app/applets/database/features/table-browser/locales/en.json';
+  mountQuery,
+  newTab,
+  settle,
+  until,
+  waitFor,
+} from '#app/applets/database/features/query/__tests__/helpers';
 import { buildMenuModel } from '#app/services/menu';
 import { runResult } from './helpers';
 
 // Paste as new rows in an editable query result (database 1.x §4.1, §4.2, DATA-15): ⇧⌘V (Ctrl+Shift+V) with the
 // result's grid focused opens the shared preview and Enter stages the rows as inserts; focusing the grid reports
-// `focus: 'grid'` and `grid.editable`; and the two paste-as-new-rows commands never apply in the same context.
+// `focus: 'grid'` and `grid.editable`; and the command never applies in a table tab, where tableBrowser.pasteAsNewRows has the chord.
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -43,7 +38,9 @@ const pasteAsNewRows = (): void => {
 };
 
 async function focusGrid(resultId: string): Promise<void> {
-  (await waitFor(`query.result.${resultId}.grid`)).dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+  (await waitFor(`query.result.${resultId}.grid`)).dispatchEvent(
+    new FocusEvent('focusin', { bubbles: true }),
+  );
   await settle();
 }
 
@@ -84,27 +81,21 @@ describe('paste as new rows in a query result', () => {
   });
 });
 
-describe('⇧⌘V in table and query tabs', () => {
-  it('enables exactly one paste-as-new-rows command in each tab type', async () => {
-    app = await mountTestApp({
-      features: [
-        { feature, applet: 'database' },
-        { feature: tableBrowser, applet: 'database' },
-      ],
-      catalogs: [catalog, tableCatalog, fixtureCatalog],
-    });
-    await openConnection(app, CONNECTION_IDS.localSqlite);
-    const both = (): [boolean, boolean] => [
-      app!.shell.commands.enabled('tableBrowser.pasteAsNewRows'),
-      app!.shell.commands.enabled('query.pasteAsNewRows'),
-    ];
-    /** The native Edit menu: its roles (no pasteAndMatchStyle, so the chord is free) and commands. */
+describe('⇧⌘V in query tabs only', () => {
+  it('is enabled in a query tab with an editable grid focused, never in a table tab, and is in Edit there', async () => {
+    app = await mountQuery();
+    await newTab(app, {});
+    const context = app.shell.context;
+    context.set('focus', 'grid');
+    context.set('grid.editable', true);
+    expect(app.shell.commands.enabled('query.pasteAsNewRows')).toBe(true);
+    /** The native Edit menu's roles (no pasteAndMatchStyle, so the chord is free) and commands. */
     const editMenu = (): string[] =>
       buildMenuModel({
         registry: app!.shell.registry,
         commands: app!.shell.commands,
         keymap: app!.shell.keymap.value,
-        context: app!.shell.context.view,
+        context: context.view,
         platform: 'darwin',
         t: (key) => key,
       })
@@ -112,36 +103,11 @@ describe('⇧⌘V in table and query tabs', () => {
         ?.items.flatMap((item) =>
           item.type === 'role' ? [item.role] : item.type === 'command' ? [item.commandId] : [],
         ) ?? [];
-    await app.shell.commands.run(
-      'tableBrowser.open',
-      {
-        ref: {
-          connectionId: CONNECTION_IDS.localSqlite,
-          database: 'main',
-          schema: null,
-          name: 'countries',
-          kind: 'table',
-        },
-      },
-      'api',
-    );
-    await until(() => app!.shell.context.get('tab.type') === 'table');
-    app.shell.context.set('focus', 'grid');
-    app.shell.context.set('grid.editable', true);
-    expect(both()).toEqual([true, false]);
-    expect(editMenu()).toContain('tableBrowser.pasteAsNewRows');
-    expect(editMenu()).not.toContain('query.pasteAsNewRows');
-    expect(editMenu()).not.toContain('pasteAndMatchStyle');
-    await newTab(app, {});
-    await until(() => app!.shell.context.get('tab.type') !== 'table');
-    app.shell.context.set('focus', 'grid');
-    app.shell.context.set('grid.editable', true);
-    expect(both()).toEqual([false, true]);
     expect(editMenu()).toContain('query.pasteAsNewRows');
-    expect(editMenu()).not.toContain('tableBrowser.pasteAsNewRows');
-    // The chord is bound to both; the keymap reports it like Mod+S, and `when` keeps them apart.
-    const keymap = app.shell.keymap.value;
-    const chord = keymap.chordFor('query.pasteAsNewRows');
-    expect(chord && keymap.commandsFor(chord).sort()).toEqual(['query.pasteAsNewRows', 'tableBrowser.pasteAsNewRows']);
+    expect(editMenu()).not.toContain('pasteAndMatchStyle');
+    // tableBrowser.pasteAsNewRows has the same chord in table tabs: there this one is off and out of Edit.
+    context.set('tab.type', 'table');
+    expect(app.shell.commands.enabled('query.pasteAsNewRows')).toBe(false);
+    expect(editMenu()).not.toContain('query.pasteAsNewRows');
   });
 });
