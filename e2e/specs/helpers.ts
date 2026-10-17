@@ -44,6 +44,42 @@ export async function stubFileDialogs(
   }, answers);
 }
 
+/** What a native message box showed, as `stubMessageBoxes` records it. */
+export interface RecordedMessageBox {
+  type?: string;
+  title?: string;
+  message: string;
+  detail?: string;
+  buttons?: string[];
+}
+
+/**
+ * Answers every native message box in the main process with the button at `response` (0 is the first), like
+ * `stubFileDialogs`, and records what each box showed; `recordedMessageBoxes` reads them back.
+ */
+export async function stubMessageBoxes(
+  app: ElectronApplication,
+  answer: { response: number },
+): Promise<void> {
+  await app.evaluate(({ dialog }, stub) => {
+    const recorded: RecordedMessageBox[] = [];
+    (globalThis as { __e2eMessageBoxes?: RecordedMessageBox[] }).__e2eMessageBoxes = recorded;
+    // Called as (options) or (window, options). The options' AbortSignal isn't recorded: it can't leave the process.
+    dialog.showMessageBox = (...args: unknown[]) => {
+      const { type, title, message, detail, buttons } = args.at(-1) as RecordedMessageBox;
+      recorded.push({ type, title, message, detail, buttons });
+      return Promise.resolve({ response: stub.response, checkboxChecked: false });
+    };
+  }, answer);
+}
+
+/** The message boxes shown since `stubMessageBoxes`, oldest first. */
+export function recordedMessageBoxes(app: ElectronApplication): Promise<RecordedMessageBox[]> {
+  return app.evaluate(() => [
+    ...((globalThis as { __e2eMessageBoxes?: RecordedMessageBox[] }).__e2eMessageBoxes ?? []),
+  ]);
+}
+
 /** Starts another instance of the app with extra command-line arguments or environment. Close it with closeApp. */
 export async function launchWith(
   dataDir: string,

@@ -60,6 +60,18 @@
     "text": "Open from the command line (`suite <url|file>`) or by opening `.sqlite`, `.sqlite3`, `.db` or `.db3` files. A URL opens a prefilled connection form; it never connects silently."
   },
   {
+    "id": "CONN-11",
+    "area": "Connections",
+    "title": "Startup SQL per connection",
+    "text": "Startup SQL per connection: session settings and reads run on every new session after it connects, through the safety gate. (1.x, [ergonomics spec](../2026-10-14-database-1x-ergonomics-design.md))"
+  },
+  {
+    "id": "CONN-12",
+    "area": "Connections",
+    "title": "Pre-connect command per connection",
+    "text": "Pre-connect command per connection: a local program run without a shell and with a timeout before connecting. Its output can supply that connection's password (and user) and goes nowhere else. (1.x, [ergonomics spec](../2026-10-14-database-1x-ergonomics-design.md))"
+  },
+  {
     "id": "NAV-1",
     "area": "Navigation",
     "title": "Sidebar object tree",
