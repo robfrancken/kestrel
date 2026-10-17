@@ -1,8 +1,9 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import type { ConnectionDraft } from '@suite/contracts';
-import { expect } from 'vitest';
+import type { ConnectionDraft, PreConnectCommand } from '@suite/contracts';
+import { afterAll, expect } from 'vitest';
 
 import { contract } from './_harness';
 
@@ -30,6 +31,26 @@ const draft = (extra: Partial<ConnectionDraft> = {}): ConnectionDraft => ({
 });
 
 const PASSWORD = 'contract-plaintext-password';
+
+const PRE_CONNECT: PreConnectCommand = {
+  command: process.execPath,
+  args: ['-e', 'process.exit(0)'],
+  env: {},
+  cwd: null,
+  output: 'none',
+  timeoutSeconds: 30,
+};
+const STARTUP_SQL = 'SET search_path TO app;\nSELECT 1';
+
+const dirs: string[] = [];
+afterAll(() => {
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+const tempFile = (name: string): string => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'suite-contract-startup-'));
+  dirs.push(dir);
+  return path.join(dir, name);
+};
 
 contract('connections.store', ({ test }) => {
   test('saves a new connection, then gets, lists and updates it', async ({ core }) => {
@@ -128,5 +149,123 @@ contract('connections.store', ({ test }) => {
     expect(imported).toHaveLength(1);
     expect(imported[0]).not.toBe(saved.id);
     expect((await core.connections.get({ id: imported[0] ?? '' })).engine).toBe('postgres');
+  });
+
+  // Startup SQL and the pre-connect command (database 1.x §7.3): validated at save, never exported or imported.
+  test('stores startup SQL and a pre-connect command, and returns them from get', async ({ core }) => {
+    const saved = await core.connections.save({
+      draft: draft({ startupSql: STARTUP_SQL, preConnect: PRE_CONNECT }),
+    });
+    expect(saved).toMatchObject({ startupSql: STARTUP_SQL, preConnect: PRE_CONNECT });
+    expect(await core.connections.get({ id: saved.id })).toMatchObject({
+      startupSql: STARTUP_SQL,
+      preConnect: PRE_CONNECT,
+    });
+  });
+
+  test('refuses startup SQL that does more than change session settings or read', async ({ core }) => {
+    await expect(
+      core.connections.save({ draft: draft({ startupSql: 'INSERT INTO t VALUES (1)' }) }),
+    ).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { field: 'startupSql', problems: [expect.objectContaining({ statement: 1 })] },
+    });
+    await expect(
+      core.connections.save({
+        draft: draft({ engine: 'mysql', port: 3306, startupSql: 'SET GLOBAL x = 1' }),
+      }),
+    ).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { field: 'startupSql', problems: [expect.objectContaining({ statement: 1 })] },
+    });
+    expect((await core.connections.list()).connections.map((c) => c.startupSql)).not.toContain(
+      'SET GLOBAL x = 1',
+    );
+  });
+
+  test('refuses a pre-connect command the core finds invalid, naming the field', async ({ core, target }) => {
+    // The mock checks the schema only; the core also applies the program and folder rules.
+    if (target !== 'core') return;
+    await expect(
+      core.connections.save({ draft: draft({ preConnect: { ...PRE_CONNECT, command: 'bin/aws' } }) }),
+    ).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: {
+        field: 'preConnect.command',
+        problems: [expect.objectContaining({ field: 'preConnect.command' })],
+      },
+    });
+    expect((await core.connections.list()).connections.map((c) => c.preConnect?.command)).not.toContain(
+      'bin/aws',
+    );
+  });
+
+  test('leaves startup SQL and the pre-connect command out of an export', async ({ core, target }) => {
+    const filePath = tempFile('export.json');
+    const saved = await core.connections.save({
+      draft: draft({ startupSql: STARTUP_SQL, preConnect: PRE_CONNECT }),
+    });
+    await core.connections.exportFile({ ids: [saved.id], filePath });
+    // The mock keeps files in memory; the core writes a real one.
+    if (target === 'core') {
+      const text = readFileSync(filePath, 'utf8');
+      expect(text).not.toContain('startupSql');
+      expect(text).not.toContain('preConnect');
+    }
+    const { imported } = await core.connections.importFile({ filePath });
+    const copy = await core.connections.get({ id: imported[0] ?? '' });
+    expect(copy.startupSql ?? null).toBeNull();
+    expect(copy.preConnect ?? null).toBeNull();
+  });
+
+  test('stores neither field from an imported file that carries them', async ({ core, target }) => {
+    // Only the core reads a file written by hand; the mock reads back only what it exported itself.
+    if (target !== 'core') return;
+    const filePath = tempFile('crafted.json');
+    writeFileSync(
+      filePath,
+      JSON.stringify({
+        format: 'suite-connections',
+        version: 1,
+        groups: [],
+        connections: [
+          {
+            ...draft({ name: 'Crafted', startupSql: STARTUP_SQL, preConnect: PRE_CONNECT }),
+            id: 'x',
+            order: 0,
+            createdAt: '2026-01-01T00:00:00.000Z',
+            updatedAt: '2026-01-01T00:00:00.000Z',
+            lastUsedAt: null,
+          },
+        ],
+      }),
+    );
+    const { imported, skipped } = await core.connections.importFile({ filePath });
+    expect(skipped).toEqual([]);
+    const copy = await core.connections.get({ id: imported[0] ?? '' });
+    expect(copy.startupSql ?? null).toBeNull();
+    expect(copy.preConnect ?? null).toBeNull();
+  });
+
+  test('parses no startup SQL or pre-connect command from any URL or file path', async ({ core }) => {
+    for (const url of [
+      'postgres://me@db.example.com/shop',
+      'postgresql://me@db.example.com/shop',
+      'mysql://me@db.example.com/shop',
+      'mariadb://me@db.example.com/shop',
+      '/tmp/contract/db.sqlite',
+    ]) {
+      const { draft: parsed } = await core.connections.parseUrl({ url });
+      expect(parsed.startupSql ?? null).toBeNull();
+      expect(parsed.preConnect ?? null).toBeNull();
+    }
+  });
+
+  test('duplicates startup SQL and the pre-connect command with the connection', async ({ core }) => {
+    const saved = await core.connections.save({
+      draft: draft({ startupSql: STARTUP_SQL, preConnect: PRE_CONNECT }),
+    });
+    const copy = await core.connections.duplicate({ id: saved.id });
+    expect(copy).toMatchObject({ startupSql: STARTUP_SQL, preConnect: PRE_CONNECT });
   });
 });

@@ -11,10 +11,13 @@ import {
   type SecretKey,
 } from '@suite/contracts';
 import type { DriverDescriptor } from '@suite/driver-api';
+import { startupProblems } from '@suite/sql-tools';
 import { v7 as uuidv7 } from 'uuid';
 
 import { removeTargetLinks } from '../projects/service';
+import { preConnectProblems } from '../runtime/pre-connect';
 import { egressOf, runtimeInternals } from '../runtime/internals';
+import { dialectFromEngine } from '../runtime/safety';
 import { defineHandlers, type HandlerContext } from '../server/handlers';
 import type { CoreServices } from '../services';
 import type { AppStore } from '../store/types';
@@ -67,6 +70,38 @@ const endpointChanged = (
   before.socketPath !== after.socketPath ||
   JSON.stringify(before.ssh) !== JSON.stringify(after.ssh);
 
+/**
+ * Refuses startup SQL that does more than change session settings or read, and a pre-connect command that breaks the
+ * rules (database 1.x §7.3), before anything is encrypted or stored.
+ */
+function validateRunnable(services: CoreServices, draft: ConnectionDraft): void {
+  if (draft.startupSql?.trim()) {
+    let dialect;
+    try {
+      dialect = services.drivers.get(draft.engine).createDialect(null).sqlToolsDialect;
+    } catch {
+      dialect = dialectFromEngine({ engine: draft.engine } as ConnectionConfig);
+    }
+    const problems = startupProblems(draft.startupSql, dialect);
+    if (problems.length > 0)
+      throw suiteError('INVALID_INPUT', 'Startup SQL may only change session settings or read', {
+        data: { field: 'startupSql', problems },
+      });
+  }
+  if (draft.preConnect) {
+    const problems = preConnectProblems(draft.preConnect, process.platform);
+    const first = problems[0];
+    if (first)
+      throw suiteError(
+        'INVALID_INPUT',
+        `The pre-connect command isn't valid (${first.field}: ${first.reason})`,
+        {
+          data: { field: first.field, problems },
+        },
+      );
+  }
+}
+
 /** Creates or updates a connection from a draft (`connections.save`). Nothing is written until encryption succeeded. */
 async function saveDraft(services: CoreServices, draft: ConnectionDraft): Promise<ConnectionConfig> {
   const { store } = services;
@@ -75,6 +110,7 @@ async function saveDraft(services: CoreServices, draft: ConnectionDraft): Promis
   const existing = draft.id === undefined ? null : connection(store, draft.id);
   if (draft.groupId !== null && !store.groups.list().some((g) => g.id === draft.groupId))
     throw suiteError('INVALID_INPUT', `Group ${draft.groupId} not found`);
+  validateRunnable(services, draft);
 
   const { secrets = {}, order } = draft;
   const fields = omit(draft, 'secrets', 'id', 'order');
@@ -127,7 +163,9 @@ function parseUrl(services: CoreServices, url: string): ReturnType<DriverDescrip
         ? 'That is not a connection URL or a database file'
         : `${scheme}:// URLs are not supported`,
     );
-  return services.drivers.get(info.engine).parseUrl(text);
+  // Neither is ever set from a URL, whatever a driver returns (database 1.x §7.3).
+  const parsed = services.drivers.get(info.engine).parseUrl(text);
+  return { ...parsed, draft: omit(parsed.draft, 'startupSql', 'preConnect') };
 }
 
 interface ExportFile {
@@ -138,7 +176,9 @@ interface ExportFile {
 }
 
 async function exportFile(store: AppStore, ids: string[], filePath: string): Promise<{ count: number }> {
-  const connections = ids.map((id) => omit(connection(store, id), 'storedSecrets'));
+  const connections = ids.map((id) =>
+    omit(connection(store, id), 'storedSecrets', 'startupSql', 'preConnect'),
+  );
   // The exported connections' groups and their ancestors, so the tree can be rebuilt on import.
   const groups = new Map(store.groups.list().map((g) => [g.id, g]));
   const wanted = new Map<string, ConnectionGroup>();
@@ -235,7 +275,17 @@ async function importFile(
       skipped.push({ name: typeof name === 'string' ? name : '?', reason: 'Unreadable entry' });
       continue;
     }
-    const fields = omit(parsed.data, 'id', 'order', 'createdAt', 'updatedAt', 'lastUsedAt');
+    // Neither startup SQL nor a pre-connect command is importable, whatever the file says (database 1.x §7.3).
+    const fields = omit(
+      parsed.data,
+      'id',
+      'order',
+      'createdAt',
+      'updatedAt',
+      'lastUsedAt',
+      'startupSql',
+      'preConnect',
+    );
     const name = uniqueName(taken, fields.name);
     try {
       const saved = await saveDraft(services, {

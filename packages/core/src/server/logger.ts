@@ -1,12 +1,13 @@
 import { appendFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 
+import { SECRET_NAME_PATTERN } from '@suite/contracts';
+
 import type { Logger } from '../services';
 
 export type LogLevel = 'error' | 'warn' | 'info' | 'debug';
 
 const RANK: Record<LogLevel, number> = { error: 0, warn: 1, info: 2, debug: 3 };
-const SECRET_KEY = /pass(word|phrase)?|secret|token|private.?key|ciphertext|plaintext|credential/i;
 const URL_CREDENTIALS = /(\/\/[^/\s:@]+):[^@\s/]*@/g;
 
 /** Scrubs secrets from log fields (spec 01 §4.10): secret-named keys and passwords inside connection URLs. */
@@ -17,7 +18,7 @@ export function redact(value: unknown, depth = 0): unknown {
   return Object.fromEntries(
     Object.entries(value).map(([key, item]) => [
       key,
-      SECRET_KEY.test(key) ? '[redacted]' : redact(item, depth + 1),
+      SECRET_NAME_PATTERN.test(key) ? '[redacted]' : redact(item, depth + 1),
     ]),
   );
 }

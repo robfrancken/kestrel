@@ -14,10 +14,11 @@ import {
   type TestStep,
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
+import { splitStatements, startupProblems } from '@suite/sql-tools';
 
 import { FIXTURE_SSH_HOSTS, PROD_EU_HOST_KEY } from '../fixtures/connections';
 import { driverInfo } from '../fixtures/drivers';
-import { asMockEngine, SERVER_VERSIONS } from '../fixtures/engines';
+import { asMockEngine, SERVER_VERSIONS, sqlDialect } from '../fixtures/engines';
 import { schemaKey, type MockServer } from '../fixtures/servers';
 import { sleep } from './latency';
 import { hashString } from './random';
@@ -219,14 +220,19 @@ export async function testConnection(
   const engine = asMockEngine(draft.engine);
   const steps: TestStep[] = [];
   const failure = draft.id !== undefined ? mock.scenario.connectFailures[draft.id] : undefined;
-  const run = async (step: TestStep['step'], error: SuiteError | null, hop?: number): Promise<boolean> => {
+  const run = async (
+    step: TestStep['step'],
+    error: SuiteError | null,
+    hop?: number,
+    message?: string,
+  ): Promise<boolean> => {
     await sleep(mock.scenario.stepMs, signal);
     steps.push({
       step,
       ...(hop === undefined ? {} : { hop }),
       status: error ? 'error' : 'ok',
       durationMs: mock.scenario.stepMs,
-      ...(error ? { error, message: error.message } : {}),
+      ...(error ? { error, message: error.message } : message === undefined ? {} : { message }),
     });
     return error === null;
   };
@@ -239,11 +245,57 @@ export async function testConnection(
         }
       : null;
   let ok = true;
+  // The mock never runs a program: the command as typed is the message, and a command named `fail` fails (§7.3).
+  const typed = draft.preConnect;
+  if (typed) {
+    const program = typed.command.split(/[\\/]/).pop() ?? '';
+    const failed =
+      program === 'fail'
+        ? {
+            code: 'TOOL_FAILED' as const,
+            message: `${typed.command} exited with code 1`,
+            retryable: false,
+            data: { phase: 'preConnect' },
+          }
+        : null;
+    ok = await run('preConnect', failed, undefined, [typed.command, ...typed.args].join(' '));
+    if (!ok) {
+      // Everything after a failed command is skipped, in the order a run would have taken.
+      const later: TestStep['step'][] = [
+        ...(draft.ssh?.hops ?? []).map(() => 'sshHop' as const),
+        'tcp',
+        'tls',
+        'auth',
+        ...(draft.startupSql?.trim() ? (['startup'] as const) : []),
+        'ready',
+      ];
+      for (const step of later) steps.push({ step, status: 'skipped', durationMs: 0 });
+      return { ok, steps, serverVersion: null };
+    }
+  }
   for (const [hop] of (draft.ssh?.hops ?? []).entries()) ok &&= await run('sshHop', null, hop);
   ok &&= await run('tcp', refused);
   if (ok && draft.ssl.mode !== 'disable' && engine !== 'sqlite') ok &&= await run('tls', null);
   else steps.push({ step: 'tls', status: 'skipped', durationMs: 0 });
   if (ok) ok &&= await run('auth', failure ?? null);
+  const sql = draft.startupSql?.trim();
+  if (ok && sql) {
+    const problems = startupProblems(sql, sqlDialect(engine));
+    const count = splitStatements(sql, sqlDialect(engine)).length;
+    ok &&= await run(
+      'startup',
+      problems.length > 0
+        ? {
+            code: 'INVALID_INPUT' as const,
+            message: 'Startup SQL may only change session settings or read',
+            retryable: false,
+            data: { field: 'startupSql', problems },
+          }
+        : null,
+      undefined,
+      `${count} ${count === 1 ? 'statement' : 'statements'}`,
+    );
+  }
   if (ok) ok &&= await run('ready', null);
   return { ok, steps, serverVersion: ok ? SERVER_VERSIONS[engine].version : null };
 }
