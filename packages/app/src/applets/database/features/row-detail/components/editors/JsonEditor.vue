@@ -3,7 +3,14 @@ import { CommonTextarea } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
 
 // JSON, pretty-printed, checked as it is typed (WP 2.2 item 9). Only valid JSON is committed, as the text typed.
-const props = defineProps<{ text: string; readOnly: boolean; testId: string; label: string }>();
+const props = defineProps<{
+  text: string;
+  readOnly: boolean;
+  testId: string;
+  label: string;
+  /** Bulk edit's mixed values. */
+  placeholder?: string;
+}>();
 const emit = defineEmits<{ commit: [text: string]; error: [message: string | null] }>();
 
 /** The text without whitespace outside strings. */
@@ -75,6 +82,7 @@ function onChange(event: Event): void {
   <CommonTextarea
     :model-value="current"
     :readonly="readOnly"
+    :placeholder="placeholder"
     :rows="lines"
     class="font-mono text-xs"
     :aria-label="label"
