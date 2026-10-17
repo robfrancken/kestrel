@@ -282,6 +282,23 @@
       "title": "Last {count} runs",
       "viewing": "Showing the run from {time}, read-only.",
       "latest": "Back to the latest run"
+    },
+    "settings": {
+      "title": "{applet.code}"
+    }
+  },
+  "settings": {
+    "setting": {
+      "code": {
+        "timeoutSeconds": {
+          "label": "Run time limit (seconds)",
+          "description": "A run that takes longer is stopped. At most 3,600 seconds."
+        },
+        "phpBinary": {
+          "label": "PHP binary",
+          "description": "The php to run local scratchpads with. Leave it empty to find one on PATH, in Herd, Homebrew or /usr/bin/php."
+        }
+      }
     }
   }
 }

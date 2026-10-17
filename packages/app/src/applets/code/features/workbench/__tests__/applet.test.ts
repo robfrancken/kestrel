@@ -6,10 +6,11 @@ import { appletName, appletTitle, brand } from '@suite/brand';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createShellI18n } from '#app/i18n';
-import { byTestId, mountTestApp, settle, waitFor, type TestApp } from '#app/shell/__tests__/harness';
+import { byTestId, mountTestApp, settle, type TestApp } from '#app/shell/__tests__/harness';
 import { discoverApplets, discoverFeatureLocales, discoverFeatures } from '#app/shell/registry';
 import appletCatalog from '#app/applets/code/locales/en.json';
 import featureCatalog from '../locales/en.json';
+import { waitFor } from './helpers';
 
 // Run-code C4, Review Focus 1: registering the code applet puts it on the rail after the database applet, ⌥⌘1 / ⌥⌘2
 // switch between them, and the applet's text is all in its two catalogs, every key used, no display name written.
@@ -108,6 +109,10 @@ describe('the code applet’s text', () => {
     .join('\n');
   /** Keys built at run time (`code.outcome.${outcome}`): every key under such a prefix counts as used. */
   const dynamic = [...text.matchAll(/`(code\.[a-zA-Z.]*\.)\$\{/g)].map((m) => m[1] ?? '');
+  /** Setting keys the applet's settings section lists. */
+  const settingKeys = [...text.matchAll(/keys: \[([^\]]*)\]/g)].flatMap((m) =>
+    [...(m[1] ?? '').matchAll(/'([^']+)'/g)].map((k) => k[1] ?? ''),
+  );
 
   it('uses every key of both catalogs', () => {
     const unused = strings
@@ -117,7 +122,9 @@ describe('the code applet’s text', () => {
           !text.includes(`'${key}'`) &&
           !dynamic.some((prefix) => key.startsWith(prefix)) &&
           // A subtree named whole ('code.grid', for the grid's labels).
-          !ancestors(key).some((path) => text.includes(`'${path}'`)),
+          !ancestors(key).some((path) => text.includes(`'${path}'`)) &&
+          // The Settings section's labels for this applet's setting keys (settings.setting.<key>.label).
+          !settingKeys.some((setting) => key.startsWith(`settings.setting.${setting}.`)),
       );
     expect(unused).toEqual([]);
   });

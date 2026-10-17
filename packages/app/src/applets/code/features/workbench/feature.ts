@@ -14,6 +14,10 @@ export default defineFeature({
   id: 'workbench',
   welcomeView: () => import('./components/CodeWorkbench.vue'),
   commands: [...scratchpadCommands(), ...runCommands()],
+  // Run-code design §5 and §10: the timeout and the PHP binary, rendered from the settings schema.
+  settingsSections: [
+    { id: 'code', title: 'code.settings.title', order: 70, keys: ['code.timeoutSeconds', 'code.phpBinary'] },
+  ],
   setup(ctx) {
     const stops = [
       attachWorkbench(ctx),
