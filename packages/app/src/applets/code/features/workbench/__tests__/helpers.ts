@@ -1,0 +1,91 @@
+import type { Settings } from '@suite/contracts';
+import type { StorageLike } from '@suite/mock-core';
+import { PROJECT_IDS } from '@suite/mock-core/testing';
+import { flushPromises } from '@vue/test-utils';
+import { vi } from 'vitest';
+
+import {
+  byTestId,
+  mountTestApp,
+  settle,
+  waitFor as waitForElement,
+  type TestApp,
+} from '#app/shell/__tests__/harness';
+import { discoverApplets, discoverFeatureLocales, discoverFeatures } from '#app/shell/registry';
+
+vi.setConfig({ testTimeout: 30_000 });
+
+// Mounts the whole app (every applet and feature, from discovery) on the mock core's `code` scenario: shop with its
+// local, staging and production environments, the scratchpads users (shop · local), orders (shop · production) and
+// scratch (global), and shop's shared top-customers.php.
+
+export { byTestId, PROJECT_IDS, settle, type TestApp };
+
+export async function mountCode(
+  options: { storage?: StorageLike; settings?: Partial<Settings>; project?: string | null } = {},
+): Promise<TestApp> {
+  const app = await mountTestApp({
+    applets: discoverApplets(),
+    features: discoverFeatures(),
+    catalogs: discoverFeatureLocales(),
+    scenario: 'code',
+    ...(options.settings ? { settings: options.settings } : {}),
+    ...(options.storage ? { storage: options.storage } : {}),
+  });
+  const project = options.project === undefined ? PROJECT_IDS.shop : options.project;
+  if (project !== null) app.shell.workspace.setActiveProject({ projectId: project, environmentKey: 'local' });
+  // Every feature's overlays load lazily: let them finish before a test can end.
+  await settle(200);
+  return app;
+}
+
+/** Shows the code applet. */
+export async function showCode(app: TestApp): Promise<void> {
+  await app.shell.commands.execute('app.switchApplet', { appletId: 'code' });
+  await settle();
+}
+
+// Lazy components and the core's calls behind them can take a while in a busy full run.
+const WAIT_MS = 10_000;
+
+export const waitFor = (id: string, timeoutMs = WAIT_MS): Promise<HTMLElement> =>
+  waitForElement(id, timeoutMs);
+
+export async function until(check: () => boolean, timeoutMs = WAIT_MS): Promise<void> {
+  const started = Date.now();
+  while (!check()) {
+    if (Date.now() - started > timeoutMs) throw new Error('timed out');
+    await settle(10);
+  }
+}
+
+export async function click(testId: string): Promise<void> {
+  (await waitFor(testId)).click();
+  await flushPromises();
+}
+
+/** Opens a Reka dropdown menu: they open on pointerdown, not click. */
+export async function openMenu(testId: string): Promise<void> {
+  const trigger = await waitFor(testId);
+  trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+  trigger.click();
+  await settle(10);
+}
+
+/** The toasts the app showed, by kind and title. */
+export function watchToasts(app: TestApp): { kind: string; title: string; description?: string }[] {
+  const shown: { kind: string; title: string; description?: string }[] = [];
+  const show = app.shell.toasts.show.bind(app.shell.toasts);
+  vi.spyOn(app.shell.toasts, 'show').mockImplementation((options) => {
+    shown.push({
+      kind: options.kind,
+      title: options.title,
+      ...(options.description === undefined ? {} : { description: options.description }),
+    });
+    show(options);
+  });
+  return shown;
+}
+
+/** A second window's client on the same mock core, for changes made elsewhere. */
+export const otherWindow = (app: TestApp) => app.mock.createClient();

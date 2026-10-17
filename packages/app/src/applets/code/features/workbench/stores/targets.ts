@@ -1,0 +1,104 @@
+import type { CodeEnvironmentInfo } from '@suite/contracts';
+import { defineStore } from 'pinia';
+import { shallowRef } from 'vue';
+
+import { useSettingsStore } from '#app/shell/stores/settings';
+import type { FeatureContext } from '#app/shell/types';
+import { workbench } from '../composables/context';
+
+// Run-code design §3.3 and §6: where a scratchpad runs (the toolbar's target chip), what each environment's target is,
+// what the target's folder holds (PHP, Laravel, Compose services) and the Project's class names for completion.
+// Answers are cached; a Project change elsewhere drops that Project's.
+
+/** The chip's choice: a Project environment, a folder picked with "Local folder…", or neither (a global run). */
+export type TargetChoice =
+  | { kind: 'environment'; projectId: string; environmentKey: string }
+  | { kind: 'folder'; path: string }
+  | { kind: 'none' };
+
+export interface Detected {
+  php: { binary: string; version: string } | null;
+  laravel: boolean;
+  dockerServices: string[];
+}
+
+export const sameTarget = (a: TargetChoice, b: TargetChoice): boolean =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+export const useTargetsStore = defineStore('code.targets', () => {
+  const environmentCache = new Map<string, Promise<CodeEnvironmentInfo[]>>();
+  const detectCache = new Map<string, Promise<Detected>>();
+  const classCache = new Map<string, Promise<string[]>>();
+  /** Goes up whenever cached answers are dropped, so views ask again. */
+  const revision = shallowRef(0);
+
+  /** Caches a promise, forgetting it when it fails so the next call asks again. */
+  function cached<T>(cache: Map<string, Promise<T>>, key: string, load: () => Promise<T>): Promise<T> {
+    let found = cache.get(key);
+    if (!found) {
+      found = load();
+      cache.set(key, found);
+      found.catch(() => {
+        if (cache.get(key) === found) cache.delete(key);
+      });
+    }
+    return found;
+  }
+
+  const environments = (projectId: string): Promise<CodeEnvironmentInfo[]> =>
+    cached(environmentCache, projectId, () => workbench().core.code.environments.list({ projectId }));
+
+  /** What the target's folder holds; a global run with no folder has nothing to detect but PHP. */
+  function detect(choice: TargetChoice): Promise<Detected> {
+    const core = workbench().core;
+    switch (choice.kind) {
+      case 'environment':
+        return cached(detectCache, `project:${choice.projectId}`, () =>
+          core.code.detect({ projectId: choice.projectId }),
+        );
+      case 'folder':
+        return cached(detectCache, `folder:${choice.path}`, () => core.code.detect({ path: choice.path }));
+      default:
+        return cached(detectCache, 'none', () => core.code.detect({}));
+    }
+  }
+
+  const classNames = (projectId: string): Promise<string[]> =>
+    cached(classCache, projectId, () => workbench().core.code.classNames({ projectId }));
+
+  /** Whether runs in this environment default to rolling back: its effective `execute` rung asks first. */
+  async function isProtected(projectId: string, environmentKey: string): Promise<boolean> {
+    return (await workbench().core.safety.effectivePolicy({ projectId, environmentKey })).protected;
+  }
+
+  /** Drops what is cached about a Project (or everything); returns nothing. */
+  function forget(projectId?: string): void {
+    if (projectId === undefined) {
+      environmentCache.clear();
+      detectCache.clear();
+      classCache.clear();
+    } else {
+      environmentCache.delete(projectId);
+      detectCache.delete(`project:${projectId}`);
+      classCache.delete(projectId);
+    }
+    revision.value++;
+  }
+
+  /** Drops a Project's answers when it changes elsewhere, and everything when the PHP setting changes. */
+  function listen(ctx: FeatureContext): () => void {
+    let phpBinary = useSettingsStore().settings['code.phpBinary'];
+    const offs = [
+      ctx.core.on('projects.changed', ({ projectId }) => forget(projectId)),
+      ctx.core.on('settings.changed', ({ settings }) => {
+        if (settings['code.phpBinary'] !== phpBinary) forget();
+        phpBinary = settings['code.phpBinary'];
+      }),
+    ];
+    return () => {
+      for (const off of offs) off();
+    };
+  }
+
+  return { revision, environments, detect, classNames, isProtected, forget, listen };
+});

@@ -1,3 +1,18 @@
 {
-  "code": {}
+  "code": {
+    "scratchpad": {
+      "defaultName": "Scratchpad {n}"
+    },
+    "saveToRepository": {
+      "existsTitle": "Replace the shared file?",
+      "exists": "{path} is already in the Project folder. Replace it with this scratchpad?",
+      "overwrite": "Replace"
+    },
+    "toast": {
+      "saveFailed": "The scratchpad couldn’t be saved",
+      "savedToRepository": "Saved to the Project folder",
+      "runCancelled": "The run was cancelled",
+      "runFailed": "The run couldn’t start"
+    }
+  }
 }
