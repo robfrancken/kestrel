@@ -1,0 +1,124 @@
+import { FolderOpen, Play, Settings2, Square } from '@lucide/vue';
+
+import type { CommandDefinition } from '#app/shell/types';
+import { useRunsStore } from '../stores/runs';
+import { refKey, useScratchpadsStore } from '../stores/scratchpads';
+import { useWorkbenchTabsStore, type WorkbenchTab } from '../stores/tabs';
+import { useTargetsStore } from '../stores/targets';
+import { useWorkbenchUiStore } from '../stores/ui';
+import { attempt, workbench } from './context';
+import { effectiveRollback, runParams, targetOf } from './target';
+
+// Run, Cancel and the target commands (run-code design §6 "Toolbar"). ⌘↵ and ⌘. are the code applet's own (the
+// database applet's query keys don't reach here), and work with the focus anywhere in the workbench, the editor
+// included.
+
+/** The tab a command acts on: its args' `tabId`, else the one shown. */
+function tabOf(args: unknown): WorkbenchTab | null {
+  const tabs = useWorkbenchTabsStore();
+  const id = (args as { tabId?: string } | undefined)?.tabId ?? tabs.activeId;
+  return id === null ? null : (tabs.find(id) ?? null);
+}
+
+/** Runs the tab's text where its chip says, rolling back as its toggle says (resolved now, not from a stale view). */
+export async function runTab(tab: WorkbenchTab): Promise<void> {
+  const scratchpads = useScratchpadsStore();
+  const targets = useTargetsStore();
+  const runs = useRunsStore();
+  if (runs.running(tab.id)) return;
+  const code =
+    scratchpads.text(tab.ref) ?? (await attempt('code.error.load', () => scratchpads.load(tab.ref)));
+  if (code === undefined) return;
+  const target = targetOf(tab);
+  const detected = await targets.detect(target).catch(() => null);
+  // Unknown counts as protected: rolling back by mistake is the safe side.
+  const isProtected =
+    target.kind === 'environment'
+      ? await targets.isProtected(target.projectId, target.environmentKey).catch(() => true)
+      : false;
+  const rollback = effectiveRollback(tab, target, {
+    laravel: detected?.laravel ?? null,
+    protected: isProtected,
+  });
+  await runs.run(tab.id, runParams(code, tab.ref, target, rollback), { scratchpad: refKey(tab.ref), target });
+}
+
+/** "Local folder…": the native folder dialog in the desktop app, a typed path in a browser. */
+async function pickFolder(tab: WorkbenchTab): Promise<void> {
+  const ctx = workbench();
+  const title = ctx.i18n.t('code.target.pickFolder');
+  const path = ctx.platform.isElectron
+    ? await ctx.platform.openDirectory({ title })
+    : ((await ctx.dialogs.prompt({ title, label: ctx.i18n.t('code.target.folderPath') }))?.trim() ?? null);
+  if (path) useWorkbenchTabsStore().update(tab.id, { target: { kind: 'folder', path } });
+}
+
+export function runCommands(): CommandDefinition<unknown>[] {
+  const runs = (): ReturnType<typeof useRunsStore> => useRunsStore();
+  const shown = (): WorkbenchTab | null => useWorkbenchTabsStore().active;
+  return [
+    {
+      id: 'code.run',
+      title: 'code.command.run',
+      category: 'code.category',
+      icon: Play,
+      keybinding: { key: 'Mod+Enter' },
+      when: () => {
+        const tab = shown();
+        return tab !== null && !runs().running(tab.id);
+      },
+      run: async (args) => {
+        const tab = tabOf(args);
+        if (tab) await runTab(tab);
+      },
+    },
+    {
+      id: 'code.cancel',
+      title: 'code.command.cancel',
+      category: 'code.category',
+      icon: Square,
+      keybinding: { key: 'Mod+.' },
+      when: () => {
+        const tab = shown();
+        return tab !== null && runs().running(tab.id);
+      },
+      run: async (args) => {
+        const tab = tabOf(args);
+        if (tab) await attempt('code.error.cancel', () => runs().cancel(tab.id));
+      },
+    },
+    {
+      id: 'code.pickFolder',
+      title: 'code.command.pickFolder',
+      category: 'code.category',
+      icon: FolderOpen,
+      when: () => shown() !== null,
+      run: async (args) => {
+        const tab = tabOf(args);
+        if (tab) await pickFolder(tab);
+      },
+    },
+    {
+      id: 'code.configureTarget',
+      title: 'code.command.configureTarget',
+      category: 'code.category',
+      icon: Settings2,
+      when: () => {
+        const tab = shown();
+        return tab !== null && targetOf(tab).kind === 'environment';
+      },
+      run: (args) => {
+        const explicit = args as { projectId?: string; environmentKey?: string } | undefined;
+        const tab = tabOf(args);
+        const target = tab ? targetOf(tab) : null;
+        const place =
+          explicit?.projectId !== undefined && explicit.environmentKey !== undefined
+            ? { projectId: explicit.projectId, environmentKey: explicit.environmentKey }
+            : target?.kind === 'environment'
+              ? { projectId: target.projectId, environmentKey: target.environmentKey }
+              : null;
+        if (place) useWorkbenchUiStore().targetDialog = place;
+      },
+    },
+  ];
+}

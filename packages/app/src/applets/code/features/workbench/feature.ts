@@ -1,6 +1,7 @@
 import { defineFeature } from '#app/shell/types';
 import { scratchpadCommands } from './composables/commands';
 import { attachWorkbench } from './composables/context';
+import { runCommands } from './composables/run';
 import { useRunsStore } from './stores/runs';
 import { useScratchpadsStore } from './stores/scratchpads';
 import { useWorkbenchTabsStore } from './stores/tabs';
@@ -12,7 +13,7 @@ import { useTargetsStore } from './stores/targets';
 export default defineFeature({
   id: 'workbench',
   welcomeView: () => import('./components/CodeWorkbench.vue'),
-  commands: [...scratchpadCommands()],
+  commands: [...scratchpadCommands(), ...runCommands()],
   setup(ctx) {
     const stops = [
       attachWorkbench(ctx),

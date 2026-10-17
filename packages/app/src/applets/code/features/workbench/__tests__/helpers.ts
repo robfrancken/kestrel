@@ -1,6 +1,7 @@
 import type { Settings } from '@suite/contracts';
 import type { StorageLike } from '@suite/mock-core';
 import { PROJECT_IDS } from '@suite/mock-core/testing';
+import { EditorView } from '@codemirror/view';
 import { flushPromises } from '@vue/test-utils';
 import { vi } from 'vitest';
 
@@ -12,6 +13,7 @@ import {
   type TestApp,
 } from '#app/shell/__tests__/harness';
 import { discoverApplets, discoverFeatureLocales, discoverFeatures } from '#app/shell/registry';
+import { useScratchpadsStore } from '../stores/scratchpads';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -90,13 +92,46 @@ export function watchToasts(app: TestApp): { kind: string; title: string; descri
 /** When the app sent each request for a core method (the typed client is a proxy, so the transport is watched). */
 export function watchMethod(app: TestApp, method: string): number[] {
   const sent: number[] = [];
+  watchRequests(app, method, () => sent.push(Date.now()));
+  return sent;
+}
+
+/** The params of each request the app sent for a core method. */
+export function watchParams(app: TestApp, method: string): unknown[] {
+  const sent: unknown[] = [];
+  watchRequests(app, method, (params) => sent.push(params));
+  return sent;
+}
+
+function watchRequests(app: TestApp, method: string, seen: (params: unknown) => void): void {
   const transport = app.transport();
   const send = transport.send.bind(transport);
   transport.send = (message) => {
-    if (message.t === 'req' && message.method === method) sent.push(Date.now());
+    if (message.t === 'req' && message.method === method) seen(message.params);
     send(message);
   };
-  return sent;
+}
+
+/** Opens a scratchpad from the sidebar by its name and waits for its toolbar. */
+export async function openScratchpad(app: TestApp, name: string): Promise<void> {
+  await showCode(app);
+  await waitFor('code.sidebar');
+  const store = useScratchpadsStore();
+  await until(() => store.list.personal.some((pad) => pad.name === name));
+  const id = store.list.personal.find((pad) => pad.name === name)?.id ?? '';
+  await click(`code.sidebar.item.${id}`);
+  await waitFor('code.toolbar');
+}
+
+/** The CodeMirror view inside the PHP editor, once it has loaded. */
+export async function editorView(): Promise<EditorView> {
+  let view: EditorView | null = null;
+  await until(() => {
+    const dom = document.querySelector<HTMLElement>('[data-testid="code.editor"] .cm-editor');
+    view = dom ? EditorView.findFromDOM(dom) : null;
+    return view !== null;
+  });
+  return view as unknown as EditorView;
 }
 
 /** A second window's client on the same mock core, for changes made elsewhere. */

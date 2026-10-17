@@ -22,7 +22,11 @@
       "renameScratchpad": "Rename scratchpad…",
       "deleteScratchpad": "Delete scratchpad…",
       "saveToRepository": "Save to repository",
-      "closeTab": "Close scratchpad tab"
+      "closeTab": "Close scratchpad tab",
+      "run": "Run scratchpad",
+      "cancel": "Cancel run",
+      "pickFolder": "Run in a local folder…",
+      "configureTarget": "Configure target…"
     },
     "verb": {
       "tinker": "tinker here"
@@ -74,7 +78,87 @@
       "rename": "The scratchpad couldn’t be renamed",
       "delete": "The scratchpad couldn’t be deleted",
       "saveToRepository": "The scratchpad couldn’t be saved to the repository",
-      "close": "The tab couldn’t be closed"
+      "close": "The tab couldn’t be closed",
+      "cancel": "The run couldn’t be cancelled",
+      "saveShared": "The shared scratchpad couldn’t be saved",
+      "saveTarget": "The target couldn’t be saved",
+      "writeFile": "The project file couldn’t be written"
+    },
+    "rollback": {
+      "note": "{applet.code} rolls back database changes only"
+    },
+    "toolbar": {
+      "label": "Scratchpad",
+      "run": "Run",
+      "cancel": "Cancel",
+      "rollback": "Roll back",
+      "save": "Save",
+      "saveCopy": "Save as personal copy"
+    },
+    "editor": {
+      "label": "PHP code of {name}"
+    },
+    "target": {
+      "label": "Runs in {target}",
+      "describeEnvironment": "{environment} · {kind}",
+      "none": "No folder",
+      "pickFolder": "Local folder…",
+      "folderPath": "Folder path",
+      "noServer": "no Server",
+      "kind": {
+        "local": "local",
+        "server": "server {name}",
+        "docker": "docker {service}",
+        "sites": "sites"
+      },
+      "problem": {
+        "noServer": "Link a Server to this environment to run on it.",
+        "severalServers": "Link only one Server to this environment to run on it.",
+        "invalidSection": "The project file’s code section is invalid.",
+        "unsupportedTarget": "This target isn’t supported yet.",
+        "folderMissing": "The Project folder is missing."
+      }
+    },
+    "targetDialog": {
+      "title": "Target for {environment}",
+      "description": "Where runs in this environment happen. It’s kept in the project file, so everyone on the Project shares it.",
+      "noFile": "Targets are kept in the project file, which {project} doesn’t have yet. Save it to the repository first.",
+      "invalidFile": "The project file of {project} has an error. Fix it, then configure the target.",
+      "writeFile": "Save project file",
+      "kind": "Runs",
+      "kinds": {
+        "local": "Locally, in the Project folder",
+        "server": "On the linked Server, over SSH",
+        "docker": "In a Docker Compose service"
+      },
+      "localHint": "Runs with this computer’s PHP.",
+      "serverHint": "Runs on the Server linked to this environment.",
+      "service": "Service",
+      "chooseService": "Choose a service",
+      "path": {
+        "server": "Folder on the Server",
+        "docker": "Folder in the container"
+      },
+      "pathExample": "/var/www/html",
+      "composeFile": "Compose file (optional)",
+      "composeExample": "compose.yaml",
+      "cancel": "Cancel",
+      "save": "Save"
+    },
+    "status": {
+      "idle": "Run the scratchpad to see what it returns.",
+      "starting": "Starting…",
+      "running": "Running",
+      "php": "PHP {version}",
+      "rolledBack": "rolled back",
+      "separator": "·"
+    },
+    "outcome": {
+      "ok": "Done",
+      "exception": "Exception",
+      "failed": "Failed",
+      "cancelled": "Cancelled",
+      "timeout": "Timed out"
     }
   }
 }

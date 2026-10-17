@@ -7,6 +7,7 @@ import { useWorkspaceStore } from '#app/shell/stores/workspace';
 import { useWorkbenchTabsStore } from '../stores/tabs';
 import ScratchpadSidebar from './ScratchpadSidebar.vue';
 import ScratchpadTab from './ScratchpadTab.vue';
+import TargetDialog from './TargetDialog.vue';
 import WelcomeView from './WelcomeView.vue';
 import WorkbenchTabs from './WorkbenchTabs.vue';
 
@@ -51,5 +52,6 @@ function onResize(size: number): void {
         </div>
       </CommonResizablePanel>
     </CommonResizablePanelGroup>
+    <TargetDialog />
   </div>
 </template>

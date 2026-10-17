@@ -21,8 +21,11 @@ export interface WorkbenchTab {
   title: string;
   /** The target chip's choice; unset until the tab has made its first one. */
   target?: TargetChoice;
-  /** The rollback toggle when the user (or a hand-off) set it; unset follows the target's default. */
-  rollback?: boolean;
+  /**
+   * The rollback toggle as the user (or a hand-off) set it, and the target (targetKey) it was set for: it counts only
+   * while the tab still runs there, so it follows the chip.
+   */
+  rollback?: { on: boolean; for: string };
 }
 
 interface Saved {
@@ -55,6 +58,16 @@ function isTarget(value: unknown): value is TargetChoice {
   }
 }
 
+function isRollback(value: unknown): value is { on: boolean; for: string } {
+  const rollback = value as Record<string, unknown> | null;
+  return (
+    typeof rollback === 'object' &&
+    rollback !== null &&
+    typeof rollback['on'] === 'boolean' &&
+    isString(rollback['for'])
+  );
+}
+
 /** The saved tabs, keeping only well-formed ones: the data comes from disk. */
 export function parseSaved(data: unknown): Saved {
   const saved = data as { tabs?: unknown; activeId?: unknown } | null;
@@ -68,7 +81,7 @@ export function parseSaved(data: unknown): Saved {
           ref: tab['ref'],
           title: isString(tab['title']) ? tab['title'] : '',
           ...(isTarget(tab['target']) ? { target: tab['target'] } : {}),
-          ...(typeof tab['rollback'] === 'boolean' ? { rollback: tab['rollback'] } : {}),
+          ...(isRollback(tab['rollback']) ? { rollback: tab['rollback'] } : {}),
         },
       ];
     },
@@ -105,7 +118,7 @@ export const useWorkbenchTabsStore = defineStore('code.tabs', () => {
   /** Opens a scratchpad, or shows its tab when it is open already; resolves the tab's id. */
   async function open(
     ref: ScratchpadRef,
-    options: { title?: string; target?: TargetChoice; rollback?: boolean } = {},
+    options: { title?: string; target?: TargetChoice; rollback?: WorkbenchTab['rollback'] } = {},
   ): Promise<string> {
     const { title, ...state } = options;
     const existing = findRef(ref);

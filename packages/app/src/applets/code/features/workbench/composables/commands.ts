@@ -2,9 +2,10 @@ import { FilePlus, FolderOpen, Pencil, Trash2, Upload, X } from '@lucide/vue';
 
 import type { CommandDefinition, HandoffArgs } from '#app/shell/types';
 import { personalRef, useScratchpadsStore, type ScratchpadRef } from '../stores/scratchpads';
-import { useWorkbenchTabsStore } from '../stores/tabs';
+import { useWorkbenchTabsStore, type WorkbenchTab } from '../stores/tabs';
 import type { TargetChoice } from '../stores/targets';
 import { attempt, workbench } from './context';
+import { initialTarget, targetKey } from './target';
 
 // The workbench's scratchpad commands (run-code design §6 "Sidebar", §8 hand-offs). They act on the scratchpad in
 // their args, else on the one shown. The code applet scopes them all.
@@ -30,9 +31,11 @@ function nameOf(id: string): string {
 }
 
 /** The level a hand-off asks for, as the rollback toggle has it: a dry run (or read-only) rolls back. */
-function rollbackFor(level: NewScratchpadPayload['level']): { rollback?: boolean } {
-  if (level === 'write') return { rollback: false };
-  return level === undefined ? {} : { rollback: true };
+function rollbackFor(
+  level: NewScratchpadPayload['level'],
+  target: TargetChoice,
+): Pick<WorkbenchTab, 'rollback'> {
+  return level === undefined ? {} : { rollback: { on: level !== 'write', for: targetKey(target) } };
 }
 
 export async function newScratchpad(args: HandoffArgs<NewScratchpadPayload>): Promise<void> {
@@ -45,15 +48,18 @@ export async function newScratchpad(args: HandoffArgs<NewScratchpadPayload>): Pr
     }),
   );
   if (!created) return;
+  const ref = personalRef(created.id);
+  // A hand-off's environment, else where the tab would start; fixed when the hand-off sets a level for it.
   const target: TargetChoice | undefined =
     projectId !== undefined && environmentKey !== undefined
       ? { kind: 'environment', projectId, environmentKey }
-      : undefined;
+      : payload.level === undefined
+        ? undefined
+        : initialTarget(ref);
   await attempt('code.error.open', () =>
-    useWorkbenchTabsStore().open(personalRef(created.id), {
+    useWorkbenchTabsStore().open(ref, {
       title: created.name,
-      ...(target ? { target } : {}),
-      ...rollbackFor(payload.level),
+      ...(target ? { target, ...rollbackFor(payload.level, target) } : {}),
     }),
   );
 }
