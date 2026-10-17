@@ -404,6 +404,39 @@ describe('runInvocation: failures', () => {
     expect(error.detail).toBe('***');
   });
 
+  it('leaves no part of a secret at the end of stderr when the grace period closed the pipes', async () => {
+    vi.useFakeTimers();
+    const token = 'tok-9f3a61c0e7b24d58';
+    const { child, run, kill } = setup({ env: {} });
+    const outcome = rejection(run);
+    child.stdout.write(`${token}\n`);
+    // A background child was writing the token to stderr when its pipes were closed.
+    const written = `the token request failed: ${token.slice(0, 12)}`;
+    child.stderr.write(written);
+    await vi.advanceTimersByTimeAsync(0);
+    child.emit('exit', 1, null);
+    await vi.advanceTimersByTimeAsync(PIPE_GRACE_MS);
+    expect(kill).toHaveBeenCalledWith(child);
+    const error = await outcome;
+    for (let at = 0; at + 4 <= token.length; at++)
+      expect(error.detail).not.toContain(token.slice(at, at + 4));
+    // As many characters as the longest secret less one could leave are masked.
+    expect(error.detail).toBe(`${written.slice(0, written.length - (token.length - 1))}***`);
+  });
+
+  it('masks only the cut end of stderr, less a character the cut split, when the grace period closed the pipes', async () => {
+    vi.useFakeTimers();
+    const { child, run } = setup({ env: {} }, ['abcdef']);
+    const outcome = rejection(run);
+    // 20 characters, then the first byte of an "é".
+    child.stderr.write(Buffer.concat([Buffer.from('x'.repeat(20)), Buffer.from('é').subarray(0, 1)]));
+    await vi.advanceTimersByTimeAsync(0);
+    child.emit('exit', 1, null);
+    await vi.advanceTimersByTimeAsync(PIPE_GRACE_MS);
+    // The longest secret less one: 5 characters.
+    expect((await outcome).detail).toBe(`${'x'.repeat(15)}***`);
+  });
+
   it('drops a character the 64 kB stderr cut split', async () => {
     const { child, run } = setup({ env: {} }, ['q']);
     // 600 + 65,500 + 1 bytes: the kept 65,536 start on the second byte of an "é".

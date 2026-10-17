@@ -7,17 +7,23 @@ import { isSuiteError, SuiteErrorException, toPlainSuiteError } from '@suite/con
 
 /**
  * `text` with every occurrence of every non-empty secret (overlapping occurrences included) masked, and its first
- * `maskFirst` characters (where cutting the text can have left part of a secret): each run of masked characters
- * becomes one `***`. Matches are found in the whole text, so one that starts among the first characters is still
- * masked whole.
+ * `maskFirst` and last `maskLast` characters (where cutting the text can have left part of a secret): each run of
+ * masked characters becomes one `***`. Matches are found in the whole text, so one that starts among the first
+ * characters or ends among the last is still masked whole.
  */
-export function maskSecrets(text: string, secrets: readonly string[], maskFirst = 0): string {
+export function maskSecrets(text: string, secrets: readonly string[], maskFirst = 0, maskLast = 0): string {
   // +1 where a match starts, −1 where it ends: a character is masked while the running sum is above 0.
   const depth = new Int32Array(text.length + 1);
   let found = false;
   if (maskFirst > 0 && text.length > 0) {
     depth[0] = 1;
     depth[Math.min(maskFirst, text.length)] = -1;
+    found = true;
+  }
+  if (maskLast > 0 && text.length > 0) {
+    const from = Math.max(0, text.length - maskLast);
+    depth[from] = depth[from]! + 1;
+    depth[text.length] = depth[text.length]! - 1;
     found = true;
   }
   for (const secret of secrets) {

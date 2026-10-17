@@ -176,6 +176,44 @@ describe('pre-connect credentials: the AUTH_FAILED re-run', () => {
     });
     expect(env.credentials.password()).toBe('token-1');
   });
+
+  it('doesn’t re-run within 30 s of a run that failed, and re-runs after', async () => {
+    let runs = 0;
+    const env = setup({
+      respond: (child) =>
+        setImmediate(() => {
+          const run = runs++;
+          if (run === 1) child.finish(3, '', 'expired');
+          else child.finish(0, `token-${run + 1}\n`);
+        }),
+    });
+    await env.credentials.ensure(context());
+    env.advance(RERUN_GUARD_MS);
+    await expect(env.credentials.rerunAfterAuthFailure(context())).rejects.toMatchObject({
+      code: 'TOOL_FAILED',
+    });
+    expect(env.spawn).toHaveBeenCalledTimes(2);
+    // The failed run is the last run: under 30 s after it, nothing runs.
+    env.advance(RERUN_GUARD_MS - 1);
+    await expect(env.credentials.rerunAfterAuthFailure(context())).resolves.toBe(false);
+    expect(env.spawn).toHaveBeenCalledTimes(2);
+    env.advance(1);
+    await expect(env.credentials.rerunAfterAuthFailure(context())).resolves.toBe(true);
+    expect(env.spawn).toHaveBeenCalledTimes(3);
+    expect(env.credentials.password()).toBe('token-3');
+  });
+
+  it('runs for ensure after a failed run, whenever it failed: ensure waits for a successful run', async () => {
+    let runs = 0;
+    const env = setup({
+      respond: (child) =>
+        setImmediate(() => (runs++ === 0 ? child.finish(3, '', 'nope') : child.finish(0, 'tok\n'))),
+    });
+    await expect(env.credentials.ensure(context())).rejects.toMatchObject({ code: 'TOOL_FAILED' });
+    await env.credentials.ensure(context());
+    expect(env.spawn).toHaveBeenCalledTimes(2);
+    expect(env.credentials.password()).toBe('tok');
+  });
 });
 
 describe('pre-connect credentials: clear and cancel', () => {

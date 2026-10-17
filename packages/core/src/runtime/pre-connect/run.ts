@@ -75,17 +75,21 @@ function spawnFailure(name: string, code: string | undefined): SuiteErrorExcepti
 /**
  * The end of what the program wrote to stderr, safe to show (§7.4 row 9): every secret masked, then `redact()`, then
  * the last 2,048 characters. A tail cut to 64 kB can start inside a secret, where no whole match is left to find, so
- * there it also loses a character the cut split and masks as many characters as the longest secret could leave.
+ * there it also loses a character the cut split and masks as many characters as the longest secret could leave. The
+ * same goes for the end when the grace period closed the pipes, which a background child may have been writing to.
  */
-function errorDetail(stderr: Buffer, cut: boolean, secrets: readonly string[]): string {
+function errorDetail(
+  stderr: Buffer,
+  cut: { start: boolean; end: boolean },
+  secrets: readonly string[],
+): string {
   let text = new TextDecoder().decode(stderr);
-  let maskFirst = 0;
-  if (cut) {
-    text = text.replace(/^\uFFFD+/, '');
-    maskFirst = secrets.reduce((max, secret) => Math.max(max, secret.length), 0) - 1;
-  }
+  const partial = secrets.reduce((max, secret) => Math.max(max, secret.length), 0) - 1;
+  if (cut.start) text = text.replace(/^\uFFFD+/, '');
+  if (cut.end) text = text.replace(/\uFFFD+$/, '');
   // Redacted before it's cut, so a URL's credentials are still recognised as such.
-  return (redact(maskSecrets(text, secrets, maskFirst)) as string).slice(-DETAIL_LENGTH);
+  const masked = maskSecrets(text, secrets, cut.start ? partial : 0, cut.end ? partial : 0);
+  return (redact(masked) as string).slice(-DETAIL_LENGTH);
 }
 
 /**
@@ -120,6 +124,8 @@ export function runInvocation(invocation: Invocation, deps: RunDeps): Promise<Ru
     let stdoutBytes = 0;
     let stderr = Buffer.alloc(0);
     let stderrCut = false;
+    /** The grace period closed the pipes: what a background child was writing may end mid-secret. */
+    let pipesClosed = false;
     let exit: { code: number | null; signal: NodeJS.Signals | null } | null = null;
     let openPipes = 0;
     let settled = false;
@@ -158,7 +164,7 @@ export function runInvocation(invocation: Invocation, deps: RunDeps): Promise<Ru
         return;
       }
       const secrets = [...outputSecrets(stdoutText()), ...deps.scrubValues, ...Object.values(invocation.env)];
-      const detail = errorDetail(stderr, stderrCut, [...new Set(secrets)]);
+      const detail = errorDetail(stderr, { start: stderrCut, end: pipesClosed }, [...new Set(secrets)]);
       const data = exitSignal === null ? { exitCode: code } : { exitCode: code, signal: exitSignal };
       reject(
         failure(
@@ -219,6 +225,7 @@ export function runInvocation(invocation: Invocation, deps: RunDeps): Promise<Ru
       if (openPipes === 0) finish();
       else
         grace = setTimeout(() => {
+          pipesClosed = true;
           killTree();
           finish();
         }, PIPE_GRACE_MS);

@@ -32,6 +32,15 @@ describe('maskSecrets', () => {
     expect(maskSecrets('abc', ['x'], 0)).toBe('abc');
   });
 
+  it('masks the last characters, merged with a match that starts among them, and both ends together', () => {
+    expect(maskSecrets('tok abcd', ['tok'], 0, 3)).toBe('*** a***');
+    expect(maskSecrets('x tok cd', ['tok'], 0, 4)).toBe('x ***');
+    expect(maskSecrets('abc', [], 0, 10)).toBe('***');
+    expect(maskSecrets('', [], 0, 3)).toBe('');
+    expect(maskSecrets('ab mid cd', [], 2, 2)).toBe('*** mid ***');
+    expect(maskSecrets('abcd', [], 3, 3)).toBe('***');
+  });
+
   it('ignores empty secrets and leaves text without any as it is', () => {
     expect(maskSecrets('plain text', ['', 'absent'])).toBe('plain text');
     expect(maskSecrets('', ['tok'])).toBe('');

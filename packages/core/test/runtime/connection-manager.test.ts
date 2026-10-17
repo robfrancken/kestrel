@@ -813,6 +813,33 @@ describe('connection manager: pre-connect command (CONN-12)', () => {
     expect(env.connectParams).toEqual([]);
   });
 
+  it.each([
+    [
+      'a tool’s fresh run',
+      (env: ReturnType<typeof setup>) => env.manager.toolEndpoint('conn-1', null, windowA),
+    ],
+    [
+      'an AUTH_FAILED re-run',
+      (env: ReturnType<typeof setup>) => {
+        expire(env);
+        return env.manager.session('conn-1', 'tab:t1');
+      },
+    ],
+  ])('kills %s still running when the connection closes', async (_name, later) => {
+    // The opening's run prints the token; the later one runs until it's killed.
+    const env = withCommand([], {
+      command: (child, run) => (run === 0 ? setImmediate(() => child.finish(0, `${TOKEN_1}\n`)) : undefined),
+    });
+    await env.manager.open('conn-1', windowA);
+    const settled = later(env).catch((error: unknown) => error);
+    await vi.waitFor(() => expect(env.command.children).toHaveLength(2));
+    expect(env.command.kill).not.toHaveBeenCalled();
+    await env.manager.close('conn-1', windowA);
+    expect(await settled).toMatchObject({ code: 'CANCELLED', data: { phase: 'preConnect' } });
+    expect(env.command.kill).toHaveBeenCalledTimes(1);
+    expect(env.command.kill.mock.calls[0]?.[0]).toBe(env.command.children[1]);
+  });
+
   it('fails the open with the command’s error, in state error, connecting nowhere', async () => {
     const env = withCommand([], {
       config: { ssh: { hops: [hop('jump')] } },

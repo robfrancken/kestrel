@@ -9,7 +9,7 @@ import { runPreConnectCommand, type PreConnectRunDeps, type RunContext } from '.
 // session open, never within 30 s of the last run), and freshly for backup and restore tools. Its output lives only
 // here, sealed, until the connection closes; the logs get the connection id, exit code and duration, nothing else.
 
-/** No re-run after AUTH_FAILED within this long of the last successful run. */
+/** No re-run after AUTH_FAILED within this long of the last run, whether it succeeded or failed (§7.1). */
 export const RERUN_GUARD_MS = 30_000;
 
 export interface PreConnectCredentials {
@@ -60,8 +60,10 @@ export function createPreConnectCredentials(
   let password: Sealed | null = null;
   let user: Sealed | null = null;
   let runs = 0;
-  /** When the last successful run finished; null before one (or after clear()). */
-  let lastRunAt: number | null = null;
+  /** When the last successful run finished; null before one (or after clear()). ensure() runs until there is one. */
+  let lastSuccessAt: number | null = null;
+  /** When the last run finished, successful or not: the re-run guard's clock (§7.1 "the last run"). */
+  let lastAttemptAt: number | null = null;
   let inFlight: Promise<void> | null = null;
   /** Bumped by clear(): a run started before it keeps nothing. */
   let generation = 0;
@@ -81,7 +83,7 @@ export function createPreConnectCredentials(
         password = seal(result.password);
         user = seal(result.user);
         runs++;
-        lastRunAt = now();
+        lastSuccessAt = now();
         deps.logger.info('Pre-connect command ran', {
           connectionId: config.id,
           exitCode: result.exitCode,
@@ -96,6 +98,7 @@ export function createPreConnectCredentials(
         throw error;
       }
     })().finally(() => {
+      if (mine === generation) lastAttemptAt = now();
       if (inFlight === run) inFlight = null;
     });
     inFlight = run;
@@ -107,9 +110,9 @@ export function createPreConnectCredentials(
     get runs() {
       return runs;
     },
-    ensure: (context) => (lastRunAt !== null ? Promise.resolve() : start(context)),
+    ensure: (context) => (lastSuccessAt !== null ? Promise.resolve() : start(context)),
     async rerunAfterAuthFailure(context) {
-      if (!inFlight && lastRunAt !== null && now() - lastRunAt < RERUN_GUARD_MS) return false;
+      if (!inFlight && lastAttemptAt !== null && now() - lastAttemptAt < RERUN_GUARD_MS) return false;
       await start(context);
       return true;
     },
@@ -119,7 +122,8 @@ export function createPreConnectCredentials(
     clear() {
       password = null;
       user = null;
-      lastRunAt = null;
+      lastSuccessAt = null;
+      lastAttemptAt = null;
       inFlight = null;
       generation++;
     },
