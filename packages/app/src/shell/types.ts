@@ -214,14 +214,25 @@ export interface SettingsSectionDefinition {
   component?: AsyncComponentLoader;
 }
 
+/** A section header's link (Home's approved design): "All projects →", "Show all 14 →", "+ Add server". */
+export interface HomeSectionLink {
+  /** i18n key, or a reactive function returning one; it gets `{ count }` from the section's `count()`. */
+  label: string | (() => string);
+  /** `arrow` after the label goes somewhere or shows more; `add` before it creates something. */
+  icon: 'arrow' | 'add';
+  run(): unknown;
+  /** Reactive. False hides the link. Default: shown. */
+  when?(): boolean;
+}
+
 /**
  * A section of Home (home design §2–§3), added by a feature's `setup` through `FeatureContext.home`. The shell draws its
- * heading, its one primary action and its empty line; the feature's component draws the rest.
+ * heading, count and link, and its empty line with its one action; the feature's component draws the rest.
  */
 export interface HomeSectionDefinition {
-  /** Lowercase letters, digits and hyphens; test ids use it (`home.section.<id>`, `home.action.<id>`). */
+  /** Lowercase letters, digits and hyphens; test ids use it (`home.section.<id>`, `home.action.<id>`, `home.link.<id>`). */
   id: string;
-  /** Position on Home: Projects 10, Databases 20, Servers 30, Recent activity 40. */
+  /** Position on Home: Projects 10, Databases 20, Recent activity 25 (beside Databases), Servers 30. */
   order: number;
   /** i18n key: the section's heading. */
   title: string;
@@ -230,14 +241,23 @@ export interface HomeSectionDefinition {
   /** Reactive. False hides the section (a section behind a hidden setting, or with nothing to show). Default: shown. */
   when?(): boolean;
   /**
-   * Reactive. True shows `emptyText` in place of the component; when every shown section is empty, Home shows its own
-   * empty state instead. Default: never empty.
+   * Reactive. True shows `emptyText` and `action` in place of the component; when every shown section is empty, Home
+   * shows its first-run welcome instead. Default: never empty.
    */
   empty?(): boolean;
-  /** i18n key of the short line shown while the section is empty ("No Projects yet"). */
+  /** i18n key of the line shown while the section is empty ("No Projects yet."). */
   emptyText?: string;
-  /** The section's one primary action, in its header. `label` is an i18n key. */
+  /** The section's one action, a button in its empty line. `label` is an i18n key. */
   action?: { label: string; run(): unknown };
+  /** Reactive. How many things the section holds, shown beside its heading unless 0. */
+  count?(): number;
+  /** A link at the end of the section's header. */
+  link?: HomeSectionLink;
+  /**
+   * True puts the section in the narrow column beside the section before it (Recent activity beside Databases); with
+   * nothing shown before it, or in a narrow window, it takes the whole width.
+   */
+  aside?: boolean;
 }
 
 export interface HomeService {

@@ -109,10 +109,33 @@
     },
     "home": {
       "title": "Home",
-      "empty": {
-        "title": "Nothing here yet",
-        "body": "Add a database connection to get started. Your Projects, servers and recent activity show up here too.",
-        "action": "Add a database connection"
+      "search": "Jump to a project, database, table or server",
+      "newProject": "New project",
+      "newConnection": "New connection",
+      "age": {
+        "now": "Just now",
+        "yesterday": "Yesterday"
+      },
+      "welcome": {
+        "title": "Welcome to {brand}",
+        "body": "Connect your first database to get started. Projects and servers can come later, and everything stays on this machine.",
+        "connect": {
+          "title": "Connect a database",
+          "body": "PostgreSQL, MySQL, MariaDB or SQLite. Paste a connection URL or fill in the details.",
+          "action": "New connection"
+        },
+        "import": {
+          "title": "Import connections",
+          "body": "Bring them over from TablePlus, DBeaver, Beekeeper Studio or Sequel Ace. Nothing leaves this computer.",
+          "action": "Import…"
+        },
+        "project": {
+          "title": "Create a project",
+          "body": "Group a codebase's databases, servers and environments, with safety rules for production.",
+          "action": "New project"
+        },
+        "palette": "Search or run any command",
+        "home": "Come back Home"
       }
     }
   }
