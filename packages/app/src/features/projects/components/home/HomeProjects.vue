@@ -69,7 +69,10 @@ const monogram = (project: Project): string => ([...project.name.trim()][0] ?? '
 const lastActivity = (project: Project): string | null => {
   const at = activity.latest[project.id];
   return at
-    ? homeAge(at, now.value, 'long', { now: t('shell.home.age.now'), yesterday: t('shell.home.age.yesterday') })
+    ? homeAge(at, now.value, 'long', {
+        now: t('shell.home.age.now'),
+        yesterday: t('shell.home.age.yesterday'),
+      })
     : null;
 };
 
@@ -125,7 +128,9 @@ function openInEditor(project: Project): void {
         v-if="project.missing"
         class="text-warning flex items-center gap-[7px] text-xs"
         :data-testid="`home.card.project.${project.id}.missing`"
-        ><TriangleAlert class="size-[13px]" aria-hidden="true" />{{ t('projects.home.projects.missing') }}</span
+        ><TriangleAlert class="size-[13px]" aria-hidden="true" />{{
+          t('projects.home.projects.missing')
+        }}</span
       >
       <span v-else class="flex flex-wrap gap-1.5">
         <EnvironmentBadge
@@ -139,7 +144,9 @@ function openInEditor(project: Project): void {
         v-if="project.missing || counts[project.id] || lastActivity(project)"
         class="border-line-faint text-text-3 flex min-w-0 items-center gap-4 border-t pt-[11px] text-xs"
       >
-        <span v-if="project.missing" class="text-text-2 font-medium">{{ t('projects.home.projects.locate') }}</span>
+        <span v-if="project.missing" class="text-text-2 font-medium">{{
+          t('projects.home.projects.locate')
+        }}</span>
         <span
           v-else-if="counts[project.id]"
           class="flex min-w-0 items-center gap-4"

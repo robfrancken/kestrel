@@ -62,7 +62,12 @@ export function registerHomeSections(ctx: FeatureContext): () => void {
       emptyText: 'projects.home.servers.empty',
       action: { label: 'projects.home.servers.add', run: addServer },
       count: () => servers.servers.length,
-      link: { label: 'projects.home.servers.add', icon: 'add', run: addServer, when: () => servers.servers.length > 0 },
+      link: {
+        label: 'projects.home.servers.add',
+        icon: 'add',
+        run: addServer,
+        when: () => servers.servers.length > 0,
+      },
     }),
   ];
   return () => {

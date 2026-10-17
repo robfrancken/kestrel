@@ -6,8 +6,9 @@ import type { Settings } from '@suite/contracts';
 import { openApp, runFromPalette, startMockApp, type MockApp } from './_harness';
 import { LOCAL_SQLITE, openTable } from './a11y/screens';
 
-// Home (home design §2–§4): the start screen with its contributed sections, its empty state, the way back and forth,
-// the keyboard, a narrow window, and axe in Graphite and Graphite Light × crisp and soft.
+// Home (home design §2–§4, approved canvas): the start screen with its contributed sections, its first run, hover
+// states, the way back and forth, the keyboard, a narrow window, and axe in Graphite and Graphite Light × crisp and
+// soft. Screenshots of Home and the first run in both themes go to test-results/.
 
 let app: MockApp;
 test.beforeAll(async () => {
@@ -50,25 +51,57 @@ for (const [theme, kind] of THEMES) {
     expect(await sectionIds(page)).toEqual([
       'home.section.projects',
       'home.section.databases',
-      'home.section.servers',
       'home.section.activity',
+      'home.section.servers',
     ]);
     await expect(page.locator('[data-testid$=".counts"]').first()).toBeVisible();
+    // Recent activity sits in the narrow column beside Databases.
+    const databases = await page.getByTestId('home.section.databases').boundingBox();
+    const activity = await page.getByTestId('home.section.activity').boundingBox();
+    expect(activity && databases && activity.x > databases.x + databases.width).toBe(true);
+    expect(activity?.y).toBeCloseTo(databases?.y ?? -1, 0);
+    await page.mouse.move(0, 0);
     await page.screenshot({ path: testInfo.outputPath(`home-${theme}.png`), fullPage: true });
   });
 
-  test(`Home empty, with one sentence and one action (${theme})`, async ({ page }, testInfo) => {
+  test(`Home's first run: the welcome, three ways to start and two shortcuts (${theme})`, async ({
+    page,
+  }, testInfo) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.emulateMedia({ colorScheme: kind, reducedMotion: 'reduce' });
     await openApp(page, app, { scenario: 'empty', home: true, settings: themed(theme, kind) });
     const empty = page.getByTestId('home.empty');
     await expect(empty).toBeVisible();
     await expect(page.locator('section[data-testid^="home.section."]')).toHaveCount(0);
-    await page.screenshot({ path: testInfo.outputPath(`home-empty-${theme}.png`) });
-    await empty.getByTestId('shared.emptyState.action').click();
+    await expect(page.getByTestId('home.empty.title')).toHaveText(`Welcome to ${brand.name}`);
+    await expect(page.locator('[data-testid^="home.empty.path."]')).toHaveCount(3);
+    await expect(page.getByTestId('home.empty.hints').locator('kbd')).toHaveCount(2);
+    await page.screenshot({ path: testInfo.outputPath(`home-first-run-${theme}.png`) });
+    await page.getByTestId('home.empty.action.connect').click();
     await expect(page.getByTestId('connections.form')).toBeVisible();
   });
 }
+
+test("hovering shows a Project card's quick actions and a row's Open ↵", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await openApp(page, app, { scenario: 'projects', home: true, settings: { 'labs.projects': true } });
+  const card = page.locator('button[data-testid^="home.card.project."]').first();
+  const id = (await card.getAttribute('data-testid')) ?? '';
+  const actions = page.getByTestId(`${id}.actions`);
+  const timeline = page.getByTestId(`${id}.timeline`);
+  await expect(actions).toHaveCSS('opacity', '0');
+  await card.hover();
+  await expect(actions).toHaveCSS('opacity', '1');
+  await timeline.click();
+  await expect(page.getByTestId('projects.timeline')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  const row = page.getByTestId(`home.card.connection.${LOCAL_SQLITE}`);
+  await expect(row.getByText('Open')).toBeHidden();
+  await row.hover();
+  await expect(row.getByText('Open')).toBeVisible();
+  await expect(page.getByTestId(`home.card.connection.${LOCAL_SQLITE}.opened`)).toBeHidden();
+});
 
 test('a card opens its connection, ⌘⌥0 goes Home and ⌘⌥1 back, and the editor keeps its text', async ({
   page,
@@ -122,13 +155,16 @@ test('the keyboard walks Home in reading order', async ({ page }) => {
   const sequence = [
     'shell.rail.home',
     'shell.switcher.database',
-    'home.action.projects',
+    'home.search',
+    'home.action.newProject',
+    'home.action.newConnection',
+    'home.link.projects',
     'home.card.project.',
-    'home.action.databases',
     'home.card.connection.',
-    'home.action.servers',
-    'home.card.server.',
+    'home.link.activity',
     'home.card.event.',
+    'home.link.servers',
+    'home.card.server.',
   ].map(first);
   expect(
     sequence.every((index) => index >= 0),
@@ -148,6 +184,10 @@ test('at 640 px the cards reflow to fit, without a horizontal scroll', async ({ 
   const edges = await cards.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().right));
   expect(edges.every((edge) => edge <= right + 0.5)).toBe(true);
   expect(await scroller.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  // Recent activity stacks under Databases.
+  const databases = await page.getByTestId('home.section.databases').boundingBox();
+  const activity = await page.getByTestId('home.section.activity').boundingBox();
+  expect(activity && databases && activity.y >= databases.y + databases.height).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('home-640.png') });
 });
 

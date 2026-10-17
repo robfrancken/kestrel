@@ -42,6 +42,7 @@ const emit = defineEmits<{ click: [] }>();
     <div
       v-if="$slots.actions"
       class="absolute top-[calc(var(--spacing)*4+2px)] right-4 flex gap-1 opacity-0 group-focus-within/card:opacity-100 group-hover/card:opacity-100"
+      :data-testid="`${testid}.actions`"
     >
       <slot name="actions" />
     </div>

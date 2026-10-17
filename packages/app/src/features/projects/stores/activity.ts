@@ -44,7 +44,8 @@ export const useActivityStore = defineStore('projects.activity', () => {
     if (events.value.some((e) => e.id === event.id)) return;
     events.value = [event, ...events.value].sort(newestFirst).slice(0, HOME_ACTIVITY);
     const known = latest.value[event.projectId];
-    if (known === undefined || event.at > known) latest.value = { ...latest.value, [event.projectId]: event.at };
+    if (known === undefined || event.at > known)
+      latest.value = { ...latest.value, [event.projectId]: event.at };
   }
 
   function clear(): void {

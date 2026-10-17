@@ -51,7 +51,11 @@ function run(commandId: string): void {
           {{ t('shell.home.welcome.body') }}
         </p>
       </div>
-      <ol v-if="paths.length > 0" role="list" class="grid w-full grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3.5">
+      <ol
+        v-if="paths.length > 0"
+        role="list"
+        class="grid w-full grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3.5"
+      >
         <li
           v-for="(path, index) in paths"
           :key="path.key"
@@ -65,7 +69,9 @@ function run(commandId: string): void {
           <h3 class="text-[calc(var(--suite-ui-font-size)*14/13)] font-semibold">
             {{ t(`shell.home.welcome.${path.key}.title`) }}
           </h3>
-          <p class="text-text-2 text-data flex-1 leading-normal">{{ t(`shell.home.welcome.${path.key}.body`) }}</p>
+          <p class="text-text-2 text-data flex-1 leading-normal">
+            {{ t(`shell.home.welcome.${path.key}.body`) }}
+          </p>
           <CommonButton
             :variant="path.key === 'connect' ? 'default' : 'outline'"
             class="mt-1 self-start"

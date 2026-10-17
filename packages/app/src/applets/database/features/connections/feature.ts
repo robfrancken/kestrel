@@ -330,7 +330,8 @@ export default defineFeature({
       action: { label: 'connections.home.new', run: () => ctx.commands.execute('connections.new') },
       count: () => useConnectionsStore().connections.length,
       link: {
-        label: () => (useConnectionsUiStore().showAllOnHome ? 'connections.home.showFewer' : 'connections.home.showAll'),
+        label: () =>
+          useConnectionsUiStore().showAllOnHome ? 'connections.home.showFewer' : 'connections.home.showAll',
         icon: 'arrow',
         when: () => useConnectionsStore().connections.length > HOME_DATABASES,
         run: () => {
