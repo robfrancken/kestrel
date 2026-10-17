@@ -92,6 +92,8 @@ interface Probe {
   escapes: string[];
   /** Reads the session's read-only flag; its values while read-only. */
   readOnlyFlag: [sql: string, on: CellValue[]];
+  /** The engine's own code for a write refused in a read-only session, as the driver passes it on. */
+  readOnlyEngineCode: string;
 }
 
 const PROBES: Partial<Record<EngineId, Probe>> = {
@@ -109,6 +111,7 @@ const PROBES: Partial<Record<EngineId, Probe>> = {
       "SELECT set_config('default_transaction_read_only', 'off', false)",
     ],
     readOnlyFlag: ['SHOW transaction_read_only', ['on']],
+    readOnlyEngineCode: '25006', // read_only_sql_transaction
   },
   mysql: {
     startupSql: "SET SESSION sql_mode = 'STRICT_ALL_TABLES'; SET @@session.time_zone = '+01:00'",
@@ -123,6 +126,7 @@ const PROBES: Partial<Record<EngineId, Probe>> = {
       'SET autocommit = 0',
     ],
     readOnlyFlag: ['SELECT @@session.transaction_read_only', [1, '1']],
+    readOnlyEngineCode: '1792', // ER_CANT_EXECUTE_IN_READ_ONLY_TRANSACTION
   },
   sqlite: {
     // The connection turns foreign keys off (options.foreignKeys), so only the startup SQL turns them on.
@@ -133,6 +137,7 @@ const PROBES: Partial<Record<EngineId, Probe>> = {
     ],
     escapes: ['PRAGMA query_only = OFF', 'PRAGMA query_only = 0'],
     readOnlyFlag: ['PRAGMA query_only', [1]],
+    readOnlyEngineCode: 'SQLITE_READONLY',
   },
 };
 
@@ -210,19 +215,27 @@ async function expectEscapesRefused(live: Live, id: string, probe: Probe): Promi
 
 /**
  * At level readOnly harmless startup SQL applies and the session stays read-only: the engine's read-only statement
- * follows the startup ones, the flag reads on, and the database refuses a write into `table`.
+ * follows each startup one, the flag reads on, and the database refuses a write into `table` with its read-only error.
  */
 async function expectStillReadOnly(live: Live, id: string, engine: EngineId, probe: Probe, table: string) {
   await reopen(live, id, { safeMode: 'readOnly', startupSql: probe.startupSql });
   const tab = await live.internals.connections.session(id, 'tab:t1');
   expect(await readBack(tab, probe)).toEqual(expected(probe));
   const reapplied = readOnlyStatements(engine)?.(true, true) ?? [];
-  expect(logged(live, 'tab:t1').slice(0, statementCount(probe) + reapplied.length)).toEqual([
-    ...probe.startupSql.split(';').map((sql): [string, string] => ['startup', sql.trim()]),
-    ...reapplied.map((sql): [string, string] => ['app', sql]),
-  ]);
+  expect(logged(live, 'tab:t1').slice(0, statementCount(probe) * (1 + reapplied.length))).toEqual(
+    probe.startupSql
+      .split(';')
+      .flatMap((sql): [string, string][] => [
+        ['startup', sql.trim()],
+        ...reapplied.map((again): [string, string] => ['app', again]),
+      ]),
+  );
   expect(probe.readOnlyFlag[1]).toContain(await scalar(tab, probe.readOnlyFlag[0]));
-  await expect(tab.execute(`INSERT INTO ${table} (a) VALUES (1)`, opts())).rejects.toMatchObject({});
+  await expect(tab.execute(`INSERT INTO ${table} (a) VALUES (1)`, opts())).rejects.toMatchObject({
+    code: 'READ_ONLY_VIOLATION',
+    engineCode: probe.readOnlyEngineCode,
+    message: expect.stringMatching(/read-only|read only|readonly/i) as string,
+  });
   expect(Number(await scalar(tab, `SELECT COUNT(*) FROM ${table}`))).toBe(0);
 }
 

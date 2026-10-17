@@ -1,4 +1,4 @@
-import type { StatementKind } from '@suite/contracts';
+import { STARTUP_SQL_MAX_LENGTH, type StatementKind } from '@suite/contracts';
 
 import { classify } from './classify';
 import { splitStatements } from './split';
@@ -9,8 +9,6 @@ import type { SqlDialect } from './types';
 // startup statements may read or change session settings, nothing else.
 
 export const STARTUP_SQL_MAX_STATEMENTS = 20;
-/** Mirrors `STARTUP_SQL_MAX_LENGTH` in `@suite/contracts`. */
-const MAX_LENGTH = 10_000;
 
 export type StartupProblemReason =
   'tooLong' | 'tooManyStatements' | 'notAllowed' | 'disablesReadOnly' | 'changesServer' | 'switchesDatabase';
@@ -29,8 +27,9 @@ const SERVER_SCOPES = new Set(['GLOBAL', 'PERSIST', 'PERSIST_ONLY']);
 const isMySql = (dialect: SqlDialect): boolean => dialect === 'mysql' || dialect === 'mariadb';
 
 /** The words of a statement: no comments, no MySQL executable-comment markers, uppercased. Strings and quoted names
- *  keep their type, except MySQL backtick names: SET accepts them for variable names and scopes, so they count as
- *  words (backticks stripped, a doubled backtick unescaped). */
+ *  keep their type, except MySQL backtick and double-quoted names: SET accepts them for variable names and scopes, so
+ *  they count as words (quotes stripped, a doubled quote unescaped). Double quotes delimit names once a statement
+ *  before turns ANSI_QUOTES on, so a double-quoted string counts as a word too, which can only refuse more. */
 function words(sql: string, dialect: SqlDialect): { text: string; word: boolean }[] {
   return significant(tokenize(sql, dialect))
     .filter(
@@ -41,17 +40,18 @@ function words(sql: string, dialect: SqlDialect): { text: string; word: boolean 
         ),
     )
     .map((token) => {
-      if (isMySql(dialect) && token.type === 'quotedIdentifier' && token.text.startsWith('`'))
-        return { text: token.text.slice(1, -1).replaceAll('``', '`').toUpperCase(), word: true };
-      return {
-        text: token.text.toUpperCase(),
-        word: token.type !== 'string' && token.type !== 'quotedIdentifier',
-      };
+      const quote = token.text[0];
+      const quoted = token.type === 'string' || token.type === 'quotedIdentifier';
+      if (isMySql(dialect) && quoted && (quote === '`' || quote === '"')) {
+        const name = token.text.slice(1, -1).replaceAll(`${quote}${quote}`, quote);
+        return { text: name.toUpperCase(), word: true };
+      }
+      return { text: token.text.toUpperCase(), word: !quoted };
     });
 }
 
-/** Refusals on top of the classifier: it calls `USE`, `SET GLOBAL` and `SET autocommit` (which leaves every session
- *  inside a transaction) session statements; SQLite's `ATTACH` and
+/** Refusals on top of the classifier: it calls `USE`, `SET GLOBAL`, `SET autocommit` (which leaves every session
+ *  inside a transaction) and MariaDB's `SET STATEMENT … FOR <any statement>` session statements; SQLite's `ATTACH` and
  *  `load_extension` are `unknown` today, checked again here so a classifier change can't let them through. */
 function engineRefusal(sql: string, dialect: SqlDialect): StartupProblemReason | null {
   const list = words(sql, dialect).filter((token) => token.word);
@@ -59,6 +59,8 @@ function engineRefusal(sql: string, dialect: SqlDialect): StartupProblemReason |
   if (isMySql(dialect)) {
     if (first === 'USE') return 'switchesDatabase';
     if (first === 'SET') {
+      // `SET STATEMENT var = value FOR <statement>` runs a statement of any kind.
+      if (list[1]?.text === 'STATEMENT') return 'notAllowed';
       const server = list.some(
         (token) => SERVER_SCOPES.has(token.text) || /^@@(GLOBAL|PERSIST|PERSIST_ONLY)\b/.test(token.text),
       );
@@ -87,7 +89,7 @@ export function startupProblems(sql: string, dialect: SqlDialect): StartupProble
   const statements = splitStatements(sql, dialect).filter(
     (range) => significant(tokenize(range.text, dialect)).length > 0,
   );
-  if (sql.length > MAX_LENGTH) problems.push({ statement: null, reason: 'tooLong', kind: null });
+  if (sql.length > STARTUP_SQL_MAX_LENGTH) problems.push({ statement: null, reason: 'tooLong', kind: null });
   if (statements.length > STARTUP_SQL_MAX_STATEMENTS)
     problems.push({ statement: null, reason: 'tooManyStatements', kind: null });
   statements.forEach((range, at) => {

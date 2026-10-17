@@ -61,6 +61,19 @@ const REFUSED: [string, Engine[], StartupProblemReason][] = [
   ['SET /* x */ autocommit /* y */ = 0', MY, 'notAllowed'],
   ['/*!40101 SET autocommit = 0 */', MY, 'notAllowed'],
   ['SET NAMES utf8mb4, autocommit = 0', MY, 'notAllowed'],
+  // `SET STATEMENT … FOR` runs any statement with the settings changed for it (MariaDB).
+  ['SET STATEMENT max_statement_time=1 FOR DELETE FROM t', MY, 'notAllowed'],
+  ['SET STATEMENT max_statement_time=1 FOR DROP TABLE t', MY, 'notAllowed'],
+  ['SET STATEMENT max_statement_time=1 FOR INSERT INTO t VALUES (1)', MY, 'notAllowed'],
+  ['SET STATEMENT max_statement_time=1 FOR USE x', MY, 'notAllowed'],
+  ['SET STATEMENT max_statement_time=1 FOR SELECT 1', MY, 'notAllowed'],
+  ['set /* x */ statement max_statement_time=1 for select 1', MY, 'notAllowed'],
+  // Double-quoted names count as names: a statement before can turn ANSI_QUOTES on.
+  ['SET "autocommit" = 0', MY, 'notAllowed'],
+  ['SET @@session."autocommit" = 0', MY, 'notAllowed'],
+  ['SET "auto""commit" = 0, "AutoCommit" = 0', MY, 'notAllowed'],
+  ['SET @@"global".x = 1', MY, 'changesServer'],
+  ['SET @x = "global"', MY, 'changesServer'],
   ["ATTACH 'x' AS y", ['sqlite'], 'notAllowed'],
   ['SELECT "load_extension"(\'x\')', ['sqlite'], 'notAllowed'],
   ["ATTACH DATABASE 'x' AS y", ['sqlite'], 'notAllowed'],
@@ -97,6 +110,13 @@ describe('startupProblems', () => {
       { statement: 2, reason: 'notAllowed', kind: 'write' },
       { statement: 4, reason: 'notAllowed', kind: 'transaction' },
     ]);
+  });
+
+  it('refuses a double-quoted autocommit after a statement that turns ANSI_QUOTES on', () => {
+    for (const engine of MY)
+      expect(startupProblems(`SET sql_mode = 'ANSI_QUOTES'; SET "autocommit" = 0`, engine)).toEqual([
+        { statement: 2, reason: 'notAllowed', kind: 'session' },
+      ]);
   });
 
   it('reports every problem of a statement-level kind', () => {

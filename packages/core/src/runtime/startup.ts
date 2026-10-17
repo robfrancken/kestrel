@@ -103,8 +103,8 @@ export interface StartupRunOptions {
   signal: AbortSignal;
   /** Each statement that ran, whatever its outcome; nothing is recorded without it. */
   record?: (entry: StartupEntry) => void;
-  /** Statements to run after the startup ones, with origin `app` and unnumbered; asked once those ran. */
-  after?: () => readonly string[];
+  /** Statements to run after each startup statement, with origin `app` and unnumbered; asked after each one ran. */
+  afterEach?: () => readonly string[];
   now?: () => number;
 }
 
@@ -167,8 +167,8 @@ async function execute(
 /**
  * Runs `sql`'s startup statements on `driver` (§7.1, §7.3) and returns how many there were. At most 20, each one
  * checked before any runs; then each runs on the raw driver session, its rows read and dropped (more than 1,000 fail
- * it), then `after`'s statements, all within `timeoutSeconds`. A failure throws "Startup SQL, statement N: …" with the
- * original code; the caller closes the driver session.
+ * it), each followed by `afterEach`'s statements, all within `timeoutSeconds`. A failure throws "Startup SQL,
+ * statement N: …" with the original code; the caller closes the driver session.
  */
 export async function runStartupSql(
   driver: DriverSession,
@@ -201,8 +201,8 @@ export async function runStartupSql(
       } catch (error) {
         throw statementFailure(asSuiteError(error), at + 1);
       }
+      for (const after of options.afterEach?.() ?? []) await execute(driver, 'app', after, within, options);
     }
-    for (const statement of options.after?.() ?? []) await execute(driver, 'app', statement, within, options);
   } finally {
     clearTimeout(timeout);
   }
@@ -213,9 +213,10 @@ export async function runStartupSql(
  * The opener every runtime session goes through (§7.3). Each call connects, then runs the connection's startup SQL,
  * read from the store now so a saved change reaches only the sessions opened after it: every statement is checked by
  * the safety gate (origin `startup`) before any runs, then each runs within `connections.connectTimeoutSeconds`, as
- * one `console.entry`. At level readOnly the engine's read-only statements follow (defence in depth against a
- * classifier miss). A failure closes the driver session and throws "Startup SQL, statement N: …" with the original
- * code; the caller then applies the window's database and schema, so the user's explicit choice wins.
+ * one `console.entry`. At level readOnly the engine's read-only statements follow each one (defence in depth against
+ * a classifier miss: a statement can't lift its own transaction's read-only, so the next one can't write either). A
+ * failure closes the driver session and throws "Startup SQL, statement N: …" with the original code; the caller then
+ * applies the window's database and schema, so the user's explicit choice wins.
  */
 export function createSessionOpener(deps: SessionOpenerDeps): SessionOpener {
   const { config, descriptor, store, safety, events } = deps;
@@ -246,9 +247,9 @@ export function createSessionOpener(deps: SessionOpenerDeps): SessionOpener {
     // Read in the same tick as connect() builds its params: the mode this driver has.
     const openedReadOnly = deps.readOnly();
     const driver = await deps.connect(database, signal);
-    const sql = store.connections.get(config.id)?.startupSql ?? '';
-    if (sql.trim() === '') return driver;
     try {
+      const sql = store.connections.get(config.id)?.startupSql ?? '';
+      if (sql.trim() === '') return driver;
       await runStartupSql(driver, sql, {
         dialect: descriptor.createDialect(driver.server).sqlToolsDialect,
         check: admit(key),
@@ -256,7 +257,7 @@ export function createSessionOpener(deps: SessionOpenerDeps): SessionOpener {
         signal,
         record: (entry) => record(key, entry),
         // Logged like the managed session's own switch (managed-session.ts followReadOnly).
-        after: () => (deps.readOnly() ? (switchReadOnly?.(true, openedReadOnly) ?? []) : []),
+        afterEach: () => (deps.readOnly() ? (switchReadOnly?.(true, openedReadOnly) ?? []) : []),
         ...(deps.now ? { now: deps.now } : {}),
       });
       return driver;

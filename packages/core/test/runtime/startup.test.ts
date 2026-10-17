@@ -266,6 +266,39 @@ describe('startup SQL: read-only again afterwards', () => {
     ]);
   });
 
+  it('re-applies read-only after each startup statement, so none runs after one that lifted it', async () => {
+    // A statement the classifier misses (a quoted read-only setting, a function that sets it) can't lift its own
+    // transaction's read-only, so re-applying before the next statement keeps every one of them read-only.
+    for (const [engine, dialect, readOnly] of [
+      ['postgres', 'postgres', 'SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY'],
+      ['mysql', 'mysql', 'SET SESSION TRANSACTION READ ONLY'],
+      ['sqlite', 'sqlite', 'PRAGMA query_only = ON'],
+    ] as const) {
+      const env = setup({
+        engine,
+        dialect,
+        config: { safeMode: 'readOnly', startupSql: 'SET a = 1; SELECT 1 AS a; SET b = 2' },
+      });
+      await env.manager.open('conn-1', windowA);
+      expect(env.sessions[0]?.sql).toEqual([
+        'SET a = 1',
+        readOnly,
+        'SELECT 1 AS a',
+        readOnly,
+        'SET b = 2',
+        readOnly,
+      ]);
+      expect(env.logged('meta')).toEqual([
+        ['startup', 'SET a = 1'],
+        ['app', readOnly],
+        ['startup', 'SELECT 1 AS a'],
+        ['app', readOnly],
+        ['startup', 'SET b = 2'],
+        ['app', readOnly],
+      ]);
+    }
+  });
+
   it('re-applies query_only after the startup statements on a readOnly SQLite connection', async () => {
     const env = setup({
       engine: 'sqlite',
@@ -388,6 +421,21 @@ describe('startup SQL: failures', () => {
     expect(env.states().at(-1)).toBe('ready');
     failing = false;
     await expect(env.manager.session('conn-1', 'tab:x')).resolves.toBeDefined();
+  });
+
+  it('closes the driver session when reading the startup SQL throws', async () => {
+    const env = setup({ config: { startupSql: STARTUP } });
+    await env.manager.open('conn-1', windowA);
+    const opened = env.sessions.length;
+    const get = env.store.connections.get.bind(env.store.connections);
+    // The opener reads the startup SQL right after its driver connected.
+    vi.spyOn(env.store.connections, 'get').mockImplementation((id) => {
+      if (env.sessions.length > opened) throw new Error('store closed');
+      return get(id);
+    });
+    await expect(env.manager.session('conn-1', 'tab:x')).rejects.toBeDefined();
+    expect(env.sessions.length).toBeGreaterThan(opened);
+    expect(env.fake.server.openSessions()).toBe(1);
   });
 
   it('fails the whole opening when the meta session fails its startup SQL', async () => {
