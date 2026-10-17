@@ -48,7 +48,10 @@ export async function openConnection(
     // Cancelled after the core had opened it: cancelOpening's close takes it down, so the window never uses it.
     if (cancelled.has(attempt)) return false;
     connections.opened(info);
-    useWorkspaceStore().setActiveConnection(connectionId);
+    const workspace = useWorkspaceStore();
+    workspace.setActiveConnection(connectionId);
+    // Opening a connection shows it, even the one already behind Home; a reopen the app does on its own doesn't.
+    if (!background) workspace.home = false;
     if (showing()) ui.opening = null;
     // lastUsedAt changed: the recents strip reads it.
     void connections.refresh(ctx.core).catch(() => undefined);

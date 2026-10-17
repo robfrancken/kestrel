@@ -33,6 +33,18 @@ const CLOSED_STACK = 20;
 /** A plain copy of reactive workspace data (JSON by contract, spec 02 §1); structuredClone can't copy proxies. */
 export const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
+/** Each connection's tabs that `keep` accepts; its active tab stays when kept, else its first kept tab is active. */
+function keptTabs(saved: ConnectionTabs[], keep: (tab: TabState) => boolean): ConnectionTabs[] {
+  return saved.flatMap((bucket) => {
+    const tabs = bucket.tabs.filter((tab) => keep(tab));
+    if (tabs.length === 0) return [];
+    const activeTabId = tabs.some((tab) => tab.id === bucket.activeTabId)
+      ? bucket.activeTabId
+      : (tabs[0]?.id ?? null);
+    return [{ ...bucket, tabs, activeTabId }];
+  });
+}
+
 export const useWorkspaceStore = defineStore('workspace', () => {
   const windowId = ref('browser');
   const activeApplet = ref(DATABASE_APPLET);
@@ -47,6 +59,11 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const environmentTag = ref<EnvironmentTag | null>(null);
   /** "<Project> · <environment>" for the environment cue's pill, set with `environmentTag`. Not saved. */
   const scopeLabel = ref<string | null>(null);
+  /**
+   * Home is on screen in front of the active applet (home design §2); the applet's view stays as it was behind it. The
+   * shell shows it at start. Not saved.
+   */
+  const home = ref(false);
 
   /** The layout of the applet on screen; panels and the shell layout read and write it. */
   const layout = computed<PanelLayout>({
@@ -136,17 +153,21 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
 
   /**
-   * Replaces state with a loaded workspace. Without `restoreTabs`, keeps the layouts and applet data but no tabs.
-   * `known` lists the registered applets: an unknown saved `activeApplet` falls back to the first of them.
+   * Replaces state with a loaded workspace. Without `restoreTabs`, keeps the layouts and applet data, and only the tabs
+   * `keep` accepts (unsaved file text, database 1.x §6.1): no connection is active, so the window opens on the welcome
+   * view. `known` lists the registered applets: an unknown saved `activeApplet` falls back to the first of them.
    */
   function hydrate(
     state: WorkspaceState,
     restoreTabs: boolean,
     known: readonly string[] = [DATABASE_APPLET],
+    keep: (tab: TabState) => boolean = () => false,
   ): void {
     windowId.value = state.windowId;
     databaseLayout.value = { ...structuredClone(DEFAULT_LAYOUT), ...structuredClone(state.database.layout) };
-    connections.value = restoreTabs ? structuredClone(state.database.connections) : [];
+    connections.value = restoreTabs
+      ? structuredClone(state.database.connections)
+      : keptTabs(structuredClone(state.database.connections), keep);
     activeConnectionId.value = restoreTabs ? state.database.activeConnectionId : null;
     applets.value = structuredClone(state.applets);
     activeProject.value = state.activeProject ? { ...state.activeProject } : null;
@@ -177,6 +198,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     activeProject,
     environmentTag,
     scopeLabel,
+    home,
     layout,
     closed,
     activeBucket,

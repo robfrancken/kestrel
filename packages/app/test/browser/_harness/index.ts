@@ -27,13 +27,14 @@ export async function startMockApp(): Promise<MockApp> {
 }
 
 /**
- * Opens the app with a scenario and a clean mock (localStorage cleared), and waits for the shell. Records console
- * errors into `errors`. `settings` start in the mock's persisted settings, which fill the rest with defaults.
+ * Opens the app with a scenario and a clean mock (localStorage cleared), and waits for the shell. The app opens on Home
+ * (home design H4); unless `home` is set, this goes on to the database applet with ⌘⌥1, where most specs start. Records
+ * console errors into `errors`. `settings` start in the mock's persisted settings, which fill the rest with defaults.
  */
 export async function openApp(
   page: Page,
   app: MockApp,
-  options: { scenario?: string; errors?: string[]; settings?: Partial<Settings> } = {},
+  options: { scenario?: string; errors?: string[]; settings?: Partial<Settings>; home?: boolean } = {},
 ): Promise<void> {
   if (options.errors) {
     const errors = options.errors;
@@ -53,6 +54,14 @@ export async function openApp(
   );
   await page.reload();
   await expect(page.getByTestId('shell.root')).toBeVisible();
+  if (!options.home) await leaveHome(page);
+}
+
+/** Leaves Home, which the app opens on, for the first applet (⌘⌥1 / Ctrl+Alt+1); call it after a reload. */
+export async function leaveHome(page: Page): Promise<void> {
+  await expect(page.getByTestId('shell.home')).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+Alt+1');
+  await expect(page.getByTestId('shell.home')).toHaveCount(0);
 }
 
 /** Opens the command palette with its shortcut. */

@@ -6,11 +6,12 @@ import { contract } from './_harness';
 // app.* (spec 02 §5.1). Owner: WP 1.7; app.openInEditor (suite principles §5.3): F4 (WP 11.4).
 
 contract('app', ({ test }) => {
-  test('reports versions, platform, data directory and secret storage', async ({ core }) => {
+  test('reports versions, platform, data and home directories and secret storage', async ({ core }) => {
     const info = await core.app.info();
     expect(info.contractVersion).toBe(CONTRACT_VERSION);
     expect(['darwin', 'win32', 'linux']).toContain(info.platform);
     expect(info.dataDir).not.toBe('');
+    expect(info.homeDir).not.toBe('');
     expect(typeof info.secretStorage.weak).toBe('boolean');
   });
 

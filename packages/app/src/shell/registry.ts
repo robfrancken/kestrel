@@ -53,7 +53,8 @@ export interface Registry {
   welcomeViews: ReadonlyMap<string | null, AsyncComponentLoader>;
 }
 
-const byOrder = <T extends { order?: number; id: string }>(a: T, b: T): number =>
+/** Sorts contributions by `order`, then id. */
+export const byOrder = <T extends { order?: number; id: string }>(a: T, b: T): number =>
   (a.order ?? 0) - (b.order ?? 0) || a.id.localeCompare(b.id);
 
 const entryOf = (item: FeatureDefinition | FeatureEntry): FeatureEntry =>

@@ -20,6 +20,7 @@ import { createCustomThemes } from '../services/custom-themes';
 import { accentSource, applyAccent, applyTheme, builtinResolver, chainResolvers } from '../services/theme';
 import { createToasts } from '../services/toasts';
 import { appFeature } from './app-feature';
+import { createHomeSections, keepFocusAcrossHome, leaveHomeOnActivation, type HomeSections } from './home';
 import { autosaveWorkspace, loadWorkspace } from './persistence';
 import { buildRegistry, type FeatureEntry, type Registry } from './registry';
 import { useConnectionsStore } from './stores/connections';
@@ -69,6 +70,8 @@ export interface Shell {
   platform: ShellPlatform;
   /** Whether the command palette is open. */
   palette: Ref<boolean>;
+  /** Home's sections (home design §2). */
+  home: HomeSections;
   /** What every feature's `setup` receives. */
   featureContext: FeatureContext;
   workspace: ReturnType<typeof useWorkspaceStore>;
@@ -96,11 +99,14 @@ export function createShell(options: ShellOptions): Shell {
   });
 
   const applets = options.applets ?? [];
+  /** Shows an applet, leaving Home. */
   const switchApplet = (appletId: string): void => {
     if (!applets.some((a) => a.id === appletId))
       throw suiteError('NOT_FOUND', `Applet ${appletId} is not registered`);
+    workspace.home = false;
     workspace.setActiveApplet(appletId);
   };
+  const home = createHomeSections();
 
   // The registry needs the tab service, and the tab service needs the registry: the app feature reads them lazily.
   const registry = buildRegistry(
@@ -119,6 +125,10 @@ export function createShell(options: ShellOptions): Shell {
           ),
         applets,
         switchApplet,
+        isHome: () => workspace.home,
+        showHome: () => {
+          workspace.home = true;
+        },
         openExternal: (url) => platform.openExternal(url),
         // Called only once the shell is built, when a command runs.
         execute: (id, args) => commands.execute(id, args),
@@ -128,7 +138,23 @@ export function createShell(options: ShellOptions): Shell {
     applets,
   );
   const tabs: ShellTabs = createTabService(workspace, registry);
-  const panels: Shell['panels'] = createPanelService(workspace, registry);
+  // Showing a panel shows the applet it belongs to: it leaves Home.
+  const layoutPanels = createPanelService(workspace, registry);
+  const panels: Shell['panels'] = {
+    ...layoutPanels,
+    open: (panelId) => {
+      workspace.home = false;
+      layoutPanels.open(panelId);
+    },
+    toggle: (panelId) => {
+      workspace.home = false;
+      layoutPanels.toggle(panelId);
+    },
+    toggleLocation: (location) => {
+      workspace.home = false;
+      layoutPanels.toggleLocation(location);
+    },
+  };
   const context = createContextKeys(platform.platform, (id) => registry.commands.has(id));
   const commands = createCommands(registry, context.view, switchApplet);
   const services = createServiceRegistry({
@@ -174,6 +200,7 @@ export function createShell(options: ShellOptions): Shell {
     platform,
     i18n: { t },
     links,
+    home: { section: (definition) => home.section(definition) },
   };
 
   const disposers: (() => void)[] = [];
@@ -238,7 +265,11 @@ export function createShell(options: ShellOptions): Shell {
       platform.windowId,
       settings.get('startup.restoreTabs'),
       registry.applets.map((a) => a.id),
+      (tab) => registry.tabTypes.get(tab.type)?.restoreAlways?.(tab) ?? false,
     );
+    // The app opens on Home (home design H4), unless the window was opened for a connection.
+    workspace.home = (options.connectionId ?? null) === null;
+    disposers.push(leaveHomeOnActivation(workspace), keepFocusAcrossHome(workspace, document));
     disposers.push(autosaveWorkspace(core.client, workspace));
     disposers.push(core.onReconnected(() => void refreshFromCore().catch(() => undefined)));
     disposers.push(platform.onCoreRestart(() => core.reconnect()));
@@ -256,8 +287,10 @@ export function createShell(options: ShellOptions): Shell {
         context.set('connection.state', id === null ? null : (connections.states[id]?.state ?? 'closed'));
         context.set('connection.capabilities', info?.capabilities ?? null);
         context.set('safety.level', info?.safety.level ?? null);
-        context.set('tab.id', workspace.activeTab?.id ?? null);
-        context.set('tab.type', workspace.activeTab?.type ?? null);
+        // A tab hidden behind Home isn't the tab commands act on.
+        const tab = workspace.home ? null : workspace.activeTab;
+        context.set('tab.id', tab?.id ?? null);
+        context.set('tab.type', tab?.type ?? null);
       }),
     );
 
@@ -305,7 +338,8 @@ export function createShell(options: ShellOptions): Shell {
     );
     disposers.push(
       watch(
-        () => [keymap.value, JSON.stringify(context.view)],
+        // Home isn't a context key, but Go to Home's enabled state follows it.
+        () => [keymap.value, JSON.stringify(context.view), workspace.home],
         () => menu.schedule(),
         { immediate: true },
       ),
@@ -374,6 +408,7 @@ export function createShell(options: ShellOptions): Shell {
     services,
     platform,
     palette,
+    home,
     featureContext,
     workspace,
     connections,

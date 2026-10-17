@@ -3,7 +3,10 @@ import { defineStore } from 'pinia';
 import { shallowRef } from 'vue';
 
 // What the feature's overlay shows (components/ConnectionsOverlay.vue): the connection form and the known-hosts
-// manager. Prompts have their own store (composables/prompts.ts).
+// manager. Prompts have their own store (composables/prompts.ts). Also whether Home's Databases section shows them all.
+
+/** How many connections Home's Databases section shows before "Show all". */
+export const HOME_DATABASES = 12;
 
 export interface FormRequest {
   /** null = a new connection. */
@@ -36,6 +39,8 @@ export const useConnectionsUiStore = defineStore('connections.ui', () => {
   const form = shallowRef<FormRequest | null>(null);
   const knownHosts = shallowRef(false);
   const opening = shallowRef<OpeningState | null>(null);
+  /** Home's Databases section shows every connection, not the first HOME_DATABASES. */
+  const showAllOnHome = shallowRef(false);
 
   // Secrets handed to the next form (quick connect's password). A plain closure variable, not store state, read once.
   let handoff: Partial<Record<SecretKey, string>> | undefined;
@@ -53,5 +58,5 @@ export const useConnectionsUiStore = defineStore('connections.ui', () => {
     form.value = null;
   };
 
-  return { form, knownHosts, opening, openForm, closeForm, takeSecrets };
+  return { form, knownHosts, opening, showAllOnHome, openForm, closeForm, takeSecrets };
 });

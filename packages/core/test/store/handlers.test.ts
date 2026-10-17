@@ -1,5 +1,5 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 
 import {
@@ -675,12 +675,13 @@ describe('history, saved queries, workspace, drafts and UI state', () => {
 });
 
 describe('app', () => {
-  it('reports versions, the data directory and the secret status', async () => {
+  it('reports versions, the data and home directories and the secret status', async () => {
     expect(await h.call('app.info', undefined)).toMatchObject({
       contractVersion: CONTRACT_VERSION,
       platform: process.platform,
       arch: process.arch,
       dataDir: h.dir,
+      homeDir: homedir(),
       secretStorage: { available: true, backend: 'keychain', weak: false },
     });
   });

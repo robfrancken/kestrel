@@ -72,6 +72,11 @@ export interface TabTypeDefinition<P> {
   /** e.g. pending edits → ask. */
   canClose?(tab: TabOf<P>): boolean | Promise<boolean>;
   onClose?(tab: TabOf<P>): void | Promise<void>;
+  // Database 1.x §6.2 (WP 10.4): file-backed tabs.
+  /** Reactive. `modified` shows the tab strip's dot; `description` is its tooltip (a file's path). */
+  status?(tab: TabOf<P>): { modified: boolean; description?: string } | null;
+  /** `workspace.hydrate` keeps the tab even when `startup.restoreTabs` is off (unsaved file text). */
+  restoreAlways?(tab: TabOf<P>): boolean;
 }
 
 export interface CommandDefinition<A> {
@@ -214,6 +219,57 @@ export interface SettingsSectionDefinition {
   component?: AsyncComponentLoader;
 }
 
+/** A section header's link (Home's approved design): "All projects →", "Show all 14 →", "+ Add server". */
+export interface HomeSectionLink {
+  /** i18n key, or a reactive function returning one; it gets `{ count }` from the section's `count()`. */
+  label: string | (() => string);
+  /** `arrow` after the label goes somewhere or shows more; `add` before it creates something. */
+  icon: 'arrow' | 'add';
+  run(): unknown;
+  /** Reactive. False hides the link. Default: shown. */
+  when?(): boolean;
+}
+
+/**
+ * A section of Home (home design §2–§3), added by a feature's `setup` through `FeatureContext.home`. The shell draws its
+ * heading, count and link, and its empty line with its one action; the feature's component draws the rest.
+ */
+export interface HomeSectionDefinition {
+  /** Lowercase letters, digits and hyphens; test ids use it (`home.section.<id>`, `home.action.<id>`, `home.link.<id>`). */
+  id: string;
+  /** Position on Home: Projects 10, Databases 20, Recent activity 25 (beside Databases), Servers 30. */
+  order: number;
+  /** i18n key: the section's heading. */
+  title: string;
+  /** Receives one prop, `navigateAway: () => void`, which leaves Home for the applet behind it. Shown unless empty. */
+  component: AsyncComponentLoader;
+  /** Reactive. False hides the section (a section behind a hidden setting, or with nothing to show). Default: shown. */
+  when?(): boolean;
+  /**
+   * Reactive. True shows `emptyText` and `action` in place of the component; when every shown section is empty, Home
+   * shows its first-run welcome instead. Default: never empty.
+   */
+  empty?(): boolean;
+  /** i18n key of the line shown while the section is empty ("No Projects yet."). */
+  emptyText?: string;
+  /** The section's one action, a button in its empty line. `label` is an i18n key. */
+  action?: { label: string; run(): unknown };
+  /** Reactive. How many things the section holds, shown beside its heading unless 0. */
+  count?(): number;
+  /** A link at the end of the section's header. */
+  link?: HomeSectionLink;
+  /**
+   * True puts the section in the narrow column beside the section before it (Recent activity beside Databases); with
+   * nothing shown before it, or in a narrow window, it takes the whole width.
+   */
+  aside?: boolean;
+}
+
+export interface HomeService {
+  /** Adds a section to Home; returns the function that removes it. Throws INTERNAL on a duplicate or malformed id. */
+  section(definition: HomeSectionDefinition): () => void;
+}
+
 export interface FeatureContext {
   core: CoreClient;
   commands: CommandService;
@@ -227,6 +283,8 @@ export interface FeatureContext {
   i18n: { t(key: string, params?: Record<string, unknown>): string };
   /** Links to hand-offs (suite principles §5.2). */
   links: LinkService;
+  /** Home's sections (home design §2). */
+  home: HomeService;
 }
 
 export interface TabService {
@@ -378,6 +436,21 @@ export interface ActiveRow {
   foreignKeyLookup?(columnKey: string): ForeignKeyLookup | null;
   /** Foreign keys that point at this row's table; [] when none. */
   referencedBy?(): readonly RowReference[];
+  // Database 1.x §4.2 (WP 10.2): bulk edit.
+  /** Present when two or more rows are selected in an editable grid. */
+  bulk?: ActiveRowBulk;
+}
+
+/** The selected rows of an editable grid, edited together in row detail (database 1.x §4.2). */
+export interface ActiveRowBulk {
+  /** At most 10,000; rows marked for deletion are left out. */
+  readonly rows: readonly number[];
+  readonly skipped: { deleted: number; overLimit: number };
+  valueOf(columnKey: string): { same: true; value: CellValue } | { same: false };
+  /** 'unique': a primary key or single-column unique key, which can't take one value on several rows. */
+  blocked(columnKey: string): 'unique' | null;
+  /** Stages the values on every row, as one undo step. */
+  setValues(values: Record<string, EditValue>): void;
 }
 
 /** Searches the table a foreign key references, for the picker (database 1.x §3.3). */

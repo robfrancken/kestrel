@@ -46,6 +46,10 @@ async function openApp(page: Page, url: string): Promise<void> {
   await page.reload();
   await page.getByTestId('shell.root').waitFor();
   await page.waitForFunction(() => '__docs' in window);
+  // The app opens on Home; the scenes start from the database applet behind it.
+  await page.getByTestId('shell.home').waitFor();
+  await page.keyboard.press('ControlOrMeta+Alt+1');
+  await page.getByTestId('shell.home').waitFor({ state: 'detached' });
 }
 
 async function press(page: Page, testId: string, key = 'Enter'): Promise<void> {

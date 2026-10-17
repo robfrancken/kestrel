@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { openApp, startMockApp, type MockApp } from './_harness';
+import { leaveHome, type MockApp, openApp, startMockApp } from './_harness';
 
 // WP 2.1 acceptance criteria 1, 2 and 7 in a real browser on the mock core: the `huge` scenario's 10,000-table
 // schema loads in < 300 ms, scrolls with no long task over 50 ms and filters within 100 ms; a keyboard-only
@@ -159,6 +159,7 @@ test('keyboard-only walkthrough, the database switch survives a reload, light an
   // The choice survives a reload (the workspace keeps ConnectionTabs.database).
   await page.reload();
   await expect(page.getByTestId('shell.root')).toBeVisible();
+  await leaveHome(page);
   await openProdEu(page);
   await expect(page.getByTestId('explorer.header.database')).toContainText('postgres');
   expect(errors).toEqual([]);
