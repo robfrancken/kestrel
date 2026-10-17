@@ -27,4 +27,17 @@ describe('childEnvironment', () => {
     expect(childEnvironment({}, base, 'win32')).toEqual({ Path: 'p' });
     expect(childEnvironment({}, base, 'linux')).toEqual(base);
   });
+
+  it('on Windows, replaces an inherited variable whose name differs only in case', () => {
+    const base = { Path: 'C:\\Windows', Other: '1' };
+    expect(childEnvironment({ PATH: 'C:\\tools' }, base, 'win32')).toEqual({
+      Other: '1',
+      PATH: 'C:\\tools',
+    });
+  });
+
+  it('elsewhere, keeps variables that differ only in case', () => {
+    const base = { Path: '/a', Other: '1' };
+    expect(childEnvironment({ PATH: '/b' }, base, 'linux')).toEqual({ Path: '/a', Other: '1', PATH: '/b' });
+  });
 });

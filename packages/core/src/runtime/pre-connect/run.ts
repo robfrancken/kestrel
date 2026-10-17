@@ -1,0 +1,213 @@
+import type { ChildProcess } from 'node:child_process';
+import path from 'node:path';
+import type { Readable } from 'node:stream';
+
+import { suiteError, type SuiteErrorException } from '@suite/contracts';
+
+import { killProcessTree, spawnInGroup } from '#core/jobs/process-tree';
+import { redact } from '#core/server/logger';
+import { scrub } from '#core/transfer/tools/secrets';
+import { childEnvironment } from '#core/util/child-env';
+import { invocationEnvironment, type Invocation } from './command';
+import { outputSecrets } from './output';
+
+// Database 1.x §7.1 "Failures", §7.4 rows 6 and 9: running a resolved pre-connect command. No shell, stdin closed, a
+// timeout, cancel, and both outputs capped; the process tree is killed whenever the run ends early. Its stdout is a
+// credential: it leaves only as the result, never in an error (the detail is stderr, scrubbed and redacted).
+
+export type Spawn = typeof spawnInGroup;
+
+/** The most stdout read (more fails the run), and the stderr tail kept for the detail. */
+export const OUTPUT_CAP = 64 * 1024;
+/** How long the pipes may stay open after the program exits (a background child holding them). */
+export const PIPE_GRACE_MS = 500;
+/** The end of stderr given as the error's detail, in characters. */
+const DETAIL_LENGTH = 2048;
+
+export interface RunResult {
+  stdout: string;
+  exitCode: number;
+  durationMs: number;
+}
+
+export interface RunDeps {
+  /** Default `spawnInGroup`, so the tree can be killed. */
+  spawn?: Spawn;
+  signal: AbortSignal;
+  /** Scrubbed from the detail too, besides the output's lines and the variables' values (the user name…). */
+  scrubValues: readonly string[];
+  /** Default `killProcessTree`. */
+  kill?: (child: ChildProcess) => void;
+}
+
+/**
+ * The child's environment, lowest to highest: the inherited one without its secrets, `PATH` = the invocation's, then
+ * `invocationEnvironment` (what the approval covers). On Windows each layer replaces names that differ only in case.
+ */
+export function invocationChildEnvironment(
+  invocation: Invocation,
+  base: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+): NodeJS.ProcessEnv {
+  const withPath = childEnvironment({ PATH: invocation.pathEnv }, base, platform);
+  return childEnvironment(invocationEnvironment(invocation, platform), withPath, platform);
+}
+
+const failure = (
+  code: 'TOOL_NOT_FOUND' | 'TOOL_FAILED' | 'TIMEOUT' | 'CANCELLED',
+  message: string,
+  extras: { hint?: string; detail?: string; data?: Record<string, unknown> } = {},
+): SuiteErrorException =>
+  suiteError(code, message, { ...extras, data: { phase: 'preConnect', ...extras.data } });
+
+const cancelled = () => failure('CANCELLED', 'The pre-connect command was cancelled');
+
+/** A spawn failure, by its errno code only: Node's message and error carry the arguments. */
+function spawnFailure(name: string, code: string | undefined): SuiteErrorException {
+  if (code === 'ENOENT' || code === 'EACCES')
+    return failure('TOOL_NOT_FOUND', `${name} could not be started`, {
+      hint: "Check that the program exists and can be run, and that the command's folder exists.",
+    });
+  const errno = code && /^E[A-Z0-9]+$/.test(code) ? ` (${code})` : '';
+  return failure('TOOL_FAILED', `${name} could not be started${errno}`);
+}
+
+/**
+ * Runs `invocation` with `spawnInGroup(program, args, { shell: false, stdio: ['ignore', 'pipe', 'pipe'], cwd, env })`.
+ * Resolves on exit 0 with stdout (UTF-8). Rejects, each with `data.phase: 'preConnect'`: TIMEOUT after
+ * `timeoutMs`, CANCELLED when `signal` aborts (nothing is spawned if it already has), TOOL_FAILED for stdout over
+ * 64 kB or a non-zero exit (detail: the end of stderr, scrubbed), TOOL_NOT_FOUND when the program can't be started.
+ * Pipes still open 500 ms after the exit are closed (the tree killed) and what was read is used.
+ */
+export function runInvocation(invocation: Invocation, deps: RunDeps): Promise<RunResult> {
+  const { signal } = deps;
+  if (signal.aborted) return Promise.reject(cancelled());
+  const kill = deps.kill ?? killProcessTree;
+  const name = path.basename(invocation.program);
+  const started = performance.now();
+
+  let child: ChildProcess;
+  try {
+    child = (deps.spawn ?? spawnInGroup)(invocation.program, invocation.args, {
+      shell: false,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      cwd: invocation.cwd,
+      env: invocationChildEnvironment(invocation),
+    });
+  } catch {
+    // A synchronous throw (an invalid argument, an unexpected errno): its message can quote the arguments.
+    return Promise.reject(spawnFailure(name, undefined));
+  }
+
+  return new Promise<RunResult>((resolve, reject) => {
+    const stdout: Buffer[] = [];
+    let stdoutBytes = 0;
+    let stderr = Buffer.alloc(0);
+    let exit: { code: number | null; signal: NodeJS.Signals | null } | null = null;
+    let openPipes = 0;
+    let settled = false;
+    let killed = false;
+    let grace: NodeJS.Timeout | undefined;
+
+    const killTree = (): void => {
+      if (killed) return;
+      killed = true;
+      kill(child);
+    };
+    const settle = (): boolean => {
+      if (settled) return false;
+      settled = true;
+      clearTimeout(timeout);
+      clearTimeout(grace);
+      signal.removeEventListener('abort', onAbort);
+      // Nothing more is read (an early end, or a background child still holding the pipes).
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      return true;
+    };
+    const fail = (error: SuiteErrorException): void => {
+      if (settled) return;
+      killTree(); // a no-op if nothing started: killProcessTree needs a pid
+      settle();
+      reject(error);
+    };
+    const stdoutText = (): string => new TextDecoder().decode(Buffer.concat(stdout));
+
+    const finish = (): void => {
+      if (!exit || !settle()) return;
+      const { code, signal: exitSignal } = exit;
+      if (code === 0) {
+        resolve({ stdout: stdoutText(), exitCode: 0, durationMs: Math.round(performance.now() - started) });
+        return;
+      }
+      const secrets = [...outputSecrets(stdoutText()), ...deps.scrubValues, ...Object.values(invocation.env)];
+      // Longest first, so a value that contains another is masked whole.
+      const scrubbed = scrub(
+        new TextDecoder().decode(stderr),
+        [...new Set(secrets)].sort((a, b) => b.length - a.length),
+      );
+      // Redacted before it's cut, so a URL's credentials are still recognised as such.
+      const detail = (redact(scrubbed) as string).slice(-DETAIL_LENGTH);
+      const data = exitSignal === null ? { exitCode: code } : { exitCode: code, signal: exitSignal };
+      reject(
+        failure(
+          'TOOL_FAILED',
+          `${name} failed (${exitSignal === null ? `exit code ${code}` : `signal ${exitSignal}`})`,
+          detail ? { detail, data } : { data },
+        ),
+      );
+    };
+
+    const onAbort = (): void => fail(cancelled());
+    signal.addEventListener('abort', onAbort, { once: true });
+    const timeout = setTimeout(
+      () =>
+        fail(
+          failure('TIMEOUT', `${name} didn't finish within ${invocation.timeoutMs / 1000} s`, {
+            hint: "Raise the pre-connect command's timeout, or check that it doesn't wait for input.",
+          }),
+        ),
+      invocation.timeoutMs,
+    );
+
+    const watch = (stream: Readable | null, onData: (chunk: Buffer) => void): void => {
+      if (!stream) return;
+      openPipes++;
+      stream.on('data', (chunk: Buffer) => {
+        if (!settled) onData(chunk);
+      });
+      // A read error ends the pipe like a close; it's reported by the exit code, if at all.
+      stream.on('error', () => undefined);
+      stream.once('close', () => {
+        openPipes--;
+        if (openPipes === 0) finish();
+      });
+    };
+    watch(child.stdout, (chunk) => {
+      stdoutBytes += chunk.length;
+      if (stdoutBytes > OUTPUT_CAP) fail(failure('TOOL_FAILED', `${name} printed more than 64 kB`));
+      else stdout.push(chunk);
+    });
+    watch(child.stderr, (chunk) => {
+      stderr = Buffer.concat([stderr, chunk]);
+      if (stderr.length > OUTPUT_CAP) stderr = stderr.subarray(stderr.length - OUTPUT_CAP);
+    });
+
+    // Only a spawn failure: the tree is killed with process.kill, never child.kill, and there's no IPC.
+    child.on('error', (error: NodeJS.ErrnoException) => {
+      if (!exit) fail(spawnFailure(name, error.code));
+    });
+    child.once('exit', (code: number | null, exitSignal: NodeJS.Signals | null) => {
+      if (settled) return; // killed after a timeout, a cancel or too much output
+      exit = { code, signal: exitSignal };
+      // The program is done: no timeout now, only the grace period for its pipes.
+      clearTimeout(timeout);
+      if (openPipes === 0) finish();
+      else
+        grace = setTimeout(() => {
+          killTree();
+          finish();
+        }, PIPE_GRACE_MS);
+    });
+  });
+}
