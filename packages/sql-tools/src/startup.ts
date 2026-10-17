@@ -28,7 +28,9 @@ const SERVER_SCOPES = new Set(['GLOBAL', 'PERSIST', 'PERSIST_ONLY']);
 
 const isMySql = (dialect: SqlDialect): boolean => dialect === 'mysql' || dialect === 'mariadb';
 
-/** The words of a statement: no comments, no MySQL executable-comment markers, uppercased; strings and quoted names keep their type. */
+/** The words of a statement: no comments, no MySQL executable-comment markers, uppercased. Strings and quoted names
+ *  keep their type, except MySQL backtick names: SET accepts them for variable names and scopes, so they count as
+ *  words (backticks stripped, a doubled backtick unescaped). */
 function words(sql: string, dialect: SqlDialect): { text: string; word: boolean }[] {
   return significant(tokenize(sql, dialect))
     .filter(
@@ -38,10 +40,14 @@ function words(sql: string, dialect: SqlDialect): { text: string; word: boolean 
           (token.text.startsWith('/*!') || token.text.startsWith('/*M!') || token.text === '*/')
         ),
     )
-    .map((token) => ({
-      text: token.text.toUpperCase(),
-      word: token.type !== 'string' && token.type !== 'quotedIdentifier',
-    }));
+    .map((token) => {
+      if (isMySql(dialect) && token.type === 'quotedIdentifier' && token.text.startsWith('`'))
+        return { text: token.text.slice(1, -1).replaceAll('``', '`').toUpperCase(), word: true };
+      return {
+        text: token.text.toUpperCase(),
+        word: token.type !== 'string' && token.type !== 'quotedIdentifier',
+      };
+    });
 }
 
 /** Refusals on top of the classifier: it calls `USE`, `SET GLOBAL` and `SET autocommit` (which leaves every session
