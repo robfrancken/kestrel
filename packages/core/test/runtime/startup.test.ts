@@ -12,7 +12,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createConnectionManager } from '#core/runtime/connection-manager';
 import { runtimeInternals } from '#core/runtime/internals';
 import { createPromptManager } from '#core/runtime/prompts';
-import { createSafetyGate } from '#core/runtime/safety';
+import { createSafetyGate, engineDialect } from '#core/runtime/safety';
 import { createSecretBroker } from '#core/runtime/secrets';
 import { STARTUP_MAX_ROWS } from '#core/runtime/startup';
 import { createDriverRegistry } from '#core/server/drivers';
@@ -106,7 +106,7 @@ function setup(options: SetupOptions = {}) {
   // As runtime/index.ts wires it: the dialect of the connection's driver.
   const safety = createSafetyGate({
     store,
-    dialectOf: (config) => drivers.get(config.engine).createDialect(null).sqlToolsDialect,
+    dialectOf: (config) => engineDialect(drivers, config.engine),
   });
   if (options.check) safety.check = options.check;
   const checks = vi.spyOn(safety, 'check');

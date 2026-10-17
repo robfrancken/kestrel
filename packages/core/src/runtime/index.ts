@@ -15,7 +15,7 @@ import { createPromptManager } from './prompts';
 import { createProtection } from './protection';
 import { createQueryRunner } from './query/runner';
 import { createResultStore } from './results/store';
-import { createSafetyGate, dialectFromEngine } from './safety';
+import { createSafetyGate, engineDialect } from './safety';
 import { createSchemaService } from './schema/service';
 import { createSecretBroker } from './secrets';
 import { defaultSshApi, type SshApi } from './ssh-api';
@@ -56,14 +56,7 @@ export function createRuntime(deps: RuntimeDeps, overrides: RuntimeOverrides = {
   const safety = createSafetyGate({
     store,
     floors: protection,
-    // No driver for the engine (UNSUPPORTED): the gate's own fallback.
-    dialectOf: (config) => {
-      try {
-        return drivers.get(config.engine).createDialect(null).sqlToolsDialect;
-      } catch {
-        return dialectFromEngine(config);
-      }
-    },
+    dialectOf: (config) => engineDialect(drivers, config.engine),
     ...now,
   });
   const connections = createConnectionManager({

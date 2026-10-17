@@ -17,7 +17,7 @@ import { v7 as uuidv7 } from 'uuid';
 import { removeTargetLinks } from '../projects/service';
 import { preConnectProblems } from '../runtime/pre-connect';
 import { egressOf, runtimeInternals } from '../runtime/internals';
-import { dialectFromEngine } from '../runtime/safety';
+import { engineDialect } from '../runtime/safety';
 import { defineHandlers, type HandlerContext } from '../server/handlers';
 import type { CoreServices } from '../services';
 import type { AppStore } from '../store/types';
@@ -76,13 +76,7 @@ const endpointChanged = (
  */
 function validateRunnable(services: CoreServices, draft: ConnectionDraft): void {
   if (draft.startupSql?.trim()) {
-    let dialect;
-    try {
-      dialect = services.drivers.get(draft.engine).createDialect(null).sqlToolsDialect;
-    } catch {
-      dialect = dialectFromEngine({ engine: draft.engine } as ConnectionConfig);
-    }
-    const problems = startupProblems(draft.startupSql, dialect);
+    const problems = startupProblems(draft.startupSql, engineDialect(services.drivers, draft.engine));
     if (problems.length > 0)
       throw suiteError('INVALID_INPUT', 'Startup SQL may only change session settings or read', {
         data: { field: 'startupSql', problems },

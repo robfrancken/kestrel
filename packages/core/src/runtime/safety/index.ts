@@ -3,12 +3,13 @@ import {
   SuiteErrorException,
   type ConfirmationRequired,
   type ConnectionConfig,
+  type EngineId,
   type StatementSummary,
 } from '@suite/contracts';
 import type { SqlDialect } from '@suite/driver-api';
 import { classify, splitStatements } from '@suite/sql-tools';
 
-import type { SafetyGate } from '#core/services';
+import type { DriverRegistry, SafetyGate } from '#core/services';
 import type { AppStore } from '#core/store/types';
 import { effectiveLevel } from '../levels';
 import type { Protection } from '../protection';
@@ -37,8 +38,17 @@ const invalid = (): SuiteErrorException =>
 const ENGINE_DIALECTS: readonly SqlDialect[] = ['postgres', 'mysql', 'mariadb', 'sqlite'];
 
 /** The dialect for an engine without a driver at hand: the engine id for the known engines, else generic. */
-export const dialectFromEngine = (config: ConnectionConfig): SqlDialect =>
+export const dialectFromEngine = (config: Pick<ConnectionConfig, 'engine'>): SqlDialect =>
   ENGINE_DIALECTS.find((d) => d === config.engine) ?? 'generic';
+
+/** The dialect of an engine's driver; `dialectFromEngine`'s when no driver provides the engine (UNSUPPORTED). */
+export function engineDialect(drivers: Pick<DriverRegistry, 'get'>, engine: EngineId): SqlDialect {
+  try {
+    return drivers.get(engine).createDialect(null).sqlToolsDialect;
+  } catch {
+    return dialectFromEngine({ engine });
+  }
+}
 
 export function createSafetyGate(deps: {
   store: AppStore;

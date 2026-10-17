@@ -1,8 +1,10 @@
 import type { ConfirmationRequired, ConnectionConfig } from '@suite/contracts';
+import { createFakeDriver } from '@suite/driver-api';
 import { describe, expect, it } from 'vitest';
 
 import { createMemoryStore } from '#core/index';
-import { createSafetyGate, summarize } from '#core/runtime/safety';
+import { createSafetyGate, engineDialect, summarize } from '#core/runtime/safety';
+import { createDriverRegistry } from '#core/server/drivers';
 import { connectionConfig } from '../runtime/fakes';
 
 // The safety gate (spec 01 §4.5, 02 §6.3; acceptance criterion 2): check, confirmationFor and their tokens.
@@ -203,5 +205,18 @@ describe('origin startup', () => {
     });
     await expect(run({}, 'mariadb')).rejects.toMatchObject({ code: 'READ_ONLY_VIOLATION' });
     await expect(run({}, 'fake')).resolves.toEqual({ allowed: true });
+  });
+
+  it("engineDialect: the engine's driver's dialect, else the engine id's, else generic", () => {
+    const fake = createFakeDriver({ engine: 'fake' });
+    const drivers = createDriverRegistry([
+      {
+        ...fake.descriptor,
+        createDialect: (server) => ({ ...fake.descriptor.createDialect(server), sqlToolsDialect: 'mysql' }),
+      },
+    ]);
+    expect(engineDialect(drivers, 'fake')).toBe('mysql');
+    expect(engineDialect(drivers, 'mariadb')).toBe('mariadb');
+    expect(engineDialect(drivers, 'oracle')).toBe('generic');
   });
 });
