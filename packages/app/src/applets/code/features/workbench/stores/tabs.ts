@@ -214,14 +214,19 @@ export const useWorkbenchTabsStore = defineStore('code.tabs', () => {
             );
         },
       ),
-      // A rename shows in its tab.
+      // A rename shows in its tab. Only a changed title writes the tabs, so loading the list never saves the window.
       watch(
         () => scratchpads.list,
         () => {
-          tabs.value = tabs.value.map((tab) => {
+          const renamed = (tab: WorkbenchTab): string | null => {
             const title = scratchpads.title(tab.ref);
-            return title && title !== tab.title ? { ...tab, title } : tab;
-          });
+            return title && title !== tab.title ? title : null;
+          };
+          if (tabs.value.some((tab) => renamed(tab) !== null))
+            tabs.value = tabs.value.map((tab) => {
+              const title = renamed(tab);
+              return title === null ? tab : { ...tab, title };
+            });
         },
       ),
     ];

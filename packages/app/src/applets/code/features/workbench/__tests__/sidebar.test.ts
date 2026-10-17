@@ -152,4 +152,11 @@ describe('the workbench with nothing open', () => {
     expect(useWorkbenchTabsStore().tabs.map((tab) => tab.title)).toEqual(['users', 'top-customers.php']);
     expect(useWorkbenchTabsStore().active?.title).toBe('top-customers.php');
   });
+
+  it('leaves the window’s saved state alone when the scratchpads load and nothing changed', async () => {
+    app = await mountCode();
+    await until(() => useScratchpadsStore().list.personal.length > 0);
+    await settle();
+    expect(app.shell.workspace.applets['code']).toBeUndefined();
+  });
 });
