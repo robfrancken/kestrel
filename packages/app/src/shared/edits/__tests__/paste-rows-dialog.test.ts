@@ -96,6 +96,23 @@ describe('PasteRowsDialog', () => {
     expect(byTestId('edits.pasteRows.preview')?.querySelectorAll('thead th')).toHaveLength(1);
   });
 
+  it('offers only columns an insert can set', async () => {
+    const wrapper = mount(PasteRowsDialog, {
+      props: {
+        open: true,
+        text: 'Ada\t1\n',
+        visible: [...VISIBLE, { key: 'total', name: 'total', kind: 'number', nullable: true, editable: false }],
+        table: 'people',
+        labels: LABELS,
+      },
+      attachTo: document.body,
+    });
+    wrappers.push(wrapper);
+    await settle();
+    const options = [...(byTestId('edits.pasteRows.map.0') as HTMLSelectElement).options].map((o) => o.value);
+    expect(options).toEqual(['', 'id', 'name', 'score']);
+  });
+
   it('accepts with Enter and emits the plan; Cancel emits cancel', async () => {
     const wrapper = await open('name\nAda\nGrace\n');
     byTestId('edits.pasteRows.map.0')?.dispatchEvent(

@@ -57,10 +57,16 @@ watch(
 
 const ready = computed(() => (plan.value.status === 'ready' ? plan.value : null));
 const count = computed(() =>
-  plan.value.status === 'ready' ? plan.value.rows.length : plan.value.status === 'tooMany' ? plan.value.rows : 0,
+  plan.value.status === 'ready'
+    ? plan.value.rows.length
+    : plan.value.status === 'tooMany'
+      ? plan.value.rows
+      : 0,
 );
 const addable = computed(() => (ready.value ? addableRows(ready.value).length : 0));
 const byKey = computed(() => new Map(props.visible.map((c) => [c.key, c])));
+/** The columns a select offers: an insert can't set a generated column. */
+const insertable = computed(() => props.visible.filter((c) => c.editable !== false));
 const nameOf = (key: string | null): string => (key === null ? '' : (byKey.value.get(key)?.name ?? key));
 const mapped = computed(() => ready.value?.columns.filter((m) => m.target !== null) ?? []);
 const previewRows = computed(() => ready.value?.rows.slice(0, PREVIEW_ROWS) ?? []);
@@ -118,7 +124,9 @@ function onOpenFocus(event: Event): void {
       @keydown="onKeydown"
     >
       <CommonDialogHeader>
-        <CommonDialogTitle data-testid="edits.pasteRows.title">{{ labels.title(count, table) }}</CommonDialogTitle>
+        <CommonDialogTitle data-testid="edits.pasteRows.title">{{
+          labels.title(count, table)
+        }}</CommonDialogTitle>
         <CommonDialogDescription>{{ labels.description }}</CommonDialogDescription>
       </CommonDialogHeader>
 
@@ -163,7 +171,7 @@ function onOpenFocus(event: Event): void {
                 @change="(e: Event) => setTarget(mapping.index, (e.target as HTMLSelectElement).value)"
               >
                 <CommonNativeSelectOption value="">{{ labels.skip }}</CommonNativeSelectOption>
-                <CommonNativeSelectOption v-for="column in visible" :key="column.key" :value="column.key">
+                <CommonNativeSelectOption v-for="column in insertable" :key="column.key" :value="column.key">
                   {{ column.name }}
                 </CommonNativeSelectOption>
               </CommonNativeSelect>
@@ -218,7 +226,13 @@ function onOpenFocus(event: Event): void {
         <CommonButton variant="ghost" data-testid="edits.pasteRows.cancel" @click="emit('cancel')">
           {{ labels.cancel }}
         </CommonButton>
-        <CommonButton v-if="ready" ref="add" :disabled="addable === 0" data-testid="edits.pasteRows.add" @click="accept">
+        <CommonButton
+          v-if="ready"
+          ref="add"
+          :disabled="addable === 0"
+          data-testid="edits.pasteRows.add"
+          @click="accept"
+        >
           {{ labels.add(addable) }}
         </CommonButton>
       </CommonDialogFooter>
