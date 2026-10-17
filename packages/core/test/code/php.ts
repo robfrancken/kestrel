@@ -1,5 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import type { CodeRunEvent } from '@suite/contracts';
 
@@ -9,13 +11,38 @@ import { createStreamParser } from '#core/applets/code/stream';
 // Test helper for the PHP loader (run-code design §7): pipes a built script to the local `php` and parses what it
 // prints with the run's stream parser, like the local runner does.
 
-let cachedHasPhp: boolean | undefined;
+let cachedPhp: string | null | undefined;
 
-/** Whether a `php` binary is on PATH. */
-export function hasPhp(): boolean {
-  cachedHasPhp ??= spawnSync('php', ['-r', 'echo PHP_VERSION;'], { stdio: 'ignore' }).status === 0;
-  return cachedHasPhp;
+/**
+ * The local `php` these tests can run against, as its PHP_BINARY, or null when there isn't one. It must run a script
+ * from a fresh temp folder, as the loader's runs do, and report a binary that exists on this machine. A containerised
+ * wrapper such as lerd's `php` fails both, so the PHP suites skip under it instead of failing.
+ */
+export function usablePhp(): string | null {
+  if (cachedPhp !== undefined) return cachedPhp;
+  const folder = mkdtempSync(join(tmpdir(), 'suite-php-probe-'));
+  try {
+    const file = join(folder, 'probe.php');
+    writeFileSync(file, '<?php echo PHP_BINARY;');
+    const run = spawnSync('php', [file], { encoding: 'utf8', timeout: 10_000 });
+    const binary = run.status === 0 ? run.stdout.trim() : '';
+    cachedPhp = binary !== '' && existsSync(binary) ? binary : null;
+  } catch {
+    cachedPhp = null;
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+  return cachedPhp;
 }
+
+/** Whether there is a usable local `php` (see usablePhp). */
+export function hasPhp(): boolean {
+  return usablePhp() !== null;
+}
+
+/** Why the PHP suites skip, for their console notice. */
+export const NO_PHP_NOTICE =
+  'no usable local php (none on PATH, or one that cannot run a script from a temp folder, such as a containerised wrapper)';
 
 export interface ScriptRun {
   events: CodeRunEvent[];

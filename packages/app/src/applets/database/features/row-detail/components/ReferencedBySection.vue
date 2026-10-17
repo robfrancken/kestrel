@@ -65,7 +65,7 @@ const rows = (n: number) => t('rowDetail.referencedBy.rows', { count: new Intl.N
     class="flex flex-col gap-1 px-3 py-2"
     data-testid="rowDetail.referencedBy"
   >
-    <h3 class="text-muted-foreground text-xs font-medium">{{ t('rowDetail.referencedBy.title') }}</h3>
+    <h3 class="text-text-2 text-xs font-medium">{{ t('rowDetail.referencedBy.title') }}</h3>
     <ul class="flex flex-col gap-1">
       <li
         v-for="{ reference, state } in entries"
@@ -81,7 +81,7 @@ const rows = (n: number) => t('rowDetail.referencedBy.rows', { count: new Intl.N
         }}</span>
         <span
           v-if="state?.status === 'counting'"
-          class="text-muted-foreground flex items-center gap-1"
+          class="text-text-2 flex items-center gap-1"
           role="status"
           :data-testid="`${testId(reference)}.counting`"
         >
@@ -97,7 +97,7 @@ const rows = (n: number) => t('rowDetail.referencedBy.rows', { count: new Intl.N
         >
         <span
           v-else-if="state?.status === 'failed'"
-          class="text-destructive truncate"
+          class="text-danger truncate"
           role="alert"
           :title="state.message"
           :data-testid="`${testId(reference)}.error`"

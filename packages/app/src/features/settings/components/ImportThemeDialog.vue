@@ -83,8 +83,12 @@ async function save(overwrite: boolean): Promise<void> {
   <CommonDialog :open="true" @update:open="(open: boolean) => !open && emit('close')">
     <CommonDialogContent class="sm:max-w-lg" data-testid="settings.themes.importDialog">
       <CommonDialogHeader>
-        <CommonDialogTitle>{{ t('settings.themes.importDialog.title') }}</CommonDialogTitle>
-        <CommonDialogDescription>{{ t('settings.themes.importDialog.description') }}</CommonDialogDescription>
+        <CommonDialogTitle class="text-title">{{
+          t('settings.themes.importDialog.title')
+        }}</CommonDialogTitle>
+        <CommonDialogDescription class="text-text-2">{{
+          t('settings.themes.importDialog.description')
+        }}</CommonDialogDescription>
       </CommonDialogHeader>
       <div class="flex gap-4">
         <div class="flex w-40 shrink-0 flex-col gap-1">
@@ -142,12 +146,12 @@ async function save(overwrite: boolean): Promise<void> {
           :problems="result.problems"
           testid="settings.themes.importDialog.problemList"
         />
-        <p v-else class="text-muted-foreground text-xs">{{ t('settings.themes.importDialog.noProblems') }}</p>
+        <p v-else class="text-text-2 text-xs">{{ t('settings.themes.importDialog.noProblems') }}</p>
       </div>
-      <p v-if="existing" role="alert" class="text-sm">
+      <p v-if="existing" role="alert" class="bg-warning-soft text-warning rounded-md p-2 text-sm">
         {{ t('settings.themes.importDialog.exists', { file: existing }) }}
       </p>
-      <p v-if="error" role="alert" class="text-destructive text-sm">{{ error }}</p>
+      <p v-if="error" role="alert" class="bg-danger-soft text-danger rounded-md p-2 text-sm">{{ error }}</p>
       <CommonDialogFooter>
         <CommonButton
           variant="outline"
@@ -167,6 +171,7 @@ async function save(overwrite: boolean): Promise<void> {
         </CommonButton>
         <CommonButton
           v-else
+          variant="default"
           :disabled="busy"
           data-testid="settings.themes.importDialog.save"
           @click="save(false)"

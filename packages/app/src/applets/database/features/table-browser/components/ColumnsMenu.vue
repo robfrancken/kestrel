@@ -44,7 +44,7 @@ const columns = computed(() => props.controller.columns.view.value.columns);
       data-testid="tableBrowser.columns.menu"
     >
       <CommonDropdownMenuLabel>{{ t('tableBrowser.columns.show') }}</CommonDropdownMenuLabel>
-      <p v-if="columns.length === 0" class="text-muted-foreground px-2 py-1 text-xs">
+      <p v-if="columns.length === 0" class="text-text-2 px-2 py-1 text-xs">
         {{ t('tableBrowser.columns.empty') }}
       </p>
       <CommonDropdownMenuCheckboxItem

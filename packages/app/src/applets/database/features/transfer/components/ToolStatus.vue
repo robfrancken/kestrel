@@ -21,7 +21,7 @@ function describe(tool: ToolStatus): string {
 
 <template>
   <ul
-    class="grid min-w-0 gap-1.5 rounded-md border p-2 text-sm"
+    class="grid min-w-0 gap-1.5 border-line bg-surface-1 rounded-xl border p-2 text-sm"
     data-testid="transfer.tools"
     :aria-label="t('transfer.tools.title')"
   >

@@ -10,6 +10,7 @@ import {
   waitFor,
   type TestApp,
 } from '#app/shell/__tests__/harness';
+import { confirmingVariants } from '#app/shared/components/__tests__/buttons';
 import { SHELL_KEY } from '#app/shell/use-shell';
 import feature from '../feature';
 import catalog from '../locales/en.json';
@@ -98,6 +99,7 @@ describe('Safety settings section', () => {
     await waitFor('safety.lower.dialog');
     expect(text('safety.lower.heading')).toBe('Lower the default safe mode for production connections?');
     expect(byTestId('safety.lower.typedName')).toBeNull();
+    expect(confirmingVariants(byTestId('safety.lower.dialog'))).toEqual(['destructive']);
     (await waitFor('safety.lower.cancel')).click();
     await settle(20);
     expect(a.shell.settings.get('safety.defaultLevels').production).toBe('confirmWrites');

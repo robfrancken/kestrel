@@ -249,9 +249,13 @@ const toolAlert = computed(() => {
             @click="ui.close()"
             >{{ t('transfer.cancel') }}</CommonButton
           >
-          <CommonButton type="submit" :disabled="!canStart" data-testid="transfer.backup.start">{{
-            t('transfer.backup.start')
-          }}</CommonButton>
+          <CommonButton
+            type="submit"
+            variant="default"
+            :disabled="!canStart"
+            data-testid="transfer.backup.start"
+            >{{ t('transfer.backup.start') }}</CommonButton
+          >
         </CommonDialogFooter>
       </form>
     </CommonDialogContent>

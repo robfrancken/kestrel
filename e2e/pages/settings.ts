@@ -102,14 +102,14 @@ export class Settings {
     await this.page.getByTestId('settings.privacy.copyDiagnostics').click();
   }
 
-  /** A theme's card radio in Settings → General (theming design §3, §5), e.g. `nord` or `custom:midnight`. */
+  /** A theme's card radio in Settings → Appearance (theming design §3, §5), e.g. `nord` or `custom:midnight`. */
   themeCard(id: string): Locator {
     return this.page.getByTestId(`settings.themes.card.${id}`);
   }
 
   /** Imports a VS Code theme through the preview dialog; the file dialog must be stubbed to answer the file. */
   async importTheme(): Promise<void> {
-    await this.section('general');
+    await this.section('appearance');
     await this.page.getByTestId('settings.themes.import').click();
     const dialog = this.page.getByTestId('settings.themes.importDialog');
     await expect(dialog).toBeVisible();

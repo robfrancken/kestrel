@@ -32,7 +32,7 @@ function remove(index: number): void {
 
 <template>
   <div :id="id" class="flex flex-col gap-2" :data-testid="testid">
-    <p v-if="rows.length === 0" class="text-muted-foreground text-xs" :data-testid="`${base}.empty`">
+    <p v-if="rows.length === 0" class="text-text-2 text-xs" :data-testid="`${base}.empty`">
       {{ t('settings.record.empty') }}
     </p>
     <div v-for="(row, index) in rows" :key="index" class="flex items-center gap-2">

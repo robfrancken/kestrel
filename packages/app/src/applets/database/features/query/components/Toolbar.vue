@@ -61,7 +61,7 @@ function onSchema(value: string): void {
 <template>
   <CommonTooltipProvider :delay-duration="400">
     <div
-      class="flex h-9 shrink-0 items-center gap-1 border-b px-2"
+      class="border-line flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b px-3 py-1"
       role="toolbar"
       :aria-label="t('query.toolbar.label')"
       data-testid="query.toolbar"
@@ -71,6 +71,7 @@ function onSchema(value: string): void {
         :icon="Play"
         command-id="query.run"
         show-label
+        primary
         :disabled="running"
         data-testid="query.toolbar.run"
         @click="run('query.run')"
@@ -95,6 +96,7 @@ function onSchema(value: string): void {
         :label="t('query.toolbar.explain')"
         :icon="Telescope"
         command-id="query.explain"
+        show-label
         :disabled="running"
         data-testid="query.toolbar.explain"
         @click="run('query.explain')"
@@ -103,6 +105,7 @@ function onSchema(value: string): void {
         :label="t('query.toolbar.format')"
         :icon="WandSparkles"
         command-id="query.format"
+        show-label
         data-testid="query.toolbar.format"
         @click="run('query.format')"
       />
@@ -110,6 +113,7 @@ function onSchema(value: string): void {
         :label="saveLabel"
         :icon="Save"
         command-id="query.save"
+        show-label
         data-testid="query.toolbar.save"
         @click="run('query.save')"
       />
@@ -125,7 +129,7 @@ function onSchema(value: string): void {
 
       <div class="ml-auto flex items-center gap-2 text-xs">
         <CommonNativeSelect
-          class="h-7 py-0 text-xs"
+          class="h-[30px] py-0 text-xs"
           :model-value="session?.database ?? ''"
           :aria-label="t('query.toolbar.database')"
           data-testid="query.toolbar.database"
@@ -137,7 +141,7 @@ function onSchema(value: string): void {
         </CommonNativeSelect>
         <CommonNativeSelect
           v-if="schemas.length > 0"
-          class="h-7 py-0 text-xs"
+          class="h-[30px] py-0 text-xs"
           :model-value="session?.schema ?? ''"
           :aria-label="t('query.toolbar.schema')"
           data-testid="query.toolbar.schema"

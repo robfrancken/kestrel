@@ -62,7 +62,7 @@ const outcomeOf = (serverId: string): TestOutcome | null => {
 
 <template>
   <div class="grid gap-3" data-testid="projects.servers">
-    <p class="text-muted-foreground text-sm">{{ t('projects.servers.description') }}</p>
+    <p class="text-text-2 text-sm">{{ t('projects.servers.description') }}</p>
     <CommonButton
       size="sm"
       class="justify-self-start"
@@ -71,24 +71,20 @@ const outcomeOf = (serverId: string): TestOutcome | null => {
     >
       <Plus class="size-3.5" />{{ t('projects.servers.new') }}
     </CommonButton>
-    <p
-      v-if="servers.servers.length === 0"
-      class="text-muted-foreground text-sm"
-      data-testid="projects.servers.empty"
-    >
+    <p v-if="servers.servers.length === 0" class="text-text-2 text-sm" data-testid="projects.servers.empty">
       {{ t('projects.servers.empty') }}
     </p>
     <ul class="grid gap-2">
       <li
         v-for="server in servers.servers"
         :key="server.id"
-        class="grid gap-2 rounded-md border p-3"
+        class="bg-surface-1 border-line grid gap-2 rounded-xl border p-3"
         :data-testid="`projects.servers.item.${server.id}`"
       >
         <div class="flex items-center gap-2">
           <div class="min-w-0 flex-1">
             <p class="truncate text-sm font-medium">{{ server.name }}</p>
-            <p class="text-muted-foreground truncate font-mono text-xs">
+            <p class="text-text-2 truncate font-mono text-xs">
               {{ serverAddress(server) }}
               <span v-if="server.jumpHosts.length > 0">{{
                 t('projects.servers.jumps', { count: server.jumpHosts.length }, server.jumpHosts.length)
@@ -126,7 +122,7 @@ const outcomeOf = (serverId: string): TestOutcome | null => {
           :data-testid="`projects.servers.inUse.${server.id}`"
         >
           <p class="font-medium">{{ t('projects.servers.inUse') }}</p>
-          <ul class="text-muted-foreground list-disc pl-5 text-xs">
+          <ul class="text-text-2 list-disc pl-5 text-xs">
             <li v-for="use in blocked.uses" :key="`${use.projectId}.${use.environmentKey}`">
               {{
                 t('projects.servers.usedBy', { project: use.projectName, environment: use.environmentKey })

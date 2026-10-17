@@ -1,6 +1,7 @@
 import type { ObjectRef } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { confirmingVariants } from '#app/shared/components/__tests__/buttons';
 import {
   byTestId,
   click,
@@ -50,6 +51,9 @@ describe('object operations', () => {
       'Drop table store_hours on local.sqlite (local)?',
     );
     expect(byTestId('structure.drop.cascade')).toBeNull();
+    // One confirming button, and it is the soft destructive one (never a primary beside it).
+    expect(confirmingVariants(byTestId('structure.review'))).toEqual(['destructive']);
+    expect(byTestId('structure.review.statements')?.className).toContain('bg-surface-1');
     await click('structure.review.apply');
     await eventually(() => expect(byTestId('structure.review')).toBeNull());
     expect(await objects(CONNECTION_IDS.localSqlite, ref.database, ref.schema)).not.toContain('store_hours');

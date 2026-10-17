@@ -27,9 +27,13 @@ const settle = async () => {
 };
 
 describe('gridMetrics', () => {
-  it('keeps 24/28 px rows and 39/43 px two-line headers at the default 12 px font', () => {
-    expect(gridMetrics(12, 'compact')).toEqual({ rowHeight: 24, headerHeight: 39 });
-    expect(gridMetrics(12, 'comfortable')).toEqual({ rowHeight: 28, headerHeight: 43 });
+  it("gives 31/36 px rows (ui-kit's --suite-row-height) and 46/51 px two-line headers at the default 12 px font", () => {
+    expect(gridMetrics(12, 'compact')).toEqual({ rowHeight: 31, headerHeight: 46 });
+    expect(gridMetrics(12, 'comfortable')).toEqual({ rowHeight: 36, headerHeight: 51 });
+  });
+
+  it('scales rows with the font: 16 px is 36 px compact', () => {
+    expect(gridMetrics(16, 'compact').rowHeight).toBe(36);
   });
 
   it('fits two header lines at every font size: the name (and 18 px buttons), then the smaller type name', () => {
@@ -45,8 +49,8 @@ describe('gridMetrics', () => {
   it('grows rows with the font size, comfortable always taller than compact', () => {
     const small = gridMetrics(10, 'compact');
     const big = gridMetrics(18, 'compact');
-    expect(big.rowHeight).toBeGreaterThan(24);
-    expect(small.rowHeight).toBeLessThan(24);
+    expect(big.rowHeight).toBeGreaterThan(31);
+    expect(small.rowHeight).toBeLessThan(31);
     expect(gridMetrics(18, 'comfortable').rowHeight).toBeGreaterThan(big.rowHeight);
     // A row always fits the text with some room.
     for (const size of [8, 10, 12, 14, 18, 24, 32])
@@ -106,7 +110,7 @@ describe('<DataGrid> font settings (APP-3)', () => {
     load(0, 100);
     const wrapper = await render(source, { density: 'comfortable' });
     expect(wrapper.get('[data-pane="scroll"] [data-row="2"]').attributes('style')).toContain(
-      'translateY(56px)',
+      'translateY(72px)',
     );
     root.style.setProperty('--suite-grid-font-size', '20px');
     await settle();

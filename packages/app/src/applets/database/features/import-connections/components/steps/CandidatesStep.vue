@@ -40,7 +40,7 @@ const checked = (key: string): boolean => props.wizard.selected.value.includes(k
         <li
           v-for="candidate in wizard.candidates.value"
           :key="candidate.key"
-          class="flex items-start gap-2 rounded-md border px-2 py-1.5"
+          class="flex items-start gap-2 border-line bg-surface-1 rounded-xl border px-2 py-1.5"
           :class="{ 'opacity-60': !candidate.supported }"
           :data-testid="`import-connections.candidate.${candidate.key}`"
         >

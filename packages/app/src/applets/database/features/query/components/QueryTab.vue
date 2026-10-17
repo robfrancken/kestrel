@@ -58,7 +58,7 @@ function onLayout(sizes: number[]): void {
   <div v-if="controller" class="flex h-full min-h-0 flex-col" data-testid="query.tab">
     <div
       v-if="readOnly"
-      class="bg-muted text-muted-foreground border-b px-3 py-1 text-xs"
+      class="bg-surface-2 text-text-2 border-line border-b px-3 py-1 text-xs"
       role="status"
       data-testid="query.readOnlyBanner"
     >

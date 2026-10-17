@@ -113,6 +113,14 @@ describe('privacy section', () => {
   it('says so when no secret storage is available', async () => {
     app = await mountWithAppInfo({ secretStorage: { available: false, backend: 'none', weak: true } });
     await openPrivacy(app);
-    expect((await waitFor('settings.privacy.secretStorage.unavailable')).textContent).toContain('saved');
+    const alert = await waitFor('settings.privacy.secretStorage.unavailable');
+    expect(alert.textContent).toContain('saved');
+    // The soft tone wins over the base variant's card fill and text colour.
+    const classes = alert.className.split(/\s+/);
+    expect(classes).toContain('bg-danger-soft');
+    expect(classes).toContain('text-danger');
+    expect(classes).not.toContain('bg-card');
+    expect(classes).not.toContain('text-card-foreground');
+    expect(classes).not.toContain('text-destructive');
   });
 });

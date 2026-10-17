@@ -79,7 +79,8 @@
         "cancelled": "Cancelled",
         "running": "Running"
       },
-      "summary": "{status} · {duration}"
+      "summary": "{status} {separator} {duration}",
+      "separator": "·"
     },
     "result": {
       "filter": "Filter rows",

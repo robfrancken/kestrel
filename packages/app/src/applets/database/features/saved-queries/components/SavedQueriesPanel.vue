@@ -128,7 +128,7 @@ onMounted(() => void library.load());
 
 <template>
   <div class="flex h-full min-h-0 flex-col" data-testid="saved-queries.panel">
-    <div class="flex shrink-0 items-center gap-1 border-b p-2">
+    <div class="border-line-faint flex shrink-0 items-center gap-1 border-b p-2">
       <CommonInput
         v-model="search"
         type="search"

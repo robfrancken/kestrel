@@ -257,11 +257,11 @@ watch(
       />
       <section
         v-if="changes.length > 0"
-        class="max-h-48 overflow-auto border-t px-3 py-2"
+        class="border-line max-h-48 overflow-auto border-t px-3 py-2"
         :aria-label="t('structure.pending.title')"
         data-testid="structure.pending"
       >
-        <h3 class="mb-1 text-sm font-medium">
+        <h3 class="mb-1 text-text-3 text-caption font-semibold tracking-[0.06em] uppercase">
           {{ t('structure.pending.heading', { count: changes.length }) }}
         </h3>
         <ol class="flex flex-col gap-0.5 text-sm">

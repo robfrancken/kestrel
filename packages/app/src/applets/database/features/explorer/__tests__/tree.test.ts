@@ -372,3 +372,45 @@ describe('scopesToLoad', () => {
     expect(scopesToLoad(hits, new Set(['z']), new Set(), 3)).toEqual([]);
   });
 });
+
+describe('design language rows', () => {
+  it('draws the current object on surface-3 in the text colour, bold, with an accent icon', async () => {
+    app = await mountExplorer();
+    await openInExplorer(app, CONNECTION_IDS.prodEu);
+    const row = await waitFor('explorer.node.table.public.orders');
+    row.click();
+    await eventually(() => expect(row.getAttribute('aria-selected')).toBe('true'));
+    for (const cls of ['bg-accent', 'text-text', 'font-semibold']) expect(row.className).toContain(cls);
+    const icon = (el: Element | null): string | null | undefined =>
+      el?.querySelectorAll('svg')[1]?.getAttribute('class');
+    expect(icon(row)).toContain('text-accent-strong');
+    const other = byTestId('explorer.node.table.public.addresses');
+    expect(other?.className).toContain('text-text-2');
+    expect(icon(other ?? null)).not.toContain('text-accent-strong');
+  });
+});
+
+describe('filter box', () => {
+  // D4 final review, items 7 and 8: no command focuses the filter, so it shows no keycap and keeps no room for one;
+  // it is one row tall (31 / 36 px with the density).
+  it('is one row tall, with no keycap and no room kept for one', async () => {
+    app = await mountExplorer();
+    await openInExplorer(app, CONNECTION_IDS.prodEu);
+    const filter = await waitFor('explorer.filter');
+    expect(filter.className).toContain('h-[var(--suite-row-height)]');
+    expect(filter.className).not.toMatch(/\bh-\[\d/);
+    expect(filter.className).not.toContain('pr-12');
+    expect(byTestId('explorer.panel')?.querySelector('[data-testid^="shared.shortcut."]')).toBeNull();
+  });
+});
+
+describe('group rows', () => {
+  it('size their count from the UI font size, as the status pill does', async () => {
+    app = await mountExplorer();
+    await openInExplorer(app, CONNECTION_IDS.prodEu);
+    const group = await waitFor('explorer.node.group.public.view');
+    const count = group.querySelector('.tabular-nums');
+    expect(count?.textContent).toBe('2');
+    expect(count?.className).toContain('text-[calc(var(--suite-ui-font-size)*11.5/13)]');
+  });
+});

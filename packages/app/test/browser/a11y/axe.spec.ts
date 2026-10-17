@@ -27,19 +27,33 @@ test.afterAll(async () => {
   await app.close();
 });
 
-for (const { id: theme, kind } of Object.values(BUILTIN_THEMES)) {
+type Shape = 'crisp' | 'soft';
+
+// Every theme at the default (crisp) shape, then Graphite and Graphite Light again at the soft shape (design-language
+// D4): the soft shape moves radii and borders, not colours, but the two themes are the ones users start with.
+const PAIRS: { theme: string; kind: 'dark' | 'light'; shape: Shape }[] = [
+  ...Object.values(BUILTIN_THEMES).map(({ id, kind }) => ({ theme: id, kind, shape: 'crisp' as const })),
+  { theme: 'graphite', kind: 'dark', shape: 'soft' },
+  { theme: 'graphite-light', kind: 'light', shape: 'soft' },
+];
+
+for (const { theme, kind, shape } of PAIRS) {
   for (const screen of SCREENS) {
-    test(`axe: ${screen.name} (${theme})`, async ({ page }) => {
+    const label = shape === 'crisp' ? theme : `${theme}, ${shape}`;
+    test(`axe: ${screen.name} (${label})`, async ({ page }) => {
       await page.setViewportSize({ width: 1280, height: 800 });
       await page.emulateMedia({ colorScheme: kind, reducedMotion: 'reduce' });
       const pick = kind === 'dark' ? 'appearance.darkTheme' : 'appearance.lightTheme';
-      await openApp(page, app, { settings: { 'appearance.theme': kind, [pick]: theme } });
+      await openApp(page, app, {
+        scenario: screen.scenario,
+        settings: { ...screen.settings, 'appearance.theme': kind, [pick]: theme, 'appearance.shape': shape },
+      });
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       await expect(page.locator('html')).toHaveClass(kind === 'dark' ? /\bdark\b/ : /^(?!.*\bdark\b)/);
       await screen.open(page);
       const results = await new AxeBuilder({ page }).analyze();
       // Every violation, whatever its impact, for the audit (docs/audits/1.0.md).
-      const file = `${screen.name.replace(/[^a-z0-9]+/gi, '-')}-${theme}.json`;
+      const file = `${screen.name.replace(/[^a-z0-9]+/gi, '-')}-${theme}${shape === 'soft' ? '-soft' : ''}.json`;
       await mkdir(OUT, { recursive: true });
       await writeFile(
         path.join(OUT, file),

@@ -77,7 +77,7 @@ async function imported(event: Event): Promise<void> {
       data-testid="settings.import.file"
       @change="imported($event).catch(() => undefined)"
     />
-    <p v-if="error" role="alert" class="text-destructive text-xs" data-testid="settings.import.error">
+    <p v-if="error" role="alert" class="text-danger text-xs" data-testid="settings.import.error">
       <span class="font-medium">{{ t('settings.import.error.title') }}</span> {{ error }}
     </p>
   </div>

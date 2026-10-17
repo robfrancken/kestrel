@@ -233,7 +233,7 @@ test.describe('on Postgres', () => {
 });
 
 test(
-  'environment cues: the hairline and badge use the connection colour, else the environment colour; production is always red',
+  'environment cues: the hairline uses the connection colour, else the environment colour; the pill uses its tag tokens; production is always red',
   { tag: ['@SAFE-4'] },
   async ({ page, app, core, dataDir }) => {
     await sqliteWith(core, dataDir, 'violet', { environment: 'staging', safeMode: 'off', color: '#7c3aed' });
@@ -244,12 +244,26 @@ test(
     await openSaved(page, 'violet');
     const violet = pagesFor(page).safety;
     await expect.poll(() => violet.hairlineImage()).toContain('rgb(124, 58, 237)');
-    await expect(violet.badge).toHaveCSS('background-color', 'rgb(124, 58, 237)');
+    // Staging's pill is always in the staging tokens (amber); the connection's violet stays on the hairline.
+    await expect(violet.badge).toHaveCSS(
+      'background-color',
+      await violet.cssColor('var(--env-staging-soft)'),
+    );
+    await expect(violet.badge.getByTestId('shared.environmentBadge.dot')).toHaveCSS(
+      'background-color',
+      await violet.cssColor('var(--env-staging)'),
+    );
 
     // Development is quiet: no hairline, and each window keeps its own cue.
     const devWindow = await openNewWindow(app);
     await openSaved(devWindow, 'dev');
     await expect(pagesFor(devWindow).safety.hairline).toHaveCount(0);
+    // The quiet pill's dot takes the connection colour, else the tag's (dev has none).
+    const devSafety = pagesFor(devWindow).safety;
+    await expect(devSafety.badge.getByTestId('shared.environmentBadge.dot')).toHaveCSS(
+      'background-color',
+      await devSafety.cssColor('var(--env-development)'),
+    );
     await expect.poll(() => violet.hairlineImage()).toContain('rgb(124, 58, 237)');
 
     // Production ignores its own green: the hairline is the production red.

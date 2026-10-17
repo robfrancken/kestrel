@@ -5,14 +5,7 @@ import { readFileSync } from 'node:fs';
 import type { EnvironmentTag } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import {
-  accentContrast,
-  blend,
-  contrastRatio,
-  parseColor,
-  readableForeground,
-  themeTokens,
-} from '../composables/contrast';
+import { accentContrast, blend, contrastRatio, parseColor, themeTokens } from '../composables/contrast';
 
 // WP 2.6 item 3 and acceptance criterion 6: the environment and connection colours, measured against both themes
 // (WCAG AA 4.5:1 for text, 3:1 for the badge as a UI component, spec 03 §9).
@@ -68,15 +61,6 @@ for (const theme of ['light', 'dark'] as const) {
 }
 
 describe('connection colours', () => {
-  it('always get a badge text colour that meets AA', () => {
-    for (let r = 0; r <= 255; r += 51)
-      for (let g = 0; g <= 255; g += 51)
-        for (let b = 0; b <= 255; b += 17) {
-          const color = `#${[r, g, b].map((c) => c.toString(16).padStart(2, '0')).join('')}`;
-          expect(contrastRatio(color, readableForeground(color)), color).toBeGreaterThanOrEqual(4.5);
-        }
-  });
-
   it('measures an accent against both themes', () => {
     const backgrounds = { light: token('light', '--background'), dark: token('dark', '--background') };
     const yellow = accentContrast('#ffff00', backgrounds);

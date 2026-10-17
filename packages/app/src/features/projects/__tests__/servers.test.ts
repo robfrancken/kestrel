@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { PRIMARY_BUTTON } from '#app/shared/components/__tests__/buttons';
 import { useProjectsStore } from '../stores/projects';
 import { useServersStore } from '../stores/servers';
 import {
@@ -72,6 +73,23 @@ describe('Settings → Servers', () => {
     const created = useServersStore().servers.find((s) => s.name === 'staging-box');
     expect(created).toMatchObject({ host: 'staging.example.com', user: 'deploy', port: 22 });
     expect(created?.jumpHosts[0]?.host).toBe('bastion.example.com');
+  });
+
+  it('the form dialog has Save as its only default button', async () => {
+    await openServers();
+    await click('projects.servers.new');
+    const dialog = await waitFor('projects.servers.form');
+    expect(dialog.querySelectorAll(PRIMARY_BUTTON)).toHaveLength(1);
+    expect(byTestId('projects.servers.form.save')?.matches(PRIMARY_BUTTON)).toBe(true);
+  });
+
+  it('lists Servers as cards on surface-1 with New server as the only default button', async () => {
+    await openServers();
+    const list = await waitFor('projects.servers');
+    expect(list.querySelectorAll(PRIMARY_BUTTON)).toHaveLength(1);
+    expect(byTestId(`projects.servers.item.${SAVED_SERVER_IDS.shopProd}`)?.className).toContain(
+      'bg-surface-1',
+    );
   });
 
   it('edits a Server', async () => {

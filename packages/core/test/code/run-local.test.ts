@@ -5,13 +5,13 @@ import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { FIXTURES, useCore } from './core';
-import { hasPhp } from './php';
+import { hasPhp, NO_PHP_NOTICE } from './php';
 
 // code.run end to end with the real php on the laravel fixture (run-code design §1 "Success").
 
 const start = useCore();
 const SETUP = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'setup.mjs');
-if (!hasPhp()) console.warn('run-local.test.ts: php is not on PATH, so these tests are skipped');
+if (!hasPhp()) console.warn(`run-local.test.ts: ${NO_PHP_NOTICE}, so these tests are skipped`);
 
 describe.skipIf(!hasPhp())('code.run on the local laravel fixture', () => {
   beforeAll(() => {

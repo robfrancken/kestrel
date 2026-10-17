@@ -22,6 +22,8 @@ test('keyboard only: palette, settings sections, a setting and the keymap', asyn
   await tabTo(page, 'settings.sections.general');
   await expectFocusRing(page);
   await page.keyboard.press('ArrowDown');
+  await expect(page.getByTestId('settings.sections.appearance')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
   await expect(page.getByTestId('settings.sections.editor')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('settings.section.editor')).toBeVisible();

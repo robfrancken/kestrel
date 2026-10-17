@@ -142,7 +142,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="flex h-full min-h-0 flex-col" data-testid="history.panel">
-    <div class="flex shrink-0 flex-col gap-1.5 border-b p-2">
+    <div class="border-line-faint flex shrink-0 flex-col gap-1.5 border-b p-2">
       <div class="flex items-center gap-1">
         <CommonInput
           v-model="text"

@@ -12,7 +12,7 @@ import {
   waitFor,
 } from './helpers';
 
-// Theming design §3 and §10 (Settings → General): theme cards grouped Light and Dark choose
+// Theming design §3 and §10 (Settings → Appearance): theme cards grouped Light and Dark choose
 // appearance.lightTheme and appearance.darkTheme; the system/light/dark control stays. Design-language D5 (DL3, DL4):
 // all thirteen built-ins, each card drawn from its own theme in the current shape, and a Crisp and a Soft card above
 // them that pick appearance.shape.
@@ -31,9 +31,9 @@ const cardIds = (group: string): string[] =>
     ) ?? []),
   ].map((card) => card.dataset['testid']?.slice('settings.themes.card.'.length) ?? '');
 
-async function openGeneral(): Promise<TestApp> {
+async function openAppearance(): Promise<TestApp> {
   const mounted = await mountSettingsApp();
-  await openSettings(mounted, 'general');
+  await openSettings(mounted, 'appearance');
   await waitFor('settings.themes.light');
   return mounted;
 }
@@ -59,7 +59,7 @@ const cardOf = (id: string): Element | null | undefined =>
 
 describe('theme cards', () => {
   it('show the thirteen built-ins in a Light and a Dark group, in DL3 order', async () => {
-    app = await openGeneral();
+    app = await openAppearance();
     expect(cardIds('light')).toEqual(['graphite-light', 'daylight', 'paper', 'hc-light', 'solarized-light']);
     expect(cardIds('dark')).toEqual([
       'graphite',
@@ -77,19 +77,19 @@ describe('theme cards', () => {
     expect(byTestId('settings.themes.dark')?.dataset['settingKey']).toBe('appearance.darkTheme');
     const nord = byTestId('settings.themes.card.nord');
     expect(document.querySelector(`label[for="${nord?.id}"]`)?.textContent).toContain('Nord');
-    // The mode control stays in the General section.
+    // The mode control stays in the Appearance section.
     expect(byTestId('settings.setting.appearance.theme.control')).not.toBeNull();
   });
 
   it('mark the current picks, Graphite Light and Graphite by default, as checked', async () => {
-    app = await openGeneral();
+    app = await openAppearance();
     expect(byTestId('settings.themes.card.graphite-light')?.getAttribute('aria-checked')).toBe('true');
     expect(byTestId('settings.themes.card.graphite')?.getAttribute('aria-checked')).toBe('true');
     expect(byTestId('settings.themes.card.nord')?.getAttribute('aria-checked')).toBe('false');
   });
 
   it('pick the dark theme, which applies at once in dark mode', async () => {
-    app = await openGeneral();
+    app = await openAppearance();
     await typeInto(byTestId('settings.setting.appearance.theme.control'), 'dark');
     byTestId('settings.themes.card.nord')?.click();
     await settle();
@@ -100,7 +100,7 @@ describe('theme cards', () => {
   });
 
   it('pick the light theme without changing the dark one', async () => {
-    app = await openGeneral();
+    app = await openAppearance();
     await typeInto(byTestId('settings.setting.appearance.theme.control'), 'light');
     byTestId('settings.themes.card.solarized-light')?.click();
     await settle();
@@ -110,7 +110,7 @@ describe('theme cards', () => {
   });
 
   it('move between cards with the arrow keys, as a radio group', async () => {
-    app = await openGeneral();
+    app = await openAppearance();
     const first = byTestId('settings.themes.card.graphite');
     first?.focus();
     first?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
@@ -120,7 +120,7 @@ describe('theme cards', () => {
   });
 
   it("draw each card's mini window from that theme's values only", async () => {
-    app = await openGeneral();
+    app = await openAppearance();
     for (const id of ['nord', 'paper', 'hc-dark'] as const) {
       const { tokens, editor, env } = BUILTIN_THEMES[id];
       expect(drawing(cardOf(id)), id).toEqual({
@@ -143,7 +143,7 @@ describe('theme cards', () => {
   });
 
   it('show only when the search matches the theme setting', async () => {
-    app = await openGeneral();
+    app = await openAppearance();
     await typeInto(byTestId('settings.search'), 'density', false);
     expect(byTestId('settings.setting.appearance.density')).not.toBeNull();
     expect(byTestId('settings.setting.appearance.uiFontSize')).toBeNull();
@@ -156,7 +156,7 @@ describe('theme cards', () => {
 
 describe('shape cards', () => {
   it('sit between the theme setting and the theme cards, and pick Crisp by default', async () => {
-    app = await openGeneral();
+    app = await openAppearance();
     const group = byTestId('settings.shape');
     expect(group?.dataset['settingKey']).toBe('appearance.shape');
     expect(group?.querySelector('[role="radiogroup"]')?.getAttribute('aria-labelledby')).toBeTruthy();
@@ -173,7 +173,7 @@ describe('shape cards', () => {
   });
 
   it("draw the current theme in their own shape's radii, whatever the current shape", async () => {
-    app = await openGeneral();
+    app = await openAppearance();
     for (const shape of ['crisp', 'soft'] as const) {
       const card = byTestId(`settings.shape.${shape}`)?.closest<HTMLElement>('[data-shape-card]');
       const radii = SHAPE_RADII[shape];
@@ -187,7 +187,7 @@ describe('shape cards', () => {
   });
 
   it('pick Soft, which applies at once, and move back with the arrow keys', async () => {
-    app = await openGeneral();
+    app = await openAppearance();
     byTestId('settings.shape.soft')?.click();
     await settle();
     expect(app.shell.settings.settings['appearance.shape']).toBe('soft');
@@ -206,7 +206,7 @@ describe('shape cards', () => {
   });
 
   it('show alone when the search matches only the shape setting', async () => {
-    app = await openGeneral();
+    app = await openAppearance();
     await typeInto(byTestId('settings.search'), 'shape', false);
     await waitFor('settings.shape');
     expect(byTestId('settings.themes.light')).toBeNull();

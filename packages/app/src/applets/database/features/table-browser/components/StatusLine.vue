@@ -39,7 +39,7 @@ async function copySql(): Promise<void> {
 
 <template>
   <div
-    class="flex min-w-0 flex-1 items-center gap-3 overflow-hidden text-xs"
+    class="text-text-2 text-data flex min-w-0 flex-1 items-center gap-2 overflow-hidden"
     data-testid="tableBrowser.status"
   >
     <span class="min-w-0 truncate tabular-nums" data-testid="tableBrowser.status.range">{{ range }}</span>
@@ -56,13 +56,16 @@ async function copySql(): Promise<void> {
         controller.counting.value ? t('tableBrowser.status.counting') : t('tableBrowser.status.countExactly')
       }}
     </CommonButton>
-    <span class="whitespace-nowrap tabular-nums" data-testid="tableBrowser.status.elapsed">{{
+    <span v-if="elapsed" class="text-text-3" aria-hidden="true">{{
+      t('tableBrowser.status.separator')
+    }}</span>
+    <span class="font-mono whitespace-nowrap tabular-nums" data-testid="tableBrowser.status.elapsed">{{
       elapsed
     }}</span>
     <CommonButton
       size="xs"
       variant="ghost"
-      class="text-muted-foreground min-w-0 shrink justify-start font-mono font-normal"
+      class="text-text-3 min-w-0 shrink justify-start font-mono font-normal"
       :title="controller.sql.value"
       :aria-label="t('tableBrowser.status.copySql')"
       data-testid="tableBrowser.status.sql"

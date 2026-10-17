@@ -138,6 +138,9 @@ describe('jobs panel', () => {
     await until(() => useJobsStore().jobs.find((j) => j.jobId === jobId)?.status === 'error');
     await settle();
     expect(text(`transfer.jobs.row.${jobId}.status`)).toMatch(/failed/i);
+    // The outcome is a soft status pill: a danger tone, with its text.
+    expect(byTestId(`transfer.jobs.row.${jobId}.status`)?.getAttribute('data-tone')).toBe('danger');
+    expect(byTestId(`transfer.jobs.row.${jobId}.status`)?.classList.contains('bg-danger-soft')).toBe(true);
     await click(`transfer.jobs.row.${jobId}.showLog`);
     const log = text(`transfer.jobs.row.${jobId}.log`);
     // WP 3.6, CONS-16: the engine error in an ErrorBlock, the summary below it.

@@ -8,16 +8,12 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { childEnv, localRunner } from '#core/applets/code/runners/local';
 import type { RunContext, RunnerProcess } from '#core/applets/code/runners/types';
 
+import { NO_PHP_NOTICE, usablePhp } from './php';
+
 // The local runner (run-code design §3.3) with the real php; skipped without it.
 
-const php = (() => {
-  try {
-    return execFileSync('php', ['-r', 'echo PHP_BINARY;'], { encoding: 'utf8' }).trim();
-  } catch {
-    return null;
-  }
-})();
-if (php === null) console.warn('local-runner.test.ts: php is not on PATH, so these tests are skipped');
+const php = usablePhp();
+if (php === null) console.warn(`local-runner.test.ts: ${NO_PHP_NOTICE}, so these tests are skipped`);
 
 const ctx: RunContext = {
   interpreter: 'php',

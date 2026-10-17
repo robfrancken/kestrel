@@ -116,6 +116,9 @@ describe('the Network section', () => {
     expect(text[0]).toContain(catalog.network.reason.ssh);
     expect(text[0]).toContain('Connection prod-eu');
     expect(text[0]).toContain(catalog.network.allowed);
+    expect(document.querySelector('[data-testid="network.row.status"]')?.getAttribute('data-tone')).toBe(
+      'success',
+    );
     expect(text[2]).toContain('github.com:443');
     expect(text[2]).toContain(catalog.network.owner.update);
   });
@@ -131,6 +134,9 @@ describe('the Network section', () => {
       await settle(10);
     expect(rows()[1]).toContain(catalog.network.owner.connectionGone);
     expect(rows()[1]).toContain(catalog.network.notAllowed);
+    expect(
+      document.querySelectorAll('[data-testid="network.row.status"]')[1]?.getAttribute('data-tone'),
+    ).toBe('danger');
   });
 
   it('opens the update check’s owner: the General section', async () => {

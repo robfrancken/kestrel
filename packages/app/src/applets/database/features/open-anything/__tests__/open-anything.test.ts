@@ -121,7 +121,7 @@ describe('Open Anything', () => {
     await type('ordit');
     await eventually(() => expect(items()[0]).toBe('openAnything.item.object.public.order_items'));
     const marks = [
-      ...(byTestId('openAnything.item.object.public.order_items')?.querySelectorAll('mark') ?? []),
+      ...(byTestId('openAnything.item.object.public.order_items')?.querySelectorAll('[data-match]') ?? []),
     ];
     expect(marks.map((m) => m.textContent).join('')).toBe('ordit');
     press('Enter');
@@ -226,6 +226,168 @@ describe('Open Anything', () => {
     press('Enter');
     await settle();
     expect(calls.map((c) => c.id)).toEqual(['explorer.showDdl']);
+  });
+});
+
+// Design language D4: Open Anything draws on the shared palette frame (design-language design §3 item 6) and keeps
+// its behaviour (review focus 4).
+describe('on the shared palette frame', () => {
+  const item = (key: string): HTMLElement | null => byTestId(`openAnything.item.${key}`);
+  const hint = (name: string): string | null => byTestId(`openAnything.hint.${name}`)?.textContent ?? null;
+  const modEnter = (): string => (app?.shell.platform.platform === 'darwin' ? '⌘↵' : 'Ctrl+↵');
+
+  it('draws each group with its label, and each item with an icon tile, its title and its subtitle', async () => {
+    app = await mount(['tableBrowser.open']);
+    await openConnection(app, CONNECTION_IDS.prodEu);
+    await openPalette();
+    expect(byTestId('openAnything')?.contains(input())).toBe(true);
+    expect(input().getAttribute('aria-controls')).toBe(byTestId('openAnything.list')?.id);
+
+    await type('ordit');
+    await eventually(() => expect(items()[0]).toBe('openAnything.item.object.public.order_items'));
+    const table = item('object.public.order_items');
+    expect(table?.closest('[role="group"]')?.getAttribute('aria-label')).toBe('Objects');
+    expect(table?.querySelector('[data-testid="shared.palette.icon"]')).not.toBeNull();
+    expect(table?.textContent).toContain('public · Table');
+    expect([...(table?.querySelectorAll('[data-match]') ?? [])].map((m) => m.textContent)).toEqual([
+      'ord',
+      'it',
+    ]);
+
+    await type('top cust');
+    const saved = `savedQuery.${SAVED.topCustomers}`;
+    await eventually(() => expect(items()[0]).toBe(`openAnything.item.${saved}`));
+    expect(item(saved)?.closest('[role="group"]')?.getAttribute('aria-label')).toBe('Saved queries');
+    expect(item(saved)?.textContent).toContain('Saved query');
+    expect(item(saved)?.querySelector('[data-testid="shared.palette.icon"]')).not.toBeNull();
+
+    await type('staging');
+    const staging = `connection.${CONNECTION_IDS.stagingShop}`;
+    await eventually(() => expect(items()).toContain(`openAnything.item.${staging}`));
+    expect(item(staging)?.closest('[role="group"]')?.getAttribute('aria-label')).toBe('Connections');
+    expect(item(staging)?.textContent).toContain('staging-db.example.com');
+    expect(item(staging)?.querySelector('[data-testid="shared.engineIcon.mysql"]')).not.toBeNull();
+  });
+
+  it("names each connection's host or file and its environment", async () => {
+    app = await mount();
+    await openPalette();
+    const subtitle = (id: string): string | null | undefined =>
+      item(`connection.${id}`)?.querySelector('span.truncate.text-xs')?.textContent;
+    expect(subtitle(CONNECTION_IDS.prodEu)).toBe('db-eu-private.internal · Production');
+    expect(subtitle(CONNECTION_IDS.localSqlite)).toBe('~/Projects/shop/local.sqlite · Local');
+  });
+
+  it('lists recent objects first, in their own group, while the query is empty', async () => {
+    app = await mount(['tableBrowser.open']);
+    await openConnection(app, CONNECTION_IDS.prodEu);
+    await openPalette();
+    await type('ordit');
+    await eventually(() => expect(items()[0]).toBe('openAnything.item.object.public.order_items'));
+    press('Enter');
+    await settle();
+    await openPalette();
+    await eventually(() => expect(items()[0]).toBe('openAnything.item.recent.public.order_items'));
+    const recent = item('recent.public.order_items');
+    expect(recent?.closest('[role="group"]')?.getAttribute('aria-label')).toBe('Recent');
+    expect(recent?.getAttribute('aria-selected')).toBe('true');
+    expect(input().getAttribute('aria-activedescendant')).toBe(recent?.id);
+  });
+
+  it('shows the effective environment as the scope pill', async () => {
+    app = await mount();
+    await openPalette();
+    expect(byTestId('openAnything.scope')).toBeNull();
+    await openConnection(app, CONNECTION_IDS.prodEu);
+    const scope = await waitFor('openAnything.scope');
+    expect(scope.textContent).toContain('prod-eu · Production');
+    expect(scope.querySelector('[data-testid="shared.environmentBadge.production"]')).not.toBeNull();
+  });
+
+  it('names what Enter, Mod+Enter and > do for the highlighted item in the footer', async () => {
+    app = await mount(['tableBrowser.open', 'query.openSaved', 'connections.open']);
+    await openConnection(app, CONNECTION_IDS.prodEu);
+    await openPalette();
+    await type('ordit');
+    await eventually(() => expect(items()[0]).toBe('openAnything.item.object.public.order_items'));
+    expect(hint('open')).toContain('↵');
+    expect(hint('open')).toContain('Open');
+    expect(hint('newTab')).toContain(modEnter());
+    expect(hint('newTab')).toContain('New tab');
+    expect(hint('newWindow')).toBeNull();
+    expect(hint('commands')).toContain('>');
+    expect(hint('commands')).toContain('Commands');
+
+    // A saved query opens the same way with either key.
+    await type('top cust');
+    await eventually(() => expect(items()[0]).toBe(`openAnything.item.savedQuery.${SAVED.topCustomers}`));
+    expect(hint('open')).toContain('Open');
+    expect(hint('newTab')).toBeNull();
+    expect(hint('newWindow')).toBeNull();
+
+    // A connection opens in a new window with Mod+Enter.
+    await type('staging-sh');
+    await eventually(() =>
+      expect(items()[0]).toBe(`openAnything.item.connection.${CONNECTION_IDS.stagingShop}`),
+    );
+    expect(hint('newWindow')).toContain(modEnter());
+    expect(hint('newWindow')).toContain('New window');
+    expect(hint('newTab')).toBeNull();
+    expect(hint('commands')).toContain('Commands');
+  });
+
+  it('opens a table in a new tab with Mod+Enter', async () => {
+    app = await mount(['tableBrowser.open']);
+    await openConnection(app, CONNECTION_IDS.prodEu);
+    await openPalette();
+    await type('ordit');
+    await eventually(() => expect(items()[0]).toBe('openAnything.item.object.public.order_items'));
+    press('Enter', { ctrlKey: true });
+    await eventually(() => expect(calls).toHaveLength(1));
+    expect(calls[0]).toMatchObject({
+      id: 'tableBrowser.open',
+      args: { ref: { name: 'order_items', kind: 'table' }, newTab: true },
+    });
+  });
+
+  it('moves the highlight with the arrow keys, wrapping, and runs the clicked item', async () => {
+    app = await mount(['connections.open']);
+    await openPalette();
+    await eventually(() => expect(items().length).toBeGreaterThan(1));
+    const options = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+    press('ArrowUp');
+    await flushPromises();
+    const last = options().at(-1);
+    expect(last?.getAttribute('aria-selected')).toBe('true');
+    expect(input().getAttribute('aria-activedescendant')).toBe(last?.id);
+    press('ArrowDown');
+    await flushPromises();
+    expect(options()[0]?.getAttribute('aria-selected')).toBe('true');
+
+    item(`connection.${CONNECTION_IDS.devMaria}`)?.click();
+    await eventually(() =>
+      expect(calls).toEqual([
+        { id: 'connections.open', args: { connectionId: CONNECTION_IDS.devMaria, newWindow: false } },
+      ]),
+    );
+    expect(byTestId('openAnything.input')).toBeNull();
+  });
+
+  it('lets the input take the keys once it has focus', async () => {
+    app = await mount();
+    await openPalette();
+    // The typeahead holds keys (in the window's capture phase) only until the input has focus; afterwards a key is
+    // the input's to handle: nothing cancels it on the way.
+    input().blur();
+    await flushPromises();
+    const held = new KeyboardEvent('keydown', { key: 'x', bubbles: true, cancelable: true });
+    document.body.dispatchEvent(held);
+    expect(held.defaultPrevented).toBe(true);
+    input().focus();
+    await flushPromises();
+    const passed = new KeyboardEvent('keydown', { key: 'y', bubbles: true, cancelable: true });
+    input().dispatchEvent(passed);
+    expect(passed.defaultPrevented).toBe(false);
   });
 });
 

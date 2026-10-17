@@ -38,7 +38,7 @@ settingsSections: [
 
 ## Sections owned here
 
-General, Editor, Data grid, Connections, History (with "Clear all history"), Keyboard shortcuts, Privacy and
+General, Appearance (the `appearance.*` settings, the theme and shape cards and the custom-theme actions), Editor, Data grid, Connections, History (with "Clear all history"), Keyboard shortcuts, Privacy and
 diagnostics. The update settings (`updates.*`) are stored in General; WP 3.4 acts on them.
 
 `__tests__/coverage.test.ts` mounts the app with every discovered feature and checks that each schema key is rendered

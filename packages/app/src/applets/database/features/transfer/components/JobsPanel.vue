@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { toSuiteError } from '@suite/contracts';
-import { CommonBadge, CommonButton, CommonProgress } from '@suite/ui-kit';
+import { CommonButton, CommonProgress } from '@suite/ui-kit';
 import { shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import EmptyState from '#app/shared/components/EmptyState.vue';
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import ErrorDialog from '#app/shared/components/ErrorDialog.vue';
+import StatusPill from '#app/shared/components/StatusPill.vue';
 import type { Failure } from '#app/shared/failure';
 import { useShell } from '#app/shell/use-shell';
 import { formatProgress, percent } from '../composables/progress';
@@ -21,11 +22,11 @@ const openLogs = shallowRef<ReadonlySet<string>>(new Set());
 const cancelling = shallowRef<ReadonlySet<string>>(new Set());
 const failure = shallowRef<Failure | null>(null);
 
-const STATUS_VARIANT = {
-  running: 'outline',
-  ok: 'outline',
-  error: 'destructive',
-  cancelled: 'outline',
+const STATUS_TONE = {
+  running: 'neutral',
+  ok: 'success',
+  error: 'danger',
+  cancelled: 'neutral',
 } as const;
 
 function toggleLog(jobId: string): void {
@@ -53,7 +54,10 @@ const hasLog = (job: JobEntry): boolean =>
 
 <template>
   <div class="flex h-full flex-col overflow-auto text-sm" data-testid="transfer.jobs.panel">
-    <div v-if="jobs.jobs.some((j) => j.status !== 'running')" class="flex justify-end border-b px-3 py-1">
+    <div
+      v-if="jobs.jobs.some((j) => j.status !== 'running')"
+      class="border-line flex justify-end border-b px-3 py-1"
+    >
       <CommonButton
         size="sm"
         variant="ghost"
@@ -76,11 +80,11 @@ const hasLog = (job: JobEntry): boolean =>
       >
         <div class="flex items-center gap-2">
           <span class="min-w-0 flex-1 truncate font-medium" :title="job.title">{{ job.title }}</span>
-          <CommonBadge
-            :variant="STATUS_VARIANT[job.status]"
+          <StatusPill
+            :tone="STATUS_TONE[job.status]"
+            :label="t(`transfer.jobs.status.${job.status}`)"
             :data-testid="`transfer.jobs.row.${job.jobId}.status`"
-            >{{ t(`transfer.jobs.status.${job.status}`) }}</CommonBadge
-          >
+          />
           <CommonButton
             v-if="job.status === 'running'"
             size="sm"
@@ -129,9 +133,10 @@ const hasLog = (job: JobEntry): boolean =>
           :data-testid="`transfer.jobs.row.${job.jobId}.log`"
         >
           <ErrorBlock v-if="job.error" :error="job.error" />
-          <pre v-if="job.summary" class="rounded-md bg-muted p-2 font-mono text-xs whitespace-pre-wrap">{{
-            job.summary
-          }}</pre>
+          <pre
+            v-if="job.summary"
+            class="border-line bg-surface-1 rounded-xl border p-2 font-mono text-xs whitespace-pre-wrap"
+            >{{ job.summary }}</pre>
         </div>
       </li>
     </ul>

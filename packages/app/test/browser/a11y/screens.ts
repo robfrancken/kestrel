@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import type { Settings } from '@suite/contracts';
 
 import { runFromPalette } from '../_harness';
 
@@ -64,8 +65,30 @@ export async function runQuery(page: Page, sql: string): Promise<void> {
 
 export interface Screen {
   name: string;
+  /** The mock scenario to open the app with (default: `default`). */
+  scenario?: string;
+  /** Settings the app starts with, besides the theme. */
+  settings?: Partial<Settings>;
   /** Reaches the screen from a freshly opened app. */
   open(page: Page): Promise<void>;
+}
+
+/** A production query tab with a write typed and run: the safety confirmation opens. */
+export async function openProductionConfirmation(page: Page): Promise<void> {
+  await openConnection(page, 'prod-eu', PROD_EU);
+  await runFromPalette(page, 'New query tab');
+  const editor = page.locator('[data-testid="query.editor"] .cm-content');
+  await expect(editor).toBeVisible();
+  await editor.click();
+  await page.keyboard.type("UPDATE orders SET status = 'paid' WHERE id = 1;");
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(page.getByTestId('safety.confirm.dialog')).toBeVisible({ timeout: 20_000 });
+}
+
+/** The Project overview, reached from the rail's home button (labs.projects on). */
+export async function openProjectOverview(page: Page): Promise<void> {
+  await page.getByTestId('shell.rail.home').click();
+  await expect(page.getByTestId('projects.overview')).toBeVisible();
 }
 
 export const SCREENS: Screen[] = [
@@ -235,11 +258,30 @@ export const SCREENS: Screen[] = [
     },
   },
   {
-    name: 'settings',
+    name: 'settings general',
     open: async (page) => {
       await runFromPalette(page, 'Open settings');
+      await page.getByTestId('settings.sections.general').click();
       await expect(page.getByTestId('settings.view')).toBeVisible();
     },
+  },
+  {
+    name: 'settings appearance',
+    open: async (page) => {
+      await runFromPalette(page, 'Open settings');
+      await page.getByTestId('settings.sections.appearance').click();
+      await expect(page.getByTestId('settings.section.appearance')).toBeVisible();
+    },
+  },
+  {
+    name: 'safety confirmation',
+    open: openProductionConfirmation,
+  },
+  {
+    name: 'project overview',
+    scenario: 'projects',
+    settings: { 'labs.projects': true },
+    open: openProjectOverview,
   },
   {
     name: 'keymap',

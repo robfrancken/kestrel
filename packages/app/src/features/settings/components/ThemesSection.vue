@@ -9,14 +9,14 @@ import { useSetting } from '../composables/setting';
 import { useSettingsUi } from '../composables/state';
 import { useThemeActions } from '../composables/theme-actions';
 import { useThemeOptions } from '../composables/themes';
-import { generalSection } from '../sections/general';
+import { appearanceSection } from '../sections/appearance';
 import SettingRow from './controls/SettingRow.vue';
 import ImportThemeDialog from './ImportThemeDialog.vue';
 import ShapeCard from './ShapeCard.vue';
 import ThemeActions from './ThemeActions.vue';
 import ThemeCard from './ThemeCard.vue';
 
-// General (WP 2.7 item 3) with the theme cards (theming design §3, §5, §10): the light and dark picks follow the
+// Appearance (WP 2.7 item 3, moved from General by D4) with the theme cards (theming design §3, §5, §10): the light and dark picks follow the
 // system/light/dark control, custom themes sit with the built-ins of their kind, and the custom-theme actions follow.
 // Design-language D5: the shape setting is a Crisp and a Soft card between the theme row and the theme cards. While
 // searching, only the matching rows show, the theme cards with the theme row and the shape cards with the shape one.
@@ -26,7 +26,7 @@ const options = useThemeOptions();
 const actions = useThemeActions();
 
 const keys = computed<SettingKey[]>(
-  () => searchSettings([generalSection], ui.query.value, text)[0]?.keys ?? [],
+  () => searchSettings([appearanceSection], ui.query.value, text)[0]?.keys ?? [],
 );
 
 const GROUPS = [
@@ -42,7 +42,7 @@ const groups = GROUPS.map((group) => ({
 const SHAPES = Object.keys(SHAPE_RADII) as Shape[];
 const shape = useSetting('appearance.shape');
 /**
- * The row the theme cards follow: the shape cards when both show (generalSection lists them right after the theme
+ * The row the theme cards follow: the shape cards when both show (appearanceSection lists them right after the theme
  * row), else the theme row; none when the search leaves the theme row out.
  */
 const cardsAfter = computed<SettingKey | null>(() => {

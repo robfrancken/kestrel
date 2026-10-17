@@ -30,7 +30,7 @@ onBeforeUnmount(() => store.bells--);
         <Bell class="size-3.5" />
         <span
           v-if="store.unread > 0"
-          class="font-medium tabular-nums"
+          class="bg-accent-soft text-accent-strong text-caption min-w-4 rounded-full px-1 text-center leading-4 font-medium tabular-nums"
           data-testid="notifications.bell.count"
           >{{ store.unread }}</span
         >

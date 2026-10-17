@@ -63,7 +63,7 @@ function run(): void {
     >
       <CommonDialogHeader>
         <CommonDialogTitle>{{ t('projects.confirm.title', { action: request.action }) }}</CommonDialogTitle>
-        <CommonDialogDescription>{{
+        <CommonDialogDescription class="text-text-2">{{
           t('projects.confirm.message', { applet: appletLabel(request.applet, t), target: request.target })
         }}</CommonDialogDescription>
       </CommonDialogHeader>
@@ -73,13 +73,13 @@ function run(): void {
       </p>
       <pre
         v-if="request.summary !== undefined"
-        class="bg-muted max-h-48 overflow-auto rounded-md p-2 text-xs whitespace-pre-wrap"
+        class="bg-surface-1 border-line max-h-48 overflow-auto rounded-xl border p-2 text-xs whitespace-pre-wrap"
         data-testid="projects.confirm.summary"
         >{{ request.summary }}</pre>
       <p v-if="request.preview" class="text-sm" data-testid="projects.confirm.preview">
         {{ t('projects.confirm.preview', { age: previewAge, summary: request.preview.summary }) }}
       </p>
-      <p v-if="source" class="text-muted-foreground text-xs" data-testid="projects.confirm.source">
+      <p v-if="source" class="text-text-2 text-xs" data-testid="projects.confirm.source">
         {{ source }}
       </p>
       <div v-if="request.typed" class="grid gap-1.5">

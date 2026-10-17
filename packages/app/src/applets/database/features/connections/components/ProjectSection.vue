@@ -59,7 +59,10 @@ const linkConnection = (): void => void ctx.commands.execute('projects.showOverv
 
 <template>
   <section v-if="active && resolved" class="grid gap-1.5" data-testid="connections.project">
-    <h2 class="text-muted-foreground text-xs font-medium" data-testid="connections.project.title">
+    <h2
+      class="text-text-3 text-caption font-semibold tracking-[0.06em] uppercase"
+      data-testid="connections.project.title"
+    >
       {{ t('connections.welcome.project.title', { environment: resolved.environment.name }) }}
     </h2>
     <p

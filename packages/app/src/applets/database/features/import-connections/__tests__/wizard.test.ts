@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { primaryButtons } from '#app/shared/components/__tests__/buttons';
 import { byTestId, mountTestApp, settle, waitFor, type TestApp } from '#app/shell/__tests__/harness';
 import feature from '../feature';
 import catalog from '../locales/en.json';
@@ -19,6 +20,10 @@ async function openWizard(): Promise<TestApp> {
   await waitFor('import-connections.source.tableplus');
   return app;
 }
+
+/** The primary (`default`) buttons of the wizard, which has one confirming action per step. */
+const primaries = (): string[] =>
+  primaryButtons(byTestId('import-connections.wizard')).map((b) => b.getAttribute('data-testid') ?? '');
 
 const click = async (id: string): Promise<void> => {
   const element = await waitFor(id);
@@ -46,6 +51,8 @@ describe('import wizard', () => {
 
     // Step 2: candidates with checkboxes, engine, host and warnings; unsupported ones disabled with the reason.
     await waitFor('import-connections.candidate.tp-1');
+    expect(primaries()).toEqual(['import-connections.next']);
+    expect(byTestId('import-connections.cancel')?.getAttribute('data-variant')).toBe('outline');
     expect(byTestId('import-connections.candidate.tp-1')?.textContent).toContain('analytics.example.com');
     expect(byTestId('import-connections.candidate.tp-2')?.textContent).toContain('keychain');
     expect(byTestId('import-connections.candidate.tp-2')?.querySelector('ul.text-warning')).not.toBeNull();
@@ -63,10 +70,12 @@ describe('import wizard', () => {
 
     // Step 4: the target group.
     await waitFor('import-connections.group');
+    expect(primaries()).toEqual(['import-connections.import']);
     await click('import-connections.import');
 
     // Step 5: the summary.
     const summary = await waitFor('import-connections.summary');
+    expect(primaries()).toEqual(['import-connections.done']);
     expect(summary.textContent).toContain('Imported 1 connection');
     expect(summary.textContent).toContain('Analytics');
     expect(byTestId('import-connections.summary.needPassword')?.textContent).toContain('Analytics');

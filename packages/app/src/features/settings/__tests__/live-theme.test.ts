@@ -16,9 +16,9 @@ const control = (key: string): HTMLElement | null => byTestId(`settings.setting.
 const root = document.documentElement;
 
 describe('live theme', () => {
-  it('applies theme, density and interface font size from the General section', async () => {
+  it('applies theme, density and interface font size from the Appearance section', async () => {
     app = await mountSettingsApp();
-    await openSettings(app, 'general');
+    await openSettings(app, 'appearance');
     await typeInto(control('appearance.theme'), 'dark');
     expect(root.classList.contains('dark')).toBe(true);
     await typeInto(control('appearance.theme'), 'light');

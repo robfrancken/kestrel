@@ -157,7 +157,7 @@ const moveLabel = computed(() => (row: TreeRow) => t('saved-queries.query.moveTo
         :aria-level="row.depth + 1"
         :aria-expanded="row.node.kind === 'folder' ? row.expanded : undefined"
         :draggable="true"
-        class="group hover:bg-accent/50 focus-visible:ring-ring flex items-center gap-1 pr-1 text-xs outline-none focus-visible:ring-2"
+        class="group hover:bg-accent focus-visible:ring-ring text-text-2 flex items-center gap-1.5 pr-1 text-xs outline-none focus-visible:ring-2"
         :class="{ 'bg-accent': over === row.node.id }"
         :style="{ height: `${rowHeight}px`, paddingLeft: `${4 + row.depth * 14}px` }"
         :data-testid="`saved-queries.${row.node.kind}.${row.node.id}`"
@@ -184,8 +184,8 @@ const moveLabel = computed(() => (row: TreeRow) => t('saved-queries.query.moveTo
             <ChevronDown v-if="row.expanded" class="size-3.5" />
             <ChevronRight v-else class="size-3.5" />
           </CommonButton>
-          <FolderOpen v-if="row.expanded" class="text-muted-foreground size-3.5 shrink-0" />
-          <Folder v-else class="text-muted-foreground size-3.5 shrink-0" />
+          <FolderOpen v-if="row.expanded" class="text-text-3 size-[13px] shrink-0" />
+          <Folder v-else class="text-text-3 size-[13px] shrink-0" />
           <span class="min-w-0 flex-1 truncate font-medium">{{ row.node.folder.name }}</span>
           <CommonNativeSelect
             v-if="moving === row.node.id"
@@ -239,7 +239,7 @@ const moveLabel = computed(() => (row: TreeRow) => t('saved-queries.query.moveTo
           </CommonButton>
         </template>
         <template v-else>
-          <FileCode class="text-muted-foreground ml-5 size-3.5 shrink-0" />
+          <FileCode class="text-text-3 ml-5 size-[13px] shrink-0" />
           <span class="min-w-0 flex-1 truncate" :title="row.node.query.sql">{{ row.node.query.name }}</span>
           <CommonNativeSelect
             v-if="moving === row.node.id"
@@ -258,7 +258,7 @@ const moveLabel = computed(() => (row: TreeRow) => t('saved-queries.query.moveTo
               {{ option.label }}
             </CommonNativeSelectOption>
           </CommonNativeSelect>
-          <span v-else class="text-muted-foreground max-w-24 shrink-0 truncate">
+          <span v-else class="text-text-3 max-w-24 shrink-0 truncate">
             {{ scopeLabel(row.node.query.connectionId) }}
           </span>
           <CommonButton

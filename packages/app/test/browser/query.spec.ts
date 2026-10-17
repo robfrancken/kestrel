@@ -265,6 +265,60 @@ test('rejects writes on a read-only connection with an explanation', async ({ pa
   expect(errors).toEqual([]);
 });
 
+/** The alpha of a computed colour: `rgb(r, g, b)`, `rgba(r, g, b, a)` or a space-separated `… / a)` form. */
+function alphaOf(colour: string): number {
+  const slash = /\/\s*([\d.]+)(%?)\s*\)$/.exec(colour);
+  if (slash) return Number(slash[1]) / (slash[2] ? 100 : 1);
+  const rgba = /^rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)$/.exec(colour);
+  return rgba ? Number(rgba[1]) : 1;
+}
+
+// D4 final review, item 1: the selection paints above the line backgrounds, but a click on selected text still
+// reaches CodeMirror (which listens on the content), and an opaque --accent-soft never hides the selected glyphs.
+test('a click inside the selection puts the caret there, and the selection lets the text show through', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  await openTestApp(page, errors);
+  await openConnection(page, IDS.localSqlite);
+  await newQuery(page, 'SELECT id, email FROM customers;');
+  const editor = page.locator('[data-testid="query.editor"] .cm-editor');
+  const content = editor.locator('.cm-content');
+  const selection = editor.locator('.cm-selectionBackground');
+  await content.click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await expect(selection).not.toHaveCount(0);
+
+  // Click on the "e" of "email", inside the selection: the selection collapses to a caret before it.
+  const box = await content.evaluate((el) => {
+    const text = [...el.querySelectorAll('.cm-line')]
+      .flatMap((line) => [...line.childNodes])
+      .flatMap((node) => (node.nodeType === Node.TEXT_NODE ? [node] : [...node.childNodes]))
+      .find((node) => node.textContent?.includes('email'));
+    if (!text) throw new Error('No "email" text');
+    const range = document.createRange();
+    const at = text.textContent!.indexOf('email');
+    range.setStart(text, at);
+    range.setEnd(text, at + 1);
+    const rect = range.getBoundingClientRect();
+    return { x: rect.left + 1, y: rect.top + rect.height / 2 };
+  });
+  await page.mouse.click(box.x, box.y);
+  await expect(selection).toHaveCount(0);
+  await expect(content).toBeFocused();
+  await page.keyboard.type('X');
+  await expect(content).toContainText('SELECT id, Xemail FROM customers;');
+
+  // An imported theme can make --accent-soft opaque: the selection keeps its alpha at 0.35 or less.
+  await page.keyboard.press('ControlOrMeta+a');
+  await expect(selection).not.toHaveCount(0);
+  await editor.evaluate((el) => el.style.setProperty('--accent-soft', '#3366ff'));
+  const background = await selection.first().evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(background, 'the capped colour parses').not.toBe('rgba(0, 0, 0, 0)');
+  expect(alphaOf(background), background).toBeLessThanOrEqual(0.35);
+  expect(errors).toEqual([]);
+});
+
 test('keeps the draft, cursor and selection through a reload', async ({ page }) => {
   const errors: string[] = [];
   await openTestApp(page, errors);
