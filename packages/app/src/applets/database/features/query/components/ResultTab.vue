@@ -161,9 +161,12 @@ function onGridFocusIn(event: FocusEvent): void {
   shell.context.set('focus', 'grid');
   shell.context.set('grid.editable', editing.canEdit.value);
 }
+/** Focus that leaves the grid (for the row detail panel, a dialog) is no longer the grid's: ⇧⌘V stops applying. */
 function onGridFocusOut(event: FocusEvent): void {
   const next = event.relatedTarget;
-  if (!(next instanceof Node) || !(event.currentTarget as HTMLElement).contains(next)) gridFocused = false;
+  if (next instanceof Node && (event.currentTarget as HTMLElement).contains(next)) return;
+  gridFocused = false;
+  if (shell.context.get('focus') === 'grid') shell.context.set('focus', 'other');
 }
 // A result that finishes streaming while its grid has focus becomes editable there.
 watch(

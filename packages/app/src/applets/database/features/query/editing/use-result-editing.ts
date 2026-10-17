@@ -360,6 +360,7 @@ function createResultEditing(ctx: FeatureContext, tabId: string, view: ResultVie
             source: source.value,
             selected: rowsOf(selection.value.ranges, active),
             structure: structure.value,
+            keyColumns: info().editable ? target().keyColumns : [],
             canEdit: () => canEdit.value,
             loaded: () => controller.publishActiveRow(),
           })

@@ -57,10 +57,14 @@ const editable = computed(() => {
   return props.row.editable && !!props.row.setValue;
 });
 const readOnly = computed(() => !editable.value || large.value !== null);
-/** The owner's foreign-key picker for this column (database 1.x §3.1); null when it is in no key. */
-const lookup = computed(() =>
-  editable.value ? (props.row.foreignKeyLookup?.(props.column.key) ?? null) : null,
-);
+/** The owner's foreign-key picker for this column (database 1.x §3.1); null when it is in no key. In bulk mode a key
+ *  with a unique column can't be filled on every row, so it has no picker: a pick would fill the key only in part. */
+const lookup = computed(() => {
+  if (!editable.value) return null;
+  const found = props.row.foreignKeyLookup?.(props.column.key) ?? null;
+  const rows = bulk.value;
+  return found && rows && found.columns.some((key) => rows.blocked(key) !== null) ? null : found;
+});
 const alsoIn = computed(() => (lookup.value ? otherKeys(lookup.value, props.column.key) : []));
 const error = shallowRef<string | null>(null);
 /** NULL was switched off on a kind with no obvious empty value: the editor waits for one. */

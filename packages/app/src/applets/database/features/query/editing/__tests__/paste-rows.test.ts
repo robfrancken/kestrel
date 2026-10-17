@@ -74,6 +74,14 @@ describe('paste as new rows in a query result', () => {
     await focusGrid(editable.resultId);
     expect(app.shell.context.get('focus')).toBe('grid');
     expect(app.shell.context.get('grid.editable')).toBe(true);
+    const outside = document.createElement('input');
+    document.body.append(outside);
+    (await waitFor(`query.result.${editable.resultId}.grid`)).dispatchEvent(
+      new FocusEvent('focusout', { bubbles: true, relatedTarget: outside }),
+    );
+    expect(app.shell.context.get('focus')).toBe('other');
+    expect(app.shell.commands.enabled('query.pasteAsNewRows')).toBe(false);
+    outside.remove();
     const computed = await runResult(app, 'SELECT upper(name) AS shout FROM countries');
     await focusGrid(computed.resultId);
     expect(app.shell.context.get('grid.editable')).toBe(false);

@@ -265,6 +265,25 @@ describe('bulk mode', () => {
   });
 });
 
+describe('a composite foreign key with a unique column', () => {
+  it('offers no Pick… in bulk mode, so a pick never fills only part of the key', async () => {
+    app = await mount();
+    const tenants: ForeignKeyLookup = {
+      target: { connectionId: 'c1', database: 'main', schema: null, name: 'customers', kind: 'table' },
+      columns: ['id', 'status'],
+      displayColumns: [],
+      displayColumn: () => null,
+      setDisplayColumn: () => undefined,
+      search: () => Promise.resolve([]),
+    };
+    publish(app, fakeBulk(MIXED).bulk, { foreignKeyLookup: (key) => (key === 'status' ? tenants : null) });
+    await openPanel(app);
+    await settle();
+    expect(editor('status')).not.toBeNull();
+    expect(byTestId('rowDetail.pick.status')).toBeNull();
+  });
+});
+
 describe('single-row mode', () => {
   it('has Set DEFAULT on editable fields', async () => {
     app = await mount();

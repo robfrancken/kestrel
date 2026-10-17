@@ -373,6 +373,7 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
             source,
             selected,
             structure: controller.structure.value,
+            keyColumns: controller.keyColumns.value ?? [],
             canEdit,
             loaded: () => editing.publishActiveRow(),
           })

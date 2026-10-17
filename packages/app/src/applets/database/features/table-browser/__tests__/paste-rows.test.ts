@@ -122,6 +122,21 @@ describe('paste as new rows in a table tab', () => {
     expect(inEdit()).toBe(false);
   });
 
+  it('is off once focus leaves the grid, for the row detail panel or the preview', async () => {
+    app = await mountTable();
+    await openTable(app, sqliteRef('countries'));
+    await focusGrid();
+    expect(app.shell.commands.enabled('tableBrowser.pasteAsNewRows')).toBe(true);
+    const outside = document.createElement('input');
+    document.body.append(outside);
+    (await waitFor('tableBrowser.grid')).dispatchEvent(
+      new FocusEvent('focusout', { bubbles: true, relatedTarget: outside }),
+    );
+    expect(app.shell.context.get('focus')).toBe('other');
+    expect(app.shell.commands.enabled('tableBrowser.pasteAsNewRows')).toBe(false);
+    outside.remove();
+  });
+
   it('refuses a clipboard of more than 10,000 rows with its count', async () => {
     app = await mountTable();
     const c = await openTable(app, sqliteRef('countries'));

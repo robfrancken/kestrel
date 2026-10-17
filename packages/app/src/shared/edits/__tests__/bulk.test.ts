@@ -136,14 +136,16 @@ describe('createActiveRowBulk', () => {
     expect(bulk.skipped).toEqual({ deleted: 0, overLimit: 2_000 });
   });
 
-  it('stages setValues on its rows as one undo step, without blocked columns', () => {
+  it('stages setValues on its rows as one undo step, never in a blocked column', () => {
     const store = many(4);
     const bulk = createActiveRowBulk({
       store,
       selected: { rows: [0, 1, 2], total: 3 },
       structure: structure({ uniques: [{ name: 'name_key', columns: ['name'] }] }),
     });
-    bulk.setValues({ note: 'n', name: 'same' });
+    bulk.setValues({ name: 'same' });
+    expect(store.pending.value).toBe(0);
+    bulk.setValues({ note: 'n' });
     expect(store.pending.value).toBe(3);
     expect(bulkValues(store, [0, 1, 2], 'name')).toEqual({ same: false });
     expect(bulk.valueOf('note')).toEqual({ same: true, value: 'n' });
@@ -216,7 +218,7 @@ describe('createBulkLoader', () => {
     expect(load({ ...input, selected: { rows: [1, 2], total: 2 }, canEdit: () => true })?.rows).toEqual([1, 2]);
   });
 
-  it('fetches missing rows once, then calls loaded', async () => {
+  it('fetches missing rows once per selection, then calls loaded', async () => {
     const load = createBulkLoader();
     const store = many(100);
     const rowSource = source(100, new Set([0]));
@@ -231,8 +233,10 @@ describe('createBulkLoader', () => {
     };
     expect(load(input)).toBeUndefined();
     expect(load(input)).toBeUndefined();
-    expect(rowSource.ensureRange).toHaveBeenCalledTimes(1);
-    expect(rowSource.ensureRange).toHaveBeenCalledWith(0, 61);
+    expect(rowSource.ensureRange.mock.calls).toEqual([
+      [50, 51],
+      [60, 61],
+    ]);
     await vi.waitFor(() => expect(loaded).toHaveBeenCalledTimes(1));
     expect(load(input)?.rows).toEqual([0, 50, 60]);
   });
@@ -253,5 +257,104 @@ describe('createBulkLoader', () => {
     });
     expect(bulk?.rows).toEqual([0, 2, added]);
     expect(rowSource.ensureRange).not.toHaveBeenCalled();
+  });
+});
+
+describe('review fixes', () => {
+  it('reads each row once for every column, and nothing over the limit', () => {
+    const store = many(4);
+    const spy = vi.spyOn(store, 'rowValues');
+    const bulk = createActiveRowBulk({ store, selected: { rows: [0, 1, 2, 3], total: 4 }, structure: null });
+    for (const column of ['id', 'name', 'note', 'active']) bulk.valueOf(column);
+    expect(spy).toHaveBeenCalledTimes(4);
+    expect(bulk.valueOf('active')).toEqual({ same: true, value: true });
+    spy.mockClear();
+    const over = createActiveRowBulk({ store, selected: { rows: [0, 1, 2, 3], total: 12_000 }, structure: null });
+    expect(over.valueOf('active')).toEqual({ same: false });
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('refuses values that include a blocked column, so a key is never filled in part', () => {
+    const store = many(3);
+    const bulk = createActiveRowBulk({
+      store,
+      selected: { rows: [0, 1], total: 2 },
+      structure: structure({ primaryKey: ['id'] }),
+    });
+    bulk.setValues({ id: 9, note: 'n' });
+    expect(store.pending.value).toBe(0);
+  });
+
+  it("blocks the owner's key columns when the structure isn't known", () => {
+    const bulk = createActiveRowBulk({
+      store: many(3),
+      selected: { rows: [0, 1], total: 2 },
+      structure: null,
+      keyColumns: ['id'],
+    });
+    expect(bulk.blocked('id')).toBe('unique');
+    expect(bulk.blocked('note')).toBeNull();
+  });
+});
+
+describe('createBulkLoader review fixes', () => {
+  const loadedSource = (count: number) => ({
+    rowCount: shallowRef(count),
+    getRow: (row: number) => [row + 1, `P${row}`, null, true],
+    ensureRange: vi.fn(() => Promise.resolve()),
+  });
+
+  it('gives back the same bulk while the rows and the staged state are unchanged', () => {
+    const load = createBulkLoader();
+    const store = many(5);
+    const input = {
+      store,
+      source: loadedSource(5),
+      structure: null,
+      canEdit: () => true,
+      loaded: () => undefined,
+      selected: { rows: [0, 1, 2], total: 3 },
+    };
+    const first = load(input);
+    expect(load({ ...input, selected: { rows: [0, 1, 2], total: 3 } })).toBe(first);
+    store.edit(0, 'note', 'x');
+    expect(load(input)).not.toBe(first);
+    expect(load({ ...input, selected: { rows: [0, 1], total: 2 } })?.rows).toEqual([0, 1]);
+  });
+
+  it('fetches only the missing runs of rows, and nothing over the limit', () => {
+    const load = createBulkLoader();
+    const store = many(1_000_000);
+    const loaded = new Set([6, 7]);
+    const source = {
+      rowCount: shallowRef(1_000_000),
+      getRow: (row: number) => (loaded.has(row) ? [row + 1, `P${row}`, null, true] : undefined),
+      ensureRange: vi.fn(() => new Promise<void>(() => undefined)),
+    };
+    const input = { store, source, structure: null, canEdit: () => true, loaded: () => undefined };
+    expect(load({ ...input, selected: { rows: [5, 6, 7, 8, 9, 900_000], total: 6 } })).toBeUndefined();
+    expect(source.ensureRange.mock.calls).toEqual([
+      [5, 6],
+      [8, 10],
+      [900_000, 900_001],
+    ]);
+    source.ensureRange.mockClear();
+    const over = load({ ...input, selected: { rows: [5, 900_000], total: 20_000 } });
+    expect(over?.skipped.overLimit).toBe(19_998);
+    expect(source.ensureRange).not.toHaveBeenCalled();
+  });
+
+  it("passes the owner's key columns on, so the key is blocked without a structure", () => {
+    const load = createBulkLoader();
+    const bulk = load({
+      store: many(3),
+      source: loadedSource(3),
+      structure: null,
+      keyColumns: ['id'],
+      canEdit: () => true,
+      loaded: () => undefined,
+      selected: { rows: [0, 1], total: 2 },
+    });
+    expect(bulk?.blocked('id')).toBe('unique');
   });
 });

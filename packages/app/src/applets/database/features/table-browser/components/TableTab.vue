@@ -111,6 +111,15 @@ function onFocusIn(event: FocusEvent): void {
   if (inGrid) shell.context.set('grid.editable', notEditable.value === null);
 }
 
+/** Focus that leaves the grid for somewhere outside the tab (the row detail panel, a dialog) is no longer the grid's:
+ *  grid commands such as ⇧⌘V stop applying. Inside the tab, the next focusin reports it. */
+function onGridFocusOut(event: FocusEvent): void {
+  const next = event.relatedTarget;
+  const grid = event.currentTarget as HTMLElement;
+  if (next instanceof Node && grid.contains(next)) return;
+  if (shell.context.get('focus') === 'grid') shell.context.set('focus', 'other');
+}
+
 // Other features' `gridContext` items, read from the shell's registry when the menu opens.
 onMounted(() =>
   setMenuSource((menu, context) =>
@@ -187,7 +196,12 @@ onBeforeUnmount(() => {
       <Lock class="size-4" />
       <CommonAlertDescription>{{ editDisabledReason }}</CommonAlertDescription>
     </CommonAlert>
-    <div class="relative min-h-0 flex-1" data-testid="tableBrowser.grid" @keydown="editing.onKeydown">
+    <div
+      class="relative min-h-0 flex-1"
+      data-testid="tableBrowser.grid"
+      @keydown="editing.onKeydown"
+      @focusout="onGridFocusOut"
+    >
       <ErrorBlock v-if="controller.error.value" :error="controller.error.value" class="m-2" />
       <DataGrid
         v-else-if="source"
