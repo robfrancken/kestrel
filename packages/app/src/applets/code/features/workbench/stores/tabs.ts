@@ -5,6 +5,7 @@ import { computed, shallowRef, watch } from 'vue';
 import { useSettingsStore } from '#app/shell/stores/settings';
 import { DEFAULT_LAYOUT, plain, useWorkspaceStore } from '#app/shell/stores/workspace';
 import { workbench } from '../composables/context';
+import { targetKey, targetOf } from '../composables/target';
 import { useRunsStore } from './runs';
 import { refKey, useScratchpadsStore, type ScratchpadRef } from './scratchpads';
 import type { TargetChoice } from './targets';
@@ -90,6 +91,8 @@ export function parseSaved(data: unknown): Saved {
     isString(saved?.activeId) && tabs.some((t) => t.id === saved.activeId) ? saved.activeId : null;
   return { tabs, activeId: activeId ?? tabs[0]?.id ?? null };
 }
+
+const withoutRollback = ({ rollback: _forgotten, ...tab }: WorkbenchTab): WorkbenchTab => tab;
 
 export const useWorkbenchTabsStore = defineStore('code.tabs', () => {
   const workspace = useWorkspaceStore();
@@ -196,6 +199,17 @@ export const useWorkbenchTabsStore = defineStore('code.tabs', () => {
     activeId.value = restored.activeId;
     const offs = [
       watch([tabs, activeId], save),
+      // A rollback choice holds for the target it was made for: once the tab runs elsewhere, it is forgotten, so coming
+      // back starts from that target's default again.
+      watch(
+        () => tabs.value.map((tab) => targetKey(targetOf(tab))),
+        (keys) => {
+          if (tabs.value.some((tab, index) => tab.rollback && tab.rollback.for !== keys[index]))
+            tabs.value = tabs.value.map((tab, index) =>
+              tab.rollback && tab.rollback.for !== keys[index] ? withoutRollback(tab) : tab,
+            );
+        },
+      ),
       // A rename shows in its tab.
       watch(
         () => scratchpads.list,

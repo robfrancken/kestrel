@@ -4,7 +4,7 @@ import { computed, shallowRef, watch } from 'vue';
 import type { WorkbenchTab } from '../stores/tabs';
 import { useTargetsStore, type Detected } from '../stores/targets';
 import { workbench } from './context';
-import { chipProject, effectiveRollback, targetKey, targetOf } from './target';
+import { chipProject, effectiveRollback, laravelAt, targetKey, targetOf } from './target';
 
 // What a tab's toolbar shows about where it runs (run-code design §6): the Project and its environments, the target's
 // settings and problems, what its folder holds, and the rollback toggle's state, all as Run will see them.
@@ -77,7 +77,7 @@ export function useTargetFacts(tab: () => WorkbenchTab) {
       ? (environments.value.find((e) => e.environmentKey === current.environmentKey) ?? null)
       : null;
   });
-  const laravel = computed(() => detected.value?.laravel ?? null);
+  const laravel = computed(() => laravelAt(target.value, info.value, detected.value));
   const isProtected = computed(() => policy.value ?? LOUD.has(environment.value?.tag ?? ''));
   const rollback = computed(() =>
     effectiveRollback(tab(), target.value, { laravel: laravel.value, protected: isProtected.value }),

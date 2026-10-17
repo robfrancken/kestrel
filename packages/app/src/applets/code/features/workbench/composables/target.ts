@@ -1,3 +1,5 @@
+import type { CodeEnvironmentInfo } from '@suite/contracts';
+
 import { useWorkspaceStore } from '#app/shell/stores/workspace';
 import type { CodeRunParams } from '../stores/runs';
 import { useScratchpadsStore, type ScratchpadRef } from '../stores/scratchpads';
@@ -62,6 +64,20 @@ export function effectiveRollback(
   if (facts.laravel === false) return false;
   const chosen = tab.rollback?.for === targetKey(target) ? tab.rollback.on : undefined;
   return chosen ?? (target.kind === 'environment' && facts.protected);
+}
+
+/**
+ * Whether the target runs Laravel, as far as the renderer can tell: code.detect reads the local folder, which is the
+ * app only for a folder, no folder, or an environment that runs locally. A server or Docker target runs the app
+ * somewhere else, so that's unknown (null): its default stays, and the core reports rollbackUnavailable if it must.
+ */
+export function laravelAt(
+  target: TargetChoice,
+  info: CodeEnvironmentInfo | null | undefined,
+  detected: { laravel: boolean } | null,
+): boolean | null {
+  const remote = target.kind === 'environment' && (info?.settings.target ?? 'local') !== 'local';
+  return remote ? null : (detected?.laravel ?? null);
 }
 
 /** What Run sends: the code, the scratchpad, and the environment or the picked folder. */

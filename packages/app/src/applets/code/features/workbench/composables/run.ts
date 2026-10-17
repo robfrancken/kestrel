@@ -7,7 +7,7 @@ import { useWorkbenchTabsStore, type WorkbenchTab } from '../stores/tabs';
 import { useTargetsStore } from '../stores/targets';
 import { useWorkbenchUiStore } from '../stores/ui';
 import { attempt, workbench } from './context';
-import { effectiveRollback, runParams, targetOf } from './target';
+import { effectiveRollback, laravelAt, runParams, targetOf } from './target';
 
 // Run, Cancel and the target commands (run-code design §6 "Toolbar"). ⌘↵ and ⌘. are the code applet's own (the
 // database applet's query keys don't reach here), and work with the focus anywhere in the workbench, the editor
@@ -30,14 +30,22 @@ export async function runTab(tab: WorkbenchTab): Promise<void> {
     scratchpads.text(tab.ref) ?? (await attempt('code.error.load', () => scratchpads.load(tab.ref)));
   if (code === undefined) return;
   const target = targetOf(tab);
-  const detected = await targets.detect(target).catch(() => null);
+  const [detected, info] = await Promise.all([
+    targets.detect(target).catch(() => null),
+    target.kind === 'environment'
+      ? targets
+          .environments(target.projectId)
+          .then((infos) => infos.find((e) => e.environmentKey === target.environmentKey) ?? null)
+          .catch(() => null)
+      : Promise.resolve(null),
+  ]);
   // Unknown counts as protected: rolling back by mistake is the safe side.
   const isProtected =
     target.kind === 'environment'
       ? await targets.isProtected(target.projectId, target.environmentKey).catch(() => true)
       : false;
   const rollback = effectiveRollback(tab, target, {
-    laravel: detected?.laravel ?? null,
+    laravel: laravelAt(target, info, detected),
     protected: isProtected,
   });
   await runs.run(tab.id, runParams(code, tab.ref, target, rollback), { scratchpad: refKey(tab.ref), target });

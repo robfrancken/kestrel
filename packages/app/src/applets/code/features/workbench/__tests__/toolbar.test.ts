@@ -10,6 +10,7 @@ import {
   openMenu,
   openScratchpad,
   otherWindow,
+  showCode,
   PROJECT_IDS,
   settle,
   until,
@@ -159,6 +160,57 @@ describe('the rollback toggle', () => {
     );
     expect(rollbackOn()).toBe(false);
     expect(byTestId('code.toolbar.rollback.note')?.textContent).toContain('database changes only');
+  });
+
+  it("defaults on for a server environment even when the Project folder isn't the Laravel app", async () => {
+    app = await mountCode();
+    const other = otherWindow(app);
+    // blog's folder isn't a Laravel app; its production runs on a Server, where the app is.
+    const blog = await other.projects.create({ rootPath: '/Users/dev/Code/blog' });
+    await other.projects.update({
+      projectId: blog.id,
+      patch: {
+        environments: [
+          { key: 'local', name: 'Local', tag: 'local' },
+          { key: 'production', name: 'Production', tag: 'production' },
+        ],
+      },
+    });
+    await other.projects.writeFile({ projectId: blog.id });
+    await other.code.environments.save({
+      projectId: blog.id,
+      environmentKey: 'production',
+      settings: { target: 'server', path: '/var/www/blog' },
+    });
+    const sent = watchParams(app, 'code.run');
+    app.shell.workspace.setActiveProject({ projectId: blog.id, environmentKey: 'local' });
+    await settle(50);
+    await showCode(app);
+    await app.shell.commands.execute('code.newScratchpad');
+    await waitFor('code.toolbar.rollback');
+    // Locally, in a folder that isn't Laravel: plain PHP, nothing to roll back.
+    await until(
+      () => rollback()?.hasAttribute('disabled') === true || rollback()?.dataset['disabled'] === '',
+    );
+    await choose('code.target.environment.production');
+    await until(() => rollbackOn());
+    expect(rollback()?.hasAttribute('disabled')).toBe(false);
+    // No Server is linked, so the run fails before it asks; what matters is what it sent.
+    await click('code.toolbar.run');
+    await until(() => sent.length === 1);
+    expect(sent[0]).toMatchObject({ environmentKey: 'production', rollback: true });
+  });
+
+  it('forgets a choice when the chip moves away', async () => {
+    app = await mountCode();
+    await openScratchpad(app, 'users');
+    await choose('code.target.environment.production');
+    await until(() => rollbackOn());
+    rollback()?.click();
+    await until(() => !rollbackOn());
+    await choose('code.target.environment.local');
+    await choose('code.target.environment.production');
+    await until(() => rollbackOn());
   });
 
   it('sends rollback for a protected environment', async () => {
