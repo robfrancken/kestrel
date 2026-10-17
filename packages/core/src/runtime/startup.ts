@@ -119,6 +119,20 @@ export const startupRule =
     if (problem) throw refused(REFUSALS[problem.reason]);
   };
 
+/**
+ * The per-statement re-apply for a readOnly session (defence in depth against a classifier miss: a statement can't lift
+ * its own transaction's read-only, so the next one can't write either). `readOnly` is asked after each statement;
+ * `openedReadOnly` is the mode the driver was connected with.
+ */
+export function reapplyReadOnly(
+  engine: ConnectionConfig['engine'],
+  readOnly: () => boolean,
+  openedReadOnly: boolean,
+): () => readonly string[] {
+  const switchReadOnly = readOnlyStatements(engine);
+  return () => (readOnly() ? (switchReadOnly?.(true, openedReadOnly) ?? []) : []);
+}
+
 /** Runs one statement on the raw driver session, reading and dropping its rows, and records it. */
 async function execute(
   driver: DriverSession,
@@ -220,8 +234,6 @@ export async function runStartupSql(
  */
 export function createSessionOpener(deps: SessionOpenerDeps): SessionOpener {
   const { config, descriptor, store, safety, events } = deps;
-  const switchReadOnly = readOnlyStatements(config.engine);
-
   const record = (key: InternalSessionKey, entry: StartupEntry) =>
     events.broadcast('console.entry', {
       id: randomUUID(),
@@ -257,7 +269,7 @@ export function createSessionOpener(deps: SessionOpenerDeps): SessionOpener {
         signal,
         record: (entry) => record(key, entry),
         // Logged like the managed session's own switch (managed-session.ts followReadOnly).
-        afterEach: () => (deps.readOnly() ? (switchReadOnly?.(true, openedReadOnly) ?? []) : []),
+        afterEach: reapplyReadOnly(config.engine, () => deps.readOnly(), openedReadOnly),
         ...(deps.now ? { now: deps.now } : {}),
       });
       return driver;

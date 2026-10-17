@@ -1,4 +1,10 @@
-import type { ConnectionConfig, ConnectionDraft, SuiteError } from '@suite/contracts';
+import {
+  SuiteErrorException,
+  type ConnectionConfig,
+  type ConnectionDraft,
+  type EngineId,
+  type SuiteError,
+} from '@suite/contracts';
 import { createFakeDriver, type DriverDescriptor } from '@suite/driver-api';
 import { createEgressGate, memoryLedgerSink } from '@suite/egress';
 import type { SqlDialect } from '@suite/sql-tools';
@@ -42,6 +48,10 @@ interface SetupOptions {
   serverPassword?: string;
   /** The driver's SQL dialect; postgres by default. */
   dialect?: SqlDialect;
+  /** The engine id the driver registers under (and the drafts use); the fake's by default. */
+  engine?: EngineId;
+  /** Fails the session's read-only statement, which the fake doesn't know. */
+  readOnlyFails?: SuiteError;
   /** What the pre-connect command's runs do (the draft needs `preConnect`). */
   command?: Respond;
   /** Whether the user approves the command in main's dialog; yes by default. */
@@ -49,7 +59,10 @@ interface SetupOptions {
 }
 
 function setup(options: SetupOptions = {}) {
-  const fake = createFakeDriver({ password: options.serverPassword ?? PASSWORD });
+  const fake = createFakeDriver({
+    password: options.serverPassword ?? PASSWORD,
+    ...(options.engine ? { engine: options.engine } : {}),
+  });
   if (options.failWith) fake.server.failures.connect = options.failWith;
   /** Who each connect signed in as, and every statement the test sessions were sent. */
   const signIns: { user: string | null; password: string | null }[] = [];
@@ -66,6 +79,16 @@ function setup(options: SetupOptions = {}) {
       const execute = driver.execute.bind(driver);
       driver.execute = (sql, opts) => {
         sent.push(sql);
+        // The fake doesn't know the read-only statement: it succeeds, or fails as asked.
+        if (/^SET SESSION /i.test(sql))
+          return options.readOnlyFails
+            ? Promise.reject(new SuiteErrorException(options.readOnlyFails))
+            : Promise.resolve({
+                returnedRows: false,
+                rowsAffected: null,
+                command: 'SET',
+                lastInsertId: null,
+              });
         return execute(sql, opts);
       };
       return driver;
@@ -319,6 +342,36 @@ describe('connections.test: startup SQL (CONN-11)', () => {
     expect(result.steps[3]).toMatchObject({ message });
     expect(env.sent).toEqual(statements);
     expect(env.fake.server.openSessions()).toBe(0);
+  });
+
+  it('re-applies read-only after each startup statement of a readOnly draft, in order', async () => {
+    const env = setup({ engine: 'postgres' });
+    const result = await env.tester.test(
+      draftOf({ engine: 'postgres', startupSql: STARTUP, safeMode: 'readOnly' }),
+      windowA,
+    );
+    expect(result.ok).toBe(true);
+    const readOnly = 'SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY';
+    expect(env.sent).toEqual(["SET TIME ZONE 'UTC'", readOnly, 'SELECT 1 AS a', readOnly]);
+  });
+
+  it('fails the startup step when the read-only re-apply fails, skipping ready', async () => {
+    const env = setup({
+      engine: 'postgres',
+      readOnlyFails: { code: 'QUERY_ERROR', message: 'cannot set', retryable: false },
+    });
+    const result = await env.tester.test(
+      draftOf({ engine: 'postgres', startupSql: STARTUP, safeMode: 'readOnly' }),
+      windowA,
+    );
+    expect(result.ok).toBe(false);
+    expect(shape(result.steps).slice(-2)).toEqual(['startup:error', 'ready:skipped']);
+  });
+
+  it('sends no read-only statements for a draft that is not readOnly', async () => {
+    const env = setup({ engine: 'postgres' });
+    await env.tester.test(draftOf({ engine: 'postgres', startupSql: STARTUP, safeMode: 'off' }), windowA);
+    expect(env.sent).toEqual(["SET TIME ZONE 'UTC'", 'SELECT 1 AS a']);
   });
 
   it.each([

@@ -23,7 +23,7 @@ import { maskError, preConnectRunDeps, runPreConnectCommand, type PreConnectSeam
 import type { PromptManager } from './prompts';
 import type { RuntimeSecretBroker } from './secrets';
 import type { SshApi } from './ssh-api';
-import { runStartupSql, startupRule } from './startup';
+import { reapplyReadOnly, runStartupSql, startupRule } from './startup';
 
 export interface ConnectionTesterDeps {
   store: AppStore;
@@ -200,6 +200,7 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
           }
         }
 
+        const readOnly = effectiveLevel(draft, store.settings.get()).level === 'readOnly';
         const started = performance.now();
         if (!tunnel) grant.allow(endpointRules(draft, descriptor.info.defaultPort), EGRESS_REASONS.database);
         try {
@@ -210,7 +211,7 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
             {
               password,
               endpoint: tunnel ? { host: tunnel.localHost, port: tunnel.localPort } : null,
-              readOnly: effectiveLevel(draft, store.settings.get()).level === 'readOnly',
+              readOnly,
               settings: store.settings.get(),
               applicationName: deps.applicationName,
               readFile,
@@ -245,6 +246,8 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
               check: startupRule(dialect),
               timeoutSeconds: store.settings.get()['connections.connectTimeoutSeconds'],
               signal: cancel,
+              // The session connected read-only (above): keep it so between statements, like the opener does.
+              ...(readOnly ? { afterEach: reapplyReadOnly(draft.engine, () => true, true) } : {}),
             });
             steps.push({
               step: 'startup',
