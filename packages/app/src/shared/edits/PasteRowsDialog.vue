@@ -188,7 +188,13 @@ function onOpenFocus(event: Event): void {
 
         <div v-if="mapped.length > 0" class="grid gap-1">
           <p class="text-text-2 text-xs font-medium">{{ labels.preview }}</p>
-          <div class="max-h-48 overflow-auto rounded-md border" data-testid="edits.pasteRows.preview">
+          <div
+            role="region"
+            tabindex="0"
+            :aria-label="labels.preview"
+            class="max-h-48 overflow-auto rounded-md border"
+            data-testid="edits.pasteRows.preview"
+          >
             <CommonTable class="text-xs">
               <CommonTableHeader>
                 <CommonTableRow>

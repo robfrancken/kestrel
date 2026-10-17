@@ -71,6 +71,9 @@ describe('PasteRowsDialog', () => {
     expect(text('edits.pasteRows.short')).toBe('1 rows are short');
     expect(byTestId('edits.pasteRows.preview')?.querySelectorAll('tbody tr')).toHaveLength(3);
     expect(byTestId('edits.pasteRows.preview')?.textContent).toContain("Doesn't parse");
+    // The preview scrolls: the keyboard can reach it (axe scrollable-region-focusable).
+    expect(byTestId('edits.pasteRows.preview')?.getAttribute('tabindex')).toBe('0');
+    expect(byTestId('edits.pasteRows.preview')?.getAttribute('aria-label')).toBe('Preview');
   });
 
   it('re-plans when the header checkbox is unticked', async () => {

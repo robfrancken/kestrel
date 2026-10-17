@@ -358,12 +358,14 @@ test('bulk edit: set a value on 3 rows in row detail, review 3 UPDATEs, one undo
   await expect(page.getByTestId('rowDetail.field.customer_id.value')).toBeFocused();
   await page.screenshot({ path: testInfo.outputPath('bulk-edit-light.png') });
 
-  const notes = page.getByTestId('rowDetail.field.notes.value');
-  await notes.fill('Checked in bulk');
-  await notes.press('Tab');
+  // currency is NOT NULL, so its editor shows (notes is often NULL on all three, shown by its NULL box). No fixture
+  // row has GBP, so all 3 change.
+  const currency = page.getByTestId('rowDetail.field.currency.value');
+  await currency.fill('GBP');
+  await currency.press('Tab');
   await expect(page.getByTestId('tableBrowser.toolbar.pending')).toHaveText('3 changes');
-  await expect(notes).toHaveValue('Checked in bulk');
-  for (const row of [0, 1, 2]) await expect(cell(page, row, 'notes')).toHaveText('Checked in bulk');
+  await expect(currency).toHaveValue('GBP');
+  for (const row of [0, 1, 2]) await expect(cell(page, row, 'currency')).toHaveText('GBP');
 
   // Review lists one UPDATE per row; cancel, then one Mod+Z in the grid undoes all three.
   await page.getByTestId('grid.viewport').focus();
@@ -371,7 +373,8 @@ test('bulk edit: set a value on 3 rows in row detail, review 3 UPDATEs, one undo
   await expect(page.getByTestId('edits.review')).toBeVisible();
   const statements = page.getByTestId('edits.review.sql').locator('.cm-line');
   await expect(statements).toHaveCount(3);
-  for (const index of [0, 1, 2]) await expect(statements.nth(index)).toContainText(/^UPDATE .*notes.*WHERE/);
+  for (const index of [0, 1, 2])
+    await expect(statements.nth(index)).toContainText(/^UPDATE .*currency.*WHERE/);
   await page.getByTestId('edits.review.cancel').click();
   await expect(page.getByTestId('edits.review')).toBeHidden();
 
