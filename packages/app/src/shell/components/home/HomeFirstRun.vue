@@ -33,9 +33,9 @@ function run(commandId: string): void {
 </script>
 
 <template>
-  <div class="flex min-w-0 flex-1 items-center justify-center p-10" data-testid="home.empty">
-    <div class="flex w-full max-w-[860px] flex-col items-center gap-9">
-      <div class="flex flex-col items-center gap-3.5 text-center">
+  <div class="flex min-w-0 flex-1 items-center justify-center p-11.5" data-testid="home.empty">
+    <div class="flex w-full max-w-[860px] flex-col items-center gap-10">
+      <div class="flex flex-col items-center gap-4 text-center">
         <span
           class="border-line-strong bg-surface-1 text-text flex size-[52px] items-center justify-center rounded-[calc(var(--suite-radius-panel)*1.5)] border"
         >
@@ -51,11 +51,11 @@ function run(commandId: string): void {
           {{ t('shell.home.welcome.body') }}
         </p>
       </div>
-      <ol v-if="paths.length > 0" role="list" class="grid w-full grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3">
+      <ol v-if="paths.length > 0" role="list" class="grid w-full grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3.5">
         <li
           v-for="(path, index) in paths"
           :key="path.key"
-          class="bg-surface-1 flex flex-col gap-2.5 rounded-lg border p-[18px]"
+          class="bg-surface-1 flex flex-col gap-3 rounded-lg border p-5"
           :class="index === 0 ? 'border-line-strong' : 'border-line'"
           :data-testid="`home.empty.path.${path.key}`"
         >

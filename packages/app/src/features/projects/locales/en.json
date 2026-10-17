@@ -240,20 +240,25 @@
     "home": {
       "projects": {
         "title": "Projects",
-        "empty": "No Projects yet.",
+        "empty": "No Projects yet. Open a codebase's folder to group its databases, servers and environments.",
         "new": "New project",
+        "all": "All projects",
         "active": "Active",
-        "databases": "{count} database | {count} databases",
-        "servers": "{count} server | {count} servers",
-        "counts": "{databases} · {servers}"
+        "databases": "No databases | {count} database | {count} databases",
+        "servers": "No servers | {count} server | {count} servers",
+        "missing": "Folder not found",
+        "locate": "Locate folder…",
+        "openInEditor": "Open in editor",
+        "timeline": "Timeline"
       },
       "servers": {
         "title": "Servers",
-        "empty": "No servers yet.",
+        "empty": "No servers yet. Add one so every applet can reach it over SSH.",
         "add": "Add server"
       },
       "activity": {
-        "title": "Recent activity"
+        "title": "Recent activity",
+        "timeline": "Timeline"
       }
     }
   }

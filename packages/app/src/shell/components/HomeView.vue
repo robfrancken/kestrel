@@ -48,12 +48,12 @@ onMounted(() => {
       <div class="@container flex min-h-0 flex-1 overflow-auto" data-testid="shell.home">
         <h1 class="sr-only">{{ t('shell.home.title') }}</h1>
         <HomeFirstRun v-if="empty" />
-        <div v-else class="mx-auto flex w-full max-w-[1180px] min-w-0 flex-col gap-[30px] px-[40px] py-[28px]">
+        <div v-else class="mx-auto flex w-full max-w-[1180px] min-w-0 flex-col gap-8.5 px-11.5 py-8">
           <HomeHero />
           <div
             v-for="row in rows"
             :key="row.key"
-            class="grid min-w-0 items-start gap-6"
+            class="grid min-w-0 items-start gap-7"
             :class="{ '@4xl:grid-cols-[minmax(0,1.72fr)_minmax(0,1fr)]': row.sections.length > 1 }"
             :data-columns="row.sections.length"
             data-testid="home.row"

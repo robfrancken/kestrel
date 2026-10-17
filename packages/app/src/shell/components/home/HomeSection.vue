@@ -31,7 +31,7 @@ function run(action: { run(): unknown } | undefined): void {
 
 <template>
   <section class="min-w-0" :aria-labelledby="headingId" :data-testid="`home.section.${section.id}`">
-    <header class="mb-3 flex h-[22px] items-center gap-2">
+    <header class="mb-3.5 flex h-[22px] items-center gap-2">
       <h2 :id="headingId" class="text-sm font-semibold tracking-[-0.006em]">{{ t(section.title) }}</h2>
       <span
         v-if="count > 0"
@@ -52,7 +52,7 @@ function run(action: { run(): unknown } | undefined): void {
     </header>
     <div
       v-if="section.empty?.()"
-      class="border-line-strong flex min-h-[58px] items-center gap-3.5 rounded-xl border border-dashed px-3.5 py-2"
+      class="border-line-strong flex min-h-[58px] items-center gap-4 rounded-xl border border-dashed px-4 py-2"
       :data-testid="`home.section.${section.id}.empty`"
     >
       <p class="text-text-2 text-data flex-1">{{ section.emptyText ? t(section.emptyText) : '' }}</p>

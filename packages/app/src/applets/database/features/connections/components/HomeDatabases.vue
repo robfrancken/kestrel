@@ -65,7 +65,7 @@ function open(connectionId: string): void {
 <template>
   <div class="border-line bg-surface-1 overflow-hidden rounded-xl border">
     <div
-      class="text-text-3 grid h-8 items-center gap-3.5 px-3.5 text-[calc(var(--suite-ui-font-size)*11.5/13)]"
+      class="text-text-3 grid h-9 items-center gap-4 px-4 text-[calc(var(--suite-ui-font-size)*11.5/13)]"
       :class="COLUMNS"
       aria-hidden="true"
       data-testid="home.databases.columns"
@@ -80,7 +80,7 @@ function open(connectionId: string): void {
       <li v-for="row in rows" :key="row.connection.id">
         <CommonButton
           variant="ghost"
-          class="group border-line-faint hover:bg-surface-3 dark:hover:bg-surface-3 grid h-[44px] w-full items-center gap-3.5 rounded-none border-t px-3.5 text-left font-normal"
+          class="group border-line-faint hover:bg-surface-3 dark:hover:bg-surface-3 grid h-[44px] w-full items-center gap-4 rounded-none border-t px-4 text-left font-normal"
           :class="[
             COLUMNS,
             row.selected
@@ -92,7 +92,7 @@ function open(connectionId: string): void {
           @click="open(row.connection.id)"
         >
           <span
-            class="border-line-strong text-text-2 flex size-6 items-center justify-center rounded-md border font-mono text-[calc(var(--suite-ui-font-size)*9.5/13)] font-semibold tracking-[0.02em]"
+            class="border-line-strong text-text-2 flex size-[24px] items-center justify-center rounded-md border font-mono text-[calc(var(--suite-ui-font-size)*9.5/13)] font-semibold tracking-[0.02em]"
             aria-hidden="true"
             :data-testid="`home.card.connection.${row.connection.id}.engine`"
             >{{ row.badge }}</span

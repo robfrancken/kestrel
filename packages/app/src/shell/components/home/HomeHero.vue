@@ -21,10 +21,10 @@ function run(commandId: string): void {
 </script>
 
 <template>
-  <div class="flex flex-wrap items-center gap-2.5">
+  <div class="flex flex-wrap items-center gap-3">
     <CommonButton
       variant="outline"
-      class="bg-surface-1 dark:bg-surface-1 text-text-3 hover:text-text-2 h-[40px] max-w-[620px] min-w-[240px] flex-1 justify-start gap-2.5 rounded-xl pr-2 pl-[13px] text-[calc(var(--suite-ui-font-size)*13.5/13)] font-normal"
+      class="bg-surface-1 dark:bg-surface-1 text-text-3 hover:text-text-2 h-[40px] max-w-[620px] min-w-[240px] flex-1 justify-start gap-3 rounded-xl pr-2 pl-[13px] text-[calc(var(--suite-ui-font-size)*13.5/13)] font-normal"
       data-testid="home.search"
       @click="run('app.commandPalette')"
     >
