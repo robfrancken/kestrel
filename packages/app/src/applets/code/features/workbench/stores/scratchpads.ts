@@ -125,19 +125,24 @@ export const useScratchpadsStore = defineStore('code.scratchpads', () => {
     clearTimeout(timers.get(key));
     timers.set(
       key,
-      setTimeout(() => void save(ref), AUTOSAVE_MS),
+      setTimeout(() => void save(ref).catch(() => undefined), AUTOSAVE_MS),
     );
   }
 
-  /** Saves a personal scratchpad's pending text now; one save at a time per scratchpad. */
+  /**
+   * Saves a personal scratchpad's pending text now; one save at a time per scratchpad. The feature context is taken
+   * before anything waits, so a save started while the feature shuts down still reaches the core.
+   */
   async function save(ref: Extract<ScratchpadRef, { source: 'personal' }>): Promise<void> {
+    const ctx = workbench();
     const key = refKey(ref);
     clearTimeout(timers.get(key));
     timers.delete(key);
-    await saving.get(key);
+    // Without a save in flight this runs on synchronously, so the request leaves before a shutdown closes the core.
+    const inFlight = saving.get(key);
+    if (inFlight) await inFlight;
     const buffer = buffers.get(key);
     if (!buffer?.dirty) return;
-    const ctx = workbench();
     const work = ctx.core.code.scratchpads
       .update({ id: ref.scratchpadId, patch: { code: buffer.code } })
       .then((saved) => {
@@ -280,7 +285,10 @@ export const useScratchpadsStore = defineStore('code.scratchpads', () => {
   function listen(ctx: FeatureContext): () => void {
     void refreshQuietly();
     const onFocus = (): void => void refreshQuietly();
+    // The window going away (reload, close) saves what the debounce still holds.
+    const onPageHide = (): void => void flush().catch(() => undefined);
     window.addEventListener('focus', onFocus);
+    window.addEventListener('pagehide', onPageHide);
     const offs = [
       watch(projectId, () => void refreshQuietly()),
       watch(
@@ -293,9 +301,13 @@ export const useScratchpadsStore = defineStore('code.scratchpads', () => {
         if (changed === projectId.value) void refreshQuietly();
       }),
       () => window.removeEventListener('focus', onFocus),
+      () => window.removeEventListener('pagehide', onPageHide),
     ];
     return () => {
       for (const off of offs) off();
+      // Shutting down: the core is closing too, so nothing more can be sent (pagehide already saved); leave no timer.
+      for (const timer of timers.values()) clearTimeout(timer);
+      timers.clear();
     };
   }
 

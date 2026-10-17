@@ -101,6 +101,32 @@ describe('autosave', () => {
     expect(await savedCode(ref.scratchpadId)).toBe('return 11;');
   });
 
+  it('saves a pending edit when the window goes away', async () => {
+    app = await mountCode();
+    const store = useScratchpadsStore();
+    const ref = await personal('users');
+    const updates = watchMethod(app, 'code.scratchpads.update');
+    store.editCode(ref, 'return 12;');
+    const edited = Date.now();
+    window.dispatchEvent(new Event('pagehide'));
+    await until(() => !store.dirty(ref));
+    // Sent at once, not when the 500 ms debounce would have.
+    expect((updates[0] ?? Infinity) - edited).toBeLessThan(AUTOSAVE_MS / 2);
+    expect(await savedCode(ref.scratchpadId)).toBe('return 12;');
+  });
+
+  it('leaves no save behind when the app shuts down', async () => {
+    app = await mountCode();
+    const store = useScratchpadsStore();
+    const ref = await personal('users');
+    const updates = watchMethod(app, 'code.scratchpads.update');
+    store.editCode(ref, 'return 13;');
+    app.shell.dispose();
+    // A timer firing now would find no feature and fail unhandled (Vitest reports those).
+    await settle(AUTOSAVE_MS + 100);
+    expect(updates).toEqual([]);
+  });
+
   it('keeps the text and says so when a save fails', async () => {
     app = await mountCode();
     const store = useScratchpadsStore();

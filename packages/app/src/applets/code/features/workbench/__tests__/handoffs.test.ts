@@ -83,9 +83,9 @@ describe('code.newScratchpad as a hand-off', () => {
 
   it('describes itself for the link sheet', async () => {
     app = await mountCode();
-    const describe = app.shell.registry.commands.get('code.newScratchpad')?.handoff?.describe;
-    expect(describe?.({}, (key) => key)).toBe('code.handoff.describe');
-    expect(describe?.({ code: 'return 1;' }, (key) => key)).toBe('code.handoff.describeWithCode');
+    const handoff = app.shell.registry.commands.get('code.newScratchpad')?.handoff;
+    expect(handoff?.describe?.({}, (key) => key)).toBe('code.handoff.describe');
+    expect(handoff?.describe?.({ code: 'return 1;' }, (key) => key)).toBe('code.handoff.describeWithCode');
   });
 });
 
