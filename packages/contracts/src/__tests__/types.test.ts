@@ -224,6 +224,30 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.MenuModelSchema>>().toEqualTypeOf<c.MenuModel>();
   });
 
+  it('SQL files and app.info (database 1.x §6.2)', () => {
+    expectTypeOf<Out<typeof c.SqlFileEncodingSchema>>().toEqualTypeOf<c.SqlFileEncoding>();
+    expectTypeOf<Out<typeof c.SqlFileEolSchema>>().toEqualTypeOf<c.SqlFileEol>();
+    expectTypeOf<Out<typeof c.SqlFileVersionSchema>>().toEqualTypeOf<c.SqlFileVersion>();
+    expectTypeOf<(typeof c.SQL_FILE_INVALID_REASONS)[number]>().toEqualTypeOf<c.SqlFileInvalidReason>();
+    expectTypeOf<Out<typeof c.SqlFileInvalidDataSchema>>().toEqualTypeOf<c.SqlFileInvalidData>();
+    // Intersection types; `.branded` compares the flattened structure.
+    expectTypeOf<Out<typeof c.SqlFileReadSchema>>().branded.toEqualTypeOf<c.SqlFileRead>();
+    expectTypeOf<Out<typeof c.SqlFileExpectSchema>>().toEqualTypeOf<c.SqlFileExpect>();
+    expectTypeOf<Out<typeof c.SqlFileWriteResultSchema>>().branded.toEqualTypeOf<c.SqlFileWriteResult>();
+    expectTypeOf<Out<typeof c.SqlFileStatSchema>>().branded.toEqualTypeOf<c.SqlFileStat>();
+    expectTypeOf<c.CoreMethods['sqlFiles.stat']['result']>().branded.toEqualTypeOf<c.SqlFileStat[]>();
+    expectTypeOf<c.CoreMethods['app.info']['result']['homeDir']>().toEqualTypeOf<string>();
+  });
+
+  it('the open dialog takes a default folder (database 1.x §6.2, 02 §10)', () => {
+    expectTypeOf<Parameters<c.PreloadApi['dialogs']['openFile']>[0]>().toEqualTypeOf<{
+      title?: string;
+      defaultPath?: string;
+      filters?: { name: string; extensions: string[] }[];
+      multiple?: boolean;
+    }>();
+  });
+
   it('the code applet (run-code design §3–§5)', () => {
     expectTypeOf<Out<typeof c.CodeTraceFrameSchema>>().toEqualTypeOf<c.CodeTraceFrame>();
     expectTypeOf<Out<typeof c.CodeStatusCodeSchema>>().toEqualTypeOf<c.CodeStatusCode>();

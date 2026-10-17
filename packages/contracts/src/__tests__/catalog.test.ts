@@ -150,6 +150,10 @@ const SPEC_METHODS = [
   'timeline.export',
   'notifications.list',
   'notifications.markRead',
+  // Database 1.x §6.2
+  'sqlFiles.read',
+  'sqlFiles.write',
+  'sqlFiles.stat',
 ];
 
 const BROADCAST = [
@@ -181,7 +185,7 @@ const ORIGIN_ROUTED = [
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(130);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(133);
   });
 
   it('has exactly the events in the spec, with their routing', () => {
@@ -274,6 +278,39 @@ describe('RPC catalog (spec 02 §5)', () => {
       expect(confirm.params.safeParse({ ...params, ...patch }).success, JSON.stringify(patch)).toBe(false);
     expect(confirm.result.parse({ confirmed: true })).toEqual({ confirmed: true });
     expect(confirm.result.safeParse({}).success).toBe(false);
+  });
+
+  it('reads, writes and stats SQL files, owned by WP 10.4 (database 1.x §6.2)', () => {
+    const names = ['sqlFiles.read', 'sqlFiles.write', 'sqlFiles.stat'] as const;
+    expect(names.map((name) => CORE_METHODS[name].impl)).toEqual(['10.4', '10.4', '10.4']);
+    const path = '/Users/me/queries/orders.sql';
+    const read = CORE_METHODS['sqlFiles.read'].params;
+    expect(read.parse({ path })).toEqual({ path });
+    expect(read.safeParse({ path: '' }).success).toBe(false);
+    const write = CORE_METHODS['sqlFiles.write'].params;
+    const params = {
+      path,
+      text: 'select 1;\n',
+      encoding: 'utf8',
+      eol: 'lf',
+      expect: { hash: 'f'.repeat(64) },
+    };
+    expect(write.parse(params)).toEqual(params);
+    for (const patch of [
+      { expect: 'maybe' },
+      { expect: undefined },
+      { encoding: 'latin1' },
+      { eol: 'cr' },
+      { path: '' },
+      { text: undefined },
+    ])
+      expect(write.safeParse({ ...params, ...patch }).success, JSON.stringify(patch)).toBe(false);
+    const stat = CORE_METHODS['sqlFiles.stat'].params;
+    const paths = (count: number) => Array.from({ length: count }, (_, i) => `/q/${i}.sql`);
+    expect(stat.safeParse({ paths: paths(100) }).success).toBe(true);
+    expect(stat.safeParse({ paths: paths(101) }).success).toBe(false);
+    expect(stat.safeParse({ paths: [''] }).success).toBe(false);
+    expect(CORE_METHODS['sqlFiles.stat'].result.safeParse([{ path, exists: false }]).success).toBe(true);
   });
 
   it('takes a Project environment or a bare tag for the effective policy', () => {
