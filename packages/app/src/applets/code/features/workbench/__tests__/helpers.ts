@@ -24,11 +24,17 @@ vi.setConfig({ testTimeout: 30_000 });
 export { byTestId, PROJECT_IDS, settle, type TestApp };
 
 export async function mountCode(
-  options: { storage?: StorageLike; settings?: Partial<Settings>; project?: string | null } = {},
+  options: {
+    storage?: StorageLike;
+    settings?: Partial<Settings>;
+    project?: string | null;
+    /** Feature ids to leave out. */
+    without?: string[];
+  } = {},
 ): Promise<TestApp> {
   const app = await mountTestApp({
     applets: discoverApplets(),
-    features: discoverFeatures(),
+    features: discoverFeatures().filter((entry) => !options.without?.includes(entry.feature.id)),
     catalogs: discoverFeatureLocales(),
     scenario: 'code',
     ...(options.settings ? { settings: options.settings } : {}),

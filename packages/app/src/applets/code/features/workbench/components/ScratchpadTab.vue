@@ -19,6 +19,8 @@ import { refKey, useScratchpadsStore } from '../stores/scratchpads';
 import type { WorkbenchTab } from '../stores/tabs';
 import { useTargetsStore, type TargetChoice } from '../stores/targets';
 import { PhpEditor, type PhpEditorSettings } from './PhpEditor';
+import HistoryMenu from './HistoryMenu.vue';
+import OutputPanel from './OutputPanel.vue';
 import StatusLine from './StatusLine.vue';
 import Toolbar from './Toolbar.vue';
 
@@ -44,7 +46,21 @@ watch(
 
 const facts = useTargetFacts(() => props.tab);
 const text = computed(() => scratchpads.text(props.tab.ref));
-const record = computed(() => runs.current(props.tab.id));
+const current = computed(() => runs.current(props.tab.id));
+const history = computed(() => runs.history(refKey(props.tab.ref)));
+/** A run picked from the history, shown read-only until the next run or Back to the latest run. */
+const viewing = shallowRef<string | null>(null);
+const record = computed(() =>
+  viewing.value === null
+    ? current.value
+    : (history.value.find((r) => r.runId === viewing.value) ?? current.value),
+);
+watch(
+  () => current.value?.runId,
+  () => (viewing.value = null),
+);
+const viewed = computed(() => (viewing.value === null ? null : record.value));
+const time = new Intl.DateTimeFormat(undefined, { timeStyle: 'medium' });
 
 const editorSettings = computed<PhpEditorSettings>(() => {
   const s = settings.settings;
@@ -68,9 +84,9 @@ watch(
   { immediate: true },
 );
 
-/** The exception's line when it came from this scratchpad's own code (`code://<name>`). */
+/** The exception's line when it came from this scratchpad's own code (`code://<name>`); the latest run's only. */
 const errorLine = computed(() => {
-  const exception = record.value?.output.exception;
+  const exception = current.value?.output.exception;
   return exception?.file?.startsWith('code://') && exception.line !== null ? exception.line : null;
 });
 
@@ -119,7 +135,11 @@ function close(): void {
         :info="facts.info.value"
         :laravel="facts.laravel.value"
         :rollback="facts.rollback.value"
-      />
+      >
+        <template #end>
+          <HistoryMenu :runs="history" @select="viewing = $event" />
+        </template>
+      </Toolbar>
       <CommonResizablePanelGroup direction="horizontal" class="min-h-0 flex-1" data-testid="code.split">
         <CommonResizablePanel :default-size="55" :min-size="20">
           <div class="h-full min-h-0" data-testid="code.scratchpad.editor">
@@ -137,7 +157,27 @@ function close(): void {
         <CommonResizableHandle with-handle data-testid="code.split.handle" />
         <CommonResizablePanel :min-size="20">
           <div class="border-line flex h-full min-h-0 flex-col border-l" data-testid="code.output">
-            <div class="min-h-0 flex-1" />
+            <div
+              v-if="viewed"
+              class="bg-surface-1 text-text-2 border-line flex shrink-0 items-center gap-2 border-b px-3 py-1 text-xs"
+              role="status"
+              data-testid="code.history.viewing"
+            >
+              <span class="min-w-0 flex-1 truncate">{{
+                t('code.history.viewing', { time: time.format(viewed.startedAt) })
+              }}</span>
+              <CommonButton
+                variant="ghost"
+                size="xs"
+                class="shrink-0"
+                data-testid="code.history.latest"
+                @click="viewing = null"
+                >{{ t('code.history.latest') }}</CommonButton
+              >
+            </div>
+            <div class="min-h-0 flex-1">
+              <OutputPanel :record="record" />
+            </div>
             <StatusLine :record="record" :starting="runs.starting(tab.id)" :target-label="targetLabel" />
           </div>
         </CommonResizablePanel>

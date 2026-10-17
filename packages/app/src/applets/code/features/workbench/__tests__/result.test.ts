@@ -1,0 +1,284 @@
+import type { CodeValueNode } from '@suite/contracts';
+import { mount } from '@vue/test-utils';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { markRaw } from 'vue';
+
+import { createShellI18n } from '#app/i18n';
+import { discoverFeatureLocales } from '#app/shell/registry';
+import ValueTree from '../components/ValueTree.vue';
+import { tableFromNode } from '../composables/rows';
+import { TREE_PAGE } from '../composables/values';
+import { useRunsStore } from '../stores/runs';
+import { useWorkbenchTabsStore } from '../stores/tabs';
+import {
+  byTestId,
+  click,
+  editorView,
+  mountCode,
+  openMenu,
+  openScratchpad,
+  settle,
+  until,
+  waitFor,
+  type TestApp,
+} from './helpers';
+
+// Run-code C4 task 5, Review Focus 5: the value tree's summaries, big results that stay responsive, View as table for
+// lists of rows, and the output tabs after a run.
+
+let app: TestApp | null = null;
+afterEach(() => {
+  app?.unmount();
+  app = null;
+  vi.restoreAllMocks();
+  document.body.innerHTML = '';
+});
+
+const str = (value: string): CodeValueNode => ({
+  type: 'string',
+  value,
+  length: value.length,
+  truncated: false,
+});
+const int = (value: number): CodeValueNode => ({ type: 'int', value: String(value) });
+const model = (key: number, attributes: Record<string, CodeValueNode>): CodeValueNode => ({
+  type: 'model',
+  class: 'App\\Models\\User',
+  id: 1000 + key,
+  key,
+  exists: true,
+  attributes: Object.entries(attributes).map(([k, value]) => ({ key: k, value })),
+  relations: [],
+  truncated: false,
+});
+const list = (items: CodeValueNode[]): CodeValueNode => ({
+  type: 'array',
+  count: items.length,
+  list: true,
+  items: items.map((value, key) => ({ key, value })),
+  truncated: false,
+});
+const assoc = (fields: Record<string, CodeValueNode>): CodeValueNode => ({
+  type: 'array',
+  count: Object.keys(fields).length,
+  list: false,
+  items: Object.entries(fields).map(([key, value]) => ({ key, value })),
+  truncated: false,
+});
+const collection = (items: CodeValueNode[]): Extract<CodeValueNode, { type: 'collection' }> => ({
+  type: 'collection',
+  class: 'Illuminate\\Database\\Eloquent\\Collection',
+  id: 7,
+  count: items.length,
+  items: items.map((value, key) => ({ key, value })),
+  truncated: false,
+});
+
+const i18n = createShellI18n(discoverFeatureLocales());
+// Run output arrives markRaw (stores/runs.ts), so a test's node does too: a deep proxy would cost what the app never
+// pays.
+const mountTree = (node: CodeValueNode) =>
+  mount(ValueTree, { props: { node: markRaw(node) }, global: { plugins: [i18n] }, attachTo: document.body });
+
+describe('tableFromNode', () => {
+  it('makes rows of a list of models, one column per attribute', () => {
+    const table = tableFromNode(
+      collection([model(1, { id: int(1), name: str('Ada') }), model(2, { id: int(2), name: str('Alan') })]),
+    );
+    expect(table?.columns).toEqual(['id', 'name']);
+    expect(table?.rows).toEqual([
+      [1, 'Ada'],
+      [2, 'Alan'],
+    ]);
+  });
+
+  it('makes rows of a list of arrays with the same keys', () => {
+    const table = tableFromNode(list([assoc({ a: int(1), b: str('x') }), assoc({ a: int(2), b: str('y') })]));
+    expect(table?.columns).toEqual(['a', 'b']);
+    expect(table?.rows).toHaveLength(2);
+  });
+
+  it('refuses anything else', () => {
+    expect(tableFromNode(list([assoc({ a: int(1) }), assoc({ b: int(2) })]))).toBeNull();
+    expect(tableFromNode(list([assoc({ a: int(1) }), model(1, { a: int(1) })]))).toBeNull();
+    expect(tableFromNode(list([int(1), int(2)]))).toBeNull();
+    expect(tableFromNode(list([]))).toBeNull();
+    expect(tableFromNode(assoc({ a: assoc({ x: int(1) }) }))).toBeNull();
+    expect(tableFromNode(model(1, { id: int(1) }))).toBeNull();
+  });
+});
+
+describe('the value tree', () => {
+  it('sums up every kind of node on one line', () => {
+    const node = assoc({
+      model: model(42, { id: int(42) }),
+      collection: collection([int(1), int(2), int(3)]),
+      string: str('Ada'),
+      date: {
+        type: 'date',
+        class: 'Carbon\\CarbonImmutable',
+        iso: '2026-10-13T09:00:00+02:00',
+        timezone: 'Europe/Amsterdam',
+      },
+      enum: { type: 'enum', class: 'App\\Enums\\Status', case: 'Active', value: 'active' },
+      null: { type: 'null' },
+      bool: { type: 'bool', value: true },
+      int: int(7),
+      float: { type: 'float', value: 1.5 },
+      array: assoc({ a: int(1), b: int(2) }),
+      object: { type: 'object', class: 'App\\Support\\Money', id: 3, properties: [], truncated: false },
+      resource: { type: 'resource', kind: 'stream' },
+      closure: { type: 'closure', file: null, line: null },
+      truncated: { type: 'truncated', reason: 'depth', class: 'App\\Models\\Post' },
+    });
+    const wrapper = mountTree(node);
+    const summary = (key: string): string =>
+      wrapper.find(`[data-testid="code.value.root.${key}.summary"]`).text();
+    expect(summary('model')).toBe('App\\Models\\User #42');
+    expect(summary('collection')).toBe('Collection (3)');
+    expect(summary('string')).toBe('"Ada"');
+    expect(summary('date')).toBe('2026-10-13T09:00:00+02:00 Europe/Amsterdam');
+    expect(summary('enum')).toBe('Status::Active');
+    expect(summary('null')).toBe('null');
+    expect(summary('bool')).toBe('true');
+    expect(summary('int')).toBe('7');
+    expect(summary('float')).toBe('1.5');
+    expect(summary('array')).toBe('array (2)');
+    expect(summary('object')).toBe('App\\Support\\Money');
+    expect(summary('resource')).toBe('resource (stream)');
+    expect(summary('closure')).toBe('Closure');
+    expect(summary('truncated')).toContain('App\\Models\\Post');
+    wrapper.unmount();
+  });
+
+  it('says why a list was cut short', () => {
+    const wrapper = mountTree({ ...collection([int(1)]), count: 900, truncated: true });
+    expect(wrapper.find('[data-testid="code.value.root.truncated"]').text()).toContain('899');
+    wrapper.unmount();
+  });
+
+  it('renders the first level of a 500-model collection and opens the rest on demand', async () => {
+    const big = collection(
+      Array.from({ length: 500 }, (_, i) => model(i, { id: int(i), name: str(`User ${i}`) })),
+    );
+    const wrapper = mountTree(big);
+    const rows = (): number =>
+      wrapper
+        .findAll('[data-testid$=".summary"]')
+        .filter((row) => /^code\.value\.root\.\d+\.summary$/.test(row.attributes('data-testid') ?? ''))
+        .length;
+    expect(rows()).toBe(TREE_PAGE);
+    expect(wrapper.find('[data-testid="code.value.root.0.id.summary"]').exists()).toBe(false);
+    await wrapper.find('[data-testid="code.value.root.more"]').trigger('click');
+    expect(rows()).toBe(2 * TREE_PAGE);
+    await wrapper.find('[data-testid="code.value.root.0.toggle"]').trigger('click');
+    expect(wrapper.find('[data-testid="code.value.root.0.id.summary"]').text()).toBe('0');
+    wrapper.unmount();
+  });
+
+  it('renders a 1 MB result in under 200 ms', () => {
+    const filler = 'x'.repeat(2000);
+    const big = collection(
+      Array.from({ length: 500 }, (_, i) =>
+        model(i, { id: int(i), bio: str(filler), name: str(`User ${i}`) }),
+      ),
+    );
+    expect(JSON.stringify(big).length).toBeGreaterThan(1_000_000);
+    // Once warm, as in the app: the first mount of a file pays for loading its components.
+    mountTree(collection([model(1, { id: int(1) })])).unmount();
+    const started = performance.now();
+    const wrapper = mountTree(big);
+    expect(performance.now() - started).toBeLessThan(200);
+    wrapper.unmount();
+  });
+
+  it('offers View as table only for a list of rows, with a column per key', async () => {
+    const wrapper = mountTree(
+      assoc({
+        users: collection([
+          model(1, { id: int(1), name: str('Ada') }),
+          model(2, { id: int(2), name: str('Alan') }),
+        ]),
+        numbers: list([int(1), int(2)]),
+      }),
+    );
+    expect(wrapper.find('[data-testid="code.value.root.users.table"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="code.value.root.numbers.table"]').exists()).toBe(false);
+    await wrapper.find('[data-testid="code.value.root.users.table"]').trigger('click');
+    await settle();
+    const grid = wrapper.find('[data-testid="code.rowsTable"] [data-testid="grid.root"]')
+      .element as unknown as {
+      __vueParentComponent?: {
+        props: { source: { columns: { value: { key: string }[] }; rowCount: { value: number } } };
+      };
+    };
+    const source = grid.__vueParentComponent?.props.source;
+    expect(source?.columns.value.map((c) => c.key)).toEqual(['id', 'name']);
+    expect(source?.rowCount.value).toBe(2);
+    wrapper.unmount();
+  });
+});
+
+describe('the output tabs', () => {
+  it('shows the result tree, the dumps, the output and the queries with their counts', async () => {
+    app = await mountCode();
+    await openScratchpad(app, 'users');
+    await click('code.toolbar.run');
+    const tabId = useWorkbenchTabsStore().activeId ?? '';
+    await until(() => useRunsStore().current(tabId)?.finished != null);
+    await settle();
+    expect(byTestId('code.output.tab.result')?.getAttribute('aria-selected')).toBe('true');
+    expect((await waitFor('code.value.root.summary')).textContent).toBe('App\\Models\\User #42');
+    expect(byTestId('code.output.tab.queries')?.textContent).toContain('3');
+    expect(byTestId('code.output.tab.dumps')?.textContent).toContain('1');
+    await click('code.output.tab.output');
+    expect((await waitFor('code.output.text')).textContent).toContain('Loaded 1 user');
+    await click('code.output.tab.dumps');
+    expect(await waitFor('code.dumps.0')).not.toBeNull();
+    await click('code.output.tab.queries');
+    expect((await waitFor('code.queries.1.sql')).textContent).toContain('select * from `posts`');
+    expect(byTestId('code.queries.1.bindings')?.textContent).toContain('42');
+  });
+
+  it('selects Result with the exception and its trace, vendor frames folded', async () => {
+    app = await mountCode();
+    await openScratchpad(app, 'users');
+    const view = await editorView();
+    view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: "throw new \\RuntimeException('boom');" },
+    });
+    await click('code.output.tab.queries');
+    await click('code.toolbar.run');
+    await waitFor('code.exception');
+    expect(byTestId('code.output.tab.result')?.getAttribute('aria-selected')).toBe('true');
+    expect(byTestId('code.exception')?.textContent).toContain('RuntimeException');
+    expect(byTestId('code.exception')?.textContent).toContain('boom');
+    expect(byTestId('code.exception.frame.0')).not.toBeNull();
+    expect(byTestId('code.exception.frame.1')).toBeNull();
+    await click('code.exception.vendor.1');
+    expect(byTestId('code.exception.frame.1')?.textContent).toContain('BoundMethod');
+  });
+
+  it("shows an earlier run's output from the history, then the latest again", async () => {
+    app = await mountCode();
+    await openScratchpad(app, 'scratch');
+    const tabId = useWorkbenchTabsStore().activeId ?? '';
+    const runs = useRunsStore();
+    await click('code.toolbar.run');
+    await until(() => runs.current(tabId)?.finished != null);
+    const first = runs.current(tabId)?.runId ?? '';
+    const view = await editorView();
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: 'return 3;' } });
+    await click('code.toolbar.run');
+    await until(() => runs.current(tabId)?.runId !== first && runs.current(tabId)?.finished != null);
+    await settle();
+    expect(byTestId('code.value.root.summary')?.textContent).toBe('3');
+    await openMenu('code.toolbar.history');
+    await click(`code.history.${first}`);
+    expect((await waitFor('code.history.viewing')).textContent).not.toBe('');
+    expect(byTestId('code.value.root.summary')?.textContent).toBe('2');
+    await click('code.history.latest');
+    expect(byTestId('code.history.viewing')).toBeNull();
+    expect(byTestId('code.value.root.summary')?.textContent).toBe('3');
+  });
+});

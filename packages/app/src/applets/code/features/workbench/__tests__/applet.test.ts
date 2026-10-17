@@ -93,6 +93,14 @@ function leaves(node: unknown, prefix = ''): [string, string][] {
   );
 }
 
+/** 'code.grid.copy' → ['code.grid', 'code']. */
+const ancestors = (key: string): string[] =>
+  key
+    .split('.')
+    .slice(0, -1)
+    .map((_, index, parts) => parts.slice(0, index + 1).join('.'))
+    .filter((path) => path.includes('.'));
+
 describe('the code applet’s text', () => {
   const strings = [...leaves(appletCatalog), ...leaves(featureCatalog)];
   const text = sources(appletRoot)
@@ -104,7 +112,13 @@ describe('the code applet’s text', () => {
   it('uses every key of both catalogs', () => {
     const unused = strings
       .map(([key]) => key)
-      .filter((key) => !text.includes(`'${key}'`) && !dynamic.some((prefix) => key.startsWith(prefix)));
+      .filter(
+        (key) =>
+          !text.includes(`'${key}'`) &&
+          !dynamic.some((prefix) => key.startsWith(prefix)) &&
+          // A subtree named whole ('code.grid', for the grid's labels).
+          !ancestors(key).some((path) => text.includes(`'${path}'`)),
+      );
     expect(unused).toEqual([]);
   });
 

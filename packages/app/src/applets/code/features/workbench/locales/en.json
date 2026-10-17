@@ -159,6 +159,129 @@
       "failed": "Failed",
       "cancelled": "Cancelled",
       "timeout": "Timed out"
+    },
+    "grid": {
+      "filter": "Filter",
+      "columnMenu": "Column menu",
+      "hideColumn": "Hide column",
+      "pinColumn": "Pin column",
+      "unpinColumn": "Unpin column",
+      "columns": "Columns",
+      "resize": "Resize column",
+      "primaryKey": "Primary key",
+      "foreignKey": "Foreign key",
+      "followForeignKey": "Open referenced row",
+      "copy": "Copy",
+      "copyWithHeaders": "Copy with headers",
+      "copyAs": "Copy as",
+      "copyCsv": "CSV",
+      "copyCsvWithHeaders": "CSV with headers",
+      "copyJson": "JSON",
+      "copyMarkdown": "Markdown",
+      "copySqlInsert": "SQL INSERT",
+      "selectColumn": "Select column",
+      "gridName": "Rows of {name}",
+      "sortedBy": "Sorted by {columns}",
+      "sortThen": ", then ",
+      "sortRemoved": "Sort removed",
+      "ascending": "ascending",
+      "descending": "descending",
+      "editCell": "Edit cell",
+      "setNull": "Set NULL",
+      "setDefault": "Set DEFAULT",
+      "insertRow": "Insert row",
+      "save": "Save",
+      "cancel": "Cancel",
+      "editorName": "Edit {column}",
+      "required": "A value is required",
+      "invalidNumber": "Enter a number",
+      "invalidInteger": "Enter a whole number",
+      "invalidDecimal": "Enter a decimal number",
+      "invalidBoolean": "Enter true or false",
+      "invalidEnum": "Choose one of the allowed values",
+      "invalidDate": "Enter a date",
+      "invalidTime": "Enter a time",
+      "invalidTimestamp": "Enter a date and time",
+      "invalidJson": "Enter valid JSON"
+    },
+    "value": {
+      "label": "Value",
+      "array": "array ({count})",
+      "collection": "{class} ({count})",
+      "model": "{class} #{key}",
+      "modelNew": "{class} (not saved)",
+      "resource": "resource ({kind})",
+      "closure": "Closure",
+      "closureAt": "Closure ({file}:{line})",
+      "aValue": "a value",
+      "truncated": {
+        "depth": "{class}: nested too deep to show",
+        "size": "{class}: left out, the result is over 1 MB",
+        "recursion": "{class}: shown above (recursion)"
+      },
+      "note": {
+        "relation": "relation",
+        "protected": "protected",
+        "private": "private"
+      },
+      "expand": "Expand {name}",
+      "collapse": "Collapse {name}",
+      "viewTable": "View as table",
+      "more": "Show {count} more ({left} left)",
+      "cut": "{count} more not shown: the list was cut at 500 items"
+    },
+    "output": {
+      "label": "Run output",
+      "tabs": {
+        "result": "Result",
+        "dumps": "Dumps",
+        "dumpsCount": "Dumps ({n})",
+        "output": "Output",
+        "queries": "Queries",
+        "queriesCount": "Queries ({n})"
+      },
+      "empty": "Nothing was echoed.",
+      "stderr": "Written to stderr"
+    },
+    "dumps": {
+      "empty": "No dump() calls.",
+      "item": "Dump {n}"
+    },
+    "queries": {
+      "empty": "No queries ran.",
+      "open": "Open in {applet.database}",
+      "bindings": "Bindings {values}",
+      "connection": "on {name}"
+    },
+    "result": {
+      "none": "Run the scratchpad to see what it returns.",
+      "empty": "The code returned nothing.",
+      "waiting": "Waiting for the result…",
+      "truncated": "Some {what} were left out: the run hit its limit.",
+      "rollbackUnavailable": "Nothing was rolled back: this is plain PHP, without Laravel’s database."
+    },
+    "failure": {
+      "phpNotFound": "PHP wasn’t found. Install it, or set its path in Settings.",
+      "phpTooOld": "This PHP is too old: {applet.code} needs PHP 8.1 or later.",
+      "vendorMissing": "The Project has no vendor folder. Run composer install.",
+      "dockerNotRunning": "Docker isn’t running. Start it, then run again.",
+      "serviceNotRunning": "The Compose service isn’t running. Start it, then run again.",
+      "sshFailed": "The SSH connection to the Server failed.",
+      "bootFailed": "The app failed to boot.",
+      "targetInvalid": "This environment’s target can’t run. Check it with Configure target…"
+    },
+    "exception": {
+      "trace": "Trace",
+      "previous": "Caused by",
+      "place": "{file}, line {line}",
+      "unknownPlace": "Unknown place",
+      "vendorFrames": "{count} vendor frame | {count} vendor frames"
+    },
+    "history": {
+      "label": "History",
+      "title": "Last {count} runs",
+      "viewing": "Showing the run from {time}, read-only.",
+      "latest": "Back to the latest run"
     }
   }
 }
