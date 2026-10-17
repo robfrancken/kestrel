@@ -31,7 +31,10 @@ export interface ManagedSessionDeps {
   database: string | null;
   schema?: string | null;
   driver: DriverSession;
-  /** Opens a replacement driver session after the connection dropped (same params, same database). */
+  /**
+   * Opens a replacement driver session after the connection dropped (same params, same database), through the
+   * session opener, so it runs the startup SQL again (database 1.x §7.3).
+   */
   connect(): Promise<DriverSession>;
   events: EventBus;
   now?: () => number;
@@ -82,7 +85,7 @@ const reportingIntrospector = (introspector: Introspector, opts: IntrospectOptio
 const inTransaction = (state: Transaction): boolean => state === 'active' || state === 'failed';
 
 /** Errors keep their SuiteError shape; anything else becomes INTERNAL, so its text (which may hold secrets) is dropped. */
-function asSuiteError(error: unknown): SuiteErrorException {
+export function asSuiteError(error: unknown): SuiteErrorException {
   if (error instanceof SuiteErrorException) return error;
   if (isSuiteError(error)) return new SuiteErrorException(toPlainSuiteError(error));
   return suiteError('INTERNAL', 'The database driver failed unexpectedly');

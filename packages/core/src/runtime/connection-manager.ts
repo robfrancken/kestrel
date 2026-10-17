@@ -28,7 +28,7 @@ import type {
   SafetyGate,
 } from '../services';
 import type { AppStore } from '../store/types';
-import { ConnectionRuntime, notOpenError } from './connection-runtime';
+import { ConnectionRuntime, notOpenError, type RuntimeConnector } from './connection-runtime';
 import { registerInternals } from './internals';
 import { effectiveLevel } from './levels';
 import { createManagedSession, type RuntimeSession } from './managed-session';
@@ -45,6 +45,7 @@ import type { PromptManager } from './prompts';
 import { seal, unseal } from './sealed';
 import type { RuntimeSecretBroker } from './secrets';
 import type { SshApi } from './ssh-api';
+import { createSessionOpener } from './startup';
 import { createConnectionTester } from './test-connection';
 import { createTunnelOpener } from './tunnel';
 
@@ -63,7 +64,7 @@ export interface ConnectionManagerDeps {
   /** Main's native dialog, which approves a new or changed pre-connect command (database 1.x amendment 2). */
   main: MainClient;
   /** The safety gate, which startup statements go through (database 1.x §7.3). */
-  safety?: SafetyGate;
+  safety: SafetyGate;
   readFile?: (path: string) => Promise<string>;
   /** Test seams for the pre-connect command: its spawn and kill, the clock, and the machine it resolves on. */
   preConnect?: {
@@ -256,26 +257,39 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
           throw maskError(error, as.output);
         }
       };
-      const connector = {
+      /**
+       * §7.1: a token that expired since the last run is renewed once, by another session's re-run if one produced
+       * newer values meanwhile, then the connect is retried once.
+       */
+      const connect = async (database: string | null, signal: AbortSignal): Promise<DriverSession> => {
+        const runs = signIn?.runs;
+        try {
+          return await connectOnce(database, signal);
+        } catch (error) {
+          if (!signIn || !isSuiteError(error) || error.code !== 'AUTH_FAILED') throw error;
+          const renewed = signIn.runs !== runs || (await signIn.rerunAfterAuthFailure(runtime.laterRun()));
+          if (!renewed) throw error;
+          return connectOnce(database, signal);
+        }
+      };
+      const connector: RuntimeConnector = {
         readOnly: readOnlyNow,
-        params: (database: string | null) => paramsFor(database, signInNow()),
-        // §7.1: a token that expired since the last run is renewed once, by another session's re-run if one
-        // produced newer values meanwhile, then the connect is retried once.
-        async connect(database: string | null, signal: AbortSignal): Promise<DriverSession> {
-          const runs = signIn?.runs;
-          try {
-            return await connectOnce(database, signal);
-          } catch (error) {
-            if (!signIn || !isSuiteError(error) || error.code !== 'AUTH_FAILED') throw error;
-            const renewed = signIn.runs !== runs || (await signIn.rerunAfterAuthFailure(runtime.laterRun()));
-            if (!renewed) throw error;
-            return connectOnce(database, signal);
-          }
-        },
+        params: (database) => paramsFor(database, signInNow()),
+        connect,
+        // §7.3: the startup SQL runs on every session the runtime opens; a failure on meta fails this opening.
+        openSession: createSessionOpener({
+          config,
+          descriptor,
+          store,
+          safety: deps.safety,
+          events,
+          connect,
+          readOnly: readOnlyNow,
+        }),
       };
       runtime.connector = connector;
       const metaReadOnly = readOnlyNow();
-      const driver = await connector.connect(config.database, attempt);
+      const driver = await connector.openSession('meta', config.database, attempt);
       runtime.server = driver.server;
       runtime.capabilities = descriptor.capabilitiesFor(driver.server);
       const meta = createManagedSession({
@@ -284,7 +298,7 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
         database: config.database,
         schema: null,
         driver,
-        connect: () => connector.connect(config.database, new AbortController().signal),
+        connect: () => connector.openSession('meta', config.database, new AbortController().signal),
         events,
         readOnly: readOnlyNow,
         readOnlyStatements: readOnlyStatements(config.engine),

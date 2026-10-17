@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createConnectionManager } from '#core/runtime/connection-manager';
 import { runtimeInternals } from '#core/runtime/internals';
 import { createPromptManager } from '#core/runtime/prompts';
+import { createSafetyGate } from '#core/runtime/safety';
 import { createSecretBroker } from '#core/runtime/secrets';
 import { createDriverRegistry } from '#core/server/drivers';
 import { createMemoryStore } from '#core/store/memory';
@@ -117,6 +118,7 @@ function setup(options: SetupOptions = {}) {
     egress: createEgressGate({ sink: memoryLedgerSink() }),
     applicationName: 'App',
     main,
+    safety: createSafetyGate({ store }),
     readFile: () => Promise.reject(new Error('no files')),
     preConnect: { spawn: command.spawn, kill: command.kill, now: () => clock, build: buildDeps() },
   });

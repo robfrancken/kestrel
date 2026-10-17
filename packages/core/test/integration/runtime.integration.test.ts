@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { createConnectionManager, type RuntimeConnectionManager } from '#core/runtime/connection-manager';
 import { createPromptManager } from '#core/runtime/prompts';
+import { createSafetyGate } from '#core/runtime/safety';
 import { createSecretBroker } from '#core/runtime/secrets';
 import { defaultSshApi } from '#core/runtime/ssh-api';
 import { createDriverRegistry } from '#core/server/drivers';
@@ -99,6 +100,7 @@ function setup(config: Partial<Omit<ConnectionConfig, 'storedSecrets'>>) {
     egress: createEgressGate({ sink: memoryLedgerSink() }),
     applicationName: 'suite-integration',
     main,
+    safety: createSafetyGate({ store }),
   });
   managers.push(manager);
   return { manager, events };

@@ -21,12 +21,18 @@ import { readOnlyStatements } from './session-read-only';
 
 /** What a runtime needs to open driver sessions: params for a database, built from the sealed credentials. */
 export interface RuntimeConnector {
+  /** The params of now; the query runner's cancel connection connects with them directly, so it runs no startup SQL. */
   params(database: string | null): Promise<ConnectParams>;
   /**
    * A driver session for a database, signed in with the current credentials; after AUTH_FAILED it renews a
    * pre-connect command's output at most once and retries once (database 1.x §7.1).
    */
   connect(database: string | null, signal: AbortSignal): Promise<DriverSession>;
+  /**
+   * A new session's driver (database 1.x §7.3, startup.ts): `connect`, then the connection's startup SQL, then
+   * read-only again at level readOnly. Every session of the runtime opens through it, reconnects included.
+   */
+  openSession(key: InternalSessionKey, database: string | null, signal: AbortSignal): Promise<DriverSession>;
   /** Whether sessions are read-only now: the connection's effective level, read when it's asked (SAFE-3). */
   readOnly(): boolean;
 }
@@ -190,9 +196,11 @@ export class ConnectionRuntime {
     await this.makeRoom(maxSessions);
     const connector = this.connector;
     if (!connector) throw notOpenError(this.connectionId);
-    // A switching engine connects to the default database, then USEs the one asked for.
+    // A switching engine connects to the default database, then USEs the one asked for. The startup SQL runs before
+    // the window's database and schema are applied below, so the user's explicit choice wins (database 1.x §7.3).
     const connectTo = this.switchesInSession ? this.config.database : database;
-    const connect = (): Promise<DriverSession> => connector.connect(connectTo, new AbortController().signal);
+    const connect = (): Promise<DriverSession> =>
+      connector.openSession(key, connectTo, new AbortController().signal);
     // Read in the same tick as connect() builds its params: the mode this driver has.
     const initialReadOnly = connector.readOnly();
     const driver = await connect();
