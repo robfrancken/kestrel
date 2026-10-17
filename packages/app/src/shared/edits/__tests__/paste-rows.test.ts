@@ -50,7 +50,15 @@ const targets = (plan: PastePlan) => ready(plan).columns.map((c) => c.target);
 
 describe('header detection', () => {
   it('is ticked when every cell of the first line names a visible column, in any case', () => {
-    const plan = ready(planPaste([['name', 'EMAIL'], ['Linus', 'linus@example.com']], VISIBLE));
+    const plan = ready(
+      planPaste(
+        [
+          ['name', 'EMAIL'],
+          ['Linus', 'linus@example.com'],
+        ],
+        VISIBLE,
+      ),
+    );
     expect(plan.header).toBe(true);
     expect(plan.columns.map((c) => c.heading)).toEqual(['name', 'EMAIL']);
     expect(plan.rows).toHaveLength(1);
@@ -66,12 +74,30 @@ describe('header detection', () => {
 
 describe('mapping', () => {
   it('maps by name with a header, and an unmatched heading to Skip', () => {
-    const plan = planPaste([['email', 'nickname', 'name'], ['l@x', 'Lin', 'Linus']], VISIBLE, true);
+    const plan = planPaste(
+      [
+        ['email', 'nickname', 'name'],
+        ['l@x', 'Lin', 'Linus'],
+      ],
+      VISIBLE,
+      true,
+    );
     expect(targets(plan)).toEqual(['email', null, 'name']);
   });
 
   it('maps a repeated heading once', () => {
-    expect(targets(planPaste([['name', 'name'], ['a', 'b']], VISIBLE, true))).toEqual(['name', null]);
+    expect(
+      targets(
+        planPaste(
+          [
+            ['name', 'name'],
+            ['a', 'b'],
+          ],
+          VISIBLE,
+          true,
+        ),
+      ),
+    ).toEqual(['name', null]);
   });
 
   it('maps by position, skipping auto-increment columns when the clipboard has fewer columns', () => {
@@ -88,7 +114,15 @@ describe('mapping', () => {
   });
 
   it('leaves a header naming an auto-increment column to Skip with the note (spec example)', () => {
-    const plan = ready(planPaste([['name', 'email', 'id'], ['Linus', 'l@x', '9']], VISIBLE));
+    const plan = ready(
+      planPaste(
+        [
+          ['name', 'email', 'id'],
+          ['Linus', 'l@x', '9'],
+        ],
+        VISIBLE,
+      ),
+    );
     expect(targets(plan)).toEqual(['name', 'email', null]);
     expect(plan.columns[2]).toMatchObject({ heading: 'id', match: 'id', databaseFills: true });
   });
@@ -127,7 +161,16 @@ describe('mapping', () => {
 
 describe('parsing', () => {
   it('lists rows with errors and keeps the valid ones', () => {
-    const plan = ready(planPaste([['Linus', 'l@x', 'five'], ['Ken', 'k@x', '6'], ['', 'e@x', '1']], VISIBLE));
+    const plan = ready(
+      planPaste(
+        [
+          ['Linus', 'l@x', 'five'],
+          ['Ken', 'k@x', '6'],
+          ['', 'e@x', '1'],
+        ],
+        VISIBLE,
+      ),
+    );
     expect(plan.rows.map((r) => r.errors)).toEqual([
       [{ column: 'score', code: 'invalidNumber' }],
       [],

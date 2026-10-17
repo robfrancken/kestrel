@@ -101,7 +101,10 @@ describe('PasteRowsDialog', () => {
       props: {
         open: true,
         text: 'Ada\t1\n',
-        visible: [...VISIBLE, { key: 'total', name: 'total', kind: 'number', nullable: true, editable: false }],
+        visible: [
+          ...VISIBLE,
+          { key: 'total', name: 'total', kind: 'number', nullable: true, editable: false },
+        ],
         table: 'people',
         labels: LABELS,
       },

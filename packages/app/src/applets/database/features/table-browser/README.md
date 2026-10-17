@@ -69,16 +69,16 @@ staged (`shared/edits`), reviewed as exact SQL and committed in one transaction.
 
 ## Commands
 
-| Command                         | Key             | Notes                                                |
-| ------------------------------- | --------------- | ---------------------------------------------------- |
-| `tableBrowser.open`             | —               | `{ ref, filters?, newTab? }`; reuses the table's tab |
-| `tableBrowser.commit`           | ⌘S / Ctrl+S     | Opens the review when changes are staged             |
-| `tableBrowser.refresh`          | ⌘R / Ctrl+R, F5 | F5 is `tableBrowser.refreshF5` (one chord each)      |
-| `tableBrowser.toggleFilters`    | ⌘F / Ctrl+F     | Not while an editor has focus                        |
-| `tableBrowser.addRow`           | ⌘I / Ctrl+I     |                                                      |
-| `tableBrowser.discard`          | —               |                                                      |
-| `tableBrowser.showReferencedBy` | —               | Referenced by choices for the selected rows          |
-| `tableBrowser.pasteAsNewRows`   | ⇧⌘V / Ctrl+Shift+V | Grid focused and editable; the mapping preview    |
+| Command                         | Key                | Notes                                                |
+| ------------------------------- | ------------------ | ---------------------------------------------------- |
+| `tableBrowser.open`             | —                  | `{ ref, filters?, newTab? }`; reuses the table's tab |
+| `tableBrowser.commit`           | ⌘S / Ctrl+S        | Opens the review when changes are staged             |
+| `tableBrowser.refresh`          | ⌘R / Ctrl+R, F5    | F5 is `tableBrowser.refreshF5` (one chord each)      |
+| `tableBrowser.toggleFilters`    | ⌘F / Ctrl+F        | Not while an editor has focus                        |
+| `tableBrowser.addRow`           | ⌘I / Ctrl+I        |                                                      |
+| `tableBrowser.discard`          | —                  |                                                      |
+| `tableBrowser.showReferencedBy` | —                  | Referenced by choices for the selected rows          |
+| `tableBrowser.pasteAsNewRows`   | ⇧⌘V / Ctrl+Shift+V | Grid focused and editable; the mapping preview       |
 
 Menus: `objectContext` "Open data" on tables, views and materialized views; the grid's context menu has the quick
 filters, Edit N rows…, duplicate and delete, Paste as new rows… (also on the empty space below the rows), and every

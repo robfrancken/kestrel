@@ -55,9 +55,9 @@ Row detail still knows nothing about tables: everything comes through `ActiveRow
 
 ## Commands
 
-| Command            | Key                | What it does             |
-| ------------------ | ------------------ | ------------------------ |
-| `rowDetail.toggle` | ⇧⌘D / Ctrl+Shift+D | Shows or hides the panel |
+| Command            | Key                | What it does                                                                     |
+| ------------------ | ------------------ | -------------------------------------------------------------------------------- |
+| `rowDetail.toggle` | ⇧⌘D / Ctrl+Shift+D | Shows or hides the panel                                                         |
 | `rowDetail.show`   | —                  | Shows the panel and focuses its first editable field (a grid's **Edit N rows…**) |
 
 Grids emit `open-cell` on Space; the table browser runs `rowDetail.toggle` for it.

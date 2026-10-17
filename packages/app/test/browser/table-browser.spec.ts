@@ -7,7 +7,8 @@ import { openApp, runFromPalette, startMockApp, type MockApp } from './_harness'
 // paging, sorting and filtering, with the SQL shown matching what ran); a keyboard-only walkthrough of browse →
 // filter → edit → review → commit, and discard; the row detail panel; light and dark screenshots in test-results/
 // (acceptance criteria 1, 3, 6 and 9). Database 1.x §3 (WP 10.1): the foreign-key picker by keyboard alone, axe on
-// it open, and Referenced by.
+// it open, and Referenced by. Database 1.x §4 (WP 10.2): bulk edit of 3 rows in row detail and paste as new rows
+// from a spreadsheet copy, with axe on the preview and light and dark screenshots.
 
 test.describe.configure({ timeout: 180_000 });
 
@@ -317,5 +318,117 @@ test('foreign keys: pick a customer by name with the keyboard, review one UPDATE
   await expect(sqlShown(page)).toHaveAttribute('title', new RegExp(`WHERE .*"customer_id" = ${customer}`), {
     timeout: 30_000,
   });
+  expect(errors).toEqual([]);
+});
+
+/** Puts `text` on the clipboard, as a copy from a spreadsheet would. */
+async function copyToClipboard(page: Page, text: string): Promise<void> {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.evaluate((value) => navigator.clipboard.writeText(value), text);
+}
+
+/** axe on an open element: no serious or critical violations. */
+async function expectNoSeriousViolations(page: Page, selector: string): Promise<void> {
+  const results = await new AxeBuilder({ page }).include(selector).analyze();
+  expect(
+    results.violations
+      .filter((v) => v.impact === 'serious' || v.impact === 'critical')
+      .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`),
+  ).toEqual([]);
+}
+
+test('bulk edit: set a value on 3 rows in row detail, review 3 UPDATEs, one undo; light and dark', async ({
+  page,
+}, testInfo) => {
+  const errors: string[] = [];
+  await openApp(page, app, { errors });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await openConnection(page, 'local.sqlite', LOCAL_SQLITE);
+  await openTable(page, 'orders');
+  await expect(page.getByTestId('tableBrowser.status.range')).toContainText('Rows 1–');
+
+  // Select rows 1–3 and open "Edit 3 rows…" from the menu at the active cell.
+  await cell(page, 0, 'notes').click();
+  await cell(page, 2, 'notes').click({ modifiers: ['Shift'] });
+  await page.keyboard.press('Shift+F10');
+  await page.locator('[data-testid="grid.menu"] [data-id="row.bulkEdit"]').click();
+  await expect(page.getByTestId('rowDetail.bulk.count')).toHaveText('Editing 3 rows');
+  // rowDetail.show focuses the first editable field: id is the key, so read-only with its reason.
+  await expect(page.getByTestId('rowDetail.field.id.unique')).toHaveText('unique: one value per row');
+  await expect(page.getByTestId('rowDetail.field.customer_id.value')).toBeFocused();
+  await page.screenshot({ path: testInfo.outputPath('bulk-edit-light.png') });
+
+  const notes = page.getByTestId('rowDetail.field.notes.value');
+  await notes.fill('Checked in bulk');
+  await notes.press('Tab');
+  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toHaveText('3 changes');
+  await expect(notes).toHaveValue('Checked in bulk');
+  for (const row of [0, 1, 2]) await expect(cell(page, row, 'notes')).toHaveText('Checked in bulk');
+
+  // Review lists one UPDATE per row; cancel, then one Mod+Z in the grid undoes all three.
+  await page.getByTestId('grid.viewport').focus();
+  await page.keyboard.press('ControlOrMeta+S');
+  await expect(page.getByTestId('edits.review')).toBeVisible();
+  const statements = page.getByTestId('edits.review.sql').locator('.cm-line');
+  await expect(statements).toHaveCount(3);
+  for (const index of [0, 1, 2]) await expect(statements.nth(index)).toContainText(/^UPDATE .*notes.*WHERE/);
+  await page.getByTestId('edits.review.cancel').click();
+  await expect(page.getByTestId('edits.review')).toBeHidden();
+
+  await runFromPalette(page, 'toggle theme');
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await page.screenshot({ path: testInfo.outputPath('bulk-edit-dark.png') });
+  await page.getByTestId('grid.viewport').focus();
+  await page.keyboard.press('ControlOrMeta+Z');
+  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('paste as new rows: 25 rows with a header from a spreadsheet, ⇧⌘V, Enter; axe; light and dark', async ({
+  page,
+}, testInfo) => {
+  const errors: string[] = [];
+  await openApp(page, app, { errors });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await openConnection(page, 'local.sqlite', LOCAL_SQLITE);
+  await openTable(page, 'customers');
+  await expect(page.getByTestId('tableBrowser.status.range')).toContainText('Rows 1–');
+
+  const lines = Array.from({ length: 25 }, (_, i) => `Pasted ${i + 1}\tpasted${i + 1}@example.com\t${i}`);
+  await copyToClipboard(page, ['full_name\temail\tloyalty_points', ...lines].join('\n') + '\n');
+  await tabTo(page, 'grid.viewport');
+  await page.keyboard.press('ControlOrMeta+Shift+V');
+  await expect(page.getByTestId('edits.pasteRows')).toBeVisible();
+  await expect(page.getByTestId('edits.pasteRows.title')).toHaveText('Paste 25 rows into customers');
+  await expect(page.getByTestId('edits.pasteRows.header')).toHaveAttribute('data-state', 'checked');
+  await expect(page.getByTestId('edits.pasteRows.map.1')).toHaveValue('email');
+  await expect(page.getByTestId('edits.pasteRows.add')).toHaveText('Add 25 rows');
+  await expect(page.getByTestId('edits.pasteRows.add')).toBeFocused();
+  await expectNoSeriousViolations(page, '[data-testid="edits.pasteRows"]');
+  await page.screenshot({ path: testInfo.outputPath('paste-rows-light.png') });
+  // Cancel stages nothing; the preview opens again in dark.
+  await page.getByTestId('edits.pasteRows.cancel').click();
+  await expect(page.getByTestId('edits.pasteRows')).toBeHidden();
+  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toBeHidden();
+  await runFromPalette(page, 'toggle theme');
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await page.getByTestId('grid.viewport').focus();
+  await page.keyboard.press('ControlOrMeta+Shift+V');
+  await expect(page.getByTestId('edits.pasteRows.add')).toBeFocused();
+  await page.screenshot({ path: testInfo.outputPath('paste-rows-dark.png') });
+
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('edits.pasteRows')).toBeHidden();
+  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toHaveText('25 changes');
+  await page.getByTestId('grid.viewport').focus();
+  await page.keyboard.press('ControlOrMeta+S');
+  const statements = page.getByTestId('edits.review.sql').locator('.cm-line');
+  await expect(statements).toHaveCount(25);
+  await expect(statements.first()).toContainText(/^INSERT INTO .*customers/);
+  await expect(statements.first()).not.toContainText('"id"');
+  await page.getByTestId('edits.review.cancel').click();
+  await page.getByTestId('grid.viewport').focus();
+  await page.keyboard.press('ControlOrMeta+Z');
+  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toBeHidden();
   expect(errors).toEqual([]);
 });

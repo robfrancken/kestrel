@@ -10,7 +10,10 @@ const range = (rowStart: number, rowEnd: number) => ({ rowStart, rowEnd, colStar
 
 describe('selectedRows', () => {
   it('lists the rows of overlapping ranges once, sorted', () => {
-    expect(selectedRows([range(5, 8), range(2, 6)], { row: 7 })).toEqual({ rows: [2, 3, 4, 5, 6, 7], total: 6 });
+    expect(selectedRows([range(5, 8), range(2, 6)], { row: 7 })).toEqual({
+      rows: [2, 3, 4, 5, 6, 7],
+      total: 6,
+    });
   });
 
   it('lists the rows of a gutter selection (whole rows)', () => {

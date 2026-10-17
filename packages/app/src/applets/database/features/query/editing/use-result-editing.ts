@@ -301,7 +301,11 @@ function createResultEditing(ctx: FeatureContext, tabId: string, view: ResultVie
       if (!canEdit.value) return [];
       const items: GridMenuItem[] = [];
       const { total } = rowsOf(selection.value.ranges, selection.value.active);
-      if ((target.kind === 'cell' || target.kind === 'gutter') && total > 1 && ctx.commands.exists('rowDetail.show'))
+      if (
+        (target.kind === 'cell' || target.kind === 'gutter') &&
+        total > 1 &&
+        ctx.commands.exists('rowDetail.show')
+      )
         items.push({
           type: 'item',
           id: 'row.bulkEdit',

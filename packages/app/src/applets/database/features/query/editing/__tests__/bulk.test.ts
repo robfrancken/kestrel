@@ -42,7 +42,9 @@ describe('bulk edit in a query result', () => {
     expect(editing.edits.pending.value).toBe(2);
     await editing.review.start();
     await until(() => editing.review.review.value?.statements.length === 2);
-    expect(editing.review.review.value?.statements.every((sql) => /^UPDATE .*countries/s.test(sql))).toBe(true);
+    expect(editing.review.review.value?.statements.every((sql) => /^UPDATE .*countries/s.test(sql))).toBe(
+      true,
+    );
     editing.review.close();
     editing.edits.undo();
     expect(editing.edits.pending.value).toBe(0);

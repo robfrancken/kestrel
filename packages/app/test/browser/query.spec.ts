@@ -399,3 +399,49 @@ test('works from the keyboard alone, in light and dark', async ({ page }, testIn
   await page.screenshot({ path: testInfo.outputPath('query-results-dark.png') });
   expect(errors).toEqual([]);
 });
+
+test('an editable result: bulk edit 3 rows in row detail, and paste as new rows with ⇧⌘V, Enter', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  await openTestApp(page, errors);
+  await openConnection(page, IDS.localSqlite);
+  await newQuery(page, 'SELECT * FROM countries');
+  await focusEditorAt(page, 'start');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(resultTabs(page)).toHaveCount(1);
+  const pending = page.locator('[data-testid^="query.result."][data-testid$=".edits.pending"]');
+  const nameCell = (row: number) =>
+    page.locator(`[data-row="${row}"] [role="gridcell"][data-column="name"]`).first();
+  await expect(nameCell(0)).toBeVisible();
+
+  // Bulk edit: select rows 1–3, Edit 3 rows…, set name once.
+  await nameCell(0).click();
+  await nameCell(2).click({ modifiers: ['Shift'] });
+  await page.keyboard.press('Shift+F10');
+  await page.locator('[data-testid="grid.menu"] [data-id="row.bulkEdit"]').click();
+  await expect(page.getByTestId('rowDetail.bulk.count')).toHaveText('Editing 3 rows');
+  const name = page.getByTestId('rowDetail.field.name.value');
+  await name.fill('Bulk country');
+  await name.press('Tab');
+  await expect(pending).toHaveText('3 changes');
+  await page
+    .locator('[data-testid^="query.result."][data-testid$=".grid"]')
+    .first()
+    .locator('[data-testid="grid.viewport"]')
+    .focus();
+  await page.keyboard.press('ControlOrMeta+Z');
+  await expect(pending).toHaveCount(0);
+
+  // Paste as new rows: ⇧⌘V with the result's grid focused, Enter.
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.evaluate(() => navigator.clipboard.writeText('code\tname\nQ1\tQueueland\nQ2\tQuayland\n'));
+  await page.getByTestId('grid.viewport').first().focus();
+  await page.keyboard.press('ControlOrMeta+Shift+V');
+  await expect(page.getByTestId('edits.pasteRows')).toBeVisible();
+  await expect(page.getByTestId('edits.pasteRows.title')).toHaveText('Paste 2 rows into countries');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('edits.pasteRows')).toBeHidden();
+  await expect(pending).toHaveText('2 changes');
+  expect(errors).toEqual([]);
+});

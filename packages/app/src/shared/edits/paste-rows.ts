@@ -174,7 +174,14 @@ function check(input: {
     if (missing) short++;
     return { cells, errors };
   });
-  return { status: 'ready', header: input.header, columns: input.columns, rows, short, visible: input.visible };
+  return {
+    status: 'ready',
+    header: input.header,
+    columns: input.columns,
+    rows,
+    short,
+    visible: input.visible,
+  };
 }
 
 const mappedColumns = (plan: Ready): PasteMapping[] => plan.columns.filter((m) => m.target !== null);

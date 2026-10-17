@@ -29,7 +29,12 @@ const structure = (patch: Partial<Pick<TableStructure, 'primaryKey' | 'uniques' 
 
 /** `people` with `count` rows: row i is [i + 1, `P<i>`, null or 'x', true]. */
 function many(count: number, columns: EditColumn[] = COLUMNS) {
-  const rows: CellValue[][] = Array.from({ length: count }, (_, i) => [i + 1, `P${i}`, i % 2 ? 'x' : null, true]);
+  const rows: CellValue[][] = Array.from({ length: count }, (_, i) => [
+    i + 1,
+    `P${i}`,
+    i % 2 ? 'x' : null,
+    true,
+  ]);
   return createEditStore({ columns: () => columns, rowCount: () => rows.length, row: (i) => rows[i] });
 }
 
@@ -215,7 +220,9 @@ describe('createBulkLoader', () => {
     const input = { store, source: rowSource, structure: null, loaded: () => undefined };
     expect(load({ ...input, selected: { rows: [1], total: 1 }, canEdit: () => true })).toBeUndefined();
     expect(load({ ...input, selected: { rows: [1, 2], total: 2 }, canEdit: () => false })).toBeUndefined();
-    expect(load({ ...input, selected: { rows: [1, 2], total: 2 }, canEdit: () => true })?.rows).toEqual([1, 2]);
+    expect(load({ ...input, selected: { rows: [1, 2], total: 2 }, canEdit: () => true })?.rows).toEqual([
+      1, 2,
+    ]);
   });
 
   it('fetches missing rows once per selection, then calls loaded', async () => {
@@ -269,7 +276,11 @@ describe('review fixes', () => {
     expect(spy).toHaveBeenCalledTimes(4);
     expect(bulk.valueOf('active')).toEqual({ same: true, value: true });
     spy.mockClear();
-    const over = createActiveRowBulk({ store, selected: { rows: [0, 1, 2, 3], total: 12_000 }, structure: null });
+    const over = createActiveRowBulk({
+      store,
+      selected: { rows: [0, 1, 2, 3], total: 12_000 },
+      structure: null,
+    });
     expect(over.valueOf('active')).toEqual({ same: false });
     expect(spy).not.toHaveBeenCalled();
   });
