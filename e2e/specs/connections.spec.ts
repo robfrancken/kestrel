@@ -383,12 +383,15 @@ test.describe('startup SQL and the pre-connect command on Postgres', () => {
         await expect(form.secret()).toBeDisabled();
         await form.save();
 
-        // The first opening asks natively, listing the program and each argument; the command then signs in as the
-        // role.
+        // The first opening asks natively, listing the program and each argument as a quoted string (`\` and `"`
+        // escaped); the command then signs in as the role.
         await openSaved(page, 'pre-connect');
         const boxes = await recordedMessageBoxes(app);
         expect(boxes).toHaveLength(1);
-        expect(boxes[0]?.detail?.split('\n')).toEqual(expect.arrayContaining([process.execPath, ...args]));
+        const quoted = (value: string): string => `"${value.replace(/[\\"]/g, '\\$&')}"`;
+        expect(boxes[0]?.detail?.split('\n')).toEqual(
+          expect.arrayContaining([process.execPath, ...args].map(quoted)),
+        );
         const editor = await newQuery(page);
         await editor.type('SELECT current_user AS signed_in');
         await editor.run();
