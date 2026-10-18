@@ -265,4 +265,14 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.CodeEnvironmentProblemSchema>>().toEqualTypeOf<c.CodeEnvironmentProblem>();
     expectTypeOf<Out<typeof c.CodeEnvironmentInfoSchema>>().toEqualTypeOf<c.CodeEnvironmentInfo>();
   });
+
+  it('the query lens, graded safety and run history (query-lens design §7)', () => {
+    expectTypeOf<Out<typeof c.CodeRunLevelSchema>>().toEqualTypeOf<c.CodeRunLevel>();
+    expectTypeOf<(typeof c.CODE_RUN_LEVELS)[number]>().toEqualTypeOf<c.CodeRunLevel>();
+    expectTypeOf<Out<typeof c.CodeRecordedLevelSchema>>().toEqualTypeOf<c.CodeRecordedLevel>();
+    expectTypeOf<Out<typeof c.CodeScratchpadRefSchema>>().toEqualTypeOf<c.CodeScratchpadRef>();
+    expectTypeOf<Out<typeof c.CodeWriteSchema>>().toEqualTypeOf<c.CodeWrite>();
+    expectTypeOf<Out<typeof c.CodeBindingSchema>>().toEqualTypeOf<c.CodeBinding>();
+    expectTypeOf<Out<typeof c.CodeFailedQuerySchema>>().toEqualTypeOf<c.CodeFailedQuery>();
+  });
 });
