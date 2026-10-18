@@ -19,7 +19,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { writeAtomically } from '#core/util/atomic-write';
 
-// Database 1.x §6.3: one atomic write for SQL files, Projects, the code applet's shared files and the exports.
+// Database 1.x §6.3: one atomic write for SQL files, Projects, the code applet's shared files, themes and the exports.
 
 let root: string;
 beforeEach(() => {
@@ -66,14 +66,31 @@ describe('writeAtomically', () => {
     expect(statSync(fresh).mode & 0o777).toBe(0o600);
   });
 
-  it('writes through a symlink: the target changes and the link stays a link', async ({ skip }) => {
+  it('replaces a symlink by default, and leaves its target alone', async ({ skip }) => {
+    mkdirSync(path.join(root, 'real'));
+    const target = path.join(root, 'real', 'project.json');
+    writeFileSync(target, 'theirs');
+    const link = path.join(root, 'project.json');
+    symlinkOrSkip(target, link, skip);
+
+    await writeAtomically(link, 'mine');
+
+    expect(lstatSync(link).isSymbolicLink()).toBe(false);
+    expect(readFileSync(link, 'utf8')).toBe('mine');
+    expect(readFileSync(target, 'utf8')).toBe('theirs');
+    expect(readdirSync(path.join(root, 'real'))).toEqual(['project.json']);
+  });
+
+  it('with followLinks, writes through a symlink: the target changes and the link stays a link', async ({
+    skip,
+  }) => {
     mkdirSync(path.join(root, 'real'));
     const target = path.join(root, 'real', 'orders.sql');
     writeFileSync(target, 'old');
     const link = path.join(root, 'orders.sql');
     symlinkOrSkip(target, link, skip);
 
-    await writeAtomically(link, 'new');
+    await writeAtomically(link, 'new', { followLinks: true });
 
     expect(lstatSync(link).isSymbolicLink()).toBe(true);
     expect(readFileSync(target, 'utf8')).toBe('new');

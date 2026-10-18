@@ -1,4 +1,13 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -143,6 +152,29 @@ describe('writeProjectFile', () => {
     await writeProjectFile(root, { environments });
     await writeProjectFile(root, { environments: [environments[0]!] });
     expect(readdirSync(path.dirname(projectFilePath(root)))).toEqual(['project.json']);
+  });
+
+  it("replaces a project.json that links into another project, and leaves the other project's file alone", async ({
+    skip,
+  }) => {
+    // A cloned repo is untrusted: its project.json may be a link to another project's.
+    const other = mkdtempSync(path.join(tmpdir(), 'suite-project-other-'));
+    try {
+      const theirs = `${JSON.stringify({ version: 1, name: 'other', environments }, null, 2)}\n`;
+      writeFileSync(path.join(other, 'project.json'), theirs);
+      mkdirSync(path.dirname(projectFilePath(root)), { recursive: true });
+      try {
+        symlinkSync(path.join(other, 'project.json'), projectFilePath(root));
+      } catch {
+        skip('symlinks need a privilege here');
+      }
+      await writeProjectFile(root, { name: 'mine', environments });
+      expect(readFileSync(path.join(other, 'project.json'), 'utf8')).toBe(theirs);
+      expect(lstatSync(projectFilePath(root)).isSymbolicLink()).toBe(false);
+      expect(JSON.parse(readFileSync(projectFilePath(root), 'utf8'))).toMatchObject({ name: 'mine' });
+    } finally {
+      rmSync(other, { recursive: true, force: true });
+    }
   });
 });
 

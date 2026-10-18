@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { brand } from '@suite/brand';
@@ -143,18 +143,19 @@ describe('scratchpads', () => {
     expect((await t.client.code.scratchpads.list({ projectId })).shared).toEqual([]);
   });
 
-  it('refuses a shared file that links outside the Project, and leaves its target alone', async () => {
+  it('replaces a shared file that links outside the Project, and leaves its target alone', async () => {
     const t = start();
     const { root, projectId } = await withProject(t);
     const elsewhere = t.folder();
     const outsideFile = path.join(elsewhere, 'target.php');
     writeFileSync(outsideFile, 'theirs');
     mkdirSync(shared(root), { recursive: true });
-    symlinkSync(outsideFile, path.join(shared(root), 'x.php'));
-    await expect(
-      t.client.code.scratchpads.writeShared({ projectId, fileName: 'x.php', code: 'mine' }),
-    ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    const link = path.join(shared(root), 'x.php');
+    symlinkSync(outsideFile, link);
+    await t.client.code.scratchpads.writeShared({ projectId, fileName: 'x.php', code: 'mine' });
     expect(readFileSync(outsideFile, 'utf8')).toBe('theirs');
+    expect(lstatSync(link).isSymbolicLink()).toBe(false);
+    expect(readFileSync(link, 'utf8')).toBe('mine');
   });
 
   it('refuses a dot folder that links outside the Project', async () => {

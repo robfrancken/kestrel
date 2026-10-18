@@ -124,7 +124,7 @@ export function createTimelineService(deps: TimelineDeps): TimelineService {
       if (!path.isAbsolute(filePath)) throw suiteError('INVALID_INPUT', 'Export to an absolute path');
       const found = store.timeline.all(projectId, filter);
       const text = format === 'json' ? timelineJson(found) : timelineMarkdown(found);
-      await writeAtomically(filePath, text, { what: 'The timeline export' });
+      await writeAtomically(filePath, text, { what: 'The timeline export', followLinks: true });
       return { count: found.length };
     },
 

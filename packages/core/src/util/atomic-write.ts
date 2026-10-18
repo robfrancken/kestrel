@@ -1,15 +1,22 @@
 import { randomBytes } from 'node:crypto';
-import { chmod, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, lstat, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 
 import { suiteError } from '@suite/contracts';
 
 const errorCode = (error: unknown): string | undefined => (error as NodeJS.ErrnoException | null)?.code;
 
-/** The file a write lands in: a symlink's target (so the link stays a link), or the path itself for a new file. */
-async function realTarget(file: string): Promise<{ real: string; mode: number | undefined }> {
+/**
+ * The file a write lands in, and the mode to keep (an existing regular file's). With `followLinks`, a symlink's target,
+ * so the link stays a link; otherwise the path itself, so the new file replaces a link there.
+ */
+async function writeTarget(
+  file: string,
+  followLinks: boolean,
+): Promise<{ real: string; mode: number | undefined }> {
   try {
-    const real = await realpath(file);
-    return { real, mode: (await stat(real)).mode & 0o7777 };
+    const real = followLinks ? await realpath(file) : file;
+    const info = followLinks ? await stat(real) : await lstat(real);
+    return { real, mode: info.isFile() ? info.mode & 0o7777 : undefined };
   } catch (error) {
     if (errorCode(error) === 'ENOENT') return { real: file, mode: undefined };
     throw error;
@@ -17,18 +24,22 @@ async function realTarget(file: string): Promise<{ real: string; mode: number | 
 }
 
 /**
- * Writes to a temporary file next to the real file (a symlink is followed, so the link stays a link), gives it the
- * existing file's mode (or `mode` for a new file), then renames it over: readers see the old or the new file, never
- * half. The temp file is removed on failure. Throws IO_ERROR "<what> could not be written (<errno>)" with `data.code`.
+ * Writes to a temporary file next to the file, gives it the existing file's mode (or `mode` for a new file), then
+ * renames it over: readers see the old or the new file, never half. The temp file is removed on failure. Throws
+ * IO_ERROR "<what> could not be written (<errno>)" with `data.code`.
+ *
+ * A symlink at `file` is replaced, unless `followLinks`: then its target is written and the link stays. Only writes
+ * to a path the user chose ask for that (SQL files, exports); a file that came from a repo, such as project.json,
+ * could link into another project.
  */
 export async function writeAtomically(
   file: string,
   data: string | Uint8Array,
-  options: { what?: string; mode?: number } = {},
+  options: { what?: string; mode?: number; followLinks?: boolean } = {},
 ): Promise<void> {
   let temp: string | null = null;
   try {
-    const target = await realTarget(file);
+    const target = await writeTarget(file, options.followLinks === true);
     const mode = target.mode ?? options.mode;
     temp = `${target.real}.${randomBytes(6).toString('hex')}.tmp`;
     await writeFile(temp, data, mode === undefined ? { flag: 'wx' } : { flag: 'wx', mode });

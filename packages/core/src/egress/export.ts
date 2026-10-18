@@ -10,6 +10,9 @@ const appVersion = (): string => process.env['SUITE_APP_VERSION'] ?? '0.0.0';
 
 export async function exportLedger(entries: LedgerEntry[], filePath: string): Promise<{ count: number }> {
   const file = { exportedAt: new Date().toISOString(), appVersion: appVersion(), entries };
-  await writeAtomically(filePath, `${JSON.stringify(file, null, 2)}\n`, { what: 'The Network ledger' });
+  await writeAtomically(filePath, `${JSON.stringify(file, null, 2)}\n`, {
+    what: 'The Network ledger',
+    followLinks: true,
+  });
   return { count: entries.length };
 }

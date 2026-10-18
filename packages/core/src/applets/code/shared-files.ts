@@ -48,15 +48,6 @@ async function ensureFolder(rootPath: string): Promise<string> {
   return current;
 }
 
-/** Whether `file` doesn't exist (a dangling link included) or resolves inside `folder`. */
-async function missingOrInside(folder: string, file: string): Promise<boolean> {
-  try {
-    return inside(await realpath(folder), await realpath(file));
-  } catch (error) {
-    return errorCode(error) === 'ENOENT';
-  }
-}
-
 /** Whether the shared folder exists and resolves inside the Project; listing never follows it elsewhere. */
 async function readableFolder(rootPath: string): Promise<string | null> {
   try {
@@ -120,9 +111,6 @@ export async function writeSharedFile(
     throw suiteError('INVALID_INPUT', 'Not a shared scratchpad file name');
   const folder = await ensureFolder(rootPath);
   const target = path.join(folder, fileName);
-  // writeAtomically writes through a symlinked file: one may only lead to a file in the shared folder.
-  if (!(await missingOrInside(folder, target)))
-    throw suiteError('INVALID_INPUT', `${fileName} links outside the shared scratchpads folder`);
   await writeAtomically(target, code, { what: 'The shared scratchpad' });
   const info = await lstat(target);
   return {
