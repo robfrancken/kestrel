@@ -4,7 +4,16 @@ import { describe, expect, it } from 'vitest';
 
 import type { CodeRunEvent } from '@suite/contracts';
 
-import { hasPhp, LARAVEL_FIXTURE, NO_PHP_NOTICE, runScript, type RunOptions, type ScriptRun } from './php';
+import {
+  hasPhp,
+  LARAVEL_FIXTURE,
+  NO_PHP_NOTICE,
+  ofType,
+  runScript,
+  stdout,
+  type EventOf,
+  type RunOptions,
+} from './php';
 
 // Query-lens design §3.2 and §3.6 "Loader": the facts the loader adds to query events (origin, scratchpad line,
 // driver, database, values as PDO received them), `hidden` on models and the failing query on exception events.
@@ -12,15 +21,7 @@ import { hasPhp, LARAVEL_FIXTURE, NO_PHP_NOTICE, runScript, type RunOptions, typ
 const phpPresent = hasPhp();
 if (!phpPresent) console.warn(`loader-facts.test.ts: ${NO_PHP_NOTICE}, so these tests are skipped`);
 
-type Event<T extends CodeRunEvent['type']> = Extract<CodeRunEvent, { type: T }>;
-
-const ofType = <T extends CodeRunEvent['type']>(run: ScriptRun, type: T): Array<Event<T>> =>
-  run.events.filter((event): event is Event<T> => event.type === type);
-const stdout = (run: ScriptRun) =>
-  ofType(run, 'output')
-    .filter((event) => event.stream === 'stdout')
-    .map((event) => event.text)
-    .join('');
+type Event<T extends CodeRunEvent['type']> = EventOf<T>;
 
 const app = (extra: RunOptions = {}): RunOptions => ({ root: LARAVEL_FIXTURE, ...extra });
 const DATABASE = join(LARAVEL_FIXTURE, 'database', 'database.sqlite');

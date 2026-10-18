@@ -128,3 +128,21 @@ export async function fixtureCopy(): Promise<string> {
 export async function removeFixtureCopies(): Promise<void> {
   await Promise.all(copies.splice(0).map((folder) => rm(folder, { recursive: true, force: true })));
 }
+
+export type EventOf<T extends CodeRunEvent['type']> = Extract<CodeRunEvent, { type: T }>;
+
+/** The run's events of one type, in order. */
+export const ofType = <T extends CodeRunEvent['type']>(run: ScriptRun, type: T): Array<EventOf<T>> =>
+  run.events.filter((event): event is EventOf<T> => event.type === type);
+export const statuses = (run: ScriptRun) => ofType(run, 'status').map((event) => event.code);
+/** What the run echoed. */
+export const stdout = (run: ScriptRun) =>
+  ofType(run, 'output')
+    .filter((event) => event.stream === 'stdout')
+    .map((event) => event.text)
+    .join('');
+
+/** `User::count()` in the Laravel fixture at `root`, as the result node. */
+export async function userCount(root: string): Promise<unknown> {
+  return ofType(await runScript('User::count()', { root }), 'result')[0]?.node;
+}

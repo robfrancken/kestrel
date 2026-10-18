@@ -9,7 +9,18 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { CodeRunEvent, CodeValueNode } from '@suite/contracts';
 
 import { buildScript, CODE_RUN_LIMITS, newMarker } from '#core/applets/code/script';
-import { hasPhp, NO_PHP_NOTICE, runRawScript, runScript, type RunOptions, type ScriptRun } from './php';
+import {
+  hasPhp,
+  NO_PHP_NOTICE,
+  ofType,
+  runRawScript,
+  runScript,
+  statuses,
+  stdout,
+  type EventOf,
+  type RunOptions,
+  type ScriptRun,
+} from './php';
 
 // Run-code design §3.2 and §7 "Loader": the PHP loader, run through the local `php` against the fixture apps.
 
@@ -22,16 +33,7 @@ const SKIP_NOTICE = `${NO_PHP_NOTICE}: the PHP loader tests are skipped (install
 if (!phpPresent) console.warn(`loader.test.ts: ${SKIP_NOTICE}`);
 
 type Node<T extends CodeValueNode['type']> = Extract<CodeValueNode, { type: T }>;
-type Event<T extends CodeRunEvent['type']> = Extract<CodeRunEvent, { type: T }>;
-
-const ofType = <T extends CodeRunEvent['type']>(run: ScriptRun, type: T): Array<Event<T>> =>
-  run.events.filter((event): event is Event<T> => event.type === type);
-const statuses = (run: ScriptRun) => ofType(run, 'status').map((event) => event.code);
-const stdout = (run: ScriptRun) =>
-  ofType(run, 'output')
-    .filter((event) => event.stream === 'stdout')
-    .map((event) => event.text)
-    .join('');
+type Event<T extends CodeRunEvent['type']> = EventOf<T>;
 
 /** The run's single result node, asserting the run ended normally. */
 function resultOf(run: ScriptRun): CodeValueNode {

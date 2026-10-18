@@ -9,7 +9,6 @@ import {
   type CodeRecordedLevel,
   type CodeRunEvent,
   type CodeRunOutcome,
-  type CodeScratchpadRef,
   type CodeStatusCode,
   type CodeWrite,
 } from '@suite/contracts';
@@ -19,10 +18,16 @@ import type { CoreServices, OriginPort } from '#core/services';
 import type { Runner, RunnerProcess, ResolvedTarget } from './runners/types';
 import { RunnerStartError, within } from './runners/types';
 import { applyDryRun } from './apply';
-import { approvalSummary, previewHash, riskClassFor } from './approval';
+import { approvalSummary, dryRunPreview, riskClassFor } from './approval';
 import { loaderOptionsFor } from './levels';
 import { lint } from './lint';
-import { createRunRecords, type RunRecord, type RunRecordStore, type RunRecords } from './records';
+import {
+  createRunRecords,
+  scratchpadRef,
+  type RunRecord,
+  type RunRecordStore,
+  type RunRecords,
+} from './records';
 import { buildScript, CODE_RUN_LIMITS, newMarker, type LoaderOptions } from './script';
 import { createStreamParser } from './stream';
 import { planRun, targetIdentity, type CodeRunParams, type RunPlan } from './targets';
@@ -96,13 +101,6 @@ interface Run {
 
 const utf8Length = (text: string): number => Buffer.byteLength(text, 'utf8');
 
-function scratchpadRef(params: CodeRunParams): CodeScratchpadRef | null {
-  if (params.scratchpadId !== undefined) return { source: 'personal', scratchpadId: params.scratchpadId };
-  if (params.sharedFileName !== undefined && params.projectId !== undefined)
-    return { source: 'shared', projectId: params.projectId, fileName: params.sharedFileName };
-  return null;
-}
-
 export function createCodeRuns(deps: CodeRunsDeps): CodeRuns {
   const { services } = deps;
   const plan = deps.plan ?? planRun;
@@ -117,23 +115,12 @@ export function createCodeRuns(deps: CodeRunsDeps): CodeRuns {
     return run.process?.kill() ?? Promise.resolve();
   };
 
-  /** A Dry run in a Project environment that finished ok with writes registers what its Apply will commit, under the
-   *  class that Apply will ask for (§5.13). The hash, or null. */
+  /** Registers a finished Dry run's preview, if it has one (approval.ts). The hash, or null. */
   function registerPreview(run: Run): string | null {
-    const { record } = run;
-    const { writes, context, target } = record;
-    if (record.level !== 'dryRun' || context === null || record.outcome !== 'ok') return null;
-    if (writes === null || writes.length === 0 || target.identity === null) return null;
-    const { code } = record.params;
-    const payloadHash = previewHash({ code, targetIdentity: target.identity, writes });
+    const preview = dryRunPreview(run.record, run.findings);
+    if (preview === null) return null;
     try {
-      deps.protection.registerPreview({
-        applet: 'code',
-        riskClass: riskClassFor('apply', record.protectedEnvironment, run.findings),
-        target: target.label,
-        payloadHash,
-        summary: approvalSummary({ level: 'dryRun', code, findings: run.findings, writes }),
-      });
+      deps.protection.registerPreview(preview);
     } catch (error) {
       services.logger.warn('A code dry run could not register its preview', {
         runId: run.id,
@@ -141,7 +128,7 @@ export function createCodeRuns(deps: CodeRunsDeps): CodeRuns {
       });
       return null;
     }
-    return payloadHash;
+    return preview.payloadHash;
   }
 
   /** Runs one planned run to its finished event. Never throws. */

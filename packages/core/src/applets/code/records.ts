@@ -57,6 +57,14 @@ export interface RunRecordStore extends RunRecords {
   finished(record: RunRecord): void;
 }
 
+/** Which scratchpad a run's history belongs to: a personal one by id, a shared file by Project and name. */
+export function scratchpadRef(params: CodeRunParams): CodeScratchpadRef | null {
+  if (params.scratchpadId !== undefined) return { source: 'personal', scratchpadId: params.scratchpadId };
+  if (params.sharedFileName !== undefined && params.projectId !== undefined)
+    return { source: 'shared', projectId: params.projectId, fileName: params.sharedFileName };
+  return null;
+}
+
 export function createRunRecords(deps: { logger: Logger; now?: () => number }): RunRecordStore {
   const now = deps.now ?? Date.now;
   const records = new Map<string, RunRecord>();

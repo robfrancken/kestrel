@@ -7,8 +7,13 @@ import {
   hasPhp,
   LARAVEL_FIXTURE,
   NO_PHP_NOTICE,
+  ofType,
   removeFixtureCopies,
   runScript,
+  statuses,
+  stdout,
+  userCount,
+  type EventOf,
   type RunOptions,
   type ScriptRun,
 } from './php';
@@ -19,16 +24,7 @@ import {
 const phpPresent = hasPhp();
 if (!phpPresent) console.warn(`loader-writes.test.ts: ${NO_PHP_NOTICE}, so these tests are skipped`);
 
-type Event<T extends CodeRunEvent['type']> = Extract<CodeRunEvent, { type: T }>;
-
-const ofType = <T extends CodeRunEvent['type']>(run: ScriptRun, type: T): Array<Event<T>> =>
-  run.events.filter((event): event is Event<T> => event.type === type);
-const statuses = (run: ScriptRun) => ofType(run, 'status').map((event) => event.code);
-const stdout = (run: ScriptRun) =>
-  ofType(run, 'output')
-    .filter((event) => event.stream === 'stdout')
-    .map((event) => event.text)
-    .join('');
+type Event<T extends CodeRunEvent['type']> = EventOf<T>;
 /** The run's single writes event. */
 function writesOf(run: ScriptRun): CodeWrite[] {
   const events = ofType(run, 'writes');
@@ -48,11 +44,6 @@ const write = (
   statements,
   rows,
 });
-
-async function userCount(root: string): Promise<unknown> {
-  const run = await runScript('User::count()', { root });
-  return ofType(run, 'result')[0]?.node;
-}
 
 it.runIf(!phpPresent)('the loader writes (skipped: no php)', (ctx) => ctx.skip(NO_PHP_NOTICE));
 

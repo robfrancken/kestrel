@@ -1,6 +1,14 @@
 import { createHash } from 'node:crypto';
 
-import type { CodeLintFinding, CodeRecordedLevel, CodeWrite, RiskClass } from '@suite/contracts';
+import type {
+  CodeLintFinding,
+  CodeRecordedLevel,
+  CodeWrite,
+  PreviewRegistration,
+  RiskClass,
+} from '@suite/contracts';
+
+import type { RunRecord } from './records';
 
 // Query-lens design §5.13 as amended: what a code run asks the safety ladder. The level picks the risk class; in a
 // protected environment a danger finding of the lint makes it destructive. Summaries are built from facts only (level,
@@ -69,4 +77,25 @@ export function previewHash(input: {
   }));
   const payload = JSON.stringify({ applet: 'code', code: input.code, target: input.targetIdentity, writes });
   return createHash('sha256').update(payload, 'utf8').digest('hex');
+}
+
+/**
+ * What a Dry run in a Project environment that finished ok with writes registers for its Apply: the preview, under the
+ * class that Apply will ask for (same code, so the same findings). Null for any other run.
+ */
+export function dryRunPreview(
+  record: RunRecord,
+  findings: readonly CodeLintFinding[],
+): PreviewRegistration | null {
+  const { writes, context, target } = record;
+  if (record.level !== 'dryRun' || context === null || record.outcome !== 'ok') return null;
+  if (writes === null || writes.length === 0 || target.identity === null) return null;
+  const { code } = record.params;
+  return {
+    applet: 'code',
+    riskClass: riskClassFor('apply', record.protectedEnvironment, findings),
+    target: target.label,
+    payloadHash: previewHash({ code, targetIdentity: target.identity, writes }),
+    summary: approvalSummary({ level: 'dryRun', code, findings, writes }),
+  };
 }
