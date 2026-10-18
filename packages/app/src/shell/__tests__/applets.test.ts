@@ -47,10 +47,13 @@ const withLabs = async (storage = memoryStorage()): Promise<TestApp> => {
   return mounted;
 };
 
+// Mounts the database applet alone: discovery also finds the code applet.
+const databaseOnly = (): Promise<TestApp> => mountTestApp({ applets: [databaseApplet] });
+
 describe('with only the database applet', () => {
   // The rail is always shown, so the mark is (design-language design §7 item 11, maintainer 2026-10-15).
   it('shows the rail with its one applet active off Home, and runs everything as the database applet', async () => {
-    app = await mountTestApp();
+    app = await databaseOnly();
     app.shell.workspace.home = false;
     await settle();
     expect(app.shell.registry.applets.map((a) => a.id)).toEqual(['database']);
@@ -62,7 +65,7 @@ describe('with only the database applet', () => {
   });
 
   it('keeps ⌥⌘1–9 inert once off Home', async () => {
-    app = await mountTestApp();
+    app = await databaseOnly();
     // From Home, ⌥⌘1 goes to the applet (home design H4); there, it has nowhere else to go.
     ctrlAlt('1', 'Digit1');
     await settle();
@@ -116,6 +119,21 @@ describe('with a second applet', () => {
     await settle();
     expect(app.shell.workspace.home).toBe(true);
     expect(byTestId('shell.switcher.database')?.getAttribute('aria-current')).toBeNull();
+  });
+
+  // Discovery lists applets by folder name; positions follow the switcher's order.
+  it('switches by switcher position whatever order the applets arrive in', async () => {
+    app = await mountTestApp({
+      applets: [labsApplet, databaseApplet],
+      features: [fixtureFeature, labsFeature],
+      catalogs: [fixtureCatalog, labsCatalog],
+    });
+    ctrlAlt('2', 'Digit2');
+    await settle();
+    expect(app.shell.workspace.activeApplet).toBe('labs');
+    ctrlAlt('1', 'Digit1');
+    await settle();
+    expect(app.shell.workspace.activeApplet).toBe('database');
   });
 
   it('switches with Ctrl+Alt+<n> and offers "Go to" entries in the palette', async () => {

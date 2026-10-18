@@ -11,8 +11,6 @@ import { byTestId, openSettings, resetDocument, settle, waitFor } from './helper
 /** Keys no section edits yet, each with the work package that will add it. */
 const ALLOWED_GAPS: Partial<Record<SettingKey, string>> = {
   'labs.projects': 'on by default since C1b and still listed in no section: no toggle for the Projects UI',
-  'code.timeoutSeconds': '8.4 (run-code C4) adds the code section',
-  'code.phpBinary': '8.4 (run-code C4) adds the code section',
   'protection.confirmTags':
     'retired by 11.3 (suite principles F3), migrated into safety.ladder; kept so old settings files load',
 };

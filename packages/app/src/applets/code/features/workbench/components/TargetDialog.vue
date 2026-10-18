@@ -1,0 +1,233 @@
+<script setup lang="ts">
+import type { CodeEnvironmentSettings, Project } from '@suite/contracts';
+import {
+  CommonButton,
+  CommonDialog,
+  CommonDialogContent,
+  CommonDialogDescription,
+  CommonDialogFooter,
+  CommonDialogHeader,
+  CommonDialogTitle,
+  CommonInput,
+  CommonLabel,
+  CommonNativeSelect,
+  CommonNativeSelectOption,
+} from '@suite/ui-kit';
+import { computed, shallowRef, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import { attempt, workbench } from '../composables/context';
+import { useTargetsStore } from '../stores/targets';
+import { useWorkbenchUiStore } from '../stores/ui';
+
+// Configure target… (run-code design §3.3): where an environment's runs go, written to the `code` section of the
+// project file (code.environments.save). Without a project file it explains that targets live there and offers to
+// write the file first (projects.writeFile).
+const { t } = useI18n();
+const ui = useWorkbenchUiStore();
+const targets = useTargetsStore();
+
+type Kind = 'local' | 'server' | 'docker';
+const KINDS: Kind[] = ['local', 'server', 'docker'];
+
+const place = computed(() => ui.targetDialog);
+const project = shallowRef<Project | null>(null);
+const services = shallowRef<string[]>([]);
+const kind = shallowRef<Kind>('local');
+const path = shallowRef('');
+const service = shallowRef('');
+const composeFile = shallowRef('');
+const saving = shallowRef(false);
+
+const environment = computed(
+  () => project.value?.environments.find((e) => e.key === place.value?.environmentKey) ?? null,
+);
+const hasFile = computed(() => project.value?.fileState === 'ok');
+
+/** Fills the form from the environment's current settings. */
+function fill(settings: CodeEnvironmentSettings | undefined): void {
+  kind.value =
+    settings && (KINDS as string[]).includes(settings.target) ? (settings.target as Kind) : 'local';
+  path.value = settings && 'path' in settings && typeof settings.path === 'string' ? settings.path : '';
+  service.value = settings?.target === 'docker' ? settings.service : '';
+  composeFile.value = settings?.target === 'docker' ? (settings.composeFile ?? '') : '';
+}
+
+watch(
+  place,
+  async (where) => {
+    project.value = null;
+    services.value = [];
+    if (!where) return;
+    const core = workbench().core;
+    const [found, infos, detected] = await Promise.all([
+      core.projects.get({ projectId: where.projectId }).catch(() => null),
+      targets.environments(where.projectId).catch(() => []),
+      targets.detect({ kind: 'environment', ...where }).catch(() => null),
+    ]);
+    if (ui.targetDialog !== where) return;
+    project.value = found;
+    services.value = detected?.dockerServices ?? [];
+    fill(infos.find((info) => info.environmentKey === where.environmentKey)?.settings);
+  },
+  { immediate: true },
+);
+
+const absolute = (value: string): boolean => value.trim().startsWith('/');
+const valid = computed(() => {
+  if (kind.value === 'local') return true;
+  if (!absolute(path.value)) return false;
+  return kind.value === 'server' || service.value.trim() !== '';
+});
+
+function settings(): CodeEnvironmentSettings {
+  if (kind.value === 'server') return { target: 'server', path: path.value.trim() };
+  if (kind.value === 'docker')
+    return {
+      target: 'docker',
+      service: service.value.trim(),
+      path: path.value.trim(),
+      ...(composeFile.value.trim() ? { composeFile: composeFile.value.trim() } : {}),
+    };
+  return { target: 'local' };
+}
+
+function close(): void {
+  ui.targetDialog = null;
+}
+
+async function writeFile(): Promise<void> {
+  const where = place.value;
+  if (!where) return;
+  const written = await attempt('code.error.writeFile', () =>
+    workbench().core.projects.writeFile({ projectId: where.projectId }),
+  );
+  if (written && ui.targetDialog === where) project.value = written;
+}
+
+async function save(): Promise<void> {
+  const where = place.value;
+  if (!where || !valid.value || !hasFile.value) return;
+  saving.value = true;
+  const saved = await attempt('code.error.saveTarget', async () => {
+    await workbench().core.code.environments.save({ ...where, settings: settings() });
+    return true;
+  });
+  saving.value = false;
+  if (!saved) return;
+  targets.forget(where.projectId);
+  close();
+}
+</script>
+
+<template>
+  <CommonDialog :open="place !== null" @update:open="(open: boolean) => !open && close()">
+    <CommonDialogContent class="sm:max-w-md" data-testid="code.targetDialog">
+      <CommonDialogHeader>
+        <CommonDialogTitle>{{
+          t('code.targetDialog.title', { environment: environment?.name ?? place?.environmentKey ?? '' })
+        }}</CommonDialogTitle>
+        <CommonDialogDescription>{{ t('code.targetDialog.description') }}</CommonDialogDescription>
+      </CommonDialogHeader>
+      <div
+        v-if="project && !hasFile"
+        class="bg-surface-1 border-line grid gap-2 rounded-[var(--suite-radius-card)] border p-3 text-sm"
+        data-testid="code.targetDialog.noFile"
+      >
+        <p>
+          {{
+            project.fileState === 'invalid'
+              ? t('code.targetDialog.invalidFile', { project: project.name })
+              : t('code.targetDialog.noFile', { project: project.name })
+          }}
+        </p>
+        <CommonButton
+          v-if="project.fileState === 'absent'"
+          variant="outline"
+          size="sm"
+          class="justify-self-start"
+          data-testid="code.targetDialog.writeFile"
+          @click="writeFile"
+          >{{ t('code.targetDialog.writeFile') }}</CommonButton
+        >
+      </div>
+      <form class="grid gap-3" :aria-disabled="!hasFile || undefined" @submit.prevent="save">
+        <div class="grid gap-1">
+          <CommonLabel for="code-target-kind">{{ t('code.targetDialog.kind') }}</CommonLabel>
+          <CommonNativeSelect
+            id="code-target-kind"
+            :model-value="kind"
+            :disabled="!hasFile"
+            data-testid="code.targetDialog.kind"
+            @change="kind = ($event.target as HTMLSelectElement).value as Kind"
+          >
+            <CommonNativeSelectOption v-for="option in KINDS" :key="option" :value="option">{{
+              t(`code.targetDialog.kinds.${option}`)
+            }}</CommonNativeSelectOption>
+          </CommonNativeSelect>
+          <p v-if="kind === 'server'" class="text-text-3 text-xs">{{ t('code.targetDialog.serverHint') }}</p>
+          <p v-else-if="kind === 'local'" class="text-text-3 text-xs">
+            {{ t('code.targetDialog.localHint') }}
+          </p>
+        </div>
+        <div v-if="kind === 'docker'" class="grid gap-1">
+          <CommonLabel for="code-target-service">{{ t('code.targetDialog.service') }}</CommonLabel>
+          <CommonNativeSelect
+            v-if="services.length > 0"
+            id="code-target-service"
+            :model-value="service"
+            :disabled="!hasFile"
+            data-testid="code.targetDialog.service"
+            @change="service = ($event.target as HTMLSelectElement).value"
+          >
+            <CommonNativeSelectOption value="" disabled>{{
+              t('code.targetDialog.chooseService')
+            }}</CommonNativeSelectOption>
+            <CommonNativeSelectOption v-for="option in services" :key="option" :value="option">{{
+              option
+            }}</CommonNativeSelectOption>
+          </CommonNativeSelect>
+          <CommonInput
+            v-else
+            id="code-target-service"
+            v-model="service"
+            :disabled="!hasFile"
+            data-testid="code.targetDialog.service"
+          />
+        </div>
+        <div v-if="kind !== 'local'" class="grid gap-1">
+          <CommonLabel for="code-target-path">{{ t(`code.targetDialog.path.${kind}`) }}</CommonLabel>
+          <CommonInput
+            id="code-target-path"
+            v-model="path"
+            :disabled="!hasFile"
+            :placeholder="t('code.targetDialog.pathExample')"
+            :aria-invalid="(path !== '' && !absolute(path)) || undefined"
+            data-testid="code.targetDialog.path"
+          />
+        </div>
+        <div v-if="kind === 'docker'" class="grid gap-1">
+          <CommonLabel for="code-target-compose">{{ t('code.targetDialog.composeFile') }}</CommonLabel>
+          <CommonInput
+            id="code-target-compose"
+            v-model="composeFile"
+            :disabled="!hasFile"
+            :placeholder="t('code.targetDialog.composeExample')"
+            data-testid="code.targetDialog.composeFile"
+          />
+        </div>
+      </form>
+      <CommonDialogFooter>
+        <CommonButton variant="outline" data-testid="code.targetDialog.cancel" @click="close">{{
+          t('code.targetDialog.cancel')
+        }}</CommonButton>
+        <CommonButton
+          :disabled="!hasFile || !valid || saving"
+          data-testid="code.targetDialog.save"
+          @click="save"
+          >{{ t('code.targetDialog.save') }}</CommonButton
+        >
+      </CommonDialogFooter>
+    </CommonDialogContent>
+  </CommonDialog>
+</template>

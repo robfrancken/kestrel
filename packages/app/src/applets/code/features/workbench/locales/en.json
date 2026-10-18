@@ -1,0 +1,304 @@
+{
+  "code": {
+    "scratchpad": {
+      "defaultName": "Scratchpad {n}",
+      "sharedBanner": "Shared from the Project folder: edits are saved only when you choose Save."
+    },
+    "saveToRepository": {
+      "existsTitle": "Replace the shared file?",
+      "exists": "{path} is already in the Project folder. Replace it with this scratchpad?",
+      "overwrite": "Replace"
+    },
+    "toast": {
+      "saveFailed": "The scratchpad couldn’t be saved",
+      "savedToRepository": "Saved to the Project folder",
+      "runCancelled": "The run was cancelled",
+      "runFailed": "The run couldn’t start"
+    },
+    "category": "{applet.code}",
+    "command": {
+      "newScratchpad": "New scratchpad",
+      "openScratchpad": "Open scratchpad",
+      "renameScratchpad": "Rename scratchpad…",
+      "deleteScratchpad": "Delete scratchpad…",
+      "saveToRepository": "Save to repository",
+      "closeTab": "Close scratchpad tab",
+      "run": "Run scratchpad",
+      "cancel": "Cancel run",
+      "pickFolder": "Run in a local folder…",
+      "configureTarget": "Configure target…"
+    },
+    "verb": {
+      "tinker": "tinker here"
+    },
+    "handoff": {
+      "describe": "A new scratchpad",
+      "describeWithCode": "A new scratchpad with this code"
+    },
+    "sidebar": {
+      "label": "Scratchpads",
+      "project": "This project",
+      "shared": "Shared",
+      "global": "Global",
+      "projectEmpty": "No scratchpads for this Project yet.",
+      "sharedEmpty": "Save to repository shares a scratchpad here.",
+      "globalEmpty": "No global scratchpads yet.",
+      "readOnly": "read-only",
+      "actions": "Actions for {name}",
+      "open": "Open",
+      "rename": "Rename…",
+      "delete": "Delete…"
+    },
+    "tabs": {
+      "label": "Open scratchpads",
+      "close": "Close"
+    },
+    "welcome": {
+      "title": "Write PHP and run it against your app.",
+      "recent": "Recent"
+    },
+    "rename": {
+      "title": "Rename scratchpad",
+      "label": "Name"
+    },
+    "delete": {
+      "title": "Delete scratchpad “{name}”?",
+      "message": "It can’t be restored.",
+      "confirm": "Delete"
+    },
+    "discard": {
+      "title": "Discard your changes to {name}?",
+      "message": "The file in the Project folder stays as it is.",
+      "confirm": "Discard"
+    },
+    "error": {
+      "create": "The scratchpad couldn’t be created",
+      "open": "The scratchpad couldn’t be opened",
+      "load": "The scratchpad couldn’t be loaded",
+      "rename": "The scratchpad couldn’t be renamed",
+      "delete": "The scratchpad couldn’t be deleted",
+      "saveToRepository": "The scratchpad couldn’t be saved to the repository",
+      "close": "The tab couldn’t be closed",
+      "cancel": "The run couldn’t be cancelled",
+      "saveShared": "The shared scratchpad couldn’t be saved",
+      "saveTarget": "The target couldn’t be saved",
+      "writeFile": "The project file couldn’t be written"
+    },
+    "rollback": {
+      "note": "{applet.code} rolls back database changes only"
+    },
+    "toolbar": {
+      "label": "Scratchpad",
+      "run": "Run",
+      "cancel": "Cancel",
+      "rollback": "Roll back",
+      "save": "Save",
+      "saveCopy": "Save as personal copy"
+    },
+    "editor": {
+      "label": "PHP code of {name}"
+    },
+    "target": {
+      "label": "Runs in {target}",
+      "describeEnvironment": "{environment} · {kind}",
+      "none": "No folder",
+      "pickFolder": "Local folder…",
+      "folderPath": "Folder path",
+      "noServer": "no Server",
+      "kind": {
+        "local": "local",
+        "server": "server {name}",
+        "docker": "docker {service}",
+        "sites": "sites"
+      },
+      "problem": {
+        "noServer": "Link a Server to this environment to run on it.",
+        "severalServers": "Link only one Server to this environment to run on it.",
+        "invalidSection": "The project file’s code section is invalid.",
+        "unsupportedTarget": "This target isn’t supported yet.",
+        "folderMissing": "The Project folder is missing."
+      }
+    },
+    "targetDialog": {
+      "title": "Target for {environment}",
+      "description": "Where runs in this environment happen. It’s kept in the project file, so everyone on the Project shares it.",
+      "noFile": "Targets are kept in the project file, which {project} doesn’t have yet. Save it to the repository first.",
+      "invalidFile": "The project file of {project} has an error. Fix it, then configure the target.",
+      "writeFile": "Save project file",
+      "kind": "Runs",
+      "kinds": {
+        "local": "Locally, in the Project folder",
+        "server": "On the linked Server, over SSH",
+        "docker": "In a Docker Compose service"
+      },
+      "localHint": "Runs with this computer’s PHP.",
+      "serverHint": "Runs on the Server linked to this environment.",
+      "service": "Service",
+      "chooseService": "Choose a service",
+      "path": {
+        "server": "Folder on the Server",
+        "docker": "Folder in the container"
+      },
+      "pathExample": "/var/www/html",
+      "composeFile": "Compose file (optional)",
+      "composeExample": "compose.yaml",
+      "cancel": "Cancel",
+      "save": "Save"
+    },
+    "status": {
+      "idle": "Run the scratchpad to see what it returns.",
+      "starting": "Starting…",
+      "running": "Running",
+      "php": "PHP {version}",
+      "rolledBack": "rolled back",
+      "separator": "·"
+    },
+    "outcome": {
+      "ok": "Done",
+      "exception": "Exception",
+      "failed": "Failed",
+      "cancelled": "Cancelled",
+      "timeout": "Timed out"
+    },
+    "grid": {
+      "filter": "Filter",
+      "columnMenu": "Column menu",
+      "hideColumn": "Hide column",
+      "pinColumn": "Pin column",
+      "unpinColumn": "Unpin column",
+      "columns": "Columns",
+      "resize": "Resize column",
+      "primaryKey": "Primary key",
+      "foreignKey": "Foreign key",
+      "followForeignKey": "Open referenced row",
+      "copy": "Copy",
+      "copyWithHeaders": "Copy with headers",
+      "copyAs": "Copy as",
+      "copyCsv": "CSV",
+      "copyCsvWithHeaders": "CSV with headers",
+      "copyJson": "JSON",
+      "copyMarkdown": "Markdown",
+      "copySqlInsert": "SQL INSERT",
+      "selectColumn": "Select column",
+      "gridName": "Rows of {name}",
+      "sortedBy": "Sorted by {columns}",
+      "sortThen": ", then ",
+      "sortRemoved": "Sort removed",
+      "ascending": "ascending",
+      "descending": "descending",
+      "editCell": "Edit cell",
+      "setNull": "Set NULL",
+      "setDefault": "Set DEFAULT",
+      "insertRow": "Insert row",
+      "save": "Save",
+      "cancel": "Cancel",
+      "editorName": "Edit {column}",
+      "required": "A value is required",
+      "invalidNumber": "Enter a number",
+      "invalidInteger": "Enter a whole number",
+      "invalidDecimal": "Enter a decimal number",
+      "invalidBoolean": "Enter true or false",
+      "invalidEnum": "Choose one of the allowed values",
+      "invalidDate": "Enter a date",
+      "invalidTime": "Enter a time",
+      "invalidTimestamp": "Enter a date and time",
+      "invalidJson": "Enter valid JSON"
+    },
+    "value": {
+      "label": "Value",
+      "array": "array ({count})",
+      "collection": "{class} ({count})",
+      "model": "{class} #{key}",
+      "modelNew": "{class} (not saved)",
+      "resource": "resource ({kind})",
+      "closure": "Closure",
+      "closureAt": "Closure ({file}:{line})",
+      "aValue": "a value",
+      "truncated": {
+        "depth": "{class}: nested too deep to show",
+        "size": "{class}: left out, the result is over 1 MB",
+        "recursion": "{class}: shown above (recursion)"
+      },
+      "note": {
+        "relation": "relation",
+        "protected": "protected",
+        "private": "private"
+      },
+      "expand": "Expand {name}",
+      "collapse": "Collapse {name}",
+      "viewTable": "View as table",
+      "more": "Show {count} more ({left} left)",
+      "cut": "{count} more not shown: the list was cut at 500 items"
+    },
+    "output": {
+      "label": "Run output",
+      "tabs": {
+        "result": "Result",
+        "dumps": "Dumps",
+        "dumpsCount": "Dumps ({n})",
+        "output": "Output",
+        "queries": "Queries",
+        "queriesCount": "Queries ({n})"
+      },
+      "empty": "Nothing was echoed.",
+      "stderr": "Written to stderr"
+    },
+    "dumps": {
+      "empty": "No dump() calls.",
+      "item": "Dump {n}"
+    },
+    "queries": {
+      "empty": "No queries ran.",
+      "open": "Open in {applet.database}",
+      "bindings": "Bindings {values}",
+      "connection": "on {name}"
+    },
+    "result": {
+      "none": "Run the scratchpad to see what it returns.",
+      "empty": "The code returned nothing.",
+      "waiting": "Waiting for the result…",
+      "truncated": "Some {what} were left out: the run hit its limit.",
+      "rollbackUnavailable": "Nothing was rolled back: this is plain PHP, without Laravel’s database."
+    },
+    "failure": {
+      "phpNotFound": "PHP wasn’t found. Install it, or set its path in Settings.",
+      "phpTooOld": "This PHP is too old: {applet.code} needs PHP 8.1 or later.",
+      "vendorMissing": "The Project has no vendor folder. Run composer install.",
+      "dockerNotRunning": "Docker isn’t running. Start it, then run again.",
+      "serviceNotRunning": "The Compose service isn’t running. Start it, then run again.",
+      "sshFailed": "The SSH connection to the Server failed.",
+      "bootFailed": "The app failed to boot.",
+      "targetInvalid": "This environment’s target can’t run. Check it with Configure target…"
+    },
+    "exception": {
+      "trace": "Trace",
+      "previous": "Caused by",
+      "place": "{file}, line {line}",
+      "unknownPlace": "Unknown place",
+      "vendorFrames": "{count} vendor frame | {count} vendor frames"
+    },
+    "history": {
+      "label": "History",
+      "title": "Last {count} runs",
+      "viewing": "Showing the run from {time}, read-only.",
+      "latest": "Back to the latest run"
+    },
+    "settings": {
+      "title": "{applet.code}"
+    }
+  },
+  "settings": {
+    "setting": {
+      "code": {
+        "timeoutSeconds": {
+          "label": "Run time limit (seconds)",
+          "description": "A run that takes longer is stopped. At most 3,600 seconds."
+        },
+        "phpBinary": {
+          "label": "PHP binary",
+          "description": "The php to run local scratchpads with. Leave it empty to find one on PATH, in Herd, Homebrew or /usr/bin/php."
+        }
+      }
+    }
+  }
+}

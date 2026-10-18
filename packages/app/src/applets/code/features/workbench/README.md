@@ -1,0 +1,47 @@
+# workbench (the code applet)
+
+Run-code design §6: PHP scratchpads, the editor, runs and their output. It is the code applet's only feature, so
+nothing in the applet crosses a feature boundary.
+
+## Where it shows
+
+The shell shows the database applet's workspace (sidebar, tab strip, panels) only for the database applet; a later
+applet gets its welcome view. So the workbench's welcome view, `CodeWorkbench.vue`, is the applet's whole view: the
+scratchpads sidebar (sized and toggled with ⌘B like the shell's, in the applet's saved layout), its own tab strip,
+the scratchpad tab, and the empty state when nothing is open. Its open tabs are kept in the window's
+`applets.code.data` (`WorkspaceState`, spec 02 §2.10), which the shell persists.
+
+## Pieces
+
+- `stores/scratchpads.ts`: the list for the window's Project (with `labs.projects` on) and the global ones; the
+  editor's text per open scratchpad, saved 500 ms after the last edit and flushed before anything leaves it behind
+  (closing or switching tabs, leaving the applet). Shared scratchpads (files in the Project folder) save only on Save.
+- `stores/runs.ts`: runs by `runId`, each tab's current run, and the last 20 finished runs per scratchpad, in memory.
+- `stores/targets.ts`: environments' targets, what a folder holds (`code.detect`), class names, the safety policy.
+- `stores/tabs.ts`: the open tabs, each with its chosen target and rollback choice.
+- `composables/target.ts`: where a tab runs and whether it rolls back, shared by the toolbar and Run.
+- `components/`: the sidebar, tab strip, toolbar (target chip, Run, Cancel, rollback), the PHP editor (CodeMirror with
+  `@codemirror/lang-php`, loaded with the first tab), the output tabs (Result tree with View as table, Dumps, Output,
+  Queries with Open in the database applet), the history menu and the target dialog.
+
+## Commands
+
+| Command                                                                   | Keys    | What it does                                                                         |
+| ------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------ |
+| `code.newScratchpad`                                                      | —       | New scratchpad; also the environment hand-off ("tinker here") and a link (catalogue) |
+| `code.openScratchpad`                                                     | —       | Opens a scratchpad; the hand-off for `code/scratchpad` links                         |
+| `code.renameScratchpad`, `code.deleteScratchpad`, `code.saveToRepository` | —       | Act on `{ id }` or the shown scratchpad                                              |
+| `code.run` / `code.cancel`                                                | ⌘↵ / ⌘. | Run or cancel the shown scratchpad                                                   |
+| `code.pickFolder`, `code.configureTarget`                                 | —       | Run in a local folder; edit an environment's target                                  |
+| `code.closeTab`                                                           | ⌘W      | Close the shown scratchpad's tab                                                     |
+
+Settings → {applet.code}: `code.timeoutSeconds`, `code.phpBinary`.
+
+## Uses
+
+- The core: `code.*` (scratchpads, environments, run, cancel, detect, class names), `projects.get` / `projects.resolve`
+  / `projects.writeFile`, `safety.effectivePolicy`; the events `code.run.event`, `code.run.finished`,
+  `projects.changed` and `settings.changed`.
+- The shell: commands, dialogs, toasts, platform (`openDirectory`), the workspace store's `activeProject` and layout.
+- Other applets only through command ids: `query.newTab` (Open in the database applet), guarded by
+  `commands.exists`. A production run's confirmation is the projects feature's `confirm` prompt.
