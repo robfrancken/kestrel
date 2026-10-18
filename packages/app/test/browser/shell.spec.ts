@@ -227,6 +227,46 @@ for (const [theme, kind] of [
   });
 }
 
+for (const [theme, kind] of [
+  ['graphite', 'dark'],
+  ['graphite-light', 'light'],
+] as const) {
+  test(`the status bar spans the window below the rail, and hides behind Home (${theme})`, async ({
+    page,
+  }, testInfo) => {
+    // The smallest window (MIN_WIDTH × MIN_HEIGHT in apps/desktop/src/main/window-state.ts).
+    const [width, height] = [800, 500];
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ colorScheme: kind, reducedMotion: 'reduce' });
+    const pick = kind === 'dark' ? 'appearance.darkTheme' : 'appearance.lightTheme';
+    await openApp(page, app, { settings: { 'appearance.theme': kind, [pick]: theme } });
+    await openSqlite(page);
+    const bar = page.getByTestId('shell.statusbar');
+    await expect(bar).toBeVisible();
+    await page.mouse.move(width / 2, height / 2);
+    await page.screenshot({
+      path: testInfo.outputPath(`statusbar-${theme}-corner.png`),
+      clip: { x: 0, y: height - 160, width: 360, height: 160 },
+    });
+    const box = await bar.boundingBox();
+    expect(box).toEqual({ x: 0, y: height - 30, width, height: 30 });
+    // The rail ends where the status bar starts.
+    const rail = await page.getByTestId('shell.switcher').boundingBox();
+    expect(rail && rail.y + rail.height).toBe(box?.y);
+
+    // Behind Home it stays laid out but hidden and inert, so leaving Home shifts nothing.
+    await page.getByTestId('shell.rail.home').click();
+    await expect(page.getByTestId('shell.home')).toBeVisible();
+    await expect(bar).toBeHidden();
+    await expect(bar).toHaveAttribute('inert');
+    expect(await bar.boundingBox()).toEqual(box);
+    await page.getByTestId('shell.switcher.database').click();
+    await expect(bar).toBeVisible();
+    await expect(bar).not.toHaveAttribute('inert');
+    expect(await bar.boundingBox()).toEqual(box);
+  });
+}
+
 /** Drags a resize handle by (dx, dy). */
 async function drag(page: Page, testId: string, dx: number, dy: number): Promise<void> {
   const box = await page.getByTestId(testId).boundingBox();

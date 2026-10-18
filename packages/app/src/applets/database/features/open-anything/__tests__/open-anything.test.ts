@@ -3,6 +3,7 @@ import { PROJECT_IDS } from '@suite/mock-core/testing';
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { createLatestSearch } from '#app/shared/composables/latest-search';
 import { fixtureCatalog, fixtureFeature } from '#app/shell/__tests__/fixtures/everything';
 import {
   byTestId,
@@ -16,7 +17,7 @@ import {
 } from '#app/shell/__tests__/harness';
 import { defineFeature, type FeatureDefinition } from '#app/shell/types';
 import { pushRecent, recentKey } from '../composables/recent';
-import { createLatestSearch, objectAction } from '../composables/sources';
+import { objectAction } from '../composables/sources';
 import openAnything from '../feature';
 import catalog from '../locales/en.json';
 

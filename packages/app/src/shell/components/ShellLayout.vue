@@ -5,7 +5,6 @@ import { computed } from 'vue';
 import { useShellInternal } from '../use-shell';
 import PanelHost from './PanelHost.vue';
 import SidebarHost from './SidebarHost.vue';
-import StatusBar from './StatusBar.vue';
 import TabContent from './TabContent.vue';
 import TabStrip from './TabStrip.vue';
 
@@ -89,6 +88,5 @@ const store = (apply: (size: number) => void) => (size: number) => {
         </template>
       </CommonResizablePanelGroup>
     </div>
-    <StatusBar />
   </div>
 </template>

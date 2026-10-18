@@ -3,6 +3,7 @@ import suite from '@suite/eslint-plugin';
 import vueI18n from '@intlify/eslint-plugin-vue-i18n';
 import prettier from 'eslint-config-prettier';
 import { defineConfig, globalIgnores } from 'eslint/config';
+import security from 'eslint-plugin-security';
 import vue from 'eslint-plugin-vue';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
@@ -62,6 +63,29 @@ export default defineConfig([
   {
     files: ['**/*.vue'],
     languageOptions: { parserOptions: { parser: tseslint.parser } },
+  },
+  {
+    // eslint-plugin-security's recommended rules, as errors, less the ones that only make noise here, and our own
+    // security rules (reviewing-for-security).
+    plugins: { security },
+    rules: {
+      ...Object.fromEntries(Object.keys(security.configs.recommended.rules).map((rule) => [rule, 'error'])),
+      // Noise only: flags every obj[key] with a computed key, which TypeScript already types (730 hits, none real).
+      'security/detect-object-injection': 'off',
+      // Noise only: the core and the tools read and write the files the user chose all day (764 hits). Which paths a
+      // handler may touch is checked where the path arrives (spec 01 §7), not by the shape of an fs call.
+      'security/detect-non-literal-fs-filename': 'off',
+      // Noise only: its star-height heuristic flags linear patterns such as (\.\d+)? (63 hits, none exploitable).
+      'security/detect-unsafe-regex': 'off',
+      // Noise only: flags presence checks such as `password !== ''`; no code compares a secret with input.
+      'security/detect-possible-timing-attacks': 'off',
+      // Noise only: flags every new RegExp(…) that isn't a literal. Each of its 30 hits escapes its input or splices
+      // constants and the app's own strings; none takes a pattern from outside.
+      'security/detect-non-literal-regexp': 'off',
+      'suite/no-shell-string': 'error',
+      'suite/no-raw-open-external': 'error',
+      'vue/no-v-html': 'error',
+    },
   },
   {
     // Imports climbing two or more folders use the package's #<name>/ prefix. The rule applies only in packages/* and

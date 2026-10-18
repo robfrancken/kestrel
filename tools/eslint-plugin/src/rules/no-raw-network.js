@@ -1,3 +1,4 @@
+import { literalString, nameOf } from '../ast.js';
 import { toRepoRelative } from '../paths.js';
 
 // Suite principles §3.3: every outbound connection goes through the egress gate (@suite/egress), so shipped code
@@ -32,18 +33,6 @@ export const ALLOWED_PATHS = /** @type {Readonly<Record<string, string>>} */ ({
 });
 
 /**
- * The module a static source names, or null.
- * @param {import('estree').Node | null | undefined} node
- */
-function literalSource(node) {
-  if (!node) return null;
-  if (node.type === 'Literal' && typeof node.value === 'string') return node.value;
-  if (node.type === 'TemplateLiteral' && node.expressions.length === 0)
-    return node.quasis[0]?.value.cooked ?? null;
-  return null;
-}
-
-/**
  * The banned module's bare name ('net', 'undici'), or null.
  * @param {string | null} source
  */
@@ -51,10 +40,6 @@ function bannedName(source) {
   const match = source === null ? null : BANNED_MODULE.exec(source);
   return match ? (match[1] ?? match[2] ?? null) : null;
 }
-
-/** @param {{ type: string, name?: string, value?: unknown }} node */
-const nameOf = (node) =>
-  node.type === 'Identifier' ? node.name : typeof node.value === 'string' ? node.value : undefined;
 
 /** @type {import('eslint').Rule.RuleModule} */
 const rule = {
@@ -113,28 +98,28 @@ const rule = {
         if (values.length > 0 || node.specifiers.length === 0) reportModule(node, source);
       },
       ExportNamedDeclaration(node) {
-        const source = literalSource(node.source);
+        const source = literalString(node.source);
         if (/** @type {{ exportKind?: string }} */ (node).exportKind === 'type') return;
         if (bannedName(source) !== null) reportModule(node, String(source));
       },
       ExportAllDeclaration(node) {
-        const source = literalSource(node.source);
+        const source = literalString(node.source);
         if (/** @type {{ exportKind?: string }} */ (node).exportKind === 'type') return;
         if (bannedName(source) !== null) reportModule(node, String(source));
       },
       ImportExpression(node) {
-        const source = literalSource(node.source);
+        const source = literalString(node.source);
         if (bannedName(source) !== null) reportModule(node, String(source));
       },
       CallExpression(node) {
         if (node.callee.type !== 'Identifier' || node.callee.name !== 'require') return;
-        const source = literalSource(/** @type {import('estree').Node} */ (node.arguments[0]));
+        const source = literalString(/** @type {import('estree').Node} */ (node.arguments[0]));
         if (bannedName(source) !== null) reportModule(node, String(source));
       },
       /** @param {any} node TSImportEqualsDeclaration: `import net = require('node:net')`. */
       TSImportEqualsDeclaration(node) {
         if (node.importKind === 'type' || node.moduleReference?.type !== 'TSExternalModuleReference') return;
-        const source = literalSource(node.moduleReference.expression);
+        const source = literalString(node.moduleReference.expression);
         if (bannedName(source) !== null) reportModule(node, String(source));
       },
       MemberExpression(node) {

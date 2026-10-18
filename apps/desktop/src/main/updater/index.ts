@@ -3,9 +3,10 @@ import path from 'node:path';
 
 import { brand } from '@suite/brand';
 import type { CoreClient } from '@suite/rpc';
-import { app, BrowserWindow, dialog, Notification, shell } from 'electron';
+import { app, BrowserWindow, dialog, Notification } from 'electron';
 
 import type { MainLogger } from '../logging';
+import { openExternalUrl } from '../open-external';
 import { t } from '../strings';
 import { startUpdater, type UpdateSettings } from './controller';
 import { detectInstallKind, releasePageUrl } from './install-kind';
@@ -107,7 +108,7 @@ export async function initUpdater(deps: InitUpdaterDeps): Promise<void> {
       notification.show();
     },
     showMessage,
-    openExternal: (url) => void shell.openExternal(url),
+    openExternal: (url) => void openExternalUrl(url),
     lastRun: createLastRunStore(path.join(deps.dataDir, 'updater.json')),
     whatsNew: () => readWhatsNew(path.join(process.resourcesPath, 'whats-new.md')),
     log,
