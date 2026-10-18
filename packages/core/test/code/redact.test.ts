@@ -271,3 +271,12 @@ function exceptionEvent(extra: Partial<Extract<CodeRunEvent, { type: 'exception'
     ...extra,
   };
 }
+
+describe('placeholderColumns on large input', () => {
+  it('reads every token once, however many INSERTs there are', () => {
+    const sql = `select ${Array.from({ length: 20_000 }, () => 'insert').join(' ')} where password = ?`;
+    const started = performance.now();
+    expect(placeholderColumns(sql, 'generic')).toEqual(['password']);
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
+});

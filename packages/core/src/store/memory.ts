@@ -29,6 +29,7 @@ import { definedOnly } from './patch';
 import {
   TIMELINE_EXPORT_MAX,
   type AppStore,
+  scratchpadKey,
   type CodeRunRow,
   type ProjectRecord,
   type StoredSecret,
@@ -45,12 +46,7 @@ const byOrder = <T extends { order: number; name: string }>(a: T, b: T): number 
   a.order - b.order || a.name.localeCompare(b.name);
 
 const sameScratchpad = (a: CodeScratchpadRef, b: CodeScratchpadRef): boolean =>
-  a.source === 'personal'
-    ? b.source === 'personal' && a.scratchpadId === b.scratchpadId
-    : b.source === 'shared' && a.projectId === b.projectId && a.fileName === b.fileName;
-
-const scratchpadKey = (ref: CodeScratchpadRef): string =>
-  ref.source === 'personal' ? `personal:${ref.scratchpadId}` : `shared:${ref.projectId}:${ref.fileName}`;
+  scratchpadKey(a) === scratchpadKey(b);
 
 const matchesTimeline = (event: TimelineEvent, filter: TimelineFilter): boolean =>
   (filter.environmentKey === undefined || event.environmentKey === filter.environmentKey) &&

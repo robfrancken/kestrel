@@ -54,6 +54,10 @@ export interface StoredSecret {
   backend: string;
 }
 
+/** One string per scratchpad, for comparing and grouping refs. */
+export const scratchpadKey = (ref: CodeScratchpadRef): string =>
+  ref.source === 'personal' ? `personal:${ref.scratchpadId}` : `shared:${ref.projectId}:${ref.fileName}`;
+
 /** A stored code run (query-lens design §6.1). The store keeps `snapshot` as given: the caller compresses it. */
 export interface CodeRunRow {
   runId: string;

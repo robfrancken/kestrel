@@ -417,3 +417,19 @@ describe('code run history through the run manager', () => {
     expect(stored).toContain('update users set password = ? where id = ?');
   });
 });
+
+describe('code run history, unreadable rows', () => {
+  it('answers INTERNAL for a stored run it cannot read, logging only the run id and the error kind', async () => {
+    const ref = personal();
+    const done = await run({ scratchpad: ref }, EVENTS.slice(0, 1));
+    const row = store.codeRuns.get(done.runId);
+    if (!row) throw new Error('not stored');
+    afterTheHour();
+    for (const snapshot of [Buffer.from('not deflated'), deflateSync('{"events":"hunter2"}')]) {
+      store.codeRuns.remove(done.runId);
+      store.codeRuns.insert({ ...row, snapshot });
+      await expect(history.get(done.runId)).rejects.toMatchObject({ code: 'INTERNAL' });
+    }
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('hunter2');
+  });
+});

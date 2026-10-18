@@ -172,37 +172,42 @@ function comparedColumn(tokens: Token[], at: number): string | null {
   return columnName(tokens[i]);
 }
 
-/** `insert into t (a, b) values (?, ?), (?, …)`: each placeholder in a values row and its column. */
+/**
+ * Reads the INSERT (or REPLACE) at `at`: each placeholder in a values row of `insert into t (a, b) values (?, ?),
+ * (?, …)` and its column go into `columns`. Returns where reading stopped, so every token is read once.
+ */
+function readInsert(tokens: Token[], at: number, columns: Map<number, string | null>): number {
+  let j = at + 1;
+  while (j < tokens.length && tokens[j]?.text !== '(' && !['VALUES', 'SELECT'].includes(word(tokens[j]))) j++;
+  if (tokens[j]?.text !== '(') return j;
+  const names: Array<string | null> = [];
+  for (j++; j < tokens.length && tokens[j]?.text !== ')'; j++)
+    if (tokens[j]?.text !== ',') names.push(columnName(tokens[j]));
+  j++;
+  if (word(tokens[j]) !== 'VALUES' && word(tokens[j]) !== 'VALUE') return j;
+  j++;
+  while (tokens[j]?.text === '(') {
+    let depth = 0;
+    let element = 0;
+    for (; j < tokens.length; j++) {
+      const token = tokens[j] as Token;
+      if (token.text === '(') depth++;
+      else if (token.text === ')' && --depth === 0) break;
+      else if (token.text === ',' && depth === 1) element++;
+      else if (token.type === 'parameter') columns.set(j, names[element] ?? null);
+    }
+    j++;
+    if (tokens[j]?.text !== ',') break;
+    j++;
+  }
+  return j;
+}
+
+/** Each placeholder in the values rows of an INSERT and the column it binds to. */
 function insertColumns(tokens: Token[]): Map<number, string | null> {
   const columns = new Map<number, string | null>();
-  for (let i = 0; i < tokens.length; i++) {
-    if (word(tokens[i]) !== 'INSERT' && word(tokens[i]) !== 'REPLACE') continue;
-    let j = i + 1;
-    while (j < tokens.length && tokens[j]?.text !== '(' && !['VALUES', 'SELECT'].includes(word(tokens[j])))
-      j++;
-    if (tokens[j]?.text !== '(') continue;
-    const names: Array<string | null> = [];
-    for (j++; j < tokens.length && tokens[j]?.text !== ')'; j++)
-      if (tokens[j]?.text !== ',') names.push(columnName(tokens[j]));
-    j++;
-    if (word(tokens[j]) !== 'VALUES' && word(tokens[j]) !== 'VALUE') continue;
-    j++;
-    while (tokens[j]?.text === '(') {
-      let depth = 0;
-      let element = 0;
-      for (; j < tokens.length; j++) {
-        const token = tokens[j] as Token;
-        if (token.text === '(') depth++;
-        else if (token.text === ')' && --depth === 0) break;
-        else if (token.text === ',' && depth === 1) element++;
-        else if (token.type === 'parameter') columns.set(j, names[element] ?? null);
-      }
-      j++;
-      if (tokens[j]?.text !== ',') break;
-      j++;
-    }
-    i = j - 1;
-  }
+  for (let i = 0; i < tokens.length; i++)
+    if (word(tokens[i]) === 'INSERT' || word(tokens[i]) === 'REPLACE') i = readInsert(tokens, i, columns) - 1;
   return columns;
 }
 

@@ -12,6 +12,7 @@ import {
 } from '@suite/contracts';
 
 import type { CoreServices } from '#core/services';
+import { scratchpadKey } from '#core/store/types';
 import type { RunRecord, RunRecords } from './records';
 import { redactEvent, withoutValues } from './redact';
 import { createSnapshotRecorder, type SnapshotRecorder } from './snapshot';
@@ -50,19 +51,28 @@ interface PendingInsert {
   cancelled: boolean;
 }
 
+interface StoredSnapshot {
+  events: unknown[];
+  snapshotTruncated: boolean;
+}
+
+/** A stored snapshot's shape; its events are checked one by one, so one bad event doesn't lose the run. */
+const isStoredSnapshot = (value: unknown): value is StoredSnapshot =>
+  typeof value === 'object' &&
+  value !== null &&
+  Array.isArray((value as Partial<StoredSnapshot>).events) &&
+  typeof (value as Partial<StoredSnapshot>).snapshotTruncated === 'boolean';
+
 const deflated = promisify(deflate);
 const inflated = promisify(inflate);
 
 const sameRef = (a: CodeScratchpadRef | null, b: CodeScratchpadRef): boolean =>
-  a !== null &&
-  (a.source === 'personal'
-    ? b.source === 'personal' && a.scratchpadId === b.scratchpadId
-    : b.source === 'shared' && a.projectId === b.projectId && a.fileName === b.fileName);
+  a !== null && scratchpadKey(a) === scratchpadKey(b);
 
 const errorName = (error: unknown): string => (error instanceof Error ? error.name : typeof error);
 
 export function createCodeHistory(deps: {
-  services: CoreServices;
+  services: Pick<CoreServices, 'store' | 'logger'>;
   records: RunRecords;
   now?: () => number;
 }): CodeHistory {
@@ -208,10 +218,15 @@ export function createCodeHistory(deps: {
       if (held && !gone) return held.run;
       const row = store.codeRuns.get(runId);
       if (!row) throw suiteError('NOT_FOUND', `No stored code run ${runId}`);
-      const stored = JSON.parse((await inflated(row.snapshot)).toString('utf8')) as {
-        events: unknown[];
-        snapshotTruncated: boolean;
-      };
+      let stored: StoredSnapshot;
+      try {
+        const parsed: unknown = JSON.parse((await inflated(row.snapshot)).toString('utf8'));
+        if (!isStoredSnapshot(parsed)) throw new TypeError('Not a snapshot');
+        stored = parsed;
+      } catch (error) {
+        logger.warn('A stored code run could not be read', { runId, error: errorName(error) });
+        throw suiteError('INTERNAL', `The stored code run ${runId} could not be read`);
+      }
       const events = stored.events.flatMap((event) => {
         const parsed = CodeRunEventSchema.safeParse(event);
         return parsed.success ? [parsed.data] : [];
