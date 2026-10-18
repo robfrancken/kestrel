@@ -2,7 +2,7 @@ import { CODE_APPLY_WINDOW_MS, type CodeRunEvent, type CodeRunLevel } from '@sui
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { localPlan, PROJECT_PLAN, scriptOptions, setup, signal, W1, type FakeProcess } from './fake-runs';
-import { realLadder, type ConfirmRequest } from './ladder';
+import { realLadder } from './ladder';
 
 // code.apply (query-lens design §5.5 as amended; Review Focus 4, the Apply half): its refusals, and its approval
 // through F3's real requireApproval with the preview its dry run registered.
@@ -75,7 +75,7 @@ describe('code.apply refusals', () => {
     const inTime = await finishedRun('local');
     vi.setSystemTime((inTime.runs.records.get(inTime.runId)?.finishedAt ?? 0) + CODE_APPLY_WINDOW_MS);
     await expect(inTime.runs.apply(inTime.runId, W1, signal)).resolves.toMatchObject({
-      runId: expect.any(String),
+      runId: expect.any(String) as string,
     });
   });
 
@@ -161,7 +161,7 @@ describe('code.apply approvals', () => {
       previewHash: dryRun?.previewHash,
       summary: "apply · User::where('email', 'linus@example.test')->delete(); · delete users ×1",
     });
-    const [prompt] = t.ladder.requests as ConfirmRequest[];
+    const [prompt] = t.ladder.requests;
     expect(prompt).toMatchObject({
       rung: 'confirm',
       preview: { summary: expect.stringContaining('dryRun') as string },
