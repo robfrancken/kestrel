@@ -217,7 +217,8 @@
         "other": "Statement {n}: {keyword} isn't allowed. Startup SQL may only change session settings or read.",
         "disablesReadOnly": "Statement {n}: {keyword} would turn read-only mode off.",
         "changesServer": "Statement {n}: {keyword} changes the server's settings, not this session's.",
-        "switchesDatabase": "Statement {n}: {keyword} switches databases; choose the connection's database instead."
+        "switchesDatabase": "Statement {n}: {keyword} switches databases; choose the connection's database instead.",
+        "executableComment": "Statement {n}: executable comments (/*! … */ or /*M! … */) aren't allowed in startup SQL."
       }
     },
     "preConnect": {

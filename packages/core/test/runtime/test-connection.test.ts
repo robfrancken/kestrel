@@ -385,6 +385,11 @@ describe('connections.test: startup SQL (CONN-11)', () => {
       "SET SESSION sql_mode = 'ANSI'; SET GLOBAL max_connections = 10",
       "Startup SQL, statement 2: Startup SQL may change this session's settings only, not the server's",
     ],
+    [
+      'mariadb',
+      'SET NAMES utf8mb4; /*M!999999 SELECT 1 */ SET STATEMENT max_statement_time=1 FOR DELETE FROM t',
+      "Startup SQL, statement 2: Startup SQL can't contain executable comments (/*! … */ or /*M! … */)",
+    ],
   ] as const)(
     'refuses a %s statement the startup rule rejects, running none',
     async (dialect, startupSql, message) => {

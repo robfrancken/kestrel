@@ -104,11 +104,12 @@ describe('the Startup section', () => {
     await waitFor('connections.form.startup.sql');
     const store = useConnectionDraftStore();
     store.draft!.startupSql =
-      'SET NAMES utf8mb4;\nINSERT INTO t VALUES (1);\nSET GLOBAL max_connections = 10;\nUSE shop';
+      'SET NAMES utf8mb4;\nINSERT INTO t VALUES (1);\nSET GLOBAL max_connections = 10;\nUSE shop;\n/*!99999 SELECT 1 */ SET autocommit = 0';
     expect(await problems()).toEqual([
       'Statement 2: INSERT writes data. Startup SQL may only change session settings or read.',
       "Statement 3: SET changes the server's settings, not this session's.",
       "Statement 4: USE switches databases; choose the connection's database instead.",
+      "Statement 5: executable comments (/*! … */ or /*M! … */) aren't allowed in startup SQL.",
     ]);
     expect(input('connections.form.save').disabled).toBe(true);
 

@@ -6,6 +6,7 @@ import {
   type SqlDialect,
   type StartupProblemReason,
 } from '../index';
+import { engineRefusal } from '../startup';
 
 type Engine = Exclude<SqlDialect, 'generic'>;
 const PG: Engine[] = ['postgres'];
@@ -29,6 +30,13 @@ const ALLOWED: [string, Engine[]][] = [
   ['PRAGMA foreign_keys = ON', ['sqlite']],
   ['PRAGMA busy_timeout = 5000', ['sqlite']],
   ['  -- note\n SELECT 1;  ', ALL],
+  // `/*!` means nothing there, and on MySQL a `/*!` inside a string or another comment is only text.
+  ['/*!99999 USE other */ SELECT 1', ['postgres', 'sqlite']],
+  ["SELECT '/*!99999 USE other */'", MY],
+  ['-- /*!99999 USE other */\nSELECT 1', MY],
+  ['# /*!99999 USE other */\nSELECT 1', MY],
+  ['/* /*!99999 USE other */ SELECT 1', MY],
+  ['/* ! not executable */ SELECT 1', MY],
 ];
 
 const REFUSED: [string, Engine[], StartupProblemReason][] = [
@@ -59,7 +67,7 @@ const REFUSED: [string, Engine[], StartupProblemReason][] = [
   ['SET @@session.autocommit = 0', MY, 'notAllowed'],
   ['SET @@local.autocommit=0', MY, 'notAllowed'],
   ['SET /* x */ autocommit /* y */ = 0', MY, 'notAllowed'],
-  ['/*!40101 SET autocommit = 0 */', MY, 'notAllowed'],
+  ['/*!40101 SET autocommit = 0 */', MY, 'executableComment'],
   ['SET NAMES utf8mb4, autocommit = 0', MY, 'notAllowed'],
   // `SET STATEMENT … FOR` runs any statement with the settings changed for it (MariaDB).
   ['SET STATEMENT max_statement_time=1 FOR DELETE FROM t', MY, 'notAllowed'],
@@ -84,6 +92,32 @@ const REFUSED: [string, Engine[], StartupProblemReason][] = [
   ["SELECT set_config('default_transaction_read_only', 'off', false)", PG, 'disablesReadOnly'],
   ['SET SESSION TRANSACTION READ WRITE', MY, 'disablesReadOnly'],
   ['PRAGMA query_only = OFF', ['sqlite'], 'disablesReadOnly'],
+  // A server runs an executable comment's content or skips it by its version: what the rule reads isn't what runs,
+  // so it's refused outright.
+  [
+    '/*M!999999 SELECT 1 */ SET STATEMENT max_statement_time=1 FOR DELETE FROM t',
+    ['mariadb'],
+    'executableComment',
+  ],
+  ['/*!99999 SELECT 1 */ SET GLOBAL max_connections=1', MY, 'executableComment'],
+  ['/*!99999 SELECT 1 */ SET autocommit=0', MY, 'executableComment'],
+  ['/*!99999 SELECT 1 */ USE other', MY, 'executableComment'],
+  ['/*M!999999 SELECT 1 */ SET STATEMENT tx_read_only=0 FOR DELETE FROM t', ['mariadb'], 'executableComment'],
+  [
+    '/*M!999999 SELECT 1 */ SET STATEMENT `tx_read_only`=0 FOR DELETE FROM t',
+    ['mariadb'],
+    'executableComment',
+  ],
+  ['/*!40101 SET NAMES utf8mb4 */', MY, 'executableComment'],
+  ['/*! SELECT 1 */', MY, 'executableComment'],
+  ['SELECT 1 /*!99999 , 2 */', MY, 'executableComment'],
+  // `/*M!` is MariaDB's, refused on MySQL too (a MySQL connection can reach a MariaDB server), in any case.
+  ['SELECT 1 /*M!999999 , 2 */', MY, 'executableComment'],
+  ['SELECT 1 /*m!999999 , 2 */', MY, 'executableComment'],
+  // A comment before a statement isn't part of it, so it never reaches the server; on MySQL `/*M!` is one, and the
+  // statement after it is what's checked.
+  ['/*M!999999 SELECT 1 */ SET STATEMENT max_statement_time=1 FOR DELETE FROM t', ['mysql'], 'notAllowed'],
+  ['/*M!999999 SELECT 1 */ SET STATEMENT `tx_read_only`=0 FOR DELETE FROM t', ['mysql'], 'notAllowed'],
 ];
 
 const rows = <T extends [string, Engine[], ...unknown[]]>(table: T[]) =>
@@ -98,6 +132,13 @@ describe('startupProblems', () => {
     const problems = startupProblems(sql, engine);
     expect(problems).toHaveLength(1);
     expect(problems[0]).toMatchObject({ statement: 1, reason });
+  });
+
+  it('refuses an executable comment ahead of every other reason', () => {
+    for (const engine of MY)
+      expect(
+        startupProblems('SELECT 1;\n/*!99999 SELECT 1 */ SET SESSION TRANSACTION READ WRITE', engine),
+      ).toEqual([{ statement: 2, reason: 'executableComment', kind: expect.any(String) as unknown }]);
   });
 
   it('has no problems for empty, whitespace or comment-only text', () => {
@@ -139,5 +180,31 @@ describe('startupProblems', () => {
     expect(startupProblems(Array(21).fill('SELECT 1').join(';'), 'postgres')).toEqual([
       { statement: null, reason: 'tooManyStatements', kind: null },
     ]);
+  });
+});
+
+// The word rules read both readings of an executable comment (its content as code, and as a comment, as a server
+// older than its version does), so relaxing the outright refusal can't let through what one reading hides.
+describe('engineRefusal', () => {
+  const HIDDEN: [string, Engine[], StartupProblemReason][] = [
+    ['/*!99999 SELECT 1 */ SET GLOBAL max_connections=1', MY, 'changesServer'],
+    ['/*!99999 SELECT 1 */ SET autocommit=0', MY, 'notAllowed'],
+    ['/*!99999 SELECT 1 */ USE other', MY, 'switchesDatabase'],
+    [
+      '/*M!999999 SELECT 1 */ SET STATEMENT max_statement_time=1 FOR DELETE FROM t',
+      ['mariadb'],
+      'notAllowed',
+    ],
+    ['/*M!999999 SELECT 1 */ SET STATEMENT `tx_read_only`=0 FOR DELETE FROM t', ['mariadb'], 'notAllowed'],
+    ['/*!99999 USE other */ SELECT 1', MY, 'switchesDatabase'],
+  ];
+
+  it.each(rows(HIDDEN))('%s refuses %s', (engine, sql, _engines, reason) => {
+    expect(engineRefusal(sql, engine)).toBe(reason);
+  });
+
+  it('refuses nothing a session statement or a read does in either reading', () => {
+    for (const engine of MY)
+      expect(engineRefusal('/*!99999 SELECT 1 */ SET NAMES utf8mb4', engine)).toBeNull();
   });
 });

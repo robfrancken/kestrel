@@ -118,6 +118,7 @@ const STARTUP_REFUSALS: Partial<Record<StartupProblemReason, string>> = {
   disablesReadOnly: "Startup SQL can't turn read-only mode off",
   changesServer: "Startup SQL may change this session's settings only, not the server's",
   switchesDatabase: "Startup SQL can't switch databases; choose the connection's database instead",
+  executableComment: "Startup SQL can't contain executable comments (/*! … */ or /*M! … */)",
 };
 
 /** How the core's Test connection refuses startup SQL: too many statements, or the first refused one, numbered. */

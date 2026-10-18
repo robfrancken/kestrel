@@ -125,12 +125,18 @@ describe('decide for origin startup', () => {
       expect(startup(level, "SET search_path = app; SET TIME ZONE 'UTC'; SELECT 1")).toBe('allow');
   });
 
-  it('rejects writes, server-wide settings and RESET ALL at every level', () => {
+  it('rejects writes, server-wide settings, RESET ALL and executable comments at every level', () => {
     const cases: [string, SqlDialect][] = [
       ['INSERT INTO t VALUES (1)', 'postgres'],
       ['SET GLOBAL x = 1', 'mysql'],
       ['RESET ALL', 'postgres'],
       ['SET search_path = app; DROP TABLE t', 'postgres'],
+      // Executable comments: the server runs or skips their content by its version (security review H1).
+      ['/*M!999999 SELECT 1 */ SET STATEMENT max_statement_time=1 FOR DELETE FROM t', 'mariadb'],
+      ['/*!99999 SELECT 1 */ SET GLOBAL max_connections=1', 'mysql'],
+      ['/*!99999 SELECT 1 */ SET autocommit=0', 'mysql'],
+      ['/*!99999 SELECT 1 */ USE other', 'mysql'],
+      ['/*M!999999 SELECT 1 */ SET STATEMENT `tx_read_only`=0 FOR DELETE FROM t', 'mariadb'],
     ];
     for (const level of LEVELS)
       for (const [sql, dialect] of cases) {
