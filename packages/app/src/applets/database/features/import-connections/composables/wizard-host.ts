@@ -1,3 +1,4 @@
+import type { ExternalSource } from '@suite/contracts';
 import { createApp, inject, type App, type InjectionKey } from 'vue';
 
 import type { FeatureContext } from '#app/shell/types';
@@ -35,15 +36,18 @@ export function closeWizard(): void {
   mounted = null;
 }
 
-/** Shows the wizard; does nothing when it is already open. */
-export async function openWizard(context: WizardContext): Promise<void> {
+/** Shows the wizard, at `source`'s connections when given; does nothing when it is already open. */
+export async function openWizard(context: WizardContext, source?: ExternalSource): Promise<void> {
   if (mounted) return;
   const { default: ImportWizard } = await import('../components/ImportWizard.vue');
   if (mounted) return;
   const el = document.createElement('div');
   el.dataset['testid'] = 'import-connections.root';
   document.body.append(el);
-  const app = createApp(ImportWizard, { onClose: closeWizard });
+  const app = createApp(ImportWizard, {
+    onClose: closeWizard,
+    ...(source === undefined ? {} : { startAt: source }),
+  });
   app.provide(WIZARD_CONTEXT, context);
   mounted = { app, el };
   app.mount(el);

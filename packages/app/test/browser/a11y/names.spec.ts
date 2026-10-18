@@ -31,7 +31,7 @@ const CONTROLS = /Actions|Collapse group|Expand group|Filter|Column menu|Resize/
 test('SR-1: connection tree items are named by their labels only', async ({ page }) => {
   await openApp(page, app);
   const connection = page.getByTestId(`connections.tree.row.${PROD_EU}`);
-  await expect(connection).toHaveAccessibleName(/^prod-eu Production db-eu-private\.internal/);
+  await expect(connection).toHaveAccessibleName(/^prod-eu Production shop_ro@db-eu-private\.internal/);
   await expect(connection).not.toHaveAccessibleName(CONTROLS);
   const group = page.getByTestId(`connections.tree.row.${SHOP}`);
   await expect(group).toHaveAccessibleName('Shop');

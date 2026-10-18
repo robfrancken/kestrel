@@ -116,12 +116,18 @@ export class Prompts {
     this.keyboardInteractive = page.getByTestId('connections.prompt.keyboardInteractive');
   }
 
-  /** Answers the host-key prompt on screen. */
+  /**
+   * Answers the host-key prompt on screen and waits for that prompt's dialog to go. Each prompt gets a dialog of its
+   * own (PromptHost keys them by prompt id), and a two-hop connection asks the next hop's key as soon as the first is
+   * answered, so waiting for "no host-key dialog" could see the next hop's dialog and wait forever.
+   */
   async answerHostKey(decision: 'acceptOnce' | 'acceptAndSave' | 'cancel'): Promise<string> {
     await expect(this.hostKey).toBeVisible();
+    const dialog = await this.hostKey.elementHandle();
     const shown = await this.hostKey.innerText();
     await this.page.getByTestId(`connections.prompt.hostKey.${decision}`).click();
-    await expect(this.hostKey).toBeHidden();
+    await dialog.waitForElementState('hidden');
+    await dialog.dispose();
     return shown;
   }
 

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { ENVIRONMENT_KEY_PATTERN } from '#contracts/projects';
+import { utf8Text } from './text';
 
 // Run-code design §4: personal scratchpads (in the core's database) and shared ones (files in the Project folder).
 
@@ -67,12 +68,7 @@ export const SharedFileNameSchema = z
   .refine((name) => !name.includes('..'), 'A shared file name may not contain ".."');
 
 /** Code of at most SCRATCHPAD_CODE_MAX_BYTES in UTF-8. */
-export const CodeTextSchema = z
-  .string()
-  .refine(
-    (code) => new TextEncoder().encode(code).length <= SCRATCHPAD_CODE_MAX_BYTES,
-    `Code may be at most ${SCRATCHPAD_CODE_MAX_BYTES} bytes`,
-  );
+export const CodeTextSchema = utf8Text(SCRATCHPAD_CODE_MAX_BYTES, 'Code');
 
 const nameSchema = z.string().trim().min(1).max(100);
 const environmentKeySchema = z.string().regex(ENVIRONMENT_KEY_PATTERN);

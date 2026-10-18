@@ -14,15 +14,16 @@ export async function expectCoreReachable(page: Page): Promise<void> {
 }
 
 /**
- * The app shell mounted, or, while the core can't serve its startup calls yet (settings.get arrives with WP 1.7),
- * the renderer's start-failure screen naming UNSUPPORTED. Either proves the Vue bundle loaded and ran mountApp().
+ * The app shell mounted on Home, which the app opens on, or, while the core can't serve its startup calls yet
+ * (settings.get arrives with WP 1.7), the renderer's start-failure screen naming UNSUPPORTED. Either proves the Vue
+ * bundle loaded and ran mountApp().
  */
 export async function expectShellOrPendingCore(page: Page): Promise<'shell' | 'pending-core'> {
   await expect(
     page.locator('[data-testid="shell.root"], [data-testid="app.startFailed"]').first(),
   ).toBeVisible();
   if ((await page.getByTestId('shell.root').count()) > 0) {
-    await expect(page.getByTestId('shell.welcome')).toBeVisible();
+    await expect(page.getByTestId('shell.home')).toBeVisible();
     return 'shell';
   }
   await expect(page.getByTestId('app.startFailed')).toContainText('UNSUPPORTED');

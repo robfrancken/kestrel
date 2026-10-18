@@ -4,6 +4,7 @@ import {
   CODE_EVENTS,
   CODE_FAILURE_STATUSES,
   CODE_STATUS_CODES,
+  CODE_WRITE_OPERATIONS,
   CodeRunEventSchema,
   type CodeRunEvent,
 } from '#contracts/index';
@@ -56,8 +57,92 @@ describe('CodeRunEventSchema', () => {
   });
 });
 
+// Query-lens design §3.2, §5.4 and §7: the lens's query facts, the failing query and the writes summary.
+describe('query lens events', () => {
+  const c1Query = events[3];
+  const fullQuery = {
+    type: 'query',
+    sql: 'update orders set paid = ? where id = ?',
+    bindings: [true, 7],
+    timeMs: 1.5,
+    connection: 'mysql',
+    origin: { file: 'app/Models/Order.php', line: 42 },
+    scratchpadLine: 3,
+    driver: 'mysql',
+    database: 'shop',
+    rows: 1,
+    altered: false,
+  };
+  const failing = {
+    type: 'exception',
+    class: 'Illuminate\\Database\\QueryException',
+    message: 'SQLSTATE[42S02]: Base table or view not found',
+    code: '42S02',
+    file: 'code://users',
+    line: 1,
+    trace: [],
+    previous: [],
+    query: {
+      sql: 'select * from userz where id = ?',
+      bindings: [1],
+      connection: 'mysql',
+      driver: 'mysql',
+      database: null,
+      altered: true,
+    },
+  };
+  const writes = {
+    type: 'writes',
+    items: [
+      { connection: 'mysql', operation: 'update', table: 'shop.orders', statements: 2, rows: 3 },
+      { connection: 'pgsql', operation: 'ddl', table: null, statements: 1, rows: null },
+    ],
+  };
+
+  it('still parses a run-code query event and an exception without a query', () => {
+    expect(CodeRunEventSchema.parse(c1Query)).toEqual(c1Query);
+    expect(CodeRunEventSchema.parse(events[5])).toEqual(events[5]);
+  });
+
+  it('parses a query event with every new field, and null origin, line, database and rows', () => {
+    expect(CodeRunEventSchema.parse(fullQuery)).toEqual(fullQuery);
+    const unknown = { ...fullQuery, origin: null, scratchpadLine: null, database: null, rows: null };
+    expect(CodeRunEventSchema.parse(unknown)).toEqual(unknown);
+    const scratchpad = { ...fullQuery, origin: { file: 'code://users', line: 1 } };
+    expect(CodeRunEventSchema.parse(scratchpad)).toEqual(scratchpad);
+  });
+
+  it('rejects line 0 in an origin or the scratchpad, and negative rows', () => {
+    for (const bad of [
+      { origin: { file: 'code://users', line: 0 } },
+      { scratchpadLine: 0 },
+      { rows: -1 },
+      { rows: 1.5 },
+    ])
+      expect(CodeRunEventSchema.safeParse({ ...fullQuery, ...bad }).success, JSON.stringify(bad)).toBe(false);
+  });
+
+  it('parses an exception with the query that failed (hand-off #2)', () => {
+    expect(CodeRunEventSchema.parse(failing)).toEqual(failing);
+    const bad = { ...failing, query: { ...failing.query, bindings: [[1]] } };
+    expect(CodeRunEventSchema.safeParse(bad).success).toBe(false);
+  });
+
+  it('parses a writes event and rejects an unknown operation, no statements and negative rows', () => {
+    expect(CodeRunEventSchema.parse(writes)).toEqual(writes);
+    expect(CodeRunEventSchema.parse({ type: 'writes', items: [] })).toEqual({ type: 'writes', items: [] });
+    const item = writes.items[0]!;
+    for (const bad of [{ operation: 'merge' }, { statements: 0 }, { rows: -1 }])
+      expect(
+        CodeRunEventSchema.safeParse({ type: 'writes', items: [{ ...item, ...bad }] }).success,
+        JSON.stringify(bad),
+      ).toBe(false);
+    expect(CODE_WRITE_OPERATIONS).toEqual(['insert', 'update', 'delete', 'truncate', 'ddl', 'other']);
+  });
+});
+
 describe('status codes', () => {
-  it('marks exactly the pre-run and boot failures as failures', () => {
+  it('marks exactly the pre-run and boot failures, and the three failures of the safety levels, as failures', () => {
     expect([...CODE_FAILURE_STATUSES].sort()).toEqual(
       [
         'phpNotFound',
@@ -68,9 +153,38 @@ describe('status codes', () => {
         'sshFailed',
         'bootFailed',
         'targetInvalid',
+        // Query-lens design §7.
+        'readOnlyUnavailable',
+        'applyMismatch',
+        'applyFailed',
       ].sort(),
     );
     for (const code of CODE_FAILURE_STATUSES) expect(CODE_STATUS_CODES).toContain(code);
+  });
+
+  it('adds the statuses of the safety levels after the run-code ones (query-lens design §7)', () => {
+    expect(CODE_STATUS_CODES.slice(-7)).toEqual([
+      'readOnlyBlocked',
+      'readOnlyUnavailable',
+      'statementBlocked',
+      'protectionLost',
+      'applied',
+      'applyMismatch',
+      'applyFailed',
+    ]);
+    expect(CODE_STATUS_CODES.indexOf('complete')).toBe(CODE_STATUS_CODES.length - 8);
+    expect(
+      CodeRunEventSchema.parse({ type: 'status', code: 'statementBlocked', detail: 'CREATE TABLE' }),
+    ).toEqual({
+      type: 'status',
+      code: 'statementBlocked',
+      detail: 'CREATE TABLE',
+    });
+    expect(CodeRunEventSchema.parse({ type: 'status', code: 'applied', detail: 'mysql,pgsql' })).toEqual({
+      type: 'status',
+      code: 'applied',
+      detail: 'mysql,pgsql',
+    });
   });
 });
 

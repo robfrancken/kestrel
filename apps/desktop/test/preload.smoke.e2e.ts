@@ -157,7 +157,7 @@ test('the window shows the app shell and its core client is ready', async () => 
       'The core answers settings.get with UNSUPPORTED until WP 1.7 lands.',
     );
     await expect(page.getByTestId('shell.root')).toBeVisible();
-    await expect(page.getByTestId('shell.welcome')).toBeVisible();
+    await expect(page.getByTestId('shell.home')).toBeVisible();
     await expect.poll(() => page.evaluate(() => window.suiteTest?.coreStatus())).toBe('ready');
   } finally {
     await app.close();
