@@ -10,16 +10,28 @@ import {
   CodeTextSchema,
   SharedFileNameSchema,
 } from './scratchpads';
+import {
+  CodeMarkdownPathSchema,
+  CodeMarkdownTextSchema,
+  CodeRunRecordSchema,
+  CodeRunSummarySchema,
+} from './history';
+import { CodeRunLevelSchema, CodeScratchpadRefSchema } from './levels';
+import { CodeLintFindingSchema } from './lint';
+import { CodeInlineParamsSchema, CodeInlineResultSchema } from './queries';
 import { CodeEnvironmentInfoSchema, CodeEnvironmentSettingsSchema, CodeRunTargetSchema } from './targets';
 
-// Run-code design §5 and §10.
+// Run-code design §5 and §10; query-lens design §7.
 
 const byId = z.object({ id: z.string() });
+const byRun = z.object({ runId: z.string() });
 const project = { projectId: z.string() };
 
 /**
  * Where a run happens: a Project environment (projectId + environmentKey), a picked local folder (target, with or
- * without a projectId), or neither (a global scratchpad run in no folder).
+ * without a projectId), or neither (a global scratchpad run in no folder). How safely: a level, or the run-code
+ * design's rollback flag (true is 'dryRun', false is 'write'), exactly one of the two. Which scratchpad: a personal one
+ * (scratchpadId) or a shared file of the Project (sharedFileName, which names traces code://<name> and keeps history).
  */
 export const CodeRunParamsSchema = z
   .object({
@@ -28,7 +40,9 @@ export const CodeRunParamsSchema = z
     projectId: z.string().optional(),
     environmentKey: z.string().optional(),
     target: CodeRunTargetSchema.optional(),
-    rollback: z.boolean(),
+    level: CodeRunLevelSchema.optional(),
+    rollback: z.boolean().optional(),
+    sharedFileName: SharedFileNameSchema.optional(),
   })
   .superRefine((params, ctx) => {
     if (params.environmentKey !== undefined && params.projectId === undefined)
@@ -38,6 +52,24 @@ export const CodeRunParamsSchema = z
         code: 'custom',
         message: 'A Project run needs an environment or a target',
         path: ['projectId'],
+      });
+    if ((params.level === undefined) === (params.rollback === undefined))
+      ctx.addIssue({
+        code: 'custom',
+        message: 'A run needs a level or the rollback flag, not both',
+        path: ['level'],
+      });
+    if (params.sharedFileName !== undefined && params.projectId === undefined)
+      ctx.addIssue({
+        code: 'custom',
+        message: 'A shared scratchpad needs its Project',
+        path: ['sharedFileName'],
+      });
+    if (params.sharedFileName !== undefined && params.scratchpadId !== undefined)
+      ctx.addIssue({
+        code: 'custom',
+        message: 'A run is of a personal or a shared scratchpad, not both',
+        path: ['sharedFileName'],
       });
   });
 
@@ -83,8 +115,8 @@ export const CODE_METHODS = {
     '8.2',
   ),
   // Everything about the run itself arrives as code.run.event and code.run.finished.
-  'code.run': method(CodeRunParamsSchema, z.object({ runId: z.string() }), '8.2'),
-  'code.cancel': method(z.object({ runId: z.string() }), VoidResult, '8.2'),
+  'code.run': method(CodeRunParamsSchema, byRun, '8.2'),
+  'code.cancel': method(byRun, VoidResult, '8.2'),
   // php is null when detection finds nothing; TOOL_NOT_FOUND only for a bad code.phpBinary setting.
   'code.detect': method(
     z
@@ -101,4 +133,29 @@ export const CODE_METHODS = {
   ),
   // From Composer's classmap and PSR-4 folders; local Projects only.
   'code.classNames': method(z.object(project), z.array(z.string()), '8.2'),
+
+  // Query-lens design §7. The catalog's impl takes no letter, so all are '8.6': C6a (WP 8.6a) implements code.apply
+  // and code.lint, C6b (WP 8.6b) the rest, and the mock gets them in C7 (WP 8.7). Until then they reject UNSUPPORTED.
+  // Runs a Dry run's code again and commits only if its writes match (§5.5); answers with the Apply run's id.
+  'code.apply': method(byRun, byRun, '8.6'),
+  'code.lint': method(z.object({ code: CodeTextSchema }), z.array(CodeLintFindingSchema), '8.6'),
+  'code.queries.inline': method(CodeInlineParamsSchema, CodeInlineResultSchema, '8.6'),
+  // Newest first; `next` is the `before` of the following page.
+  'code.history.list': method(
+    z.object({
+      scratchpad: CodeScratchpadRefSchema,
+      before: z.string().optional(),
+      limit: z.number().int().min(1).max(100).default(20),
+    }),
+    z.object({ runs: z.array(CodeRunSummarySchema), next: z.string().nullable() }),
+    '8.6',
+  ),
+  'code.history.get': method(byRun, CodeRunRecordSchema, '8.6'),
+  'code.history.remove': method(byRun, VoidResult, '8.6'),
+  'code.history.clear': method(z.object({ scratchpad: CodeScratchpadRefSchema }), VoidResult, '8.6'),
+  'code.exportMarkdown': method(
+    z.object({ path: CodeMarkdownPathSchema, markdown: CodeMarkdownTextSchema }),
+    VoidResult,
+    '8.6',
+  ),
 } as const;
