@@ -107,11 +107,12 @@ SET statement_timeout = '30s';
 - writes (`INSERT`, `UPDATE`, `DELETE`…), schema changes (`CREATE`, `ALTER`, `DROP`…) and transactions (`BEGIN`, `COMMIT`…);
 - anything that would turn read-only mode off, such as `SET default_transaction_read_only = off`, `SET SESSION TRANSACTION READ WRITE`, `RESET ALL` or `PRAGMA query_only = OFF`;
 - on MySQL and MariaDB: `SET autocommit`, which would leave every session inside a transaction; `SET GLOBAL`, `SET PERSIST` and `@@global.` assignments, which change the server rather than the session; and `USE`: choose the connection's **Database** instead;
+- on MySQL and MariaDB, executable comments (`/*! … */` and `/*M! … */`), because the server runs or skips what's inside them depending on its version;
 - on SQLite: `ATTACH` and `load_extension`.
 
 **When it runs:** on every new session of the connection: the one that loads the object tree, each query tab's, each background job's, and every reconnect after a dropped connection. It runs through the same safety checks as everything else and never asks for confirmation, at any safe mode. On a **Read-only** connection, {brand} makes the session read-only again after it. A database or schema you pick in a tab still wins over the startup SQL.
 
-Each statement appears in the [console log](./navigation.md#the-console-log) with the origin **Startup**. If one fails, that session doesn't open, and the error starts with the statement's number ("Startup SQL, statement 2: …"). **Test** shows a **Startup SQL** step after **Authentication**.
+Each statement appears in the [console log](./navigation.md#the-console-log) with the origin **Startup**. If one fails, that session doesn't open, and the error starts with the statement's number ("Startup SQL, statement 2: …"). **Test** shows a **Startup SQL** step after **Authentication**; testing a saved connection logs its statements to the console log too, and the test is read-only when either the form or the saved connection is **Read-only**.
 
 A change applies to new sessions only: close the connection and open it again to apply it everywhere. Backup, restore and other external tools such as `pg_dump` and `mysqldump` don't run the startup SQL.
 
@@ -121,7 +122,7 @@ Turn on **Run a command before connecting**, under **Startup**, to run a program
 
 - **Command:** a program name, which {brand} looks up on your `PATH` (on macOS and Linux also in `/opt/homebrew/bin`, `/usr/local/bin` and `~/.local/bin`, which an app started from the Dock or a launcher often misses), or a full path: type it or click **Choose…**.
 - **Arguments:** one box per argument, passed to the program exactly as typed. There's no shell, so nothing is expanded: no variables, `~`, wildcards, pipes or quotes. **Paste a command line…** splits a line you paste into the command and its arguments, for you to check; it expands nothing either.
-- **Placeholders:** `{host}`, `{port}`, `{user}` and `{database}` inside an argument become the connection's values: the database's own host, even through an SSH tunnel. A placeholder with no value, such as `{database}` when the connection has none, stops the opening before anything runs.
+- **Placeholders:** `{host}`, `{port}`, `{user}` and `{database}` inside an argument become the connection's values: the database's own host, even through an SSH tunnel. A placeholder with no value, such as `{database}` when the connection has none, stops the opening before anything runs. Values are put in as they are, unescaped, so a program such as `sh -c` or `cmd.exe /c` would hand `{host}`, `{user}` or `{database}` to a shell as it is: don't make the command a shell (a script can read the `SUITE_DB_*` variables instead).
 - **Use output:**
   - **As the password (first line)**: the first line the program prints.
   - **As user and password (JSON)**: a JSON object with a `password` and, optionally, a `user` or `username`, at the top level or under `data`, as `vault read -format=json` prints. That user is used for this opening only; it isn't saved or shown.
@@ -135,9 +136,11 @@ Turn on **Run a command before connecting**, under **Startup**, to run a program
 
 **When it runs:** when the connection opens, before any SSH tunnel; the opening dialog says **Running the pre-connect command…**, and **Cancel** stops it. **Test** runs it as its first step, **Pre-connect command**, and shows the path it found. It runs once per opening, and again when a new session (a new tab, a reconnect) is refused because the credentials expired: once per session, and not within 30 seconds of the last run. That's how a 15-minute token renews itself. Backups and restores run it for fresh credentials, because their tools can't retry.
 
-**Asking first:** before a new or changed command runs for the first time, {brand} shows a system dialog with the connection, the program, each argument, the folder and your variables. Choose **Run** only for a command you recognise; **Cancel** stops the opening. {brand} asks again whenever the command, its arguments, folder, variables or output change, or the connection's host, port, user or database does.
+**Asking first:** before a new or changed command runs for the first time, {brand} shows a system dialog with the connection, the program, each argument, the folder and your variables. Each value is in double quotes, so `""` is an empty argument, and a run of spaces or a space at either end shows as `\u{0020}`. Choose **Run** only for a command you recognise; **Cancel** stops the opening. A command too long to review in the dialog, over 2,048 characters or 40 lines (the program, the folder and each argument and variable count), is refused without asking: put it in a script file and make that the command.
 
-**Where the output goes:** only into the connection's sign-in, in memory, until you close it. {brand} never saves, logs, shows or copies it. When the program fails, the error shows its exit code and the end of what it printed as errors, with the output, the user name and your variables' values blanked out.
+{brand} asks again whenever the command, its arguments, folder, variables or output change, or the connection's host, port, user or database does. The approval doesn't cover the SSH tunnel, the socket or the TLS settings: an approved command runs again through a different SSH hop, or with TLS turned off, without asking again.
+
+**Where the output goes:** only into the connection's sign-in, in memory, until you close it. {brand} never saves, logs, shows or copies it. When the program fails, the error shows its exit code and the end of what it printed as errors, with the output, the user name, your variables' values and the values of variables it inherited whose names look secret (such as `VAULT_TOKEN` or `AWS_SECRET_ACCESS_KEY`) blanked out.
 
 The command is never exported to a connection file, and an import never sets one. **Duplicate** copies it.
 
