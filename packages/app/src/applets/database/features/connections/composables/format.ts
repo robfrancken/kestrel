@@ -8,6 +8,22 @@ export function targetOf(connection: Pick<ConnectionConfig, 'host' | 'database' 
   return [connection.host, connection.database].filter((part) => part !== null && part !== '').join('/');
 }
 
+/**
+ * Where a connection points, for Home's Databases panel: the file for SQLite, else user@host:port, phrased by `via`
+ * when it goes through SSH (its first hop's alias or host).
+ */
+export function whereOf(
+  connection: Pick<ConnectionConfig, 'file' | 'user' | 'host' | 'port' | 'ssh'>,
+  via: (address: string, hop: string) => string,
+): string {
+  if (connection.file) return connection.file;
+  const { user, host, port } = connection;
+  const address = `${user ? `${user}@` : ''}${host ?? ''}${port === null ? '' : `:${port}`}`;
+  const hop = connection.ssh?.hops[0];
+  const through = hop?.alias ?? hop?.host;
+  return through ? via(address, through) : address;
+}
+
 const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ['year', 365 * 24 * 3600],
   ['month', 30 * 24 * 3600],

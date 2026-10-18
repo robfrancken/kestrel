@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { openApp, runFromPalette, startMockApp, type MockApp } from './_harness';
+import { leaveHome, type MockApp, openApp, runFromPalette, startMockApp } from './_harness';
 
 // WP 2.3 acceptance criteria 8 and 11 in mock mode: organizing saved queries from the keyboard and by drag and drop,
 // with light and dark screenshots. Creating one goes through savedQueries.saveDialog, which the query feature (WP
@@ -37,6 +37,7 @@ async function withActiveConnection(page: Page): Promise<void> {
     localStorage.setItem('suite.mock.v1.default.workspaces', JSON.stringify([workspace]));
   }, LOCAL_SQLITE);
   await page.reload();
+  await leaveHome(page);
   await expect(page.getByTestId('shell.workspace')).toBeVisible();
 }
 

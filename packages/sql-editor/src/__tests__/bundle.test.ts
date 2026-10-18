@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 const root = fileURLToPath(new URL('../..', import.meta.url));
 
 describe('bundle', () => {
-  it('keeps CodeMirror out of the entry chunk (spec 03 §12: it loads with the first editor)', async () => {
+  it('keeps CodeMirror out of the entry chunk and Vim out of the editor chunk (spec 03 §12)', async () => {
     const outDir = await mkdtemp(path.join(tmpdir(), 'sql-editor-bundle-'));
     try {
       await build({
@@ -40,6 +40,12 @@ describe('bundle', () => {
       expect(entry).not.toContain('@codemirror');
       expect(entry).toMatch(/import\(/);
       expect(chunks.some((chunk) => chunk.includes('@codemirror/view'))).toBe(true);
+      // WP 10.3: Vim loads only when an editor turns it on, as its own chunk (spec 1x-ergonomics §5.3).
+      expect(entry).not.toContain('@replit/codemirror-vim');
+      const editor = chunks.filter((chunk) => chunk.includes('sql-editor-vim-reserved'));
+      expect(editor).toHaveLength(1);
+      expect(editor[0]).not.toMatch(/from ["']@replit\/codemirror-vim["']/);
+      expect(editor[0]).toMatch(/import\(["']@replit\/codemirror-vim["']\)/);
     } finally {
       await rm(outDir, { recursive: true, force: true });
     }

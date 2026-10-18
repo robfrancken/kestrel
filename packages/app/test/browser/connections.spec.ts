@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { openApp, runFromPalette, startMockApp, type MockApp } from './_harness';
+import { leaveHome, type MockApp, openApp, runFromPalette, startMockApp } from './_harness';
 
 // WP 1.11 acceptance criteria 1, 6 and 7, keyboard only: focus moves with locator.focus() or keys, and actions run
 // with Enter, Space or the tree's own keys; nothing is clicked. Light and dark screenshots go to test-results/.
@@ -191,6 +191,7 @@ test('a reopen after a reload waits for the dialog the user opened', async ({ pa
 
   await page.reload();
   await expect(page.getByTestId('shell.root')).toBeVisible();
+  await leaveHome(page);
   await page.keyboard.press('ControlOrMeta+P');
   const input = page.getByTestId('openAnything.input');
   await expect(input).toBeFocused();

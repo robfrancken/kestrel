@@ -102,7 +102,8 @@ export function createTabService(workspace: Workspace, registry: Registry): Shel
       Object.assign(tab, patch);
       if (patch.pinned !== undefined) found.bucket.tabs = sortPinned(found.bucket.tabs);
     },
-    active: () => (workspace.activeTab ? plain(workspace.activeTab) : null),
+    // A tab hidden behind Home isn't the one commands act on (home design §2).
+    active: () => (workspace.activeTab && !workspace.home ? plain(workspace.activeTab) : null),
     find: (predicate) => workspace.tabs.find((t) => predicate(t)) ?? null,
     activate(tabId) {
       const found = locate(tabId);

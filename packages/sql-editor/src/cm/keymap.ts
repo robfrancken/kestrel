@@ -95,7 +95,8 @@ function normalize(name: string): string {
     .join('-');
 }
 
-const keyOf = (binding: KeyBinding): string | undefined =>
+/** The key a CodeMirror binding uses on this platform. */
+export const keyOf = (binding: KeyBinding): string | undefined =>
   (isMac ? binding.mac : /Win/.test(navigator.platform) ? binding.win : binding.linux) ?? binding.key;
 
 const MANAGED_COMMANDS = new Set<Command>(Object.values(EDITOR_COMMANDS).map((command) => command.run));
@@ -150,19 +151,34 @@ function physicalBinding(key: string, run: Command): KeyBinding | null {
   };
 }
 
-/** The editor's keymap with `overrides` (command id → key, '' = unbound) applied. */
-export function editorKeymap(overrides: Record<string, string>): Extension {
+/** A binding of `key` (a CodeMirror key name) to `run`, matched by the physical key where macOS needs it. */
+export const keyBinding = (key: string, run: Command): KeyBinding =>
+  physicalBinding(key, run) ?? { key, run, preventDefault: true };
+
+/** This platform's keys of a command: its macOS list or its Windows and Linux list. */
+export const platformKeys = (keys: { mac: string[]; other: string[] }): string[] =>
+  isMac ? keys.mac : keys.other;
+
+/** The bindings of the editor commands `ids` (all of them by default) with `overrides` applied. */
+export function editorBindings(
+  overrides: Record<string, string>,
+  ids: readonly string[] = Object.keys(EDITOR_COMMANDS),
+): KeyBinding[] {
   const bindings: KeyBinding[] = [];
-  for (const [id, command] of Object.entries(EDITOR_COMMANDS)) {
+  for (const id of ids) {
+    const command = EDITOR_COMMANDS[id];
+    if (!command) continue;
     const override = overrides[id];
     const keys =
       override === undefined
-        ? isMac
-          ? command.mac
-          : command.other
+        ? platformKeys(command)
         : [toCodeMirrorKey(override)].filter((key): key is string => key !== null);
-    for (const key of keys)
-      bindings.push(physicalBinding(key, command.run) ?? { key, run: command.run, preventDefault: true });
+    for (const key of keys) bindings.push(keyBinding(key, command.run));
   }
-  return [Prec.high(keymap.of(bindings)), keymap.of(baseBindings())];
+  return bindings;
+}
+
+/** The editor's keymap with `overrides` (command id → key, '' = unbound) applied. */
+export function editorKeymap(overrides: Record<string, string>): Extension {
+  return [Prec.high(keymap.of(editorBindings(overrides))), keymap.of(baseBindings())];
 }

@@ -112,6 +112,8 @@ test(
     }
     running = await launchWith(appDir, { welcome: false });
     try {
+      // The app opens on Home (home design H4); the restored tabs are behind it.
+      await pagesFor(running.page).home.leave();
       await expect(pagesFor(running.page).shell.tabs()).toHaveCount(2);
       const restored = await running.app.evaluate(({ BrowserWindow }) =>
         BrowserWindow.getAllWindows()[0]?.getBounds(),

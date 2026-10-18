@@ -113,9 +113,21 @@ export async function launchForTest(
   }
 }
 
-/** Resolves once the welcome view has set its `welcome-interactive` mark (04 §6). */
-export async function waitForWelcome(page: Page): Promise<void> {
+/** Resolves once the start screen has set its `welcome-interactive` mark (04 §6): Home, which the app opens on. */
+export async function waitForStart(page: Page): Promise<void> {
   await page.waitForFunction(() => performance.getEntriesByName('welcome-interactive').length > 0);
+}
+
+/**
+ * Resolves once the start screen is interactive, then leaves Home (home design H4) for the database applet with
+ * ⌘⌥1 / Ctrl+Alt+1, where most specs start. A window opened for a connection doesn't start on Home.
+ */
+export async function waitForWelcome(page: Page): Promise<void> {
+  await waitForStart(page);
+  const home = page.getByTestId('shell.home');
+  if ((await home.count()) === 0) return;
+  await page.keyboard.press('ControlOrMeta+Alt+1');
+  await home.waitFor({ state: 'detached' });
 }
 
 /** Reloads the window and waits for the welcome view again, so the UI reads what a test seeded. */
@@ -170,6 +182,8 @@ export function quarantineReason(
 export interface AppOptions {
   /** What the test needs from the machine; it is skipped, with the reason, where any of it is unavailable. */
   requires: Requirement[];
+  /** The `page` fixture stays on Home, the start screen, instead of going on to the database applet. */
+  startOnHome: boolean;
 }
 
 export interface AppWorkerOptions {
@@ -185,7 +199,7 @@ export interface AppFixtures {
   /** This test's SUITE_DATA_DIR, removed after the test. */
   dataDir: string;
   app: ElectronApplication;
-  /** The first window, with the welcome view interactive. */
+  /** The first window, with the welcome view interactive (or Home, with `startOnHome`). */
   page: Page;
   /** A typed core client over a window port of `page`, for seeding and assertions. */
   core: CoreClient;
@@ -196,6 +210,7 @@ export interface AppFixtures {
 
 export const test = base.extend<AppOptions & AppFixtures, AppWorkerOptions>({
   requires: [[], { option: true }],
+  startOnHome: [false, { option: true }],
   available: [
     // eslint-disable-next-line no-empty-pattern -- Playwright requires the destructuring pattern.
     async ({}, use) => {
@@ -244,9 +259,10 @@ export const test = base.extend<AppOptions & AppFixtures, AppWorkerOptions>({
       await collectAfterClose(dataDir, testInfo);
     }
   },
-  page: async ({ app }, use) => {
+  page: async ({ app, startOnHome }, use) => {
     const page = await app.firstWindow();
-    await waitForWelcome(page);
+    if (startOnHome) await waitForStart(page);
+    else await waitForWelcome(page);
     await use(page);
   },
   core: async ({ page }, use) => {

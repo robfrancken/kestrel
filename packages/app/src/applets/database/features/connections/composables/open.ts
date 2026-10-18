@@ -37,7 +37,10 @@ export async function openConnection(
   try {
     const info = await ctx.core.connections.open({ id: connectionId });
     connections.opened(info);
-    useWorkspaceStore().setActiveConnection(connectionId);
+    const workspace = useWorkspaceStore();
+    workspace.setActiveConnection(connectionId);
+    // Opening a connection shows it, even the one already behind Home; a reopen the app does on its own doesn't.
+    if (!background) workspace.home = false;
     if (ui.opening?.connectionId === connectionId) ui.opening = null;
     // lastUsedAt changed: the recents strip reads it.
     void connections.refresh(ctx.core).catch(() => undefined);

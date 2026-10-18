@@ -9,6 +9,7 @@ import AppletSwitcher from './shell/components/AppletSwitcher.vue';
 import CommandPalette from './shell/components/CommandPalette.vue';
 import DialogHost from './shell/components/DialogHost.vue';
 import EnvironmentHairline from './shell/components/EnvironmentHairline.vue';
+import HomeView from './shell/components/HomeView.vue';
 import LazyFeatureComponent from './shell/components/LazyFeatureComponent.vue';
 import ReconnectBanner from './shell/components/ReconnectBanner.vue';
 import ShellLayout from './shell/components/ShellLayout.vue';
@@ -43,16 +44,27 @@ const showWorkspace = computed(
     <div v-else class="flex min-h-0 flex-1">
       <AppletSwitcher />
       <!-- The main landmark; a workspace gets the applet's title as its level-one heading, as the welcome view
-           has one of its own (WP 3.6, A11Y-9, A11Y-10). -->
+           and Home have one of their own (WP 3.6, A11Y-9, A11Y-10). Home covers the applet, which stays mounted and
+           laid out behind it, hidden and inert, so nothing it holds is lost and its panels keep their sizes (home
+           design §2). -->
       <main
-        class="flex min-h-0 min-w-0 flex-1 flex-col"
+        class="relative flex min-h-0 min-w-0 flex-1 flex-col"
+        :aria-label="shell.workspace.home ? t('shell.home.title') : undefined"
         :data-testid="`shell.applet.${shell.workspace.activeApplet}`"
       >
-        <template v-if="showWorkspace">
-          <h1 class="sr-only">{{ appletTitle }}</h1>
-          <ShellLayout />
-        </template>
-        <WelcomeHost v-else />
+        <div
+          class="flex min-h-0 min-w-0 flex-1 flex-col"
+          :class="{ invisible: shell.workspace.home }"
+          :inert="shell.workspace.home"
+          data-testid="shell.applet.view"
+        >
+          <template v-if="showWorkspace">
+            <h1 class="sr-only">{{ appletTitle }}</h1>
+            <ShellLayout />
+          </template>
+          <WelcomeHost v-else />
+        </div>
+        <HomeView v-if="shell.workspace.home" />
       </main>
     </div>
     <CommandPalette />

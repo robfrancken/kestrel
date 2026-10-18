@@ -7,7 +7,7 @@ import { sqliteConnection } from '../seed/connections';
 import { loadFixture, runSql } from '../seed/fixtures';
 import { closeApp, launchWith, newQuery, openNewWindow, openSaved, openSqlite } from './helpers';
 
-// The SQL editor and query workspace (00 §4 SQL-1…14). SQL-15, editable query results, is WP 3.1's
+// The SQL editor and query workspace (00 §4 SQL-1…14, SQL-16). SQL-15, editable query results, is WP 3.1's
 // e2e/specs/query-edit.spec.ts.
 
 test(
@@ -55,6 +55,8 @@ test(
 
     running = await launchWith(appDir, { welcome: false });
     try {
+      // The app opens on Home (home design H4); the restored tabs are behind it.
+      await pagesFor(running.page).home.leave();
       const { shell } = pagesFor(running.page);
       await expect(shell.tabs()).toHaveCount(2);
       await shell.tabs().first().click();
@@ -338,6 +340,54 @@ test(
     // Find and replace.
     await editor.replaceAll('suite_customers', 'suite_orders');
     await expect.poll(() => editor.text()).toContain('FROM suite_orders');
+  },
+);
+
+test(
+  'Vim key bindings from Settings: normal-mode editing, run with Mod+Enter, :w saves and :q closes',
+  { tag: ['@SQL-16'] },
+  async ({ page, core, dataDir }) => {
+    const saved = await core.savedQueries.save({
+      query: {
+        name: 'Vim draft',
+        sql: 'SELECT 1 AS one;\nSELECT 2 AS two;',
+        folderId: null,
+        connectionId: null,
+        order: 0,
+      },
+    });
+    await openSqlite(page, core, dataDir);
+    const { shell, settings } = pagesFor(page);
+    await settings.open();
+    await settings.section('editor');
+    await settings.select('editor.keyBindings', 'vim');
+    await expect.poll(async () => (await core.settings.get())['editor.keyBindings']).toBe('vim');
+    await settings.close();
+
+    const panel = await shell.openSavedQueries();
+    await panel.getByTestId(`saved-queries.query.${saved.id}.open`).click();
+    const editor = shell.queryEditor();
+    await expect(editor.vimStatus()).toContainText('NORMAL');
+
+    // Delete the first line, then change the 2 to 42: dd, f2, s (substitute: insert mode), Escape.
+    await editor.normal('ggdd');
+    await expect.poll(() => editor.text()).toBe('SELECT 2 AS two;');
+    await editor.normal('f2s');
+    await expect(editor.vimStatus()).toContainText('INSERT');
+    await page.keyboard.type('42');
+    await page.keyboard.press('Escape');
+    await expect.poll(() => editor.text()).toBe('SELECT 42 AS two;');
+
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await expect.poll(() => shell.resultGrid().cellText(0, 'two')).toBe('42');
+
+    await editor.ex('w');
+    await expect
+      .poll(async () => (await core.savedQueries.list()).queries.find((q) => q.id === saved.id)?.sql)
+      .toBe('SELECT 42 AS two;');
+
+    await editor.ex('q');
+    await expect(shell.tabs()).toHaveCount(0);
   },
 );
 

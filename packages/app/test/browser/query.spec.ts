@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { startMockApp, type MockApp } from './_harness';
+import { leaveHome, type MockApp, startMockApp } from './_harness';
 
 // WP 2.3a in Chromium against the mock core: streaming a 1,000,000-row result with a live count and cancel, and no
 // long main-thread task while it streams (acceptance criterion 2, a preview of PERF-7). No connections UI exists
@@ -74,6 +74,7 @@ async function openTestApp(page: Page, errors: string[], scenario = 'default'): 
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await expect(page.getByTestId('shell.root')).toBeVisible();
+  await leaveHome(page);
   await page.waitForFunction(() => '__queryTest' in window);
 }
 
@@ -332,6 +333,7 @@ test('keeps the draft, cursor and selection through a reload', async ({ page }) 
 
   await page.reload();
   await expect(page.getByTestId('shell.root')).toBeVisible();
+  await leaveHome(page);
   const content = page.locator('[data-testid="query.editor"] .cm-content');
   await expect(content).toContainText('SELECT 2 AS two;');
   await content.focus();
@@ -397,6 +399,91 @@ test('works from the keyboard alone, in light and dark', async ({ page }, testIn
   await page.keyboard.press('ArrowLeft');
   await expect(page.getByTestId('grid.root')).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('query-results-dark.png') });
+  expect(errors).toEqual([]);
+});
+
+// WP 10.3 (SQL-16): Vim mode. On Windows and Linux the app and Vim would share Ctrl, so this test pretends to be
+// Linux: CodeMirror and the extension read navigator.platform, the app reads the user agent.
+
+const setSetting = (page: Page, key: string, value: unknown): Promise<void> =>
+  page.evaluate(([k, v]) => (window as unknown as TestWindow).__queryTest.shell.settings.set(k, v), [
+    key,
+    value,
+  ] as const);
+
+/** The fixture's saved queries, through the core client. */
+const savedQueries = (page: Page): Promise<{ id: string; sql: string }[]> =>
+  page.evaluate(async () => {
+    const shell = (window as unknown as TestWindow).__queryTest.shell as unknown as {
+      core: { client: { savedQueries: { list(): Promise<{ queries: { id: string; sql: string }[] }> } } };
+    };
+    return (await shell.core.client.savedQueries.list()).queries;
+  });
+
+test('Vim mode: the setting switches open tabs live; on Linux Ctrl+D scrolls, Ctrl+W closes the tab, :w saves', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'platform', { get: () => 'Linux x86_64' });
+    Object.defineProperty(navigator, 'userAgent', {
+      get: () =>
+        'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36',
+    });
+  });
+  const errors: string[] = [];
+  await openTestApp(page, errors);
+  await openConnection(page, IDS.localSqlite);
+  const [saved] = await savedQueries(page);
+  if (!saved) throw new Error('The mock has no saved queries');
+
+  // Two tabs: the saved query and a long script; Vim turns on in both at once.
+  await page.evaluate(
+    (id) =>
+      (window as unknown as TestWindow).__queryTest.shell.commands.execute('query.openSaved', {
+        savedQueryId: id,
+      }),
+    saved.id,
+  );
+  await expect(page.locator('[data-testid="query.editor"] .cm-content')).toBeVisible();
+  const script = Array.from({ length: 300 }, (_, i) => `SELECT ${i + 1};`).join('\n');
+  await newQuery(page, script);
+  const status = page.getByTestId('sql-editor.vimStatus');
+  await expect(status).toHaveCount(0);
+  await setSetting(page, 'editor.keyBindings', 'vim');
+  await expect(status).toContainText('NORMAL');
+
+  // Ctrl+D is Vim's half-page scroll, not the editor's "add next occurrence".
+  await focusEditorAt(page, 'start');
+  const scroller = page.locator('[data-testid="query.editor"] .cm-scroller');
+  await page.keyboard.press('Escape');
+  await page.keyboard.type('gg');
+  await page.keyboard.press('Control+d');
+  await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await expect(page.locator('[data-testid="query.editor"] .cm-selectionMatch')).toHaveCount(0);
+
+  // Ctrl+W closes the tab in normal mode; the saved query's tab is next, already in Vim mode.
+  await page.keyboard.press('Control+w');
+  await expect(page.locator('[data-testid="query.editor"] .cm-content')).toContainText(
+    saved.sql.split('\n')[0] ?? '',
+  );
+  await expect(status).toContainText('NORMAL');
+
+  // :w saves it.
+  await focusEditorAt(page, 'end');
+  await page.keyboard.press('Escape');
+  await page.keyboard.type('Go');
+  await page.keyboard.type('-- edited in Vim');
+  await page.keyboard.press('Escape');
+  await page.keyboard.type(':w');
+  await page.keyboard.press('Enter');
+  await expect
+    .poll(async () => (await savedQueries(page)).find((q) => q.id === saved.id)?.sql)
+    .toContain('-- edited in Vim');
+
+  // Off again: the status line goes, the text stays.
+  await setSetting(page, 'editor.keyBindings', 'default');
+  await expect(status).toHaveCount(0);
+  await expect(page.locator('[data-testid="query.editor"] .cm-content')).toContainText('-- edited in Vim');
   expect(errors).toEqual([]);
 });
 
