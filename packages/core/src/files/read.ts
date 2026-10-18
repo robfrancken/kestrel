@@ -2,7 +2,7 @@ import { constants, type Stats } from 'node:fs';
 import { open } from 'node:fs/promises';
 import path from 'node:path';
 
-import { isSuiteError, SQL_FILE_MAX_BYTES, type SqlFileRead } from '@suite/contracts';
+import { SQL_FILE_MAX_BYTES, SuiteErrorException, type SqlFileRead } from '@suite/contracts';
 
 import type { CorePaths } from '../services';
 import { decode } from './encoding';
@@ -24,7 +24,11 @@ async function readBytes(real: string, name: string): Promise<{ bytes: Uint8Arra
     const info = await handle.stat();
     if (!info.isFile()) throw invalidFile('notAFile', `${name} is not a file`);
     const tooLarge = () =>
-      invalidFile('tooLarge', `${name} is over ${MAX_MB} MB`, 'Use Query → Run SQL file for files this large');
+      invalidFile(
+        'tooLarge',
+        `${name} is over ${MAX_MB} MB`,
+        'Use Query → Run SQL file for files this large',
+      );
     if (info.size > SQL_FILE_MAX_BYTES) throw tooLarge();
     const buffer = Buffer.alloc(Math.min(info.size, SQL_FILE_MAX_BYTES) + 1);
     let total = 0;
@@ -51,7 +55,7 @@ export async function readSqlFile(
   try {
     read = await readBytes(real, name);
   } catch (error) {
-    throw isSuiteError(error) ? error : fileError(error, file, 'read');
+    throw error instanceof SuiteErrorException ? error : fileError(error, file, 'read');
   }
   const decoded = decode(read.bytes);
   if ('reason' in decoded)

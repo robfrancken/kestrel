@@ -34,7 +34,7 @@ beforeEach(() => {
     tempDir: path.join(root, 'temp'),
     logsDir: path.join(root, 'logs'),
   };
-  for (const dir of Object.values(paths)) mkdirSync(dir);
+  for (const dir of [paths.dataDir, paths.tempDir, paths.logsDir]) mkdirSync(dir);
   mkdirSync(path.join(root, 'work'));
   files = createSqlFiles({ paths, logger: silentLogger });
 });
@@ -56,9 +56,9 @@ describe('sqlFiles write', () => {
 
     const result = await files.write({ ...read, text: 'a\nb\nc\n', expect: { hash: read.hash } });
     const written = readFileSync(file);
-    expect(written.equals(Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('a\r\nb\r\nc\r\n', 'utf16le')]))).toBe(
-      true,
-    );
+    expect(
+      written.equals(Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('a\r\nb\r\nc\r\n', 'utf16le')])),
+    ).toBe(true);
     expect(result).toEqual({
       status: 'written',
       hash: sha256(written),
@@ -99,9 +99,21 @@ describe('sqlFiles write', () => {
 
   it("'new' creates a file and refuses one that exists", async () => {
     const file = work('new.sql');
-    const created = await files.write({ path: file, text: 'select 1;\n', encoding: 'utf8', eol: 'lf', expect: 'new' });
+    const created = await files.write({
+      path: file,
+      text: 'select 1;\n',
+      encoding: 'utf8',
+      eol: 'lf',
+      expect: 'new',
+    });
     expect(created).toMatchObject({ status: 'written', hash: sha256('select 1;\n') });
-    const again = await files.write({ path: file, text: 'other', encoding: 'utf8', eol: 'lf', expect: 'new' });
+    const again = await files.write({
+      path: file,
+      text: 'other',
+      encoding: 'utf8',
+      eol: 'lf',
+      expect: 'new',
+    });
     expect(again).toEqual({
       status: 'exists',
       current: { hash: sha256('select 1;\n'), size: 10, modifiedAt: statSync(file).mtime.toISOString() },
@@ -168,7 +180,9 @@ describe('sqlFiles write', () => {
       const read = await files.read(file);
       chmodSync(folder, 0o500);
       try {
-        await expect(files.write({ ...read, text: 'new', expect: { hash: read.hash } })).rejects.toMatchObject({
+        await expect(
+          files.write({ ...read, text: 'new', expect: { hash: read.hash } }),
+        ).rejects.toMatchObject({
           code: 'IO_ERROR',
           data: { code: 'EACCES' },
         });
@@ -185,7 +199,12 @@ describe('sqlFiles stat', () => {
   it('reports existing and missing files, in order', async () => {
     writeFileSync(work('a.sql'), 'a');
     mkdirSync(work('folder.sql'));
-    const list = await files.stat([work('a.sql'), work('gone.sql'), work('folder.sql'), path.join(paths.dataDir, 'x')]);
+    const list = await files.stat([
+      work('a.sql'),
+      work('gone.sql'),
+      work('folder.sql'),
+      path.join(paths.dataDir, 'x'),
+    ]);
     expect(list).toEqual([
       {
         path: work('a.sql'),

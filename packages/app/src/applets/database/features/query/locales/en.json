@@ -24,7 +24,13 @@
       "undo": "Undo",
       "redo": "Redo",
       "commitEdits": "Review and commit result changes",
-      "pasteAsNewRows": "Paste as new rows"
+      "pasteAsNewRows": "Paste as new rows",
+      "openFile": "Open SQL file…",
+      "openRecentFile": "Open recent SQL file…",
+      "saveFileAs": "Save as file…",
+      "revealFile": "Reveal in folder",
+      "copyFilePath": "Copy file path",
+      "revertFile": "Revert file"
     },
     "rename": {
       "title": "Rename query tab",
@@ -242,6 +248,90 @@
       "cancel": "Cancel",
       "add": "Add {count} row | Add {count} rows",
       "clipboardFailed": "Couldn't read the clipboard"
+    },
+    "file": {
+      "tabTitle": "{name} — {folder}",
+      "bar": {
+        "label": "File",
+        "format": "{encoding} · {eol}"
+      },
+      "encoding": {
+        "utf8": "UTF-8",
+        "utf8bom": "UTF-8 with BOM",
+        "utf16le": "UTF-16 LE",
+        "utf16be": "UTF-16 BE"
+      },
+      "eol": {
+        "lf": "LF",
+        "crlf": "CRLF"
+      },
+      "filter": {
+        "sql": "SQL files",
+        "all": "All files"
+      },
+      "open": {
+        "title": "Open SQL file",
+        "label": "Path of the SQL file"
+      },
+      "saveAs": {
+        "title": "Save as file",
+        "label": "Path of the new SQL file"
+      },
+      "replace": {
+        "title": "Replace the file?",
+        "message": "{name} already exists. Replace it with this tab's text?",
+        "confirm": "Replace"
+      },
+      "revert": {
+        "title": "Revert the file?",
+        "message": "Discard your changes to {name} and load it from disk again?",
+        "confirm": "Revert"
+      },
+      "banner": {
+        "changedOnDisk": "{name} changed on disk.",
+        "deleted": "{name} is no longer on disk.",
+        "saveConflict": "{name} changed on disk since you opened it.",
+        "reload": "Reload",
+        "keep": "Keep my version",
+        "save": "Save",
+        "saveAs": "Save as file…",
+        "close": "Close",
+        "overwrite": "Overwrite",
+        "cancel": "Cancel"
+      },
+      "saveChanges": {
+        "title": "Save changes to {name}?",
+        "message": "Your changes are lost if you don't save them.",
+        "save": "Save",
+        "discard": "Don't save",
+        "cancel": "Cancel"
+      },
+      "recent": {
+        "title": "Open recent SQL file",
+        "description": "The last files opened or saved, newest first",
+        "filter": "Filter recent files",
+        "empty": "No recent files yet",
+        "noMatch": "No recent file matches",
+        "clear": "Clear list"
+      },
+      "invalid": {
+        "notAFile": "It is not a file.",
+        "tooLarge": "It is over 5 MB. Use Query → Run SQL file for files this large.",
+        "binary": "It is not a text file.",
+        "encoding": "It is not UTF-8 or UTF-16 text.",
+        "appData": "It is in a folder {brand} keeps its own data in."
+      },
+      "toast": {
+        "reloaded": "{name} changed on disk and was reloaded",
+        "reloadedHint": "Undo brings your previous text back.",
+        "readFailed": "{name} could not be opened",
+        "saveFailed": "{name} could not be saved",
+        "gone": "{name} is no longer on disk and was removed from recent files",
+        "replaced": "{name} had characters that can't be saved (line {line}); they were saved as �",
+        "copied": "File path copied",
+        "kept": "Unsaved changes in SQL files of {connection}",
+        "open": "Open"
+      }
     }
   }
 }

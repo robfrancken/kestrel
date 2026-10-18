@@ -33,7 +33,7 @@ describe('createFileChecks', () => {
       Promise.resolve(paths.map((path): SqlFileStat => ({ path, exists: false }))),
     );
     const target = new EventTarget();
-    const checks = createFileChecks({ sqlFiles: { stat } } as never, () => tabs, target as never);
+    const checks = createFileChecks({ sqlFiles: { stat } } as never, () => tabs, target);
     target.dispatchEvent(new Event('focus'));
     await vi.waitFor(() => expect(seen).toHaveLength(150));
     expect(stat).toHaveBeenCalledTimes(2);

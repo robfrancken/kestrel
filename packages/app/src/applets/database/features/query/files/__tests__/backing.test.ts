@@ -13,7 +13,9 @@ const PATH = '/q/orders.sql';
 async function setup(text = 'select 1;\n') {
   const client = createMockCoreClient({ scenario: 'empty' });
   // The client is a proxy: spy through a plain object.
-  const write = vi.fn((params: Parameters<CoreClient['sqlFiles']['write']>[0]) => client.sqlFiles.write(params));
+  const write = vi.fn((params: Parameters<CoreClient['sqlFiles']['write']>[0]) =>
+    client.sqlFiles.write(params),
+  );
   const core = {
     sqlFiles: {
       read: (params: { path: string }) => client.sqlFiles.read(params),
@@ -85,7 +87,9 @@ describe('file backing', () => {
     expect(tabText.value).toBe('theirs\n');
     expect(backing.modified.value).toBe(false);
     expect(backing.banner.value).toBeNull();
-    expect(toasts.map((toast) => toast.title)).toEqual([expect.stringContaining('query.file.toast.reloaded')]);
+    expect(toasts.map((toast) => toast.title)).toEqual([
+      expect.stringContaining('query.file.toast.reloaded'),
+    ]);
   });
 
   it('never reloads a modified tab: the "changed on disk" banner asks', async () => {
@@ -133,7 +137,13 @@ describe('file backing', () => {
     await backing.check({ path: PATH, exists: false });
     expect(backing.banner.value).toBe('deleted');
     expect(backing.modified.value).toBe(true);
-    await core.sqlFiles.write({ path: '/q/other.sql', text: 'x', encoding: 'utf8', eol: 'lf', expect: 'new' });
+    await core.sqlFiles.write({
+      path: '/q/other.sql',
+      text: 'x',
+      encoding: 'utf8',
+      eol: 'lf',
+      expect: 'new',
+    });
     write.mockClear();
     // The file is still in the mock, so 'new' meets it: the conflict banner offers Overwrite.
     expect(await backing.save()).toBe('conflict');
@@ -147,7 +157,8 @@ describe('file backing', () => {
     expect(await backing.save()).toBe('saved');
     expect(tabText.value).toBe('select 1;\nselect �;\n');
     expect(backing.modified.value).toBe(false);
-    expect(toasts).toEqual([{ kind: 'warning', title: expect.stringContaining('"line":2') }]);
+    expect(toasts.map((toast) => toast.kind)).toEqual(['warning']);
+    expect(toasts[0]?.title).toContain('"line":2');
     expect(loneSurrogateLine('a\nb\uDC00')).toBe(2);
     expect(loneSurrogateLine('🙂')).toBeNull();
   });
@@ -156,11 +167,15 @@ describe('file backing', () => {
     const { backing, tabText, write, toasts } = await setup();
     tabText.value = 'mine\n';
     write.mockRejectedValueOnce(
-      Object.assign(new Error('orders.sql could not be written (EACCES)'), { code: 'IO_ERROR', retryable: false }),
+      Object.assign(new Error('orders.sql could not be written (EACCES)'), {
+        code: 'IO_ERROR',
+        retryable: false,
+      }),
     );
     expect(await backing.save()).toBe('failed');
     expect(backing.modified.value).toBe(true);
-    expect(toasts[0]).toMatchObject({ kind: 'error', title: expect.stringContaining('saveFailed') });
+    expect(toasts[0]?.kind).toBe('error');
+    expect(toasts[0]?.title).toContain('saveFailed');
   });
 
   it('restores a draft against the disk by the restore table', async () => {
@@ -173,7 +188,11 @@ describe('file backing', () => {
       await backing.restore(draft);
     };
     await restarted('saved, edited\n');
-    expect([tabText.value, backing.modified.value, backing.banner.value]).toEqual(['saved, edited\n', true, null]);
+    expect([tabText.value, backing.modified.value, backing.banner.value]).toEqual([
+      'saved, edited\n',
+      true,
+      null,
+    ]);
     // The disk changed and the draft had no changes: reloaded.
     await outside('theirs\n');
     await restarted('saved\n');
@@ -181,6 +200,10 @@ describe('file backing', () => {
     expect(file.value?.diskHash).not.toBe(read.hash);
     // Both changed: the banner.
     await restarted('mine\n');
-    expect([tabText.value, backing.modified.value, backing.banner.value]).toEqual(['mine\n', true, 'changedOnDisk']);
+    expect([tabText.value, backing.modified.value, backing.banner.value]).toEqual([
+      'mine\n',
+      true,
+      'changedOnDisk',
+    ]);
   });
 });

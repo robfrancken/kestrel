@@ -4,7 +4,8 @@ import { suiteError, type SqlFileInvalidData } from '@suite/contracts';
 
 // Database 1.x §6.2: sqlFiles.* errors use existing codes. They name the file and the errno, never its content (§6.4).
 
-export const errnoCode = (error: unknown): string | undefined => (error as NodeJS.ErrnoException | null)?.code;
+export const errnoCode = (error: unknown): string | undefined =>
+  (error as NodeJS.ErrnoException | null)?.code;
 
 /** INVALID_INPUT with `data.reason` (contracts: SqlFileInvalidData). */
 export function invalidFile(reason: SqlFileInvalidData['reason'], message: string, hint?: string) {

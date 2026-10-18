@@ -17,8 +17,10 @@ describe('defaultFolder', () => {
   });
 
   it("with a Project: its last folder, then its root, then the last folder used, then the dialog's", () => {
-    const run = (project: { lastFolder: string | null; rootPath: string | null }, lastFolder: string | null) =>
-      defaultFolder({ tabFile: null, project, lastFolder });
+    const run = (
+      project: { lastFolder: string | null; rootPath: string | null },
+      lastFolder: string | null,
+    ) => defaultFolder({ tabFile: null, project, lastFolder });
     expect(run({ lastFolder: '/p/sql', rootPath: '/p' }, '/elsewhere')).toBe('/p/sql');
     expect(run({ lastFolder: null, rootPath: '/p' }, '/elsewhere')).toBe('/p');
     expect(run({ lastFolder: null, rootPath: null }, '/elsewhere')).toBe('/elsewhere');

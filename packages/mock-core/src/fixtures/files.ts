@@ -16,7 +16,7 @@ const SEEDED_AT = '2026-10-01T09:00:00.000Z';
 
 export const MOCK_SQL_FILES: Readonly<Record<string, MockSqlFile>> = {
   [`${MOCK_SQL_FOLDER}/monthly.sql`]: {
-    text: '-- Paid orders per month\nSELECT substr(created_at, 1, 7) AS month, count(*) AS orders\nFROM orders\nWHERE status = \'paid\'\nGROUP BY 1\nORDER BY 1;\n',
+    text: "-- Paid orders per month\nSELECT substr(created_at, 1, 7) AS month, count(*) AS orders\nFROM orders\nWHERE status = 'paid'\nGROUP BY 1\nORDER BY 1;\n",
     encoding: 'utf8',
     eol: 'lf',
     modifiedAt: SEEDED_AT,

@@ -26,11 +26,15 @@ command ids below.
 | `query.openSaved`                                                                                           | `{ savedQueryId }`                                                                                            | —                                                                                                                  |
 | `query.openHistoryEntry`                                                                                    | `{ historyId }`                                                                                               | —                                                                                                                  |
 | `query.renameTab`                                                                                           | `{ tabId?, title? }` (prompts without)                                                                        | —                                                                                                                  |
+| `query.openFile`                                                                                            | `{ path? }`: the native open dialog (several files) in the default folder, or a prompt in a browser           | ⌘O / Ctrl+O                                                                                                        |
+| `query.openRecentFile`                                                                                      | —                                                                                                             | —                                                                                                                  |
+| `query.saveFileAs`                                                                                          | `{ tabId?, path? }`: the native save dialog, or a prompt in a browser                                         | ⇧⌘S / Ctrl+Shift+S                                                                                                 |
+| `query.revealFile`, `query.copyFilePath`, `query.revertFile`                                                | `{ tabId? }`                                                                                                  | —                                                                                                                  |
 
-Every command is in the `app.query` menu, except paste as new rows, find, replace and add next occurrence (in `app.edit`) and undo and redo (the native Edit menu's roles). `objectContext` gets "New query" (`SELECT * FROM <qualified> LIMIT 100`,
+Every command is in the `app.query` menu, except paste as new rows, find, replace and add next occurrence (in `app.edit`), the SQL file commands (in `app.file`; reveal, copy path and revert also in the tab's context menu) and undo and redo (the native Edit menu's roles). `objectContext` gets "New query" (`SELECT * FROM <qualified> LIMIT 100`,
 quoted with `@suite/sql-tools`) and "Open in new query tab" (the same, run at once) for tables and views.
 
-`query.save` updates the saved query a tab was opened from. Otherwise it hands over to `savedQueries.saveDialog
+`query.save` writes a file tab's file (`files/`, database 1.x §6). It updates the saved query a tab was opened from. Otherwise it hands over to `savedQueries.saveDialog
 { sql, connectionId, tabId, savedQueryId? }` when WP 2.3b registers it, and else asks for a name and saves the query
 for the current connection. Without args, `query.openSaved` and `query.openHistoryEntry` run `savedQueries.show` and
 `history.show` when they exist.
@@ -89,6 +93,28 @@ for the current connection. Without args, `query.openSaved` and `query.openHisto
   untitled tab handed to the saved-queries dialog, stays open. Other editors (read-only viewers, dialogs) never get
   Vim.
 
+## SQL files (database 1.x §6, SQL-17)
+
+A query tab has at most one backing: a saved query (`payload.savedQueryId`) or a file (`payload.file`: path, the
+disk version it last read or wrote, a 64-bit `baseline` hash of that text, encoding, line endings and `modified`).
+The core reads and writes the files (`sqlFiles.*`); the renderer never touches the file system, and paths come only
+from the native dialogs, the recent list and restored tabs (a prompt in a browser).
+
+- `files/backing.ts`: one tab's file. `modified` compares the text with the disk's; saves send `expect` (the version
+  read, `'new'` once the file is gone, `'any'` after Keep my version or Overwrite) and never replace a newer version
+  without the user choosing to. A clean tab reloads on an outside change (one undoable step); a modified one gets a
+  banner (`components/FileBanner.vue`).
+- `files/restore.ts`: the restore table for a tab coming back from a restart or Reopen closed tab, its draft against
+  the disk. Quitting never asks: the draft holds the text, and the tab type's `restoreAlways` brings modified file tabs
+  back even with `startup.restoreTabs` off (then a toast offers to open their connection).
+- `files/checks.ts`: `sqlFiles.stat` for every file tab on window focus (100 paths per call), and for a file tab when
+  it becomes active.
+- `files/close.ts`: closing a modified file tab asks Save, Don't save or Cancel (`components/SaveChangesDialog.vue`)
+  before the pending-edits and transaction questions; Cancel stops a bulk close.
+- `files/commands.ts`, `files/recent.ts`, `files/default-folder.ts`: the commands, recent files (20, in uiState
+  `query.recentFiles`) and the dialogs' default folder (the tab's folder, the Project's last folder, its root, the last
+  folder; uiState `query.lastFolder[:<projectId>]`).
+
 ## Layout
 
 | Path                             | What                                                                               |
@@ -108,6 +134,7 @@ for the current connection. Without args, `query.openSaved` and `query.openHisto
 | `composables/editor-keys.ts`     | The editor's own keys as commands, and the overrides handed to the editor          |
 | `composables/reserved-keys.ts`   | Vim mode: the chords the app keeps while the editor has focus                      |
 | `components/`                    | `QueryTab`, `Toolbar`, `ResultsArea`, `ResultTab`, `MessagesTab`, the close dialog |
+| `files/`                         | SQL files on disk (database 1.x §6): see below                                     |
 | `editing/`                       | Editable results (WP 3.1): the controller, patched rows, edit bar, hints, prompts  |
 
 ## Tests

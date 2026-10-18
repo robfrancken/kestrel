@@ -135,7 +135,9 @@ export default defineMockHandlers({
     return Promise.all(
       paths.map(async (path): Promise<SqlFileStat> => {
         const file = files[path];
-        return file === undefined ? { path, exists: false } : { path, exists: true, ...(await version(file)) };
+        return file === undefined
+          ? { path, exists: false }
+          : { path, exists: true, ...(await version(file)) };
       }),
     );
   },

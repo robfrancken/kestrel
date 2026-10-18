@@ -24,7 +24,8 @@ async function realPathOf(target: string): Promise<string> {
       return path.join(await realpath(current), ...missing.reverse());
     } catch (error) {
       const parent = path.dirname(current);
-      if ((errnoCode(error) !== 'ENOENT' && errnoCode(error) !== 'ENOTDIR') || parent === current) return target;
+      if ((errnoCode(error) !== 'ENOENT' && errnoCode(error) !== 'ENOTDIR') || parent === current)
+        return target;
       missing.push(path.basename(current));
       current = parent;
     }
@@ -35,7 +36,10 @@ async function realPathOf(target: string): Promise<string> {
  * The input as an absolute path (path.resolve: a symlink's own path, not its target) and its real path, for the
  * checks and the write. INVALID_INPUT `appData` when the real path is inside the data, temp or logs folder.
  */
-export async function resolveSqlFile(input: string, paths: CorePaths): Promise<{ path: string; real: string }> {
+export async function resolveSqlFile(
+  input: string,
+  paths: CorePaths,
+): Promise<{ path: string; real: string }> {
   const resolved = path.resolve(input);
   const real = await realPathOf(resolved);
   const folders = await Promise.all(

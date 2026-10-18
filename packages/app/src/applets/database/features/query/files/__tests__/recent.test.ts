@@ -19,7 +19,9 @@ describe('recent files', () => {
 
   it('dedupes case-insensitively on macOS and Windows, not on Linux', () => {
     const list = addRecent([], '/Q/Orders.sql', at(1), 'darwin');
-    expect(addRecent(list, '/q/orders.sql', at(2), 'darwin')).toEqual([{ path: '/q/orders.sql', openedAt: at(2) }]);
+    expect(addRecent(list, '/q/orders.sql', at(2), 'darwin')).toEqual([
+      { path: '/q/orders.sql', openedAt: at(2) },
+    ]);
     expect(addRecent(list, 'C:\\Q\\ORDERS.SQL', at(2), 'win32')).toHaveLength(2);
     expect(addRecent(list, '/q/orders.sql', at(2), 'linux')).toHaveLength(2);
     expect(removeRecent(addRecent([], 'C:\\Q\\a.sql', at(1), 'win32'), 'c:\\q\\A.SQL', 'win32')).toEqual([]);
@@ -42,7 +44,12 @@ describe('recent files', () => {
     expect(parseRecent(null)).toEqual([]);
     expect(parseRecent('x')).toEqual([]);
     expect(
-      parseRecent([{ path: '/q/a.sql', openedAt: at(1), extra: 1 }, { path: 3 }, null, { path: '', openedAt: at(2) }]),
+      parseRecent([
+        { path: '/q/a.sql', openedAt: at(1), extra: 1 },
+        { path: 3 },
+        null,
+        { path: '', openedAt: at(2) },
+      ]),
     ).toEqual([{ path: '/q/a.sql', openedAt: at(1) }]);
   });
 });

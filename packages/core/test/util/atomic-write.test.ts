@@ -85,7 +85,9 @@ describe('writeAtomically', () => {
   it('removes the temp file when the rename fails, and reports the error code', async () => {
     const folder = path.join(root, 'taken');
     mkdirSync(folder);
-    const error = await writeAtomically(folder, 'x', { what: 'The SQL file' }).catch((caught: unknown) => caught);
+    const error = await writeAtomically(folder, 'x', { what: 'The SQL file' }).catch(
+      (caught: unknown) => caught,
+    );
     expect(isSuiteError(error)).toBe(true);
     const failure = error as { code: string; message: string; data?: { code?: string } };
     expect(failure.code).toBe('IO_ERROR');

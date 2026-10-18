@@ -1,26 +1,30 @@
 import { shallowRef, type ShallowRef } from 'vue';
 
-// Closing a tab mid-transaction (WP 2.3 item 6, acceptance criterion 6): asks commit, roll back or cancel. The
-// shell's dialog service has only two answers, so the feature shows its own dialog (see feature.ts).
+// Questions asked while a tab closes (WP 2.3 item 6: commit, roll back or cancel mid-transaction; database 1.x §6.1:
+// save, don't save or cancel a modified file). The shell's dialog service has only two answers, so the feature
+// shows its own dialogs (see feature.ts). Questions queue: one shows at a time.
 
 export type CloseChoice = 'commit' | 'rollback' | 'cancel';
 
-export interface ClosePromptRequest {
+export interface ChoicePromptRequest<C extends string> {
   id: number;
   tabTitle: string;
-  resolve(choice: CloseChoice): void;
+  resolve(choice: C): void;
 }
 
-export interface ClosePrompt {
-  readonly pending: ShallowRef<ClosePromptRequest | null>;
-  ask(tabTitle: string): Promise<CloseChoice>;
-  answer(choice: CloseChoice): void;
+export interface ChoicePrompt<C extends string> {
+  readonly pending: ShallowRef<ChoicePromptRequest<C> | null>;
+  ask(tabTitle: string): Promise<C>;
+  answer(choice: C): void;
 }
+
+export type ClosePromptRequest = ChoicePromptRequest<CloseChoice>;
+export type ClosePrompt = ChoicePrompt<CloseChoice>;
 
 /** `onAsk` runs before each question, so the dialog can be mounted the first time it is needed. */
-export function createClosePrompt(onAsk?: () => void): ClosePrompt {
-  const pending = shallowRef<ClosePromptRequest | null>(null);
-  const queue: ClosePromptRequest[] = [];
+export function createChoicePrompt<C extends string>(onAsk?: () => void): ChoicePrompt<C> {
+  const pending = shallowRef<ChoicePromptRequest<C> | null>(null);
+  const queue: ChoicePromptRequest<C>[] = [];
   let next = 1;
   const show = (): void => {
     pending.value = queue[0] ?? null;
@@ -40,3 +44,5 @@ export function createClosePrompt(onAsk?: () => void): ClosePrompt {
     },
   };
 }
+
+export const createClosePrompt = (onAsk?: () => void): ClosePrompt => createChoicePrompt<CloseChoice>(onAsk);

@@ -14,7 +14,12 @@ export const RECENT_LIMIT = 20;
 export const RECENT_KEY = 'query.recentFiles';
 
 /** The list with `path` first (once), at most RECENT_LIMIT long. */
-export function addRecent(list: readonly RecentFile[], path: string, now: string, platform: Platform): RecentFile[] {
+export function addRecent(
+  list: readonly RecentFile[],
+  path: string,
+  now: string,
+  platform: Platform,
+): RecentFile[] {
   return [{ path, openedAt: now }, ...removeRecent(list, path, platform)].slice(0, RECENT_LIMIT);
 }
 

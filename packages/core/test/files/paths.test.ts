@@ -18,7 +18,7 @@ beforeEach(() => {
     tempDir: path.join(root, 'temp'),
     logsDir: path.join(root, 'logs'),
   };
-  for (const dir of Object.values(paths)) mkdirSync(dir);
+  for (const dir of [paths.dataDir, paths.tempDir, paths.logsDir]) mkdirSync(dir);
   mkdirSync(path.join(root, 'work'));
 });
 afterEach(() => {
@@ -59,7 +59,11 @@ describe('resolveSqlFile', () => {
 
   for (const folder of ['dataDir', 'tempDir', 'logsDir'] as const) {
     it(`refuses paths inside the ${folder} as appData`, async () => {
-      for (const file of [path.join(paths[folder], 'x.sql'), path.join(paths[folder], 'deep', 'y.sql'), paths[folder]])
+      for (const file of [
+        path.join(paths[folder], 'x.sql'),
+        path.join(paths[folder], 'deep', 'y.sql'),
+        paths[folder],
+      ])
         await expect(resolveSqlFile(file, paths)).rejects.toMatchObject({
           code: 'INVALID_INPUT',
           data: { reason: 'appData' },

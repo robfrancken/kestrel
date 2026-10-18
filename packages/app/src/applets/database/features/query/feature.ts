@@ -16,13 +16,13 @@ import {
 import type { KeybindingSpec, TabState } from '@suite/contracts';
 import { statementAt } from '@suite/sql-tools';
 import { v7 as uuidv7 } from 'uuid';
-import { createApp, watchEffect, type Component } from 'vue';
+import { createApp, watch, watchEffect, type Component } from 'vue';
 
 import { useConnectionsStore } from '#app/shell/stores/connections';
 import { useSettingsStore } from '#app/shell/stores/settings';
 import { useWorkspaceStore } from '#app/shell/stores/workspace';
 import { defineFeature, type CommandDefinition, type FeatureContext, type TabOf } from '#app/shell/types';
-import { createClosePrompt, type ClosePrompt } from './composables/close-prompt';
+import { createChoicePrompt, createClosePrompt, type ClosePrompt } from './composables/close-prompt';
 import {
   findHistoryEntry,
   findSavedQuery,
@@ -42,6 +42,13 @@ import {
   releaseQueryTabs,
   type QueryTabs,
 } from './stores/query-tabs';
+import type { QueryFile } from './files/backing';
+import { createFileChecks } from './files/checks';
+import type { SaveChangesPrompt, SaveChoice } from './files/close';
+import { FILE_MENUS, fileCommands, rememberFile } from './files/commands';
+import { setFileHome, fileHome } from './files/home';
+import { fileName, folderName, samePath, tildePath } from './files/paths';
+import { createRecentFiles } from './files/recent-dialog';
 
 // WP 2.3a: the SQL workspace. Query tabs with durable drafts, running statements with streamed per-statement results,
 // messages, sessions and transactions, explain, format, and the entry points history and saved queries call.
@@ -53,18 +60,26 @@ export interface NewTabArgs {
 }
 
 let feature: FeatureContext | null = null;
+let recentFiles: ReturnType<typeof createRecentFiles> | null = null;
 
-/** Mounts the close-mid-transaction dialog in a small app of its own on <body>; it portals like any overlay. */
-function mountCloseDialog(ctx: FeatureContext, prompt: ClosePrompt): () => void {
+/**
+ * Mounts one of the feature's dialogs (closing mid-transaction, saving a modified file, recent files) in a small app of
+ * its own on <body>; it portals like any overlay. The shell's translate function comes in as the `t` prop.
+ */
+function mountHost(
+  ctx: FeatureContext,
+  load: () => Promise<{ default: Component }>,
+  props: Record<string, unknown>,
+): () => void {
   const el = document.createElement('div');
   el.dataset['testid'] = 'query.host';
   document.body.append(el);
   let app: ReturnType<typeof createApp> | null = null;
   let disposed = false;
-  void import('./components/CloseTransactionDialog.vue').then(({ default: CloseTransactionDialog }) => {
+  void load().then(({ default: component }) => {
     if (disposed) return;
-    app = createApp(CloseTransactionDialog, {
-      prompt,
+    app = createApp(component, {
+      ...props,
       t: (key: string, params?: Record<string, unknown>) => ctx.i18n.t(key, params),
     });
     app.mount(el);
@@ -104,11 +119,15 @@ async function activate(ctx: FeatureContext, connectionId: string): Promise<void
 export async function openQueryTab(
   ctx: FeatureContext,
   tabs: QueryTabs,
-  args: NewTabArgs & { title?: string; savedQueryId?: string | null },
+  args: NewTabArgs & { title?: string; savedQueryId?: string | null; file?: QueryFile; replaceId?: string },
 ): Promise<string> {
   if (args.connectionId) await activate(ctx, args.connectionId);
   const connectionId = useWorkspaceStore().activeConnectionId;
-  const payload: QueryTabPayload = { ...DEFAULT_PAYLOAD, savedQueryId: args.savedQueryId ?? null };
+  const payload: QueryTabPayload = {
+    ...DEFAULT_PAYLOAD,
+    savedQueryId: args.savedQueryId ?? null,
+    ...(args.file ? { file: args.file } : {}),
+  };
   const tab: TabState = {
     id: uuidv7(),
     type: QUERY_TAB_TYPE,
@@ -119,7 +138,12 @@ export async function openQueryTab(
   };
   // The controller first, so the tab's component finds its text when it mounts.
   const controller = tabs.create(tab, args.sql ?? '');
-  ctx.tabs.open(tab);
+  if (args.replaceId === undefined) ctx.tabs.open(tab);
+  else {
+    // The replaced tab (an empty untitled one) goes as if closed, without asking.
+    ctx.tabs.open(tab, { replaceId: args.replaceId });
+    void tabs.dispose(args.replaceId, true);
+  }
   await controller.ready;
   if (args.run) void controller.flow.runAll();
   return tab.id;
@@ -162,6 +186,61 @@ function editorCommand(
   };
 }
 
+/**
+ * With startup.restoreTabs off, only modified file tabs came back (E11) and the window opens without a connection: a
+ * toast per connection offers to open it, which shows them.
+ */
+function offerKeptFiles(ctx: FeatureContext): void {
+  const workspace = useWorkspaceStore();
+  if (useSettingsStore().get('startup.restoreTabs') || workspace.activeConnectionId !== null) return;
+  const connections = useConnectionsStore();
+  for (const bucket of workspace.connections) {
+    if (!bucket.tabs.some((tab) => (tab.payload as Partial<QueryTabPayload>).file?.modified === true))
+      continue;
+    const connectionId = bucket.connectionId;
+    ctx.toasts.show({
+      kind: 'info',
+      title: ctx.i18n.t('query.file.toast.kept', { connection: connections.byId(connectionId)?.name ?? '' }),
+      action: {
+        label: ctx.i18n.t('query.file.toast.open'),
+        run: () =>
+          void (
+            ctx.commands.exists('connections.open')
+              ? ctx.commands.execute('connections.open', { connectionId })
+              : activate(ctx, connectionId)
+          ).catch(() => undefined),
+      },
+    });
+  }
+}
+
+/** A file tab's title: its file name, and its folder when another tab has a file of the same name (§6.1). */
+function fileTabTitle(tab: TabOf<QueryTabPayload>, file: QueryFile): string {
+  const name = fileName(file.path);
+  const platform = feature?.platform.platform ?? 'linux';
+  const clash = useWorkspaceStore().tabs.some((other) => {
+    const path = (other.payload as Partial<QueryTabPayload>).file?.path;
+    return (
+      other.id !== tab.id &&
+      path !== undefined &&
+      samePath(fileName(path), name, platform) &&
+      !samePath(path, file.path, platform)
+    );
+  });
+  return clash && feature
+    ? feature.i18n.t('query.file.tabTitle', { name, folder: folderName(file.path) })
+    : name;
+}
+
+/** query.save (⌘S): a file tab writes its file; a saved-query tab updates the query; an untitled tab saves one. */
+async function saveCommand(args: { tabId?: string; name?: string } | undefined): Promise<unknown> {
+  const tab = target(args);
+  if (!feature || !tab) return null;
+  // :w and :wq read a falsy result as "not saved" (WP 10.3).
+  if (tab.file.current() !== null) return (await tab.file.save()) === 'saved' ? tab.file.current() : null;
+  return saveTab(feature, tab, { asNew: false, ...(args?.name ? { name: args.name } : {}) });
+}
+
 const tabArg = (args: { tabId?: string } | undefined): string | null =>
   args?.tabId ?? (isQuery(feature?.tabs.active() ?? null) ? (feature?.tabs.active()?.id ?? null) : null);
 
@@ -172,7 +251,14 @@ export default defineFeature({
       type: QUERY_TAB_TYPE,
       component: () => import('./components/QueryTab.vue'),
       icon: FileCode,
-      title: (tab: TabOf<QueryTabPayload>) => tab.title,
+      title: (tab: TabOf<QueryTabPayload>) =>
+        tab.payload.file ? fileTabTitle(tab, tab.payload.file) : tab.title,
+      status: (tab: TabOf<QueryTabPayload>) =>
+        tab.payload.file
+          ? { modified: tab.payload.file.modified, description: tildePath(tab.payload.file.path, fileHome()) }
+          : null,
+      // Hot exit (E11): a file tab with unsaved changes comes back even with startup.restoreTabs off.
+      restoreAlways: (tab: TabOf<QueryTabPayload>) => tab.payload.file?.modified === true,
       async canClose(tab) {
         const controller = queryTabs()?.peek(tab.id);
         return controller ? controller.canClose(tab.title) : true;
@@ -288,12 +374,7 @@ export default defineFeature({
       icon: Save,
       keybinding: { key: 'Mod+S' },
       when: onQueryTab,
-      run: (args: { tabId?: string; name?: string } | undefined) => {
-        const tab = target(args);
-        return feature && tab
-          ? saveTab(feature, tab, { asNew: false, ...(args?.name ? { name: args.name } : {}) })
-          : null;
-      },
+      run: (args: { tabId?: string; name?: string } | undefined) => saveCommand(args),
     },
     {
       id: 'query.saveAs',
@@ -308,6 +389,13 @@ export default defineFeature({
           : null;
       },
     },
+    ...fileCommands({
+      feature: () => feature,
+      tabs: queryTabs,
+      target,
+      openTab: openQueryTab,
+      showRecent: () => void recentFiles?.show(),
+    }),
     {
       id: 'query.run',
       title: 'query.command.run',
@@ -404,6 +492,7 @@ export default defineFeature({
     { menu: 'app.query', command: 'query.saveAs', group: '4-save', order: 2 },
     { menu: 'app.query', command: 'query.commitEdits', group: '4-save', order: 4 },
     { menu: 'app.query', command: 'query.export', group: '4-save', order: 3 },
+    ...FILE_MENUS,
     {
       menu: 'app.query',
       command: 'query.openSaved',
@@ -440,17 +529,33 @@ export default defineFeature({
   setup(ctx) {
     feature = ctx;
     const schema = createSchemaCache(ctx.core);
-    // The dialog's app is mounted the first time a tab closes mid-transaction, not at startup.
+    // The dialogs' apps are mounted the first time they are needed, not at startup.
     let unmountDialog: (() => void) | null = null;
     const closePrompt: ClosePrompt = createClosePrompt(() => {
-      unmountDialog ??= mountCloseDialog(ctx, closePrompt);
+      unmountDialog ??= mountHost(ctx, () => import('./components/CloseTransactionDialog.vue'), {
+        prompt: closePrompt,
+      });
     });
+    let unmountSaveDialog: (() => void) | null = null;
+    const savePrompt: SaveChangesPrompt = createChoicePrompt<SaveChoice>(() => {
+      unmountSaveDialog ??= mountHost(ctx, () => import('./files/components/SaveChangesDialog.vue'), {
+        prompt: savePrompt,
+      });
+    });
+    let unmountRecent: (() => void) | null = null;
+    const recent = createRecentFiles(ctx, () => {
+      unmountRecent ??= mountHost(ctx, () => import('./files/components/RecentFilesDialog.vue'), {
+        state: recent,
+      });
+    });
+    recentFiles = recent;
     const tabs = createQueryTabs({
       ctx,
       settings: useSettingsStore(),
       connections: useConnectionsStore(),
       schema,
       closePrompt,
+      files: { prompt: savePrompt, remember: (path) => rememberFile(ctx, path) },
     });
     // `query.running` follows the active tab (spec 02 §9.2).
     const stopRunning = watchEffect(() => {
@@ -459,13 +564,33 @@ export default defineFeature({
       const tab = active === null ? null : tabs.peek(active);
       ctx.context.set('query.running', tab?.running.value ?? false);
     });
+    // Outside changes to SQL files (database 1.x §6.3): every file tab when the window gains focus, a file tab when it
+    // becomes active.
+    const checks = createFileChecks(ctx.core, () => tabs.all());
+    const stopChecks = watch(
+      () => ctx.context.get('tab.id'),
+      (active) => {
+        const tab = active === null ? null : tabs.peek(active);
+        if (tab?.file.current()) void checks.check([tab]).catch(() => undefined);
+      },
+    );
+    void ctx.core.app
+      .info()
+      .then((info) => setFileHome(info.homeDir))
+      .catch(() => undefined);
+    offerKeptFiles(ctx);
     return () => {
       stopRunning();
+      stopChecks();
+      checks.dispose();
       unmountDialog?.();
+      unmountSaveDialog?.();
+      unmountRecent?.();
       schema.dispose();
       void tabs.disposeAll();
       disposeAllResultEditing();
       releaseQueryTabs(tabs);
+      recentFiles = null;
       feature = null;
     };
   },

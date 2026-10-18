@@ -38,12 +38,18 @@ describe('restoreFile', () => {
 
   it('keeps unsaved changes from last time when the disk is unchanged', () => {
     expect(
-      restoreFile({ file: file('saved'), draft: 'saved, then edited', disk: { text: 'saved', hash: 'h-old' } }),
+      restoreFile({
+        file: file('saved'),
+        draft: 'saved, then edited',
+        disk: { text: 'saved', hash: 'h-old' },
+      }),
     ).toEqual({ text: 'saved, then edited', modified: true, banner: null, toast: null, refresh: false });
   });
 
   it('reloads from disk with a toast when the disk changed and the draft had no changes', () => {
-    expect(restoreFile({ file: file('saved'), draft: 'saved', disk: { text: 'theirs', hash: 'h-theirs' } })).toEqual({
+    expect(
+      restoreFile({ file: file('saved'), draft: 'saved', disk: { text: 'theirs', hash: 'h-theirs' } }),
+    ).toEqual({
       text: 'theirs',
       modified: false,
       banner: null,

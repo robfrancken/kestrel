@@ -102,7 +102,7 @@ const isGone = (error: unknown): boolean =>
 export function createFileBacking(deps: FileBackingDeps): FileBacking {
   const { ctx, text } = deps;
   const core: Pick<CoreClient, 'sqlFiles'> = ctx.core;
-  const t = ctx.i18n.t;
+  const t = (key: string, params?: Record<string, unknown>): string => ctx.i18n.t(key, params);
   const scope = effectScope(true);
   /** The disk's text as the tab last knew it; modified compares against it. */
   const base = shallowRef<string | null>(null);
@@ -227,10 +227,7 @@ export function createFileBacking(deps: FileBackingDeps): FileBacking {
     modified,
     banner,
     current,
-    opened(value) {
-      seenHash = current()?.diskHash ?? null;
-      settle(value);
-    },
+    opened: (value) => settle(value),
     attach,
     async restore(draft) {
       const file = current();
@@ -282,10 +279,10 @@ export function createFileBacking(deps: FileBackingDeps): FileBacking {
       if (!modified.value) {
         if (await reload())
           ctx.toasts.show({
-          kind: 'info',
-          title: t('query.file.toast.reloaded', { name: name() }),
-          description: t('query.file.toast.reloadedHint'),
-        });
+            kind: 'info',
+            title: t('query.file.toast.reloaded', { name: name() }),
+            description: t('query.file.toast.reloadedHint'),
+          });
         return;
       }
       missing.value = false;

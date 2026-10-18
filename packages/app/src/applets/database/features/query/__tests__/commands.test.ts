@@ -205,12 +205,12 @@ describe('menus', () => {
     expect(entry?.args?.(context)).toMatchObject({ sql: 'SELECT * FROM `shop_dev`.`orders` LIMIT 100' });
   });
 
-  it('lists every query command in the app.query menu, or app.edit for find and replace', async () => {
+  it('lists every query command in the app.query menu, app.edit for find and replace, or app.file for files', async () => {
     app = await mountQuery();
     await settle();
     const inMenu = new Set(
       app.shell.registry.menus
-        .filter((m) => m.menu === 'app.query' || m.menu === 'app.edit')
+        .filter((m) => m.menu === 'app.query' || m.menu === 'app.edit' || m.menu === 'app.file')
         .map((m) => m.command),
     );
     // Undo and redo are the native Edit menu's own roles.

@@ -63,11 +63,18 @@ contract('sqlFiles', ({ test }) => {
     const file = path.join(folder(), 'orders.sql');
     const first = await core.sqlFiles.write({ path: file, text: 'one\n', ...utf8, expect: 'new' });
     if (first.status !== 'written') throw new Error('not written');
-    const second = await core.sqlFiles.write({ path: file, text: 'two\n', ...utf8, expect: { hash: first.hash } });
+    const second = await core.sqlFiles.write({
+      path: file,
+      text: 'two\n',
+      ...utf8,
+      expect: { hash: first.hash },
+    });
     expect(second).toMatchObject({ status: 'written', hash: sha256('two\n') });
     if (second.status !== 'written') return;
     // A tab still holding the first version meets the second.
-    expect(await core.sqlFiles.write({ path: file, text: 'mine\n', ...utf8, expect: { hash: first.hash } })).toEqual({
+    expect(
+      await core.sqlFiles.write({ path: file, text: 'mine\n', ...utf8, expect: { hash: first.hash } }),
+    ).toEqual({
       status: 'changed',
       current: { hash: second.hash, size: second.size, modifiedAt: second.modifiedAt },
     });
@@ -100,7 +107,9 @@ contract('sqlFiles', ({ test }) => {
     ]);
     const many = Array.from({ length: SQL_FILE_STAT_MAX }, (_, index) => path.join(dir, `f${index}.sql`));
     expect(await core.sqlFiles.stat({ paths: many })).toHaveLength(SQL_FILE_STAT_MAX);
-    await expect(core.sqlFiles.stat({ paths: [...many, gone] })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(core.sqlFiles.stat({ paths: [...many, gone] })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
   });
 
   test('reports a missing file as NOT_FOUND', async ({ core }) => {
@@ -115,7 +124,9 @@ contract('sqlFiles', ({ test }) => {
     const first = await core.sqlFiles.write({ path: file, text: 'one\n', ...utf8, expect: 'new' });
     if (first.status !== 'written') throw new Error('not written');
     rmSync(file);
-    expect(await core.sqlFiles.write({ path: file, text: 'x', ...utf8, expect: { hash: first.hash } })).toEqual({
+    expect(
+      await core.sqlFiles.write({ path: file, text: 'x', ...utf8, expect: { hash: first.hash } }),
+    ).toEqual({
       status: 'changed',
       current: null,
     });

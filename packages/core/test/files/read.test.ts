@@ -31,7 +31,7 @@ beforeEach(() => {
     tempDir: path.join(root, 'temp'),
     logsDir: path.join(root, 'logs'),
   };
-  for (const dir of Object.values(paths)) mkdirSync(dir);
+  for (const dir of [paths.dataDir, paths.tempDir, paths.logsDir]) mkdirSync(dir);
 });
 afterEach(() => {
   rmSync(root, { recursive: true, force: true });
@@ -95,14 +95,17 @@ describe('readSqlFile', () => {
     await expect(read(path.join(root, 'gone.sql'))).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
-  it.runIf(posix && process.getuid?.() !== 0)('reports an unreadable file as IO_ERROR with its code', async () => {
-    const file = path.join(root, 'locked.sql');
-    writeFileSync(file, 'secret text');
-    chmodSync(file, 0o000);
-    const error = await read(file).catch((caught: unknown) => caught);
-    expect(error).toMatchObject({ code: 'IO_ERROR', data: { code: 'EACCES' } });
-    expect(JSON.stringify(error)).not.toContain('secret text');
-  });
+  it.runIf(posix && process.getuid?.() !== 0)(
+    'reports an unreadable file as IO_ERROR with its code',
+    async () => {
+      const file = path.join(root, 'locked.sql');
+      writeFileSync(file, 'secret text');
+      chmodSync(file, 0o000);
+      const error = await read(file).catch((caught: unknown) => caught);
+      expect(error).toMatchObject({ code: 'IO_ERROR', data: { code: 'EACCES' } });
+      expect(JSON.stringify(error)).not.toContain('secret text');
+    },
+  );
 
   it("returns a symlink's own path and reads its target", async ({ skip }) => {
     const target = path.join(root, 'real.sql');
@@ -125,6 +128,8 @@ describe('readSqlFile', () => {
     } catch {
       return;
     }
-    await expect(read(path.join(root, 'innocent.sql'))).rejects.toMatchObject({ data: { reason: 'appData' } });
+    await expect(read(path.join(root, 'innocent.sql'))).rejects.toMatchObject({
+      data: { reason: 'appData' },
+    });
   });
 });

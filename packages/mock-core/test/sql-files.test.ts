@@ -21,9 +21,16 @@ describe('sqlFiles in the mock', () => {
     expect(first).toMatchObject({ status: 'written', hash: await sha256('one\n'), size: 4 });
     expect(await core.sqlFiles.read({ path: file })).toMatchObject({ path: file, text: 'one\n', ...utf8 });
     if (first.status !== 'written') throw new Error('not written');
-    const second = await core.sqlFiles.write({ path: file, text: 'two\n', ...utf8, expect: { hash: first.hash } });
+    const second = await core.sqlFiles.write({
+      path: file,
+      text: 'two\n',
+      ...utf8,
+      expect: { hash: first.hash },
+    });
     expect(second).toMatchObject({ status: 'written', hash: await sha256('two\n') });
-    expect(await core.sqlFiles.write({ path: file, text: 'x', ...utf8, expect: { hash: first.hash } })).toMatchObject({
+    expect(
+      await core.sqlFiles.write({ path: file, text: 'x', ...utf8, expect: { hash: first.hash } }),
+    ).toMatchObject({
       status: 'changed',
       current: { hash: await sha256('two\n') },
     });
