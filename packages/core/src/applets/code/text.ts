@@ -1,4 +1,6 @@
-// UTF-8 sizes for what the code applet stores: snapshots (query-lens design §6.1) and timeline excerpts.
+import { createHash } from 'node:crypto';
+
+// UTF-8 sizes and digests for what the code applet stores: snapshots (query-lens design §6.1) and timeline entries.
 
 export const utf8Bytes = (text: string): number => Buffer.byteLength(text, 'utf8');
 
@@ -13,3 +15,6 @@ export function cutUtf8(text: string, maxBytes: number): string {
   while (end > 0 && ((encoded[end] as number) & 0xc0) === 0x80) end--;
   return encoded.subarray(0, end).toString('utf8');
 }
+
+/** Lowercase hex SHA-256 of `text` as UTF-8. */
+export const sha256Hex = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
