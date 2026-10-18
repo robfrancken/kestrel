@@ -47,6 +47,10 @@ final class Run
     public static string $userFile = '';
     public static string $loaderFile = '';
     public static string $scriptFile = '';
+    /** The run's root and its real path, for origins behind a `current` symlink (query-lens design §3.2). */
+    public static array $roots = [];
+    /** Laravel's database manager, when the app has one. */
+    public static ?object $db = null;
     /** @var array<int, object> connections with a rollback transaction, by spl_object_id */
     private static array $protected = [];
     private static int $queries = 0;
@@ -70,8 +74,10 @@ final class Run
         Channel::emit(['type' => 'dump', 'node' => (new Encoder(self::$limits))->encode($value)]);
     }
 
-    public static function query(string $sql, array $bindings, float $timeMs, string $connection): void
+    /** The QueryExecuted listener: reports the statement while the run is under limits.queries. */
+    public static function query(object $event): void
     {
+        $connection = $event->connection;
         if (self::$queries >= self::$limits['queries']) {
             if (!self::$queriesTruncated) {
                 self::$queriesTruncated = true;
@@ -80,27 +86,56 @@ final class Run
             return;
         }
         self::$queries++;
+        [$bindings, $altered] = Bindings::encode($connection, (array) $event->bindings);
+        [$origin, $scratchpadLine] = Frames::origin(\debug_backtrace(\DEBUG_BACKTRACE_IGNORE_ARGS));
         Channel::emit([
             'type' => 'query',
-            'sql' => $sql,
-            'bindings' => \array_values(\array_map([self::class, 'binding'], $bindings)),
-            'timeMs' => \max(0.0, $timeMs),
-            'connection' => $connection,
+            'sql' => (string) $event->sql,
+            'bindings' => $bindings,
+            'timeMs' => \max(0.0, (float) $event->time),
+            'connection' => (string) $event->connectionName,
+            'origin' => $origin,
+            'scratchpadLine' => $scratchpadLine,
+            ...self::facts($connection),
+            'rows' => null,
+            'altered' => $altered,
         ]);
     }
 
-    private static function binding(mixed $value): string|int|float|bool|null
+    /** A connection's driver and database name (a file path for SQLite), never its host, user or password. */
+    private static function facts(object $connection): array
     {
-        return match (true) {
-            $value === null, \is_bool($value), \is_int($value) => $value,
-            \is_float($value) => \is_finite($value) ? $value : (string) $value,
-            \is_string($value) => Encoder::cut($value, (int) self::$limits['stringBytes']),
-            $value instanceof \DateTimeInterface => $value->format('Y-m-d H:i:s'),
-            $value instanceof \BackedEnum => $value->value,
-            $value instanceof \UnitEnum => $value->name,
-            $value instanceof \Stringable => (string) $value,
-            default => \get_debug_type($value),
-        };
+        try {
+            $database = $connection->getDatabaseName();
+            return [
+                'driver' => (string) $connection->getDriverName(),
+                'database' => \is_string($database) && $database !== '' ? $database : null,
+            ];
+        } catch (\Throwable) {
+            return [];
+        }
+    }
+
+    /** The statement of the first QueryException in $e's chain (hand-off #2), or null. */
+    private static function failedQuery(\Throwable $e): ?array
+    {
+        for ($x = $e; $x !== null; $x = $x->getPrevious()) {
+            if (!$x instanceof \Illuminate\Database\QueryException) {
+                continue;
+            }
+            $name = \method_exists($x, 'getConnectionName') ? (string) $x->getConnectionName() : '';
+            try {
+                // Only a connection the run already resolved: looking one up could connect.
+                $connection = self::$db?->getConnections()[$name] ?? null;
+            } catch (\Throwable) {
+                $connection = null;
+            }
+            [$bindings, $altered] = Bindings::encode($connection, $x->getBindings());
+            return ['sql' => $x->getSql(), 'bindings' => $bindings, 'connection' => $name]
+                + ($connection === null ? [] : self::facts($connection))
+                + ['altered' => $altered];
+        }
+        return null;
     }
 
     /** Starts the rollback transaction on a database connection (once per connection object and connect). */
@@ -198,6 +233,7 @@ final class Run
         for ($p = $e->getPrevious(); $p !== null && \count($previous) < 20; $p = $p->getPrevious()) {
             $previous[] = ['class' => \get_class($p), 'message' => $p->getMessage(), 'file' => self::mapFile($p->getFile()), 'line' => $p->getLine()];
         }
+        $query = self::failedQuery($e);
         return [
             'type' => 'exception',
             'class' => \get_class($e),
@@ -207,7 +243,121 @@ final class Run
             'line' => $e->getLine(),
             'trace' => $trace,
             'previous' => $previous,
-        ];
+        ] + ($query === null ? [] : ['query' => $query]);
+    }
+}
+
+/** Where a query came from (query-lens design §3.2): the innermost application frame, and the scratchpad line. */
+final class Frames
+{
+    /**
+     * @param list<array<string, mixed>> $frames debug_backtrace() frames, innermost first
+     * @return array{0: array{file: string, line: int}|null, 1: int|null} the origin and the scratchpad line
+     */
+    public static function origin(array $frames): array
+    {
+        $origin = null;
+        $scratchpadLine = null;
+        foreach ($frames as $frame) {
+            $file = $frame['file'] ?? null;
+            $line = $frame['line'] ?? 0;
+            if (!\is_string($file) || !\is_int($line) || $line < 1 || Run::hiddenFile($file)) {
+                continue;
+            }
+            $scratchpad = $file === Run::$userFile;
+            if ($scratchpad) {
+                $scratchpadLine ??= $line;
+            }
+            if ($origin === null && !\str_contains(\str_replace('\\', '/', $file), '/vendor/')) {
+                $origin = ['file' => $scratchpad ? (string) Run::mapFile($file) : self::relative($file, Run::$roots), 'line' => $line];
+            }
+            if ($origin !== null && $scratchpadLine !== null) {
+                break;
+            }
+        }
+        return [$origin, $scratchpadLine];
+    }
+
+    /** $file relative to the first root it is inside, with / separators; any other path unchanged. Drive letters
+     *  compare case-insensitively. */
+    public static function relative(string $file, array $roots): string
+    {
+        $path = \str_replace('\\', '/', $file);
+        foreach ($roots as $root) {
+            $root = \rtrim(\str_replace('\\', '/', (string) $root), '/') . '/';
+            if ($root !== '/' && self::inside($path, $root)) {
+                return \substr($path, \strlen($root));
+            }
+        }
+        return $file;
+    }
+
+    private static function inside(string $path, string $root): bool
+    {
+        $drive = '/^[A-Za-z]:/';
+        if (\preg_match($drive, $root) === 1 && \preg_match($drive, $path) === 1) {
+            return \strcasecmp($path[0], $root[0]) === 0 && \str_starts_with(\substr($path, 1), \substr($root, 1));
+        }
+        return \str_starts_with($path, $root);
+    }
+}
+
+/** Bindings as PDO received them (query-lens design §3.2): through the connection's prepareBindings(), then encoded
+ *  for JSON. `altered` says a value isn't exactly what the database got. */
+final class Bindings
+{
+    /** The largest integer a JSON number carries exactly: 2^53 - 1. */
+    private const EXACT_INT = 9007199254740991;
+
+    /** @return array{0: list<string|int|float|bool|null>, 1: bool} the values and whether any was altered */
+    public static function encode(?object $connection, array $bindings): array
+    {
+        if ($connection !== null) {
+            try {
+                $bindings = $connection->prepareBindings($bindings);
+            } catch (\Throwable) {
+                // Encode them as they are.
+            }
+        }
+        $altered = false;
+        $values = [];
+        foreach ($bindings as $value) {
+            $values[] = self::value($value, $altered);
+        }
+        return [$values, $altered];
+    }
+
+    private static function value(mixed $value, bool &$altered): string|int|float|bool|null
+    {
+        $value = match (true) {
+            $value instanceof \DateTimeInterface => $value->format('Y-m-d H:i:s'),
+            $value instanceof \BackedEnum => $value->value,
+            $value instanceof \UnitEnum => $value->name,
+            $value instanceof \Stringable => (string) $value,
+            default => $value,
+        };
+        if (\is_string($value)) {
+            $cut = Encoder::cut($value, (int) Run::$limits['stringBytes']);
+            // The JSON encoder replaces invalid UTF-8 with U+FFFD.
+            if ($cut !== $value || \preg_match('//u', $cut) !== 1) {
+                $altered = true;
+            }
+            return $cut;
+        }
+        if (\is_int($value) && ($value > self::EXACT_INT || $value < -self::EXACT_INT)) {
+            // A JSON number would lose digits: decimal text keeps them.
+            $altered = true;
+            return (string) $value;
+        }
+        if (\is_float($value) && !\is_finite($value)) {
+            $altered = true;
+            return (string) $value;
+        }
+        if ($value === null || \is_bool($value) || \is_int($value) || \is_float($value)) {
+            return $value;
+        }
+        $altered = true;
+        return \get_debug_type($value);
     }
 }
 
@@ -301,6 +451,7 @@ final class Encoder
                 $key = $value->getKey();
                 [$attributes, $cutAttributes] = $this->entries($value->getAttributes(), $depth);
                 [$relations, $cutRelations] = $this->entries($value->getRelations(), $depth);
+                $hidden = $value->getHidden();
                 return [
                     'type' => 'model',
                     'class' => $class,
@@ -310,7 +461,7 @@ final class Encoder
                     'attributes' => $attributes,
                     'relations' => $relations,
                     'truncated' => $cutAttributes || $cutRelations,
-                ];
+                ] + ($hidden === [] ? [] : ['hidden' => \array_values(\array_map('strval', $hidden))]);
             }
             if ($value instanceof \Illuminate\Support\Collection) {
                 $all = $value->all();
@@ -563,6 +714,9 @@ function run(string $code, array $options): void
     Run::$scriptFile = (string) \preg_replace("/\\(\\d+\\) : eval\\(\\)'d code$/", '', __FILE__);
     $rollback = (bool) $options['rollback'];
     $root = $options['root'] ?? null;
+    if ($root !== null) {
+        Run::$roots = \array_values(\array_unique(\array_filter([$root, \realpath($root)], 'is_string')));
+    }
 
     if ((int) $options['timeoutSeconds'] > 0) {
         \set_time_limit((int) $options['timeoutSeconds']);
@@ -611,9 +765,10 @@ function run(string $code, array $options): void
     Channel::status('started', \PHP_VERSION);
 
     if ($app !== null && $app->bound('db') && $app->bound('events')) {
+        Run::$db = $app['db'];
         $events = $app['events'];
         $events->listen(\Illuminate\Database\Events\QueryExecuted::class, static function ($query): void {
-            Run::query((string) $query->sql, (array) $query->bindings, (float) $query->time, (string) $query->connectionName);
+            Run::query($query);
         });
         if ($rollback) {
             $events->listen(\Illuminate\Database\Events\ConnectionEstablished::class, static function ($event): void {
