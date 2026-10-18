@@ -1,9 +1,9 @@
 import { existsSync } from 'node:fs';
 
-import { expect, test } from '../fixtures/app';
+import { e2eWindowMode, expect, test } from '../fixtures/app';
 
 // The launcher fixture (WP 2.9 item 1): an isolated data directory, a test build, the welcome view interactive,
-// and a typed core client for seeding and assertions.
+// and a typed core client for seeding and assertions. Its windows stay hidden unless SUITE_TEST_WINDOWS says otherwise.
 
 test.describe.serial('the data directory', () => {
   let previousDataDir = '';
@@ -22,6 +22,22 @@ test.describe.serial('the data directory', () => {
     expect(previousDataDir).not.toBe('');
     expect(existsSync(previousDataDir)).toBe(false);
   });
+});
+
+test('shows the windows only as SUITE_TEST_WINDOWS says, hidden by default', async ({ app, page }) => {
+  const mode = e2eWindowMode();
+  expect(await app.evaluate(() => process.env['SUITE_TEST_WINDOWS'])).toBe(mode);
+  const window = await app.browserWindow(page);
+  const state = await window.evaluate((w) => ({ visible: w.isVisible(), focused: w.isFocused() }));
+  expect(state.visible).toBe(mode !== 'hidden');
+  // Whether a shown window has focus is up to the OS; the other modes never take it, nor make the app active.
+  if (mode !== 'shown') {
+    expect(state.focused).toBe(false);
+    if (process.platform === 'darwin')
+      expect(await app.evaluate(({ app: electronApp }) => electronApp.isActive())).toBe(false);
+  }
+  // A hidden window still renders, so screenshots, videos and traces work.
+  expect((await page.screenshot()).byteLength).toBeGreaterThan(0);
 });
 
 test('waits for the welcome view to be interactive', async ({ page }) => {

@@ -47,7 +47,7 @@ import { createOpenRequestRouter, parseOpenRequests, protocolRegistration } from
 import { createSecretService } from './secrets';
 import { enableSandbox, hardenWebContents } from './security';
 import { devToolsAllowed } from './security-policy';
-import { installTestHooks, isTestBuild } from './test-hooks';
+import { focusTestWindow, installTestHooks, isTestBuild, raiseWindow, readWindowMode } from './test-hooks';
 import { initUpdater } from './updater';
 import { createWindowManager } from './windows';
 
@@ -65,6 +65,10 @@ const dataDir = resolveDataDir({
 // Must happen before the single-instance lock, which lives in the user-data folder: one instance per data folder.
 app.setPath('userData', dataDir);
 const testBuild = isTestBuild();
+// Test builds hide their windows unless SUITE_TEST_WINDOWS says otherwise (test-hooks.ts); a normal run shows them.
+const windowMode = readWindowMode();
+// macOS: a test run that hides its windows, or never focuses them, has no Dock icon and never becomes the active app.
+if (process.platform === 'darwin' && windowMode !== 'shown') app.setActivationPolicy('accessory');
 const logsDir = path.join(dataDir, 'logs');
 const log = createMainLogger({
   logsDir,
@@ -152,6 +156,7 @@ function main(): void {
         onRestart: () => supervisor.restart(),
         ...(testBuild ? { writeClipboard: (text: string) => (testClipboard = text) } : {}),
         ...windowIcon,
+        mode: windowMode,
       });
     },
   });
@@ -195,6 +200,7 @@ function main(): void {
     preloadPath: path.join(__dirname, '../preload/index.js'),
     devTools: devToolsAllowed({ isPackaged: app.isPackaged, env: process.env }),
     ...windowIcon,
+    mode: windowMode,
     preloadArguments: (windowId) => [
       `${PRELOAD_ARG.windowId}${windowId}`,
       `${PRELOAD_ARG.testBuild}${testBuild ? '1' : '0'}`,
@@ -296,9 +302,10 @@ function main(): void {
       },
       focusWindow: (windowId) => {
         const window = windows.byId(windowId);
-        window?.focus();
+        if (!window) return;
+        focusTestWindow(window, windowMode);
         // A background app (as under Playwright) gets no OS focus event; send the one the OS would.
-        window?.emit('focus');
+        window.emit('focus');
       },
       menuBarAutoHide: (windowId) => windows.byId(windowId)?.isMenuBarAutoHide() ?? false,
       pendingOpenRequests: (windowId) => openRequests.pending(windowId),
@@ -384,7 +391,8 @@ function main(): void {
       const port = supervisor.connectMain();
       return port ? createCoreClient(electronPortTransport(port)) : null;
     },
-    supported: () => Notification.isSupported(),
+    // A test build that hides its windows shows no OS notifications either.
+    supported: () => windowMode !== 'hidden' && Notification.isSupported(),
     anyWindowFocused: () => BrowserWindow.getFocusedWindow() !== null,
     create(options) {
       const shown = new Notification(options);
@@ -401,9 +409,7 @@ function main(): void {
         void windows.createWindow();
         return;
       }
-      if (window.isMinimized()) window.restore();
-      window.show();
-      window.focus();
+      raiseWindow(window, windowMode);
     },
     openRequest,
     log,
@@ -435,10 +441,7 @@ if (!app.requestSingleInstanceLock()) {
 
   app.on('second-instance', (_event, argv, workingDirectory) => {
     const [existing] = BrowserWindow.getAllWindows();
-    if (existing) {
-      if (existing.isMinimized()) existing.restore();
-      existing.focus();
-    }
+    if (existing) raiseWindow(existing, windowMode);
     for (const request of parseOpenRequests(argv, { cwd: workingDirectory, isPackaged: app.isPackaged }))
       openRequest(request);
   });
