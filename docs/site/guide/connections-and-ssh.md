@@ -4,24 +4,28 @@ A connection is everything {brand} needs to reach one database server or file: t
 
 ## Saved connections
 
-The welcome view lists your saved connections in a tree of groups. Each row shows the engine, an environment badge, the colour, the host and database, and when you last used it.
+{applet.database}'s start page lists your saved connections in their groups, with columns for **Name**, **Where**, **Safety** and **Last used**. Each row shows the engine, the name and an environment badge, where it points (with a mark for an SSH tunnel and for TLS), the safety level it runs at, and when you last used it. A group's header shows how many connections it holds and dots for their environments; connections outside any group are listed under **Not in a group**.
 
-<DocsScreenshot name="welcome" alt="Saved connections in nested groups on the welcome view" />
+<DocsScreenshot name="welcome" alt="The start page: recent connections, then saved connections in their groups, with imports and shortcuts beside them" />
 
-- **Create:** click **New connection** or press <kbd>⌘N</kbd> / <kbd>Ctrl+N</kbd>. To create one inside a group, use the group's **New connection in this group**.
+- **Create:** click **New connection** or press <kbd>⌘N</kbd> / <kbd>Ctrl+N</kbd>. To create one inside a group, click the **+** on the group's header.
 - **Edit, duplicate, move, export or delete:** right-click a connection, or click its actions button, and choose **Edit…**, **Duplicate**, **Move to group**, **Export…** or **Delete…**. Deleting a connection also deletes its saved passwords.
-- **Groups:** click **New group**. Groups can hold other groups. Right-click a group for **New group inside**, **Rename…** and **Delete group…**. Deleting a group keeps its connections: they move up a level.
+- **Groups:** click the **New group** button beside **Import**. Groups can hold other groups. Click a group's header to collapse or expand it. Right-click a group for **New group inside**, **Rename…** and **Delete group…**. Deleting a group keeps its connections: they move up a level.
 - **Reorder:** drag connections and groups to move them, into a group or between rows.
-- **Search:** type in **Search connections by name, host or database**.
+- **Search and filter:** type in **Search connections by name, host or database**, or pick an environment beside it (**All**, **Production**, **Staging** and the others you use, each with its count). While you search or filter, the list is titled **Results** and says how many match.
 
-With the keyboard: the arrow keys move through the tree, <kbd>→</kbd> and <kbd>←</kbd> expand and collapse groups, <kbd>Enter</kbd> connects, <kbd>F2</kbd> edits or renames, <kbd>Delete</kbd> deletes, and <kbd>Shift+F10</kbd> opens the row's menu.
+With the keyboard: the arrow keys move through the list, <kbd>→</kbd> and <kbd>←</kbd> expand and collapse groups, <kbd>Enter</kbd> connects, <kbd>F2</kbd> edits or renames, <kbd>Delete</kbd> deletes, and <kbd>Shift+F10</kbd> opens the row's menu.
+
+**Jump back in** shows the four connections you opened most recently. Click one to open it, or use its **New query** and **Browse tables** buttons to open it and go straight to a query tab or to [Open anything](navigation.md). Beside the list, **This project** shows the connections linked to the Project you're working in, **Bring your connections** lists the other apps {brand} found connections in, and **Keyboard** shows a few shortcuts.
+
+**Your first connection.** With no connections yet, the start page offers one tile per database engine: click one to open the connection form with that engine chosen. Or paste a connection URL and click **Continue** to open the form filled in. A password in the URL is set to **Ask every time**, so it is only saved if you choose **Store**.
 
 ## The connection form
 
 <DocsScreenshot name="connection-form" alt="The connection form" />
 
 - **Database engine:** PostgreSQL, MySQL, MariaDB or SQLite. The fields below change with the engine. Less common options sit under **Advanced**.
-- **Name** and **Group:** how the connection appears on the welcome view.
+- **Name** and **Group:** how the connection appears on the start page.
 - **Environment:** local, development, testing, staging or production. It sets the default safe mode and the colour of the environment badge.
 - **Safe mode:** **Use environment default**, or a level of your own. See [Safety](./safety.md).
 - **Colour:** a colour for the badge, or **No colour (use the environment's)**.
@@ -89,7 +93,7 @@ In the main fields, enter the database host as the last hop sees it, such as `lo
 - **A new server:** {brand} asks **Trust this SSH server?** and shows its key type and fingerprint. Check the fingerprint with the server's administrator, then choose **Accept and save**, or **Accept once** to trust it only for now.
 - **A changed key:** {brand} refuses to connect, every time. A changed key can mean someone is intercepting the connection. If the administrator confirms the key really changed, remove the old key (below), connect again and check the new fingerprint.
 
-To see the keys {brand} trusts, choose **Connection → Manage known SSH hosts**, or **Manage known SSH hosts** on the welcome view. Keys you saved in {brand} can be removed there. Keys from your own `~/.ssh/known_hosts` are trusted too, and shown read-only: {brand} never changes that file.
+To see the keys {brand} trusts, choose **Connection → Manage known SSH hosts**, or **Manage known SSH hosts** in the start page's **More actions** menu. Keys you saved in {brand} can be removed there. Keys from your own `~/.ssh/known_hosts` are trusted too, and shown read-only: {brand} never changes that file.
 
 ## Startup SQL
 
@@ -188,7 +192,7 @@ When a step fails, a hint suggests what to check, such as the user name and pass
 
 ## Open a connection
 
-Double-click a connection, select it and press <kbd>Enter</kbd>, or click it in the **Recent** strip. A dialog shows the progress (**Opening the SSH tunnel…**, **Connecting…**). If it fails, choose **Try again** or **Edit connection**.
+Click a connection's name, double-click its row, select it and press <kbd>Enter</kbd>, or click it under **Jump back in**. A dialog shows the progress (**Opening the SSH tunnel…**, **Connecting…**). If it fails, choose **Try again** or **Edit connection**.
 
 **More than one at a time.** Each window works with one connection, and you can open as many windows as you like. Right-click a connection and choose **Open in new window**, or press <kbd>⇧⌘N</kbd> / <kbd>Ctrl+Shift+N</kbd> for a new window. Each connection can have many tabs.
 
@@ -209,9 +213,9 @@ Opening `.sqlite`, `.sqlite3`, `.db` and `.db3` files by double-clicking them in
 
 To share connections with a teammate or move them to another computer:
 
-- **Export:** click **Export…** on the welcome view for all connections, or choose **Export…** on one connection. Passwords, passphrases, startup SQL and pre-connect commands are never exported.
-- **Import:** click **Import…** and choose a {brand} connection file. Anything that can't be imported is listed with the reason. An import never sets startup SQL or a pre-connect command.
+- **Export:** choose **Export connections…** from the start page's **More actions** menu for all connections, or choose **Export…** on one connection. Passwords, passphrases, startup SQL and pre-connect commands are never exported.
+- **Import:** click **Import**, choose **Import a file…** and pick a {brand} connection file. Anything that can't be imported is listed with the reason. An import never sets startup SQL or a pre-connect command.
 
-To bring connections over from TablePlus, DBeaver, Beekeeper Studio or Sequel Ace, click **Import from other apps…**. The [migration guides](../migrate/tableplus.md) walk through it.
+To bring connections over from TablePlus, DBeaver, Beekeeper Studio or Sequel Ace, click **Import** next to the app under **Bring your connections**, or choose **Import → Import from other apps…**. The [migration guides](../migrate/tableplus.md) walk through it.
 
 <DocsScreenshot name="import-connections" alt="The Import connections wizard listing apps found on this computer" />

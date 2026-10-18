@@ -90,7 +90,7 @@ Editing in the data grid is turned off, and the window title ends in "(read-only
 
 - **The environment badge** in the status bar shows the environment in its colour, or in the connection's colour if you picked one. On production it is always red and reads **PRODUCTION**.
 - **The window title** names the connection, then "— production" on a production connection and "(read-only)" when safe mode is read-only.
-- **Colours.** The connection's colour, or its environment's when it has none, marks it in the window and on the welcome screen.
+- **Colours.** The connection's colour, or its environment's when it has none, marks it in the window and on the start page.
 
 ## Every change shows its SQL first
 

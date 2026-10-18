@@ -18,11 +18,11 @@ import {
   type SafetyFloor,
   type TeamOrigin,
 } from '@suite/contracts';
-import type { z } from 'zod';
 
 import type { ProjectsService } from '../projects/service';
 import type { Logger, OriginPort } from '../services';
 import type { AppStore } from '../store/types';
+import { invalidInput } from '../util/invalid-input';
 import type { PromptManager } from './prompts';
 
 // The safety ladder (suite principles §4.4): every applet's core code calls requireApproval before a risky action.
@@ -85,13 +85,6 @@ interface StoredPreview {
 
 const previewKey = (p: Pick<PreviewRegistration, 'applet' | 'riskClass' | 'target'>, hash: string): string =>
   JSON.stringify([p.applet, p.riskClass, p.target, hash]);
-
-/** The first issue's path, never its value. */
-function invalidInput(what: string, error: z.ZodError): Error {
-  const issue = error.issues[0];
-  const where = issue === undefined || issue.path.length === 0 ? what : issue.path.join('.');
-  return suiteError('INVALID_INPUT', `${where}: ${issue?.message ?? 'invalid'}`);
-}
 
 export function createProtection(deps: {
   store: AppStore;

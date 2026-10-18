@@ -1,12 +1,38 @@
-import type { ConnectionConfig } from '@suite/contracts';
+import type { ConnectionConfig, EnvironmentTag, SafeModeLevel, Settings } from '@suite/contracts';
 
 // Small text helpers for rows and lists.
 
-/** What a connection points at: the file for SQLite, else host/database. */
-export function targetOf(connection: Pick<ConnectionConfig, 'host' | 'database' | 'file'>): string {
-  if (connection.file) return connection.file;
-  return [connection.host, connection.database].filter((part) => part !== null && part !== '').join('/');
+/** Environments as the start page lists them (its filter, a group's environments): most protected first. */
+export const ENVIRONMENT_ORDER: readonly EnvironmentTag[] = [
+  'production',
+  'staging',
+  'testing',
+  'development',
+  'local',
+];
+
+/** The environments `connections` use, with how many each, in ENVIRONMENT_ORDER. */
+export function environmentCounts(
+  connections: readonly Pick<ConnectionConfig, 'environment'>[],
+): { environment: EnvironmentTag; count: number }[] {
+  return ENVIRONMENT_ORDER.map((environment) => ({
+    environment,
+    count: connections.filter((c) => c.environment === environment).length,
+  })).filter(({ count }) => count > 0);
 }
+
+/** The safe-mode level a connection runs at: its own, or `safety.defaultLevels` for its environment. */
+export function effectiveSafety(
+  connection: Pick<ConnectionConfig, 'safeMode' | 'environment'>,
+  defaults: Settings['safety.defaultLevels'],
+): SafeModeLevel {
+  return connection.safeMode === 'default' ? defaults[connection.environment] : connection.safeMode;
+}
+
+/** Two-letter engine badges, monochrome (home design H6); an engine without one gets its id's first two letters. */
+const BADGES: Record<string, string> = { postgres: 'PG', mysql: 'MY', mariadb: 'MA', sqlite: 'LT' };
+
+export const engineBadge = (engine: string): string => BADGES[engine] ?? engine.slice(0, 2).toUpperCase();
 
 /**
  * Where a connection points, for Home's Databases panel: the file for SQLite, else user@host:port, phrased by `via`
@@ -22,25 +48,6 @@ export function whereOf(
   const hop = connection.ssh?.hops[0];
   const through = hop?.alias ?? hop?.host;
   return through ? via(address, through) : address;
-}
-
-const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
-  ['year', 365 * 24 * 3600],
-  ['month', 30 * 24 * 3600],
-  ['week', 7 * 24 * 3600],
-  ['day', 24 * 3600],
-  ['hour', 3600],
-  ['minute', 60],
-];
-
-/** "3 days ago", "just now"; '' for null. */
-export function relativeTime(iso: string | null, now: Date, justNow: string): string {
-  if (iso === null) return '';
-  const seconds = Math.round((Date.parse(iso) - now.getTime()) / 1000);
-  const format = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
-  for (const [unit, size] of UNITS)
-    if (Math.abs(seconds) >= size) return format.format(Math.round(seconds / size), unit);
-  return justNow;
 }
 
 /** "120 ms", "3.4 s" (spec 03 §8). */

@@ -7,7 +7,7 @@ import {
 } from '@suite/contracts';
 import { v7 as uuidv7 } from 'uuid';
 
-import { parseKey } from '../importers/common';
+import { parseKey, uniqueName } from '../importers/common';
 import { importEnvironment } from '../importers/paths';
 import { detectSources, IMPORTERS, readSource } from '../importers/registry';
 import type { ImportedSecrets } from '../importers/types';
@@ -69,14 +69,6 @@ async function read(
   for (const candidate of result.candidates) issued.set(candidate.key, destination(candidate.draft));
   for (const [key, value] of result.secrets) secrets.set(key, value);
   return { candidates: result.candidates };
-}
-
-function uniqueName(taken: Set<string>, name: string): string {
-  if (!taken.has(name)) return name;
-  for (let n = 1; ; n++) {
-    const candidate = n === 1 ? `${name} (imported)` : `${name} (imported ${n})`;
-    if (!taken.has(candidate)) return candidate;
-  }
 }
 
 /** Finds or creates the groups an import lands in, and removes the ones it created but left empty. */

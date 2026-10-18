@@ -65,6 +65,7 @@ export function createDockerRunner(deps: DockerDeps = defaults): Runner<DockerTa
           target.service,
           'sh',
           '-c',
+          // eslint-disable-next-line suite/no-shell-string -- only pidFile's hex path and shellQuote'd interpreter words
           `echo $$ > ${file}; exec ${interpreter}`,
         ],
         // The docker client's own environment (compose files interpolate it); the container's isn't passed on.
