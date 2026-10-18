@@ -2,7 +2,7 @@ import { realpath } from 'node:fs/promises';
 import path from 'node:path';
 
 import type { CorePaths } from '../services';
-import { errnoCode, invalidFile } from './errors';
+import { errnoCode, fileError, invalidFile } from './errors';
 
 // Database 1.x §6.4: SQL files never lead into {brand}'s own data, temp or logs folder, also through a symlink.
 
@@ -15,7 +15,11 @@ const within = (folder: string, candidate: string): boolean => {
   return target === root || target.startsWith(root.endsWith(path.sep) ? root : root + path.sep);
 };
 
-/** The real path of an absolute path; for one that doesn't exist (yet), its nearest existing folder's plus the rest. */
+/**
+ * The real path of an absolute path; for one that doesn't exist (yet), its nearest existing folder's plus the rest.
+ * Fails closed: a path that can't be resolved (a link loop, a folder it can't search) is IO_ERROR, never checked
+ * unresolved.
+ */
 async function realPathOf(target: string): Promise<string> {
   const missing: string[] = [];
   let current = target;
@@ -25,7 +29,7 @@ async function realPathOf(target: string): Promise<string> {
     } catch (error) {
       const parent = path.dirname(current);
       if ((errnoCode(error) !== 'ENOENT' && errnoCode(error) !== 'ENOTDIR') || parent === current)
-        return target;
+        throw fileError(error, target, 'opened');
       missing.push(path.basename(current));
       current = parent;
     }

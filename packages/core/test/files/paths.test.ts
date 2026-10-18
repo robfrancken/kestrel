@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -100,4 +100,33 @@ describe('resolveSqlFile', () => {
     const file = path.join(root, 'a.sql');
     expect((await resolveSqlFile(file, paths)).path).toBe(file);
   });
+
+  it('refuses a path it cannot resolve: a link loop', async ({ skip }) => {
+    const [a, b] = [path.join(root, 'work', 'a'), path.join(root, 'work', 'b')];
+    symlinkOrSkip(b, a, skip);
+    symlinkOrSkip(a, b, skip);
+    for (const file of [a, path.join(a, 'x.sql')])
+      await expect(resolveSqlFile(file, paths)).rejects.toMatchObject({
+        code: 'IO_ERROR',
+        data: { code: 'ELOOP' },
+      });
+  });
+
+  it.runIf(process.platform !== 'win32' && process.getuid?.() !== 0)(
+    'refuses a path it cannot resolve: a folder it may not search',
+    async () => {
+      const locked = path.join(root, 'work', 'locked');
+      mkdirSync(locked);
+      chmodSync(locked, 0o000);
+      try {
+        await expect(resolveSqlFile(path.join(locked, 'x.sql'), paths)).rejects.toMatchObject({
+          code: 'IO_ERROR',
+          message: 'x.sql could not be opened (EACCES)',
+          data: { code: 'EACCES' },
+        });
+      } finally {
+        chmodSync(locked, 0o700);
+      }
+    },
+  );
 });

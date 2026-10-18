@@ -14,7 +14,7 @@ export function invalidFile(reason: SqlFileInvalidData['reason'], message: strin
 }
 
 /** NOT_FOUND for a missing file, IO_ERROR with `data.code` for any other file-system error. */
-export function fileError(error: unknown, file: string, doing: 'read' | 'written') {
+export function fileError(error: unknown, file: string, doing: 'read' | 'written' | 'opened') {
   const code = errnoCode(error) ?? 'error';
   const name = path.basename(file);
   if (code === 'ENOENT' || code === 'ENOTDIR') return suiteError('NOT_FOUND', `${name} is no longer on disk`);
