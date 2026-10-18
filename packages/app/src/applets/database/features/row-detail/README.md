@@ -20,7 +20,24 @@ active row, and query results (WP 3.1) can do the same.
 When `ActiveRow.editable` is true and the column isn't `editable: false`, a committed value (on change, or the
 switch, list or NULL toggle) calls `ActiveRow.setValue(columnKey, value)`; the grid owner stages it. Text that
 doesn't parse for the kind shows an error under the field and isn't committed. Turning NULL off sets `''` for text
-and `false` for booleans; other kinds wait for a value.
+and `false` for booleans; other kinds wait for a value. **DEFAULT** (Set DEFAULT, `rowDetail.field.<key>.default`) on
+each editable field commits `{ $default: true }`, as the grid's menu item does.
+
+## Bulk edit (database 1.x §4.1, DATA-14)
+
+Driven only by `ActiveRow.bulk`, which a grid owner publishes for two or more selected rows of an editable grid:
+
+- The header says "Editing 12 rows" and "(2 marked for deletion are left out)". Over the limit (`skipped.overLimit`)
+  it says "Select at most 10,000 rows to edit them together" and every field is read-only.
+- Each field shows `bulk.valueOf(key)`: the value every row shares, or "(multiple values)" (the editor's
+  placeholder, or a note for switches and binary) with the NULL checkbox indeterminate.
+- `bulk.blocked(key) === 'unique'` (the primary key, single-column unique keys and indexes) makes the field
+  read-only with "unique: one value per row". Generated columns stay read-only as in single-row mode.
+- Committing a field (on change, the switch, the list, the NULL toggle, DEFAULT, or a foreign-key pick) calls
+  `bulk.setValues({ [key]: value })` once: the owner stages it on every row as one undo step. Turning NULL off with
+  mixed values waits for a value.
+- **No silent retargeting** (§4.5): a field remembers the rows it was focused with; if the published `bulk.rows`
+  differ when it commits (or bulk mode began or ended meanwhile), the edit is discarded and the field resets.
 
 ## Foreign keys (database 1.x §3.1, DATA-12, DATA-13)
 
@@ -38,9 +55,10 @@ Row detail still knows nothing about tables: everything comes through `ActiveRow
 
 ## Commands
 
-| Command            | Key                | What it does             |
-| ------------------ | ------------------ | ------------------------ |
-| `rowDetail.toggle` | ⇧⌘D / Ctrl+Shift+D | Shows or hides the panel |
+| Command            | Key                | What it does                                                                     |
+| ------------------ | ------------------ | -------------------------------------------------------------------------------- |
+| `rowDetail.toggle` | ⇧⌘D / Ctrl+Shift+D | Shows or hides the panel                                                         |
+| `rowDetail.show`   | —                  | Shows the panel and focuses its first editable field (a grid's **Edit N rows…**) |
 
 Grids emit `open-cell` on Space; the table browser runs `rowDetail.toggle` for it.
 

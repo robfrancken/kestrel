@@ -24,10 +24,12 @@ import { SqlEditor, type RunEvent, type SqlEditorApi } from '@suite/sql-editor';
 | `keymap`          | `Record<string, string>`  | Command id → key (`'Mod+Shift+Enter'`); replaces the default; `''` unbinds |
 | `noStatementHint` | `string`                  | Inline hint when Mod+Enter finds no statement (pass the localized text)    |
 | `phrases`         | `Record<string, string>`  | CodeMirror's own texts (search panel…), for localization                   |
+| `keyBindings`     | `'default' \| 'vim'`      | `'vim'` turns on Vim mode (below); default `'default'`                     |
+| `reservedKeys`    | `string[]`                | Vim mode: key specs (`'Ctrl+W'`, `'Mod+T'`) that always reach the app      |
 
 Events: `update:modelValue`, `run` (`{ mode: 'statement' | 'selection' | 'all', sql, sqlOffset }`),
-`cursor-change` (`{ offset, selection }`) and `format`. Exposed methods (`SqlEditorApi`): `focus()`,
-`setCursor(offset)`, `revealRange(from, to)`, `format()`, `formatWith(fn)`, `insertText(text)` and `exec(commandId)` (runs one of the editor's own commands by its `keymap` id, e.g. `editor.find`, so the host can offer it in a palette).
+`cursor-change` (`{ offset, selection }`), `format` and `ex-command` (`{ name: 'write' | 'quit' | 'writeQuit' }`).
+Exposed methods (`SqlEditorApi`): `focus()`, `setCursor(offset)`, `revealRange(from, to)`, `format()`, `formatWith(fn)`, `insertText(text)` and `exec(commandId)` (runs one of the editor's own commands by its `keymap` id, e.g. `editor.find`, so the host can offer it in a palette).
 
 - **Offsets** are UTF-16 document positions, which is what CodeMirror and `@suite/sql-tools` use.
 - **Run.** `sqlOffset` is where `sql` starts in the document. The statement at the cursor follows
@@ -54,6 +56,26 @@ Events: `update:modelValue`, `run` (`{ mode: 'statement' | 'selection' | 'all', 
 
 Alt-click adds a cursor. An overridden key no longer runs anything: neither its old action nor a CodeMirror default.
 
+### Vim mode (WP 10.3)
+
+`keyBindings: 'vim'` loads [`@replit/codemirror-vim`](https://github.com/replit/codemirror-vim) the first time an
+editor asks for it (its own chunk, never in the entry or editor chunk: `bundle.test.ts`), and `'default'` takes it
+off again, keeping the text, the cursor and the undo history. Only the host decides which editors get it (the query
+tab; never read-only viewers or dialogs, where Escape and Enter belong to the dialog).
+
+- **Keys, in this order** (`src/cm/vim.ts`): `reservedKeys`, and Ctrl+C, Ctrl+X and Ctrl+V off macOS, pass through
+  the editor untouched (no `preventDefault`), so the app's shortcut or the browser's copy, cut and paste happens.
+  Then run, run all and format (with the `keymap` overrides) and the tab-focus toggle (Ctrl+M, ⇧⌥M on macOS) work in
+  every mode. Vim gets every other key, the editor's own included (Ctrl+D scrolls, Ctrl+F pages). Ctrl+Q (and
+  Ctrl+V on macOS) starts visual block.
+- **Ex commands:** `:w`, `:q`, `:wq` and `:x` emit `ex-command` (`write`, `quit`, `writeQuit`, `writeQuit`); the
+  host saves and closes. The other ex commands are the extension's own; it has no `:!`, `:read` or `:edit`, so
+  nothing runs a program or reads a file.
+- **Registers:** `"+` and `"*` are the system clipboard (`navigator.clipboard`): written on yank, read on put. The
+  unnamed register stays in the editor.
+- **Status line:** the mode and pending keys in Vim notation (`--INSERT--`, `"a2d`), in the editor's colours, with
+  `role="status"` and `aria-live="polite"` (`data-testid="sql-editor.vimStatus"`).
+
 ## Commands
 
 | Command                                     | What it does                                                                                    |
@@ -76,5 +98,6 @@ The browser tests write screenshots and `benchmarks.json` (5 MB open time, typin
 | `src/cm/run.ts`               | Run commands and the "no statement" hint                                             |
 | `src/cm/completion/`          | Completion source, alias resolution, quoting, ranking, dialect keywords              |
 | `src/cm/keymap.ts`            | Default keys (03 §7.2) and overrides                                                 |
+| `src/cm/vim.ts`               | Vim mode: the on-demand load, key routing, ex commands, clipboard register, status   |
 | `src/cm/theme.ts`             | Theme and syntax colours from ui-kit tokens                                          |
 | `dev/`                        | The demo harness and its fake schema                                                 |

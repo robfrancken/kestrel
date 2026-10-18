@@ -401,3 +401,134 @@ test('works from the keyboard alone, in light and dark', async ({ page }, testIn
   await page.screenshot({ path: testInfo.outputPath('query-results-dark.png') });
   expect(errors).toEqual([]);
 });
+
+// WP 10.3 (SQL-16): Vim mode. On Windows and Linux the app and Vim would share Ctrl, so this test pretends to be
+// Linux: CodeMirror and the extension read navigator.platform, the app reads the user agent.
+
+const setSetting = (page: Page, key: string, value: unknown): Promise<void> =>
+  page.evaluate(([k, v]) => (window as unknown as TestWindow).__queryTest.shell.settings.set(k, v), [
+    key,
+    value,
+  ] as const);
+
+/** The fixture's saved queries, through the core client. */
+const savedQueries = (page: Page): Promise<{ id: string; sql: string }[]> =>
+  page.evaluate(async () => {
+    const shell = (window as unknown as TestWindow).__queryTest.shell as unknown as {
+      core: { client: { savedQueries: { list(): Promise<{ queries: { id: string; sql: string }[] }> } } };
+    };
+    return (await shell.core.client.savedQueries.list()).queries;
+  });
+
+test('Vim mode: the setting switches open tabs live; on Linux Ctrl+D scrolls, Ctrl+W closes the tab, :w saves', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'platform', { get: () => 'Linux x86_64' });
+    Object.defineProperty(navigator, 'userAgent', {
+      get: () =>
+        'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36',
+    });
+  });
+  const errors: string[] = [];
+  await openTestApp(page, errors);
+  await openConnection(page, IDS.localSqlite);
+  const [saved] = await savedQueries(page);
+  if (!saved) throw new Error('The mock has no saved queries');
+
+  // Two tabs: the saved query and a long script; Vim turns on in both at once.
+  await page.evaluate(
+    (id) =>
+      (window as unknown as TestWindow).__queryTest.shell.commands.execute('query.openSaved', {
+        savedQueryId: id,
+      }),
+    saved.id,
+  );
+  await expect(page.locator('[data-testid="query.editor"] .cm-content')).toBeVisible();
+  const script = Array.from({ length: 300 }, (_, i) => `SELECT ${i + 1};`).join('\n');
+  await newQuery(page, script);
+  const status = page.getByTestId('sql-editor.vimStatus');
+  await expect(status).toHaveCount(0);
+  await setSetting(page, 'editor.keyBindings', 'vim');
+  await expect(status).toContainText('NORMAL');
+
+  // Ctrl+D is Vim's half-page scroll, not the editor's "add next occurrence".
+  await focusEditorAt(page, 'start');
+  const scroller = page.locator('[data-testid="query.editor"] .cm-scroller');
+  await page.keyboard.press('Escape');
+  await page.keyboard.type('gg');
+  await page.keyboard.press('Control+d');
+  await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await expect(page.locator('[data-testid="query.editor"] .cm-selectionMatch')).toHaveCount(0);
+
+  // Ctrl+W closes the tab in normal mode; the saved query's tab is next, already in Vim mode.
+  await page.keyboard.press('Control+w');
+  await expect(page.locator('[data-testid="query.editor"] .cm-content')).toContainText(
+    saved.sql.split('\n')[0] ?? '',
+  );
+  await expect(status).toContainText('NORMAL');
+
+  // :w saves it.
+  await focusEditorAt(page, 'end');
+  await page.keyboard.press('Escape');
+  await page.keyboard.type('Go');
+  await page.keyboard.type('-- edited in Vim');
+  await page.keyboard.press('Escape');
+  await page.keyboard.type(':w');
+  await page.keyboard.press('Enter');
+  await expect
+    .poll(async () => (await savedQueries(page)).find((q) => q.id === saved.id)?.sql)
+    .toContain('-- edited in Vim');
+
+  // Off again: the status line goes, the text stays.
+  await setSetting(page, 'editor.keyBindings', 'default');
+  await expect(status).toHaveCount(0);
+  await expect(page.locator('[data-testid="query.editor"] .cm-content')).toContainText('-- edited in Vim');
+  expect(errors).toEqual([]);
+});
+
+test('an editable result: bulk edit 3 rows in row detail, and paste as new rows with ⇧⌘V, Enter', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  await openTestApp(page, errors);
+  await openConnection(page, IDS.localSqlite);
+  await newQuery(page, 'SELECT * FROM countries');
+  await focusEditorAt(page, 'start');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(resultTabs(page)).toHaveCount(1);
+  const pending = page.locator('[data-testid^="query.result."][data-testid$=".edits.pending"]');
+  const nameCell = (row: number) =>
+    page.locator(`[data-row="${row}"] [role="gridcell"][data-column="name"]`).first();
+  await expect(nameCell(0)).toBeVisible();
+
+  // Bulk edit: select rows 1–3, Edit 3 rows…, set name once.
+  await nameCell(0).click();
+  await nameCell(2).click({ modifiers: ['Shift'] });
+  await page.keyboard.press('Shift+F10');
+  await page.locator('[data-testid="grid.menu"] [data-id="row.bulkEdit"]').click();
+  await expect(page.getByTestId('rowDetail.bulk.count')).toHaveText('Editing 3 rows');
+  const name = page.getByTestId('rowDetail.field.name.value');
+  await name.fill('Bulk country');
+  await name.press('Tab');
+  await expect(pending).toHaveText('3 changes');
+  await page
+    .locator('[data-testid^="query.result."][data-testid$=".grid"]')
+    .first()
+    .locator('[data-testid="grid.viewport"]')
+    .focus();
+  await page.keyboard.press('ControlOrMeta+Z');
+  await expect(pending).toHaveCount(0);
+
+  // Paste as new rows: ⇧⌘V with the result's grid focused, Enter.
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.evaluate(() => navigator.clipboard.writeText('code\tname\nQ1\tQueueland\nQ2\tQuayland\n'));
+  await page.getByTestId('grid.viewport').first().focus();
+  await page.keyboard.press('ControlOrMeta+Shift+V');
+  await expect(page.getByTestId('edits.pasteRows')).toBeVisible();
+  await expect(page.getByTestId('edits.pasteRows.title')).toHaveText('Paste 2 rows into countries');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('edits.pasteRows')).toBeHidden();
+  await expect(pending).toHaveText('2 changes');
+  expect(errors).toEqual([]);
+});

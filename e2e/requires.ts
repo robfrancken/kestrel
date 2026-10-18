@@ -2,12 +2,15 @@ import { existsSync } from 'node:fs';
 import { connect } from 'node:net';
 
 import { bastionEndpoint, databaseEndpoint, sshKeyFile } from './seed/connections';
+import { testEnv } from './seed/test-env';
 
 // What a spec needs from the machine (WP 2.9 item 4). A spec declares `test.use({ requires: ['postgres', 'ssh'] })`
 // and is skipped, with the reason, where that isn't available: Linux runs everything against the Docker
-// environment; macOS and Windows have SQLite plus natively installed Postgres and MySQL.
+// environment; macOS and Windows have SQLite plus natively installed Postgres and MySQL. `php-app` is the Docker
+// environment's PHP container (run-code design §7), which the code applet's runs reach over SSH: a local php may be a
+// containerised wrapper that can't run the runner's scripts, so the e2e never depends on one.
 
-export const REQUIREMENTS = ['sqlite', 'postgres', 'mysql', 'mariadb', 'ssh'] as const;
+export const REQUIREMENTS = ['sqlite', 'postgres', 'mysql', 'mariadb', 'ssh', 'php-app'] as const;
 export type Requirement = (typeof REQUIREMENTS)[number];
 
 /** The reason to skip, or null when every requirement is available. */
@@ -61,15 +64,34 @@ async function engineAvailable(engine: 'postgres' | 'mysql' | 'mariadb'): Promis
   return endpoint !== null && (await reachable(endpoint.host, endpoint.port));
 }
 
-/** Probes the machine once per worker: SQLite always, databases and the first bastion by a TCP connect. */
+/** The test environment's PHP container (run-code design §7): its SSH endpoint and the app's folder in it. */
+export async function phpAppEndpoint(): Promise<{ host: string; port: number; appPath: string }> {
+  const { PHP_APP } = await testEnv();
+  return { host: PHP_APP.host, port: PHP_APP.port, appPath: PHP_APP.appPath };
+}
+
+/**
+ * Probes the machine once per worker: SQLite always, databases, the first bastion and the PHP container by a TCP
+ * connect.
+ */
 export async function detectAvailable(): Promise<Requirement[]> {
   const bastion = await bastionEndpoint();
-  const [postgres, mysql, mariadb, ssh] = await Promise.all([
+  const php = await phpAppEndpoint();
+  const key = existsSync(await sshKeyFile());
+  const [postgres, mysql, mariadb, ssh, phpApp] = await Promise.all([
     engineAvailable('postgres'),
     engineAvailable('mysql'),
     engineAvailable('mariadb'),
-    existsSync(await sshKeyFile()) ? reachable(bastion.host, bastion.port) : Promise.resolve(false),
+    key ? reachable(bastion.host, bastion.port) : Promise.resolve(false),
+    key ? reachable(php.host, php.port) : Promise.resolve(false),
   ]);
-  const flags: Record<Requirement, boolean> = { sqlite: true, postgres, mysql, mariadb, ssh };
+  const flags: Record<Requirement, boolean> = {
+    sqlite: true,
+    postgres,
+    mysql,
+    mariadb,
+    ssh,
+    'php-app': phpApp,
+  };
   return REQUIREMENTS.filter((requirement) => flags[requirement]);
 }

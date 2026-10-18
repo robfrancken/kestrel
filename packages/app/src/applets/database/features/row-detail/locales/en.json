@@ -2,7 +2,8 @@
   "rowDetail": {
     "category": "Row",
     "command": {
-      "toggle": "Toggle row detail"
+      "toggle": "Toggle row detail",
+      "show": "Show row detail"
     },
     "panel": {
       "title": "Row detail",
@@ -30,7 +31,9 @@
       "large": "Large value ({size}); showing the start.",
       "load": "Load full value",
       "loadFailed": "Couldn't load the full value",
-      "pick": "Choose…"
+      "pick": "Choose…",
+      "default": "DEFAULT",
+      "setDefault": "Set DEFAULT"
     },
     "pick": {
       "button": "Pick…",
@@ -57,6 +60,14 @@
       "cancel": "Cancel",
       "counting": "Counting…",
       "rows": "{count} row | {count} rows"
+    },
+    "bulk": {
+      "count": "Editing {count} row | Editing {count} rows",
+      "selected": "{count} row selected | {count} rows selected",
+      "deleted": "({count} marked for deletion is left out) | ({count} marked for deletion are left out)",
+      "overLimit": "Select at most {max} rows to edit them together",
+      "mixed": "(multiple values)",
+      "unique": "unique: one value per row"
     }
   }
 }

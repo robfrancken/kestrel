@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { SqlEditor, type EditorSettings, type SqlEditorApi } from '@suite/sql-editor';
+import { SqlEditor, type EditorSettings, type ExCommandEvent, type SqlEditorApi } from '@suite/sql-editor';
 import { CommonResizableHandle, CommonResizablePanel, CommonResizablePanelGroup } from '@suite/ui-kit';
 import { computed, onBeforeUnmount, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import type { TabOf } from '#app/shell/types';
-import { useShell } from '#app/shell/use-shell';
+import { useShell, useShellInternal } from '#app/shell/use-shell';
 import { editorKeymapFor } from '../composables/editor-keys';
 import { formatTab } from '../composables/format';
+import { reservedKeys } from '../composables/reserved-keys';
 import type { QueryTabPayload } from '../composables/tab-controller';
 import { queryTabs } from '../stores/query-tabs';
 import PendingEditsDialog from '../editing/PendingEditsDialog.vue';
@@ -42,6 +43,25 @@ const editorSettings = computed<EditorSettings>(() => {
 const editorKeymap = computed(() =>
   editorKeymapFor(settings?.settings['keymap.overrides'] ?? {}, shell.platform.platform),
 );
+
+/** Vim or default keys (WP 10.3); in Vim mode the app keeps its commands' chords (spec E8). */
+const keyBindings = computed(() => settings?.settings['editor.keyBindings'] ?? 'default');
+const appKeys = reservedKeys(useShellInternal());
+const editorReservedKeys = computed(() => (keyBindings.value === 'vim' ? appKeys.value : []));
+
+/** Vim's :w saves and :q closes the tab, with the usual prompts; :wq and :x close only once the save went through. */
+async function onExCommand({ name }: ExCommandEvent): Promise<void> {
+  // The editor has the focus, so its tab is the active one.
+  const close = (): Promise<unknown> => shell.commands.execute('app.closeTab').catch(() => undefined);
+  if (name === 'quit') {
+    await close();
+    return;
+  }
+  const saved = await shell.commands.execute('query.save', { tabId: props.tab.id }).catch(() => null);
+  // A failed or cancelled save resolves to nothing, and so does an untitled tab handed to the saved-queries dialog:
+  // the tab stays open.
+  if (name === 'writeQuit' && saved) await close();
+}
 
 const editor = useTemplateRef<SqlEditorApi>('editor');
 watch(editor, (api) => controller?.attachEditor(api ?? null));
@@ -89,12 +109,15 @@ function onLayout(sizes: number[]): void {
             :schema-provider="controller.schemaProvider"
             :error-markers="controller.errorMarkers.value"
             :keymap="editorKeymap"
+            :key-bindings="keyBindings"
+            :reserved-keys="editorReservedKeys"
             :no-statement-hint="t('query.editor.noStatement')"
             :label="t('query.editor.label')"
             @update:model-value="controller.setText($event)"
             @cursor-change="controller.setCursor($event)"
             @run="void controller.runEvent($event)"
             @format="formatTab(controller)"
+            @ex-command="void onExCommand($event)"
           />
         </div>
       </CommonResizablePanel>

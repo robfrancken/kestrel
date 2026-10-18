@@ -54,7 +54,9 @@
       "confirmWrites": "Confirm writes",
       "confirmDestructive": "Confirm destructive statements",
       "confirmAll": "Confirm every statement",
-      "off": "Off"
+      "off": "Off",
+      "default": "Default",
+      "vim": "Vim"
     },
     "field": {
       "local": "Local",
@@ -150,6 +152,10 @@
         "autocomplete": {
           "label": "Autocomplete",
           "description": "Suggest keywords, tables and columns as you type."
+        },
+        "keyBindings": {
+          "label": "Key bindings",
+          "description": "Vim gives the query editor normal, insert and visual modes. Shortcuts bound to commands keep working."
         },
         "formatKeywordCase": {
           "label": "Keyword case when formatting",

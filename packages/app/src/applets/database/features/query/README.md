@@ -21,12 +21,13 @@ command ids below.
 | `query.toggleComment`, `query.find`, `query.replace`, `query.addNextOccurrence`, `query.undo`, `query.redo` | `{ tabId? }`: runs the editor's own command on the tab's editor                                               | the editor-internal keys (spec 03 §7.2); `editorKey`, so the editor handles the key and the native menu shows none |
 | `query.save`                                                                                                | `{ tabId?, name? }`                                                                                           | ⌘S / Ctrl+S (query tabs)                                                                                           |
 | `query.commitEdits`                                                                                         | `{ tabId? }`: opens the review of the tab's pending result edits (the active result first)                    | ⌘S / Ctrl+S, while result edits are pending (registered before `query.save`, so it wins)                           |
+| `query.pasteAsNewRows`                                                                                      | `{ tabId?, resultId? }`: the paste-as-new-rows preview for the active (or given) result                       | ⇧⌘V / Ctrl+Shift+V, with an editable result's grid focused                                                         |
 | `query.saveAs`                                                                                              | `{ tabId?, name? }`                                                                                           | —                                                                                                                  |
 | `query.openSaved`                                                                                           | `{ savedQueryId }`                                                                                            | —                                                                                                                  |
 | `query.openHistoryEntry`                                                                                    | `{ historyId }`                                                                                               | —                                                                                                                  |
 | `query.renameTab`                                                                                           | `{ tabId?, title? }` (prompts without)                                                                        | —                                                                                                                  |
 
-Every command is in the `app.query` menu, except find, replace and add next occurrence (in `app.edit`) and undo and redo (the native Edit menu's roles). `objectContext` gets "New query" (`SELECT * FROM <qualified> LIMIT 100`,
+Every command is in the `app.query` menu, except paste as new rows, find, replace and add next occurrence (in `app.edit`) and undo and redo (the native Edit menu's roles). `objectContext` gets "New query" (`SELECT * FROM <qualified> LIMIT 100`,
 quoted with `@suite/sql-tools`) and "Open in new query tab" (the same, run at once) for tables and views.
 
 `query.save` updates the saved query a tab was opened from. Otherwise it hands over to `savedQueries.saveDialog
@@ -64,6 +65,14 @@ for the current connection. Without args, `query.openSaved` and `query.openHisto
   new run that would close a result with pending edits, and closing the tab, ask to commit, discard or cancel
   (`editing/pending.ts`, `PendingEditsDialog`). Copy as SQL INSERT names the result's table when every column comes
   from one.
+- **Bulk edit and paste as new rows (database 1.x §4.1, DATA-14, DATA-15).** With two or more rows selected in an
+  editable result, the active row also publishes `bulk` (`createBulkLoader` from `shared/edits`, after fetching
+  rows the grid hasn't loaded), so row detail edits them together; the result's table structure feeds the unique
+  check, and columns map through `EditColumn.name`, so an aliased key column is still blocked. The grid's context
+  menu has **Edit N rows…** (runs `rowDetail.show`; hidden without it) and **Paste as new rows…**, and only for an
+  editable result. `query.pasteAsNewRows` (⇧⌘V / Ctrl+Shift+V with the result's grid focused and editable; also in
+  Edit in query tabs) reads the clipboard and opens the shared `PasteRowsDialog`; Add stages the rows as inserts in
+  one undo step. Focusing a result's grid reports `focus: 'grid'` and `grid.editable` (`ResultTab.vue`).
 - **Errors.** Errors with a position become editor markers that clear when their region is edited; "Jump to error"
   reveals the spot.
 - **Sessions.** The toolbar shows the session's database, schema (both switchable through `sessions.configure`) and
@@ -71,6 +80,14 @@ for the current connection. Without args, `query.openSaved` and `query.openHisto
   when `query.confirmCloseWithTransaction` is on.
 - **Autocomplete.** `composables/schema-provider.ts` serves `schema.completion` for the session's scope, cached per
   connection and scope for the window and dropped on `schema.invalidated`; columns come from `schema.table`.
+- **Vim mode (WP 10.3, SQL-16).** `editor.keyBindings` (Settings → Editor) passes `keyBindings` to the tab's editor,
+  which switches live. While it's `vim`, `composables/reserved-keys.ts` passes the chords the app keeps
+  (`reservedKeys`): those of every enabled command that isn't one of the editor's own keys, after
+  `keymap.overrides`, with Ctrl, Cmd or Alt, or a function key. Unbinding a command in Settings gives its chord to
+  Vim. `ex-command` maps `:w` to `query.save`, `:q` to `app.closeTab` (with the usual close prompts), and `:wq` and
+  `:x` to a save, then a close only when `query.save` resolved to the saved query: a failed or cancelled save, or an
+  untitled tab handed to the saved-queries dialog, stays open. Other editors (read-only viewers, dialogs) never get
+  Vim.
 
 ## Layout
 
@@ -88,6 +105,8 @@ for the current connection. Without args, `query.openSaved` and `query.openHisto
 | `composables/schema-provider.ts` | The editor's schema provider                                                       |
 | `composables/entry-points.ts`    | Save, open saved query, open history entry, object SQL                             |
 | `composables/format.ts`          | `formatSql` with the dialect and `editor.formatKeywordCase`                        |
+| `composables/editor-keys.ts`     | The editor's own keys as commands, and the overrides handed to the editor          |
+| `composables/reserved-keys.ts`   | Vim mode: the chords the app keeps while the editor has focus                      |
 | `components/`                    | `QueryTab`, `Toolbar`, `ResultsArea`, `ResultTab`, `MessagesTab`, the close dialog |
 | `editing/`                       | Editable results (WP 3.1): the controller, patched rows, edit bar, hints, prompts  |
 

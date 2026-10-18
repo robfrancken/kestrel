@@ -71,6 +71,8 @@ describe('owned sections', () => {
       'editor.lineNumbers',
       'editor.wordWrap',
       'editor.autocomplete',
+      // WP 10.3 (SQL-16): Default or Vim.
+      'editor.keyBindings',
       'editor.formatKeywordCase',
       // How statements run belongs with the editor, not the grid (#74).
       'query.stopOnError',

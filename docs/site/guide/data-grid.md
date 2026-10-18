@@ -51,6 +51,8 @@ Edits are staged first. Nothing changes in the database until you review the SQL
 - **Duplicate or delete rows:** select them and use the toolbar or the right-click menu.
 - **Set NULL or DEFAULT:** right-click the cell.
 - **Paste** a block of cells copied from a spreadsheet or another grid. It fills existing rows first, and any extra rows become new rows.
+- **Paste as new rows:** <kbd>⇧⌘V</kbd> on macOS, <kbd>Ctrl+Shift+V</kbd> on Windows and Linux, or **Paste as new rows…** in the right-click menu. See [Paste as new rows](#paste-as-new-rows).
+- **Edit several rows at once:** select them and use the row detail panel. See [Edit several rows](#edit-several-rows).
 - **Undo and redo** staged changes with <kbd>⌘Z</kbd> and <kbd>⇧⌘Z</kbd> on macOS, or <kbd>Ctrl+Z</kbd> and <kbd>Ctrl+Shift+Z</kbd> on Windows and Linux.
 
 Changed cells are highlighted, and the toolbar shows how many changes are waiting. {brand} warns you about problems it can see in advance, such as a new row that leaves a required column empty.
@@ -62,6 +64,32 @@ Click **Review and commit**, or press <kbd>⌘S</kbd> on macOS or <kbd>Ctrl+S</k
 On a production connection, or when safe mode asks for it, you confirm before the changes run. See [Safety](./safety.md).
 
 If you close a tab with changes still waiting, {brand} asks whether to commit them, discard them, or keep the tab open.
+
+### Edit several rows
+
+Select two or more rows, then open the row detail panel: right-click and choose **Edit 12 rows…**, or press <kbd>Space</kbd>. The panel says how many rows it edits and edits them all together.
+
+- A field shows the value when every selected row has the same one, and **(multiple values)** when they differ, with its NULL box half-checked.
+- Change a field, and that one value is staged on every selected row. Fields you leave alone don't change. One undo puts all the rows back.
+- The review lists one `UPDATE` per row, each finding its row by its key, and commit runs them in one transaction.
+- Primary-key columns, and columns with a unique constraint or unique index of their own, are read-only here: one value on several rows can't satisfy them. Columns that are part of a unique key with several columns can still be changed; the database checks them when you commit, and if it refuses, everything stays staged.
+- Rows marked for deletion are left out, and the panel says how many. New rows that aren't committed yet take the value too.
+- You can edit up to 10,000 rows at a time. With more selected, the panel asks you to select fewer.
+
+If the rows you selected change while you're typing in a field, that edit is dropped rather than applied to rows you didn't mean.
+
+### Paste as new rows
+
+To add rows copied from a spreadsheet or another tool, press <kbd>⇧⌘V</kbd> on macOS or <kbd>Ctrl+Shift+V</kbd> on Windows and Linux while the grid has focus, or right-click (also below the last row) and choose **Paste as new rows…**. A preview opens before anything is staged:
+
+- **First row is a header** is ticked when the first copied line names the grid's columns. Untick it if that line is data.
+- Each copied column goes into a column of the table. With a header, columns match by name; without one, they go in order, left to right. When you copied fewer columns than the grid shows, the columns the database fills in itself (such as an auto-increment `id`) are skipped first.
+- A copied column that lines up with a column the database fills in starts at **Skip**, with a note. Choose the column in its list if you really want to set it.
+- Columns you don't fill get their default value.
+- The preview shows the first 5 rows. Values that don't fit their column (text in a number column, for example) are marked, and those rows are listed and skipped: **Add 23 rows** adds the rest. Rows with fewer cells than the others are counted, and their missing cells get the column default.
+- Press <kbd>Enter</kbd> or click **Add N rows**. The rows are staged as new rows, one change you can undo, and the review shows each `INSERT`.
+
+You can paste up to 10,000 rows at a time. For more, [import a file](./import-export-backup.md#import-a-csv-file) instead. <kbd>⌘V</kbd> and <kbd>Ctrl+V</kbd> still paste over the cells at the selection.
 
 ### When a table can't be edited
 
@@ -99,7 +127,8 @@ Press <kbd>Space</kbd> in the grid to open the row detail panel. It shows the ac
 - Long text gets a multi-line editor, and JSON is formatted and checked as you type.
 - Binary values show their size and the first bytes in hex. **Save to file…** saves the whole value.
 - Very large values load in full when you open them.
-- On a table you can edit, changes in the panel are staged like any other edit.
+- On a table you can edit, changes in the panel are staged like any other edit. **DEFAULT** next to a field sets it to the column's default.
+- With several rows selected, the panel edits them all together. See [Edit several rows](#edit-several-rows).
 - Foreign-key fields have **Pick…**, and the panel lists the rows that reference this row. See [Foreign keys](#foreign-keys).
 
 ## Copy
@@ -121,4 +150,5 @@ Results in the [SQL editor](./sql-editor.md) use the same grid.
 
 - **Sort and filter locally.** Click a header to sort, or type in **Filter rows** to show only matching rows. Both work once every row has arrived.
 - **Edit results.** A result is editable when it comes from a single table and includes that table's key columns, for example `SELECT * FROM orders WHERE status = 'open'`. Renamed columns (`SELECT name AS n`) still count. Editing works as it does in a table: stage, review, commit. <kbd>⌘S</kbd> or <kbd>Ctrl+S</kbd> commits when there are changes waiting, and saves the query otherwise.
+- **Edit several rows and paste as new rows** work in an editable result as in a table: select rows and use the row detail panel, or press <kbd>⇧⌘V</kbd> or <kbd>Ctrl+Shift+V</kbd>. Both are in the result's right-click menu.
 - **When a result can't be edited**, the grid says why: its columns come from more than one table, its key columns are missing, some columns are computed, or the connection is read-only.

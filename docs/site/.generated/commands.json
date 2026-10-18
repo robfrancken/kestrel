@@ -439,6 +439,138 @@
       "menus": []
     },
     {
+      "id": "app.goToApplet.code",
+      "title": "{applet.code.title}",
+      "category": "Go to",
+      "applet": null,
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "code.newScratchpad",
+      "title": "New scratchpad",
+      "category": "{applet.code}",
+      "applet": "code",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "code.openScratchpad",
+      "title": "Open scratchpad",
+      "category": "{applet.code}",
+      "applet": "code",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "code.renameScratchpad",
+      "title": "Rename scratchpad…",
+      "category": "{applet.code}",
+      "applet": "code",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "code.deleteScratchpad",
+      "title": "Delete scratchpad…",
+      "category": "{applet.code}",
+      "applet": "code",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "code.saveToRepository",
+      "title": "Save to repository",
+      "category": "{applet.code}",
+      "applet": "code",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "code.closeTab",
+      "title": "Close scratchpad tab",
+      "category": "{applet.code}",
+      "applet": "code",
+      "keys": {
+        "mac": "⌘W",
+        "win": "Ctrl+W",
+        "linux": "Ctrl+W"
+      },
+      "menus": []
+    },
+    {
+      "id": "code.run",
+      "title": "Run scratchpad",
+      "category": "{applet.code}",
+      "applet": "code",
+      "keys": {
+        "mac": "⌘↩",
+        "win": "Ctrl+Enter",
+        "linux": "Ctrl+Enter"
+      },
+      "menus": []
+    },
+    {
+      "id": "code.cancel",
+      "title": "Cancel run",
+      "category": "{applet.code}",
+      "applet": "code",
+      "keys": {
+        "mac": "⌘.",
+        "win": "Ctrl+.",
+        "linux": "Ctrl+."
+      },
+      "menus": []
+    },
+    {
+      "id": "code.pickFolder",
+      "title": "Run in a local folder…",
+      "category": "{applet.code}",
+      "applet": "code",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "code.configureTarget",
+      "title": "Configure target…",
+      "category": "{applet.code}",
+      "applet": "code",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
       "id": "connections.new",
       "title": "New connection…",
       "category": "Connections",
@@ -954,6 +1086,23 @@
       ]
     },
     {
+      "id": "query.pasteAsNewRows",
+      "title": "Paste as new rows",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": "⇧⌘V",
+        "win": "Ctrl+Shift+V",
+        "linux": "Ctrl+Shift+V"
+      },
+      "menus": [
+        {
+          "menu": "app.edit",
+          "title": null
+        }
+      ]
+    },
+    {
       "id": "query.save",
       "title": "Save query",
       "category": "Query",
@@ -1190,6 +1339,18 @@
         "mac": "⇧⌘D",
         "win": "Ctrl+Shift+D",
         "linux": "Ctrl+Shift+D"
+      },
+      "menus": []
+    },
+    {
+      "id": "rowDetail.show",
+      "title": "Show row detail",
+      "category": "Row",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
       },
       "menus": []
     },
@@ -1482,6 +1643,23 @@
         "linux": null
       },
       "menus": []
+    },
+    {
+      "id": "tableBrowser.pasteAsNewRows",
+      "title": "Paste as new rows",
+      "category": "Table",
+      "applet": "database",
+      "keys": {
+        "mac": "⇧⌘V",
+        "win": "Ctrl+Shift+V",
+        "linux": "Ctrl+Shift+V"
+      },
+      "menus": [
+        {
+          "menu": "app.edit",
+          "title": null
+        }
+      ]
     },
     {
       "id": "tableBrowser.addRow",
