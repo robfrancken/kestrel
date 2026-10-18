@@ -1,0 +1,54 @@
+import { stat } from 'node:fs/promises';
+import path from 'node:path';
+
+import type { SqlFileEncoding, SqlFileEol, SqlFileExpect, SqlFileWriteResult } from '@suite/contracts';
+
+import type { CorePaths, Logger } from '../services';
+import { writeAtomically } from '../util/atomic-write';
+import { encode } from './encoding';
+import { fileError } from './errors';
+import { sha256, type HashCache } from './hash-cache';
+import { resolveSqlFile } from './paths';
+import { currentVersion, versionFrom } from './version';
+
+// Database 1.x §6.3: a save never replaces a version the tab didn't read (`expect`), and is atomic: the old file or
+// the new one, never half of each.
+
+export interface SqlFileWrite {
+  path: string;
+  text: string;
+  encoding: SqlFileEncoding;
+  eol: SqlFileEol;
+  expect: SqlFileExpect;
+}
+
+export async function writeSqlFile(
+  params: SqlFileWrite,
+  deps: { paths: CorePaths; hashes: HashCache; logger: Logger },
+): Promise<SqlFileWriteResult> {
+  const { path: file, real } = await resolveSqlFile(params.path, deps.paths);
+  const current = await currentVersion(real, deps.hashes);
+  const { expect } = params;
+  if (expect === 'new' && current !== null) return { status: 'exists', current };
+  if (typeof expect === 'object' && current?.hash !== expect.hash) return { status: 'changed', current };
+
+  const { bytes } = encode(params.text, params.encoding, params.eol);
+  const name = path.basename(file);
+  try {
+    await writeAtomically(real, bytes, { what: name });
+  } catch (error) {
+    deps.hashes.forget(real);
+    deps.logger.warn('A SQL file could not be written', {
+      path: file,
+      code: (error as { data?: { code?: string } }).data?.code,
+    });
+    throw error;
+  }
+  deps.logger.info('SQL file written', { path: file, encoding: params.encoding, size: bytes.length });
+  const info = await stat(real).catch((error: unknown) => {
+    throw fileError(error, file, 'read');
+  });
+  const hash = sha256(bytes);
+  deps.hashes.remember(real, info, hash);
+  return { status: 'written', ...versionFrom(info, hash) };
+}
