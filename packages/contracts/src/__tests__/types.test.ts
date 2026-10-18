@@ -274,5 +274,12 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.CodeWriteSchema>>().toEqualTypeOf<c.CodeWrite>();
     expectTypeOf<Out<typeof c.CodeBindingSchema>>().toEqualTypeOf<c.CodeBinding>();
     expectTypeOf<Out<typeof c.CodeFailedQuerySchema>>().toEqualTypeOf<c.CodeFailedQuery>();
+    expectTypeOf<Out<typeof c.CodeLintRuleSchema>>().toEqualTypeOf<c.CodeLintRule>();
+    expectTypeOf<Out<typeof c.CodeLintFindingSchema>>().toEqualTypeOf<c.CodeLintFinding>();
+    expectTypeOf<Out<typeof c.CodeInlineReasonSchema>>().toEqualTypeOf<c.CodeInlineReason>();
+    expectTypeOf<Out<typeof c.CodeInlineResultSchema>>().toEqualTypeOf<c.CodeInlineResult>();
+    expectTypeOf<Out<typeof c.CodeRunSummarySchema>>().toEqualTypeOf<c.CodeRunSummary>();
+    expectTypeOf<Out<typeof c.CodeRunRecordSchema>>().toEqualTypeOf<c.CodeRunRecord>();
+    expectTypeOf<Out<typeof c.CodeTimelineDataSchema>>().toEqualTypeOf<c.CodeTimelineData>();
   });
 });
