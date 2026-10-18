@@ -60,12 +60,15 @@ describe('settings (spec 02 §11)', () => {
       'labs.projects': true,
       'code.timeoutSeconds': 30,
       'code.phpBinary': '',
+      'code.lens.slowQueryMs': 100,
+      'code.history.maxRuns': 50,
+      'code.history.keepOutput': 'unprotected',
       'safety.ladder': DEFAULT_SAFETY_LADDER,
       'timeline.retention': { days: 90, maxEntries: 5000 },
       'notifications.os': true,
       'shell.editorCommand': '',
     });
-    expect(SETTING_KEYS).toHaveLength(46);
+    expect(SETTING_KEYS).toHaveLength(49);
   });
 
   it('returns a fresh object every time', () => {
@@ -131,6 +134,35 @@ describe('settings (spec 02 §11)', () => {
         expect.objectContaining({ code: 'INVALID_INPUT' }),
       );
     expect(parseSettingValue('code.phpBinary', '/opt/homebrew/bin/php')).toBe('/opt/homebrew/bin/php');
+  });
+
+  it('loads settings saved before the query-lens keys existed, with their defaults (query-lens design §7)', () => {
+    const settings = SettingsSchema.parse({ 'code.timeoutSeconds': 60, 'code.phpBinary': '/usr/bin/php' });
+    expect(settings['code.lens.slowQueryMs']).toBe(100);
+    expect(settings['code.history.maxRuns']).toBe(50);
+    expect(settings['code.history.keepOutput']).toBe('unprotected');
+  });
+
+  it('bounds the slow-query threshold to 1–600 000 ms and the kept runs to 0–500', () => {
+    for (const value of [1, 600_000]) expect(parseSettingValue('code.lens.slowQueryMs', value)).toBe(value);
+    for (const value of [0, 600_001, 1.5])
+      expect(() => parseSettingValue('code.lens.slowQueryMs', value)).toThrow(
+        expect.objectContaining({ code: 'INVALID_INPUT' }),
+      );
+    for (const value of [0, 500]) expect(parseSettingValue('code.history.maxRuns', value)).toBe(value);
+    for (const value of [-1, 501, 2.5])
+      expect(() => parseSettingValue('code.history.maxRuns', value)).toThrow(
+        expect.objectContaining({ code: 'INVALID_INPUT' }),
+      );
+  });
+
+  it('keeps the values of all runs, unprotected ones or none', () => {
+    for (const value of ['all', 'unprotected', 'none'])
+      expect(parseSettingValue('code.history.keepOutput', value)).toBe(value);
+    for (const value of ['some', 'All', null])
+      expect(() => parseSettingValue('code.history.keepOutput', value)).toThrow(
+        expect.objectContaining({ code: 'INVALID_INPUT' }),
+      );
   });
 
   it('offers default or Vim key bindings, default for settings saved before the key existed (database 1.x §5.2)', () => {

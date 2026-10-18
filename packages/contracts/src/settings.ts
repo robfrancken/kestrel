@@ -72,6 +72,10 @@ export const SettingsSchema = z.object({
   // Run-code design §3.3 and §5.
   'code.timeoutSeconds': int(1, 3600).default(30),
   'code.phpBinary': z.string().default(''), // '' = detect (PATH, Herd, Homebrew, /usr/bin/php)
+  // Query-lens design §3.1 and §6.1: the lens's slow-query badge (Telescope's default) and each scratchpad's history.
+  'code.lens.slowQueryMs': int(1, 600_000).default(100),
+  'code.history.maxRuns': int(0, 500).default(50), // 0 keeps none
+  'code.history.keepOutput': z.enum(['all', 'unprotected', 'none']).default('unprotected'),
   // Suite principles and shell §4.2: the personal safety ladder, per environment tag. F3 edits it in Settings.
   'safety.ladder': SafetyLadderSchema.default(() => structuredClone(DEFAULT_SAFETY_LADDER)),
   // §6: how long the Project timeline keeps entries, per Project, whichever limit comes first.
