@@ -14,6 +14,7 @@ import type { DriverDescriptor } from '@suite/driver-api';
 import { startupProblems } from '@suite/sql-tools';
 import { v7 as uuidv7 } from 'uuid';
 
+import { uniqueName } from '../importers/common';
 import { removeTargetLinks } from '../projects/service';
 import { preConnectProblems } from '../runtime/pre-connect';
 import { egressOf, runtimeInternals } from '../runtime/internals';
@@ -242,14 +243,6 @@ function importGroups(store: AppStore, raw: unknown[]): Map<string, string> {
   };
   for (const group of groups) place(group, new Set());
   return mapped;
-}
-
-function uniqueName(taken: Set<string>, name: string): string {
-  if (!taken.has(name)) return name;
-  for (let n = 1; ; n++) {
-    const candidate = n === 1 ? `${name} (imported)` : `${name} (imported ${n})`;
-    if (!taken.has(candidate)) return candidate;
-  }
 }
 
 async function importFile(

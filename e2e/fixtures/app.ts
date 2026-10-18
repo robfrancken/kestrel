@@ -11,7 +11,7 @@ import {
 import { brand } from '@suite/brand';
 import type { CoreClient } from '@suite/rpc';
 
-import type { MainTestHooks } from '../../apps/desktop/src/main/test-hooks';
+import { WINDOW_MODES, type MainTestHooks, type WindowMode } from '../../apps/desktop/src/main/test-hooks';
 import {
   detectAvailable,
   enforcedRequirements,
@@ -26,7 +26,7 @@ import { freshDataDir, removeDataDir } from './data-dir';
 
 // The launcher (WP 2.9 item 1): the built app (`pnpm build`), or the packaged one with E2E_PACKAGED=1 (`pnpm
 // package`), started per test with its own SUITE_DATA_DIR and SUITE_TEST=1, handed over once the welcome view is
-// interactive.
+// interactive. Its windows stay hidden, so a run doesn't take over the screen, unless SUITE_TEST_WINDOWS says otherwise.
 
 const desktopDir = path.resolve(__dirname, '../../apps/desktop');
 
@@ -55,6 +55,18 @@ export function packagedExecutable(): string {
 }
 
 /**
+ * How the app shows its windows (test-hooks.ts): SUITE_TEST_WINDOWS, `hidden` by default. `SUITE_TEST_WINDOWS=shown
+ * pnpm test:e2e` shows them, to watch a run.
+ */
+export function e2eWindowMode(value = process.env['SUITE_TEST_WINDOWS']): WindowMode {
+  if (!value) return 'hidden';
+  const mode = WINDOW_MODES.find((known) => known === value);
+  if (!mode)
+    throw new Error(`SUITE_TEST_WINDOWS must be ${WINDOW_MODES.join(', ')} or unset, not "${value}".`);
+  return mode;
+}
+
+/**
  * The environment the app runs with. Tools built on Electron often export ELECTRON_RUN_AS_NODE=1, which would start
  * Electron as plain Node.
  */
@@ -65,6 +77,7 @@ export function appEnv(dataDir: string): Record<string, string> {
   }
   env['SUITE_DATA_DIR'] = dataDir;
   env['SUITE_TEST'] = '1';
+  env['SUITE_TEST_WINDOWS'] = e2eWindowMode();
   return env;
 }
 

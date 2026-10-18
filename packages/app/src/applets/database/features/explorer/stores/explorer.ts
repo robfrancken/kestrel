@@ -2,11 +2,12 @@ import type { DriverCapabilities, SuiteError, ObjectRef, SchemaInfo, SchemaNode 
 import { defineStore } from 'pinia';
 import { computed, ref, shallowRef, watch } from 'vue';
 
+import { createLatestSearch } from '#app/shared/composables/latest-search';
 import type { Failure } from '#app/shared/failure';
 import { useConnectionsStore } from '#app/shell/stores/connections';
 import { useWorkspaceStore } from '#app/shell/stores/workspace';
 import type { FeatureContext } from '#app/shell/types';
-import { createDebouncedSearch, scopesToLoad } from '../composables/filter';
+import { scopesToLoad } from '../composables/filter';
 import { affectedScopes, type Invalidation } from '../composables/invalidation';
 import { versionLabel } from '../composables/version-label';
 import { groupId, objectId, scopeKey } from '../composables/tree-model';
@@ -300,7 +301,7 @@ export const useExplorerStore = defineStore('explorer', () => {
    * while any shown scope isn't loaded yet, and loads the scopes with hits, so the filter finds their objects (#72).
    */
   const SEARCH_THRESHOLD = 5000;
-  const search = createDebouncedSearch(
+  const search = createLatestSearch(
     async (text, signal) => {
       const id = connectionId.value;
       const big = new Set(

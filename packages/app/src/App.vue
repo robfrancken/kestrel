@@ -13,6 +13,7 @@ import HomeView from './shell/components/HomeView.vue';
 import LazyFeatureComponent from './shell/components/LazyFeatureComponent.vue';
 import ReconnectBanner from './shell/components/ReconnectBanner.vue';
 import ShellLayout from './shell/components/ShellLayout.vue';
+import StatusBar from './shell/components/StatusBar.vue';
 import TitleBar from './shell/components/TitleBar.vue';
 import WelcomeHost from './shell/components/WelcomeHost.vue';
 import { DATABASE_APPLET } from './shell/stores/workspace';
@@ -67,6 +68,13 @@ const showWorkspace = computed(
         <HomeView v-if="shell.workspace.home" />
       </main>
     </div>
+    <!-- The window's last row, below the rail and the applet, so it spans the whole width. It shows with the workspace;
+         behind Home it stays laid out, hidden and inert like the applet view, so leaving Home shifts nothing. -->
+    <StatusBar
+      v-if="!gallery && showWorkspace"
+      :class="{ invisible: shell.workspace.home }"
+      :inert="shell.workspace.home"
+    />
     <CommandPalette />
     <DialogHost />
     <LazyFeatureComponent
