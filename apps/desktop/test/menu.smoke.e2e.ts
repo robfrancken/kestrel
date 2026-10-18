@@ -85,7 +85,11 @@ test('the menu follows the focused window, and clicks go to it', async () => {
     const secondPage = app.waitForEvent('window');
     const secondId = await mainHook(app, 'newWindow', {});
     const second = await secondPage;
+    // A new window takes the focus, and the app menu, as it shows; a hidden test window gets the focus from the hook.
+    await mainHook(app, 'focusWindow', secondId);
     await sendModel(second, 'Second', app);
+    await mainHook(app, 'focusWindow', await first.evaluate(() => window.suite.windowId));
+    await expect.poll(() => mainHook(app, 'menuItem', 'test.hello', '')).toMatchObject({ label: 'First' });
     await mainHook(app, 'focusWindow', secondId);
     await expect.poll(() => mainHook(app, 'menuItem', 'test.hello', '')).toMatchObject({ label: 'Second' });
     await mainHook(app, 'clickMenuItem', 'test.hello', '');

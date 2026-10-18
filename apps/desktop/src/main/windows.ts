@@ -1,6 +1,7 @@
 import { BrowserWindow, screen, type WebContents } from 'electron';
 import { v7 as uuidv7 } from 'uuid';
 
+import { showWindow, windowModeOptions, type WindowMode } from './test-hooks';
 import {
   closeEndsSession,
   DEFAULT_HEIGHT,
@@ -30,6 +31,8 @@ export interface WindowManagerOptions {
   devTools: boolean;
   /** Every window's icon, where the platform takes it from the window (app-icon.ts). */
   icon?: string;
+  /** How windows show: `shown` except in test builds (test-hooks.ts). */
+  mode: WindowMode;
   /** Extra webPreferences arguments, read by the preload from `process.argv`. */
   preloadArguments(windowId: string): string[];
   /** Loads the renderer with the given query parameters. */
@@ -126,7 +129,7 @@ export function createWindowManager(options: WindowManagerOptions): WindowManage
       devTools: options.devTools,
       additionalArguments: options.preloadArguments(windowId),
     };
-    const window = new BrowserWindow({
+    const windowOptions = windowModeOptions(options.mode, {
       ...bounds,
       ...windowFrameOptions(process.platform),
       ...windowBackgroundOptions(background),
@@ -134,15 +137,12 @@ export function createWindowManager(options: WindowManagerOptions): WindowManage
       show: false,
       webPreferences,
     });
+    const window = new BrowserWindow(windowOptions);
     windows.set(windowId, window);
-    preferences.set(windowId, webPreferences);
+    preferences.set(windowId, windowOptions.webPreferences ?? webPreferences);
     options.onCreated(window, windowId);
 
-    window.once('ready-to-show', () => {
-      if (saved?.maximized) window.maximize();
-      if (saved?.fullScreen) window.setFullScreen(true);
-      window.show();
-    });
+    window.once('ready-to-show', () => showWindow(window, options.mode, saved));
     for (const event of [
       'resize',
       'move',
