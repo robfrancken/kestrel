@@ -2,7 +2,7 @@ import type { ChildProcess } from 'node:child_process';
 import path from 'node:path';
 import type { Readable } from 'node:stream';
 
-import { suiteError, type SuiteErrorException } from '@suite/contracts';
+import { SECRET_NAME_PATTERN, suiteError, type SuiteErrorException } from '@suite/contracts';
 
 import { killProcessTree, spawnInGroup } from '#core/jobs/process-tree';
 import { redact } from '#core/server/logger';
@@ -23,6 +23,8 @@ export const OUTPUT_CAP = 64 * 1024;
 export const PIPE_GRACE_MS = 500;
 /** The end of stderr given as the error's detail, in characters. */
 const DETAIL_LENGTH = 2048;
+/** Shorter values of secret-named variables aren't credentials, and masking them would blank much of the detail. */
+const SECRET_VALUE_MIN_LENGTH = 4;
 
 export interface RunResult {
   stdout: string;
@@ -38,6 +40,8 @@ export interface RunDeps {
   scrubValues: readonly string[];
   /** Default `killProcessTree`. */
   kill?: (child: ChildProcess) => void;
+  /** The environment the child inherits (see `invocationChildEnvironment`); default `process.env`. */
+  baseEnv?: NodeJS.ProcessEnv;
 }
 
 /**
@@ -52,6 +56,14 @@ export function invocationChildEnvironment(
   const withPath = childEnvironment({ PATH: invocation.pathEnv }, base, platform);
   return childEnvironment(invocationEnvironment(invocation, platform), withPath, platform);
 }
+
+/** The values of the child's variables whose names look secret (an inherited `VAULT_TOKEN`…), which a tool may echo. */
+const secretValues = (env: NodeJS.ProcessEnv): string[] =>
+  Object.entries(env).flatMap(([name, value]) =>
+    value !== undefined && value.length >= SECRET_VALUE_MIN_LENGTH && SECRET_NAME_PATTERN.test(name)
+      ? [value]
+      : [],
+  );
 
 const failure = (
   code: 'TOOL_NOT_FOUND' | 'TOOL_FAILED' | 'TIMEOUT' | 'CANCELLED',
@@ -96,7 +108,8 @@ function errorDetail(
  * Runs `invocation` with `spawnInGroup(program, args, { shell: false, stdio: ['ignore', 'pipe', 'pipe'], cwd, env })`.
  * Resolves on exit 0 with stdout (UTF-8). Rejects, each with `data.phase: 'preConnect'`: TIMEOUT after
  * `timeoutMs`, CANCELLED when `signal` aborts (nothing is spawned if it already has), TOOL_FAILED for stdout over
- * 64 kB or a non-zero exit (detail: the end of stderr, scrubbed), TOOL_NOT_FOUND when the program can't be started.
+ * 64 kB or a non-zero exit (detail: the end of stderr, scrubbed of the output, the scrub values, the variables' values
+ * and the values of the child's secret-named variables), TOOL_NOT_FOUND when the program can't be started.
  * Pipes still open 500 ms after the exit are closed (the tree killed) and what was read is used.
  */
 export function runInvocation(invocation: Invocation, deps: RunDeps): Promise<RunResult> {
@@ -106,13 +119,14 @@ export function runInvocation(invocation: Invocation, deps: RunDeps): Promise<Ru
   const name = path.basename(invocation.program);
   const started = performance.now();
 
+  const env = invocationChildEnvironment(invocation, deps.baseEnv);
   let child: ChildProcess;
   try {
     child = (deps.spawn ?? spawnInGroup)(invocation.program, invocation.args, {
       shell: false,
       stdio: ['ignore', 'pipe', 'pipe'],
       cwd: invocation.cwd,
-      env: invocationChildEnvironment(invocation),
+      env,
     });
   } catch {
     // A synchronous throw (an invalid argument, an unexpected errno): its message can quote the arguments.
@@ -163,7 +177,12 @@ export function runInvocation(invocation: Invocation, deps: RunDeps): Promise<Ru
         resolve({ stdout: stdoutText(), exitCode: 0, durationMs: Math.round(performance.now() - started) });
         return;
       }
-      const secrets = [...outputSecrets(stdoutText()), ...deps.scrubValues, ...Object.values(invocation.env)];
+      const secrets = [
+        ...outputSecrets(stdoutText()),
+        ...deps.scrubValues,
+        ...Object.values(invocation.env),
+        ...secretValues(env),
+      ];
       const detail = errorDetail(stderr, { start: stderrCut, end: pipesClosed }, [...new Set(secrets)]);
       const data = exitSignal === null ? { exitCode: code } : { exitCode: code, signal: exitSignal };
       reject(

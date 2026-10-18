@@ -63,11 +63,18 @@ const invocation = (patch: Partial<Invocation> = {}): Invocation => ({
   ...patch,
 });
 
-function setup(patch: Partial<Invocation> = {}, scrubValues: string[] = []) {
+/** `baseEnv` is what the child inherits: nothing by default, so the runner's own environment can't change a result. */
+function setup(patch: Partial<Invocation> = {}, scrubValues: string[] = [], baseEnv: NodeJS.ProcessEnv = {}) {
   const { child, spawn } = fakeSpawn();
   const kill = vi.fn();
   const controller = new AbortController();
-  const run = runInvocation(invocation(patch), { spawn, kill, signal: controller.signal, scrubValues });
+  const run = runInvocation(invocation(patch), {
+    spawn,
+    kill,
+    signal: controller.signal,
+    scrubValues,
+    baseEnv,
+  });
   // Observed as settled without an unhandled rejection in the meantime.
   const outcome = run.then(
     (result) => ({ ok: true as const, result }),
@@ -99,10 +106,11 @@ afterEach(() => {
 
 describe('runInvocation: spawning', () => {
   it('spawns the program without a shell, stdin closed, in its folder, with its environment', async () => {
-    vi.stubEnv('PGPASSWORD', 'inherited-secret');
-    vi.stubEnv('MYSQL_PWD', 'inherited-secret');
-    vi.stubEnv('SUITE_TEST_INHERITED', 'kept');
-    const { child, spawn, run } = setup();
+    const { child, spawn, run } = setup({}, [], {
+      PGPASSWORD: 'inherited-secret',
+      MYSQL_PWD: 'inherited-secret',
+      SUITE_TEST_INHERITED: 'kept',
+    });
     child.finish(0);
     await run;
 
@@ -370,6 +378,23 @@ describe('runInvocation: failures', () => {
     const error = await rejection(run);
     expect(error.detail).toBe('saw *** and ***\nas *** with *** at ***\nurl postgres://u:[redacted]@h/db\n');
     expectAbsent(error, ['line-secret', 'user-secret', 'env-secret', 'https://vault', 'pw-secret']);
+  });
+
+  // Security review L3: a failing tool can echo what it inherited, such as a vault or cloud credential.
+  it('masks the inherited variables whose names look secret, from 4 characters on', async () => {
+    const { child, run } = setup({}, [], {
+      VAULT_TOKEN: 'hvs.inherited-vault-1',
+      AWS_SECRET_ACCESS_KEY: 'inherited-aws-secret-2',
+      my_db_password: 'inherited-lower-3',
+      GITHUB_TOKEN: 'abc',
+      SUITE_TEST_PLAIN: 'plain-inherited-4',
+    });
+    child.stderr.write('token hvs.inherited-vault-1, key inherited-aws-secret-2, pw inherited-lower-3\n');
+    child.stderr.write('short abc, plain plain-inherited-4\n');
+    child.finish(1);
+    const error = await rejection(run);
+    expect(error.detail).toBe('token ***, key ***, pw ***\nshort abc, plain plain-inherited-4\n');
+    expectAbsent(error, ['hvs.inherited-vault-1', 'inherited-aws-secret-2', 'inherited-lower-3']);
   });
 
   it('masks a value that contains another whole', async () => {
