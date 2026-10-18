@@ -6,7 +6,8 @@ import { t } from './strings';
 // Database 1.x amendment 2: the native dialog that approves a new or changed pre-connect command before its first run
 // (`main.confirmCommand`). Only the core can ask: renderers have no route to `main.*`, so a compromised one can
 // neither show nor answer it. Electron's message boxes are plain text; characters that could hide or reorder what is
-// shown are written escaped, so the box shows exactly what runs. Cancel is the default; only Run approves.
+// shown are written escaped, and each value is quoted, so the box shows exactly what runs. The core refuses to ask
+// for an invocation too long to review (a box doesn't scroll). Cancel is the default; only Run approves.
 
 type ConfirmParams = MainMethods['main.confirmCommand']['params'];
 
@@ -41,22 +42,33 @@ const CANCEL = 1;
  */
 const HIDDEN = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]|(?! )\p{Zs}/gu;
 
-/** `text` with every hidden character written as `\u{XXXX}`. */
-const visible = (text: string): string =>
-  text.replace(
-    HIDDEN,
-    (char) => `\\u{${(char.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}}`,
-  );
+const escaped = (char: string): string =>
+  `\\u{${(char.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}}`;
 
-/** What runs: the program, each argument on its own line, the folder and the user's variables. */
+/** `text` with every hidden character written as `\u{XXXX}`. */
+const visible = (text: string): string => text.replace(HIDDEN, escaped);
+
+/**
+ * A value as one unambiguous double-quoted string: `\` and `"` escaped first (so a typed `\u{0020}` stays apart from
+ * an escaped space), then the hidden characters, then every space of a run of two or more and every leading or
+ * trailing one as `\u{0020}`. The empty value is `""`.
+ */
+function quoted(text: string): string {
+  const shown = visible(text.replace(/[\\"]/g, '\\$&')).replace(/ {2,}|^ +| +$/g, (spaces) =>
+    escaped(' ').repeat(spaces.length),
+  );
+  return `"${shown}"`;
+}
+
+/** What runs: the program, each argument on its own line, the folder and the user's variables, values quoted. */
 function detail(params: ConfirmParams): string {
-  const args = params.args.map((arg) => (arg === '' ? t('preConnect.empty') : visible(arg)));
-  const variables = Object.entries(params.env).map(([name, value]) => `${visible(name)}=${visible(value)}`);
+  const args = params.args.map(quoted);
+  const variables = Object.entries(params.env).map(([name, value]) => `${visible(name)}=${quoted(value)}`);
   const sections = [
     [t('preConnect.detail')],
-    [t('preConnect.program'), visible(params.program)],
+    [t('preConnect.program'), quoted(params.program)],
     ...(args.length > 0 ? [[t('preConnect.arguments'), ...args]] : []),
-    [t('preConnect.folder'), visible(params.cwd)],
+    [t('preConnect.folder'), quoted(params.cwd)],
     ...(variables.length > 0 ? [[t('preConnect.variables'), ...variables]] : []),
   ];
   return sections.map((lines) => lines.join('\n')).join('\n\n');

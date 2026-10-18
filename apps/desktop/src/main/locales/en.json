@@ -33,7 +33,6 @@
   "preConnect.arguments": "Arguments:",
   "preConnect.folder": "Folder:",
   "preConnect.variables": "Environment variables:",
-  "preConnect.empty": "(empty)",
   "preConnect.run": "Run",
   "preConnect.cancel": "Cancel"
 }

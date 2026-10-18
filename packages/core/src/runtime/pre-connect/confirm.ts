@@ -9,13 +9,18 @@ import { invocationHash, type Invocation } from './command';
 // native dialog. Renderers have no route to `main.*`, so a compromised one can neither show nor answer the dialog,
 // and approvals live in a core-only table that no RPC method writes. They are keyed by the invocation hash alone:
 // the user approved exactly that program, those arguments, variables and folder (SUITE_DB_* ties it to the
-// destination). Without a main process nothing is approved, so nothing runs.
+// destination). Without a main process nothing is approved, so nothing runs. A native message box doesn't scroll, so
+// an invocation too long to review is refused before anything is asked.
 
 type ConfirmParams = MainMethods['main.confirmCommand']['params'];
 
 /** The contract's limits on the dialog's context. */
 const CONNECTION_NAME_MAX = 200;
 const DESTINATION_MAX = 1_000;
+
+/** The most the dialog may show: characters and lines of the pieces it lists (see `shownPieces`). */
+const CONFIRM_MAX_CHARACTERS = 2_048;
+const CONFIRM_MAX_LINES = 40;
 
 export interface ConfirmContext {
   connectionName: string;
@@ -38,11 +43,37 @@ const failure = (
 
 const cancelled = () => failure('CANCELLED', 'The pre-connect command was cancelled');
 
+const tooLongToConfirm = (): SuiteErrorException =>
+  suiteError(
+    'INVALID_INPUT',
+    `The pre-connect command is too long to review before it runs (over ${CONFIRM_MAX_CHARACTERS.toLocaleString('en')} characters or ${CONFIRM_MAX_LINES} lines)`,
+    {
+      hint: 'Put the command and its arguments in a script file, and make that the command.',
+      data: { phase: 'preConnect', reason: 'tooLongToConfirm' },
+    },
+  );
+
+/** What main's dialog lists, each on its own line: the program, each argument, the folder and each `NAME=value`. */
+const shownPieces = (invocation: Invocation): string[] => [
+  invocation.program,
+  ...invocation.args,
+  invocation.cwd,
+  ...Object.entries(invocation.env).map(([name, value]) => `${name}=${value}`),
+];
+
+/** Whether the dialog could show all of `invocation` at once (security review M1; the schema allows far more). */
+function reviewable(invocation: Invocation): boolean {
+  const pieces = shownPieces(invocation);
+  const characters = pieces.reduce((sum, piece) => sum + piece.length, 0);
+  return pieces.length <= CONFIRM_MAX_LINES && characters <= CONFIRM_MAX_CHARACTERS;
+}
+
 /**
  * Returns once `invocation` is approved: at once when its hash was approved before, otherwise after the user chose
  * Run in `main.confirmCommand` (which closes when `signal` aborts), and only then stores the hash. Rejects, each with
- * `data.phase: 'preConnect'` and never the arguments or variables: PROMPT_CANCELLED when the user declined,
- * CANCELLED when `signal` aborts, UNSUPPORTED when main can't ask (no main process, or any other failure).
+ * `data.phase: 'preConnect'` and never the arguments or variables: INVALID_INPUT (`data.reason: 'tooLongToConfirm'`)
+ * without asking when the dialog would show over 2,048 characters or 40 lines, PROMPT_CANCELLED when the user
+ * declined, CANCELLED when `signal` aborts, UNSUPPORTED when main can't ask (no main process, or any other failure).
  */
 export async function ensureApproved(
   invocation: Invocation,
@@ -51,6 +82,8 @@ export async function ensureApproved(
 ): Promise<void> {
   const { signal } = context;
   if (signal.aborted) throw cancelled();
+  // Before the approvals: a command no one could review never runs.
+  if (!reviewable(invocation)) throw tooLongToConfirm();
   const hash = invocationHash(invocation);
   if (deps.store.preConnectApprovals.has(hash)) return;
 

@@ -103,7 +103,7 @@ describe('createCommandConfirmer', () => {
       expect(text).not.toMatch(/\{\w+\}/);
   });
 
-  it('lists the program, then each argument on its own line, the folder and the variables as NAME=value', async () => {
+  it('lists the program, then each argument on its own line, the folder and the variables as NAME="value", quoted', async () => {
     const s = setup();
     await s.ask();
     const detail = lines(s.options()?.detail);
@@ -112,21 +112,24 @@ describe('createCommandConfirmer', () => {
     const folder = detail.indexOf(t('preConnect.folder'));
     const variables = detail.indexOf(t('preConnect.variables'));
     expect(program).toBeGreaterThan(-1);
-    expect(detail[program + 1]).toBe('/opt/homebrew/bin/aws');
+    expect(detail[program + 1]).toBe('"/opt/homebrew/bin/aws"');
     expect(args).toBeGreaterThan(program);
-    expect(detail.slice(args + 1, args + 7)).toEqual(params().args);
+    expect(detail.slice(args + 1, args + 7)).toEqual(params().args.map((arg) => `"${arg}"`));
     expect(folder).toBeGreaterThan(args);
-    expect(detail[folder + 1]).toBe('/Users/ada');
+    expect(detail[folder + 1]).toBe('"/Users/ada"');
     expect(variables).toBeGreaterThan(folder);
-    expect(detail.slice(variables + 1, variables + 3)).toEqual(['AWS_PROFILE=prod', 'AWS_REGION=eu-west-1']);
+    expect(detail.slice(variables + 1, variables + 3)).toEqual([
+      'AWS_PROFILE="prod"',
+      'AWS_REGION="eu-west-1"',
+    ]);
   });
 
-  it('shows an empty argument visibly, and leaves out the sections with nothing in them', async () => {
+  it('shows an empty argument as "", and leaves out the sections with nothing in them', async () => {
     const s = setup();
     await s.ask({ args: ['--profile', ''], env: {} });
     const detail = lines(s.options()?.detail);
     const args = detail.indexOf(t('preConnect.arguments'));
-    expect(detail.slice(args + 1, args + 3)).toEqual(['--profile', t('preConnect.empty')]);
+    expect(detail.slice(args + 1, args + 3)).toEqual(['"--profile"', '""']);
     expect(detail).not.toContain(t('preConnect.variables'));
     const bare = setup();
     await bare.ask({ args: [], env: {} });
@@ -153,17 +156,17 @@ describe('createCommandConfirmer', () => {
     const options = s.options();
     const detail = options?.detail ?? '';
     expect(options?.message).toContain('prod\\u{000A}Program: /usr/bin/true');
-    expect(detail).toContain('/tmp/\\u{202E}exe.sh');
+    expect(detail).toContain('"/tmp/\\u{202E}exe.sh"');
     for (const shown of [
-      'safe\\u{0000}',
-      'a\\u{2066}b\\u{2069}',
-      '\\u{200B}zero',
-      'line\\u{2028}break',
-      'tab\\u{0009}here',
-      '\\u{0085}next',
-      'bom\\u{FEFF}',
-      'NAME\\u{202D}=value\\u{000D}\\u{000A}FAKE=1',
-      '/Users/ada/\\u{061C}dir',
+      '"safe\\u{0000}"',
+      '"a\\u{2066}b\\u{2069}"',
+      '"\\u{200B}zero"',
+      '"line\\u{2028}break"',
+      '"tab\\u{0009}here"',
+      '"\\u{0085}next"',
+      '"bom\\u{FEFF}"',
+      'NAME\\u{202D}="value\\u{000D}\\u{000A}FAKE=1"',
+      '"/Users/ada/\\u{061C}dir"',
     ])
       expect(lines(detail)).toContain(shown);
     // Nothing hidden is left: no control character but the detail's own line breaks, no bidi or zero-width one.
@@ -190,17 +193,61 @@ describe('createCommandConfirmer', () => {
     });
     const detail = lines(s.options()?.detail);
     for (const shown of [
-      'vs\\u{FE0F}',
-      'cgj\\u{034F}',
-      'khmer\\u{17B4}\\u{17B5}',
-      'hangul\\u{115F}\\u{1160}\\u{3164}\\u{FFA0}',
-      'nbsp\\u{00A0}x',
-      'ideographic\\u{3000}x',
-      'figure\\u{2007}x',
-      'plain space',
-      'NAME=a\\u{202F}b',
+      '"vs\\u{FE0F}"',
+      '"cgj\\u{034F}"',
+      '"khmer\\u{17B4}\\u{17B5}"',
+      '"hangul\\u{115F}\\u{1160}\\u{3164}\\u{FFA0}"',
+      '"nbsp\\u{00A0}x"',
+      '"ideographic\\u{3000}x"',
+      '"figure\\u{2007}x"',
+      '"plain space"',
+      'NAME="a\\u{202F}b"',
     ])
       expect(detail).toContain(shown);
+  });
+
+  it('shows runs of spaces, edge spaces, quotes and backslashes so no two values look alike', async () => {
+    const values = [
+      '',
+      '(empty)',
+      '""',
+      '\\u{0020}',
+      'a  b',
+      ' lead',
+      'trail ',
+      ' ',
+      'one space',
+      'back\\slash',
+      'say "hi"',
+    ];
+    const s = setup();
+    await s.ask({
+      program: '/opt/my tools/aws',
+      args: values,
+      env: { NAME: '  ', OTHER: 'a"b' },
+      cwd: '/Users/ada/my  folder ',
+    });
+    const detail = lines(s.options()?.detail);
+    const args = detail.indexOf(t('preConnect.arguments'));
+    const shown = detail.slice(args + 1, args + 1 + values.length);
+    expect(shown).toEqual([
+      '""',
+      '"(empty)"',
+      '"\\"\\""',
+      '"\\\\u{0020}"',
+      '"a\\u{0020}\\u{0020}b"',
+      '"\\u{0020}lead"',
+      '"trail\\u{0020}"',
+      '"\\u{0020}"',
+      '"one space"',
+      '"back\\\\slash"',
+      '"say \\"hi\\""',
+    ]);
+    expect(new Set(shown).size).toBe(values.length);
+    expect(detail).toContain('"/opt/my tools/aws"');
+    expect(detail).toContain('"/Users/ada/my\\u{0020}\\u{0020}folder\\u{0020}"');
+    expect(detail).toContain('NAME="\\u{0020}\\u{0020}"');
+    expect(detail).toContain('OTHER="a\\"b"');
   });
 
   it('confirms only when the user chose Run', async () => {

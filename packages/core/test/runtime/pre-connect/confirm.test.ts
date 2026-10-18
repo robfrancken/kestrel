@@ -163,6 +163,50 @@ describe('ensureApproved', () => {
     expect(call?.destination.startsWith('d'.repeat(900))).toBe(true);
   });
 
+  // A native message box doesn't scroll: more than this can't be reviewed (security review M1).
+  it('refuses to ask when the dialog would show over 2,048 characters, counting every piece it shows', async () => {
+    const store = createMemoryStore();
+    const { main, calls } = fakeMain(true);
+    // The program, the folder and `AWS_PROFILE=<value>` count as well as the arguments.
+    const fixed = '/opt/homebrew/bin/aws'.length + '/Users/ada'.length + `AWS_PROFILE=${ENV_CANARY}`.length;
+    const sized = (length: number) =>
+      invocation({ args: [ARG_CANARY, 'a'.repeat(length - fixed - ARG_CANARY.length)] });
+    await ensureApproved(sized(2_048), context(), { store, main });
+    expect(calls).toHaveLength(1);
+    const longValue = invocation({ args: [], env: { AWS_PROFILE: 'v'.repeat(2_048) } });
+    for (const over of [sized(2_049), longValue]) {
+      const error = await failure(ensureApproved(over, context(), { store, main }));
+      expect(error).toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { phase: 'preConnect', reason: 'tooLongToConfirm' },
+      });
+      expect(error.hint).toMatch(/script/);
+      expectNoCommandIn(error);
+      expect(store.preConnectApprovals.has(invocationHash(over))).toBe(false);
+    }
+    expect(calls).toHaveLength(1);
+  });
+
+  it('refuses to ask when the dialog would show over 40 lines: the program, the folder, each argument and variable', async () => {
+    const store = createMemoryStore();
+    const { main, calls } = fakeMain(true);
+    const args = (n: number) => Array.from({ length: n }, (_, at) => `a${at}`);
+    const variables = (n: number) =>
+      Object.fromEntries(Array.from({ length: n }, (_, at) => [`V${at}`, 'x']));
+    // 2 + 37 arguments + 1 variable, and 2 + 38 variables: 40 lines each.
+    await ensureApproved(invocation({ args: args(37) }), context(), { store, main });
+    await ensureApproved(invocation({ args: [], env: variables(38) }), context(), { store, main });
+    expect(calls).toHaveLength(2);
+    for (const over of [invocation({ args: args(38) }), invocation({ args: [], env: variables(39) })]) {
+      const error = await failure(ensureApproved(over, context(), { store, main }));
+      expect(error).toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { phase: 'preConnect', reason: 'tooLongToConfirm' },
+      });
+    }
+    expect(calls).toHaveLength(2);
+  });
+
   it('declined: PROMPT_CANCELLED with the phase, nothing stored, and the next run asks again', async () => {
     const store = createMemoryStore();
     const { main, calls } = fakeMain(false);
