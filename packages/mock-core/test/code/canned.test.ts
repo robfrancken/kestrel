@@ -159,11 +159,15 @@ describe('the other lens runs', () => {
     expect(statusCodes(events).at(-1)).toBe('status:complete');
   });
 
-  it('adds the facts to the C3 showcase, and a hidden password to its user', () => {
+  it('adds the facts to the C3 showcase, its SQL unchanged, and a hidden password to its user', () => {
     const events = eventsFor('User::latest()->first();', {
       facts: { connection: 'pgsql', driver: 'pgsql', database: 'shop' },
     });
-    expect(queries(events)).toHaveLength(3);
+    expect(queries(events).map((q) => q.sql)).toEqual([
+      'select * from `users` order by `created_at` desc limit 1',
+      'select * from `posts` where `posts`.`user_id` in (?)',
+      'select count(*) as aggregate from `orders` where `user_id` = ? and `total` > ?',
+    ]);
     for (const query of queries(events)) {
       expect(query).toMatchObject({
         connection: 'pgsql',
@@ -172,7 +176,6 @@ describe('the other lens runs', () => {
         origin: { file: 'code://users', line: 1 },
         scratchpadLine: 1,
       });
-      expect(query.sql).not.toContain('`');
     }
     const result = events.find((e) => e.type === 'result');
     if (result?.type !== 'result' || result.node.type !== 'model') throw new Error('expected a model');

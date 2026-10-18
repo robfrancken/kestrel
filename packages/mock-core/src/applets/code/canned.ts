@@ -193,29 +193,17 @@ function query(
   return { type: 'query', sql, bindings, timeMs, ...facts, origin, scratchpadLine, rows: null };
 }
 
+/**
+ * C3's showcase, its SQL unchanged (the renderer's tests pin it) and with the facts of the run's connection added.
+ */
 function showcase(ctx: CannedContext): CodeRunEvent[] {
-  const q = quoter(ctx.facts.driver);
   const origin = { file: `code://${ctx.name}`, line: 1 };
   return [
+    query(ctx.facts, 'select * from `users` order by `created_at` desc limit 1', [], 1.42, origin, 1),
+    query(ctx.facts, 'select * from `posts` where `posts`.`user_id` in (?)', [42], 0.87, origin, 1),
     query(
       ctx.facts,
-      `select * from ${q('users')} order by ${q('created_at')} desc limit 1`,
-      [],
-      1.42,
-      origin,
-      1,
-    ),
-    query(
-      ctx.facts,
-      `select * from ${q('posts')} where ${q('posts', 'user_id')} in (?)`,
-      [42],
-      0.87,
-      origin,
-      1,
-    ),
-    query(
-      ctx.facts,
-      `select count(*) as aggregate from ${q('orders')} where ${q('user_id')} = ? and ${q('total')} > ?`,
+      'select count(*) as aggregate from `orders` where `user_id` = ? and `total` > ?',
       [42, 100],
       0.65,
       origin,
