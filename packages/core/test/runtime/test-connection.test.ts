@@ -67,6 +67,8 @@ function setup(options: SetupOptions = {}) {
   /** Who each connect signed in as, and every statement the test sessions were sent. */
   const signIns: { user: string | null; password: string | null }[] = [];
   const sent: string[] = [];
+  /** Whether each connect asked the driver for a read-only session. */
+  const readOnlyConnects: boolean[] = [];
   const descriptor: DriverDescriptor = {
     ...fake.descriptor,
     createDialect: (server) => ({
@@ -75,6 +77,7 @@ function setup(options: SetupOptions = {}) {
     }),
     async connect(params, signal) {
       signIns.push({ user: params.user, password: params.password });
+      readOnlyConnects.push(params.readOnly);
       const driver = await fake.descriptor.connect(params, signal);
       const execute = driver.execute.bind(driver);
       driver.execute = (sql, opts) => {
@@ -119,9 +122,10 @@ function setup(options: SetupOptions = {}) {
     egress: createEgressGate({ sink: memoryLedgerSink() }),
     applicationName: 'App',
     main,
+    events,
     preConnect: { spawn: command.spawn, kill: command.kill, build: buildDeps() },
   });
-  return { fake, store, ssh, tester, signIns, sent, command, confirmations };
+  return { fake, store, ssh, tester, signIns, sent, readOnlyConnects, events, command, confirmations };
 }
 
 const shape = (steps: { step: string; status: string; hop?: number }[]) =>
@@ -366,6 +370,68 @@ describe('connections.test: startup SQL (CONN-11)', () => {
     );
     expect(result.ok).toBe(false);
     expect(shape(result.steps).slice(-2)).toEqual(['startup:error', 'ready:skipped']);
+  });
+
+  // Security review L1: the draft comes from the renderer, so it can't lower a saved connection's level.
+  it('keeps a saved readOnly connection read-only when its draft says off, re-applying after each statement', async () => {
+    const env = setup({ engine: 'postgres' });
+    env.store.connections.save(connectionConfig({ engine: 'postgres', safeMode: 'readOnly' }));
+    const result = await env.tester.test(
+      draftOf({ id: 'conn-1', engine: 'postgres', startupSql: STARTUP, safeMode: 'off' }),
+      windowA,
+    );
+    expect(result.ok).toBe(true);
+    expect(env.readOnlyConnects).toEqual([true]);
+    const readOnly = 'SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY';
+    expect(env.sent).toEqual(["SET TIME ZONE 'UTC'", readOnly, 'SELECT 1 AS a', readOnly]);
+  });
+
+  it("keeps a saved connection read-only by its environment's default level too", async () => {
+    const env = setup({ engine: 'postgres' });
+    env.store.connections.save(connectionConfig({ engine: 'postgres', environment: 'production' }));
+    env.store.settings.set('safety.defaultLevels', {
+      ...env.store.settings.get()['safety.defaultLevels'],
+      production: 'readOnly',
+    });
+    await env.tester.test(
+      draftOf({ id: 'conn-1', engine: 'postgres', startupSql: STARTUP, environment: 'development' }),
+      windowA,
+    );
+    expect(env.readOnlyConnects).toEqual([true]);
+  });
+
+  it("logs a saved connection's startup statements and read-only re-applies to its console, as session test", async () => {
+    const env = setup({ engine: 'postgres' });
+    env.store.connections.save(connectionConfig({ engine: 'postgres', safeMode: 'readOnly' }));
+    await env.tester.test(draftOf({ id: 'conn-1', engine: 'postgres', startupSql: STARTUP }), windowA);
+    const readOnly = 'SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY';
+    const entries = env.events.of('console.entry');
+    expect(entries.every((entry) => entry.to === 'all')).toBe(true);
+    expect(entries.map((entry) => entry.payload)).toMatchObject([
+      {
+        connectionId: 'conn-1',
+        sessionKey: 'test',
+        origin: 'startup',
+        sql: "SET TIME ZONE 'UTC'",
+        status: 'ok',
+      },
+      { connectionId: 'conn-1', sessionKey: 'test', origin: 'app', sql: readOnly, status: 'ok' },
+      { connectionId: 'conn-1', sessionKey: 'test', origin: 'startup', sql: 'SELECT 1 AS a', status: 'ok' },
+      { connectionId: 'conn-1', sessionKey: 'test', origin: 'app', sql: readOnly, status: 'ok' },
+    ]);
+  });
+
+  it('logs nothing for an unsaved draft, or one whose connection is gone: there is no console to log to', async () => {
+    const env = setup();
+    await env.tester.test(draftOf({ startupSql: STARTUP }), windowA);
+    await env.tester.test(draftOf({ id: 'deleted', startupSql: STARTUP }), windowA);
+    expect(env.sent).toEqual([
+      "SET TIME ZONE 'UTC'",
+      'SELECT 1 AS a',
+      "SET TIME ZONE 'UTC'",
+      'SELECT 1 AS a',
+    ]);
+    expect(env.events.of('console.entry')).toEqual([]);
   });
 
   it('sends no read-only statements for a draft that is not readOnly', async () => {

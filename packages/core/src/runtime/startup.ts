@@ -26,7 +26,7 @@ import { readOnlyStatements } from './session-read-only';
 // Startup SQL (database 1.x §7.1, §7.3, CONN-11). Every driver session the runtime opens comes from the opener here:
 // meta, browse, each tab's and job's, and each transparent reconnect of them. The query runner's short-lived cancel
 // connection doesn't: it connects from `connector.params` directly. Test connection runs a draft's startup SQL with
-// the same runner, checked by the startup rule itself and logged nowhere.
+// the same runner, checked by the startup rule itself, and logs it to a saved connection's console as session `test`.
 
 /** More rows than this from one startup statement fails the session's open (§7.1). */
 export const STARTUP_MAX_ROWS = 1_000;
@@ -91,6 +91,12 @@ export type StartupEntry = Pick<
   ConsoleEntry,
   'origin' | 'sql' | 'startedAt' | 'durationMs' | 'status' | 'rowCount' | 'rowsAffected' | 'error'
 >;
+
+/** Records each startup statement (and each re-apply after it) as one `console.entry` of a connection's session. */
+export const startupRecorder =
+  (events: EventBus, connectionId: string, sessionKey: string) =>
+  (entry: StartupEntry): void =>
+    events.broadcast('console.entry', { id: randomUUID(), connectionId, sessionKey, ...entry });
 
 /** Throws unless `statement` may run; the runner numbers its error. */
 export type StartupCheck = (statement: StatementSummary) => Promise<void> | void;
@@ -235,13 +241,6 @@ export async function runStartupSql(
  */
 export function createSessionOpener(deps: SessionOpenerDeps): SessionOpener {
   const { config, descriptor, store, safety, events } = deps;
-  const record = (key: InternalSessionKey, entry: StartupEntry) =>
-    events.broadcast('console.entry', {
-      id: randomUUID(),
-      connectionId: config.id,
-      sessionKey: key,
-      ...entry,
-    });
 
   /** The gate's verdict for the session `key` opens; anything but `allowed` is a refusal. */
   const admit =
@@ -268,7 +267,7 @@ export function createSessionOpener(deps: SessionOpenerDeps): SessionOpener {
         check: admit(key),
         timeoutSeconds: store.settings.get()['connections.connectTimeoutSeconds'],
         signal,
-        record: (entry) => record(key, entry),
+        record: startupRecorder(events, config.id, key),
         // Logged like the managed session's own switch (managed-session.ts followReadOnly).
         afterEach: reapplyReadOnly(config.engine, () => deps.readOnly(), openedReadOnly),
         ...(deps.now ? { now: deps.now } : {}),

@@ -14,7 +14,7 @@ import type { EgressGate } from '@suite/egress';
 import type { SshTunnel } from '@suite/ssh';
 
 import { connectionOwner, EGRESS_REASONS, endpointRules, oneOffGrant } from '../egress';
-import type { DriverRegistry, MainClient, OriginPort } from '../services';
+import type { DriverRegistry, EventBus, MainClient, OriginPort } from '../services';
 import type { AppStore } from '../store/types';
 import { createTunnelOpener } from './tunnel';
 import { effectiveLevel } from './levels';
@@ -23,7 +23,7 @@ import { maskError, preConnectRunDeps, runPreConnectCommand, type PreConnectSeam
 import type { PromptManager } from './prompts';
 import type { RuntimeSecretBroker } from './secrets';
 import type { SshApi } from './ssh-api';
-import { reapplyReadOnly, runStartupSql, startupRule } from './startup';
+import { reapplyReadOnly, runStartupSql, startupRecorder, startupRule } from './startup';
 
 export interface ConnectionTesterDeps {
   store: AppStore;
@@ -35,6 +35,8 @@ export interface ConnectionTesterDeps {
   applicationName: string;
   /** Main's native dialog, which approves a new or changed pre-connect command (database 1.x amendment 2). */
   main: MainClient;
+  /** For a saved connection's startup statements, logged to its console. */
+  events: EventBus;
   readFile?: (path: string) => Promise<string>;
   /** Test seams for the pre-connect command. */
   preConnect?: PreConnectSeams;
@@ -76,8 +78,11 @@ const statementCount = (n: number): string => (n === 1 ? '1 statement' : `${n} s
  *
  * Database 1.x §7.1: a draft's pre-connect command runs first, as step `preConnect` (confirmed like an opening's;
  * its message is the resolved path), and its output signs this test in; the startup SQL runs after auth, as step
- * `startup`, checked by the startup rule itself (an unsaved draft has no stored connection for the gate) and logged
- * nowhere. A draft without them reports neither step.
+ * `startup`, checked by the startup rule itself (an unsaved draft has no stored connection for the gate). A saved
+ * connection's test logs each statement to that connection's console as session `test`, like a session's open; an
+ * unsaved draft's logs nothing (there's no console to log to). A draft without them reports neither step. The draft
+ * comes from the renderer, so a saved connection's test is read-only when either the draft's level or the stored one
+ * is.
  */
 export function createConnectionTester(deps: ConnectionTesterDeps) {
   const { store, secrets, drivers } = deps;
@@ -200,7 +205,12 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
           }
         }
 
-        const readOnly = effectiveLevel(draft, store.settings.get()).level === 'readOnly';
+        const settings = store.settings.get();
+        const saved = draft.id === undefined ? null : store.connections.get(draft.id);
+        // The stricter of the draft's level and the saved connection's: a draft can't lower it.
+        const readOnly = [draft, saved].some(
+          (config) => config !== null && effectiveLevel(config, settings).level === 'readOnly',
+        );
         const started = performance.now();
         if (!tunnel) grant.allow(endpointRules(draft, descriptor.info.defaultPort), EGRESS_REASONS.database);
         try {
@@ -212,7 +222,7 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
               password,
               endpoint: tunnel ? { host: tunnel.localHost, port: tunnel.localPort } : null,
               readOnly,
-              settings: store.settings.get(),
+              settings,
               applicationName: deps.applicationName,
               readFile,
               socketFactory: () => deps.egress.socket(grant.purpose(EGRESS_REASONS.database)),
@@ -244,8 +254,9 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
             const count = await runStartupSql(session, startupSql, {
               dialect,
               check: startupRule(dialect),
-              timeoutSeconds: store.settings.get()['connections.connectTimeoutSeconds'],
+              timeoutSeconds: settings['connections.connectTimeoutSeconds'],
               signal: cancel,
+              ...(saved ? { record: startupRecorder(deps.events, saved.id, 'test') } : {}),
               // The session connected read-only (above): keep it so between statements, like the opener does.
               ...(readOnly ? { afterEach: reapplyReadOnly(draft.engine, () => true, true) } : {}),
             });
