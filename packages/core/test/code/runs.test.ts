@@ -1,160 +1,27 @@
-import { PassThrough } from 'node:stream';
-
 import { suiteError, type CodeRunEvent, type CodeRunLevel, type RiskClass } from '@suite/contracts';
 import { describe, expect, it, vi } from 'vitest';
 
 import { previewHash } from '#core/applets/code/approval';
 import type { RunRecord } from '#core/applets/code/records';
-import { createCodeRuns, type CodeRunsDeps, type Runners } from '#core/applets/code/runs';
-import { RunnerStartError, type Runner, type RunnerProcess } from '#core/applets/code/runners/types';
+import { RunnerStartError } from '#core/applets/code/runners/types';
 import { CODE_RUN_LIMITS } from '#core/applets/code/script';
-import { targetIdentity, type RunPlan } from '#core/applets/code/targets';
-import { silentLogger } from '#core/server/logger';
-import type { CoreServices, OriginPort } from '#core/services';
-import { createMemoryStore } from '#core/store/memory';
+import { targetIdentity } from '#core/applets/code/targets';
+import {
+  DELETE_ONE,
+  endWith,
+  fakeProcess,
+  localPlan,
+  params,
+  PROJECT_PLAN,
+  scriptOptions,
+  setup,
+  signal,
+  W1,
+  W2,
+} from './fake-runs';
 import { realLadder, type ConfirmRequest } from './ladder';
 
 // The run manager (run-code design §3.1, §10) with fake runners: event order, outcomes, output, cancel and timeout.
-
-const W1 = { id: 1 } as unknown as OriginPort;
-const W2 = { id: 2 } as unknown as OriginPort;
-
-interface FakeProcess extends RunnerProcess {
-  script: Promise<string>;
-  /** Writes a framed event with the run's marker. */
-  emit(event: CodeRunEvent | Record<string, unknown>): Promise<void>;
-  out(text: string, stream?: 'stdout' | 'stderr'): void;
-  exit(code: number | null, signal?: string | null): void;
-  killed: boolean;
-}
-
-function fakeProcess(): FakeProcess {
-  const stdin = new PassThrough();
-  const stdout = new PassThrough();
-  const stderr = new PassThrough();
-  let resolveExit: (value: { code: number | null; signal: string | null }) => void = () => undefined;
-  const exited = new Promise<{ code: number | null; signal: string | null }>(
-    (resolve) => (resolveExit = resolve),
-  );
-  const script = new Promise<string>((resolve) => {
-    let text = '';
-    stdin.on('data', (chunk: Buffer) => (text += chunk.toString()));
-    stdin.on('end', () => resolve(text));
-  });
-  const marker = script.then((text) => {
-    const options = [...text.matchAll(/base64_decode\('([^']*)'\)/g)][2]?.[1] ?? '';
-    return (JSON.parse(Buffer.from(options, 'base64').toString()) as { marker: string }).marker;
-  });
-  const process: FakeProcess = {
-    stdin,
-    stdout,
-    stderr,
-    exited,
-    script,
-    killed: false,
-    async emit(event) {
-      stdout.write(`\x1e${await marker}\x1f${JSON.stringify(event)}\n`);
-    },
-    out(text, stream = 'stdout') {
-      (stream === 'stdout' ? stdout : stderr).write(text);
-    },
-    exit(code, signal = null) {
-      stdout.end();
-      stderr.end();
-      resolveExit({ code, signal });
-    },
-    kill: vi.fn(() => {
-      process.killed = true;
-      process.exit(null, 'SIGKILL');
-      return Promise.resolve();
-    }),
-  };
-  return process;
-}
-
-const localPlan = (extra: Partial<RunPlan> = {}): RunPlan => ({
-  target: { kind: 'local', binary: 'php', cwd: '/tmp' },
-  root: null,
-  protection: null,
-  label: 'local',
-  scratchpadName: 'scratchpad',
-  php: { version: '8.3.0' },
-  ...extra,
-});
-
-function setup(
-  opts: {
-    plan?: RunPlan;
-    start?: Runner['start'];
-    approve?: () => Promise<{ approvalId: string }>;
-    protection?: CodeRunsDeps['protection'];
-  } = {},
-) {
-  const store = createMemoryStore();
-  const sent: Array<{ origin: OriginPort; event: string; payload: unknown }> = [];
-  const services = {
-    store,
-    logger: silentLogger,
-    events: {
-      broadcast: vi.fn(),
-      toOrigin: (origin: OriginPort, event: string, payload: unknown) =>
-        sent.push({ origin, event, payload }),
-    },
-  } as unknown as CoreServices;
-  const processes: FakeProcess[] = [];
-  const start = vi.fn(
-    opts.start ??
-      (() => {
-        const process = fakeProcess();
-        processes.push(process);
-        return Promise.resolve(process);
-      }),
-  );
-  const runner = { kind: 'local', start } as unknown as Runner;
-  const runners = { local: runner, server: runner, docker: runner } as unknown as Runners;
-  const approve = vi.fn(opts.approve ?? (() => Promise.resolve({ approvalId: 'apr_1' })));
-  const registerPreview = vi.fn(() => ({ previewId: 'prv_1' }));
-  const runs = createCodeRuns({
-    services,
-    protection: opts.protection ?? {
-      requireApproval: approve,
-      registerPreview,
-      effective: () => Promise.resolve({ protected: true }) as never,
-    },
-    runners,
-    plan: () => Promise.resolve(opts.plan ?? localPlan()),
-    flushMs: 5,
-    graceMs: 0,
-  });
-  const eventsOf = (runId: string) =>
-    sent
-      .filter((e) => (e.payload as { runId: string }).runId === runId)
-      .map((e) => (e.event === 'code.run.event' ? (e.payload as { event: CodeRunEvent }).event : e.payload));
-  const finished = async (runId: string) => {
-    await vi.waitFor(() => expect(sent.some((e) => e.event === 'code.run.finished')).toBe(true), {
-      timeout: 4000,
-    });
-    return sent.find(
-      (e) => e.event === 'code.run.finished' && (e.payload as { runId: string }).runId === runId,
-    )?.payload as { outcome: string; php: unknown; durationMs: number };
-  };
-  const nextProcess = async () => {
-    await vi.waitFor(() => expect(processes.length).toBeGreaterThan(0));
-    return processes.shift() as FakeProcess;
-  };
-  return { store, sent, runs, start, approve, registerPreview, eventsOf, finished, nextProcess };
-}
-
-const params = { code: 'User::count()', rollback: false };
-const signal = new AbortController().signal;
-
-/** The run options the built script hands the loader. */
-async function scriptOptions(process: FakeProcess): Promise<Record<string, unknown>> {
-  const script = await process.script;
-  return JSON.parse(
-    Buffer.from([...script.matchAll(/base64_decode\('([^']*)'\)/g)][2]?.[1] ?? '', 'base64').toString(),
-  ) as Record<string, unknown>;
-}
 
 describe('code runs', () => {
   it('answers with the run id before any event, then streams events and finishes last', async () => {
@@ -438,19 +305,6 @@ describe('code run levels', () => {
     }
   });
 });
-
-const PROJECT_PLAN = (context: { projectId: string; environmentKey: string }, extra: Partial<RunPlan> = {}) =>
-  localPlan({ protection: context, label: `shop · ${context.environmentKey} (local /tmp)`, ...extra });
-
-/** Ends a fake run with a writes event and complete. */
-async function endWith(process: FakeProcess, items: unknown[] = []): Promise<void> {
-  await process.emit({ type: 'status', code: 'started', detail: '8.3.0' });
-  await process.emit({ type: 'writes', items });
-  await process.emit({ type: 'status', code: 'complete' });
-  process.exit(0);
-}
-
-const DELETE_ONE = { connection: 'sqlite', operation: 'delete', table: 'users', statements: 1, rows: 1 };
 
 // Query-lens design §5.13 as amended (Review Focus 4, the run half), through F3's real requireApproval with the
 // default policy: the level picks the class, and a danger finding makes it destructive in a protected environment.
