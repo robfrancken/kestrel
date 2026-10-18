@@ -1,0 +1,70 @@
+import { constants, type Stats } from 'node:fs';
+import { open } from 'node:fs/promises';
+import path from 'node:path';
+
+import { isSuiteError, SQL_FILE_MAX_BYTES, type SqlFileRead } from '@suite/contracts';
+
+import type { CorePaths } from '../services';
+import { decode } from './encoding';
+import { fileError, invalidFile } from './errors';
+import { sha256, type HashCache } from './hash-cache';
+import { resolveSqlFile } from './paths';
+
+// Database 1.x §6.3: reading a SQL file.
+
+const MAX_MB = SQL_FILE_MAX_BYTES / 1024 / 1024;
+
+/**
+ * Reads a regular file of at most SQL_FILE_MAX_BYTES. Opened without blocking (a FIFO would wait for a writer) and
+ * checked on the open handle, so a folder, device or FIFO is refused unread and a file that grows is cut off.
+ */
+async function readBytes(real: string, name: string): Promise<{ bytes: Uint8Array; info: Stats }> {
+  const handle = await open(real, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+  try {
+    const info = await handle.stat();
+    if (!info.isFile()) throw invalidFile('notAFile', `${name} is not a file`);
+    const tooLarge = () =>
+      invalidFile('tooLarge', `${name} is over ${MAX_MB} MB`, 'Use Query → Run SQL file for files this large');
+    if (info.size > SQL_FILE_MAX_BYTES) throw tooLarge();
+    const buffer = Buffer.alloc(Math.min(info.size, SQL_FILE_MAX_BYTES) + 1);
+    let total = 0;
+    for (;;) {
+      const { bytesRead } = await handle.read(buffer, total, buffer.length - total, total);
+      if (bytesRead === 0) break;
+      total += bytesRead;
+      if (total > SQL_FILE_MAX_BYTES) throw tooLarge();
+      if (total === buffer.length) break;
+    }
+    return { bytes: new Uint8Array(buffer.buffer, buffer.byteOffset, total), info };
+  } finally {
+    await handle.close();
+  }
+}
+
+export async function readSqlFile(
+  input: string,
+  deps: { paths: CorePaths; hashes: HashCache },
+): Promise<SqlFileRead> {
+  const { path: file, real } = await resolveSqlFile(input, deps.paths);
+  const name = path.basename(file);
+  let read: { bytes: Uint8Array; info: Stats };
+  try {
+    read = await readBytes(real, name);
+  } catch (error) {
+    throw isSuiteError(error) ? error : fileError(error, file, 'read');
+  }
+  const decoded = decode(read.bytes);
+  if ('reason' in decoded)
+    throw decoded.reason === 'binary'
+      ? invalidFile('binary', `${name} is not a text file`)
+      : invalidFile('encoding', `${name} is not UTF-8 or UTF-16 text`);
+  const hash = sha256(read.bytes);
+  deps.hashes.remember(real, read.info, hash);
+  return {
+    path: file,
+    ...decoded,
+    hash,
+    size: read.bytes.length,
+    modifiedAt: read.info.mtime.toISOString(),
+  };
+}
