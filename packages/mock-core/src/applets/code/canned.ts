@@ -6,6 +6,7 @@ import type {
   CodeWrite,
 } from '@suite/contracts';
 
+import { quoteIdentifier, type MockEngine } from '#mock-core/fixtures/engines';
 import { FAKE_PHP } from './fixtures';
 
 // The script a mock run plays, picked from the code's text so tests and dev:web can show every event kind
@@ -80,11 +81,11 @@ const lineAt = (code: string, index: number): number => code.slice(0, index).spl
 
 const isMysqlDriver = (driver: string): boolean => driver === 'mysql' || driver === 'mariadb';
 
-/** An identifier quoted as Laravel's grammar for the driver quotes it. */
-const quoter =
-  (driver: string) =>
-  (...names: string[]): string =>
-    names.map((name) => (isMysqlDriver(driver) ? `\`${name}\`` : `"${name}"`)).join('.');
+/** An identifier quoted as Laravel's grammar for the driver quotes it (the dialect's quoting, quotes doubled). */
+const quoter = (driver: string) => {
+  const engine: MockEngine = driver === 'pgsql' ? 'postgres' : isMysqlDriver(driver) ? 'mysql' : 'sqlite';
+  return (...names: string[]): string => names.map((name) => quoteIdentifier(engine, name)).join('.');
+};
 
 const VENDOR_FRAME = {
   file: 'vendor/laravel/framework/src/Illuminate/Container/BoundMethod.php',

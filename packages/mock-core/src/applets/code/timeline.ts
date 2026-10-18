@@ -5,9 +5,10 @@ import {
   type TimelineOutcome,
 } from '@suite/contracts';
 
-import { appendTimeline } from '#mock-core/runtime/timeline';
 import type { MockState } from '#mock-core/runtime/state';
+import { appendTimeline, type TimelineInput } from '#mock-core/runtime/timeline';
 import type { RunRecord } from './apply';
+import { queryCounts } from './history';
 
 // The code applet's run audit in the Project timeline (query-lens amendment 4; C6b plan, Task 6): every run in a
 // protected environment, and every Dry run and Apply, of a Project environment. The timeline only appends, so a run
@@ -39,8 +40,8 @@ const TIMELINE_OUTCOMES: Record<CodeRunOutcome, TimelineOutcome> = {
 };
 
 /** A run's entry data: unfinished while its outcome is null. */
-export function timelineData(run: RunRecord): CodeTimelineData {
-  const queries = run.events.flatMap((e) => (e.type === 'query' ? [e] : []));
+function timelineData(run: RunRecord): CodeTimelineData {
+  const { count, totalMs } = queryCounts(run.events);
   return {
     runId: run.runId,
     level: run.level,
@@ -50,10 +51,7 @@ export function timelineData(run: RunRecord): CodeTimelineData {
     approvalId: run.approvalId,
     durationMs: run.durationMs,
     lintRules: run.lintRules,
-    queries:
-      run.outcome === null
-        ? null
-        : { count: queries.length, totalMs: queries.reduce((sum, q) => sum + q.timeMs, 0) },
+    queries: run.outcome === null ? null : { count, totalMs },
     writes: run.writes,
     applyOf: run.applyOf,
     php: run.php,
@@ -62,23 +60,30 @@ export function timelineData(run: RunRecord): CodeTimelineData {
   };
 }
 
+/** The run's entry as it stands; null for a run the timeline doesn't record. */
+export function timelineEntry(run: RunRecord): TimelineInput | null {
+  if (!recorded(run)) return null;
+  return {
+    projectId: run.context.projectId,
+    environmentKey: run.context.environmentKey,
+    applet: 'code',
+    kind: 'codeRun',
+    outcome: run.outcome === null ? null : TIMELINE_OUTCOMES[run.outcome],
+    summary: `${run.level} · ${run.scratchpadName}`,
+    targetRef: run.runId,
+    rung: null,
+    rungSource: null,
+    link: null,
+    data: { ...timelineData(run) },
+  };
+}
+
 /** Appends the run's entry: called when it starts and again when it finishes. */
 export function recordTimeline(mock: MockState, run: RunRecord): void {
-  if (!recorded(run)) return;
+  const entry = timelineEntry(run);
+  if (!entry) return;
   try {
-    appendTimeline(mock, {
-      projectId: run.context.projectId,
-      environmentKey: run.context.environmentKey,
-      applet: 'code',
-      kind: 'codeRun',
-      outcome: run.outcome === null ? null : TIMELINE_OUTCOMES[run.outcome],
-      summary: `${run.level} · ${run.scratchpadName}`,
-      targetRef: run.runId,
-      rung: null,
-      rungSource: null,
-      link: null,
-      data: { ...timelineData(run) },
-    });
+    appendTimeline(mock, entry);
   } catch {
     // As the approval recorder: recording never fails a run (the Project may have gone meanwhile).
   }

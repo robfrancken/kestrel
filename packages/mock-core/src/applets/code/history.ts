@@ -58,7 +58,8 @@ function liveRuns(mock: MockState): StoredRun[] {
   return history.runs;
 }
 
-const PEM = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g;
+/** A PEM private key, or the rest of the text after an unterminated one (as @suite/ssh's redactor). */
+const PEM = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)/g;
 const hasPem = (text: string): boolean => new RegExp(PEM.source).test(text);
 const redacted = (reason: 'key' | 'hidden' | 'pattern'): CodeValueNode => ({ type: 'redacted', reason });
 const secretKey = (key: string | number): boolean =>
@@ -141,7 +142,7 @@ function withoutValues(events: readonly CodeRunEvent[]): CodeRunEvent[] {
   });
 }
 
-function queryCounts(events: readonly CodeRunEvent[]): CodeRunSummary['queries'] {
+export function queryCounts(events: readonly CodeRunEvent[]): CodeRunSummary['queries'] {
   const queries = events.flatMap((e) => (e.type === 'query' ? [e] : []));
   return {
     count: queries.length,

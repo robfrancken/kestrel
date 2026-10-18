@@ -5,7 +5,7 @@ import type { MockState } from '#mock-core/runtime/state';
 import type { RunRecord } from './apply';
 import { keepRun, storedRecord } from './history';
 import { linkScratchpad } from './scratchpads';
-import { timelineData } from './timeline';
+import { timelineEntry } from './timeline';
 
 // The code applet's fixtures (run-code design §7 "Mock core"): the PHP the fake detector finds, what each fake folder
 // holds for code.detect, code.classNames and the shared list, and the `code` scenario's scratchpads, run history and
@@ -284,25 +284,9 @@ export function seedCodeRuns(mock: MockState): void {
   if (!mock.projectRecords.has(PROJECT_IDS.shop)) return;
   productionRuns(mock).forEach((run, index) => {
     const id = `tl_seed_code_${index + 1}`;
-    if (mock.timeline.some((row) => row.event.id === id)) return;
-    mock.timeline.push({
-      seq: ++mock.timelineSeq,
-      event: {
-        id,
-        projectId: PROJECT_IDS.shop,
-        environmentKey: 'production',
-        applet: 'code',
-        kind: 'codeRun',
-        outcome: 'ok',
-        summary: `${run.level} · ${run.scratchpadName}`,
-        targetRef: run.runId,
-        actor: { kind: 'user' },
-        rung: null,
-        rungSource: null,
-        at: new Date(run.startedAt).toISOString(),
-        link: null,
-        data: { ...timelineData(run) },
-      },
-    });
+    const entry = timelineEntry(run);
+    if (!entry || mock.timeline.some((row) => row.event.id === id)) return;
+    const at = new Date(run.startedAt).toISOString();
+    mock.timeline.push({ seq: ++mock.timelineSeq, event: { ...entry, id, at, actor: { kind: 'user' } } });
   });
 }

@@ -181,3 +181,14 @@ describe('the other lens runs', () => {
     expect(password?.type === 'string' && password.value).toMatch(/^\$2y\$12\$/);
   });
 });
+
+describe('quoting', () => {
+  it('doubles quote characters in a table name taken from the code', () => {
+    const [mysql] = queries(
+      eventsFor("DB::table('a`b')->delete();", {
+        facts: { connection: 'mysql', driver: 'mysql', database: 'shop' },
+      }),
+    );
+    expect(mysql?.sql).toBe('delete from `a``b` where `id` = ?');
+  });
+});
