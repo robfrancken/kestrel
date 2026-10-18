@@ -10,6 +10,7 @@ import { createCodeRuns } from '#core/applets/code/runs';
 import { dockerRunner } from '#core/applets/code/runners/docker';
 import { localRunner } from '#core/applets/code/runners/local';
 import { createServerRunner } from '#core/applets/code/runners/server';
+import { shellQuote } from '#core/applets/code/runners/types';
 import type { RunPlan } from '#core/applets/code/targets';
 import { runtimeInternals } from '#core/runtime/internals';
 import type { CoreServices, OriginPort } from '#core/services';
@@ -125,7 +126,7 @@ async function remotePhp(t: TestCore & { serverId: string }): Promise<string> {
     id: -1,
   } as unknown as OriginPort);
   try {
-    return (await session.exec(`pgrep -u ${SSH_USER} -x php || true`)).stdout.trim();
+    return (await session.exec(`pgrep -u ${shellQuote(SSH_USER)} -x php || true`)).stdout.trim();
   } finally {
     await session.close();
   }
