@@ -166,14 +166,27 @@ export function environment(value: unknown): EnvironmentTag | null {
   return ENVIRONMENTS.find((e) => e === t) ?? null;
 }
 
+/** How every source reports a failed read of `file`: NOT_FOUND when it doesn't exist, IO_ERROR otherwise. */
+export function sourceFileError(file: string, error: unknown): Error {
+  if ((error as NodeJS.ErrnoException).code === 'ENOENT') return suiteError('NOT_FOUND', `No file at ${file}`);
+  return suiteError('IO_ERROR', `Could not read ${file}`, { detail: (error as Error).message });
+}
+
 /** A file's contents: NOT_FOUND when it doesn't exist, IO_ERROR when it can't be read. */
 export async function readSourceFile(file: string): Promise<Buffer> {
   try {
     return await readFile(file);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT')
-      throw suiteError('NOT_FOUND', `No file at ${file}`);
-    throw suiteError('IO_ERROR', `Could not read ${file}`, { detail: (error as Error).message });
+    throw sourceFileError(file, error);
+  }
+}
+
+/** `name`, or the first of `name (imported)`, `name (imported 2)`, … that isn't in `taken`. */
+export function uniqueName(taken: ReadonlySet<string>, name: string): string {
+  if (!taken.has(name)) return name;
+  for (let n = 1; ; n++) {
+    const candidate = n === 1 ? `${name} (imported)` : `${name} (imported ${n})`;
+    if (!taken.has(candidate)) return candidate;
   }
 }
 
