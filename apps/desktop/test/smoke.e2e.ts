@@ -69,6 +69,11 @@ test('styles the app components: Tailwind scans the app package, so dialogs fit 
   try {
     const page = await app.firstWindow();
     await expectCoreReachable(page);
+    // The app opens on Home: ⌘⌥1 / Ctrl+Alt+1 leaves it for the first applet, whose welcome view adds a connection.
+    const home = page.getByTestId('shell.home');
+    await expect(home).toBeVisible();
+    await page.keyboard.press('ControlOrMeta+Alt+1');
+    await expect(home).toHaveCount(0);
     await page.getByTestId('connections.welcome.new').click();
     const form = page.getByTestId('connections.form');
     await expect(form).toBeVisible();
