@@ -290,6 +290,23 @@
       ]
     },
     {
+      "id": "shell.home",
+      "title": "Go to Home",
+      "category": "Window",
+      "applet": null,
+      "keys": {
+        "mac": "⌥⌘0",
+        "win": "Ctrl+Alt+0",
+        "linux": "Ctrl+Alt+0"
+      },
+      "menus": [
+        {
+          "menu": "app.window",
+          "title": null
+        }
+      ]
+    },
+    {
       "id": "app.switchApplet",
       "title": "Switch applet",
       "category": "App",

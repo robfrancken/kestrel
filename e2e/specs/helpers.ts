@@ -9,6 +9,7 @@ import {
   mainHookFor,
   packagedExecutable,
   reloadApp,
+  waitForStart,
   waitForWelcome,
 } from '../fixtures/app';
 import { type Editor, pagesFor } from '../pages';
@@ -56,9 +57,10 @@ export async function launchWith(
       ? await electron.launch({ executablePath: packagedExecutable(), args, env })
       : await electron.launch({ args: [mainEntry, ...args], env });
   const page = await app.firstWindow();
-  // A relaunch restores the last workspace, which may not be the welcome view.
+  // A relaunch restores the last workspace behind Home, which may not be the welcome view; `welcome: false` stays on
+  // Home (the start screen) for the test to go on from.
   if (options.welcome ?? true) await waitForWelcome(page);
-  else await pagesFor(page).shell.root.waitFor();
+  else await waitForStart(page);
   return { app, page };
 }
 

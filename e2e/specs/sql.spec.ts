@@ -55,6 +55,8 @@ test(
 
     running = await launchWith(appDir, { welcome: false });
     try {
+      // The app opens on Home (home design H4); the restored tabs are behind it.
+      await pagesFor(running.page).home.leave();
       const { shell } = pagesFor(running.page);
       await expect(shell.tabs()).toHaveCount(2);
       await shell.tabs().first().click();

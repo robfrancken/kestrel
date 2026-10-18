@@ -2,7 +2,7 @@
 
 # Navigation
 
-Once a connection is open, the window has the object tree on the left, your tabs in the middle, and panels on the right and at the bottom. This page explains how to find things: the object tree, Open Anything, the command palette, and the panels for history, saved queries and the console log.
+Once a connection is open, the window has the object tree on the left, your tabs in the middle, and panels on the right and at the bottom. This page explains how to find things: the object tree, Open Anything, the command palette, and the panels for history, saved queries and the console log. To see everything at once, your Projects, databases and servers, go to [Home](./home.md) with <kbd>⌥⌘0</kbd> / <kbd>Ctrl+Alt+0</kbd>.
 
 ## The object tree
 

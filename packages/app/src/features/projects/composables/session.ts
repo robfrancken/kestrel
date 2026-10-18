@@ -2,6 +2,7 @@ import { watch } from 'vue';
 
 import { useWorkspaceStore } from '#app/shell/stores/workspace';
 import type { FeatureContext } from '#app/shell/types';
+import { useActivityStore } from '../stores/activity';
 import { useProjectsStore } from '../stores/projects';
 import { useServersStore } from '../stores/servers';
 import { useProjectsFlag } from './flag';
@@ -14,6 +15,7 @@ import { useProjectsFlag } from './flag';
 export function startProjects(ctx: FeatureContext): () => void {
   const store = useProjectsStore();
   const servers = useServersStore();
+  const activity = useActivityStore();
   const workspace = useWorkspaceStore();
   const flag = useProjectsFlag();
 
@@ -37,7 +39,15 @@ export function startProjects(ctx: FeatureContext): () => void {
 
   function run(): () => void {
     void reload('projects.toast.restoreMissing');
+    // Home's Servers and Recent activity (home design §3) show without opening Settings or a Project first.
+    void servers.refresh(ctx.core).catch(() => undefined);
     const offs = [
+      watch(
+        () => store.projects,
+        (projects) => void activity.load(ctx.core, projects),
+        { immediate: true },
+      ),
+      ctx.core.on('timeline.appended', ({ event }) => activity.add(event)),
       ctx.core.on('projects.changed', () => {
         store.revision++;
         void reload('projects.toast.activeGone');
@@ -63,7 +73,10 @@ export function startProjects(ctx: FeatureContext): () => void {
     (on) => {
       stop?.();
       stop = on ? run() : null;
-      if (!on) workspace.environmentTag = null;
+      if (!on) {
+        workspace.environmentTag = null;
+        activity.clear();
+      }
     },
     { immediate: true },
   );
