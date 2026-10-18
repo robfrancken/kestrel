@@ -16,7 +16,7 @@ test('a connection URL from the command line opens the prefilled connection form
   try {
     const page = await app.firstWindow();
     await expectCoreReachable(page);
-    await expect(page.getByTestId('shell.welcome')).toBeVisible();
+    await expect(page.getByTestId('shell.home')).toBeVisible();
     const { default: electronBinary } = (await import('electron')) as unknown as { default: string };
     const exitCode = await new Promise<number | null>((resolve) => {
       const second = spawn(electronBinary, [mainEntry, 'postgres://me@db.example.com:5433/sales'], {
