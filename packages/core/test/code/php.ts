@@ -1,7 +1,9 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cp, mkdtemp, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import type { CodeRunEvent } from '@suite/contracts';
 
@@ -103,4 +105,25 @@ export function runScript(code: string, options: RunOptions = {}): Promise<Scrip
     loaderOptions.root ?? tmpdir(),
     env,
   );
+}
+
+export const LARAVEL_FIXTURE = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'laravel');
+
+const copies: string[] = [];
+
+/**
+ * A temp copy of the Laravel fixture with its own SQLite files (copied as seeded) and `vendor/` symlinked, for tests
+ * whose runs commit. Remove the copies with removeFixtureCopies().
+ */
+export async function fixtureCopy(): Promise<string> {
+  const folder = await mkdtemp(join(tmpdir(), 'suite-code-fixture-'));
+  copies.push(folder);
+  const vendor = join(LARAVEL_FIXTURE, 'vendor');
+  await cp(LARAVEL_FIXTURE, folder, { recursive: true, filter: (source) => source !== vendor });
+  await symlink(vendor, join(folder, 'vendor'), 'junction');
+  return folder;
+}
+
+export async function removeFixtureCopies(): Promise<void> {
+  await Promise.all(copies.splice(0).map((folder) => rm(folder, { recursive: true, force: true })));
 }
