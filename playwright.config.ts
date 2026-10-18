@@ -9,6 +9,7 @@ const BROWSER_WORKERS = checkJobs() ?? 3;
 // Browser specs that measure time or memory carry this tag: they run in browser-perf, one at a time after the rest
 // of the suite, so nothing else in it competes for the machine while they measure (test/browser/README.md in the app).
 const PERF = /@perf\b/;
+const BROWSER_SUITE = { testDir: './packages/app/test/browser', use: { browserName: 'chromium' as const } };
 
 export default defineConfig({
   timeout: 60_000,
@@ -21,22 +22,8 @@ export default defineConfig({
     { name: 'electron', testDir: './apps/desktop/test', testMatch: /smoke\.e2e\.ts$/, workers: 1 },
     { name: 'packaged', testDir: './apps/desktop/test', testMatch: /packaged\.e2e\.ts$/, workers: 1 },
     // WP 0.4 adds browser flow tests against the mock core here (`pnpm test:web`).
-    {
-      name: 'browser',
-      testDir: './packages/app/test/browser',
-      use: { browserName: 'chromium' },
-      fullyParallel: true,
-      workers: BROWSER_WORKERS,
-      grepInvert: PERF,
-    },
-    {
-      name: 'browser-perf',
-      testDir: './packages/app/test/browser',
-      use: { browserName: 'chromium' },
-      grep: PERF,
-      workers: 1,
-      dependencies: ['browser'],
-    },
+    { name: 'browser', ...BROWSER_SUITE, fullyParallel: true, workers: BROWSER_WORKERS, grepInvert: PERF },
+    { name: 'browser-perf', ...BROWSER_SUITE, grep: PERF, workers: 1, dependencies: ['browser'] },
     // The desktop end-to-end suite (WP 2.9, `pnpm test:e2e`). The app fixture (e2e/fixtures) records the app's
     // trace, screenshots, videos and logs and attaches them to failed tests; Playwright's own `use` options don't
     // reach an Electron app. A launch takes a few seconds per test, longer on a busy CI runner.
