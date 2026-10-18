@@ -1,3 +1,4 @@
+import { stringLiteral } from '../dialect/literals';
 import type { Flavor } from '../flavor';
 
 // Column defaults, generated expressions and checks (WP 1.2 item 9). information_schema reports them differently
@@ -30,28 +31,6 @@ function currentTimestamp(text: string): string | null {
   const match = CURRENT_TIMESTAMP.exec(text.trim());
   if (!match) return null;
   return match[1] ? `CURRENT_TIMESTAMP(${match[1]})` : 'CURRENT_TIMESTAMP';
-}
-
-/** A string literal the way MariaDB writes one: quotes doubled, backslash escapes for \, NUL, CR, LF and ^Z. */
-function quote(value: string): string {
-  // eslint-disable-next-line no-control-regex -- NUL and ^Z are exactly what needs escaping
-  const body = value.replace(/[\\'\0\n\r\x1a]/g, (c) => {
-    switch (c) {
-      case "'":
-        return "''";
-      case '\0':
-        return '\\0';
-      case '\n':
-        return '\\n';
-      case '\r':
-        return '\\r';
-      case '\x1a':
-        return '\\Z';
-      default:
-        return '\\\\';
-    }
-  });
-  return `'${body}'`;
 }
 
 const ESCAPES: Record<string, string> = { '0': '\0', n: '\n', r: '\r', t: '\t', Z: '\x1a', b: '\b' };
@@ -161,7 +140,8 @@ export function normalizeDefault(
   }
   if (NUMERIC.has(type) || type === 'bit') return raw;
   if (BINARY.has(type)) return binaryDefault(flavor, raw);
-  return quote(raw);
+  // The way MariaDB writes one: quotes doubled, backslash escapes for \, NUL, CR, LF and ^Z.
+  return stringLiteral(raw, false);
 }
 
 /** `ON UPDATE CURRENT_TIMESTAMP[(n)]` from `EXTRA`, normalized; null when there is none. */

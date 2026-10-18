@@ -1,6 +1,7 @@
-import { app, session, shell, type WebContents } from 'electron';
+import { app, session, type WebContents } from 'electron';
 
 import { isAllowedExternalUrl } from './dialog-options';
+import { openExternalUrl } from './open-external';
 import { isPermissionAllowed } from './security-policy';
 
 // Security hardening (WP 1.8 item 9, spec 01 §7) for every web contents the app creates: no navigation away from
@@ -26,7 +27,7 @@ export function hardenWebContents(options: { isAppContents(contents: WebContents
     contents.on('will-navigate', (event) => event.preventDefault());
     contents.on('will-attach-webview', (event) => event.preventDefault());
     contents.setWindowOpenHandler(({ url }) => {
-      if (isAllowedExternalUrl(url) && new URL(url).protocol === 'https:') void shell.openExternal(url);
+      if (isAllowedExternalUrl(url) && new URL(url).protocol === 'https:') void openExternalUrl(url);
       return { action: 'deny' };
     });
   });

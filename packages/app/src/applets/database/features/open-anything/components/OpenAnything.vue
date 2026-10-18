@@ -31,13 +31,14 @@ import PaletteFrame from '#app/shared/components/palette/PaletteFrame.vue';
 import PaletteGroup from '#app/shared/components/palette/PaletteGroup.vue';
 import PaletteItem from '#app/shared/components/palette/PaletteItem.vue';
 import type { PaletteHint, PaletteScope } from '#app/shared/components/palette/types';
+import { createLatestSearch } from '#app/shared/composables/latest-search';
 import { ICONS } from '#app/shared/icons';
 import { useEnvironmentCue } from '#app/shell/cue';
 import { useConnectionsStore } from '#app/shell/stores/connections';
 import { useWorkspaceStore } from '#app/shell/stores/workspace';
 import { useCore, useShell } from '#app/shell/use-shell';
 import { loadRecent, recordRecent } from '../composables/recent';
-import { createLatestSearch, objectAction } from '../composables/sources';
+import { objectAction } from '../composables/sources';
 import type { PaletteState } from '../feature';
 
 // The Open Anything palette (WP 2.1 item 8). Objects come from schema.search (debounced, stale responses dropped);
