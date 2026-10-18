@@ -5,14 +5,32 @@ prompt dialogs the core relies on while connecting (WP 1.11).
 
 ## What it does
 
-- **Welcome view** (`welcomeView`): saved connections as a tree of nested groups, with engine, environment badge,
-  color, host/database and when each was last used. Search by name, host or database; a recent-connections strip;
-  collapse state kept in `uiState` (`connections.tree.collapsed`). Drag and drop moves connections and groups in
-  one atomic `connections.move` / `groups.reorder`, and puts everything back if the core refuses.
-  Keyboard: arrows move, Right/Left expand and collapse, Enter connects, F2 edits or renames, Delete deletes,
-  Shift+F10 opens the row's menu. Rows also offer duplicate, move to group, export and delete; groups offer new
-  connection, new subgroup, rename and delete. New group, import and export ({brand} connection files, never with
-  secrets) are on the welcome view's header, with any `welcomeActions` contributions.
+- **Start page** (`welcomeView`, approved design of 2026-10-18; `components/WelcomeView.vue` and `components/start/`):
+  - **Header:** the applet's name and "Databases · N connections in M groups"; Import (a {brand} connection file, or
+    "Import from other apps…" when `connections.importExternal` exists), New group, More (export, then any
+    `welcomeActions` contributions such as known hosts) and the one primary action, New connection.
+  - **Search and environment filter:** search by name, host, database or file; a segmented control (toggle buttons)
+    for All and each environment in use, with counts. While either is set every group opens, the recents hide and
+    the list reads "Results · N of M".
+  - **Jump back in:** up to four cards for the most recently opened connections (engine, name, where, environment,
+    effective safety level, when opened; production outlined). The name opens the connection; New query
+    (`query.newTab`) and Browse tables (`openAnything.show`) open it first, and show only when those commands exist.
+  - **All connections:** a WAI-ARIA tree of nested groups laid out in columns: engine, name and environment, where
+    (with SSH and TLS marks), the effective safety level (`safeMode`, with `'default'` read from
+    `safety.defaultLevels`), last used and the row's menu. Group headers show their count and environments and a
+    New connection button; connections outside any group sit under "Not in a group" when there are groups. Collapse
+    state is kept in `uiState` (`connections.tree.collapsed`). Drag and drop moves connections and groups in one
+    atomic `connections.move` / `groups.reorder`, and puts everything back if the core refuses. Keyboard: arrows
+    move, Right/Left expand and collapse, Enter connects, F2 edits or renames, Delete deletes, Shift+F10 opens the
+    row's menu. Rows also offer duplicate, move to group, export and delete; groups offer new connection, new
+    subgroup, rename and delete.
+  - **Side column:** This project (with `labs.projects` and an active Project), Bring your connections (the apps the
+    import feature's `importConnections.detect` command reports, each with Import →
+    `connections.importExternal { source }`, and "Import a file…"), and a Keyboard card built from the keymap.
+  - **First run** (no connections and no groups): one tile per driver from `drivers.list`, opening the form with that
+    engine; "Or paste a connection URL" (`connections.parseUrl` fills the form; a password in the URL is set to "Ask
+    every time", so it is stored only if the user chooses); the import list; the New connection and command palette
+    shortcuts.
 - **Connection form** (create and edit): the engine from `drivers.list`, fields from `DriverInfo.fields` (main and
   advanced), identity (name, group, color, environment, safe-mode level), TLS, SSH hops (1–5, with
   `~/.ssh/config` aliases from `ssh.configHosts`), inline validation, URL paste into the host field or
@@ -50,9 +68,11 @@ status bar item (`connections.overlay`) while a connection is open: the shell ha
 | `connections.newGroup`                             | `{ parentId? }`                                                             | —           |
 | `connections.exportFile`, `connections.importFile` | `{ ids? }` (every connection without), —                                    | —           |
 
-Menus: `app.file` (new, quick connect), `app.connection` (close, known hosts), `welcomeActions` (known hosts,
-"Import from other apps…" when `connections.importExternal` exists), `connectionContext` (connect, open in new
-window, close when it is this window's connection, edit).
+Menus: `app.file` (new, quick connect), `app.connection` (close, known hosts), `welcomeActions` (known hosts),
+`connectionContext` (connect, open in new window, close when it is this window's connection, edit).
+
+Commands it runs and doesn't own (each only when it exists): `connections.importExternal`, `importConnections.detect`,
+`query.newTab`, `openAnything.show`, `projects.showOverview`.
 
 `connections.close` closes the connection's tabs first (each tab type's `canClose` asks about pending edits or an
 open transaction; one refusal keeps the connection open), then shows the welcome view and calls
@@ -67,5 +87,6 @@ registry for rendering `welcomeActions` and `connectionContext` contributions (`
 
 ## Tests
 
-`__tests__/` (Vitest, happy-dom, mock core) and `packages/app/test/browser/connections.spec.ts` (Playwright,
-keyboard only, light and dark screenshots in `test-results/`).
+`__tests__/` (Vitest, happy-dom, mock core; `start-page.test.ts` and `layout.test.ts` for the start page),
+`packages/app/test/browser/connections.spec.ts` and `start-page.spec.ts` (Playwright), and the e2e page object
+`e2e/pages/welcome.ts`.

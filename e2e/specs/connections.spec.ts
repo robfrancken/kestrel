@@ -83,6 +83,22 @@ test(
 );
 
 test(
+  'the start page opens a connection from its recent card and from the list',
+  { tag: ['@CONN-1'] },
+  async ({ page, core, dataDir }) => {
+    const { welcome, explorer, shell } = pagesFor(page);
+    const connection = await sqliteConnection(core, dataDir, { name: 'cards' });
+    await reloadApp(page);
+    await welcome.openFromList('cards');
+    await explorer.expectConnected('cards');
+    await shell.runCommand('Close connection', 'connections.close');
+    await waitForWelcome(page);
+    await welcome.openRecent(connection.id);
+    await explorer.expectConnected('cards');
+  },
+);
+
+test(
   'the welcome view lists recent connections',
   { tag: ['@APP-1'] },
   async ({ page, app, core, dataDir, mainHook }) => {
