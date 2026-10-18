@@ -8,7 +8,7 @@ import {
   destructiveOnProduction,
   ORIGINS,
 } from '#app/applets/database/features/safety/__tests__/fixtures/origins';
-import { startMockApp, type MockApp } from './_harness';
+import { leaveHome, type MockApp, startMockApp } from './_harness';
 
 // WP 2.6: the rich confirmation for every origin, typed confirmation on production, the safe-mode status control,
 // the read-only title, a keyboard-only walkthrough, and screenshots of the environment cues in both themes
@@ -59,6 +59,7 @@ async function openTestApp(page: Page, errors: string[]): Promise<void> {
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await expect(page.getByTestId('shell.root')).toBeVisible();
+  await leaveHome(page);
   await page.waitForFunction(() => '__safetyTest' in window);
 }
 

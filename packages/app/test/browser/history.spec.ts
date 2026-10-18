@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { openApp, runFromPalette, startMockApp, type MockApp } from './_harness';
+import { leaveHome, type MockApp, openApp, runFromPalette, startMockApp } from './_harness';
 
 // WP 2.3 acceptance criteria 7 and 11 in mock mode: the history panel from the keyboard, search and filters, with
 // light and dark screenshots. Opening an entry in a tab needs the query feature (WP 2.3a); the component tests cover
@@ -37,6 +37,7 @@ async function withActiveConnection(page: Page): Promise<void> {
     localStorage.setItem('suite.mock.v1.default.workspaces', JSON.stringify([workspace]));
   }, LOCAL_SQLITE);
   await page.reload();
+  await leaveHome(page);
   await expect(page.getByTestId('shell.workspace')).toBeVisible();
 }
 

@@ -1,16 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { byTestId, type TestApp } from '#app/shell/__tests__/harness';
-import type { QueryTab } from '#app/applets/database/features/query/composables/tab-controller';
 import {
   CONNECTION_IDS,
   mountQuery,
-  newTab,
   settle,
   until,
   waitFor,
 } from '#app/applets/database/features/query/__tests__/helpers';
-import { findResultEditing, type ResultEditing } from '../use-result-editing';
+import { findResultEditing } from '../use-result-editing';
+import { emitFromGrid, runResult } from './helpers';
 
 // Editing query results in place (WP 3.1 acceptance criteria 2 and 3, SQL-15, SAFE-5): grid edits go into the
 // staged-edit store, the badge counts them, review shows the exact SQL, commit goes through edits.preview →
@@ -28,34 +27,6 @@ const text = (id: string): string => byTestId(id)?.textContent?.replace(/\s+/g, 
 async function click(id: string): Promise<void> {
   (await waitFor(id)).click();
   await settle();
-}
-
-/** Emits a DataGrid event as the grid would (the grid's own tests cover its gestures). */
-function emitFromGrid(resultId: string, event: string, payload: unknown): void {
-  const root = document.querySelector(`[data-testid="query.result.${resultId}"] [data-testid="grid.root"]`);
-  const instance = (
-    root as unknown as { __vueParentComponent?: { emit(e: string, p: unknown): void } } | null
-  )?.__vueParentComponent;
-  if (!instance) throw new Error(`No grid for result ${resultId}`);
-  instance.emit(event, payload);
-}
-
-/** Runs `sql` in a new tab and returns its first result's editing controller once the result is on screen. */
-async function runResult(
-  a: TestApp,
-  sql: string,
-): Promise<{ tab: QueryTab; resultId: string; editing: ResultEditing }> {
-  const tab = await newTab(a, { sql });
-  await a.shell.commands.execute('query.runAll', { tabId: tab.id });
-  await until(() => tab.run.value?.finished === true);
-  const resultId = tab.run.value?.results[0]?.info.resultId ?? '';
-  await waitFor(`query.result.${resultId}`);
-  await until(() => findResultEditing(resultId) !== undefined);
-  const editing = findResultEditing(resultId);
-  if (!editing) throw new Error('no editing controller');
-  await editing.source.value.ensureRange(0, 20);
-  await settle();
-  return { tab, resultId, editing };
 }
 
 describe('editing a query result', () => {

@@ -1,5 +1,6 @@
 import { brand } from '@suite/brand';
 import { suiteError } from '@suite/contracts';
+import { House } from '@lucide/vue';
 
 import type { ShellTabs } from '../services/tabs';
 import type { AppletDefinition, CommandDefinition, FeatureDefinition } from './types';
@@ -14,8 +15,11 @@ export interface AppFeatureDeps {
   toggleTheme(): Promise<void>;
   /** Registered applets, in switcher order. */
   applets: readonly AppletDefinition[];
-  /** Shows an applet; throws NOT_FOUND for an id that isn't registered. */
+  /** Shows an applet, leaving Home; throws NOT_FOUND for an id that isn't registered. */
   switchApplet(appletId: string): void;
+  /** Whether Home is on screen (home design §2). */
+  isHome(): boolean;
+  showHome(): void;
   openExternal(url: string): Promise<void>;
   /** Runs another feature's command (Help → Keyboard shortcuts opens settings). */
   execute(commandId: string, args?: unknown): Promise<unknown>;
@@ -28,9 +32,21 @@ function issueUrl(website: string): string {
     : website;
 }
 
-/** Switching commands (spec 03 §7.1–7.2): by id, by position (⌥⌘1–9 / Ctrl+Alt+1–9) and "Go to" palette entries. */
+/**
+ * Switching commands (spec 03 §7.1–7.2): by id, by position (⌥⌘1–9 / Ctrl+Alt+1–9) and "Go to" palette entries, and
+ * Go to Home (⌥⌘0 / Ctrl+Alt+0, home design H2). From Home every applet is somewhere to go, even the only one.
+ */
 function appletCommands(deps: AppFeatureDeps): CommandDefinition<unknown>[] {
   const several = (): boolean => deps.applets.length > 1;
+  const home: CommandDefinition<unknown> = {
+    id: 'shell.home',
+    title: 'shell.command.home',
+    category: 'shell.category.window',
+    icon: House,
+    keybinding: { mac: 'Mod+Alt+0', key: 'Ctrl+Alt+0' },
+    when: () => !deps.isHome(),
+    run: () => deps.showHome(),
+  };
   const byId: CommandDefinition<{ appletId: string }> = {
     id: 'app.switchApplet',
     title: 'shell.command.switchApplet',
@@ -44,7 +60,7 @@ function appletCommands(deps: AppFeatureDeps): CommandDefinition<unknown>[] {
     category: 'shell.category.app',
     palette: false,
     keybinding: { mac: `Mod+Alt+${i + 1}`, key: `Ctrl+Alt+${i + 1}` },
-    when: () => several() && deps.applets[i] !== undefined,
+    when: () => deps.applets[i] !== undefined && (several() || deps.isHome()),
     run: () => {
       const applet = deps.applets[i];
       if (applet) deps.switchApplet(applet.id);
@@ -55,10 +71,10 @@ function appletCommands(deps: AppFeatureDeps): CommandDefinition<unknown>[] {
     title: applet.title,
     category: 'shell.category.goTo',
     icon: applet.icon,
-    when: (c) => several() && c['applet.id'] !== applet.id,
+    when: (c) => deps.isHome() || (several() && c['applet.id'] !== applet.id),
     run: () => deps.switchApplet(applet.id),
   }));
-  return [byId, ...byPosition, ...goTo];
+  return [home, byId, ...byPosition, ...goTo];
 }
 
 export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
@@ -213,6 +229,7 @@ export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
       { menu: 'app.help', command: 'app.openDocs', group: '1-docs', order: 1 },
       { menu: 'app.help', command: 'app.showShortcuts', group: '1-docs', order: 2 },
       { menu: 'app.help', command: 'app.reportIssue', group: '5-report', order: 1 },
+      { menu: 'app.window', command: 'shell.home', group: '1-home' },
       { menu: 'app.window', command: 'app.nextTab', group: '5-tabs' },
       { menu: 'app.window', command: 'app.previousTab', group: '5-tabs', order: 1 },
       { menu: 'app.window', command: 'app.togglePinTab', group: '6-tabs', order: 1 },

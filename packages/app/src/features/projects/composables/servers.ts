@@ -15,6 +15,10 @@ import type { FeatureContext } from '#app/shell/types';
 
 export const MAX_JUMP_HOSTS = 4;
 
+/** "deploy@shop.example.com:22": where a Server is. */
+export const serverAddress = (s: Pick<Server, 'user' | 'host' | 'port'>): string =>
+  `${s.user ? `${s.user}@` : ''}${s.host}:${s.port}`;
+
 export function emptyServer(): ServerDraft {
   return {
     name: '',

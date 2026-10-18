@@ -168,6 +168,18 @@
     "text": "Rows that reference a row: open each referencing table filtered to the rows that point at the selected rows. Counts on request. (1.x, [ergonomics spec](../2026-10-14-database-1x-ergonomics-design.md))"
   },
   {
+    "id": "DATA-14",
+    "area": "Data grid and table browsing",
+    "title": "Bulk edit",
+    "text": "Bulk edit: with several rows selected, the row detail panel edits them together. Mixed values are marked; each row gets its own staged change. (1.x, [ergonomics spec](../2026-10-14-database-1x-ergonomics-design.md))"
+  },
+  {
+    "id": "DATA-15",
+    "area": "Data grid and table browsing",
+    "title": "Paste as new rows",
+    "text": "Paste as new rows: a command appends clipboard rows as staged inserts after a column-mapping preview. (1.x, [ergonomics spec](../2026-10-14-database-1x-ergonomics-design.md))"
+  },
+  {
     "id": "SQL-1",
     "area": "SQL editor and query workspace",
     "title": "Query tabs per connection",
@@ -256,6 +268,12 @@
     "area": "SQL editor and query workspace",
     "title": "Query results are editable when they map to one table and include its key columns",
     "text": "Query results are editable when they map to one table and include its key columns."
+  },
+  {
+    "id": "SQL-16",
+    "area": "SQL editor and query workspace",
+    "title": "Vim keybindings in the SQL editor, off by default, with a mode indicator and `:w` / `:q`",
+    "text": "Vim keybindings in the SQL editor, off by default, with a mode indicator and `:w` / `:q`. (1.x, [ergonomics spec](../2026-10-14-database-1x-ergonomics-design.md))"
   },
   {
     "id": "STRUCT-1",

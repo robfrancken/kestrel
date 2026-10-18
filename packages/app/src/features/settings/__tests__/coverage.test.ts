@@ -13,7 +13,6 @@ const ALLOWED_GAPS: Partial<Record<SettingKey, string>> = {
   'labs.projects': 'on by default since C1b and still listed in no section: no toggle for the Projects UI',
   'protection.confirmTags':
     'retired by 11.3 (suite principles F3), migrated into safety.ladder; kept so old settings files load',
-  'editor.keyBindings': '10.3 (vim) adds it to the Editor section',
 };
 
 // Each section loads lazily: in a busy full run that takes longer than the harness's 2 s wait. (The helpers set the

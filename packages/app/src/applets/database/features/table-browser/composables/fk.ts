@@ -15,12 +15,7 @@ import {
   type ReferenceBlock,
   type ResolvedReference,
 } from '#app/shared/foreign-keys';
-import type {
-  FeatureContext,
-  ForeignKeyLookup,
-  ForeignKeyOption,
-  RowReference,
-} from '#app/shell/types';
+import type { FeatureContext, ForeignKeyLookup, ForeignKeyOption, RowReference } from '#app/shell/types';
 import type { TableTabController } from '../stores/table-tabs';
 import { plain } from '../types';
 

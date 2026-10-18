@@ -1,10 +1,8 @@
 import { appletFullTitle, appletTitle, brand } from '@suite/brand';
-import type { Settings } from '@suite/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import databaseApplet from '#app/applets/database/applet';
 import { createShellI18n } from '#app/i18n';
-import { defineFeature } from '../types';
 import { discoverFeatureLocales } from '../registry';
 import { fixtureCatalog, fixtureFeature } from './fixtures/everything';
 import { labsApplet, labsCatalog, labsFeature, labsRuns } from './fixtures/labs';
@@ -36,22 +34,28 @@ const key = (k: string, extra: Partial<KeyboardEventInit> & { code?: string } = 
 // Mod is Ctrl in happy-dom (its user agent isn't a Mac).
 const ctrlAlt = (k: string, code: string): void => key(k, { code, ctrlKey: true, altKey: true });
 
-const withLabs = (storage = memoryStorage(), settings: Partial<Settings> = {}) =>
-  mountTestApp({
+/** Mounts the app with a second applet and leaves Home for the applet it opened on. */
+const withLabs = async (storage = memoryStorage()): Promise<TestApp> => {
+  const mounted = await mountTestApp({
     storage,
-    settings,
     applets: [databaseApplet, labsApplet],
     features: [fixtureFeature, labsFeature],
     catalogs: [fixtureCatalog, labsCatalog],
   });
+  mounted.shell.workspace.home = false;
+  await settle();
+  return mounted;
+};
 
 // Mounts the database applet alone: discovery also finds the code applet.
 const databaseOnly = (): Promise<TestApp> => mountTestApp({ applets: [databaseApplet] });
 
 describe('with only the database applet', () => {
   // The rail is always shown, so the mark is (design-language design §7 item 11, maintainer 2026-10-15).
-  it('shows the rail with its one applet active, and runs everything as the database applet', async () => {
+  it('shows the rail with its one applet active off Home, and runs everything as the database applet', async () => {
     app = await databaseOnly();
+    app.shell.workspace.home = false;
+    await settle();
     expect(app.shell.registry.applets.map((a) => a.id)).toEqual(['database']);
     expect(byTestId('shell.switcher')).not.toBeNull();
     expect(byTestId('shell.rail.mark')).not.toBeNull();
@@ -60,8 +64,9 @@ describe('with only the database applet', () => {
     expect(app.shell.context.get('applet.id')).toBe('database');
   });
 
-  it('keeps ⌥⌘1–9 inert', async () => {
+  it('keeps ⌥⌘1–9 inert once off Home', async () => {
     app = await databaseOnly();
+    // From Home, ⌥⌘1 goes to the applet (home design H4); there, it has nowhere else to go.
     ctrlAlt('1', 'Digit1');
     await settle();
     expect(app.shell.workspace.activeApplet).toBe('database');
@@ -99,35 +104,21 @@ describe('with a second applet', () => {
     expect(other?.querySelector('[data-testid="shell.rail.marker"]')).toBeNull();
   });
 
-  // Design language §7 item 11: the monochrome mark at the top of the rail.
-  it('shows the mark at the top of the rail, decorative without labs.projects', async () => {
-    app = await withLabs(memoryStorage(), { 'labs.projects': false });
+  // Design language §7 item 11, home design H1: the monochrome mark at the top of the rail is the Home tile.
+  it('shows the mark at the top of the rail as the Home tile', async () => {
+    app = await withLabs();
+    const tiles = [...(byTestId('shell.switcher')?.querySelectorAll('button') ?? [])].map((b) =>
+      b.getAttribute('data-testid'),
+    );
+    expect(tiles.slice(0, 3)).toEqual(['shell.rail.home', 'shell.switcher.database', 'shell.switcher.labs']);
     const mark = byTestId('shell.rail.mark');
     expect(mark?.getAttribute('aria-hidden')).toBe('true');
-    expect(mark?.closest('button, a, [tabindex]')).toBeNull();
+    expect(mark?.closest('button')?.getAttribute('data-testid')).toBe('shell.rail.home');
     expect(mark?.querySelector('svg')?.getAttribute('fill')).toBe('currentColor');
-    expect(byTestId('shell.rail.home')).toBeNull();
-  });
-
-  it('makes the mark a button that opens the Projects overview with labs.projects on', async () => {
-    const opened: string[] = [];
-    const projects = defineFeature({
-      id: 'projects',
-      commands: [{ id: 'projects.manage', title: 'projects.manage', run: () => void opened.push('manage') }],
-    });
-    app = await mountTestApp({
-      applets: [databaseApplet, labsApplet],
-      features: [fixtureFeature, labsFeature, projects],
-      catalogs: [fixtureCatalog, labsCatalog],
-      settings: { 'labs.projects': true },
-    });
-    const home = byTestId('shell.rail.home');
-    expect(home?.tagName).toBe('BUTTON');
-    expect(home?.getAttribute('aria-label')).toBe(brand.name);
-    expect(home?.querySelector('[data-testid="shell.rail.mark"]')).not.toBeNull();
-    home?.click();
+    byTestId('shell.rail.home')?.click();
     await settle();
-    expect(opened).toEqual(['manage']);
+    expect(app.shell.workspace.home).toBe(true);
+    expect(byTestId('shell.switcher.database')?.getAttribute('aria-current')).toBeNull();
   });
 
   // Discovery lists applets by folder name; positions follow the switcher's order.

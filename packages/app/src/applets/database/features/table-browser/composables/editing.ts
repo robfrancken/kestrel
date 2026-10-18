@@ -2,16 +2,29 @@ import type { CellValue, EditValue, FilterOperator, RowRange } from '@suite/cont
 import type { GridColumn, GridMenuItem, GridTarget } from '@suite/grid';
 import { shallowRef, type ShallowRef } from 'vue';
 
+import {
+  clipboardText,
+  createBulkLoader,
+  displayOrder,
+  fetchRows,
+  selectedRows as rowsOf,
+  stagePaste,
+  visibleEditColumns,
+  type EditColumn,
+  type PastePlan,
+} from '#app/shared/edits';
 import { referencedRowTarget } from '#app/shared/foreign-keys';
 import type { FeatureContext } from '#app/shell/types';
 import type { TableTabController } from '../stores/table-tabs';
 import { plain } from '../types';
 import { mapRanges } from './copy';
+import { formatCount } from './format';
 
 // The grid's events for a table tab (WP 2.2 items 6–10): edits go into the staged-edit store when the table can
-// be edited; the selection feeds duplicate, delete and the active row; copy goes through results.copy; foreign keys
-// open the referenced row; the context menu adds quick filters, Referenced by (database 1.x §3.1) and every
-// feature's `gridContext` items.
+// be edited; the selection feeds duplicate, delete and the active row (with bulk edit for several rows, database 1.x
+// §4.1); copy goes through results.copy; foreign keys open the referenced row; "Paste as new rows" opens the mapping
+// preview (§4.1); the context menu adds quick filters, Referenced by (§3.1), Edit N rows…, Paste as new rows… and
+// every feature's `gridContext` items.
 
 export type CopyFormat = 'tsv' | 'csv' | 'json' | 'markdown' | 'sqlInsert';
 
@@ -35,6 +48,14 @@ export interface TableEditing {
   contextMenu(target: GridTarget): GridMenuItem[];
   /** Rows the selection touches. */
   selectedRows(): number[];
+  /** Reads the clipboard and opens the paste-as-new-rows preview (database 1.x §4.1, DATA-15). */
+  pasteAsNewRows(): Promise<void>;
+  /** The grid's visible columns in display order, as the store's columns: what a paste maps onto. */
+  visibleColumns(): EditColumn[];
+  /** Stages the preview's rows as inserts (one undo step) and closes it. */
+  addPastedRows(plan: Extract<PastePlan, { status: 'ready' }>): void;
+  /** Closes the preview without staging anything. */
+  cancelPaste(): void;
   addRow(): number | null;
   duplicateSelected(): Promise<void>;
   deleteSelected(): Promise<void>;
@@ -46,8 +67,6 @@ export interface TableEditing {
   publishActiveRow(): void;
 }
 
-const MAX_SELECTED_ROWS = 10_000;
-
 export function createEditing(ctx: FeatureContext, controller: TableTabController): TableEditing {
   const selection = shallowRef<Selection>({ ranges: [], active: null });
   const t = (key: string, params?: Record<string, unknown>): string => ctx.i18n.t(key, params);
@@ -56,6 +75,7 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
   const baseColumns = (): GridColumn[] => controller.gridColumns.value;
   const viewColumns = (): GridColumn[] => controller.columns.view.value.columns;
   const editable = (key: string): boolean => baseColumns().find((c) => c.key === key)?.editable !== false;
+  const loadBulk = createBulkLoader();
 
   function valueAt(row: number, key: string): CellValue {
     const index = baseColumns().findIndex((c) => c.key === key);
@@ -65,15 +85,22 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
   /** Fetches the source rows among `rows` (the store reads a row's original values when it first changes). */
   async function fetched(rows: number[]): Promise<void> {
     const source = controller.source.value;
-    if (!source) return;
-    const inSource = rows.filter((row) => row < source.rowCount.value);
-    if (inSource.length === 0) return;
-    await source.ensureRange(Math.min(...inSource), Math.max(...inSource) + 1);
+    if (source) await fetchRows(source, rows);
   }
 
   function after<T>(result: T): T {
     editing.publishActiveRow();
     return result;
+  }
+
+  function pasteItem(): GridMenuItem {
+    return {
+      type: 'item',
+      id: 'row.pasteAsNewRows',
+      label: t('tableBrowser.menu.pasteAsNewRows'),
+      disabled: !canEdit(),
+      run: () => void editing.pasteAsNewRows(),
+    };
   }
 
   function quickFilter(column: string, operator: FilterOperator, value: CellValue): void {
@@ -124,9 +151,7 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
       if (!canEdit()) return;
       await fetched(matrix.map((_, i) => anchor.row + i));
       // The grid lays out pinned columns first; paste follows what is on screen.
-      const shown = viewColumns().filter((c) => !c.hidden);
-      const order = [...shown.filter((c) => c.pinned), ...shown.filter((c) => !c.pinned)].map((c) => c.key);
-      const { errors } = controller.edits.paste(anchor, matrix, order);
+      const { errors } = controller.edits.paste(anchor, matrix, displayOrder(viewColumns()));
       if (errors.length > 0)
         ctx.toasts.show({
           kind: 'warning',
@@ -237,11 +262,21 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
             ),
         });
       if (target.kind === 'cell' || target.kind === 'gutter') {
-        const rows = editing.selectedRows();
+        const selected = rowsOf(selection.value.ranges, selection.value.active);
+        const rows = selected.rows;
         const count = Math.max(rows.length, 1);
         if (items.length > 0) items.push({ type: 'separator' });
         const referencedBy = controller.foreignKeys.menu(rows.length > 0 ? rows : [target.row]);
         if (referencedBy) items.push(referencedBy, { type: 'separator' });
+        // Database 1.x §4.1: the row detail panel edits the selected rows together.
+        if (selected.total > 1 && ctx.commands.exists('rowDetail.show'))
+          items.push({
+            type: 'item',
+            id: 'row.bulkEdit',
+            label: t('tableBrowser.menu.bulkEdit', { count: formatCount(selected.total) }),
+            disabled: !canEdit(),
+            run: () => void ctx.commands.execute('rowDetail.show').catch(() => undefined),
+          });
         items.push(
           {
             type: 'item',
@@ -260,19 +295,32 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
             disabled: !canEdit(),
             run: () => void editing.deleteSelected(),
           },
+          { type: 'separator' },
+          pasteItem(),
         );
       }
+      if (target.kind === 'empty') items.push(pasteItem());
       const extra = contributions();
       if (extra.length > 0) items.push({ type: 'separator' }, ...extra);
       return items;
     },
     selectedRows() {
-      const rows = new Set<number>();
-      for (const range of selection.value.ranges)
-        for (let row = range.rowStart; row < range.rowEnd && rows.size < MAX_SELECTED_ROWS; row++)
-          rows.add(row);
-      if (rows.size === 0 && selection.value.active) rows.add(selection.value.active.row);
-      return [...rows].sort((a, b) => a - b);
+      return rowsOf(selection.value.ranges, selection.value.active).rows;
+    },
+    async pasteAsNewRows() {
+      if (!canEdit()) return;
+      const text = await clipboardText(ctx.platform.clipboard, () =>
+        ctx.toasts.show({ kind: 'error', title: t('tableBrowser.pasteRows.clipboardFailed') }),
+      );
+      if (text !== null && canEdit()) controller.pastePrompt.value = text;
+    },
+    visibleColumns: () => visibleEditColumns(controller.edits, viewColumns()),
+    addPastedRows(plan) {
+      controller.pastePrompt.value = null;
+      if (canEdit()) after(stagePaste(controller.edits, plan));
+    },
+    cancelPaste() {
+      controller.pastePrompt.value = null;
     },
     addRow() {
       if (!canEdit()) return null;
@@ -316,6 +364,20 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
         if (service.get()?.tabId === controller.tabId) service.set(null);
         return;
       }
+      // Several rows: their unfetched rows are fetched first (the active row among them), then this runs again.
+      const selected = rowsOf(selection.value.ranges, active);
+      const source = controller.source.value;
+      const bulk = source
+        ? loadBulk({
+            store: controller.edits,
+            source,
+            selected,
+            structure: controller.structure.value,
+            keyColumns: controller.keyColumns.value ?? [],
+            canEdit,
+            loaded: () => editing.publishActiveRow(),
+          })
+        : undefined;
       const values = controller.edits.rowValues(active.row);
       // Not fetched yet (a new page) or gone (an undone insert): show nothing rather than a stale row.
       if (!values) {
@@ -336,7 +398,8 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
         setValues: (changes) => editing.setValues(rowIndex, changes),
         foreignKeyLookup: (columnKey) => fk.lookup(columnKey),
         // Row detail shows them for one selected row only.
-        referencedBy: () => (editing.selectedRows().length > 1 ? [] : fk.rowReferences(rowIndex)),
+        referencedBy: () => (selected.total > 1 ? [] : fk.rowReferences(rowIndex)),
+        ...(bulk ? { bulk } : {}),
       });
     },
   };

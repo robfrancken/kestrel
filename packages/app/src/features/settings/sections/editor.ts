@@ -12,6 +12,7 @@ export const editorSection: SettingsSectionDefinition = {
     'editor.lineNumbers',
     'editor.wordWrap',
     'editor.autocomplete',
+    'editor.keyBindings',
     'editor.formatKeywordCase',
     'query.stopOnError',
     'query.statementTimeoutSeconds',

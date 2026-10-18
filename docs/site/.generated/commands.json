@@ -290,6 +290,23 @@
       ]
     },
     {
+      "id": "shell.home",
+      "title": "Go to Home",
+      "category": "Window",
+      "applet": null,
+      "keys": {
+        "mac": "⌥⌘0",
+        "win": "Ctrl+Alt+0",
+        "linux": "Ctrl+Alt+0"
+      },
+      "menus": [
+        {
+          "menu": "app.window",
+          "title": null
+        }
+      ]
+    },
+    {
       "id": "app.switchApplet",
       "title": "Switch applet",
       "category": "App",
@@ -1069,6 +1086,23 @@
       ]
     },
     {
+      "id": "query.pasteAsNewRows",
+      "title": "Paste as new rows",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": "⇧⌘V",
+        "win": "Ctrl+Shift+V",
+        "linux": "Ctrl+Shift+V"
+      },
+      "menus": [
+        {
+          "menu": "app.edit",
+          "title": null
+        }
+      ]
+    },
+    {
       "id": "query.save",
       "title": "Save query",
       "category": "Query",
@@ -1305,6 +1339,18 @@
         "mac": "⇧⌘D",
         "win": "Ctrl+Shift+D",
         "linux": "Ctrl+Shift+D"
+      },
+      "menus": []
+    },
+    {
+      "id": "rowDetail.show",
+      "title": "Show row detail",
+      "category": "Row",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
       },
       "menus": []
     },
@@ -1597,6 +1643,23 @@
         "linux": null
       },
       "menus": []
+    },
+    {
+      "id": "tableBrowser.pasteAsNewRows",
+      "title": "Paste as new rows",
+      "category": "Table",
+      "applet": "database",
+      "keys": {
+        "mac": "⇧⌘V",
+        "win": "Ctrl+Shift+V",
+        "linux": "Ctrl+Shift+V"
+      },
+      "menus": [
+        {
+          "menu": "app.edit",
+          "title": null
+        }
+      ]
     },
     {
       "id": "tableBrowser.addRow",

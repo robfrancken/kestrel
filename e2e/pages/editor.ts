@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
-// The SQL editor (WP 1.10, CodeMirror 6): typing, running and error markers.
+// The SQL editor (WP 1.10, CodeMirror 6): typing, running and error markers; Vim mode (WP 10.3).
 
 export class Editor {
   readonly root: Locator;
@@ -98,6 +98,25 @@ export class Editor {
     await this.root.getByRole('button', { name: /replace all/i }).click();
     await this.page.keyboard.press('Escape');
     await expect(findField).toBeHidden();
+  }
+
+  /** Vim mode's status line (WP 10.3): the mode and pending keys. */
+  vimStatus(): Locator {
+    return this.root.getByTestId('sql-editor.vimStatus');
+  }
+
+  /** Vim mode: types `keys` in normal mode (Escape first), e.g. `ggdd`. */
+  async normal(keys: string): Promise<void> {
+    await this.focus();
+    await this.page.keyboard.press('Escape');
+    await this.page.keyboard.type(keys);
+  }
+
+  /** Vim mode: runs an ex command (`w`, `q`) on Vim's command line. */
+  async ex(command: string): Promise<void> {
+    await this.normal(':');
+    await this.page.keyboard.type(command);
+    await this.page.keyboard.press('Enter');
   }
 
   /** The editor text's computed font size and family. */

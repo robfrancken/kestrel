@@ -6,10 +6,12 @@ import { ConfirmDialog, EditsReview, Prompts, ReviewSqlDialog } from './dialogs'
 import { Editor } from './editor';
 import { Explorer } from './explorer';
 import { Grid } from './grid';
+import { Home } from './home';
 import { JobsPanel } from './jobs';
 import { LinkSheet } from './links';
 import { Network } from './network';
 import { OpenAnything } from './open-anything';
+import { PasteRows } from './paste-rows';
 import { RowDetail } from './row-detail';
 import { Safety } from './safety';
 import { Settings } from './settings';
@@ -28,10 +30,12 @@ export {
   EditsReview,
   Explorer,
   Grid,
+  Home,
   JobsPanel,
   LinkSheet,
   Network,
   OpenAnything,
+  PasteRows,
   Prompts,
   ReviewSqlDialog,
   RowDetail,
@@ -42,6 +46,7 @@ export { Safety, Settings, Shell, Structure, TableBrowser, Timeline, Transfer, W
 export function pagesFor(page: Page) {
   return {
     shell: new Shell(page),
+    home: new Home(page),
     welcome: new Welcome(page),
     form: new ConnectionForm(page),
     explorer: new Explorer(page),
@@ -53,6 +58,7 @@ export function pagesFor(page: Page) {
     editsReview: new EditsReview(page),
     tableBrowser: new TableBrowser(page),
     rowDetail: new RowDetail(page),
+    pasteRows: new PasteRows(page),
     transfer: new Transfer(page),
     prompts: new Prompts(page),
     jobs: new JobsPanel(page),

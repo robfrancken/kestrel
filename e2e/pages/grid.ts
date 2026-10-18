@@ -101,6 +101,22 @@ export class Grid {
     await this.page.getByTestId('grid.menu.item').filter({ hasText: label }).click();
   }
 
+  /** Selects rows `from` to `to` (0-based, inclusive) through `column`: a click, then a Shift+click. */
+  async selectRows(from: number, to: number, column: string): Promise<void> {
+    await this.select(from, column);
+    await this.select(to, column, ['Shift']);
+  }
+
+  /** Opens the context menu at the active cell (Shift+F10, so the selection stays) and picks an item. */
+  async menuAtActive(itemId: string): Promise<void> {
+    await this.viewport.focus();
+    await this.page.keyboard.press('Shift+F10');
+    await this.page
+      .getByTestId('grid.menu.item')
+      .and(this.page.locator(`[data-id="${itemId}"]`))
+      .click();
+  }
+
   /** Cells whose edits are staged but not committed. */
   async isDirty(row: number, column: string): Promise<boolean> {
     return (await (await this.cell(row, column)).getAttribute('data-dirty')) !== null;

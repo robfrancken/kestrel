@@ -9,7 +9,8 @@
       "discard": "Discard changes",
       "toggleFilters": "Toggle filters",
       "addRow": "Add row",
-      "showReferencedBy": "Show rows that reference this row"
+      "showReferencedBy": "Show rows that reference this row",
+      "pasteAsNewRows": "Paste as new rows"
     },
     "toolbar": {
       "label": "Table toolbar",
@@ -117,7 +118,9 @@
       "duplicateOne": "Duplicate row",
       "duplicateMany": "Duplicate {count} rows",
       "deleteOne": "Delete row",
-      "deleteMany": "Delete {count} rows"
+      "deleteMany": "Delete {count} rows",
+      "bulkEdit": "Edit {count} rows…",
+      "pasteAsNewRows": "Paste as new rows…"
     },
     "paste": {
       "error": "{column}, row {row}: {reason}",
@@ -234,6 +237,34 @@
       "none": "No foreign keys point at this table.",
       "loading": "Loading foreign keys…",
       "noMatch": "No foreign key matches."
+    },
+    "pasteRows": {
+      "title": "Paste {count} row into {table} | Paste {count} rows into {table}",
+      "description": "Choose the column each clipboard column goes into. The rows are staged: nothing is saved until you review and commit.",
+      "header": "First row is a header",
+      "clipboardColumn": "Clipboard column",
+      "column": "Column",
+      "skip": "Skip",
+      "unnamed": "Column {position}",
+      "databaseFills": "The database usually fills {column} in",
+      "preview": "Preview: the first 5 rows",
+      "invalid": "doesn't parse",
+      "errors": "{count} row has errors and is skipped: | {count} rows have errors and are skipped:",
+      "error": "Line {line}, {column}: {reason}",
+      "reason": {
+        "required": "a value is required",
+        "invalidNumber": "not a number",
+        "invalidBoolean": "not true or false",
+        "invalidJson": "not valid JSON",
+        "invalidEnum": "not one of the allowed values",
+        "unsupported": "this kind can’t be pasted"
+      },
+      "short": "{count} row is short: its missing cells get the column default | {count} rows are short: their missing cells get the column default",
+      "tooMany": "The clipboard has {count} rows. Paste at most {max} at a time, or import a file instead.",
+      "empty": "The clipboard has no rows to paste.",
+      "cancel": "Cancel",
+      "add": "Add {count} row | Add {count} rows",
+      "clipboardFailed": "Couldn't read the clipboard"
     }
   }
 }

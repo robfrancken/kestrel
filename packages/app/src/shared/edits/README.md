@@ -29,6 +29,7 @@ const edits = createEditStore({
 | `insert(values?)`, `duplicate(rows)`        | Append rows after `rowCount` with temporary ids `new-1`, `new-2`…; duplicates skip auto-increment |
 | `deleteRows(rows)`                          | Mark source rows deleted; an inserted row is removed instead                                      |
 | `paste(anchor, matrix, columnOrder)`        | Text parsed per kind across the visible columns; rows past the end become inserts                 |
+| `rowCount()`                                | The owner's source row count; inserted rows are numbered from here                                |
 | `undo`, `redo`, `discard`                   | Every change above is one undo step; `discard` clears changes and history                         |
 | `rowValues(row)`, `staged(row, column)`     | A row with staged values applied (for a row detail panel); one staged value                       |
 | `warnings()`                                | NOT NULL set to NULL; NOT NULL without a default left out of an insert                            |
@@ -57,3 +58,59 @@ const review = createReview(session); // open, loading, busy, review, error; sta
   values), `inserted` (temporary id → real key and values), `deleted`. The owner then reloads its rows.
 - `failed`: everything stays staged and the dialog shows the `SuiteError` in `ErrorBlock`.
 - `ReviewDialog` takes its text as `labels` (shared code has no locale catalog), like the grid.
+
+## Selected rows and bulk edit (database 1.x §4, DATA-14)
+
+```ts
+import { createActiveRowBulk, fetchRows, selectedRows } from '../shared/edits';
+
+const selected = selectedRows(selection.ranges, selection.active); // { rows: ≤ 10,000 sorted, total }
+await fetchRows(source, selected.rows); // one ensureRange over the rows' span, before the store reads them
+activeRow.set({ …, bulk: createActiveRowBulk({ store, selected, structure, canEdit }) });
+```
+
+- `selectedRows` merges overlapping ranges, lists at most `MAX_SELECTED_ROWS` (10,000) and counts the rest. With
+  no range it is the active row. Both grid owners use it for duplicate, delete and bulk edit.
+- `bulkValues(store, rows, column)` is `{ same: true, value }` when every row has the same value (staged values
+  applied, inserted rows included; a staged DEFAULT differs from NULL), else `{ same: false }`.
+- `stageOnRows(store, rows, values)` stages the values on every row through `editMany`: one undo step, one
+  `RowChange` per row (an `UPDATE … WHERE <key>` for a source row, the value in an inserted row's `INSERT`).
+- `uniqueColumns(structure)` is the table's column names that can't take one value on several rows: the primary
+  key, single-column unique constraints and single-column unique indexes (expression indexes are left out). A column
+  of a composite unique key stays editable: the database decides at commit, and its error keeps everything staged.
+- `createActiveRowBulk` is the `ActiveRowBulk` (shell types, 02 §9.3) an owner publishes for two or more selected
+  rows: `rows` without those marked for deletion, `skipped.deleted` and `skipped.overLimit`, `valueOf` memoised per
+  store state, `blocked(key)` by the column's table name (so an aliased result column is still blocked), and
+  `setValues` staging on every row except in blocked columns, and nothing once `canEdit()` says no.
+
+## Paste as new rows (database 1.x §4, DATA-15)
+
+```ts
+import { PasteRowsDialog, stagePaste, type PasteRowsLabels } from '../shared/edits';
+
+<PasteRowsDialog :open="open" :text="clipboardText" :visible="visibleEditColumns" :table="table" :labels="labels"
+                 @add="(plan) => stagePaste(store, plan)" @cancel="open = false" />
+```
+
+The owner's paste-as-new-rows command reads the clipboard and opens the dialog; Mod+V is unchanged (it overwrites
+cells and appends rows past the end).
+
+- `planPaste(matrix, visible, header?)` (`matrix` from `parseClipboard` in `@suite/grid`, `visible` the grid's
+  visible `EditColumn`s in display order): more than `MAX_PASTE_ROWS` (10,000) data rows is `tooMany`, decided
+  before any cell is parsed; no data rows is `empty`.
+- **Header:** "First row is a header" starts ticked when every cell of the first line names a visible column
+  (case-insensitively). With a header, clipboard columns map by name and unmatched ones to Skip; without one, by
+  position over the visible columns, leaving out the columns the database fills in (auto-increment, identity,
+  generated) when the clipboard has fewer columns than the grid shows.
+- **Database-filled columns** are never pasted by default: a clipboard column that lines up with one starts at Skip
+  and shows "the database usually fills this in"; mapping it explicitly keeps the note.
+- Cells parse with `parseCellText` (as Mod+V). Rows with errors are listed and skipped; short lines leave their
+  missing cells out of the insert (the column default) and are counted in `short`.
+- `remap(plan, index, target)` is the preview's select: a column that had `target` goes to Skip, and the cells are
+  checked again. `addableRows(plan)` is what Add stages.
+- `stagePaste(store, plan)` stages the valid rows through `store.paste()`, anchored at the first row past the end
+  with the mapped column order, so every line becomes an insert with the mapped values only, all one undo step.
+- `PasteRowsDialog` shows the header checkbox, one select per clipboard column, a five-row preview (cells that
+  don't parse marked with an icon and text, not colour alone), the error and short-line notes, Cancel and **Add N
+  rows**: the default button, and Enter accepts. Test ids are `edits.pasteRows.*`. Its `labels` are functions where
+  a count goes in, so the owner can choose plural forms.
