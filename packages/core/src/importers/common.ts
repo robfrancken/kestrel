@@ -168,7 +168,8 @@ export function environment(value: unknown): EnvironmentTag | null {
 
 /** How every source reports a failed read of `file`: NOT_FOUND when it doesn't exist, IO_ERROR otherwise. */
 export function sourceFileError(file: string, error: unknown): Error {
-  if ((error as NodeJS.ErrnoException).code === 'ENOENT') return suiteError('NOT_FOUND', `No file at ${file}`);
+  if ((error as NodeJS.ErrnoException).code === 'ENOENT')
+    return suiteError('NOT_FOUND', `No file at ${file}`);
   return suiteError('IO_ERROR', `Could not read ${file}`, { detail: (error as Error).message });
 }
 

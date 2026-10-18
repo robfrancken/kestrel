@@ -27,7 +27,6 @@ export function highlightRuns(name: string, indexes: readonly number[]): { text:
   return runs;
 }
 
-
 /** At most this many unloaded scopes load for one filter text (#72): a short filter can hit every schema. */
 export const MAX_FILTER_LOADS = 8;
 
