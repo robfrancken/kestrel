@@ -319,7 +319,7 @@
         "tooLarge": "It is over 5 MB. Use File → Run SQL file… for files this large.",
         "binary": "It is not a text file.",
         "encoding": "It is not UTF-8 or UTF-16 text.",
-        "appData": "It is in a folder {brand} keeps its own data in."
+        "appData": "It is in one of {brand}'s own folders."
       },
       "toast": {
         "reloaded": "{name} changed on disk and was reloaded",

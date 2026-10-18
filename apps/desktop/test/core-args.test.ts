@@ -6,12 +6,23 @@ import { coreArgs, coreForkOptions, parseCoreArgs } from '../src/main/core-args'
 
 describe('core arguments', () => {
   it('round-trips the paths and the log level the core is forked with', () => {
-    const argv = coreArgs({ dataDir: '/data/x', logLevel: 'debug', mainLogFile: '/data/x/logs/main.log' });
+    const appDirs = [path.resolve('/app/resources'), path.resolve('/app/bin')];
+    const argv = coreArgs({
+      dataDir: '/data/x',
+      logLevel: 'debug',
+      mainLogFile: '/data/x/logs/main.log',
+      appDirs,
+    });
     expect(parseCoreArgs(['node', 'core.js', ...argv], {})).toEqual({
       dataDir: path.resolve('/data/x'),
       logLevel: 'debug',
       mainLogFile: path.resolve('/data/x/logs/main.log'),
+      appDirs,
     });
+  });
+
+  it('keeps only absolute app folders', () => {
+    expect(parseCoreArgs(['--app-dir=relative/dir', '--app-dir='], {}).appDirs).toEqual([]);
   });
 
   it('falls back to SUITE_DATA_DIR and info, and ignores an unknown level', () => {
@@ -19,6 +30,7 @@ describe('core arguments', () => {
       dataDir: path.resolve('/env/dir'),
       logLevel: 'info',
       mainLogFile: null,
+      appDirs: [],
     });
   });
 });

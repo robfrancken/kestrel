@@ -72,7 +72,7 @@ A query tab can edit a `.sql` file on disk instead of a saved query. Open one wi
 - **Encodings and line endings.** {brand} reads UTF-8 (with or without a byte order mark) and UTF-16, and saves the file the way it found it, byte for byte. The bar under the toolbar shows which, such as "UTF-8 · LF". Mixed line endings are saved as the most common one. Other encodings and binary files can't be opened.
 - **Recent files.** **Open recent SQL file…** lists the last 20 files you opened or saved, newest first, with **Clear list**. A file that's gone is removed from the list when you pick it.
 - **Folders.** The open and save dialogs start in the folder of the tab's file, else the last folder you used for SQL files in the active Project, the Project's folder, or the last folder you used.
-- **Limits.** Files up to 5 MB open in the editor; use **File → Run SQL file…** for larger ones. {brand}'s own data folder can't be opened or saved to. A save replaces the file in one step, so a crash leaves the old file or the new one; a symbolic link stays a link and the file it points to is written, but a hard link becomes a separate file.
+- **Limits.** Files up to 5 MB open in the editor; use **File → Run SQL file…** for larger ones. {brand}'s own folders (its data, its temporary files and the app itself) can't be opened or saved to. A save replaces the file in one step, so a crash leaves the old file or the new one; a symbolic link stays a link and the file it points to is written, but a hard link becomes a separate file.
 
 ## Run queries
 

@@ -161,3 +161,22 @@ describe("an earlier core's temp folders", () => {
     });
   });
 });
+
+describe("the app's install folders", () => {
+  it('refuses paths in the install and resources folders main passes, also through a symlink', async ({
+    skip,
+  }) => {
+    const [resources, bin] = [path.join(root, 'app', 'Resources'), path.join(root, 'app', 'MacOS')];
+    for (const dir of [resources, bin]) mkdirSync(dir, { recursive: true });
+    const withApp = { ...paths, appDirs: [resources, bin] };
+    for (const file of [path.join(resources, 'app.asar'), path.join(bin, 'x.sql')])
+      await expect(resolveSqlFile(file, withApp)).rejects.toMatchObject({ data: { reason: 'appData' } });
+    symlinkOrSkip(resources, path.join(root, 'work', 'res'), skip);
+    await expect(resolveSqlFile(path.join(root, 'work', 'res', 'x.sql'), withApp)).rejects.toMatchObject({
+      data: { reason: 'appData' },
+    });
+    expect((await resolveSqlFile(path.join(root, 'app', 'x.sql'), withApp)).path).toBe(
+      path.join(root, 'app', 'x.sql'),
+    );
+  });
+});

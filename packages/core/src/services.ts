@@ -51,6 +51,8 @@ export interface CorePaths {
   dataDir: string;
   tempDir: string;
   logsDir: string;
+  /** The app's install and resources folders, from main: SQL files can't lead into them. None in tests and the browser. */
+  appDirs?: readonly string[];
 }
 
 export interface SecretBroker {

@@ -4,7 +4,8 @@ import path from 'node:path';
 import type { CorePaths } from '../services';
 import { errnoCode, fileError, invalidFile } from './errors';
 
-// Database 1.x §6.4: SQL files never lead into {brand}'s own data, temp or logs folder, also through a symlink.
+// Database 1.x §6.4: SQL files never lead into {brand}'s own data, temp, logs or install folders, also through a
+// symlink.
 
 /** macOS and Windows file systems ignore case by default, so the folder check does too. */
 const fold = (value: string): string =>
@@ -52,8 +53,8 @@ async function inTempSibling(real: string, tempDir: string): Promise<boolean> {
 
 /**
  * The input as an absolute path (path.resolve: a symlink's own path, not its target) and its real path, for the
- * checks and the write. INVALID_INPUT `appData` when the real path is inside the data, temp or logs folder, or an
- * earlier core's temp folder.
+ * checks and the write. INVALID_INPUT `appData` when the real path is inside the data, temp, logs, install or resources
+ * folder, or an earlier core's temp folder.
  */
 export async function resolveSqlFile(
   input: string,
@@ -62,9 +63,11 @@ export async function resolveSqlFile(
   const resolved = path.resolve(input);
   const real = await realPathOf(resolved);
   const folders = await Promise.all(
-    [paths.dataDir, paths.tempDir, paths.logsDir].map((folder) => realPathOf(path.resolve(folder))),
+    [paths.dataDir, paths.tempDir, paths.logsDir, ...(paths.appDirs ?? [])].map((folder) =>
+      realPathOf(path.resolve(folder)),
+    ),
   );
   if (folders.some((folder) => within(folder, real)) || (await inTempSibling(real, paths.tempDir)))
-    throw invalidFile('appData', `${path.basename(resolved)} is in a folder the app keeps its own data in`);
+    throw invalidFile('appData', `${path.basename(resolved)} is in one of the app's own folders`);
   return { path: resolved, real };
 }
