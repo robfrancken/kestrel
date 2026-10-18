@@ -143,6 +143,20 @@ describe('scratchpads', () => {
     expect((await t.client.code.scratchpads.list({ projectId })).shared).toEqual([]);
   });
 
+  it('refuses a shared file that links outside the Project, and leaves its target alone', async () => {
+    const t = start();
+    const { root, projectId } = await withProject(t);
+    const elsewhere = t.folder();
+    const outsideFile = path.join(elsewhere, 'target.php');
+    writeFileSync(outsideFile, 'theirs');
+    mkdirSync(shared(root), { recursive: true });
+    symlinkSync(outsideFile, path.join(shared(root), 'x.php'));
+    await expect(
+      t.client.code.scratchpads.writeShared({ projectId, fileName: 'x.php', code: 'mine' }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    expect(readFileSync(outsideFile, 'utf8')).toBe('theirs');
+  });
+
   it('refuses a dot folder that links outside the Project', async () => {
     const t = start();
     const root = t.folder();

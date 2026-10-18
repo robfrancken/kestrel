@@ -1,10 +1,10 @@
-import { randomBytes } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { brand } from '@suite/brand';
 import { ProjectFileSchema, suiteError, type ProjectEnvironment, type ProjectFile } from '@suite/contracts';
 
+import { writeAtomically } from '../util/atomic-write';
 import { jsonErrorOffset } from '../util/json-error';
 
 // Suite integration design §3.2: the committed project file at <rootPath>/.<executableName>/project.json. The core
@@ -62,21 +62,6 @@ export async function readProjectFile(rootPath: string): Promise<ReadResult> {
   return parse(text);
 }
 
-/**
- * Writes to a temporary file next to `file`, then renames it over: readers see the old or the new file, never half.
- * `what` names the file in the IO_ERROR message.
- */
-export async function writeAtomically(file: string, text: string, what = 'The project file'): Promise<void> {
-  const temp = `${file}.${randomBytes(6).toString('hex')}.tmp`;
-  try {
-    await writeFile(temp, text, 'utf8');
-    await rename(temp, file);
-  } catch (error) {
-    await rm(temp, { force: true });
-    throw suiteError('IO_ERROR', `${what} could not be written (${errorCode(error) ?? 'error'})`);
-  }
-}
-
 /** Validates `updated` as a project file and writes it atomically, creating its folder. */
 async function writeValidated(rootPath: string, updated: Record<string, unknown>): Promise<ProjectFile> {
   const checked = ProjectFileSchema.safeParse(updated);
@@ -93,7 +78,7 @@ async function writeValidated(rootPath: string, updated: Record<string, unknown>
   } catch (error) {
     throw suiteError('IO_ERROR', `The project folder could not be created (${errorCode(error) ?? 'error'})`);
   }
-  await writeAtomically(file, `${JSON.stringify(updated, null, 2)}\n`);
+  await writeAtomically(file, `${JSON.stringify(updated, null, 2)}\n`, { what: 'The project file' });
   return updated as ProjectFile;
 }
 
