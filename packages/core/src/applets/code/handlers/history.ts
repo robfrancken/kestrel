@@ -1,14 +1,14 @@
-import { defineHandlers, pendingHandlers } from '#core/server/handlers';
+import { defineHandlers } from '#core/server/handlers';
 import { exportMarkdown } from '../export';
+import { codeService } from '../service';
 
-// code.history.* and code.exportMarkdown (query-lens design §6.1, §6.3). The history methods are C6b's Task 5 (WP
-// 8.6b); they reject with UNSUPPORTED until then.
+// code.history.* and code.exportMarkdown (query-lens design §6.1, §6.3).
+
 export default defineHandlers({
-  ...pendingHandlers('8.6b', [
-    'code.history.list',
-    'code.history.get',
-    'code.history.remove',
-    'code.history.clear',
-  ]),
+  'code.history.list': ({ scratchpad, before, limit }, { services }) =>
+    codeService(services).history.list(scratchpad, before, limit),
+  'code.history.get': ({ runId }, { services }) => codeService(services).history.get(runId),
+  'code.history.remove': ({ runId }, { services }) => codeService(services).history.remove(runId),
+  'code.history.clear': ({ scratchpad }, { services }) => codeService(services).history.clear(scratchpad),
   'code.exportMarkdown': ({ path, markdown }) => exportMarkdown(path, markdown),
 });

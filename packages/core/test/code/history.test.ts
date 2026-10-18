@@ -19,6 +19,7 @@ import type { CodeRunParams } from '#core/applets/code/targets';
 import type { CoreServices } from '#core/services';
 import { createSqliteStore } from '#core/store/sqlite';
 import type { AppStore, ProjectRecordData } from '#core/store/types';
+import { params, PROJECT_PLAN, setup, signal, W1 } from './fake-runs';
 
 // Query-lens design §6.1: run history, fed by the run records as runs stream and finish. The store is SQLite, so the
 // raw rows are what a later core reads.
@@ -385,5 +386,34 @@ describe('code run history', () => {
 
   it('refuses a malformed cursor', async () => {
     await expect(history.list(personal(), 'x', 10)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
+});
+
+describe('code run history through the run manager', () => {
+  it('stores a protected run without the values its window received', async () => {
+    const t = setup({ plan: PROJECT_PLAN({ projectId: 'p1', environmentKey: 'production' }) });
+    const services = { store: t.store, logger } as unknown as CoreServices;
+    const runHistory = createCodeHistory({ services, records: t.runs.records });
+    const pad = t.store.codeScratchpads.insert({
+      name: 'users',
+      code: '',
+      projectId: null,
+      environmentKey: null,
+    });
+    const ref: CodeScratchpadRef = { source: 'personal', scratchpadId: pad.id };
+    const { runId } = await t.runs.start({ ...params, scratchpadId: pad.id }, W1, signal);
+    const process = await t.nextProcess();
+    for (const event of EVENTS) await process.emit(event);
+    process.exit(0);
+    await t.finished(runId);
+
+    const received = t.eventsOf(runId) as CodeRunEvent[];
+    expect(received).toContainEqual(EVENTS[6]);
+    expect(received).toContainEqual(expect.objectContaining({ type: 'query', bindings: ['hunter2', 7] }));
+    expect((await runHistory.list(ref, undefined, 10)).runs).toMatchObject([{ runId, valuesKept: false }]);
+    const row = t.store.codeRuns.get(runId);
+    const stored = JSON.stringify(JSON.parse(inflateSync(row?.snapshot ?? Buffer.alloc(0)).toString('utf8')));
+    expect(stored).not.toMatch(/hunter2|k-123|dumped|hello|Duplicate/);
+    expect(stored).toContain('update users set password = ? where id = ?');
   });
 });
