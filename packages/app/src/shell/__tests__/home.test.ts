@@ -281,7 +281,9 @@ describe('the Home view', () => {
     // The action sits in the empty line, not in the header.
     const action = line?.querySelector<HTMLElement>('[data-testid="home.action.databases"]');
     expect(action?.textContent?.trim()).toBe('Add');
-    expect(byTestId('home.section.databases')?.querySelector('header [data-testid^="home.action."]')).toBeNull();
+    expect(
+      byTestId('home.section.databases')?.querySelector('header [data-testid^="home.action."]'),
+    ).toBeNull();
     action?.click();
     await settle();
     expect(runs).toEqual(['add']);

@@ -371,7 +371,9 @@ describe('accent (criterion 6)', () => {
 describe('inset panel and tabs', () => {
   it('puts Home and the welcome view on the inset panel', async () => {
     app = await mountTestApp();
-    expect(byTestId('shell.home')?.closest('[data-testid="shell.inset"]')?.className).toContain('bg-surface-2');
+    expect(byTestId('shell.home')?.closest('[data-testid="shell.inset"]')?.className).toContain(
+      'bg-surface-2',
+    );
     await app.shell.commands.execute('app.switchApplet', { appletId: 'database' });
     await settle();
     const inset = byTestId('shell.inset');
