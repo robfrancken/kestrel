@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
 // Run-code design §3.2 "Encodes": the loader's bounded encoding of a PHP value (depth 6, 500 items per list,
-// 1 MB in all, strings over 10 kB cut). Anything cut off is marked `truncated`.
+// 1 MB in all, strings over 10 kB cut). Anything cut off is marked `truncated`. Query-lens design §6.1 adds the
+// model's hidden attributes and the redacted node of stored runs and exports.
 
 export interface CodeEntry {
   key: string | number;
@@ -28,6 +29,7 @@ export type CodeValueNode =
       id: number;
       key: string | number | null;
       exists: boolean;
+      hidden?: string[]; // Laravel's $hidden, as the loader reads it
       attributes: CodeEntry[];
       relations: CodeEntry[];
       truncated: boolean;
@@ -37,7 +39,16 @@ export type CodeValueNode =
   | { type: 'enum'; class: string; case: string; value: string | number | null }
   | { type: 'resource'; kind: string }
   | { type: 'closure'; file: string | null; line: number | null }
-  | { type: 'truncated'; reason: 'depth' | 'size' | 'recursion'; class: string | null };
+  | { type: 'truncated'; reason: 'depth' | 'size' | 'recursion'; class: string | null }
+  | { type: 'redacted'; reason: 'key' | 'hidden' | 'pattern' }; // only in stored runs and exports, never live
+
+// beyond spec §7: a shared constant, so the core and the mock redact the same keys.
+/**
+ * Keys whose values history and exports redact (§6.1). A substring match, ignoring case: best effort, so
+ * `tokenizer_mode` is redacted too.
+ */
+export const CODE_SECRET_KEY_PATTERN =
+  /password|passwd|secret|token|api[_-]?key|private[_-]?key|credential|authorization|cookie|session/i;
 
 /** A trace frame. `file` is 'code://<scratchpadName>' for the scratchpad's own lines; `call` is 'Class->method',
  *  'Class::method' or 'fn'. */
@@ -94,6 +105,7 @@ export const CodeValueNodeSchema: z.ZodType<CodeValueNode> = z.lazy(() =>
       id: objectId,
       key: z.union([z.string(), z.number(), z.null()]),
       exists: z.boolean(),
+      hidden: z.array(z.string()).optional(),
       attributes: z.array(entrySchema),
       relations: z.array(entrySchema),
       truncated: z.boolean(),
@@ -120,6 +132,7 @@ export const CodeValueNodeSchema: z.ZodType<CodeValueNode> = z.lazy(() =>
       reason: z.enum(['depth', 'size', 'recursion']),
       class: z.string().nullable(),
     }),
+    z.object({ type: z.literal('redacted'), reason: z.enum(['key', 'hidden', 'pattern']) }),
   ]),
 );
 

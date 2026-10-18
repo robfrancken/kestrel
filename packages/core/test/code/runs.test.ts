@@ -135,6 +135,14 @@ function setup(
 const params = { code: 'User::count()', rollback: false };
 const signal = new AbortController().signal;
 
+/** The run options the built script hands the loader. */
+async function scriptOptions(process: FakeProcess): Promise<Record<string, unknown>> {
+  const script = await process.script;
+  return JSON.parse(
+    Buffer.from([...script.matchAll(/base64_decode\('([^']*)'\)/g)][2]?.[1] ?? '', 'base64').toString(),
+  ) as Record<string, unknown>;
+}
+
 describe('code runs', () => {
   it('answers with the run id before any event, then streams events and finishes last', async () => {
     const t = setup({
@@ -165,11 +173,7 @@ describe('code runs', () => {
   it('pipes the built script with the run options to the runner', async () => {
     const t = setup({ plan: localPlan({ root: '/code/shop', scratchpadName: 'users' }) });
     await t.runs.start({ ...params, rollback: true }, W1, signal);
-    const process = await t.nextProcess();
-    const script = await process.script;
-    const options = JSON.parse(
-      Buffer.from([...script.matchAll(/base64_decode\('([^']*)'\)/g)][2]?.[1] ?? '', 'base64').toString(),
-    ) as { marker: string };
+    const options = await scriptOptions(await t.nextProcess());
     expect(options).toMatchObject({
       root: '/code/shop',
       rollback: true,
@@ -392,5 +396,34 @@ describe('code runs', () => {
     const t = setup();
     await t.runs.start(params, W1, signal);
     expect(t.approve).not.toHaveBeenCalled();
+  });
+});
+
+// Query-lens design §5.1 (Review Focus 5): the levels, with Read-only failing closed until C6a.
+describe('code run levels', () => {
+  it('rejects a Read-only run UNSUPPORTED before asking anything or starting a run', async () => {
+    const t = setup({ plan: localPlan({ protection: { projectId: 'p1', environmentKey: 'production' } }) });
+    await expect(
+      t.runs.start({ code: 'User::count()', level: 'readOnly' }, W1, signal),
+    ).rejects.toMatchObject({
+      code: 'UNSUPPORTED',
+      message: 'Read-only runs arrive with WP 8.6a',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(t.approve).not.toHaveBeenCalled();
+    expect(t.start).not.toHaveBeenCalled();
+    expect(t.sent).toEqual([]);
+  });
+
+  it('runs a Dry run exactly as the rollback flag did, and Write as rollback: false', async () => {
+    for (const [level, rollback] of [
+      ['dryRun', true],
+      ['write', false],
+    ] as const) {
+      const t = setup({ plan: localPlan({ protection: { projectId: 'p1', environmentKey: 'staging' } }) });
+      await t.runs.start({ code: 'User::count()', level }, W1, signal);
+      expect(await scriptOptions(await t.nextProcess()), level).toMatchObject({ rollback });
+      expect(t.approve, level).toHaveBeenCalledTimes(1);
+    }
   });
 });

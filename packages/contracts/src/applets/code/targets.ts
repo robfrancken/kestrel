@@ -42,7 +42,7 @@ export interface CodeEnvironmentInfo {
 
 const posixAbsolute = z.string().startsWith('/');
 /** Absolute on macOS and Linux ('/…') or Windows ('C:\…' or 'C:/…'). */
-const localAbsolute = z.string().regex(/^(?:\/|[A-Za-z]:[\\/])/);
+export const LocalAbsolutePathSchema = z.string().regex(/^(?:\/|[A-Za-z]:[\\/])/);
 /** Relative to the Project folder and inside it: no leading separator, drive or '..' segment. */
 const projectRelative = z
   .string()
@@ -76,7 +76,7 @@ export const CodeProjectSectionSchema = z.looseObject({
 });
 
 export const CodeRunTargetSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('local'), path: localAbsolute }),
+  z.object({ kind: z.literal('local'), path: LocalAbsolutePathSchema }),
 ]);
 
 export const CodeEnvironmentProblemSchema = z.enum([
