@@ -89,6 +89,7 @@
     },
     "//#lint:root": {},
     "//#brand:check": {},
+    "//#duplication:check": {},
 
     "test": {
       "dependsOn": ["^transit"],

@@ -3,8 +3,8 @@ import { v7 as uuidv7 } from 'uuid';
 
 import type { EventBus } from '../services';
 import type { AppStore } from '../store/types';
-import { invalidInput } from '../timeline/service';
 import { clampText } from '../timeline/text';
+import { invalidInput } from '../util/invalid-input';
 
 // Notifications (suite principles §7): long jobs post one when they finish or fail. The core keeps the newest
 // NOTIFICATIONS_KEPT; windows list them, and the main process shows an OS notification while no window is focused.

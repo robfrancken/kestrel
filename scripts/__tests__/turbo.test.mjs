@@ -124,6 +124,7 @@ describe('checks that depend on outside state never go through turbo', () => {
     'test:packaged',
     'test:egress',
     'licenses:check',
+    'deps:audit',
     'test:env:up',
     'test:env:down',
     'test:env:status',
