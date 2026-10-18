@@ -529,12 +529,16 @@ export default defineFeature({
       .info()
       .then((info) => setFileHome(info.homeDir))
       .catch(() => undefined);
-    offerKeptFiles(ctx, (connectionId) =>
-      ctx.commands.exists('connections.open')
-        ? ctx.commands.execute('connections.open', { connectionId })
-        : activate(ctx, connectionId),
+    // Features start before the app mounts its toaster, which drops toasts shown earlier: offer once it's there.
+    const offer = setTimeout(() =>
+      offerKeptFiles(ctx, (connectionId) =>
+        ctx.commands.exists('connections.open')
+          ? ctx.commands.execute('connections.open', { connectionId })
+          : activate(ctx, connectionId),
+      ),
     );
     return () => {
+      clearTimeout(offer);
       stopRunning();
       stopChecks();
       checks.dispose();

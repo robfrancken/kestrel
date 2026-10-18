@@ -1,5 +1,4 @@
 import { MOCK_SQL_FILE_PATHS } from '@suite/mock-core/testing';
-import { toast } from 'vue-sonner';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { TestApp } from '#app/shell/__tests__/harness';
@@ -56,16 +55,21 @@ describe('hot exit', () => {
     await app.shell.settings.set('startup.restoreTabs', false);
     await settle(650);
     app.unmount();
-    const info = vi.spyOn(toast, 'info');
     app = await mountQuery({ scenario: 'files', storage, open: false });
     expect(app.shell.workspace.activeConnectionId).toBeNull();
     const kept = app.shell.workspace.connections.flatMap((bucket) => bucket.tabs.map((t) => t.id));
     expect(kept).toEqual([edited.id]);
-    const [title, options] = info.mock.calls[0] ?? [];
-    expect(title).toContain('Unsaved changes in SQL files of');
-    const action = (options as { action: { label: string; onClick(): void } }).action;
-    expect(action.label).toBe('Open');
-    action.onClick();
+    // The toaster renders it: one shown while the features start, before the app mounts, would be lost.
+    const toast = () =>
+      [...document.querySelectorAll('[data-sonner-toast]')].find((element) =>
+        element.textContent?.includes('Unsaved changes in SQL files of'),
+      );
+    await until(() => toast() !== undefined);
+    const action = [...(toast()?.querySelectorAll('button') ?? [])].find(
+      (button) => button.textContent?.trim() === 'Open',
+    );
+    expect(action).toBeDefined();
+    action?.click();
     await until(() => app!.shell.workspace.activeConnectionId === CONNECTION_IDS.localSqlite);
     const back = await controller(edited.id);
     expect(back.text.value).toBe('unsaved\n');

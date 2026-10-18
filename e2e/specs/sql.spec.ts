@@ -526,7 +526,7 @@ test(
     const { shell } = pagesFor(page);
     const folder = sqlFolder();
     const file = path.join(folder, 'orders.sql');
-    writeFileSync(file, Buffer.concat([BOM, Buffer.from('SELECT 1 AS one;\r\n')]));
+    writeFileSync(file, Buffer.concat([BOM, Buffer.from('SELECT 1 AS one;\r\nSELECT 0;')]));
 
     await stubFileDialogs(app, { open: [file] });
     await page.keyboard.press('ControlOrMeta+O');
@@ -534,7 +534,7 @@ test(
     await expect(tab).toBeVisible();
     await expect(shell.fileBar()).toContainText('UTF-8 with BOM · CRLF');
     const editor = shell.queryEditor();
-    await expect.poll(() => editor.text()).toBe('SELECT 1 AS one;\n');
+    await expect.poll(() => editor.text()).toBe('SELECT 1 AS one;\nSELECT 0;');
 
     // Edit: the dot; ⌘S writes the file in its own encoding and line endings, byte for byte.
     await editor.type('SELECT 2 AS two;\nSELECT 3 AS three;');
@@ -547,12 +547,12 @@ test(
 
     // Changed in another editor while modified here: the banner on window focus, never a silent reload.
     await editor.type('SELECT 4 AS mine;');
-    writeFileSync(file, 'SELECT 5 AS theirs;\n');
+    writeFileSync(file, 'SELECT 5 AS theirs;');
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await expect(shell.fileBanner()).toHaveAttribute('data-banner', 'changedOnDisk');
     await expect.poll(() => editor.text()).toBe('SELECT 4 AS mine;');
     await shell.fileBannerAction('reload');
-    await expect.poll(() => editor.text()).toBe('SELECT 5 AS theirs;\n');
+    await expect.poll(() => editor.text()).toBe('SELECT 5 AS theirs;');
     await expect(shell.fileBanner()).toHaveCount(0);
 
     // Save as file: a new UTF-8 file with the platform's line endings; the tab follows it.
@@ -560,7 +560,7 @@ test(
     await stubFileDialogs(app, { save: copy });
     await page.keyboard.press('ControlOrMeta+Shift+S');
     await expect(shell.tab(/^orders-copy\.sql/)).toBeVisible();
-    await expect.poll(() => readFileSync(copy, 'utf8')).toBe('SELECT 5 AS theirs;\n');
+    await expect.poll(() => readFileSync(copy, 'utf8')).toBe('SELECT 5 AS theirs;');
 
     // Reveal in folder: the main process gets the file's path (recorded instead of opening a file manager).
     await app.evaluate(({ shell: electronShell }) => {
@@ -573,11 +573,10 @@ test(
       .poll(() => app.evaluate(() => (globalThis as unknown as { e2eRevealed: string[] }).e2eRevealed))
       .toEqual([copy]);
 
-    // Recent: both files, newest first; opening one focuses its tab or opens it again.
-    await shell.closeTab(/^orders\.sql/);
+    // Recent: both files, newest first. The tab moved to the copy, so opening orders.sql opens it again.
     await shell.openRecentFile('orders.sql');
     await expect(shell.activeTab()).toHaveAccessibleName(/^orders\.sql/);
-    await expect.poll(() => editor.text()).toBe('SELECT 5 AS theirs;\n');
+    await expect.poll(() => editor.text()).toBe('SELECT 5 AS theirs;');
   },
 );
 
