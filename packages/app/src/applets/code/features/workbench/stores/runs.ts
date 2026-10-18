@@ -1,4 +1,5 @@
 import {
+  runLevel,
   toSuiteError,
   type CodeRunEvent,
   type CodeValueNode,
@@ -76,6 +77,8 @@ export function foldEvent(output: RunOutput, event: CodeRunEvent): RunOutput {
       return { ...output, queries: [...output.queries, event] };
     case 'exception':
       return { ...output, exception: markRaw(event) };
+    case 'writes':
+      return output; // the Writes tab arrives with C8
     case 'output': {
       const last = output.output.at(-1);
       const chunks =
@@ -157,7 +160,7 @@ export const useRunsStore = defineStore('code.runs', () => {
       events: markRaw([] as CodeRunEvent[]),
       finished: null,
       target: meta.target,
-      rollback: params.rollback,
+      rollback: runLevel(params) === 'dryRun',
       scratchpad: meta.scratchpad,
       output: EMPTY,
     });

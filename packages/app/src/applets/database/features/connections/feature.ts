@@ -275,12 +275,6 @@ export default defineFeature({
     { menu: 'app.connection', command: 'connections.moveToGroup', group: '8-manage', order: 2 },
     { menu: 'app.connection', command: 'connections.delete', group: '8-manage', order: 3 },
     { menu: 'app.connection', command: 'connections.manageKnownHosts', group: '9-ssh' },
-    {
-      menu: 'welcomeActions',
-      command: 'connections.importExternal',
-      title: 'connections.welcome.importExternal',
-      group: '1-import',
-    },
     { menu: 'welcomeActions', command: 'connections.manageKnownHosts', group: '2-ssh' },
     {
       menu: 'connectionContext',

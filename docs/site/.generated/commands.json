@@ -969,12 +969,19 @@
         "win": null,
         "linux": null
       },
-      "menus": [
-        {
-          "menu": "welcomeActions",
-          "title": "Import from other apps…"
-        }
-      ]
+      "menus": []
+    },
+    {
+      "id": "importConnections.detect",
+      "title": "Find connections saved by other apps",
+      "category": "Connections",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
     },
     {
       "id": "openAnything.show",

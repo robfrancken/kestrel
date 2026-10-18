@@ -10,6 +10,7 @@ import { useConnectionsStore } from '#app/shell/stores/connections';
 import { useShell } from '#app/shell/use-shell';
 import { whereOf } from '../composables/format';
 import { HOME_DATABASES, useConnectionsUiStore } from '../stores/ui';
+import EngineBadge from './EngineBadge.vue';
 
 // Home's Databases section (home design §3 item 2, approved canvas): one panel of rows, recently opened first (newest
 // first), then the rest by name; twelve until the header's "Show all". A row says the engine, the name, where it
@@ -22,8 +23,6 @@ const store = useConnectionsStore();
 const ui = useConnectionsUiStore();
 const now = useNow();
 
-/** Two-letter engine badges, monochrome (H6); an engine without one gets its id's first two letters. */
-const BADGES: Record<string, string> = { postgres: 'PG', mysql: 'MY', mariadb: 'MA', sqlite: 'LT' };
 const OPENING = new Set<ConnectionState>(['opening', 'preConnecting', 'sshConnecting', 'connecting']);
 /** The Enter keycap, as the palettes draw it. */
 const ENTER = '↵';
@@ -37,7 +36,6 @@ const shown = computed(() => (ui.showAllOnHome ? sorted.value : sorted.value.sli
 const rows = computed(() =>
   shown.value.map((connection) => ({
     connection,
-    badge: BADGES[connection.engine] ?? connection.engine.slice(0, 2).toUpperCase(),
     where: whereOf(connection, (address, host) => t('connections.home.via', { address, host })),
     opened: connection.lastUsedAt
       ? homeAge(connection.lastUsedAt, now.value, 'short', {
@@ -85,12 +83,10 @@ function open(connectionId: string): void {
           :data-testid="`home.card.connection.${row.connection.id}`"
           @click="open(row.connection.id)"
         >
-          <span
-            class="border-line-strong text-text-2 flex size-[24px] items-center justify-center rounded-md border font-mono text-[calc(var(--suite-ui-font-size)*9.5/13)] font-semibold tracking-[0.02em]"
-            aria-hidden="true"
+          <EngineBadge
+            :engine="row.connection.engine"
             :data-testid="`home.card.connection.${row.connection.id}.engine`"
-            >{{ row.badge }}</span
-          >
+          />
           <span class="truncate font-medium" :title="row.connection.name">{{ row.connection.name }}</span>
           <span
             class="text-text-2 truncate font-mono text-xs"

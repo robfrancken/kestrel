@@ -1,4 +1,4 @@
-import { toSuiteError } from '@suite/contracts';
+import { toSuiteError, type ConnectionDraft } from '@suite/contracts';
 
 import { useConnectionsStore } from '#app/shell/stores/connections';
 import type { FeatureContext } from '#app/shell/types';
@@ -42,16 +42,7 @@ export async function quickConnect(ctx: FeatureContext, url?: string): Promise<v
       await openConnection(ctx, saved.id);
       return;
     }
-    const { secrets, ...initial } = parsed;
-    useConnectionsUiStore().openForm(
-      {
-        connectionId: null,
-        initial: { ...initial, name: parsed.database ?? parsed.host ?? '' },
-        warnings,
-        quickConnect: true,
-      },
-      secrets?.dbPassword ? { dbPassword: secrets.dbPassword } : undefined,
-    );
+    openUrlForm(parsed, warnings);
   } catch (error) {
     ctx.toasts.show({
       kind: 'error',
@@ -59,4 +50,39 @@ export async function quickConnect(ctx: FeatureContext, url?: string): Promise<v
       description: toSuiteError(error).message,
     });
   }
+}
+
+/**
+ * Opens the new-connection form filled in from a parsed URL, as quick connect does: its main action saves and connects.
+ * The URL's password goes to the form's secret fields, never the draft. `askForPassword` sets that password's policy
+ * to "Ask every time", so it is only stored if the user changes that (the start page's "paste a connection URL").
+ */
+function openUrlForm(
+  parsed: Partial<ConnectionDraft>,
+  warnings: string[],
+  options: { askForPassword?: boolean } = {},
+): void {
+  const { secrets, ...initial } = parsed;
+  const password = secrets?.dbPassword ?? null;
+  useConnectionsUiStore().openForm(
+    {
+      connectionId: null,
+      initial: {
+        ...initial,
+        name: parsed.database ?? parsed.host ?? '',
+        ...(password && options.askForPassword
+          ? { secretPolicy: { ...initial.secretPolicy, dbPassword: 'ask' } }
+          : {}),
+      },
+      warnings,
+      quickConnect: true,
+    },
+    password ? { dbPassword: password } : undefined,
+  );
+}
+
+/** The start page's "paste a connection URL": the form, filled in. Throws the core's error when it can't read `url`. */
+export async function openFormFromUrl(ctx: FeatureContext, url: string): Promise<void> {
+  const { draft, warnings } = await ctx.core.connections.parseUrl({ url: url.trim() });
+  openUrlForm(draft, warnings, { askForPassword: true });
 }

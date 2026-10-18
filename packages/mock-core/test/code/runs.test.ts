@@ -341,6 +341,44 @@ describe('protected environments (Review Focus 3)', () => {
   });
 });
 
+// Query-lens design §5.1 (Review Focus 5): the levels, with Read-only failing closed until C7.
+describe('run levels', () => {
+  it('rejects a Read-only run UNSUPPORTED, asks nothing and sends no run event', async () => {
+    const { core, close } = setup({ scenario: 'code' });
+    const seen = watch(core);
+    let asked = 0;
+    core.on('prompt.request', () => asked++);
+    await expect(
+      core.code.run({ code: 'return 1;', projectId: SHOP, environmentKey: 'production', level: 'readOnly' }),
+    ).rejects.toMatchObject({ code: 'UNSUPPORTED', message: 'Read-only runs arrive with WP 8.7' });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(asked).toBe(0);
+    expect(seen).toEqual([]);
+    close();
+  });
+
+  it('plays a Dry run exactly as the rollback flag did, and a Write run without rolling back', async () => {
+    const { core, close } = setup({ scenario: 'code' });
+    const play = async (level: { level: 'dryRun' | 'write' } | { rollback: boolean }) => {
+      const seen = watch(core);
+      await core.code.run({
+        code: 'return 1;',
+        target: { kind: 'local', path: '/Users/dev/Code/shop' },
+        ...level,
+      });
+      await done(seen);
+      return events(seen);
+    };
+    const dryRun = await play({ level: 'dryRun' });
+    expect(dryRun).toEqual(await play({ rollback: true }));
+    expect(dryRun).toContainEqual({ type: 'status', code: 'rolledBack' });
+    const write = await play({ level: 'write' });
+    expect(write).toEqual(await play({ rollback: false }));
+    expect(write).not.toContainEqual({ type: 'status', code: 'rolledBack' });
+    close();
+  });
+});
+
 describe('cannedRun', () => {
   const ctx = { laravel: false, rollback: false, failure: null, name: 'x', delay: () => 0 };
 

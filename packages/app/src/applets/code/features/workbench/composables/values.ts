@@ -90,5 +90,7 @@ export function summarize(node: CodeValueNode, t: Translate): string {
         : t('code.value.closureAt', { file: node.file, line: node.line ?? '?' });
     case 'truncated':
       return t(`code.value.truncated.${node.reason}`, { class: node.class ?? t('code.value.aValue') });
+    case 'redacted':
+      return ''; // only in stored runs, which C8 shows
   }
 }

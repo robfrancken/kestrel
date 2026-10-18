@@ -440,6 +440,20 @@ describe('every RPC method', () => {
     await call('code.cancel', () => core.code.cancel({ runId }));
     await call('code.detect', () => core.code.detect({ projectId: codeProject.id }));
     await call('code.classNames', () => core.code.classNames({ projectId: codeProject.id }));
+    // The query-lens methods: UNSUPPORTED until WP 8.7 implements them.
+    const personal = { source: 'personal', scratchpadId: pad.id } as const;
+    await unsupported('code.apply', () => core.code.apply({ runId }));
+    await unsupported('code.lint', () => core.code.lint({ code: 'User::truncate();' }));
+    await unsupported('code.queries.inline', () =>
+      core.code.queries.inline({ connectionId: 'c1', sql: 'select ?', bindings: [1] }),
+    );
+    await unsupported('code.history.list', () => core.code.history.list({ scratchpad: personal }));
+    await unsupported('code.history.get', () => core.code.history.get({ runId }));
+    await unsupported('code.history.remove', () => core.code.history.remove({ runId }));
+    await unsupported('code.history.clear', () => core.code.history.clear({ scratchpad: personal }));
+    await unsupported('code.exportMarkdown', () =>
+      core.code.exportMarkdown({ path: '/tmp/run.md', markdown: '# Run' }),
+    );
     await call('code.scratchpads.remove', () => core.code.scratchpads.remove({ id: pad.id }));
 
     expect([...called].sort()).toEqual((Object.keys(CORE_METHODS) as CoreMethodName[]).sort());

@@ -2,7 +2,8 @@ import { expect, type Locator, type Page } from '@playwright/test';
 
 import { ConnectionForm } from './connection-form';
 
-// The welcome view (WP 1.11): saved connections, recents, and the way into the connection form.
+// The database applet's start page (WP 1.11, redesigned 2026-10-18): saved connections, recent cards, and the way into
+// the connection form.
 
 export class Welcome {
   readonly root: Locator;
@@ -27,9 +28,10 @@ export class Welcome {
     return this.tree.getByRole('treeitem').filter({ hasText: name });
   }
 
-  /** Imports a {brand} connection file through the welcome view's button (the file dialog is stubbed by the test). */
+  /** Imports a {brand} connection file through the header's Import menu (the file dialog is stubbed by the test). */
   async importFile(): Promise<void> {
     await this.page.getByTestId('connections.welcome.import').click();
+    await this.page.getByTestId('connections.welcome.importFile').click();
   }
 
   /** A saved connection's row, by its name. */
@@ -40,6 +42,11 @@ export class Welcome {
   /** Opens a saved connection in this window, as a double-click on its row does. */
   async connect(name: string): Promise<void> {
     await this.connection(name).dblclick();
+  }
+
+  /** Opens a saved connection with a click on its name in the list. */
+  async openFromList(name: string): Promise<void> {
+    await this.connection(name).locator('[data-testid^="connections.tree.name."]').click();
   }
 
   /** Focuses a connection's row and presses Delete; the confirmation dialog follows. */
@@ -74,9 +81,14 @@ export class Welcome {
     return form;
   }
 
-  /** A recent connection's entry, by its id. */
+  /** A recent connection's card ("Jump back in"), by its id; its name is the button that opens it. */
   recent(connectionId: string): Locator {
     return this.page.getByTestId(`connections.recent.${connectionId}`);
+  }
+
+  /** Opens a connection from its recent card. */
+  async openRecent(connectionId: string): Promise<void> {
+    await this.recent(connectionId).click();
   }
 
   /** The drop position on a row is taken from the pointer: the middle of a group row drops inside it. */
