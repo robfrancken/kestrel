@@ -108,6 +108,7 @@ SET statement_timeout = '30s';
 - anything that would turn read-only mode off, such as `SET default_transaction_read_only = off`, `SET SESSION TRANSACTION READ WRITE`, `RESET ALL` or `PRAGMA query_only = OFF`;
 - on MySQL and MariaDB: `SET autocommit`, which would leave every session inside a transaction; `SET GLOBAL`, `SET PERSIST` and `@@global.` assignments, which change the server rather than the session; and `USE`: choose the connection's **Database** instead;
 - on MySQL and MariaDB, executable comments (`/*! … */` and `/*M! … */`), because the server runs or skips what's inside them depending on its version;
+- on PostgreSQL, MySQL and MariaDB, a backslash anywhere, even in a comment, because the server's settings decide whether it escapes a quote;
 - on SQLite: `ATTACH` and `load_extension`.
 
 **When it runs:** on every new session of the connection: the one that loads the object tree, each query tab's, each background job's, and every reconnect after a dropped connection. It runs through the same safety checks as everything else and never asks for confirmation, at any safe mode. On a **Read-only** connection, {brand} makes the session read-only again after it. A database or schema you pick in a tab still wins over the startup SQL.

@@ -125,7 +125,7 @@ describe('decide for origin startup', () => {
       expect(startup(level, "SET search_path = app; SET TIME ZONE 'UTC'; SELECT 1")).toBe('allow');
   });
 
-  it('rejects writes, server-wide settings, RESET ALL and executable comments at every level', () => {
+  it('rejects writes, server-wide settings, RESET ALL, executable comments and backslashes at every level', () => {
     const cases: [string, SqlDialect][] = [
       ['INSERT INTO t VALUES (1)', 'postgres'],
       ['SET GLOBAL x = 1', 'mysql'],
@@ -137,6 +137,8 @@ describe('decide for origin startup', () => {
       ['/*!99999 SELECT 1 */ SET autocommit=0', 'mysql'],
       ['/*!99999 SELECT 1 */ USE other', 'mysql'],
       ['/*M!999999 SELECT 1 */ SET STATEMENT `tx_read_only`=0 FOR DELETE FROM t', 'mariadb'],
+      // A backslash: the server's settings decide whether it escapes a quote (security review round 1, F1).
+      ["SET @x = '\\', GLOBAL max_connections = 1 -- '", 'mysql'],
     ];
     for (const level of LEVELS)
       for (const [sql, dialect] of cases) {

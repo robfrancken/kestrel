@@ -69,6 +69,8 @@ const REFUSALS: Partial<Record<StartupProblemReason, string>> = {
   changesServer: "Startup SQL may change this session's settings only, not the server's",
   switchesDatabase: "Startup SQL can't switch databases; choose the connection's database instead",
   executableComment: "Startup SQL can't contain executable comments (/*! … */ or /*M! … */)",
+  backslash:
+    "Startup SQL can't contain a backslash on this engine: the server's settings decide whether it escapes a quote",
 };
 
 const tooLarge = (): SuiteErrorException =>

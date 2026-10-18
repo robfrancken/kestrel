@@ -113,6 +113,12 @@ describe('the Startup section', () => {
     ]);
     expect(input('connections.form.save').disabled).toBe(true);
 
+    store.draft!.startupSql = "SET NAMES utf8mb4; SET @x = '\\', GLOBAL max_connections = 1 -- '";
+    expect(await problems()).toEqual([
+      "Startup SQL can't contain a backslash on this engine: the server's settings decide whether it escapes a quote.",
+    ]);
+    expect(input('connections.form.save').disabled).toBe(true);
+
     store.draft!.startupSql = 'SET NAMES utf8mb4; SELECT 1';
     expect(await problems()).toEqual([]);
     expect(byTestId('connections.form.startup.allowed')?.textContent).toContain('2 statements, all allowed');

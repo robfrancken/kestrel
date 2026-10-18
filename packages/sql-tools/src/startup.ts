@@ -17,7 +17,8 @@ export type StartupProblemReason =
   | 'disablesReadOnly'
   | 'changesServer'
   | 'switchesDatabase'
-  | 'executableComment';
+  | 'executableComment'
+  | 'backslash';
 
 export interface StartupProblem {
   /** 1-based; null for a problem with the whole text. */
@@ -26,6 +27,14 @@ export interface StartupProblem {
   /** The statement's classified kind; null for a whole-text problem. */
   kind: StatementKind | null;
 }
+
+/**
+ * Engines whose server settings decide whether `\` escapes a quote (MySQL's and MariaDB's `NO_BACKSLASH_ESCAPES`,
+ * Postgres's `standard_conforming_strings`), which a statement before can change. The lexer has one reading, so where a
+ * string, and so a statement, ends can differ from the server's: `SET @x = '\', GLOBAL max_connections = 1 -- '` reads
+ * as one session SET. A backslash anywhere in their startup SQL is refused outright. SQLite's never escapes.
+ */
+const BACKSLASH_ESCAPES: ReadonlySet<SqlDialect> = new Set(['mysql', 'mariadb', 'postgres']);
 
 /** MySQL and MariaDB words that make a SET change the server instead of the session. */
 const SERVER_SCOPES = new Set(['GLOBAL', 'PERSIST', 'PERSIST_ONLY']);
@@ -133,6 +142,9 @@ export function startupProblems(sql: string, dialect: SqlDialect): StartupProble
   if (sql.length > STARTUP_SQL_MAX_LENGTH) problems.push({ statement: null, reason: 'tooLong', kind: null });
   if (statements.length > STARTUP_SQL_MAX_STATEMENTS)
     problems.push({ statement: null, reason: 'tooManyStatements', kind: null });
+  // A whole-text problem: the statements themselves are read past a backslash the server may read otherwise.
+  if (BACKSLASH_ESCAPES.has(dialect) && sql.includes('\\'))
+    problems.push({ statement: null, reason: 'backslash', kind: null });
   statements.forEach((range, at) => {
     const { kind, reasons } = classify(range.text, dialect);
     // An executable comment first (nothing else about the statement is certain), then read-only can't be turned off;

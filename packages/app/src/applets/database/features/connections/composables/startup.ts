@@ -38,15 +38,20 @@ function keywordOf(sql: string, dialect: SqlDialect): string {
 const startupStatements = (sql: string, dialect: SqlDialect): StatementRange[] =>
   splitStatements(sql, dialect).filter((range) => keywordOf(range.text, dialect) !== '');
 
-/** A problem's message: a whole-text limit, or the statement's reason (by its kind when it isn't allowed at all). */
+/** A problem's message: a whole-text one, or the statement's reason (by its kind when it isn't allowed at all). */
 function problemMessage(problem: StartupProblem, keyword: string): Message {
-  if (problem.statement === null)
-    return problem.reason === 'tooLong'
-      ? {
-          key: 'connections.startup.problem.tooLong',
-          values: { max: STARTUP_SQL_MAX_LENGTH.toLocaleString() },
-        }
-      : { key: 'connections.startup.problem.tooManyStatements', values: { max: STARTUP_SQL_MAX_STATEMENTS } };
+  if (problem.statement === null) {
+    if (problem.reason === 'tooLong')
+      return {
+        key: 'connections.startup.problem.tooLong',
+        values: { max: STARTUP_SQL_MAX_LENGTH.toLocaleString() },
+      };
+    if (problem.reason === 'backslash') return { key: 'connections.startup.problem.backslash' };
+    return {
+      key: 'connections.startup.problem.tooManyStatements',
+      values: { max: STARTUP_SQL_MAX_STATEMENTS },
+    };
+  }
   const values = { n: problem.statement, keyword };
   if (problem.reason !== 'notAllowed')
     return { key: `connections.startup.problem.${problem.reason}`, values };

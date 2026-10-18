@@ -211,6 +211,7 @@
       "problem": {
         "tooLong": "Startup SQL is limited to {max} characters.",
         "tooManyStatements": "Startup SQL is limited to {max} statements.",
+        "backslash": "Startup SQL can't contain a backslash on this engine: the server's settings decide whether it escapes a quote.",
         "write": "Statement {n}: {keyword} writes data. Startup SQL may only change session settings or read.",
         "ddl": "Statement {n}: {keyword} changes the schema. Startup SQL may only change session settings or read.",
         "transaction": "Statement {n}: {keyword} starts or ends a transaction. Startup SQL may only change session settings or read.",

@@ -456,6 +456,11 @@ describe('connections.test: startup SQL (CONN-11)', () => {
       'SET NAMES utf8mb4; /*M!999999 SELECT 1 */ SET STATEMENT max_statement_time=1 FOR DELETE FROM t',
       "Startup SQL, statement 2: Startup SQL can't contain executable comments (/*! … */ or /*M! … */)",
     ],
+    [
+      'mysql',
+      "SET NAMES utf8mb4; SET @x = '\\', GLOBAL max_connections = 1 -- '",
+      "Startup SQL, statement 2: Startup SQL can't contain a backslash on this engine: the server's settings decide whether it escapes a quote",
+    ],
   ] as const)(
     'refuses a %s statement the startup rule rejects, running none',
     async (dialect, startupSql, message) => {

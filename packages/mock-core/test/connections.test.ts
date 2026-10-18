@@ -296,6 +296,19 @@ describe('startup SQL and the pre-connect command', () => {
       },
     });
 
+    // A backslash is refused in the statement that holds it, as the core checks each statement alone.
+    const backslash = await core.connections.test({
+      draft: { ...config, startupSql: "SET NAMES utf8mb4; SET @x = '\\', GLOBAL max_connections = 1 -- '" },
+    });
+    expect(backslash.steps.find((s) => s.step === 'startup')).toMatchObject({
+      status: 'error',
+      error: {
+        code: 'READ_ONLY_VIOLATION',
+        message:
+          "Startup SQL, statement 2: Startup SQL can't contain a backslash on this engine: the server's settings decide whether it escapes a quote",
+      },
+    });
+
     const hops = {
       hops: [{ alias: null, host: 'jump', port: null, user: null, auth: 'auto' as const, keyFile: null }],
     };

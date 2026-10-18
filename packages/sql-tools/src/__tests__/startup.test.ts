@@ -141,6 +141,40 @@ describe('startupProblems', () => {
       ).toEqual([{ statement: 2, reason: 'executableComment', kind: expect.any(String) as unknown }]);
   });
 
+  // The server, not the tool, decides whether `\` escapes a quote (MySQL's NO_BACKSLASH_ESCAPES, Postgres's
+  // standard_conforming_strings), so where a string or a statement ends can't be known: refused anywhere, outright.
+  const BACKSLASH: [string, Engine[]][] = [
+    ["SET @x = '\\', GLOBAL max_connections = 1 -- '", MY],
+    ["SET sql_mode = 'NO_BACKSLASH_ESCAPES'; SET @x = '\\', GLOBAL max_connections = 1 -- '", MY],
+    ["SELECT '\\'' , set_config('default_transaction_read_only','off',false) --'", PG],
+    ["SELECT E'a\\nb'", PG],
+    ["SELECT 'C:\\temp'", [...PG, ...MY]],
+    ['SELECT 1 /* C:\\temp */', [...PG, ...MY]],
+    ['SELECT 1 -- C:\\temp', [...PG, ...MY]],
+    ['-- C:\\temp\nSELECT 1', [...PG, ...MY]],
+  ];
+
+  it.each(rows(BACKSLASH))('%s refuses a backslash anywhere: %s', (engine, sql) => {
+    expect(startupProblems(sql, engine)).toContainEqual({ statement: null, reason: 'backslash', kind: null });
+  });
+
+  it('refuses the hidden SET GLOBAL and set_config as backslashes, whatever the statements read as', () => {
+    for (const engine of MY)
+      expect(startupProblems("SET @x = '\\', GLOBAL max_connections = 1 -- '", engine)).toEqual([
+        { statement: null, reason: 'backslash', kind: null },
+      ]);
+    expect(
+      startupProblems(
+        "SELECT '\\'' , set_config('default_transaction_read_only','off',false) --'",
+        'postgres',
+      ),
+    ).toEqual([{ statement: null, reason: 'backslash', kind: null }]);
+  });
+
+  it('allows a backslash on SQLite, where it never escapes', () => {
+    expect(startupProblems("SELECT 'C:\\temp' /* a\\b */", 'sqlite')).toEqual([]);
+  });
+
   it('has no problems for empty, whitespace or comment-only text', () => {
     for (const sql of ['', '  \n ', '-- nothing', '/* a */ ;;'])
       expect(startupProblems(sql, 'postgres')).toEqual([]);

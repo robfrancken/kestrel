@@ -119,25 +119,33 @@ const STARTUP_REFUSALS: Partial<Record<StartupProblemReason, string>> = {
   changesServer: "Startup SQL may change this session's settings only, not the server's",
   switchesDatabase: "Startup SQL can't switch databases; choose the connection's database instead",
   executableComment: "Startup SQL can't contain executable comments (/*! … */ or /*M! … */)",
+  backslash:
+    "Startup SQL can't contain a backslash on this engine: the server's settings decide whether it escapes a quote",
 };
 
-/** How the core's Test connection refuses startup SQL: too many statements, or the first refused one, numbered. */
+/**
+ * How the core's Test connection refuses startup SQL: too many statements, or the first refused one, numbered. Like
+ * the core, each statement is checked alone, so a backslash is refused in the statement that holds it.
+ */
 function startupRefusal(sql: string, dialect: SqlDialect): SuiteError | null {
-  const problems = startupProblems(sql, dialect);
-  if (problems.some((p) => p.reason === 'tooManyStatements'))
+  const statements = startupStatements(sql, dialect);
+  if (statements.length > STARTUP_SQL_MAX_STATEMENTS)
     return toSuiteError(
       suiteError('INVALID_INPUT', `Startup SQL may have at most ${STARTUP_SQL_MAX_STATEMENTS} statements`, {
         hint: STARTUP_HINT,
       }),
     );
-  const first = problems.find((p) => p.statement !== null);
-  if (!first) return null;
-  const reason = STARTUP_REFUSALS[first.reason] ?? STARTUP_REFUSED;
-  return toSuiteError(
-    suiteError('READ_ONLY_VIOLATION', `Startup SQL, statement ${first.statement}: ${reason}`, {
-      hint: STARTUP_HINT,
-    }),
-  );
+  for (const [at, range] of statements.entries()) {
+    const problem = startupProblems(range.text, dialect)[0];
+    if (!problem) continue;
+    const reason = STARTUP_REFUSALS[problem.reason] ?? STARTUP_REFUSED;
+    return toSuiteError(
+      suiteError('READ_ONLY_VIOLATION', `Startup SQL, statement ${at + 1}: ${reason}`, {
+        hint: STARTUP_HINT,
+      }),
+    );
+  }
+  return null;
 }
 
 /** Records a connection's startup statements as one of its sessions opens, each with origin `startup`. */
