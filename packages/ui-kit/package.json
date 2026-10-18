@@ -14,6 +14,8 @@
   },
   "scripts": {
     "typecheck": "vue-tsc --noEmit -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run --root ../.. --project ui-kit",
     "ui:add": "node scripts/ui-add.mjs",
     "ui:wrap": "node scripts/wrap.mjs",
     "ui:check": "node scripts/check.mjs",
