@@ -31,6 +31,7 @@ pnpm exec playwright test explorer.spec.ts --project browser-perf --no-deps  # i
 
 - Tests run in parallel, in any order and in different workers, even within a file. Each starts from `openApp`, which clears the mock's `localStorage`; nothing carries over from another test.
 - Write files with `testInfo.outputPath(…)`, or under `test-results/` with a name only that test uses.
+- Never race the app's own timers (a mock job that ends after 2 seconds, a toast that fades): a parallel run slows every key press. Stop the page's clock instead (`page.clock`), as `a11y/keyboard-transfer.spec.ts` does while it tabs to a running job's status item.
 
 ## Timing and memory budgets: `@perf`
 
