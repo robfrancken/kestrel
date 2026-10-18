@@ -4,7 +4,9 @@
 // \SuiteCode\run($code, $options). One file, no dependencies, PHP 8.1+. It bootstraps the project (Composer, then
 // Laravel when there is one), captures queries, dumps and echoed output, optionally wraps the run in database
 // transactions that are rolled back, evaluates the code and encodes its value with a bounded encoder. Everything it
-// reports is a framed line on STDOUT: "\x1e<marker>\x1f<JSON>\n" (§3.4), written past the output buffer.
+// reports is a framed line on STDOUT: "\x1e<marker>\x1f<JSON>\n" (§3.4), written past the output buffer. The query-lens
+// design (§3.2, §5.1–§5.5) adds the query facts and the levels: Read-only, Dry run and Apply run inside guarded
+// transactions (Read-only also makes the database refuse writes), and Apply commits only writes its dry run made.
 
 namespace SuiteCode;
 
@@ -51,7 +53,13 @@ final class Run
     public static array $roots = [];
     /** Laravel's database manager, when the app has one. */
     public static ?object $db = null;
-    /** @var array<int, object> connections with a rollback transaction, by spl_object_id */
+    /** 'readOnly', 'dryRun', 'write' or 'apply'. */
+    public static string $level = 'write';
+    /** The code threw: its run didn't end normally. */
+    public static bool $threw = false;
+    /** @var array<int, true> connections the run tried to protect, by spl_object_id */
+    private static array $seen = [];
+    /** @var array<int, object> connections inside the run's transaction, by spl_object_id */
     private static array $protected = [];
     private static int $queries = 0;
     private static bool $queriesTruncated = false;
@@ -138,39 +146,81 @@ final class Run
         return null;
     }
 
-    /** Starts the rollback transaction on a database connection (once per connection object and connect). */
-    public static function protect(object $connection): void
+    public static function isProtected(object $connection): bool
     {
-        self::$protected[\spl_object_id($connection)] = $connection;
-        if ($connection->transactionLevel() > 0) {
-            return;
-        }
-        try {
-            $connection->beginTransaction();
-        } catch (\Throwable $e) {
-            // Never let the code write outside the transaction: the connection stays unusable for this run.
-            $fail = static fn () => throw new \RuntimeException('Could not start the rollback transaction: ' . $e->getMessage(), 0, $e);
-            $connection->setPdo($fail)->setReadPdo($fail);
-            throw $e;
-        }
+        return isset(self::$protected[\spl_object_id($connection)]);
     }
 
-    /** Rolls back every protected connection; true when one had a transaction to roll back. */
-    public static function rollBackAll(): bool
+    /** Protects a database connection (§5.2, §5.3): Read-only's session statement first, then the guards, then the
+     *  transaction. Once per connection object: established again means it reconnected, and its transaction is gone. */
+    public static function protect(object $connection): void
     {
-        $did = false;
+        $id = \spl_object_id($connection);
+        if (isset(self::$seen[$id])) {
+            Guard::lose($connection);
+        }
+        self::$seen[$id] = true;
+        try {
+            $pdo = $connection->getPdo();
+            if (self::$level === 'readOnly') {
+                Guard::readOnly($connection, $pdo);
+            }
+            Guard::install($connection);
+            if ($connection->transactionLevel() === 0) {
+                $connection->beginTransaction();
+            }
+        } catch (\Throwable $e) {
+            // Never let the code write outside the transaction: the connection stays unusable for this run.
+            self::unusable($connection, $e instanceof ProtectionException ? $e : new \RuntimeException('Could not start the rollback transaction: ' . $e->getMessage(), 0, $e));
+            throw $e;
+        }
+        self::$protected[$id] = $connection;
+    }
+
+    /** Every later use of the connection throws $e. */
+    public static function unusable(object $connection, \Throwable $e): void
+    {
+        $fail = static fn () => throw $e;
+        $connection->setPdo($fail)->setReadPdo($fail);
+    }
+
+    /** Rolls back every protected connection. */
+    private static function rollBackAll(): void
+    {
+        Guard::$own = true;
         foreach (self::$protected as $connection) {
             try {
                 if ($connection->transactionLevel() > 0) {
                     $connection->rollBack(0);
-                    $did = true;
                 }
             } catch (\Throwable) {
                 // A connection that failed mid-run has nothing left to keep: the database drops an open
                 // transaction with the connection.
             }
         }
-        return $did;
+        Guard::$own = false;
+    }
+
+    /** Ends the protected connections' transactions and says honestly how (§5.3, §5.5): `rolledBack` only when every
+     *  one was still inside its transaction, `applied` only when an Apply's writes matched. */
+    private static function endTransactions(bool $normal): void
+    {
+        if (self::$protected === []) {
+            return;
+        }
+        $kept = true;
+        foreach (self::$protected as $connection) {
+            if (!Guard::stillInTransaction($connection)) {
+                Guard::reportLost($connection);
+                $kept = false;
+            }
+            // A transaction of the code's own still open is not a normal end: it would never have committed.
+            $normal = $normal && $connection->transactionLevel() === 1;
+        }
+        self::rollBackAll();
+        if ($kept) {
+            Channel::status('rolledBack');
+        }
     }
 
     public static function shutdown(): void
@@ -194,11 +244,10 @@ final class Run
                 break;
             }
         }
-        if (self::rollBackAll()) {
-            Channel::status('rolledBack');
-        }
+        $fatal = self::fatalError();
+        self::endTransactions(!self::$threw && $fatal === null);
         // A fatal error (a timeout, memory) is not a normal end: no 'complete', the run finishes 'failed'.
-        if (self::fatalError() === null) {
+        if ($fatal === null) {
             Channel::status('complete');
         }
     }
@@ -234,13 +283,19 @@ final class Run
             $previous[] = ['class' => \get_class($p), 'message' => $p->getMessage(), 'file' => self::mapFile($p->getFile()), 'line' => $p->getLine()];
         }
         $query = self::failedQuery($e);
+        [$file, $line] = [self::mapFile($e->getFile()), $e->getLine()];
+        if (self::hiddenFile($e->getFile())) {
+            // The loader threw it (a protection exception): point at the code's line instead.
+            $at = \array_values(\array_filter($trace, static fn (array $frame) => $frame['file'] !== null && !$frame['vendor']))[0] ?? $trace[0] ?? null;
+            [$file, $line] = [$at['file'] ?? null, $at['line'] ?? null];
+        }
         return [
             'type' => 'exception',
             'class' => \get_class($e),
             'message' => $e->getMessage(),
             'code' => (string) $e->getCode(),
-            'file' => self::mapFile($e->getFile()),
-            'line' => $e->getLine(),
+            'file' => $file,
+            'line' => $line,
             'trace' => $trace,
             'previous' => $previous,
         ] + ($query === null ? [] : ['query' => $query]);
@@ -358,6 +413,340 @@ final class Bindings
         }
         $altered = true;
         return \get_debug_type($value);
+    }
+}
+
+/** Thrown into the code when a protected run refuses something (§5.3). */
+final class ProtectionException extends \RuntimeException
+{
+}
+
+/** Keeps protected connections inside the run's transaction (§5.2, §5.3). Guards against accidents; not a sandbox. */
+final class Guard
+{
+    /** Set while the loader itself commits or rolls back. */
+    public static bool $own = false;
+    /** @var array<int, true> connections whose transaction ended under the run, by spl_object_id */
+    private static array $lost = [];
+
+    /** Runs the session statement that makes the database refuse writes, on the raw PDO so it never shows as a query. */
+    public static function readOnly(object $connection, \PDO $pdo): void
+    {
+        $driver = (string) $connection->getDriverName();
+        $pdo->exec(match ($driver) {
+            'mysql', 'mariadb' => 'SET SESSION TRANSACTION READ ONLY',
+            'pgsql' => 'SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY',
+            'sqlite' => 'PRAGMA query_only = ON',
+            default => throw new ProtectionException("Read-only runs don't support {$driver}"),
+        });
+    }
+
+    /** Checks each statement before it runs, on Laravel versions with beforeExecuting. */
+    public static function install(object $connection): void
+    {
+        if (\method_exists($connection, 'beforeExecuting')) {
+            $connection->beforeExecuting(static function ($sql, $bindings, $connection): void {
+                Guard::before((string) $sql, $connection);
+            });
+        }
+    }
+
+    public static function before(string $sql, object $connection): void
+    {
+        if (!Run::isProtected($connection)) {
+            return;
+        }
+        self::check($connection);
+        $blocked = Statement::blocked($sql, (string) $connection->getDriverName());
+        if ($blocked !== null) {
+            Channel::status('statementBlocked', $blocked);
+            throw new ProtectionException("A protected run doesn't allow {$blocked}");
+        }
+    }
+
+    /** After each statement (and before, where Laravel allows): throws when the connection's transaction is gone. */
+    public static function check(object $connection): void
+    {
+        if (Run::isProtected($connection) && !self::inTransaction($connection)) {
+            self::lose($connection);
+        }
+    }
+
+    /** TransactionCommitting: refuses an outermost commit the loader didn't start (balanced DB::transaction() calls
+     *  only release savepoints). */
+    public static function committing(object $connection): void
+    {
+        if (!self::$own && Run::isProtected($connection)) {
+            Channel::status('statementBlocked', 'COMMIT');
+            throw new ProtectionException("A protected run doesn't allow COMMIT");
+        }
+    }
+
+    /** TransactionRolledBack: an unbalanced rollBack() ended the run's transaction. */
+    public static function rolledBack(object $connection): void
+    {
+        if (!self::$own && Run::isProtected($connection) && $connection->transactionLevel() === 0) {
+            self::lose($connection);
+        }
+    }
+
+    /** Reports the lost transaction, makes the connection unusable so nothing more runs unprotected, and throws. */
+    public static function lose(object $connection): never
+    {
+        self::reportLost($connection);
+        $e = new ProtectionException("The run's transaction on {$connection->getName()} ended: nothing more runs on it");
+        Run::unusable($connection, $e);
+        throw $e;
+    }
+
+    /** Emits protectionLost once per connection. */
+    public static function reportLost(object $connection): void
+    {
+        $id = \spl_object_id($connection);
+        if (!isset(self::$lost[$id])) {
+            self::$lost[$id] = true;
+            Channel::status('protectionLost', (string) $connection->getName());
+        }
+    }
+
+    /** What the connection's PDO says; false when it can't tell. */
+    public static function inTransaction(object $connection): bool
+    {
+        try {
+            return (bool) $connection->getPdo()->inTransaction();
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /** The end-of-run check. pdo_sqlite on PHP 8.3 keeps reporting a transaction that a raw COMMIT ended, so SQLite is
+     *  asked: BEGIN fails only inside a transaction (and one it starts is rolled back with the rest). */
+    public static function stillInTransaction(object $connection): bool
+    {
+        if (isset(self::$lost[\spl_object_id($connection)]) || !self::inTransaction($connection)) {
+            return false;
+        }
+        if ($connection->getDriverName() !== 'sqlite') {
+            return true;
+        }
+        try {
+            $connection->getPdo()->exec('BEGIN');
+            return false;
+        } catch (\Throwable $e) {
+            return \str_contains($e->getMessage(), 'within a transaction');
+        }
+    }
+
+    /** The connection that refused a write, when $e comes from a read-only transaction (SQLSTATE 25006, MySQL error
+     *  1792, SQLITE_READONLY); else null. */
+    public static function refusedWrite(\Throwable $e): ?string
+    {
+        for ($x = $e; $x !== null; $x = $x->getPrevious()) {
+            if (!$x instanceof \Illuminate\Database\QueryException) {
+                continue;
+            }
+            $info = \is_array($x->errorInfo) ? $x->errorInfo : [];
+            $name = (string) $x->getConnectionName();
+            try {
+                $driver = self::driverOf(Run::$db?->getConnections()[$name] ?? null);
+            } catch (\Throwable) {
+                $driver = null;
+            }
+            $code = (int) ($info[1] ?? 0);
+            $readOnly = ($info[0] ?? (string) $x->getCode()) === '25006'
+                || $code === 1792
+                || ($driver === 'sqlite' && ($code & 0xff) === 8);
+            return $readOnly ? $name : null;
+        }
+        return null;
+    }
+
+    private static function driverOf(?object $connection): ?string
+    {
+        return $connection === null ? null : (string) $connection->getDriverName();
+    }
+}
+
+/**
+ * A statement's leading keywords (§5.3, §5.4), read after comments and parentheses: whether a protected run must
+ * refuse it, and which write it is. Reads SQL; never runs it.
+ */
+final class Statement
+{
+    /**
+     * The first keywords of the statements MySQL and MariaDB commit implicitly before running
+     * (https://dev.mysql.com/doc/refman/8.4/en/implicit-commit.html,
+     * https://mariadb.com/kb/en/sql-statements-that-cause-an-implicit-commit/): DDL, account management, table locks
+     * and administration. `CREATE` / `DROP TEMPORARY TABLE`, `RESET PERSIST` and `LOAD DATA` don't commit.
+     */
+    private const IMPLICIT_COMMIT = [
+        'ALTER', 'CREATE', 'DROP', 'RENAME', 'TRUNCATE', 'GRANT', 'REVOKE', 'INSTALL', 'UNINSTALL', 'LOCK', 'UNLOCK',
+        'ANALYZE', 'CACHE', 'CHECK', 'FLUSH', 'OPTIMIZE', 'REPAIR', 'RESET', 'CHANGE', 'LOAD', 'START', 'STOP',
+    ];
+    /** Session variables that would end or loosen the run's transaction. */
+    private const SET_VARIABLES = [
+        'TRANSACTION', 'CHARACTERISTICS', 'AUTOCOMMIT', 'TRANSACTION_READ_ONLY', 'TX_READ_ONLY',
+        'DEFAULT_TRANSACTION_READ_ONLY',
+    ];
+    /** Second keywords a refused statement's detail keeps ('CREATE TABLE'); identifiers never go into it. */
+    private const DETAIL_WORDS = [
+        'TABLE', 'TABLES', 'INDEX', 'VIEW', 'DATABASE', 'SCHEMA', 'TRIGGER', 'EVENT', 'FUNCTION', 'PROCEDURE', 'USER',
+        'ROLE', 'SERVER', 'TABLESPACE', 'SEQUENCE', 'PLUGIN', 'INSTANCE', 'PASSWORD', 'TRANSACTION', 'WORK', 'REPLICA',
+        'SLAVE', 'MASTER', 'REPLICATION', 'GROUP_REPLICATION', 'PRIVILEGES', 'LOGS', 'STATUS', 'HOSTS', 'QUERY',
+    ];
+
+    /** The refused statement's leading keywords ('COMMIT', 'CREATE TABLE'), or null when a protected run allows it. */
+    public static function blocked(string $sql, string $driver): ?string
+    {
+        $mysql = $driver === 'mysql' || $driver === 'mariadb';
+        $words = [];
+        foreach (self::tokens($sql, $driver) as [$kind, $text]) {
+            if ($kind === 'punct' && $text === '(' && $words === []) {
+                continue;
+            }
+            if (\count($words) >= 6) {
+                break;
+            }
+            $words[] = [$kind, $kind === 'word' ? \strtoupper($text) : $text];
+        }
+        $first = $words[0][0] ?? null;
+        if ($first !== 'word') {
+            return null;
+        }
+        $word = static fn (int $i): ?string => ($words[$i][0] ?? null) === 'word' ? $words[$i][1] : null;
+        $detail = static fn (): string => $word(0) . (\in_array($word(1), self::DETAIL_WORDS, true) ? ' ' . $word(1) : '');
+        switch ($word(0)) {
+            case 'BEGIN':
+            case 'COMMIT':
+            case 'END':
+            case 'ABORT':
+                return $detail();
+            case 'START':
+                if ($word(1) === 'TRANSACTION') {
+                    return 'START TRANSACTION';
+                }
+                break;
+            case 'ROLLBACK':
+                $to = $word(1) === 'TO' || (\in_array($word(1), ['WORK', 'TRANSACTION'], true) && $word(2) === 'TO');
+                return $to ? null : $detail();
+            case 'SET':
+                return self::blockedSet($words);
+            case 'PRAGMA':
+                $name = $word(1) !== null && ($words[2][1] ?? null) === '.' ? $word(3) : $word(1);
+                return $name === 'QUERY_ONLY' ? 'PRAGMA QUERY_ONLY' : null;
+        }
+        if (!$mysql || !\in_array($word(0), self::IMPLICIT_COMMIT, true)) {
+            return null;
+        }
+        $allowed = match ($word(0)) {
+            'CREATE', 'DROP' => $word(1) === 'TEMPORARY',
+            'RESET' => $word(1) === 'PERSIST',
+            'LOAD' => $word(1) === 'DATA' || $word(1) === 'XML',
+            'START', 'STOP' => !\in_array($word(1), ['REPLICA', 'SLAVE', 'GROUP_REPLICATION'], true),
+            default => false,
+        };
+        return $allowed ? null : $detail();
+    }
+
+    /** @param list<array{0: string, 1: string}> $words */
+    private static function blockedSet(array $words): ?string
+    {
+        $detail = ['SET'];
+        $variable = false;
+        foreach (\array_slice($words, 1) as [$kind, $text]) {
+            if ($kind === 'punct' && ($text === '@' || $text === '.')) {
+                $variable = $variable || $text === '@';
+                continue;
+            }
+            if ($kind !== 'word') {
+                return null;
+            }
+            if (\in_array($text, ['SESSION', 'LOCAL', 'GLOBAL'], true)) {
+                if (!$variable) {
+                    $detail[] = $text;
+                }
+                continue;
+            }
+            if (!\in_array($text, self::SET_VARIABLES, true)) {
+                return null;
+            }
+            $detail[] = $text;
+            return \implode(' ', $detail);
+        }
+        return null;
+    }
+
+    /**
+     * The statement's tokens after whitespace and comments: [kind, text] with kind 'word', 'ident' (a quoted
+     * identifier, unquoted), 'string' or 'punct'. Lazy, so a caller reads only what it needs.
+     *
+     * @return \Generator<int, array{0: string, 1: string}>
+     */
+    public static function tokens(string $sql, string $driver): \Generator
+    {
+        $mysql = $driver === 'mysql' || $driver === 'mariadb';
+        $n = \strlen($sql);
+        $i = 0;
+        while ($i < $n) {
+            $i += \strspn($sql, " \t\r\n\f\v", $i);
+            if ($i >= $n) {
+                return;
+            }
+            $c = $sql[$i];
+            $next = $sql[$i + 1] ?? '';
+            if (($c === '-' && $next === '-') || ($c === '#' && $mysql)) {
+                $end = \strpos($sql, "\n", $i);
+                $i = $end === false ? $n : $end + 1;
+                continue;
+            }
+            if ($c === '/' && $next === '*') {
+                $end = \strpos($sql, '*/', $i + 2);
+                $i = $end === false ? $n : $end + 2;
+                continue;
+            }
+            if ($c === "'" || $c === '"' || $c === '`') {
+                $end = self::closingQuote($sql, $i, $c, $mysql);
+                $text = \str_replace($c . $c, $c, \substr($sql, $i + 1, $end - $i - 1));
+                yield [$c === "'" ? 'string' : 'ident', $text];
+                $i = \min($n, $end + 1);
+                continue;
+            }
+            if ($c === '$' && $driver === 'pgsql' && \preg_match('/\G\$([A-Za-z_][A-Za-z0-9_]*)?\$/', $sql, $m, 0, $i) === 1) {
+                $end = \strpos($sql, $m[0], $i + \strlen($m[0]));
+                yield ['string', ''];
+                $i = $end === false ? $n : $end + \strlen($m[0]);
+                continue;
+            }
+            $length = \strspn($sql, 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_$', $i);
+            // Letters outside ASCII belong to words too.
+            while ($i + $length < $n && \ord($sql[$i + $length]) >= 0x80) {
+                $length += 1 + \strspn($sql, 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_$', $i + $length + 1);
+            }
+            if ($length > 0) {
+                yield ['word', \substr($sql, $i, $length)];
+                $i += $length;
+                continue;
+            }
+            yield ['punct', $c];
+            $i++;
+        }
+    }
+
+    /** Where the quoted text starting at $start ends: its closing quote, or the end of the SQL. */
+    private static function closingQuote(string $sql, int $start, string $quote, bool $backslashes): int
+    {
+        $n = \strlen($sql);
+        for ($i = $start + 1; $i < $n; $i++) {
+            if ($backslashes && $sql[$i] === '\\' && $quote !== '`') {
+                $i++;
+            } elseif ($sql[$i] === $quote) {
+                if (($sql[$i + 1] ?? '') !== $quote) {
+                    return $i;
+                }
+                $i++;
+            }
+        }
+        return $n;
     }
 }
 
@@ -712,7 +1101,8 @@ function run(string $code, array $options): void
     Run::$name = (string) $options['scratchpadName'];
     Run::$loaderFile = __FILE__;
     Run::$scriptFile = (string) \preg_replace("/\\(\\d+\\) : eval\\(\\)'d code$/", '', __FILE__);
-    $rollback = (bool) $options['rollback'];
+    Run::$level = (string) $options['level'];
+    $protected = \in_array(Run::$level, ['readOnly', 'dryRun', 'apply'], true);
     $root = $options['root'] ?? null;
     if ($root !== null) {
         Run::$roots = \array_values(\array_unique(\array_filter([$root, \realpath($root)], 'is_string')));
@@ -769,10 +1159,17 @@ function run(string $code, array $options): void
         $events = $app['events'];
         $events->listen(\Illuminate\Database\Events\QueryExecuted::class, static function ($query): void {
             Run::query($query);
+            Guard::check($query->connection);
         });
-        if ($rollback) {
+        if ($protected) {
             $events->listen(\Illuminate\Database\Events\ConnectionEstablished::class, static function ($event): void {
                 Run::protect($event->connection);
+            });
+            $events->listen(\Illuminate\Database\Events\TransactionCommitting::class, static function ($event): void {
+                Guard::committing($event->connection);
+            });
+            $events->listen(\Illuminate\Database\Events\TransactionRolledBack::class, static function ($event): void {
+                Guard::rolledBack($event->connection);
             });
             foreach ($app['db']->getConnections() as $connection) {
                 try {
@@ -787,7 +1184,12 @@ function run(string $code, array $options): void
                 // Same: the default connection fails when the code uses it.
             }
         }
-    } elseif ($rollback) {
+    } elseif (Run::$level === 'readOnly' || Run::$level === 'apply') {
+        // Without the app's database layer nothing can be protected: fail closed before the code runs.
+        Run::$phase = 'stopped';
+        Channel::status(Run::$level === 'readOnly' ? 'readOnlyUnavailable' : 'applyFailed');
+        return;
+    } elseif (Run::$level === 'dryRun') {
         Channel::status('rollbackUnavailable');
     }
 
@@ -810,6 +1212,11 @@ function run(string $code, array $options): void
         $value = evaluate(Source::prepare($code));
         Channel::emit(['type' => 'result', 'node' => (new Encoder(Run::$limits))->encode($value)]);
     } catch (\Throwable $e) {
+        Run::$threw = true;
+        $refused = Run::$level === 'readOnly' ? Guard::refusedWrite($e) : null;
+        if ($refused !== null) {
+            Channel::status('readOnlyBlocked', $refused);
+        }
         Channel::emit(Run::exception($e));
     }
 }

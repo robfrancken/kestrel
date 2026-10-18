@@ -86,13 +86,14 @@ export function runRawScript(
   });
 }
 
-/** Builds the script for `code` with test defaults (plain PHP, no rollback, scratchpad `test`) and runs it. */
+/** Builds the script for `code` with test defaults (plain PHP, level write, scratchpad `test`) and runs it. */
 export function runScript(code: string, options: RunOptions = {}): Promise<ScriptRun> {
   const { env, limits, ...overrides } = options;
   const loaderOptions: LoaderOptions = {
     marker: newMarker(),
     root: null,
-    rollback: false,
+    level: 'write',
+    expectWrites: null,
     timeoutSeconds: 30,
     scratchpadName: 'test',
     ...overrides,

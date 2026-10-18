@@ -204,7 +204,8 @@ export function createCodeRuns(deps: CodeRunsDeps): CodeRuns {
       buildScript(params.code, {
         marker,
         root: planned.root,
-        rollback: runLevel(params) === 'dryRun',
+        level: runLevel(params),
+        expectWrites: null,
         limits: CODE_RUN_LIMITS,
         // PHP's own limit is a backstop past the core's timer, so a timed-out run always finishes 'timeout'.
         timeoutSeconds: timeoutSeconds + Math.ceil(graceMs / 1000) + LOADER_EXTRA_SECONDS,

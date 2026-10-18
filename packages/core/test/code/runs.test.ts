@@ -176,7 +176,8 @@ describe('code runs', () => {
     const options = await scriptOptions(await t.nextProcess());
     expect(options).toMatchObject({
       root: '/code/shop',
-      rollback: true,
+      level: 'dryRun',
+      expectWrites: null,
       scratchpadName: 'users',
       timeoutSeconds: 32,
     });
@@ -422,8 +423,10 @@ describe('code run levels', () => {
     ] as const) {
       const t = setup({ plan: localPlan({ protection: { projectId: 'p1', environmentKey: 'staging' } }) });
       await t.runs.start({ code: 'User::count()', level }, W1, signal);
-      expect(await scriptOptions(await t.nextProcess()), level).toMatchObject({ rollback });
-      expect(t.approve, level).toHaveBeenCalledTimes(1);
+      expect(await scriptOptions(await t.nextProcess()), level).toMatchObject({ level });
+      await t.runs.start({ code: 'User::count()', rollback }, W1, signal);
+      expect(await scriptOptions(await t.nextProcess()), level).toMatchObject({ level });
+      expect(t.approve, level).toHaveBeenCalledTimes(2);
     }
   });
 });

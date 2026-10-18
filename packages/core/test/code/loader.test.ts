@@ -359,7 +359,7 @@ describe.skipIf(!phpPresent)('the PHP loader', () => {
     });
 
     it('reports rollbackUnavailable and still runs', async () => {
-      const run = await runScript('return 2;', { root: plain, rollback: true });
+      const run = await runScript('return 2;', { root: plain, level: 'dryRun' });
       expect(statuses(run)).toEqual(['started', 'rollbackUnavailable', 'complete']);
       expect(resultOf(run)).toEqual({ type: 'int', value: '2' });
     });
@@ -517,14 +517,14 @@ describe.skipIf(!phpPresent)('the PHP loader', () => {
       ]);
     });
 
-    describe('rollback (review focus 3)', () => {
+    describe('Dry run (run-code review focus 3)', () => {
       const users = async () => value('User::count()', app());
       const notes = async () => value("DB::connection('second')->table('notes')->count()", app());
 
       it('rolls back the default connection', async () => {
         const run = await runScript(
           'User::query()->delete(); return User::count();',
-          app({ rollback: true }),
+          app({ level: 'dryRun' }),
         );
         expect(statuses(run)).toEqual(['started', 'rolledBack', 'complete']);
         expect(resultOf(run)).toEqual({ type: 'int', value: '0' });
@@ -534,7 +534,7 @@ describe.skipIf(!phpPresent)('the PHP loader', () => {
       it('rolls back after an exception', async () => {
         const run = await runScript(
           "User::query()->delete();\nthrow new Exception('after delete');",
-          app({ rollback: true }),
+          app({ level: 'dryRun' }),
         );
         expect(ofType(run, 'exception')).toHaveLength(1);
         expect(statuses(run)).toContain('rolledBack');
@@ -542,14 +542,14 @@ describe.skipIf(!phpPresent)('the PHP loader', () => {
       });
 
       it('rolls back after dd()', async () => {
-        const run = await runScript('User::query()->delete();\ndd(User::count());', app({ rollback: true }));
+        const run = await runScript('User::query()->delete();\ndd(User::count());', app({ level: 'dryRun' }));
         expect(ofType(run, 'dump')[0]?.node).toEqual({ type: 'int', value: '0' });
         expect(statuses(run)).toEqual(['started', 'rolledBack', 'complete']);
         expect(await users()).toEqual({ type: 'int', value: '3' });
       });
 
       it('rolls back after exit', async () => {
-        const run = await runScript('Post::query()->delete();\nexit(3);', app({ rollback: true }));
+        const run = await runScript('Post::query()->delete();\nexit(3);', app({ level: 'dryRun' }));
         expect(statuses(run)).toEqual(['started', 'rolledBack', 'complete']);
         expect(await value('Post::count()', app())).toEqual({ type: 'int', value: '5' });
       });
@@ -557,7 +557,7 @@ describe.skipIf(!phpPresent)('the PHP loader', () => {
       it('rolls back writes of shutdown functions the code registered', async () => {
         const run = await runScript(
           'register_shutdown_function(fn () => User::query()->delete());\nreturn 1;',
-          app({ rollback: true }),
+          app({ level: 'dryRun' }),
         );
         expect(statuses(run)).toEqual(['started', 'rolledBack', 'complete']);
         expect(await users()).toEqual({ type: 'int', value: '3' });
@@ -566,13 +566,13 @@ describe.skipIf(!phpPresent)('the PHP loader', () => {
       it('rolls back a connection opened during the run', async () => {
         const run = await runScript(
           "DB::connection('second')->table('notes')->delete();\nreturn DB::connection('second')->table('notes')->count();",
-          app({ rollback: true }),
+          app({ level: 'dryRun' }),
         );
         expect(resultOf(run)).toEqual({ type: 'int', value: '0' });
         expect(await notes()).toEqual({ type: 'int', value: '2' });
       });
 
-      it('does not report rolledBack when rollback is off', async () => {
+      it('does not report rolledBack for a Write run', async () => {
         const run = await runScript('User::count()', app());
         expect(statuses(run)).not.toContain('rolledBack');
       });
@@ -584,7 +584,8 @@ function defaults() {
   return {
     marker: newMarker(),
     root: null,
-    rollback: false,
+    level: 'write' as const,
+    expectWrites: null,
     limits: CODE_RUN_LIMITS,
     timeoutSeconds: 30,
     scratchpadName: 'test',
