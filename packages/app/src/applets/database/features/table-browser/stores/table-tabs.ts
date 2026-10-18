@@ -78,6 +78,8 @@ export interface TableTabController {
   readonly review: ReviewController;
   /** Set while the tab asks what to do with pending changes; the tab component shows it. */
   readonly pendingPrompt: ShallowRef<((choice: PendingChoice) => void) | null>;
+  /** The clipboard text while "Paste as new rows" shows its preview (database 1.x §4.1); the tab component shows it. */
+  readonly pastePrompt: ShallowRef<string | null>;
   load(): Promise<void>;
   refresh(): Promise<void>;
   setPage(page: number): Promise<void>;
@@ -134,6 +136,7 @@ export function createTableTab(ctx: FeatureContext, tabId: string, initial: unkn
   const keyColumns = shallowRef<string[] | null>(null);
   const keyLoaded = shallowRef(false);
   const pendingPrompt = shallowRef<((choice: PendingChoice) => void) | null>(null);
+  const pastePrompt = shallowRef<string | null>(null);
   const filterDraft = shallowRef<FilterGroup>(
     payload.value.filters ? plain(payload.value.filters) : emptyFilter(),
   );
@@ -261,6 +264,7 @@ export function createTableTab(ctx: FeatureContext, tabId: string, initial: unkn
       // Staged edits are row indexes into the page they were made on.
       edits.discard();
       review.close();
+      pastePrompt.value = null;
       result.value = markRaw(info);
       source.value = markRaw(createResultRowSource(ctx.core, info));
       sql.value = ran;
@@ -352,6 +356,7 @@ export function createTableTab(ctx: FeatureContext, tabId: string, initial: unkn
     commit,
     review,
     pendingPrompt,
+    pastePrompt,
     async load() {
       await Promise.all([loadMeta(), columns.load(), loadPage(), loadCount('estimate')]);
     },

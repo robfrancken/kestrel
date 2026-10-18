@@ -2,7 +2,7 @@
 import { CommonInput, CommonTextarea } from '@suite/ui-kit';
 
 // Text, and kinds kept as text (uuid, dates, times, intervals, other): multi-line for text, one line otherwise.
-// The value is committed on change (blur), as typed.
+// The value is committed on change (blur), as typed. Bulk edit's mixed values show as the placeholder.
 defineProps<{
   text: string;
   multiline: boolean;
@@ -10,6 +10,7 @@ defineProps<{
   testId: string;
   label: string;
   numeric?: boolean;
+  placeholder?: string;
 }>();
 const emit = defineEmits<{ commit: [text: string] }>();
 const read = (event: Event): string => (event.target as HTMLInputElement | HTMLTextAreaElement).value;
@@ -20,6 +21,7 @@ const read = (event: Event): string => (event.target as HTMLInputElement | HTMLT
     v-if="multiline"
     :model-value="text"
     :readonly="readOnly"
+    :placeholder="placeholder"
     rows="3"
     class="min-h-16 font-mono text-xs"
     :aria-label="label"
@@ -30,6 +32,7 @@ const read = (event: Event): string => (event.target as HTMLInputElement | HTMLT
     v-else
     :model-value="text"
     :readonly="readOnly"
+    :placeholder="placeholder"
     class="h-7 font-mono text-xs"
     :inputmode="numeric ? 'decimal' : undefined"
     :aria-label="label"

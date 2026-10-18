@@ -20,6 +20,7 @@ import { useTableBrowserStore } from '../stores/table-tabs';
 import type { TablePayload } from '../types';
 import FilterBar from './filters/FilterBar.vue';
 import FkCellEditor from './FkCellEditor.vue';
+import PasteRowsHost from './PasteRowsHost.vue';
 import PendingDialog from './PendingDialog.vue';
 import ReferencedByDialog from './ReferencedByDialog.vue';
 import StatusLine from './StatusLine.vue';
@@ -27,7 +28,8 @@ import TablePager from './TablePager.vue';
 import TableToolbar from './TableToolbar.vue';
 
 // The `table` tab (WP 2.2): toolbar, filters, the grid over the current page (in the user's column layout, with
-// staged edits drawn over it), the status line and the pager, plus the review and pending-changes dialogs. Its
+// staged edits drawn over it), the status line and the pager, plus the review, pending-changes and paste-as-new-rows
+// dialogs. Its
 // state is the tab's controller (stores/table-tabs.ts), which outlives this component when another tab is shown.
 const props = defineProps<{ tab: TabOf<TablePayload> }>();
 const internal = useShellInternal();
@@ -109,6 +111,15 @@ function onFocusIn(event: FocusEvent): void {
   if (inGrid) shell.context.set('grid.editable', notEditable.value === null);
 }
 
+/** Focus that leaves the grid for somewhere outside the tab (the row detail panel, a dialog) is no longer the grid's:
+ *  grid commands such as ⇧⌘V stop applying. Inside the tab, the next focusin reports it. */
+function onGridFocusOut(event: FocusEvent): void {
+  const next = event.relatedTarget;
+  const grid = event.currentTarget as HTMLElement;
+  if (next instanceof Node && grid.contains(next)) return;
+  if (shell.context.get('focus') === 'grid') shell.context.set('focus', 'other');
+}
+
 // Other features' `gridContext` items, read from the shell's registry when the menu opens.
 onMounted(() =>
   setMenuSource((menu, context) =>
@@ -141,9 +152,15 @@ watch(
   },
 );
 
-// The row detail panel follows the active row, staged values included, and the page's rows as they arrive.
+// The row detail panel follows the active row, staged values included, the page's rows as they arrive, and the
+// structure (bulk edit's unique columns).
 watch(
-  () => [edits.state.value, controller.source.value, controller.source.value?.version.value],
+  () => [
+    edits.state.value,
+    controller.source.value,
+    controller.source.value?.version.value,
+    controller.structure.value,
+  ],
   () => editing.publishActiveRow(),
 );
 onBeforeUnmount(() => {
@@ -179,7 +196,12 @@ onBeforeUnmount(() => {
       <Lock class="size-4" />
       <CommonAlertDescription>{{ editDisabledReason }}</CommonAlertDescription>
     </CommonAlert>
-    <div class="relative min-h-0 flex-1" data-testid="tableBrowser.grid" @keydown="editing.onKeydown">
+    <div
+      class="relative min-h-0 flex-1"
+      data-testid="tableBrowser.grid"
+      @keydown="editing.onKeydown"
+      @focusout="onGridFocusOut"
+    >
       <ErrorBlock v-if="controller.error.value" :error="controller.error.value" class="m-2" />
       <DataGrid
         v-else-if="source"
@@ -249,6 +271,7 @@ onBeforeUnmount(() => {
       @cancel="review.close()"
     />
     <PendingDialog :controller="controller" />
+    <PasteRowsHost :controller="controller" />
     <ReferencedByDialog :controller="controller" />
   </div>
 </template>

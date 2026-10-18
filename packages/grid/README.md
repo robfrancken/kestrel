@@ -79,6 +79,9 @@ embedded delimiters, line breaks and doubled quotes, CRLF, and one trailing line
 means TSV; without one, the text is CSV only when several lines have the same comma-separated cell count, so a
 single line of prose with a comma stays one cell.
 
+`parseClipboard(text)` (exported, database 1.x §4.2) is the same parser, for an owner command that reads the
+clipboard itself, such as paste as new rows: it returns `{ format: 'tsv' | 'csv', matrix }`.
+
 ## Editing
 
 The grid never applies an edit. It emits `edit { row, column, value }` (an `EditValue`), `set-null { cells }`,

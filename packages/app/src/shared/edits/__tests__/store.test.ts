@@ -106,6 +106,12 @@ describe('staging', () => {
     expect(store.rowValues(added)).toEqual([null, 'New', null, null]);
   });
 
+  it('shows a staged NULL over a value', () => {
+    const store = people();
+    store.setNull([{ row: 1, column: 'note' }]);
+    expect(store.rowValues(1)).toEqual([2, 'Grace', null, true]);
+  });
+
   it('discards everything', () => {
     const store = people();
     store.edit(0, 'note', 'x');

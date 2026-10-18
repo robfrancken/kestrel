@@ -1,13 +1,23 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
 // The row detail panel's foreign keys (database 1.x §3.1): Pick… on a foreign-key field, and the Referenced by
-// section with Open and Count. The fields themselves are TableBrowser.rowField.
+// section with Open and Count; bulk mode's header (§4.1). The fields themselves are TableBrowser.rowField.
 
 export class RowDetail {
   readonly root: Locator;
 
   constructor(readonly page: Page) {
     this.root = page.getByTestId('rowDetail.panel');
+  }
+
+  /** Bulk mode's "Editing 12 rows". */
+  readonly bulkCount = (): Locator => this.page.getByTestId('rowDetail.bulk.count');
+
+  /** Sets a text field's value and leaves it, which commits it (on every selected row in bulk mode). */
+  async setText(column: string, value: string): Promise<void> {
+    const field = this.page.getByTestId(`rowDetail.field.${column}.value`);
+    await field.fill(value);
+    await field.press('Tab');
   }
 
   /** The Pick… button of a foreign-key field, by column key. */

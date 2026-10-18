@@ -21,12 +21,13 @@ command ids below.
 | `query.toggleComment`, `query.find`, `query.replace`, `query.addNextOccurrence`, `query.undo`, `query.redo` | `{ tabId? }`: runs the editor's own command on the tab's editor                                               | the editor-internal keys (spec 03 §7.2); `editorKey`, so the editor handles the key and the native menu shows none |
 | `query.save`                                                                                                | `{ tabId?, name? }`                                                                                           | ⌘S / Ctrl+S (query tabs)                                                                                           |
 | `query.commitEdits`                                                                                         | `{ tabId? }`: opens the review of the tab's pending result edits (the active result first)                    | ⌘S / Ctrl+S, while result edits are pending (registered before `query.save`, so it wins)                           |
+| `query.pasteAsNewRows`                                                                                      | `{ tabId?, resultId? }`: the paste-as-new-rows preview for the active (or given) result                       | ⇧⌘V / Ctrl+Shift+V, with an editable result's grid focused                                                         |
 | `query.saveAs`                                                                                              | `{ tabId?, name? }`                                                                                           | —                                                                                                                  |
 | `query.openSaved`                                                                                           | `{ savedQueryId }`                                                                                            | —                                                                                                                  |
 | `query.openHistoryEntry`                                                                                    | `{ historyId }`                                                                                               | —                                                                                                                  |
 | `query.renameTab`                                                                                           | `{ tabId?, title? }` (prompts without)                                                                        | —                                                                                                                  |
 
-Every command is in the `app.query` menu, except find, replace and add next occurrence (in `app.edit`) and undo and redo (the native Edit menu's roles). `objectContext` gets "New query" (`SELECT * FROM <qualified> LIMIT 100`,
+Every command is in the `app.query` menu, except paste as new rows, find, replace and add next occurrence (in `app.edit`) and undo and redo (the native Edit menu's roles). `objectContext` gets "New query" (`SELECT * FROM <qualified> LIMIT 100`,
 quoted with `@suite/sql-tools`) and "Open in new query tab" (the same, run at once) for tables and views.
 
 `query.save` updates the saved query a tab was opened from. Otherwise it hands over to `savedQueries.saveDialog
@@ -64,6 +65,14 @@ for the current connection. Without args, `query.openSaved` and `query.openHisto
   new run that would close a result with pending edits, and closing the tab, ask to commit, discard or cancel
   (`editing/pending.ts`, `PendingEditsDialog`). Copy as SQL INSERT names the result's table when every column comes
   from one.
+- **Bulk edit and paste as new rows (database 1.x §4.1, DATA-14, DATA-15).** With two or more rows selected in an
+  editable result, the active row also publishes `bulk` (`createBulkLoader` from `shared/edits`, after fetching
+  rows the grid hasn't loaded), so row detail edits them together; the result's table structure feeds the unique
+  check, and columns map through `EditColumn.name`, so an aliased key column is still blocked. The grid's context
+  menu has **Edit N rows…** (runs `rowDetail.show`; hidden without it) and **Paste as new rows…**, and only for an
+  editable result. `query.pasteAsNewRows` (⇧⌘V / Ctrl+Shift+V with the result's grid focused and editable; also in
+  Edit in query tabs) reads the clipboard and opens the shared `PasteRowsDialog`; Add stages the rows as inserts in
+  one undo step. Focusing a result's grid reports `focus: 'grid'` and `grid.editable` (`ResultTab.vue`).
 - **Errors.** Errors with a position become editor markers that clear when their region is edited; "Jump to error"
   reveals the spot.
 - **Sessions.** The toolbar shows the session's database, schema (both switchable through `sessions.configure`) and

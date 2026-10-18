@@ -10,6 +10,7 @@ import { JobsPanel } from './jobs';
 import { LinkSheet } from './links';
 import { Network } from './network';
 import { OpenAnything } from './open-anything';
+import { PasteRows } from './paste-rows';
 import { RowDetail } from './row-detail';
 import { Safety } from './safety';
 import { Settings } from './settings';
@@ -32,6 +33,7 @@ export {
   LinkSheet,
   Network,
   OpenAnything,
+  PasteRows,
   Prompts,
   ReviewSqlDialog,
   RowDetail,
@@ -54,6 +56,7 @@ export function pagesFor(page: Page) {
     editsReview: new EditsReview(page),
     tableBrowser: new TableBrowser(page),
     rowDetail: new RowDetail(page),
+    pasteRows: new PasteRows(page),
     transfer: new Transfer(page),
     prompts: new Prompts(page),
     jobs: new JobsPanel(page),
