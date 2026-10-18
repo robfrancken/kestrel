@@ -1,4 +1,5 @@
 import {
+  runLevel,
   toSuiteError,
   type CodeRunEvent,
   type CodeValueNode,
@@ -159,7 +160,7 @@ export const useRunsStore = defineStore('code.runs', () => {
       events: markRaw([] as CodeRunEvent[]),
       finished: null,
       target: meta.target,
-      rollback: params.rollback,
+      rollback: runLevel(params) === 'dryRun',
       scratchpad: meta.scratchpad,
       output: EMPTY,
     });
