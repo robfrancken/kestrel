@@ -37,6 +37,25 @@ describe('import wizard', () => {
     expect(app.shell.featureContext.commands.exists('connections.importExternal')).toBe(true);
   });
 
+  // The start page's "Bring your connections" list (start-page redesign) comes from here, through commands.
+  it('tells other features which apps it found, by name, through importConnections.detect', async () => {
+    app = await mountTestApp({ features: [{ feature, applet: 'database' }], catalogs: [catalog] });
+    const sources = await app.shell.featureContext.commands.execute('importConnections.detect');
+    expect(sources).toEqual([
+      { source: 'tableplus', name: 'TablePlus', found: true, count: 3 },
+      { source: 'dbeaver', name: 'DBeaver', found: false, count: null },
+      { source: 'beekeeper', name: 'Beekeeper Studio', found: true, count: 1 },
+      { source: 'sequelAce', name: 'Sequel Ace', found: false, count: null },
+    ]);
+  });
+
+  it('opens straight at one app’s connections when connections.importExternal names it', async () => {
+    app = await mountTestApp({ features: [{ feature, applet: 'database' }], catalogs: [catalog] });
+    await app.shell.featureContext.commands.execute('connections.importExternal', { source: 'tableplus' });
+    await waitFor('import-connections.candidate.tp-1');
+    expect(byTestId('import-connections.step')?.textContent).toContain('Step 2 of 5');
+  });
+
   it('lists the detected sources with counts, and offers "choose file…" for every source', async () => {
     await openWizard();
     expect(byTestId('import-connections.source.tableplus')?.textContent).toContain('3 connections');

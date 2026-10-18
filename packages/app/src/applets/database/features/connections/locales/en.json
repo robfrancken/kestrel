@@ -21,21 +21,33 @@
     "welcome": {
       "new": "New connection",
       "newGroup": "New group",
-      "import": "Import…",
-      "export": "Export…",
+      "import": "Import",
+      "export": "Export connections…",
       "importExternal": "Import from other apps…",
       "search": "Search connections by name, host or database",
       "noMatches": "No connections match your search.",
-      "emptyTitle": "No connections yet",
-      "emptyBody": "Connections you save appear here, grouped the way you like.",
       "project": {
-        "title": "This project · {environment}",
+        "title": "This project",
         "link": "Link a connection…",
         "empty": "No connections are linked to {environment} yet."
-      }
+      },
+      "title": "{applet.database}",
+      "summary": "{applet.database.descriptor} · {connections}",
+      "summaryGroups": "{applet.database.descriptor} · {connections} in {groups}",
+      "importFile": "Import a file…",
+      "more": "More actions",
+      "clearSearch": "Clear search",
+      "environments": "Filter by environment",
+      "allEnvironments": "All",
+      "aside": "This project, imports and shortcuts"
     },
     "recent": {
-      "title": "Recent"
+      "title": "Jump back in",
+      "subtitle": "Recently opened",
+      "opened": "Opened {age}",
+      "open": "Open {name}",
+      "newQuery": "New query on {name}",
+      "browse": "Browse tables in {name}"
     },
     "tree": {
       "label": "Saved connections",
@@ -52,14 +64,25 @@
       "newSubgroup": "New group inside",
       "rename": "Rename…",
       "deleteGroup": "Delete group…",
-      "justNow": "just now",
-      "neverUsed": "never used",
+      "neverUsed": "Never",
       "deleteTitle": "Delete connection?",
       "deleteMessage": "Delete {name} ({environment})? Its saved passwords are deleted too.",
       "deleteConfirm": "Delete connection",
       "deleteFailed": "Couldn't delete the connection",
       "duplicateFailed": "Couldn't duplicate the connection",
-      "moveFailed": "Couldn't move it; nothing changed"
+      "moveFailed": "Couldn't move it; nothing changed",
+      "columns": {
+        "name": "Name",
+        "where": "Where",
+        "safety": "Safety",
+        "lastUsed": "Last used"
+      },
+      "ungrouped": "Not in a group",
+      "summary": "{connections}: {environments}",
+      "newConnectionIn": "New connection in {name}",
+      "ssh": "Through SSH",
+      "tlsRequired": "Requires TLS",
+      "tlsVerified": "TLS, certificate verified"
     },
     "group": {
       "newTitle": "New group",
@@ -363,6 +386,54 @@
       "via": "{address} via {host}",
       "open": "Open",
       "connecting": "Connecting…"
+    },
+    "count": {
+      "none": "No connections",
+      "one": "1 connection",
+      "many": "{count} connections"
+    },
+    "groupCount": {
+      "one": "1 group",
+      "many": "{count} groups"
+    },
+    "list": {
+      "all": "All connections",
+      "results": "Results",
+      "count": "{shown} of {total}"
+    },
+    "safety": {
+      "off": "Off",
+      "confirmDestructive": "Confirm destructive",
+      "confirmWrites": "Confirm writes",
+      "confirmAll": "Confirm all",
+      "readOnly": "Read-only"
+    },
+    "import": {
+      "title": "Bring your connections",
+      "intro": "Found on this computer. Only read, never changed, and nothing leaves this computer.",
+      "firstRunTitle": "Import from other apps",
+      "firstRunIntro": "{brand} looked for connections saved by these apps on this computer. It only reads their files and never changes them, and nothing leaves this computer.",
+      "action": "Import",
+      "actionLabel": "Import from {name}",
+      "file": "Import a file…",
+      "notFound": "Not found"
+    },
+    "keys": {
+      "title": "Keyboard",
+      "newConnection": "New connection",
+      "switchDatabase": "Switch database",
+      "openAnything": "Open anything",
+      "commandPalette": "Command palette"
+    },
+    "firstRun": {
+      "title": "Connect your first database",
+      "body": "{applet.database} keeps your connections here, grouped the way you like. Pick an engine to start, paste a connection URL, or bring connections over from another app.",
+      "network": "Host, port and database",
+      "file": "A file on this computer",
+      "url": "Or paste a connection URL",
+      "urlPlaceholder": "postgres://user{'@'}host:5432/database",
+      "continue": "Continue",
+      "urlHint": "Opens the connection form filled in. The password is never saved from the URL unless you choose to."
     }
   }
 }
