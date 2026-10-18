@@ -18,7 +18,11 @@ function specFile(method: string): string {
 function codeFile(method: string): string {
   if (method.startsWith('code.scratchpads.')) return 'scratchpads.ts';
   if (method.startsWith('code.environments.')) return 'environments.ts';
-  if (method === 'code.run' || method === 'code.cancel') return 'run.ts';
+  if (method === 'code.run' || method === 'code.cancel' || method === 'code.apply') return 'run.ts';
+  // Query-lens design §7.
+  if (method === 'code.lint') return 'lint.ts';
+  if (method.startsWith('code.queries.')) return 'queries.ts';
+  if (method.startsWith('code.history.') || method === 'code.exportMarkdown') return 'history.ts';
   return 'detect.ts'; // code.detect, code.classNames
 }
 
@@ -31,8 +35,8 @@ describe('handler discovery', () => {
     for (const method of methods) expect(handlers.get(method)?.file, method).toBe(specFile(method));
   });
 
-  it("finds the 23 handler files of spec 02 §6.4, the 2 of suite integration design §4, themes.ts, the code applet's 4, the 3 of suite principles §3–§7 and sqlFiles.ts (database 1.x §6.2)", () => {
-    expect(new Set([...handlers.values()].map((h) => h.file)).size).toBe(34);
+  it("finds the 23 handler files of spec 02 §6.4, the 2 of suite integration design §4, themes.ts, the code applet's 7, the 3 of suite principles §3–§7 and sqlFiles.ts (database 1.x §6.2)", () => {
+    expect(new Set([...handlers.values()].map((h) => h.file)).size).toBe(37);
   });
 
   it('throws when two files register the same method, naming both', () => {
@@ -52,7 +56,7 @@ describe('handler discovery', () => {
   it('finds applet handler files only for the code applet: the database applet is grandfathered in src/handlers/', () => {
     const applets = Object.keys(loadHandlerModules()).filter((path) => !path.startsWith('../handlers/'));
     expect(applets.every((path) => path.startsWith('../applets/code/handlers/'))).toBe(true);
-    expect(applets).toHaveLength(4);
+    expect(applets).toHaveLength(7);
   });
 
   it('accepts an applet folder registering its own namespace, and names the file with its applet', () => {

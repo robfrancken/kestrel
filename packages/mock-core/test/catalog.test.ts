@@ -15,7 +15,11 @@ function expectedFile(method: string): string {
 function codeFile(method: string): string {
   if (method.startsWith('code.scratchpads.')) return 'scratchpads.ts';
   if (method.startsWith('code.environments.')) return 'environments.ts';
-  if (method === 'code.run' || method === 'code.cancel') return 'run.ts';
+  if (method === 'code.run' || method === 'code.cancel' || method === 'code.apply') return 'run.ts';
+  // Query-lens design §7.
+  if (method === 'code.lint') return 'lint.ts';
+  if (method.startsWith('code.queries.')) return 'queries.ts';
+  if (method.startsWith('code.history.') || method === 'code.exportMarkdown') return 'history.ts';
   return 'detect.ts'; // code.detect, code.classNames
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { CodeValueNodeSchema, type CodeValueNode } from '#contracts/index';
+import { CODE_SECRET_KEY_PATTERN, CodeValueNodeSchema, type CodeValueNode } from '#contracts/index';
 
 // Run-code design §3.2 "Encodes": the loader's bounded value tree.
 const leaves: CodeValueNode[] = [
@@ -166,5 +166,85 @@ describe('CodeValueNodeSchema', () => {
       items: [{ key: 0, value: { type: 'float', value: 'nan' } }],
     };
     expect(CodeValueNodeSchema.safeParse(array).success).toBe(false);
+  });
+});
+
+// Query-lens design §6.1: hidden attributes and redaction in stored runs and exports.
+describe('hidden attributes and redacted values', () => {
+  it('round-trips a redacted node for each reason, and rejects an unknown reason', () => {
+    for (const reason of ['key', 'hidden', 'pattern'] as const)
+      expect(CodeValueNodeSchema.parse({ type: 'redacted', reason })).toEqual({ type: 'redacted', reason });
+    expect(CodeValueNodeSchema.safeParse({ type: 'redacted', reason: 'secret' }).success).toBe(false);
+    expect(CodeValueNodeSchema.safeParse({ type: 'redacted' }).success).toBe(false);
+  });
+
+  it('still parses a model without hidden, and rejects a hidden list that is not strings', () => {
+    expect(CodeValueNodeSchema.parse(containers[2])).toEqual(containers[2]);
+    expect(CodeValueNodeSchema.safeParse({ ...containers[2], hidden: [1] }).success).toBe(false);
+  });
+
+  it('parses a 7-level tree mixing a model with hidden attributes, a collection and a redacted node', () => {
+    const redacted: CodeValueNode = { type: 'redacted', reason: 'hidden' };
+    let tree: CodeValueNode = {
+      type: 'model',
+      class: 'App\\Models\\User',
+      id: 9,
+      key: 1,
+      exists: true,
+      hidden: ['email', 'password'],
+      attributes: [
+        { key: 'email', value: redacted },
+        { key: 'password', value: { type: 'redacted', reason: 'key' } },
+        { key: 'bio', value: { type: 'redacted', reason: 'pattern' } },
+      ],
+      relations: [],
+      truncated: false,
+    };
+    // Six more levels: a collection, then lists, around the model.
+    tree = {
+      type: 'collection',
+      class: 'Illuminate\\Database\\Eloquent\\Collection',
+      id: 8,
+      count: 1,
+      items: [{ key: 0, value: tree }],
+      truncated: false,
+    };
+    for (let depth = 0; depth < 5; depth++)
+      tree = { type: 'array', count: 1, list: true, items: [{ key: 0, value: tree }], truncated: false };
+    expect(CodeValueNodeSchema.parse(tree)).toEqual(tree);
+  });
+});
+
+describe('CODE_SECRET_KEY_PATTERN', () => {
+  it('matches the keys whose values history and exports redact', () => {
+    for (const key of [
+      'password',
+      'DB_PASSWD',
+      'client_secret',
+      'remember_token',
+      'API_KEY',
+      'x-api-key',
+      'apikey',
+      'private_key',
+      'credentials',
+      'Authorization',
+      'cookie',
+      'session_id',
+    ])
+      expect(CODE_SECRET_KEY_PATTERN.test(key), key).toBe(true);
+  });
+
+  it('leaves ordinary keys alone', () => {
+    for (const key of ['author', 'email', 'name', 'id', 'created_at'])
+      expect(CODE_SECRET_KEY_PATTERN.test(key), key).toBe(false);
+  });
+
+  it('matches anywhere in a key, so tokenizer_mode is redacted too (best effort, as intended)', () => {
+    expect(CODE_SECRET_KEY_PATTERN.test('tokenizer_mode')).toBe(true);
+  });
+
+  it('is stateless, so testing many keys in a row never skips one', () => {
+    expect(CODE_SECRET_KEY_PATTERN.global).toBe(false);
+    expect(CODE_SECRET_KEY_PATTERN.sticky).toBe(false);
   });
 });
