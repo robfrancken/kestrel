@@ -12,6 +12,7 @@ import { createGroupsRepo } from './groups';
 import { createHistoryRepo } from './history';
 import { createKnownHostsRepo } from './known-hosts';
 import { createNotificationsRepo } from './notifications';
+import { createPreConnectApprovalsRepo } from './pre-connect-approvals';
 import { createProjectLinksRepo } from './project-links';
 import { createProjectsRepo } from './projects';
 import { createSavedQueriesRepo } from './saved-queries';
@@ -60,6 +61,7 @@ export function createSqliteStore(file: string, options: SqliteStoreOptions = {}
     timeline: createTimelineRepo(ctx),
     notifications: createNotificationsRepo(ctx),
     egressLedger: createEgressLedgerRepo(ctx),
+    preConnectApprovals: createPreConnectApprovalsRepo(ctx),
     close() {
       if (closed) return;
       closed = true;

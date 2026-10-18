@@ -131,4 +131,37 @@ contract('connections.external', ({ test }) => {
     const parentId = groups.find((g) => g.id === groupId)?.parentId;
     expect(groupId === group.id || parentId === group.id).toBe(true);
   });
+
+  test('import stores neither startup SQL nor a pre-connect command, whatever the draft carries', async ({
+    core,
+  }) => {
+    const { candidates } = await core.connections.external.read({
+      source: 'beekeeper',
+      includeSecrets: false,
+    });
+    const first = candidates.find((c) => c.supported);
+    if (!first) throw new Error('no supported candidate');
+    // A candidate read from another app never carries them; the renderer's draft might.
+    expect(first.draft.startupSql ?? null).toBeNull();
+    expect(first.draft.preConnect ?? null).toBeNull();
+    const draft = {
+      ...first.draft,
+      startupSql: 'SELECT 1',
+      preConnect: {
+        command: process.execPath,
+        args: [],
+        env: {},
+        cwd: null,
+        output: 'none' as const,
+        timeoutSeconds: 30,
+      },
+    };
+    const { imported } = await core.connections.external.import({
+      items: [{ key: first.key, draft }],
+      groupId: null,
+    });
+    const saved = await core.connections.get({ id: imported[0] ?? '' });
+    expect(saved.startupSql ?? null).toBeNull();
+    expect(saved.preConnect ?? null).toBeNull();
+  });
 });

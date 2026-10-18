@@ -75,6 +75,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   // Newest first.
   let notifications: SuiteNotification[] = [];
   const ledger = memoryLedgerSink();
+  const approvals = new Set<string>();
   let closed = false;
 
   const open = (): void => {
@@ -628,6 +629,16 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
               a.protocol.localeCompare(b.protocol) ||
               sourceKey(a.source).localeCompare(sourceKey(b.source)),
           );
+      },
+    },
+    preConnectApprovals: {
+      has(hash) {
+        open();
+        return approvals.has(hash);
+      },
+      add(hash) {
+        open();
+        approvals.add(hash);
       },
     },
     close() {

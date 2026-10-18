@@ -6,9 +6,12 @@ import type {
   StatementKind,
   StatementSummary,
 } from '@suite/contracts';
+import type { SqlDialect } from '@suite/driver-api';
+import { STARTUP_SQL_MAX_STATEMENTS } from '@suite/sql-tools';
 import { describe, expect, it } from 'vitest';
 
-import { decide, requiresTypedName } from '#core/runtime/safety/rules';
+import { summarize } from '#core/runtime/safety';
+import { applyFloor, decide, requiresTypedName } from '#core/runtime/safety/rules';
 
 // The gate's rules (spec 01 §4.5, acceptance criterion 2): level × origin × statement kind.
 
@@ -68,7 +71,7 @@ function expected(level: SafeModeLevel, origin: SafetyOrigin, mix: string): 'all
 }
 
 function outcome(level: SafeModeLevel, origin: SafetyOrigin, statements: StatementSummary[]) {
-  const decision = decide({ level, origin, statements });
+  const decision = decide({ level, origin, statements, dialect: 'generic' });
   if (typeof decision === 'string') return decision;
   expect(decision.reject.code).toBe('READ_ONLY_VIOLATION');
   return 'reject';
@@ -97,14 +100,76 @@ describe('decide', () => {
   });
 
   it('allows an empty statement list', () => {
-    for (const level of LEVELS) expect(decide({ level, origin: 'editor', statements: [] })).toBe('allow');
+    for (const level of LEVELS)
+      expect(decide({ level, origin: 'editor', statements: [], dialect: 'generic' })).toBe('allow');
   });
 
   it('explains a read-only violation', () => {
-    const decision = decide({ level: 'readOnly', origin: 'editor', statements: [write] });
+    const decision = decide({ level: 'readOnly', origin: 'editor', statements: [write], dialect: 'generic' });
     if (typeof decision === 'string') throw new Error(`expected a rejection, got ${decision}`);
     expect(decision.reject).toMatchObject({ code: 'READ_ONLY_VIOLATION', retryable: false });
     expect(decision.reject.hint).toBeTruthy();
+  });
+});
+
+describe('decide for origin startup', () => {
+  const startup = (level: SafeModeLevel, sql: string, dialect: SqlDialect = 'postgres') =>
+    decide({ level, origin: 'startup', statements: summarize(sql, dialect), dialect });
+
+  it('allows a session setting at every level, never confirming', () => {
+    for (const level of LEVELS) expect(startup(level, 'SET search_path = app')).toBe('allow');
+  });
+
+  it('allows several settings and a read', () => {
+    for (const level of LEVELS)
+      expect(startup(level, "SET search_path = app; SET TIME ZONE 'UTC'; SELECT 1")).toBe('allow');
+  });
+
+  it('rejects writes, server-wide settings, RESET ALL, executable comments and backslashes at every level', () => {
+    const cases: [string, SqlDialect][] = [
+      ['INSERT INTO t VALUES (1)', 'postgres'],
+      ['SET GLOBAL x = 1', 'mysql'],
+      ['RESET ALL', 'postgres'],
+      ['SET search_path = app; DROP TABLE t', 'postgres'],
+      // Executable comments: the server runs or skips their content by its version (security review H1).
+      ['/*M!999999 SELECT 1 */ SET STATEMENT max_statement_time=1 FOR DELETE FROM t', 'mariadb'],
+      ['/*!99999 SELECT 1 */ SET GLOBAL max_connections=1', 'mysql'],
+      ['/*!99999 SELECT 1 */ SET autocommit=0', 'mysql'],
+      ['/*!99999 SELECT 1 */ USE other', 'mysql'],
+      ['/*M!999999 SELECT 1 */ SET STATEMENT `tx_read_only`=0 FOR DELETE FROM t', 'mariadb'],
+      // A backslash: the server's settings decide whether it escapes a quote (security review round 1, F1).
+      ["SET @x = '\\', GLOBAL max_connections = 1 -- '", 'mysql'],
+    ];
+    for (const level of LEVELS)
+      for (const [sql, dialect] of cases) {
+        const decision = startup(level, sql, dialect);
+        if (typeof decision === 'string')
+          throw new Error(`${level} ${sql}: expected a rejection, got ${decision}`);
+        expect(decision.reject).toMatchObject({
+          code: 'READ_ONLY_VIOLATION',
+          message: 'Startup SQL may only change session settings or read',
+        });
+        expect(decision.reject.hint).toBeTruthy();
+      }
+  });
+
+  it('rejects more than the allowed number of statements', () => {
+    const many = Array.from({ length: STARTUP_SQL_MAX_STATEMENTS + 1 }, () => 'SELECT 1').join(';');
+    expect(typeof startup('off', many)).toBe('object');
+  });
+
+  it('is left as it is by a team floor', () => {
+    const statements = summarize('SET search_path = app', 'postgres');
+    for (const write of ['confirm', 'block', 'typed'] as const) {
+      const floored = applyFloor({
+        decision: 'allow',
+        origin: 'startup',
+        statements,
+        floor: { write, destructive: write },
+        team: { projectName: 'shop', environmentKey: 'production' },
+      });
+      expect(floored).toEqual({ decision: 'allow', rung: null, typed: false, raised: false });
+    }
   });
 });
 

@@ -203,3 +203,111 @@ test('a reopen after a reload waits for the dialog the user opened', async ({ pa
   await page.keyboard.press('Escape');
   await expect(hostKey).toBeVisible();
 });
+
+// Database 1.x §7.1 (CONN-11, CONN-12), keyboard only: the Startup section's checks and summary, the argument list
+// and Paste a command line, Test connection's two steps, then the pre-connect state and Cancel. The mock's command
+// `wait` runs until its timeout; any other name succeeds and resolves to /usr/local/bin.
+test('sets startup SQL and a pre-connect command, tests them, and cancels a running command', async ({
+  page,
+}, testInfo) => {
+  const errors: string[] = [];
+  await openApp(page, app, { errors });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await press(page, 'connections.welcome.new');
+  await expect(page.getByTestId('connections.form.body')).toBeVisible();
+  await press(page, 'connections.form.engine.sqlite');
+  await typeInto(page, 'connections.form.name', 'startup-sqlite');
+  await typeInto(page, 'connections.form.field.file', '/data/startup.db');
+  const toggle = page.getByTestId('connections.form.startup.toggle');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await press(page, 'connections.form.startup.toggle');
+
+  // Startup SQL: the rule's problems inline; Save waits until they are fixed.
+  const editor = page.getByTestId('connections.form.startup.sql').locator('.cm-content');
+  await editor.focus();
+  await page.keyboard.type('PRAGMA foreign_keys = ON;\nATTACH DATABASE x');
+  await expect(page.getByTestId('connections.form.startup.problem.0')).toHaveText(
+    "Statement 2: ATTACH isn't allowed. Startup SQL may only change session settings or read.",
+  );
+  await expect(page.getByTestId('connections.form.save')).toBeDisabled();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.type('PRAGMA foreign_keys = ON;');
+  await expect(page.getByTestId('connections.form.startup.allowed')).toHaveText('1 statement, allowed');
+  await expect(page.getByTestId('connections.form.startup.problem.0')).toHaveCount(0);
+
+  // The command: checked inline, then filled from a pasted command line and edited one argument at a time.
+  await press(page, 'connections.form.preConnect.enabled', 'Space');
+  await expect(page.getByTestId('connections.form.preConnect.output.none')).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  await expect(page.getByTestId('connections.form.preConnect.output.password')).toHaveCount(0);
+  await typeInto(page, 'connections.form.preConnect.command', 'bin/aws');
+  await expect(page.getByTestId('connections.form.error.preConnect.command')).toHaveText(
+    'Enter a program name or a full path',
+  );
+  await press(page, 'connections.form.preConnect.args.paste');
+  await typeInto(
+    page,
+    'shell.dialog.input',
+    "aws rds generate-db-auth-token --hostname {host} --region 'eu west'",
+  );
+  await press(page, 'shell.dialog.confirm');
+  await expect(page.getByTestId('connections.form.preConnect.command')).toHaveValue('aws');
+  await expect(page.getByTestId('connections.form.error.preConnect.command')).toHaveCount(0);
+  await expect(page.getByTestId('connections.form.preConnect.args.5')).toHaveValue('eu west');
+  await press(page, 'connections.form.preConnect.args.2.remove');
+  await press(page, 'connections.form.preConnect.args.2.remove');
+  await press(page, 'connections.form.preConnect.args.add');
+  await typeInto(page, 'connections.form.preConnect.args.4', '--debug');
+  const args = page.locator('input[data-testid^="connections.form.preConnect.args."]');
+  await expect
+    .poll(() => args.evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value)))
+    .toEqual(['rds', 'generate-db-auth-token', '--region', 'eu west', '--debug']);
+
+  // A secret-looking variable is refused; a plain one is kept.
+  await press(page, 'connections.form.preConnect.env.add');
+  await typeInto(page, 'connections.form.preConnect.env.0.name', 'DB_TOKEN');
+  await expect(page.getByTestId('connections.form.error.preConnect.env.0')).toHaveText(
+    'Not stored encrypted: let the tool sign in itself',
+  );
+  await typeInto(page, 'connections.form.preConnect.env.0.name', 'AWS_PROFILE');
+  await typeInto(page, 'connections.form.preConnect.env.0.value', 'dev');
+  await expect(page.getByTestId('connections.form.error.preConnect.env.0')).toHaveCount(0);
+  await expect(page.getByTestId('connections.form.startup.summary')).toHaveText(
+    'Startup SQL: 1 statement · Pre-connect: aws',
+  );
+  await page.screenshot({ path: testInfo.outputPath('connections-startup-light.png'), fullPage: true });
+
+  // Test connection: the command first, with the program found, and the startup SQL after authentication.
+  await press(page, 'connections.form.test');
+  const result = page.getByTestId('connections.test.result');
+  await expect(result).toContainText('Connected');
+  await expect(page.getByTestId('connections.test.step.0')).toContainText('Pre-connect command');
+  await expect(page.getByTestId('connections.test.step.0.message')).toHaveText('/usr/local/bin/aws');
+  await expect(result.locator('li').filter({ hasText: 'Startup SQL' })).toContainText('1 statement');
+
+  // Collapsed again, the summary stays; saved, the fields come back.
+  await press(page, 'connections.form.startup.toggle');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByTestId('connections.form.startup.summary')).toHaveText(
+    'Startup SQL: 1 statement · Pre-connect: aws',
+  );
+  await press(page, 'connections.form.save');
+  await expect(page.getByTestId('connections.form')).toBeHidden();
+
+  // A command that keeps running: the opening dialog says so, and Cancel stops the open.
+  await rowOf(page, 'startup-sqlite').focus();
+  await page.keyboard.press('F2');
+  await press(page, 'connections.form.startup.toggle');
+  await typeInto(page, 'connections.form.preConnect.command', 'wait');
+  await press(page, 'connections.form.save');
+  await expect(page.getByTestId('connections.form')).toBeHidden();
+  await rowOf(page, 'startup-sqlite').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('connections.opening.state')).toHaveText('Running the pre-connect command…');
+  await press(page, 'connections.opening.cancel');
+  await expect(page.getByTestId('connections.opening')).toBeHidden();
+  await expect(page.getByTestId('connections.welcome')).toBeVisible();
+  expect(errors).toEqual([]);
+});

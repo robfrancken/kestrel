@@ -15,7 +15,7 @@ import { createPromptManager } from './prompts';
 import { createProtection } from './protection';
 import { createQueryRunner } from './query/runner';
 import { createResultStore } from './results/store';
-import { createSafetyGate } from './safety';
+import { createSafetyGate, engineDialect } from './safety';
 import { createSchemaService } from './schema/service';
 import { createSecretBroker } from './secrets';
 import { defaultSshApi, type SshApi } from './ssh-api';
@@ -46,6 +46,19 @@ export function createRuntime(deps: RuntimeDeps, overrides: RuntimeOverrides = {
   // Created now, opens nothing until asked (suite principles §3.2, PERF-1).
   const egress = overrides.egress ?? createCoreEgress({ store, logger });
   const secrets = createSecretBroker({ store, main, prompts, logger, drivers });
+  const now = overrides.now ? { now: overrides.now } : {};
+  const results = createResultStore({ paths: deps.paths, logger });
+  // The safety gate, with the ladder and the Projects it reads, needs no connection, and the connection manager runs
+  // startup SQL through it (database 1.x §7.3): they come first.
+  const projects = createProjectsService({ store, events, logger });
+  // The gate reads team floors from the safety ladder, so the ladder comes first.
+  const protection = createProtection({ store, prompts, projects, logger, ...now });
+  const safety = createSafetyGate({
+    store,
+    floors: protection,
+    dialectOf: (config) => engineDialect(drivers, config.engine),
+    ...now,
+  });
   const connections = createConnectionManager({
     store,
     secrets,
@@ -56,13 +69,9 @@ export function createRuntime(deps: RuntimeDeps, overrides: RuntimeOverrides = {
     ssh,
     egress,
     applicationName: brand.name,
+    main,
+    safety,
   });
-  const now = overrides.now ? { now: overrides.now } : {};
-  const results = createResultStore({ paths: deps.paths, logger });
-  const projects = createProjectsService({ store, events, logger });
-  // The gate reads team floors from the safety ladder, so the ladder comes first.
-  const protection = createProtection({ store, prompts, projects, logger, ...now });
-  const safety = createSafetyGate({ store, floors: protection, ...now });
   const invalidateRuntime = connections.invalidate.bind(connections);
   const schema = createSchemaService({ connections, events, invalidateRuntime });
   // Every path that reports DDL (the query runner, RuntimeInternals.invalidate) goes through the manager's
