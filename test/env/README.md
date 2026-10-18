@@ -12,19 +12,19 @@ pnpm test:env:down           # stop — this affects every worktree
 
 ## Services
 
-| Service       | Reach it at                                     | Notes                                                       |
-| ------------- | ----------------------------------------------- | ----------------------------------------------------------- |
-| pg14          | 127.0.0.1:54314                                 | Postgres 14                                                 |
-| pg18          | 127.0.0.1:54318                                 | Postgres 18, TLS                                            |
-| mysql80       | 127.0.0.1:33080                                 | MySQL 8.0                                                   |
-| mysql84       | 127.0.0.1:33084                                 | MySQL 8.4, TLS                                              |
-| mysql9        | 127.0.0.1:33090                                 | MySQL 9.x                                                   |
-| mariadb1011   | 127.0.0.1:33111                                 | MariaDB 10.11                                               |
-| mariadb118    | 127.0.0.1:33118                                 | MariaDB 11.8                                                |
-| bastion-a     | 127.0.0.1:22022                                 | SSH, first hop                                              |
-| bastion-b     | `bastion-b:22`, from bastion-a                  | SSH, second hop                                             |
-| pg-private    | `pg-private:5432`, from bastion-b               | Postgres 18, only through both bastions                     |
-| mysql-private | `mysql-private:3306`, from bastion-b            | MySQL 8.4, only through both bastions                       |
+| Service       | Reach it at                                     | Notes                                                                                                                               |
+| ------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| pg14          | 127.0.0.1:54314                                 | Postgres 14                                                                                                                         |
+| pg18          | 127.0.0.1:54318                                 | Postgres 18, TLS                                                                                                                    |
+| mysql80       | 127.0.0.1:33080                                 | MySQL 8.0                                                                                                                           |
+| mysql84       | 127.0.0.1:33084                                 | MySQL 8.4, TLS                                                                                                                      |
+| mysql9        | 127.0.0.1:33090                                 | MySQL 9.x                                                                                                                           |
+| mariadb1011   | 127.0.0.1:33111                                 | MariaDB 10.11                                                                                                                       |
+| mariadb118    | 127.0.0.1:33118                                 | MariaDB 11.8                                                                                                                        |
+| bastion-a     | 127.0.0.1:22022                                 | SSH, first hop                                                                                                                      |
+| bastion-b     | `bastion-b:22`, from bastion-a                  | SSH, second hop                                                                                                                     |
+| pg-private    | `pg-private:5432`, from bastion-b               | Postgres 18, only through both bastions                                                                                             |
+| mysql-private | `mysql-private:3306`, from bastion-b            | MySQL 8.4, only through both bastions                                                                                               |
 | php-app       | 127.0.0.1:22023, or `php-app:22` from bastion-a | SSH; PHP 8.3 (with `pdo_mysql` and `pdo_pgsql`) and the fixture Laravel app at `/var/www/app`, also reachable as `/var/www/current` |
 
 Credentials are test-only values in [.env](.env). The superusers are `postgres` and `root`.
