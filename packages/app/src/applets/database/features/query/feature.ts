@@ -45,10 +45,11 @@ import {
 import type { QueryFile } from './files/backing';
 import { createFileChecks } from './files/checks';
 import type { SaveChangesPrompt, SaveChoice } from './files/close';
-import { FILE_MENUS, fileCommands, rememberFile } from './files/commands';
-import { setFileHome, fileHome } from './files/home';
-import { fileName, folderName, samePath, tildePath } from './files/paths';
+import { FILE_MENUS, fileCommands } from './files/commands';
+import { setFileHome } from './files/home';
+import { rememberFile } from './files/open-save';
 import { createRecentFiles } from './files/recent-dialog';
+import { fileTabStatus, fileTabTitle, offerKeptFiles, restoresAlways } from './files/tab-type';
 
 // WP 2.3a: the SQL workspace. Query tabs with durable drafts, running statements with streamed per-statement results,
 // messages, sessions and transactions, explain, format, and the entry points history and saved queries call.
@@ -186,52 +187,6 @@ function editorCommand(
   };
 }
 
-/**
- * With startup.restoreTabs off, only modified file tabs came back (E11) and the window opens without a connection: a
- * toast per connection offers to open it, which shows them.
- */
-function offerKeptFiles(ctx: FeatureContext): void {
-  const workspace = useWorkspaceStore();
-  if (useSettingsStore().get('startup.restoreTabs') || workspace.activeConnectionId !== null) return;
-  const connections = useConnectionsStore();
-  for (const bucket of workspace.connections) {
-    if (!bucket.tabs.some((tab) => (tab.payload as Partial<QueryTabPayload>).file?.modified === true))
-      continue;
-    const connectionId = bucket.connectionId;
-    ctx.toasts.show({
-      kind: 'info',
-      title: ctx.i18n.t('query.file.toast.kept', { connection: connections.byId(connectionId)?.name ?? '' }),
-      action: {
-        label: ctx.i18n.t('query.file.toast.open'),
-        run: () =>
-          void (
-            ctx.commands.exists('connections.open')
-              ? ctx.commands.execute('connections.open', { connectionId })
-              : activate(ctx, connectionId)
-          ).catch(() => undefined),
-      },
-    });
-  }
-}
-
-/** A file tab's title: its file name, and its folder when another tab has a file of the same name (§6.1). */
-function fileTabTitle(tab: TabOf<QueryTabPayload>, file: QueryFile): string {
-  const name = fileName(file.path);
-  const platform = feature?.platform.platform ?? 'linux';
-  const clash = useWorkspaceStore().tabs.some((other) => {
-    const path = (other.payload as Partial<QueryTabPayload>).file?.path;
-    return (
-      other.id !== tab.id &&
-      path !== undefined &&
-      samePath(fileName(path), name, platform) &&
-      !samePath(path, file.path, platform)
-    );
-  });
-  return clash && feature
-    ? feature.i18n.t('query.file.tabTitle', { name, folder: folderName(file.path) })
-    : name;
-}
-
 /** query.save (⌘S): a file tab writes its file; a saved-query tab updates the query; an untitled tab saves one. */
 async function saveCommand(args: { tabId?: string; name?: string } | undefined): Promise<unknown> {
   const tab = target(args);
@@ -252,13 +207,9 @@ export default defineFeature({
       component: () => import('./components/QueryTab.vue'),
       icon: FileCode,
       title: (tab: TabOf<QueryTabPayload>) =>
-        tab.payload.file ? fileTabTitle(tab, tab.payload.file) : tab.title,
-      status: (tab: TabOf<QueryTabPayload>) =>
-        tab.payload.file
-          ? { modified: tab.payload.file.modified, description: tildePath(tab.payload.file.path, fileHome()) }
-          : null,
-      // Hot exit (E11): a file tab with unsaved changes comes back even with startup.restoreTabs off.
-      restoreAlways: (tab: TabOf<QueryTabPayload>) => tab.payload.file?.modified === true,
+        feature ? fileTabTitle(tab, feature.platform.platform, feature.i18n) : tab.title,
+      status: fileTabStatus,
+      restoreAlways: restoresAlways,
       async canClose(tab) {
         const controller = queryTabs()?.peek(tab.id);
         return controller ? controller.canClose(tab.title) : true;
@@ -578,7 +529,11 @@ export default defineFeature({
       .info()
       .then((info) => setFileHome(info.homeDir))
       .catch(() => undefined);
-    offerKeptFiles(ctx);
+    offerKeptFiles(ctx, (connectionId) =>
+      ctx.commands.exists('connections.open')
+        ? ctx.commands.execute('connections.open', { connectionId })
+        : activate(ctx, connectionId),
+    );
     return () => {
       stopRunning();
       stopChecks();
