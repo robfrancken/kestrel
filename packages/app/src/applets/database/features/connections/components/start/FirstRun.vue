@@ -11,11 +11,12 @@ import { openFormFromUrl } from '#app/applets/database/features/connections/comp
 import { useConnectionsUiStore } from '#app/applets/database/features/connections/stores/ui';
 import EngineBadge from '../EngineBadge.vue';
 import ImportPanel from './ImportPanel.vue';
+import { LINK } from './styles';
 
 // The first run, with no connections yet (approved design): one tile per installed driver opening the form with that
 // engine chosen, "Or paste a connection URL" (connections.parseUrl fills the form; a password in it is asked for, not
-// stored, unless the user chooses to), the other apps to import from, and the two shortcuts. Continue is the page's one
-// primary action.
+// stored, unless the user chooses to), the other apps to import from, and the two shortcuts (New connection is also a
+// button, opening a blank form). Continue is the page's one primary action.
 const ctx = useShell();
 const core = useCore();
 const { t } = useI18n();
@@ -138,8 +139,12 @@ async function paste(): Promise<void> {
       class="text-text-3 flex flex-wrap items-center gap-[18px] text-xs"
       data-testid="connections.firstRun.keys"
     >
-      <span class="inline-flex items-center gap-[7px]"
-        ><ShortcutHint command-id="connections.new" />{{ t('connections.keys.newConnection') }}</span
+      <CommonButton
+        variant="ghost"
+        :class="LINK"
+        data-testid="connections.welcome.new"
+        @click="ctx.commands.execute('connections.new')"
+        ><ShortcutHint command-id="connections.new" />{{ t('connections.keys.newConnection') }}</CommonButton
       >
       <span class="inline-flex items-center gap-[7px]"
         ><ShortcutHint command-id="app.commandPalette" />{{ t('connections.keys.commandPalette') }}</span

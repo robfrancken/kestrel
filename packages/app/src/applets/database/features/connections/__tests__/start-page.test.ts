@@ -414,6 +414,14 @@ describe('the first run', () => {
     expect(keys?.querySelector('[data-testid="shared.shortcut.app.commandPalette"]')).not.toBeNull();
   });
 
+  it('keeps New connection, as the first shortcut, opening a blank form', async () => {
+    app = await mountConnections({ scenario: 'empty' });
+    const button = await waitFor('connections.welcome.new');
+    expect(byTestId('connections.firstRun.keys')?.contains(button)).toBe(true);
+    await click('connections.welcome.new');
+    expect(useConnectionsUiStore().form).toMatchObject({ connectionId: null });
+  });
+
   it('has one primary action: Continue', async () => {
     app = await mountConnections({ scenario: 'empty' });
     await waitFor('connections.firstRun.continue');
