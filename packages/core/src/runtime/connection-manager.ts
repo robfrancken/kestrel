@@ -1,6 +1,7 @@
 import { readFile as readFileFromDisk } from 'node:fs/promises';
 
 import {
+  isSuiteError,
   suiteError,
   SuiteErrorException,
   toSuiteError,
@@ -11,7 +12,7 @@ import {
   type SuiteError,
   type TestResult,
 } from '@suite/contracts';
-import type { DriverDescriptor } from '@suite/driver-api';
+import type { DriverDescriptor, DriverSession } from '@suite/driver-api';
 import type { EgressGate } from '@suite/egress';
 
 import { connectionOwner, EGRESS_REASONS, endpointRules, standingGrant } from '../egress';
@@ -21,19 +22,28 @@ import type {
   EventBus,
   InternalSessionKey,
   Logger,
+  MainClient,
   OriginPort,
+  SafetyGate,
 } from '../services';
 import type { AppStore } from '../store/types';
-import { ConnectionRuntime, notOpenError } from './connection-runtime';
+import { ConnectionRuntime, notOpenError, type RuntimeConnector } from './connection-runtime';
 import { registerInternals } from './internals';
 import { effectiveLevel } from './levels';
 import { createManagedSession, type RuntimeSession } from './managed-session';
 import { readOnlyStatements } from './session-read-only';
 import { buildConnectParams } from './params';
+import {
+  createPreConnectCredentials,
+  maskError,
+  preConnectRunDeps,
+  type PreConnectSeams,
+} from './pre-connect';
 import type { PromptManager } from './prompts';
 import { seal, unseal } from './sealed';
 import type { RuntimeSecretBroker } from './secrets';
 import type { SshApi } from './ssh-api';
+import { createSessionOpener } from './startup';
 import { createConnectionTester } from './test-connection';
 import { createTunnelOpener } from './tunnel';
 
@@ -49,7 +59,13 @@ export interface ConnectionManagerDeps {
   egress: EgressGate;
   /** `brand.name`; sent to the server as the client's application name. */
   applicationName: string;
+  /** Main's native dialog, which approves a new or changed pre-connect command (database 1.x amendment 2). */
+  main: MainClient;
+  /** The safety gate, which startup statements go through (database 1.x §7.3). */
+  safety: SafetyGate;
   readFile?: (path: string) => Promise<string>;
+  /** Test seams for the pre-connect command. */
+  preConnect?: PreConnectSeams;
 }
 
 /** The manager plus what the runtime's handlers and later slices need. */
@@ -142,6 +158,23 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
     try {
       if (previous) await previous.shutdown();
       runtime.setState('opening');
+      runtime.openerWindowId = origin.windowId;
+      // Database 1.x §7.1 "When it runs": the pre-connect command runs first, before SSH, once per opening (this
+      // config is the one for the whole connection life); closing the window cancels it.
+      const credentials = config.preConnect
+        ? createPreConnectCredentials(config, {
+            ...preConnectRunDeps(deps, descriptor.info.defaultPort),
+            logger,
+          })
+        : null;
+      runtime.preConnect = credentials;
+      if (credentials) {
+        runtime.setState('preConnecting');
+        await credentials.ensure({ signal: attempt, windowId: origin.windowId });
+        stillWanted();
+      }
+      /** The credentials when the command's output signs in (output 'password' or 'credentials'). */
+      const signIn = credentials?.signsIn ? credentials : null;
       const hops = config.ssh?.hops ?? [];
       if (hops.length > 0) {
         const opened = await openTunnel({
@@ -172,31 +205,78 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
       if (!tunnel) grant.allow(endpointRules(config, descriptor.info.defaultPort), EGRESS_REASONS.database);
       const socketFactory = () => egress.socket(grant.purpose(EGRESS_REASONS.database));
       runtime.setState('connecting');
-      runtime.password = seal(await secrets.get(config.id, 'dbPassword', origin, attempt));
-      stillWanted();
+      // §7.1: while the command provides the password, the stored one is kept but never read (so never asked for).
+      if (!signIn) {
+        runtime.password = seal(await secrets.get(config.id, 'dbPassword', origin, attempt));
+        stillWanted();
+      }
       const level = effectiveLevel(config, settings());
       // The level as it is now: a connection switched to read-only while open reaches its sessions (SAFE-3).
       const readOnlyNow = (): boolean =>
         effectiveLevel(store.connections.get(config.id) ?? config, settings()).level === 'readOnly';
-      const connector = {
+      /**
+       * Who a connect signs in as now, and the command's values among them (masked in its errors). A credentials user
+       * is for this connection life only, never saved (§7.5).
+       */
+      const signInNow = (): { user: string | null; password: string | null; output: string[] } => {
+        if (!signIn) return { user: config.user, password: unseal(runtime.password), output: [] };
+        const [user, password] = [signIn.user(), signIn.password()];
+        return { user: user ?? config.user, password, output: [user ?? '', password ?? ''] };
+      };
+      const paramsFor = (database: string | null, as: ReturnType<typeof signInNow>) =>
+        buildConnectParams(
+          { ...config, database, user: as.user },
+          {
+            password: as.password,
+            endpoint: tunnel ? { host: tunnel.localHost, port: tunnel.localPort } : null,
+            readOnly: readOnlyNow(),
+            settings: settings(),
+            applicationName: deps.applicationName,
+            readFile,
+            socketFactory,
+          },
+        );
+      /** One connect; its error never names the command's user or repeats its password (§7.4 row 9). */
+      const connectOnce = async (database: string | null, signal: AbortSignal): Promise<DriverSession> => {
+        const as = signInNow();
+        try {
+          return await descriptor.connect(await paramsFor(database, as), signal);
+        } catch (error) {
+          throw maskError(error, as.output);
+        }
+      };
+      /**
+       * §7.1: a token that expired since the last run is renewed once, by another session's re-run if one produced
+       * newer values meanwhile, then the connect is retried once.
+       */
+      const connect = async (database: string | null, signal: AbortSignal): Promise<DriverSession> => {
+        const runs = signIn?.runs;
+        try {
+          return await connectOnce(database, signal);
+        } catch (error) {
+          if (!signIn || !isSuiteError(error) || error.code !== 'AUTH_FAILED') throw error;
+          const renewed = signIn.runs !== runs || (await signIn.rerunAfterAuthFailure(runtime.laterRun()));
+          if (!renewed) throw error;
+          return connectOnce(database, signal);
+        }
+      };
+      const connector: RuntimeConnector = {
         readOnly: readOnlyNow,
-        params: (database: string | null) =>
-          buildConnectParams(
-            { ...config, database },
-            {
-              password: unseal(runtime.password),
-              endpoint: tunnel ? { host: tunnel.localHost, port: tunnel.localPort } : null,
-              readOnly: readOnlyNow(),
-              settings: settings(),
-              applicationName: deps.applicationName,
-              readFile,
-              socketFactory,
-            },
-          ),
+        params: (database) => paramsFor(database, signInNow()),
+        // §7.3: the startup SQL runs on every session the runtime opens; a failure on meta fails this opening.
+        openSession: createSessionOpener({
+          config,
+          descriptor,
+          store,
+          safety: deps.safety,
+          events,
+          connect,
+          readOnly: readOnlyNow,
+        }),
       };
       runtime.connector = connector;
       const metaReadOnly = readOnlyNow();
-      const driver = await descriptor.connect(await connector.params(config.database), attempt);
+      const driver = await connector.openSession('meta', config.database, attempt);
       runtime.server = driver.server;
       runtime.capabilities = descriptor.capabilitiesFor(driver.server);
       const meta = createManagedSession({
@@ -205,8 +285,7 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
         database: config.database,
         schema: null,
         driver,
-        connect: async () =>
-          descriptor.connect(await connector.params(config.database), new AbortController().signal),
+        connect: () => connector.openSession('meta', config.database, new AbortController().signal),
         events,
         readOnly: readOnlyNow,
         readOnlyStatements: readOnlyStatements(config.engine),
@@ -323,9 +402,14 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
     structure: (ref) => ready(ref.connectionId).structure(ref, maxSessions()),
 
     async toolEndpoint(connectionId, database, origin) {
-      if (!manager.info(connectionId)) await manager.open(connectionId, origin);
+      const opensHere = !manager.info(connectionId);
+      if (opensHere) await manager.open(connectionId, origin);
       const runtime = ready(connectionId);
       const { config, tunnel, descriptor } = runtime;
+      // Database 1.x §7.1: backup and restore tools can't retry a sign-in, so they get freshly produced credentials
+      // (an opening just produced them).
+      const signIn = runtime.preConnect?.signsIn ? runtime.preConnect : null;
+      if (signIn && !opensHere) await signIn.fresh(runtime.laterRun());
       const host = tunnel ? tunnel.localHost : (config.host ?? 'localhost');
       const port = tunnel ? tunnel.localPort : (config.port ?? descriptor.info.defaultPort);
       // The tool (pg_dump, mysqldump) connects from its own process, so the ledger lists it here (suite principles
@@ -339,8 +423,8 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
         host,
         port: tunnel ? tunnel.localPort : config.port,
         socketPath: tunnel ? null : config.socketPath,
-        user: config.user,
-        password: unseal(runtime.password),
+        user: signIn?.user() ?? config.user,
+        password: signIn ? signIn.password() : unseal(runtime.password),
         database: database ?? runtime.defaultDatabase(),
         ssl: { ...config.ssl },
       };

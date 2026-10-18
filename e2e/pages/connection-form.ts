@@ -1,7 +1,9 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { EngineId } from '@suite/contracts';
 
-// The connection form (WP 1.11): engine, identity, driver fields, secrets, SSH hops, test and save.
+import { Editor } from './editor';
+
+// The connection form (WP 1.11): engine, identity, driver fields, secrets, SSH hops, startup, test and save.
 
 export interface HopFields {
   alias?: string;
@@ -164,5 +166,56 @@ export class ConnectionForm {
   /** The warning shown when the OS has no proper secret store (Linux `basic_text`). */
   weakSecretsWarning(): Locator {
     return this.page.getByTestId('connections.form.weakSecrets');
+  }
+
+  // The Startup section (WP 10.5, database 1.x §7.1): startup SQL (CONN-11) and the pre-connect command (CONN-12).
+
+  /** Expands the Startup section, collapsed by default. */
+  async openStartup(): Promise<void> {
+    const sql = this.page.getByTestId('connections.form.startup.sql');
+    if (!(await sql.isVisible())) await this.page.getByTestId('connections.form.startup.toggle').click();
+    await expect(sql).toBeVisible();
+  }
+
+  /** Replaces the startup SQL by typing it into its editor. */
+  async startupSql(sql: string): Promise<void> {
+    await this.openStartup();
+    await new Editor(this.page, this.page.getByTestId('connections.form.startup.sql')).type(sql);
+  }
+
+  /** "1 statement, allowed" (or the count) under the startup SQL, shown once it is checked and has no problem. */
+  startupAllowed(): Locator {
+    return this.page.getByTestId('connections.form.startup.allowed');
+  }
+
+  /** The section's one-line summary of what is set ("Startup SQL: 1 statement · Pre-connect: node"). */
+  startupSummary(): Locator {
+    return this.page.getByTestId('connections.form.startup.summary');
+  }
+
+  /**
+   * Turns on "Run a command before connecting" and fills it in: the command, one input per argument (appended to any
+   * already there) and what its output is used for.
+   */
+  async preConnect(command: {
+    command: string;
+    args?: string[];
+    output?: 'password' | 'credentials' | 'none';
+  }): Promise<void> {
+    await this.openStartup();
+    const id = (field: string): Locator => this.page.getByTestId(`connections.form.preConnect.${field}`);
+    const enabled = id('enabled');
+    if ((await enabled.getAttribute('aria-checked')) !== 'true') await enabled.click();
+    await id('command').fill(command.command);
+    const added = await this.page.getByTestId(/^connections\.form\.preConnect\.args\.\d+$/).count();
+    for (const [offset, arg] of (command.args ?? []).entries()) {
+      await id('args.add').click();
+      await id(`args.${added + offset}`).fill(arg);
+    }
+    if (command.output !== undefined) {
+      const radio = id(`output.${command.output}`);
+      if ((await radio.getAttribute('aria-checked')) !== 'true') await radio.click();
+      await expect(radio).toHaveAttribute('aria-checked', 'true');
+    }
   }
 }

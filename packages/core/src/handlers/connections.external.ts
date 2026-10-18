@@ -58,6 +58,11 @@ async function read(
   includeSecrets: boolean,
 ) {
   const result = await readSource(importEnvironment(), source, file, includeSecrets);
+  // Startup SQL and a pre-connect command are never imported from another app (database 1.x §7.3).
+  for (const candidate of result.candidates) {
+    delete candidate.draft.startupSql;
+    delete candidate.draft.preConnect;
+  }
   const { issued, secrets } = stateOf(services);
   for (const map of [issued, secrets])
     for (const key of map.keys()) if (parseKey(key).source === source) map.delete(key);
@@ -162,6 +167,9 @@ async function importItems(
       const { secrets: typed, ...fields } = draft;
       delete fields.id;
       delete fields.order;
+      // Nor from the window: whatever the draft carries (database 1.x §7.3).
+      delete fields.startupSql;
+      delete fields.preConnect;
       const read = issued.get(key) === destination(draft) ? pending.get(key) : undefined;
       const secrets: Partial<Record<SecretKey, string | null>> = { ...read, ...typed };
       const name = uniqueName(taken, fields.name);

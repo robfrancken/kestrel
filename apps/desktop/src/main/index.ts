@@ -32,6 +32,7 @@ import * as check from '../shared/validate';
 import { appIcon } from './app-icon';
 import { commandLineTool } from './cli';
 import { cliDirs } from './cli-install';
+import { createCommandConfirmer } from './confirm-command';
 import { forkCoreProcess } from './core-process';
 import { createCoreSupervisor } from './core-supervisor';
 import { resolveDataDir } from './data-dir';
@@ -129,6 +130,26 @@ function main(): void {
     });
   // OS notifications for finished jobs (suite principles §7); started once the core and the windows are up.
   let notifier: Notifier | null = null;
+  // Database 1.x amendment 2: the native dialog that approves a new or changed pre-connect command, on the asking
+  // window, else the focused or last focused or first open one. Nothing about the command is logged.
+  const confirmCommand = createCommandConfirmer({
+    windowById: (windowId) => windows.byId(windowId),
+    focusedWindow() {
+      const focused = BrowserWindow.getFocusedWindow();
+      return focused ? (windows.windowFor(focused.webContents)?.window ?? null) : null;
+    },
+    anyWindow() {
+      for (const id of lastFocused === null ? windows.ids() : [lastFocused, ...windows.ids()]) {
+        const window = windows.byId(id);
+        if (window) return window;
+      }
+      return null;
+    },
+    box: {
+      show: (parent, options) =>
+        parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options),
+    },
+  });
   const supervisor = createCoreSupervisor<MessagePortMain>({
     fork: () =>
       forkCoreProcess(path.join(__dirname, 'core.js'), { dataDir, logLevel: 'info', mainLogFile: log.file }),
@@ -138,7 +159,7 @@ function main(): void {
       log.info('Core started', { pid: currentCore.pid });
       // Each core gets its own `main.*` server on its parent port; the previous one died with its core.
       stopMainRpc?.();
-      stopMainRpc = serveMainRpc(utilityProcessTransport(currentCore), secrets, egress);
+      stopMainRpc = serveMainRpc(utilityProcessTransport(currentCore), secrets, egress, confirmCommand);
     },
     onCrash: (exitCode) => log.error('Core crashed', { exitCode }),
     onRestart() {

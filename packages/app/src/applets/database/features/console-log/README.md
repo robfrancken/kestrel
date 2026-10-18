@@ -7,7 +7,8 @@ the active connection, from `console.entry` events (spec 02 §2.13, §5.20), new
 - The store (`stores/console.ts`) keeps the last **5,000** entries per window across all connections, oldest dropped
   first. Bursts are appended once per microtask, and the list is a `shallowRef` that is replaced, never mutated.
 - Each row shows time, origin, status, duration, rows, the SQL on one line and any error, with "Copy SQL".
-- Filters: origin (`editor`, `grid`, `structure`, `import`, `sqlFile`, `restore`, `app`) and status.
+- Filters: origin (`editor`, `grid`, `structure`, `import`, `sqlFile`, `restore`, `app`, and `startup` for a
+  connection's startup SQL, run on every new session: database 1.x §7.1) and status.
 - "Clear console" clears the active connection's entries in this window. Nothing is stored by the core.
 - The list is virtualized (`useVirtualList`, 24 px rows) and follows new entries while scrolled to the bottom.
 

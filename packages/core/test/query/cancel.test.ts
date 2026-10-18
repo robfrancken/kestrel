@@ -21,6 +21,24 @@ function recordingCancel(cancels: DriverSession[], fails = false) {
   });
 }
 
+/** A descriptor that records the statements each driver session it opens is sent (the cancel connection's too). */
+function recordingSessions(sessions: string[][]) {
+  return (fake: FakeDriver): DriverDescriptor => ({
+    ...fake.descriptor,
+    async connect(params, signal) {
+      const driver = await fake.descriptor.connect(params, signal);
+      const sent: string[] = [];
+      sessions.push(sent);
+      const execute = driver.execute.bind(driver);
+      driver.execute = (sql, opts) => {
+        sent.push(sql);
+        return execute(sql, opts);
+      };
+      return driver;
+    },
+  });
+}
+
 async function startSleeping(setup: QuerySetup, sql = `${fakeSql.sleep(10)}; SELECT 1 AS a`) {
   const started = await setup.runner.run(
     { connectionId: 'conn-1', sessionKey: 'tab:t1', sql, sqlOffset: 0 },
@@ -85,6 +103,21 @@ describe('query.cancel', () => {
     await expect(setup.runner.cancel(runId, windowB)).rejects.toMatchObject({ code: 'NOT_FOUND' });
     await setup.runner.cancel(runId, windowA);
     await waitForRun(setup.events, runId);
+  });
+
+  it('runs no startup SQL on the short-lived cancel connection (database 1.x §7.1, CONN-11)', async () => {
+    const sessions: string[][] = [];
+    const setup = await setupQuery({
+      config: { startupSql: "SET TIME ZONE 'UTC'" },
+      descriptor: recordingSessions(sessions),
+    });
+    const runId = await startSleeping(setup);
+    await setup.runner.cancel(runId, windowA);
+    await waitForRun(setup.events, runId);
+    const aux = sessions.filter((sent) => sent.some((sql) => sql.includes('fake_cancel')));
+    expect(aux).toEqual([[expect.stringContaining('fake_cancel') as string]]);
+    // The meta and tab: sessions ran it first.
+    expect(sessions.filter((sent) => sent[0] === "SET TIME ZONE 'UTC'")).toHaveLength(2);
   });
 
   it('cancels the runs of a window that disconnects', async () => {
