@@ -77,7 +77,8 @@ describe.each(STORES)('%s store: code runs', (_name, make) => {
     const { personal } = refs(f);
     f.store.codeRuns.insert(row('run_1', personal));
     const stored = f.store.codeRuns.get('run_1');
-    expect(stored).toEqual({ ...row('run_1', personal), seq: expect.any(Number) });
+    expect(stored).toEqual({ ...row('run_1', personal), seq: stored?.seq });
+    expect(stored?.seq).toBeGreaterThan(0);
     expect(Buffer.isBuffer(stored?.snapshot)).toBe(true);
     expect(f.store.codeRuns.get('nope')).toBeNull();
   });

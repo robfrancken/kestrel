@@ -89,8 +89,11 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   let timelineSeq = 0;
   // Oldest first; seq is one more than the newest stored run's, as SQLite's INTEGER PRIMARY KEY gives it.
   let codeRuns: Array<CodeRunRow & { seq: number }> = [];
-  const copyRun = <T extends CodeRunRow>(run: T): T => ({
-    ...copy({ ...run, snapshot: null }),
+  const copyRun = (run: CodeRunRow): CodeRunRow => ({
+    runId: run.runId,
+    scratchpad: copy(run.scratchpad),
+    summary: copy(run.summary),
+    code: run.code,
     snapshot: Buffer.from(run.snapshot),
   });
   /** Drops the runs `drop` picks; returns how many went. */
@@ -609,7 +612,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       get(runId) {
         open();
         const run = codeRuns.find((stored) => stored.runId === runId);
-        return run ? copyRun(run) : null;
+        return run ? { ...copyRun(run), seq: run.seq } : null;
       },
       remove(runId) {
         open();
