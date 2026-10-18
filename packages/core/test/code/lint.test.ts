@@ -400,7 +400,8 @@ describe('lint: speed', () => {
     const code = chunk.repeat(Math.ceil(1_048_576 / chunk.length)).slice(0, 1_048_576);
     expect(lint(code).length).toBeGreaterThan(1000); // warm up
     let best = Infinity;
-    for (let run = 0; run < 5; run++) {
+    // The best of ten runs: a busy machine slows some of them down.
+    for (let run = 0; run < 10; run++) {
       const started = performance.now();
       lint(code);
       best = Math.min(best, performance.now() - started);
