@@ -4,7 +4,14 @@ import { Compartment, EditorSelection, EditorState, type Extension } from '@code
 import { EditorView } from '@codemirror/view';
 import { onBeforeUnmount, onMounted, shallowRef, toRaw, useTemplateRef, watch } from 'vue';
 
-import type { CursorChangeEvent, ErrorMarker, RunEvent, SqlEditorApi, SqlEditorProps } from './api';
+import type {
+  CursorChangeEvent,
+  ErrorMarker,
+  ExCommandEvent,
+  RunEvent,
+  SqlEditorApi,
+  SqlEditorProps,
+} from './api';
 import { baseExtensions, dialectExtensions, readOnlyExtensions, settingsExtensions } from './cm/base';
 import { schemaProviderFacet } from './cm/completion/source';
 import { currentStatement } from './cm/current-statement';
@@ -13,6 +20,7 @@ import { formatListener } from './cm/format';
 import { EDITOR_COMMANDS, editorKeymap } from './cm/keymap';
 import { runExtensions, runHintText, runListener } from './cm/run';
 import { diffChange, fromHost } from './cm/sync';
+import { keyBindingsExtension } from './cm/vim';
 
 const props = withDefaults(defineProps<SqlEditorProps>(), {
   schemaProvider: undefined,
@@ -22,6 +30,8 @@ const props = withDefaults(defineProps<SqlEditorProps>(), {
   noStatementHint: 'No statement at the cursor',
   phrases: () => ({}),
   label: 'SQL',
+  keyBindings: 'default',
+  reservedKeys: () => [],
 });
 
 const emit = defineEmits<{
@@ -29,6 +39,7 @@ const emit = defineEmits<{
   run: [event: RunEvent];
   'cursor-change': [event: CursorChangeEvent];
   format: [];
+  'ex-command': [event: ExCommandEvent];
 }>();
 
 const host = useTemplateRef<HTMLDivElement>('host');
@@ -42,6 +53,7 @@ const providerCompartment = new Compartment();
 const keymapCompartment = new Compartment();
 const phrasesCompartment = new Compartment();
 const labelCompartment = new Compartment();
+const keyBindingsCompartment = new Compartment();
 
 /** The value last emitted as `update:modelValue` (compared by identity, so a large document isn't re-read). */
 let lastEmitted: string | null = null;
@@ -108,11 +120,13 @@ onMounted(() => {
         keymapCompartment.of(editorKeymap(props.keymap)),
         phrasesCompartment.of(EditorState.phrases.of(props.phrases)),
         labelCompartment.of(EditorView.contentAttributes.of({ 'aria-label': props.label })),
+        keyBindingsCompartment.of([]),
         listener,
       ],
     }),
   });
   if (props.errorMarkers.length > 0) showErrorMarkers(props.errorMarkers);
+  if (props.keyBindings !== 'default') void applyKeyBindings();
 });
 
 function showErrorMarkers(markers: readonly ErrorMarker[]): void {
@@ -172,6 +186,28 @@ follow(
   labelCompartment,
   () => props.label,
   (label) => EditorView.contentAttributes.of({ 'aria-label': label }),
+);
+
+/** The latest key-bindings change. Vim loads asynchronously; a load that finishes after a newer change is dropped. */
+let keyBindingsChange = 0;
+
+async function applyKeyBindings(): Promise<void> {
+  const change = ++keyBindingsChange;
+  const options = {
+    reservedKeys: [...props.reservedKeys],
+    keymap: { ...props.keymap },
+    onExCommand: (name: ExCommandEvent['name']) => emit('ex-command', { name }),
+  };
+  // If the extension's chunk can't load, the editor keeps its default keys; the next change tries again.
+  const extension = await keyBindingsExtension(props.keyBindings, options).catch((): Extension => []);
+  if (change === keyBindingsChange)
+    view.value?.dispatch({ effects: keyBindingsCompartment.reconfigure(extension) });
+}
+
+// Compared by content: the host recomputes its reserved keys whenever the app's context changes.
+watch(
+  [() => props.keyBindings, () => props.reservedKeys.join('\n'), () => JSON.stringify(props.keymap)],
+  () => void applyKeyBindings(),
 );
 
 const clamp = (offset: number): number => Math.max(0, Math.min(offset, view.value?.state.doc.length ?? 0));

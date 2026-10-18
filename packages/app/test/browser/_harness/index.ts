@@ -60,7 +60,10 @@ export async function openApp(
 /** Leaves Home, which the app opens on, for the first applet (⌘⌥1 / Ctrl+Alt+1); call it after a reload. */
 export async function leaveHome(page: Page): Promise<void> {
   await expect(page.getByTestId('shell.home')).toBeVisible();
-  await page.keyboard.press('ControlOrMeta+Alt+1');
+  // The app picks Mod from the user agent, which a test may spoof (the Vim test poses as Linux), while
+  // `ControlOrMeta` follows the host Playwright runs on.
+  const mac = await page.evaluate(() => /Mac/.test(navigator.userAgent));
+  await page.keyboard.press(mac ? 'Meta+Alt+1' : 'Control+Alt+1');
   await expect(page.getByTestId('shell.home')).toHaveCount(0);
 }
 

@@ -24,6 +24,14 @@ export interface ErrorMarker {
   message: string;
 }
 
+/** The editor's key bindings (WP 10.3): CodeMirror's defaults or Vim. */
+export type KeyBindings = 'default' | 'vim';
+
+/** A Vim ex command the host carries out: `:w` writes, `:q` quits, `:wq` and `:x` do both. */
+export interface ExCommandEvent {
+  name: 'write' | 'quit' | 'writeQuit';
+}
+
 export interface SqlEditorProps {
   modelValue: string;
   dialect: SqlDialect;
@@ -39,6 +47,13 @@ export interface SqlEditorProps {
   phrases?: Record<string, string>;
   /** The text area's accessible name (WP 3.6, A11Y-5); the host passes it localized. */
   label?: string;
+  /** 'vim' turns on Vim key bindings (WP 10.3). The extension loads the first time an editor asks for it. */
+  keyBindings?: KeyBindings;
+  /**
+   * In Vim mode, key specs ('Ctrl+W', 'Mod+T') that always reach the app instead of Vim: the chords of the app
+   * commands enabled while the editor has focus.
+   */
+  reservedKeys?: string[];
 }
 
 /** What a template ref to <SqlEditor> exposes. */
