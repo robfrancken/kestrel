@@ -11,7 +11,7 @@ import {
 } from '@suite/contracts';
 import Database from 'better-sqlite3';
 
-import { CandidateList, emptyDraft, flag, hop, port, text } from './common';
+import { CandidateList, emptyDraft, flag, hop, port, sourceFileError, text } from './common';
 import { appDataDir } from './paths';
 import type { ImportEnvironment, Importer, ImportResult } from './types';
 
@@ -159,9 +159,7 @@ async function copyDatabase(file: string, dir: string): Promise<string> {
   try {
     await copyFile(file, copy);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT')
-      throw suiteError('NOT_FOUND', `No file at ${file}`);
-    throw suiteError('IO_ERROR', `Could not read ${file}`, { detail: (error as Error).message });
+    throw sourceFileError(file, error);
   }
   await copyFile(`${file}-wal`, `${copy}-wal`).catch(() => undefined);
   return copy;

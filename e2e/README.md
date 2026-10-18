@@ -19,7 +19,8 @@ e2e/
 pnpm build && pnpm test:e2e                      # the built app (two workers)
 pnpm package && E2E_PACKAGED=1 pnpm test:e2e     # the packaged app
 pnpm test:e2e e2e/specs                          # only the flows
-pnpm test:e2e --workers=4 --headed               # Playwright's flags pass through
+pnpm test:e2e --workers=4 --retries=1            # Playwright's flags pass through
+SUITE_TEST_WINDOWS=shown pnpm test:e2e           # watch the windows (hidden by default)
 pnpm test:env:up                                 # Postgres, MySQL, MariaDB and the SSH bastions (Docker)
 ```
 
@@ -38,10 +39,26 @@ E2E_MYSQL_URL=mysql://root:secret@127.0.0.1:3306 pnpm test:e2e
 | `E2E_REQUIRE=postgres,ssh`                             | Fail, rather than skip, specs whose listed requirements are missing (CI sets it) |
 | `E2E_QUARANTINE=1`                                     | Also run `@quarantine` tests                                                     |
 | `E2E_SELFTEST_FAIL=1`                                  | Run the self-test that fails on purpose, to look at its artifacts                |
+| `SUITE_TEST_WINDOWS=hidden\|inactive\|shown`           | How the app's windows appear (below); `hidden` by default                        |
 
 A failed test keeps its artifacts in `test-results/<test>/`: the app's trace (`pnpm exec playwright show-trace
 test-results/…/app-trace.zip`), a screenshot and a video of every window, and the app's `main.log` and `core.log`.
 CI uploads them.
+
+### Windows stay hidden
+
+A run doesn't take over the screen: the app never shows or focuses its windows, and on macOS it has no Dock icon and
+never becomes the active app. The windows still render, so screenshots, videos and traces work. Set
+`SUITE_TEST_WINDOWS` to see them:
+
+| Value              | Windows                                                          |
+| ------------------ | ---------------------------------------------------------------- |
+| `hidden` (default) | Never shown or focused; no OS notifications                      |
+| `inactive`         | Shown without taking focus; the app never becomes the active one |
+| `shown`            | Shown and focused as in a normal run, to watch or debug a run    |
+
+The mode applies only to test builds (`SUITE_TEST=1`). A spec can't rely on the window having OS focus; the
+`focusWindow` main hook focuses the page without showing the window.
 
 ## Write a spec
 

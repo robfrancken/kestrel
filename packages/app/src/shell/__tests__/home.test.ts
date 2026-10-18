@@ -496,11 +496,19 @@ describe('the Home view', () => {
     expect(view?.classList.contains('invisible')).toBe(true);
     expect(view?.hasAttribute('inert')).toBe(true);
     expect(view?.style.display).not.toBe('none');
+    // The status bar, the window's last row outside the view, too.
+    const bar = byTestId('shell.statusbar');
+    expect(view?.contains(bar)).toBe(false);
+    expect(bar?.classList.contains('invisible')).toBe(true);
+    expect(bar?.hasAttribute('inert')).toBe(true);
     await app.shell.commands.execute('app.switchApplet', { appletId: 'database' });
     await settle();
     expect(byTestId('fixture.tab.body')).toBe(tab);
     expect(view?.classList.contains('invisible')).toBe(false);
     expect(view?.hasAttribute('inert')).toBe(false);
+    expect(byTestId('shell.statusbar')).toBe(bar);
+    expect(bar?.classList.contains('invisible')).toBe(false);
+    expect(bar?.hasAttribute('inert')).toBe(false);
   });
 });
 

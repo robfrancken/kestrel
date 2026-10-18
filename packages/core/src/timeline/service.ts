@@ -9,11 +9,11 @@ import {
   type TimelinePage,
 } from '@suite/contracts';
 import { v7 as uuidv7 } from 'uuid';
-import type { z } from 'zod';
 
 import { writeAtomically } from '../util/atomic-write';
 import type { EventBus, Logger } from '../services';
 import type { AppStore } from '../store/types';
+import { invalidInput } from '../util/invalid-input';
 import { timelineJson, timelineMarkdown } from './export';
 
 // The local Project timeline (suite principles §6): approvals, blocks and significant actions on protected
@@ -54,13 +54,6 @@ export interface TimelineDeps {
 
 /** Appends to one Project between retention passes. */
 const PRUNE_EVERY = 100;
-
-/** INVALID_INPUT naming the first issue's path (or `what`), never its value. */
-export function invalidInput(what: string, error: z.ZodError): Error {
-  const issue = error.issues[0];
-  const where = issue === undefined || issue.path.length === 0 ? what : issue.path.join('.');
-  return suiteError('INVALID_INPUT', `${where}: ${issue?.message ?? 'invalid'}`);
-}
 
 const encodeCursor = (seq: number): string => Buffer.from(String(seq), 'utf8').toString('base64url');
 

@@ -1,9 +1,11 @@
 import type { OpenRequest } from '@suite/contracts';
+import type { BrowserWindow, BrowserWindowConstructorOptions, WebContents } from 'electron';
 
 import type { AppIcon } from './app-icon';
 
 // Main-process hooks for the E2E tests (WP 1.8 item 5): installed as `globalThis.suiteMainTest` only when
-// SUITE_TEST=1, and reached from Playwright with `app.evaluate`. Never present in a normal run.
+// SUITE_TEST=1, and reached from Playwright with `app.evaluate`. Never present in a normal run. Also how a test build
+// shows and focuses its windows (SUITE_TEST_WINDOWS, below).
 
 export interface MainTestHooks {
   windowIds(): string[];
@@ -62,4 +64,77 @@ export function isTestBuild(env: Record<string, string | undefined> = process.en
 
 export function installTestHooks(hooks: MainTestHooks): void {
   (globalThis as { suiteMainTest?: MainTestHooks }).suiteMainTest = hooks;
+}
+
+/**
+ * How a test build presents its windows (SUITE_TEST_WINDOWS), so an E2E run doesn't take over the screen: `hidden`
+ * never shows or focuses them, `inactive` shows them without focus, `shown` behaves as a normal run.
+ */
+export const WINDOW_MODES = ['hidden', 'inactive', 'shown'] as const;
+export type WindowMode = (typeof WINDOW_MODES)[number];
+
+/** A normal run is always `shown`; a test build is `hidden` unless SUITE_TEST_WINDOWS names another mode. */
+export function readWindowMode(env: Record<string, string | undefined> = process.env): WindowMode {
+  if (!isTestBuild(env)) return 'shown';
+  return WINDOW_MODES.find((mode) => mode === env['SUITE_TEST_WINDOWS']) ?? 'hidden';
+}
+
+/**
+ * A window's options in that mode. Outside `shown` it starts hidden and keeps painting at full speed while nobody
+ * sees it, so screenshots, videos and the page's timers work as on screen.
+ */
+export function windowModeOptions(
+  mode: WindowMode,
+  options: BrowserWindowConstructorOptions,
+): BrowserWindowConstructorOptions {
+  if (mode === 'shown') return options;
+  return {
+    ...options,
+    show: false,
+    paintWhenInitiallyHidden: true,
+    webPreferences: { ...options.webPreferences, backgroundThrottling: false },
+  };
+}
+
+/**
+ * Shows a window created hidden, maximized or full screen as it was saved: without focus when `inactive`, and not
+ * at all when `hidden` (maximizing or going full screen would show it too).
+ */
+export function showWindow(
+  window: Pick<BrowserWindow, 'show' | 'showInactive' | 'maximize' | 'setFullScreen'>,
+  mode: WindowMode,
+  saved: { maximized: boolean; fullScreen: boolean } = { maximized: false, fullScreen: false },
+): void {
+  if (mode === 'hidden') return;
+  if (saved.maximized) window.maximize();
+  if (saved.fullScreen) window.setFullScreen(true);
+  if (mode === 'shown') window.show();
+  else window.showInactive();
+}
+
+/** Brings a window to the front with focus (a notification's click, a second instance), as far as the mode allows. */
+export function raiseWindow(
+  window: Pick<BrowserWindow, 'show' | 'showInactive' | 'focus' | 'isMinimized' | 'restore'>,
+  mode: WindowMode,
+): void {
+  if (mode === 'hidden') return;
+  if (mode === 'inactive') {
+    window.showInactive();
+    return;
+  }
+  if (window.isMinimized()) window.restore();
+  window.show();
+  window.focus();
+}
+
+/**
+ * Focuses a window for a test. Outside `shown` only its page takes focus: focusing the window would show it and
+ * make the app the active one.
+ */
+export function focusTestWindow(
+  window: Pick<BrowserWindow, 'focus'> & { webContents: Pick<WebContents, 'focus'> },
+  mode: WindowMode,
+): void {
+  if (mode === 'shown') window.focus();
+  else window.webContents.focus();
 }

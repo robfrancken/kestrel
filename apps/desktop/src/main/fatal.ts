@@ -7,6 +7,7 @@ import { app, BrowserWindow, clipboard } from 'electron';
 
 import type { FatalInfo } from './core-supervisor';
 import { t } from './strings';
+import { showWindow, windowModeOptions, type WindowMode } from './test-hooks';
 
 // The fatal screen (WP 1.8 item 2, spec 01 §9): shown when the core crashed a 4th time in 60 s. A small local page in
 // its own window, with JavaScript off; its two buttons are links to a reserved, never-resolving host, and the main
@@ -74,16 +75,23 @@ export function showFatalScreen(options: {
   writeClipboard?(text: string): void;
   /** The window's icon, where the platform takes it from the window (app-icon.ts). */
   icon?: string;
+  /** How the window shows: `shown` except in test builds (test-hooks.ts). */
+  mode: WindowMode;
 }): FatalScreen {
-  const window = new BrowserWindow({
-    width: 560,
-    height: 300,
-    resizable: false,
-    minimizable: false,
-    title: t('fatal.title'),
-    ...(options.icon ? { icon: options.icon } : {}),
-    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false },
-  });
+  const { mode } = options;
+  const window = new BrowserWindow(
+    windowModeOptions(mode, {
+      width: 560,
+      height: 300,
+      resizable: false,
+      minimizable: false,
+      title: t('fatal.title'),
+      ...(options.icon ? { icon: options.icon } : {}),
+      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false },
+    }),
+  );
+  // A shown window appears as it is created; the other modes create it hidden.
+  if (mode !== 'shown') window.once('ready-to-show', () => showWindow(window, mode));
   const load = (copied: boolean): void => {
     void window.loadURL(
       `data:text/html;charset=utf-8,${encodeURIComponent(fatalPageHtml(options.info, copied))}`,
