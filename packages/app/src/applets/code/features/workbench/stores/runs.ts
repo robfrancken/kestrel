@@ -76,6 +76,8 @@ export function foldEvent(output: RunOutput, event: CodeRunEvent): RunOutput {
       return { ...output, queries: [...output.queries, event] };
     case 'exception':
       return { ...output, exception: markRaw(event) };
+    case 'writes':
+      return output; // the Writes tab arrives with C8
     case 'output': {
       const last = output.output.at(-1);
       const chunks =
