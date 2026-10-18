@@ -5,42 +5,65 @@ import {
   CODE_FAILURE_STATUSES,
   runLevel,
   suiteError,
+  type CodeLintFinding,
+  type CodeRecordedLevel,
   type CodeRunEvent,
   type CodeRunOutcome,
+  type CodeScratchpadRef,
   type CodeStatusCode,
+  type CodeWrite,
 } from '@suite/contracts';
 
 import type { Protection } from '#core/runtime/protection';
 import type { CoreServices, OriginPort } from '#core/services';
 import type { Runner, RunnerProcess, ResolvedTarget } from './runners/types';
 import { RunnerStartError, within } from './runners/types';
+import { applyDryRun } from './apply';
+import { approvalSummary, previewHash, riskClassFor } from './approval';
 import { loaderOptionsFor } from './levels';
-import { buildScript, CODE_RUN_LIMITS, newMarker } from './script';
+import { lint } from './lint';
+import { createRunRecords, type RunRecord, type RunRecordStore, type RunRecords } from './records';
+import { buildScript, CODE_RUN_LIMITS, newMarker, type LoaderOptions } from './script';
 import { createStreamParser } from './stream';
-import { planRun, type CodeRunParams, type RunPlan } from './targets';
+import { planRun, targetIdentity, type CodeRunParams, type RunPlan } from './targets';
 
-// code.run and code.cancel (run-code design §3.1, §10). Like query.run, the handler validates, asks the safety ladder
-// (suite principles §4.4, risk class execute) and answers with the run id; the process starts after the response, so
-// no event can reach a window before it knows the id. Every run ends with exactly one code.run.finished, its last
-// event. Logs carry run ids, target kinds and outcomes, never code or output.
+// code.run, code.apply and code.cancel (run-code design §3.1, §10; query-lens design §5). Like query.run, the handler
+// validates, asks the safety ladder (suite principles §4.4; the level picks the risk class, and a danger finding of the
+// lint makes it destructive in a protected environment) and answers with the run id; the process starts after the
+// response, so no event can reach a window before it knows the id. Every run ends with exactly one code.run.finished,
+// its last event. Each run gets a record (records.ts), and a Dry run with writes registers the preview its Apply needs.
+// Logs carry run ids, levels, target kinds and outcomes, never code or output.
 
 export interface CodeRuns {
   start(params: CodeRunParams, origin: OriginPort, signal: AbortSignal): Promise<{ runId: string }>;
+  /** code.apply: reruns a finished Dry run as an Apply (apply.ts). */
+  apply(runId: string, origin: OriginPort, signal: AbortSignal): Promise<{ runId: string }>;
   /** NOT_FOUND for an unknown or finished run, or another window's. */
   cancel(runId: string, origin: OriginPort): Promise<void>;
   /** Kills that window's runs; sends nothing more to it. */
   releaseOrigin(origin: OriginPort): void;
   closeAll(): void;
+  records: RunRecords;
+}
+
+/** A planned run, ready to approve and start: code.run's, or an Apply's. */
+export interface LaunchRequest {
+  params: CodeRunParams;
+  planned: RunPlan;
+  level: CodeRecordedLevel;
+  /** For an Apply: the dry run it applies. */
+  dryRun?: { runId: string; writes: CodeWrite[]; previewHash: string | null };
 }
 
 export type Runners = { [K in ResolvedTarget['kind']]: Runner<Extract<ResolvedTarget, { kind: K }>> };
 
 export interface CodeRunsDeps {
   services: CoreServices;
-  protection: Pick<Protection, 'requireApproval'>;
+  protection: Pick<Protection, 'requireApproval' | 'registerPreview' | 'effective'>;
   runners: Runners;
   /** Test seams. */
   plan?: typeof planRun;
+  records?: RunRecordStore;
   flushMs?: number;
   /** Extra time the core gives a run past code.timeoutSeconds before it kills it. */
   graceMs?: number;
@@ -58,6 +81,9 @@ const NOT_FOUND_EXIT = 127;
 
 interface Run {
   id: string;
+  record: RunRecord;
+  /** The lint's findings for a run in a Project environment. */
+  findings: CodeLintFinding[];
   origin: OriginPort;
   abort: AbortController;
   process: RunnerProcess | null;
@@ -70,11 +96,19 @@ interface Run {
 
 const utf8Length = (text: string): number => Buffer.byteLength(text, 'utf8');
 
+function scratchpadRef(params: CodeRunParams): CodeScratchpadRef | null {
+  if (params.scratchpadId !== undefined) return { source: 'personal', scratchpadId: params.scratchpadId };
+  if (params.sharedFileName !== undefined && params.projectId !== undefined)
+    return { source: 'shared', projectId: params.projectId, fileName: params.sharedFileName };
+  return null;
+}
+
 export function createCodeRuns(deps: CodeRunsDeps): CodeRuns {
   const { services } = deps;
   const plan = deps.plan ?? planRun;
   const flushMs = deps.flushMs ?? FLUSH_MS;
   const graceMs = deps.graceMs ?? GRACE_MS;
+  const records = deps.records ?? createRunRecords({ logger: services.logger });
   const runs = new Map<string, Run>();
 
   const stop = (run: Run, why: 'cancelled' | 'timeout' | null): Promise<void> => {
@@ -83,15 +117,48 @@ export function createCodeRuns(deps: CodeRunsDeps): CodeRuns {
     return run.process?.kill() ?? Promise.resolve();
   };
 
+  /** A Dry run in a Project environment that finished ok with writes registers what its Apply will commit, under the
+   *  class that Apply will ask for (§5.13). The hash, or null. */
+  function registerPreview(run: Run): string | null {
+    const { record } = run;
+    const { writes, context, target } = record;
+    if (record.level !== 'dryRun' || context === null || record.outcome !== 'ok') return null;
+    if (writes === null || writes.length === 0 || target.identity === null) return null;
+    const { code } = record.params;
+    const payloadHash = previewHash({ code, targetIdentity: target.identity, writes });
+    try {
+      deps.protection.registerPreview({
+        applet: 'code',
+        riskClass: riskClassFor('apply', record.protectedEnvironment, run.findings),
+        target: target.label,
+        payloadHash,
+        summary: approvalSummary({ level: 'dryRun', code, findings: run.findings, writes }),
+      });
+    } catch (error) {
+      services.logger.warn('A code dry run could not register its preview', {
+        runId: run.id,
+        error: error instanceof Error ? error.name : typeof error,
+      });
+      return null;
+    }
+    return payloadHash;
+  }
+
   /** Runs one planned run to its finished event. Never throws. */
-  async function execute(run: Run, params: CodeRunParams, planned: RunPlan): Promise<void> {
+  async function execute(
+    run: Run,
+    planned: RunPlan,
+    levelOptions: Pick<LoaderOptions, 'level' | 'expectWrites'>,
+  ): Promise<void> {
     const started = Date.now();
+    const { record } = run;
     let php = planned.php;
     let failed = false;
     let exception = false;
     let complete = false;
     let sawStarted = false;
     const send = (event: CodeRunEvent): void => {
+      records.event(record, event);
       if (!run.silent) services.events.toOrigin(run.origin, 'code.run.event', { runId: run.id, event });
     };
 
@@ -137,6 +204,7 @@ export function createCodeRuns(deps: CodeRunsDeps): CodeRuns {
         }
       }
       if (event.type === 'exception') exception = true;
+      if (event.type === 'writes') record.writes = event.items;
       flush();
       send(event);
     };
@@ -145,18 +213,25 @@ export function createCodeRuns(deps: CodeRunsDeps): CodeRuns {
       flush();
       run.done = true;
       runs.delete(run.id);
+      record.finishedAt = Date.now();
+      record.durationMs = record.finishedAt - started;
+      record.outcome = outcome;
+      record.php = php?.version ?? null;
+      record.previewHash = registerPreview(run);
       if (!run.silent)
         services.events.toOrigin(run.origin, 'code.run.finished', {
           runId: run.id,
-          durationMs: Date.now() - started,
+          durationMs: record.durationMs,
           php,
           outcome,
         });
       services.logger.info('Code run finished', {
         runId: run.id,
+        level: record.level,
         target: planned.target.kind,
         outcome,
       });
+      records.finished(record);
     };
 
     const { target } = planned;
@@ -202,10 +277,10 @@ export function createCodeRuns(deps: CodeRunsDeps): CodeRuns {
     process.stdout.on('data', (chunk: Buffer) => parser.push('stdout', chunk));
     process.stderr.on('data', (chunk: Buffer) => parser.push('stderr', chunk));
     process.stdin.end(
-      buildScript(params.code, {
+      buildScript(record.params.code, {
         marker,
         root: planned.root,
-        ...loaderOptionsFor(runLevel(params), null),
+        ...levelOptions,
         limits: CODE_RUN_LIMITS,
         // PHP's own limit is a backstop past the core's timer, so a timed-out run always finishes 'timeout'.
         timeoutSeconds: timeoutSeconds + Math.ceil(graceMs / 1000) + LOADER_EXTRA_SECONDS,
@@ -230,40 +305,98 @@ export function createCodeRuns(deps: CodeRunsDeps): CodeRuns {
     finish(failed ? 'failed' : exception ? 'exception' : complete ? 'ok' : 'failed');
   }
 
-  return {
-    async start(params, origin, signal) {
-      const planned = await plan(params, { services });
-      if (planned.protection)
-        await deps.protection.requireApproval(
-          {
-            applet: 'code',
-            riskClass: 'execute',
-            target: planned.label,
-            context: planned.protection,
-            summary: `${planned.scratchpadName} on ${planned.label}`,
-          },
-          origin,
-          signal,
-        );
-      const run: Run = {
-        id: `run_${randomUUID()}`,
+  /** Asks the safety ladder for a run in a Project environment (a rejection creates no run), then starts it. */
+  async function launch(
+    request: LaunchRequest,
+    origin: OriginPort,
+    signal: AbortSignal,
+  ): Promise<{ runId: string }> {
+    const { params, planned, level, dryRun } = request;
+    const context = planned.protection;
+    let findings: CodeLintFinding[] = [];
+    let protectedEnvironment = false;
+    let approvalId: string | null = null;
+    if (context) {
+      findings = lint(params.code);
+      protectedEnvironment = (await deps.protection.effective(context)).protected;
+      ({ approvalId } = await deps.protection.requireApproval(
+        {
+          applet: 'code',
+          riskClass: riskClassFor(level, protectedEnvironment, findings),
+          target: planned.label,
+          context,
+          summary: approvalSummary({
+            level,
+            code: params.code,
+            findings,
+            ...(dryRun ? { writes: dryRun.writes } : {}),
+          }),
+          ...(dryRun?.previewHash ? { previewHash: dryRun.previewHash } : {}),
+        },
         origin,
-        abort: new AbortController(),
-        process: null,
-        stopped: null,
-        silent: false,
-        done: false,
-      };
-      runs.set(run.id, run);
-      setImmediate(() => {
-        execute(run, params, planned).catch((error: unknown) => {
-          services.logger.error('A code run failed', {
-            runId: run.id,
-            error: error instanceof Error ? error.name : typeof error,
-          });
+        signal,
+      ));
+    }
+    const id = `run_${randomUUID()}`;
+    const run: Run = {
+      id,
+      record: {
+        runId: id,
+        params,
+        level,
+        applyOf: dryRun?.runId ?? null,
+        scratchpad: scratchpadRef(params),
+        scratchpadName: planned.scratchpadName,
+        context,
+        protectedEnvironment,
+        target: { label: planned.label, identity: targetIdentity(planned) },
+        approvalId,
+        lintRules: [...new Set(findings.map((finding) => finding.rule))],
+        startedAt: Date.now(),
+        finishedAt: null,
+        durationMs: null,
+        outcome: null,
+        php: null,
+        writes: null,
+        previewHash: null,
+      },
+      findings,
+      origin,
+      abort: new AbortController(),
+      process: null,
+      stopped: null,
+      silent: false,
+      done: false,
+    };
+    runs.set(run.id, run);
+    records.started(run.record);
+    const levelOptions = loaderOptionsFor(level, dryRun?.writes ?? null);
+    setImmediate(() => {
+      execute(run, planned, levelOptions).catch((error: unknown) => {
+        services.logger.error('A code run failed', {
+          runId: run.id,
+          error: error instanceof Error ? error.name : typeof error,
         });
       });
-      return { runId: run.id };
+    });
+    return { runId: run.id };
+  }
+
+  return {
+    records,
+
+    async start(params, origin, signal) {
+      const planned = await plan(params, { services });
+      return launch({ params, planned, level: runLevel(params) }, origin, signal);
+    },
+
+    apply(runId, origin, signal) {
+      return applyDryRun(
+        { records, plan: (params) => plan(params, { services }), launch },
+        runId,
+        origin,
+        signal,
+      );
     },
 
     async cancel(runId, origin) {

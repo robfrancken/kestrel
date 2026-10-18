@@ -1,15 +1,18 @@
 import { PassThrough } from 'node:stream';
 
-import { suiteError, type CodeRunEvent } from '@suite/contracts';
+import { suiteError, type CodeRunEvent, type CodeRunLevel, type RiskClass } from '@suite/contracts';
 import { describe, expect, it, vi } from 'vitest';
 
-import { createCodeRuns, type Runners } from '#core/applets/code/runs';
+import { previewHash } from '#core/applets/code/approval';
+import type { RunRecord } from '#core/applets/code/records';
+import { createCodeRuns, type CodeRunsDeps, type Runners } from '#core/applets/code/runs';
 import { RunnerStartError, type Runner, type RunnerProcess } from '#core/applets/code/runners/types';
 import { CODE_RUN_LIMITS } from '#core/applets/code/script';
-import type { RunPlan } from '#core/applets/code/targets';
+import { targetIdentity, type RunPlan } from '#core/applets/code/targets';
 import { silentLogger } from '#core/server/logger';
 import type { CoreServices, OriginPort } from '#core/services';
 import { createMemoryStore } from '#core/store/memory';
+import { realLadder, type ConfirmRequest } from './ladder';
 
 // The run manager (run-code design §3.1, §10) with fake runners: event order, outcomes, output, cancel and timeout.
 
@@ -80,7 +83,12 @@ const localPlan = (extra: Partial<RunPlan> = {}): RunPlan => ({
 });
 
 function setup(
-  opts: { plan?: RunPlan; start?: Runner['start']; approve?: () => Promise<{ approvalId: string }> } = {},
+  opts: {
+    plan?: RunPlan;
+    start?: Runner['start'];
+    approve?: () => Promise<{ approvalId: string }>;
+    protection?: CodeRunsDeps['protection'];
+  } = {},
 ) {
   const store = createMemoryStore();
   const sent: Array<{ origin: OriginPort; event: string; payload: unknown }> = [];
@@ -105,9 +113,14 @@ function setup(
   const runner = { kind: 'local', start } as unknown as Runner;
   const runners = { local: runner, server: runner, docker: runner } as unknown as Runners;
   const approve = vi.fn(opts.approve ?? (() => Promise.resolve({ approvalId: 'apr_1' })));
+  const registerPreview = vi.fn(() => ({ previewId: 'prv_1' }));
   const runs = createCodeRuns({
     services,
-    protection: { requireApproval: approve },
+    protection: opts.protection ?? {
+      requireApproval: approve,
+      registerPreview,
+      effective: () => Promise.resolve({ protected: true }) as never,
+    },
     runners,
     plan: () => Promise.resolve(opts.plan ?? localPlan()),
     flushMs: 5,
@@ -129,7 +142,7 @@ function setup(
     await vi.waitFor(() => expect(processes.length).toBeGreaterThan(0));
     return processes.shift() as FakeProcess;
   };
-  return { store, sent, runs, start, approve, eventsOf, finished, nextProcess };
+  return { store, sent, runs, start, approve, registerPreview, eventsOf, finished, nextProcess };
 }
 
 const params = { code: 'User::count()', rollback: false };
@@ -380,10 +393,10 @@ describe('code runs', () => {
     expect(t.approve).toHaveBeenCalledWith(
       {
         applet: 'code',
-        riskClass: 'execute',
+        riskClass: 'write',
         target: 'shop · Production (server web-1:/app)',
         context: protection,
-        summary: 'users on shop · Production (server web-1:/app)',
+        summary: 'write · User::count()',
       },
       W1,
       signal,
@@ -422,6 +435,187 @@ describe('code run levels', () => {
       await t.runs.start({ code: 'User::count()', rollback }, W1, signal);
       expect(await scriptOptions(await t.nextProcess()), level).toMatchObject({ level });
       expect(t.approve, level).toHaveBeenCalledTimes(2);
+    }
+  });
+});
+
+const PROJECT_PLAN = (context: { projectId: string; environmentKey: string }, extra: Partial<RunPlan> = {}) =>
+  localPlan({ protection: context, label: `shop · ${context.environmentKey} (local /tmp)`, ...extra });
+
+/** Ends a fake run with a writes event and complete. */
+async function endWith(process: FakeProcess, items: unknown[] = []): Promise<void> {
+  await process.emit({ type: 'status', code: 'started', detail: '8.3.0' });
+  await process.emit({ type: 'writes', items });
+  await process.emit({ type: 'status', code: 'complete' });
+  process.exit(0);
+}
+
+const DELETE_ONE = { connection: 'sqlite', operation: 'delete', table: 'users', statements: 1, rows: 1 };
+
+// Query-lens design §5.13 as amended (Review Focus 4, the run half), through F3's real requireApproval with the
+// default policy: the level picks the class, and a danger finding makes it destructive in a protected environment.
+describe('approvals through the safety ladder', () => {
+  const CLEAN = 'User::count();';
+  const DANGER = 'User::truncate();';
+  type Expected = 'none' | 'confirm' | 'typed' | 'PREVIEW_REQUIRED';
+  const cases: Array<[CodeRunLevel, string, string, RiskClass, Expected]> = [
+    ['readOnly', 'local', CLEAN, 'execute', 'none'],
+    ['dryRun', 'local', CLEAN, 'execute', 'none'],
+    ['write', 'local', CLEAN, 'write', 'none'],
+    ['readOnly', 'local', DANGER, 'execute', 'none'],
+    ['write', 'local', DANGER, 'write', 'none'],
+    ['readOnly', 'staging', CLEAN, 'execute', 'confirm'],
+    ['dryRun', 'staging', CLEAN, 'execute', 'confirm'],
+    ['write', 'staging', CLEAN, 'write', 'confirm'],
+    ['readOnly', 'staging', DANGER, 'destructive', 'typed'],
+    ['dryRun', 'staging', DANGER, 'destructive', 'typed'],
+    ['write', 'staging', DANGER, 'destructive', 'typed'],
+    ['readOnly', 'production', CLEAN, 'execute', 'confirm'],
+    ['dryRun', 'production', CLEAN, 'execute', 'confirm'],
+    ['write', 'production', CLEAN, 'write', 'PREVIEW_REQUIRED'],
+    ['readOnly', 'production', DANGER, 'destructive', 'typed'],
+    ['dryRun', 'production', DANGER, 'destructive', 'typed'],
+    ['write', 'production', DANGER, 'destructive', 'typed'],
+  ];
+
+  it.each(cases)('%s on %s with %s asks %s → %s', async (level, environment, code, riskClass, expected) => {
+    const ladder = realLadder();
+    const requireApproval = vi.spyOn(ladder.protection, 'requireApproval');
+    const t = setup({ plan: PROJECT_PLAN(ladder.context(environment)), protection: ladder.protection });
+    const started: RunRecord[] = [];
+    t.runs.records.observe({ started: (record) => started.push(record) });
+    const attempt = t.runs.start({ code, level }, W1, signal);
+    attempt.catch(() => undefined);
+    await vi.waitFor(() => expect(requireApproval).toHaveBeenCalledTimes(1));
+    if (expected === 'PREVIEW_REQUIRED') {
+      await expect(attempt).rejects.toMatchObject({ code: 'PREVIEW_REQUIRED' });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(t.start).not.toHaveBeenCalled();
+      expect(started).toEqual([]);
+    } else {
+      const { runId } = await attempt;
+      expect(started.map((record) => record.runId)).toEqual([runId]);
+      expect(ladder.requests.map((request) => request.rung ?? 'confirm')).toEqual(
+        expected === 'none' ? [] : [expected],
+      );
+      expect(started[0]).toMatchObject({
+        level,
+        protectedEnvironment: environment !== 'local',
+        lintRules: code === DANGER ? ['truncate'] : [],
+        approvalId: expect.stringMatching(/^apr_/) as string,
+      });
+    }
+    expect(requireApproval.mock.calls[0]?.[0]).toMatchObject({ applet: 'code', riskClass });
+  });
+
+  it('creates no run and starts nothing when the person declines', async () => {
+    const ladder = realLadder(() => ({ kind: 'confirm', confirmed: false }));
+    const t = setup({ plan: PROJECT_PLAN(ladder.context('staging')), protection: ladder.protection });
+    const started: RunRecord[] = [];
+    t.runs.records.observe({ started: (record) => started.push(record) });
+    await expect(t.runs.start({ code: 'User::count()', level: 'dryRun' }, W1, signal)).rejects.toMatchObject({
+      code: 'PROMPT_CANCELLED',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(t.start).not.toHaveBeenCalled();
+    expect(started).toEqual([]);
+    expect(t.sent).toEqual([]);
+  });
+
+  it('shows the level, the code and the findings in the summary', async () => {
+    const ladder = realLadder();
+    const t = setup({ plan: PROJECT_PLAN(ladder.context('production')), protection: ladder.protection });
+    await t.runs.start({ code: '\nUser::truncate();\nexec("ls");', level: 'readOnly' }, W1, signal);
+    expect((ladder.requests[0] as ConfirmRequest).summary).toBe(
+      'readOnly · User::truncate(); · lint truncate:2, shell:3',
+    );
+  });
+
+  it('asks nothing for runs outside a Project, and records no lint for them', async () => {
+    const ladder = realLadder();
+    const requireApproval = vi.spyOn(ladder.protection, 'requireApproval');
+    const t = setup({ protection: ladder.protection });
+    const started: RunRecord[] = [];
+    t.runs.records.observe({ started: (record) => started.push(record) });
+    await t.runs.start({ code: 'User::truncate();', level: 'write' }, W1, signal);
+    expect(requireApproval).not.toHaveBeenCalled();
+    expect(started[0]).toMatchObject({ context: null, lintRules: [], approvalId: null });
+  });
+});
+
+describe('run records', () => {
+  it('records the run and tells observers its start, every event in order and its finish', async () => {
+    const t = setup({ plan: localPlan({ scratchpadName: 'users' }) });
+    const seen: string[] = [];
+    t.runs.records.observe({
+      started: () => {
+        throw new Error('observer bug');
+      },
+    });
+    t.runs.records.observe({
+      started: (record) => seen.push(`started ${record.level}`),
+      event: (_record, event) => seen.push(event.type === 'status' ? event.code : event.type),
+      finished: (record) => seen.push(`finished ${record.outcome}`),
+    });
+    const { runId } = await t.runs.start(
+      { code: 'User::count()', level: 'write', scratchpadId: 'pad_1' },
+      W1,
+      signal,
+    );
+    await endWith(await t.nextProcess(), [DELETE_ONE]);
+    expect((await t.finished(runId)).outcome).toBe('ok');
+    expect(seen).toEqual(['started write', 'started', 'writes', 'complete', 'finished ok']);
+    expect(t.runs.records.get(runId)).toMatchObject({
+      runId,
+      level: 'write',
+      applyOf: null,
+      scratchpad: { source: 'personal', scratchpadId: 'pad_1' },
+      scratchpadName: 'users',
+      context: null,
+      target: { label: 'local', identity: targetIdentity(localPlan()) },
+      outcome: 'ok',
+      php: '8.3.0',
+      writes: [DELETE_ONE],
+      previewHash: null,
+      durationMs: expect.any(Number) as number,
+    });
+  });
+
+  it('registers the preview of a Dry run in a Project environment that finished ok with writes', async () => {
+    const context = { projectId: 'p1', environmentKey: 'production' };
+    const t = setup({ plan: PROJECT_PLAN(context) });
+    const code = "User::where('id', 3)->delete();";
+    const { runId } = await t.runs.start({ code, level: 'dryRun' }, W1, signal);
+    await endWith(await t.nextProcess(), [DELETE_ONE]);
+    await t.finished(runId);
+    const hash = previewHash({
+      code,
+      targetIdentity: targetIdentity(localPlan()) ?? '',
+      writes: [DELETE_ONE] as never,
+    });
+    expect(t.registerPreview).toHaveBeenCalledWith({
+      applet: 'code',
+      riskClass: 'write',
+      target: 'shop · production (local /tmp)',
+      payloadHash: hash,
+      summary: "dryRun · User::where('id', 3)->delete(); · delete users ×1",
+    });
+    expect(t.runs.records.get(runId)?.previewHash).toBe(hash);
+  });
+
+  it('registers no preview without writes, outside a Project, or for a Write run', async () => {
+    const context = { projectId: 'p1', environmentKey: 'production' };
+    for (const [plan, level, items] of [
+      [PROJECT_PLAN(context), 'dryRun', []],
+      [localPlan(), 'dryRun', [DELETE_ONE]],
+      [PROJECT_PLAN(context), 'write', [DELETE_ONE]],
+    ] as const) {
+      const t = setup({ plan });
+      const { runId } = await t.runs.start({ code: 'x', level }, W1, signal);
+      await endWith(await t.nextProcess(), [...items]);
+      await t.finished(runId);
+      expect(t.registerPreview).not.toHaveBeenCalled();
+      expect(t.runs.records.get(runId)?.previewHash).toBeNull();
     }
   });
 });
