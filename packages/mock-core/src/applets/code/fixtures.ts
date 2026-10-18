@@ -125,9 +125,9 @@ type SeededRun = Pick<RunRecord, 'runId' | 'level' | 'scratchpadName' | 'events'
   Partial<RunRecord> & { code: keyof typeof SEED_CODE; minutesAgo: number };
 
 /** A finished run as the mock would have recorded it in one of shop's environments. */
-function seededRun(mock: MockState, environmentKey: 'local' | 'production', run: SeededRun): RunRecord {
+function seededRun(now: number, environmentKey: 'local' | 'production', run: SeededRun): RunRecord {
   const { code, minutesAgo, ...fields } = run;
-  const startedAt = mock.now().getTime() - minutesAgo * 60_000;
+  const startedAt = now - minutesAgo * 60_000;
   const local = environmentKey === 'local';
   return {
     params: { code: SEED_CODE[code].code, projectId: PROJECT_IDS.shop, environmentKey },
@@ -168,8 +168,8 @@ const DELETED: CodeWrite[] = [
 ];
 
 /** `return User::count();` in the users scratchpad, which returned `count`. */
-function countRun(mock: MockState, runId: string, count: number, minutesAgo: number): RunRecord {
-  return seededRun(mock, 'local', {
+function countRun(now: number, runId: string, count: number, minutesAgo: number): RunRecord {
+  return seededRun(now, 'local', {
     runId,
     code: 'count',
     minutesAgo,
@@ -204,7 +204,7 @@ function countRun(mock: MockState, runId: string, count: number, minutesAgo: num
 }
 
 /** shop / production: a Read-only run, a Dry run of a delete and its Apply, as their finished timeline entries. */
-function productionRuns(mock: MockState): RunRecord[] {
+function productionRuns(now: number): RunRecord[] {
   const deleted = (code: 'rolledBack' | 'applied'): CodeRunEvent[] => [
     started,
     {
@@ -222,7 +222,7 @@ function productionRuns(mock: MockState): RunRecord[] {
     complete,
   ];
   return [
-    seededRun(mock, 'production', {
+    seededRun(now, 'production', {
       runId: 'code-run-seed-read',
       code: 'orders',
       minutesAgo: 9,
@@ -245,7 +245,7 @@ function productionRuns(mock: MockState): RunRecord[] {
         complete,
       ],
     }),
-    seededRun(mock, 'production', {
+    seededRun(now, 'production', {
       runId: 'code-run-seed-dry',
       code: 'delete',
       minutesAgo: 7,
@@ -255,7 +255,7 @@ function productionRuns(mock: MockState): RunRecord[] {
       writes: structuredClone(DELETED),
       events: deleted('rolledBack'),
     }),
-    seededRun(mock, 'production', {
+    seededRun(now, 'production', {
       runId: 'code-run-seed-apply',
       code: 'delete',
       minutesAgo: 5,
@@ -275,14 +275,15 @@ function productionRuns(mock: MockState): RunRecord[] {
  * once, as storage may already hold them.
  */
 export function seedCodeRuns(mock: MockState): void {
+  const now = mock.now().getTime();
   if (mock.codeScratchpads.has(CODE_SCRATCHPAD_IDS.users))
     for (const run of [
-      countRun(mock, 'code-run-seed-users-1', 3, 15),
-      countRun(mock, 'code-run-seed-users-2', 2, 10),
+      countRun(now, 'code-run-seed-users-1', 3, 15),
+      countRun(now, 'code-run-seed-users-2', 2, 10),
     ])
       keepRun(mock, run.scratchpad!, storedRecord(mock, run));
   if (!mock.projectRecords.has(PROJECT_IDS.shop)) return;
-  productionRuns(mock).forEach((run, index) => {
+  productionRuns(now).forEach((run, index) => {
     const id = `tl_seed_code_${index + 1}`;
     const entry = timelineEntry(run);
     if (!entry || mock.timeline.some((row) => row.event.id === id)) return;
