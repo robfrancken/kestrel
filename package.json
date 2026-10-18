@@ -19,7 +19,7 @@
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:egress": "tsc --noEmit -p test/egress && vitest run --config test/egress/vitest.config.ts",
     "code:fixtures": "pnpm --filter @suite/core code:fixtures",
-    "test:web": "node scripts/turbo.mjs run test:web",
+    "test:web": "node scripts/turbo.mjs run test:web --concurrency=1",
     "test:e2e": "tsc --noEmit -p e2e && playwright test --project e2e",
     "e2e:trace": "tsc --noEmit -p e2e/traceability && node e2e/traceability/generate.ts",
     "e2e:trace:check": "tsc --noEmit -p e2e/traceability && node e2e/traceability/check.ts",
