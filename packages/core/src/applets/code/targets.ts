@@ -54,7 +54,7 @@ export interface RunPlan {
   protection: { projectId: string; environmentKey: string } | null;
   /** The confirm prompt's target, e.g. "shop · Production (server shop-prod:/var/www/shop/current)". */
   label: string;
-  /** For code:// traces; 'scratchpad' when none. */
+  /** For code:// traces: the scratchpad's name, or a shared file's without `.php`; 'scratchpad' when none. */
   scratchpadName: string;
   /** The local php's version, when the plan found it. */
   php: { version: string } | null;
@@ -144,6 +144,7 @@ export async function planRun(params: CodeRunParams, deps: { services: CoreServi
     if (!pad) throw suiteError('NOT_FOUND', `Scratchpad ${params.scratchpadId} not found`);
     scratchpadName = pad.name;
   }
+  if (params.sharedFileName !== undefined) scratchpadName = params.sharedFileName.replace(/\.php$/, '');
   if (params.projectId !== undefined) projectRecord(services.store, params.projectId);
 
   // "Local folder…": runs there, with or without a Project.
@@ -207,5 +208,20 @@ export async function planRun(params: CodeRunParams, deps: { services: CoreServi
       return { ...base, root: project.rootPath, ...(await localTarget(services, project.rootPath)) };
     default:
       return { ...base, root: null, target: invalid('unsupportedTarget') };
+  }
+}
+
+/** Stable text naming where a run executes: equal for equal targets, never holding secrets. Null for a failed plan. */
+export function targetIdentity(plan: RunPlan): string | null {
+  const { target } = plan;
+  switch (target.kind) {
+    case 'local':
+      return JSON.stringify(['local', target.cwd]);
+    case 'server':
+      return JSON.stringify(['server', target.serverId, target.path]);
+    case 'docker':
+      return JSON.stringify(['docker', target.projectPath, target.composeFile, target.service, target.path]);
+    case 'failed':
+      return null;
   }
 }

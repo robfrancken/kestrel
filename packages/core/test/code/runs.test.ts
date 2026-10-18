@@ -400,20 +400,15 @@ describe('code runs', () => {
   });
 });
 
-// Query-lens design §5.1 (Review Focus 5): the levels, with Read-only failing closed until C6a.
+// Query-lens design §5.1: the levels the loader gets.
 describe('code run levels', () => {
-  it('rejects a Read-only run UNSUPPORTED before asking anything or starting a run', async () => {
-    const t = setup({ plan: localPlan({ protection: { projectId: 'p1', environmentKey: 'production' } }) });
-    await expect(
-      t.runs.start({ code: 'User::count()', level: 'readOnly' }, W1, signal),
-    ).rejects.toMatchObject({
-      code: 'UNSUPPORTED',
-      message: 'Read-only runs arrive with WP 8.6a',
+  it('hands a Read-only run to the loader as readOnly', async () => {
+    const t = setup();
+    await t.runs.start({ code: 'User::count()', level: 'readOnly' }, W1, signal);
+    expect(await scriptOptions(await t.nextProcess())).toMatchObject({
+      level: 'readOnly',
+      expectWrites: null,
     });
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(t.approve).not.toHaveBeenCalled();
-    expect(t.start).not.toHaveBeenCalled();
-    expect(t.sent).toEqual([]);
   });
 
   it('runs a Dry run exactly as the rollback flag did, and Write as rollback: false', async () => {

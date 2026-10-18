@@ -14,6 +14,7 @@ import type { Protection } from '#core/runtime/protection';
 import type { CoreServices, OriginPort } from '#core/services';
 import type { Runner, RunnerProcess, ResolvedTarget } from './runners/types';
 import { RunnerStartError, within } from './runners/types';
+import { loaderOptionsFor } from './levels';
 import { buildScript, CODE_RUN_LIMITS, newMarker } from './script';
 import { createStreamParser } from './stream';
 import { planRun, type CodeRunParams, type RunPlan } from './targets';
@@ -204,8 +205,7 @@ export function createCodeRuns(deps: CodeRunsDeps): CodeRuns {
       buildScript(params.code, {
         marker,
         root: planned.root,
-        level: runLevel(params),
-        expectWrites: null,
+        ...loaderOptionsFor(runLevel(params), null),
         limits: CODE_RUN_LIMITS,
         // PHP's own limit is a backstop past the core's timer, so a timed-out run always finishes 'timeout'.
         timeoutSeconds: timeoutSeconds + Math.ceil(graceMs / 1000) + LOADER_EXTRA_SECONDS,
@@ -232,9 +232,6 @@ export function createCodeRuns(deps: CodeRunsDeps): CodeRuns {
 
   return {
     async start(params, origin, signal) {
-      // Fails closed until C6a teaches the loader Read-only (query-lens design §5.2).
-      if (runLevel(params) === 'readOnly')
-        throw suiteError('UNSUPPORTED', 'Read-only runs arrive with WP 8.6a');
       const planned = await plan(params, { services });
       if (planned.protection)
         await deps.protection.requireApproval(
