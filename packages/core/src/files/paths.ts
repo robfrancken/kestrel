@@ -1,6 +1,8 @@
 import { realpath } from 'node:fs/promises';
 import path from 'node:path';
 
+import { suiteError } from '@suite/contracts';
+
 import type { CorePaths } from '../services';
 import { errnoCode, fileError, invalidFile } from './errors';
 
@@ -51,6 +53,11 @@ async function inTempSibling(real: string, tempDir: string): Promise<boolean> {
   return fold(first).startsWith(fold(prefix));
 }
 
+/** INVALID_INPUT unless absolute: the core has no working folder a relative path could mean (as results.saveCell). */
+export function requireAbsolute(input: string): void {
+  if (!path.isAbsolute(input)) throw suiteError('INVALID_INPUT', 'The file path must be absolute');
+}
+
 /**
  * The input as an absolute path (path.resolve: a symlink's own path, not its target) and its real path, for the
  * checks and the write. INVALID_INPUT `appData` when the real path is inside the data, temp, logs, install or resources
@@ -60,6 +67,7 @@ export async function resolveSqlFile(
   input: string,
   paths: CorePaths,
 ): Promise<{ path: string; real: string }> {
+  requireAbsolute(input);
   const resolved = path.resolve(input);
   const real = await realPathOf(resolved);
   const folders = await Promise.all(

@@ -1,8 +1,11 @@
 import path from 'node:path';
 
-import { suiteError, type SqlFileInvalidData } from '@suite/contracts';
+import { SQL_FILE_MAX_BYTES, suiteError, type SqlFileInvalidData } from '@suite/contracts';
 
 // Database 1.x §6.2: sqlFiles.* errors use existing codes. They name the file and the errno, never its content (§6.4).
+
+/** SQL_FILE_MAX_BYTES in MB, for messages. */
+export const MAX_MB = SQL_FILE_MAX_BYTES / 1024 / 1024;
 
 export const errnoCode = (error: unknown): string | undefined =>
   (error as NodeJS.ErrnoException | null)?.code;

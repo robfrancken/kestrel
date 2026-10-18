@@ -1,12 +1,18 @@
 import { stat } from 'node:fs/promises';
 import path from 'node:path';
 
-import type { SqlFileEncoding, SqlFileEol, SqlFileExpect, SqlFileWriteResult } from '@suite/contracts';
+import {
+  SQL_FILE_MAX_BYTES,
+  type SqlFileEncoding,
+  type SqlFileEol,
+  type SqlFileExpect,
+  type SqlFileWriteResult,
+} from '@suite/contracts';
 
 import type { CorePaths, Logger } from '../services';
 import { writeAtomically } from '../util/atomic-write';
 import { encode } from './encoding';
-import { fileError } from './errors';
+import { fileError, invalidFile, MAX_MB } from './errors';
 import { sha256, type HashCache } from './hash-cache';
 import { resolveSqlFile } from './paths';
 import { currentVersion, versionFrom } from './version';
@@ -27,13 +33,15 @@ export async function writeSqlFile(
   deps: { paths: CorePaths; hashes: HashCache; logger: Logger },
 ): Promise<SqlFileWriteResult> {
   const { path: file, real } = await resolveSqlFile(params.path, deps.paths);
+  const name = path.basename(file);
+  // A file no tab could open again isn't written.
+  const { bytes } = encode(params.text, params.encoding, params.eol);
+  if (bytes.length > SQL_FILE_MAX_BYTES) throw invalidFile('tooLarge', `${name} would be over ${MAX_MB} MB`);
   const current = await currentVersion(real, deps.hashes);
   const { expect } = params;
   if (expect === 'new' && current !== null) return { status: 'exists', current };
   if (typeof expect === 'object' && current?.hash !== expect.hash) return { status: 'changed', current };
 
-  const { bytes } = encode(params.text, params.encoding, params.eol);
-  const name = path.basename(file);
   try {
     await writeAtomically(real, bytes, { what: name });
   } catch (error) {

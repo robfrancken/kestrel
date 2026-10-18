@@ -6,13 +6,11 @@ import { SQL_FILE_MAX_BYTES, SuiteErrorException, type SqlFileRead } from '@suit
 
 import type { CorePaths } from '../services';
 import { decode } from './encoding';
-import { fileError, invalidFile } from './errors';
+import { fileError, invalidFile, MAX_MB } from './errors';
 import { sha256, type HashCache } from './hash-cache';
 import { resolveSqlFile } from './paths';
 
 // Database 1.x §6.3: reading a SQL file.
-
-const MAX_MB = SQL_FILE_MAX_BYTES / 1024 / 1024;
 
 /**
  * Reads a regular file of at most SQL_FILE_MAX_BYTES. Opened without blocking (a FIFO would wait for a writer) and

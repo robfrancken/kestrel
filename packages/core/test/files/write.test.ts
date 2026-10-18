@@ -111,6 +111,16 @@ describe('sqlFiles write', () => {
     expect(stat).not.toMatchObject({ hash: read.hash });
   });
 
+  it('refuses text that would be over SQL_FILE_MAX_BYTES, and writes nothing', async () => {
+    const file = work('big.sql');
+    // Two bytes a character in UTF-16: under the cap as text, over it on disk.
+    const text = 'a'.repeat(SQL_FILE_MAX_BYTES / 2 + 1);
+    await expect(
+      files.write({ path: file, text, encoding: 'utf16le', eol: 'lf', expect: 'new' }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'tooLarge' } });
+    expect(readdirSync(path.join(root, 'work'))).toEqual([]);
+  });
+
   it("'new' creates a file and refuses one that exists", async () => {
     const file = work('new.sql');
     const created = await files.write({
@@ -263,5 +273,17 @@ describe('sqlFiles stat', () => {
     const [stat] = await files.stat([file]);
     expect(stat).toMatchObject({ exists: true, size: 5, hash: sha256('three') });
     expect(stat).not.toMatchObject({ hash: read.hash });
+  });
+});
+
+describe('sqlFiles paths', () => {
+  it('refuses a relative path in every method', async () => {
+    const relative = path.join('work', 'a.sql');
+    const refused = { code: 'INVALID_INPUT', message: 'The file path must be absolute' };
+    await expect(files.read(relative)).rejects.toMatchObject(refused);
+    await expect(
+      files.write({ path: relative, text: 'x', encoding: 'utf8', eol: 'lf', expect: 'any' }),
+    ).rejects.toMatchObject(refused);
+    await expect(files.stat([work('a.sql'), relative])).rejects.toMatchObject(refused);
   });
 });

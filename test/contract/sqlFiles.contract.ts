@@ -112,6 +112,14 @@ contract('sqlFiles', ({ test }) => {
     });
   });
 
+  test('refuses text that would be over the size cap, and writes nothing', async ({ core }) => {
+    const file = path.join(folder(), 'big.sql');
+    await expect(
+      core.sqlFiles.write({ path: file, text: 'a'.repeat(SQL_FILE_MAX_BYTES + 1), ...utf8, expect: 'new' }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'tooLarge' } });
+    await expect(core.sqlFiles.read({ path: file })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
   test('reports a missing file as NOT_FOUND', async ({ core }) => {
     await expect(core.sqlFiles.read({ path: path.join(folder(), 'gone.sql') })).rejects.toMatchObject({
       code: 'NOT_FOUND',

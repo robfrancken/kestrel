@@ -116,19 +116,22 @@ export default defineMockHandlers({
     return { path, text: file.text, encoding: file.encoding, eol: file.eol, ...current };
   },
   'sqlFiles.write': async ({ path, text, encoding, eol, expect }, { mock }) => {
-    const files = disk(mock);
-    const existing = files[path];
-    const current = existing === undefined ? null : await version(existing);
-    if (expect === 'new' && current !== null) return { status: 'exists', current };
-    if (typeof expect === 'object' && current?.hash !== expect.hash) return { status: 'changed', current };
     const written: MockSqlFile = {
       text: text.replace(LONE_SURROGATE, '�'),
       encoding,
       eol,
       modifiedAt: mock.iso(),
     };
+    const next = await version(written);
+    if (next.size > SQL_FILE_MAX_BYTES)
+      throw suiteError('INVALID_INPUT', `${name(path)} would be over 5 MB`, { data: { reason: 'tooLarge' } });
+    const files = disk(mock);
+    const existing = files[path];
+    const current = existing === undefined ? null : await version(existing);
+    if (expect === 'new' && current !== null) return { status: 'exists', current };
+    if (typeof expect === 'object' && current?.hash !== expect.hash) return { status: 'changed', current };
     save(mock, { ...files, [path]: written });
-    return { status: 'written', ...(await version(written)) };
+    return { status: 'written', ...next };
   },
   'sqlFiles.stat': async ({ paths }, { mock }) => {
     const files = disk(mock);
