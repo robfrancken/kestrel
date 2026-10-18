@@ -32,7 +32,7 @@
 | `pnpm dev:web`                                                                                                   | Run the UI in a browser against the mock core (`?scenario=`)                  |
 | `pnpm build`                                                                                                    | Build the app with electron-vite into `apps/desktop/out`                      |
 | `pnpm package`                                                                                                   | Build an unsigned installer for this OS into `apps/desktop/dist`              |
-| `pnpm lint` / `pnpm format` / `pnpm typecheck`                                                                   | ESLint (including the `suite/boundaries` rule) and the brand check / Prettier / type checking |
+| `pnpm lint` / `pnpm format` / `pnpm typecheck`                                                                   | ESLint (including the `suite/boundaries` rule and the security rules), the brand check and the jscpd duplication gate (`scripts/duplication.mjs`) / Prettier / type checking |
 | `pnpm lint:fix` | `pnpm lint`, applying ESLint's fixes first (deep relative imports become `#<pkg>/` imports) |
 | `pnpm brand:rename`                                                                                              | After changing `packages/brand/brand.json`, rewrite the reader-facing files to the new names (`--dry-run`, `--from <old brand.json>`) |
 | `pnpm test`                                                                                                      | Unit tests for every package                                                  |
@@ -43,5 +43,6 @@
 | `pnpm test:env:up` / `pnpm test:env:check` / `pnpm test:env:status` / `pnpm test:env:down`                      | The shared Docker databases and SSH bastions (see `test/env/README.md`)       |
 | `pnpm test:env:swap-host-key`                                                                                    | Rotate a bastion's SSH host key, to exercise host-key-change handling         |
 | `pnpm licenses:check`                                                                                            | Fail on production dependencies outside the licence policy                    |
+| `pnpm deps:audit`                                                                                                | Fail on a high or critical advisory in a production dependency (needs the network, so not part of `pnpm lint`) |
 
 Commands whose tools arrive in later work packages (`test:web`, `test:e2e`, `ui:*`) print `not implemented yet (WP x.y)`.
