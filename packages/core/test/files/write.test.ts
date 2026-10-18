@@ -10,11 +10,13 @@ import {
   rmSync,
   statSync,
   symlinkSync,
+  truncateSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import { SQL_FILE_MAX_BYTES } from '@suite/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createSqlFiles, type SqlFiles } from '#core/files';
@@ -95,6 +97,18 @@ describe('sqlFiles write', () => {
       current: null,
     });
     expect(readdirSync(path.join(root, 'work'))).toEqual([]);
+  });
+
+  it('reports a file that grew past SQL_FILE_MAX_BYTES as changed, without reading it', async () => {
+    const file = work('orders.sql');
+    writeFileSync(file, 'mine\n');
+    const read = await files.read(file);
+    truncateSync(file, SQL_FILE_MAX_BYTES + 1);
+    const result = await files.write({ ...read, text: 'x', expect: { hash: read.hash } });
+    expect(result).toMatchObject({ status: 'changed', current: { size: SQL_FILE_MAX_BYTES + 1 } });
+    const [stat] = await files.stat([file]);
+    expect(stat).toMatchObject({ exists: true, size: SQL_FILE_MAX_BYTES + 1 });
+    expect(stat).not.toMatchObject({ hash: read.hash });
   });
 
   it("'new' creates a file and refuses one that exists", async () => {

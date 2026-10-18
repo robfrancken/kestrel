@@ -2,7 +2,7 @@ import type { Stats } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import path from 'node:path';
 
-import type { SqlFileVersion } from '@suite/contracts';
+import { SuiteErrorException, type SqlFileVersion } from '@suite/contracts';
 
 import { errnoCode, fileError, invalidFile } from './errors';
 import type { HashCache } from './hash-cache';
@@ -15,7 +15,10 @@ export const versionFrom = (info: Stats, hash: string): SqlFileVersion => ({
   modifiedAt: info.mtime.toISOString(),
 });
 
-/** The file's version; null when nothing is there. Something other than a regular file is `notAFile`. */
+/**
+ * The file's version; null when nothing is there. Something other than a regular file is `notAFile`. A file over
+ * SQL_FILE_MAX_BYTES isn't read, and its version matches no tab's (hash-cache.ts).
+ */
 export async function currentVersion(real: string, hashes: HashCache): Promise<SqlFileVersion | null> {
   let info: Stats;
   try {
@@ -29,8 +32,9 @@ export async function currentVersion(real: string, hashes: HashCache): Promise<S
   }
   if (!info.isFile()) throw invalidFile('notAFile', `${path.basename(real)} is not a file`);
   try {
-    return versionFrom(info, await hashes.hash(real, info));
+    const hashed = await hashes.hash(real, info);
+    return versionFrom(hashed.info, hashed.hash);
   } catch (error) {
-    throw fileError(error, real, 'read');
+    throw error instanceof SuiteErrorException ? error : fileError(error, real, 'read');
   }
 }
