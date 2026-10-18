@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createConnectionManager } from '#core/runtime/connection-manager';
 import { runtimeInternals } from '#core/runtime/internals';
 import { createPromptManager } from '#core/runtime/prompts';
+import { createSafetyGate } from '#core/runtime/safety';
 import { createSecretBroker } from '#core/runtime/secrets';
 import { createDriverRegistry } from '#core/server/drivers';
 import { createMemoryStore } from '#core/store/memory';
@@ -19,6 +20,14 @@ import {
   windowB,
   type FakeSshOptions,
 } from './fakes';
+import {
+  buildDeps,
+  fakeCommand,
+  preConnectCommand,
+  printing,
+  waiting,
+  type Respond,
+} from './pre-connect/fakes';
 
 /** A write the FakeDriver understands (it refuses writes on a read-only session). */
 const write = (n: number): string =>
@@ -35,6 +44,8 @@ interface SetupOptions {
   switchInSession?: boolean;
   /** The database a session reports when it connected without one (the server's default; SQLite's `main`). */
   defaultDatabase?: string;
+  /** What the pre-connect command's runs do (the connection needs `config.preConnect`). */
+  command?: Respond;
 }
 
 function setup(options: SetupOptions = {}) {
@@ -80,14 +91,20 @@ function setup(options: SetupOptions = {}) {
   const { main } = fakeMain();
   const drivers = createDriverRegistry([descriptor]);
   const secrets = createSecretBroker({ store, main, prompts, logger, drivers });
+  const secretReads = vi.spyOn(secrets, 'get');
   const ssh = fakeSsh(options.ssh);
+  const command = fakeCommand(options.command);
+  let clock = 1_000_000;
   const connectParams: { host: string | null; port: number | null; database: string | null }[] = [];
+  /** Who each connect signed in as. */
+  const signIns: { user: string | null; password: string | null }[] = [];
   const touched: string[] = [];
   const touch = store.connections.touch.bind(store.connections);
   store.connections.touch = (id) => (touched.push(id), touch(id));
   const original = descriptor.connect.bind(descriptor);
   descriptor.connect = (params, signal) => {
     connectParams.push({ host: params.host, port: params.port, database: params.database });
+    signIns.push({ user: params.user, password: params.password });
     return original(params, signal);
   };
   const manager = createConnectionManager({
@@ -100,10 +117,29 @@ function setup(options: SetupOptions = {}) {
     ssh,
     egress: createEgressGate({ sink: memoryLedgerSink() }),
     applicationName: 'App',
+    main,
+    safety: createSafetyGate({ store }),
     readFile: () => Promise.reject(new Error('no files')),
+    preConnect: { spawn: command.spawn, kill: command.kill, now: () => clock, build: buildDeps() },
   });
   const states = () => events.of('connection.state').map((e) => (e.payload as { state: string }).state);
-  return { fake, store, events, logger, manager, ssh, switched, connectParams, touched, states, prompts };
+  return {
+    fake,
+    store,
+    events,
+    logger,
+    manager,
+    ssh,
+    switched,
+    connectParams,
+    signIns,
+    touched,
+    states,
+    prompts,
+    command,
+    secretReads,
+    advance: (ms: number) => (clock += ms),
+  };
 }
 
 describe('connection manager: open and close', () => {
@@ -580,5 +616,257 @@ describe('connection manager: lifecycle races (final review)', () => {
     await env.manager.close('conn-1', windowA);
     expect(await creating).toMatchObject({ code: 'NOT_FOUND' });
     expect(env.fake.server.openSessions()).toBe(0);
+  });
+});
+
+describe('connection manager: pre-connect command (CONN-12)', () => {
+  const TOKEN_1 = 'token-1-a8c4';
+  const TOKEN_2 = 'token-2-77e0';
+  /** A connection whose command prints `outputs` in turn, against a server that accepts the first. */
+  function withCommand(
+    outputs: string[] = [`${TOKEN_1}\n`, `${TOKEN_2}\n`],
+    options: SetupOptions = {},
+    command = preConnectCommand(),
+  ) {
+    const env = setup({
+      ...options,
+      config: { preConnect: command, ...options.config },
+      command: options.command ?? printing(...outputs),
+    });
+    // The stored password is kept, but not used while the command provides one.
+    env.store.secrets.set('conn-1', 'dbPassword', { ciphertext: 'enc:stored-pw', backend: 'keychain' });
+    env.fake.server.options.password = TOKEN_1;
+    return env;
+  }
+  const dbPasswordReads = (env: ReturnType<typeof setup>) =>
+    env.secretReads.mock.calls.filter(([, key]) => key === 'dbPassword');
+  /** The token expired: the server wants the next one, and the last run is old enough to run again. */
+  const expire = (env: ReturnType<typeof setup>) => {
+    env.fake.server.options.password = TOKEN_2;
+    env.advance(30_000);
+  };
+
+  it('runs the command before SSH, in state preConnecting', async () => {
+    const env = withCommand(undefined, { config: { ssh: { hops: [hop('jump')] } } });
+    env.store.knownHosts.add({
+      host: 'jump',
+      port: 22,
+      keyType: 'ssh-ed25519',
+      fingerprintSha256: 'SHA256:KEY0',
+    });
+    await env.manager.open('conn-1', windowA);
+    expect(env.states()).toEqual(['opening', 'preConnecting', 'sshConnecting', 'connecting', 'ready']);
+    expect(env.command.spawn).toHaveBeenCalledTimes(1);
+  });
+
+  it('signs in with the command’s password, without reading the stored one', async () => {
+    const env = withCommand();
+    await env.manager.open('conn-1', windowA);
+    expect(env.states()).toEqual(['opening', 'preConnecting', 'connecting', 'ready']);
+    expect(env.signIns).toEqual([{ user: 'alice', password: TOKEN_1 }]);
+    expect(dbPasswordReads(env)).toEqual([]);
+  });
+
+  it('reads the stored password as before when the output isn’t used', async () => {
+    const env = withCommand(['ignored\n'], {}, preConnectCommand({ output: 'none' }));
+    env.fake.server.options.password = 'stored-pw';
+    await env.manager.open('conn-1', windowA);
+    expect(env.command.spawn).toHaveBeenCalledTimes(1);
+    expect(dbPasswordReads(env)).toHaveLength(1);
+    expect(env.signIns).toEqual([{ user: 'alice', password: 'stored-pw' }]);
+  });
+
+  it('signs in as the credentials user for this opening only', async () => {
+    const env = withCommand(
+      [`{"user":"v-reader-1","password":"${TOKEN_1}"}`],
+      {},
+      preConnectCommand({ output: 'credentials' }),
+    );
+    await env.manager.open('conn-1', windowA);
+    await env.manager.session('conn-1', 'tab:t1');
+    expect(env.signIns).toEqual([
+      { user: 'v-reader-1', password: TOKEN_1 },
+      { user: 'v-reader-1', password: TOKEN_1 },
+    ]);
+    // The cancel connection's params (query/runner.ts) sign in the same way.
+    const runtime = runtimeInternals({ connections: env.manager }).connections.ready('conn-1');
+    await expect(runtime.connector?.params(null)).resolves.toMatchObject({
+      user: 'v-reader-1',
+      password: TOKEN_1,
+    });
+    // Never saved: the stored connection keeps its own user.
+    expect(env.store.connections.get('conn-1')?.user).toBe('alice');
+  });
+
+  it('runs the command once for two sessions opening together after the token expired', async () => {
+    const env = withCommand();
+    await env.manager.open('conn-1', windowA);
+    expire(env);
+    const [t1, t2] = await Promise.all([
+      env.manager.session('conn-1', 'tab:t1'),
+      env.manager.session('conn-1', 'tab:t2'),
+    ]);
+    expect(t1.state().open && t2.state().open).toBe(true);
+    expect(env.command.spawn).toHaveBeenCalledTimes(2);
+    expect(env.signIns.slice(-2)).toEqual([
+      { user: 'alice', password: TOKEN_2 },
+      { user: 'alice', password: TOKEN_2 },
+    ]);
+  });
+
+  it('re-runs once on AUTH_FAILED and retries the connect once', async () => {
+    const env = withCommand();
+    await env.manager.open('conn-1', windowA);
+    expire(env);
+    await env.manager.session('conn-1', 'tab:t1');
+    expect(env.command.spawn).toHaveBeenCalledTimes(2);
+    expect(env.signIns.slice(1)).toEqual([
+      { user: 'alice', password: TOKEN_1 },
+      { user: 'alice', password: TOKEN_2 },
+    ]);
+  });
+
+  it('gives up after one re-run and one retry when the new output fails too', async () => {
+    const env = withCommand([`${TOKEN_1}\n`, 'still-wrong\n']);
+    await env.manager.open('conn-1', windowA);
+    expire(env);
+    await expect(env.manager.session('conn-1', 'tab:t1')).rejects.toMatchObject({ code: 'AUTH_FAILED' });
+    expect(env.command.spawn).toHaveBeenCalledTimes(2);
+    expect(env.signIns).toHaveLength(3);
+  });
+
+  it('doesn’t re-run for a second AUTH_FAILED within 30 s of the last run', async () => {
+    const env = withCommand([`${TOKEN_1}\n`, `${TOKEN_2}\n`, 'token-3\n']);
+    await env.manager.open('conn-1', windowA);
+    expire(env);
+    await env.manager.session('conn-1', 'tab:t1');
+    env.fake.server.options.password = 'token-3';
+    env.advance(29_999);
+    await expect(env.manager.session('conn-1', 'tab:t2')).rejects.toMatchObject({ code: 'AUTH_FAILED' });
+    expect(env.command.spawn).toHaveBeenCalledTimes(2);
+    expect(env.signIns).toHaveLength(4);
+  });
+
+  it('doesn’t re-run when the output it just produced fails to sign in', async () => {
+    const env = withCommand(['wrong\n']);
+    await expect(env.manager.open('conn-1', windowA)).rejects.toMatchObject({ code: 'AUTH_FAILED' });
+    expect(env.command.spawn).toHaveBeenCalledTimes(1);
+    expect(env.states().at(-1)).toBe('error');
+  });
+
+  it('renews the token when a dropped session reconnects (meta and tab:)', async () => {
+    const env = withCommand([`${TOKEN_1}\n`, `${TOKEN_2}\n`]);
+    await env.manager.open('conn-1', windowA);
+    const tab = await env.manager.session('conn-1', 'tab:t1');
+    const meta = await env.manager.session('conn-1', 'meta');
+    expire(env);
+    env.fake.server.dropAllSessions();
+    await expect(tab.execute('SELECT 1 AS a', run())).resolves.toMatchObject({ returnedRows: true });
+    await expect(meta.execute('SELECT 1 AS a', run())).resolves.toMatchObject({ returnedRows: true });
+    expect(env.command.spawn).toHaveBeenCalledTimes(2);
+    expect(env.signIns.slice(-1)).toEqual([{ user: 'alice', password: TOKEN_2 }]);
+  });
+
+  it('runs the command again for a tool endpoint, which gets the fresh password and user', async () => {
+    const env = withCommand(
+      [`{"user":"v-1","password":"${TOKEN_1}"}`, `{"user":"v-2","password":"${TOKEN_2}"}`],
+      {},
+      preConnectCommand({ output: 'credentials' }),
+    );
+    await env.manager.open('conn-1', windowA);
+    await expect(env.manager.toolEndpoint('conn-1', null, windowA)).resolves.toMatchObject({
+      host: 'db.internal',
+      user: 'v-2',
+      password: TOKEN_2,
+    });
+    expect(env.command.spawn).toHaveBeenCalledTimes(2);
+  });
+
+  it('runs the command once for a tool endpoint that opens the connection itself', async () => {
+    const env = withCommand();
+    await expect(env.manager.toolEndpoint('conn-1', null, windowA)).resolves.toMatchObject({
+      password: TOKEN_1,
+    });
+    expect(env.command.spawn).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives a tool endpoint the stored password when the output isn’t used, without running again', async () => {
+    const env = withCommand(['ignored\n'], {}, preConnectCommand({ output: 'none' }));
+    env.fake.server.options.password = 'stored-pw';
+    await env.manager.open('conn-1', windowA);
+    await expect(env.manager.toolEndpoint('conn-1', null, windowA)).resolves.toMatchObject({
+      user: 'alice',
+      password: 'stored-pw',
+    });
+    expect(env.command.spawn).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels the run and kills its tree when the window closes during preConnecting', async () => {
+    const env = withCommand([], { command: waiting });
+    const settled = env.manager.open('conn-1', windowA).catch((error: unknown) => error);
+    await vi.waitFor(() => expect(env.command.children).toHaveLength(1));
+    expect(env.states().at(-1)).toBe('preConnecting');
+    await env.manager.close('conn-1', windowA);
+    expect(await settled).toMatchObject({ code: 'CANCELLED' });
+    expect(env.command.kill).toHaveBeenCalledTimes(1);
+    expect(env.states().at(-1)).toBe('closed');
+    expect(env.connectParams).toEqual([]);
+  });
+
+  it.each([
+    [
+      'a tool’s fresh run',
+      (env: ReturnType<typeof setup>) => env.manager.toolEndpoint('conn-1', null, windowA),
+    ],
+    [
+      'an AUTH_FAILED re-run',
+      (env: ReturnType<typeof setup>) => {
+        expire(env);
+        return env.manager.session('conn-1', 'tab:t1');
+      },
+    ],
+  ])('kills %s still running when the connection closes', async (_name, later) => {
+    // The opening's run prints the token; the later one runs until it's killed.
+    const env = withCommand([], {
+      command: (child, run) => (run === 0 ? setImmediate(() => child.finish(0, `${TOKEN_1}\n`)) : undefined),
+    });
+    await env.manager.open('conn-1', windowA);
+    const settled = later(env).catch((error: unknown) => error);
+    await vi.waitFor(() => expect(env.command.children).toHaveLength(2));
+    expect(env.command.kill).not.toHaveBeenCalled();
+    await env.manager.close('conn-1', windowA);
+    expect(await settled).toMatchObject({ code: 'CANCELLED', data: { phase: 'preConnect' } });
+    expect(env.command.kill).toHaveBeenCalledTimes(1);
+    expect(env.command.kill.mock.calls[0]?.[0]).toBe(env.command.children[1]);
+  });
+
+  it('fails the open with the command’s error, in state error, connecting nowhere', async () => {
+    const env = withCommand([], {
+      config: { ssh: { hops: [hop('jump')] } },
+      command: (child) => setImmediate(() => child.finish(2, '', 'not signed in')),
+    });
+    await expect(env.manager.open('conn-1', windowA)).rejects.toMatchObject({
+      code: 'TOOL_FAILED',
+      data: { phase: 'preConnect', exitCode: 2 },
+    });
+    expect(env.states().at(-1)).toBe('error');
+    expect(env.manager.connectionState('conn-1')).toMatchObject({
+      state: 'error',
+      error: { code: 'TOOL_FAILED', detail: 'not signed in' },
+    });
+    expect(env.ssh.tunnels).toEqual([]);
+    expect(env.connectParams).toEqual([]);
+  });
+
+  it('shows only that a command is set in the debug state, and forgets its output on close', async () => {
+    const env = withCommand();
+    await env.manager.open('conn-1', windowA);
+    const runtime = runtimeInternals({ connections: env.manager }).connections.ready('conn-1');
+    expect(env.manager.debugState()).toEqual([expect.objectContaining({ preConnect: true })]);
+    expect(JSON.stringify(env.manager.debugState())).not.toContain(TOKEN_1);
+    const credentials = runtime.preConnect;
+    await env.manager.close('conn-1', windowA);
+    expect(credentials?.password()).toBeNull();
+    expect(runtime.preConnect).toBeNull();
   });
 });

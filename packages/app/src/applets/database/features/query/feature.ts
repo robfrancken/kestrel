@@ -31,7 +31,7 @@ import {
   saveTab,
 } from './composables/entry-points';
 import { EDITOR_KEY_COMMANDS } from './composables/editor-keys';
-import { commitEditsCommand } from './editing/commands';
+import { commitEditsCommand, pasteAsNewRowsCommand } from './editing/commands';
 import { disposeAllResultEditing } from './editing/use-result-editing';
 import { createSchemaCache } from './composables/schema-provider';
 import { DEFAULT_PAYLOAD, type QueryTab, type QueryTabPayload } from './composables/tab-controller';
@@ -280,6 +280,7 @@ export default defineFeature({
     },
     // Before query.save: Mod+S reviews pending result edits when there are any (WP 3.1).
     commitEditsCommand(target),
+    pasteAsNewRowsCommand(target),
     {
       id: 'query.save',
       title: 'query.command.save',
@@ -395,6 +396,7 @@ export default defineFeature({
     { menu: 'app.query', command: 'query.explain', group: '2-run', order: 4 },
     { menu: 'app.query', command: 'query.format', group: '3-edit', order: 1 },
     { menu: 'app.query', command: 'query.toggleComment', group: '3-edit', order: 2 },
+    { menu: 'app.edit', command: 'query.pasteAsNewRows', group: '4-paste', when: onQueryTab },
     { menu: 'app.edit', command: 'query.find', group: '5-find', order: 1 },
     { menu: 'app.edit', command: 'query.replace', group: '5-find', order: 2 },
     { menu: 'app.edit', command: 'query.addNextOccurrence', group: '5-find', order: 3 },

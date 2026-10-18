@@ -1,0 +1,12 @@
+import { SquareTerminal } from '@lucide/vue';
+
+import { defineApplet } from '#app/shell/types';
+
+// The code applet (run-code design §6): PHP scratchpads run locally, in Docker or on a server. Its one feature,
+// the workbench, lives in ./features/ (spec 03 §5).
+export default defineApplet({
+  id: 'code',
+  title: 'code.title',
+  icon: SquareTerminal,
+  order: 2,
+});

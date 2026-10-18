@@ -141,7 +141,7 @@ describe('the feature registry', () => {
     expect(() => appletsFromModules({ '../applets/x/applet.ts': {} })).toThrow(/no default export/);
   });
 
-  it('discovers the database applet', () => {
-    expect(discoverApplets().map((a) => a.id)).toEqual(['database']);
+  it('discovers the database and code applets', () => {
+    expect(discoverApplets().map((a) => a.id)).toEqual(['code', 'database']);
   });
 });

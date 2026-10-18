@@ -1,0 +1,85 @@
+<script setup lang="ts">
+import { FileCode, X } from '@lucide/vue';
+import { useI18n } from 'vue-i18n';
+
+import { useShell } from '#app/shell/use-shell';
+import { useWorkbenchTabsStore, type WorkbenchTab } from '../stores/tabs';
+
+// The workbench's tab strip (spec 03 §9: a WAI-ARIA tablist), in the shell's look: a 2 px selection-bar underline under
+// the active tab. Close with the ×, a middle click or ⌘W.
+const { t } = useI18n();
+const shell = useShell();
+const tabs = useWorkbenchTabsStore();
+
+function close(tab: WorkbenchTab): void {
+  void shell.commands.execute('code.closeTab', { tabId: tab.id }).catch(() => undefined);
+}
+
+function activate(tab: WorkbenchTab): void {
+  void tabs.activate(tab.id);
+}
+
+/** Arrow keys move between tabs. */
+function onKeydown(event: KeyboardEvent, index: number): void {
+  const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+  if (step === 0) return;
+  event.preventDefault();
+  const list = tabs.tabs;
+  const next = list[(index + step + list.length) % list.length];
+  if (!next) return;
+  void tabs.activate(next.id);
+  (event.currentTarget as HTMLElement).parentElement
+    ?.querySelector<HTMLElement>(`[data-tab-id="${next.id}"]`)
+    ?.focus();
+}
+</script>
+
+<template>
+  <div
+    class="flex h-[40px] shrink-0 items-end px-2.5 shadow-[inset_0_-1px_0_var(--border)]"
+    data-testid="code.tabs"
+  >
+    <div
+      role="tablist"
+      :aria-label="t('code.tabs.label')"
+      class="flex min-w-0 flex-1 items-end overflow-x-auto"
+    >
+      <div
+        v-for="(tab, index) in tabs.tabs"
+        :key="tab.id"
+        role="tab"
+        :aria-selected="tab.id === tabs.activeId"
+        :tabindex="tab.id === tabs.activeId ? 0 : -1"
+        :data-tab-id="tab.id"
+        :data-testid="`code.tab.${tab.id}`"
+        class="group relative flex h-[40px] max-w-56 shrink-0 cursor-default items-center gap-[7px] px-3 text-sm transition-colors duration-[var(--suite-motion-medium)] select-none"
+        :class="tab.id === tabs.activeId ? 'text-text font-medium' : 'text-text-2 hover:text-text'"
+        @click="activate(tab)"
+        @auxclick.prevent="(e: MouseEvent) => e.button === 1 && close(tab)"
+        @keydown="(e: KeyboardEvent) => onKeydown(e, index)"
+      >
+        <FileCode
+          class="size-[13px]"
+          :class="{ 'text-accent-strong': tab.id === tabs.activeId }"
+          aria-hidden="true"
+        />
+        <span class="truncate">{{ tab.title }}</span>
+        <!-- For the mouse only: a button inside a tab is a nested control. The keyboard closes it with ⌘W. -->
+        <span
+          aria-hidden="true"
+          class="hover:bg-surface-3 inline-flex size-5 items-center justify-center rounded-sm opacity-60 group-hover:opacity-100"
+          :title="t('code.tabs.close')"
+          :data-testid="`code.tab.${tab.id}.close`"
+          @click.stop="close(tab)"
+        >
+          <X class="size-3" />
+        </span>
+        <span
+          v-if="tab.id === tabs.activeId"
+          class="bg-selection-bar absolute inset-x-[10px] bottom-0 h-[2px] rounded-[2px]"
+          aria-hidden="true"
+        />
+      </div>
+    </div>
+  </div>
+</template>

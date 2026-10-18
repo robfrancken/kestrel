@@ -143,6 +143,7 @@ describe('the Databases section', () => {
     const ui = useConnectionsUiStore();
     ui.opening = {
       connectionId: stagingShop,
+      attempt: 1,
       name: 'staging',
       state: 'connecting',
       detail: null,

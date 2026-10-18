@@ -1,8 +1,10 @@
 import type { ConfirmationRequired, ConnectionConfig } from '@suite/contracts';
+import { createFakeDriver } from '@suite/driver-api';
 import { describe, expect, it } from 'vitest';
 
 import { createMemoryStore } from '#core/index';
-import { createSafetyGate, summarize } from '#core/runtime/safety';
+import { createSafetyGate, engineDialect, summarize } from '#core/runtime/safety';
+import { createDriverRegistry } from '#core/server/drivers';
 import { connectionConfig } from '../runtime/fakes';
 
 // The safety gate (spec 01 §4.5, 02 §6.3; acceptance criterion 2): check, confirmationFor and their tokens.
@@ -158,5 +160,63 @@ describe('confirmationFor', () => {
     expect(() => setup({ safeMode: 'readOnly' }).gate.confirmationFor(input())).toThrow(
       expect.objectContaining({ code: 'READ_ONLY_VIOLATION' }),
     );
+  });
+});
+
+describe('origin startup', () => {
+  const LEVELS = ['off', 'confirmDestructive', 'confirmWrites', 'confirmAll', 'readOnly'] as const;
+  const startup = (sql: string, dialect: Parameters<typeof summarize>[1]) =>
+    input({ origin: 'startup', statements: summarize(sql, dialect) });
+
+  it('allows a session setting at every level without asking', async () => {
+    for (const safeMode of LEVELS) {
+      const { gate } = setup({ safeMode, engine: 'postgres' });
+      await expect(gate.check(startup('SET search_path = app', 'postgres'))).resolves.toEqual({
+        allowed: true,
+      });
+      expect(gate.confirmationFor(startup('SET search_path = app', 'postgres'))).toBeNull();
+    }
+  });
+
+  it('rejects a write, RESET ALL and, on a MySQL connection, SET GLOBAL at every level', async () => {
+    for (const safeMode of LEVELS) {
+      const pg = setup({ safeMode, engine: 'postgres' }).gate;
+      for (const sql of ['INSERT INTO t VALUES (1)', 'RESET ALL'])
+        await expect(pg.check(startup(sql, 'postgres'))).rejects.toMatchObject({
+          code: 'READ_ONLY_VIOLATION',
+        });
+      const mysql = setup({ safeMode, engine: 'mysql' }).gate;
+      await expect(mysql.check(startup('SET GLOBAL x = 1', 'mysql'))).rejects.toMatchObject({
+        code: 'READ_ONLY_VIOLATION',
+      });
+    }
+  });
+
+  it('judges by the dialectOf dep, else by the engine id, else generic', async () => {
+    // SET GLOBAL is a server change only under a MySQL dialect.
+    const sql = summarize('SET GLOBAL x = 1', 'generic');
+    const run = (deps: { dialectOf?: (c: ConnectionConfig) => 'mysql' | 'generic' }, engine: string) => {
+      const store = createMemoryStore();
+      store.connections.save(connectionConfig({ engine, safeMode: 'off' }));
+      return createSafetyGate({ store, ...deps }).check(input({ origin: 'startup', statements: sql }));
+    };
+    await expect(run({ dialectOf: () => 'mysql' }, 'fake')).rejects.toMatchObject({
+      code: 'READ_ONLY_VIOLATION',
+    });
+    await expect(run({}, 'mariadb')).rejects.toMatchObject({ code: 'READ_ONLY_VIOLATION' });
+    await expect(run({}, 'fake')).resolves.toEqual({ allowed: true });
+  });
+
+  it("engineDialect: the engine's driver's dialect, else the engine id's, else generic", () => {
+    const fake = createFakeDriver({ engine: 'fake' });
+    const drivers = createDriverRegistry([
+      {
+        ...fake.descriptor,
+        createDialect: (server) => ({ ...fake.descriptor.createDialect(server), sqlToolsDialect: 'mysql' }),
+      },
+    ]);
+    expect(engineDialect(drivers, 'fake')).toBe('mysql');
+    expect(engineDialect(drivers, 'mariadb')).toBe('mariadb');
+    expect(engineDialect(drivers, 'oracle')).toBe('generic');
   });
 });

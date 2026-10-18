@@ -1,3 +1,4 @@
+import type { PreConnectCommand } from '@suite/contracts';
 import { expect } from 'vitest';
 
 import { contract, nextEvent } from './_harness';
@@ -81,5 +82,62 @@ contract('connections.runtime', ({ test }) => {
     expect(result.ok).toBe(true);
     expect(result.steps.map((s) => s.step)).toEqual(['tcp', 'tls', 'auth', 'ready']);
     expect(result.steps.find((s) => s.step === 'tls')?.status).toBe('skipped');
+  });
+
+  // The pre-connect and startup steps of Test connection (database 1.x §7.3). The mock never runs a program; the
+  // core runs `process.execPath` after the stand-in main process approves it.
+  const withSteps = async (
+    core: Parameters<Parameters<typeof test>[1]>[0]['core'],
+    target: 'mock' | 'core',
+    extra: { preConnect?: PreConnectCommand; startupSql?: string },
+  ) => {
+    const id = await sqliteConnection(core, target);
+    const { connections } = await core.connections.list();
+    const sqlite = connections.find((c) => c.id === id);
+    if (!sqlite) throw new Error('The fixture needs a SQLite connection');
+    const {
+      id: _id,
+      order: _order,
+      storedSecrets: _s,
+      createdAt: _c,
+      updatedAt: _u,
+      lastUsedAt: _l,
+      ...draft
+    } = sqlite;
+    void [_id, _order, _s, _c, _u, _l];
+    return core.connections.test({ draft: { ...draft, ...extra } });
+  };
+  const command = (target: 'mock' | 'core', exitCode: number): PreConnectCommand => ({
+    command: target === 'mock' ? (exitCode === 0 ? 'true' : 'fail') : process.execPath,
+    args: target === 'mock' ? [] : ['-e', `process.exit(${exitCode})`],
+    env: {},
+    cwd: null,
+    output: 'none',
+    timeoutSeconds: 30,
+  });
+
+  test('reports the pre-connect and startup steps of a draft that has them', async ({ core, target }) => {
+    const result = await withSteps(core, target, {
+      preConnect: command(target, 0),
+      startupSql: 'PRAGMA foreign_keys = ON',
+    });
+    expect(result.ok).toBe(true);
+    const steps = result.steps.map((s) => s.step);
+    expect(steps[0]).toBe('preConnect');
+    expect(result.steps[0]?.status).toBe('ok');
+    expect(steps.indexOf('startup')).toBeGreaterThan(steps.indexOf('auth'));
+    expect(steps.indexOf('startup')).toBeLessThan(steps.indexOf('ready'));
+    expect(result.steps.find((s) => s.step === 'startup')?.status).toBe('ok');
+  });
+
+  test('stops at a failing pre-connect command and skips the rest', async ({ core, target }) => {
+    const result = await withSteps(core, target, { preConnect: command(target, 1) });
+    expect(result.ok).toBe(false);
+    expect(result.steps[0]).toMatchObject({
+      step: 'preConnect',
+      status: 'error',
+      error: { code: 'TOOL_FAILED', data: { phase: 'preConnect' } },
+    });
+    for (const step of result.steps.slice(1)) expect(step.status).toBe('skipped');
   });
 });

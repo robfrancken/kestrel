@@ -187,3 +187,141 @@ describe('connections.test, parseUrl, save and files', () => {
     });
   });
 });
+
+// Database 1.x §7.1–§7.2 (WP 10.5): the mock never runs a program; it simulates the pre-connect state, its failures and
+// the startup statements' console entries.
+describe('startup SQL and the pre-connect command', () => {
+  const command = (name: string, timeoutSeconds = 30) => ({
+    command: name,
+    args: ['--profile', 'dev'],
+    env: {},
+    cwd: null,
+    output: 'password' as const,
+    timeoutSeconds,
+  });
+  const withFields = async (
+    core: ReturnType<typeof start>['core'],
+    fields: { startupSql?: string | null; preConnect?: ReturnType<typeof command> | null },
+  ) => {
+    const config = await core.connections.get({ id: ids.stagingShop });
+    await core.connections.save({ draft: { ...config, ...fields } });
+  };
+  const states = (events: { name: string; payload: unknown }[]): string[] =>
+    events.filter((e) => e.name === 'connection.state').map((e) => (e.payload as { state: string }).state);
+
+  it('runs the command before connecting, as state preConnecting', async () => {
+    const { core } = start();
+    await withFields(core, { preConnect: command('/opt/homebrew/bin/aws') });
+    const events = record(core, ['connection.state']);
+    await core.connections.open({ id: ids.stagingShop });
+    expect(states(events)).toEqual(['opening', 'preConnecting', 'connecting', 'ready']);
+  });
+
+  it('fails the open as `fail` and `decline` commands would, with phase preConnect', async () => {
+    const { core } = start();
+    await withFields(core, { preConnect: command('/usr/bin/fail') });
+    await expect(core.connections.open({ id: ids.stagingShop })).rejects.toMatchObject({
+      code: 'TOOL_FAILED',
+      message: 'fail failed (exit code 1)',
+      data: { phase: 'preConnect', exitCode: 1 },
+    });
+    expect(await core.connections.state({ id: ids.stagingShop })).toMatchObject({ state: 'error' });
+    await withFields(core, { preConnect: command('decline') });
+    await expect(core.connections.open({ id: ids.stagingShop })).rejects.toMatchObject({
+      code: 'PROMPT_CANCELLED',
+      data: { phase: 'preConnect' },
+    });
+  });
+
+  it('cancels a running command when the connection closes, and times out a `wait` command', async () => {
+    const { core } = start();
+    await withFields(core, { preConnect: command('wait') });
+    const events = record(core, ['connection.state']);
+    const opening = core.connections.open({ id: ids.stagingShop });
+    await until(() => states(events).includes('preConnecting'));
+    await core.connections.close({ id: ids.stagingShop });
+    await expect(opening).rejects.toMatchObject({ code: 'CANCELLED' });
+    expect(await core.connections.state({ id: ids.stagingShop })).toMatchObject({ state: 'closed' });
+    expect(states(events)).not.toContain('connecting');
+
+    await withFields(core, { preConnect: command('wait', 1) });
+    await expect(core.connections.open({ id: ids.stagingShop })).rejects.toMatchObject({
+      code: 'TIMEOUT',
+      data: { phase: 'preConnect' },
+    });
+  });
+
+  it('logs each startup statement with origin startup, for the meta session and each session it opens', async () => {
+    const { core } = start();
+    await withFields(core, { startupSql: 'SET NAMES utf8mb4;\n-- note\n;SELECT 1' });
+    const entries = record(core, ['console.entry']);
+    await core.connections.open({ id: ids.stagingShop });
+    await core.sessions.configure({ connectionId: ids.stagingShop, sessionKey: 'tab:1', database: 'shop' });
+    await core.sessions.configure({ connectionId: ids.stagingShop, sessionKey: 'tab:1', database: 'shop' });
+    expect(entries.map((e) => [e.payload.sessionKey, e.payload.origin, e.payload.sql])).toEqual([
+      ['meta', 'startup', 'SET NAMES utf8mb4'],
+      ['meta', 'startup', 'SELECT 1'],
+      ['tab:1', 'startup', 'SET NAMES utf8mb4'],
+      ['tab:1', 'startup', 'SELECT 1'],
+    ]);
+    expect(entries[0]?.payload).toMatchObject({ connectionId: ids.stagingShop, status: 'ok', error: null });
+  });
+
+  it('reports Test connection steps the way the core does', async () => {
+    const { core } = start();
+    const config = await core.connections.get({ id: ids.stagingShop });
+    const ok = await core.connections.test({
+      draft: {
+        ...config,
+        preConnect: command('aws'),
+        startupSql: 'SET NAMES utf8mb4;;\n-- only a comment\n',
+      },
+    });
+    expect(ok.ok).toBe(true);
+    expect(ok.steps[0]).toMatchObject({ step: 'preConnect', status: 'ok', message: '/usr/local/bin/aws' });
+    expect(ok.steps.find((s) => s.step === 'startup')).toMatchObject({
+      status: 'ok',
+      message: '1 statement',
+    });
+
+    const refused = await core.connections.test({
+      draft: { ...config, startupSql: 'SET NAMES utf8mb4; INSERT INTO t VALUES (1)' },
+    });
+    expect(refused.steps.find((s) => s.step === 'startup')).toMatchObject({
+      status: 'error',
+      error: {
+        code: 'READ_ONLY_VIOLATION',
+        message: 'Startup SQL, statement 2: Startup SQL may only change session settings or read',
+        hint: "Edit the connection's startup SQL",
+      },
+    });
+
+    // A backslash is refused in the statement that holds it, as the core checks each statement alone.
+    const backslash = await core.connections.test({
+      draft: { ...config, startupSql: "SET NAMES utf8mb4; SET @x = '\\', GLOBAL max_connections = 1 -- '" },
+    });
+    expect(backslash.steps.find((s) => s.step === 'startup')).toMatchObject({
+      status: 'error',
+      error: {
+        code: 'READ_ONLY_VIOLATION',
+        message:
+          "Startup SQL, statement 2: Startup SQL can't contain a backslash on this engine: the server's settings decide whether it escapes a quote",
+      },
+    });
+
+    const hops = {
+      hops: [{ alias: null, host: 'jump', port: null, user: null, auth: 'auto' as const, keyFile: null }],
+    };
+    const failed = await core.connections.test({
+      draft: { ...config, ssh: hops, preConnect: command('fail') },
+    });
+    expect(failed.steps.map((s) => [s.step, s.status, s.hop])).toEqual([
+      ['preConnect', 'error', undefined],
+      ['sshHop', 'skipped', 0],
+      ['tcp', 'skipped', undefined],
+      ['tls', 'skipped', undefined],
+      ['auth', 'skipped', undefined],
+      ['ready', 'skipped', undefined],
+    ]);
+  });
+});

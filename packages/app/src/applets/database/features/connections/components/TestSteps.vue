@@ -10,7 +10,8 @@ import { useShell } from '#app/shell/use-shell';
 import { formatDuration } from '../composables/format';
 
 // The steps of connections.test (WP 1.11 scope item 3): every SSH hop, TCP, TLS, auth and ready, each with its
-// status, duration and error, and a hint for the errors people can fix themselves.
+// status, duration and error, and a hint for the errors people can fix themselves. Database 1.x §7.1 adds the
+// pre-connect command first (its message: the program it found) and the startup SQL after auth (the statement count).
 const props = defineProps<{ result: TestResult | null; error: SuiteError | null }>();
 const ctx = useShell();
 const { t } = useI18n();
@@ -65,6 +66,12 @@ const hint = computed(() => (failure.value ? (HINTS[failure.value.code] ?? null)
             v-if="step.status === 'error'"
             class="text-destructive block font-mono text-xs whitespace-pre-wrap"
             >{{ step.error?.message ?? step.message ?? '' }}</span
+          >
+          <span
+            v-else-if="step.status === 'ok' && step.message"
+            class="text-muted-foreground block text-xs break-all"
+            :data-testid="`connections.test.step.${index}.message`"
+            >{{ step.message }}</span
           >
           <span v-else-if="step.status === 'skipped'" class="text-muted-foreground text-xs">
             {{ t('connections.test.status.skipped') }}</span

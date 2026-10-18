@@ -1,34 +1,14 @@
 import { execFile } from 'node:child_process';
-import { readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 import type { EngineId } from '@suite/contracts';
 
+import { realFileSystem, which, type ToolFileSystem } from '#core/util/which';
+
+export { realFileSystem, type ToolFileSystem };
+
 // Finding the engines' own tools (WP 2.5 item 5): the transfer.toolPaths setting, then PATH, then the common install
 // locations of each OS (Postgres.app, Homebrew, C:\Program Files\PostgreSQL\*\bin, MySQL and MariaDB installs).
-
-export interface ToolFileSystem {
-  isFile: (file: string) => boolean;
-  /** Entry names in `dir`; empty when it doesn't exist. */
-  list: (dir: string) => string[];
-}
-
-export const realFileSystem: ToolFileSystem = {
-  isFile: (file) => {
-    try {
-      return statSync(file).isFile();
-    } catch {
-      return false;
-    }
-  },
-  list: (dir) => {
-    try {
-      return readdirSync(dir);
-    } catch {
-      return [];
-    }
-  },
-};
 
 export interface ToolSearch {
   toolPaths: Record<string, string>;
@@ -110,15 +90,12 @@ export function commonLocations(
 export function locateTool(name: string, search: ToolSearch): string | null {
   const configured = search.toolPaths[name];
   if (configured && search.fs.isFile(configured)) return configured;
-  const windows = search.platform === 'win32';
-  const file = windows ? `${name}.exe` : name;
-  const join = (...parts: string[]) => (windows ? path.win32 : path.posix).join(...parts);
-  const pathDirs = (search.pathEnv ?? '').split(windows ? ';' : ':').filter(Boolean);
-  for (const dir of [...pathDirs, ...commonLocations(search.platform, search.fs, search.programFiles)]) {
-    const candidate = join(dir, file);
-    if (search.fs.isFile(candidate)) return candidate;
-  }
-  return null;
+  return which(name, {
+    pathEnv: search.pathEnv,
+    platform: search.platform,
+    fs: search.fs,
+    extraDirs: commonLocations(search.platform, search.fs, search.programFiles),
+  });
 }
 
 /** A tool's `--version` line and its major version. */

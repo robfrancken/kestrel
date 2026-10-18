@@ -75,6 +75,8 @@ export interface EditStore {
   readonly canRedo: ShallowRef<boolean>;
   /** The owner's columns, as given. */
   columns(): readonly EditColumn[];
+  /** Rows in the source, as the owner gives them; inserted rows are numbered from here. */
+  rowCount(): number;
   edit(row: number, column: string, value: EditValue): void;
   /** Several cells as one undo step. */
   editMany(cells: (CellRef & { value: EditValue })[]): void;
@@ -218,7 +220,10 @@ export function createEditStore(options: EditStoreOptions): EditStore {
     const source = current.originals.get(row) ?? options.row(row);
     if (!source) return undefined;
     const staged = current.updates.get(row);
-    return new Map(columns.map((c, i) => [c.key, staged?.get(c.key) ?? source[i] ?? null]));
+    // `has`, not `??`: a staged NULL is a value.
+    return new Map(
+      columns.map((c, i) => [c.key, staged?.has(c.key) ? (staged.get(c.key) ?? null) : (source[i] ?? null)]),
+    );
   }
 
   const store: EditStore = {
@@ -227,6 +232,7 @@ export function createEditStore(options: EditStoreOptions): EditStore {
     canUndo,
     canRedo,
     columns: () => options.columns(),
+    rowCount: () => options.rowCount(),
     edit(row, column, value) {
       commit(withCells(current, [{ row, column, value }]));
     },

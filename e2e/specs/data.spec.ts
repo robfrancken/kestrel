@@ -11,8 +11,9 @@ import { sqliteConnection } from '../seed/connections';
 import { loadFixture, querySql, runSql } from '../seed/fixtures';
 import { newQuery, openSaved, recordClipboard, stubFileDialogs } from './helpers';
 
-// The data grid and table browsing (00 §4 DATA-1…11): pagination, sorting, the filter builder, column layout,
-// staged editing, foreign keys, row detail, copy formats, faithful values and read-only tables.
+// The data grid and table browsing (00 §4 DATA-1…15): pagination, sorting, the filter builder, column layout,
+// staged editing, foreign keys, bulk edit, paste as new rows, row detail, copy formats, faithful values and
+// read-only tables.
 
 /** 2,500 numbered rows, for paging and sorting. */
 const NUMBERS = [
@@ -363,6 +364,166 @@ test.describe('foreign keys on MySQL', () => {
       await expect(shell.activeTab()).toContainText('suite_customers');
       await tableBrowser.expectOpen();
       await expect.poll(() => grid.cellText(0, 'name')).toBe('Grace');
+    },
+  );
+});
+
+/** 15 tasks: `title` is unique, `status` starts open (database 1.x §4, DATA-14). */
+const TASKS = {
+  sqlite: [
+    `CREATE TABLE suite_tasks (id INTEGER PRIMARY KEY, title TEXT NOT NULL UNIQUE, status TEXT NOT NULL DEFAULT 'open')`,
+    `INSERT INTO suite_tasks (id, title)
+     WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM s WHERE i < 15) SELECT i, 'task ' || i FROM s`,
+  ].join(';\n'),
+  postgres: [
+    `CREATE TABLE suite_tasks (id SERIAL PRIMARY KEY, title TEXT NOT NULL UNIQUE, status TEXT NOT NULL DEFAULT 'open')`,
+    `INSERT INTO suite_tasks (title) SELECT 'task ' || i FROM generate_series(1, 15) AS i`,
+  ].join(';\n'),
+};
+
+/**
+ * Selects 12 rows, edits them together in row detail (Edit 12 rows…), reviews 12 UPDATEs, commits and reads them back
+ * (DATA-14). The unique column is read-only there.
+ */
+async function bulkEditTasks(page: Page, core: CoreClient, connectionId: string): Promise<void> {
+  const { explorer, tableBrowser, grid, editsReview, rowDetail } = pagesFor(page);
+  await explorer.open('suite_tasks');
+  await tableBrowser.expectOpen();
+  await grid.waitForRows();
+  await grid.selectRows(0, 11, 'status');
+  await grid.menuAtActive('row.bulkEdit');
+  await expect(rowDetail.bulkCount()).toHaveText('Editing 12 rows');
+  await expect(tableBrowser.rowField('title', 'unique')).toHaveText('unique: one value per row');
+  await expect(tableBrowser.rowField('title', 'value')).toHaveAttribute('readonly', '');
+  await rowDetail.setText('status', 'done');
+  await expect(tableBrowser.pending).toHaveText('12 changes');
+
+  await tableBrowser.review();
+  const statements = await editsReview.statementTexts();
+  expect(statements).toHaveLength(12);
+  for (const statement of statements) expect(statement).toMatch(/^UPDATE .*suite_tasks.*status.*WHERE .*id/);
+  await editsReview.commit();
+  await expect(tableBrowser.pending).toBeHidden();
+  // count(*) is a bigint on Postgres: compare as text.
+  const counts = await querySql(
+    core,
+    connectionId,
+    'SELECT status, count(*) FROM suite_tasks GROUP BY status ORDER BY status',
+  );
+  expect(counts.map((row) => row.map(String))).toEqual([
+    ['done', '12'],
+    ['open', '3'],
+  ]);
+}
+
+test(
+  'bulk edit 12 selected rows in row detail and commit, on SQLite',
+  { tag: ['@DATA-14'] },
+  async ({ page, core, dataDir }) => {
+    const connection = await sqliteConnection(core, dataDir, { name: 'shop' });
+    await runSql(core, connection.id, TASKS.sqlite);
+    await reloadApp(page);
+    await openSaved(page, 'shop');
+    await bulkEditTasks(page, core, connection.id);
+  },
+);
+
+test.describe('bulk edit on Postgres', () => {
+  test.use({ requires: ['postgres'] });
+
+  test(
+    'bulk edit 12 selected rows in row detail and commit',
+    { tag: ['@DATA-14'] },
+    async ({ page, core, databases }) => {
+      const db = await databases.create('postgres');
+      await runSql(core, db.connection.id, TASKS.postgres);
+      await reloadApp(page);
+      await openSaved(page, db.connection.name);
+      await bulkEditTasks(page, core, db.connection.id);
+    },
+  );
+});
+
+/** Puts `text` on the (recorded) clipboard, as a copy from a spreadsheet would. */
+async function copyText(page: Page, text: string): Promise<void> {
+  await recordClipboard(page);
+  await page.evaluate((value) => navigator.clipboard.writeText(value), text);
+}
+
+test(
+  'paste 25 rows as new rows on SQLite: the database assigns the keys',
+  { tag: ['@DATA-15'] },
+  async ({ page, core, dataDir }) => {
+    const connection = await openNumbers(page, core, dataDir);
+    const { tableBrowser, grid, editsReview, pasteRows } = pagesFor(page);
+    // No header, one column fewer than the grid: id (the rowid) is left to the database.
+    const lines = Array.from({ length: 25 }, (_, i) => `${i % 7}\tpasted ${i + 1}\tnew`);
+    await copyText(page, `${lines.join('\n')}\n`);
+    await pasteRows.open(grid.viewport);
+    await expect(pasteRows.title).toHaveText('Paste 25 rows into suite_numbers');
+    await expect(pasteRows.mapping(0)).toHaveValue('n');
+    await expect(pasteRows.add).toHaveText('Add 25 rows');
+    await pasteRows.accept();
+    await expect(tableBrowser.pending).toHaveText('25 changes');
+
+    await tableBrowser.review();
+    const statements = await editsReview.statementTexts();
+    expect(statements).toHaveLength(25);
+    for (const statement of statements) {
+      expect(statement).toMatch(/^INSERT INTO .*suite_numbers/);
+      expect(statement).not.toMatch(/"id"/);
+    }
+    await editsReview.commit();
+    await expect(tableBrowser.pending).toBeHidden();
+    expect(
+      await querySql(
+        core,
+        connection.id,
+        "SELECT count(*), min(id), max(id) FROM suite_numbers WHERE label LIKE 'pasted %'",
+      ),
+    ).toEqual([[25, 2501, 2525]]);
+  },
+);
+
+test.describe('paste as new rows on MySQL', () => {
+  test.use({ requires: ['mysql'] });
+
+  test(
+    'paste 25 rows with a header as new rows: AUTO_INCREMENT assigns the keys',
+    { tag: ['@DATA-15'] },
+    async ({ page, core, databases }) => {
+      const db = await databases.create('mysql');
+      await runSql(
+        core,
+        db.connection.id,
+        `CREATE TABLE suite_items (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(100) NOT NULL,
+           qty INT NOT NULL DEFAULT 0);
+         INSERT INTO suite_items (name, qty) VALUES ('first', 1), ('second', 2)`,
+      );
+      await reloadApp(page);
+      await openSaved(page, db.connection.name);
+      const { explorer, tableBrowser, grid, editsReview, pasteRows } = pagesFor(page);
+      await explorer.open('suite_items');
+      await tableBrowser.expectOpen();
+      await grid.waitForRows();
+      const lines = Array.from({ length: 25 }, (_, i) => `Item ${i + 1}\t${i}`);
+      await copyText(page, ['name\tqty', ...lines].join('\n'));
+      await pasteRows.open(grid.viewport);
+      await expect(pasteRows.title).toHaveText('Paste 25 rows into suite_items');
+      await expect(pasteRows.mapping(0)).toHaveValue('name');
+      await expect(pasteRows.mapping(1)).toHaveValue('qty');
+      await pasteRows.accept();
+      await expect(tableBrowser.pending).toHaveText('25 changes');
+      await tableBrowser.review();
+      expect(await editsReview.statementTexts()).toHaveLength(25);
+      await editsReview.commit();
+      await expect(tableBrowser.pending).toBeHidden();
+      const keys = await querySql(
+        core,
+        db.connection.id,
+        "SELECT count(*), min(id), max(id) FROM suite_items WHERE name LIKE 'Item %'",
+      );
+      expect(keys.map((row) => row.map(String))).toEqual([['25', '3', '27']]);
     },
   );
 });

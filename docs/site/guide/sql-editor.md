@@ -39,6 +39,18 @@ Hold <kbd>⌥</kbd> (Alt on Windows and Linux) and click to add more cursors. **
 
 You can change every shortcut in Settings. The [keyboard shortcuts page](../shortcuts.md) lists the defaults.
 
+## Vim mode
+
+To edit with Vim's keys, choose **Vim** in **Settings → Editor → Key bindings**. Open query tabs switch at once, and your text, cursor and undo history stay as they were. Choose **Default** to switch back. Other places that show SQL, such as dialogs and the connection form, keep the default keys, so <kbd>Esc</kbd> and <kbd>Enter</kbd> still answer the dialog.
+
+- **Modes.** Normal, insert and visual modes, with motions, operators, counts, registers, marks, macros, `/` and `?` search, `.` to repeat, and `u` and <kbd>Ctrl+R</kbd> to undo and redo. A status line under the editor shows the mode and the keys typed so far, and screen readers announce it.
+- **Commands.** `:w` saves the tab, as <kbd>⌘S</kbd> or <kbd>Ctrl+S</kbd> does: a tab opened from a saved query updates it, and a new tab asks for a name. `:q` closes the tab, asking first when it needs to (an open transaction, for example). `:wq` and `:x` save, then close the tab once the save went through. No command runs a program or opens a file.
+- **Clipboard.** The `+` and `*` registers are the system clipboard: `"+yy` copies the line and `"+p` pastes. Plain `y` and `p` use Vim's own register and leave the clipboard alone.
+- **{brand}'s shortcuts keep working in every mode.** A key bound to one of {brand}'s commands goes to {brand}: on Windows and Linux, <kbd>Ctrl+W</kbd> still closes the tab and <kbd>Ctrl+T</kbd> still opens one. Every other key goes to Vim, the editor's own shortcuts included (<kbd>Ctrl+F</kbd> and <kbd>Ctrl+D</kbd> page and scroll). Run, Run all and Format keep their keys in every mode.
+- **Windows and Linux.** <kbd>Ctrl+C</kbd>, <kbd>Ctrl+X</kbd> and <kbd>Ctrl+V</kbd> stay copy, cut and paste, so visual block mode is <kbd>Ctrl+Q</kbd>. To give a key such as <kbd>Ctrl+B</kbd> (page up) to Vim, remove the shortcut of the command that uses it (**Toggle sidebar**) in **Settings → Keyboard shortcuts**.
+- **macOS.** {brand}'s shortcuts use <kbd>⌘</kbd> and Vim's use <kbd>Ctrl</kbd>, so they don't clash; <kbd>Ctrl+V</kbd> starts visual block mode.
+- **Leaving the editor from the keyboard.** <kbd>Ctrl+M</kbd> (<kbd>⇧⌥M</kbd> on macOS) switches <kbd>Tab</kbd> between indenting and moving the focus out of the editor, in every mode.
+
 ## Run queries
 
 | Action                                            | macOS          | Windows and Linux           |
