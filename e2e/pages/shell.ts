@@ -302,6 +302,11 @@ export class Shell {
     return text === undefined ? entries : entries.filter({ hasText: text });
   }
 
+  /** Shows only the console entries of one origin (`editor`, `app`, `startup`…); '' shows every origin. */
+  async filterConsole(origin: string): Promise<void> {
+    await this.page.getByTestId('console-log.filter.origin').selectOption(origin);
+  }
+
   /** An action of the result toolbar on screen, by its command id (`transfer.export`…). */
   resultAction(commandId: string): Locator {
     return this.queryTab()

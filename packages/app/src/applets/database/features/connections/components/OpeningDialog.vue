@@ -13,12 +13,13 @@ import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import { useShell } from '#app/shell/use-shell';
+import { cancelOpening } from '../composables/open';
 import { useOtherDialogOpen } from '../composables/other-dialog';
 import { usePromptsStore } from '../composables/prompts';
 import { useConnectionsUiStore } from '../stores/ui';
 
 // Progress while a connection opens (from `connection.state`), and the error with retry and edit actions
-// (WP 1.11 scope item 4).
+// (WP 1.11 scope item 4). Cancel, or closing the dialog, stops the open (database 1.x §7.1).
 const ui = useConnectionsUiStore();
 // A prompt the open is waiting for shows instead of the progress.
 const prompts = usePromptsStore();
@@ -38,6 +39,12 @@ function manageKnownHosts(): void {
   void ctx.commands.execute('connections.manageKnownHosts');
 }
 
+/** Closing the progress stops the open; closing an error only dismisses it. */
+function dismiss(): void {
+  if (ui.opening?.error) ui.opening = null;
+  else void cancelOpening(ctx);
+}
+
 function edit(): void {
   const id = ui.opening?.connectionId;
   ui.opening = null;
@@ -48,7 +55,7 @@ function edit(): void {
 <template>
   <CommonDialog
     :open="ui.opening !== null && prompts.current === null && !(ui.opening.background && otherDialog)"
-    @update:open="(open: boolean) => !open && (ui.opening = null)"
+    @update:open="(open: boolean) => !open && dismiss()"
   >
     <CommonDialogContent v-if="ui.opening" class="sm:max-w-md" data-testid="connections.opening">
       <CommonDialogHeader>
@@ -88,7 +95,15 @@ function edit(): void {
           >{{ t('connections.command.manageKnownHosts') }}</CommonButton
         >
       </div>
-      <CommonDialogFooter v-if="ui.opening.error">
+      <CommonDialogFooter v-if="!ui.opening.error">
+        <CommonButton
+          variant="outline"
+          data-testid="connections.opening.cancel"
+          @click="cancelOpening(ctx)"
+          >{{ t('connections.opening.cancel') }}</CommonButton
+        >
+      </CommonDialogFooter>
+      <CommonDialogFooter v-else>
         <CommonButton variant="outline" data-testid="connections.opening.edit" @click="edit">{{
           t('connections.opening.edit')
         }}</CommonButton>

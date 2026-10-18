@@ -1,13 +1,15 @@
-import type {
-  ConnectionConfig,
-  ConnectionDraft,
-  ConnectionFieldSpec,
-  DriverInfo,
-  SecretKey,
-  SecretPolicy,
-  SshConfigHost,
-  SshHop,
-  SslConfig,
+import {
+  PRE_CONNECT_LIMITS,
+  type ConnectionConfig,
+  type ConnectionDraft,
+  type ConnectionFieldSpec,
+  type DriverInfo,
+  type PreConnectCommand,
+  type SecretKey,
+  type SecretPolicy,
+  type SshConfigHost,
+  type SshHop,
+  type SslConfig,
 } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import { defineStore } from 'pinia';
@@ -54,6 +56,33 @@ function defaultOptions(driver: DriverInfo): Record<string, string> {
 
 const usesTls = (driver: DriverInfo): boolean => driver.defaultPort !== null;
 
+/** Whether the engine signs in with a password (SQLite doesn't): only then can a command's output provide one. */
+export const takesPassword = (driver: DriverInfo | null): boolean =>
+  driver?.fields.some((field) => field.kind === 'password') ?? false;
+
+/** A pre-connect environment variable as the form shows it: names may be blank or invalid while typed. */
+export interface EnvRow {
+  name: string;
+  value: string;
+}
+
+export const envRowsOf = (command: PreConnectCommand | null | undefined): EnvRow[] =>
+  Object.entries(command?.env ?? {}).map(([name, value]) => ({ name, value }));
+
+/** What the rows store: named rows only (the form refuses a repeated name). */
+const envOf = (rows: readonly EnvRow[]): Record<string, string> =>
+  Object.fromEntries(rows.filter((row) => row.name !== '').map((row) => [row.name, row.value]));
+
+/** A new pre-connect command (database 1.x §7.1): its output is the password where the engine takes one. */
+export const blankPreConnect = (driver: DriverInfo | null): PreConnectCommand => ({
+  command: '',
+  args: [],
+  env: {},
+  cwd: null,
+  output: takesPassword(driver) ? 'password' : 'none',
+  timeoutSeconds: PRE_CONNECT_LIMITS.timeoutDefault,
+});
+
 export function blankDraft(driver: DriverInfo, groupId: string | null = null): FormDraft {
   return {
     name: '',
@@ -72,6 +101,8 @@ export function blankDraft(driver: DriverInfo, groupId: string | null = null): F
     ssh: null,
     options: defaultOptions(driver),
     secretPolicy: {},
+    startupSql: null,
+    preConnect: null,
   };
 }
 
@@ -94,14 +125,27 @@ export function draftFromConfig(config: ConnectionConfig): FormDraft {
     ssh: copy.ssh,
     options: copy.options,
     secretPolicy: copy.secretPolicy,
+    // Saving replaces the stored connection, so both travel with every edit (database 1.x §7.2).
+    startupSql: copy.startupSql ?? null,
+    preConnect: copy.preConnect ?? null,
   };
 }
 
-/** Switches engines, keeping what carries over (name, identity, host, user) and resetting engine defaults. */
+/** The draft as connections.save and .test take it: blank startup SQL is none. */
+export function sendable(draft: FormDraft): FormDraft {
+  return { ...draft, startupSql: draft.startupSql?.trim() ? draft.startupSql : null };
+}
+
+/**
+ * Switches engines, keeping what carries over (name, identity, host, user, startup SQL, the pre-connect command) and
+ * resetting engine defaults. An engine without a password can't take one from the command (§7.1).
+ */
 export function withEngine(draft: FormDraft, from: DriverInfo | null, to: DriverInfo): FormDraft {
   const portWasDefault = draft.port === null || draft.port === from?.defaultPort;
+  const command = draft.preConnect;
   return {
     ...draft,
+    preConnect: command && !takesPassword(to) ? { ...command, output: 'none' } : (command ?? null),
     engine: to.engine,
     port: portWasDefault ? to.defaultPort : draft.port,
     options: defaultOptions(to),
@@ -144,6 +188,10 @@ export const useConnectionDraftStore = defineStore('connections.draft', () => {
   const sshHosts = shallowRef<SshConfigHost[]>([]);
   /** For each hop on screen, its index when the form opened (null = added since): stored hop secrets follow it. */
   const hopOrigins = ref<(number | null)[]>([]);
+  /** The pre-connect command's variables on screen; the draft's `env` follows them. */
+  const envRows = ref<EnvRow[]>([]);
+  /** The command's output signs in, so the password field has nothing to do (§7.1). */
+  const passwordFromCommand = computed(() => (draft.value?.preConnect?.output ?? 'none') !== 'none');
 
   async function start(core: CoreClient, request: FormRequest): Promise<void> {
     draft.value = null;
@@ -161,6 +209,7 @@ export const useConnectionDraftStore = defineStore('connections.draft', () => {
       original.value = config;
       draft.value = draftFromConfig(config);
       hopOrigins.value = (config.ssh?.hops ?? []).map((_, i) => i);
+      envRows.value = envRowsOf(config.preConnect);
       return;
     }
     const engine = request.initial?.engine;
@@ -181,6 +230,7 @@ export const useConnectionDraftStore = defineStore('connections.draft', () => {
       options: { ...blank.options, ...initial.options },
     };
     hopOrigins.value = (draft.value.ssh?.hops ?? []).map(() => null);
+    envRows.value = envRowsOf(draft.value.preConnect);
   }
 
   const policyOf = (key: SecretKey): SecretPolicy =>
@@ -229,6 +279,26 @@ export const useConnectionDraftStore = defineStore('connections.draft', () => {
   const setSsh = (on: boolean): number[] =>
     on ? (hopCount() === 0 ? permute([-1]) : identity()) : permute([]);
 
+  /** Turns the pre-connect command on (a blank one) or off (none). */
+  function setPreConnect(on: boolean): void {
+    if (!draft.value) return;
+    draft.value.preConnect = on ? (draft.value.preConnect ?? blankPreConnect(driver.value)) : null;
+    envRows.value = envRowsOf(draft.value.preConnect);
+  }
+
+  /** Changes the variable rows and writes the draft's `env` from them. */
+  function editEnv(change: (rows: EnvRow[]) => EnvRow[]): void {
+    const command = draft.value?.preConnect;
+    if (!command) return;
+    envRows.value = change(envRows.value.map((row) => ({ ...row })));
+    command.env = envOf(envRows.value);
+  }
+  const addEnv = (): void =>
+    editEnv((rows) => (rows.length >= PRE_CONNECT_LIMITS.env ? rows : [...rows, { name: '', value: '' }]));
+  const removeEnv = (index: number): void => editEnv((rows) => rows.filter((_, i) => i !== index));
+  const setEnv = (index: number, patch: Partial<EnvRow>): void =>
+    editEnv((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+
   function setEngine(engine: string): void {
     const to = drivers.value.find((d) => d.engine === engine);
     if (!draft.value || !to) return;
@@ -239,6 +309,7 @@ export const useConnectionDraftStore = defineStore('connections.draft', () => {
     draft.value = null;
     original.value = null;
     hopOrigins.value = [];
+    envRows.value = [];
   }
 
   return {
@@ -249,6 +320,8 @@ export const useConnectionDraftStore = defineStore('connections.draft', () => {
     weak,
     sshHosts,
     hopOrigins,
+    envRows,
+    passwordFromCommand,
     start,
     setEngine,
     reset,
@@ -259,5 +332,9 @@ export const useConnectionDraftStore = defineStore('connections.draft', () => {
     removeHop,
     moveHop,
     setSsh,
+    setPreConnect,
+    addEnv,
+    removeEnv,
+    setEnv,
   };
 });

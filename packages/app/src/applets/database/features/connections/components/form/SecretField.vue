@@ -9,7 +9,7 @@ import {
   CommonNativeSelectOption,
 } from '@suite/ui-kit';
 import { X } from '@lucide/vue';
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useSecretBag } from '#app/applets/database/features/connections/composables/secrets';
@@ -17,7 +17,8 @@ import { useConnectionDraftStore } from '#app/applets/database/features/connecti
 
 // A write-only secret (WP 1.11 scope item 2, Review Focus 1). A stored value shows only as a "saved" placeholder:
 // typing replaces it, the clear button deletes it, and leaving it alone keeps it. What the user types goes to the
-// form's secret bag, never into reactive state; the input is uncontrolled.
+// form's secret bag, never into reactive state; the input is uncontrolled. While the pre-connect command's output is
+// the password, the database password is disabled and a stored one is kept, unused (database 1.x §7.1).
 const props = defineProps<{ secretKey: SecretKey; label: string }>();
 const store = useConnectionDraftStore();
 const bag = useSecretBag();
@@ -28,16 +29,29 @@ const testId = computed(() => `connections.form.secret.${props.secretKey}`);
 const status = computed(() => bag.status[props.secretKey]);
 const saved = computed(() => store.isStored(props.secretKey) && status.value === undefined);
 const policy = computed(() => store.policyOf(props.secretKey));
+const provided = computed(() => props.secretKey === 'dbPassword' && store.passwordFromCommand);
 const placeholder = computed(() =>
-  policy.value === 'ask'
-    ? t('connections.secret.asked')
-    : status.value === 'typed'
-      ? t('connections.secret.entered')
-      : status.value === 'cleared'
-        ? t('connections.secret.cleared')
-        : saved.value
-          ? t('connections.secret.saved')
-          : '',
+  provided.value
+    ? t('connections.preConnect.provided')
+    : policy.value === 'ask'
+      ? t('connections.secret.asked')
+      : status.value === 'typed'
+        ? t('connections.secret.entered')
+        : status.value === 'cleared'
+          ? t('connections.secret.cleared')
+          : saved.value
+            ? t('connections.secret.saved')
+            : '',
+);
+
+// While the command provides the password, a pending change to it (typed, or a clear) is dropped: the stored one is
+// kept, unused (§7.1).
+watch(
+  provided,
+  (on) => {
+    if (on && status.value !== undefined) bag.forget(props.secretKey);
+  },
+  { immediate: true },
 );
 
 function onInput(event: Event): void {
@@ -66,13 +80,13 @@ function setPolicy(event: Event): void {
         type="password"
         autocomplete="new-password"
         class="flex-1"
-        :disabled="policy === 'ask'"
+        :disabled="policy === 'ask' || provided"
         :placeholder="placeholder"
         :data-testid="testId"
         @input="onInput"
       />
       <CommonButton
-        v-if="saved || status !== undefined"
+        v-if="!provided && (saved || status !== undefined)"
         type="button"
         variant="ghost"
         size="icon-sm"
@@ -84,6 +98,7 @@ function setPolicy(event: Event): void {
       </CommonButton>
       <CommonNativeSelect
         :model-value="policy"
+        :disabled="provided"
         :aria-label="t('connections.secret.policy')"
         :data-testid="`${testId}.policy`"
         @change="setPolicy"

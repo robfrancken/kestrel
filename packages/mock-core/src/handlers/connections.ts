@@ -7,9 +7,11 @@ import {
   type ExternalSource,
   type SecretKey,
 } from '@suite/contracts';
+import { startupProblems } from '@suite/sql-tools';
 
 import { FIXTURE_EXTERNAL } from '../fixtures/connections';
 import { driverInfo } from '../fixtures/drivers';
+import { asMockEngine, sqlDialect } from '../fixtures/engines';
 import { closeConnection, openConnection, testConnection } from '../runtime/connections';
 import { defineMockHandlers } from '../runtime/define';
 import type { MockState } from '../runtime/state';
@@ -28,6 +30,14 @@ function saveDraft(mock: MockState, draft: ConnectionDraft): ConnectionConfig {
   if (draft.id !== undefined && !existing) throw suiteError('NOT_FOUND', `Connection ${draft.id} not found`);
   if (draft.groupId !== null && !mock.groups.has(draft.groupId))
     throw suiteError('INVALID_INPUT', `Group ${draft.groupId} not found`);
+  if (draft.startupSql?.trim()) {
+    // Like the core: session settings and reads only (database 1.x §7.3). The pre-connect rules that need the OS are the core's.
+    const problems = startupProblems(draft.startupSql, sqlDialect(asMockEngine(draft.engine)));
+    if (problems.length > 0)
+      throw suiteError('INVALID_INPUT', 'Startup SQL may only change session settings or read', {
+        data: { field: 'startupSql', problems },
+      });
+  }
   const { secrets, order } = draft;
   const fields = omit(draft, 'secrets', 'id', 'order');
   const stored = new Set<SecretKey>(existing?.storedSecrets ?? []);
@@ -92,9 +102,14 @@ export default defineMockHandlers({
       if (connection) Object.assign(connection, { groupId, order });
     }
   },
-  'connections.parseUrl': ({ url }) => parseConnectionUrl(url),
+  'connections.parseUrl': ({ url }) => {
+    const parsed = parseConnectionUrl(url);
+    return { ...parsed, draft: omit(parsed.draft, 'startupSql', 'preConnect') };
+  },
   'connections.exportFile': ({ ids, filePath }, { mock }) => {
-    const connections = ids.map((id) => omit(mock.connection(id), 'storedSecrets'));
+    const connections = ids.map((id) =>
+      omit(mock.connection(id), 'storedSecrets', 'startupSql', 'preConnect'),
+    );
     mock.files.set(filePath, JSON.stringify({ format: EXPORT_FORMAT, version: 1, connections }, null, 2));
     return { count: connections.length };
   },
@@ -121,7 +136,17 @@ export default defineMockHandlers({
         });
         continue;
       }
-      const draft = omit(config.data, 'id', 'order', 'createdAt', 'updatedAt', 'lastUsedAt');
+      // Neither startup SQL nor a pre-connect command is importable (database 1.x §7.3).
+      const draft = omit(
+        config.data,
+        'id',
+        'order',
+        'createdAt',
+        'updatedAt',
+        'lastUsedAt',
+        'startupSql',
+        'preConnect',
+      );
       try {
         imported.push(
           saveDraft(mock, {
@@ -157,7 +182,12 @@ export default defineMockHandlers({
     const found = FIXTURE_EXTERNAL[source];
     if (found.path === null)
       throw suiteError('NOT_FOUND', `No ${source} connections were found on this computer`);
-    return { candidates: structuredClone(found.candidates) };
+    return {
+      candidates: structuredClone(found.candidates).map((c) => ({
+        ...c,
+        draft: omit(c.draft, 'startupSql', 'preConnect'),
+      })),
+    };
   },
   'connections.external.import': ({ items, groupId }, { mock }) => {
     if (groupId !== null && !mock.groups.has(groupId))
@@ -208,7 +238,7 @@ export default defineMockHandlers({
       }
       try {
         const name = uniqueName(taken, draft.name);
-        const fields = omit(draft, 'id', 'order');
+        const fields = omit(draft, 'id', 'order', 'startupSql', 'preConnect');
         imported.push(saveDraft(mock, { ...fields, name, groupId: groupId ?? root(source) }).id);
         taken.add(name);
       } catch (error) {
