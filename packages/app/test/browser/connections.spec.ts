@@ -1,6 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
-import { leaveHome, type MockApp, openApp, runFromPalette, startMockApp } from './_harness';
+import { leaveHome, type MockApp, openApp, runFromPalette, test } from './_harness';
 
 // WP 1.11 acceptance criteria 1, 6 and 7, keyboard only: focus moves with locator.focus() or keys, and actions run
 // with Enter, Space or the tree's own keys; nothing is clicked. Light and dark screenshots go to test-results/.
@@ -9,11 +9,8 @@ import { leaveHome, type MockApp, openApp, runFromPalette, startMockApp } from '
 test.describe.configure({ timeout: 180_000 });
 
 let app: MockApp;
-test.beforeAll(async () => {
-  app = await startMockApp();
-});
-test.afterAll(async () => {
-  await app.close();
+test.beforeAll(({ mockApp }) => {
+  app = mockApp;
 });
 
 const PROD_EU = '0191f0a0-0000-7000-8000-000000000001';

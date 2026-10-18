@@ -1,6 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
-import { openApp, runFromPalette, startMockApp, type MockApp } from './_harness';
+import { openApp, runFromPalette, test, type MockApp } from './_harness';
 import {
   cell,
   openConnection,
@@ -18,11 +18,8 @@ import {
 test.describe.configure({ timeout: 180_000 });
 
 let app: MockApp;
-test.beforeAll(async () => {
-  app = await startMockApp();
-});
-test.afterAll(async () => {
-  await app.close();
+test.beforeAll(({ mockApp }) => {
+  app = mockApp;
 });
 
 interface Scene {

@@ -1,9 +1,9 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { brand } from '@suite/brand';
 import type { Settings } from '@suite/contracts';
 
-import { openApp, runFromPalette, startMockApp, type MockApp } from './_harness';
+import { openApp, runFromPalette, test, type MockApp } from './_harness';
 import { LOCAL_SQLITE, openTable } from './a11y/screens';
 
 // Home (home design §2–§4, approved canvas): the start screen with its contributed sections, its first run, hover
@@ -11,11 +11,8 @@ import { LOCAL_SQLITE, openTable } from './a11y/screens';
 // soft. Screenshots of Home and the first run in both themes go to test-results/.
 
 let app: MockApp;
-test.beforeAll(async () => {
-  app = await startMockApp();
-});
-test.afterAll(async () => {
-  await app.close();
+test.beforeAll(({ mockApp }) => {
+  app = mockApp;
 });
 
 const THEMES = [

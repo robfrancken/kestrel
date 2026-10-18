@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 import {
   cssColor,
@@ -8,7 +8,7 @@ import {
   openApp,
   openPalette,
   runFromPalette,
-  startMockApp,
+  test,
 } from './_harness';
 import { openConnection, openSqlite, openTable, PROD_EU } from './a11y/screens';
 
@@ -16,11 +16,8 @@ import { openConnection, openSqlite, openTable, PROD_EU } from './a11y/screens';
 // Light and dark screenshots go to test-results/, which CI uploads.
 
 let app: MockApp;
-test.beforeAll(async () => {
-  app = await startMockApp();
-});
-test.afterAll(async () => {
-  await app.close();
+test.beforeAll(({ mockApp }) => {
+  app = mockApp;
 });
 
 test('loads mock mode, runs commands from the palette, and switches theme', async ({ page }, testInfo) => {
