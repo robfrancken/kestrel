@@ -50,7 +50,7 @@ const drag = async (
 };
 
 describe('the tree', () => {
-  it('lists saved connections in their groups with engine, environment, color, host/database and last used', async () => {
+  it('lists saved connections in their groups with engine, environment, where and last used', async () => {
     app = await mountConnections();
     expect(visibleRows()).toEqual([
       GROUP_IDS.shop,
@@ -63,12 +63,11 @@ describe('the tree', () => {
     const row = byTestId(`connections.tree.row.${prodEu}`);
     expect(row?.getAttribute('role')).toBe('treeitem');
     expect(row?.getAttribute('aria-level')).toBe('2');
-    expect(row?.querySelector('[data-testid="shared.engineIcon.postgres"]')).not.toBeNull();
+    expect(row?.querySelector('[data-testid="connections.tree.engine"]')?.textContent).toBe('PG');
     expect(row?.textContent).toContain('prod-eu');
     expect(row?.textContent).toContain('Production');
-    expect(row?.querySelector('[data-testid="shared.connectionColorDot"]')).not.toBeNull();
     expect(row?.querySelector('[data-testid="connections.tree.target"]')?.textContent).toBe(
-      'db-eu-private.internal/shop',
+      'shop_ro@db-eu-private.internal:5432 via bastion-eu',
     );
     expect(row?.querySelector('[data-testid="connections.tree.lastUsed"]')?.textContent).not.toBe('');
     expect(
@@ -125,14 +124,14 @@ describe('the tree', () => {
     expect(byTestId('connections.tree.noMatches')).not.toBeNull();
   });
 
-  it('has a search box one row tall (31 / 36 px with the density)', async () => {
+  it('has a search box whose height follows the density', async () => {
     app = await mountConnections();
     const search = await waitFor('connections.welcome.search');
-    expect(search.className).toContain('h-[var(--suite-row-height)]');
+    expect(search.className).toContain('h-[calc(var(--suite-row-height)+7px)]');
     expect(search.className).not.toMatch(/\bh-\[\d/);
   });
 
-  it('shows recently used connections in a strip, newest first', async () => {
+  it('shows recently used connections as cards', async () => {
     app = await mountConnections();
     const strip = await waitFor('connections.recent');
     expect(strip.querySelector(`[data-testid="connections.recent.${prodEu}"]`)).not.toBeNull();
@@ -271,14 +270,14 @@ describe('actions', () => {
 
   it('exports connection files without secrets and imports them back', async () => {
     app = await mountConnections();
-    await click('connections.welcome.export');
+    await pickMenu('connections.welcome.more', 'connections.welcome.export');
     await type(await waitFor('shell.dialog.input'), '/tmp/all.json');
     await click('shell.dialog.confirm');
     const text = app.mock.state.files.get('/tmp/all.json') ?? '';
     expect((JSON.parse(text) as { connections: unknown[] }).connections).toHaveLength(4);
     expect(text).not.toContain('storedSecrets');
 
-    await click('connections.welcome.import');
+    await pickMenu('connections.welcome.import', 'connections.welcome.importFile');
     await type(await waitFor('shell.dialog.input'), '/tmp/all.json');
     await click('shell.dialog.confirm');
     expect(app.mock.state.connections.size).toBe(8);
@@ -287,32 +286,6 @@ describe('actions', () => {
 });
 
 describe('contributions', () => {
-  it('shows "Import from other apps…" only when that command exists', async () => {
-    app = await mountConnections();
-    expect(byTestId('connections.welcome.action.connections.importExternal')).toBeNull();
-    app.unmount();
-    const ran: string[] = [];
-    app = await mountConnections({
-      extra: [
-        {
-          applet: 'database',
-          feature: defineFeature({
-            id: 'import-wizard',
-            commands: [
-              { id: 'connections.importExternal', title: 'x.wizard', run: () => void ran.push('wizard') },
-            ],
-          }),
-        },
-      ],
-      catalogs: [{ x: { wizard: 'Wizard' } }],
-    });
-    const action = await waitFor('connections.welcome.action.connections.importExternal');
-    expect(action.textContent).toContain('Import from other apps…');
-    action.click();
-    await settle();
-    expect(ran).toEqual(['wizard']);
-  });
-
   // WP 3.6, CONS-3: a failing contribution put its raw, untranslated error message in the toast's title.
   // CONS-16: the error itself goes in an ErrorBlock, in a dialog, not as a toast's plain text.
   it('reports a failing menu command with a localized title and the error in an ErrorBlock', async () => {
@@ -339,7 +312,7 @@ describe('contributions', () => {
     });
     const shown: unknown[] = [];
     app.shell.toasts.show = (toast) => void shown.push(toast);
-    await click('connections.welcome.action.extra.boom');
+    await pickMenu('connections.welcome.more', 'connections.welcome.action.extra.boom');
     await settle();
     expect(shown).toEqual([]);
     const dialog = await waitFor('shared.errorDialog');
@@ -375,26 +348,19 @@ describe('contributions', () => {
       ],
       catalogs: [{ x: { hello: 'Say hello', inspect: 'Inspect' } }],
     });
-    await click('connections.welcome.action.extra.hello');
+    await pickMenu('connections.welcome.more', 'connections.welcome.action.extra.hello');
     await pickMenu(`connections.tree.menu.${prodEu}`, 'connections.tree.menuItem.extra.inspect');
     expect(ran).toEqual(['hello', { id: prodEu }]);
   });
 });
 
-// Design-language D4: one primary action on the welcome view, and it runs connections.new.
+// Design-language D4: one primary action on the welcome view, and it runs connections.new (the first run's is in
+// start-page.test.ts).
 describe('the primary action', () => {
   const primaries = (): Element[] => primaryButtons(byTestId('connections.welcome'));
 
   it('is New connection when connections exist', async () => {
     app = await mountConnections();
     expect(primaries().map((b) => b.getAttribute('data-testid'))).toEqual(['connections.welcome.new']);
-  });
-
-  it('is the empty state action when there are none, and runs connections.new', async () => {
-    app = await mountConnections({ scenario: 'empty' });
-    expect(primaries().map((b) => b.getAttribute('data-testid'))).toEqual(['shared.emptyState.action']);
-    const ui = useConnectionsUiStore();
-    await click('shared.emptyState.action');
-    expect(ui.form).toMatchObject({ connectionId: null });
   });
 });

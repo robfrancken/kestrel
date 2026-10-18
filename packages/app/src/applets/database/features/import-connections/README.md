@@ -3,11 +3,12 @@
 Imports saved connections from TablePlus, DBeaver, Beekeeper Studio and Sequel Ace (WP 2.8, CONN-9). The core finds
 and parses the other apps' files (`packages/core/src/importers/`); this feature is the wizard around it.
 
-## Command
+## Commands
 
-| Id                           | What it does                                                                                       |
-| ---------------------------- | -------------------------------------------------------------------------------------------------- |
-| `connections.importExternal` | Opens the import wizard. The connections feature shows "Import from other apps…" when this exists. |
+| Id                           | What it does                                                                                                                                                                |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `connections.importExternal` | Opens the import wizard; `{ source }` opens it at that app's connections. The connections feature shows "Import from other apps…" when this exists.                         |
+| `importConnections.detect`   | Not in the palette. Returns the apps `connections.external.detect` checked, as `{ source, name, found, count }[]` with the app's name localized. The start page lists them. |
 
 ## The wizard
 

@@ -24,6 +24,8 @@ import SummaryStep from './steps/SummaryStep.vue';
 
 // The import wizard dialog (WP 2.8 item 5). Every control is a button, checkbox or select, so it works from the
 // keyboard alone: Tab moves, Space toggles, Enter activates, Escape cancels.
+// `startAt`: open at that app's connections (the start page's Import buttons).
+const props = defineProps<{ startAt?: ExternalSource }>();
 const emit = defineEmits<{ close: [] }>();
 const context = useWizardContext();
 const shell = context.feature;
@@ -40,7 +42,7 @@ const sourceName = computed(() =>
 const groups = shallowRef<ConnectionGroup[]>([]);
 
 onMounted(() => {
-  void wizard.load();
+  void wizard.load().then(() => (props.startAt === undefined ? undefined : wizard.choose(props.startAt)));
   void shell.core.connections.list().then((list) => (groups.value = list.groups));
 });
 

@@ -130,8 +130,8 @@ describe('environment and color (criterion 5)', () => {
     await settle();
     const row = byTestId(`connections.tree.row.${localSqlite}`);
     expect(row?.textContent).toContain('Staging');
-    // The dot's color is checked in the browser flow: happy-dom keeps a var() background once set.
-    expect(row?.querySelector('[data-testid="shared.connectionColorDot"]')).not.toBeNull();
+    // The pill's colors are checked in the browser flow: happy-dom keeps a var() background once set.
+    expect(row?.querySelector('[data-testid="shared.environmentBadge.staging"]')).not.toBeNull();
     await app.shell.commands.execute('connections.open', { connectionId: localSqlite });
     await settle();
     expect(document.documentElement.style.getPropertyValue('--accent-window')).toBe('#7c3aed');
