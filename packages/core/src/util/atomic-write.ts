@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
-import { chmod, lstat, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { access, chmod, lstat, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 
 import { suiteError } from '@suite/contracts';
 
@@ -25,8 +26,8 @@ async function writeTarget(
 
 /**
  * Writes to a temporary file next to the file, gives it the existing file's mode (or `mode` for a new file), then
- * renames it over: readers see the old or the new file, never half. The temp file is removed on failure. Throws
- * IO_ERROR "<what> could not be written (<errno>)" with `data.code`.
+ * renames it over: readers see the old or the new file, never half. A read-only file isn't replaced. The temp file is
+ * removed on failure. Throws IO_ERROR "<what> could not be written (<errno>)" with `data.code`.
  *
  * A symlink at `file` is replaced, unless `followLinks`: then its target is written and the link stays. Only writes
  * to a path the user chose ask for that (SQL files, exports); a file that came from a repo, such as project.json,
@@ -40,6 +41,8 @@ export async function writeAtomically(
   let temp: string | null = null;
   try {
     const target = await writeTarget(file, options.followLinks === true);
+    // The rename needs only the folder's write access: a read-only file would be replaced without a word.
+    if (target.mode !== undefined) await access(target.real, constants.W_OK);
     const mode = target.mode ?? options.mode;
     temp = `${target.real}.${randomBytes(6).toString('hex')}.tmp`;
     await writeFile(temp, data, mode === undefined ? { flag: 'wx' } : { flag: 'wx', mode });

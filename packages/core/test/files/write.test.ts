@@ -170,6 +170,19 @@ describe('sqlFiles write', () => {
     ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'notAFile' } });
   });
 
+  it.runIf(posix && process.getuid?.() !== 0)('fails with IO_ERROR on a read-only file (§6.5)', async () => {
+    const file = work('locked.sql');
+    writeFileSync(file, 'old');
+    chmodSync(file, 0o444);
+    const read = await files.read(file);
+    await expect(files.write({ ...read, text: 'new', expect: { hash: read.hash } })).rejects.toMatchObject({
+      code: 'IO_ERROR',
+      data: { code: 'EACCES' },
+    });
+    expect(readFileSync(file, 'utf8')).toBe('old');
+    expect(readdirSync(path.join(root, 'work'))).toEqual(['locked.sql']);
+  });
+
   it.runIf(posix && process.getuid?.() !== 0)(
     'fails with IO_ERROR and the code in a read-only folder, leaving no temp file',
     async () => {

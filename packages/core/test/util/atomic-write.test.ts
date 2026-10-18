@@ -99,6 +99,22 @@ describe('writeAtomically', () => {
     expect(readdirSync(root).sort()).toEqual(['orders.sql', 'real']);
   });
 
+  it.runIf(posix && process.getuid?.() !== 0)(
+    'refuses a read-only file, and leaves it as it was',
+    async () => {
+      const file = path.join(root, 'locked.sql');
+      writeFileSync(file, 'old');
+      chmodSync(file, 0o444);
+      await expect(writeAtomically(file, 'new', { what: 'locked.sql' })).rejects.toMatchObject({
+        code: 'IO_ERROR',
+        message: 'locked.sql could not be written (EACCES)',
+        data: { code: 'EACCES' },
+      });
+      expect(readFileSync(file, 'utf8')).toBe('old');
+      expect(readdirSync(root)).toEqual(['locked.sql']);
+    },
+  );
+
   it('removes the temp file when the rename fails, and reports the error code', async () => {
     const folder = path.join(root, 'taken');
     mkdirSync(folder);
