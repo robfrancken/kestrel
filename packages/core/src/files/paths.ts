@@ -37,8 +37,23 @@ async function realPathOf(target: string): Promise<string> {
 }
 
 /**
+ * Whether `real` is in a sibling of the temp folder named like it up to its process id: the core's temp folder is
+ * <tmp>/suite-<pid>, so this covers every earlier core's (a crashed one leaves its folder, and a tool's option file
+ * there can hold a password) and the importers' suite-* folders. False when the temp folder's name ends in no number.
+ */
+async function inTempSibling(real: string, tempDir: string): Promise<boolean> {
+  const prefix = /^(.+-)\d+$/.exec(path.basename(tempDir))?.[1];
+  if (prefix === undefined) return false;
+  const parent = await realPathOf(path.dirname(path.resolve(tempDir)));
+  if (!within(parent, real) || fold(real) === fold(parent)) return false;
+  const [first = ''] = real.slice(parent.length).split(path.sep).filter(Boolean);
+  return fold(first).startsWith(fold(prefix));
+}
+
+/**
  * The input as an absolute path (path.resolve: a symlink's own path, not its target) and its real path, for the
- * checks and the write. INVALID_INPUT `appData` when the real path is inside the data, temp or logs folder.
+ * checks and the write. INVALID_INPUT `appData` when the real path is inside the data, temp or logs folder, or an
+ * earlier core's temp folder.
  */
 export async function resolveSqlFile(
   input: string,
@@ -49,7 +64,7 @@ export async function resolveSqlFile(
   const folders = await Promise.all(
     [paths.dataDir, paths.tempDir, paths.logsDir].map((folder) => realPathOf(path.resolve(folder))),
   );
-  if (folders.some((folder) => within(folder, real)))
+  if (folders.some((folder) => within(folder, real)) || (await inTempSibling(real, paths.tempDir)))
     throw invalidFile('appData', `${path.basename(resolved)} is in a folder the app keeps its own data in`);
   return { path: resolved, real };
 }

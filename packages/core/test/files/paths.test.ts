@@ -130,3 +130,34 @@ describe('resolveSqlFile', () => {
     },
   );
 });
+
+describe("an earlier core's temp folders", () => {
+  it('refuses every sibling of the temp folder named like it up to the process id', async () => {
+    // The core's temp folder is <tmp>/suite-<pid>; a crashed core's may still hold a tool's option file.
+    const live = { ...paths, tempDir: path.join(root, 'suite-123') };
+    mkdirSync(path.join(root, 'suite-456', 'tool-x'), { recursive: true });
+    writeFileSync(path.join(root, 'suite-456', 'tool-x', 'client.cnf'), '[client]');
+    for (const file of [
+      path.join(root, 'suite-456', 'tool-x', 'client.cnf'),
+      path.join(root, 'suite-456', 'new.sql'),
+      path.join(root, 'suite-beekeeper-abc123', 'x.sql'),
+      path.join(root, 'suite-123', 'x.sql'),
+    ])
+      await expect(resolveSqlFile(file, live), file).rejects.toMatchObject({ data: { reason: 'appData' } });
+    for (const file of [
+      path.join(root, 'work', 'x.sql'),
+      path.join(root, 'suites', 'x.sql'),
+      path.join(root, 'x.sql'),
+    ])
+      expect((await resolveSqlFile(file, live)).path).toBe(file);
+  });
+
+  it('refuses one reached through a symlink', async ({ skip }) => {
+    const live = { ...paths, tempDir: path.join(root, 'suite-123') };
+    mkdirSync(path.join(root, 'suite-456'));
+    symlinkOrSkip(path.join(root, 'suite-456'), path.join(root, 'work', 'innocent'), skip);
+    await expect(resolveSqlFile(path.join(root, 'work', 'innocent', 'x.sql'), live)).rejects.toMatchObject({
+      data: { reason: 'appData' },
+    });
+  });
+});

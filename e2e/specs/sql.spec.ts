@@ -501,9 +501,9 @@ test.describe('a second window', () => {
   });
 });
 
-/** A folder outside the app's data folder (which the core refuses), removed after the test. */
+/** A folder outside the app's own folders (which the core refuses, <tmp>/suite-* among them), removed after the test. */
 function sqlFolder(): string {
-  const folder = realpathSync(mkdtempSync(path.join(tmpdir(), 'suite-e2e-sql-')));
+  const folder = realpathSync(mkdtempSync(path.join(tmpdir(), 'e2e-sql-files-')));
   test
     .info()
     .attach('sql folder', { body: folder })
