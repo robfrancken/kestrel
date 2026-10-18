@@ -1,38 +1,58 @@
 <script setup lang="ts">
-import { CommonButton, CommonInput } from '@suite/ui-kit';
-import { Download, FolderPlus, Plus, Search, Upload } from '@lucide/vue';
-import { computed, onMounted, shallowRef } from 'vue';
+import { CommonButton } from '@suite/ui-kit';
+import { computed, onMounted, shallowRef, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import EmptyState from '#app/shared/components/EmptyState.vue';
-import ErrorDialog from '#app/shared/components/ErrorDialog.vue';
-import type { Failure } from '#app/shared/failure';
-import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
 import { useConnectionsStore } from '#app/shell/stores/connections';
 import { useCore, useShell } from '#app/shell/use-shell';
 import { connectionActions } from '../composables/actions';
-import { useMenuEntries } from '../composables/menus';
-import { layoutTree, useConnectionsTreeStore, type DropPosition, type TreeRow } from '../stores/tree';
+import {
+  layoutTree,
+  matches,
+  useConnectionsTreeStore,
+  type DropPosition,
+  type TreeFilter,
+  type TreeRow,
+} from '../stores/tree';
 import ConnectionTree from './ConnectionTree.vue';
 import ConnectionsOverlay from './ConnectionsOverlay.vue';
 import ProjectSection from './ProjectSection.vue';
-import RecentStrip from './RecentStrip.vue';
+import FirstRun from './start/FirstRun.vue';
+import ImportPanel from './start/ImportPanel.vue';
+import KeyboardPanel from './start/KeyboardPanel.vue';
+import RecentCards from './start/RecentCards.vue';
+import StartFilter from './start/StartFilter.vue';
+import StartHeader from './start/StartHeader.vue';
+import { LINK } from './start/styles';
 
-// The database applet's welcome view (WP 1.11 scope item 1, spec 03 §4): every saved connection, grouped, searchable, with
-// recents and the actions on them. It also hosts the feature's dialogs while no connection is open.
+// The database applet's start page (WP 1.11 scope item 1, spec 03 §4; redesigned to the approved design of
+// 2026-10-18): the header, search and the environment filter, "Jump back in", every saved connection in its groups, and
+// a side column (This project, Bring your connections, Keyboard). With no connections and no groups it is the first
+// run instead. It also hosts the feature's dialogs while no connection is open.
 const ctx = useShell();
 const core = useCore();
 const { t } = useI18n();
 const store = useConnectionsStore();
 const tree = useConnectionsTreeStore();
 const actions = connectionActions(ctx);
-const menuFailure = shallowRef<Failure | null>(null);
-const welcomeEntries = useMenuEntries('welcomeActions', (failure) => (menuFailure.value = failure));
 const now = shallowRef(new Date());
+const listTitleId = useId();
 
-const rows = computed(() => layoutTree(store.connections, store.groups, tree.collapsed, tree.query));
+const filter = computed<TreeFilter>(() => ({ query: tree.query, environment: tree.environment }));
+const filtering = computed(() => tree.query.trim() !== '' || tree.environment !== null);
+const rows = computed(() => layoutTree(store.connections, store.groups, tree.collapsed, filter.value));
+const matching = computed(() => store.connections.filter((c) => matches(c, filter.value)).length);
 const isEmpty = computed(() => store.connections.length === 0 && store.groups.length === 0);
 const groupChoices = computed(() => [...store.groups].sort((a, b) => a.name.localeCompare(b.name)));
+
+// An environment filter whose last connection went away would hide everything with no chip to undo it.
+watch(
+  () => tree.environment !== null && !store.connections.some((c) => c.environment === tree.environment),
+  (gone) => {
+    if (gone) tree.environment = null;
+  },
+  { immediate: true },
+);
 
 onMounted(() => {
   now.value = new Date();
@@ -49,11 +69,23 @@ const edit = (connectionId: string): void => void ctx.commands.execute('connecti
 const create = (groupId?: string): void =>
   void ctx.commands.execute('connections.new', groupId === undefined ? {} : { groupId });
 
+/** The last connection outside any group, other than `except`: dropping on "Not in a group" puts a connection after it. */
+function lastUngrouped(except: string): string | undefined {
+  const known = new Set(store.groups.map((g) => g.id));
+  return store.connections
+    .filter((c) => c.id !== except && (c.groupId === null || !known.has(c.groupId)))
+    .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
+    .at(-1)?.id;
+}
+
 function drop(target: TreeRow, position: DropPosition): void {
   const dragged = tree.dragging;
   tree.dragging = null;
   if (!dragged) return;
-  if (dragged.kind === 'connection')
+  if (target.kind === 'ungrouped') {
+    const anchor = dragged.kind === 'connection' ? lastUngrouped(dragged.id) : undefined;
+    if (anchor) void actions.moveConnection(dragged.id, { kind: 'connection', id: anchor }, 'after');
+  } else if (dragged.kind === 'connection')
     void actions.moveConnection(
       dragged.id,
       { kind: target.kind, id: target.id },
@@ -64,90 +96,65 @@ function drop(target: TreeRow, position: DropPosition): void {
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 justify-center overflow-auto p-6" data-testid="connections.welcome">
-    <div class="flex w-full max-w-3xl flex-col gap-4">
-      <header class="flex flex-wrap items-center gap-2">
-        <h1 class="text-title mr-auto font-semibold">{{ t('database.fullTitle') }}</h1>
-        <CommonButton
-          :variant="isEmpty ? 'outline' : 'default'"
-          data-testid="connections.welcome.new"
-          @click="create()"
+  <div class="flex min-h-0 flex-1 overflow-auto" data-testid="connections.welcome">
+    <FirstRun v-if="isEmpty" />
+    <div v-else class="mx-auto flex w-full max-w-[1200px] flex-col gap-[22px] px-10 py-[26px]">
+      <StartHeader />
+      <StartFilter />
+      <RecentCards v-if="!filtering" />
+      <div class="flex flex-col items-start gap-6 lg:flex-row">
+        <section :aria-labelledby="listTitleId" class="w-full min-w-0 flex-1">
+          <div class="mb-3 flex h-[22px] items-center gap-2">
+            <h2
+              :id="listTitleId"
+              class="m-0 text-[length:var(--suite-ui-font-size)] font-semibold"
+              data-testid="connections.list.title"
+            >
+              {{ filtering ? t('connections.list.results') : t('connections.list.all') }}
+            </h2>
+            <span class="text-text-3 text-xs tabular-nums" data-testid="connections.list.count">{{
+              filtering
+                ? t('connections.list.count', { shown: matching, total: store.connections.length })
+                : store.connections.length
+            }}</span>
+          </div>
+          <ConnectionTree
+            :rows="rows"
+            :groups="groupChoices"
+            :actions="actions"
+            :now="now"
+            @open="open"
+            @edit="edit"
+            @new-connection="create"
+            @toggle="(id) => tree.toggle(core, id)"
+            @drag-start="
+              (row) => (tree.dragging = { kind: row.kind === 'group' ? 'group' : 'connection', id: row.id })
+            "
+            @drag-end="tree.dragging = null"
+            @drop="drop"
+          >
+            <p class="text-text-3 m-0 px-4 py-7 text-center text-sm" data-testid="connections.tree.noMatches">
+              {{ t('connections.welcome.noMatches') }}
+              <CommonButton
+                variant="ghost"
+                :class="LINK"
+                data-testid="connections.tree.noMatches.new"
+                @click="create()"
+                >{{ t('connections.welcome.new') }}</CommonButton
+              >
+            </p>
+          </ConnectionTree>
+        </section>
+        <aside
+          :aria-label="t('connections.welcome.aside')"
+          class="flex w-full flex-none flex-col gap-3.5 lg:w-[300px]"
         >
-          <Plus class="size-3.5" />{{ t('connections.welcome.new') }}
-          <ShortcutHint command-id="connections.new" />
-        </CommonButton>
-        <CommonButton
-          variant="outline"
-          data-testid="connections.welcome.newGroup"
-          @click="actions.newGroup()"
-        >
-          <FolderPlus class="size-3.5" />{{ t('connections.welcome.newGroup') }}
-        </CommonButton>
-        <CommonButton
-          variant="outline"
-          data-testid="connections.welcome.import"
-          @click="actions.importFile()"
-        >
-          <Upload class="size-3.5" />{{ t('connections.welcome.import') }}
-        </CommonButton>
-        <CommonButton
-          variant="outline"
-          :disabled="store.connections.length === 0"
-          data-testid="connections.welcome.export"
-          @click="actions.exportFile(store.connections.map((c) => c.id))"
-        >
-          <Download class="size-3.5" />{{ t('connections.welcome.export') }}
-        </CommonButton>
-        <CommonButton
-          v-for="entry in welcomeEntries"
-          :key="entry.key"
-          variant="outline"
-          :data-testid="`connections.welcome.action.${entry.command}`"
-          @click="entry.run()"
-          >{{ entry.label }}</CommonButton
-        >
-      </header>
-
-      <RecentStrip :connections="store.connections" @open="open" />
-      <ProjectSection @open="open" />
-
-      <div class="relative">
-        <Search class="text-text-3 absolute top-1/2 left-2.5 size-[13px] -translate-y-1/2" />
-        <CommonInput
-          v-model="tree.query"
-          class="h-[var(--suite-row-height)] pl-8"
-          type="search"
-          :placeholder="t('connections.welcome.search')"
-          :aria-label="t('connections.welcome.search')"
-          data-testid="connections.welcome.search"
-        />
+          <ProjectSection @open="open" />
+          <ImportPanel variant="side" />
+          <KeyboardPanel />
+        </aside>
       </div>
-
-      <EmptyState
-        v-if="isEmpty"
-        :title="t('connections.welcome.emptyTitle')"
-        :description="t('connections.welcome.emptyBody')"
-        :action="{ label: t('connections.welcome.new'), commandId: 'connections.new' }"
-      />
-      <p v-else-if="rows.length === 0" class="text-text-3 text-sm" data-testid="connections.tree.noMatches">
-        {{ t('connections.welcome.noMatches') }}
-      </p>
-      <ConnectionTree
-        v-else
-        :rows="rows"
-        :groups="groupChoices"
-        :actions="actions"
-        :now="now"
-        @open="open"
-        @edit="edit"
-        @new-connection="create"
-        @toggle="(id) => tree.toggle(core, id)"
-        @drag-start="(row) => (tree.dragging = { kind: row.kind, id: row.id })"
-        @drag-end="tree.dragging = null"
-        @drop="drop"
-      />
     </div>
     <ConnectionsOverlay />
-    <ErrorDialog v-model:failure="menuFailure" />
   </div>
 </template>
