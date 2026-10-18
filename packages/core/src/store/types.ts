@@ -198,6 +198,15 @@ export interface AppStore {
     /** Every row, by applet, host and port. */
     list(): LedgerRow[];
   };
+  /**
+   * Database 1.x amendment 2: pre-connect invocations the user approved in main's native dialog, by `invocationHash`.
+   * Only runtime/pre-connect/confirm.ts adds one, after the user chose Run; no RPC method writes it.
+   */
+  preConnectApprovals: {
+    has(hash: string): boolean;
+    /** Adding a hash already approved is a no-op. */
+    add(hash: string): void;
+  };
   close(): void;
 }
 

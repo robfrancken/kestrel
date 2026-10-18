@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import type { ColumnDefinition, ObjectRef } from '@suite/contracts';
+import type { ColumnDefinition, ConnectionConfig, ObjectRef } from '@suite/contracts';
 import { mariadbDescriptor, mysqlDescriptor } from '@suite/driver-mysql';
 import { postgresDescriptor } from '@suite/driver-postgres';
 
@@ -26,7 +26,9 @@ export interface Server {
 /** The servers published by test/env (its README), by service name. */
 const SERVERS: Record<string, Server> = {
   pg14: { label: 'pg14', engine: 'postgres', port: 54314 },
+  pg18: { label: 'pg18', engine: 'postgres', port: 54318 },
   mysql80: { label: 'mysql80', engine: 'mysql', port: 33080 },
+  mysql84: { label: 'mysql84', engine: 'mysql', port: 33084 },
   mariadb118: { label: 'mariadb118', engine: 'mariadb', port: 33118 },
 };
 
@@ -44,6 +46,32 @@ export function credential(key: string): string {
     if (name === key) return value.join('=').trim();
   }
   throw new Error(`test/env/.env is missing ${key}`);
+}
+
+/** The password of `target`'s superuser (`postgres` or `root`, test/env's README). */
+export const superuserPassword = (target: Server): string =>
+  credential(target.engine === 'postgres' ? 'SUITE_PG_PASSWORD' : 'SUITE_MYSQL_PASSWORD');
+
+/** A connection to `target` as its superuser, on database `postgres` (Postgres) or none (MySQL, MariaDB). */
+export function serverConnection(
+  target: Server,
+  overrides: Partial<Omit<ConnectionConfig, 'storedSecrets'>> = {},
+): Omit<ConnectionConfig, 'storedSecrets'> {
+  return connectionConfig({
+    engine: target.engine,
+    host: '127.0.0.1',
+    port: target.port,
+    user: target.engine === 'postgres' ? 'postgres' : 'root',
+    database: target.engine === 'postgres' ? 'postgres' : null,
+    safeMode: 'off',
+    ssl: {
+      mode: target.engine === 'postgres' ? 'disable' : 'prefer',
+      caFile: null,
+      certFile: null,
+      keyFile: null,
+    },
+    ...overrides,
+  });
 }
 
 /** suite_<yyMMddHHmm><4 random>_<suite>, the name test/env's cleanup recognises (its README). */
@@ -66,25 +94,12 @@ export async function liveDatabase(target: Server) {
   const root = mkdtempSync(path.join(tmpdir(), 'suite-core-integration-'));
   const database = testDatabaseName('core16d');
   const store = createMemoryStore();
-  const base = {
-    engine: target.engine,
-    host: '127.0.0.1',
-    port: target.port,
-    user: target.engine === 'postgres' ? 'postgres' : 'root',
-    safeMode: 'off' as const,
-    ssl: {
-      mode: target.engine === 'postgres' ? ('disable' as const) : ('prefer' as const),
-      caFile: null,
-      certFile: null,
-      keyFile: null,
-    },
-  };
-  const password = credential(target.engine === 'postgres' ? 'SUITE_PG_PASSWORD' : 'SUITE_MYSQL_PASSWORD');
+  const password = superuserPassword(target);
   for (const [id, db] of [
     ['admin', target.engine === 'postgres' ? 'postgres' : null],
     ['db', database],
   ] as const) {
-    store.connections.save(connectionConfig({ ...base, id, name: id, database: db }));
+    store.connections.save(serverConnection(target, { id, name: id, database: db }));
     store.secrets.set(id, 'dbPassword', { ciphertext: `enc:${password}`, backend: 'test' });
   }
   const events = recordingEvents();

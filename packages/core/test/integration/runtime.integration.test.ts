@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { createConnectionManager, type RuntimeConnectionManager } from '#core/runtime/connection-manager';
 import { createPromptManager } from '#core/runtime/prompts';
+import { createSafetyGate } from '#core/runtime/safety';
 import { createSecretBroker } from '#core/runtime/secrets';
 import { defaultSshApi } from '#core/runtime/ssh-api';
 import { createDriverRegistry } from '#core/server/drivers';
@@ -86,7 +87,8 @@ function setup(config: Partial<Omit<ConnectionConfig, 'storedSecrets'>>) {
       );
   };
   const drivers = createDriverRegistry([postgresDescriptor]);
-  const secrets = createSecretBroker({ store, main: fakeMain().main, prompts, logger, drivers });
+  const { main } = fakeMain();
+  const secrets = createSecretBroker({ store, main, prompts, logger, drivers });
   const manager = createConnectionManager({
     store,
     secrets,
@@ -97,6 +99,8 @@ function setup(config: Partial<Omit<ConnectionConfig, 'storedSecrets'>>) {
     ssh: defaultSshApi,
     egress: createEgressGate({ sink: memoryLedgerSink() }),
     applicationName: 'suite-integration',
+    main,
+    safety: createSafetyGate({ store }),
   });
   managers.push(manager);
   return { manager, events };

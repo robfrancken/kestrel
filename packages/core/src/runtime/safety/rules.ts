@@ -11,7 +11,7 @@ import {
   type SafetyOrigin,
   type StatementSummary,
 } from '@suite/contracts';
-import { tokenize } from '@suite/sql-tools';
+import { STARTUP_SQL_MAX_STATEMENTS, startupProblems, tokenize, type SqlDialect } from '@suite/sql-tools';
 
 // The safety gate's rules (spec 01 §4.5): what a level does with a set of classified statements from an origin, and how
 // a team floor (suite principles §4.3) tightens that.
@@ -45,16 +45,34 @@ function readOnlyViolation(origin: SafetyOrigin): { reject: SuiteError } {
   };
 }
 
+function startupViolation(): { reject: SuiteError } {
+  return {
+    reject: toPlainSuiteError(
+      suiteError('READ_ONLY_VIOLATION', 'Startup SQL may only change session settings or read', {
+        hint: 'Edit the connection’s startup SQL so it only sets session options or reads.',
+      }),
+    ),
+  };
+}
+
 /**
  * Allow, confirm or reject (spec 01 §4.5). Unknown statements count as writes; `app` never prompts and only reads;
+ * `startup` never prompts either and takes what the shared startup rule admits (spec 10.5 §7.3), at every level;
  * `confirmAll` confirms every statement only from the editor and SQL files, and writes from anywhere else.
  */
 export function decide(input: {
   level: SafeModeLevel;
   origin: SafetyOrigin;
   statements: StatementSummary[];
+  /** The connection's dialect; only the `startup` origin reads it. */
+  dialect: SqlDialect;
 }): Decision {
-  const { level, origin, statements } = input;
+  const { level, origin, statements, dialect } = input;
+  if (origin === 'startup')
+    return statements.length <= STARTUP_SQL_MAX_STATEMENTS &&
+      statements.every((s) => startupProblems(s.sql, dialect).length === 0)
+      ? 'allow'
+      : startupViolation();
   const writes = statements.some((s) => !isRead(s));
   if (origin === 'app' || level === 'readOnly') return writes ? readOnlyViolation(origin) : 'allow';
   if (statements.length === 0) return 'allow';
@@ -110,7 +128,7 @@ export function teamFor(
 /**
  * Tightens a safe-mode decision with a team floor; never loosens it. `block` rejects READ_ONLY_VIOLATION naming the
  * Project environment; `typed` asks at least for confirmation with the typed name; `preview` and `confirm` ask at least
- * for confirmation (the dialog shows the exact statements, which is the preview). The `app` origin is left as it is.
+ * for confirmation (the dialog shows the exact statements, which is the preview). The `app` and `startup` origins are left as they are (neither ever confirms).
  * `raised` is true when the floor changed the decision.
  */
 export function applyFloor(input: {
@@ -122,7 +140,7 @@ export function applyFloor(input: {
 }): { decision: Decision; rung: Rung | null; typed: boolean; raised: boolean } {
   const { decision, origin } = input;
   const unchanged = { decision, rung: null, typed: false, raised: false };
-  if (origin === 'app' || typeof decision === 'object') return unchanged;
+  if (origin === 'app' || origin === 'startup' || typeof decision === 'object') return unchanged;
   const rung = floorRung(input.statements, input.floor);
   if (rung === null || rung === 'allow') return unchanged;
   if (rung === 'block')
