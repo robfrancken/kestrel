@@ -7,6 +7,7 @@ import {
   type SshHop,
   type ConnectionConfig,
   type EventPayload,
+  type MainMethods,
   type RoutedEvent,
 } from '@suite/contracts';
 import { createMainClient, createMainServer, createMemoryPair } from '@suite/rpc';
@@ -96,12 +97,24 @@ export interface FakeMainOptions {
   status?: { available: boolean; backend: string; weak: boolean };
   /** Fails every decrypt when true. */
   decryptFails?: boolean;
+  /** The pre-connect confirmation dialog's answer (default Run). */
+  confirmCommand?: boolean;
 }
 
-/** A main client whose secret storage "encrypts" by prefixing `enc:`; records the plaintexts it was given. */
-export function fakeMain(options: FakeMainOptions = {}): { main: MainClient; encrypted: string[] } {
+type ConfirmCommandParams = MainMethods['main.confirmCommand']['params'];
+
+/**
+ * A main client whose secret storage "encrypts" by prefixing `enc:`; records the plaintexts it was given, and every
+ * pre-connect confirmation it was asked for.
+ */
+export function fakeMain(options: FakeMainOptions = {}): {
+  main: MainClient;
+  encrypted: string[];
+  confirmations: ConfirmCommandParams[];
+} {
   const status = options.status ?? { available: true, backend: 'keychain', weak: false };
   const encrypted: string[] = [];
+  const confirmations: ConfirmCommandParams[] = [];
   const [client, server] = createMemoryPair();
   createMainServer({
     handlers: {
@@ -115,9 +128,13 @@ export function fakeMain(options: FakeMainOptions = {}): { main: MainClient; enc
           throw suiteError('SECRET_UNAVAILABLE', 'Cannot decrypt');
         return { plaintext: ciphertext.slice(4) };
       },
+      'main.confirmCommand': (params) => {
+        confirmations.push(params);
+        return { confirmed: options.confirmCommand ?? true };
+      },
     },
   }).connect(server);
-  return { main: createMainClient(client), encrypted };
+  return { main: createMainClient(client), encrypted, confirmations };
 }
 
 export interface FakeTunnel {

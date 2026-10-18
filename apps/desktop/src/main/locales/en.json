@@ -25,5 +25,14 @@
   "cli.uninstalled.body": "Removed:\n{paths}",
   "cli.notInstalled.body": "The “{command}” command isn't installed.",
   "cli.uninstallFailed.title": "Couldn't remove the command-line tool",
-  "cli.uninstallFailed.body": "{brand} isn't allowed to remove these files. Remove them in a terminal with “sudo rm”:\n{paths}"
+  "cli.uninstallFailed.body": "{brand} isn't allowed to remove these files. Remove them in a terminal with “sudo rm”:\n{paths}",
+  "preConnect.title": "Pre-connect command for {connection}",
+  "preConnect.message": "Run this command before connecting to {connection} ({destination})?",
+  "preConnect.detail": "{brand} will run this program without a shell, and may sign in with what it prints. Only run a command you recognise. You'll be asked again if it changes.",
+  "preConnect.program": "Program:",
+  "preConnect.arguments": "Arguments:",
+  "preConnect.folder": "Folder:",
+  "preConnect.variables": "Environment variables:",
+  "preConnect.run": "Run",
+  "preConnect.cancel": "Cancel"
 }

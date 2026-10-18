@@ -173,7 +173,16 @@
       "required": "Required",
       "port": "Enter a port between 1 and 65535",
       "number": "Enter a number",
-      "hopHost": "Enter a host or an SSH config alias"
+      "hopHost": "Enter a host or an SSH config alias",
+      "startupSql": "Startup SQL may only change session settings or read",
+      "programPath": "Enter a program name or a full path",
+      "batchFile": "Batch files can't run without a shell; point Command at the program it starts",
+      "timeout": "Enter a number of seconds between 1 and 300",
+      "folder": "Enter a full path",
+      "envName": "Use letters, digits and underscores",
+      "envSecret": "Not stored encrypted: let the tool sign in itself",
+      "envReserved": "Reserved for the connection's own values",
+      "envDuplicate": "This name is already used"
     },
     "secret": {
       "saved": "Saved — type to replace",
@@ -212,14 +221,77 @@
         "keyboardInteractive": "Keyboard-interactive"
       }
     },
+    "startup": {
+      "title": "Startup",
+      "summarySql": "Startup SQL: {count} statements",
+      "summarySqlOne": "Startup SQL: 1 statement",
+      "summaryPreConnect": "Pre-connect: {name}",
+      "separator": " · ",
+      "sql": "Startup SQL",
+      "help": "Runs on every new session after connecting. Session settings and reads only. Reconnect to apply a change to sessions already open.",
+      "allowed": "{count} statements, all allowed",
+      "allowedOne": "1 statement, allowed",
+      "problem": {
+        "tooLong": "Startup SQL is limited to {max} characters.",
+        "tooManyStatements": "Startup SQL is limited to {max} statements.",
+        "backslash": "Startup SQL can't contain a backslash on this engine: the server's settings decide whether it escapes a quote.",
+        "write": "Statement {n}: {keyword} writes data. Startup SQL may only change session settings or read.",
+        "ddl": "Statement {n}: {keyword} changes the schema. Startup SQL may only change session settings or read.",
+        "transaction": "Statement {n}: {keyword} starts or ends a transaction. Startup SQL may only change session settings or read.",
+        "other": "Statement {n}: {keyword} isn't allowed. Startup SQL may only change session settings or read.",
+        "disablesReadOnly": "Statement {n}: {keyword} would turn read-only mode off.",
+        "changesServer": "Statement {n}: {keyword} changes the server's settings, not this session's.",
+        "switchesDatabase": "Statement {n}: {keyword} switches databases; choose the connection's database instead.",
+        "executableComment": "Statement {n}: executable comments (/*! … */ or /*M! … */) aren't allowed in startup SQL."
+      }
+    },
+    "preConnect": {
+      "enabled": "Run a command before connecting",
+      "command": "Command",
+      "commandPlaceholder": "A program name or a full path",
+      "choose": "Choose…",
+      "chooseCommand": "Choose the program to run",
+      "arguments": "Arguments",
+      "argumentsHelp": "Each argument is passed exactly as typed, without a shell. {'{'}host{'}'}, {'{'}port{'}'}, {'{'}user{'}'} and {'{'}database{'}'} become the connection's values.",
+      "argument": "Argument {n}",
+      "removeArgument": "Remove argument {n}",
+      "addArgument": "Add argument",
+      "paste": "Paste a command line…",
+      "pasteTitle": "Paste a command line",
+      "pasteLabel": "The first word becomes the command and the rest its arguments. Quotes group words; nothing is expanded.",
+      "pasteError": {
+        "unterminatedQuote": "A quote isn't closed, so nothing changed.",
+        "empty": "The command line was empty, so nothing changed.",
+        "tooMany": "That is more than {max} arguments, so nothing changed."
+      },
+      "output": "Use output",
+      "outputs": {
+        "password": "As the password (first line)",
+        "credentials": "As user and password (JSON)",
+        "none": "Not at all"
+      },
+      "timeout": "Timeout",
+      "seconds": "s",
+      "folder": "Folder",
+      "folderPlaceholder": "Your home folder",
+      "chooseFolder": "Choose the folder to run it in",
+      "environment": "Environment",
+      "variableName": "Name of variable {n}",
+      "variableValue": "Value of variable {n}",
+      "removeVariable": "Remove variable {n}",
+      "addVariable": "Add variable",
+      "provided": "Provided by the pre-connect command"
+    },
     "test": {
       "ok": "Connected: {version}",
       "failed": "The connection failed.",
       "steps": {
+        "preConnect": "Pre-connect command",
         "sshHop": "SSH hop {n}",
         "tcp": "TCP connection",
         "tls": "TLS",
         "auth": "Authentication",
+        "startup": "Startup SQL",
         "ready": "Ready"
       },
       "status": {
@@ -239,11 +311,14 @@
       "retry": "Try again",
       "edit": "Edit connection",
       "stateDetail": "{state} — {detail}",
-      "hostKeyChanged": "The server's SSH host key is not the one saved for it. That can mean someone is intercepting the connection. If the server's administrator confirms the key changed, remove the old key in known hosts, then connect again and check the new fingerprint."
+      "hostKeyChanged": "The server's SSH host key is not the one saved for it. That can mean someone is intercepting the connection. If the server's administrator confirms the key changed, remove the old key in known hosts, then connect again and check the new fingerprint.",
+      "cancel": "Cancel",
+      "notRun": "The pre-connect command wasn't run"
     },
     "state": {
       "closed": "Closed",
       "opening": "Starting…",
+      "preConnecting": "Running the pre-connect command…",
       "sshConnecting": "Opening the SSH tunnel…",
       "connecting": "Connecting…",
       "ready": "Connected",

@@ -1,22 +1,44 @@
+import { randomBytes, randomUUID } from 'node:crypto';
 import {
   copyFileSync,
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readdirSync,
   readFileSync,
   lstatSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
+
+import type { Page } from '@playwright/test';
 
 import { expect, reloadApp, test, waitForWelcome } from '../fixtures/app';
 import { pagesFor } from '../pages';
-import { databaseEndpoint, draft, saveConnection, sqliteConnection } from '../seed/connections';
+import {
+  databaseEndpoint,
+  draft,
+  postgresConnection,
+  saveConnection,
+  sqliteConnection,
+} from '../seed/connections';
+import { runSql } from '../seed/fixtures';
 import { testEnv } from '../seed/test-env';
-import { closeApp, launchWith, openSaved, stubFileDialogs } from './helpers';
+import {
+  closeApp,
+  launchWith,
+  newQuery,
+  openSaved,
+  recordedMessageBoxes,
+  stubFileDialogs,
+  stubMessageBoxes,
+} from './helpers';
 
-// Connections (00 §4 CONN-1…4, 6, 7, 9, 10; APP-1): the welcome view, the connection form, its test, files and
-// imports, and opening from the command line. SSH (CONN-5) is in ssh.spec.ts, windows (CONN-8) in app.spec.ts.
+// Connections (00 §4 CONN-1…4, 6, 7, 9…12; APP-1): the welcome view, the connection form, its test, files and
+// imports, opening from the command line, startup SQL and the pre-connect command. SSH (CONN-5) is in ssh.spec.ts,
+// windows (CONN-8) in app.spec.ts.
 
 /** Every file under `dir`, recursively. */
 function filesUnder(dir: string): string[] {
@@ -25,6 +47,12 @@ function filesUnder(dir: string): string[] {
     const stat = lstatSync(full);
     return stat.isDirectory() ? filesUnder(full) : stat.isFile() ? [full] : [];
   });
+}
+
+/** Never written in plain text, nor shown: no file in the data directory holds `secret`, nor does the page. */
+async function expectNotInPlainText(page: Page, dataDir: string, secret: string): Promise<void> {
+  expect(await page.content()).not.toContain(secret);
+  for (const file of filesUnder(dataDir)) expect(readFileSync(file).includes(secret), file).toBe(false);
 }
 
 test(
@@ -269,10 +297,7 @@ test.describe('secrets', () => {
       const saved = (await core.connections.list()).connections.find((c) => c.name === 'stored');
       expect(saved?.storedSecrets).toContain('dbPassword');
       expect(JSON.stringify(saved)).not.toContain(canary);
-      expect(await page.content()).not.toContain(canary);
-
-      // Never written in plain text: no file in the data directory holds it.
-      for (const file of filesUnder(dataDir)) expect(readFileSync(file).includes(canary), file).toBe(false);
+      await expectNotInPlainText(page, dataDir, canary);
 
       // "Ask every time".
       await saveConnection(
@@ -292,6 +317,121 @@ test.describe('secrets', () => {
       await prompts.answerSecret(endpoint.password);
       await explorer.expectConnected('asks');
       await expect(shell.root).toBeVisible();
+    },
+  );
+});
+
+test.describe('startup SQL and the pre-connect command on Postgres', () => {
+  test.use({ requires: ['postgres'] });
+
+  test(
+    'startup SQL runs on the new sessions: a query sees it, and the console log lists it with origin startup',
+    { tag: ['@CONN-11'] },
+    async ({ page, core, databases }) => {
+      const db = await databases.create('postgres');
+      await runSql(core, db.connection.id, 'CREATE SCHEMA suite_startup');
+      await core.connections.close({ id: db.connection.id });
+      await reloadApp(page);
+      const { welcome, shell } = pagesFor(page);
+
+      const form = await welcome.edit(db.connection.name);
+      await form.startupSql('SET search_path = suite_startup, public');
+      await expect(form.startupAllowed()).toBeVisible();
+      await expect(form.startupSummary()).toHaveText('Startup SQL: 1 statement');
+      await form.save();
+
+      await openSaved(page, db.connection.name);
+      const editor = await newQuery(page);
+      await editor.type('SHOW search_path');
+      await editor.run();
+      await expect
+        .poll(() => shell.resultGrid().cellText(0, 'search_path'), { timeout: 20_000 })
+        .toBe('suite_startup, public');
+      // The schema exists, so it's the session's current one.
+      await editor.type('SELECT current_schema() AS in_schema');
+      await editor.run();
+      await expect
+        .poll(() => shell.resultGrid().cellText(0, 'in_schema'), { timeout: 20_000 })
+        .toBe('suite_startup');
+
+      await shell.openConsoleLog();
+      await shell.filterConsole('startup');
+      const startup = shell.consoleEntries('SET search_path = suite_startup, public');
+      await expect(startup.first()).toBeVisible();
+      await expect(startup.first()).toHaveAttribute('data-origin', 'startup');
+      // The filter shows startup statements only: the tab's own aren't listed.
+      await expect(shell.consoleEntries('SHOW search_path')).toHaveCount(0);
+    },
+  );
+
+  test(
+    'a pre-connect command supplies the password: confirmed natively once, its output never written or shown',
+    { tag: ['@CONN-12'] },
+    async ({ page, app, core, dataDir }) => {
+      const endpoint = await databaseEndpoint('postgres');
+      if (!endpoint) throw new Error('No Postgres endpoint.');
+      const { welcome, shell } = pagesFor(page);
+      // A role of its own, whose password is a long, unique canary: finding it anywhere is never a coincidence. The
+      // admin builds the password from its hex, so the setup itself never sends the canary through the app.
+      const admin = await postgresConnection(core);
+      const role = `suite_e2e_pc_${randomBytes(6).toString('hex')}`;
+      const canary = `pre-connect-canary-${randomUUID()}`;
+      const hex = Buffer.from(canary, 'utf8').toString('hex');
+      const asAdmin = { sessionKey: 'tab:e2e-admin' } as const;
+      await runSql(
+        core,
+        admin.id,
+        `DO $$ BEGIN EXECUTE format('CREATE ROLE %I LOGIN PASSWORD %L', '${role}', convert_from(decode('${hex}', 'hex'), 'UTF8')); END $$`,
+        asAdmin,
+      );
+      // The command prints the canary from a file outside the data directory.
+      const secrets = mkdtempSync(path.join(tmpdir(), 'suite-e2e-pre-connect-'));
+      const passwordFile = path.join(secrets, 'password.txt');
+      writeFileSync(passwordFile, `${canary}\n`);
+      const args = [path.resolve(__dirname, '../fixtures/pre-connect-password.mjs'), passwordFile];
+      try {
+        await stubMessageBoxes(app, { response: 0 }); // Run
+        const form = await welcome.newConnection();
+        await form.engine('postgres');
+        await form.name('pre-connect');
+        await form.fill({ host: endpoint.host, port: endpoint.port, database: 'postgres', user: role });
+        await form.preConnect({ command: process.execPath, args, output: 'password' });
+        await expect(form.secret()).toBeDisabled();
+        await form.save();
+
+        // The first opening asks natively, listing the program and each argument as a quoted string (`\` and `"`
+        // escaped); the command then signs in as the role.
+        await openSaved(page, 'pre-connect');
+        const boxes = await recordedMessageBoxes(app);
+        expect(boxes).toHaveLength(1);
+        const quoted = (value: string): string => `"${value.replace(/[\\"]/g, '\\$&')}"`;
+        expect(boxes[0]?.detail?.split('\n')).toEqual(
+          expect.arrayContaining([process.execPath, ...args].map(quoted)),
+        );
+        const editor = await newQuery(page);
+        await editor.type('SELECT current_user AS signed_in');
+        await editor.run();
+        await expect.poll(() => shell.resultGrid().cellText(0, 'signed_in'), { timeout: 20_000 }).toBe(role);
+
+        // Approved: the next opening runs it without asking.
+        await shell.runCommand('Close connection', 'connections.close');
+        await openSaved(page, 'pre-connect');
+        expect(await recordedMessageBoxes(app)).toHaveLength(1);
+
+        await expectNotInPlainText(page, dataDir, canary);
+      } finally {
+        // Each clean-up runs whatever the one before it threw.
+        try {
+          const saved = (await core.connections.list()).connections.find((c) => c.name === 'pre-connect');
+          if (saved) await core.connections.close({ id: saved.id }).catch(() => undefined);
+        } finally {
+          try {
+            await runSql(core, admin.id, `DROP ROLE IF EXISTS "${role}"`, asAdmin);
+          } finally {
+            rmSync(secrets, { recursive: true, force: true });
+          }
+        }
+      }
     },
   );
 });

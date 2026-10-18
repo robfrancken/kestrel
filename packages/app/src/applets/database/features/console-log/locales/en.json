@@ -21,7 +21,8 @@
       "import": "Import",
       "sqlFile": "SQL file",
       "restore": "Restore",
-      "app": "App"
+      "app": "App",
+      "startup": "Startup"
     },
     "status": {
       "ok": "Succeeded",

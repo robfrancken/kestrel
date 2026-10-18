@@ -19,7 +19,16 @@ const store = useConsoleLogStore();
 const { t, locale } = useI18n();
 
 const rowHeight = useSidebarRowHeight();
-const ORIGINS: SafetyOrigin[] = ['editor', 'grid', 'structure', 'import', 'sqlFile', 'restore', 'app'];
+const ORIGINS: SafetyOrigin[] = [
+  'editor',
+  'grid',
+  'structure',
+  'import',
+  'sqlFile',
+  'restore',
+  'app',
+  'startup',
+];
 const STATUSES: ConsoleEntry['status'][] = ['ok', 'error', 'cancelled'];
 const STATUS_CLASSES = {
   ok: 'text-success',
