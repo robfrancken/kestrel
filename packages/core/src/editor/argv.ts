@@ -144,6 +144,7 @@ export function windowsLaunch(
   const line = [file.replace(CMD_META, '^$1'), ...args.map(cmdArgument)].join(' ');
   return {
     command: options.env['ComSpec'] ?? options.env['COMSPEC'] ?? 'cmd.exe',
+    // eslint-disable-next-line suite/no-shell-string -- each word escaped for cmd above; /s strips the outer quotes
     args: ['/d', '/s', '/c', `"${line}"`],
     verbatim: true,
   };

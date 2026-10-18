@@ -160,3 +160,47 @@ describe('eslint.config.js bans raw networking outside @suite/egress (suite prin
     expect(await networkMessages(file)).toEqual([]);
   });
 });
+
+describe('eslint.config.js enforces the security rules', () => {
+  /**
+   * @param {string} file
+   * @param {string} code
+   */
+  const ruleIds = async (file, code) => {
+    const [result] = await eslint.lintText(code, { filePath: path.join(root, file) });
+    return (result?.messages ?? []).map((message) => message.ruleId);
+  };
+
+  it.each([
+    'packages/core/src/__lint_probe__.ts',
+    'apps/desktop/src/main/__lint_probe__.ts',
+    // Packages with their own eslint.config.js get it from the root config.
+    'packages/grid/src/__lint_probe__.ts',
+    'scripts/__lint_probe__.mjs',
+  ])('reports eslint-plugin-security and suite/no-shell-string in %s', async (file) => {
+    const code =
+      "import { exec } from 'node:child_process';\nexport const run = (dir: string, code: string) => {\n" +
+      '  exec(`ls ${dir}`);\n  return eval(code);\n};\n';
+    const ids = await ruleIds(file, file.endsWith('.mjs') ? code.replace(/: string/g, '') : code);
+    expect(ids).toEqual(
+      expect.arrayContaining(['suite/no-shell-string', 'security/detect-eval-with-expression']),
+    );
+  });
+
+  it('reports shell.openExternal outside the allow-list helper', async () => {
+    const code =
+      "import { shell } from 'electron';\nexport const open = (url: string) => shell.openExternal(url);\n";
+    expect(await ruleIds('apps/desktop/src/main/__lint_probe__.ts', code)).toContain(
+      'suite/no-raw-open-external',
+    );
+  });
+
+  it.each(['packages/app/src/__lint_probe__.vue', 'packages/ui-kit/src/common/__lint_probe__.vue'])(
+    'reports v-html in %s',
+    async (file) => {
+      const code =
+        '<script setup lang="ts">\nconst html = \'<b>x</b>\';\n</script>\n<template><div v-html="html" /></template>\n';
+      expect(await ruleIds(file, code)).toContain('vue/no-v-html');
+    },
+  );
+});
