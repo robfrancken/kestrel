@@ -15,7 +15,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createCodeHistory, type CodeHistory } from '#core/applets/code/history';
 import { createRunRecords, type RunRecord, type RunRecordStore } from '#core/applets/code/records';
-import type { CodeRunParams } from '#core/applets/code/targets';
 import type { CoreServices } from '#core/services';
 import { createSqliteStore } from '#core/store/sqlite';
 import type { AppStore, ProjectRecordData } from '#core/store/types';
@@ -141,7 +140,7 @@ function project(): string {
 function record(extra: Partial<RunRecord> = {}): RunRecord {
   return {
     runId: `run_${++ids}`,
-    params: { code: 'User::first()', level: 'write' } as CodeRunParams,
+    params: { code: 'User::first()', level: 'write' },
     level: 'write',
     applyOf: null,
     scratchpad: null,

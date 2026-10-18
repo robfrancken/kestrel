@@ -8,7 +8,6 @@ import {
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createRunRecords, type RunRecord, type RunRecordStore } from '#core/applets/code/records';
-import type { CodeRunParams } from '#core/applets/code/targets';
 import { codeTimelineObserver } from '#core/applets/code/timeline';
 import { createMemoryStore } from '#core/store/memory';
 import type { AppStore, ProjectRecordData } from '#core/store/types';
@@ -70,7 +69,7 @@ function run(
 ): { record: RunRecord; finish: () => void } {
   const record: RunRecord = {
     runId: `run_${++ids}`,
-    params: { code: 'User::where("id", 1)->delete();' } as CodeRunParams,
+    params: { code: 'User::where("id", 1)->delete();' },
     level: 'write',
     applyOf: null,
     scratchpad: null,
@@ -193,7 +192,7 @@ describe('the code run audit in the Project timeline', () => {
 
   it('keeps an excerpt cut on a character boundary and the hash of the whole code', () => {
     const code = `a${'é'.repeat(CODE_TIMELINE_EXCERPT_BYTES)}`;
-    run({ level: 'dryRun', params: { code } as CodeRunParams });
+    run({ level: 'dryRun', params: { code } });
     const data = CodeTimelineDataSchema.parse(entries()[0]?.data);
     expect(data.codeExcerpt).toBe(`a${'é'.repeat(CODE_TIMELINE_EXCERPT_BYTES / 2 - 1)}`);
     expect(Buffer.byteLength(data.codeExcerpt)).toBe(CODE_TIMELINE_EXCERPT_BYTES - 1);
