@@ -441,6 +441,8 @@ describe('every RPC method', () => {
     await call('code.detect', () => core.code.detect({ projectId: codeProject.id }));
     await call('code.classNames', () => core.code.classNames({ projectId: codeProject.id }));
     // The query-lens methods: UNSUPPORTED until WP 8.7 implements them.
+    const unsupported = async (method: CoreMethodName, run: () => Promise<unknown>) =>
+      expect(call(method, run), method).rejects.toMatchObject({ code: 'UNSUPPORTED' });
     const personal = { source: 'personal', scratchpadId: pad.id } as const;
     await unsupported('code.apply', () => core.code.apply({ runId }));
     await unsupported('code.lint', () => core.code.lint({ code: 'User::truncate();' }));
