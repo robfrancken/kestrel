@@ -64,7 +64,7 @@ describe('readSqlFile', () => {
     await expect(read(file)).rejects.toMatchObject({
       code: 'INVALID_INPUT',
       data: { reason: 'tooLarge' },
-      hint: 'Use Query → Run SQL file for files this large',
+      hint: 'Use File → Run SQL file… for files this large',
     });
     writeFileSync(file, Buffer.alloc(SQL_FILE_MAX_BYTES, 0x61));
     await expect(read(file)).resolves.toMatchObject({ size: SQL_FILE_MAX_BYTES });

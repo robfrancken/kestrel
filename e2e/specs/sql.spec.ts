@@ -1,3 +1,5 @@
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { expect, reloadApp, test } from '../fixtures/app';
@@ -5,9 +7,17 @@ import { reconnectingCoreClient } from '../fixtures/core-client';
 import { pagesFor } from '../pages';
 import { sqliteConnection } from '../seed/connections';
 import { loadFixture, runSql } from '../seed/fixtures';
-import { closeApp, launchWith, newQuery, openNewWindow, openSaved, openSqlite } from './helpers';
+import {
+  closeApp,
+  launchWith,
+  newQuery,
+  openNewWindow,
+  openSaved,
+  openSqlite,
+  stubFileDialogs,
+} from './helpers';
 
-// The SQL editor and query workspace (00 §4 SQL-1…14, SQL-16). SQL-15, editable query results, is WP 3.1's
+// The SQL editor and query workspace (00 §4 SQL-1…14, SQL-16, SQL-17). SQL-15, editable query results, is WP 3.1's
 // e2e/specs/query-edit.spec.ts.
 
 test(
@@ -490,3 +500,149 @@ test.describe('a second window', () => {
     await expect(pagesFor(page).shell.tabs()).toHaveCount(1);
   });
 });
+
+/** A folder outside the app's data folder (which the core refuses), removed after the test. */
+function sqlFolder(): string {
+  const folder = realpathSync(mkdtempSync(path.join(tmpdir(), 'suite-e2e-sql-')));
+  test
+    .info()
+    .attach('sql folder', { body: folder })
+    .catch(() => undefined);
+  cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
+  return folder;
+}
+const cleanups: (() => void)[] = [];
+test.afterEach(() => {
+  for (const cleanup of cleanups.splice(0)) cleanup();
+});
+
+const BOM = Buffer.from([0xef, 0xbb, 0xbf]);
+
+test(
+  'SQL files: open, edit and save byte for byte, outside changes on focus, Save as file, Reveal in folder and Recent',
+  { tag: ['@SQL-17'] },
+  async ({ page, app, core, dataDir }) => {
+    await openSqlite(page, core, dataDir);
+    const { shell } = pagesFor(page);
+    const folder = sqlFolder();
+    const file = path.join(folder, 'orders.sql');
+    writeFileSync(file, Buffer.concat([BOM, Buffer.from('SELECT 1 AS one;\r\n')]));
+
+    await stubFileDialogs(app, { open: [file] });
+    await page.keyboard.press('ControlOrMeta+O');
+    const tab = shell.tab(/^orders\.sql/);
+    await expect(tab).toBeVisible();
+    await expect(shell.fileBar()).toContainText('UTF-8 with BOM · CRLF');
+    const editor = shell.queryEditor();
+    await expect.poll(() => editor.text()).toBe('SELECT 1 AS one;\n');
+
+    // Edit: the dot; ⌘S writes the file in its own encoding and line endings, byte for byte.
+    await editor.type('SELECT 2 AS two;\nSELECT 3 AS three;');
+    await expect(shell.modifiedDot(tab)).toBeAttached();
+    await page.keyboard.press('ControlOrMeta+S');
+    await expect
+      .poll(() => readFileSync(file).toString('hex'))
+      .toBe(Buffer.concat([BOM, Buffer.from('SELECT 2 AS two;\r\nSELECT 3 AS three;')]).toString('hex'));
+    await expect(shell.modifiedDot(tab)).toHaveCount(0);
+
+    // Changed in another editor while modified here: the banner on window focus, never a silent reload.
+    await editor.type('SELECT 4 AS mine;');
+    writeFileSync(file, 'SELECT 5 AS theirs;\n');
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(shell.fileBanner()).toHaveAttribute('data-banner', 'changedOnDisk');
+    await expect.poll(() => editor.text()).toBe('SELECT 4 AS mine;');
+    await shell.fileBannerAction('reload');
+    await expect.poll(() => editor.text()).toBe('SELECT 5 AS theirs;\n');
+    await expect(shell.fileBanner()).toHaveCount(0);
+
+    // Save as file: a new UTF-8 file with the platform's line endings; the tab follows it.
+    const copy = path.join(folder, 'orders-copy.sql');
+    await stubFileDialogs(app, { save: copy });
+    await page.keyboard.press('ControlOrMeta+Shift+S');
+    await expect(shell.tab(/^orders-copy\.sql/)).toBeVisible();
+    await expect.poll(() => readFileSync(copy, 'utf8')).toBe('SELECT 5 AS theirs;\n');
+
+    // Reveal in folder: the main process gets the file's path (recorded instead of opening a file manager).
+    await app.evaluate(({ shell: electronShell }) => {
+      const revealed: string[] = [];
+      (globalThis as unknown as { e2eRevealed: string[] }).e2eRevealed = revealed;
+      electronShell.showItemInFolder = (target: string) => void revealed.push(target);
+    });
+    await shell.tabMenu(shell.tab(/^orders-copy\.sql/), 'query.revealFile');
+    await expect
+      .poll(() => app.evaluate(() => (globalThis as unknown as { e2eRevealed: string[] }).e2eRevealed))
+      .toEqual([copy]);
+
+    // Recent: both files, newest first; opening one focuses its tab or opens it again.
+    await shell.closeTab(/^orders\.sql/);
+    await shell.openRecentFile('orders.sql');
+    await expect(shell.activeTab()).toHaveAccessibleName(/^orders\.sql/);
+    await expect.poll(() => editor.text()).toBe('SELECT 5 AS theirs;\n');
+  },
+);
+
+test(
+  'SQL files: unsaved changes survive a quit, also with startup.restoreTabs off, and the file is untouched',
+  { tag: ['@SQL-17'] },
+  async ({ dataDir }) => {
+    const appDir = path.join(dataDir, 'app');
+    const folder = sqlFolder();
+    const file = path.join(folder, 'monthly.sql');
+    writeFileSync(file, 'SELECT 1 AS saved;\n');
+    let running = await launchWith(appDir);
+    try {
+      const core = reconnectingCoreClient(running.page);
+      await sqliteConnection(core, dataDir, { name: 'files' });
+      await reloadApp(running.page);
+      await openSaved(running.page, 'files');
+      await stubFileDialogs(running.app, { open: [file] });
+      await running.page.keyboard.press('ControlOrMeta+O');
+      const { shell } = pagesFor(running.page);
+      await expect(shell.tab(/^monthly\.sql/)).toBeVisible();
+      await shell.queryEditor().type('SELECT 2 AS unsaved;');
+      await newQuery(running.page);
+      await expect(shell.modifiedDot(shell.tab(/^monthly\.sql/))).toBeAttached();
+      // Drafts and the tab layout are saved within a second: wait for both before quitting.
+      const [fileTab] = await shell.tabIds();
+      await expect
+        .poll(async () => (await core.drafts.get({ tabId: fileTab ?? '' }))?.content ?? '')
+        .toBe('SELECT 2 AS unsaved;');
+      await expect
+        .poll(async () => {
+          const windows = await core.workspace.listWindows();
+          return JSON.stringify(
+            await Promise.all(windows.map((windowId) => core.workspace.load({ windowId }))),
+          );
+        })
+        .toContain('"modified":true');
+      await core.settings.set({ key: 'startup.restoreTabs', value: false });
+      core.close();
+    } finally {
+      // Quitting never asks (E11).
+      await closeApp(running.app);
+    }
+    expect(readFileSync(file, 'utf8')).toBe('SELECT 1 AS saved;\n');
+
+    running = await launchWith(appDir, { welcome: false });
+    try {
+      // restoreTabs is off: only the modified file tab came back, behind the welcome view, and a toast offers Open.
+      const { shell } = pagesFor(running.page);
+      await shell
+        .toast(/Unsaved changes in SQL files of files/)
+        .getByRole('button', { name: 'Open', exact: true })
+        .click();
+      await expect(shell.tabs()).toHaveCount(1);
+      await expect(shell.tab(/^monthly\.sql/)).toBeVisible();
+      await expect.poll(() => shell.queryEditor().text()).toBe('SELECT 2 AS unsaved;');
+      await expect(shell.modifiedDot(shell.tab(/^monthly\.sql/))).toBeAttached();
+      // Closing it asks; Don't save leaves the file as it was.
+      await shell.tab(/^monthly\.sql/).hover();
+      await running.page.getByTestId(`shell.tab.${(await shell.tabIds())[0]}.close`).click();
+      await shell.answerSaveChanges('discard');
+      await expect(shell.tabs()).toHaveCount(0);
+      expect(readFileSync(file, 'utf8')).toBe('SELECT 1 AS saved;\n');
+    } finally {
+      await closeApp(running.app);
+    }
+  },
+);

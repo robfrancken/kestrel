@@ -532,3 +532,92 @@ test('an editable result: bulk edit 3 rows in row detail, and paste as new rows 
   await expect(pending).toHaveText('2 changes');
   expect(errors).toEqual([]);
 });
+
+test('SQL files in a browser: open through the prompt, the dot, save, outside changes, Don’t save and reopen', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  await openTestApp(page, errors, 'files');
+  await openConnection(page, IDS.localSqlite);
+  const ORDERS = '/mock/project/queries/orders.sql';
+  const DISK_KEY = 'suite.mock.v1.files.sqlFiles';
+  const editor = page.locator('[data-testid="query.editor"] .cm-content');
+  const disk = () =>
+    page.evaluate(
+      (key) => JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, { text: string }>,
+      DISK_KEY,
+    );
+  /** Changes or deletes the file "outside" the app: the mock reads its files from this key on every call. */
+  const outside = (text: string | null) =>
+    page.evaluate(
+      ([key, path, value]) => {
+        const files = JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, { text: string }>;
+        if (value === null) delete files[path];
+        else files[path] = { ...files[path]!, text: value, modifiedAt: new Date().toISOString() } as never;
+        localStorage.setItem(key, JSON.stringify(files));
+      },
+      [DISK_KEY, ORDERS, text] as const,
+    );
+  const focusWindow = () => page.evaluate(() => window.dispatchEvent(new Event('focus')));
+
+  // No native dialog in a browser: Open asks for the path in a prompt.
+  await page.keyboard.press('ControlOrMeta+O');
+  await page.getByTestId('shell.dialog.input').fill(ORDERS);
+  await page.getByTestId('shell.dialog.confirm').click();
+  const tab = page.getByRole('tab', { name: /^orders\.sql/ });
+  await expect(tab).toBeVisible();
+  await expect(page.getByTestId('query.file.bar.format')).toHaveText('UTF-8 · CRLF');
+  await expect(editor).toContainText('SELECT * FROM orders');
+
+  // An edit shows the dot; ⌘S saves and clears it.
+  await focusEditorAt(page, 'end');
+  await page.keyboard.type('-- edited');
+  const tabId = ((await tab.getAttribute('data-testid')) ?? '').slice('shell.tab.'.length);
+  await expect(page.getByTestId(`shell.tab.${tabId}.modified`)).toBeAttached();
+  await page.keyboard.press('ControlOrMeta+S');
+  await expect(page.getByTestId(`shell.tab.${tabId}.modified`)).toHaveCount(0);
+  await expect.poll(async () => (await disk())[ORDERS]?.text).toContain('-- edited');
+
+  // Changed outside while modified: the "changed on disk" banner; Keep my version, then ⌘S replaces it.
+  await focusEditorAt(page, 'end');
+  await page.keyboard.type(' again');
+  await outside('SELECT 1 AS theirs;\n');
+  await focusWindow();
+  await expect(page.getByTestId('query.file.banner')).toHaveAttribute('data-banner', 'changedOnDisk');
+  await page.getByTestId('query.file.banner.keep').click();
+  await expect(page.getByTestId('query.file.banner')).toHaveCount(0);
+  await page.keyboard.press('ControlOrMeta+S');
+  await expect.poll(async () => (await disk())[ORDERS]?.text).toContain('-- edited again');
+
+  // A save that meets a newer version: the conflict banner; Reload takes the disk's.
+  await focusEditorAt(page, 'end');
+  await page.keyboard.type(' twice');
+  await outside('SELECT 2 AS theirs;\n');
+  await page.keyboard.press('ControlOrMeta+S');
+  await expect(page.getByTestId('query.file.banner')).toHaveAttribute('data-banner', 'saveConflict');
+  await page.getByTestId('query.file.banner.reload').click();
+  await expect(editor).toContainText('SELECT 2 AS theirs;');
+  await expect(page.getByTestId('query.file.banner')).toHaveCount(0);
+
+  // Deleted outside: "no longer on disk", and the tab is modified.
+  await outside(null);
+  await focusWindow();
+  await expect(page.getByTestId('query.file.banner')).toHaveAttribute('data-banner', 'deleted');
+  await expect(page.getByTestId(`shell.tab.${tabId}.modified`)).toBeAttached();
+
+  // Close: Don't save; Reopen closed tab brings the text back, still modified.
+  await page.evaluate(
+    () => void (window as unknown as TestWindow).__queryTest.shell.commands.execute('app.closeTab'),
+  );
+  await expect(page.getByTestId('query.file.saveChanges')).toBeVisible();
+  await page.getByTestId('query.file.saveChanges.discard').click();
+  await expect(tab).toHaveCount(0);
+  await page.evaluate(
+    () => void (window as unknown as TestWindow).__queryTest.shell.commands.execute('app.reopenClosedTab'),
+  );
+  await expect(tab).toBeVisible();
+  await expect(editor).toContainText('SELECT 2 AS theirs;');
+  await expect(page.getByTestId(`shell.tab.${tabId}.modified`)).toBeAttached();
+  await expect(page.getByTestId('query.file.banner')).toHaveAttribute('data-banner', 'deleted');
+  expect(errors).toEqual([]);
+});

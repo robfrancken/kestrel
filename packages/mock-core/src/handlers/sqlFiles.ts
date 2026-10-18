@@ -111,7 +111,7 @@ export default defineMockHandlers({
     if (current.size > SQL_FILE_MAX_BYTES)
       throw suiteError('INVALID_INPUT', `${name(path)} is over 5 MB`, {
         data: { reason: 'tooLarge' },
-        hint: 'Use Query → Run SQL file for files this large',
+        hint: 'Use File → Run SQL file… for files this large',
       });
     return { path, text: file.text, encoding: file.encoding, eol: file.eol, ...current };
   },

@@ -316,7 +316,7 @@
       },
       "invalid": {
         "notAFile": "It is not a file.",
-        "tooLarge": "It is over 5 MB. Use Query → Run SQL file for files this large.",
+        "tooLarge": "It is over 5 MB. Use File → Run SQL file… for files this large.",
         "binary": "It is not a text file.",
         "encoding": "It is not UTF-8 or UTF-16 text.",
         "appData": "It is in a folder {brand} keeps its own data in."

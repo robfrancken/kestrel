@@ -27,7 +27,7 @@ async function readBytes(real: string, name: string): Promise<{ bytes: Uint8Arra
       invalidFile(
         'tooLarge',
         `${name} is over ${MAX_MB} MB`,
-        'Use Query → Run SQL file for files this large',
+        'Use File → Run SQL file… for files this large',
       );
     if (info.size > SQL_FILE_MAX_BYTES) throw tooLarge();
     const buffer = Buffer.alloc(Math.min(info.size, SQL_FILE_MAX_BYTES) + 1);
