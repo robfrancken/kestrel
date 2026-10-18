@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
+import { loaderOptionsFor } from '#core/applets/code/levels';
 import { buildScript, CODE_RUN_LIMITS, newMarker, type LoaderOptions } from '#core/applets/code/script';
 
 const loaderSource = readFileSync(
@@ -15,7 +16,8 @@ const loaderSource = readFileSync(
 const options = (extra: Partial<LoaderOptions> = {}): LoaderOptions => ({
   marker: newMarker(),
   root: '/var/www/app',
-  rollback: true,
+  level: 'dryRun',
+  expectWrites: null,
   limits: CODE_RUN_LIMITS,
   timeoutSeconds: 30,
   scratchpadName: 'users',
@@ -64,6 +66,17 @@ describe('buildScript', () => {
     expect(JSON.parse(decodedCalls(buildScript('1', opts))[2] ?? '')).toEqual(opts);
   });
 
+  it('round-trips an Apply’s level and expected writes', () => {
+    const writes = [
+      { connection: 'mysql', operation: 'delete' as const, table: 'shop.users', statements: 1, rows: null },
+    ];
+    const opts = options(loaderOptionsFor('apply', writes));
+    expect(JSON.parse(decodedCalls(buildScript('1', opts))[2] ?? '')).toMatchObject({
+      level: 'apply',
+      expectWrites: writes,
+    });
+  });
+
   it('puts the marker in the version check', () => {
     const opts = options();
     expect(buildScript('1', opts).split('\n')[1]).toContain(opts.marker);
@@ -71,5 +84,21 @@ describe('buildScript', () => {
 
   it('refuses a marker that is not 32 hex characters', () => {
     expect(() => buildScript('1', options({ marker: "x'); evil(); //" }))).toThrow();
+  });
+});
+
+// Query-lens design §5.1: what each level asks of the loader.
+describe('loaderOptionsFor', () => {
+  it('passes expected writes only to an Apply', () => {
+    const writes = [
+      { connection: 'sqlite', operation: 'update' as const, table: 'users', statements: 2, rows: 3 },
+    ];
+    expect(loaderOptionsFor('apply', writes)).toEqual({ level: 'apply', expectWrites: writes });
+    for (const level of ['readOnly', 'dryRun', 'write'] as const)
+      expect(loaderOptionsFor(level, writes)).toEqual({ level, expectWrites: null });
+  });
+
+  it('refuses an Apply without expected writes', () => {
+    expect(() => loaderOptionsFor('apply', null)).toThrow();
   });
 });

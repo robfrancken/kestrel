@@ -1,0 +1,242 @@
+import { join } from 'node:path';
+
+import { afterAll, describe, expect, it } from 'vitest';
+
+import {
+  fixtureCopy,
+  hasPhp,
+  LARAVEL_FIXTURE,
+  NO_PHP_NOTICE,
+  ofType,
+  removeFixtureCopies,
+  runScript,
+  statuses,
+  stdout,
+  userCount,
+  type RunOptions,
+  type ScriptRun,
+} from './php';
+
+// Query-lens design §5.1–§5.3 and §5.12 "Loader": Read-only, Dry run and the guards that keep a protected run inside
+// its transaction, on the SQLite fixtures. Tests whose runs would commit if a guard failed use a fixture copy.
+
+const phpPresent = hasPhp();
+if (!phpPresent) console.warn(`loader-levels.test.ts: ${NO_PHP_NOTICE}, so these tests are skipped`);
+
+/** Events other than output and query, for checking their order. */
+const outline = (run: ScriptRun) =>
+  run.events
+    .filter((event) => event.type === 'status' || event.type === 'exception' || event.type === 'result')
+    .map((event) =>
+      event.type === 'status'
+        ? event.detail === undefined || event.code === 'started'
+          ? event.code
+          : `${event.code}:${event.detail}`
+        : event.type === 'exception'
+          ? `exception:${event.class}`
+          : 'result',
+    );
+
+const PROTECTION = 'SuiteCode\\ProtectionException';
+const PLAIN = join(LARAVEL_FIXTURE, '..', 'plain');
+
+it.runIf(!phpPresent)('the loader levels (skipped: no php)', (ctx) => ctx.skip(NO_PHP_NOTICE));
+
+describe.skipIf(!phpPresent)('the loader levels', () => {
+  afterAll(removeFixtureCopies);
+
+  const app = (extra: RunOptions = {}): RunOptions => ({ root: LARAVEL_FIXTURE, ...extra });
+
+  describe('Read-only', () => {
+    it('lets SQLite read and refuses a write with query_only, readOnlyBlocked just before the exception', async () => {
+      const run = await runScript(
+        "$before = User::count();\nUser::create(['name' => 'Eve', 'email' => 'eve@example.test']);",
+        app({ level: 'readOnly' }),
+      );
+      expect(outline(run)).toEqual([
+        'started',
+        'readOnlyBlocked:sqlite',
+        'exception:Illuminate\\Database\\QueryException',
+        'rolledBack',
+        'complete',
+      ]);
+      expect(ofType(run, 'query')[0]?.sql).toContain('count(*)');
+      expect(ofType(run, 'writes')).toEqual([]);
+    });
+
+    it('fails closed on plain PHP: readOnlyUnavailable, and the code never runs', async () => {
+      const run = await runScript("echo 'ran';\nreturn 1;", { root: PLAIN, level: 'readOnly' });
+      expect(statuses(run)).toEqual(['started', 'readOnlyUnavailable']);
+      expect(stdout(run)).toBe('');
+      expect(ofType(run, 'result')).toEqual([]);
+    });
+
+    it('fails closed without autoload too', async () => {
+      const run = await runScript("echo 'ran';", { level: 'readOnly' });
+      expect(statuses(run)).toEqual(['started', 'readOnlyUnavailable']);
+      expect(stdout(run)).toBe('');
+    });
+  });
+
+  describe('Dry run guards', () => {
+    it.each([
+      ["DB::statement('COMMIT');", 'COMMIT'],
+      ["DB::statement('begin');", 'BEGIN'],
+      ["DB::unprepared('/* a comment */ END TRANSACTION');", 'END TRANSACTION'],
+      ["DB::statement('PRAGMA query_only = OFF');", 'PRAGMA QUERY_ONLY'],
+      ["DB::statement('ROLLBACK');", 'ROLLBACK'],
+    ])('refuses %s before it runs (statementBlocked %s)', async (code, detail) => {
+      const root = await fixtureCopy();
+      const run = await runScript(`User::where('id', 3)->delete();\n${code}`, { root, level: 'dryRun' });
+      expect(outline(run)).toEqual([
+        'started',
+        `statementBlocked:${detail}`,
+        `exception:${PROTECTION}`,
+        'rolledBack',
+        'complete',
+      ]);
+      expect(ofType(run, 'exception')[0]?.line).toBe(2);
+      expect(await userCount(root)).toEqual({ type: 'int', value: '3' });
+    });
+
+    it('allows a savepoint rollback', async () => {
+      const run = await runScript(
+        "DB::beginTransaction();\nUser::where('id', 3)->delete();\nDB::rollBack();\nreturn User::count();",
+        app({ level: 'dryRun' }),
+      );
+      expect(outline(run)).toEqual(['started', 'result', 'rolledBack', 'complete']);
+      expect(ofType(run, 'result')[0]?.node).toEqual({ type: 'int', value: '3' });
+    });
+
+    it('refuses an unbalanced DB::commit(): it throws and nothing commits', async () => {
+      const root = await fixtureCopy();
+      const run = await runScript("User::where('id', 3)->delete();\nDB::commit();", {
+        root,
+        level: 'dryRun',
+      });
+      expect(outline(run)).toEqual([
+        'started',
+        'statementBlocked:COMMIT',
+        `exception:${PROTECTION}`,
+        'rolledBack',
+        'complete',
+      ]);
+      expect(await userCount(root)).toEqual({ type: 'int', value: '3' });
+    });
+
+    it('stops at an unbalanced DB::rollBack(): protectionLost, the next write never runs, no rolledBack', async () => {
+      const root = await fixtureCopy();
+      const run = await runScript("DB::rollBack();\nUser::where('id', 3)->delete();", {
+        root,
+        level: 'dryRun',
+      });
+      expect(outline(run)).toEqual([
+        'started',
+        'protectionLost:sqlite',
+        `exception:${PROTECTION}`,
+        'complete',
+      ]);
+      expect(ofType(run, 'exception')[0]?.line).toBe(1);
+      expect(await userCount(root)).toEqual({ type: 'int', value: '3' });
+    });
+
+    it('keeps the connection unusable when the code catches the protection exception', async () => {
+      const root = await fixtureCopy();
+      const run = await runScript(
+        "try { DB::rollBack(); } catch (\\Throwable) {}\nUser::where('id', 3)->delete();",
+        { root, level: 'dryRun' },
+      );
+      expect(statuses(run)).toEqual(['started', 'protectionLost', 'complete']);
+      expect(ofType(run, 'exception')[0]).toMatchObject({ class: PROTECTION, line: 2 });
+      expect(await userCount(root)).toEqual({ type: 'int', value: '3' });
+    });
+
+    it('reports protectionLost, never rolledBack, after a raw PDO COMMIT', async () => {
+      const root = await fixtureCopy();
+      const run = await runScript("DB::getPdo()->exec('COMMIT');\nreturn 1;", { root, level: 'dryRun' });
+      expect(statuses(run)).toContain('protectionLost');
+      expect(statuses(run)).not.toContain('rolledBack');
+    });
+
+    it('runs a balanced DB::transaction() in a Dry run and rolls it back', async () => {
+      const run = await runScript(
+        "DB::transaction(fn () => User::where('id', 3)->delete());\nreturn User::count();",
+        app({ level: 'dryRun' }),
+      );
+      expect(outline(run)).toEqual(['started', 'result', 'rolledBack', 'complete']);
+      expect(ofType(run, 'result')[0]?.node).toEqual({ type: 'int', value: '2' });
+      expect(await userCount(LARAVEL_FIXTURE)).toEqual({ type: 'int', value: '3' });
+    });
+
+    it('guards a connection opened during the run', async () => {
+      const root = await fixtureCopy();
+      const run = await runScript("DB::connection('second')->statement('COMMIT');", {
+        root,
+        level: 'dryRun',
+      });
+      expect(statuses(run)).toEqual(['started', 'statementBlocked', 'rolledBack', 'complete']);
+    });
+
+    it('reports rollbackUnavailable on plain PHP and still runs the code', async () => {
+      const run = await runScript("echo 'ran';", { root: PLAIN, level: 'dryRun' });
+      expect(statuses(run)).toEqual(['started', 'rollbackUnavailable', 'complete']);
+      expect(stdout(run)).toBe('ran');
+    });
+  });
+
+  it('reads the leading keywords of statements a protected run refuses', async () => {
+    const run = await runScript(
+      [
+        'echo json_encode(array_map(fn ($s) => \\SuiteCode\\Statement::blocked($s[0], $s[1]), [',
+        "  ['CREATE TABLE t (a int)', 'mysql'],",
+        "  ['create table t (a int)', 'sqlite'],",
+        "  ['CREATE TEMPORARY TABLE t (a int)', 'mariadb'],",
+        `  ["  -- note\\n truncate table t", 'mariadb'],`,
+        "  ['LOCK TABLES t WRITE', 'mysql'],",
+        "  ['SET autocommit = 1', 'mysql'],",
+        "  ['SET @@session.autocommit = 1', 'mysql'],",
+        "  ['SET SESSION CHARACTERISTICS AS TRANSACTION READ WRITE', 'pgsql'],",
+        "  ['set transaction read write', 'pgsql'],",
+        "  ['START TRANSACTION', 'pgsql'],",
+        "  ['ROLLBACK TO SAVEPOINT trans2', 'sqlite'],",
+        "  ['rollback work', 'pgsql'],",
+        "  ['PRAGMA main.query_only = 0', 'sqlite'],",
+        "  ['ANALYZE TABLE t', 'mysql'],",
+        "  ['select * from t', 'mysql'],",
+        "  ['insert into t values (1)', 'pgsql'],",
+        "  ['SET NAMES utf8mb4', 'mysql'],",
+        ']));',
+      ].join('\n'),
+    );
+    expect(JSON.parse(stdout(run))).toEqual([
+      'CREATE TABLE',
+      null,
+      null,
+      'TRUNCATE TABLE',
+      'LOCK TABLES',
+      'SET AUTOCOMMIT',
+      'SET AUTOCOMMIT',
+      'SET SESSION CHARACTERISTICS',
+      'SET TRANSACTION',
+      'START TRANSACTION',
+      null,
+      'ROLLBACK WORK',
+      'PRAGMA QUERY_ONLY',
+      'ANALYZE TABLE',
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  // §5.3: "A loader test pins down pdo_sqlite's behaviour". Found: PHP 8.3 keeps reporting the transaction after a raw
+  // COMMIT (so the loader asks SQLite itself at the end of a run); PHP 8.5 reports the real state.
+  it("pdo_sqlite's inTransaction() misses a raw COMMIT on PHP 8.3 and sees it on PHP 8.5", async () => {
+    const run = await runScript(
+      "$pdo = new PDO('sqlite::memory:');\n$pdo->beginTransaction();\n$pdo->exec('COMMIT');\necho json_encode([PHP_VERSION_ID, $pdo->inTransaction()]);",
+    );
+    const [version, inTransaction] = JSON.parse(stdout(run)) as [number, boolean];
+    if (version < 80400) expect(inTransaction).toBe(true);
+    if (version >= 80500) expect(inTransaction).toBe(false);
+  });
+});

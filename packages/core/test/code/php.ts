@@ -1,7 +1,9 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cp, mkdtemp, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import type { CodeRunEvent } from '@suite/contracts';
 
@@ -84,13 +86,14 @@ export function runRawScript(
   });
 }
 
-/** Builds the script for `code` with test defaults (plain PHP, no rollback, scratchpad `test`) and runs it. */
+/** Builds the script for `code` with test defaults (plain PHP, level write, scratchpad `test`) and runs it. */
 export function runScript(code: string, options: RunOptions = {}): Promise<ScriptRun> {
   const { env, limits, ...overrides } = options;
   const loaderOptions: LoaderOptions = {
     marker: newMarker(),
     root: null,
-    rollback: false,
+    level: 'write',
+    expectWrites: null,
     timeoutSeconds: 30,
     scratchpadName: 'test',
     ...overrides,
@@ -103,4 +106,43 @@ export function runScript(code: string, options: RunOptions = {}): Promise<Scrip
     loaderOptions.root ?? tmpdir(),
     env,
   );
+}
+
+export const LARAVEL_FIXTURE = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'laravel');
+
+const copies: string[] = [];
+
+/**
+ * A temp copy of the Laravel fixture with its own SQLite files (copied as seeded) and `vendor/` symlinked, for tests
+ * whose runs commit. Remove the copies with removeFixtureCopies().
+ */
+export async function fixtureCopy(): Promise<string> {
+  const folder = await mkdtemp(join(tmpdir(), 'suite-code-fixture-'));
+  copies.push(folder);
+  const vendor = join(LARAVEL_FIXTURE, 'vendor');
+  await cp(LARAVEL_FIXTURE, folder, { recursive: true, filter: (source) => source !== vendor });
+  await symlink(vendor, join(folder, 'vendor'), 'junction');
+  return folder;
+}
+
+export async function removeFixtureCopies(): Promise<void> {
+  await Promise.all(copies.splice(0).map((folder) => rm(folder, { recursive: true, force: true })));
+}
+
+export type EventOf<T extends CodeRunEvent['type']> = Extract<CodeRunEvent, { type: T }>;
+
+/** The run's events of one type, in order. */
+export const ofType = <T extends CodeRunEvent['type']>(run: ScriptRun, type: T): Array<EventOf<T>> =>
+  run.events.filter((event): event is EventOf<T> => event.type === type);
+export const statuses = (run: ScriptRun) => ofType(run, 'status').map((event) => event.code);
+/** What the run echoed. */
+export const stdout = (run: ScriptRun) =>
+  ofType(run, 'output')
+    .filter((event) => event.stream === 'stdout')
+    .map((event) => event.text)
+    .join('');
+
+/** `User::count()` in the Laravel fixture at `root`, as the result node. */
+export async function userCount(root: string): Promise<unknown> {
+  return ofType(await runScript('User::count()', { root }), 'result')[0]?.node;
 }

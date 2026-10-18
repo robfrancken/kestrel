@@ -25,7 +25,7 @@ pnpm test:env:down           # stop — this affects every worktree
 | bastion-b     | `bastion-b:22`, from bastion-a                  | SSH, second hop                                             |
 | pg-private    | `pg-private:5432`, from bastion-b               | Postgres 18, only through both bastions                     |
 | mysql-private | `mysql-private:3306`, from bastion-b            | MySQL 8.4, only through both bastions                       |
-| php-app       | 127.0.0.1:22023, or `php-app:22` from bastion-a | SSH; PHP 8.3 with the fixture Laravel app at `/var/www/app` |
+| php-app       | 127.0.0.1:22023, or `php-app:22` from bastion-a | SSH; PHP 8.3 (with `pdo_mysql` and `pdo_pgsql`) and the fixture Laravel app at `/var/www/app`, also reachable as `/var/www/current` |
 
 Credentials are test-only values in [.env](.env). The superusers are `postgres` and `root`.
 
@@ -49,7 +49,7 @@ ssh -i ~/.suite-test-env/ssh/id_ed25519 -p 22023 suite@127.0.0.1
 
 ## PHP app server
 
-`php-app` runs the code runner's tests against a real server (run-code spec §7). Its build context is the fixture app in `packages/core/test/code/fixtures/laravel` (the Dockerfile stays in `php-app/`; its entrypoint and sshd config are mounted from there at run time, so Compose before 2.17 can build it). The image copies the app to `/var/www/app`, drops any local `vendor/` and SQLite files, then runs `composer install --no-dev` and `php artisan migrate:fresh --seed --force`. The entrypoint gives `suite` write access to `database/`, `storage/` and `bootstrap/cache/`. Runs change the seeded SQLite data, so after editing the fixture run `pnpm test:env:up` again to rebuild it, and `docker rm -f suite-test-php-app-1 && pnpm test:env:up` resets the data.
+`php-app` runs the code runner's tests against a real server (run-code spec §7). Its build context is the fixture app in `packages/core/test/code/fixtures/laravel` (the Dockerfile stays in `php-app/`; its entrypoint and sshd config are mounted from there at run time, so Compose before 2.17 can build it). The image copies the app to `/var/www/app`, drops any local `vendor/` and SQLite files, then runs `composer install --no-dev` and `php artisan migrate:fresh --seed --force`. It adds `pdo_mysql` and `pdo_pgsql`, so scratchpads can define connections to `pg18`, `mysql84` and `mariadb118` (their Compose host names, port 5432 or 3306), and a `/var/www/current` symlink to the app, like a deploy behind a `current` link. The entrypoint gives `suite` write access to `database/`, `storage/` and `bootstrap/cache/`. Runs change the seeded SQLite data, so after editing the fixture run `pnpm test:env:up` again to rebuild it, and `docker rm -f suite-test-php-app-1 && pnpm test:env:up` resets the data.
 
 ## Test databases
 

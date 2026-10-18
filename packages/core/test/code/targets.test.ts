@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { planRun } from '#core/applets/code/targets';
+import { planRun, targetIdentity, type RunPlan } from '#core/applets/code/targets';
 import { useCore } from './core';
 import { putProjectFile, serverDraft } from './projects';
 
@@ -156,5 +156,69 @@ describe('planRun', () => {
     expect((await plan(t, { projectId: id, environmentKey: 'local' })).target).toMatchObject({
       detail: 'folderMissing',
     });
+  });
+});
+
+// Query-lens design §6.1: shared scratchpads get proper names in traces.
+describe('planRun with a shared file', () => {
+  it('names the scratchpad after the shared file, without .php', async () => {
+    const t = start();
+    const { id } = await project(t);
+    const planned = await plan(t, {
+      projectId: id,
+      environmentKey: 'local',
+      sharedFileName: 'top-customers.php',
+    });
+    expect(planned.scratchpadName).toBe('top-customers');
+  });
+});
+
+// Query-lens design §5.5: Apply refuses a target that changed since its dry run.
+describe('targetIdentity', () => {
+  const planOf = (target: RunPlan['target']): RunPlan => ({
+    target,
+    root: null,
+    protection: null,
+    label: 'x',
+    scratchpadName: 'scratchpad',
+    php: null,
+  });
+  const server = { kind: 'server', serverId: 'srv_1', path: '/var/www/shop' } as const;
+  const docker = {
+    kind: 'docker',
+    projectPath: '/code/shop',
+    composeFile: null,
+    service: 'laravel.test',
+    path: '/var/www/html',
+  } as const;
+  const local = { kind: 'local', binary: '/usr/bin/php', cwd: '/code/shop' } as const;
+
+  it('is stable for equal targets', () => {
+    for (const target of [server, docker, local])
+      expect(targetIdentity(planOf({ ...target }))).toBe(targetIdentity(planOf(target)));
+    expect(targetIdentity(planOf({ ...local, binary: '/opt/php/bin/php' }))).toBe(
+      targetIdentity(planOf(local)),
+    );
+  });
+
+  it('differs when the server, the path, the service or the folder differs', () => {
+    const identities = [
+      server,
+      { ...server, serverId: 'srv_2' },
+      { ...server, path: '/var/www/shop/current' },
+      docker,
+      { ...docker, service: 'worker' },
+      { ...docker, composeFile: 'compose.dev.yaml' },
+      { ...docker, projectPath: '/code/other' },
+      local,
+      { ...local, cwd: '/code/other' },
+    ].map((target) => targetIdentity(planOf(target)));
+    expect(new Set(identities).size).toBe(identities.length);
+  });
+
+  it('is null for a plan that cannot run', () => {
+    expect(
+      targetIdentity(planOf({ kind: 'failed', status: 'targetInvalid', detail: 'noServer' })),
+    ).toBeNull();
   });
 });

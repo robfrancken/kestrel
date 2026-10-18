@@ -1,5 +1,7 @@
 import { randomBytes } from 'node:crypto';
 
+import type { CodeRecordedLevel, CodeWrite } from '@suite/contracts';
+
 import type {} from '#core/store/sqlite/raw';
 
 // Run-code design §3.2 and §10: the script a run pipes to `php` on stdin. A PHP-5.3-safe version check comes first
@@ -21,7 +23,10 @@ export interface LoaderOptions {
   marker: string;
   /** The folder the loader bootstraps from; null runs plain PHP without autoload. */
   root: string | null;
-  rollback: boolean;
+  /** Query-lens design §5.1: how the loader protects the run. */
+  level: CodeRecordedLevel;
+  /** An Apply's dry-run writes: it commits only when its own writes equal them. Null for the other levels. */
+  expectWrites: CodeWrite[] | null;
   limits: typeof CODE_RUN_LIMITS;
   timeoutSeconds: number;
   scratchpadName: string;
