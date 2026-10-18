@@ -1,0 +1,227 @@
+import {
+  CODE_SECRET_KEY_PATTERN,
+  type CodeBinding,
+  type CodeEntry,
+  type CodeRunEvent,
+  type CodeValueNode,
+} from '@suite/contracts';
+import type { SqlDialect, Token } from '@suite/sql-tools';
+
+import { driverDialect, findPlaceholders } from './placeholders';
+
+// Query-lens design §6.1: what stored runs, the in-memory hour and exports hold, never the live view. Redaction is
+// best effort: values under secret-looking keys, Laravel's hidden attributes, PEM private keys, and bindings whose
+// column looks secret. A run without values keeps its code facts (SQL, timings, origins, statuses, writes) only.
+// Both functions build new objects and leave their input as it was.
+
+const REDACTED = '[redacted]';
+const KEY: CodeValueNode = { type: 'redacted', reason: 'key' };
+const HIDDEN: CodeValueNode = { type: 'redacted', reason: 'hidden' };
+const PATTERN: CodeValueNode = { type: 'redacted', reason: 'pattern' };
+
+const PEM_BEGIN = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/;
+const PEM_END = /-----END [A-Z0-9 ]*PRIVATE KEY-----/;
+/** A key block, or its start when the text ends first (output arrives in chunks). */
+const PEM_BLOCK = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)/g;
+
+const hasPem = (text: string): boolean => PEM_BEGIN.test(text) || PEM_END.test(text);
+
+function redactText(text: string): string {
+  if (!hasPem(text)) return text;
+  let out = text;
+  // The end of a key whose start was in an earlier chunk.
+  const end = PEM_END.exec(out);
+  if (end && !PEM_BEGIN.test(out.slice(0, end.index))) out = REDACTED + out.slice(end.index + end[0].length);
+  return out.replace(PEM_BLOCK, REDACTED);
+}
+
+const secretName = (key: string | number): boolean =>
+  typeof key === 'string' && CODE_SECRET_KEY_PATTERN.test(key);
+
+const entries = (items: CodeEntry[]): CodeEntry[] =>
+  items.map((entry) => ({ key: entry.key, value: secretName(entry.key) ? KEY : redactNode(entry.value) }));
+
+function redactNode(node: CodeValueNode): CodeValueNode {
+  switch (node.type) {
+    case 'string':
+      return hasPem(node.value) ? PATTERN : node;
+    case 'array':
+    case 'collection':
+      return { ...node, items: entries(node.items) };
+    case 'object':
+      return {
+        ...node,
+        properties: node.properties.map((property) => ({
+          ...property,
+          value: secretName(property.name) ? KEY : redactNode(property.value),
+        })),
+      };
+    case 'model': {
+      const hidden = new Set(node.hidden ?? []);
+      return {
+        ...node,
+        attributes: node.attributes.map((entry) => ({
+          key: entry.key,
+          value: hidden.has(String(entry.key))
+            ? HIDDEN
+            : secretName(entry.key)
+              ? KEY
+              : redactNode(entry.value),
+        })),
+        relations: entries(node.relations),
+      };
+    }
+    default:
+      return node;
+  }
+}
+
+/** The bindings with secret-looking columns' values (and PEM keys) redacted; `redacted` says whether any were. */
+function redactBindings(
+  sql: string,
+  bindings: CodeBinding[],
+  driver: string | undefined,
+): { bindings: CodeBinding[]; redacted: boolean } {
+  if (bindings.length === 0) return { bindings, redacted: false };
+  const columns = placeholderColumns(sql, driverDialect(driver));
+  let redacted = false;
+  const out = bindings.map((value, index) => {
+    const column = columns[index];
+    const secret =
+      (column !== null && column !== undefined && CODE_SECRET_KEY_PATTERN.test(column)) ||
+      (typeof value === 'string' && hasPem(value));
+    if (!secret) return value;
+    redacted = true;
+    return REDACTED;
+  });
+  return { bindings: redacted ? out : bindings, redacted };
+}
+
+export function redactEvent(event: CodeRunEvent): CodeRunEvent {
+  switch (event.type) {
+    case 'output':
+      return { ...event, text: redactText(event.text) };
+    case 'dump':
+    case 'result':
+      return { ...event, node: redactNode(event.node) };
+    case 'query': {
+      const { bindings } = redactBindings(event.sql, event.bindings, event.driver);
+      return { ...event, bindings };
+    }
+    case 'exception': {
+      const failed = event.query && redactBindings(event.query.sql, event.query.bindings, event.query.driver);
+      // Laravel writes the values into a QueryException's message (and PDO into its own).
+      const message = (text: string): string => (failed && failed.redacted ? REDACTED : redactText(text));
+      return {
+        ...event,
+        message: message(event.message),
+        previous: event.previous.map((previous) => ({ ...previous, message: message(previous.message) })),
+        ...(event.query && failed ? { query: { ...event.query, bindings: failed.bindings } } : {}),
+      };
+    }
+    default:
+      return event;
+  }
+}
+
+/** The events of a run whose values aren't kept: no results, dumps, output, bindings or exception messages. */
+export function withoutValues(events: readonly CodeRunEvent[]): CodeRunEvent[] {
+  return events.flatMap((event): CodeRunEvent[] => {
+    switch (event.type) {
+      case 'result':
+      case 'dump':
+      case 'output':
+        return [];
+      case 'query':
+        return [{ ...event, bindings: [] }];
+      case 'exception':
+        return [
+          {
+            ...event,
+            message: '',
+            previous: event.previous.map((previous) => ({ ...previous, message: '' })),
+            ...(event.query ? { query: { ...event.query, bindings: [] } } : {}),
+          },
+        ];
+      default:
+        return [event];
+    }
+  });
+}
+
+const COMPARISONS = new Set(['=', '<>', '!=', '<', '>', '<=', '>=', 'LIKE', 'ILIKE']);
+
+const word = (token: Token | undefined): string => token?.text.toUpperCase() ?? '';
+
+/** A column token's name: quotes removed. */
+function columnName(token: Token | undefined): string | null {
+  if (token?.type === 'quotedIdentifier') return token.text.slice(1, -1);
+  return token?.type === 'identifier' || token?.type === 'keyword' ? token.text : null;
+}
+
+/** `col = ?`, `col like ?`, `set col = ?` and `col in (?, …)`; `t.col` gives `col`. */
+function comparedColumn(tokens: Token[], at: number): string | null {
+  let i = at - 1;
+  if (tokens[i]?.text === ',' || tokens[i]?.text === '(') {
+    while (i >= 0 && (tokens[i]?.text === ',' || tokens[i]?.type === 'parameter')) i--;
+    if (tokens[i]?.text !== '(' || word(tokens[i - 1]) !== 'IN') return null;
+    i--;
+  } else if (!COMPARISONS.has(word(tokens[i]))) return null;
+  i--;
+  if (word(tokens[i]) === 'NOT') i--;
+  return columnName(tokens[i]);
+}
+
+/** `insert into t (a, b) values (?, ?), (?, …)`: each placeholder in a values row and its column. */
+function insertColumns(tokens: Token[]): Map<number, string | null> {
+  const columns = new Map<number, string | null>();
+  for (let i = 0; i < tokens.length; i++) {
+    if (word(tokens[i]) !== 'INSERT' && word(tokens[i]) !== 'REPLACE') continue;
+    let j = i + 1;
+    while (j < tokens.length && tokens[j]?.text !== '(' && !['VALUES', 'SELECT'].includes(word(tokens[j])))
+      j++;
+    if (tokens[j]?.text !== '(') continue;
+    const names: Array<string | null> = [];
+    for (j++; j < tokens.length && tokens[j]?.text !== ')'; j++)
+      if (tokens[j]?.text !== ',') names.push(columnName(tokens[j]));
+    j++;
+    if (word(tokens[j]) !== 'VALUES' && word(tokens[j]) !== 'VALUE') continue;
+    j++;
+    while (tokens[j]?.text === '(') {
+      let depth = 0;
+      let element = 0;
+      for (; j < tokens.length; j++) {
+        const token = tokens[j] as Token;
+        if (token.text === '(') depth++;
+        else if (token.text === ')' && --depth === 0) break;
+        else if (token.text === ',' && depth === 1) element++;
+        else if (token.type === 'parameter') columns.set(j, names[element] ?? null);
+      }
+      j++;
+      if (tokens[j]?.text !== ',') break;
+      j++;
+    }
+    i = j - 1;
+  }
+  return columns;
+}
+
+/**
+ * For each positional placeholder in `sql`, the column it binds to, or null: `col = ?`, `col in (?, …)`,
+ * `insert into t (a, b) values (?, ?), (?, ?)`, `set col = ?`.
+ */
+export function placeholderColumns(sql: string, dialect: SqlDialect): Array<string | null> {
+  const { tokens, positional } = findPlaceholders(sql, dialect);
+  const significant: Token[] = [];
+  const at = new Map<number, number>();
+  tokens.forEach((token, index) => {
+    if (token.type === 'whitespace' || token.type === 'comment') return;
+    at.set(index, significant.length);
+    significant.push(token);
+  });
+  const inserted = insertColumns(significant);
+  return positional.map((index) => {
+    const position = at.get(index) as number;
+    return inserted.has(position) ? (inserted.get(position) ?? null) : comparedColumn(significant, position);
+  });
+}
