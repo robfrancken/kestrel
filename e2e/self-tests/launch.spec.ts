@@ -27,8 +27,10 @@ test.describe.serial('the data directory', () => {
 test('shows the windows only as SUITE_TEST_WINDOWS says, hidden by default', async ({ app, page }) => {
   const mode = e2eWindowMode();
   expect(await app.evaluate(() => process.env['SUITE_TEST_WINDOWS'])).toBe(mode);
-  const window = await app.browserWindow(page);
-  const state = await window.evaluate((w) => ({ visible: w.isVisible(), focused: w.isFocused() }));
+  const state = await app.evaluate(({ BrowserWindow }) => {
+    const [window] = BrowserWindow.getAllWindows();
+    return { visible: window?.isVisible(), focused: window?.isFocused() };
+  });
   expect(state.visible).toBe(mode !== 'hidden');
   // Whether a shown window has focus is up to the OS; the other modes never take it, nor make the app active.
   if (mode !== 'shown') {
