@@ -57,6 +57,8 @@ final class Run
     public static string $level = 'write';
     /** The code threw: its run didn't end normally. */
     public static bool $threw = false;
+    /** The output buffer level of the loader's own buffer. */
+    public static int $buffer = 0;
     /** @var array<int, true> connections the run tried to protect, by spl_object_id */
     private static array $seen = [];
     /** @var array<int, object> connections inside the run's transaction, by spl_object_id */
@@ -86,6 +88,7 @@ final class Run
     public static function query(object $event): void
     {
         $connection = $event->connection;
+        $rows = Writes::$enabled ? Writes::record((string) $event->connectionName, (string) $event->sql, (string) $connection->getDriverName()) : null;
         if (self::$queries >= self::$limits['queries']) {
             if (!self::$queriesTruncated) {
                 self::$queriesTruncated = true;
@@ -105,7 +108,7 @@ final class Run
             'origin' => $origin,
             'scratchpadLine' => $scratchpadLine,
             ...self::facts($connection),
-            'rows' => null,
+            'rows' => $rows,
             'altered' => $altered,
         ]);
     }
@@ -164,6 +167,8 @@ final class Run
             $pdo = $connection->getPdo();
             if (self::$level === 'readOnly') {
                 Guard::readOnly($connection, $pdo);
+            } else {
+                Writes::count($connection, $pdo);
             }
             Guard::install($connection);
             if ($connection->transactionLevel() === 0) {
@@ -217,10 +222,56 @@ final class Run
             // A transaction of the code's own still open is not a normal end: it would never have committed.
             $normal = $normal && $connection->transactionLevel() === 1;
         }
+        if (self::$level === 'apply' && $kept && $normal) {
+            if (Writes::matches()) {
+                self::commitAll();
+                return;
+            }
+            self::rollBackAll();
+            Channel::status('applyMismatch');
+            return;
+        }
         self::rollBackAll();
         if ($kept) {
             Channel::status('rolledBack');
         }
+    }
+
+    /** Apply (§5.5): commits the connections with writes, in the order of their first write, through Laravel's commit()
+     *  so after-commit callbacks run; rolls back the others. */
+    private static function commitAll(): void
+    {
+        $byName = [];
+        foreach (self::$protected as $connection) {
+            $byName[(string) $connection->getName()] = $connection;
+        }
+        $committed = [];
+        foreach (Writes::connections() as $name) {
+            $connection = $byName[$name] ?? null;
+            if ($connection === null) {
+                continue;
+            }
+            Guard::$own = true;
+            try {
+                $connection->commit();
+            } catch (\Throwable $e) {
+                if (Guard::inTransaction($connection)) {
+                    // This commit failed: what committed before it stays, the rest rolls back.
+                    Guard::$own = false;
+                    self::rollBackAll();
+                    $committed === [] ? Channel::status('applyFailed') : Channel::status('applyFailed', \implode(',', $committed));
+                    Channel::emit(self::exception($e));
+                    return;
+                }
+                // It committed; an after-commit callback threw.
+                Channel::emit(self::exception($e));
+            } finally {
+                Guard::$own = false;
+            }
+            $committed[] = $name;
+        }
+        self::rollBackAll();
+        Channel::status('applied', \implode(',', $committed));
     }
 
     public static function shutdown(): void
@@ -239,16 +290,26 @@ final class Run
     public static function finish(): void
     {
         self::$phase = 'done';
-        while (\ob_get_level() > 0) {
-            if (!@\ob_end_flush()) {
-                break;
-            }
+        // The code's own buffers first; the loader's stays, so after-commit callbacks still print as output events.
+        self::endBuffers(self::$buffer);
+        if (Writes::$enabled) {
+            Channel::emit(['type' => 'writes', 'items' => Writes::items()]);
         }
         $fatal = self::fatalError();
         self::endTransactions(!self::$threw && $fatal === null);
+        self::endBuffers(0);
         // A fatal error (a timeout, memory) is not a normal end: no 'complete', the run finishes 'failed'.
         if ($fatal === null) {
             Channel::status('complete');
+        }
+    }
+
+    private static function endBuffers(int $level): void
+    {
+        while (\ob_get_level() > $level) {
+            if (!@\ob_end_flush()) {
+                break;
+            }
         }
     }
 
@@ -567,6 +628,106 @@ final class Guard
     }
 }
 
+/** The counting statement class (§5.4): each execute() records its affected rows for the query event to take. Only
+ *  get_class() of the app's statements changes. */
+final class CountingStatement extends \PDOStatement
+{
+    protected function __construct(private string $connection)
+    {
+    }
+
+    public function execute(?array $params = null): bool
+    {
+        $ok = parent::execute($params);
+        Writes::$rows[$this->connection] = $this->rowCount();
+        return $ok;
+    }
+}
+
+/** The writes summary (§5.4): affected rows, and totals per connection, operation and table over every statement,
+ *  including those past the event cap. */
+final class Writes
+{
+    /** Dry run, Apply and Write runs with the app's database layer count their writes. */
+    public static bool $enabled = false;
+    /** An Apply's dry-run writes. */
+    public static array $expect = [];
+    /** @var array<string, int> the last execute()'s rows per connection, until its query event takes them */
+    public static array $rows = [];
+    /** @var array<string, array{connection: string, operation: string, table: ?string, statements: int, rows: ?int}>
+     *  in the order of each one's first statement */
+    private static array $totals = [];
+
+    /** Counts rows on the connection's statements, unless its PDO is persistent (which refuses the attribute) or the
+     *  app set its own statement class. */
+    public static function count(object $connection, \PDO $pdo): void
+    {
+        try {
+            $class = $pdo->getAttribute(\PDO::ATTR_STATEMENT_CLASS)[0] ?? \PDOStatement::class;
+            if (!$pdo->getAttribute(\PDO::ATTR_PERSISTENT) && $class === \PDOStatement::class) {
+                $pdo->setAttribute(\PDO::ATTR_STATEMENT_CLASS, [CountingStatement::class, [(string) $connection->getName()]]);
+            }
+        } catch (\Throwable) {
+            // Rows stay unknown.
+        }
+    }
+
+    /** Adds a statement that ran to the totals; returns its affected rows (null for reads and unknown counts). */
+    public static function record(string $connection, string $sql, string $driver): ?int
+    {
+        $rows = self::$rows[$connection] ?? null;
+        unset(self::$rows[$connection]);
+        [$operation, $table] = Statement::write($sql, $driver);
+        if ($operation === null) {
+            return null;
+        }
+        $key = self::key($connection, $operation, $table);
+        $total = self::$totals[$key] ?? ['connection' => $connection, 'operation' => $operation, 'table' => $table, 'statements' => 0, 'rows' => 0];
+        $total['statements']++;
+        $total['rows'] = $rows === null || $total['rows'] === null ? null : $total['rows'] + $rows;
+        self::$totals[$key] = $total;
+        return $rows;
+    }
+
+    public static function items(): array
+    {
+        return \array_values(self::$totals);
+    }
+
+    /** @return list<string> the connections with writes, in the order of their first write */
+    public static function connections(): array
+    {
+        return \array_values(\array_unique(\array_column(self::$totals, 'connection')));
+    }
+
+    /** Whether the totals equal the expected writes: the same keys and statements, and rows where both are known. */
+    public static function matches(): bool
+    {
+        $expected = [];
+        foreach (self::$expect as $write) {
+            $expected[self::key((string) $write['connection'], (string) $write['operation'], $write['table'] ?? null)] = $write;
+        }
+        if (\count($expected) !== \count(self::$expect) || \count($expected) !== \count(self::$totals)) {
+            return false;
+        }
+        foreach (self::$totals as $key => $total) {
+            $write = $expected[$key] ?? null;
+            if ($write === null || (int) $write['statements'] !== $total['statements']) {
+                return false;
+            }
+            if ($total['rows'] !== null && isset($write['rows']) && (int) $write['rows'] !== $total['rows']) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static function key(string $connection, string $operation, ?string $table): string
+    {
+        return (string) \json_encode([$connection, $operation, $table]);
+    }
+}
+
 /**
  * A statement's leading keywords (§5.3, §5.4), read after comments and parentheses: whether a protected run must
  * refuse it, and which write it is. Reads SQL; never runs it.
@@ -646,6 +807,146 @@ final class Statement
             default => false,
         };
         return $allowed ? null : $detail();
+    }
+
+    /** Reads such as select, show, explain and read-only pragmas aren't writes.
+     *  @return array{0: ?string, 1: ?string} the write operation (null for a read) and its table */
+    public static function write(string $sql, string $driver): array
+    {
+        $tokens = self::tokens($sql, $driver);
+        $read = static function () use ($tokens): ?array {
+            if (!$tokens->valid()) {
+                return null;
+            }
+            $token = $tokens->current();
+            $tokens->next();
+            return $token;
+        };
+        $token = $read();
+        while ($token === ['punct', '(']) {
+            $token = $read();
+        }
+        if (self::word($token) === 'WITH') {
+            $token = self::afterWith($read);
+        }
+        $keyword = self::word($token);
+        return match ($keyword) {
+            null, 'SELECT', 'SHOW', 'EXPLAIN', 'DESCRIBE', 'DESC', 'VALUES', 'TABLE' => [null, null],
+            'PRAGMA' => self::pragmaWrites($read) ? ['other', null] : [null, null],
+            'INSERT', 'REPLACE', 'MERGE' => ['insert', self::tableAfter($read, ['LOW_PRIORITY', 'DELAYED', 'HIGH_PRIORITY', 'IGNORE', 'INTO'])],
+            'UPDATE' => ['update', self::tableAfter($read, ['LOW_PRIORITY', 'IGNORE', 'ONLY'])],
+            'DELETE' => ['delete', self::tableAfterKeyword($read, 'FROM', \PHP_INT_MAX)],
+            'TRUNCATE' => ['truncate', self::tableAfter($read, ['TABLE', 'ONLY'])],
+            'CREATE', 'ALTER', 'DROP', 'RENAME', 'COMMENT' => ['ddl', self::tableAfterKeyword($read, 'TABLE', 8)],
+            default => ['other', null],
+        };
+    }
+
+    private static function word(?array $token): ?string
+    {
+        return $token !== null && $token[0] === 'word' ? \strtoupper($token[1]) : null;
+    }
+
+    /** The token after a WITH list: name [(columns)] AS [NOT] [MATERIALIZED] (query), … */
+    private static function afterWith(\Closure $read): ?array
+    {
+        $token = $read();
+        if (self::word($token) === 'RECURSIVE') {
+            $token = $read();
+        }
+        while ($token !== null) {
+            $token = $read();
+            if ($token === ['punct', '(']) {
+                self::skipGroup($read);
+                $token = $read();
+            }
+            while (\in_array(self::word($token), ['AS', 'NOT', 'MATERIALIZED'], true)) {
+                $token = $read();
+            }
+            if ($token !== ['punct', '(']) {
+                return $token;
+            }
+            self::skipGroup($read);
+            $token = $read();
+            if ($token !== ['punct', ',']) {
+                return $token;
+            }
+            $token = $read();
+        }
+        return null;
+    }
+
+    /** Reads up to the parenthesis that closes the one just read. */
+    private static function skipGroup(\Closure $read): void
+    {
+        $depth = 1;
+        while ($depth > 0 && ($token = $read()) !== null) {
+            if ($token[0] === 'punct') {
+                $depth += $token[1] === '(' ? 1 : ($token[1] === ')' ? -1 : 0);
+            }
+        }
+    }
+
+    /** The table after the modifiers in $skip (and SQLite's `OR <conflict>`). */
+    private static function tableAfter(\Closure $read, array $skip): ?string
+    {
+        while (($token = $read()) !== null) {
+            $word = self::word($token);
+            if ($word === 'OR') {
+                $read();
+            } elseif (!\in_array($word, $skip, true)) {
+                return self::identifier($token, $read);
+            }
+        }
+        return null;
+    }
+
+    /** The table after the first $keyword outside parentheses, within $limit tokens. */
+    private static function tableAfterKeyword(\Closure $read, string $keyword, int $limit): ?string
+    {
+        $depth = 0;
+        for ($i = 0; $i < $limit && ($token = $read()) !== null; $i++) {
+            if ($token[0] === 'punct') {
+                $depth += $token[1] === '(' ? 1 : ($token[1] === ')' ? -1 : 0);
+            } elseif ($depth === 0 && self::word($token) === $keyword) {
+                return self::tableAfter($read, ['IF', 'NOT', 'EXISTS', 'ONLY']);
+            }
+        }
+        return null;
+    }
+
+    /** A table name with its quotes removed and its schema kept: "public"."users" is public.users. */
+    private static function identifier(array $token, \Closure $read): ?string
+    {
+        if ($token[0] !== 'word' && $token[0] !== 'ident') {
+            return null;
+        }
+        $name = $token[1];
+        while ($read() === ['punct', '.']) {
+            $part = $read();
+            if ($part === null || ($part[0] !== 'word' && $part[0] !== 'ident')) {
+                break;
+            }
+            $name .= '.' . $part[1];
+        }
+        return $name;
+    }
+
+    /** Whether a PRAGMA changes something: it assigns a value, or it is one that acts. */
+    private static function pragmaWrites(\Closure $read): bool
+    {
+        $name = null;
+        while (($token = $read()) !== null) {
+            if ($token === ['punct', '=']) {
+                return true;
+            }
+            if ($token[0] === 'word') {
+                $name = \strtoupper($token[1]);
+            } elseif ($token !== ['punct', '.']) {
+                break;
+            }
+        }
+        return \in_array($name, ['OPTIMIZE', 'WAL_CHECKPOINT', 'INCREMENTAL_VACUUM', 'SHRINK_MEMORY'], true);
     }
 
     /** @param list<array{0: string, 1: string}> $words */
@@ -1119,6 +1420,7 @@ function run(string $code, array $options): void
         }
         return '';
     }, 1);
+    Run::$buffer = \ob_get_level();
 
     $app = null;
     if ($root !== null) {
@@ -1156,6 +1458,8 @@ function run(string $code, array $options): void
 
     if ($app !== null && $app->bound('db') && $app->bound('events')) {
         Run::$db = $app['db'];
+        Writes::$enabled = Run::$level !== 'readOnly';
+        Writes::$expect = (array) ($options['expectWrites'] ?? []);
         $events = $app['events'];
         $events->listen(\Illuminate\Database\Events\QueryExecuted::class, static function ($query): void {
             Run::query($query);
@@ -1182,6 +1486,18 @@ function run(string $code, array $options): void
                 $app['db']->connection();
             } catch (\Throwable) {
                 // Same: the default connection fails when the code uses it.
+            }
+        } else {
+            $count = static function (object $connection): void {
+                try {
+                    Writes::count($connection, $connection->getPdo());
+                } catch (\Throwable) {
+                    // Reported when the code uses the connection.
+                }
+            };
+            $events->listen(\Illuminate\Database\Events\ConnectionEstablished::class, static fn ($event) => $count($event->connection));
+            foreach ($app['db']->getConnections() as $connection) {
+                $count($connection);
             }
         }
     } elseif (Run::$level === 'readOnly' || Run::$level === 'apply') {
