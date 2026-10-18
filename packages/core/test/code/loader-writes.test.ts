@@ -36,7 +36,12 @@ function writesOf(run: ScriptRun): CodeWrite[] {
   return (events[0] as Event<'writes'>).items;
 }
 
-const write = (operation: CodeWrite['operation'], table: string | null, statements: number, rows: number | null) => ({
+const write = (
+  operation: CodeWrite['operation'],
+  table: string | null,
+  statements: number,
+  rows: number | null,
+) => ({
   connection: 'sqlite',
   operation,
   table,
@@ -54,7 +59,11 @@ it.runIf(!phpPresent)('the loader writes (skipped: no php)', (ctx) => ctx.skip(N
 describe.skipIf(!phpPresent)('the loader writes', () => {
   afterAll(removeFixtureCopies);
 
-  const dryRun = (extra: RunOptions = {}): RunOptions => ({ root: LARAVEL_FIXTURE, level: 'dryRun', ...extra });
+  const dryRun = (extra: RunOptions = {}): RunOptions => ({
+    root: LARAVEL_FIXTURE,
+    level: 'dryRun',
+    ...extra,
+  });
 
   it('counts affected rows for insert, update and delete, and none for unprepared statements or reads', async () => {
     const run = await runScript(
@@ -62,7 +71,7 @@ describe.skipIf(!phpPresent)('the loader writes', () => {
         "DB::table('users')->insert([['name' => 'Eve', 'email' => 'eve@example.test'], ['name' => 'Mallory', 'email' => 'mallory@example.test']]);",
         "User::where('id', '<', 3)->update(['name' => 'Someone']);",
         "User::where('id', 3)->delete();",
-        "DB::unprepared(\"update posts set title = 'x' where id = 1\");",
+        'DB::unprepared("update posts set title = \'x\' where id = 1");',
         'User::count();',
       ].join('\n'),
       dryRun(),
@@ -75,7 +84,9 @@ describe.skipIf(!phpPresent)('the loader writes', () => {
       write('update', 'posts', 1, null),
     ]);
     expect(statuses(run).slice(-2)).toEqual(['rolledBack', 'complete']);
-    const kinds = run.events.filter((event) => event.type !== 'output' && event.type !== 'query').map((e) => e.type);
+    const kinds = run.events
+      .filter((event) => event.type !== 'output' && event.type !== 'query')
+      .map((e) => e.type);
     expect(kinds.slice(-3)).toEqual(['writes', 'status', 'status']);
   });
 
@@ -119,7 +130,7 @@ describe.skipIf(!phpPresent)('the loader writes', () => {
         'echo json_encode(array_map(fn ($s) => \\SuiteCode\\Statement::write($s[0], $s[1]), [',
         "  ['select * from users', 'sqlite'],",
         "  ['  /* c */ (select 1)', 'mysql'],",
-        "  ['insert or replace into \"main\".\"users\" (id) values (1)', 'sqlite'],",
+        '  [\'insert or replace into "main"."users" (id) values (1)\', \'sqlite\'],',
         "  ['REPLACE INTO `shop`.`orders` VALUES (1)', 'mysql'],",
         "  ['insert into users (email) values (?) on conflict (email) do update set name = excluded.name', 'pgsql'],",
         "  ['update low_priority ignore `users` set a = 1', 'mysql'],",
@@ -161,7 +172,11 @@ describe.skipIf(!phpPresent)('the loader writes', () => {
 
     it('commits when the writes match its dry run, and the next run sees it', async () => {
       const root = await fixtureCopy();
-      const run = await runScript(LINUS, { root, level: 'apply', expectWrites: [write('delete', 'users', 1, 1)] });
+      const run = await runScript(LINUS, {
+        root,
+        level: 'apply',
+        expectWrites: [write('delete', 'users', 1, 1)],
+      });
       expect(writesOf(run)).toEqual([write('delete', 'users', 1, 1)]);
       expect(ofType(run, 'status').slice(-2)).toEqual([
         { type: 'status', code: 'applied', detail: 'sqlite' },

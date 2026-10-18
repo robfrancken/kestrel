@@ -44,7 +44,10 @@ describe.skipIf(!phpPresent)('the loader facts', () => {
 
     it('points a query an app class runs at that file, relative to the root, and keeps the scratchpad line', async () => {
       const [query] = await queries('Reports::activeUsers();');
-      expect(query).toMatchObject({ origin: { file: 'app/Support/Reports.php', line: 12 }, scratchpadLine: 1 });
+      expect(query).toMatchObject({
+        origin: { file: 'app/Support/Reports.php', line: 12 },
+        scratchpadLine: 1,
+      });
     });
 
     it('traces a query in a closure a collection calls back to its scratchpad line', async () => {
@@ -89,7 +92,7 @@ describe.skipIf(!phpPresent)('the loader facts', () => {
       const found = await queries(
         [
           "DB::select('select ?', [str_repeat('a', 20000)]);",
-          "DB::select('select ?', [\"\\xff\"]);",
+          'DB::select(\'select ?\', ["\\xff"]);',
           "DB::select('select ?', [PHP_INT_MAX]);",
           "DB::select('select ?', [9007199254740991]);",
           "DB::select('select ?', ['plain']);",

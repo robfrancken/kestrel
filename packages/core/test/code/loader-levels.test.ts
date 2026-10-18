@@ -123,7 +123,10 @@ describe.skipIf(!phpPresent)('the loader levels', () => {
 
     it('refuses an unbalanced DB::commit(): it throws and nothing commits', async () => {
       const root = await fixtureCopy();
-      const run = await runScript("User::where('id', 3)->delete();\nDB::commit();", { root, level: 'dryRun' });
+      const run = await runScript("User::where('id', 3)->delete();\nDB::commit();", {
+        root,
+        level: 'dryRun',
+      });
       expect(outline(run)).toEqual([
         'started',
         'statementBlocked:COMMIT',
@@ -136,11 +139,16 @@ describe.skipIf(!phpPresent)('the loader levels', () => {
 
     it('stops at an unbalanced DB::rollBack(): protectionLost, the next write never runs, no rolledBack', async () => {
       const root = await fixtureCopy();
-      const run = await runScript(
-        "DB::rollBack();\nUser::where('id', 3)->delete();",
-        { root, level: 'dryRun' },
-      );
-      expect(outline(run)).toEqual(['started', 'protectionLost:sqlite', `exception:${PROTECTION}`, 'complete']);
+      const run = await runScript("DB::rollBack();\nUser::where('id', 3)->delete();", {
+        root,
+        level: 'dryRun',
+      });
+      expect(outline(run)).toEqual([
+        'started',
+        'protectionLost:sqlite',
+        `exception:${PROTECTION}`,
+        'complete',
+      ]);
       expect(ofType(run, 'exception')[0]?.line).toBe(1);
       expect(await userCount(root)).toEqual({ type: 'int', value: '3' });
     });
@@ -175,7 +183,10 @@ describe.skipIf(!phpPresent)('the loader levels', () => {
 
     it('guards a connection opened during the run', async () => {
       const root = await fixtureCopy();
-      const run = await runScript("DB::connection('second')->statement('COMMIT');", { root, level: 'dryRun' });
+      const run = await runScript("DB::connection('second')->statement('COMMIT');", {
+        root,
+        level: 'dryRun',
+      });
       expect(statuses(run)).toEqual(['started', 'statementBlocked', 'rolledBack', 'complete']);
     });
 
