@@ -123,7 +123,7 @@ export const TOOL_PATHS_SETTING = 'Settings → Import and export';
 export const MARIADB_TOOLS = "MariaDB's client tools (brew install mariadb on macOS)";
 
 /** MariaDB's own builds of mysql and mysqldump say so in their `--version` line ("… from 11.8.2-MariaDB, client …"). */
-const MARIADB_BUILD = /mariadb/i;
+export const isMariadbBuild = (versionText: string): boolean => /mariadb/i.test(versionText);
 
 /**
  * pg_dump and pg_restore must be at least the server's major version, and pg_restore no newer than it either: it sends
@@ -131,7 +131,8 @@ const MARIADB_BUILD = /mariadb/i;
  * Postgres 14, XFER-4), so it must match the server's major. Against MySQL, mysqldump must be no newer than
  * the server's major (mysqldump 9 dumps an 8.4 server with options it rejects, #82). Against MariaDB, MySQL's own
  * mysql and mysqldump must be older than 9: MySQL 9 clients no longer have the mysql_native_password plugin MariaDB
- * accounts sign in with by default (ROB-108). Other tools have no rule. `versionText` is the tool's `--version` line.
+ * accounts sign in with by default (ROB-108); MySQL 8's mysqldump needs --column-statistics=0 there (backup/mysql.ts).
+ * Other tools have no rule. `versionText` is the tool's `--version` line.
  */
 export function compatibility(
   tool: string,
@@ -142,7 +143,7 @@ export function compatibility(
 ): { compatible: boolean | null; note?: string } {
   if ((tool === 'mysql' || tool === 'mysqldump') && engine === 'mariadb') {
     if (toolMajor === null) return { compatible: null };
-    if (toolMajor < 9 || MARIADB_BUILD.test(versionText)) return { compatible: true };
+    if (toolMajor < 9 || isMariadbBuild(versionText)) return { compatible: true };
     return {
       compatible: false,
       note:

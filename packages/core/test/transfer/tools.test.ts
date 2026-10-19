@@ -5,7 +5,7 @@ import type { BackupOptions, RestoreOptions } from '@suite/contracts';
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 
-import { mysqlDumpArgs } from '#core/transfer/backup/mysql';
+import { dumpToolFlags, mysqlDumpArgs } from '#core/transfer/backup/mysql';
 import { pgConnectionArgs, pgDumpArgs } from '#core/transfer/backup/postgres';
 import { backupSqlite } from '#core/transfer/backup/sqlite';
 import { mysqlRestoreArgs } from '#core/transfer/restore/mysql';
@@ -363,6 +363,49 @@ describe('argument builders never carry the password', () => {
     expect(mysqlDumpArgs('/tmp/o.cnf', endpoint, 'shop', backupOptions, '/out/x.sql')).not.toContain(
       '--set-gtid-purged=OFF',
     );
+  });
+
+  it("MySQL's mysqldump against MariaDB doesn't read COLUMN_STATISTICS, which MariaDB lacks", () => {
+    const args = mysqlDumpArgs('/tmp/o.cnf', endpoint, 'shop', backupOptions, '/out/x.sql', {
+      columnStatisticsOff: true,
+    });
+    expect(args).toContain('--column-statistics=0');
+    expect(args[0]).toBe('--defaults-extra-file=/tmp/o.cnf');
+    expect(args.indexOf('--column-statistics=0')).toBeLessThan(args.indexOf('--'));
+    expect(mysqlDumpArgs('/tmp/o.cnf', endpoint, 'shop', backupOptions, '/out/x.sql')).not.toContain(
+      '--column-statistics=0',
+    );
+  });
+
+  // ROB-111: MySQL 8's mysqldump queries information_schema.COLUMN_STATISTICS, which MariaDB doesn't have, and exits
+  // with code 2; MariaDB's own builds and its mariadb-dump don't know the option that turns that off.
+  describe('flags for the dump tool and the server', () => {
+    const MYSQL_84 = 'mysqldump  Ver 8.4.11 for macos26.6 on arm64 (Homebrew)';
+    const MYSQL_80 = 'mysqldump  Ver 8.0.36 for Linux on x86_64 (MySQL Community Server - GPL)';
+    const MARIADB_MYSQLDUMP = 'mysqldump from 11.8.2-MariaDB, client 10.19 for Linux (x86_64)';
+
+    it.each([MYSQL_84, MYSQL_80])("turns column statistics off for MySQL's %s on MariaDB", (version) => {
+      expect(dumpToolFlags('mariadb', { name: 'mysqldump', version })).toEqual({
+        gtidPurgedOff: false,
+        columnStatisticsOff: true,
+      });
+    });
+
+    it("leaves MariaDB's own tools, and a mysqldump of unknown version, as they are", () => {
+      const none = { gtidPurgedOff: false, columnStatisticsOff: false };
+      expect(dumpToolFlags('mariadb', { name: 'mysqldump', version: MARIADB_MYSQLDUMP })).toEqual(none);
+      expect(
+        dumpToolFlags('mariadb', { name: 'mariadb-dump', version: 'mariadb-dump from 11.8.2-MariaDB' }),
+      ).toEqual(none);
+      expect(dumpToolFlags('mariadb', { name: 'mysqldump', version: null })).toEqual(none);
+    });
+
+    it('against MySQL, leaves GTID_PURGED out and reads column statistics', () => {
+      expect(dumpToolFlags('mysql', { name: 'mysqldump', version: MYSQL_84 })).toEqual({
+        gtidPurgedOff: true,
+        columnStatisticsOff: false,
+      });
+    });
   });
 
   it('pg_restore and psql', () => {
