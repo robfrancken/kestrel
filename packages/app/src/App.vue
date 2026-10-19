@@ -65,16 +65,17 @@ const showWorkspace = computed(
           </template>
           <WelcomeHost v-else />
         </div>
+        <!-- The applet column's last row, under the applet, so the rail always runs to the window's bottom and nothing
+             on it moves when the bar comes and goes. It shows with the workspace; behind Home, which covers it, it
+             stays laid out, hidden and inert like the applet view, so leaving Home shifts nothing. -->
+        <StatusBar
+          v-if="showWorkspace"
+          :class="{ invisible: shell.workspace.home }"
+          :inert="shell.workspace.home"
+        />
         <HomeView v-if="shell.workspace.home" />
       </main>
     </div>
-    <!-- The window's last row, below the rail and the applet, so it spans the whole width. It shows with the workspace;
-         behind Home it stays laid out, hidden and inert like the applet view, so leaving Home shifts nothing. -->
-    <StatusBar
-      v-if="!gallery && showWorkspace"
-      :class="{ invisible: shell.workspace.home }"
-      :inert="shell.workspace.home"
-    />
     <CommandPalette />
     <DialogHost />
     <LazyFeatureComponent
