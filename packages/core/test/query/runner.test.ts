@@ -107,8 +107,11 @@ describe('query.run: events', () => {
       truncated: false,
     });
     expect(runtime.results.rows(opened.result.resultId, 2499, 1)).toEqual([[2500, expect.anything()]]);
-    // Copied and exported SQL is written for the connection the rows came from (ROB-107).
-    expect(runtime.results.connectionOf(opened.result.resultId)).toBe('conn-1');
+    // Copied and exported SQL is written for the engine the rows came from (ROB-107), recorded with them (ROB-112).
+    expect(runtime.results.sourceOf(opened.result.resultId)).toEqual({
+      connectionId: 'conn-1',
+      engine: 'fake',
+    });
   });
 
   it('collects notices', async () => {

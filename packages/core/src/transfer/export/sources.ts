@@ -1,6 +1,7 @@
 import {
   suiteError,
   type CellValue,
+  type EngineId,
   type ExportSource,
   type FilterGroup,
   type ObjectRef,
@@ -11,8 +12,8 @@ import type { Dialect } from '@suite/driver-api';
 import { jobSessionKey } from '#core/jobs';
 import { runtimeInternals } from '#core/runtime/internals';
 import { checkAppReads, summaries } from '#core/runtime/table/statements';
-import type { CoreServices, JobHandle } from '#core/services';
-import { classifyFor, closeSessionOnAbort, jobSession, throwIfCancelled } from '../common';
+import type { CoreServices, JobHandle, OriginPort } from '#core/services';
+import { classifyFor, closeSessionOnAbort, ensureOpen, jobSession, throwIfCancelled } from '../common';
 
 // Where exported rows come from (WP 2.5 item 2): a table (Dialect.select with filters and sort, no limit), a query
 // streamed straight from the driver, or an existing result read back through ResultStore.iterate.
@@ -27,6 +28,10 @@ export const RESULT_BATCH_ROWS = 2000;
 /** A limit no table reaches: Dialect.select always writes one, and exports read every row. */
 const NO_LIMIT = Number.MAX_SAFE_INTEGER;
 
+/** The engine of an open connection, whose sessions read a table's or a query's rows. */
+const engineOf = (services: CoreServices, connectionId: string): EngineId | null =>
+  services.connections.info(connectionId)?.engine ?? null;
+
 export interface RowSink {
   /** Called once, before any rows. */
   columns(names: string[]): Promise<void>;
@@ -37,12 +42,19 @@ export interface RowSink {
 export interface ExportUnit {
   /** Connection the rows come from; null for a result whose connection isn't known. */
   connectionId: string | null;
+  /** The engine the rows come from, which SQL is written for; null for a result whose engine isn't known. */
+  engine: EngineId | null;
   /** The default table name for SQL INSERTs. */
   tableName: string;
   /** Row count when known up front. */
   total: number | null;
   /** The table's DDL, for `sqlIncludeCreate`; null when the source isn't a table. */
   ddl(): Promise<string | null>;
+  /**
+   * The generated columns of the table the rows come from, which SQL INSERTs leave out: they take no value, and MySQL,
+   * Postgres and SQLite refuse one (ROB-112). None when the rows don't come from a table.
+   */
+  generatedColumns(): Promise<string[]>;
   feed(job: JobHandle, sink: RowSink): Promise<void>;
 }
 
@@ -111,6 +123,13 @@ async function stream(
   }
 }
 
+/** The generated columns of `ref`; none for a view or any other object that isn't a table. */
+async function generatedOf(services: CoreServices, ref: ObjectRef): Promise<string[]> {
+  if (ref.kind !== 'table') return [];
+  const { columns } = await services.connections.structure(ref);
+  return columns.filter((c) => c.generated !== null).map((c) => c.name);
+}
+
 function tableUnit(
   services: CoreServices,
   ref: ObjectRef,
@@ -129,18 +148,25 @@ function tableUnit(
   select(services.connections.dialect(ref.connectionId));
   return {
     connectionId: ref.connectionId,
+    engine: engineOf(services, ref.connectionId),
     tableName: ref.name,
     total: null,
     ddl: () => runtimeInternals(services).schema.ddl(ref),
+    generatedColumns: () => generatedOf(services, ref),
     feed: (job, sink) => stream(services, ref.connectionId, ref.database, select, job, sink),
   };
 }
 
 /**
  * The units a source exports, checked before the job starts: the tables' SQL is built, a query must be one
- * statement that only reads (through the safety gate), and a result must exist.
+ * statement that only reads (through the safety gate), and a result must exist. `origin` opens the connection of an
+ * editable result's table, whose generated columns its INSERTs leave out.
  */
-export async function resolveSource(services: CoreServices, source: ExportSource): Promise<ExportUnit[]> {
+export async function resolveSource(
+  services: CoreServices,
+  source: ExportSource,
+  origin: OriginPort,
+): Promise<ExportUnit[]> {
   switch (source.kind) {
     case 'table':
       return [tableUnit(services, source.ref, source)];
@@ -156,21 +182,33 @@ export async function resolveSource(services: CoreServices, source: ExportSource
       return [
         {
           connectionId,
+          engine: engineOf(services, connectionId),
           tableName: 'result',
           total: null,
           ddl: () => Promise.resolve(null),
+          generatedColumns: () => Promise.resolve([]),
           feed: (job, sink) => stream(services, connectionId, database, () => sql, job, sink),
         },
       ];
     }
     case 'result': {
       const info = services.results.info(source.resultId);
+      const from = services.results.sourceOf(source.resultId);
       return [
         {
-          connectionId: services.results.connectionOf(source.resultId),
+          connectionId: from?.connectionId ?? null,
+          engine: from?.engine ?? null,
           tableName: info.editable?.table.name ?? 'result',
           total: info.complete ? info.rowCount : null,
           ddl: () => Promise.resolve(null),
+          async generatedColumns() {
+            // An editable result's INSERTs go into its table. A connection deleted since can't say which columns are
+            // generated, so every column is written.
+            const table = info.editable?.table;
+            if (!table || !services.store.connections.get(table.connectionId)) return [];
+            await ensureOpen(services, table.connectionId, origin);
+            return generatedOf(services, table);
+          },
           async feed(job, sink) {
             await sink.columns(info.columns.map((c) => c.name));
             for await (const rows of services.results.iterate(source.resultId, RESULT_BATCH_ROWS)) {

@@ -152,18 +152,28 @@ export interface ResultWriter {
   fail(error: SuiteError): void;
 }
 
+/**
+ * Where a result's rows came from: the connection, and the engine its session ran, which copied and exported SQL is
+ * written for. Recorded when the result is created, so re-saving the connection with another engine, or deleting
+ * it, doesn't change how the rows are written (ROB-112).
+ */
+export interface ResultSource {
+  connectionId: string;
+  engine: EngineId;
+}
+
 export interface ResultStore {
   create(meta: {
     columns: ColumnMeta[];
     runId: string | null;
     statementIndex: number | null;
     origin: OriginPort;
-    /** The connection the rows come from; a result without one can't be copied or exported as SQL (ROB-107). */
-    connectionId?: string;
+    /** Where the rows come from; a result without it can't be copied or exported as SQL (ROB-107). */
+    source?: ResultSource;
   }): ResultWriter;
   info(resultId: string): ResultInfo;
-  /** The connection the result's rows came from, which copied and exported SQL is written for; null when unknown. */
-  connectionOf(resultId: string): string | null;
+  /** Where the result's rows came from, as recorded when it was created; null when unknown. */
+  sourceOf(resultId: string): ResultSource | null;
   rows(resultId: string, offset: number, limit: number): CellValue[][];
   cell(resultId: string, row: number, column: number): CellValue;
   view(resultId: string, sort: SortSpec[], filterText: string | null): Promise<ResultInfo>;

@@ -51,9 +51,11 @@ async function copy(
   const { resultId } = params;
   const info = results.info(resultId);
   const ranges = params.ranges.map((r) => checkRange(r, info));
-  // INSERTs are written for the connection the rows came from, editable or not (ROB-107).
+  // INSERTs are written for the engine the rows came from, editable or not (ROB-107), as recorded (ROB-112).
   const dialect =
-    params.format === 'sqlInsert' ? portableDialect(services, results.connectionOf(resultId)) : undefined;
+    params.format === 'sqlInsert'
+      ? portableDialect(services, results.sourceOf(resultId)?.engine ?? null)
+      : undefined;
   const parts: string[] = [];
   let size = 0;
   for (const range of ranges) {

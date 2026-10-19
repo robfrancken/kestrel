@@ -230,6 +230,8 @@ describe.each([server('mysql84'), server('mariadb118')])('portable SQL text on $
            CONSTRAINT quoted_check CHECK (label <> 'don''t')
          )`,
       );
+      // The export leaves the generated column out of its INSERTs: MySQL refuses a value for it (ROB-112).
+      await t.sql("INSERT INTO quoted (id, label) VALUES (1, 'it''s'), (2, 'emoji 😀')");
       const ddl = await t.internals.schema.ddl(t.ref('quoted'));
       expect(ddl).toMatch(/^CREATE TABLE `quoted`/);
       expect(ddl).toContain("\\'");
@@ -278,9 +280,10 @@ describe.each([server('mysql84'), server('mariadb118')])('portable SQL text on $
       ).toEqual([['quoted']]);
       const read = (database: string) =>
         t.rows(`SELECT id, label, derived FROM \`${database}\`.quoted ORDER BY id`);
-      // The table is exported empty: MySQL refuses the values the export writes for a generated column.
-      for (const database of [t.database, restored])
-        await t.sql(`INSERT INTO \`${database}\`.quoted (id, label) VALUES (1, 'it''s'), (2, 'emoji 😀')`);
+      expect(await read(restored)).toEqual([
+        [1, "it's", "it's isn't"],
+        [2, 'emoji 😀', "emoji 😀 isn't"],
+      ]);
       expect(await read(restored)).toEqual(await read(t.database));
       // The CHECK came back with its string as it was written.
       await expect(

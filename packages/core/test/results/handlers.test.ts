@@ -7,6 +7,7 @@ import { createCoreClient, createMemoryPair, type CoreClient } from '@suite/rpc'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { silentLogger, startCore, type CoreHandle } from '#core/index';
+import type { ResultSource } from '#core/services';
 import { connectionConfig } from '../runtime/fakes';
 import { column, origin } from './helpers';
 
@@ -44,13 +45,13 @@ const ROWS: CellValue[][] = [
   [3, BIG_TEXT, null],
 ];
 
-async function result(rows = ROWS, complete = true, connectionId?: string): Promise<string> {
+async function result(rows = ROWS, complete = true, source?: ResultSource): Promise<string> {
   const writer = core.services.results.create({
     columns: COLUMNS,
     runId: 'run',
     statementIndex: 0,
     origin,
-    ...(connectionId === undefined ? {} : { connectionId }),
+    ...(source === undefined ? {} : { source }),
   });
   await writer.append(rows);
   if (complete) writer.complete({ truncated: false });
@@ -150,7 +151,7 @@ describe('results.copy', () => {
         file: '/x.db',
       }),
     );
-    const id = await result(ROWS, true, 'lite');
+    const id = await result(ROWS, true, { connectionId: 'lite', engine: 'sqlite' });
     const { text } = await client.results.copy({
       resultId: id,
       ranges: [range(0, 2)],
@@ -177,7 +178,7 @@ describe('results.copy', () => {
       runId: null,
       statementIndex: null,
       origin,
-      connectionId: 'my',
+      source: { connectionId: 'my', engine },
     });
     await writer.append(rows);
     writer.complete({ truncated: false });
@@ -218,16 +219,26 @@ describe('results.copy', () => {
   );
 
   it('refuses SQL INSERTs for a result whose connection is not known, and copies it in other formats', async () => {
-    const unknown = await result();
-    const gone = await result(ROWS, true, 'deleted');
-    for (const resultId of [unknown, gone]) {
-      await expect(
-        client.results.copy({ resultId, ranges: [range(0, 2)], format: 'sqlInsert', includeHeaders: false }),
-      ).rejects.toMatchObject({ code: 'UNSUPPORTED' });
-      await expect(
-        client.results.copy({ resultId, ranges: [range(0, 1)], format: 'csv', includeHeaders: false }),
-      ).resolves.toEqual({ text: '1,Ada' });
-    }
+    const resultId = await result();
+    await expect(
+      client.results.copy({ resultId, ranges: [range(0, 2)], format: 'sqlInsert', includeHeaders: false }),
+    ).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+    await expect(
+      client.results.copy({ resultId, ranges: [range(0, 1)], format: 'csv', includeHeaders: false }),
+    ).resolves.toEqual({ text: '1,Ada' });
+  });
+
+  // ROB-112: the engine is recorded with the result, so editing or deleting its connection later changes nothing.
+  it('copies for the engine the result recorded after its connection is saved with another engine, or deleted', async () => {
+    const resultId = await labelResult('mysql', [[1, HOSTILE]]);
+    core.services.results.setEditable(resultId, null, 'multipleTables');
+    const expected = `INSERT INTO \`result\` (\`id\`, \`label\`) VALUES (1, _utf8mb4 X'${hex(HOSTILE)}');`;
+    const copy = () =>
+      client.results.copy({ resultId, ranges: [range(0, 1)], format: 'sqlInsert', includeHeaders: false });
+    core.services.store.connections.save(connectionConfig({ id: 'my', engine: 'postgres', port: 5432 }));
+    await expect(copy()).resolves.toEqual({ text: expected });
+    core.services.store.connections.delete('my');
+    await expect(copy()).resolves.toEqual({ text: expected });
   });
 
   it("copies a MySQL table's rows with literals that read the same under every sql_mode, open or not", async () => {

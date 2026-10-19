@@ -1,8 +1,11 @@
+import { randomBytes } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import type { CellValue, ExportFormat, ExportOptions } from '@suite/contracts';
+import { mysqlDescriptor } from '@suite/driver-mysql';
 import { postgresDescriptor } from '@suite/driver-postgres';
+import Database from 'better-sqlite3';
 import { describe, expect, it, vi } from 'vitest';
 
 import { exportFileNames, startExport } from '#core/transfer/export/export';
@@ -22,13 +25,15 @@ type Transfer = ReturnType<typeof setupTransfer>;
 const HOSTILE = "x\\'); DROP TABLE t; -- ";
 const hex = (text: string): string => Buffer.from(text).toString('hex');
 
-/** A complete result of `id` and `label` holding `rows`, from connection `my` on `engine`, or from none (null). */
+/**
+ * A complete result of `id` and `label` holding `rows`, recorded as coming from connection `my` on `engine`, or from
+ * none (null). Connection `my` isn't saved: the engine recorded with the result is all its SQL needs (ROB-112).
+ */
 async function labelResult(
   t: Transfer,
   engine: 'mysql' | 'mariadb' | null,
   rows: CellValue[][],
 ): Promise<string> {
-  if (engine) t.core.services.store.connections.save(connectionConfig({ id: 'my', engine, port: 3306 }));
   const writer = t.core.services.results.create({
     columns: [
       { name: 'id', typeName: 'int', kind: 'number', nullable: false, source: null },
@@ -37,7 +42,7 @@ async function labelResult(
     runId: null,
     statementIndex: null,
     origin: t.origin,
-    ...(engine ? { connectionId: 'my' } : {}),
+    ...(engine ? { source: { connectionId: 'my', engine } } : {}),
   });
   await writer.append(rows);
   writer.complete({ truncated: false });
@@ -117,7 +122,7 @@ const GOLDEN: [string, ExportFormat, ExportOptions, { sqlDialect?: boolean }?][]
     'csv',
     { delimiter: ';', quote: "'", escape: '\\', nullText: 'NULL', lineEnding: 'crlf' },
   ],
-  ['csv/no-header-bom.csv', 'csv', { header: false, bom: true }],
+  ['csv/no-header.csv', 'csv', { header: false }],
   ['tsv/default.tsv', 'tsv', {}],
   ['tsv/null-crlf.tsv', 'tsv', { nullText: '\\N', lineEnding: 'crlf', header: false }],
   ['json/compact.json', 'json', {}],
@@ -142,11 +147,6 @@ describe('export formats (golden files)', () => {
       }
     });
   }
-
-  it('starts with a BOM only when asked', () => {
-    expect(render('csv', { bom: true }).startsWith('\uFEFF')).toBe(true);
-    expect(render('csv', {}).startsWith('\uFEFF')).toBe(false);
-  });
 
   it('quotes a CSV text that equals the NULL text, so NULL and text stay distinct', () => {
     const f = createExportFormatter('csv', { nullText: '' }, { columns: ['a', 'b'], tableName: 't' });
@@ -519,6 +519,163 @@ describe('startExport sources', () => {
   });
 });
 
+/** A table with a virtual and a stored generated column, which take no value in an INSERT (ROB-112). */
+const SIZES = `
+  CREATE TABLE sizes (
+    id INTEGER PRIMARY KEY,
+    w INTEGER NOT NULL,
+    area INTEGER GENERATED ALWAYS AS (w * w) VIRTUAL,
+    label TEXT GENERATED ALWAYS AS ('w' || w) STORED,
+    note TEXT
+  );
+  INSERT INTO sizes (id, w, note) VALUES (1, 2, 'a'), (2, 3, NULL);
+`;
+
+const SIZES_ROWS = [
+  [1, 2, 4, 'w2', 'a'],
+  [2, 3, 9, 'w3', null],
+];
+
+/** The rows of `sizes` in the SQLite database `file`. */
+function sizesIn(file: string): unknown[] {
+  const db = new Database(file, { readonly: true });
+  try {
+    return db.prepare('SELECT * FROM sizes ORDER BY id').raw().all();
+  } finally {
+    db.close();
+  }
+}
+
+describe('SQL exports (ROB-112)', () => {
+  // A result's rows are exported whole: the store hands the export full values, never the previews a grid window
+  // shows for text over 256 KB and for binary.
+  it.each([
+    ['postgres', postgresDescriptor],
+    ['mysql', mysqlDescriptor],
+  ] as const)('exports a %s result with a 1 MB text and a 10 KB blob exactly', async (engine, descriptor) => {
+    const t = setupTransfer();
+    const text = 'é'.repeat(512 * 1024);
+    const blob: CellValue = { $t: 'bytes', base64: randomBytes(10 * 1024).toString('base64') };
+    const writer = t.core.services.results.create({
+      columns: [
+        { name: 'body', typeName: 'text', kind: 'text', nullable: true, source: null },
+        { name: 'data', typeName: 'blob', kind: 'binary', nullable: true, source: null },
+      ],
+      runId: null,
+      statementIndex: null,
+      origin: t.origin,
+      source: { connectionId: 'db', engine },
+    });
+    await writer.append([[text, blob]]);
+    writer.complete({ truncated: false });
+    const dialect = descriptor.createDialect(null);
+    const [table, body, data] = ['result', 'body', 'data'].map((name) => dialect.quoteIdentifier(name));
+    const insert = `INSERT INTO ${table} (${body}, ${data}) VALUES (${dialect.literal(text)}, ${dialect.literal(blob)});\n`;
+    expect(dialect.literal(blob)).toContain(Buffer.from(blob.base64, 'base64').toString('hex'));
+    expect(await exportResult(t, writer.id, {})).toBe(
+      engine === 'mysql' ? MYSQL_HEADER + insert + MYSQL_FOOTER : insert,
+    );
+  });
+
+  it('writes a result for the engine it recorded after its connection is saved with another engine, or deleted', async () => {
+    const t = setupTransfer();
+    const resultId = await labelResult(t, 'mysql', [[1, HOSTILE]]);
+    const expected =
+      MYSQL_HEADER +
+      `INSERT INTO \`result\` (\`id\`, \`label\`) VALUES (1, _utf8mb4 X'${hex(HOSTILE)}');\n` +
+      MYSQL_FOOTER;
+    t.core.services.store.connections.save(connectionConfig({ id: 'my', engine: 'postgres', port: 5432 }));
+    expect(await exportResult(t, resultId, {})).toBe(expected);
+    t.core.services.store.connections.delete('my');
+    expect(await exportResult(t, resultId, {})).toBe(expected);
+  });
+
+  it("leaves a table's generated columns out of its INSERTs, and the file replays to the same rows", async () => {
+    const t = setupTransfer({ init: SIZES });
+    const filePath = path.join(t.dir, 'sizes.sql');
+    const { jobId } = await startExport(
+      t.core.services,
+      {
+        source: { kind: 'table', ref: ref('sizes'), filters: null, sort: [] },
+        format: 'sql',
+        options: { sqlIncludeCreate: true },
+        filePath,
+      },
+      t.origin,
+    );
+    expect((await t.finished(jobId)).status).toBe('ok');
+    const text = readFileSync(filePath, 'utf8');
+    expect(text).toContain(
+      `INSERT INTO "sizes" ("id", "w", "note") VALUES (1, 2, 'a');\n` +
+        'INSERT INTO "sizes" ("id", "w", "note") VALUES (2, 3, NULL);\n',
+    );
+    const replayed = path.join(t.dir, 'replayed.db');
+    const db = new Database(replayed);
+    db.exec(text);
+    db.close();
+    expect(sizesIn(replayed)).toEqual(SIZES_ROWS);
+    expect(sizesIn(t.dbFile)).toEqual(SIZES_ROWS);
+  });
+
+  it('keeps generated columns in the other formats', async () => {
+    const t = setupTransfer({ init: SIZES });
+    const filePath = path.join(t.dir, 'sizes.csv');
+    const { jobId } = await startExport(
+      t.core.services,
+      {
+        source: { kind: 'table', ref: ref('sizes'), filters: null, sort: [] },
+        format: 'csv',
+        options: {},
+        filePath,
+      },
+      t.origin,
+    );
+    expect((await t.finished(jobId)).status).toBe('ok');
+    expect(readFileSync(filePath, 'utf8')).toBe('id,w,area,label,note\n1,2,4,w2,a\n2,3,9,w3,\n');
+  });
+
+  it("leaves the generated columns of an editable result's table out of its INSERTs", async () => {
+    const t = setupTransfer({ init: SIZES });
+    await t.core.services.connections.open('conn-1', t.origin);
+    const page = await t.client.table.page({
+      ref: ref('sizes'),
+      filters: null,
+      sort: [{ column: 'id', direction: 'asc' }],
+      offset: 0,
+      limit: 100,
+    });
+    expect(page.result.editable).toMatchObject({ table: { name: 'sizes' } });
+    expect(await exportResult(t, page.result.resultId, {})).toBe(
+      `INSERT INTO "sizes" ("id", "w", "note") VALUES (1, 2, 'a');\n` +
+        'INSERT INTO "sizes" ("id", "w", "note") VALUES (2, 3, NULL);\n',
+    );
+  });
+
+  it('starts the file with the BOM when asked, before a SQL set-up or DDL', async () => {
+    const t = setupTransfer({ init: PEOPLE });
+    const resultId = await labelResult(t, 'mysql', [[1, 'a']]);
+    expect(await exportResult(t, resultId, { bom: true })).toBe(
+      '﻿' + MYSQL_HEADER + "INSERT INTO `result` (`id`, `label`) VALUES (1, 'a');\n" + MYSQL_FOOTER,
+    );
+    expect(await exportResult(t, resultId, {})).toBe(
+      MYSQL_HEADER + "INSERT INTO `result` (`id`, `label`) VALUES (1, 'a');\n" + MYSQL_FOOTER,
+    );
+    for (const [format, options] of [
+      ['sql', { sqlIncludeCreate: true, bom: true }],
+      ['csv', { bom: true }],
+    ] as const) {
+      const filePath = path.join(t.dir, `pets.${format}`);
+      const { jobId } = await startExport(
+        t.core.services,
+        { source: { kind: 'table', ref: ref('pets'), filters: null, sort: [] }, format, options, filePath },
+        t.origin,
+      );
+      expect((await t.finished(jobId)).status).toBe('ok');
+      expect(readFileSync(filePath, 'utf8')).toMatch(format === 'sql' ? /^﻿CREATE TABLE pets/ : /^﻿id,/);
+    }
+  });
+});
+
 describe('export sources', () => {
   it('a sink that fails on the columns fails the feed, never as an unhandled rejection', async () => {
     const t = setupTransfer();
@@ -527,12 +684,16 @@ describe('export sources', () => {
     const onUnhandled = (reason: unknown) => unhandled.push(reason);
     process.on('unhandledRejection', onUnhandled);
     try {
-      const [unit] = await resolveSource(t.core.services, {
-        kind: 'query',
-        connectionId: 'conn-1',
-        database: null,
-        sql: 'WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 200000) SELECT i FROM n',
-      });
+      const [unit] = await resolveSource(
+        t.core.services,
+        {
+          kind: 'query',
+          connectionId: 'conn-1',
+          database: null,
+          sql: 'WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 200000) SELECT i FROM n',
+        },
+        t.origin,
+      );
       const job = { jobId: 'feed-test', signal: new AbortController().signal, progress: () => undefined };
       await expect(
         unit!.feed(job, {
