@@ -34,7 +34,8 @@ export function arrayRows(rows: CellValue[][]): MockRows {
   return { count: () => rows.length, at: (i) => rows[i], stored: () => rows };
 }
 
-function preview(value: CellValue): CellValue {
+/** What a window shows for `value`: text and JSON over 256 KB become `large` previews. */
+export function windowValue(value: CellValue): CellValue {
   if (typeof value === 'string' && value.length > LARGE_BYTES)
     return { $t: 'large', kind: 'text', size: value.length, preview: value.slice(0, 1000) };
   if (value !== null && typeof value === 'object' && value.$t === 'json' && value.v.length > LARGE_BYTES)
@@ -136,7 +137,7 @@ export class ResultStore {
     const out: CellValue[][] = [];
     let bytes = 0;
     for (let i = offset; i < Math.min(offset + limit, stored.visible); i++) {
-      const row = (stored.rows.at(i) ?? []).map(preview);
+      const row = (stored.rows.at(i) ?? []).map(windowValue);
       bytes += JSON.stringify(row).length;
       if (out.length > 0 && bytes > WINDOW_BYTES) break;
       out.push(row);

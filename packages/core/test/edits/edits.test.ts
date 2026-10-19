@@ -156,6 +156,42 @@ describe('edits.commit', () => {
     expect(committed).toMatchObject({ results: [{ row: { id: 42, name: 'Hopper' } }] });
   });
 
+  it.each(['full', 'none'] as const)(
+    'returns rows windowed as a result page shows them, so large values stay previews (returning: %s)',
+    async (returning) => {
+      const setup = await setupData({ descriptor: withReturning(returning) });
+      const docs: ObjectRef = { ...people, name: 'docs' };
+      const table = tableDef(
+        'docs',
+        [column('id', 'integer', { nullable: false }), column('body'), column('blob', 'bytea')],
+        {
+          primaryKey: ['id'],
+        },
+      );
+      await setup.behindTheBack(...ddl({ kind: 'createTable', table }));
+      const body = 'x'.repeat(1024 * 1024);
+      const blob = { $t: 'bytes' as const, base64: Buffer.alloc(10 * 1024, 7).toString('base64') };
+      const committed = await setup.internals.edits.commit(docs, [
+        { op: 'insert', values: { id: 1, body, blob } },
+      ]);
+
+      const page = await setup.internals.table.page(
+        { ref: docs, filters: null, sort: [], offset: 0, limit: 100 },
+        windowA,
+      );
+      const [shown = []] = page.rows;
+      const pageRow = Object.fromEntries(page.result.columns.map((c, i) => [c.name, shown[i]]));
+      expect(pageRow).toMatchObject({
+        body: { $t: 'large', kind: 'text', size: 1024 * 1024 },
+        blob: { $t: 'binary', size: 10 * 1024 },
+      });
+      expect(committed).toEqual({
+        status: 'applied',
+        results: [{ index: 0, rowsAffected: 1, row: pageRow }],
+      });
+    },
+  );
+
   it('a failure rolls back every change and reports which one failed', async () => {
     const setup = await seeded();
     const before = rowsOf(setup);

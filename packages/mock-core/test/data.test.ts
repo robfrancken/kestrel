@@ -193,6 +193,25 @@ describe('edits', () => {
     expect(page.rows.find((r) => r[0] === 1)?.[2]).toBe("O'Brien Ltd");
   });
 
+  it('returns the committed rows windowed as table pages show them, so large values stay previews', async () => {
+    const ref = pg('products');
+    const page = await core.table.page({ ref, filters: null, sort: [], offset: 0, limit: 1 });
+    const columns = page.result.columns.map((c) => c.name);
+    const before = Object.fromEntries(columns.map((name, i) => [name, page.rows[0]?.[i] ?? null]));
+    expect(before.description).toMatchObject({ $t: 'large', kind: 'text' });
+    const changes = [{ op: 'update' as const, key: { id: before.id ?? null }, set: { name: 'Renamed' } }];
+    const { confirmation } = await core.edits.preview({ ref, changes });
+    const commit = await core.edits.commit({
+      ref,
+      changes,
+      ...(confirmation ? { confirmationToken: confirmation.token } : {}),
+    });
+    expect(commit).toEqual({
+      status: 'applied',
+      results: [{ index: 0, rowsAffected: 1, row: { ...before, name: 'Renamed' } }],
+    });
+  });
+
   it('needs the preview token on production, and refuses tables without a key', async () => {
     const changes = [{ op: 'update' as const, key: { id: 1 }, set: { full_name: 'x' } }];
     const preview = await core.edits.preview({ ref: pg('customers'), changes });

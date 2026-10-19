@@ -16,6 +16,8 @@ export interface Patch {
 export interface PatchedSource extends RowSource {
   /** True once a commit has been laid over the result. */
   readonly patched: ShallowRef<boolean>;
+  /** True for a row a commit updated or inserted: the stored result still holds its old values, or none. */
+  committed(index: number): boolean;
   apply(patch: Patch): void;
 }
 
@@ -54,6 +56,11 @@ export function createPatchedSource(base: RowSource): PatchedSource {
       if (index >= baseVisible()) return appended[index - baseVisible()];
       const row = toBase(index);
       return updated.get(row) ?? base.getRow(row);
+    },
+    committed(index) {
+      if (index < 0) return false;
+      if (index >= baseVisible()) return index - baseVisible() < appended.length;
+      return updated.has(toBase(index));
     },
     ensureRange(start, end) {
       const last = Math.min(end, baseVisible()) - 1;

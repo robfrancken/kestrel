@@ -65,7 +65,9 @@ for the current connection. Without args, `query.openSaved` and `query.openHisto
   `readOnly`). Review and commit are `shared/edits`' (`edits.preview` → `edits.commit` with the preview's token,
   `executionConfirm` first when the name must be typed). After a commit the returned rows are laid over the result
   (`editing/patched-source.ts`: updated rows replaced, deleted rows hidden, inserted rows appended), since the core's
-  stored result never changes; sort and filter are locked while edits are pending or committed rows are shown. A
+  stored result never changes; sort and filter are locked while edits are pending or committed rows are shown. The
+  returned rows are windowed, so large values stay previews; the active row of an updated or inserted row says
+  `committed`, and the row detail then doesn't load or save its values from the stored result. A
   new run that would close a result with pending edits, and closing the tab, ask to commit, discard or cancel
   (`editing/pending.ts`, `PendingEditsDialog`). Copy as SQL INSERT names the result's table when every column comes
   from one.

@@ -432,6 +432,9 @@ export interface ActiveRow {
   rowIndex: number;
   values: readonly CellValue[];
   editable: boolean;
+  /** A commit changed this row: its values are laid over the stored result, so results.cell and saveCell would read
+   *  the old ones. */
+  committed?: boolean;
   /** Stages an edit when editable. */
   setValue?(columnKey: string, value: EditValue): void;
   // Database 1.x §3.3 (WP 10.1): foreign keys, offered by an owner that knows its table's structure.
