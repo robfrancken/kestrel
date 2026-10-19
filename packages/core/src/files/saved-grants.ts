@@ -8,7 +8,7 @@ import type { AppStore, SavedPathGrant, SavedPathKind } from '../store/types';
 import { invalidFile } from './errors';
 import { chosenPathOf, couldMatch, matchChosen, remoteAllowed } from './grants';
 import { remoteLocation, resolveFile, type RemoteAllowed } from './paths';
-import { savedPaths } from './saved-paths';
+import { savedPaths, type SavedPath } from './saved-paths';
 
 // ROB-121: the core opens a saved SQLite database file, reads a saved TLS or SSH key, and works in a project folder
 // only where the user chose that path for that use (its kind) in one of main's dialogs, or OS-opened the database
@@ -117,8 +117,19 @@ export function createSavedPathGrants(deps: {
       return real;
     },
     snapshotSeed() {
+      let listed: SavedPath[];
+      try {
+        listed = savedPaths(deps.store);
+      } catch (error) {
+        // A record that can't be listed never stops the start: the marker is still consumed, and users pick again
+        // (ROB-121). Logged by the error's name only, as the record may hold anything.
+        deps.logger?.warn('The saved paths could not be listed for the seed', {
+          name: error instanceof Error ? error.name : typeof error,
+        });
+        return grants.snapshotSeed([]);
+      }
       // Projects are trusted from the store, and code folder tabs are window state: those ask again (ROB-121).
-      return grants.snapshotSeed(savedPaths(deps.store).filter(({ kind }) => kind !== 'project'));
+      return grants.snapshotSeed(listed.filter(({ kind }) => kind !== 'project'));
     },
     async seed() {
       const added = new Set<string>();

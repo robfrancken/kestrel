@@ -480,6 +480,34 @@ describe.each(STORES)('%s store: saved-path grants', (_name, make) => {
       ]);
     });
 
+    it('a record the seed cannot list still consumes the marker, and grants nothing', async () => {
+      writeFileSync(path.join(home, 'db.sqlite'), '');
+      f.store.connections.save(connection('c1', { engine: 'sqlite', file: '~/db.sqlite' }));
+      const warn = vi.fn();
+      const logged = createSavedPathGrants({
+        store: f.store,
+        paths,
+        home,
+        logger: { ...silentLogger, warn },
+      });
+      // A corrupt legacy record: listing it throws.
+      const list = vi.spyOn(f.store.connections, 'list').mockImplementation(() => {
+        throw new TypeError(`corrupt record for ${work('id_a')}`);
+      });
+      expect(logged.snapshotSeed()).toBe(true);
+      list.mockRestore();
+      // Logged by the error's name only.
+      expect(warn).toHaveBeenCalledExactlyOnceWith('The saved paths could not be listed for the seed', {
+        name: 'TypeError',
+      });
+      expect(f.store.savedPathGrants.pendingSeed()).toEqual([]);
+      expect(await logged.seed()).toBe(0);
+      expect(f.store.savedPathGrants.all()).toEqual([]);
+      // The marker is gone: the next start seeds nothing, and the user picks again.
+      expect(logged.snapshotSeed()).toBe(false);
+      await expect(logged.require('database', '~/db.sqlite')).rejects.toMatchObject(notChosen);
+    });
+
     it('seed ignores uiState', async () => {
       expect(saved.snapshotSeed()).toBe(true);
       expect(await saved.seed()).toBe(0);
