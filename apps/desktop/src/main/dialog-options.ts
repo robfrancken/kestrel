@@ -1,5 +1,6 @@
 import type { OpenDialogOptions } from 'electron';
 
+import type { FileGrantAccess } from '../shared/handshake';
 import type { OpenDirectoryOptions, OpenFileOptions } from '../shared/validate';
 import { isSqlFile } from './file-grants';
 
@@ -46,6 +47,27 @@ export function sqlFileGrants(
       (filter) => filter.extensions.length === 1 && filter.extensions[0]?.toLowerCase() === 'sql',
     ) ?? false;
   return sqlDialog ? paths.filter(isSqlFile) : [];
+}
+
+/** The kind of grant each dialog's results become when its request has `grant`. */
+const GRANT_OF = { open: 'read', save: 'write', directory: 'folder' } as const;
+
+/**
+ * ROB-89, ROB-99: the grants a dialog's result becomes, for main to send the core before the page gets the paths. The
+ * SQL file grants as sqlFileGrants decides, and, only when the request has `grant` (the transfer and import/export
+ * dialogs), every path for the core to read (open), write (save) or export into (directory). Key, tool, command and
+ * folder pickers don't ask, so they grant nothing. The core checks the real path again.
+ */
+export function dialogGrants(
+  request: { filters?: readonly { extensions: readonly string[] }[]; grant?: boolean },
+  kind: keyof typeof GRANT_OF,
+  paths: readonly string[],
+): { access: FileGrantAccess; paths: string[] }[] {
+  const grants: { access: FileGrantAccess; paths: string[] }[] = [];
+  const sql = kind === 'directory' ? [] : sqlFileGrants(request, paths);
+  if (sql.length > 0) grants.push({ access: 'sql', paths: sql });
+  if (request.grant === true && paths.length > 0) grants.push({ access: GRANT_OF[kind], paths: [...paths] });
+  return grants;
 }
 
 export function openResult(result: { canceled: boolean; filePaths: string[] }): string[] | null {

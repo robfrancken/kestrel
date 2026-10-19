@@ -6,6 +6,7 @@ import type { CORE_METHODS, CoreMethodName, ParsedParamsOf, ResultOf } from '@su
 import { createFakeDriver } from '@suite/driver-api';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { pathGrantsOf } from '#core/files';
 import external from '#core/handlers/connections.external';
 import connections from '#core/handlers/connections.store';
 import type { CoreHandlerMap, HandlerContext } from '#core/server/handlers';
@@ -27,6 +28,8 @@ let call: <M extends CoreMethodName>(
   method: M,
   params: ParsedParamsOf<typeof CORE_METHODS, M>,
 ) => Promise<ResultOf<typeof CORE_METHODS, M>>;
+/** The file picked in the import wizard's open dialog (ROB-99). */
+let choose: (file: string) => Promise<string>;
 
 beforeEach(() => {
   const dir = tempDir();
@@ -52,6 +55,11 @@ beforeEach(() => {
   );
   const services = {
     store,
+    paths: {
+      dataDir: path.join(dir, 'data'),
+      tempDir: path.join(dir, 'tmp'),
+      logsDir: path.join(dir, 'logs'),
+    },
     secrets: {
       encrypt,
       get: () => Promise.reject(new Error('unused')),
@@ -71,6 +79,10 @@ beforeEach(() => {
     signal: new AbortController().signal,
     origin: { id: 'o1', windowId: 'w1' },
     services,
+  };
+  choose = async (file) => {
+    await pathGrantsOf(services).grant('read', [file]);
+    return file;
   };
   call = async (method, params) => {
     const handler = HANDLERS[method] as ((p: unknown, c: HandlerContext) => unknown) | undefined;
@@ -116,10 +128,20 @@ describe('connections.external.read', () => {
     expect((await read()).candidates).toHaveLength(5);
     const chosen = await call('connections.external.read', {
       source: 'sequelAce',
-      path: fixture('sequel-ace', 'Favorites.plist'),
+      path: await choose(fixture('sequel-ace', 'Favorites.plist')),
       includeSecrets: false,
     });
     expect(chosen.candidates).toHaveLength(5);
+  });
+
+  it('reads a file only when it was chosen in the open dialog', async () => {
+    await expect(
+      call('connections.external.read', {
+        source: 'sequelAce',
+        path: fixture('sequel-ace', 'Favorites.plist'),
+        includeSecrets: false,
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'notChosen' } });
   });
 
   it('never sends a password to the window, even with secrets included', async () => {

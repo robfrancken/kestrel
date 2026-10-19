@@ -2,9 +2,10 @@
 export { startCore } from './start';
 export type { CoreHandle, StartCoreOptions } from './start';
 export {
-  SQL_FILE_GRANT_MESSAGE,
-  SQL_FILE_GRANT_PATHS_MAX,
-  SQL_FILE_GRANT_RESULT_MESSAGE,
+  FILE_GRANT_ACCESS,
+  FILE_GRANT_MESSAGE,
+  FILE_GRANT_PATHS_MAX,
+  FILE_GRANT_RESULT_MESSAGE,
   WINDOW_PORT_MESSAGE,
 } from './server/ports';
 export { enableQueryTimings, queryTimings } from './runtime/query/test-timings';

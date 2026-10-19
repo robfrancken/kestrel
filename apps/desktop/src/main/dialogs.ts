@@ -2,30 +2,30 @@ import { dialog, shell } from 'electron';
 
 import { IPC } from '../shared/handshake';
 import * as check from '../shared/validate';
-import { openDialogOptions, openResult, saveResult, sqlFileGrants } from './dialog-options';
+import { dialogGrants, openDialogOptions, openResult, saveResult } from './dialog-options';
+import type { FileGrants } from './file-grants';
 import { onInvoke, onMessage, type IpcDeps } from './ipc';
 import { openExternalUrl } from './open-external';
 
 // Dialogs and the shell (WP 1.8 item 7): native open, save and directory dialogs attached to the asking window,
-// external links limited to https: and mailto:, and reveal in folder. The .sql files the user picks in any dialog whose
-// filter is .sql alone are granted to the core before the page gets their paths (file-grants.ts, ROB-89).
+// external links limited to https: and mailto:, and reveal in folder. What the user picks is granted to the core
+// before the page gets the paths (dialog-options.ts `dialogGrants`, file-grants.ts; ROB-89, ROB-99).
 
-export function registerDialogIpc(
-  deps: Pick<IpcDeps, 'windowFor'> & { grant(paths: readonly string[]): Promise<void> },
-): void {
+export function registerDialogIpc(deps: Pick<IpcDeps, 'windowFor'> & Pick<FileGrants, 'grant'>): void {
+  const granted = (grants: ReturnType<typeof dialogGrants>): Promise<unknown> =>
+    Promise.all(grants.map(({ access, paths }) => deps.grant(access, paths)));
   onInvoke(deps, IPC.openFile, async ({ window }, options) => {
     const request = check.openFileOptions(options);
     const paths = openResult(await dialog.showOpenDialog(window, openDialogOptions(request, 'file')));
-    const granted = sqlFileGrants(request, paths ?? []);
-    if (granted.length > 0) await deps.grant(granted);
+    await granted(dialogGrants(request, 'open', paths ?? []));
     return paths;
   });
   onInvoke(deps, IPC.openDirectory, async ({ window }, options) => {
-    const result = await dialog.showOpenDialog(
-      window,
-      openDialogOptions(check.openDirectoryOptions(options), 'directory'),
-    );
-    return openResult(result)?.[0] ?? null;
+    const request = check.openDirectoryOptions(options);
+    const path =
+      openResult(await dialog.showOpenDialog(window, openDialogOptions(request, 'directory')))?.[0] ?? null;
+    await granted(dialogGrants(request, 'directory', path === null ? [] : [path]));
+    return path;
   });
   onInvoke(deps, IPC.saveFile, async ({ window }, options) => {
     const request = check.saveFileOptions(options);
@@ -36,8 +36,7 @@ export function registerDialogIpc(
         ...(request.filters === undefined ? {} : { filters: request.filters }),
       }),
     );
-    const granted = sqlFileGrants(request, path === null ? [] : [path]);
-    if (granted.length > 0) await deps.grant(granted);
+    await granted(dialogGrants(request, 'save', path === null ? [] : [path]));
     return path;
   });
   onInvoke(deps, IPC.openExternal, (_sender, value) => openExternalUrl(check.url(value)));

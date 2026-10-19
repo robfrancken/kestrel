@@ -4,6 +4,7 @@ import { setImmediate as yieldToLoop } from 'node:timers/promises';
 
 import { suiteError, type CellValue, type ResultInfo, type RowRange } from '@suite/contracts';
 
+import { pathGrantsOf } from '../files';
 import { createFormatter, textOf, type RowFormat } from '../formats';
 import { defineHandlers } from '../server/handlers';
 import type { CoreServices } from '../services';
@@ -118,11 +119,12 @@ export default defineHandlers({
 
   'results.copy': async (params, { services, signal }) => ({ text: await copy(services, signal, params) }),
 
+  // The save dialog's path only (ROB-99); the value goes to its real path.
   'results.saveCell': async ({ resultId, row, column, filePath }, { services }) => {
-    if (!path.isAbsolute(filePath)) throw suiteError('INVALID_INPUT', 'The file path must be absolute');
+    const target = await pathGrantsOf(services).require(filePath, 'write');
     const content = fileContent(services.results.cell(resultId, row, column));
     try {
-      await writeFile(filePath, content);
+      await writeFile(target, content);
     } catch (error) {
       throw suiteError('IO_ERROR', `Could not save the value to ${path.basename(filePath)}`, {
         detail:

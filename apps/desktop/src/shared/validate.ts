@@ -11,19 +11,23 @@ const MAX_FILTERS = 50;
 const MAX_MENU_JSON = 512 * 1024;
 
 export type FileFilter = { name: string; extensions: string[] };
+/** `grant` (ROB-99): main grants the core what the user picks (main/dialog-options.ts `dialogGrants`). */
 export interface OpenFileOptions {
   title?: string;
   defaultPath?: string;
   filters?: FileFilter[];
   multiple?: boolean;
+  grant?: boolean;
 }
 export interface SaveFileOptions {
   title?: string;
   defaultPath?: string;
   filters?: FileFilter[];
+  grant?: boolean;
 }
 export interface OpenDirectoryOptions {
   title?: string;
+  grant?: boolean;
 }
 
 function fail(what: string): never {
@@ -99,29 +103,35 @@ function defined<T extends object>(value: T): T {
   return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T;
 }
 
+function optionalBoolean(value: unknown, what: string): boolean | undefined {
+  if (value !== undefined && typeof value !== 'boolean') fail(`${what} must be a boolean`);
+  return value;
+}
+
 export function openFileOptions(value: unknown): OpenFileOptions {
-  const o = options(value, ['title', 'defaultPath', 'filters', 'multiple'], 'openFile options');
-  if (o['multiple'] !== undefined && typeof o['multiple'] !== 'boolean') fail('multiple must be a boolean');
+  const o = options(value, ['title', 'defaultPath', 'filters', 'multiple', 'grant'], 'openFile options');
   return defined({
     title: optionalText(o['title'], 'title'),
     defaultPath: o['defaultPath'] === undefined ? undefined : absolutePath(o['defaultPath'], 'defaultPath'),
     filters: filters(o['filters']),
-    multiple: o['multiple'],
+    multiple: optionalBoolean(o['multiple'], 'multiple'),
+    grant: optionalBoolean(o['grant'], 'grant'),
   });
 }
 
 export function saveFileOptions(value: unknown): SaveFileOptions {
-  const o = options(value, ['title', 'defaultPath', 'filters'], 'saveFile options');
+  const o = options(value, ['title', 'defaultPath', 'filters', 'grant'], 'saveFile options');
   return defined({
     title: optionalText(o['title'], 'title'),
     defaultPath: o['defaultPath'] === undefined ? undefined : filePath(o['defaultPath'], 'defaultPath'),
     filters: filters(o['filters']),
+    grant: optionalBoolean(o['grant'], 'grant'),
   });
 }
 
 export function openDirectoryOptions(value: unknown): OpenDirectoryOptions {
-  const o = options(value, ['title'], 'openDirectory options');
-  return defined({ title: optionalText(o['title'], 'title') });
+  const o = options(value, ['title', 'grant'], 'openDirectory options');
+  return defined({ title: optionalText(o['title'], 'title'), grant: optionalBoolean(o['grant'], 'grant') });
 }
 
 export function newWindowOptions(value: unknown): { connectionId?: string } {

@@ -7,6 +7,7 @@ import {
 } from '@suite/contracts';
 import { v7 as uuidv7 } from 'uuid';
 
+import { pathGrantsOf } from '../files';
 import { parseKey, uniqueName } from '../importers/common';
 import { importEnvironment } from '../importers/paths';
 import { detectSources, IMPORTERS, readSource } from '../importers/registry';
@@ -185,7 +186,13 @@ async function importItems(
 
 export default defineHandlers({
   'connections.external.detect': async () => ({ sources: await detectSources(importEnvironment()) }),
-  'connections.external.read': ({ source, path, includeSecrets }, { services }) =>
-    read(services, source, path, includeSecrets),
+  // Without a path the core reads the tool's own location it found; a path is the open dialog's file (ROB-99).
+  'connections.external.read': async ({ source, path, includeSecrets }, { services }) =>
+    read(
+      services,
+      source,
+      path === undefined ? undefined : await pathGrantsOf(services).require(path, 'read'),
+      includeSecrets,
+    ),
   'connections.external.import': ({ items, groupId }, ctx) => importItems(ctx, items, groupId),
 });

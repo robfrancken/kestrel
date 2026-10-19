@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -6,6 +6,7 @@ import type { CellValue, ColumnMeta } from '@suite/contracts';
 import { createCoreClient, createMemoryPair, type CoreClient } from '@suite/rpc';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { pathGrantsOf } from '#core/files';
 import { silentLogger, startCore, type CoreHandle } from '#core/index';
 import { connectionConfig } from '../runtime/fakes';
 import { column, origin } from './helpers';
@@ -21,7 +22,7 @@ beforeEach(() => {
   root = mkdtempSync(path.join(tmpdir(), 'suite-results-handlers-'));
   core = startCore({
     parentPort: null,
-    paths: { dataDir: root, tempDir: path.join(root, 'tmp'), logsDir: path.join(root, 'logs') },
+    paths: { dataDir: path.join(root, 'data'), tempDir: path.join(root, 'tmp'), logsDir: path.join(root, 'logs') },
     logger: silentLogger,
     validateResults: true,
   });
@@ -43,6 +44,12 @@ const ROWS: CellValue[][] = [
   [2, 'Grace, "Amazing"', null],
   [3, BIG_TEXT, null],
 ];
+
+/** A path the user chose in the save dialog (ROB-99). */
+async function chosen(file: string): Promise<string> {
+  await pathGrantsOf(core.services).grant('write', [file]);
+  return file;
+}
 
 async function result(rows = ROWS, complete = true, connectionId?: string): Promise<string> {
   const writer = core.services.results.create({
@@ -285,8 +292,8 @@ describe('results.copy', () => {
 describe('results.saveCell', () => {
   it('writes binary as bytes and text as UTF-8', async () => {
     const id = await result();
-    const bin = path.join(root, 'cell.bin');
-    const txt = path.join(root, 'cell.txt');
+    const bin = await chosen(path.join(root, 'cell.bin'));
+    const txt = await chosen(path.join(root, 'cell.txt'));
     await client.results.saveCell({ resultId: id, row: 0, column: 2, filePath: bin });
     await client.results.saveCell({ resultId: id, row: 2, column: 1, filePath: txt });
     expect(readFileSync(bin)).toEqual(BYTES);
@@ -300,12 +307,26 @@ describe('results.saveCell', () => {
         resultId: id,
         row: 0,
         column: 1,
-        filePath: path.join(root, 'no', 'such', 'f'),
+        filePath: await chosen(path.join(root, 'no', 'such', 'f')),
       }),
     ).rejects.toMatchObject({ code: 'IO_ERROR' });
     await expect(
       client.results.saveCell({ resultId: id, row: 0, column: 1, filePath: 'relative.txt' }),
     ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
+
+  it('refuses a path the user never chose to save to, also one chosen to read, and writes nothing', async () => {
+    const id = await result();
+    const file = path.join(root, 'cell.txt');
+    const notChosen = { code: 'INVALID_INPUT', data: { reason: 'notChosen' } };
+    await expect(client.results.saveCell({ resultId: id, row: 0, column: 1, filePath: file })).rejects.toMatchObject(
+      notChosen,
+    );
+    await pathGrantsOf(core.services).grant('read', [file]);
+    await expect(client.results.saveCell({ resultId: id, row: 0, column: 1, filePath: file })).rejects.toMatchObject(
+      notChosen,
+    );
+    expect(existsSync(file)).toBe(false);
   });
 });
 
@@ -313,7 +334,7 @@ describe('results.saveCell with only a preview', () => {
   it('refuses to save a fragment of a binary value', async () => {
     const id = await result([[1, 'x', { $t: 'binary', size: 100, hex: 'ab'.repeat(64) }]]);
     await expect(
-      client.results.saveCell({ resultId: id, row: 0, column: 2, filePath: path.join(root, 'part.bin') }),
+      client.results.saveCell({ resultId: id, row: 0, column: 2, filePath: await chosen(path.join(root, 'part.bin')) }),
     ).rejects.toMatchObject({ code: 'UNSUPPORTED' });
   });
 });
@@ -333,7 +354,7 @@ describe('results.close and unknown ids', () => {
       client.results.copy({ resultId: id, ranges: [], format: 'csv', includeHeaders: true }),
     ).rejects.toMatchObject(notFound);
     await expect(
-      client.results.saveCell({ resultId: id, row: 0, column: 0, filePath: path.join(root, 'x') }),
+      client.results.saveCell({ resultId: id, row: 0, column: 0, filePath: await chosen(path.join(root, 'x')) }),
     ).rejects.toMatchObject(notFound);
   });
 });

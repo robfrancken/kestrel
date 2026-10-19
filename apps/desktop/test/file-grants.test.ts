@@ -4,22 +4,18 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createFileGrants, isSqlFile } from '../src/main/file-grants';
 import type { UtilityProcessLike } from '../src/main/main-rpc';
-import {
-  SQL_FILE_GRANT_MESSAGE,
-  SQL_FILE_GRANT_PATHS_MAX,
-  SQL_FILE_GRANT_RESULT_MESSAGE,
-} from '../src/shared/handshake';
+import { FILE_GRANT_MESSAGE, FILE_GRANT_PATHS_MAX, FILE_GRANT_RESULT_MESSAGE } from '../src/shared/handshake';
 
-// ROB-89: main grants the core the files the user chose over its parent port, and waits for the answer.
+// ROB-89, ROB-99: main grants the core the files the user chose over its parent port, and waits for the answer.
 
 class FakeCore extends EventEmitter implements UtilityProcessLike {
-  readonly sent: { type: string; id: number; paths: string[] }[] = [];
+  readonly sent: { type: string; id: number; access: string; paths: string[] }[] = [];
   answers = true;
   postMessage(message: unknown): void {
-    const grant = message as { type: string; id: number; paths: string[] };
+    const grant = message as { type: string; id: number; access: string; paths: string[] };
     this.sent.push(grant);
     if (this.answers)
-      queueMicrotask(() => this.emit('message', { type: SQL_FILE_GRANT_RESULT_MESSAGE, id: grant.id }));
+      queueMicrotask(() => this.emit('message', { type: FILE_GRANT_RESULT_MESSAGE, id: grant.id }));
   }
 }
 
@@ -32,8 +28,12 @@ describe('file grants', () => {
     const grants = createFileGrants();
     const core = new FakeCore();
     grants.attach(core);
-    await grants.grant(['/q/a.sql', '/q/b.sql']);
-    expect(core.sent).toEqual([{ type: SQL_FILE_GRANT_MESSAGE, id: 1, paths: ['/q/a.sql', '/q/b.sql'] }]);
+    await grants.grant('sql', ['/q/a.sql', '/q/b.sql']);
+    await grants.grant('write', ['/q/out.csv']);
+    expect(core.sent).toEqual([
+      { type: FILE_GRANT_MESSAGE, id: 1, access: 'sql', paths: ['/q/a.sql', '/q/b.sql'] },
+      { type: FILE_GRANT_MESSAGE, id: 2, access: 'write', paths: ['/q/out.csv'] },
+    ]);
   });
 
   it("waits for a core when none runs, and sends what the last one didn't answer to the next", async () => {
@@ -42,27 +42,28 @@ describe('file grants', () => {
     first.answers = false;
     grants.attach(first);
     let done = false;
-    const pending = grants.grant(['/q/a.sql']).then(() => (done = true));
+    const pending = grants.grant('read', ['/q/a.csv']).then(() => (done = true));
     await Promise.resolve();
     expect(done).toBe(false);
     first.emit('exit');
     const next = new FakeCore();
     grants.attach(next);
     await pending;
-    expect(next.sent).toEqual([{ type: SQL_FILE_GRANT_MESSAGE, id: 1, paths: ['/q/a.sql'] }]);
+    expect(next.sent).toEqual([{ type: FILE_GRANT_MESSAGE, id: 1, access: 'read', paths: ['/q/a.csv'] }]);
   });
 
   it('sends many paths in batches the core takes, and resolves once every batch is answered', async () => {
     const grants = createFileGrants();
     const core = new FakeCore();
     grants.attach(core);
-    const paths = Array.from({ length: 2 * SQL_FILE_GRANT_PATHS_MAX + 500 }, (_, index) => `/q/${index}.sql`);
-    await grants.grant(paths);
+    const paths = Array.from({ length: 2 * FILE_GRANT_PATHS_MAX + 500 }, (_, index) => `/q/${index}.sql`);
+    await grants.grant('sql', paths);
     expect(core.sent.map((message) => message.paths.length)).toEqual([
-      SQL_FILE_GRANT_PATHS_MAX,
-      SQL_FILE_GRANT_PATHS_MAX,
+      FILE_GRANT_PATHS_MAX,
+      FILE_GRANT_PATHS_MAX,
       500,
     ]);
+    expect(new Set(core.sent.map((message) => message.access))).toEqual(new Set(['sql']));
     expect(core.sent.flatMap((message) => message.paths)).toEqual(paths);
   });
 
@@ -72,7 +73,7 @@ describe('file grants', () => {
     const core = new FakeCore();
     core.answers = false;
     grants.attach(core);
-    const pending = grants.grant(['/q/a.sql']);
+    const pending = grants.grant('sql', ['/q/a.sql']);
     await vi.advanceTimersByTimeAsync(100);
     await expect(pending).resolves.toBeUndefined();
   });
@@ -84,12 +85,12 @@ describe('file grants', () => {
     core.answers = false;
     grants.attach(core);
     let done = false;
-    void grants.grant(['/q/a.sql']).then(() => (done = true));
-    core.emit('message', { type: SQL_FILE_GRANT_RESULT_MESSAGE, id: 99 });
+    void grants.grant('sql', ['/q/a.sql']).then(() => (done = true));
+    core.emit('message', { type: FILE_GRANT_RESULT_MESSAGE, id: 99 });
     core.emit('message', { type: 'other', id: 1 });
     await vi.advanceTimersByTimeAsync(50);
     expect(done).toBe(false);
-    await grants.grant([]);
+    await grants.grant('read', []);
     expect(core.sent).toHaveLength(1);
   });
 

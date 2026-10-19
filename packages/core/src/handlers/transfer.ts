@@ -1,3 +1,4 @@
+import { pathGrantsOf } from '../files';
 import { defineHandlers } from '../server/handlers';
 import { startBackup } from '../transfer/backup';
 import { startImportCsv } from '../transfer/csv/import';
@@ -8,14 +9,32 @@ import { startRunSqlFile } from '../transfer/sql-file/run';
 import { toolStatuses } from '../transfer/tools/status';
 
 // transfer.* (spec 02 §5.19). Owner: WP 2.5. Every method that writes goes through the safety gate (origins
-// `import`, `sqlFile` and `restore`) before its job starts.
+// `import`, `sqlFile` and `restore`) before its job starts. Every path is one the user chose (ROB-99): export and
+// backup write the save dialog's path (an export of several tables: the directory dialog's folder), the others read
+// the open dialog's file; the jobs get its real path.
 export default defineHandlers({
-  'transfer.export': (params, { services, origin }) => startExport(services, params, origin),
-  'transfer.csvPreview': ({ filePath, options, targetEngine }) =>
-    csvPreview(filePath, options ?? {}, targetEngine),
-  'transfer.importCsv': (params, { services, origin }) => startImportCsv(services, params, origin),
-  'transfer.runSqlFile': (params, { services, origin }) => startRunSqlFile(services, params, origin),
+  'transfer.export': async (params, { services, origin }) => {
+    const kind = params.source.kind === 'tables' ? 'folder' : 'write';
+    const filePath = await pathGrantsOf(services).require(params.filePath, kind);
+    return startExport(services, { ...params, filePath }, origin);
+  },
+  'transfer.csvPreview': async ({ filePath, options, targetEngine }, { services }) =>
+    csvPreview(await pathGrantsOf(services).require(filePath, 'read'), options ?? {}, targetEngine),
+  'transfer.importCsv': async (params, { services, origin }) => {
+    const filePath = await pathGrantsOf(services).require(params.filePath, 'read');
+    return startImportCsv(services, { ...params, filePath }, origin);
+  },
+  'transfer.runSqlFile': async (params, { services, origin }) => {
+    const filePath = await pathGrantsOf(services).require(params.filePath, 'read');
+    return startRunSqlFile(services, { ...params, filePath }, origin);
+  },
   'transfer.tools': ({ connectionId }, { services }) => toolStatuses(services, connectionId),
-  'transfer.backup': (params, { services, origin }) => startBackup(services, params, origin),
-  'transfer.restore': (params, { services, origin }) => startRestore(services, params, origin),
+  'transfer.backup': async (params, { services, origin }) => {
+    const filePath = await pathGrantsOf(services).require(params.filePath, 'write');
+    return startBackup(services, { ...params, filePath }, origin);
+  },
+  'transfer.restore': async (params, { services, origin }) => {
+    const filePath = await pathGrantsOf(services).require(params.filePath, 'read');
+    return startRestore(services, { ...params, filePath }, origin);
+  },
 });
