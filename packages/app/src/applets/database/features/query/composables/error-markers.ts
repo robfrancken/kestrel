@@ -14,12 +14,18 @@ function wordEnd(text: string, from: number): number {
   return Math.max(end, Math.min(from + 1, text.length));
 }
 
+/** A marker on the word at `offset`, or null when the offset is outside the text. */
+export function markerAt(text: string, offset: number, message: string): ErrorMarker | null {
+  if (offset < 0 || offset > text.length) return null;
+  return { from: offset, to: wordEnd(text, offset), message };
+}
+
 export function markersFromMessages(messages: readonly StatementMessage[], text: string): ErrorMarker[] {
   const markers: ErrorMarker[] = [];
   for (const m of messages) {
     const offset = m.error?.position?.offset;
-    if (!m.error || offset === undefined || offset < 0 || offset > text.length) continue;
-    markers.push({ from: offset, to: wordEnd(text, offset), message: m.error.message });
+    const marker = m.error && offset !== undefined ? markerAt(text, offset, m.error.message) : null;
+    if (marker) markers.push(marker);
   }
   return markers;
 }

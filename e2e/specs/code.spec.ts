@@ -8,16 +8,20 @@ import type { CoreClient } from '@suite/rpc';
 import { expect, reloadApp, test } from '../fixtures/app';
 import { pagesFor } from '../pages';
 import { phpAppEndpoint } from '../requires';
-import { sshKeyFile } from '../seed/connections';
+import { sqliteConnection, sshKeyFile } from '../seed/connections';
+import { openConnection, runSql } from '../seed/fixtures';
 import { answerHostKeys, fingerprintSha256 } from '../seed/host-keys';
 import { testEnv } from '../seed/test-env';
+import { stubFileDialogs } from './helpers';
 
 // Run-code design §7 "e2e" (C4): a Project whose environments run on the test environment's php-app container over
 // SSH (a local php may be a containerised wrapper that can't run the runner's scripts, so the e2e doesn't use one).
 // Write and run code and see the model tree and its queries; a production run asks first and starts Read-only; a Dry
 // run rolls back; a sleep(60) cancels; Save to repository writes the file into the Project folder. Query-lens design
 // §1, §3.6 and §5.12 (C8a): the lens on an N+1 run, Read-only refusing a write, a Dry run and its Apply, a direct
-// Write on production needing a dry run first, and the lint making the approval typed.
+// Write on production needing a dry run first, and the lint making the approval typed. Query-lens design §4.6 and §6.7
+// (C8b): Explain on a posts query, the picker after unlinking, Open failing SQL, comparing two runs and saving one as
+// Markdown, and the Project timeline listing a Dry run and its Apply, reached from Run log.
 
 test.use({ requires: ['php-app'] });
 
@@ -265,6 +269,15 @@ test('the query lens and graded safety on the fixture app', async ({ page, core 
     await code.finished('Done');
     await expect(code.result).toHaveText('2');
 
+    // The Dry run and its Apply are in the Project timeline, which Run log opens on the code applet's entries.
+    const { events } = await core.timeline.list({ projectId, filter: { applet: 'code' } });
+    const levels = events.map((event) => (event.data as { level?: string }).level);
+    expect(levels).toEqual(expect.arrayContaining(['dryRun', 'apply']));
+    await page.getByTestId('code.sidebar.runLog').click();
+    await expect(page.getByTestId('projects.timeline')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await code.show();
+
     // A Write on production needs a dry run first: nothing starts.
     await code.setLevel('write');
     await code.type(remove);
@@ -286,4 +299,105 @@ test('the query lens and graded safety on the fixture app', async ({ page, core 
   } finally {
     await restoreLinus(core, projectId);
   }
+});
+
+/** A local SQLite copy of the fixture app's tables (the server's own file can't be explained from here). */
+async function fixtureCopy(core: CoreClient, dataDir: string): Promise<string> {
+  const connection = await sqliteConnection(core, dataDir, { name: 'shop copy' });
+  await openConnection(core, connection.id);
+  await runSql(
+    core,
+    connection.id,
+    'create table users (id integer primary key, name text, email text, status text);' +
+      'create table posts (id integer primary key, user_id integer not null, title text);' +
+      'create index posts_user_id_index on posts (user_id);',
+  );
+  return connection.id;
+}
+
+test('explains a captured query, opens failing SQL, and compares and exports runs', async ({
+  page,
+  core,
+  app,
+  dataDir,
+}) => {
+  test.setTimeout(300_000);
+  const { projectId } = project;
+  const copy = await fixtureCopy(core, dataDir);
+  const link = { projectId, environmentKey: 'local', applet: 'database', kind: 'connection', targetId: copy };
+  await core.projects.link(link);
+  await reloadApp(page);
+  await page.getByTestId('projects.picker.trigger').click();
+  await page.getByTestId(`projects.picker.project.${projectId}`).click();
+  await expect(page.getByTestId('projects.environment.trigger')).toContainText('Local');
+
+  const { code } = pagesFor(page);
+  await code.show();
+  await code.newScratchpad();
+  const queryText = page.locator('[data-testid="query.editor"] .cm-content');
+
+  // §4.6: Explain on a posts query of the N+1 run opens the database tab with = 1; Show plan shows plan rows.
+  await code.type('User::all()->each(fn ($u) => $u->posts->count());');
+  await code.runWithKeys();
+  await code.finished('Done');
+  await code.outputTab('queries').click();
+  await code.queryAction('group.0', 'explain');
+  await expect(queryText).toContainText('"user_id" = 1 ');
+  await expect(page.getByTestId('query.handoff.banner')).toContainText('Nothing has run yet');
+  await page.getByTestId('query.handoff.showPlan').click();
+  await expect(
+    page.locator('[data-testid^="query.results.tab."]:not([data-testid$=".messages"])').first(),
+  ).toBeVisible();
+  await expect(page.getByTestId('grid.root')).toBeVisible();
+
+  // After unlinking, Explain shows the picker, which links the connection and opens the tab.
+  await core.projects.unlink(link);
+  await code.show();
+  await code.outputTab('queries').click();
+  await code.queryAction('group.0', 'explain');
+  await expect(page.getByTestId('code.picker.reason')).toContainText('no database connection linked');
+  await page.getByTestId(`code.picker.option.${copy}`).click();
+  await expect(page.getByTestId('code.picker.link')).toHaveAttribute('data-state', 'checked');
+  await page.getByTestId('code.picker.continue').click();
+  await expect(queryText).toContainText('"user_id" = 1 ');
+  const resolved = await core.projects.resolve({ projectId, environmentKey: 'local' });
+  expect(resolved.links.map((l) => l.targetId)).toContain(copy);
+
+  // §13 hand-off #2: the failing statement opens with its value filled in.
+  await code.show();
+  await code.type("DB::select('select * from missing_table where id = ?', [5]);");
+  await code.runWithKeys();
+  await code.finished('Exception');
+  await page.getByTestId('code.exception.openFailingSql').click();
+  await expect(queryText).toHaveText('select * from missing_table where id = 5');
+
+  // §6.7: two runs whose results differ, compared, show the changed value; Save as Markdown writes the file.
+  await code.show();
+  await code.type('return User::count();');
+  await code.runWithKeys();
+  await code.finished('Done');
+  await code.type("return User::where('id', '<', 3)->count();");
+  await code.runWithKeys();
+  await code.finished('Done');
+  await code.openHistory();
+  const newest =
+    (await code.historyRuns().first().getAttribute('data-testid'))?.replace('code.history.run.', '') ?? '';
+  await code.historyAction(newest, 'compare');
+  await expect(page.getByTestId('code.diff.result.root')).toHaveAttribute('data-kind', 'changed');
+  await expect(page.getByTestId('code.diff.result.root')).toContainText(/3\s*→.*2/);
+  await page.getByTestId('code.diff.close').click();
+  const file = path.join(dataDir, 'run.md');
+  await stubFileDialogs(app, { save: file });
+  await code.historyAction(newest, 'saveMarkdown');
+  await expect.poll(() => existsSync(file)).toBe(true);
+  const markdown = readFileSync(file, 'utf8');
+  expect(markdown).toContain("```php\nreturn User::where('id', '<', 3)->count();\n```");
+  expect(markdown).toMatch(/1 query · [\d.,]+ ms/);
+  // The history is the core's: it's there for any window that asks.
+  const scratchpads = await core.code.scratchpads.list({ projectId });
+  const pad = scratchpads.personal.find((p) => p.projectId === projectId);
+  const { runs } = await core.code.history.list({
+    scratchpad: { source: 'personal', scratchpadId: pad?.id ?? '' },
+  });
+  expect(runs.map((run) => run.runId)).toContain(newest);
 });

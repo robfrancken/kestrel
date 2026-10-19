@@ -41,6 +41,18 @@ export interface QueryTabPayload {
 
 export const DEFAULT_PAYLOAD: QueryTabPayload = { split: 50, orientation: 'vertical', savedQueryId: null };
 
+/**
+ * What a hand-off said when it opened the tab (database.openSqlWithPlan, database.openSqlAtError): its banner, shown
+ * until closed. Never saved: a restored tab is an ordinary one.
+ */
+export interface HandoffNote {
+  mode: 'plan' | 'atError';
+  /** How many values the sender couldn't fill in: their placeholders stay in the SQL. */
+  unfilled: number;
+  /** An error marker shows where the statement failed. */
+  marked: boolean;
+}
+
 export interface QueryTabDeps {
   ctx: FeatureContext;
   settings: ReturnType<typeof useSettingsStore>;
@@ -72,6 +84,8 @@ export interface QueryTab {
   readonly views: RunFlow['views'];
   /** Markers for errors with a position (WP 2.3 item 5). */
   readonly errorMarkers: ShallowRef<ErrorMarker[]>;
+  /** The banner of the hand-off that opened the tab, until it closes. */
+  readonly handoff: ShallowRef<HandoffNote | null>;
   /** Autocomplete for the session's database and schema (WP 2.3 item 10). */
   readonly schemaProvider: SchemaProvider;
   /** The SQL file behind the tab, if any (database 1.x §6). */
@@ -91,6 +105,8 @@ export interface QueryTab {
   dialect(): SqlDialect;
   payload(): QueryTabPayload;
   setText(text: string): void;
+  /** Markers that come from outside the tab's runs (a hand-off's failing statement); they clear on edit, as its own do. */
+  setOutsideMarkers(markers: ErrorMarker[]): void;
   setCursor(event: CursorChangeEvent): void;
   /** Called by the tab component when its editor mounts (or with null when it unmounts). */
   attachEditor(api: SqlEditorApi | null): void;
@@ -122,6 +138,7 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
   const session = createTabSession(core, connectionId, id);
   const tracker = createRunTracker(core);
   const errorMarkers = shallowRef<ErrorMarker[]>([]);
+  const handoff = shallowRef<HandoffNote | null>(null);
   /** How to end an open transaction when the tab closes, as the user chose. */
   let closeTransaction: Exclude<CloseChoice, 'cancel'> | null = null;
   let markerRun: string | null = null;
@@ -265,6 +282,7 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
     flow,
     views: flow.views,
     errorMarkers,
+    handoff,
     schemaProvider,
     file,
     async canClose(title) {
@@ -294,6 +312,9 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
     dialect: () => dialectOf(connections.byId(connectionId)?.engine),
     payload,
     setText,
+    setOutsideMarkers(markers) {
+      errorMarkers.value = markers;
+    },
     setCursor(event) {
       restore = null;
       cursor.value = event.offset;

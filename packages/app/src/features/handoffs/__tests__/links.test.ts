@@ -20,7 +20,7 @@ const url = (commandId: string, project: string | null, env: string | null, payl
 const SQL = { sql: 'SELECT * FROM orders\nWHERE id = 1', bindings: [], position: null };
 
 const runs: unknown[] = [];
-/** A receiving command, as the query lens WP will register it. */
+/** A receiving command that only records its arguments, in place of the query feature's own (left out below). */
 const receiver = defineFeature({
   id: 'receiver',
   commands: [
@@ -46,7 +46,7 @@ afterEach(() => {
 
 async function mount(): Promise<TestApp> {
   const mounted = await mountTestApp({
-    features: [...discoverFeatures(), receiver],
+    features: [...discoverFeatures().filter((entry) => entry.feature.id !== 'query'), receiver],
     catalogs: discoverFeatureLocales(),
     scenario: 'projects',
     settings: { 'labs.projects': true },

@@ -203,7 +203,7 @@ export function scratchpadCommands(): CommandDefinition<unknown>[] {
       category: 'code.category',
       icon: X,
       keybinding: { key: 'Mod+W' },
-      when: () => useWorkbenchTabsStore().active !== null,
+      when: () => useWorkbenchTabsStore().activeId !== null,
       run: async (args) => {
         const tabs = useWorkbenchTabsStore();
         const id = (args as { tabId?: string } | undefined)?.tabId ?? tabs.activeId;

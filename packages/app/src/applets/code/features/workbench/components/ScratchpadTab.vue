@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { toSuiteError, type SuiteError } from '@suite/contracts';
+import { History } from '@lucide/vue';
 import {
   CommonButton,
   CommonResizableHandle,
@@ -10,31 +11,35 @@ import { computed, provide, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
-import { useSettingsStore } from '#app/shell/stores/settings';
 import { useShell } from '#app/shell/use-shell';
+import { attempt } from '../composables/context';
+import { usePhpEditorSettings } from '../composables/editor-settings';
+import { runTimeLabel } from '../composables/history';
 import { lensMarksOf, useSlowMs } from '../composables/lens';
 import { useLint } from '../composables/lint';
 import { dryRunTab } from '../composables/run';
 import { TAB_ACTIONS } from '../composables/tab-actions';
 import { folderName, targetKey } from '../composables/target';
 import { useTargetFacts } from '../composables/target-facts';
-import { useRunsStore } from '../stores/runs';
+import { useHistoryStore } from '../stores/history';
+import { storedRun, useRunsStore, type RunRecord } from '../stores/runs';
 import { refKey, useScratchpadsStore } from '../stores/scratchpads';
 import type { WorkbenchTab } from '../stores/tabs';
 import { sameTarget, useTargetsStore, type TargetChoice } from '../stores/targets';
-import { PhpEditor, type LensMark, type PhpEditorSettings } from './PhpEditor';
-import HistoryMenu from './HistoryMenu.vue';
+import { PhpEditor, type LensMark } from './PhpEditor';
+import HistoryPanel from './HistoryPanel.vue';
 import OutputPanel from './OutputPanel.vue';
+import RunDiffView from './RunDiffView.vue';
 import StatusLine from './StatusLine.vue';
 import Toolbar from './Toolbar.vue';
 
 // A scratchpad's tab (run-code design §6): the toolbar, the PHP editor beside the run's output, and the status line.
 // A shared scratchpad says it saves only on request. Query-lens design §3.1, §5.6 and amendment 5: the editor shows the
-// lint's findings and the latest run's lens; a Write the environment refuses without a dry run says so here.
+// lint's findings and the latest run's lens; a Write the environment refuses without a dry run says so here. §6.1–§6.2:
+// the History panel beside the output, a stored run shown read-only in the output, and the comparison of two runs.
 const props = defineProps<{ tab: WorkbenchTab }>();
 const { t } = useI18n();
 const shell = useShell();
-const settings = useSettingsStore();
 const scratchpads = useScratchpadsStore();
 const targets = useTargetsStore();
 const runs = useRunsStore();
@@ -54,32 +59,34 @@ const text = computed(() => scratchpads.text(props.tab.ref));
 const { findings } = useLint(() => text.value);
 const slowMs = useSlowMs();
 const current = computed(() => runs.current(props.tab.id));
-const history = computed(() => runs.history(refKey(props.tab.ref)));
-/** A run picked from the history, shown read-only until the next run or Back to the latest run. */
-const viewing = shallowRef<string | null>(null);
-const record = computed(() =>
-  viewing.value === null
-    ? current.value
-    : (history.value.find((r) => r.runId === viewing.value) ?? current.value),
-);
+const history = useHistoryStore();
+const historyOpen = shallowRef(false);
+/** A stored run picked in the History panel, shown read-only until the next run or Back to the latest run. */
+const viewed = shallowRef<{ record: RunRecord; valuesKept: boolean; startedAt: string } | null>(null);
+/** The stored run being compared with an earlier one, in place of the output. */
+const comparing = shallowRef<string | null>(null);
+const record = computed(() => viewed.value?.record ?? current.value);
 watch(
   () => current.value?.runId,
-  () => (viewing.value = null),
+  () => {
+    viewed.value = null;
+    comparing.value = null;
+  },
 );
-const viewed = computed(() => (viewing.value === null ? null : record.value));
-const time = new Intl.DateTimeFormat(undefined, { timeStyle: 'medium' });
+const finishedRunId = computed(() => (current.value?.finished ? current.value.runId : null));
 
-const editorSettings = computed<PhpEditorSettings>(() => {
-  const s = settings.settings;
-  return {
-    fontFamily: s['editor.fontFamily'],
-    fontSize: s['editor.fontSize'],
-    tabSize: s['editor.tabSize'],
-    lineNumbers: s['editor.lineNumbers'],
-    wordWrap: s['editor.wordWrap'],
-    autocomplete: s['editor.autocomplete'],
+async function view(runId: string): Promise<void> {
+  const stored = await attempt('code.history.error.load', () => history.get(runId));
+  if (!stored) return;
+  comparing.value = null;
+  viewed.value = {
+    record: storedRun(stored, refKey(props.tab.ref)),
+    valuesKept: stored.valuesKept,
+    startedAt: stored.startedAt,
   };
-});
+}
+
+const editorSettings = usePhpEditorSettings();
 
 // The Project's classes for completion; a Project the core can't list them for just has none.
 const classNames = shallowRef<readonly string[]>([]);
@@ -164,9 +171,6 @@ function close(): void {
         :is-protected="facts.isProtected.value"
         :findings="findings"
       >
-        <template #end>
-          <HistoryMenu :runs="history" @select="viewing = $event" />
-        </template>
       </Toolbar>
       <CommonResizablePanelGroup direction="horizontal" class="min-h-0 flex-1" data-testid="code.split">
         <CommonResizablePanel :default-size="55" :min-size="20">
@@ -187,52 +191,87 @@ function close(): void {
         </CommonResizablePanel>
         <CommonResizableHandle with-handle data-testid="code.split.handle" />
         <CommonResizablePanel :min-size="20">
-          <div class="border-line flex h-full min-h-0 flex-col border-l" data-testid="code.output">
-            <div
-              v-if="viewed"
-              class="bg-surface-1 text-text-2 border-line flex shrink-0 items-center gap-2 border-b px-3 py-1 text-xs"
-              role="status"
-              data-testid="code.history.viewing"
-            >
-              <span class="min-w-0 flex-1 truncate">{{
-                t('code.history.viewing', { time: time.format(viewed.startedAt) })
-              }}</span>
-              <CommonButton
-                variant="ghost"
-                size="xs"
-                class="shrink-0"
-                data-testid="code.history.latest"
-                @click="viewing = null"
-                >{{ t('code.history.latest') }}</CommonButton
-              >
+          <div class="border-line flex h-full min-h-0 border-l" data-testid="code.output">
+            <div class="flex min-w-0 flex-1 flex-col">
+              <RunDiffView
+                v-if="comparing"
+                :key="comparing"
+                :runs="history.page(tab.ref).runs"
+                :initial-after="comparing"
+                @close="comparing = null"
+              />
+              <template v-else>
+                <div
+                  v-if="viewed"
+                  class="bg-surface-1 text-text-2 border-line flex shrink-0 items-center gap-2 border-b px-3 py-1 text-xs"
+                  role="status"
+                  data-testid="code.history.viewing"
+                >
+                  <span class="min-w-0 flex-1 truncate">
+                    {{ t('code.history.viewing', { time: runTimeLabel(viewed.startedAt) }) }}
+                    <template v-if="!viewed.valuesKept"> {{ t('code.history.notKeptLong') }}</template>
+                  </span>
+                  <CommonButton
+                    variant="ghost"
+                    size="xs"
+                    class="shrink-0"
+                    data-testid="code.history.latest"
+                    @click="viewed = null"
+                    >{{ t('code.history.latest') }}</CommonButton
+                  >
+                </div>
+                <div
+                  v-if="refusal"
+                  class="bg-warning-soft text-text border-line flex shrink-0 items-center gap-2 border-b px-3 py-1.5 text-xs"
+                  role="alert"
+                  data-testid="code.refusal"
+                >
+                  <span class="min-w-0 flex-1">{{
+                    t(
+                      facts.laravel.value === false
+                        ? 'code.refusal.previewRequiredPlain'
+                        : 'code.refusal.previewRequired',
+                    )
+                  }}</span>
+                  <CommonButton
+                    v-if="facts.laravel.value !== false"
+                    variant="outline"
+                    size="xs"
+                    class="shrink-0"
+                    data-testid="code.refusal.dryRun"
+                    @click="dryRunTab(tab)"
+                    >{{ t('code.level.dryRun') }}</CommonButton
+                  >
+                </div>
+                <div class="min-h-0 flex-1">
+                  <OutputPanel :record="record" :environment="facts.environment.value">
+                    <template #actions>
+                      <CommonButton
+                        variant="ghost"
+                        size="xs"
+                        class="text-text-2 shrink-0"
+                        :aria-pressed="historyOpen"
+                        data-testid="code.output.history"
+                        @click="historyOpen = !historyOpen"
+                      >
+                        <History class="size-3.5" aria-hidden="true" />
+                        {{ t('code.history.label') }}
+                      </CommonButton>
+                    </template>
+                  </OutputPanel>
+                </div>
+              </template>
+              <StatusLine :record="record" :starting="runs.starting(tab.id)" :target-label="targetLabel" />
             </div>
-            <div
-              v-if="refusal"
-              class="bg-warning-soft text-text border-line flex shrink-0 items-center gap-2 border-b px-3 py-1.5 text-xs"
-              role="alert"
-              data-testid="code.refusal"
-            >
-              <span class="min-w-0 flex-1">{{
-                t(
-                  facts.laravel.value === false
-                    ? 'code.refusal.previewRequiredPlain'
-                    : 'code.refusal.previewRequired',
-                )
-              }}</span>
-              <CommonButton
-                v-if="facts.laravel.value !== false"
-                variant="outline"
-                size="xs"
-                class="shrink-0"
-                data-testid="code.refusal.dryRun"
-                @click="dryRunTab(tab)"
-                >{{ t('code.level.dryRun') }}</CommonButton
-              >
-            </div>
-            <div class="min-h-0 flex-1">
-              <OutputPanel :record="record" :environment="facts.environment.value" />
-            </div>
-            <StatusLine :record="record" :starting="runs.starting(tab.id)" :target-label="targetLabel" />
+            <HistoryPanel
+              v-if="historyOpen"
+              :scratchpad="tab.ref"
+              :name="tab.title"
+              :finished-run-id="finishedRunId"
+              @view="view"
+              @compare="comparing = $event"
+              @close="historyOpen = false"
+            />
           </div>
         </CommonResizablePanel>
       </CommonResizablePanelGroup>

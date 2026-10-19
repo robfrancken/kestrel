@@ -16,7 +16,7 @@ import WritesView from './WritesView.vue';
 // The run's output (run-code design §6 "Output"): Result (the value, or the exception or why the run failed), Dumps,
 // Output and Queries, with counts, then Writes when the run wrote (query-lens design §8). When a run finishes, the tab
 // with something to show is selected (an exception selects Result). What the safety levels stopped shows above the
-// result.
+// result. The header's `actions` slot holds the scratchpad tab's History button.
 type Tab = 'result' | 'dumps' | 'output' | 'queries' | 'writes';
 const props = defineProps<{ record: RunRecord | null; environment?: ProjectEnvironment | null }>();
 const { t } = useI18n();
@@ -97,30 +97,33 @@ const TAB_CLASS = {
 
 <template>
   <div class="flex h-full min-h-0 flex-col" data-testid="code.output.panel">
-    <div
-      class="border-line flex h-9 shrink-0 items-stretch gap-3 overflow-x-auto border-b px-3"
-      role="tablist"
-      :aria-label="t('code.output.label')"
-      @keydown="onKey"
-    >
-      <CommonButton
-        v-for="tab in tabs"
-        :key="tab"
-        variant="ghost"
-        role="tab"
-        :class="[TAB_BASE, TAB_CLASS[selected === tab ? 'active' : 'idle']]"
-        :aria-selected="selected === tab"
-        :tabindex="selected === tab ? 0 : -1"
-        :data-tab="tab"
-        :data-testid="`code.output.tab.${tab}`"
-        @click="selected = tab"
+    <div class="border-line flex h-9 shrink-0 items-center border-b pr-1">
+      <div
+        class="flex h-full min-w-0 flex-1 items-stretch gap-3 overflow-x-auto px-3"
+        role="tablist"
+        :aria-label="t('code.output.label')"
+        @keydown="onKey"
       >
-        {{
-          counts[tab] === null
-            ? t(`code.output.tabs.${tab}`)
-            : t(`code.output.tabs.${tab}Count`, { n: counts[tab] })
-        }}
-      </CommonButton>
+        <CommonButton
+          v-for="tab in tabs"
+          :key="tab"
+          variant="ghost"
+          role="tab"
+          :class="[TAB_BASE, TAB_CLASS[selected === tab ? 'active' : 'idle']]"
+          :aria-selected="selected === tab"
+          :tabindex="selected === tab ? 0 : -1"
+          :data-tab="tab"
+          :data-testid="`code.output.tab.${tab}`"
+          @click="selected = tab"
+        >
+          {{
+            counts[tab] === null
+              ? t(`code.output.tabs.${tab}`)
+              : t(`code.output.tabs.${tab}Count`, { n: counts[tab] })
+          }}
+        </CommonButton>
+      </div>
+      <slot name="actions" />
     </div>
     <div class="min-h-0 flex-1 overflow-auto" role="tabpanel">
       <template v-if="!record || !output">
@@ -140,7 +143,7 @@ const TAB_CLASS = {
           <p class="text-danger font-medium">{{ t(`code.failure.${failure.code}`) }}</p>
           <p v-if="failure.detail" class="text-text-2 font-mono text-xs break-words">{{ failure.detail }}</p>
         </div>
-        <ExceptionView v-else-if="output.exception" :exception="output.exception" />
+        <ExceptionView v-else-if="output.exception" :exception="output.exception" :run-id="record.runId" />
         <div v-else-if="output.result" class="p-2">
           <ValueTree :key="record.runId" :node="output.result" />
         </div>

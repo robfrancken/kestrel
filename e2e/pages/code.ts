@@ -81,4 +81,27 @@ export class CodeApplet {
   sharedItem(fileName: string): Locator {
     return this.page.getByTestId(`code.sidebar.shared.${fileName}`);
   }
+
+  /** Explain or Open in the database applet, from the ⋯ menu of a query row or an N+1 group (`group.0`). */
+  async queryAction(row: string, action: 'explain' | 'open'): Promise<void> {
+    await this.page.getByTestId(`code.queries.${row}.menu`).click();
+    await this.page.getByTestId(`code.queries.${row}.${action}`).click();
+  }
+
+  /** Opens the History panel beside the output. */
+  async openHistory(): Promise<void> {
+    await this.page.getByTestId('code.output.history').click();
+    await expect(this.page.getByTestId('code.history.panel')).toBeVisible();
+  }
+
+  /** The History panel's rows, newest first. */
+  historyRuns(): Locator {
+    return this.page.locator('[data-testid="code.history.panel"] li[data-testid^="code.history.run."]');
+  }
+
+  /** A History panel action on a run: compare, restore, copyMarkdown, saveMarkdown or delete. */
+  async historyAction(runId: string, action: string): Promise<void> {
+    await this.page.getByTestId(`code.history.run.${runId}.menu`).click();
+    await this.page.getByTestId(`code.history.run.${runId}.${action}`).click();
+  }
 }

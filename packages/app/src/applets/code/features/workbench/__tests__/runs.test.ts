@@ -57,7 +57,7 @@ describe('runs', () => {
     expect(runs.current('tab-2')).toBeNull();
   });
 
-  it('shows only the newer run when a tab runs again before the first finishes, and keeps both in history', async () => {
+  it('shows only the newer run when a tab runs again before the first finishes', async () => {
     app = await mountCode();
     const runs = useRunsStore();
     await runs.run('tab-1', params('User::latest()->first();'), meta());
@@ -70,14 +70,8 @@ describe('runs', () => {
     expect(second?.output.result).toEqual({ type: 'int', value: '2' });
     expect(second?.output.queries).toEqual([]);
     expect(second?.events.some((event) => event.type === 'query')).toBe(false);
-    // The first run's events still reached its own record, for its history entry.
+    // The first run's events still reached its own record.
     expect(first?.output.queries).toHaveLength(3);
-    expect(
-      runs
-        .history('personal:a')
-        .map((r) => r.runId)
-        .sort(),
-    ).toEqual([first?.runId, second?.runId].sort());
   });
 
   it('keeps a run another tab started out of this tab', async () => {
@@ -89,21 +83,7 @@ describe('runs', () => {
     await runs.run('tab-2', params('return 2;'), meta('personal:b'));
     await until(() => finished(runs.current('tab-2')));
     expect(runs.current('tab-1')?.output.result).toEqual({ type: 'int', value: '1' });
-    expect(runs.history('personal:a')).toHaveLength(1);
-    expect(runs.history('personal:b')).toHaveLength(1);
-  });
-
-  it('keeps the last 20 finished runs of a scratchpad, newest first', async () => {
-    app = await mountCode();
-    const runs = useRunsStore();
-    for (let n = 1; n <= 22; n++) {
-      await runs.run('tab-1', params(`return ${n};`), meta());
-      await until(() => finished(runs.current('tab-1')));
-    }
-    const history = runs.history('personal:a');
-    expect(history).toHaveLength(20);
-    expect(history[0]?.output.result).toEqual({ type: 'int', value: '22' });
-    expect(history[19]?.output.result).toEqual({ type: 'int', value: '3' });
+    expect(runs.current('tab-2')?.output.result).toEqual({ type: 'int', value: '2' });
   });
 
   it('cancels the running run of a tab', async () => {
@@ -128,7 +108,6 @@ describe('runs', () => {
     await runs.cancel('tab-1');
     expect(runs.running('tab-1')).toBe(false);
     expect(runs.current('tab-1')?.finished?.outcome).toBe('cancelled');
-    expect(runs.history('personal:a')).toHaveLength(1);
   });
 
   it('leaves the tab idle with an info toast when the confirmation is cancelled', async () => {

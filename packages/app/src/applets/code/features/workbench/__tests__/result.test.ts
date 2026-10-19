@@ -267,29 +267,6 @@ describe('the output tabs', () => {
     await click('code.exception.vendor.1');
     expect(byTestId('code.exception.frame.1')?.textContent).toContain('BoundMethod');
   });
-
-  it("shows an earlier run's output from the history, then the latest again", async () => {
-    app = await mountCode();
-    await openScratchpad(app, 'scratch');
-    const tabId = useWorkbenchTabsStore().activeId ?? '';
-    const runs = useRunsStore();
-    await click('code.toolbar.run');
-    await until(() => runs.current(tabId)?.finished != null);
-    const first = runs.current(tabId)?.runId ?? '';
-    const view = await editorView();
-    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: 'return 3;' } });
-    await click('code.toolbar.run');
-    await until(() => runs.current(tabId)?.runId !== first && runs.current(tabId)?.finished != null);
-    await settle();
-    expect(byTestId('code.value.root.summary')?.textContent).toBe('3');
-    await openMenu('code.toolbar.history');
-    await click(`code.history.${first}`);
-    expect((await waitFor('code.history.viewing')).textContent).not.toBe('');
-    expect(byTestId('code.value.root.summary')?.textContent).toBe('2');
-    await click('code.history.latest');
-    expect(byTestId('code.history.viewing')).toBeNull();
-    expect(byTestId('code.value.root.summary')?.textContent).toBe('3');
-  });
 });
 
 describe('the status line', () => {
