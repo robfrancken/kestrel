@@ -75,17 +75,21 @@ export function dialogGrants(
 /** The longest file name the dialogs are given; most file systems allow 255. */
 const FILE_NAME_MAX = 255;
 
+/** Names Windows keeps for devices, also with an extension (`NUL.csv`); the core's export file names avoid them too. */
+const WINDOWS_DEVICE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\s*\..*)?$/i;
+
 /**
- * A file name from a renderer's `defaultPath`: its last segment by either separator, with no leading dots (no hidden
- * dotfile), no characters Windows refuses or control characters, no trailing dots or spaces; null when nothing is left.
+ * A file name from a renderer's `defaultPath`: its last segment by either separator, with no format characters (bidi
+ * controls can disguise an extension: `report<RLO>vsc.exe` shows as `reportexe.csv`), no characters Windows refuses or
+ * control characters, no leading dots (no hidden dotfile) or trailing dots and spaces, a Windows device name prefixed
+ * with `_`, and at most FILE_NAME_MAX UTF-16 code units, never half a surrogate pair. Null when nothing is left.
  */
 export function cleanFileName(value: string | undefined): string | null {
-  // eslint-disable-next-line no-control-regex
-  const name = (value?.split(/[\\/]/).pop() ?? '').replace(/[<>:"|?*\u0000-\u001f]/g, '_');
-  const clean = name
-    .replace(/^[.\s]+/, '')
-    .slice(0, FILE_NAME_MAX)
-    .replace(/[.\s]+$/, '');
+  const name = (value?.split(/[\\/]/).pop() ?? '').replace(/\p{Cf}/gu, '').replace(/[<>:"|?*\p{Cc}]/gu, '_');
+  const trimmed = name.replace(/^[.\s]+/, '').replace(/[.\s]+$/, '');
+  const safe = WINDOWS_DEVICE.test(trimmed) ? `_${trimmed}` : trimmed;
+  const cut = safe.slice(0, FILE_NAME_MAX);
+  const clean = (/[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut).replace(/[.\s]+$/, '');
   return clean === '' ? null : clean;
 }
 
@@ -104,6 +108,24 @@ export function dialogDefaultPath(
   const name = kind === 'save' ? cleanFileName(request.defaultPath) : null;
   if (name === null) return lastFolder ?? undefined;
   return lastFolder === null ? name : path.join(lastFolder, name);
+}
+
+/**
+ * Where granting dialogs open until one returned a folder (review of #106): one main picks, the user's Documents, or
+ * home where that is missing. Never where the system remembers, which a dialog the page aimed may have set.
+ */
+export function grantStartFolder(
+  documents: () => string,
+  home: string,
+  exists: (folder: string) => boolean,
+): string {
+  try {
+    const folder = documents();
+    if (folder !== '' && exists(folder)) return folder;
+  } catch {
+    // No Documents folder on this system.
+  }
+  return home;
 }
 
 /** The folder a granting dialog's result leaves for the next one: the folder chosen, or the chosen file's. */

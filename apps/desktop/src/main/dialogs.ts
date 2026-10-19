@@ -1,10 +1,14 @@
-import { dialog, shell } from 'electron';
+import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
+
+import { app, dialog, shell } from 'electron';
 
 import { IPC } from '../shared/handshake';
 import * as check from '../shared/validate';
 import {
   dialogDefaultPath,
   dialogGrants,
+  grantStartFolder,
   lastGrantedFolder,
   openDialogOptions,
   openResult,
@@ -20,14 +24,16 @@ import { openExternalUrl } from './open-external';
 // grants opens where main decides, never in a folder the page names (`dialogDefaultPath`, review of #102).
 
 export function registerDialogIpc(deps: Pick<IpcDeps, 'windowFor'> & Pick<FileGrants, 'grant'>): void {
-  // The folder the last granting dialog returned, where the next one opens (dialog-options.ts `dialogDefaultPath`).
+  // The folder the last granting dialog returned, where the next one opens (dialog-options.ts `dialogDefaultPath`);
+  // before any has, the user's Documents (`grantStartFolder`).
   let lastFolder: string | null = null;
+  const startFolder = (): string => grantStartFolder(() => app.getPath('documents'), homedir(), existsSync);
   /** The request with the folder or file the dialog opens on, as main decides for a granting dialog. */
   const placed = <T extends { defaultPath?: string; grant?: boolean }>(
     request: T,
     kind: 'open' | 'save' | 'directory',
   ): T => {
-    const defaultPath = dialogDefaultPath(request, kind, lastFolder);
+    const defaultPath = dialogDefaultPath(request, kind, lastFolder ?? startFolder());
     const copy = { ...request };
     delete copy.defaultPath;
     return defaultPath === undefined ? copy : { ...copy, defaultPath };

@@ -6,6 +6,7 @@ import {
   cleanFileName,
   dialogDefaultPath,
   dialogGrants,
+  grantStartFolder,
   isAllowedExternalUrl,
   lastGrantedFolder,
   openDialogOptions,
@@ -174,6 +175,75 @@ describe('where a granting dialog opens (review of #102)', () => {
     expect(cleanFileName('report. ')).toBe('report');
     expect(cleanFileName(undefined)).toBeNull();
     expect(cleanFileName('x'.repeat(300))).toHaveLength(255);
+  });
+
+  // Review of #106.
+  it("prefixes Windows device names, also with an extension, as the core's export names do", () => {
+    for (const name of ['CON', 'prn', 'Aux.txt', 'NUL.csv', 'com1', 'COM9.sql', 'lpt1', 'LPT9.json'])
+      expect(cleanFileName(name), name).toBe(`_${name}`);
+    for (const name of ['CONSOLE.csv', 'com10', 'lpt0.txt', 'nullable.csv'])
+      expect(cleanFileName(name), name).toBe(name);
+  });
+
+  it('cuts at 255 UTF-16 code units without splitting a surrogate pair', () => {
+    const name = `${'x'.repeat(254)}😀.csv`;
+    expect(cleanFileName(name)).toBe('x'.repeat(254));
+    expect(cleanFileName(`${'x'.repeat(253)}😀.csv`)).toBe(`${'x'.repeat(253)}😀`);
+  });
+
+  it('drops bidi controls and other format characters, which can disguise an extension', () => {
+    // "report<RLO>vsc.exe" shows as "reportexe.csv".
+    expect(cleanFileName('report\u202evsc.exe')).toBe('reportvsc.exe');
+    for (const control of [
+      '\u202a',
+      '\u202b',
+      '\u202c',
+      '\u202d',
+      '\u2066',
+      '\u2067',
+      '\u2068',
+      '\u2069',
+      '\u200b',
+      '\u200d',
+      '\ufeff',
+      '\u00ad',
+    ])
+      expect(cleanFileName(`a${control}b.csv`), JSON.stringify(control)).toBe('ab.csv');
+  });
+
+  it("starts granting dialogs in Documents, or home where that can't be found (review of #106)", () => {
+    const documents = path.resolve('/Users/me/Documents');
+    const home = path.resolve('/Users/me');
+    expect(
+      grantStartFolder(
+        () => documents,
+        home,
+        () => true,
+      ),
+    ).toBe(documents);
+    expect(
+      grantStartFolder(
+        () => documents,
+        home,
+        () => false,
+      ),
+    ).toBe(home);
+    expect(
+      grantStartFolder(
+        () => '',
+        home,
+        () => true,
+      ),
+    ).toBe(home);
+    expect(
+      grantStartFolder(
+        () => {
+          throw new Error('no documents folder');
+        },
+        home,
+        () => true,
+      ),
+    ).toBe(home);
   });
 
   it('remembers the folder of what a granting dialog returned, and nothing else', () => {
