@@ -8,7 +8,7 @@ import { useDemoEditState } from './edit-state';
 import { createSyntheticSource } from './synthetic-source';
 
 // The demo harness (WP 1.9 item 12): `pnpm --filter @suite/grid dev`. The browser tests drive it through its
-// data-testids and the query string: ?rows=, ?latency= (ms), ?cacheRows=, ?rowNumbers=1, ?theme=dark,
+// data-testids and the query string: ?rows=, ?latency= (ms), ?cacheRows=, ?columns=, ?rowNumbers=1, ?theme=dark,
 // ?density=comfortable, ?readOnly=1, ?editorSlot=1 (an `editor-owner_id` slot). Edits the grid emits are staged in
 // a local edit state (the playground).
 const query = new URLSearchParams(window.location.search);
@@ -23,6 +23,7 @@ const LATENCY_CHOICES = [0, 30, 300];
 const rows = ref(numberParam('rows') ?? 1_000_000);
 const latency = ref(numberParam('latency') ?? 30);
 const cacheRows = numberParam('cacheRows');
+const columnCount = numberParam('columns');
 const rowNumbers = ref(query.get('rowNumbers') === '1');
 const dark = ref(query.get('theme') === 'dark');
 const density = ref<'compact' | 'comfortable'>(
@@ -37,7 +38,7 @@ const lastEvent = ref('');
 
 // A new source when the dataset or its latency changes; the grid follows it.
 const source = computed(() =>
-  createSyntheticSource({ rows: rows.value, latencyMs: latency.value, cacheRows }),
+  createSyntheticSource({ rows: rows.value, latencyMs: latency.value, cacheRows, columns: columnCount }),
 );
 const edits = useDemoEditState(computed(() => source.value.rowCount.value));
 watch(source, () => {
