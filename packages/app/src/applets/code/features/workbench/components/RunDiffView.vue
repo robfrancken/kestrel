@@ -109,7 +109,6 @@ const HEADING = 'text-text-2 text-xs font-medium';
         <CommonNativeSelect
           id="code-diff-before"
           :model-value="beforeId"
-          class="h-7 text-xs"
           data-testid="code.diff.before"
           @change="beforeId = ($event.target as HTMLSelectElement).value"
         >
@@ -123,7 +122,6 @@ const HEADING = 'text-text-2 text-xs font-medium';
         <CommonNativeSelect
           id="code-diff-after"
           :model-value="afterId"
-          class="h-7 text-xs"
           data-testid="code.diff.after"
           @change="afterId = ($event.target as HTMLSelectElement).value"
         >
