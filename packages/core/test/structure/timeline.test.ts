@@ -9,7 +9,7 @@ import structure from '#core/handlers/structure';
 import type { HandlerContext } from '#core/server/handlers';
 import { silentLogger } from '#core/server/logger';
 import type { CoreServices } from '#core/services';
-import { windowA } from '../runtime/fakes';
+import { grantProjectFolder, windowA } from '../runtime/fakes';
 import { ddl, peopleTable, setupData } from '../schema/setup';
 
 // Structure changes the database applet applies on a protected Project environment go to that Project's timeline
@@ -33,6 +33,7 @@ async function setup() {
   await data.behindTheBack(...ddl({ kind: 'createTable', table: peopleTable() }));
   const root = mkdtempSync(path.join(tmpdir(), 'suite-structure-timeline-'));
   dirs.push(root);
+  grantProjectFolder(data.store, root);
   const project = await data.internals.projects.create({ rootPath: root, name: 'shop' });
   await data.internals.projects.update(project.id, { environments: [LOCAL, PRODUCTION] });
   const ctx = {

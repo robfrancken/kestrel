@@ -1,16 +1,32 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  realpathSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import type { ProjectLinkRef, ServerDraft, WorkspaceState } from '@suite/contracts';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import * as fs from 'node:fs/promises';
 
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { clearTouched, touchedPaths } from '../files/fs-guard';
 import { projectFilePath } from '#core/projects/file';
 import { createProjectsService, type ProjectsService } from '#core/projects/service';
 import { silentLogger } from '#core/server/logger';
 import { createMemoryStore } from '#core/store/memory';
 import type { AppStore } from '#core/store/types';
-import { connectionConfig, recordingEvents } from '../runtime/fakes';
+import { connectionConfig, grantProjectFolder, recordingEvents, savedGrants } from '../runtime/fakes';
+
+vi.mock('node:fs/promises', async (original) =>
+  (await import('../files/fs-guard')).guardedFs(await original()),
+);
 
 // projects.* behaviour (suite integration design §3–§4.1) on real temp folders, a memory store and recorded events.
 
@@ -37,11 +53,20 @@ let store: AppStore;
 let events: ReturnType<typeof recordingEvents>;
 let service: ProjectsService;
 
-function folder(name = 'shop'): string {
+/** A temp folder; the user chose it for a Project (`granted`, the default) or not (ROB-121). */
+function folder(name = 'shop', granted = true): string {
   const base = mkdtempSync(path.join(tmpdir(), 'suite-projects-'));
   dirs.push(base);
   const dir = path.join(base, name);
   mkdirSync(dir);
+  if (granted) grantProjectFolder(store, dir);
+  return dir;
+}
+
+/** A folder the user chose for a Project and that is gone since. */
+function goneFolder(): string {
+  const dir = folder('gone');
+  rmSync(dir, { recursive: true });
   return dir;
 }
 
@@ -78,7 +103,13 @@ beforeEach(() => {
   dirs = [];
   store = createMemoryStore();
   events = recordingEvents();
-  service = createProjectsService({ store, events, logger: silentLogger, watchDebounceMs: 100 });
+  service = createProjectsService({
+    store,
+    events,
+    logger: silentLogger,
+    grants: savedGrants(store),
+    watchDebounceMs: 100,
+  });
 });
 afterEach(() => {
   service.close();
@@ -86,6 +117,48 @@ afterEach(() => {
 });
 
 describe('projects.create and projects.detect', () => {
+  const notChosen = { code: 'INVALID_INPUT', data: { reason: 'notChosen' } };
+
+  it('projects.detect refuses an ungranted folder without reading it', async () => {
+    const root = folder('shop', false);
+    writeFileSync(path.join(root, 'composer.json'), '{}');
+    clearTouched();
+    await expect(service.detect(root)).rejects.toMatchObject(notChosen);
+    expect(touchedPaths(fs)).toEqual([]);
+    grantProjectFolder(store, root);
+    expect((await service.detect(root)).laravel).toBe(false);
+  });
+
+  it('projects.create and update(rootPath) need a project grant', async () => {
+    const loose = folder('loose', false);
+    await expect(service.create({ rootPath: loose })).rejects.toMatchObject(notChosen);
+    expect(store.projects.list()).toEqual([]);
+    const project = await service.create({ rootPath: folder() });
+    await expect(service.update(project.id, { rootPath: loose })).rejects.toMatchObject(notChosen);
+    expect((await service.get(project.id)).rootPath).toBe(project.rootPath);
+    // A grant for another kind is not a Project's.
+    store.savedPathGrants.remove('project', realpathSync(loose));
+    store.savedPathGrants.put({
+      kind: 'database',
+      path: realpathSync(loose),
+      chosen: loose,
+      folderId: null,
+      chosenAt: new Date().toISOString(),
+    });
+    await expect(service.create({ rootPath: loose })).rejects.toMatchObject(notChosen);
+    grantProjectFolder(store, loose);
+    expect((await service.update(project.id, { rootPath: loose })).rootPath).toBe(loose);
+  });
+
+  it('a stored Project root keeps working (no grant needed after create)', async () => {
+    const root = folder();
+    const project = await service.create({ rootPath: root });
+    store.savedPathGrants.remove('project', realpathSync(root));
+    expect((await service.get(project.id)).missing).toBe(false);
+    expect((await service.update(project.id, { name: 'Renamed' })).name).toBe('Renamed');
+    expect((await service.resolve(project.id, 'local')).environment.key).toBe('local');
+  });
+
   it('creates a Project named after its folder, with one local environment', async () => {
     const root = folder('shop');
     const project = await service.create({ rootPath: root });
@@ -129,11 +202,13 @@ describe('projects.create and projects.detect', () => {
     await expect(service.create({ rootPath: `${root}${path.sep}` })).rejects.toMatchObject({
       code: 'PROJECT_FOLDER_TAKEN',
     });
-    await expect(service.create({ rootPath: path.join(root, 'nope') })).rejects.toMatchObject({
+    await expect(service.create({ rootPath: goneFolder() })).rejects.toMatchObject({
       code: 'PROJECT_FOLDER_MISSING',
     });
-    writeFileSync(path.join(root, 'file.txt'), 'x');
-    await expect(service.create({ rootPath: path.join(root, 'file.txt') })).rejects.toMatchObject({
+    const file = path.join(root, 'file.txt');
+    writeFileSync(file, 'x');
+    grantProjectFolder(store, file);
+    await expect(service.create({ rootPath: file })).rejects.toMatchObject({
       code: 'PROJECT_FOLDER_MISSING',
     });
     await expect(service.create({ rootPath: 'relative/path' })).rejects.toMatchObject({
@@ -145,7 +220,7 @@ describe('projects.create and projects.detect', () => {
     const root = folder();
     writeFileSync(path.join(root, 'composer.json'), '{"require": {"laravel/framework": "^11"}}');
     await expect(service.detect(root)).resolves.toMatchObject({ laravel: true });
-    await expect(service.detect(path.join(root, 'nope'))).rejects.toMatchObject({
+    await expect(service.detect(goneFolder())).rejects.toMatchObject({
       code: 'PROJECT_FOLDER_MISSING',
     });
     expect(await service.list()).toEqual([]);
@@ -213,7 +288,7 @@ describe('projects.update', () => {
     const moved = await service.update(project.id, { rootPath: other });
     expect(moved).toMatchObject({ rootPath: other, missing: false });
     expect(moved.detected.phpConstraint).toBe('^8.3');
-    await expect(service.update(project.id, { rootPath: path.join(other, 'nope') })).rejects.toMatchObject({
+    await expect(service.update(project.id, { rootPath: goneFolder() })).rejects.toMatchObject({
       code: 'PROJECT_FOLDER_MISSING',
     });
     const taken = (await service.create({ rootPath: folder() })).rootPath;

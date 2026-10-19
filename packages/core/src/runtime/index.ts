@@ -51,7 +51,7 @@ export function createRuntime(deps: RuntimeDeps, overrides: RuntimeOverrides = {
   const results = createResultStore({ paths: deps.paths, logger });
   // The safety gate, with the ladder and the Projects it reads, needs no connection, and the connection manager runs
   // startup SQL through it (database 1.x §7.3): they come first.
-  const projects = createProjectsService({ store, events, logger });
+  const projects = createProjectsService({ store, events, logger, grants: savedGrantsOf(deps) });
   // The gate reads team floors from the safety ladder, so the ladder comes first.
   const protection = createProtection({ store, prompts, projects, logger, ...now });
   const safety = createSafetyGate({

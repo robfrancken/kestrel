@@ -14,6 +14,7 @@ import {
 } from '@suite/contracts';
 import type { z } from 'zod';
 
+import { savedGrantsOf } from '#core/files';
 import { readProjectFile } from '#core/projects/file';
 import { isFolder } from '#core/projects/service';
 import { runtimeInternals } from '#core/runtime/internals';
@@ -152,6 +153,8 @@ export async function planRun(params: CodeRunParams, deps: { services: CoreServi
     throw suiteError('INVALID_INPUT', 'A code run names an environment or a local folder, not both');
   if (params.target !== undefined) {
     const folder = path.resolve(params.target.path);
+    // ROB-121: the user chose this folder for a code run ("Local folder…"). Checked at every plan, so Apply's re-plan too.
+    await savedGrantsOf(services).require('project', folder);
     const base = { root: folder, protection: null, label: `local ${folder}`, scratchpadName };
     if (!(await isFolder(folder))) return { ...base, target: invalid('folderMissing'), php: null };
     return { ...base, ...(await localTarget(services, folder)) };

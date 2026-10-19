@@ -1,10 +1,11 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { defaultSettings } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { detectCode } from '#core/applets/code/detect';
+import { grantProjectFolder } from '../runtime/fakes';
 import { hasPhp } from './php';
 import { FIXTURES, useCore } from './core';
 
@@ -64,5 +65,30 @@ describe('code.detect and code.classNames through the core', () => {
     await expect(client.code.detect({ path: 'relative' })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
     expect(await client.code.classNames({ projectId: project.id })).toEqual(['App\\Thing']);
     await expect(client.code.classNames({ projectId: 'nope' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+});
+
+describe('code.detect({ path })', () => {
+  it('needs a project grant for the folder, and checks it every time', async () => {
+    const { client, folder, store } = start();
+    const root = folder(false);
+    writeFileSync(
+      path.join(root, 'composer.json'),
+      JSON.stringify({ require: { 'laravel/framework': '^12' } }),
+    );
+    const notChosen = { code: 'INVALID_INPUT', data: { reason: 'notChosen' } };
+    await expect(client.code.detect({ path: root })).rejects.toMatchObject(notChosen);
+    grantProjectFolder(store, root);
+    expect((await client.code.detect({ path: root })).laravel).toBe(true);
+    store.savedPathGrants.remove('project', realpathSync(root));
+    await expect(client.code.detect({ path: root })).rejects.toMatchObject(notChosen);
+  });
+
+  it('needs none for a Project, whose stored root is trusted', async () => {
+    const { client, folder, store } = start();
+    const root = folder();
+    const project = await client.projects.create({ rootPath: root });
+    store.savedPathGrants.remove('project', realpathSync(root));
+    await expect(client.code.detect({ projectId: project.id })).resolves.toMatchObject({ laravel: false });
   });
 });

@@ -20,7 +20,7 @@ import { createPromptManager } from '#core/runtime/prompts';
 import { createProtection, type ApprovalDecision } from '#core/runtime/protection';
 import { createMemoryStore } from '#core/store/memory';
 import type { AppStore } from '#core/store/types';
-import { recordingEvents, recordingLogger, windowA } from './fakes';
+import { grantProjectFolder, recordingEvents, recordingLogger, savedGrants, windowA } from './fakes';
 import { checkRung, HASH_A, LADDER_CASES } from './ladder-cases';
 
 // The safety ladder in the core (suite principles §4.4, F3 Review Focus 1 and 2): requireApproval, registerPreview,
@@ -40,7 +40,7 @@ function setup(answer: Answer = () => ({ kind: 'confirm', confirmed: true })) {
   const events = recordingEvents();
   const logger = recordingLogger();
   const prompts = createPromptManager({ events });
-  const projects = createProjectsService({ store, events, logger });
+  const projects = createProjectsService({ store, events, logger, grants: savedGrants(store) });
   const requests: ConfirmRequest[] = [];
   events.toOrigin = (origin, event, payload) => {
     if (event !== 'prompt.request') return;
@@ -422,6 +422,7 @@ describe('team floors (Review Focus 2)', () => {
     mkdirSync(path.dirname(projectFilePath(root)), { recursive: true });
     const write = (text: string) => writeFileSync(projectFilePath(root), text);
     write(JSON.stringify(fileWith({ live: { write: 'block' } })));
+    grantProjectFolder(store, root);
     const project = await projects.create({ rootPath: root });
     const context = { projectId: project.id, environmentKey: 'live' };
     expect((await protection.effective(context)).rungs.write).toBe('block');

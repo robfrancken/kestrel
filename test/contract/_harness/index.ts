@@ -8,12 +8,18 @@ import type { FileGrantAccess } from '@suite/core';
 import type { CoreClient } from '@suite/rpc';
 import { describe, it } from 'vitest';
 
-import { createTarget, selectedTargets, type Target, type TargetName } from './targets';
+import { chooseFilesFor, createTarget, selectedTargets, type Target, type TargetName } from './targets';
 
 // The RPC contract harness (WP 0.2 item 9, spec 04 §1). A file `test/contract/<namespace>.contract.ts` calls
 // `contract()` once; every case runs against each target with a fresh instance, through the typed client.
 
 export type { TargetName } from './targets';
+
+/** The user chose `dir` for a Project or a code run in a folder dialog (ROB-121); a no-op on the mock. Returns `dir`. */
+export async function chosenFolder(core: CoreClient, dir: string): Promise<string> {
+  await chooseFilesFor(core)([dir], 'project');
+  return dir;
+}
 
 export interface ContractContext {
   /** A window connected to a fresh instance of the target. */

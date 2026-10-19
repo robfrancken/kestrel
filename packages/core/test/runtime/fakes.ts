@@ -1,3 +1,5 @@
+import { realpathSync } from 'node:fs';
+
 import {
   suiteError,
   SuiteErrorException,
@@ -71,6 +73,17 @@ export const savedGrants = (store: AppStore): SavedPathGrants =>
     store,
     paths: { dataDir: '/nowhere/data', tempDir: '/nowhere/tmp', logsDir: '/nowhere/logs' },
   });
+
+/** The user chose the folder `dir` for a Project or a code run (main's dialog granted it as `project`; ROB-121). */
+export function grantProjectFolder(store: AppStore, dir: string): void {
+  store.savedPathGrants.put({
+    kind: 'project',
+    path: realpathSync(dir),
+    chosen: dir,
+    folderId: null,
+    chosenAt: new Date().toISOString(),
+  });
+}
 
 /** A connection config for the store, FakeDriver engine by default. */
 export function connectionConfig(

@@ -6,7 +6,7 @@ import { CodeRunEventSchema, type CodeRunEvent, type CoreEvents } from '@suite/c
 import type { CoreClient } from '@suite/rpc';
 import { afterAll, expect } from 'vitest';
 
-import { contract } from './_harness';
+import { chosenFolder, contract } from './_harness';
 import { sqliteConnection } from './_harness/live';
 
 // code.* (run-code design §5, §10; query-lens design §3.6, §4.6, §5.12, §6.7), against the mock and the core; the run
@@ -69,18 +69,18 @@ async function start(core: CoreClient, params: RunParams): Promise<{ runId: stri
 }
 
 /** Where a run happens outside a Project: in a fresh local folder, and in no folder (a global run). */
-const outsideProjects = (): Array<Pick<RunParams, 'target'>> => [
-  { target: { kind: 'local', path: folder() } },
+const outsideProjects = async (core: CoreClient): Promise<Array<Pick<RunParams, 'target'>>> => [
+  { target: { kind: 'local', path: await chosenFolder(core, folder()) } },
   {},
 ];
 
 /** Runs `code` in a fresh local folder and waits for code.run.finished. */
-const run = (
+const run = async (
   core: CoreClient,
   code: string,
   extra: Partial<RunParams> = { rollback: false },
 ): Promise<{ runId: string; seen: Seen[] }> =>
-  start(core, { code, target: { kind: 'local', path: folder() }, ...extra });
+  start(core, { code, target: { kind: 'local', path: await chosenFolder(core, folder()) }, ...extra });
 
 const UNTIL_C6A = { mockOnly: '8.6a' };
 
@@ -99,7 +99,7 @@ contract('code', ({ test }) => {
   });
 
   test('keeps a Project scratchpad’s link in step with it', async ({ core }) => {
-    const project = await core.projects.create({ rootPath: folder() });
+    const project = await core.projects.create({ rootPath: await chosenFolder(core, folder()) });
     await core.projects.update({
       projectId: project.id,
       patch: {
@@ -127,7 +127,7 @@ contract('code', ({ test }) => {
   });
 
   test('saves a scratchpad to the repository, asking before it overwrites', async ({ core }) => {
-    const project = await core.projects.create({ rootPath: folder() });
+    const project = await core.projects.create({ rootPath: await chosenFolder(core, folder()) });
     const pad = await core.code.scratchpads.create({
       draft: { name: 'Top Users', code: 'return 1;', projectId: project.id, environmentKey: null },
     });
@@ -152,7 +152,7 @@ contract('code', ({ test }) => {
   });
 
   test('writes a shared scratchpad', async ({ core }) => {
-    const project = await core.projects.create({ rootPath: folder() });
+    const project = await core.projects.create({ rootPath: await chosenFolder(core, folder()) });
     const written = await core.code.scratchpads.writeShared({
       projectId: project.id,
       fileName: 'report.php',
@@ -163,7 +163,7 @@ contract('code', ({ test }) => {
   });
 
   test('lists environment targets and saves one once the project file exists', async ({ core }) => {
-    const project = await core.projects.create({ rootPath: folder() });
+    const project = await core.projects.create({ rootPath: await chosenFolder(core, folder()) });
     expect(await core.code.environments.list({ projectId: project.id })).toEqual([
       {
         environmentKey: 'local',
@@ -230,7 +230,7 @@ contract('code', ({ test }) => {
       const { runId } = await core.code.run({
         code: 'sleep(60);',
         rollback: false,
-        target: { kind: 'local', path: folder() },
+        target: { kind: 'local', path: await chosenFolder(core, folder()) },
       });
       await until(() => eventsOf(seen).some((e) => e.type === 'status' && e.code === 'started'));
       await core.code.cancel({ runId });
@@ -259,26 +259,26 @@ contract('code', ({ test }) => {
   });
 
   test('refuses a run that names both an environment and a local folder', async ({ core }) => {
-    const project = await core.projects.create({ rootPath: folder() });
+    const project = await core.projects.create({ rootPath: await chosenFolder(core, folder()) });
     await expect(
       core.code.run({
         code: 'return 1;',
         projectId: project.id,
         environmentKey: 'local',
-        target: { kind: 'local', path: folder() },
+        target: { kind: 'local', path: await chosenFolder(core, folder()) },
         level: 'write',
       }),
     ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
   });
 
   test('detects PHP and the folder, and lists class names', async ({ core }) => {
-    const detected = await core.code.detect({ path: folder() });
+    const detected = await core.code.detect({ path: await chosenFolder(core, folder()) });
     expect(detected).toMatchObject({ laravel: false, dockerServices: [] });
     if (detected.php !== null) {
       expect(typeof detected.php.binary).toBe('string');
       expect(typeof detected.php.version).toBe('string');
     }
-    const project = await core.projects.create({ rootPath: folder() });
+    const project = await core.projects.create({ rootPath: await chosenFolder(core, folder()) });
     expect(Array.isArray(await core.code.classNames({ projectId: project.id }))).toBe(true);
   });
 
@@ -296,7 +296,7 @@ contract('code', ({ test }) => {
   );
 
   test('refuses a run with both a level and the rollback flag, or neither', async ({ core }) => {
-    const target = { kind: 'local' as const, path: folder() };
+    const target = { kind: 'local' as const, path: await chosenFolder(core, folder()) };
     await expect(
       core.code.run({ code: 'return 2;', target, level: 'write', rollback: false }),
     ).rejects.toMatchObject({
@@ -324,7 +324,7 @@ contract('code', ({ test }) => {
     'fails a Dry run closed in a folder without the app’s database layer, and in a global run',
     async ({ core }) => {
       const code = 'echo "never";\nreturn 1;';
-      for (const where of outsideProjects()) {
+      for (const where of await outsideProjects(core)) {
         const { seen } = await start(core, { code, level: 'dryRun', ...where });
         expect(statusesOf(seen)).toEqual(['started', 'rollbackUnavailable']);
         expect(eventsOf(seen).filter((e) => e.type === 'output' || e.type === 'result')).toEqual([]);
@@ -338,7 +338,7 @@ contract('code', ({ test }) => {
   test(
     'runs plain PHP with nothing to roll back on the old rollback flag outside a Project',
     async ({ core }) => {
-      for (const where of outsideProjects()) {
+      for (const where of await outsideProjects(core)) {
         const { seen } = await start(core, { code: 'return 2;', rollback: true, ...where });
         expect(statusesOf(seen)).toEqual(['started', 'rollbackUnavailable', 'complete']);
         expect(eventsOf(seen)).toContainEqual({ type: 'result', node: { type: 'int', value: '2' } });
@@ -351,7 +351,7 @@ contract('code', ({ test }) => {
   test(
     'fails the old rollback flag closed in a Project environment without the app’s database layer',
     async ({ core }) => {
-      const project = await core.projects.create({ rootPath: folder() });
+      const project = await core.projects.create({ rootPath: await chosenFolder(core, folder()) });
       const { seen } = await start(core, {
         code: 'echo "never";',
         projectId: project.id,
