@@ -245,6 +245,7 @@ describe('schemas match the spec types exactly', () => {
       defaultPath?: string;
       filters?: { name: string; extensions: string[] }[];
       multiple?: boolean;
+      grant?: boolean;
     }>();
   });
 
