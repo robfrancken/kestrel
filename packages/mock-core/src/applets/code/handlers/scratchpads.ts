@@ -13,6 +13,7 @@ import {
   syncScratchpadLink,
   writeSharedFile,
 } from '../scratchpads';
+import { forgetScratchpad } from '../history';
 
 // code.scratchpads.* (run-code design §4, §5, §10): the same rules, links and events as the core.
 
@@ -70,6 +71,7 @@ export default defineMockHandlers({
     mock.codeScratchpads.delete(id);
     mock.persist(CODE_SLICE);
     syncScratchpadLink(mock, id, null);
+    forgetScratchpad(mock, id);
   },
   'code.scratchpads.saveToRepository': ({ id, overwrite }, { mock }) => {
     const pad = scratchpad(mock, id);
