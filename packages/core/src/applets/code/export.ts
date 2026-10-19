@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { CodeMarkdownPathSchema, CodeMarkdownTextSchema, suiteError } from '@suite/contracts';
 
-import { writeAtomically } from '#core/projects/file';
+import { writeAtomically } from '#core/util/atomic-write';
 
 // code.exportMarkdown (query-lens design §6.3, §6.5): the renderer builds the document; the core writes it to the
 // path the user picked in the save dialog. Only absolute .md paths of at most CODE_MARKDOWN_MAX_BYTES, into a folder
@@ -28,5 +28,6 @@ export async function exportMarkdown(file: string, markdown: string): Promise<vo
   if ((await kind(file)) === 'folder') throw suiteError('INVALID_INPUT', 'That path is a folder');
   if ((await kind(path.dirname(file))) !== 'folder')
     throw suiteError('IO_ERROR', 'The Markdown file could not be written. Choose a folder that exists.');
-  await writeAtomically(file, markdown, 'The Markdown file');
+  // A path the user picked: a link there stays a link.
+  await writeAtomically(file, markdown, { what: 'The Markdown file', followLinks: true });
 }
