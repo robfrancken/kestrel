@@ -2,12 +2,11 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import type { EventPayload, ObjectRef, ResultInfo } from '@suite/contracts';
+import type { ObjectRef } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import results from '#core/handlers/results';
 import { startExport } from '#core/transfer/export/export';
-import { waitForRun } from '../query/setup';
 import { windowA } from '../runtime/fakes';
 import { createItems, server, superuserPassword, type Server } from './live';
 import { liveTransfer } from './transfer-live';
@@ -95,19 +94,6 @@ async function copyAsInsert(t: Transfer, ref: ObjectRef): Promise<string> {
   return copyResult(t, page.result.resultId);
 }
 
-/** Runs `sql` on a query tab and returns the result query.resultOpened reported. */
-async function queryResult(t: Transfer, sql: string): Promise<ResultInfo> {
-  const started = await t.internals.queries.run(
-    { connectionId: 'db', sessionKey: 'tab:q', sql, sqlOffset: 0 },
-    windowA,
-  );
-  if (started.status !== 'started') throw new Error('expected the run to start');
-  const run = await waitForRun(t.events, started.runId, 15_000);
-  const opened = run.events.find((e) => e.event === 'query.resultOpened');
-  if (!opened) throw new Error(`${sql} opened no result`);
-  return (opened.payload as EventPayload<'query.resultOpened'>).result;
-}
-
 /** Saves connection `db` with `safeMode`. */
 function setSafeMode(t: Transfer, safeMode: 'off' | 'readOnly'): void {
   const config = t.store.connections.get('db');
@@ -117,8 +103,7 @@ function setSafeMode(t: Transfer, safeMode: 'off' | 'readOnly'): void {
 
 /** Copy as SQL INSERT of a join of `items` with itself, a result that isn't editable. */
 async function copyJoin(t: Transfer): Promise<string> {
-  const result = await queryResult(
-    t,
+  const result = await t.queryResult(
     'SELECT a.id, a.label FROM items a JOIN items b ON b.id = a.id ORDER BY a.id',
   );
   expect(result).toMatchObject({ editable: null, notEditableReason: 'multipleTables' });
@@ -129,7 +114,7 @@ async function copyJoin(t: Transfer): Promise<string> {
 async function copyReadOnly(t: Transfer): Promise<string> {
   setSafeMode(t, 'readOnly');
   try {
-    const result = await queryResult(t, 'SELECT id, label FROM items ORDER BY id');
+    const result = await t.queryResult('SELECT id, label FROM items ORDER BY id');
     expect(result).toMatchObject({ editable: null, notEditableReason: 'readOnly' });
     return await copyResult(t, result.resultId);
   } finally {

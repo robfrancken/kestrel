@@ -160,6 +160,11 @@ export interface ResultWriter {
 export interface ResultSource {
   connectionId: string;
   engine: EngineId;
+  /**
+   * The saved connection's `updatedAt` as the open connection read it. A lookup for these rows (an INSERT's generated
+   * columns) runs only while the connection is open with this version, never on one re-saved to another host since.
+   */
+  savedAt: string;
 }
 
 export interface ResultStore {

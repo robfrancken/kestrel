@@ -8,6 +8,7 @@ import { createFormatter, textOf, type RowFormat } from '../formats';
 import { defineHandlers } from '../server/handlers';
 import type { CoreServices } from '../services';
 import { portableDialect } from '../transfer/common';
+import { resultInsertColumns } from '../transfer/insert-columns';
 
 // results.* (spec 02 §5.11, 01 §4.3). WP 1.6 owns this file.
 
@@ -56,11 +57,17 @@ async function copy(
     params.format === 'sqlInsert'
       ? portableDialect(services, results.sourceOf(resultId)?.engine ?? null)
       : undefined;
+  // An INSERT writes no generated column, and an editable result's columns under its table's names, as the export
+  // does (ROB-112). Other formats write every column under its own name.
+  const written = dialect
+    ? await resultInsertColumns(services, resultId)
+    : info.columns.map((column, index) => ({ index, name: column.name }));
   const parts: string[] = [];
   let size = 0;
   for (const range of ranges) {
+    const columns = written.filter((c) => c.index >= range.colStart && c.index < range.colEnd);
     const formatter = createFormatter(params.format, {
-      columns: info.columns.slice(range.colStart, range.colEnd).map((c) => c.name),
+      columns: columns.map((c) => c.name),
       includeHeaders: params.includeHeaders,
       ...(params.tableName !== undefined ? { tableName: params.tableName } : {}),
       ...(dialect ? { dialect } : {}),
@@ -71,11 +78,10 @@ async function copy(
       const window = results.rows(resultId, offset, Math.min(WINDOW_ROWS, range.rowEnd - offset));
       if (window.length === 0) break;
       const batch = window.map((row, k) =>
-        row
-          .slice(range.colStart, range.colEnd)
-          .map((value, j) =>
-            preview(value) ? results.cell(resultId, offset + k, range.colStart + j) : value,
-          ),
+        columns.map(({ index }) => {
+          const value = row[index] ?? null;
+          return preview(value) ? results.cell(resultId, offset + k, index) : value;
+        }),
       );
       text += formatter.rows(batch);
       if (size + text.length > COPY_LIMIT) throw tooLarge();

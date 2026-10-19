@@ -45,10 +45,8 @@ export async function page(
   const dialect = connections.dialect(ref.connectionId);
   await checkAppReads(safety, ref.connectionId, 'browse', summaries([sql], dialect.sqlToolsDialect));
   const session = await browseSession(connections, ref);
-  const source = {
-    connectionId: ref.connectionId,
-    engine: connections.ready(ref.connectionId).config.engine,
-  };
+  const { config } = connections.ready(ref.connectionId);
+  const source = { connectionId: ref.connectionId, engine: config.engine, savedAt: config.updatedAt };
   let writer: ResultWriter | null = null;
   try {
     await session.execute(sql, {

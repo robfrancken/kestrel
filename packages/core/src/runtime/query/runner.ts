@@ -211,7 +211,8 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
 
     try {
       runtime = connections.ready(params.connectionId);
-      const source = { connectionId: params.connectionId, engine: runtime.config.engine };
+      const { engine, updatedAt } = runtime.config;
+      const source = { connectionId: params.connectionId, engine, savedAt: updatedAt };
       session = await connections.session(params.connectionId, params.sessionKey, {
         database: run.database,
       });

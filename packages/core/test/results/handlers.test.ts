@@ -151,7 +151,11 @@ describe('results.copy', () => {
         file: '/x.db',
       }),
     );
-    const id = await result(ROWS, true, { connectionId: 'lite', engine: 'sqlite' });
+    const id = await result(ROWS, true, {
+      connectionId: 'lite',
+      engine: 'sqlite',
+      savedAt: '2026-10-01T00:00:00.000Z',
+    });
     const { text } = await client.results.copy({
       resultId: id,
       ranges: [range(0, 2)],
@@ -178,7 +182,7 @@ describe('results.copy', () => {
       runId: null,
       statementIndex: null,
       origin,
-      source: { connectionId: 'my', engine },
+      source: { connectionId: 'my', engine, savedAt: '2026-10-01T00:00:00.000Z' },
     });
     await writer.append(rows);
     writer.complete({ truncated: false });

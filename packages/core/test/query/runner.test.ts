@@ -111,6 +111,7 @@ describe('query.run: events', () => {
     expect(runtime.results.sourceOf(opened.result.resultId)).toEqual({
       connectionId: 'conn-1',
       engine: 'fake',
+      savedAt: '2026-10-01T00:00:00.000Z',
     });
   });
 
