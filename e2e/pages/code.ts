@@ -1,14 +1,13 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
-// The code applet (run-code design §6): the scratchpads sidebar, the toolbar's target chip, Run, Cancel and the
-// rollback toggle, the PHP editor, and the run's output.
+// The code applet (run-code design §6, query-lens design §8): the scratchpads sidebar, the toolbar's target chip, Run,
+// Cancel and the level control, the PHP editor, and the run's output.
 
 export class CodeApplet {
   readonly sidebar: Locator;
   readonly toolbar: Locator;
   readonly run: Locator;
   readonly cancel: Locator;
-  readonly rollback: Locator;
   readonly targetChip: Locator;
   readonly outcome: Locator;
   readonly result: Locator;
@@ -18,7 +17,6 @@ export class CodeApplet {
     this.toolbar = page.getByTestId('code.toolbar');
     this.run = page.getByTestId('code.toolbar.run');
     this.cancel = page.getByTestId('code.toolbar.cancel');
-    this.rollback = page.getByTestId('code.toolbar.rollback');
     this.targetChip = page.getByTestId('code.target.trigger');
     this.outcome = page.getByTestId('code.status.outcome');
     this.result = page.getByTestId('code.value.root.summary');
@@ -55,6 +53,16 @@ export class CodeApplet {
     await this.page.getByTestId(`code.target.environment.${environmentKey}`).click();
   }
 
+  /** The level control's item for a level: `data-state` is `on` for the level the next run uses. */
+  level(level: 'readOnly' | 'dryRun' | 'write'): Locator {
+    return this.page.getByTestId(`code.level.${level}`);
+  }
+
+  async setLevel(level: 'readOnly' | 'dryRun' | 'write'): Promise<void> {
+    await this.level(level).click();
+    await expect(this.level(level)).toHaveAttribute('data-state', 'on');
+  }
+
   /** Runs with ⌘↵ and returns once the run has started (the status shows it running or done). */
   async runWithKeys(): Promise<void> {
     await this.editor().click();
@@ -66,7 +74,7 @@ export class CodeApplet {
     await expect(this.outcome).toHaveText(outcome, { timeout });
   }
 
-  outputTab(tab: 'result' | 'dumps' | 'output' | 'queries'): Locator {
+  outputTab(tab: 'result' | 'dumps' | 'output' | 'queries' | 'writes'): Locator {
     return this.page.getByTestId(`code.output.tab.${tab}`);
   }
 

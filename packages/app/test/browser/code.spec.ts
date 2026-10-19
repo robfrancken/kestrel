@@ -6,6 +6,8 @@ import { openApp, test, type MockApp } from './_harness';
 // Run-code C4 task 7 (run-code design §6, §7 "Mock core"): the code applet on the mock's `code` scenario. The showcase
 // run renders the model tree, three queries and a dump; the toolbar stays on one line at 640 px; Run and Cancel work
 // from the keyboard; axe passes. Screenshots in Graphite and Graphite Light go to test-results/ for the pull request.
+// Code C8a task 6 (query-lens design §9): the lens on the canned N+1 run, the level defaults, a Dry run's Writes tab
+// and Apply through the safety ladder's dialog, the dry-run-first message, lint diagnostics, and axe on the new views.
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -33,6 +35,54 @@ async function openScratchpad(page: Page, id: string): Promise<void> {
   await expect(page.getByTestId('code.toolbar')).toBeVisible();
   await expect(page.getByTestId('code.editor')).toBeVisible();
 }
+
+/** Replaces the editor's text (typed as one insertion, so brackets aren't closed twice). */
+async function setCode(page: Page, code: string): Promise<void> {
+  await page.locator('[data-testid="code.editor"] .cm-content').click();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.insertText(code);
+  await expect(page.locator('[data-testid="code.editor"] .cm-content')).toHaveText(code);
+}
+
+async function chooseEnvironment(page: Page, key: string): Promise<void> {
+  await page.getByTestId('code.target.trigger').click();
+  await page.getByTestId(`code.target.environment.${key}`).click();
+  await expect(page.getByTestId('code.target.trigger')).toContainText(
+    key === 'production' ? 'Production' : 'Local',
+  );
+}
+
+const N_PLUS_ONE = 'User::all()->each(fn ($u) => $u->posts->count());';
+const DELETE = "User::where('email', 'linus@example.test')->delete();";
+
+/** Runs the canned N+1 run in users on shop · Local and shows its Queries tab. */
+async function runNPlusOne(page: Page): Promise<void> {
+  await openScratchpad(page, USERS);
+  await setCode(page, N_PLUS_ONE);
+  await page.getByTestId('code.toolbar.run').click();
+  await expect(page.getByTestId('code.status.outcome')).toBeVisible();
+  await page.getByTestId('code.output.tab.queries').click();
+}
+
+/** A Dry run of a delete in users on shop · Production, approved in the ladder's dialog; shows its Writes tab. */
+async function dryRunDelete(page: Page): Promise<void> {
+  await openScratchpad(page, USERS);
+  await chooseEnvironment(page, 'production');
+  await setCode(page, DELETE);
+  await page.getByTestId('code.level.dryRun').click();
+  await page.getByTestId('code.toolbar.run').click();
+  await page.getByTestId('projects.confirm.run').click();
+  await expect(page.getByTestId('code.status.rolledBack')).toBeVisible();
+  await page.getByTestId('code.output.tab.writes').click();
+}
+
+const serious = async (page: Page, include?: string): Promise<string[]> => {
+  const builder = new AxeBuilder({ page });
+  const results = await (include ? builder.include(include) : builder).analyze();
+  return results.violations
+    .filter((v) => v.impact === 'serious' || v.impact === 'critical')
+    .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
+};
 
 async function runShowcase(page: Page): Promise<void> {
   await openScratchpad(page, USERS);
@@ -66,7 +116,8 @@ test('at 640 px the toolbar stays on one line and the chip truncates with a titl
     'code.target.trigger',
     'code.toolbar.run',
     'code.toolbar.cancel',
-    'code.toolbar.rollback',
+    'code.level.group',
+    'code.level.help',
     'code.toolbar.history',
   ];
   let right = (toolbar?.x ?? 0) - 1;
@@ -106,9 +157,79 @@ test('runs and cancels from the keyboard alone', async ({ page }) => {
 test('the code applet passes axe with a run on screen', async ({ page }) => {
   await openCode(page);
   await runShowcase(page);
-  const results = await new AxeBuilder({ page }).analyze();
-  const serious = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
-  expect(serious.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
+  expect(await serious(page)).toEqual([]);
+});
+
+test('the lens sums up the N+1 run, folds its group and marks line 1', async ({ page }) => {
+  await openCode(page);
+  await runNPlusOne(page);
+  await expect(page.getByTestId('code.queries.summary')).toHaveText(
+    '4 queries · 2 duplicates (N+1 on posts) · 2 ms',
+  );
+  await expect(page.getByTestId('code.queries.group.0.label')).toHaveText('posts · ×3 · 1.5 ms');
+  await expect(page.getByTestId('code.queries.1')).toHaveCount(0);
+  await page.getByTestId('code.queries.group.0.toggle').click();
+  await expect(page.getByTestId('code.queries.1.badge.n1')).toBeVisible();
+  const marker = page.getByTestId('code.editor.lens.1');
+  await expect(marker).toHaveText('▲4');
+  await expect(marker).toHaveAttribute('data-warn', 'true');
+  await expect(page.getByTestId('code.status.lens')).toHaveText(
+    '4 queries · 2 duplicates (N+1 on posts) · 2 ms',
+  );
+  expect(await serious(page)).toEqual([]);
+});
+
+test('production starts Read-only and local at Write', async ({ page }) => {
+  await openCode(page);
+  await openScratchpad(page, USERS);
+  await expect(page.getByTestId('code.level.write')).toHaveAttribute('data-state', 'on');
+  await chooseEnvironment(page, 'production');
+  await expect(page.getByTestId('code.level.readOnly')).toHaveAttribute('data-state', 'on');
+  await page.getByTestId('code.level.help').click();
+  await expect(page.getByTestId('code.level.helpPanel')).toBeVisible();
+  expect(await serious(page)).toEqual([]);
+  await page.keyboard.press('Escape');
+  await chooseEnvironment(page, 'local');
+  await expect(page.getByTestId('code.level.write')).toHaveAttribute('data-state', 'on');
+});
+
+test("a Dry run lists its writes, and Apply goes through the ladder's dialog", async ({ page }) => {
+  await openCode(page);
+  await dryRunDelete(page);
+  await expect(page.getByTestId('code.writes.0.text')).toHaveText('would delete 1 row in users');
+  await expect(page.getByTestId('code.apply.warning')).toContainText('happen again');
+  expect(await serious(page)).toEqual([]);
+  await page.getByTestId('code.apply').click();
+  await expect(page.getByTestId('projects.confirm')).toBeVisible();
+  await page.getByTestId('projects.confirm.run').click();
+  await expect(page.getByTestId('code.status.applied')).toHaveText('applied');
+  await page.getByTestId('code.output.tab.writes').click();
+  await expect(page.getByTestId('code.writes.0.text')).toHaveText('deleted 1 row in users');
+});
+
+test('a Write on production says it needs a dry run first, and starts nothing', async ({ page }) => {
+  await openCode(page);
+  await openScratchpad(page, USERS);
+  await chooseEnvironment(page, 'production');
+  await setCode(page, DELETE);
+  await page.getByTestId('code.level.write').click();
+  await page.getByTestId('code.toolbar.run').click();
+  await expect(page.getByTestId('code.refusal')).toContainText('This environment needs a dry run first.');
+  await expect(page.getByTestId('projects.confirm')).toHaveCount(0);
+  await expect(page.getByTestId('code.status.outcome')).toHaveCount(0);
+  await page.getByTestId('code.refusal.dryRun').click();
+  await expect(page.getByTestId('code.level.dryRun')).toHaveAttribute('data-state', 'on');
+  await expect(page.getByTestId('projects.confirm')).toBeVisible();
+});
+
+test('the lint marks User::truncate() and counts it in the toolbar', async ({ page }) => {
+  await openCode(page);
+  await openScratchpad(page, USERS);
+  await setCode(page, 'User::truncate();');
+  await expect(page.locator('[data-testid="code.editor"] .cm-lintRange-error')).toHaveCount(1);
+  await expect(page.getByTestId('code.toolbar.lint')).toHaveText('1');
+  await page.getByTestId('code.toolbar.lint').click();
+  await expect(page.getByTestId('code.toolbar.lint.0')).toContainText('Truncates a table');
 });
 
 for (const [theme, kind] of [
@@ -130,5 +251,26 @@ for (const [theme, kind] of [
     await page.getByTestId('code.target.trigger').click();
     await expect(page.getByTestId('code.target.environment.production')).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`code-target-${theme}.png`) });
+    await page.keyboard.press('Escape');
+    // Query-lens design §8: the N+1 group, the level control with its help, and a Dry run's Writes tab.
+    await setCode(page, N_PLUS_ONE);
+    await page.getByTestId('code.toolbar.run').click();
+    await expect(page.getByTestId('code.status.lens')).toBeVisible();
+    await page.getByTestId('code.output.tab.queries').click();
+    await page.getByTestId('code.queries.group.0.toggle').click();
+    await page.screenshot({ path: testInfo.outputPath(`code-lens-${theme}.png`) });
+    await chooseEnvironment(page, 'production');
+    await page.getByTestId('code.level.help').click();
+    await expect(page.getByTestId('code.level.helpPanel')).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath(`code-levels-${theme}.png`) });
+    await page.keyboard.press('Escape');
+    await setCode(page, DELETE);
+    await page.getByTestId('code.level.dryRun').click();
+    await page.getByTestId('code.toolbar.run').click();
+    await page.getByTestId('projects.confirm.run').click();
+    await expect(page.getByTestId('code.status.rolledBack')).toBeVisible();
+    await page.getByTestId('code.output.tab.writes').click();
+    await expect(page.getByTestId('code.apply')).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath(`code-writes-${theme}.png`) });
   });
 }

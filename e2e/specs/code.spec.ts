@@ -14,8 +14,10 @@ import { testEnv } from '../seed/test-env';
 
 // Run-code design §7 "e2e" (C4): a Project whose environments run on the test environment's php-app container over
 // SSH (a local php may be a containerised wrapper that can't run the runner's scripts, so the e2e doesn't use one).
-// Write and run code and see the model tree and its queries; a production run asks first and rolls back by default;
-// a sleep(60) cancels; Save to repository writes the file into the Project folder.
+// Write and run code and see the model tree and its queries; a production run asks first and starts Read-only; a Dry
+// run rolls back; a sleep(60) cancels; Save to repository writes the file into the Project folder. Query-lens design
+// §1, §3.6 and §5.12 (C8a): the lens on an N+1 run, Read-only refusing a write, a Dry run and its Apply, a direct
+// Write on production needing a dry run first, and the lint making the approval typed.
 
 test.use({ requires: ['php-app'] });
 
@@ -100,7 +102,7 @@ async function seedProject(core: CoreClient, dataDir: string): Promise<{ root: s
   return { root, projectId: project.id };
 }
 
-test('runs code on a Project environment, asks and rolls back in production, cancels, and shares a scratchpad', async ({
+test('runs code on a Project environment, asks and dry-runs in production, cancels, and shares a scratchpad', async ({
   page,
   core,
   dataDir,
@@ -126,9 +128,10 @@ test('runs code on a Project environment, asks and rolls back in production, can
   await code.outputTab('queries').click();
   await expect(page.getByTestId('code.queries.0.sql')).toContainText('users');
 
-  // Production asks first, and rolls back by default.
+  // Production asks first and starts Read-only; a Dry run rolls back.
   await code.target('production');
-  await expect(code.rollback).toHaveAttribute('aria-checked', 'true');
+  await expect(code.level('readOnly')).toHaveAttribute('data-state', 'on');
+  await code.setLevel('dryRun');
   await code.type('User::query()->delete(); return User::count();');
   await code.run.click();
   await expect(page.getByTestId('projects.confirm')).toBeVisible();
@@ -140,7 +143,7 @@ test('runs code on a Project environment, asks and rolls back in production, can
 
   // Nothing was deleted.
   await code.target('local');
-  await expect(code.rollback).toHaveAttribute('aria-checked', 'false');
+  await expect(code.level('write')).toHaveAttribute('data-state', 'on');
   await code.type('return User::count();');
   await code.runWithKeys();
   await code.finished('Done');
@@ -164,4 +167,98 @@ test('runs code on a Project environment, asks and rolls back in production, can
   await expect.poll(() => existsSync(file)).toBe(true);
   expect(readFileSync(file, 'utf8')).toContain('return User::count();');
   await expect(code.sharedItem('scratchpad-1.php')).toBeVisible();
+});
+
+/** Puts Linus back as the fixture seeds him, should an Apply below have deleted him (the image keeps its database). */
+const RESTORE_LINUS =
+  "if (! User::where('email', 'linus@example.test')->exists()) User::forceCreate(['id' => 3, 'name' => 'Linus', " +
+  "'email' => 'linus@example.test', 'status' => 'banned']); return User::count();";
+
+test('the query lens and graded safety on the fixture app', async ({ page, core, dataDir }) => {
+  test.setTimeout(300_000);
+  const { projectId } = await seedProject(core, dataDir);
+  await reloadApp(page);
+  await page.getByTestId('projects.picker.trigger').click();
+  await page.getByTestId(`projects.picker.project.${projectId}`).click();
+  await expect(page.getByTestId('projects.environment.trigger')).toContainText('Local');
+
+  const { code } = pagesFor(page);
+  await code.show();
+  await code.newScratchpad();
+  await expect(code.targetChip).toContainText('Local');
+  await expect(code.level('write')).toHaveAttribute('data-state', 'on');
+  await code.type(RESTORE_LINUS);
+  await code.runWithKeys();
+  await code.finished('Done');
+  await expect(code.result).toHaveText('3');
+
+  // §1: the N+1 run's summary, its group row and the gutter marker on line 1.
+  await code.type('User::all()->each(fn ($u) => $u->posts->count());');
+  await code.runWithKeys();
+  await code.finished('Done');
+  await code.outputTab('queries').click();
+  await expect(page.getByTestId('code.queries.summary')).toHaveText(
+    /^4 queries · 2 duplicates \(N\+1 on posts\) · [\d.,]+ ms$/,
+  );
+  await expect(page.getByTestId('code.queries.group.0')).toContainText('N+1');
+  await expect(page.getByTestId('code.editor.lens.1')).toHaveAttribute('data-warn', 'true');
+
+  // Production starts Read-only, and the database refuses the write.
+  await code.target('production');
+  await expect(code.level('readOnly')).toHaveAttribute('data-state', 'on');
+  const remove = "User::where('email', 'linus@example.test')->delete();";
+  await code.type(remove);
+  await code.run.click();
+  await page.getByTestId('projects.confirm.run').click();
+  await code.finished('Exception');
+  await expect(page.getByTestId('code.hint.readOnlyBlocked')).toContainText('this run is read-only');
+
+  try {
+    // A Dry run lists the delete and rolls it back; its Apply commits it.
+    await code.setLevel('dryRun');
+    await code.run.click();
+    await page.getByTestId('projects.confirm.run').click();
+    await code.finished('Done');
+    await expect(page.getByTestId('code.status.rolledBack')).toBeVisible();
+    await code.outputTab('writes').click();
+    await expect(page.getByTestId('code.writes.0.text')).toHaveText('would delete 1 row in users');
+    await page.getByTestId('code.apply').click();
+    await expect(page.getByTestId('code.apply')).toContainText('Apply to Production…');
+    await expect(page.getByTestId('projects.confirm')).toBeVisible();
+    const typed = page.getByTestId('projects.confirm.typed');
+    if (await typed.isVisible()) await typed.fill('production');
+    await page.getByTestId('projects.confirm.run').click();
+    await expect(page.getByTestId('code.status.applied')).toBeVisible({ timeout: 60_000 });
+    await code.setLevel('readOnly');
+    await code.type('return User::count();');
+    await code.run.click();
+    await page.getByTestId('projects.confirm.run').click();
+    await code.finished('Done');
+    await expect(code.result).toHaveText('2');
+
+    // A Write on production needs a dry run first: nothing starts.
+    await code.setLevel('write');
+    await code.type(remove);
+    await code.run.click();
+    await expect(page.getByTestId('code.refusal')).toContainText('needs a dry run first');
+    await expect(page.getByTestId('projects.confirm')).toHaveCount(0);
+
+    // The lint marks truncate() on line 1 and makes the approval typed, even Read-only; cancelling starts nothing.
+    await code.setLevel('readOnly');
+    await code.type('User::truncate();');
+    await expect(page.locator('[data-testid="code.editor"] .cm-lintRange-error')).toHaveCount(1);
+    await expect(page.getByTestId('code.toolbar.lint')).toHaveText('1');
+    const before = await page.getByTestId('code.status').textContent();
+    await code.run.click();
+    await expect(page.getByTestId('projects.confirm.typed')).toBeVisible();
+    await page.getByTestId('projects.confirm.cancel').click();
+    await expect(page.getByTestId('projects.confirm')).toHaveCount(0);
+    await expect(page.getByTestId('code.status')).toHaveText(before ?? '');
+  } finally {
+    await code.target('local');
+    await code.type(RESTORE_LINUS);
+    await code.runWithKeys();
+    await code.finished('Done');
+    await expect(code.result).toHaveText('3');
+  }
 });
