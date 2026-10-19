@@ -12,7 +12,7 @@ import { realPathOf, requireAbsolute, resolveSqlFile } from './paths';
 // another dialog, or a .sql link to one, never is. A grant is the file's real path when it was chosen, so a link changed
 // later can't widen it; another path to the same folder (identity.ts) still matches. It lasts GRANT_DAYS from when
 // the file was last chosen, read or written, survives restarts (the store), and sqlFiles.forget (Clear recent files)
-// ends every one the window doesn't keep.
+// ends every one no window's file tab holds.
 
 export const GRANT_DAYS = 90;
 const isSqlPath = (file: string): boolean => path.extname(file).toLowerCase() === '.sql';
@@ -25,7 +25,7 @@ export interface SqlFileGrants {
   grant(paths: readonly string[]): Promise<void>;
   /** INVALID_INPUT `notChosen` unless the file at `real` was chosen and in use within GRANT_DAYS; refreshes it. */
   require(real: string, name: string): Promise<void>;
-  /** sqlFiles.forget: ends every grant except those of the files in `keep`. */
+  /** sqlFiles.forget: ends every grant except those of the files in `keep` and in any window's saved tabs. */
   forget(keep: readonly string[]): Promise<void>;
 }
 
@@ -42,8 +42,24 @@ export async function resolveChosenFile(
   return resolved;
 }
 
+/**
+ * The files the saved windows' tabs are backed by (a query tab's payload `file.path`, database 1.x §6.2): every
+ * window's, open or restored on the next start, not just the one asking. Payloads are the renderer's, so anything
+ * else there is skipped; they only keep grants that exist, never add one.
+ */
+function savedFileTabs(workspace: AppStore['workspace']): string[] {
+  const found: string[] = [];
+  for (const windowId of workspace.listWindows())
+    for (const bucket of workspace.load(windowId)?.database.connections ?? [])
+      for (const tab of bucket.tabs) {
+        const file = (tab.payload as { file?: { path?: unknown } } | null)?.file;
+        if (typeof file?.path === 'string' && file.path !== '') found.push(file.path);
+      }
+  return found;
+}
+
 export function createSqlFileGrants(deps: {
-  store: Pick<AppStore, 'sqlFileGrants'>;
+  store: Pick<AppStore, 'sqlFileGrants' | 'workspace'>;
   now?: () => Date;
 }): SqlFileGrants {
   const grants = deps.store.sqlFileGrants;
@@ -96,7 +112,7 @@ export function createSqlFileGrants(deps: {
     },
     async forget(keep) {
       const kept: string[] = [];
-      for (const input of keep) {
+      for (const input of new Set([...keep, ...savedFileTabs(deps.store.workspace)])) {
         try {
           requireAbsolute(input);
           const grant = await find(await realPathOf(path.resolve(input)));

@@ -23,7 +23,7 @@ export interface SqlFiles {
 export function createSqlFiles(deps: {
   paths: CorePaths;
   logger: Logger;
-  store: Pick<AppStore, 'sqlFileGrants'>;
+  store: Pick<AppStore, 'sqlFileGrants' | 'workspace'>;
 }): SqlFiles {
   const grants = createSqlFileGrants({ store: deps.store });
   const shared = { paths: deps.paths, logger: deps.logger, hashes: createHashCache(), grants };

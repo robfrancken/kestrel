@@ -6,8 +6,9 @@ import { loadRecent, updateRecent, type RecentFile } from './recent';
 
 // The state behind RecentFilesDialog (database 1.x §6.1): shown by query.openRecentFile, reloaded from uiState each
 // time it opens. Choosing a file opens it through query.openFile, which drops it from the list when it is gone.
-// Clearing the list also has the core forget the files the user chose, except this window's file tabs (ROB-89): they
-// need the open or save dialog again.
+// Clearing the list also has the core forget the files the user chose, except the file tabs of this window (passed,
+// in case its layout isn't saved yet) and of every saved window (ROB-89): the others need the open or save dialog
+// again.
 
 export interface RecentFilesState {
   readonly open: ShallowRef<boolean>;

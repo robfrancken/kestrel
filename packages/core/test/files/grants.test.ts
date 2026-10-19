@@ -13,6 +13,7 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import type { WorkspaceState } from '@suite/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createSqlFiles, type SqlFiles } from '#core/files';
@@ -232,6 +233,77 @@ describe('SQL file grants', () => {
     await expect(files.read(dropped)).rejects.toMatchObject(notChosen);
     await files.forget([]);
     await expect(files.read(kept)).rejects.toMatchObject(notChosen);
+  });
+});
+
+describe('Clear recent files (sqlFiles.forget)', () => {
+  const layout = {
+    sidebarWidth: 240,
+    rightPanel: { open: false, width: 320, view: null },
+    bottomPanel: { open: false, height: 200, view: null },
+  };
+  /** A saved window whose query tabs are backed by `files` (database 1.x §6.2 payload `file`). */
+  const windowWith = (windowId: string, files: string[]): WorkspaceState => ({
+    windowId,
+    activeApplet: 'database',
+    database: {
+      activeConnectionId: 'c1',
+      connections: [
+        {
+          connectionId: 'c1',
+          tabs: files.map((file, index) => ({
+            id: `${windowId}-t${index}`,
+            type: 'query',
+            title: path.basename(file),
+            connectionId: 'c1',
+            pinned: false,
+            payload: {
+              file: { path: file, diskHash: 'a'.repeat(64), baseline: '0', encoding: 'utf8', eol: 'lf' },
+            },
+          })),
+          activeTabId: null,
+          database: null,
+          schema: null,
+        },
+      ],
+      layout,
+    },
+    applets: {},
+    activeProject: null,
+  });
+
+  it("keeps the files of every window's saved tabs, so other windows and restored tabs keep saving (L3)", async () => {
+    const [mine, theirs, closed, recentOnly] = [
+      work('mine.sql'),
+      work('theirs.sql'),
+      work('closed.sql'),
+      work('recent.sql'),
+    ];
+    await files.grant([mine, theirs, closed, recentOnly]);
+    store.workspace.save(windowWith('w2', [theirs]));
+    // A window saved before the last quit: its tabs come back on the next start.
+    store.workspace.save(windowWith('w3', [closed]));
+    // Window w1 asks, keeping its own file tab.
+    await files.forget([mine]);
+    for (const kept of [mine, theirs, closed])
+      await expect(
+        files.write({ path: kept, text: 'x', ...utf8, expect: 'any' }),
+        kept,
+      ).resolves.toMatchObject({
+        status: 'written',
+      });
+    await expect(files.read(recentOnly)).rejects.toMatchObject(notChosen);
+  });
+
+  it('ignores saved tabs it cannot read a file from', async () => {
+    const file = work('a.sql');
+    await files.grant([file]);
+    const odd = windowWith('w2', [file]);
+    const [bucket] = odd.database.connections;
+    bucket!.tabs = bucket!.tabs.map((tab) => ({ ...tab, payload: { file: { path: 7 } } }));
+    store.workspace.save(odd);
+    await files.forget([]);
+    await expect(files.read(file)).rejects.toMatchObject(notChosen);
   });
 });
 
