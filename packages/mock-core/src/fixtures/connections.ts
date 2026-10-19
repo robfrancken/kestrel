@@ -197,6 +197,12 @@ const draft = (
   secretPolicy: {},
 });
 
+/** In the errors scenario Beekeeper Studio's file doesn't answer, as one on a hung disk wouldn't (ROB-130). */
+export const FIXTURE_EXTERNAL_UNAVAILABLE: { source: ExternalSource; reason: string } = {
+  source: 'beekeeper',
+  reason: "app.db didn't answer within 5 seconds",
+};
+
 /**
  * Connections other apps hold (WP 2.8), by source, with what detection reports of each (ROB-130). Sequel Ace keeps
  * its favorites where macOS asks first, so it is read only from a chosen file; `path` is where it usually is.

@@ -1,4 +1,4 @@
-import type { ExternalSource } from '@suite/contracts';
+import type { ExternalSource, ExternalSourceStatus } from '@suite/contracts';
 
 import { useConnectionsStore } from '#app/shell/stores/connections';
 import { ICONS } from '#app/shared/icons';
@@ -11,12 +11,14 @@ import { closeWizard, openWizard, type WizardContext } from './composables/wizar
 
 let context: WizardContext | null = null;
 
-/** One app importConnections.detect reports, named for the user. */
+/** One app importConnections.detect reports, named for the user (ROB-130: with its status, and why it's unavailable). */
 export interface DetectedApp {
   source: ExternalSource;
   name: string;
+  status: ExternalSourceStatus;
   found: boolean;
   count: number | null;
+  reason?: string;
 }
 
 export default defineFeature({
@@ -40,11 +42,13 @@ export default defineFeature({
         if (!context) return [];
         const { feature } = context;
         const { sources } = await feature.core.connections.external.detect();
-        return sources.map(({ source, found, count }) => ({
+        return sources.map(({ source, status, found, count, reason }) => ({
           source,
           name: feature.i18n.t(`import-connections.sources.${source}`),
+          status,
           found,
           count,
+          ...(reason === undefined ? {} : { reason }),
         }));
       },
     },
