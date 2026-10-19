@@ -588,6 +588,7 @@ function defaults() {
     root: null,
     level: 'write' as const,
     expectWrites: null,
+    rollbackOptional: false,
     limits: CODE_RUN_LIMITS,
     timeoutSeconds: 30,
     scratchpadName: 'test',

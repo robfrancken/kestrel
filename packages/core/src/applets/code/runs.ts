@@ -132,11 +132,7 @@ export function createCodeRuns(deps: CodeRunsDeps): CodeRuns {
   }
 
   /** Runs one planned run to its finished event. Never throws. */
-  async function execute(
-    run: Run,
-    planned: RunPlan,
-    levelOptions: LevelOptions,
-  ): Promise<void> {
+  async function execute(run: Run, planned: RunPlan, levelOptions: LevelOptions): Promise<void> {
     const started = Date.now();
     const { record } = run;
     let php = planned.php;
@@ -364,7 +360,11 @@ export function createCodeRuns(deps: CodeRunsDeps): CodeRuns {
     };
     runs.set(run.id, run);
     records.started(run.record);
-    const levelOptions = loaderOptionsFor(level, dryRun?.writes ?? null, params.level === undefined && !context);
+    const levelOptions = loaderOptionsFor(
+      level,
+      dryRun?.writes ?? null,
+      params.level === undefined && !context,
+    );
     setImmediate(() => {
       execute(run, planned, levelOptions).catch((error: unknown) => {
         services.logger.error('A code run failed', {

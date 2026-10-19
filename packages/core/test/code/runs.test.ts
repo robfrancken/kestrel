@@ -1,11 +1,17 @@
-import { suiteError, type CodeRunEvent, type CodeRunLevel, type RiskClass } from '@suite/contracts';
+import {
+  suiteError,
+  type CodeRunEvent,
+  type CodeRunLevel,
+  type CodeStatusCode,
+  type RiskClass,
+} from '@suite/contracts';
 import { describe, expect, it, vi } from 'vitest';
 
 import { previewHash } from '#core/applets/code/approval';
 import type { RunRecord } from '#core/applets/code/records';
 import { RunnerStartError } from '#core/applets/code/runners/types';
 import { CODE_RUN_LIMITS } from '#core/applets/code/script';
-import { targetIdentity } from '#core/applets/code/targets';
+import { targetIdentity, type RunPlan } from '#core/applets/code/targets';
 import {
   DELETE_ONE,
   endWith,
@@ -493,16 +499,17 @@ describe('run records', () => {
 
   it('registers no preview without writes, outside a Project, for a Write run, or without a clean rollback', async () => {
     const context = { projectId: 'p1', environmentKey: 'production' };
-    for (const [plan, level, items, statuses] of [
+    const cases: Array<[RunPlan, CodeRunLevel, unknown[], CodeStatusCode[]]> = [
       [PROJECT_PLAN(context), 'dryRun', [], ['rolledBack']],
       [localPlan(), 'dryRun', [DELETE_ONE], ['rolledBack']],
       [PROJECT_PLAN(context), 'write', [DELETE_ONE], []],
       [PROJECT_PLAN(context), 'dryRun', [DELETE_ONE], []],
       [PROJECT_PLAN(context), 'dryRun', [DELETE_ONE], ['protectionLost', 'rolledBack']],
-    ] as const) {
+    ];
+    for (const [plan, level, items, statuses] of cases) {
       const t = setup({ plan });
       const { runId } = await t.runs.start({ code: 'x', level }, W1, signal);
-      await endWith(await t.nextProcess(), [...items], [...statuses]);
+      await endWith(await t.nextProcess(), items, statuses);
       await t.finished(runId);
       expect(t.runs.records.get(runId)).toMatchObject({
         rolledBack: statuses.includes('rolledBack'),

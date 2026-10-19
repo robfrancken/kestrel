@@ -29,6 +29,21 @@ async function end(
   process.exit(0);
 }
 
+/** A dry run's events when it deleted one user and rolled back cleanly. */
+const CLEAN_DRY_RUN: Array<CodeRunEvent | Record<string, unknown>> = [
+  { type: 'writes', items: [DELETE_ONE] },
+  { type: 'status', code: 'rolledBack' },
+  { type: 'status', code: 'complete' },
+];
+
+/** Starts a Dry run of DELETE_LINUS and finishes it cleanly; its run id. */
+async function cleanDryRun(t: ReturnType<typeof setup>): Promise<string> {
+  const { runId } = await t.runs.start({ code: DELETE_LINUS, level: 'dryRun' }, W1, signal);
+  await end(await t.nextProcess(), CLEAN_DRY_RUN);
+  await t.finished(runId);
+  return runId;
+}
+
 /** A run manager on a Project environment of F3's real ladder, and a finished run of `level`. */
 async function finishedRun(
   environment: string,
@@ -45,14 +60,7 @@ async function finishedRun(
     W1,
     signal,
   );
-  await end(
-    await t.nextProcess(),
-    opts.events ?? [
-      { type: 'writes', items: [DELETE_ONE] },
-      { type: 'status', code: 'rolledBack' },
-      { type: 'status', code: 'complete' },
-    ],
-  );
+  await end(await t.nextProcess(), opts.events ?? CLEAN_DRY_RUN);
   await t.finished(runId);
   ladder.requests.splice(0);
   return { ...t, ladder, runId };
@@ -156,13 +164,7 @@ describe('code.apply refusals', () => {
       }),
     ];
     const t = setup({ plan: plans[0], protection: ladder.protection });
-    const { runId } = await t.runs.start({ code: DELETE_LINUS, level: 'dryRun' }, W1, signal);
-    await end(await t.nextProcess(), [
-      { type: 'writes', items: [DELETE_ONE] },
-      { type: 'status', code: 'rolledBack' },
-      { type: 'status', code: 'complete' },
-    ]);
-    await t.finished(runId);
+    const runId = await cleanDryRun(t);
     // setup's plan seam returns opts.plan: swap what it returns.
     Object.assign(plans[0] as object, plans[1]);
     const attempt = t.runs.apply(runId, W1, signal);
@@ -226,13 +228,7 @@ describe('code.apply approvals', () => {
           ? Promise.resolve({ approvalId: 'apr_1' })
           : new Promise((resolve) => pending.push(() => resolve({ approvalId: 'apr_2' }))),
     });
-    const { runId } = await t.runs.start({ code: DELETE_LINUS, level: 'dryRun' }, W1, signal);
-    await end(await t.nextProcess(), [
-      { type: 'writes', items: [DELETE_ONE] },
-      { type: 'status', code: 'rolledBack' },
-      { type: 'status', code: 'complete' },
-    ]);
-    await t.finished(runId);
+    const runId = await cleanDryRun(t);
     const first = t.runs.apply(runId, W1, signal);
     await expect(t.runs.apply(runId, W1, signal)).rejects.toThrow('already applied');
     await vi.waitFor(() => expect(pending).toHaveLength(1));
@@ -251,26 +247,16 @@ describe('code.apply approvals', () => {
           ? Promise.reject(suiteError('PROMPT_CANCELLED', 'Declined'))
           : Promise.resolve({ approvalId: 'apr_1' }),
     });
-    const { runId } = await t.runs.start({ code: DELETE_LINUS, level: 'dryRun' }, W1, signal);
-    await end(await t.nextProcess(), [
-      { type: 'writes', items: [DELETE_ONE] },
-      { type: 'status', code: 'rolledBack' },
-      { type: 'status', code: 'complete' },
-    ]);
-    await t.finished(runId);
+    const runId = await cleanDryRun(t);
     await expect(t.runs.apply(runId, W1, signal)).rejects.toMatchObject({ code: 'PROMPT_CANCELLED' });
-    await expect(t.runs.apply(runId, W1, signal)).resolves.toMatchObject({ runId: expect.any(String) as string });
+    await expect(t.runs.apply(runId, W1, signal)).resolves.toMatchObject({
+      runId: expect.any(String) as string,
+    });
   });
 
   it('asks nothing for an Apply outside a Project', async () => {
     const t = setup({ plan: localPlan() });
-    const { runId } = await t.runs.start({ code: DELETE_LINUS, level: 'dryRun' }, W1, signal);
-    await end(await t.nextProcess(), [
-      { type: 'writes', items: [DELETE_ONE] },
-      { type: 'status', code: 'rolledBack' },
-      { type: 'status', code: 'complete' },
-    ]);
-    await t.finished(runId);
+    const runId = await cleanDryRun(t);
     await t.runs.apply(runId, W1, signal);
     expect(t.approve).not.toHaveBeenCalled();
   });

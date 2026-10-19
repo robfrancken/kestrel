@@ -16,7 +16,8 @@ export function loaderOptionsFor(
   expectWrites: CodeWrite[] | null,
   oldRollbackFlag = false,
 ): LevelOptions {
-  if (level !== 'apply') return { level, expectWrites: null, rollbackOptional: level === 'dryRun' && oldRollbackFlag };
+  if (level !== 'apply')
+    return { level, expectWrites: null, rollbackOptional: level === 'dryRun' && oldRollbackFlag };
   if (expectWrites === null) throw new Error('An Apply needs its dry run’s writes');
   return { level, expectWrites, rollbackOptional: false };
 }

@@ -40,7 +40,9 @@ const outline = (run: ScriptRun) =>
 const PROTECTION = 'SuiteCode\\ProtectionException';
 
 /** Statement::blocked for each case's SQL and driver, next to the expected detail. */
-async function blocked(cases: Array<[string, string, string | null]>): Promise<{ actual: unknown; expected: unknown }> {
+async function blocked(
+  cases: Array<[string, string, string | null]>,
+): Promise<{ actual: unknown; expected: unknown }> {
   const input = Buffer.from(JSON.stringify(cases)).toString('base64');
   const run = await runScript(
     `echo json_encode(array_map(fn ($s) => \\SuiteCode\\Statement::blocked($s[0], $s[1]), json_decode(base64_decode('${input}'), true)));`,
@@ -249,7 +251,11 @@ describe.skipIf(!phpPresent)('the loader levels', () => {
   it('reads quoted names like words, and refuses resetting the read-only settings on Postgres', async () => {
     const { actual, expected } = await blocked([
       ['SET "transaction_read_only" = off', 'pgsql', 'SET TRANSACTION_READ_ONLY'],
-      ['SET SESSION "default_transaction_read_only" TO off', 'pgsql', 'SET SESSION DEFAULT_TRANSACTION_READ_ONLY'],
+      [
+        'SET SESSION "default_transaction_read_only" TO off',
+        'pgsql',
+        'SET SESSION DEFAULT_TRANSACTION_READ_ONLY',
+      ],
       ['SET @@session.`autocommit` = 1', 'mysql', 'SET AUTOCOMMIT'],
       ['PRAGMA "query_only" = 0', 'sqlite', 'PRAGMA QUERY_ONLY'],
       ['RESET transaction_read_only', 'pgsql', 'RESET TRANSACTION_READ_ONLY'],
