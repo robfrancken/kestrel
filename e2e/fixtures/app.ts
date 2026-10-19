@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 
 import {
@@ -69,7 +69,7 @@ export function e2eWindowMode(value = process.env['SUITE_TEST_WINDOWS']): Window
 
 /**
  * The environment the app runs with. Tools built on Electron often export ELECTRON_RUN_AS_NODE=1, which would start
- * Electron as plain Node.
+ * Electron as plain Node. A spec that tests import detection passes its own SUITE_IMPORT_HOME (launchWith's `env`).
  */
 export function appEnv(dataDir: string): Record<string, string> {
   const env: Record<string, string> = {};
@@ -79,6 +79,9 @@ export function appEnv(dataDir: string): Record<string, string> {
   env['SUITE_DATA_DIR'] = dataDir;
   env['SUITE_TEST'] = '1';
   env['SUITE_TEST_WINDOWS'] = e2eWindowMode();
+  // Hermetic import detection: never the developer's real home, where other apps' files can hang the core's threadpool.
+  env['SUITE_IMPORT_HOME'] = path.join(dataDir, 'import-home');
+  mkdirSync(env['SUITE_IMPORT_HOME'], { recursive: true });
   return env;
 }
 
