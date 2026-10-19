@@ -11,7 +11,7 @@ const PEM = [
   '-----END RSA PRIVATE KEY-----',
 ].join('\n');
 
-const str = (value: string): CodeValueNode => ({
+const str = (value: string): Extract<CodeValueNode, { type: 'string' }> => ({
   type: 'string',
   value,
   length: value.length,
