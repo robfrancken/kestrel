@@ -9,7 +9,7 @@ import {
   type StatementSummary,
   type TeamOrigin,
 } from '@suite/contracts';
-import { classify, splitStatements } from '@suite/sql-tools';
+import { classify, opensFiles, splitStatements } from '@suite/sql-tools';
 
 import { sqlDialect, type MockEngine } from '../fixtures/engines';
 import { floorForConnection } from './protection';
@@ -108,8 +108,20 @@ interface Decision {
   team: TeamOrigin | null;
 }
 
-/** The level's answer, tightened (never loosened) by a team floor. Throws READ_ONLY_VIOLATION. */
+/**
+ * The level's answer, tightened (never loosened) by a team floor. Throws READ_ONLY_VIOLATION, or first, at every level
+ * and from every origin, UNSUPPORTED for SQLite SQL that opens or writes a file by name (the core's opensFilesError).
+ */
 function decide(mock: MockState, level: SafeModeLevel, gate: Gate): Decision {
+  if (
+    mock.connection(gate.connectionId).engine === 'sqlite' &&
+    gate.statements.some((s) => opensFiles(s.sql, 'sqlite'))
+  )
+    throw suiteError(
+      'UNSUPPORTED',
+      "SQLite ATTACH and VACUUM INTO aren't allowed: they open or write files outside the connection.",
+      { hint: 'Open the other database file as its own connection, or back this one up instead.' },
+    );
   const confirm = needsConfirmation(level, gate);
   const floors = gate.origin === 'app' ? null : floorForConnection(mock, gate.connectionId);
   const rung = floors ? floorRung(gate.statements, floors.floor) : null;
@@ -165,7 +177,9 @@ export class TokenStore {
     };
   }
 
-  /** Allows the statements, asks for confirmation, or throws READ_ONLY_VIOLATION / CONFIRMATION_INVALID. */
+  /**
+   * Allows the statements, asks for confirmation, or throws READ_ONLY_VIOLATION / CONFIRMATION_INVALID / UNSUPPORTED.
+   */
   check(gate: Gate & { confirmationToken?: string | undefined }): { allowed: true } | ConfirmationRequired {
     const { level } = effectiveLevel(this.mock, gate.connectionId);
     const decision = decide(this.mock, level, gate);
