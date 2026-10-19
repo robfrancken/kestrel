@@ -140,10 +140,27 @@ contract('connections.store', ({ test }) => {
     });
   });
 
-  test('exports without secrets and imports what it exported under new ids', async ({ core }) => {
+  test('exports without secrets and imports what it exported under new ids', async ({
+    core,
+    target,
+    chooseFiles,
+  }) => {
     const filePath = path.join(tmpdir(), `suite-contract-${process.pid}-${Date.now()}.json`);
     const saved = await core.connections.save({ draft: draft({ name: 'Exported' }) });
+    // The core writes only the save dialog's path and reads only the open dialog's file (ROB-99).
+    if (target === 'core')
+      await expect(core.connections.exportFile({ ids: [saved.id], filePath })).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { reason: 'notChosen' },
+      });
+    await chooseFiles([filePath], 'write');
     expect(await core.connections.exportFile({ ids: [saved.id], filePath })).toEqual({ count: 1 });
+    if (target === 'core')
+      await expect(core.connections.importFile({ filePath })).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { reason: 'notChosen' },
+      });
+    await chooseFiles([filePath], 'read');
     const { imported, skipped } = await core.connections.importFile({ filePath });
     expect(skipped).toEqual([]);
     expect(imported).toHaveLength(1);
@@ -200,8 +217,14 @@ contract('connections.store', ({ test }) => {
     );
   });
 
-  test('leaves startup SQL and the pre-connect command out of an export', async ({ core, target }) => {
+  test('leaves startup SQL and the pre-connect command out of an export', async ({
+    core,
+    target,
+    chooseFiles,
+  }) => {
     const filePath = tempFile('export.json');
+    await chooseFiles([filePath], 'write');
+    await chooseFiles([filePath], 'read');
     const saved = await core.connections.save({
       draft: draft({ startupSql: STARTUP_SQL, preConnect: PRE_CONNECT }),
     });
@@ -218,10 +241,15 @@ contract('connections.store', ({ test }) => {
     expect(copy.preConnect ?? null).toBeNull();
   });
 
-  test('stores neither field from an imported file that carries them', async ({ core, target }) => {
+  test('stores neither field from an imported file that carries them', async ({
+    core,
+    target,
+    chooseFiles,
+  }) => {
     // Only the core reads a file written by hand; the mock reads back only what it exported itself.
     if (target !== 'core') return;
     const filePath = tempFile('crafted.json');
+    await chooseFiles([filePath], 'read');
     writeFileSync(
       filePath,
       JSON.stringify({

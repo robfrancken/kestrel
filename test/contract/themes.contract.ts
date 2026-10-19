@@ -125,11 +125,17 @@ contract('themes', ({ test }) => {
 
   test(
     'imports a VS Code theme without saving it',
-    async ({ core }) => {
+    async ({ core, target, chooseFiles }) => {
       const before = await core.themes.list();
-      const result = await core.themes.import({
-        path: tempFile('suite-contract-vscode-dark.json', VS_CODE_DARK),
-      });
+      const file = tempFile('suite-contract-vscode-dark.json', VS_CODE_DARK);
+      // The core reads only the file picked in the open dialog (ROB-99).
+      if (target === 'core')
+        await expect(core.themes.import({ path: file })).rejects.toMatchObject({
+          code: 'INVALID_INPUT',
+          data: { reason: 'notChosen' },
+        });
+      await chooseFiles([file], 'read');
+      const result = await core.themes.import({ path: file });
       expect(result).toMatchObject({
         format: 'vscode-json',
         fileName: 'contract-dark',
@@ -146,10 +152,10 @@ contract('themes', ({ test }) => {
 
   test(
     'answers IO_ERROR for an import path that is not there',
-    async ({ core }) => {
-      await expect(
-        core.themes.import({ path: path.join(tmpdir(), 'suite-contract-no-such-theme.json') }),
-      ).rejects.toMatchObject({ code: 'IO_ERROR' });
+    async ({ core, chooseFiles }) => {
+      const missing = path.join(tmpdir(), 'suite-contract-no-such-theme.json');
+      await chooseFiles([missing], 'read');
+      await expect(core.themes.import({ path: missing })).rejects.toMatchObject({ code: 'IO_ERROR' });
     },
     {},
   );

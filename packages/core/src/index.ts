@@ -10,7 +10,7 @@ export {
 } from './server/ports';
 export { enableQueryTimings, queryTimings } from './runtime/query/test-timings';
 export type { QueryTiming } from './runtime/query/test-timings';
-export type { ParentPortLike } from './server/ports';
+export type { FileGrantAccess, ParentPortLike } from './server/ports';
 export { defineHandlers, pendingHandlers } from './server/handlers';
 export type { CoreHandler, CoreHandlerMap, HandlerContext } from './server/handlers';
 export { createFileLogger, silentLogger } from './server/logger';

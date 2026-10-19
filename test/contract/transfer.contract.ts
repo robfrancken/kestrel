@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -11,7 +11,8 @@ import { openSqlite, sqliteConnection, withItems } from './_harness/live';
 
 // transfer.* and the jobs they start (spec 02 §5.19). Owner: WP 2.5. Cases run on a SQLite connection on both targets;
 // files are real (the core reads them, the mock simulates). Acceptance criterion 7: on production, importing, running a
-// SQL file and restoring need a confirmation; at readOnly they are rejected.
+// SQL file and restoring need a confirmation; at readOnly they are rejected. Every path is one the user chose in a dialog
+// with `grant` (ROB-99): the core refuses any other, the mock has no grants.
 
 const dirs: string[] = [];
 afterAll(() => {
@@ -19,7 +20,8 @@ afterAll(() => {
 });
 
 function scratch(): string {
-  const dir = mkdtempSync(path.join(tmpdir(), 'suite-contract-transfer-'));
+  // Its real path: the core hands the jobs the real path the user chose (macOS: /var is /private/var).
+  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'suite-contract-transfer-')));
   dirs.push(dir);
   return dir;
 }
@@ -65,9 +67,10 @@ const RESTORE = { clean: false, createDatabase: false, stopOnError: true, extraA
 contract('transfer', ({ test }) => {
   test(
     'exports a table as a job that reports progress and finishes with the file',
-    async ({ core, target }) => {
+    async ({ core, target, chooseFiles }) => {
       const { ref } = await withItems(core, target, 3);
       const filePath = path.join(scratch(), 'items.csv');
+      await chooseFiles([filePath], 'write');
       const finished = nextEvent(core, 'job.finished', 8000);
       const { jobId } = await core.transfer.export({
         source: { kind: 'table', ref, filters: null, sort: [] },
@@ -85,11 +88,10 @@ contract('transfer', ({ test }) => {
     { timeout: 15_000 },
   );
 
-  test('previews a CSV file: format, header, columns and the first rows', async ({ core }) => {
-    const preview = await core.transfer.csvPreview({
-      filePath: peopleCsv(scratch()),
-      targetEngine: 'postgres',
-    });
+  test('previews a CSV file: format, header, columns and the first rows', async ({ core, chooseFiles }) => {
+    const filePath = peopleCsv(scratch());
+    await chooseFiles([filePath], 'read');
+    const preview = await core.transfer.csvPreview({ filePath, targetEngine: 'postgres' });
     expect(preview).toMatchObject({
       encoding: 'utf8',
       delimiter: ',',
@@ -108,11 +110,13 @@ contract('transfer', ({ test }) => {
   test('importing a CSV on production needs a confirmation, and runs with its token', async ({
     core,
     target,
+    chooseFiles,
   }) => {
     const { connectionId, ref } = await withItems(core, target, 0);
     await setSafety(core, connectionId, 'production', 'default');
     const file = path.join(scratch(), 'labels.csv');
     writeFileSync(file, 'label\nfirst\nsecond\n');
+    await chooseFiles([file], 'read');
     const params = {
       filePath: file,
       target: { kind: 'existing' as const, ref },
@@ -126,11 +130,12 @@ contract('transfer', ({ test }) => {
     expect(second).toEqual({ jobId: expect.any(String) as string });
   });
 
-  test('importing a CSV at readOnly is rejected', async ({ core, target }) => {
+  test('importing a CSV at readOnly is rejected', async ({ core, target, chooseFiles }) => {
     const { connectionId, ref } = await withItems(core, target, 0);
     await setSafety(core, connectionId, 'development', 'readOnly');
     const file = path.join(scratch(), 'labels.csv');
     writeFileSync(file, 'label\nfirst\n');
+    await chooseFiles([file], 'read');
     await expect(
       core.transfer.importCsv({
         filePath: file,
@@ -143,13 +148,14 @@ contract('transfer', ({ test }) => {
 
   test(
     'running a SQL file on production needs a confirmation; readOnly rejects it',
-    async ({ core, target }) => {
+    async ({ core, target, chooseFiles }) => {
       const connectionId = await openSqlite(core, target);
       const file = path.join(scratch(), 'script.sql');
       writeFileSync(
         file,
         "CREATE TABLE IF NOT EXISTS imported_rows (id integer primary key, note text);\nINSERT INTO imported_rows (note) VALUES ('one');\n",
       );
+      await chooseFiles([file], 'read');
       await setSafety(core, connectionId, 'production', 'default');
       const first = await core.transfer.runSqlFile({
         connectionId,
@@ -181,10 +187,12 @@ contract('transfer', ({ test }) => {
   test('restoring SQLite on production needs a confirmation; readOnly rejects it', async ({
     core,
     target,
+    chooseFiles,
   }) => {
     const connectionId = await sqliteConnection(core, target);
     const backup = path.join(scratch(), 'backup.sqlite');
     writeFileSync(backup, '');
+    await chooseFiles([backup], 'read');
     await setSafety(core, connectionId, 'production', 'default');
     const first = await core.transfer.restore({
       connectionId,
@@ -201,10 +209,11 @@ contract('transfer', ({ test }) => {
 
   test(
     'backs up SQLite with its built-in backup; it needs no tools',
-    async ({ core, target }) => {
+    async ({ core, target, chooseFiles }) => {
       const connectionId = await openSqlite(core, target);
       expect(await core.transfer.tools({ connectionId })).toEqual([]);
       const filePath = path.join(scratch(), 'copy.sqlite');
+      await chooseFiles([filePath], 'write');
       const finished = nextEvent(core, 'job.finished', 8000);
       const { jobId } = await core.transfer.backup({
         connectionId,
@@ -232,13 +241,14 @@ contract('transfer', ({ test }) => {
 
   test(
     'cancelling a running job finishes it as cancelled',
-    async ({ core, target }) => {
+    async ({ core, target, chooseFiles }) => {
       const connectionId = await openSqlite(core, target);
       const file = path.join(scratch(), 'long.sql');
       writeFileSync(
         file,
         `CREATE TABLE IF NOT EXISTS slow (n integer);\n${'INSERT INTO slow VALUES (1);\n'.repeat(200_000)}`,
       );
+      await chooseFiles([file], 'read');
       const started = await core.transfer.runSqlFile({
         connectionId,
         database: null,
@@ -254,4 +264,42 @@ contract('transfer', ({ test }) => {
     },
     { timeout: 15_000 },
   );
+  test('refuses paths the user never chose, or chose for something else, and writes none (core)', async ({
+    core,
+    target,
+    chooseFiles,
+  }) => {
+    if (target !== 'core') return;
+    const connectionId = await openSqlite(core, target);
+    const { ref } = await withItems(core, target, 1);
+    const dir = scratch();
+    const [csv, out] = [peopleCsv(dir), path.join(dir, 'out.csv')];
+    const notChosen = { code: 'INVALID_INPUT', data: { reason: 'notChosen' } };
+    await expect(core.transfer.csvPreview({ filePath: csv, targetEngine: 'sqlite' })).rejects.toMatchObject(
+      notChosen,
+    );
+    await expect(
+      core.transfer.export({
+        source: { kind: 'table', ref, filters: null, sort: [] },
+        format: 'csv',
+        options: {},
+        filePath: out,
+      }),
+    ).rejects.toMatchObject(notChosen);
+    // Picked to read is not picked to write, and the reverse.
+    await chooseFiles([csv], 'read');
+    await chooseFiles([out], 'write');
+    await expect(
+      core.transfer.export({
+        source: { kind: 'table', ref, filters: null, sort: [] },
+        format: 'csv',
+        options: {},
+        filePath: csv,
+      }),
+    ).rejects.toMatchObject(notChosen);
+    await expect(
+      core.transfer.runSqlFile({ connectionId, database: null, filePath: out, stopOnError: true }),
+    ).rejects.toMatchObject(notChosen);
+    expect(existsSync(out)).toBe(false);
+  });
 });

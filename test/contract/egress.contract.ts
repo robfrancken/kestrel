@@ -24,10 +24,21 @@ contract('egress', ({ test }) => {
     expect(await core.egress.ledger()).toEqual(before);
   });
 
-  test('exports the ledger to a file and reports how many rows it wrote', async ({ core, target }) => {
+  test('exports the ledger to a file and reports how many rows it wrote', async ({
+    core,
+    target,
+    chooseFiles,
+  }) => {
     const dir = mkdtempSync(path.join(tmpdir(), 'suite-contract-egress-'));
     try {
       const filePath = path.join(dir, 'ledger.json');
+      // The core writes only the path picked in the save dialog (ROB-99).
+      if (target === 'core')
+        await expect(core.egress.export({ filePath })).rejects.toMatchObject({
+          code: 'INVALID_INPUT',
+          data: { reason: 'notChosen' },
+        });
+      await chooseFiles([filePath], 'write');
       const rows = await core.egress.ledger();
       expect(await core.egress.export({ filePath })).toEqual({ count: rows.length });
       // The mock runs in a browser and writes nothing.
