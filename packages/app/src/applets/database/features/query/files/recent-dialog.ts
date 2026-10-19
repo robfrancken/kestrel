@@ -8,7 +8,8 @@ import { loadRecent, updateRecent, type RecentFile } from './recent';
 // time it opens. Choosing a file opens it through query.openFile, which drops it from the list when it is gone.
 // Clearing the list also has the core forget the files the user chose, except the file tabs of this window (passed,
 // in case its layout isn't saved yet) and of every saved window (ROB-89): the others need the open or save dialog
-// again.
+// again. Another window's new file tab is in its saved layout at once: a window saves its layout as soon as a tab gains
+// a file (open-save.ts, ROB-98).
 
 export interface RecentFilesState {
   readonly open: ShallowRef<boolean>;

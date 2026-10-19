@@ -24,15 +24,28 @@ import { createMemoryStore } from '#core/store/memory';
 // link after the check would take the temp file and the rename elsewhere, so the folder is checked again once the
 // temp file is written. (A swap after the temp file exists makes the rename miss it, which fails on its own.)
 // Review of #78, L2: a read checks the file, then opens it; the opened file must be the one checked.
+// Re-check of #78: the identity the checks record is the file's own, so a link swapped in after realpath can't lend
+// them its target's.
 
 /** Runs once, right before the temp file is written: after the checks, where a swap would win the race. */
 const beforeTempWrite = vi.hoisted(() => ({ run: null as (() => void) | null }));
 /** Runs once, right before a file ending in `.sql` is opened. */
 const beforeOpen = vi.hoisted(() => ({ run: null as (() => void) | null }));
+/** Runs once, right after a path ending in `.sql` is resolved: before the checks take its identity. */
+const afterRealpath = vi.hoisted(() => ({ run: null as (() => void) | null }));
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
   return {
     ...actual,
+    realpath: async (...args: Parameters<typeof actual.realpath>) => {
+      const real = await actual.realpath(...args);
+      if (typeof args[0] === 'string' && args[0].endsWith('.sql')) {
+        const run = afterRealpath.run;
+        afterRealpath.run = null;
+        run?.();
+      }
+      return real;
+    },
     open: async (...args: Parameters<typeof actual.open>) => {
       if (typeof args[0] === 'string' && args[0].endsWith('.sql')) {
         const run = beforeOpen.run;
@@ -59,6 +72,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   beforeTempWrite.run = null;
+  afterRealpath.run = null;
   rmSync(root, { recursive: true, force: true });
 });
 
@@ -124,5 +138,36 @@ describe('a read whose file is swapped for a link after the checks', () => {
     if (!swapped) skip('symlinks need a privilege here');
     const error = await reading.catch((caught: unknown) => caught);
     expect(JSON.stringify(error)).not.toContain('token');
+  });
+});
+
+describe('a read whose file is swapped for a link between realpath and the identity check', () => {
+  it('is refused, and returns nothing of what the link leads to', async ({ skip }) => {
+    const paths = {
+      dataDir: path.join(root, 'data'),
+      tempDir: path.join(root, 'temp'),
+      logsDir: path.join(root, 'logs'),
+    };
+    for (const dir of [paths.dataDir, paths.tempDir, paths.logsDir]) mkdirSync(dir);
+    const [file, secret] = [path.join(root, 'a.sql'), path.join(root, 'credentials')];
+    writeFileSync(file, 'mine');
+    writeFileSync(secret, 'token');
+    const files = createSqlFiles({ paths, logger: silentLogger, store: createMemoryStore() });
+    await files.grant([file]);
+
+    let swapped = false;
+    afterRealpath.run = () => {
+      try {
+        unlinkSync(file);
+        symlinkSync(secret, file);
+        swapped = true;
+      } catch {
+        // Skipped below.
+      }
+    };
+    const outcome = await files.read(file).catch((caught: unknown) => caught);
+    if (!swapped) skip('symlinks need a privilege here');
+    expect(outcome).toMatchObject({ code: 'IO_ERROR', data: { code: 'EAGAIN' } });
+    expect(JSON.stringify(outcome)).not.toContain('token');
   });
 });

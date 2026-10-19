@@ -32,9 +32,10 @@ export function openDialogOptions(
 }
 
 /**
- * ROB-89: the paths of a dialog result that become SQL file grants: only from the SQL file dialog (the query tabs'
- * open and save, the one with a filter for .sql alone), and only .sql files. The app's other pickers (SSH keys, TLS
- * keys, tool paths, pre-connect commands, imports, exports) grant nothing. The core checks the real path again.
+ * ROB-89: the paths of a dialog result that become SQL file grants: only from a dialog with a filter for .sql alone,
+ * and only .sql files. The request's filters decide, so every such dialog grants: the query tabs' open and save, Run
+ * SQL file and the SQL-format export. Pickers with any other filters (SSH keys, TLS keys, tool paths, pre-connect
+ * commands, other imports and exports, .sql among other extensions) grant nothing. The core checks the real path again.
  */
 export function sqlFileGrants(
   request: { filters?: readonly { extensions: readonly string[] }[] },

@@ -29,10 +29,10 @@ export interface Link {
   id: string | null;
 }
 
-/** `real` and every folder above it, nearest first, each with its identity. */
-export async function chainOf(real: string): Promise<Link[]> {
-  const paths = [real];
-  for (let parent = path.dirname(real); parent !== paths.at(-1); parent = path.dirname(parent))
+/** The real path `folder` and every folder above it, nearest first, each with its identity. */
+export async function chainOf(folder: string): Promise<Link[]> {
+  const paths = [folder];
+  for (let parent = path.dirname(folder); parent !== paths.at(-1); parent = path.dirname(parent))
     paths.push(parent);
   return Promise.all(paths.map(async (at) => ({ path: at, id: await identityOf(at) })));
 }

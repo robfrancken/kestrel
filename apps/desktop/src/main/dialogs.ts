@@ -7,8 +7,8 @@ import { onInvoke, onMessage, type IpcDeps } from './ipc';
 import { openExternalUrl } from './open-external';
 
 // Dialogs and the shell (WP 1.8 item 7): native open, save and directory dialogs attached to the asking window,
-// external links limited to https: and mailto:, and reveal in folder. The .sql files the user picks in the SQL file
-// dialogs are granted to the core before the page gets their paths (file-grants.ts, ROB-89).
+// external links limited to https: and mailto:, and reveal in folder. The .sql files the user picks in any dialog whose
+// filter is .sql alone are granted to the core before the page gets their paths (file-grants.ts, ROB-89).
 
 export function registerDialogIpc(
   deps: Pick<IpcDeps, 'windowFor'> & { grant(paths: readonly string[]): Promise<void> },

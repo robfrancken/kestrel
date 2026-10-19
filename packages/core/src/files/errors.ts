@@ -16,6 +16,13 @@ export function invalidFile(reason: SqlFileInvalidData['reason'], message: strin
   return suiteError('INVALID_INPUT', message, hint === undefined ? { data } : { data, hint });
 }
 
+/** IO_ERROR EAGAIN: what is at the file's path isn't what the checks saw (a link swapped in since). Nothing is read. */
+export const changedFile = (name: string) =>
+  suiteError('IO_ERROR', `${name} changed while it was opened (EAGAIN)`, {
+    data: { code: 'EAGAIN' },
+    hint: 'Open it again.',
+  });
+
 /** NOT_FOUND for a missing file, IO_ERROR with `data.code` for any other file-system error. */
 export function fileError(error: unknown, file: string, doing: 'read' | 'written' | 'opened') {
   const code = errnoCode(error) ?? 'error';
