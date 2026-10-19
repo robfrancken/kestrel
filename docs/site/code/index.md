@@ -1,10 +1,10 @@
 # {applet.code}
 
-{applet.code} ({applet.code.descriptor}) is the {brand} applet for running PHP against your app. Write a few lines in a scratchpad, press <kbd>⌘↩</kbd> / <kbd>Ctrl+Enter</kbd>, and see what they return as a tree, with their dumps, their output and every SQL query they ran. It runs Laravel apps and plain PHP, on your computer, in a Docker Compose service or on a server over SSH, in the environment you're working in. Every feature is free.
+{applet.code} ({applet.code.descriptor}) is the {brand} applet for running PHP against your app. Write a few lines in a scratchpad, press <kbd>⌘↩</kbd> / <kbd>Ctrl+Enter</kbd>, and see what they return as a tree, with their dumps, their output and every SQL query they ran, read through the query lens. It runs Laravel apps and plain PHP, on your computer, in a Docker Compose service or on a server over SSH, in the environment you're working in. Every feature is free.
 
 Open it from the applet rail on the left of the window, or with <kbd>⌥⌘2</kbd> / <kbd>Ctrl+Alt+2</kbd>. It works best with a [Project](../guide/projects.md) open: the Project gives it its scratchpads, its environments and where each environment runs code.
 
-<DocsScreenshot name="code-run" alt="{applet.code} with the shop Project's users scratchpad open: the scratchpads sidebar, the toolbar with the Local target, Run and Roll back, PHP code in the editor, and the returned User #42 model as a tree, with its posts opened" caption="A run, on the Result tab" />
+<DocsScreenshot name="code-run" alt="{applet.code} with the shop Project's users scratchpad open: the scratchpads sidebar, the toolbar with the Local target, Run and the run levels Read-only, Dry run and Write, PHP code in the editor with 3 queries marked on line 1, and the returned User #42 model as a tree, with its posts opened" caption="A run, on the Result tab" />
 
 ## Scratchpads
 
@@ -18,12 +18,19 @@ Open it from the applet rail on the left of the window, or with <kbd>⌥⌘2</kb
 ## Runs and their output
 
 - [Run and cancel](./runs.md#run-and-cancel) with <kbd>⌘↩</kbd> / <kbd>Ctrl+Enter</kbd> and <kbd>⌘.</kbd> / <kbd>Ctrl+.</kbd>, within a [time limit](./runs.md#the-time-limit).
-- [The status line](./runs.md#the-status-line): how the run ended, how long it took, the PHP version, where it ran and whether it was rolled back.
+- [The status line](./runs.md#the-status-line): how the run ended, its level, how long it took, the PHP version, where it ran, its queries and whether it was rolled back or applied.
 - [Result](./runs.md#result): the returned value as a tree, with models, collections and their relations, and [View as table](./runs.md#view-as-table) for a list of models.
 - [Exceptions](./runs.md#exceptions) with their trace and the failing line marked, and [runs that can't start](./runs.md#when-a-run-can-t-start), with what to do.
-- [Dumps](./runs.md#dumps), [Output](./runs.md#output) and [Queries](./runs.md#queries), where any query opens in a {applet.database} query tab.
-- [Roll back](./runs.md#roll-back): run inside a database transaction that's undone afterwards.
-- [Run history](./runs.md#run-history): the scratchpad's last 20 runs, each one to look at again, read-only.
+- [Dumps](./runs.md#dumps), [Output](./runs.md#output) and [Queries](./runs.md#queries).
+- [History](./runs.md#history): the scratchpad's stored runs, kept after you quit, to view again, [compare](./runs.md#compare-two-runs), restore, or copy and save as Markdown.
+
+## The query lens
+
+- [Badges and the summary](./query-lens.md#badges-and-the-summary): slow queries, duplicates and N+1 groups, and which line of your code made them.
+- [Run levels](./query-lens.md#run-levels): **Read-only**, **Dry run** or **Write**. Production starts at Read-only.
+- [Dry run and the Writes tab](./query-lens.md#dry-run-and-the-writes-tab): what a run would change, rolled back; then [Apply](./query-lens.md#apply) it for real if the changes match.
+- [The lint](./query-lens.md#the-lint): risky code marked as you type.
+- [Explain and open in {applet.database}](./query-lens.md#explain): any query in a {applet.database} tab with its values filled in, and its plan on **Show plan**. [Open failing SQL](./query-lens.md#open-failing-sql) does the same for the query that threw.
 
 ## Targets
 
@@ -31,9 +38,9 @@ Open it from the applet rail on the left of the window, or with <kbd>⌥⌘2</kb
 - [Kinds of target](./targets.md#kinds-of-target): this computer, a Docker Compose service, or the environment's Server over SSH.
 - [Configure a target](./targets.md#configure-a-target) for an environment, kept in the project file for everyone on the Project.
 - [A local folder](./targets.md#a-local-folder), for code outside a Project.
-- [Protected environments](./targets.md#protected-environments): production asks before a run, and rolls back by default.
+- [Protected environments](./targets.md#protected-environments): staging and production ask before a run, and production starts read-only.
 - [Which PHP runs](./targets.md#which-php-runs), and how to choose it.
 
 ## Settings
 
-- **Settings → {applet.code}** holds the run time limit and the PHP binary for local runs. See [Settings](../guide/settings.md).
+- **Settings → {applet.code}** holds the run time limit, the PHP binary for local runs, the slow query threshold, and how many runs [History](./runs.md#what-a-stored-run-keeps) keeps and with which values. See [Settings](../guide/settings.md#code).

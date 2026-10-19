@@ -150,7 +150,7 @@ How careful {brand} is before a risky action outside SQL, such as running code, 
 | Setting or action             | What it does                                                                                                                                                                                                                          |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Rung per environment**      | For each environment tag and kind of action (**Write**, **Destructive**, **Run code**, **Deploy**, **Provision**): **Allow**, **Confirm**, **Preview first**, **Type the name** or **Block**. A rung looser than the default says so. |
-| **Code runs start read-only** | Per environment tag: code runs start in a read-only transaction, and writing needs a dry run first. On for production. Takes effect once {applet.code} has its run levels.                                                            |
+| **Code runs start read-only** | Per environment tag: {applet.code}'s runs start at the **Read-only** [run level](../code/query-lens.md#run-levels), where the database refuses writes. On for production.                                                             |
 | **Reset to defaults**         | Puts the whole ladder back to its defaults.                                                                                                                                                                                           |
 | **Team floors**               | With a Project chosen, the rungs its project file sets for each of its environments, and where each rung in force comes from. Read-only: edit the project file to change them.                                                        |
 
@@ -201,10 +201,13 @@ Shortcuts you've changed are marked **Custom**. They are saved with your setting
 
 <DocsScreenshot name="settings-code" alt="Settings, {applet.code} section: Run time limit (seconds) and PHP binary" caption="Settings: {applet.code}" />
 
-| Setting                      | What it does                                                                                                                                 |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Run time limit (seconds)** | A run that takes longer is stopped. 30 seconds by default, at most 3,600.                                                                    |
-| **PHP binary**               | The `php` that runs scratchpads in a local folder. Leave it empty and {brand} finds one on your `PATH`, in Herd, Homebrew or `/usr/bin/php`. |
+| Setting                       | What it does                                                                                                                                                                                                                                                                         |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Run time limit (seconds)**  | A run that takes longer is stopped. 30 seconds by default, at most 3,600.                                                                                                                                                                                                            |
+| **PHP binary**                | The `php` that runs scratchpads in a local folder. Leave it empty and {brand} finds one on your `PATH`, in Herd, Homebrew or `/usr/bin/php`.                                                                                                                                         |
+| **Slow query threshold (ms)** | A query that takes at least this long is badged **slow** by [the query lens](../code/query-lens.md#badges-and-the-summary). 100 ms by default.                                                                                                                                       |
+| **Runs kept per scratchpad**  | How many runs each scratchpad's [history](../code/runs.md#history) keeps: 50 by default, up to 500, and 0 keeps none.                                                                                                                                                                |
+| **Keep run values**           | Whether stored runs keep their result, dumps, output, query values and exception messages: **Always**, **Outside protected environments** (the default) or **Never**. A change applies to runs from then on. See [What a stored run keeps](../code/runs.md#what-a-stored-run-keeps). |
 
 [Targets](../code/targets.md) explains where scratchpads run.
 

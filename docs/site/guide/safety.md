@@ -20,11 +20,11 @@ The tag decides how careful {brand} is there, and how it looks: each tag has its
 | --------------- | ------------------------------------------------------------------------------------------------ |
 | **Write**       | Code that changes data and keeps the change; editing a file on a server                          |
 | **Destructive** | Deleting a server, a database or a site; code that looks destructive, on a protected environment |
-| **Run code**    | Running a scratchpad that rolls its database changes back                                        |
+| **Run code**    | Running a scratchpad at Read-only or as a Dry run, which don't keep database changes             |
 | **Deploy**      | A release, a rollback, running migrations                                                        |
 | **Provision**   | Creating, resizing or destroying servers; firewall and key changes                               |
 
-A scratchpad run in {applet.code} is **Run code** while **Roll back** is on, and **Write** when it keeps its changes. On a protected environment, **Roll back** starts on. [Runs and their output](../code/runs.md) explains it. **Deploy** and **Provision** are for applets still to come; you can set their rungs already.
+A scratchpad run in {applet.code} is **Run code** at the **Read-only** and **Dry run** levels, and **Write** at the **Write** level or when it applies a dry run. On production, runs start at **Read-only**. [Run levels](../code/query-lens.md#run-levels) explains them. **Deploy** and **Provision** are for applets still to come; you can set their rungs already.
 
 ## The rungs
 
@@ -46,7 +46,7 @@ Out of the box:
 | Staging                     | Confirm       | Type the name | Confirm  | Confirm       | Confirm       |
 | Production                  | Preview first | Type the name | Confirm  | Type the name | Type the name |
 
-{applet.code} can't preview a run that keeps its changes yet, so where **Write** is **Preview first** (production, out of the box), such a run is refused: leave **Roll back** on, or choose another rung for **Write**.
+Where **Write** is **Preview first** (production, out of the box), {applet.code}'s preview is a **Dry run**, and a run at **Write** is refused. Run a Dry run, then **Apply** it within 15 minutes: Apply asks once, and keeps the changes only if they match the dry run's. See [Apply](../code/query-lens.md#apply).
 
 ## The confirmation
 
@@ -64,14 +64,14 @@ When a rung asks, {brand} shows **Confirm:** and the kind of action, such as **C
 
 ## Protected environments
 
-An environment is **protected** when running code there asks first, that is when its **Run code** rung is above **Allow**. Out of the box, that's staging and production. {brand} takes extra care in protected environments: {applet.code}'s **Roll back** starts on there, and what happens there goes in the Project's [timeline](#the-project-timeline).
+An environment is **protected** when running code there asks first, that is when its **Run code** rung is above **Allow**. Out of the box, that's staging and production. {brand} takes extra care in protected environments: by default, {applet.code}'s [history](../code/runs.md#what-a-stored-run-keeps) doesn't keep the values of runs there, and what happens there goes in the Project's [timeline](#the-project-timeline).
 
 Change the ladder in **Settings → Protected environments**:
 
 <DocsScreenshot name="settings-protection" alt="Settings, Protected environments: a grid of rungs for each environment tag and kind of action, a Code runs start read-only switch per tag, what each rung means, Reset to defaults and the team floors of shop" caption="Settings: Protected environments" />
 
 - Choose a rung for each environment tag and kind of action. A rung looser than the default says **Looser than the default**.
-- **Code runs start read-only**, for each tag, is meant to start code runs in a read-only transaction, so that writing needs a dry run first. It's on for production, and takes effect once {applet.code} has its run levels.
+- **Code runs start read-only**, for each tag, starts {applet.code}'s runs there at the **Read-only** [run level](../code/query-lens.md#run-levels), where the database refuses writes. It's on for production.
 - **Reset to defaults** puts the whole ladder back.
 - With a Project chosen, **Team floors for shop** lists the rungs its project file sets, and where each rung in force comes from: **default**, **yours**, **team** or **connection**. They're read-only here: change them in the project file.
 - **Safety settings** goes to the [safe mode settings](./settings.md#safety) for SQL.
