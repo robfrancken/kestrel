@@ -89,6 +89,34 @@ describe('locateTool', () => {
     expect(locateTool('mariadb-dump', win)).toBe('C:\\Program Files\\MariaDB 11.4\\bin\\mariadb-dump.exe');
   });
 
+  // ROB-108: Homebrew's mariadb conflicts with its mysql, so next to a MySQL client it stays unlinked in its keg.
+  it("finds MariaDB's Homebrew kegs on macOS, the current one before a versioned one", () => {
+    const fs = fakeFs([
+      '/opt/homebrew/opt/mariadb@10.11/bin/mariadb-dump',
+      '/opt/homebrew/opt/mariadb/bin/mariadb-dump',
+      '/opt/homebrew/opt/mariadb@11.4/bin/mariadb',
+      '/usr/local/opt/mariadb@10.6/bin/mariadb',
+    ]);
+    expect(locateTool('mariadb-dump', { ...base, fs })).toBe('/opt/homebrew/opt/mariadb/bin/mariadb-dump');
+    expect(locateTool('mariadb', { ...base, fs })).toBe('/opt/homebrew/opt/mariadb@11.4/bin/mariadb');
+    const intel = fakeFs([
+      '/usr/local/opt/mariadb/bin/mariadb',
+      '/usr/local/opt/mariadb@10.6/bin/mariadb-dump',
+    ]);
+    expect(locateTool('mariadb', { ...base, fs: intel })).toBe('/usr/local/opt/mariadb/bin/mariadb');
+    expect(locateTool('mariadb-dump', { ...base, fs: intel })).toBe(
+      '/usr/local/opt/mariadb@10.6/bin/mariadb-dump',
+    );
+  });
+
+  it("finds MariaDB's client tools on Linux", () => {
+    const fs = fakeFs(['/usr/bin/mariadb-dump', '/usr/bin/mariadb']);
+    expect(locateTool('mariadb-dump', { ...base, platform: 'linux', pathEnv: '', fs })).toBe(
+      '/usr/bin/mariadb-dump',
+    );
+    expect(locateTool('mariadb', { ...base, platform: 'linux', pathEnv: '', fs })).toBe('/usr/bin/mariadb');
+  });
+
   it('finds the Debian layout on Linux', () => {
     const fs = fakeFs(['/usr/lib/postgresql/14/bin/pg_restore', '/usr/lib/postgresql/16/bin/pg_restore']);
     expect(locateTool('pg_restore', { ...base, platform: 'linux', pathEnv: '', fs })).toBe(
@@ -159,7 +187,70 @@ describe('versions', () => {
     expect(compatibility('mysqldump', 8, 9, 'mysql')).toEqual({ compatible: true });
     expect(compatibility('mysqldump', null, 8, 'mysql')).toEqual({ compatible: null });
     // MariaDB numbers its majors on another scale; the rule is MySQL's.
-    expect(compatibility('mysqldump', 11, 10, 'mariadb')).toEqual({ compatible: true });
+    expect(
+      compatibility(
+        'mysqldump',
+        11,
+        10,
+        'mariadb',
+        'mysqldump from 11.8.2-MariaDB, client 10.19 for Linux (x86_64)',
+      ),
+    ).toEqual({ compatible: true });
+  });
+
+  // ROB-108: MySQL 9 clients no longer have mysql_native_password, which MariaDB accounts sign in with by default.
+  describe("MySQL's own clients on MariaDB", () => {
+    const MYSQL_9 = {
+      mysql: 'mysql  Ver 9.3.0 for macos14.7 on arm64 (Homebrew)',
+      mysqldump: 'mysqldump  Ver 9.3.0 for macos14.7 on arm64 (Homebrew)',
+    };
+
+    it.each(['mysql', 'mysqldump'] as const)('refuses a MySQL 9 %s for a MariaDB server', (tool) => {
+      expect(compatibility(tool, 9, 11, 'mariadb', MYSQL_9[tool])).toEqual({
+        compatible: false,
+        note:
+          `${tool} 9 is MySQL's client, which can't sign in to MariaDB; install MariaDB's client tools ` +
+          '(brew install mariadb on macOS), or set its path in Settings → Import and export.',
+      });
+      expect(
+        compatibility(tool, 10, 11, 'mariadb', MYSQL_9[tool].replace('9.3.0', '10.0.1')).compatible,
+      ).toBe(false);
+    });
+
+    it('keeps a MySQL 9 client for a MySQL server', () => {
+      expect(compatibility('mysql', 9, 8, 'mysql', MYSQL_9.mysql)).toEqual({ compatible: true });
+      expect(compatibility('mysqldump', 9, 9, 'mysql', MYSQL_9.mysqldump)).toEqual({ compatible: true });
+    });
+
+    it("keeps MySQL 8's clients and MariaDB's own builds of mysql and mysqldump", () => {
+      const ok = { compatible: true };
+      expect(
+        compatibility('mysql', 8, 11, 'mariadb', 'mysql  Ver 8.4.11 for macos26.6 on arm64 (Homebrew)'),
+      ).toEqual(ok);
+      // MariaDB 10's mysql reports its own client version, 15.1, before the server version it ships with.
+      expect(
+        compatibility(
+          'mysql',
+          15,
+          10,
+          'mariadb',
+          'mysql  Ver 15.1 Distrib 10.6.12-MariaDB, for debian-linux-gnu',
+        ),
+      ).toEqual(ok);
+      expect(
+        compatibility(
+          'mysql',
+          11,
+          11,
+          'mariadb',
+          'mysql from 11.8.2-MariaDB, client 15.2 for osx10.20 (arm64)',
+        ),
+      ).toEqual(ok);
+      expect(
+        compatibility('mariadb-dump', 11, 11, 'mariadb', 'mariadb-dump from 11.8.2-MariaDB, client 10.19'),
+      ).toEqual(ok);
+      expect(compatibility('mysql', null, 11, 'mariadb', 'nonsense')).toEqual({ compatible: null });
+    });
   });
 });
 
@@ -435,6 +526,61 @@ describe('runTool', () => {
         !JSON.stringify(error).includes('SECRET') &&
         (error.detail ?? '').includes('auth failed for ***')
       );
+    });
+  });
+
+  // ROB-108: a MySQL 9 client signing in to an account that uses mysql_native_password.
+  const failing = (stderr: string, secrets: string[] = []) =>
+    runTool({
+      command: process.execPath,
+      args: ['-e', `console.error(${JSON.stringify(stderr)}); process.exit(2)`],
+      env: {},
+      signal: new AbortController().signal,
+      secrets,
+      onOutput: () => undefined,
+    });
+
+  it.each([
+    "ERROR 2059 (HY000): Authentication plugin 'mysql_native_password' cannot be loaded: dlopen(/opt/homebrew/Cellar/mysql/9.3.0/lib/plugin/mysql_native_password.so, 0x0002): tried: '/opt/homebrew/Cellar/mysql/9.3.0/lib/plugin/mysql_native_password.so' (no such file)",
+    "mysqldump: Got error: 2059: Authentication plugin 'mysql_native_password' cannot be loaded: dlopen(/opt/homebrew/Cellar/mysql/9.3.0/lib/plugin/mysql_native_password.so, 0x0002): tried: (no such file) when trying to connect",
+  ])('explains a client without the authentication plugin the account uses: %s', async (stderr) => {
+    await expect(failing(stderr)).rejects.toMatchObject({
+      code: 'TOOL_FAILED',
+      message:
+        `${process.execPath} can't sign in: it doesn't have the mysql_native_password authentication plugin ` +
+        'this account uses, which MySQL 9 clients no longer include.',
+      hint:
+        "Use MariaDB's client tools (brew install mariadb on macOS) for a MariaDB server, or a client of the " +
+        "server's version for MySQL, or set the tool's path in Settings → Import and export.",
+    });
+  });
+
+  it('explains a server without the authentication plugin the account uses', async () => {
+    await expect(
+      failing("ERROR 1524 (HY000): Plugin 'mysql_native_password' is not loaded"),
+    ).rejects.toMatchObject({
+      code: 'TOOL_FAILED',
+      message:
+        `${process.execPath} can't sign in: the server doesn't have the mysql_native_password authentication ` +
+        'plugin this account uses.',
+      hint: 'Switch the account to caching_sha2_password, or load mysql_native_password on the server.',
+    });
+  });
+
+  it('names only the plugin, never the rest of the output, and scrubs the detail', async () => {
+    await expect(
+      failing("Authentication plugin 'client_ed25519' cannot be loaded for pw-SECRET-42", ['pw-SECRET-42']),
+    ).rejects.toSatisfy((error: { message: string; detail?: string }) => {
+      return (
+        error.message.includes("doesn't have the client_ed25519 authentication plugin this account uses.") &&
+        !error.message.includes('MySQL 9') &&
+        !JSON.stringify(error).includes('SECRET') &&
+        (error.detail ?? '').includes('***')
+      );
+    });
+    // A quote or other text in the plugin's place is not a plugin name.
+    await expect(failing("Authentication plugin 'x' y' cannot be loaded")).rejects.toMatchObject({
+      message: `${process.execPath} failed (exit code 2)`,
     });
   });
 

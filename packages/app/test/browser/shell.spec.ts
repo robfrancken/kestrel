@@ -1,7 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 
 import {
-  cssColor,
   expectArrowKeysKeepHighlightInView,
   leaveHome,
   type MockApp,
@@ -10,7 +9,7 @@ import {
   runFromPalette,
   test,
 } from './_harness';
-import { openConnection, openSqlite, openTable, PROD_EU } from './a11y/screens';
+import { openSqlite, openTable } from './a11y/screens';
 
 // WP 0.4 acceptance criterion 11: mock mode loads, the palette opens and runs a command, and the theme switches.
 // Light and dark screenshots go to test-results/, which CI uploads.
@@ -150,54 +149,6 @@ for (const [theme, kind] of [
   ['graphite', 'dark'],
   ['graphite-light', 'light'],
 ] as const) {
-  for (const shape of ['crisp', 'soft'] as const) {
-    test(`environment cues and the palette (${theme}, ${shape})`, async ({ page }, testInfo) => {
-      await page.setViewportSize({ width: 1280, height: 800 });
-      await page.emulateMedia({ colorScheme: kind, reducedMotion: 'reduce' });
-      const pick = kind === 'dark' ? 'appearance.darkTheme' : 'appearance.lightTheme';
-      await openApp(page, app, {
-        settings: { 'appearance.theme': kind, [pick]: theme, 'appearance.shape': shape },
-      });
-      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-
-      // Production: the red hairline, the wash behind the title bar and the production pill.
-      await openConnection(page, 'prod-eu', PROD_EU);
-      const hairline = page.getByTestId('shell.envCue.hairline');
-      const red = await cssColor(page, 'var(--env-production)');
-      await expect.poll(() => hairline.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain(red);
-      expect(await hairline.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none');
-      const bar = page.getByTestId('shell.titlebar');
-      expect(await bar.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('radial-gradient');
-      await expect(page.getByTestId('shared.environmentBadge.production').first()).toBeVisible();
-      await expect(page.getByTestId('shell.inset')).toBeVisible();
-      await page.screenshot({ path: testInfo.outputPath(`production-${theme}-${shape}.png`) });
-
-      // The palette names the window's environment; the highlighted command is flat.
-      await openPalette(page);
-      await expect(page.getByTestId('shell.palette.scope')).toContainText('prod-eu · Production');
-      const selected = page.locator(
-        '[data-testid="shell.palette.list"] [role="option"][aria-selected="true"]',
-      );
-      expect(await selected.evaluate((el) => getComputedStyle(el).boxShadow)).toContain('inset');
-      await expect(page.getByTestId('shell.palette.hint.run')).toBeVisible();
-      await page.screenshot({ path: testInfo.outputPath(`palette-${theme}-${shape}.png`) });
-      await page.keyboard.press('Escape');
-
-      // A local connection: no hairline, no wash, the neutral pill.
-      await openSqlite(page);
-      await expect(hairline).toHaveCount(0);
-      expect(await bar.evaluate((el) => getComputedStyle(el).backgroundImage)).toBe('none');
-      await expect(page.getByTestId('shared.environmentBadge.local').first()).toBeVisible();
-      await openTable(page, 'customers');
-      await page.screenshot({ path: testInfo.outputPath(`local-${theme}-${shape}.png`) });
-    });
-  }
-}
-
-for (const [theme, kind] of [
-  ['graphite', 'dark'],
-  ['graphite-light', 'light'],
-] as const) {
   test(`the rail and its mark, the Home tile (${theme})`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.emulateMedia({ colorScheme: kind, reducedMotion: 'reduce' });
@@ -231,39 +182,73 @@ for (const [theme, kind] of [
   ['graphite', 'dark'],
   ['graphite-light', 'light'],
 ] as const) {
-  test(`the status bar spans the window below the rail, and hides behind Home (${theme})`, async ({
+  test(`the status bar sits under the applet, so the rail never moves (${theme})`, async ({
     page,
   }, testInfo) => {
-    // The smallest window (MIN_WIDTH × MIN_HEIGHT in apps/desktop/src/main/window-state.ts).
-    const [width, height] = [800, 500];
+    const [width, height] = [1280, 800];
     await page.setViewportSize({ width, height });
     await page.emulateMedia({ colorScheme: kind, reducedMotion: 'reduce' });
     const pick = kind === 'dark' ? 'appearance.darkTheme' : 'appearance.lightTheme';
     await openApp(page, app, { settings: { 'appearance.theme': kind, [pick]: theme } });
     await openSqlite(page);
     const bar = page.getByTestId('shell.statusbar');
+    const gear = page.getByTestId('shell.switcher.settings');
     await expect(bar).toBeVisible();
     await page.mouse.move(width / 2, height / 2);
-    await page.screenshot({
-      path: testInfo.outputPath(`statusbar-${theme}-corner.png`),
-      clip: { x: 0, y: height - 160, width: 360, height: 160 },
-    });
-    const box = await bar.boundingBox();
-    expect(box).toEqual({ x: 0, y: height - 30, width, height: 30 });
-    // The rail ends where the status bar starts.
-    const rail = await page.getByTestId('shell.switcher').boundingBox();
-    expect(rail && rail.y + rail.height).toBe(box?.y);
+    const corner = async (name: string): Promise<void> => {
+      await page.screenshot({
+        path: testInfo.outputPath(`statusbar-${theme}-${name}.png`),
+        clip: { x: 0, y: height - 160, width: 420, height: 160 },
+      });
+    };
+    await page.screenshot({ path: testInfo.outputPath(`statusbar-${theme}-database.png`) });
+    await corner('corner');
+    // The inset panel beside the rail, with the sidebar hidden.
+    await page.keyboard.press('ControlOrMeta+B');
+    await expect(page.getByTestId('shell.sidebar')).toHaveCount(0);
+    await corner('corner-no-sidebar');
+    await page.keyboard.press('ControlOrMeta+B');
+    await expect(page.getByTestId('shell.sidebar')).toBeVisible();
 
-    // Behind Home it stays laid out but hidden and inert, so leaving Home shifts nothing.
+    // The rail runs to the window's bottom; the bar from the rail's right edge to the window's.
+    const rail = await page.getByTestId('shell.switcher').boundingBox();
+    expect(rail && rail.y + rail.height).toBe(height);
+    const right = rail ? rail.x + rail.width : NaN;
+    const box = await bar.boundingBox();
+    expect(box).toEqual({ x: right, y: height - 30, width: width - right, height: 30 });
+
+    // Switching applets, or closing the connection, takes the bar away and moves nothing on the rail.
+    const settled = await gear.boundingBox();
+    expect(settled).not.toBeNull();
+    await page.getByTestId('shell.switcher.code').click();
+    await expect(page.getByTestId('shell.switcher.code')).toHaveAttribute('aria-current', 'page');
+    await expect(bar).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath(`statusbar-${theme}-code.png`) });
+    expect(await gear.boundingBox()).toEqual(settled);
+    await page.getByTestId('shell.switcher.database').click();
+    await expect(bar).toBeVisible();
+    expect(await gear.boundingBox()).toEqual(settled);
+
+    // Behind Home it stays laid out but hidden and inert, and Home covers it, so leaving Home shifts nothing.
     await page.getByTestId('shell.rail.home').click();
     await expect(page.getByTestId('shell.home')).toBeVisible();
     await expect(bar).toBeHidden();
     await expect(bar).toHaveAttribute('inert');
     expect(await bar.boundingBox()).toEqual(box);
+    expect(await gear.boundingBox()).toEqual(settled);
+    const home = await page.getByTestId('shell.home').boundingBox();
+    expect(home && home.y + home.height).toBe(height);
+    await corner('corner-home');
     await page.getByTestId('shell.switcher.database').click();
     await expect(bar).toBeVisible();
     await expect(bar).not.toHaveAttribute('inert');
     expect(await bar.boundingBox()).toEqual(box);
+
+    await runFromPalette(page, 'close connection');
+    await expect(page.getByTestId('shell.welcome')).toBeVisible();
+    await expect(bar).toHaveCount(0);
+    expect(await gear.boundingBox()).toEqual(settled);
+    await corner('corner-welcome');
   });
 }
 

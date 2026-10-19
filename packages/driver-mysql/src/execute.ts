@@ -18,18 +18,43 @@ import { toCellValue } from './values';
  */
 export const maySetSqlMode = (sql: string): boolean => /\b(sql_mode|execute)\b/i.test(sql);
 
-/** Reads the server facts again; when that fails, sql_mode is unknown and read as the escaping mode, the safe one. */
+/** How long reading the server facts again may take: after a cancel the connection can stay busy for a while. */
+export const SERVER_REREAD_TIMEOUT_MS = 3000;
+
+/**
+ * Reads the server facts again; when that fails or takes longer than SERVER_REREAD_TIMEOUT_MS, sql_mode is unknown
+ * and read as the escaping mode, the safe one. A read that answers late still puts in the facts it read.
+ */
 async function readServerAgain(session: MysqlSession): Promise<void> {
-  await session.readServer().catch(() => {
+  const unknown = (): void => {
     session.server = { ...session.server, sqlMode: '' };
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<void>((resolve) => {
+    timer = setTimeout(() => {
+      unknown();
+      resolve();
+    }, SERVER_REREAD_TIMEOUT_MS);
   });
+  await Promise.race([session.readServer().catch(unknown), timedOut]);
+  clearTimeout(timer);
 }
 
-export function executeStatement(
+export async function executeStatement(
   session: MysqlSession,
   sql: string,
   opts: ExecuteOptions,
 ): Promise<ExecuteResult> {
+  try {
+    return await streamStatement(session, sql, opts);
+  } finally {
+    // However the statement ended: a SET that completes as the user cancels, or a batch that fails after changing
+    // sql_mode, still leaves the session in the new mode (ROB-100).
+    if (maySetSqlMode(sql)) await readServerAgain(session);
+  }
+}
+
+function streamStatement(session: MysqlSession, sql: string, opts: ExecuteOptions): Promise<ExecuteResult> {
   const { connection } = session;
   return new Promise<ExecuteResult>((resolve, reject) => {
     let fields: ColumnField[] | null = null;
@@ -112,7 +137,6 @@ export function executeStatement(
             if (typeof message === 'string') opts.onNotice(message);
           }
         }
-        if (maySetSqlMode(sql)) await readServerAgain(session);
         const insertId = header ? Number(header.insertId) : 0;
         return {
           returnedRows,

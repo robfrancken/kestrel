@@ -248,6 +248,20 @@ describe.skipIf(!phpPresent)('the loader levels', () => {
     expect(actual).toEqual(expected);
   });
 
+  it('refuses two-phase commit on Postgres, which would detach the run’s transaction, and allows PREPARE … AS', async () => {
+    const { actual, expected } = await blocked([
+      ["PREPARE TRANSACTION 'g'", 'pgsql', 'PREPARE TRANSACTION'],
+      ["prepare /* x */ transaction 'g'", 'pgsql', 'PREPARE TRANSACTION'],
+      ["SELECT 1; PREPARE TRANSACTION 'g'", 'pgsql', 'PREPARE TRANSACTION'],
+      ["COMMIT PREPARED 'g'", 'pgsql', 'COMMIT'],
+      ["ROLLBACK PREPARED 'g'", 'pgsql', 'ROLLBACK'],
+      ['PREPARE q AS SELECT 1', 'pgsql', null],
+      ['PREPARE q (int) AS SELECT $1', 'pgsql', null],
+      ["PREPARE s FROM 'SELECT 1'", 'mysql', 'PREPARE'],
+    ]);
+    expect(actual).toEqual(expected);
+  });
+
   it('reads quoted names like words, and refuses resetting the read-only settings on Postgres', async () => {
     const { actual, expected } = await blocked([
       ['SET "transaction_read_only" = off', 'pgsql', 'SET TRANSACTION_READ_ONLY'],

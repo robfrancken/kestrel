@@ -1,11 +1,13 @@
 import path from 'node:path';
 
 import type { ExportFormat, ExportOptions, ExportSource } from '@suite/contracts';
+import type { Dialect } from '@suite/driver-api';
 
 import type { CoreServices, JobHandle, OriginPort } from '#core/services';
-import { ensureOpen, plural, throwIfCancelled } from '../common';
+import { ensureOpen, plural, portableDialect, throwIfCancelled } from '../common';
 import { requireFolder } from '../io';
-import { dialectFor, resolveSource, type ExportUnit } from './sources';
+import { mysqlScriptFrame } from './mysql';
+import { resolveSource, type ExportUnit } from './sources';
 import { createExportFormatter, createTempFileWriter, EXTENSIONS } from './writer';
 
 // transfer.export (spec 02 §5.19, WP 2.5 item 2): rows stream from the source through a formatter into a temporary
@@ -64,22 +66,30 @@ function connectionsOf(source: ExportSource): string[] {
   }
 }
 
-/** Writes one unit to `filePath`; returns the rows written. */
+/** The session set-up a SQL file written in `dialect` starts with, and its end; none for other files. */
+function scriptFrame(dialect: Dialect | undefined, nl: string): { header: string; footer: string } {
+  const mysql = dialect?.sqlToolsDialect === 'mysql' || dialect?.sqlToolsDialect === 'mariadb';
+  return mysql ? mysqlScriptFrame(nl) : { header: '', footer: '' };
+}
+
+/** Writes one unit to `filePath`, SQL in `dialect`; returns the rows written. */
 async function exportUnit(
-  services: CoreServices,
   unit: ExportUnit,
+  dialect: Dialect | undefined,
   params: ExportParams,
   filePath: string,
   job: JobHandle,
   progress: { done: number; total: number | null },
 ): Promise<number> {
+  const nl = params.options.lineEnding === 'crlf' ? '\r\n' : '\n';
+  const frame = scriptFrame(dialect, nl);
   const writer = await createTempFileWriter(filePath);
   let rows = 0;
   try {
     let formatter: ReturnType<typeof createExportFormatter> | null = null;
+    await writer.write(frame.header);
     await unit.feed(job, {
       columns: async (names) => {
-        const dialect = dialectFor(services, unit);
         formatter = createExportFormatter(params.format, params.options, {
           columns: names,
           tableName: unit.tableName,
@@ -87,10 +97,8 @@ async function exportUnit(
         });
         if (params.format === 'sql' && params.options.sqlIncludeCreate) {
           const ddl = (await unit.ddl())?.trim();
-          if (ddl) {
-            const nl = params.options.lineEnding === 'crlf' ? '\r\n' : '\n';
+          if (ddl)
             await writer.write(`${ddl.endsWith(';') ? ddl : `${ddl};`}${nl}${nl}`.replace(/\r?\n/g, nl));
-          }
         }
         await writer.write(formatter.begin());
       },
@@ -107,6 +115,7 @@ async function exportUnit(
       formatter ??
       createExportFormatter(params.format, params.options, { columns: [], tableName: unit.tableName });
     await writer.write(formatter ? finalFormatter.end() : finalFormatter.begin() + finalFormatter.end());
+    await writer.write(frame.footer);
     await writer.commit();
     progress.done += rows;
     return rows;
@@ -127,6 +136,10 @@ export async function startExport(
   await requireFolder(several ? filePath : path.dirname(filePath));
   for (const connectionId of connectionsOf(source)) await ensureOpen(services, connectionId, origin);
   const units = await resolveSource(services, source);
+  // SQL is written for the connection its rows came from: one that isn't known is refused now (ROB-107).
+  const dialects = units.map((unit) =>
+    params.format === 'sql' ? portableDialect(services, unit.connectionId) : undefined,
+  );
   const targets =
     source.kind === 'tables'
       ? exportFileNames(source.refs, EXTENSIONS[params.format]).map((name) => path.join(filePath, name))
@@ -143,7 +156,7 @@ export async function startExport(
     job.progress({ processed: 0, total, unit: 'rows' });
     for (const [i, unit] of units.entries()) {
       throwIfCancelled(job.signal);
-      await exportUnit(services, unit, params, targets[i] ?? filePath, job, progress);
+      await exportUnit(unit, dialects[i], params, targets[i] ?? filePath, job, progress);
     }
     const what = plural(progress.done, 'row');
     return several

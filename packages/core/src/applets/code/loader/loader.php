@@ -853,6 +853,13 @@ final class Statement
                     return 'START TRANSACTION';
                 }
                 break;
+            case 'PREPARE':
+                // Postgres two-phase commit: the run's transaction is prepared to commit later and leaves the
+                // session. COMMIT PREPARED and ROLLBACK PREPARED are refused as COMMIT and ROLLBACK.
+                if ($word(1) === 'TRANSACTION') {
+                    return 'PREPARE TRANSACTION';
+                }
+                break;
             case 'ROLLBACK':
                 $to = $word(1) === 'TO' || (\in_array($word(1), ['WORK', 'TRANSACTION'], true) && $word(2) === 'TO');
                 return $to ? null : $detail();

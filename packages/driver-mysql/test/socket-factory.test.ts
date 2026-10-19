@@ -71,3 +71,39 @@ describe('connectMysql and socketFactory', () => {
     expect(socketFactory).not.toHaveBeenCalled();
   });
 });
+
+// A character set whose multi-byte characters can end in 0x5C (`\`) breaks the escaping of quotes. mysql2 sends
+// options.charset in the handshake, so the driver refuses one before it opens a socket, as the startup rule refuses
+// SET NAMES.
+describe('connectMysql and the character set', () => {
+  it.each(['gbk', 'SJIS', 'cp932', 'big5_chinese_ci', 'GB18030'])(
+    'refuses %s before connecting',
+    async (charset) => {
+      const socketFactory = vi.fn(() => new net.Socket());
+      await expect(
+        connectMysql(params({ options: { charset }, socketFactory }), new AbortController().signal, 'mysql'),
+      ).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        message:
+          "The character set can't be big5, cp932, gb18030, gbk or sjis: they break the escaping of quotes",
+      });
+      expect(socketFactory).not.toHaveBeenCalled();
+    },
+  );
+
+  it('connects with any other character set', async () => {
+    const socketFactory = vi.fn(() => {
+      const socket = new net.Socket();
+      socket.connect = () => socket.destroy(suiteError('EGRESS_DENIED', 'blocked'));
+      return socket;
+    });
+    await expect(
+      connectMysql(
+        params({ options: { charset: 'latin1' }, socketFactory }),
+        new AbortController().signal,
+        'mysql',
+      ),
+    ).rejects.toMatchObject({ code: 'EGRESS_DENIED' });
+    expect(socketFactory).toHaveBeenCalledTimes(1);
+  });
+});

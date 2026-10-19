@@ -71,6 +71,8 @@ const REFUSALS: Partial<Record<StartupProblemReason, string>> = {
   executableComment: "Startup SQL can't contain executable comments (/*! … */ or /*M! … */)",
   backslash:
     "Startup SQL can't contain a backslash on this engine: the server's settings decide whether it escapes a quote",
+  unsafeCharset:
+    "Startup SQL can't set a character set that breaks the escaping of quotes (big5, cp932, gb18030, gbk or sjis), or one it can't read as a name",
 };
 
 const tooLarge = (): SuiteErrorException =>

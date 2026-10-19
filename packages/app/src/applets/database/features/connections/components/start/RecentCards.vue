@@ -37,8 +37,8 @@ const cards = computed(() =>
       ),
       opened: t('connections.recent.opened', {
         age: homeAge(connection.lastUsedAt ?? '', now.value, 'long', {
-          now: t('shell.home.age.now'),
-          yesterday: t('shell.home.age.yesterday'),
+          now: t('shell.home.age.inSentence.now'),
+          yesterday: t('shell.home.age.inSentence.yesterday'),
         }),
       }),
     })),

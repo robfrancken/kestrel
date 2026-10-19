@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 
 import {
   suiteError,
@@ -185,8 +186,15 @@ export async function startImportCsv(
     { connectionId: plan.connectionId, title: `Import ${path.basename(filePath)}`, origin },
     async (job) => {
       const session = await jobSession(services, plan.connectionId, job, plan.database);
-      // The DDL the gate saw, written again as the job's session reads literals (ROB-96).
-      for (const sql of createSql(session.dialect(), plan.table)) await session.execute(sql, run(job.signal));
+      // The DDL the gate saw, written again as the job's session reads literals (ROB-96). When that session reads
+      // them differently from meta, the gate never saw the text that would run, so nothing runs (ROB-100).
+      const create = createSql(session.dialect(), plan.table);
+      if (!isDeepStrictEqual(create, plan.create))
+        throw suiteError('QUERY_ERROR', "The connection's settings changed after the import was checked", {
+          hint: 'Start the import again.',
+          retryable: true,
+        });
+      for (const sql of create) await session.execute(sql, run(job.signal));
       if (plan.create.length > 0) runtimeInternals(services).invalidate(plan.connectionId);
       return importRows(services, session, plan, prefix, params, layout.header, width, job);
     },

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 
 import {
   suiteError,
@@ -254,20 +255,39 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
     }
   };
 
-  /** Runs one statement through the driver, counting rows for its console entry. */
-  const run = (sql: string, opts: ExecuteOptions & { origin: SafetyOrigin }): Promise<ExecuteResult> => {
+  /**
+   * Runs one statement through the driver, counting rows for its console entry. `writtenFor` is the server facts the
+   * statement was queued with: the app writes its SQL from dialect() just before, so when a reconnect or an earlier
+   * statement has changed them (MySQL's sql_mode), the app's SQL isn't run on facts it wasn't written for (ROB-100).
+   * They are compared by value: a reconnect brings a new, usually equal, copy.
+   */
+  const run = (
+    sql: string,
+    opts: ExecuteOptions & { origin: SafetyOrigin },
+    writtenFor: ServerInfo,
+  ): Promise<ExecuteResult> => {
     let rowCount = 0;
     return timed(
       sql,
       opts.origin,
-      () =>
-        driver.execute(sql, {
+      () => {
+        if (opts.origin === 'app' && !isDeepStrictEqual(driver.server, writtenFor))
+          throw suiteError(
+            'QUERY_ERROR',
+            "The session's settings changed before the statement ran, so it wasn't run",
+            {
+              hint: 'Try again.',
+              retryable: true,
+            },
+          );
+        return driver.execute(sql, {
           ...opts,
           onRows: (rows) => {
             rowCount += rows.length;
             return opts.onRows(rows);
           },
-        } satisfies ExecuteOptions),
+        } satisfies ExecuteOptions);
+      },
       (result: ExecuteResult) => ({
         rowCount: result.returnedRows ? rowCount : null,
         rowsAffected: result.rowsAffected,
@@ -289,7 +309,14 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
     },
 
     execute(sql, opts) {
-      return enqueue(() => run(sql, opts));
+      // The facts as the statement is queued, not as its caller took dialect(): app callers await the safety gate in
+      // between (table/page.ts, table/count.ts, transfer/export/sources.ts). That gap is safe. App SQL runs on a job
+      // session, which nothing else uses, or on `browse`, which runs only app reads, and no read changes sql_mode.
+      // What's left is a reconnect by a statement queued earlier on `browse` just as the server's global sql_mode
+      // changed; the statement is then still the one read the gate passed, as the driver sends one statement per
+      // call, so a literal read differently can change the rows it returns, never what it does (ROB-107).
+      const writtenFor = driver.server;
+      return enqueue(() => run(sql, opts, writtenFor));
     },
 
     dialect() {
@@ -396,13 +423,18 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
         // Checked when its turn comes: the transaction state is only known once earlier statements finished.
         await enqueue(async () => {
           if (!driver.isAlive() || !inTransaction(driver.transactionState())) return;
-          await run(transaction === 'commit' ? 'COMMIT' : 'ROLLBACK', {
-            origin: 'app',
-            signal: new AbortController().signal,
-            batchSize: 1,
-            onColumns: () => undefined,
-            onRows: () => Promise.resolve(),
-          });
+          // COMMIT and ROLLBACK read the same on any server facts: written for the ones the session has now.
+          await run(
+            transaction === 'commit' ? 'COMMIT' : 'ROLLBACK',
+            {
+              origin: 'app',
+              signal: new AbortController().signal,
+              batchSize: 1,
+              onColumns: () => undefined,
+              onRows: () => Promise.resolve(),
+            },
+            driver.server,
+          );
         }).catch(() => undefined);
       }
       // A running statement is not waited for: closing the driver ends it (the server rolls back what it had).

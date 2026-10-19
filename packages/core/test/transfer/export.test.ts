@@ -8,12 +8,67 @@ import { describe, expect, it, vi } from 'vitest';
 import { exportFileNames, startExport } from '#core/transfer/export/export';
 import { resolveSource } from '#core/transfer/export/sources';
 import { createExportFormatter, createTempFileWriter } from '#core/transfer/export/writer';
+import { connectionConfig } from '../runtime/fakes';
 import { setupTransfer } from './setup';
 
 // Exports (WP 2.5 item 2, acceptance criterion 1): every format against golden files, every source kind, and the
 // temporary-file discipline.
 
 const COLUMNS = ['id', 'value'];
+
+type Transfer = ReturnType<typeof setupTransfer>;
+
+/** A string that breaks out of a MySQL literal whose quotes are only doubled (ROB-107). */
+const HOSTILE = "x\\'); DROP TABLE t; -- ";
+const hex = (text: string): string => Buffer.from(text).toString('hex');
+
+/** A complete result of `id` and `label` holding `rows`, from connection `my` on `engine`, or from none (null). */
+async function labelResult(
+  t: Transfer,
+  engine: 'mysql' | 'mariadb' | null,
+  rows: CellValue[][],
+): Promise<string> {
+  if (engine) t.core.services.store.connections.save(connectionConfig({ id: 'my', engine, port: 3306 }));
+  const writer = t.core.services.results.create({
+    columns: [
+      { name: 'id', typeName: 'int', kind: 'number', nullable: false, source: null },
+      { name: 'label', typeName: 'varchar', kind: 'text', nullable: true, source: null },
+    ],
+    runId: null,
+    statementIndex: null,
+    origin: t.origin,
+    ...(engine ? { connectionId: 'my' } : {}),
+  });
+  await writer.append(rows);
+  writer.complete({ truncated: false });
+  return writer.id;
+}
+
+/** The file a SQL export of result `resultId` writes. */
+async function exportResult(t: Transfer, resultId: string, options: ExportOptions): Promise<string> {
+  const filePath = path.join(t.dir, 'r.sql');
+  const { jobId } = await startExport(
+    t.core.services,
+    { source: { kind: 'result', resultId }, format: 'sql', options, filePath },
+    t.origin,
+  );
+  expect((await t.finished(jobId)).status).toBe('ok');
+  return readFileSync(filePath, 'utf8');
+}
+
+/** What a MySQL or MariaDB SQL export starts and ends with (ROB-107). */
+const MYSQL_HEADER =
+  'SET @OLD_CHARACTER_SET_CLIENT = @@CHARACTER_SET_CLIENT;\n' +
+  'SET @OLD_CHARACTER_SET_RESULTS = @@CHARACTER_SET_RESULTS;\n' +
+  'SET @OLD_COLLATION_CONNECTION = @@COLLATION_CONNECTION;\n' +
+  'SET NAMES utf8mb4;\n' +
+  'SET @OLD_SQL_MODE = @@SQL_MODE;\n' +
+  "SET SQL_MODE = 'NO_AUTO_VALUE_ON_ZERO';\n\n";
+const MYSQL_FOOTER =
+  '\nSET SQL_MODE = @OLD_SQL_MODE;\n' +
+  'SET CHARACTER_SET_CLIENT = @OLD_CHARACTER_SET_CLIENT;\n' +
+  'SET CHARACTER_SET_RESULTS = @OLD_CHARACTER_SET_RESULTS;\n' +
+  'SET COLLATION_CONNECTION = @OLD_COLLATION_CONNECTION;\n';
 
 /** One row per CellValue kind (spec 02 §2.5), keyed by the kind's name. */
 const SAMPLES: [string, CellValue][] = [
@@ -301,6 +356,103 @@ describe('startExport sources', () => {
     ]);
     expect(iterate).toHaveBeenCalled();
     expect(t.core.services.jobs.list()[0]).toMatchObject({ processed: 2, total: 2 });
+  });
+
+  it("passes each table's SELECT, as the job's session writes it, through the gate", async () => {
+    const t = setupTransfer({ init: PEOPLE });
+    const check = vi.spyOn(t.core.services.safety, 'check');
+    const { jobId } = await startExport(
+      t.core.services,
+      {
+        source: { kind: 'tables', refs: [ref('people'), ref('pets')] },
+        format: 'csv',
+        options: {},
+        filePath: t.dir,
+      },
+      t.origin,
+    );
+    expect((await t.finished(jobId)).status).toBe('ok');
+    const gated = check.mock.calls.map(([input]) => input);
+    expect(gated).toEqual([
+      expect.objectContaining({
+        connectionId: 'conn-1',
+        sessionKey: `job:${jobId}`,
+        origin: 'app',
+        statements: [expect.objectContaining({ sql: expect.stringMatching(/^SELECT .* FROM "people"/) })],
+      }),
+      expect.objectContaining({
+        sessionKey: `job:${jobId}`,
+        statements: [expect.objectContaining({ sql: expect.stringMatching(/^SELECT .* FROM "pets"/) })],
+      }),
+    ]);
+  });
+
+  it("writes a MySQL table's rows with literals that read the same under every sql_mode", async () => {
+    // ROB-100: the file runs in another session or client, whatever NO_BACKSLASH_ESCAPES the connection has.
+    const t = setupTransfer();
+    const resultId = await labelResult(t, 'mysql', [
+      [1, HOSTILE],
+      [2, "it's"],
+    ]);
+    t.core.services.results.setEditable(resultId, {
+      table: { connectionId: 'my', database: 'db', schema: null, name: 't', kind: 'table' },
+      keyColumns: ['id'],
+    });
+    expect(await exportResult(t, resultId, { sqlRowsPerInsert: 1 })).toBe(
+      MYSQL_HEADER +
+        `INSERT INTO \`t\` (\`id\`, \`label\`) VALUES (1, _utf8mb4 X'${hex(HOSTILE)}');\n` +
+        "INSERT INTO `t` (`id`, `label`) VALUES (2, 'it''s');\n" +
+        MYSQL_FOOTER,
+    );
+  });
+
+  // ROB-107: a result that isn't editable (a join, any result of a read-only connection) is written for the
+  // connection it came from, and a MySQL file sets up the session that reads it: SHOW CREATE output and its own
+  // literals read as they were written only without NO_BACKSLASH_ESCAPES and ANSI_QUOTES.
+  it.each(['mysql', 'mariadb'] as const)(
+    'writes a %s result that is not editable in the engine quoting, inside a session set-up',
+    async (engine) => {
+      const t = setupTransfer();
+      const resultId = await labelResult(t, engine, [
+        [1, HOSTILE],
+        [2, 'emoji 😀'],
+      ]);
+      t.core.services.results.setEditable(resultId, null, 'multipleTables');
+      expect(await exportResult(t, resultId, { sqlRowsPerInsert: 1, lineEnding: 'crlf' })).toBe(
+        (
+          MYSQL_HEADER +
+          `INSERT INTO \`result\` (\`id\`, \`label\`) VALUES (1, _utf8mb4 X'${hex(HOSTILE)}');\n` +
+          "INSERT INTO `result` (`id`, `label`) VALUES (2, 'emoji 😀');\n" +
+          MYSQL_FOOTER
+        ).replaceAll('\n', '\r\n'),
+      );
+    },
+  );
+
+  it('refuses a SQL export of a result whose connection is not known before the job starts', async () => {
+    const t = setupTransfer();
+    const resultId = await labelResult(t, null, [[1, 'a']]);
+    await expect(
+      startExport(
+        t.core.services,
+        {
+          source: { kind: 'result', resultId },
+          format: 'sql',
+          options: {},
+          filePath: path.join(t.dir, 'r.sql'),
+        },
+        t.origin,
+      ),
+    ).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+    expect(t.core.services.jobs.list()).toEqual([]);
+    const csv = path.join(t.dir, 'r.csv');
+    const { jobId } = await startExport(
+      t.core.services,
+      { source: { kind: 'result', resultId }, format: 'csv', options: { header: false }, filePath: csv },
+      t.origin,
+    );
+    expect((await t.finished(jobId)).status).toBe('ok');
+    expect(readFileSync(csv, 'utf8')).toBe('1,a\n');
   });
 
   it('removes the temporary file when the export fails', async () => {
