@@ -62,37 +62,46 @@ const pathOf = (platform: NodeJS.Platform) => (platform === 'win32' ? path.win32
 const foldsCase = (platform: NodeJS.Platform): boolean => platform === 'darwin' || platform === 'win32';
 
 /**
- * The remote host a path names, lower-cased: on Windows a UNC path in any spelling (`\\host\share`, `//host/share`,
- * `\\?\UNC\host\share`, `\\.\UNC\host\share`), elsewhere the automounter's `/net/<host>`. Null for a local path.
+ * Where a path's disk access goes when that isn't a local folder, as a key, judged on `path.resolve(file)`: the text the
+ * disk access uses (review of #106: `\\?\C:\..\UNC\host` and `/tmp/../net/host` resolve into remote paths). On
+ * Windows `unc:<host>` for a UNC path in any spelling, and `device:<folder>` for any other `\\?\` or `\\.\` path
+ * but a drive's (GLOBALROOT, Global, a volume, a device: MUP can route those to a share too), which only a grant in
+ * that very folder shares. Elsewhere `net:<host>` under the automounter's /net, case-folded where the file system
+ * folds case. Null for a local path.
  */
-export function remoteHost(file: string, platform: NodeJS.Platform = process.platform): string | null {
+export function remoteLocation(file: string, platform: NodeJS.Platform = process.platform): string | null {
+  const resolved = pathOf(platform).resolve(file);
   if (platform === 'win32') {
-    const slashed = file.replace(/\//g, '\\');
-    const host = (/^\\\\[?.]\\UNC\\([^\\]+)/i.exec(slashed) ?? /^\\\\(?![?.]\\)([^\\]+)/.exec(slashed))?.[1];
-    return host?.toLowerCase() ?? null;
+    const host = (/^\\\\[?.]\\UNC\\([^\\]+)/i.exec(resolved) ??
+      /^\\\\(?![?.]\\)([^\\]+)/.exec(resolved))?.[1];
+    if (host !== undefined) return `unc:${host.toLowerCase()}`;
+    const device = /^\\\\[?.]\\/.test(resolved) && !/^\\\\[?.]\\[a-z]:(\\|$)/i.test(resolved);
+    return device ? `device:${path.win32.dirname(resolved).toLowerCase()}` : null;
   }
-  return /^\/net\/([^/]+)/.exec(file)?.[1]?.toLowerCase() ?? null;
+  const host = (foldsCase(platform) ? /^\/net\/([^/]+)/i : /^\/net\/([^/]+)/).exec(resolved)?.[1];
+  return host === undefined ? null : `net:${host.toLowerCase()}`;
 }
 
 /**
- * Whether one of `grants` could match `input`, judged from the text alone (review of #102): one has its file name
- * (folded where the platform folds case), and for a remote path also its host. The checks after this resolve the path
- * on the disk, so a path no grant could match never makes the core reach an SMB share (on Windows that sends the
- * user's NTLM hash) or mount an automounted folder.
+ * Whether one of `grants` could match `input`, judged from the text alone (review of #102), as `path.resolve` leaves
+ * it, since that is what the disk access uses: one has its file name (folded where the platform folds case), and for a
+ * remote path (remoteLocation) also its location. The checks after this resolve the path on the disk, so a path no
+ * grant could match never makes the core reach an SMB share (on Windows that sends the user's NTLM hash) or mount an
+ * automounted folder.
  */
 export function couldMatch(
   input: string,
   grants: readonly GrantText[],
   platform: NodeJS.Platform = process.platform,
 ): boolean {
+  const paths = pathOf(platform);
   const fold = (text: string): string => (foldsCase(platform) ? text.toLowerCase() : text);
-  const name = fold(pathOf(platform).basename(input));
-  const host = remoteHost(input, platform);
+  const name = fold(paths.basename(paths.resolve(input)));
+  const remote = remoteLocation(input, platform);
   return grants.some((grant) =>
     [grant.path, ...(grant.chosen === undefined ? [] : [grant.chosen])].some(
       (text) =>
-        fold(pathOf(platform).basename(text)) === name &&
-        (host === null || remoteHost(text, platform) === host),
+        fold(paths.basename(text)) === name && (remote === null || remoteLocation(text, platform) === remote),
     ),
   );
 }
@@ -162,7 +171,9 @@ export function createSqlFileGrants(deps: {
   let chosenNow: GrantText[] = [];
   const fits = (input: string): boolean => {
     const since = cutoff();
-    const stored = grants.named(path.basename(input)).filter((grant) => grant.openedAt >= since);
+    const stored = grants
+      .named(path.basename(path.resolve(input)))
+      .filter((grant) => grant.openedAt >= since);
     return couldMatch(input, [...stored, ...chosenNow]);
   };
 

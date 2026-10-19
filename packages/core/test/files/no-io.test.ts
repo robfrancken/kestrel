@@ -6,7 +6,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createSqlFiles, type SqlFiles } from '#core/files';
-import { couldMatch, remoteHost } from '#core/files/grants';
+import { couldMatch, remoteLocation } from '#core/files/grants';
 import { createPathGrants, type PathGrants } from '#core/files/path-grants';
 import { silentLogger } from '#core/server/logger';
 import type { CorePaths } from '#core/services';
@@ -103,31 +103,73 @@ describe('couldMatch: the text a grant has to share', () => {
     expect(couldMatch('/q/link.csv', [grant('/w/target.csv', '/q/link.csv')], 'linux')).toBe(true);
   });
 
-  it('on Windows, the host of a UNC path, in every spelling', () => {
+  // Review of #106: the check reads the text the disk access uses (path.resolve), and on Windows every \\?\ or \\.\
+  // path but a drive's counts as remote.
+  it('on Windows, every remote spelling, judged as path.resolve leaves it, without touching the disk', () => {
     const local = [grant('C:\\Users\\me\\people.csv')];
-    for (const input of [
+    const unc = [
       '\\\\evil.example\\s\\people.csv',
       '//evil.example/s/people.csv',
       '\\\\?\\UNC\\evil.example\\s\\people.csv',
       '\\\\.\\UNC\\evil.example\\s\\people.csv',
-    ]) {
-      expect(remoteHost(input, 'win32'), input).toBe('evil.example');
+      '\\\\?\\unc\\EVIL.example\\s\\people.csv',
+      '\\\\?\\C:\\..\\UNC\\evil.example\\s\\people.csv',
+    ];
+    for (const input of unc) {
+      expect(remoteLocation(input, 'win32'), input).toBe('unc:evil.example');
       expect(couldMatch(input, local, 'win32'), input).toBe(false);
     }
+    for (const input of [
+      '\\\\?\\GLOBALROOT\\Device\\Mup\\evil.example\\s\\people.csv',
+      '\\\\.\\GLOBALROOT\\Device\\Mup\\evil.example\\s\\people.csv',
+      '\\\\?\\Global\\UNC\\evil.example\\s\\people.csv',
+      '\\\\?\\Volume{1234}\\x\\people.csv',
+      '\\\\.\\pipe\\people.csv',
+    ]) {
+      expect(remoteLocation(input, 'win32'), input).toMatch(/^device:/);
+      expect(couldMatch(input, local, 'win32'), input).toBe(false);
+    }
+    expect(touched()).toBe(0);
+  });
+
+  it('on Windows, a remote path matches only a grant on the same host, or in the same device folder', () => {
     const share = [grant('\\\\NAS\\data\\people.csv')];
     expect(couldMatch('\\\\nas\\data\\people.csv', share, 'win32')).toBe(true);
     expect(couldMatch('\\\\?\\UNC\\NAS\\data\\people.csv', share, 'win32')).toBe(true);
     expect(couldMatch('\\\\evil\\data\\people.csv', share, 'win32')).toBe(false);
-    expect(remoteHost('C:\\Users\\me\\people.csv', 'win32')).toBeNull();
-    expect(remoteHost('\\\\?\\C:\\Users\\me\\people.csv', 'win32')).toBeNull();
-  });
-
-  it('on macOS and Linux, the host under /net', () => {
-    expect(remoteHost('/net/evil.example/share/people.csv', 'darwin')).toBe('evil.example');
-    expect(remoteHost('/network/people.csv', 'linux')).toBeNull();
-    expect(couldMatch('/net/evil.example/s/people.csv', [grant('/Users/me/people.csv')], 'darwin')).toBe(
+    const mup = '\\\\?\\GLOBALROOT\\Device\\Mup\\nas\\data\\people.csv';
+    expect(couldMatch(mup, [grant(mup)], 'win32')).toBe(true);
+    expect(couldMatch('\\\\?\\GLOBALROOT\\Device\\Mup\\evil\\data\\people.csv', [grant(mup)], 'win32')).toBe(
       false,
     );
+    for (const local of [
+      'C:\\Users\\me\\people.csv',
+      '\\\\?\\C:\\Users\\me\\people.csv',
+      '\\\\.\\c:\\x\\people.csv',
+    ])
+      expect(remoteLocation(local, 'win32'), local).toBeNull();
+  });
+
+  it('on macOS and Linux, the host under /net, also spelt //net, /./net, /tmp/../net or /NET where case folds', async () => {
+    const local = [grant('/Users/me/people.csv')];
+    for (const input of [
+      '/net/evil.example/s/people.csv',
+      '//net/evil.example/s/people.csv',
+      '/./net/evil.example/s/people.csv',
+      '/tmp/../net/evil.example/s/people.csv',
+    ])
+      for (const platform of ['darwin', 'linux'] as const) {
+        expect(remoteLocation(input, platform), `${platform} ${input}`).toBe('net:evil.example');
+        expect(couldMatch(input, local, platform), `${platform} ${input}`).toBe(false);
+      }
+    expect(remoteLocation('/NET/evil.example/s/people.csv', 'darwin')).toBe('net:evil.example');
+    expect(remoteLocation('/NET/evil.example/s/people.csv', 'linux')).toBeNull();
+    expect(remoteLocation('/network/people.csv', 'linux')).toBeNull();
     expect(couldMatch('/net/nas/s/people.csv', [grant('/net/nas/s/people.csv')], 'linux')).toBe(true);
+    // And through require, on this machine: refused before any disk access.
+    for (const input of ['//net/evil.example/s/people.csv', '/tmp/../net/evil.example/s/people.csv'])
+      await expect(grants.require(input, 'read'), input).rejects.toMatchObject(notChosen);
+    await expect(files.read('/./net/evil.example/s/query.sql')).rejects.toMatchObject(notChosen);
+    expect(touched()).toBe(0);
   });
 });
