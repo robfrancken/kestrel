@@ -2,6 +2,7 @@ import { checkServerIdentity, type TLSSocket } from 'node:tls';
 
 import { suiteError } from '@suite/contracts';
 import type { ConnectParams, ServerInfo } from '@suite/driver-api';
+import { breaksEscaping } from '@suite/sql-tools';
 import mysql, { type AuthPlugin, type Connection, type ConnectionOptions, type SslOptions } from 'mysql2';
 
 import { ed25519AuthPlugin } from './auth/ed25519';
@@ -168,6 +169,14 @@ export async function connectMysql(
   signal: AbortSignal,
   flavor: Flavor,
 ): Promise<MysqlSession> {
+  // mysql2 sends the character set in the handshake, so it's the session's from the start. One whose multi-byte
+  // characters can end in 0x5C (`\`) breaks the escaping of quotes; the startup rule refuses SET NAMES to it too.
+  if (breaksEscaping(params.options['charset'] ?? ''))
+    throw suiteError(
+      'INVALID_INPUT',
+      "The character set can't be big5, cp932, gb18030, gbk or sjis: they break the escaping of quotes",
+      { hint: 'Choose another character set for the connection, such as utf8mb4' },
+    );
   let connection: Connection;
   try {
     connection = await open(params, sslOptions(params.ssl), signal).catch((error: unknown) => {

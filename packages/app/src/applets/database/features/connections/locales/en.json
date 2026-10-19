@@ -242,7 +242,8 @@
         "disablesReadOnly": "Statement {n}: {keyword} would turn read-only mode off.",
         "changesServer": "Statement {n}: {keyword} changes the server's settings, not this session's.",
         "switchesDatabase": "Statement {n}: {keyword} switches databases; choose the connection's database instead.",
-        "executableComment": "Statement {n}: executable comments (/*! … */ or /*M! … */) aren't allowed in startup SQL."
+        "executableComment": "Statement {n}: executable comments (/*! … */ or /*M! … */) aren't allowed in startup SQL.",
+        "unsafeCharset": "Statement {n}: {keyword} sets a character set that breaks the escaping of quotes (big5, cp932, gb18030, gbk or sjis), or one that can't be read as a name."
       }
     },
     "preConnect": {
