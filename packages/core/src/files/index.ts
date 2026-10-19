@@ -6,6 +6,7 @@ import { createSqlFileGrants } from './grants';
 import { createHashCache } from './hash-cache';
 import { createPathGrants, type PathGrants } from './path-grants';
 import { readSqlFile } from './read';
+import { createSavedPathGrants, type SavedPathGrants } from './saved-grants';
 import { statSqlFiles } from './stat';
 import { writeSqlFile, type SqlFileWrite } from './write';
 
@@ -57,6 +58,18 @@ export function pathGrantsOf(services: CoreServices): PathGrants {
   if (grants === undefined) {
     grants = createPathGrants({ paths: services.paths });
     pathGrants.set(services, grants);
+  }
+  return grants;
+}
+
+const savedGrants = new WeakMap<CoreServices, SavedPathGrants>();
+
+/** The core's grants for saved database files, keys and project folders (saved-grants.ts), one per CoreServices. */
+export function savedGrantsOf(services: CoreServices): SavedPathGrants {
+  let grants = savedGrants.get(services);
+  if (grants === undefined) {
+    grants = createSavedPathGrants({ store: services.store, paths: services.paths });
+    savedGrants.set(services, grants);
   }
   return grants;
 }

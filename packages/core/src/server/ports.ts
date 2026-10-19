@@ -4,15 +4,26 @@ import type { ElectronPortLike, RpcTransport } from '@suite/rpc';
 export const WINDOW_PORT_MESSAGE = 'window-port';
 
 /**
- * ROB-89, ROB-99: main grants the core the files the user chose, and waits for the answer before the renderer gets the
- * paths. `sql`: the SQL file dialogs' .sql results and the .sql files the OS opened with the app, for sqlFiles.*;
- * `read`, `write`, `folder`: what an open, save or directory dialog with `grant` returned, for the transfer and
- * import/export methods (files/path-grants.ts). Only the main process can post on the parent port. Must match
- * apps/desktop's shared/handshake.ts.
+ * ROB-89, ROB-99, ROB-121: main grants the core the files the user chose, and waits for the answer before the renderer
+ * gets the paths. `sql`: the SQL file dialogs' .sql results and the .sql files the OS opened with the app, for
+ * sqlFiles.*; `read`, `import`, `write`, `folder`: what an open, save or directory dialog with `grant` returned, for
+ * the transfer and import/export methods (files/path-grants.ts); `database`, `key`, `project`: what a dialog for that
+ * purpose returned, and the database files the OS opened with the app, for the saved paths that use them
+ * (files/saved-grants.ts). Only the main process can post on the parent port. Must match apps/desktop's
+ * shared/handshake.ts.
  */
 export const FILE_GRANT_MESSAGE = 'file-grant';
 export const FILE_GRANT_RESULT_MESSAGE = 'file-grant-result';
-export const FILE_GRANT_ACCESS = ['sql', 'read', 'write', 'folder'] as const;
+export const FILE_GRANT_ACCESS = [
+  'sql',
+  'read',
+  'import',
+  'write',
+  'folder',
+  'database',
+  'key',
+  'project',
+] as const;
 export type FileGrantAccess = (typeof FILE_GRANT_ACCESS)[number];
 
 /** The most paths one grant message carries; main sends more in batches. A longer one is dropped. */

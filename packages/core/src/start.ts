@@ -6,6 +6,7 @@ import {
   createMainServer,
   createMemoryPair,
   electronPortTransport,
+  type CoreHandlers,
   type CoreServer,
   type MainClient,
   type RpcTransport,
@@ -20,7 +21,7 @@ import { createDriverRegistry, loadBuiltinDrivers } from './server/drivers';
 import { createEventBus } from './server/events';
 import { collectHandlers, loadHandlerModules, toRpcHandlers } from './server/handlers';
 import { createFileLogger, type LogLevel } from './server/logger';
-import { pathGrantsOf, sqlFilesOf } from './files';
+import { pathGrantsOf, savedGrantsOf, sqlFilesOf } from './files';
 import {
   FILE_GRANT_RESULT_MESSAGE,
   fileGrantMessage,
@@ -56,6 +57,17 @@ export interface CoreHandle {
   connect(transport: RpcTransport): OriginPort;
   /** Disconnects every window and closes the store. */
   close(): void;
+}
+
+/** `handlers`, each answering only once `ready` has settled. */
+function after(ready: Promise<void>, handlers: CoreHandlers): CoreHandlers {
+  const gated: Record<string, unknown> = {};
+  for (const [method, handler] of Object.entries(handlers) as [string, (...args: never[]) => unknown][])
+    gated[method] = async (...args: never[]) => {
+      await ready;
+      return handler(...args);
+    };
+  return gated;
 }
 
 /** A `main.*` client for a core with no main process (tests): every call answers UNSUPPORTED. */
@@ -94,6 +106,21 @@ export function startCore(options: StartCoreOptions): CoreHandle {
     jobs: createJobManager({ ...withRuntime, notifications: runtimeInternals(withRuntime).notifications }),
   };
 
+  // ROB-121: once per data folder, the paths saved connections and servers hold become grants (the seed); then grants
+  // no saved record holds any more go. Every call waits for both, so the first connect finds its grants.
+  const savedGrants = savedGrantsOf(services);
+  const seeded = (async () => {
+    try {
+      const added = await savedGrants.seed();
+      const dropped = savedGrants.sweep();
+      if (added > 0 || dropped > 0) logger.info('Saved-path grants seeded and swept', { added, dropped });
+    } catch (error) {
+      logger.warn('Seeding or sweeping the saved-path grants failed', {
+        code: isSuiteError(error) ? error.code : undefined,
+      });
+    }
+  })();
+
   // Drops links to targets deleted while the app was closed, and watches the Projects open in a window.
   const projects = runtimeInternals(services).projects;
   projects.start();
@@ -119,7 +146,7 @@ export function startCore(options: StartCoreOptions): CoreHandle {
 
   const handlers = collectHandlers(loadHandlerModules());
   server = createCoreServer({
-    handlers: toRpcHandlers(handlers, services),
+    handlers: after(seeded, toRpcHandlers(handlers, services)),
     validateResults: options.validateResults ?? false,
     toError(error) {
       if (!isSuiteError(error)) {
@@ -163,12 +190,18 @@ export function startCore(options: StartCoreOptions): CoreHandle {
       const origin = serve(electronPortTransport(port));
       logger.info('Window connected', { connection: origin.id, windowId: handOver.windowId });
     }
-    // ROB-89, ROB-99: answered once recorded, also when it failed (the file then needs the dialog again), so main
-    // never waits longer than the grant takes.
+    // ROB-89, ROB-99, ROB-121: answered once recorded, also when it failed (the file then needs the dialog again), so
+    // main never waits longer than the grant takes.
     const grant = fileGrantMessage(event.data);
     if (grant) {
       const { access, paths } = grant;
-      (access === 'sql' ? sqlFilesOf(services).grant(paths) : pathGrantsOf(services).grant(access, paths))
+      const recorded =
+        access === 'sql'
+          ? sqlFilesOf(services).grant(paths)
+          : access === 'database' || access === 'key' || access === 'project'
+            ? savedGrants.grant(access, paths)
+            : pathGrantsOf(services).grant(access, paths);
+      recorded
         .catch((error: unknown) =>
           logger.warn('Recording chosen files failed', {
             access,

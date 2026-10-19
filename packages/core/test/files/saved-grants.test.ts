@@ -1,0 +1,403 @@
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import * as fsPromises from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { withBrand } from '@suite/brand';
+import type { ServerDraft, WorkspaceState } from '@suite/contracts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { createSavedPathGrants, expandHome, type SavedPathGrants } from '#core/files/saved-grants';
+import type { CorePaths } from '#core/services';
+import type { SavedPathKind } from '#core/store/types';
+import { connection, STORES, useStore } from '../store/fixtures';
+import { clearTouched, offLimits, touchedPaths, useLinksOut } from './fs-guard';
+
+vi.mock('node:fs/promises', async (original) => (await import('./fs-guard')).guardedFs(await original()));
+
+// ROB-121: the core uses a saved database file, key or project folder only where the user chose it for that use in
+// one of main's dialogs, by real path or folder identity, across restarts. Links can't widen a grant, the app's
+// folders stay refused, and a network path no grant could match is refused before anything is touched. Existing
+// users' connections and servers are granted once, on the first start after the upgrade; grants no record holds go.
+
+const KINDS: SavedPathKind[] = ['database', 'key', 'project'];
+const HINTS: Record<SavedPathKind, string> = {
+  database: 'Edit the connection and choose the file with Browse…',
+  key: 'Edit the connection or server and choose the key with Browse…',
+  project: 'Choose the folder again (Locate… for a Project, Local folder… for a code run)',
+};
+const notChosen = { code: 'INVALID_INPUT', data: { reason: 'notChosen' } };
+const HOUR = 60 * 60 * 1000;
+const underNet = (file: string) => file === '/net' || file.startsWith('/net/');
+
+function symlinkOrSkip(target: string, at: string, skip: (note: string) => void): void {
+  try {
+    symlinkSync(target, at);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EPERM') skip('symlinks need a privilege here');
+    else throw error;
+  }
+}
+
+const server = (keyPath: string | null): ServerDraft => ({
+  name: 'web-1',
+  host: 'web-1.example.com',
+  port: 22,
+  user: 'deploy',
+  auth: 'key',
+  keyPath,
+  jumpHosts: [],
+  environment: 'production',
+  color: null,
+  secretPolicy: 'store',
+});
+
+const hop = (keyFile: string | null) => ({
+  alias: null,
+  host: 'bastion.example.com',
+  port: null,
+  user: null,
+  auth: 'key' as const,
+  keyFile,
+});
+
+const layout = {
+  sidebarWidth: 240,
+  rightPanel: { open: false, width: 320, view: null },
+  bottomPanel: { open: false, height: 200, view: null },
+};
+
+/** A saved window with one code tab whose target chip chose the local folder `folder`. */
+const windowWithFolderTab = (windowId: string, folder: string): WorkspaceState => ({
+  windowId,
+  activeApplet: 'code',
+  database: { activeConnectionId: null, connections: [], layout },
+  applets: {
+    code: {
+      layout,
+      data: {
+        tabs: [
+          {
+            id: 't1',
+            ref: { source: 'personal', scratchpadId: 's1' },
+            title: 's1',
+            target: { kind: 'folder', path: folder },
+          },
+        ],
+        activeId: 't1',
+      },
+    },
+  },
+  activeProject: null,
+});
+
+describe('expandHome', () => {
+  it('expands ~ to the home folder, resolves an absolute path, and refuses anything else (null)', () => {
+    const home = path.resolve('/home/me');
+    expect(expandHome('~/k', home)).toBe(path.join(home, 'k'));
+    expect(expandHome('~\\k', home)).toBe(path.join(home, 'k'));
+    expect(expandHome('~', home)).toBe(home);
+    expect(expandHome('/a/../b/k', home)).toBe(path.resolve('/b/k'));
+    for (const input of ['k', '%d/k', '~other/k', './k', ''])
+      expect(expandHome(input, home), input).toBeNull();
+  });
+});
+
+describe.each(STORES)('%s store: saved-path grants', (_name, make) => {
+  const f = useStore(make);
+  const clock = { now: 0 };
+  let root: string;
+  let home: string;
+  let paths: CorePaths;
+  let saved: SavedPathGrants;
+  beforeEach(() => {
+    root = realpathSync(mkdtempSync(path.join(tmpdir(), 'saved-grants-')));
+    home = path.join(root, 'home');
+    paths = {
+      dataDir: path.join(root, 'data'),
+      tempDir: path.join(root, 'temp'),
+      logsDir: path.join(root, 'logs'),
+    };
+    for (const dir of [paths.dataDir, paths.tempDir, paths.logsDir, home, path.join(root, 'work')])
+      mkdirSync(dir);
+    clock.now = Date.parse('2026-10-19T10:00:00.000Z');
+    saved = createSavedPathGrants({ store: f.store, paths, home, now: () => new Date(clock.now) });
+  });
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  const work = (...names: string[]) => path.join(root, 'work', ...names);
+
+  describe('require', () => {
+    it('require refuses a path never granted, with notChosen', async () => {
+      writeFileSync(work('id_work'), 'PRIVATE KEY');
+      for (const kind of KINDS)
+        await expect(saved.require(kind, work('id_work'))).rejects.toMatchObject({
+          ...notChosen,
+          message: withBrand("id_work wasn't chosen in {brand}"),
+          hint: HINTS[kind],
+        });
+    });
+
+    it('require accepts a granted path and returns its real path', async () => {
+      writeFileSync(work('app.sqlite'), '');
+      writeFileSync(path.join(home, 'db.sqlite'), '');
+      mkdirSync(work('shop'));
+      await saved.grant('database', [work('app.sqlite'), path.join(home, 'db.sqlite')]);
+      await saved.grant('project', [work('shop')]);
+      await expect(saved.require('database', work('app.sqlite'))).resolves.toBe(work('app.sqlite'));
+      await expect(saved.require('database', '~/db.sqlite')).resolves.toBe(path.join(home, 'db.sqlite'));
+      await expect(saved.require('project', work('shop'))).resolves.toBe(work('shop'));
+      // Granted durably: a new core (the same store) still has them.
+      await expect(
+        createSavedPathGrants({ store: f.store, paths, home }).require('database', work('app.sqlite')),
+      ).resolves.toBe(work('app.sqlite'));
+    });
+
+    it('a key grant does not serve database', async () => {
+      writeFileSync(work('id_work'), 'PRIVATE KEY');
+      await saved.grant('key', [work('id_work')]);
+      await expect(saved.require('key', work('id_work'))).resolves.toBe(work('id_work'));
+      for (const kind of ['database', 'project'] as const)
+        await expect(saved.require(kind, work('id_work'))).rejects.toMatchObject({
+          ...notChosen,
+          hint: HINTS[kind],
+        });
+    });
+
+    it('grants only absolute paths it can resolve, as main chose them', async ({ skip }) => {
+      symlinkOrSkip(work('loop'), work('loop'), skip);
+      await saved.grant('key', ['relative', '~/id_work', path.join(work('loop'), 'id'), work('id_ok')]);
+      expect(f.store.savedPathGrants.all().map((grant) => grant.path)).toEqual([work('id_ok')]);
+    });
+
+    it('a link repointed after the grant is refused', async ({ skip }) => {
+      const [target, secret, link] = [work('target.db'), path.join(root, 'secret.db'), work('link.db')];
+      writeFileSync(target, '');
+      writeFileSync(secret, '');
+      symlinkOrSkip(target, link, skip);
+      await saved.grant('database', [link]);
+      // The link chosen by its own name leads to its target.
+      await expect(saved.require('database', link)).resolves.toBe(target);
+      unlinkSync(link);
+      symlinkSync(secret, link);
+      await expect(saved.require('database', link)).rejects.toMatchObject(notChosen);
+    });
+
+    it("a chosen file's folder swapped for a link to another folder is refused", async ({ skip }) => {
+      mkdirSync(work('keys'));
+      writeFileSync(work('keys', 'id'), 'mine');
+      mkdirSync(path.join(root, 'other'));
+      writeFileSync(path.join(root, 'other', 'id'), 'theirs');
+      await saved.grant('key', [work('keys', 'id')]);
+      rmSync(work('keys'), { recursive: true });
+      symlinkOrSkip(path.join(root, 'other'), work('keys'), skip);
+      await expect(saved.require('key', work('keys', 'id'))).rejects.toMatchObject(notChosen);
+    });
+
+    it('require refuses a UNC or /net path without touching fs', async () => {
+      writeFileSync(work('id_work'), 'PRIVATE KEY');
+      await saved.grant('key', [work('id_work')]);
+      clearTouched();
+      for (const input of [
+        '/net/evil.example/s/id_work',
+        '/tmp/../net/evil.example/s/id_work',
+        '\\\\evil.example\\s\\id_work',
+        '\\\\?\\UNC\\evil.example\\s\\id_work',
+        '/elsewhere/other_key',
+      ])
+        await expect(saved.require('key', input), input).rejects.toMatchObject(notChosen);
+      expect(touchedPaths(fsPromises)).toEqual([]);
+    });
+
+    it('require refuses a path inside the data folder even when granted (appData)', async () => {
+      const inData = path.join(paths.dataDir, 'suite.db');
+      writeFileSync(inData, '');
+      await saved.grant('database', [inData]);
+      await expect(saved.require('database', inData)).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { reason: 'appData' },
+      });
+    });
+
+    it('refuses ~user, relative and %-token paths as never chosen', async () => {
+      for (const input of ['~root/.ssh/id', 'id_work', '%d/.ssh/id'])
+        await expect(saved.require('key', input), input).rejects.toMatchObject({
+          ...notChosen,
+          hint: HINTS.key,
+        });
+    });
+  });
+
+  // Follow-up A of #106: a link on the way is checked before it is followed.
+  describe('links into a network or system location', () => {
+    const linkOrSkip = useLinksOut();
+    const leadsAway = {
+      ...notChosen,
+      message: "people.db leads to a network or system location that wasn't chosen",
+    };
+
+    it.skipIf(process.platform === 'win32')(
+      'a link to / followed by net/<host>/… is refused before anything under /net is touched',
+      async ({ skip }) => {
+        writeFileSync(work('people.db'), '');
+        await saved.grant('database', [work('people.db')]);
+        linkOrSkip('/', path.join(root, 'disk'), skip);
+        clearTouched();
+        await expect(
+          saved.require('database', path.join(root, 'disk', 'net', 'evil', 's', 'people.db')),
+        ).rejects.toMatchObject(leadsAway);
+        expect(offLimits()).toEqual([]);
+        expect(touchedPaths(fsPromises).filter(underNet)).toEqual([]);
+      },
+    );
+
+    it.runIf(process.platform !== 'win32')('a path under /proc/ is refused without I/O', async () => {
+      writeFileSync(work('people.db'), '');
+      await saved.grant('database', [work('people.db')]);
+      clearTouched();
+      await expect(saved.require('database', '/proc/self/root/net/evil/s/people.db')).rejects.toMatchObject(
+        leadsAway,
+      );
+      expect(touchedPaths(fsPromises)).toEqual([]);
+    });
+
+    it.skipIf(process.platform === 'win32')(
+      'a granted file reached through a link into a granted remote location still resolves',
+      async ({ skip }) => {
+        // This test's fs finds nothing under /net (as a share not mounted yet), so the grant is the path as chosen.
+        await saved.grant('database', ['/net/nas/s/people.db']);
+        linkOrSkip('/net/nas', path.join(root, 'nas'), skip);
+        linkOrSkip('/net/evil', path.join(root, 'evil'), skip);
+        clearTouched();
+        await expect(
+          saved.require('database', path.join(root, 'evil', 's', 'people.db')),
+        ).rejects.toMatchObject(leadsAway);
+        expect(offLimits()).toEqual([]);
+        await expect(saved.require('database', path.join(root, 'nas', 's', 'people.db'))).resolves.toBe(
+          '/net/nas/s/people.db',
+        );
+      },
+    );
+  });
+
+  describe('seed', () => {
+    const linkOrSkip = useLinksOut();
+    it("seed grants connections' and servers' paths once", async ({ skip }) => {
+      // A SQLite file in the home folder, TLS files (one through a linked folder, as macOS /tmp → /private/tmp) and
+      // one key that a hop and a server both hold.
+      writeFileSync(path.join(home, 'db.sqlite'), '');
+      mkdirSync(path.join(home, '.ssh'));
+      writeFileSync(path.join(home, '.ssh', 'id_work'), 'PRIVATE KEY');
+      mkdirSync(path.join(root, 'tls'));
+      writeFileSync(path.join(root, 'tls', 'ca.pem'), 'CA');
+      writeFileSync(path.join(root, 'tls', 'client.pem'), 'CERT');
+      symlinkOrSkip(path.join(root, 'tls'), path.join(root, 'linked-tls'), skip);
+      f.store.connections.save(connection('c1', { engine: 'sqlite', file: '~/db.sqlite' }));
+      f.store.connections.save(
+        connection('c2', {
+          ssl: {
+            mode: 'verify-full',
+            caFile: path.join(root, 'tls', 'ca.pem'),
+            certFile: path.join(root, 'linked-tls', 'client.pem'),
+            keyFile: null,
+          },
+          ssh: { hops: [hop('~/.ssh/id_work')] },
+        }),
+      );
+      f.store.servers.insert(server('~/.ssh/id_work'));
+      expect(await saved.seed()).toBe(4);
+      expect(await saved.seed()).toBe(0);
+      await expect(saved.require('database', '~/db.sqlite')).resolves.toBe(path.join(home, 'db.sqlite'));
+      await expect(saved.require('key', path.join(root, 'tls', 'ca.pem'))).resolves.toBe(
+        path.join(root, 'tls', 'ca.pem'),
+      );
+      await expect(saved.require('key', path.join(root, 'linked-tls', 'client.pem'))).resolves.toBe(
+        path.join(root, 'tls', 'client.pem'),
+      );
+      await expect(saved.require('key', '~/.ssh/id_work')).resolves.toBe(path.join(home, '.ssh', 'id_work'));
+      // Each for the kind its record holds it as.
+      await expect(saved.require('database', '~/.ssh/id_work')).rejects.toMatchObject(notChosen);
+    });
+
+    it('seed skips network paths and paths that do not resolve', async ({ skip }) => {
+      symlinkOrSkip(work('loop'), work('loop'), skip);
+      linkOrSkip('/net/nas', work('nas'), skip);
+      f.store.connections.save(connection('c1', { engine: 'sqlite', file: '/net/nas/s/db.sqlite' }));
+      f.store.connections.save(
+        connection('c2', {
+          ssl: {
+            mode: 'require',
+            caFile: path.join(work('loop'), 'ca.pem'),
+            certFile: 'relative.pem',
+            keyFile: '%d/client.key',
+          },
+          ssh: { hops: [hop(work('nas', 'id'))] },
+        }),
+      );
+      f.store.servers.insert(server('\\\\nas\\s\\id'));
+      clearTouched();
+      expect(await saved.seed()).toBe(0);
+      expect(f.store.savedPathGrants.all()).toEqual([]);
+      expect(offLimits()).toEqual([]);
+      expect(touchedPaths(fsPromises).filter(underNet)).toEqual([]);
+    });
+
+    it('seed ignores uiState', async () => {
+      expect(await saved.seed()).toBe(0);
+      writeFileSync(path.join(home, 'db.sqlite'), '');
+      f.store.connections.save(connection('c1', { engine: 'sqlite', file: '~/db.sqlite' }));
+      // The renderer can write any uiState key (uiState.set): none of them runs the seed again.
+      for (const key of [
+        'core.migrations.savedPathGrants',
+        'core.migrations.savedPathSeed',
+        'core.migrations.confirmTagsToLadder',
+      ])
+        f.store.uiState.set(key, null);
+      expect(await createSavedPathGrants({ store: f.store, paths, home }).seed()).toBe(0);
+      await expect(saved.require('database', '~/db.sqlite')).rejects.toMatchObject(notChosen);
+    });
+  });
+
+  describe('sweep', () => {
+    const put = (kind: SavedPathKind, file: string, age: number, chosen = file) =>
+      f.store.savedPathGrants.put({
+        kind,
+        path: file,
+        chosen,
+        folderId: null,
+        chosenAt: new Date(clock.now - age).toISOString(),
+      });
+
+    it('sweep drops grants no record holds and keeps fresh picks', () => {
+      put('key', '/keys/old', 2 * HOUR);
+      put('key', '/keys/fresh', 10 * 60 * 1000);
+      put('project', '/code/tab', 2 * HOUR);
+      put('database', path.join(home, 'db.sqlite'), 2 * HOUR);
+      put('key', path.join(home, 'db.sqlite'), 2 * HOUR);
+      put('key', '/real/id_work', 2 * HOUR, '/keys/id_work');
+      f.store.connections.save(connection('c1', { engine: 'sqlite', file: '~/db.sqlite' }));
+      f.store.servers.insert(server('/keys/id_work'));
+      f.store.workspace.save(windowWithFolderTab('w1', '/code/tab'));
+      clearTouched();
+      expect(saved.sweep()).toBe(2);
+      // Compared as text: nothing on the disk is touched at start.
+      expect(touchedPaths(fsPromises)).toEqual([]);
+      expect(f.store.savedPathGrants.all().map((grant) => `${grant.kind} ${grant.path}`)).toEqual([
+        `database ${path.join(home, 'db.sqlite')}`,
+        'key /keys/fresh',
+        'key /real/id_work',
+        'project /code/tab',
+      ]);
+    });
+  });
+});

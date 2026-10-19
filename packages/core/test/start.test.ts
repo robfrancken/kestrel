@@ -13,7 +13,8 @@ import {
   type CoreHandle,
   type ParentPortLike,
 } from '../src';
-import { pathGrantsOf } from '#core/files';
+import { pathGrantsOf, savedGrantsOf } from '#core/files';
+import { connection } from './store/fixtures';
 
 const paths = { dataDir: '/nowhere/data', tempDir: '/nowhere/tmp', logsDir: '/nowhere/logs' };
 const handles: CoreHandle[] = [];
@@ -177,6 +178,79 @@ describe('startCore', () => {
       const grants = pathGrantsOf(core.services);
       await expect(grants.require(at('out.csv'), 'write')).resolves.toBe(at('out.csv'));
       await expect(grants.require(at('exports'), 'folder')).resolves.toBe(at('exports'));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('a database file-grant message reaches the saved grants (ROB-121)', async () => {
+    const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'start-saved-grants-')));
+    try {
+      const at = (name: string) => path.join(dir, name);
+      for (const name of ['app.sqlite', 'id_work', 'people.csv']) writeFileSync(at(name), '');
+      mkdirSync(at('shop'));
+      const listeners = new Set<(event: { data: unknown; ports: ElectronPortLike[] }) => void>();
+      const answers: number[] = [];
+      let answered: () => void = () => undefined;
+      const parent: ParentPortLike = {
+        postMessage: (message) => {
+          if ((message as { type?: unknown }).type !== 'file-grant-result') return;
+          answers.push((message as { id: number }).id);
+          if (answers.length === 4) answered();
+        },
+        on: (_event, listener) => listeners.add(listener),
+        off: (_event, listener) => listeners.delete(listener),
+      };
+      const core = start(parent);
+      const answer = new Promise<void>((resolve) => (answered = resolve));
+      const post = (data: unknown) => {
+        for (const listener of listeners) listener({ data, ports: [] });
+      };
+      post({ type: 'file-grant', id: 1, access: 'database', paths: [at('app.sqlite')] });
+      post({ type: 'file-grant', id: 2, access: 'key', paths: [at('id_work')] });
+      post({ type: 'file-grant', id: 3, access: 'project', paths: [at('shop')] });
+      post({ type: 'file-grant', id: 4, access: 'import', paths: [at('people.csv')] });
+      await answer;
+      expect(answers.sort((a, b) => a - b)).toEqual([1, 2, 3, 4]);
+      const saved = savedGrantsOf(core.services);
+      await expect(saved.require('database', at('app.sqlite'))).resolves.toBe(at('app.sqlite'));
+      await expect(saved.require('key', at('id_work'))).resolves.toBe(at('id_work'));
+      await expect(saved.require('project', at('shop'))).resolves.toBe(at('shop'));
+      // Each kind for its own use only, and none of them a transfer grant.
+      const notChosen = { code: 'INVALID_INPUT', data: { reason: 'notChosen' } };
+      await expect(saved.require('key', at('app.sqlite'))).rejects.toMatchObject(notChosen);
+      await expect(pathGrantsOf(core.services).require(at('app.sqlite'), 'read')).rejects.toMatchObject(
+        notChosen,
+      );
+      await expect(pathGrantsOf(core.services).require(at('people.csv'), 'import')).resolves.toBe(
+        at('people.csv'),
+      );
+      await expect(pathGrantsOf(core.services).require(at('people.csv'), 'read')).rejects.toMatchObject(
+        notChosen,
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('start seeds before serving the first call (ROB-121)', async () => {
+    const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'start-seed-')));
+    try {
+      const file = path.join(dir, 'app.sqlite');
+      writeFileSync(file, '');
+      const store = createMemoryStore();
+      store.connections.save(connection('c1', { engine: 'sqlite', file }));
+      const handle = startCore({ parentPort: null, paths, store, logger: silentLogger });
+      handles.push(handle);
+      // What the store held when the first call was served.
+      const seen: string[][] = [];
+      const get = store.settings.get.bind(store.settings);
+      store.settings.get = () => {
+        seen.push(store.savedPathGrants.all().map((grant) => `${grant.kind} ${grant.path}`));
+        return get();
+      };
+      await connectedClient(handle).settings.get();
+      expect(seen[0]).toEqual([`database ${file}`]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
