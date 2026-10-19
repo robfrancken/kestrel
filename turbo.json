@@ -1,0 +1,149 @@
+{
+  "$schema": "./node_modules/turbo/schema.json",
+  // What can change each check's result (CONTRIBUTING.md, "Cached checks"). The cache is local only: no remote cache and
+  // no update check (scripts/turbo.mjs turns telemetry off). With no cacheDir set, every git worktree shares the main
+  // checkout's .turbo/cache.
+  "noUpdateNotifier": true,
+  "remoteCache": { "enabled": false },
+  "cacheMaxAge": "14d",
+  "cacheMaxSize": "5GB",
+  // Read by every task: dependency versions, the workspace layout and the TypeScript settings every tsconfig extends.
+  "globalDependencies": ["pnpm-lock.yaml", "pnpm-workspace.yaml", "tsconfig.base.json"],
+  // Variables that can change a result. npm_config_user_agent, set by pnpm, names the pnpm and Node versions and the
+  // platform. In turbo's strict mode a task sees only these, the pass-through ones below, and the basics (PATH, HOME…).
+  "globalEnv": [
+    "CI",
+    "LANG",
+    "LC_*",
+    "TZ",
+    "NODE_OPTIONS",
+    "npm_config_user_agent",
+    "SUITE_*",
+    "!SUITE_CHECK_JOBS",
+    "QUERY_PERF_STRICT",
+    "GRID_PERF_STRICT"
+  ],
+  // Variables a task needs that don't change its result: the worker count, temporary and profile folders (Windows has
+  // more of them), and where Playwright keeps its browsers.
+  "globalPassThroughEnv": [
+    "SUITE_CHECK_JOBS",
+    "TMPDIR",
+    "TEMP",
+    "TMP",
+    "USERNAME",
+    "USERPROFILE",
+    "HOMEDRIVE",
+    "HOMEPATH",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "ProgramData",
+    "ProgramFiles",
+    "ProgramFiles(x86)",
+    "ProgramW6432",
+    "SystemDrive",
+    "SystemRoot",
+    "WINDIR",
+    "ComSpec",
+    "PATHEXT",
+    "XDG_CACHE_HOME",
+    "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME",
+    "XDG_RUNTIME_DIR",
+    "DISPLAY",
+    "PLAYWRIGHT_BROWSERS_PATH"
+  ],
+  "tasks": {
+    // A package's files, for the tasks of the packages that import it (`^transit`); it runs nothing. Packages export
+    // their TypeScript source, so nothing needs building first.
+    "transit": { "dependsOn": ["^transit"] },
+    // The whole repository: the root package's files are every file git doesn't ignore.
+    "//#transit": {},
+
+    "typecheck": { "dependsOn": ["^transit"] },
+    // apps/desktop/test type-checks against e2e/fixtures.
+    "@suite/desktop#typecheck": {
+      "dependsOn": ["^transit"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/e2e/fixtures/**"]
+    },
+    "//#typecheck:root": {},
+
+    // Type-aware lint rules read the imported packages' types.
+    "lint": {
+      "dependsOn": ["^transit"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/eslint.config.js",
+        "$TURBO_ROOT$/tools/eslint-plugin/package.json",
+        "$TURBO_ROOT$/tools/eslint-plugin/src/**"
+      ]
+    },
+    "@suite/desktop#lint": {
+      "dependsOn": ["^transit"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/eslint.config.js",
+        "$TURBO_ROOT$/tools/eslint-plugin/package.json",
+        "$TURBO_ROOT$/tools/eslint-plugin/src/**",
+        "$TURBO_ROOT$/e2e/fixtures/**"
+      ]
+    },
+    "//#lint:root": {},
+    "//#brand:check": {},
+    "//#duplication:check": {},
+
+    "test": {
+      "dependsOn": ["^transit"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/vitest.config.ts", "$TURBO_ROOT$/scripts/check-jobs.mjs"]
+    },
+    // The code runner's tests use the fixture apps' dependencies when `pnpm code:fixtures` has installed them.
+    "@suite/core#test": {
+      "dependsOn": ["^transit"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/check-jobs.mjs",
+        "test/code/fixtures/*/vendor/autoload.php",
+        "test/code/fixtures/*/vendor/composer/installed.json"
+      ]
+    },
+    // electron-builder.config.mjs reads the root package.json.
+    "@suite/desktop#test": {
+      "dependsOn": ["^transit"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/check-jobs.mjs",
+        "$TURBO_ROOT$/package.json"
+      ]
+    },
+    // test/lint-fixture.test.ts lints probe files in other packages with the repository's ESLint configs.
+    "@suite/ui-kit#test": {
+      "dependsOn": ["^transit"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/check-jobs.mjs",
+        "$TURBO_ROOT$/eslint.config.js",
+        "$TURBO_ROOT$/{apps,packages,tools}/*/eslint.config.js",
+        "$TURBO_ROOT$/tools/eslint-plugin/package.json",
+        "$TURBO_ROOT$/tools/eslint-plugin/src/**"
+      ]
+    },
+    // Its tests check the ESLint configs and every package's manifest and tsconfig against the whole repository.
+    "@suite/eslint-plugin#test": { "dependsOn": ["//#transit"] },
+    "//#test:root": {},
+    "//#test:contract:root": {},
+
+    // The app's browser tests use the root playwright.config.ts.
+    "test:web": {
+      "dependsOn": ["^transit"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/playwright.config.ts",
+        "$TURBO_ROOT$/scripts/check-jobs.mjs"
+      ]
+    },
+
+    "@suite/desktop#build": { "dependsOn": ["^transit"], "outputs": ["out/**"] }
+  }
+}

@@ -1,6 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
-import { leaveHome, type MockApp, openApp, runFromPalette, startMockApp } from './_harness';
+import { leaveHome, type MockApp, openApp, runFromPalette, test } from './_harness';
 
 // WP 2.3 acceptance criteria 9 and 11 in mock mode: the console panel's shortcut, filters and empty state from the
 // keyboard, with light and dark screenshots. Nothing in the browser build sends statements yet (the query feature is
@@ -9,11 +9,8 @@ import { leaveHome, type MockApp, openApp, runFromPalette, startMockApp } from '
 const LOCAL_SQLITE = '0191f0a0-0000-7000-8000-000000000004';
 
 let app: MockApp;
-test.beforeAll(async () => {
-  app = await startMockApp();
-});
-test.afterAll(async () => {
-  await app.close();
+test.beforeAll(({ mockApp }) => {
+  app = mockApp;
 });
 
 /** Restores a window with local.sqlite active, since no connections UI is merged yet. */

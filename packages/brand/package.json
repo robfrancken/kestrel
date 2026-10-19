@@ -9,6 +9,8 @@
     "./brand.json": "./brand.json"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run --root ../.. --project brand"
   }
 }

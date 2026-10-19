@@ -10,7 +10,9 @@
     "#ssh/*": "./src/*"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run --root ../.. --project ssh"
   },
   "dependencies": {
     "@suite/contracts": "workspace:*",

@@ -1,11 +1,19 @@
+import { readdirSync } from 'node:fs';
+
 import { configDefaults, defineConfig } from 'vitest/config';
 
 import { checkJobs } from './scripts/check-jobs.mjs';
 
-// A UI package runs as a project of its own once it has its own vitest.config.ts (Vue plugin, happy-dom); the
-// others (app, grid, sql-editor) run in the `packages` project below with Vitest's defaults until they add one.
-// None of them has Docker-dependent tests.
+// A UI package runs as a project of its own from its own vitest.config.ts (Vue plugin, happy-dom). None of them has
+// Docker-dependent tests.
 const UI_PACKAGES = ['ui-kit', 'app', 'sql-editor', 'grid'];
+
+// Every other folder in packages/ runs as a project named after the folder, with Vitest's defaults and the exclusions
+// below, so `pnpm test` (turbo.json) can run and cache each package on its own: a package's `test` script is
+// `vitest run --root ../.. --project <name>`.
+const NODE_PACKAGES = readdirSync(new URL('packages', import.meta.url), { withFileTypes: true })
+  .filter((entry) => entry.isDirectory() && !UI_PACKAGES.includes(entry.name))
+  .map((entry) => entry.name);
 
 export default defineConfig({
   test: {
@@ -17,10 +25,10 @@ export default defineConfig({
       { test: { name: 'perf', root: 'perf', include: ['__tests__/**/*.test.ts'] } },
       // The requirement traceability scripts (WP 3.2); the end-to-end specs themselves run with `pnpm test:e2e`.
       { test: { name: 'e2e-traceability', root: 'e2e/traceability', include: ['__tests__/**/*.test.ts'] } },
-      {
+      ...NODE_PACKAGES.map((name) => ({
         test: {
-          name: 'packages',
-          root: 'packages',
+          name,
+          root: `packages/${name}`,
           // Docker-dependent tests (driver conformance, SSH integration, core integration — spec
           // 04-quality.md §1) live under test/integration/ or use these suffixes, so `pnpm test`
           // stays runnable on every OS without Docker (see CONTRIBUTING.md "Decisions worth
@@ -32,10 +40,9 @@ export default defineConfig({
             '**/test/integration/**',
             '**/*.integration.test.ts',
             '**/*.conformance.test.ts',
-            ...UI_PACKAGES.map((name) => `${name}/**`),
           ],
         },
-      },
+      })),
       ...UI_PACKAGES.map((name) => `packages/${name}`),
       'apps/desktop',
       'tools/eslint-plugin',

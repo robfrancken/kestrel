@@ -4,11 +4,11 @@ import unitConfig from '../../vitest.config.ts';
 import integrationConfig, { INTEGRATION_INCLUDE } from '../../vitest.integration.config.ts';
 
 // `pnpm test` and `pnpm test:integration` split the tests between them (spec 04 §1): a file that needs Docker is in
-// the integration run and excluded from the unit `packages` project.
+// the integration run and excluded from its package's unit project.
 
-const packagesProject = unitConfig.test.projects.find(
-  (p) => typeof p === 'object' && p.test?.name === 'packages',
-);
+/** The unit project for a file in packages/<name>/. */
+const unitProject = (file) =>
+  unitConfig.test.projects.find((p) => typeof p === 'object' && p.test?.name === file.split('/')[1]);
 
 /** Minimal glob matcher for the patterns these configs use (`**`, `*`). */
 function matches(pattern, file) {
@@ -28,8 +28,8 @@ describe('test:integration', () => {
     'packages/core/test/integration/query.test.ts',
   ])('selects %s, which the unit run excludes', (file) => {
     expect(INTEGRATION_INCLUDE.some((pattern) => matches(pattern, file))).toBe(true);
-    const relative = file.slice('packages/'.length);
-    expect(packagesProject.test.exclude.some((pattern) => matches(pattern, relative))).toBe(true);
+    const relative = file.split('/').slice(2).join('/');
+    expect(unitProject(file).test.exclude.some((pattern) => matches(pattern, relative))).toBe(true);
   });
 
   it('leaves ordinary unit tests to pnpm test', () => {

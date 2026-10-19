@@ -8,8 +8,9 @@
     "build": "pnpm commands && vitepress build",
     "preview": "vitepress preview",
     "commands": "vitest run --update __tests__/export-commands.test.ts",
-    "test": "vitest run",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run --root ../.. --project docs-site"
   },
   "devDependencies": {
     "@suite/app": "workspace:*",

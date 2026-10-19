@@ -10,7 +10,9 @@
     "#contracts/*": "./src/*"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run --root ../.. --project contracts"
   },
   "dependencies": {
     "zod": "^4.6.5"
