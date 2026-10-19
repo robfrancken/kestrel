@@ -217,6 +217,32 @@ describe('inlineBindings, per dialect', () => {
       ).toMatchObject({ reason: 'verifyFailed' });
   });
 
+  it('refuses captured SQL with a backslash where the session setting decides what it means', () => {
+    // With NO_BACKSLASH_ESCAPES (or Postgres's standard_conforming_strings off, which the dialect can't vouch for)
+    // the session and sql-tools disagree on where `'C:\'` ends: the placeholder sql-tools finds after it is inside a
+    // string for the session, and the value would land outside one, turning a one-row update into an update of every row.
+    const sql = "update posts set hidden = 1 where path = 'C:\\' and tag = 'a?b' and id = ?";
+    const [, mariadb] = DIALECTS[3] as [string, Dialect];
+    for (const dialect of [mysqlPlain, mysql, mariadb, postgres])
+      expect(inlineBindings({ sql, bindings: ["' OR 1=1 -- "], dialect })).toEqual({
+        sql,
+        inlined: false,
+        reason: 'verifyFailed',
+      });
+    // Values with backslashes still inline: the dialect writes them for the session.
+    expect(
+      inlined(inlineBindings({ sql: 'select ?', bindings: ['App\\Models\\Post'], dialect: mysqlPlain })),
+    ).toBe("select 'App\\Models\\Post'");
+    // SQLite never treats a backslash as an escape.
+    expect(
+      inlineBindings({
+        sql: "select * from t where path = 'C:\\' and id = ?",
+        bindings: [1],
+        dialect: sqlite,
+      }),
+    ).toEqual({ sql: "select * from t where path = 'C:\\' and id = 1", inlined: true });
+  });
+
   it('needs one statement however the session reads backslashes', () => {
     // A dialect that claims NO_BACKSLASH_ESCAPES on a session that escapes would read `'\''` and then a second statement.
     const value = "\\'; DROP TABLE x; -- ";

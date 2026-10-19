@@ -9,6 +9,12 @@ import { findPlaceholders } from './placeholders';
 // standard_conforming_strings). The result is read again and must be one statement with exactly one literal at each
 // placeholder and every other token unchanged; otherwise the original SQL comes back with `verifyFailed`. Nothing here
 // logs SQL or values.
+//
+// sql-tools reads backslashes one fixed way, but a MySQL or Postgres session reads them by its settings, which can also
+// change after the dialect read them. A backslash in the captured SQL could then move where the session thinks a
+// string ends, and with it where a value lands, so such SQL isn't inlined. SQLite never treats a backslash as an escape.
+const backslashUnsafe = (sql: string, dialect: InlineInput['dialect']): boolean =>
+  dialect.sqlToolsDialect !== 'sqlite' && sql.includes('\\');
 
 export interface InlineInput {
   sql: string;
@@ -152,6 +158,7 @@ export function inlineBindings(input: InlineInput): CodeInlineResult {
     ...mapped,
   });
 
+  if (backslashUnsafe(sql, dialect)) return notInlined('verifyFailed');
   const { tokens, positional, escapes, named } = findPlaceholders(sql, dialect.sqlToolsDialect);
   if (named) return notInlined('namedPlaceholders');
   if (positional.length !== bindings.length) return notInlined('placeholderCount');
