@@ -29,6 +29,7 @@ async function people(limits: Parameters<typeof testStore>[0] = {}) {
     runId: 'r',
     statementIndex: 2,
     origin,
+    connectionId: 'conn-1',
   });
   await w.append(PEOPLE);
   w.complete({ truncated: false });
@@ -51,6 +52,15 @@ describe('view', () => {
     });
     expect(info.columns.map((c) => c.name)).toEqual(['id', 'name', 'score']);
     expect(store.rows(info.resultId, 0, 10)).toEqual(PEOPLE);
+  });
+
+  it('keeps the connection the rows came from, which copied and exported SQL is written for (ROB-107)', async () => {
+    const { store, id } = await people();
+    expect(store.connectionOf(id)).toBe('conn-1');
+    const info = await store.view(id, [{ column: 'name', direction: 'asc' }], 'a');
+    expect(store.connectionOf(info.resultId)).toBe('conn-1');
+    const unknown = store.create({ columns: columns('id'), runId: null, statementIndex: null, origin });
+    expect(store.connectionOf(unknown.id)).toBeNull();
   });
 
   it('sorts numerically, with nulls last ascending and first descending', async () => {

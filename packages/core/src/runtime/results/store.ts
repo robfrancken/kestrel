@@ -76,6 +76,7 @@ type ResultMeta = Parameters<ResultStore['create']>[0];
 export interface Entry {
   info: ResultInfo;
   origin: OriginPort;
+  connectionId: string | null;
   memory: MemoryTier | null;
   spill: SpillTier | null;
   /** Set while the result moves to the spill tier. */
@@ -300,6 +301,7 @@ export function createResultStore(deps: ResultStoreDeps): ResultStoreHandle {
         notEditableReason: null,
       },
       origin: meta.origin,
+      connectionId: meta.connectionId ?? null,
       memory,
       spill: null,
       migrating: null,
@@ -331,6 +333,8 @@ export function createResultStore(deps: ResultStoreDeps): ResultStoreHandle {
     },
 
     info: (resultId) => structuredClone(get(resultId).info),
+
+    connectionOf: (resultId) => get(resultId).connectionId,
 
     rows(resultId, offset, limit) {
       const entry = get(resultId);
@@ -386,6 +390,7 @@ export function createResultStore(deps: ResultStoreDeps): ResultStoreHandle {
           runId: source.info.runId,
           statementIndex: source.info.statementIndex,
           origin: source.origin,
+          ...(source.connectionId === null ? {} : { connectionId: source.connectionId }),
         },
         null,
       );
