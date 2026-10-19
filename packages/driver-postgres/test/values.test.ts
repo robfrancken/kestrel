@@ -9,6 +9,8 @@ const type = (oid: number): PgType => {
   return found;
 };
 const value = (raw: string | null, oid: number) => toCellValue(raw, type(oid));
+/** `bytea[]`. */
+const BYTEA_ARRAY = 1001;
 
 describe('toCellValue', () => {
   it('keeps NULL', () => {
@@ -49,11 +51,44 @@ describe('toCellValue', () => {
     expect(value('{"a":[1,2]}', OID.json)).toEqual({ $t: 'json', v: '{"a":[1,2]}' });
   });
 
-  it('maps bytea in hex and escape output to binary with a 64-byte preview', () => {
-    expect(value('\\x00ff10', OID.bytea)).toEqual({ $t: 'binary', size: 3, hex: '00ff10' });
-    const long = value(`\\x${'ab'.repeat(100)}`, OID.bytea);
-    expect(long).toEqual({ $t: 'binary', size: 100, hex: 'ab'.repeat(64) });
-    expect(value('a\\000\\\\b', OID.bytea)).toEqual({ $t: 'binary', size: 4, hex: '61005c62' });
+  it('maps bytea in hex and escape output to bytes', () => {
+    expect(value('\\x00ff10', OID.bytea)).toEqual({ $t: 'bytes', base64: 'AP8Q' });
+    expect(value('\\x00FF10', OID.bytea)).toEqual({ $t: 'bytes', base64: 'AP8Q' });
+    expect(value('a\\000\\\\b', OID.bytea)).toEqual({ $t: 'bytes', base64: 'YQBcYg==' });
+  });
+
+  // The core's result store keeps every byte for results.cell and exports, and shows the grid a preview (spec 02 §7.3).
+  describe.each([0, 64, 65, 10 * 1024])('a %i-byte bytea', (size) => {
+    const bytes = Buffer.from(Array.from({ length: size }, (_, i) => (i * 7 + 3) % 256));
+    const expected = { $t: 'bytes', base64: bytes.toString('base64') };
+
+    it('keeps every byte in hex output', () => {
+      expect(value(`\\x${bytes.toString('hex')}`, OID.bytea)).toEqual(expected);
+    });
+
+    it('keeps every byte in the escape format', () => {
+      // As the server writes it: printable ASCII as is, a backslash doubled, every other byte as \nnn octal.
+      let escaped = '';
+      for (const byte of bytes)
+        escaped +=
+          byte === 0x5c
+            ? '\\\\'
+            : byte >= 0x20 && byte <= 0x7e
+              ? String.fromCharCode(byte)
+              : `\\${byte.toString(8).padStart(3, '0')}`;
+      expect(value(escaped, OID.bytea)).toEqual(expected);
+    });
+
+    it('keeps every byte inside an array', () => {
+      expect(value(`{"\\\\x${bytes.toString('hex')}",NULL}`, BYTEA_ARRAY)).toEqual({
+        $t: 'array',
+        v: [expected, null],
+      });
+    });
+  });
+
+  it('keeps a NULL bytea', () => {
+    expect(value(null, OID.bytea)).toBeNull();
   });
 
   it('tags dates, times and intervals as returned', () => {
