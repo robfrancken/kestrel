@@ -1,6 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
-import { openApp, runFromPalette, startMockApp, type MockApp } from './_harness';
+import { openApp, runFromPalette, test, type MockApp } from './_harness';
 
 // WP 2.4 in a real browser on the mock core: open a structure from the explorer, stage several changes, review and
 // apply them (keyboard only); create a table; drop a table on production with the typed connection name; light and
@@ -9,11 +9,8 @@ import { openApp, runFromPalette, startMockApp, type MockApp } from './_harness'
 test.describe.configure({ timeout: 120_000 });
 
 let app: MockApp;
-test.beforeAll(async () => {
-  app = await startMockApp();
-});
-test.afterAll(async () => {
-  await app.close();
+test.beforeAll(({ mockApp }) => {
+  app = mockApp;
 });
 
 /** Opens a connection from Open Anything, trusting SSH host keys (prod-eu's bastions) once when asked. */

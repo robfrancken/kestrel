@@ -1,16 +1,13 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
-import { openApp, startMockApp, type MockApp } from '../_harness';
+import { openApp, test, type MockApp } from '../_harness';
 import { activate, isFocused, openByKeyboard, openTableByKeyboard, tabTo } from './keyboard';
 
 test.describe.configure({ timeout: 150_000 });
 
 let app: MockApp;
-test.beforeAll(async () => {
-  app = await startMockApp();
-});
-test.afterAll(async () => {
-  await app.close();
+test.beforeAll(({ mockApp }) => {
+  app = mockApp;
 });
 
 // WP 3.6 Task 2 (Review Focus 2): after a dialog, menu or popover closes, focus is back on the control that opened

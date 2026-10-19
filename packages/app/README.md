@@ -92,7 +92,7 @@ Put every string in the feature's `locales/en.json` under `<id>.`; titles and ca
 | Shared stores: `useWorkspaceStore` (active applet, active connection, tabs per connection, layout per applet), `useConnectionsStore` (call `upsert` after `connections.save`, `opened` after `connections.open`), `useSettingsStore` | `src/shell/stores/`      |
 | Shared components: `EnvironmentBadge`, `EngineIcon`, `ShortcutHint`, `EmptyState`, `ErrorBlock`, `ConnectionColorDot`                                                                                                                | `src/shared/components/` |
 | `createResultRowSource(core, result)`: a grid `RowSource` over `results.rows` (50,000-row LRU, 1,000-row windows, prefetch)                                                                                                          | `src/shared/grid/`       |
-| Browser test helpers: `startMockApp`, `openApp`, `openPalette`, `runFromPalette`, `activeTabTitle`                                                                                                                                   | `test/browser/_harness/` |
+| Browser test helpers: `test` with the `mockApp` dev server, `openApp`, `openPalette`, `runFromPalette`, `activeTabTitle` ([test/browser/README.md](test/browser/README.md))                                                          | `test/browser/_harness/` |
 
 To open a connection in this window, a feature calls `core.connections.open({ id })`, then `useConnectionsStore().opened(info)` and `useWorkspaceStore().setActiveConnection(id)`. Tabs belong to the active connection; `tabs.open` throws without one.
 

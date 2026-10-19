@@ -11,6 +11,8 @@
     "build": "electron-vite build",
     "icons": "node build/render-icons.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p src/renderer/tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run --root ../.. --project @suite/desktop",
     "package": "electron-vite build && electron-builder --config electron-builder.config.mjs --publish never",
     "package:mac": "electron-vite build && electron-builder --config electron-builder.config.mjs --publish never --mac",
     "package:win": "electron-vite build && electron-builder --config electron-builder.config.mjs --publish never --win",

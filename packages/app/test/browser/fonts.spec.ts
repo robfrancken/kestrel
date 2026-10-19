@@ -1,16 +1,13 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 
-import { openApp, startMockApp, type MockApp } from './_harness';
+import { openApp, test, type MockApp } from './_harness';
 import { openByKeyboard, openTableByKeyboard } from './a11y/keyboard';
 
 test.describe.configure({ timeout: 150_000 });
 
 let app: MockApp;
-test.beforeAll(async () => {
-  app = await startMockApp();
-});
-test.afterAll(async () => {
-  await app.close();
+test.beforeAll(({ mockApp }) => {
+  app = mockApp;
 });
 
 // Design-language design §2.1 and DL5: the UI draws in Geist and data in Geist Mono, both bundled and loaded locally.
