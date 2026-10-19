@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
-import { openApp, startMockApp, type MockApp } from './_harness';
+import { openApp, test, type MockApp } from './_harness';
 
 // Run-code C4 task 7 (run-code design §6, §7 "Mock core"): the code applet on the mock's `code` scenario. The showcase
 // run renders the model tree, three queries and a dump; the toolbar stays on one line at 640 px; Run and Cancel work
@@ -10,11 +10,8 @@ import { openApp, startMockApp, type MockApp } from './_harness';
 test.describe.configure({ timeout: 120_000 });
 
 let app: MockApp;
-test.beforeAll(async () => {
-  app = await startMockApp();
-});
-test.afterAll(async () => {
-  await app.close();
+test.beforeAll(({ mockApp }) => {
+  app = mockApp;
 });
 
 const SHOP = '0191f0a0-0000-7000-8000-00000000b001';

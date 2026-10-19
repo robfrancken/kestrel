@@ -2,13 +2,13 @@
 import { fileURLToPath } from 'node:url';
 
 import type { ConfirmationRequired, SafetyOrigin } from '@suite/contracts';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 import {
   destructiveOnProduction,
   ORIGINS,
 } from '#app/applets/database/features/safety/__tests__/fixtures/origins';
-import { leaveHome, type MockApp, startMockApp } from './_harness';
+import { leaveHome, type MockApp, test } from './_harness';
 
 // WP 2.6: the rich confirmation for every origin, typed confirmation on production, the safe-mode status control,
 // the read-only title, a keyboard-only walkthrough, and screenshots of the environment cues in both themes
@@ -26,11 +26,8 @@ const styles = fileURLToPath(new URL('../../../ui-kit/src/styles.css', import.me
 test.describe.configure({ timeout: 120_000 });
 
 let app: MockApp;
-test.beforeAll(async () => {
-  app = await startMockApp();
-});
-test.afterAll(async () => {
-  await app.close();
+test.beforeAll(({ mockApp }) => {
+  app = mockApp;
 });
 
 async function openTestApp(page: Page, errors: string[]): Promise<void> {

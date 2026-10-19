@@ -96,16 +96,22 @@ describe('the check configs follow SUITE_CHECK_JOBS', () => {
     },
   );
 
-  it('playwright.config.ts runs the e2e project with two workers by default, SUITE_CHECK_JOBS when set', async () => {
+  it('playwright.config.ts runs e2e with two workers and the browser suite with three by default, SUITE_CHECK_JOBS when set', async () => {
     const workers = (config) =>
       Object.fromEntries(config.projects.map((project) => [project.name, project.workers ?? config.workers]));
 
-    expect(workers(await loadConfig('playwright.config.ts', undefined))).toEqual({
+    const defaults = await loadConfig('playwright.config.ts', undefined);
+    expect(workers(defaults)).toEqual({
       electron: 1,
       packaged: 1,
-      browser: 1,
+      browser: 3,
+      'browser-perf': 1,
       e2e: 2,
     });
-    expect(workers(await loadConfig('playwright.config.ts', '3'))).toMatchObject({ electron: 1, e2e: 3 });
+    // The config's total caps every project, so it must leave room for the largest share.
+    expect(defaults.workers).toBe(3);
+    const capped = await loadConfig('playwright.config.ts', '2');
+    expect(workers(capped)).toMatchObject({ electron: 1, browser: 2, 'browser-perf': 1, e2e: 2 });
+    expect(capped.workers).toBe(2);
   });
 });

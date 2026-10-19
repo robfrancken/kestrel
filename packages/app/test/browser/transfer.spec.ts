@@ -1,9 +1,9 @@
 /// <reference types="node" />
 import { fileURLToPath } from 'node:url';
 
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { expect, type Page, type TestInfo } from '@playwright/test';
 
-import { leaveHome, type MockApp, runFromPalette, startMockApp } from './_harness';
+import { leaveHome, type MockApp, runFromPalette, test } from './_harness';
 
 // WP 2.5 item 6 (acceptance criterion 10): export, CSV import, SQL file, backup and restore on the mock core, with
 // a keyboard-only walkthrough (focus and keys; nothing is clicked) and light and dark screenshots in test-results/.
@@ -16,11 +16,8 @@ const styles = fileURLToPath(new URL('../../../ui-kit/src/styles.css', import.me
 test.describe.configure({ timeout: 180_000 });
 
 let app: MockApp;
-test.beforeAll(async () => {
-  app = await startMockApp();
-});
-test.afterAll(async () => {
-  await app.close();
+test.beforeAll(({ mockApp }) => {
+  app = mockApp;
 });
 
 type TestWindow = Window & {

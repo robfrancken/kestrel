@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { fileURLToPath } from 'node:url';
 
-import { expect, type Locator, type Page } from '@playwright/test';
+import { test as base, expect, type Locator, type Page } from '@playwright/test';
 import type { Settings } from '@suite/contracts';
 import { createServer, type ViteDevServer } from 'vite';
 
@@ -12,11 +12,33 @@ export interface MockApp {
   close(): Promise<void>;
 }
 
-/** Starts the app's dev server on a free port (spec 04 §2.4). Call once per file, in beforeAll. */
-export async function startMockApp(): Promise<MockApp> {
+/**
+ * Playwright's `test` with `mockApp`, the app's dev server in mock mode: one per worker, shared by every spec file the
+ * worker runs, so a worker transforms the app once. Read it in beforeAll: `test.beforeAll(({ mockApp }) => …)`.
+ */
+export const test = base.extend<object, { mockApp: MockApp }>({
+  mockApp: [
+    // eslint-disable-next-line no-empty-pattern -- Playwright requires the destructuring pattern.
+    async ({}, use, workerInfo) => {
+      const app = await startMockApp(workerInfo.parallelIndex);
+      await use(app);
+      await app.close();
+    },
+    { scope: 'worker' },
+  ],
+});
+
+/**
+ * Starts the app's dev server on a free port (spec 04 §2.4), with a dependency cache of its own for the worker at
+ * `parallelIndex`: Vite's optimiser has no lock, so servers sharing a cache rename its files away under each other.
+ */
+async function startMockApp(parallelIndex: number): Promise<MockApp> {
   const server: ViteDevServer = await createServer({
     configFile: fileURLToPath(new URL('../../../vite.config.ts', import.meta.url)),
     root: fileURLToPath(new URL('../../..', import.meta.url)),
+    cacheDir: fileURLToPath(
+      new URL(`../../../node_modules/.vite-browser-test/${parallelIndex}`, import.meta.url),
+    ),
     server: { port: 0 },
     logLevel: 'error',
   });

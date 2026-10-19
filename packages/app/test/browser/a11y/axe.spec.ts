@@ -4,10 +4,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { BUILTIN_THEMES } from '@suite/ui-kit/themes';
 
-import { openApp, startMockApp, type MockApp } from '../_harness';
+import { openApp, test, type MockApp } from '../_harness';
 import { SCREENS } from './screens';
 
 // WP 3.6 Task 1 (acceptance criterion 1): axe-core over every main screen in mock mode, reached with data and with
@@ -20,11 +20,8 @@ test.describe.configure({ timeout: 120_000 });
 const OUT = fileURLToPath(new URL('../../../../../test-results/a11y/axe', import.meta.url));
 
 let app: MockApp;
-test.beforeAll(async () => {
-  app = await startMockApp();
-});
-test.afterAll(async () => {
-  await app.close();
+test.beforeAll(({ mockApp }) => {
+  app = mockApp;
 });
 
 type Shape = 'crisp' | 'soft';

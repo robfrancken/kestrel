@@ -37,13 +37,13 @@ See the table in [AGENTS.md](AGENTS.md#commands).
 
 ### Low-memory machines
 
-The checks run in parallel: `pnpm test` and `pnpm test:integration` start about one Vitest worker per CPU core, `pnpm typecheck` checks four packages at once and `pnpm test:e2e` runs two copies of the app. Next to Docker and an editor, that can exhaust a 16 GB machine. `SUITE_CHECK_JOBS` caps all of them, trading speed for memory:
+The checks run in parallel: `pnpm test` and `pnpm test:integration` start about one Vitest worker per CPU core, `pnpm typecheck` checks four packages at once, the app's browser suite in `pnpm test:web` runs three browsers and `pnpm test:e2e` runs two copies of the app. Next to Docker and an editor, that can exhaust a 16 GB machine. `SUITE_CHECK_JOBS` caps all of them, trading speed for memory:
 
 ```bash
 SUITE_CHECK_JOBS=2 pnpm test
 ```
 
-It works the same for `pnpm typecheck`, `pnpm test:integration` and `pnpm test:e2e` (in PowerShell, run `$env:SUITE_CHECK_JOBS = 2` first). Unset, each tool keeps its own default; anything but a whole number of 1 or more stops the check with an error.
+It works the same for `pnpm typecheck`, `pnpm test:integration`, `pnpm test:web` and `pnpm test:e2e` (in PowerShell, run `$env:SUITE_CHECK_JOBS = 2` first). Unset, each tool keeps its own default; anything but a whole number of 1 or more stops the check with an error.
 
 ## How the repository is organised
 

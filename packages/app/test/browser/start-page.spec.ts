@@ -1,6 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
-import { type MockApp, openApp, runFromPalette, startMockApp } from './_harness';
+import { type MockApp, openApp, runFromPalette, test } from './_harness';
 
 // The database applet's start page (start-page redesign, approved design of 2026-10-18) in the browser: search, the
 // environment filter, collapsing a group, the recent cards' actions, the first-run tiles and the paste-URL flow.
@@ -8,11 +8,8 @@ import { type MockApp, openApp, runFromPalette, startMockApp } from './_harness'
 test.describe.configure({ timeout: 180_000 });
 
 let app: MockApp;
-test.beforeAll(async () => {
-  app = await startMockApp();
-});
-test.afterAll(async () => {
-  await app.close();
+test.beforeAll(({ mockApp }) => {
+  app = mockApp;
 });
 
 const SHOP = '0191f0a0-0000-7000-8000-00000000a001';
