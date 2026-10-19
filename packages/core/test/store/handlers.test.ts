@@ -302,7 +302,7 @@ describe('connections.save', () => {
     expect(JSON.stringify(saved)).not.toMatch(/approv/i);
     const db = new Database(path.join(h.dir, 'suite.db'), { readonly: true });
     try {
-      expect(db.prepare('SELECT count(*) AS n FROM pre_connect_approvals').get()).toEqual({ n: 0 });
+      expect(db.prepare('SELECT count(*) AS n FROM program_approvals').get()).toEqual({ n: 0 });
     } finally {
       db.close();
     }

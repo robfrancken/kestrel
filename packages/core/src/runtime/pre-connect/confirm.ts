@@ -32,7 +32,7 @@ export interface ConfirmContext {
 }
 
 export interface ConfirmDeps {
-  store: Pick<AppStore, 'preConnectApprovals'>;
+  store: Pick<AppStore, 'programApprovals'>;
   main: MainClient;
 }
 
@@ -85,7 +85,7 @@ export async function ensureApproved(
   // Before the approvals: a command no one could review never runs.
   if (!reviewable(invocation)) throw tooLongToConfirm();
   const hash = invocationHash(invocation);
-  if (deps.store.preConnectApprovals.has(hash)) return;
+  if (deps.store.programApprovals.has(hash)) return;
 
   const params: ConfirmParams = {
     windowId: context.windowId,
@@ -107,5 +107,5 @@ export async function ensureApproved(
   }
   if (signal.aborted) throw cancelled();
   if (confirmed !== true) throw failure('PROMPT_CANCELLED', "The pre-connect command wasn't approved");
-  deps.store.preConnectApprovals.add(hash);
+  deps.store.programApprovals.add(hash);
 }

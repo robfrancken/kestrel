@@ -80,7 +80,7 @@ function expectNoCommandIn(error: SuiteError): void {
 describe('ensureApproved', () => {
   it('asks main once for a new invocation, and stores its hash only after the user chose Run', async () => {
     const store = createMemoryStore();
-    const add = vi.spyOn(store.preConnectApprovals, 'add');
+    const add = vi.spyOn(store.programApprovals, 'add');
     let asked = 0;
     const [client, server] = createMemoryPair();
     createMainServer({
@@ -96,7 +96,7 @@ describe('ensureApproved', () => {
     await ensureApproved(invocation(), context(), { store, main: createMainClient(client) });
     expect(asked).toBe(1);
     expect(add).toHaveBeenCalledExactlyOnceWith(invocationHash(invocation()));
-    expect(store.preConnectApprovals.has(invocationHash(invocation()))).toBe(true);
+    expect(store.programApprovals.has(invocationHash(invocation()))).toBe(true);
   });
 
   it('runs an approved invocation again without asking', async () => {
@@ -182,7 +182,7 @@ describe('ensureApproved', () => {
       });
       expect(error.hint).toMatch(/script/);
       expectNoCommandIn(error);
-      expect(store.preConnectApprovals.has(invocationHash(over))).toBe(false);
+      expect(store.programApprovals.has(invocationHash(over))).toBe(false);
     }
     expect(calls).toHaveLength(1);
   });
@@ -213,7 +213,7 @@ describe('ensureApproved', () => {
     const error = await failure(ensureApproved(invocation(), context(), { store, main }));
     expect(error).toMatchObject({ code: 'PROMPT_CANCELLED', data: { phase: 'preConnect' } });
     expectNoCommandIn(error);
-    expect(store.preConnectApprovals.has(invocationHash(invocation()))).toBe(false);
+    expect(store.programApprovals.has(invocationHash(invocation()))).toBe(false);
     await failure(ensureApproved(invocation(), context(), { store, main }));
     expect(calls).toHaveLength(2);
   });
@@ -234,7 +234,7 @@ describe('ensureApproved', () => {
         data: { phase: 'preConnect' },
       });
     }
-    expect(store.preConnectApprovals.has(invocationHash(invocation()))).toBe(false);
+    expect(store.programApprovals.has(invocationHash(invocation()))).toBe(false);
   });
 
   it('with no main process (UNSUPPORTED): refused as UNSUPPORTED with the phase, nothing stored', async () => {
@@ -243,7 +243,7 @@ describe('ensureApproved', () => {
     expect(error).toMatchObject({ code: 'UNSUPPORTED', data: { phase: 'preConnect' } });
     expect(error.message).toContain('confirmation dialog');
     expectNoCommandIn(error);
-    expect(store.preConnectApprovals.has(invocationHash(invocation()))).toBe(false);
+    expect(store.programApprovals.has(invocationHash(invocation()))).toBe(false);
   });
 
   it('when main is unreachable or its dialog fails: UNSUPPORTED with the phase, nothing stored', async () => {
@@ -257,7 +257,7 @@ describe('ensureApproved', () => {
       expectNoCommandIn(error);
     }
     expect(broken.calls).toHaveLength(1);
-    expect(store.preConnectApprovals.has(invocationHash(invocation()))).toBe(false);
+    expect(store.programApprovals.has(invocationHash(invocation()))).toBe(false);
   });
 
   it('cancelled while the dialog is open: CANCELLED with the phase, the dialog told to close, nothing stored', async () => {
@@ -271,7 +271,7 @@ describe('ensureApproved', () => {
     controller.abort();
     expect(await pending).toMatchObject({ code: 'CANCELLED', data: { phase: 'preConnect' } });
     await vi.waitFor(() => expect(signals[0]?.aborted).toBe(true));
-    expect(store.preConnectApprovals.has(invocationHash(invocation()))).toBe(false);
+    expect(store.programApprovals.has(invocationHash(invocation()))).toBe(false);
   });
 
   it('already cancelled: CANCELLED with the phase, without asking, even for an approved invocation', async () => {
@@ -283,8 +283,8 @@ describe('ensureApproved', () => {
       data: { phase: 'preConnect' },
     });
     expect(calls).toEqual([]);
-    expect(store.preConnectApprovals.has(invocationHash(invocation()))).toBe(false);
-    store.preConnectApprovals.add(invocationHash(invocation()));
+    expect(store.programApprovals.has(invocationHash(invocation()))).toBe(false);
+    store.programApprovals.add(invocationHash(invocation()));
     expect(await failure(ensureApproved(invocation(), context({ signal }), { store, main }))).toMatchObject({
       code: 'CANCELLED',
     });

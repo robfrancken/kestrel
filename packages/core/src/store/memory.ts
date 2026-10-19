@@ -34,6 +34,7 @@ import {
   scratchpadKey,
   type CodeRunRow,
   type ProjectRecord,
+  type SavedPathGrant,
   type SqlFileGrant,
   type StoredSecret,
 } from './types';
@@ -62,6 +63,9 @@ const matchesTimeline = (event: TimelineEvent, filter: TimelineFilter): boolean 
  * Everything going in and out is copied, so callers can't change stored state by mutating what they hold.
  * Deleting a connection also deletes its secrets, as the SQLite store's foreign keys will.
  */
+/** The map key for a saved-path grant: its primary key. */
+const savedKey = (kind: string, file: string): string => `${kind}\0${file}`;
+
 export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   const now = options.now ?? (() => new Date().toISOString());
   const newId = options.newId ?? (() => uuidv7());
@@ -106,6 +110,8 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   const ledger = memoryLedgerSink();
   const approvals = new Set<string>();
   const grants = new Map<string, SqlFileGrant>();
+  const savedGrants = new Map<string, SavedPathGrant>();
+  let seedPending = true;
   let closed = false;
 
   const open = (): void => {
@@ -729,7 +735,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
           );
       },
     },
-    preConnectApprovals: {
+    programApprovals: {
       has(hash) {
         open();
         return approvals.has(hash);
@@ -737,6 +743,37 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       add(hash) {
         open();
         approvals.add(hash);
+      },
+    },
+    savedPathGrants: {
+      named(kind, name) {
+        open();
+        return [...savedGrants.values()]
+          .filter((grant) => grant.kind === kind && path.basename(grant.path) === name)
+          .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+          .map((grant) => ({ ...grant }));
+      },
+      all() {
+        open();
+        return [...savedGrants.values()]
+          .sort((a, b) =>
+            a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : a.path < b.path ? -1 : a.path > b.path ? 1 : 0,
+          )
+          .map((grant) => ({ ...grant }));
+      },
+      put(grant) {
+        open();
+        savedGrants.set(savedKey(grant.kind, grant.path), { ...grant });
+      },
+      remove(kind, file) {
+        open();
+        savedGrants.delete(savedKey(kind, file));
+      },
+      takeSeedMarker() {
+        open();
+        const pending = seedPending;
+        seedPending = false;
+        return pending;
       },
     },
     sqlFileGrants: {
