@@ -14,8 +14,10 @@ import type { EgressGate } from '@suite/egress';
 import type { SshTunnel } from '@suite/ssh';
 
 import { connectionOwner, EGRESS_REASONS, endpointRules, oneOffGrant } from '../egress';
+import type { SavedPathGrants } from '../files/saved-grants';
 import type { DriverRegistry, EventBus, MainClient, OriginPort } from '../services';
 import type { AppStore } from '../store/types';
+import { requireConnectionFiles } from './connection-files';
 import { createTunnelOpener } from './tunnel';
 import { effectiveLevel } from './levels';
 import { buildConnectParams } from './params';
@@ -37,6 +39,8 @@ export interface ConnectionTesterDeps {
   main: MainClient;
   /** For a saved connection's startup statements, logged to its console. */
   events: EventBus;
+  /** ROB-121: the files the user chose for each use; a test touches only those (connection-files.ts). */
+  savedGrants: SavedPathGrants;
   readFile?: (path: string) => Promise<string>;
   /** Test seams for the pre-connect command. */
   preConnect?: PreConnectSeams;
@@ -104,6 +108,9 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
   return {
     async test(draft: ConnectionDraft, origin: OriginPort, signal?: AbortSignal): Promise<TestResult> {
       const descriptor = drivers.get(draft.engine);
+      // ROB-121: before anything runs, the files the user chose for it, by their real paths, for the tunnel and the
+      // connect.
+      const files = await requireConnectionFiles(draft, deps.savedGrants);
       const steps: TestStep[] = [];
       const hops = draft.ssh?.hops ?? [];
       const tls = usesTls(descriptor.info, draft);
@@ -170,7 +177,7 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
           let started = performance.now();
           try {
             ({ tunnel } = await openTunnel({
-              config: draft,
+              config: files,
               connectionId: draft.id ?? null,
               descriptor,
               origin,
@@ -217,7 +224,7 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
           // §7.1: while the command provides the password, the draft's and the stored one are never read.
           const password = signIn ? signIn.password : await secretOf(draft, 'dbPassword', origin, signal);
           const params = await buildConnectParams(
-            { ...draft, user: signIn?.user ?? draft.user },
+            { ...files, user: signIn?.user ?? draft.user },
             {
               password,
               endpoint: tunnel ? { host: tunnel.localHost, port: tunnel.localPort } : null,

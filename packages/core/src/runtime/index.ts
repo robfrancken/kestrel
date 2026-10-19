@@ -3,6 +3,7 @@ import type { EgressGate } from '@suite/egress';
 
 import { createNotificationsService } from '../notifications/service';
 import { createCoreEgress } from '../egress';
+import { savedGrantsOf } from '../files';
 import { createProjectsService } from '../projects/service';
 import { createServersService } from '../servers/service';
 import type { CoreServices } from '../services';
@@ -71,6 +72,7 @@ export function createRuntime(deps: RuntimeDeps, overrides: RuntimeOverrides = {
     applicationName: brand.name,
     main,
     safety,
+    savedGrants: savedGrantsOf(deps),
   });
   const invalidateRuntime = connections.invalidate.bind(connections);
   const schema = createSchemaService({ connections, events, invalidateRuntime });

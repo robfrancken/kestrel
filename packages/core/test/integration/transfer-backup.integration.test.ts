@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, type TestContext } from 'vitest';
 
 import { createMemoryStore, silentLogger } from '#core/index';
 import { createJobManager } from '#core/jobs';
+import { savedGrantsOf } from '#core/files';
 import { createRuntime } from '#core/runtime';
 import { runtimeInternals } from '#core/runtime/internals';
 import { createDriverRegistry } from '#core/server/drivers';
@@ -342,6 +343,8 @@ describe('backup → restore through bastion-a → bastion-b → pg-private', ()
     };
     const runtime = { ...deps, ...createRuntime(deps) };
     services = { ...runtime, jobs: createJobManager(runtime) };
+    // ROB-121: the user chose the key in the connection form.
+    await savedGrantsOf(deps).grant('key', [path.join(ENV_HOME, 'ssh', 'id_ed25519')]);
     const s = services;
     const admin = async (sql: string) => {
       const session = await runtimeInternals(s).connections.session('admin', 'tab:admin');

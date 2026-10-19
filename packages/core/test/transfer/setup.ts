@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -54,9 +54,24 @@ export function setupTransfer(
       ...options.config,
     }),
   );
+  // ROB-121: the user chose the database file in the connection form (a durable `database` grant), and the one-time
+  // seed has nothing left to do, so no test races it. The data folder is beside the file: the core never opens a file
+  // in its own folders.
+  store.savedPathGrants.put({
+    kind: 'database',
+    path: realpathSync(dbFile),
+    chosen: dbFile,
+    folderId: null,
+    chosenAt: new Date().toISOString(),
+  });
+  store.savedPathGrants.clearSeedMarker();
   const core = startCore({
     parentPort: null,
-    paths: { dataDir: dir, tempDir: path.join(dir, 'tmp'), logsDir: path.join(dir, 'logs') },
+    paths: {
+      dataDir: path.join(dir, 'data'),
+      tempDir: path.join(dir, 'tmp'),
+      logsDir: path.join(dir, 'logs'),
+    },
     store,
     logger: silentLogger,
     validateResults: true,

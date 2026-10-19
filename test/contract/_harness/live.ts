@@ -6,7 +6,7 @@ import type { ObjectRef } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import { afterAll } from 'vitest';
 
-import type { TargetName } from './targets';
+import { chooseFilesFor, type TargetName } from './targets';
 
 // A live SQLite connection on either target (WP 1.6d): the mock ships a fixture SQLite connection; the core starts
 // empty, so it gets a new connection to a temporary SQLite file through connections.save (WP 1.7) and the SQLite
@@ -30,6 +30,8 @@ export async function sqliteConnection(core: CoreClient, target: TargetName): Pr
   // The driver opens existing files only; an empty file is an empty SQLite database.
   const file = path.join(dir, 'contract.sqlite');
   writeFileSync(file, '');
+  // The user chose it in the connection form's file picker (ROB-121).
+  await chooseFilesFor(core)([file], 'database');
   const saved = await core.connections.save({
     draft: {
       name: 'contract.sqlite',

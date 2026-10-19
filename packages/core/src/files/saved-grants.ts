@@ -36,7 +36,7 @@ const HINTS: Record<SavedPathKind, string> = {
 };
 
 /** INVALID_INPUT `notChosen` for a saved path of `kind`, naming the file only. */
-const notChosen = (kind: SavedPathKind, name: string) =>
+export const notChosen = (kind: SavedPathKind, name: string) =>
   invalidFile('notChosen', withBrand(`${name} wasn't chosen in {brand}`), HINTS[kind]);
 
 /**

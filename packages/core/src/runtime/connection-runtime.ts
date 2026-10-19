@@ -60,7 +60,8 @@ const isWindowKey = (key: InternalSessionKey): key is SessionKey => key === 'bro
  */
 export class ConnectionRuntime {
   readonly connectionId: string;
-  readonly config: ConnectionConfig;
+  /** The saved connection; once the open checked its files, with their real paths (ROB-121, connection-files.ts). */
+  config: ConnectionConfig;
   readonly descriptor: DriverDescriptor;
   state: ConnectionState = 'closed';
   error: SuiteError | null = null;

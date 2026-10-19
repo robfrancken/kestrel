@@ -20,7 +20,7 @@ import { createSafetyGate } from '#core/runtime/safety';
 import { createSecretBroker } from '#core/runtime/secrets';
 import { defaultSshApi } from '#core/runtime/ssh-api';
 import { createDriverRegistry } from '#core/server/drivers';
-import { fakeMain, recordingEvents, recordingLogger, windowA } from '../runtime/fakes';
+import { fakeMain, recordingEvents, recordingLogger, savedGrants, windowA } from '../runtime/fakes';
 import { server, serverConnection, superuserPassword, type Server } from './live';
 
 // The pre-connect command against real servers (database 1.x §7.6 "Integration", CONN-12): a real `node` script,
@@ -154,6 +154,7 @@ function setup(target: Server, user: string, mode: PreConnectCommand['output']) 
     applicationName: 'suite-integration',
     main: fake.main,
     safety: createSafetyGate({ store }),
+    savedGrants: savedGrants(store),
     preConnect: { now: () => Date.now() + offset },
   });
   cleanups.push(async () => {

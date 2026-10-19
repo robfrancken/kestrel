@@ -1,4 +1,4 @@
-import { pathGrantsOf } from '../files';
+import { pathGrantsOf, savedGrantsOf } from '../files';
 import { defineHandlers } from '../server/handlers';
 import { startBackup } from '../transfer/backup';
 import { startImportCsv } from '../transfer/csv/import';
@@ -6,12 +6,14 @@ import { csvPreview } from '../transfer/csv/preview';
 import { startExport } from '../transfer/export/export';
 import { startRestore } from '../transfer/restore';
 import { startRunSqlFile } from '../transfer/sql-file/run';
-import { toolStatuses } from '../transfer/tools/status';
+import { configOf, toolStatuses } from '../transfer/tools/status';
 
 // transfer.* (spec 02 §5.19). Owner: WP 2.5. Every method that writes goes through the safety gate (origins
 // `import`, `sqlFile` and `restore`) before its job starts. Every path is one the user chose (ROB-99): export and
 // backup write the save dialog's path (an export of several tables: the directory dialog's folder), the others read
-// the open dialog's file; the jobs get its real path.
+// the open dialog's file; the jobs get its real path. A restore into SQLite replaces the database file with the backup,
+// which is a database file too: that one is chosen as a `database` (ROB-121), so nothing chosen to read can become a
+// connection's database.
 export default defineHandlers({
   'transfer.export': async (params, { services, origin }) => {
     const kind = params.source.kind === 'tables' ? 'folder' : 'write';
@@ -34,7 +36,10 @@ export default defineHandlers({
     return startBackup(services, { ...params, filePath }, origin);
   },
   'transfer.restore': async (params, { services, origin }) => {
-    const filePath = await pathGrantsOf(services).require(params.filePath, 'read');
+    const filePath =
+      configOf(services, params.connectionId).engine === 'sqlite'
+        ? await savedGrantsOf(services).require('database', params.filePath)
+        : await pathGrantsOf(services).require(params.filePath, 'read');
     return startRestore(services, { ...params, filePath }, origin);
   },
 });

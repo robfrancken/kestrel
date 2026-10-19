@@ -4,6 +4,8 @@ import path from 'node:path';
 
 import { suiteError, type BackupOptions } from '@suite/contracts';
 
+import { savedGrantsOf } from '#core/files';
+import { requireConnectionFiles } from '#core/runtime/connection-files';
 import type { CoreServices, OriginPort } from '#core/services';
 import { throwIfCancelled } from '../common';
 import { ioError, removeQuietly, requireFolder } from '../io';
@@ -38,7 +40,8 @@ export async function startBackup(
   const title = `Back up ${config.name} to ${path.basename(filePath)}`;
 
   if (config.engine === 'sqlite') {
-    const source = config.file;
+    // ROB-121: the file the user chose as its database, by its real path.
+    const { file: source } = await requireConnectionFiles(config, savedGrantsOf(services));
     if (!source) throw suiteError('INVALID_INPUT', `${config.name} has no database file`);
     const info = services.jobs.start('backup', { connectionId, title, origin }, async (job) => {
       const { pages, pageSize } = await backupSqlite(source, filePath, job.signal, (done, total, size) =>

@@ -62,14 +62,17 @@ export function pathGrantsOf(services: CoreServices): PathGrants {
   return grants;
 }
 
-const savedGrants = new WeakMap<CoreServices, SavedPathGrants>();
+const savedGrants = new WeakMap<AppStore, SavedPathGrants>();
 
-/** The core's grants for saved database files, keys and project folders (saved-grants.ts), one per CoreServices. */
-export function savedGrantsOf(services: CoreServices): SavedPathGrants {
-  let grants = savedGrants.get(services);
+/**
+ * The core's grants for saved database files, keys and project folders (saved-grants.ts), one per store, where they
+ * live: the runtime, built before the rest of the services, and the handlers share it.
+ */
+export function savedGrantsOf(services: Pick<CoreServices, 'store' | 'paths' | 'logger'>): SavedPathGrants {
+  let grants = savedGrants.get(services.store);
   if (grants === undefined) {
     grants = createSavedPathGrants({ store: services.store, paths: services.paths, logger: services.logger });
-    savedGrants.set(services, grants);
+    savedGrants.set(services.store, grants);
   }
   return grants;
 }

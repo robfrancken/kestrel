@@ -19,7 +19,15 @@ import { STARTUP_MAX_ROWS, startupRule } from '#core/runtime/startup';
 import { createDriverRegistry } from '#core/server/drivers';
 import type { SafetyGate } from '#core/services';
 import { createMemoryStore } from '#core/store/memory';
-import { connectionConfig, fakeMain, fakeSsh, recordingEvents, recordingLogger, windowA } from './fakes';
+import {
+  connectionConfig,
+  fakeMain,
+  fakeSsh,
+  recordingEvents,
+  recordingLogger,
+  savedGrants,
+  windowA,
+} from './fakes';
 
 // Startup SQL (database 1.x §7.1, §7.3, CONN-11): every new driver session runs the connection's startup statements
 // through the safety gate, logged with origin `startup`, then read-only again at level readOnly, then the window's
@@ -133,6 +141,7 @@ function setup(options: SetupOptions = {}) {
     applicationName: 'App',
     main,
     safety,
+    savedGrants: savedGrants(store),
     readFile: () => Promise.reject(new Error('no files')),
   });
   const entries = (key?: string) =>

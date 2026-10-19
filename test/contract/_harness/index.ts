@@ -23,7 +23,8 @@ export interface ContractContext {
   readonly openWindow: (windowId?: string) => CoreClient;
   /**
    * The user chose these files in one of main's dialogs; a no-op on the mock. `sql` (the default): the SQL file
-   * dialogs (ROB-89); `read`, `write`, `folder`: an open, save or directory dialog with `grant` (ROB-99).
+   * dialogs (ROB-89); `read`, `write`, `folder`: an open, save or directory dialog with `grant` (ROB-99); `import`,
+   * `database`, `key`, `project`: a dialog that said what the file is for (ROB-121).
    */
   readonly chooseFiles: (paths: readonly string[], access?: FileGrantAccess) => Promise<void>;
 }

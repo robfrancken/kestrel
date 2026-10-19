@@ -28,8 +28,8 @@ let call: <M extends CoreMethodName>(
   method: M,
   params: ParsedParamsOf<typeof CORE_METHODS, M>,
 ) => Promise<ResultOf<typeof CORE_METHODS, M>>;
-/** The file picked in the import wizard's open dialog (ROB-99). */
-let choose: (file: string) => Promise<string>;
+/** The file picked in the import wizard's open dialog (ROB-99), which grants it to import from (ROB-121). */
+let choose: (file: string, kind?: 'read' | 'import') => Promise<string>;
 
 beforeEach(() => {
   const dir = tempDir();
@@ -80,8 +80,8 @@ beforeEach(() => {
     origin: { id: 'o1', windowId: 'w1' },
     services,
   };
-  choose = async (file) => {
-    await pathGrantsOf(services).grant('read', [file]);
+  choose = async (file, kind = 'import') => {
+    await pathGrantsOf(services).grant(kind, [file]);
     return file;
   };
   call = async (method, params) => {
@@ -142,6 +142,20 @@ describe('connections.external.read', () => {
         includeSecrets: false,
       }),
     ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'notChosen' } });
+  });
+
+  it('connections.importFile and external.read refuse a read grant and accept import', async () => {
+    // ROB-121: another tool's file is chosen to import connections from, never to read into a database or a preview.
+    const favorites = fixture('sequel-ace', 'Favorites.plist');
+    const readFavorites = () =>
+      call('connections.external.read', { source: 'sequelAce', path: favorites, includeSecrets: false });
+    await choose(favorites, 'read');
+    await expect(readFavorites()).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'notChosen' },
+    });
+    await choose(favorites, 'import');
+    expect((await readFavorites()).candidates).toHaveLength(5);
   });
 
   it('never sends a password to the window, even with secrets included', async () => {

@@ -10,6 +10,8 @@ import {
 } from '@suite/contracts';
 import { classify } from '@suite/sql-tools';
 
+import { savedGrantsOf } from '#core/files';
+import { requireConnectionFiles } from '#core/runtime/connection-files';
 import { runtimeInternals } from '#core/runtime/internals';
 import type { CoreServices, InternalSessionKey, OriginPort } from '#core/services';
 import { jobSession } from '../common';
@@ -78,7 +80,8 @@ export async function startRestore(
     });
 
   if (config.engine === 'sqlite') {
-    const target = config.file;
+    // ROB-121: the file the user chose as its database, by its real path.
+    const { file: target } = await requireConnectionFiles(config, savedGrantsOf(services));
     if (!target) throw suiteError('INVALID_INPUT', `${config.name} has no database file`);
     if (services.connections.info(connectionId))
       throw suiteError('INVALID_INPUT', `${config.name} is open`, {

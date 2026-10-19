@@ -45,13 +45,28 @@ export interface Target {
   close(): void;
 }
 
+/** Each window's target's chooseFiles, for helpers that get only the window (live.ts). */
+const choosers = new WeakMap<CoreClient, Target['chooseFiles']>();
+
+/** The user chose these files in one of main's dialogs of the target `core` is connected to (Target.chooseFiles). */
+export function chooseFilesFor(core: CoreClient): Target['chooseFiles'] {
+  const choose = choosers.get(core);
+  if (choose === undefined) throw new Error('Not a contract target window');
+  return choose;
+}
+
 function mockTarget(): Target {
   const mock = createMockCore({ validateResults: true });
+  const chooseFiles = () => Promise.resolve();
   return {
     name: 'mock',
     confirmCommandCalls: [],
-    openWindow: (windowId = 'contract') => mock.createClient({ windowId, validateResults: true }),
-    chooseFiles: () => Promise.resolve(),
+    openWindow(windowId = 'contract') {
+      const client = mock.createClient({ windowId, validateResults: true });
+      choosers.set(client, chooseFiles);
+      return client;
+    },
+    chooseFiles,
     close: () => mock.close(),
   };
 }
@@ -121,15 +136,18 @@ function coreTarget(): Target {
     main: testMainClient(confirmCommandCalls),
     validateResults: true,
   });
+  const chooseFiles: Target['chooseFiles'] = (paths, access = 'sql') => parent.grant(access, paths);
   return {
     name: 'core',
     confirmCommandCalls,
     openWindow(windowId = 'contract') {
-      const [client, server] = createMemoryPair();
+      const [transport, server] = createMemoryPair();
       core.connect(server);
-      return createCoreClient(client, { windowId, validateResults: true });
+      const client = createCoreClient(transport, { windowId, validateResults: true });
+      choosers.set(client, chooseFiles);
+      return client;
     },
-    chooseFiles: (paths, access = 'sql') => parent.grant(access, paths),
+    chooseFiles,
     close() {
       core.close();
       rmSync(dataDir, { recursive: true, force: true });

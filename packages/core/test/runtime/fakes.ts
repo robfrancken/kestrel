@@ -21,9 +21,11 @@ import type {
   SshTunnelOptions,
 } from '@suite/ssh';
 
+import { createSavedPathGrants, type SavedPathGrants } from '#core/files/saved-grants';
 import type { SshApi } from '#core/runtime/ssh-api';
 
 import type { EventBus, Logger, MainClient, OriginPort } from '#core/services';
+import type { AppStore } from '#core/store/types';
 
 // Test doubles shared by the runtime tests.
 
@@ -62,6 +64,13 @@ export function recordingLogger(): Logger & { lines: string[] } {
 
 export const windowA: OriginPort = { id: 'c1', windowId: 'a' };
 export const windowB: OriginPort = { id: 'c2', windowId: 'b' };
+
+/** The saved-path grants on `store` (ROB-121): no file is chosen until a test grants it. */
+export const savedGrants = (store: AppStore): SavedPathGrants =>
+  createSavedPathGrants({
+    store,
+    paths: { dataDir: '/nowhere/data', tempDir: '/nowhere/tmp', logsDir: '/nowhere/logs' },
+  });
 
 /** A connection config for the store, FakeDriver engine by default. */
 export function connectionConfig(
