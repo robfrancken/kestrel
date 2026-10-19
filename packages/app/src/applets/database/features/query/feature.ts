@@ -31,6 +31,7 @@ import {
   saveTab,
 } from './composables/entry-points';
 import { EDITOR_KEY_COMMANDS } from './composables/editor-keys';
+import { handoffCommands } from './composables/handoff';
 import { commitEditsCommand, pasteAsNewRowsCommand } from './editing/commands';
 import { disposeAllResultEditing } from './editing/use-result-editing';
 import { createSchemaCache } from './composables/schema-provider';
@@ -52,7 +53,8 @@ import { createRecentFiles } from './files/recent-dialog';
 import { fileTabStatus, fileTabTitle, offerKeptFiles, restoresAlways } from './files/tab-type';
 
 // WP 2.3a: the SQL workspace. Query tabs with durable drafts, running statements with streamed per-statement results,
-// messages, sessions and transactions, explain, format, and the entry points history and saved queries call.
+// messages, sessions and transactions, explain, format, and the entry points history and saved queries call. Code C8b:
+// the hand-offs that open SQL from another applet with its plan or at its error (composables/handoff.ts).
 
 export interface NewTabArgs {
   sql?: string;
@@ -347,6 +349,7 @@ export default defineFeature({
       openTab: openQueryTab,
       showRecent: () => void recentFiles?.show(),
     }),
+    ...handoffCommands({ feature: () => feature, tabs: queryTabs, openTab: openQueryTab }),
     {
       id: 'query.run',
       title: 'query.command.run',

@@ -87,11 +87,17 @@ async function exportUnit(
   let rows = 0;
   try {
     let formatter: ReturnType<typeof createExportFormatter> | null = null;
-    await writer.write(frame.header);
+    /** The cells a SQL INSERT writes, by index, when it leaves some out; null: every cell. */
+    let cells: number[] | null = null;
+    // The BOM starts the file, before a SQL file's set-up and DDL.
+    await writer.write((params.options.bom ? '\uFEFF' : '') + frame.header);
     await unit.feed(job, {
       columns: async (names) => {
+        // An INSERT writes no generated column, and an editable result's columns under its table's names (ROB-112).
+        const insert = params.format === 'sql' ? await unit.insertColumns(names) : null;
+        if (insert && insert.length < names.length) cells = insert.map((c) => c.index);
         formatter = createExportFormatter(params.format, params.options, {
-          columns: names,
+          columns: insert ? insert.map((c) => c.name) : names,
           tableName: unit.tableName,
           ...(dialect ? { dialect } : {}),
         });
@@ -104,7 +110,10 @@ async function exportUnit(
       },
       rows: async (batch) => {
         if (!formatter) return;
-        await writer.write(formatter.rows(batch));
+        const picked = cells;
+        await writer.write(
+          formatter.rows(picked ? batch.map((row) => picked.map((i) => row[i] ?? null)) : batch),
+        );
         rows += batch.length;
         job.progress({ processed: progress.done + rows, total: progress.total, unit: 'rows' });
       },
@@ -136,9 +145,9 @@ export async function startExport(
   await requireFolder(several ? filePath : path.dirname(filePath));
   for (const connectionId of connectionsOf(source)) await ensureOpen(services, connectionId, origin);
   const units = await resolveSource(services, source);
-  // SQL is written for the connection its rows came from: one that isn't known is refused now (ROB-107).
+  // SQL is written for the engine its rows came from: one that isn't known is refused now (ROB-107).
   const dialects = units.map((unit) =>
-    params.format === 'sql' ? portableDialect(services, unit.connectionId) : undefined,
+    params.format === 'sql' ? portableDialect(services, unit.engine) : undefined,
   );
   const targets =
     source.kind === 'tables'

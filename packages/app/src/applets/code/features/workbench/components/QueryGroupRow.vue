@@ -4,14 +4,23 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { formatMs } from '../composables/format';
-import type { LensGroup } from '../lens';
+import type { LensGroup, LensQuery } from '../lens';
 import type { TargetChoice } from '../stores/targets';
 import OriginChip from './OriginChip.vue';
+import QueryActions from './QueryActions.vue';
 import TimeBar from './TimeBar.vue';
 
 // An N+1 group of the Queries tab (query-lens design §3.1 "List"): one collapsed row, `N+1 · posts · ×10 · 31 ms ·
-// line 3`, that expands to its members (the view renders them under it).
-const props = defineProps<{ group: LensGroup; maxMs: number; open: boolean; target: TargetChoice }>();
+// line 3`, that expands to its members (the view renders them under it). Its ⋯ menu acts on its first member.
+const props = defineProps<{
+  group: LensGroup;
+  /** The group's first member. */
+  first: LensQuery;
+  maxMs: number;
+  open: boolean;
+  target: TargetChoice;
+  runId: string;
+}>();
 const emit = defineEmits<{ toggle: [] }>();
 const { t } = useI18n();
 
@@ -57,5 +66,6 @@ const inScratchpad = computed(() => props.group.origin?.file.startsWith('code://
       >{{ t('code.origin.line', { line: group.scratchpadLine }) }}</span
     >
     <OriginChip v-if="group.origin" :origin="group.origin" :target="target" :test-id="`${id}.origin`" />
+    <QueryActions :run-id="runId" :query="first" :test-id="id" />
   </li>
 </template>

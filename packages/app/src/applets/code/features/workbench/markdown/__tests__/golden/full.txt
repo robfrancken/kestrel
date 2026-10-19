@@ -1,0 +1,68 @@
+# users · 2026-10-19 14:03:05 UTC
+
+shop · Local · docker laravel.test · Dry run · Exception · 41 ms · PHP 8.3.12
+
+## Code
+
+````php
+User::all()->each(fn ($u) => $u->posts->count());
+// a fence: ```
+return User::find(42);
+````
+
+## Result
+
+```text
+App\Models\User #42
+  name: "Zoë | Ada"
+  password (hidden): redacted
+  posts (relation): Collection (3)
+    0: 1
+    2 more not shown: the list was cut at 500 items
+```
+
+## Queries
+
+6 queries · 2 duplicates (N+1 on posts) · 1 slow · 123.2 ms
+
+| # | SQL | Time | Badges | Origin | Values |
+| --- | --- | --- | --- | --- | --- |
+| 1 | select \* from "users" | 0.5 ms |  | code://users:1 |  |
+| 2 | select \* from "posts" where "posts"."user\_id" = ? and "posts"."user\_id" is not null | 0.5 ms | N+1 | code://users:1 | \[1\] |
+| 3 | select \* from "posts" where "posts"."user\_id" = ? and "posts"."user\_id" is not null | 0.5 ms | N+1 | code://users:1 | \[2\] |
+| 4 | select \* from "posts" where "posts"."user\_id" = ? and "posts"."user\_id" is not null | 0.5 ms | N+1 | code://users:1 | \[3\] |
+| 5 | select 'a\|b' as pipe,<br>  'Zoë 🚀' as name | 120 ms | slow | app/Models/User.php:42 | \["x\|y"\] |
+| 6 | delete from "users" where "id" = ? | 1.2 ms | delete · 1 row |  | \[7\] |
+
+## Writes
+
+- would delete 1 row in users (on sqlite, 1 statement)
+
+## Dumps
+
+### Dump 1
+
+```text
+"# not a heading"
+```
+
+## Output
+
+````text
+Hello ``` world
+````
+
+## Exception
+
+````text
+Illuminate\Database\QueryException: boom
+```
+# injected
+code://users:3
+````
+
+```text
+2 vendor frames
+{main} code://users:3
+Caused by: PDOException: no such table (Unknown place)
+```

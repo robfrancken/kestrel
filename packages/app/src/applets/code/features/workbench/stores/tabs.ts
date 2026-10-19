@@ -14,7 +14,8 @@ import type { TargetChoice } from './targets';
 // The workbench's tabs (run-code design §6). The shell keeps tabs for the database applet only and leaves a later
 // applet's to the applet (WorkspaceState.applets, spec 02 §2.10), so the open scratchpads live here and are saved in
 // the window's `applets.code.data`. One tab per scratchpad. Showing another scratchpad, or closing one, saves the
-// text it leaves first.
+// text it leaves first. Query-lens design §6.1 (C8b): a stored run opens read-only in a tab of its own (code.openRun),
+// one per run; those aren't saved, as a stored run can be opened again from where it was found.
 
 export interface WorkbenchTab {
   id: string;
@@ -28,6 +29,13 @@ export interface WorkbenchTab {
    * while the tab still runs there, so it follows the chip and is never carried to another environment.
    */
   level?: { level: CodeRunLevel; for: string };
+}
+
+/** A stored run, shown read-only (RunView.vue). */
+export interface RunViewTab {
+  id: string;
+  runId: string;
+  title: string;
 }
 
 interface Saved {
@@ -105,8 +113,13 @@ export const useWorkbenchTabsStore = defineStore('code.tabs', () => {
   const scratchpads = useScratchpadsStore();
   const runs = useRunsStore();
   const tabs = shallowRef<WorkbenchTab[]>([]);
+  const runTabs = shallowRef<RunViewTab[]>([]);
   const activeId = shallowRef<string | null>(null);
+  /** The shown scratchpad's tab; null while a run view (or nothing) is shown. */
   const active = computed(() => tabs.value.find((tab) => tab.id === activeId.value) ?? null);
+  const activeRun = computed(() => runTabs.value.find((tab) => tab.id === activeId.value) ?? null);
+  /** The strip's tabs in order: the scratchpads, then the run views. */
+  const strip = computed<readonly (WorkbenchTab | RunViewTab)[]>(() => [...tabs.value, ...runTabs.value]);
 
   const find = (id: string): WorkbenchTab | undefined => tabs.value.find((tab) => tab.id === id);
   const findRef = (ref: CodeScratchpadRef): WorkbenchTab | undefined =>
@@ -119,9 +132,23 @@ export const useWorkbenchTabsStore = defineStore('code.tabs', () => {
   }
 
   async function activate(id: string): Promise<void> {
-    if (id === activeId.value || !find(id)) return;
+    if (id === activeId.value || !strip.value.some((tab) => tab.id === id)) return;
     await flushActive();
     activeId.value = id;
+  }
+
+  /** Shows a stored run in its tab, opening one when needed; resolves the tab's id. */
+  async function openRun(runId: string, title: string): Promise<string> {
+    const existing = runTabs.value.find((tab) => tab.runId === runId);
+    if (existing) {
+      await activate(existing.id);
+      return existing.id;
+    }
+    await flushActive();
+    const tab: RunViewTab = { id: uuidv7(), runId, title };
+    runTabs.value = [...runTabs.value, tab];
+    activeId.value = tab.id;
+    return tab.id;
   }
 
   /** Opens a scratchpad, or shows its tab when it is open already; resolves the tab's id. */
@@ -148,13 +175,14 @@ export const useWorkbenchTabsStore = defineStore('code.tabs', () => {
     tabs.value = tabs.value.map((tab) => (tab.id === id ? { ...tab, ...patch } : tab));
   }
 
-  /** Removes a tab without saving anything (its scratchpad is gone). */
+  /** Removes a tab without saving anything (its scratchpad is gone, or it shows a stored run). */
   function drop(id: string): void {
-    const index = tabs.value.findIndex((tab) => tab.id === id);
+    const index = strip.value.findIndex((tab) => tab.id === id);
     if (index < 0) return;
     runs.forget(id);
     tabs.value = tabs.value.filter((tab) => tab.id !== id);
-    if (activeId.value === id) activeId.value = (tabs.value[index] ?? tabs.value[index - 1])?.id ?? null;
+    runTabs.value = runTabs.value.filter((tab) => tab.id !== id);
+    if (activeId.value === id) activeId.value = (strip.value[index] ?? strip.value[index - 1])?.id ?? null;
   }
 
   /**
@@ -162,6 +190,10 @@ export const useWorkbenchTabsStore = defineStore('code.tabs', () => {
    * the tab stays open.
    */
   async function close(id: string): Promise<boolean> {
+    if (runTabs.value.some((tab) => tab.id === id)) {
+      drop(id);
+      return true;
+    }
     const tab = find(id);
     if (!tab) return false;
     if (tab.ref.source === 'shared' && scratchpads.dirty(tab.ref)) {
@@ -189,7 +221,7 @@ export const useWorkbenchTabsStore = defineStore('code.tabs', () => {
 
   function save(): void {
     const part = workspace.applets['code'];
-    const data: Saved = { tabs: plain(tabs.value), activeId: activeId.value };
+    const data: Saved = { tabs: plain(tabs.value), activeId: active.value?.id ?? null };
     workspace.applets = {
       ...workspace.applets,
       code: { layout: part?.layout ?? structuredClone(DEFAULT_LAYOUT), data },
@@ -204,7 +236,7 @@ export const useWorkbenchTabsStore = defineStore('code.tabs', () => {
     tabs.value = restored.tabs;
     activeId.value = restored.activeId;
     const offs = [
-      watch([tabs, activeId], save),
+      watch([tabs, active], save),
       // A level choice holds for the target it was made for: once the tab runs elsewhere, it is forgotten, so coming
       // back starts from that target's default again.
       watch(
@@ -237,5 +269,21 @@ export const useWorkbenchTabsStore = defineStore('code.tabs', () => {
     };
   }
 
-  return { tabs, activeId, active, find, activate, open, update, close, drop, dropRef, listen };
+  return {
+    tabs,
+    runTabs,
+    strip,
+    activeId,
+    active,
+    activeRun,
+    find,
+    activate,
+    open,
+    openRun,
+    update,
+    close,
+    drop,
+    dropRef,
+    listen,
+  };
 });

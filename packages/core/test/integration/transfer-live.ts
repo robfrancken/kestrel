@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import type { EventPayload } from '@suite/contracts';
+import type { EventPayload, ResultInfo } from '@suite/contracts';
 import { mariadbDescriptor, mysqlDescriptor } from '@suite/driver-mysql';
 import { postgresDescriptor } from '@suite/driver-postgres';
 
@@ -10,7 +10,8 @@ import { silentLogger } from '#core/index';
 import { createJobManager } from '#core/jobs';
 import { createDriverRegistry } from '#core/server/drivers';
 import type { CoreServices } from '#core/services';
-import { fakeMain } from '../runtime/fakes';
+import { waitForRun } from '../query/setup';
+import { fakeMain, windowA } from '../runtime/fakes';
 import { liveDatabase, type Server } from './live';
 
 // The transfer jobs against the shared Docker servers: liveDatabase's runtime plus a job manager, as CoreServices,
@@ -73,10 +74,23 @@ export async function liveTransfer(target: Server) {
     }
   }
 
+  /** Runs `sql` on a query tab and returns the result query.resultOpened reported. */
+  async function queryResult(sql: string): Promise<ResultInfo> {
+    const started = await live.internals.queries.run(
+      { connectionId: 'db', sessionKey: 'tab:q', sql, sqlOffset: 0 },
+      windowA,
+    );
+    if (started.status !== 'started') throw new Error('expected the run to start');
+    const run = await waitForRun(live.events, started.runId, 15_000);
+    const opened = run.events.find((e) => e.event === 'query.resultOpened');
+    if (!opened) throw new Error(`${sql} opened no result`);
+    return (opened.payload as EventPayload<'query.resultOpened'>).result;
+  }
+
   async function cleanup(): Promise<void> {
     await live.cleanup();
     rmSync(dir, { recursive: true, force: true });
   }
 
-  return { ...live, services, dir, sql, rows, finished, cleanup };
+  return { ...live, services, dir, sql, rows, finished, queryResult, cleanup };
 }

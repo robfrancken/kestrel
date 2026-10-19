@@ -48,7 +48,7 @@ Choose **Import CSV…** from a table's right-click menu to import into that tab
    - **On a bad row:** **Stop and roll back**, or **Skip the row**. Skipped rows are written to an `.errors.csv` file next to your CSV.
    - **Rows per batch**, what to read as NULL (**NULL as**), **Empty as NULL** and **Trim spaces**.
 
-<DocsScreenshot name="import-csv" alt="Import CSV, step 2 of 5: Preview, with Encoding, Delimiter and First row set to Detect, the line Detected utf8, Comma (,), first row: Column names · about 1,200 rows, and the first rows of the file, with Cancel, Back and Next" caption="Import CSV: the preview" />
+<DocsScreenshot name="import-csv" alt="Import CSV, step 2 of 5: Preview, with Encoding, Delimiter and First row set to Detect, the line Detected UTF-8, Comma (,), first row: Column names · about 1,200 rows, and the first rows of the file, with Cancel, Back and Next" caption="Import CSV: the preview" />
 
 **Import** then shows **Review the import**: the statements it sends, and the batch size. Imports go through safe mode like any other write, so on production you confirm them too. On a read-only connection, {brand} tells you why it can't import.
 

@@ -5,6 +5,8 @@ import { useI18n } from 'vue-i18n';
 
 import { useWorkspaceStore } from '#app/shell/stores/workspace';
 import { useWorkbenchTabsStore } from '../stores/tabs';
+import ConnectionPicker from './ConnectionPicker.vue';
+import RunView from './RunView.vue';
 import ScratchpadSidebar from './ScratchpadSidebar.vue';
 import ScratchpadTab from './ScratchpadTab.vue';
 import TargetDialog from './TargetDialog.vue';
@@ -13,7 +15,7 @@ import WorkbenchTabs from './WorkbenchTabs.vue';
 
 // The code applet's whole view (run-code design §6): the shell renders a later applet only through its welcome view,
 // so the workbench lays out its own sidebar (sized and toggled like the shell's, ⌘B, in the applet's saved layout),
-// its tab strip, and the open scratchpad or the view for nothing open.
+// its tab strip, and the open scratchpad, a stored run, or the view for nothing open.
 const { t } = useI18n();
 const workspace = useWorkspaceStore();
 const tabs = useWorkbenchTabsStore();
@@ -46,12 +48,14 @@ function onResize(size: number): void {
       </template>
       <CommonResizablePanel id="code-main" :order="2">
         <div class="flex h-full min-h-0 flex-col">
-          <WorkbenchTabs v-if="tabs.tabs.length > 0" />
+          <WorkbenchTabs v-if="tabs.strip.length > 0" />
           <ScratchpadTab v-if="tabs.active" :key="tabs.active.id" :tab="tabs.active" />
+          <RunView v-else-if="tabs.activeRun" :key="tabs.activeRun.id" :run-id="tabs.activeRun.runId" />
           <WelcomeView v-else />
         </div>
       </CommonResizablePanel>
     </CommonResizablePanelGroup>
     <TargetDialog />
+    <ConnectionPicker />
   </div>
 </template>

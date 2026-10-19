@@ -124,7 +124,9 @@ describe('the code applet’s text', () => {
           // A subtree named whole ('code.grid', for the grid's labels).
           !ancestors(key).some((path) => text.includes(`'${path}'`)) &&
           // The Settings section's labels for this applet's setting keys (settings.setting.<key>.label).
-          !settingKeys.some((setting) => key.startsWith(`settings.setting.${setting}.`)),
+          !settingKeys.some((setting) => key.startsWith(`settings.setting.${setting}.`)) &&
+          // The labels of their choices, which the section's select looks up (settings.option.<value>).
+          !key.startsWith('settings.option.'),
       );
     expect(unused).toEqual([]);
   });

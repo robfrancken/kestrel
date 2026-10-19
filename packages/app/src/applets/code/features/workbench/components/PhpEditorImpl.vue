@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { CodeLintFinding } from '@suite/contracts';
+import { isolateHistory } from '@codemirror/commands';
 import { setDiagnostics, type Diagnostic } from '@codemirror/lint';
 import {
   Annotation,
@@ -24,7 +25,8 @@ import {
 
 // The PHP editor (run-code design §6 "Editor"): CodeMirror with @codemirror/lang-php, loaded with the first scratchpad
 // tab (spec 03 §12). The host owns the text: edits go out as `update:modelValue`, and a new `modelValue` replaces the
-// document only when it differs from what the editor has. Query-lens design §3.1 and §5.6 add the lens gutter of the
+// document only when it differs from what the editor has, as an undo step of its own (Restore code, query-lens design
+// §6.1, is undone with ⌘Z without the typing before it). Query-lens design §3.1 and §5.6 add the lens gutter of the
 // run on screen and the lint's findings as diagnostics.
 const props = withDefaults(
   defineProps<{
@@ -134,7 +136,10 @@ watch(
     if (!current || value === lastEmitted) return;
     const doc = current.state.doc.toString();
     if (doc === value) return;
-    current.dispatch({ changes: { from: 0, to: doc.length, insert: value }, annotations: fromHost.of(true) });
+    current.dispatch({
+      changes: { from: 0, to: doc.length, insert: value },
+      annotations: [fromHost.of(true), isolateHistory.of('full')],
+    });
   },
 );
 watch(

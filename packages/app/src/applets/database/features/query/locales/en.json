@@ -30,7 +30,9 @@
       "saveFileAs": "Save as file…",
       "revealFile": "Reveal in folder",
       "copyFilePath": "Copy file path",
-      "revertFile": "Revert file"
+      "revertFile": "Revert file",
+      "openSqlWithPlan": "Open SQL with its plan",
+      "openSqlAtError": "Open SQL at its error"
     },
     "rename": {
       "title": "Rename query tab",
@@ -332,6 +334,20 @@
         "copied": "File path copied",
         "kept": "Unsaved changes in SQL files of {connection}",
         "open": "Open"
+      }
+    },
+    "handoff": {
+      "plan": "Opened to show this statement’s plan.",
+      "atError": "This statement failed.",
+      "atErrorMarked": "This statement failed at the marked place.",
+      "notRun": "Nothing has run yet.",
+      "unfilled": "{n} value wasn’t filled in: its placeholder stays. | {n} values weren’t filled in: their placeholders stay.",
+      "showPlan": "Show plan",
+      "close": "Close",
+      "noConnection": "Choose a connection to open this SQL on",
+      "describe": {
+        "plan": "A query tab with this SQL, ready to show its plan",
+        "atError": "A query tab with this SQL, marked where it failed"
       }
     }
   }

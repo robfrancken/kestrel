@@ -1,7 +1,9 @@
 import { defineFeature } from '#app/shell/types';
 import { scratchpadCommands } from './composables/commands';
 import { attachWorkbench } from './composables/context';
+import { historyCommands } from './composables/history';
 import { runCommands } from './composables/run';
+import { explainCommands } from './explain/handoff';
 import { useRunsStore } from './stores/runs';
 import { useScratchpadsStore } from './stores/scratchpads';
 import { useWorkbenchTabsStore } from './stores/tabs';
@@ -13,15 +15,21 @@ import { useTargetsStore } from './stores/targets';
 export default defineFeature({
   id: 'workbench',
   welcomeView: () => import('./components/CodeWorkbench.vue'),
-  commands: [...scratchpadCommands(), ...runCommands()],
-  // Run-code design §5 and §10: the timeout and the PHP binary; query-lens design §7: the slow-query threshold. All
-  // rendered from the settings schema.
+  commands: [...scratchpadCommands(), ...runCommands(), ...explainCommands(), ...historyCommands()],
+  // Run-code design §5 and §10: the timeout and the PHP binary; query-lens design §7: the slow-query threshold and the
+  // run history's two settings. All rendered from the settings schema.
   settingsSections: [
     {
       id: 'code',
       title: 'code.settings.title',
       order: 70,
-      keys: ['code.timeoutSeconds', 'code.phpBinary', 'code.lens.slowQueryMs'],
+      keys: [
+        'code.timeoutSeconds',
+        'code.phpBinary',
+        'code.lens.slowQueryMs',
+        'code.history.maxRuns',
+        'code.history.keepOutput',
+      ],
     },
   ],
   setup(ctx) {
