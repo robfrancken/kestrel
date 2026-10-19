@@ -1,4 +1,4 @@
-import { appendFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, utimesSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import v8 from 'node:v8';
 import vm from 'node:vm';
@@ -180,6 +180,36 @@ describe('startRunSqlFile', () => {
       error: { code: 'READ_ONLY_VIOLATION' },
     });
     expect(count(t.dbFile, 't')).toBe(0);
+  });
+
+  it('refuses SQLite ATTACH and VACUUM INTO at level off, past the summary and past its shortened text too', async () => {
+    const t = setupTransfer({ config: { safeMode: 'off' } });
+    const refused = {
+      code: 'UNSUPPORTED',
+      message:
+        "SQLite ATTACH and VACUUM INTO aren't allowed: they open or write files outside the connection.",
+    };
+    const first = path.join(t.dir, 'first.sql');
+    writeFileSync(first, `ATTACH '${path.join(t.dir, 'first.db')}' AS x;`);
+    await expect(startRunSqlFile(t.core.services, params(first), t.origin)).rejects.toMatchObject(refused);
+    const files: [string, string, number][] = [
+      ['late.sql', `${'SELECT 1;\n'.repeat(1001)}VACUUM INTO '${path.join(t.dir, 'late.db')}';`, 1002],
+      // The summary shows the first 2,000 characters, so the gate sees only `VACUUM /* xxx…`.
+      ['long.sql', `VACUUM /* ${'x'.repeat(SUMMARY_SQL_CHARS)} */ INTO '${path.join(t.dir, 'long.db')}';`, 1],
+    ];
+    for (const [name, sql, line] of files) {
+      const file = path.join(t.dir, name);
+      writeFileSync(file, sql);
+      const started = await startRunSqlFile(t.core.services, params(file, { stopOnError: false }), t.origin);
+      if (!('jobId' in started)) throw new Error('expected a job');
+      expect(await t.finished(started.jobId)).toMatchObject({
+        status: 'error',
+        error: { ...refused, message: `Line ${line}: ${refused.message}` },
+      });
+    }
+    expect(existsSync(path.join(t.dir, 'long.db'))).toBe(false);
+    expect(existsSync(path.join(t.dir, 'first.db'))).toBe(false);
+    expect(existsSync(path.join(t.dir, 'late.db'))).toBe(false);
   });
 
   it('a file longer than the summary confirms as destructive, so a DROP past statement 1,000 is not waved through', async () => {

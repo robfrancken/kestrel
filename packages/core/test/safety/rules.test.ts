@@ -112,6 +112,49 @@ describe('decide', () => {
   });
 });
 
+describe('decide on SQLite statements that open or write files', () => {
+  // ROB-124: ATTACH opens or creates any file and VACUUM INTO writes one, past the files the user chose.
+  const MESSAGE =
+    "SQLite ATTACH and VACUUM INTO aren't allowed: they open or write files outside the connection.";
+  const REFUSED = [
+    "ATTACH 'x' AS y",
+    "ATTACH DATABASE 'x' AS y",
+    "attach database 'x' as y",
+    "/* first */ ATTACH 'x' AS y",
+    "ATTACH /* between */ DATABASE 'x' AS y",
+    "SELECT 1; ATTACH 'x' AS y",
+    "ATTACH 'a' || 'b' AS y",
+    "VACUUM INTO 'x'",
+    "VACUUM main INTO 'x'",
+  ];
+  const decideOn = (
+    level: SafeModeLevel,
+    origin: SafetyOrigin,
+    sql: string,
+    dialect: SqlDialect = 'sqlite',
+  ) => decide({ level, origin, statements: summarize(sql, dialect), dialect });
+
+  it('refuses them at every level, from every origin', () => {
+    for (const level of LEVELS)
+      for (const origin of [...ORIGINS, 'startup'] satisfies SafetyOrigin[])
+        for (const sql of REFUSED) {
+          const decision = decideOn(level, origin, sql);
+          if (typeof decision === 'string')
+            throw new Error(`${level} ${origin} ${sql}: expected a rejection, got ${decision}`);
+          expect(decision.reject).toMatchObject({ code: 'UNSUPPORTED', message: MESSAGE, retryable: false });
+        }
+  });
+
+  it('leaves plain VACUUM and DETACH to the level, and VACUUM on other engines', () => {
+    expect(decideOn('off', 'editor', 'VACUUM')).toBe('allow');
+    expect(decideOn('confirmWrites', 'editor', 'VACUUM main')).toBe('confirm');
+    expect(decideOn('off', 'editor', 'DETACH DATABASE y')).toBe('allow');
+    expect(decideOn('confirmWrites', 'editor', 'DETACH y')).toBe('confirm');
+    expect(decideOn('off', 'editor', 'VACUUM t', 'postgres')).toBe('allow');
+    expect(decideOn('confirmWrites', 'editor', 'VACUUM t', 'postgres')).toBe('confirm');
+  });
+});
+
 describe('decide for origin startup', () => {
   const startup = (level: SafeModeLevel, sql: string, dialect: SqlDialect = 'postgres') =>
     decide({ level, origin: 'startup', statements: summarize(sql, dialect), dialect });

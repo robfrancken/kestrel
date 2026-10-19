@@ -163,6 +163,26 @@ describe('confirmationFor', () => {
   });
 });
 
+describe('SQLite statements that open or write files (ROB-124)', () => {
+  it('are refused at the most permissive level, with or without a token, and by confirmationFor', async () => {
+    const { gate } = setup({ engine: 'sqlite', safeMode: 'off' });
+    const refused = {
+      code: 'UNSUPPORTED',
+      message:
+        "SQLite ATTACH and VACUUM INTO aren't allowed: they open or write files outside the connection.",
+    };
+    const attach = input({ statements: summarize("SELECT 1; ATTACH 'x' AS y", 'sqlite') });
+    await expect(gate.check(attach)).rejects.toMatchObject(refused);
+    await expect(gate.check({ ...attach, confirmationToken: 'T' })).rejects.toMatchObject(refused);
+    expect(() => gate.confirmationFor(input({ statements: summarize("VACUUM INTO 'x'", 'sqlite') }))).toThrow(
+      expect.objectContaining(refused),
+    );
+    await expect(gate.check(input({ statements: summarize('VACUUM', 'sqlite') }))).resolves.toEqual({
+      allowed: true,
+    });
+  });
+});
+
 describe('origin startup', () => {
   const LEVELS = ['off', 'confirmDestructive', 'confirmWrites', 'confirmAll', 'readOnly'] as const;
   const startup = (sql: string, dialect: Parameters<typeof summarize>[1]) =>
