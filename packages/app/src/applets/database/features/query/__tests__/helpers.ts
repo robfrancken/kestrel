@@ -24,7 +24,7 @@ export async function mountQuery(
   options: {
     connectionId?: string;
     storage?: StorageLike;
-    scenario?: 'default' | 'huge';
+    scenario?: 'default' | 'huge' | 'files';
     open?: boolean;
   } = {},
 ): Promise<TestApp> {

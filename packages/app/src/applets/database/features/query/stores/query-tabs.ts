@@ -16,6 +16,8 @@ export interface QueryTabs {
   get(tabId: string): QueryTab | null;
   /** The tab's controller if it exists, without creating it. */
   peek(tabId: string): QueryTab | null;
+  /** Every controller there is now. */
+  all(): QueryTab[];
   /** Creates the controller of a tab being opened, with its starting text. */
   create(tab: TabState, initialText?: string): QueryTab;
   /** Disposes a tab's controller; `closing` also deletes its draft and closes its session. */
@@ -43,6 +45,7 @@ export function createQueryTabs(deps: QueryTabDeps): QueryTabs {
       return tab ? registry.create(tab) : null;
     },
     peek: (tabId) => controllers.get(tabId) ?? null,
+    all: () => [...controllers.values()],
     create(tab, initialText) {
       const controller = markRaw(createQueryTab(tab, deps, initialText));
       controllers.set(tab.id, controller);

@@ -8,6 +8,7 @@ export { createMockCore } from '../runtime/core';
 export type { MockCore, MockCoreOptions } from '../runtime/core';
 export { CONNECTION_IDS, GROUP_IDS } from '../fixtures/connections';
 export { FAKE_FOLDERS, PROJECT_IDS, SAVED_SERVER_IDS } from '../fixtures/projects';
+export { MOCK_SQL_FILE_PATHS, MOCK_SQL_FOLDER } from '../fixtures/files';
 
 export interface MockCoreClientOptions extends MockCoreOptions {
   windowId?: string;

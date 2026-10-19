@@ -20,6 +20,8 @@ export function openDialogOptions(
 ): OpenDialogOptions {
   const options: OpenDialogOptions = {};
   if (request.title !== undefined) options.title = request.title;
+  if ('defaultPath' in request && request.defaultPath !== undefined)
+    options.defaultPath = request.defaultPath;
   if ('filters' in request && request.filters) options.filters = request.filters;
   options.properties =
     kind === 'directory'

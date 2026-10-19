@@ -288,6 +288,12 @@
     "text": "Vim keybindings in the SQL editor, off by default, with a mode indicator and `:w` / `:q`. (1.x, [ergonomics spec](../2026-10-14-database-1x-ergonomics-design.md))"
   },
   {
+    "id": "SQL-17",
+    "area": "SQL editor and query workspace",
+    "title": "SQL files on disk",
+    "text": "SQL files on disk: open, save, save as, reveal in folder, recent files. Unsaved changes are marked, survive restarts, and are never written over changes made outside {brand} without asking. (1.x, [ergonomics spec](../2026-10-14-database-1x-ergonomics-design.md))"
+  },
+  {
     "id": "STRUCT-1",
     "area": "Structure",
     "title": "View a table's structure",

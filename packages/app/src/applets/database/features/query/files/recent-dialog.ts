@@ -1,0 +1,42 @@
+import { shallowRef, type ShallowRef } from 'vue';
+
+import type { FeatureContext } from '#app/shell/types';
+import { loadRecent, updateRecent, type RecentFile } from './recent';
+
+// The state behind RecentFilesDialog (database 1.x §6.1): shown by query.openRecentFile, reloaded from uiState each
+// time it opens. Choosing a file opens it through query.openFile, which drops it from the list when it is gone.
+
+export interface RecentFilesState {
+  readonly open: ShallowRef<boolean>;
+  readonly entries: ShallowRef<RecentFile[]>;
+  show(): Promise<void>;
+  /** The dialog closed (Escape, a click outside). */
+  hide(): void;
+  choose(path: string): void;
+  clear(): void;
+}
+
+export function createRecentFiles(ctx: FeatureContext, onShow: () => void): RecentFilesState {
+  const open = shallowRef(false);
+  const entries = shallowRef<RecentFile[]>([]);
+  return {
+    open,
+    entries,
+    async show() {
+      entries.value = await loadRecent(ctx.core).catch(() => []);
+      onShow();
+      open.value = true;
+    },
+    hide() {
+      open.value = false;
+    },
+    choose(path) {
+      open.value = false;
+      void ctx.commands.execute('query.openFile', { path }).catch(() => undefined);
+    },
+    clear() {
+      entries.value = [];
+      void updateRecent(ctx.core, () => []).catch(() => undefined);
+    },
+  };
+}

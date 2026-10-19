@@ -1123,6 +1123,10 @@
         {
           "menu": "app.query",
           "title": null
+        },
+        {
+          "menu": "app.file",
+          "title": null
         }
       ]
     },
@@ -1139,6 +1143,120 @@
       "menus": [
         {
           "menu": "app.query",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "query.openFile",
+      "title": "Open SQL file…",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": "⌘O",
+        "win": "Ctrl+O",
+        "linux": "Ctrl+O"
+      },
+      "menus": [
+        {
+          "menu": "app.file",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "query.openRecentFile",
+      "title": "Open recent SQL file…",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.file",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "query.saveFileAs",
+      "title": "Save as file…",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": "⇧⌘S",
+        "win": "Ctrl+Shift+S",
+        "linux": "Ctrl+Shift+S"
+      },
+      "menus": [
+        {
+          "menu": "app.file",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "query.revealFile",
+      "title": "Reveal in folder",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.file",
+          "title": null
+        },
+        {
+          "menu": "tabContext",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "query.copyFilePath",
+      "title": "Copy file path",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.file",
+          "title": null
+        },
+        {
+          "menu": "tabContext",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "query.revertFile",
+      "title": "Revert file",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.file",
+          "title": null
+        },
+        {
+          "menu": "tabContext",
           "title": null
         }
       ]
