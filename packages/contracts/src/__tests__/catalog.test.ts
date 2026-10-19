@@ -213,6 +213,7 @@ describe('RPC catalog (spec 02 §5)', () => {
   it('has the main-process methods', () => {
     expect(Object.keys(MAIN_METHODS).sort()).toEqual([
       'main.confirmCommand',
+      'main.confirmProgram',
       'main.egress.ledger',
       'main.secrets.decrypt',
       'main.secrets.encrypt',
@@ -289,6 +290,36 @@ describe('RPC catalog (spec 02 §5)', () => {
     ])
       expect(confirm.params.safeParse({ ...params, ...patch }).success, JSON.stringify(patch)).toBe(false);
     expect(confirm.result.parse({ confirmed: true })).toEqual({ confirmed: true });
+    expect(confirm.result.safeParse({}).success).toBe(false);
+  });
+
+  it('asks main to confirm a configured program before its first run (ROB-121)', () => {
+    const confirm = MAIN_METHODS['main.confirmProgram'];
+    expect(confirm.impl).toBe('10.5');
+    const params = {
+      windowId: 'w1',
+      use: 'dumpTool',
+      name: 'pg_dump',
+      program: '/opt/homebrew/bin/pg_dump',
+      args: [],
+    };
+    expect(confirm.params.parse(params)).toEqual(params);
+    for (const use of ['restoreTool', 'php', 'editor'])
+      expect(confirm.params.safeParse({ ...params, use }).success, use).toBe(true);
+    expect(confirm.params.safeParse({ ...params, windowId: null }).success).toBe(true);
+    expect(
+      confirm.params.safeParse({ ...params, use: 'editor', name: '', args: ['code -g {file}:{line}'] })
+        .success,
+    ).toBe(true);
+    for (const patch of [
+      { windowId: undefined },
+      { use: 'preConnect' },
+      { name: 'x'.repeat(101) },
+      { program: undefined },
+      { args: Array.from({ length: 41 }, () => 'x') },
+    ])
+      expect(confirm.params.safeParse({ ...params, ...patch }).success, JSON.stringify(patch)).toBe(false);
+    expect(confirm.result.parse({ confirmed: false })).toEqual({ confirmed: false });
     expect(confirm.result.safeParse({}).success).toBe(false);
   });
 
