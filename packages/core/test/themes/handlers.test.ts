@@ -1,5 +1,14 @@
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -217,6 +226,27 @@ describe('themes.import', () => {
       code: 'INVALID_INPUT',
       data: { reason: 'notChosen' },
     });
+  });
+
+  it("reads the file it checked, not one a link's `..` leads to (review of #102)", async ({ skip }) => {
+    const { client, choose } = start();
+    const root = realpathSync(temp());
+    const [chosen, elsewhere] = [path.join(root, 'D'), path.join(root, 'W')];
+    mkdirSync(chosen);
+    mkdirSync(path.join(elsewhere, 'sub'), { recursive: true });
+    writeFileSync(path.join(chosen, 'theme.json'), serializeThemeFile({ ...midnight, name: 'Mine' }));
+    writeFileSync(path.join(elsewhere, 'theme.json'), serializeThemeFile({ ...midnight, name: 'Other' }));
+    try {
+      symlinkSync(path.join(elsewhere, 'sub'), path.join(chosen, 'L'));
+    } catch {
+      skip('symlinks need a privilege here');
+    }
+    await choose(path.join(chosen, 'theme.json'));
+    // Checked as D/theme.json (the text resolves `..`); the system resolves D/L/.. through the link, to W.
+    const result = await client.themes.import({
+      path: `${path.join(chosen, 'L')}${path.sep}..${path.sep}theme.json`,
+    });
+    expect(result.file.name).toBe('Mine');
   });
 
   it('answers IO_ERROR for a file that is not there', async () => {
