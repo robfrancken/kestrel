@@ -360,8 +360,8 @@ describe.skipIf(!phpPresent)('the PHP loader', () => {
       });
     });
 
-    it('reports rollbackUnavailable and still runs', async () => {
-      const run = await runScript('return 2;', { root: plain, level: 'dryRun' });
+    it('reports rollbackUnavailable and still runs when rollback is optional', async () => {
+      const run = await runScript('return 2;', { root: plain, level: 'dryRun', rollbackOptional: true });
       expect(statuses(run)).toEqual(['started', 'rollbackUnavailable', 'complete']);
       expect(resultOf(run)).toEqual({ type: 'int', value: '2' });
     });

@@ -304,6 +304,38 @@ describe('code run levels', () => {
       expect(t.approve, level).toHaveBeenCalledTimes(2);
     }
   });
+
+  it('makes rollback optional only for the old rollback flag outside a Project', async () => {
+    const cases = [
+      [{ code: 'x', rollback: true }, localPlan(), true],
+      [{ code: 'x', level: 'dryRun' }, localPlan(), false],
+      [{ code: 'x', rollback: true }, PROJECT_PLAN({ projectId: 'p1', environmentKey: 'local' }), false],
+    ] as const;
+    for (const [runParams, plan, rollbackOptional] of cases) {
+      const t = setup({ plan });
+      await t.runs.start(runParams, W1, signal);
+      expect(await scriptOptions(await t.nextProcess())).toMatchObject({ level: 'dryRun', rollbackOptional });
+    }
+    const t = setup();
+    await t.runs.start({ code: 'x', level: 'write' }, W1, signal);
+    expect(await scriptOptions(await t.nextProcess())).toMatchObject({ rollbackOptional: false });
+  });
+
+  it('finishes failed when a Dry run has nothing to roll back, unless rollback was optional', async () => {
+    for (const [runParams, outcome] of [
+      [{ code: 'x', level: 'dryRun' }, 'failed'],
+      [{ code: 'x', rollback: true }, 'ok'],
+    ] as const) {
+      const t = setup();
+      const { runId } = await t.runs.start(runParams, W1, signal);
+      const process = await t.nextProcess();
+      await process.emit({ type: 'status', code: 'started', detail: '8.3.0' });
+      await process.emit({ type: 'status', code: 'rollbackUnavailable' });
+      await process.emit({ type: 'status', code: 'complete' });
+      process.exit(0);
+      expect((await t.finished(runId)).outcome, outcome).toBe(outcome);
+    }
+  });
 });
 
 // Query-lens design §5.13 as amended (Review Focus 4, the run half), through F3's real requireApproval with the

@@ -177,8 +177,17 @@ describe.skipIf(!phpPresent)('the loader levels', () => {
       expect(statuses(run)).toEqual(['started', 'statementBlocked', 'rolledBack', 'complete']);
     });
 
-    it('reports rollbackUnavailable on plain PHP and still runs the code', async () => {
-      const run = await runScript("echo 'ran';", { root: PLAIN, level: 'dryRun' });
+    it('fails closed without the database layer: rollbackUnavailable, and the code never runs', async () => {
+      for (const root of [PLAIN, null]) {
+        const run = await runScript("echo 'ran';\nreturn 1;", { root, level: 'dryRun' });
+        expect(statuses(run)).toEqual(['started', 'rollbackUnavailable']);
+        expect(stdout(run)).toBe('');
+        expect(ofType(run, 'result')).toEqual([]);
+      }
+    });
+
+    it('runs plain PHP without a rollback only when the core makes rollback optional', async () => {
+      const run = await runScript("echo 'ran';", { root: PLAIN, level: 'dryRun', rollbackOptional: true });
       expect(statuses(run)).toEqual(['started', 'rollbackUnavailable', 'complete']);
       expect(stdout(run)).toBe('ran');
     });

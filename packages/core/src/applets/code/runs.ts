@@ -19,7 +19,7 @@ import type { Runner, RunnerProcess, ResolvedTarget } from './runners/types';
 import { RunnerStartError, within } from './runners/types';
 import { applyDryRun } from './apply';
 import { approvalSummary, dryRunPreview, riskClassFor } from './approval';
-import { loaderOptionsFor } from './levels';
+import { loaderOptionsFor, type LevelOptions } from './levels';
 import { lint } from './lint';
 import {
   createRunRecords,
@@ -28,7 +28,7 @@ import {
   type RunRecordStore,
   type RunRecords,
 } from './records';
-import { buildScript, CODE_RUN_LIMITS, newMarker, type LoaderOptions } from './script';
+import { buildScript, CODE_RUN_LIMITS, newMarker } from './script';
 import { createStreamParser } from './stream';
 import { planRun, targetIdentity, type CodeRunParams, type RunPlan } from './targets';
 
@@ -135,7 +135,7 @@ export function createCodeRuns(deps: CodeRunsDeps): CodeRuns {
   async function execute(
     run: Run,
     planned: RunPlan,
-    levelOptions: Pick<LoaderOptions, 'level' | 'expectWrites'>,
+    levelOptions: LevelOptions,
   ): Promise<void> {
     const started = Date.now();
     const { record } = run;
@@ -184,6 +184,8 @@ export function createCodeRuns(deps: CodeRunsDeps): CodeRuns {
       }
       if (event.type === 'status') {
         if (CODE_FAILURE_STATUSES.has(event.code)) failed = true;
+        // The loader stopped a Dry run it couldn't roll back before the code ran (levels.ts).
+        if (event.code === 'rollbackUnavailable' && !levelOptions.rollbackOptional) failed = true;
         if (event.code === 'complete') complete = true;
         if (event.code === 'started') {
           sawStarted = true;
@@ -357,7 +359,7 @@ export function createCodeRuns(deps: CodeRunsDeps): CodeRuns {
     };
     runs.set(run.id, run);
     records.started(run.record);
-    const levelOptions = loaderOptionsFor(level, dryRun?.writes ?? null);
+    const levelOptions = loaderOptionsFor(level, dryRun?.writes ?? null, params.level === undefined && !context);
     setImmediate(() => {
       execute(run, planned, levelOptions).catch((error: unknown) => {
         services.logger.error('A code run failed', {

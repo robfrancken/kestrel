@@ -1500,13 +1500,18 @@ function run(string $code, array $options): void
                 $count($connection);
             }
         }
-    } elseif (Run::$level === 'readOnly' || Run::$level === 'apply') {
+    } elseif (Run::$level === 'dryRun' && !empty($options['rollbackOptional'])) {
+        // The old rollback flag outside a Project (spec §5.1): plain PHP goes ahead with nothing to roll back.
+        Channel::status('rollbackUnavailable');
+    } elseif ($protected) {
         // Without the app's database layer nothing can be protected: fail closed before the code runs.
         Run::$phase = 'stopped';
-        Channel::status(Run::$level === 'readOnly' ? 'readOnlyUnavailable' : 'applyFailed');
+        Channel::status(match (Run::$level) {
+            'readOnly' => 'readOnlyUnavailable',
+            'apply' => 'applyFailed',
+            default => 'rollbackUnavailable',
+        });
         return;
-    } elseif (Run::$level === 'dryRun') {
-        Channel::status('rollbackUnavailable');
     }
 
     if (\class_exists(\Symfony\Component\VarDumper\VarDumper::class)) {
