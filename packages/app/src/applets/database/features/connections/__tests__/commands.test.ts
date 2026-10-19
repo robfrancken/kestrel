@@ -1,5 +1,5 @@
 import { PROJECT_IDS } from '@suite/mock-core/testing';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { defineFeature } from '#app/shell/types';
 import {
@@ -122,6 +122,21 @@ describe('connection commands', () => {
     await click('shell.dialog.confirm');
     await done;
     expect(imported).toEqual([{ filePath: '/tmp/in.json' }]);
+  });
+
+  it('asks the desktop dialogs to grant the core the files it exports to and imports (ROB-99)', async () => {
+    app = await mountConnections();
+    overrideCore(app, {
+      'connections.exportFile': () => ({ count: 1 }),
+      'connections.importFile': () => ({ imported: [], skipped: [] }),
+    });
+    Object.assign(app.shell.platform, { isElectron: true });
+    const saveFile = vi.spyOn(app.shell.platform, 'saveFile').mockResolvedValue('/tmp/all.json');
+    const openFile = vi.spyOn(app.shell.platform, 'openFile').mockResolvedValue(['/tmp/in.json']);
+    await app.shell.commands.execute('connections.exportFile');
+    await app.shell.commands.execute('connections.importFile');
+    expect(saveFile).toHaveBeenCalledWith(expect.objectContaining({ grant: true }));
+    expect(openFile).toHaveBeenCalledWith(expect.objectContaining({ grant: true }));
   });
 });
 

@@ -160,7 +160,7 @@ describe('the Network section', () => {
     while (Date.now() - started < 2000 && !opened.mock.state.files.has('/tmp/network-ledger.json'))
       await settle(10);
     expect(opened.mock.state.files.has('/tmp/network-ledger.json')).toBe(true);
-    expect(saved).toEqual([expect.objectContaining({ defaultPath: 'network-ledger.json' })]);
+    expect(saved).toEqual([expect.objectContaining({ defaultPath: 'network-ledger.json', grant: true })]);
   });
 });
 

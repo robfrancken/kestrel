@@ -1,4 +1,4 @@
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -13,6 +13,7 @@ import {
   type CoreHandle,
   type ParentPortLike,
 } from '../src';
+import { pathGrantsOf } from '#core/files';
 
 const paths = { dataDir: '/nowhere/data', tempDir: '/nowhere/tmp', logsDir: '/nowhere/logs' };
 const handles: CoreHandle[] = [];
@@ -113,42 +114,69 @@ describe('startCore', () => {
     expect((await core.drivers.list()).length).toBe(4);
   });
 
-  it('records the SQL files main grants over the parent port, and answers once it has (ROB-89)', async () => {
+  it('records the files main grants over the parent port, of each kind, and answers once it has (ROB-89, ROB-99)', async () => {
     const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'start-grants-')));
     try {
-      const [chosen, other] = [path.join(dir, 'chosen.sql'), path.join(dir, 'other.sql')];
-      for (const file of [chosen, other]) writeFileSync(file, 'select 1;\n');
+      const at = (name: string) => path.join(dir, name);
+      for (const name of ['chosen.sql', 'other.sql', 'people.csv', 'other.csv'])
+        writeFileSync(at(name), 'id\n1\n');
+      mkdirSync(at('exports'));
       const listeners = new Set<(event: { data: unknown; ports: ElectronPortLike[] }) => void>();
       // The parent port also carries the core's main.* client; only the grant answers count here.
       const answers: unknown[] = [];
       let answered: () => void = () => undefined;
       const parent: ParentPortLike = {
         postMessage: (message) => {
-          if ((message as { type?: unknown }).type !== 'sql-file-grant-result') return;
+          if ((message as { type?: unknown }).type !== 'file-grant-result') return;
           answers.push(message);
-          answered();
+          if (answers.length === 4) answered();
         },
         on: (_event, listener) => listeners.add(listener),
         off: (_event, listener) => listeners.delete(listener),
       };
       const core = start(parent);
       const client = connectedClient(core);
-      // A renderer can't grant: the same message over its window port is not an RPC request, and changes nothing.
+      // A renderer can't grant: the same messages over its window port are not RPC requests, and change nothing.
       const [raw, server] = createMemoryPair();
       core.connect(server);
-      raw.send({ type: 'sql-file-grant', id: 1, paths: [other] } as never);
+      raw.send({ type: 'file-grant', id: 1, access: 'sql', paths: [at('other.sql')] } as never);
+      raw.send({ type: 'file-grant', id: 2, access: 'read', paths: [at('other.csv')] } as never);
       const answer = new Promise<void>((resolve) => (answered = resolve));
-      for (const listener of listeners) {
-        listener({ data: { type: 'sql-file-grant', id: 'bad', paths: [other] }, ports: [] });
-        listener({ data: { type: 'sql-file-grant', id: 7, paths: [chosen] }, ports: [] });
-      }
+      const post = (data: unknown) => {
+        for (const listener of listeners) listener({ data, ports: [] });
+      };
+      post({ type: 'file-grant', id: 'bad', access: 'sql', paths: [at('other.sql')] });
+      post({ type: 'file-grant', id: 3, access: 'everything', paths: [at('other.csv')] });
+      post({ type: 'file-grant', id: 4, paths: [at('other.csv')] });
+      post({ type: 'file-grant', id: 7, access: 'sql', paths: [at('chosen.sql')] });
+      post({ type: 'file-grant', id: 8, access: 'read', paths: [at('people.csv')] });
+      post({ type: 'file-grant', id: 9, access: 'write', paths: [at('out.csv')] });
+      post({ type: 'file-grant', id: 10, access: 'folder', paths: [at('exports')] });
       await answer;
-      expect(answers).toEqual([{ type: 'sql-file-grant-result', id: 7 }]);
-      await expect(client.sqlFiles.read({ path: chosen })).resolves.toMatchObject({ text: 'select 1;\n' });
-      await expect(client.sqlFiles.read({ path: other })).rejects.toMatchObject({
-        code: 'INVALID_INPUT',
-        data: { reason: 'notChosen' },
+      const ids = answers.map((message) => (message as { id: number }).id).sort((a, b) => a - b);
+      expect(ids).toEqual([7, 8, 9, 10]);
+      expect(answers).toContainEqual({ type: 'file-grant-result', id: 7 });
+      const notChosen = { code: 'INVALID_INPUT', data: { reason: 'notChosen' } };
+      await expect(client.sqlFiles.read({ path: at('chosen.sql') })).resolves.toMatchObject({
+        text: 'id\n1\n',
       });
+      await expect(client.sqlFiles.read({ path: at('other.sql') })).rejects.toMatchObject(notChosen);
+      // An SQL file grant is for sqlFiles only, and a read grant for the transfer methods only.
+      await expect(
+        client.transfer.csvPreview({ filePath: at('chosen.sql'), targetEngine: 'sqlite' }),
+      ).rejects.toMatchObject(notChosen);
+      await expect(client.sqlFiles.read({ path: at('people.csv') })).rejects.toMatchObject(notChosen);
+      await expect(
+        client.transfer.csvPreview({ filePath: at('people.csv'), targetEngine: 'sqlite' }),
+      ).resolves.toMatchObject({
+        columns: ['id'],
+      });
+      await expect(
+        client.transfer.csvPreview({ filePath: at('other.csv'), targetEngine: 'sqlite' }),
+      ).rejects.toMatchObject(notChosen);
+      const grants = pathGrantsOf(core.services);
+      await expect(grants.require(at('out.csv'), 'write')).resolves.toBe(at('out.csv'));
+      await expect(grants.require(at('exports'), 'folder')).resolves.toBe(at('exports'));
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

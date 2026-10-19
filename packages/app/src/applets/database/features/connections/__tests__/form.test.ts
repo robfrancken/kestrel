@@ -69,6 +69,8 @@ describe('engine and fields', () => {
     await click('connections.form.engine.sqlite');
     await click('connections.form.field.file.browse');
     expect(openFile).toHaveBeenCalled();
+    // A path saved with the connection is read when it connects, never through a dialog grant (ROB-99).
+    expect(openFile.mock.calls[0]?.[0]).not.toHaveProperty('grant');
     expect(input('connections.form.field.file').value).toBe('/data/shop.sqlite');
   });
 });

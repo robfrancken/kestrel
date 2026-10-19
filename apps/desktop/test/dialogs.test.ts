@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  dialogGrants,
   isAllowedExternalUrl,
   openDialogOptions,
   openResult,
@@ -83,5 +84,47 @@ describe('which dialog results become SQL file grants (ROB-89)', () => {
         sqlFileGrants(request, ['/home/me/.ssh/id_ed25519', '/q/dump.sql']),
         JSON.stringify(request),
       ).toEqual([]);
+  });
+});
+
+describe('which dialog results the core may read or write (ROB-99)', () => {
+  it('grants what a dialog with grant returns: open to read, save to write, directory as a folder', () => {
+    expect(dialogGrants({ grant: true }, 'open', ['/d/a.csv', '/d/b.csv'])).toEqual([
+      { access: 'read', paths: ['/d/a.csv', '/d/b.csv'] },
+    ]);
+    expect(dialogGrants({ grant: true, filters: [{ extensions: ['csv'] }] }, 'save', ['/d/out.csv'])).toEqual(
+      [{ access: 'write', paths: ['/d/out.csv'] }],
+    );
+    expect(dialogGrants({ grant: true }, 'directory', ['/d/exports'])).toEqual([
+      { access: 'folder', paths: ['/d/exports'] },
+    ]);
+  });
+
+  it('grants nothing from a dialog without grant: SSH and TLS keys, tools, commands, Project and run folders', () => {
+    for (const request of [
+      {},
+      { title: 'SSH key' },
+      { grant: false },
+      { filters: [{ extensions: ['pem'] }] },
+    ])
+      for (const kind of ['open', 'save', 'directory'] as const)
+        expect(dialogGrants(request, kind, ['/home/me/.ssh/id_ed25519']), JSON.stringify(request)).toEqual(
+          [],
+        );
+  });
+
+  it('keeps the SQL file grants as they were, and adds the read grant when the SQL dialog asks for one', () => {
+    const sql = { filters: [{ name: 'SQL', extensions: ['sql'] }] };
+    expect(dialogGrants(sql, 'open', ['/q/a.sql'])).toEqual([{ access: 'sql', paths: ['/q/a.sql'] }]);
+    expect(dialogGrants(sql, 'save', ['/q/a.sql'])).toEqual([{ access: 'sql', paths: ['/q/a.sql'] }]);
+    // Run SQL file: a query tab may open the file too, and the core runs it.
+    expect(dialogGrants({ ...sql, grant: true }, 'open', ['/q/a.sql'])).toEqual([
+      { access: 'sql', paths: ['/q/a.sql'] },
+      { access: 'read', paths: ['/q/a.sql'] },
+    ]);
+  });
+
+  it('grants nothing when the dialog was cancelled', () => {
+    expect(dialogGrants({ grant: true, filters: [{ extensions: ['sql'] }] }, 'open', [])).toEqual([]);
   });
 });

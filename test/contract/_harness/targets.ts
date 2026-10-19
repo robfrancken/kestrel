@@ -4,10 +4,11 @@ import path from 'node:path';
 
 import type { MainMethods } from '@suite/contracts';
 import {
+  FILE_GRANT_MESSAGE,
+  FILE_GRANT_RESULT_MESSAGE,
   silentLogger,
-  SQL_FILE_GRANT_MESSAGE,
-  SQL_FILE_GRANT_RESULT_MESSAGE,
   startCore,
+  type FileGrantAccess,
   type ParentPortLike,
 } from '@suite/core';
 import { createMockCore } from '@suite/mock-core';
@@ -40,7 +41,7 @@ export interface Target {
    * The user chose these files in main's open or save dialog (ROB-89): on the core, main's grant over the parent port,
    * once the core answered; nothing on the mock, which has no dialogs and refuses no path.
    */
-  chooseFiles(paths: readonly string[]): Promise<void>;
+  chooseFiles(paths: readonly string[], access?: FileGrantAccess): Promise<void>;
   close(): void;
 }
 
@@ -81,23 +82,25 @@ export function testMainClient(confirmCommandCalls: ConfirmCommandCall[]): MainC
 }
 
 /** The main process's side of the core's parent port, for its grants (apps/desktop's file-grants.ts). */
-function testParentPort(): ParentPortLike & { grant(paths: readonly string[]): Promise<void> } {
+function testParentPort(): ParentPortLike & {
+  grant(access: FileGrantAccess, paths: readonly string[]): Promise<void>;
+} {
   const listeners = new Set<Parameters<ParentPortLike['on']>[1]>();
   const answers = new Map<number, () => void>();
   let nextId = 1;
   return {
     postMessage(message) {
       const { type, id } = message as { type?: unknown; id?: unknown };
-      if (type === SQL_FILE_GRANT_RESULT_MESSAGE && typeof id === 'number') answers.get(id)?.();
+      if (type === FILE_GRANT_RESULT_MESSAGE && typeof id === 'number') answers.get(id)?.();
     },
     on: (_event, listener) => listeners.add(listener),
     off: (_event, listener) => listeners.delete(listener),
-    grant(paths) {
+    grant(access, paths) {
       const id = nextId++;
       return new Promise((resolve) => {
         answers.set(id, resolve);
         for (const listener of listeners)
-          listener({ data: { type: SQL_FILE_GRANT_MESSAGE, id, paths: [...paths] }, ports: [] });
+          listener({ data: { type: FILE_GRANT_MESSAGE, id, access, paths: [...paths] }, ports: [] });
       });
     },
   };
@@ -126,7 +129,7 @@ function coreTarget(): Target {
       core.connect(server);
       return createCoreClient(client, { windowId, validateResults: true });
     },
-    chooseFiles: (paths) => parent.grant(paths),
+    chooseFiles: (paths, access = 'sql') => parent.grant(access, paths),
     close() {
       core.close();
       rmSync(dataDir, { recursive: true, force: true });

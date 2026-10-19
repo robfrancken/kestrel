@@ -34,11 +34,19 @@ const cardIds = (group: string): string[] =>
   );
 const labelOf = (id: string) => document.querySelector(`label[for="${card(id)?.id}"]`);
 
-/** A preload whose file dialog answers `paths`; records what the app reveals in the file manager. */
-function electron(paths: string[] | null = null): { preload: PreloadApi; revealed: string[] } {
+/** A preload whose file dialog answers `paths` and records what it was asked; records what the app reveals. */
+function electron(paths: string[] | null = null): {
+  preload: PreloadApi;
+  revealed: string[];
+  asked: unknown[];
+} {
   const fake = fakePreload('darwin');
-  fake.preload.dialogs.openFile = () => Promise.resolve(paths);
-  return { preload: fake.preload, revealed: fake.revealed };
+  const asked: unknown[] = [];
+  fake.preload.dialogs.openFile = (opts) => {
+    asked.push(opts);
+    return Promise.resolve(paths);
+  };
+  return { preload: fake.preload, revealed: fake.revealed, asked };
 }
 
 async function openAppearance(
@@ -141,11 +149,13 @@ describe('Remove…', () => {
 
 describe('Import VS Code theme…', () => {
   it('previews the converted theme, saves it and picks it for its kind', async () => {
-    const { preload } = electron(['/Users/dev/Downloads/one-light.json']);
+    const { preload, asked } = electron(['/Users/dev/Downloads/one-light.json']);
     app = await openAppearance('default', preload);
     byTestId('settings.themes.import')?.click();
     const name = (await waitFor('settings.themes.importDialog.name')) as HTMLInputElement;
     expect(name.value).toBe('One Light');
+    // ROB-99: main grants the core the file the user picks.
+    expect(asked).toEqual([expect.objectContaining({ grant: true })]);
     expect((byTestId('settings.themes.importDialog.fileName') as HTMLInputElement).value).toBe('one-light');
     expect(byTestId('settings.themes.importDialog.pick')).toBeNull();
     expect(byTestId('settings.themes.importDialog')?.textContent).toContain('One Light');

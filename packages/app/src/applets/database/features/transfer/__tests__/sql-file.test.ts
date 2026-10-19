@@ -49,7 +49,7 @@ describe('run SQL file', () => {
     const openFile = vi.spyOn(a.shell.platform, 'openFile').mockResolvedValue(['/sql/seed.sql']);
     await click('transfer.sqlFile.path.browse');
     expect(openFile).toHaveBeenCalledWith(
-      expect.objectContaining({ filters: [expect.objectContaining({ extensions: ['sql'] })] }),
+      expect.objectContaining({ filters: [expect.objectContaining({ extensions: ['sql'] })], grant: true }),
     );
     expect((byTestId('transfer.sqlFile.path') as HTMLInputElement).value).toBe('/sql/seed.sql');
   });

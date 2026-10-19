@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { primaryButtons } from '#app/shared/components/__tests__/buttons';
 import { byTestId, mountTestApp, settle, waitFor, type TestApp } from '#app/shell/__tests__/harness';
@@ -113,5 +113,16 @@ describe('import wizard', () => {
     input.dispatchEvent(new Event('input'));
     await click('shell.dialog.confirm');
     expect((await waitFor('import-connections.error')).textContent).toMatch(/dbeaver/i);
+  });
+
+  it('chooses a file through the open dialog in the desktop app, which grants it to the core (ROB-99)', async () => {
+    const opened = await openWizard();
+    Object.assign(opened.shell.featureContext.platform, { isElectron: true });
+    const openFile = vi
+      .spyOn(opened.shell.featureContext.platform, 'openFile')
+      .mockResolvedValue(['/tmp/data-sources.json']);
+    byTestId('import-connections.chooseFile.dbeaver')?.click();
+    await settle(30);
+    expect(openFile).toHaveBeenCalledWith(expect.objectContaining({ grant: true }));
   });
 });

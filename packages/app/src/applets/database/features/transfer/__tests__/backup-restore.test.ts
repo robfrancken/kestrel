@@ -66,10 +66,12 @@ describe('tool status', () => {
     const a = await openBackup(CONNECTION_IDS.devMaria);
     expect(text('transfer.tools.mysqldump')).toContain('Not found');
     Object.assign(a.shell.platform, { isElectron: true });
-    vi.spyOn(a.shell.platform, 'openFile').mockResolvedValue(['/opt/mysql/bin/mysqldump']);
+    const openFile = vi.spyOn(a.shell.platform, 'openFile').mockResolvedValue(['/opt/mysql/bin/mysqldump']);
     const calls = watchRequests(a);
     await click('transfer.tools.mysqldump.setPath');
     await settle(30);
+    // A tool the core runs is a setting, not a file it reads or writes: its picker grants nothing (ROB-99).
+    expect(openFile.mock.calls[0]?.[0]).not.toHaveProperty('grant');
     expect(paramsOf(calls, 'settings.set')).toContainEqual({
       key: 'transfer.toolPaths',
       value: { mysqldump: '/opt/mysql/bin/mysqldump' },
@@ -208,7 +210,7 @@ describe('backup', () => {
     const saveFile = vi.spyOn(a.shell.platform, 'saveFile').mockResolvedValue('/backups/shop.dump');
     await type('transfer.backup.format', 'custom');
     await click('transfer.backup.path.browse');
-    expect(saveFile).toHaveBeenCalledWith(expect.objectContaining({ defaultPath: 'shop.dump' }));
+    expect(saveFile).toHaveBeenCalledWith(expect.objectContaining({ defaultPath: 'shop.dump', grant: true }));
     await click('transfer.backup.noOwner');
     await type('transfer.backup.exclude', 'audit_log, sessions');
     await click('transfer.backup.start');
@@ -255,8 +257,9 @@ describe('restore', () => {
 
   it('picks the file through the open dialog', async () => {
     const a = await openRestore(CONNECTION_IDS.prodEu);
-    vi.spyOn(a.shell.platform, 'openFile').mockResolvedValue(['/backups/shop.sql']);
+    const openFile = vi.spyOn(a.shell.platform, 'openFile').mockResolvedValue(['/backups/shop.sql']);
     await click('transfer.restore.path.browse');
+    expect(openFile).toHaveBeenCalledWith(expect.objectContaining({ grant: true }));
     expect((byTestId('transfer.restore.path') as HTMLInputElement).value).toBe('/backups/shop.sql');
   });
 

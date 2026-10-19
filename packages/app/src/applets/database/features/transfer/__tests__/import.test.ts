@@ -73,8 +73,9 @@ describe('import wizard: file and preview', () => {
 
   it('picks the file through the open dialog', async () => {
     const a = await openWizard(CONNECTION_IDS.prodEu);
-    vi.spyOn(a.shell.platform, 'openFile').mockResolvedValue(['/data/picked.csv']);
+    const openFile = vi.spyOn(a.shell.platform, 'openFile').mockResolvedValue(['/data/picked.csv']);
     await click('transfer.import.file.browse');
+    expect(openFile).toHaveBeenCalledWith(expect.objectContaining({ grant: true }));
     expect(value('transfer.import.file')).toBe('/data/picked.csv');
   });
 

@@ -9,7 +9,7 @@ import { expect, reloadApp, test } from '../fixtures/app';
 import { type Grid, pagesFor } from '../pages';
 import { sqliteConnection } from '../seed/connections';
 import { loadFixture, querySql, runSql } from '../seed/fixtures';
-import { newQuery, openSaved, recordClipboard, stubFileDialogs } from './helpers';
+import { newQuery, openSaved, recordClipboard, stubFileDialogs, userFolder } from './helpers';
 
 // The data grid and table browsing (00 §4 DATA-1…15): pagination, sorting, the filter builder, column layout,
 // staged editing, foreign keys, bulk edit, paste as new rows, row detail, copy formats, faithful values and
@@ -648,7 +648,7 @@ test.describe('on Postgres', () => {
   test(
     'the row detail panel: a form of the active row, a JSON editor, long text, binary saved to a file',
     { tag: ['@DATA-8'] },
-    async ({ page, app, core, databases, dataDir }) => {
+    async ({ page, app, core, databases }) => {
       const db = await databases.create('postgres');
       await runSql(
         core,
@@ -670,7 +670,8 @@ test.describe('on Postgres', () => {
       await expect(tableBrowser.rowField('data', 'size')).toContainText('4');
 
       // Save the binary value to a file.
-      const file = path.join(dataDir, 'data.bin');
+      // Outside the app's data folder: the core refuses that one even for a path the user chose (ROB-99).
+      const file = path.join(userFolder(), 'data.bin');
       await stubFileDialogs(app, { save: file });
       await tableBrowser.rowField('data', 'save').click();
       await expect.poll(() => existsSync(file)).toBe(true);

@@ -89,6 +89,8 @@ export function useThemeActions(): ThemeActions {
       await platform.openFile({
         title: t('settings.themes.import.dialogTitle'),
         filters: [{ name: t('settings.themes.import.filter'), extensions: ['json', 'vsix'] }],
+        // The core reads only the file picked here (ROB-99).
+        grant: true,
       })
     )?.[0];
     if (path === undefined) return;

@@ -4,6 +4,7 @@ import type { CorePaths, CoreServices, Logger } from '../services';
 import type { AppStore } from '../store/types';
 import { createSqlFileGrants } from './grants';
 import { createHashCache } from './hash-cache';
+import { createPathGrants, type PathGrants } from './path-grants';
 import { readSqlFile } from './read';
 import { statSqlFiles } from './stat';
 import { writeSqlFile, type SqlFileWrite } from './write';
@@ -46,4 +47,16 @@ export function sqlFilesOf(services: CoreServices): SqlFiles {
     registry.set(services, files);
   }
   return files;
+}
+
+const pathGrants = new WeakMap<CoreServices, PathGrants>();
+
+/** The core's grants for the transfer and import/export methods (path-grants.ts), one per CoreServices. */
+export function pathGrantsOf(services: CoreServices): PathGrants {
+  let grants = pathGrants.get(services);
+  if (grants === undefined) {
+    grants = createPathGrants({ paths: services.paths });
+    pathGrants.set(services, grants);
+  }
+  return grants;
 }

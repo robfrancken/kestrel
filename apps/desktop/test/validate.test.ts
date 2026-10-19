@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { background, openFileOptions } from '../src/shared/validate';
+import { background, openDirectoryOptions, openFileOptions, saveFileOptions } from '../src/shared/validate';
 
 // The window background (theming design §10): only '#rrggbb' reaches the main process.
 describe('background', () => {
@@ -48,5 +48,23 @@ describe('openFileOptions defaultPath', () => {
       `/${'a'.repeat(4096)}`,
     ])
       expect(() => openFileOptions({ defaultPath }), String(defaultPath)).toThrow(TypeError);
+  });
+});
+
+// ROB-99: a dialog with `grant` lets the core use what the user picks; only a boolean gets through.
+describe('dialog options grant', () => {
+  it('passes grant through on the open, save and directory dialogs', () => {
+    expect(openFileOptions({ title: 'Import', grant: true })).toEqual({ title: 'Import', grant: true });
+    expect(saveFileOptions({ grant: true })).toEqual({ grant: true });
+    expect(openDirectoryOptions({ grant: false })).toEqual({ grant: false });
+    expect(openDirectoryOptions({})).toEqual({});
+  });
+
+  it('refuses a grant that is not a boolean', () => {
+    for (const grant of ['yes', 1, null, { read: true }]) {
+      expect(() => openFileOptions({ grant }), JSON.stringify(grant)).toThrow(TypeError);
+      expect(() => saveFileOptions({ grant }), JSON.stringify(grant)).toThrow(TypeError);
+      expect(() => openDirectoryOptions({ grant }), JSON.stringify(grant)).toThrow(TypeError);
+    }
   });
 });

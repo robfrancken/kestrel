@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type { CoreEventName, CoreEvents } from '@suite/contracts';
+import type { FileGrantAccess } from '@suite/core';
 import type { CoreClient } from '@suite/rpc';
 import { describe, it } from 'vitest';
 
@@ -20,8 +21,11 @@ export interface ContractContext {
   readonly target: TargetName;
   /** Connects another window to the same instance. */
   readonly openWindow: (windowId?: string) => CoreClient;
-  /** The user chose these files in main's open or save dialog (ROB-89); a no-op on the mock. */
-  readonly chooseFiles: (paths: readonly string[]) => Promise<void>;
+  /**
+   * The user chose these files in one of main's dialogs; a no-op on the mock. `sql` (the default): the SQL file
+   * dialogs (ROB-89); `read`, `write`, `folder`: an open, save or directory dialog with `grant` (ROB-99).
+   */
+  readonly chooseFiles: (paths: readonly string[], access?: FileGrantAccess) => Promise<void>;
 }
 
 export interface CaseOptions {
@@ -91,7 +95,7 @@ export function contract(namespace: string, define: (api: ContractApi) => void):
                   core: instance.openWindow(),
                   target,
                   openWindow: (id) => instance.openWindow(id),
-                  chooseFiles: (paths) => instance.chooseFiles(paths),
+                  chooseFiles: (paths, access) => instance.chooseFiles(paths, access),
                 });
               } finally {
                 instance.close();

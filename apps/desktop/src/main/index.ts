@@ -100,7 +100,7 @@ const openRequest = (request: OpenRequest): void => {
   });
   opening = opening
     .then(async () => {
-      if (request.kind === 'file' && isSqlFile(request.path)) await fileGrants.grant([request.path]);
+      if (request.kind === 'file' && isSqlFile(request.path)) await fileGrants.grant('sql', [request.path]);
       if (routeOpenRequest) routeOpenRequest(request);
       else earlyOpenRequests.push(request);
     })
@@ -309,7 +309,7 @@ function main(): void {
     isTestBuild: testBuild,
     crashCore: () => supervisor.crash(),
   });
-  registerDialogIpc({ ...fromWindows, grant: (paths) => fileGrants.grant(paths) });
+  registerDialogIpc({ ...fromWindows, grant: (access, paths) => fileGrants.grant(access, paths) });
   onMessage(fromWindows, IPC.setMenuModel, ({ id, window }, model) =>
     menus.setModel(id, window, check.menuModel(model)),
   );

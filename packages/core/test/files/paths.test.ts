@@ -13,7 +13,7 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { resolveSqlFile } from '#core/files/paths';
+import { resolveFile } from '#core/files/paths';
 import type { CorePaths } from '#core/services';
 
 // Database 1.x §6.3: SQL file paths come back absolute (the link's own path) and never lead into {brand}'s folders,
@@ -45,11 +45,11 @@ function symlinkOrSkip(target: string, at: string, skip: (note: string) => void)
   }
 }
 
-describe('resolveSqlFile', () => {
+describe('resolveFile', () => {
   it('resolves relative segments and returns the real path for checks', async () => {
     const file = path.join(root, 'work', 'a.sql');
     writeFileSync(file, '');
-    expect(await resolveSqlFile(path.join(root, 'work', '..', 'work', 'a.sql'), paths)).toMatchObject({
+    expect(await resolveFile(path.join(root, 'work', '..', 'work', 'a.sql'), paths)).toMatchObject({
       path: file,
       real: file,
     });
@@ -57,7 +57,7 @@ describe('resolveSqlFile', () => {
 
   it('resolves a new file through its real parent', async () => {
     const file = path.join(root, 'work', 'new.sql');
-    expect(await resolveSqlFile(file, paths)).toMatchObject({ path: file, real: file });
+    expect(await resolveFile(file, paths)).toMatchObject({ path: file, real: file });
   });
 
   it("returns a symlink's own path, with its target as the real path", async ({ skip }) => {
@@ -65,7 +65,7 @@ describe('resolveSqlFile', () => {
     writeFileSync(target, '');
     const link = path.join(root, 'link.sql');
     symlinkOrSkip(target, link, skip);
-    expect(await resolveSqlFile(link, paths)).toMatchObject({ path: link, real: target });
+    expect(await resolveFile(link, paths)).toMatchObject({ path: link, real: target });
   });
 
   for (const folder of ['dataDir', 'tempDir', 'logsDir'] as const) {
@@ -75,7 +75,7 @@ describe('resolveSqlFile', () => {
         path.join(paths[folder], 'deep', 'y.sql'),
         paths[folder],
       ])
-        await expect(resolveSqlFile(file, paths)).rejects.toMatchObject({
+        await expect(resolveFile(file, paths)).rejects.toMatchObject({
           code: 'INVALID_INPUT',
           data: { reason: 'appData' },
         });
@@ -86,11 +86,11 @@ describe('resolveSqlFile', () => {
     const inside = path.join(paths.dataDir, 'store.sql');
     writeFileSync(inside, '');
     symlinkOrSkip(inside, path.join(root, 'work', 'innocent.sql'), skip);
-    await expect(resolveSqlFile(path.join(root, 'work', 'innocent.sql'), paths)).rejects.toMatchObject({
+    await expect(resolveFile(path.join(root, 'work', 'innocent.sql'), paths)).rejects.toMatchObject({
       data: { reason: 'appData' },
     });
     symlinkOrSkip(paths.dataDir, path.join(root, 'work', 'folder'), skip);
-    await expect(resolveSqlFile(path.join(root, 'work', 'folder', 'new.sql'), paths)).rejects.toMatchObject({
+    await expect(resolveFile(path.join(root, 'work', 'folder', 'new.sql'), paths)).rejects.toMatchObject({
       data: { reason: 'appData' },
     });
   });
@@ -98,7 +98,7 @@ describe('resolveSqlFile', () => {
   it('refuses a new file in missing folders under a linked path to the data folder', async ({ skip }) => {
     symlinkOrSkip(root, path.join(root, 'work', 'alias'), skip);
     const file = path.join(root, 'work', 'alias', 'data', 'deep', 'er', 'new.sql');
-    await expect(resolveSqlFile(file, paths)).rejects.toMatchObject({ data: { reason: 'appData' } });
+    await expect(resolveFile(file, paths)).rejects.toMatchObject({ data: { reason: 'appData' } });
   });
 
   // macOS: /System/Volumes/Data/<path> is <path> (a firmlink), and realpath leaves it as it is.
@@ -109,23 +109,23 @@ describe('resolveSqlFile', () => {
       if (!existsSync(firmlinked(root))) skip('no firmlinked Data volume here');
       for (const folder of [paths.dataDir, paths.tempDir, paths.logsDir])
         for (const file of [path.join(folder, 'x.sql'), path.join(folder, 'deep', 'y.sql')])
-          await expect(resolveSqlFile(firmlinked(file), paths), file).rejects.toMatchObject({
+          await expect(resolveFile(firmlinked(file), paths), file).rejects.toMatchObject({
             data: { reason: 'appData' },
           });
       const work = path.join(root, 'work', 'a.sql');
-      expect((await resolveSqlFile(firmlinked(work), paths)).path).toBe(firmlinked(work));
+      expect((await resolveFile(firmlinked(work), paths)).path).toBe(firmlinked(work));
     },
   );
 
   it('allows a sibling folder whose name starts like the data folder', async () => {
     mkdirSync(path.join(root, 'data-backup'));
     const file = path.join(root, 'data-backup', 'a.sql');
-    expect(await resolveSqlFile(file, paths)).toMatchObject({ path: file, real: file });
+    expect(await resolveFile(file, paths)).toMatchObject({ path: file, real: file });
   });
 
   it('allows the folder above the data folder', async () => {
     const file = path.join(root, 'a.sql');
-    expect((await resolveSqlFile(file, paths)).path).toBe(file);
+    expect((await resolveFile(file, paths)).path).toBe(file);
   });
 
   it('refuses a path it cannot resolve: a link loop', async ({ skip }) => {
@@ -133,7 +133,7 @@ describe('resolveSqlFile', () => {
     symlinkOrSkip(b, a, skip);
     symlinkOrSkip(a, b, skip);
     for (const file of [a, path.join(a, 'x.sql')])
-      await expect(resolveSqlFile(file, paths)).rejects.toMatchObject({
+      await expect(resolveFile(file, paths)).rejects.toMatchObject({
         code: 'IO_ERROR',
         data: { code: 'ELOOP' },
       });
@@ -146,7 +146,7 @@ describe('resolveSqlFile', () => {
       mkdirSync(locked);
       chmodSync(locked, 0o000);
       try {
-        await expect(resolveSqlFile(path.join(locked, 'x.sql'), paths)).rejects.toMatchObject({
+        await expect(resolveFile(path.join(locked, 'x.sql'), paths)).rejects.toMatchObject({
           code: 'IO_ERROR',
           message: 'x.sql could not be opened (EACCES)',
           data: { code: 'EACCES' },
@@ -170,13 +170,13 @@ describe("an earlier core's temp folders", () => {
       path.join(root, 'suite-beekeeper-abc123', 'x.sql'),
       path.join(root, 'suite-123', 'x.sql'),
     ])
-      await expect(resolveSqlFile(file, live), file).rejects.toMatchObject({ data: { reason: 'appData' } });
+      await expect(resolveFile(file, live), file).rejects.toMatchObject({ data: { reason: 'appData' } });
     for (const file of [
       path.join(root, 'work', 'x.sql'),
       path.join(root, 'suites', 'x.sql'),
       path.join(root, 'x.sql'),
     ])
-      expect((await resolveSqlFile(file, live)).path).toBe(file);
+      expect((await resolveFile(file, live)).path).toBe(file);
   });
 
   it.runIf(process.platform === 'darwin')('refuses one reached by a firmlinked path', async ({ skip }) => {
@@ -184,9 +184,9 @@ describe("an earlier core's temp folders", () => {
     const live = { ...paths, tempDir: path.join(root, 'suite-123') };
     mkdirSync(path.join(root, 'suite-456'));
     for (const file of [path.join(root, 'suite-456', 'x.sql'), path.join(root, 'suite-789', 'new.sql')])
-      await expect(resolveSqlFile(path.join('/System/Volumes/Data', file), live), file).rejects.toMatchObject(
-        { data: { reason: 'appData' } },
-      );
+      await expect(resolveFile(path.join('/System/Volumes/Data', file), live), file).rejects.toMatchObject({
+        data: { reason: 'appData' },
+      });
   });
 
   it.runIf(process.platform !== 'win32')(
@@ -198,8 +198,8 @@ describe("an earlier core's temp folders", () => {
         '/var/tmp/suite-9/x.sql',
         '/tmp/suite-import-ab/x.sql',
       ])
-        await expect(resolveSqlFile(file, live), file).rejects.toMatchObject({ data: { reason: 'appData' } });
-      expect((await resolveSqlFile('/tmp/queries/x.sql', live)).path).toBe('/tmp/queries/x.sql');
+        await expect(resolveFile(file, live), file).rejects.toMatchObject({ data: { reason: 'appData' } });
+      expect((await resolveFile('/tmp/queries/x.sql', live)).path).toBe('/tmp/queries/x.sql');
     },
   );
 
@@ -207,7 +207,7 @@ describe("an earlier core's temp folders", () => {
     const live = { ...paths, tempDir: path.join(root, 'suite-123') };
     mkdirSync(path.join(root, 'suite-456'));
     symlinkOrSkip(path.join(root, 'suite-456'), path.join(root, 'work', 'innocent'), skip);
-    await expect(resolveSqlFile(path.join(root, 'work', 'innocent', 'x.sql'), live)).rejects.toMatchObject({
+    await expect(resolveFile(path.join(root, 'work', 'innocent', 'x.sql'), live)).rejects.toMatchObject({
       data: { reason: 'appData' },
     });
   });
@@ -221,12 +221,12 @@ describe("the app's install folders", () => {
     for (const dir of [resources, bin]) mkdirSync(dir, { recursive: true });
     const withApp = { ...paths, appDirs: [resources, bin] };
     for (const file of [path.join(resources, 'app.asar'), path.join(bin, 'x.sql')])
-      await expect(resolveSqlFile(file, withApp)).rejects.toMatchObject({ data: { reason: 'appData' } });
+      await expect(resolveFile(file, withApp)).rejects.toMatchObject({ data: { reason: 'appData' } });
     symlinkOrSkip(resources, path.join(root, 'work', 'res'), skip);
-    await expect(resolveSqlFile(path.join(root, 'work', 'res', 'x.sql'), withApp)).rejects.toMatchObject({
+    await expect(resolveFile(path.join(root, 'work', 'res', 'x.sql'), withApp)).rejects.toMatchObject({
       data: { reason: 'appData' },
     });
-    expect((await resolveSqlFile(path.join(root, 'app', 'x.sql'), withApp)).path).toBe(
+    expect((await resolveFile(path.join(root, 'app', 'x.sql'), withApp)).path).toBe(
       path.join(root, 'app', 'x.sql'),
     );
   });

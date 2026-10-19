@@ -1,0 +1,72 @@
+import path from 'node:path';
+
+import type { CorePaths } from '../services';
+import { invalidFile } from './errors';
+import { chosenPathOf, matchChosen, type ChosenPath } from './grants';
+import { resolveFile } from './paths';
+
+// ROB-99: the transfer and import/export methods (transfer.*, results.saveCell, connections.exportFile, .importFile,
+// .external.read, themes.import, egress.export, timeline.export) touch only what the user chose in one of main's
+// dialogs with `grant`: an open dialog's files to read, a save dialog's path to write (also before the file exists), a
+// directory dialog's folder to export several tables into. Grants come over the parent port (server/ports.ts), never
+// from a renderer, and match as SQL file grants do (grants.ts): the real path when chosen, or the same name in the same
+// folder by identity, so a link changed later can't widen one. Unlike those they live in the core's memory only, for an
+// hour from the choice: no transfer or import/export dialog restores a path, and a new core starts with none.
+
+export type PathGrantKind = 'read' | 'write' | 'folder';
+
+/** How long a grant lasts from the choice: the CSV wizard's previews and a retry after a failed job fit in it. */
+export const PATH_GRANT_MS = 60 * 60 * 1000;
+/** The most grants the core keeps; choosing more drops the oldest. */
+export const PATH_GRANTS_MAX = 1000;
+
+export interface PathGrants {
+  /** Main's: the user chose these. Paths that aren't absolute or can't be resolved are skipped. */
+  grant(kind: PathGrantKind, paths: readonly string[]): Promise<void>;
+  /**
+   * The real path of `input`, for the method to use: INVALID_INPUT `appData` inside the app's own folders (resolveFile;
+   * also for a path the user chose), then `notChosen` unless a grant of `kind` from the last hour has it.
+   */
+  require(input: string, kind: PathGrantKind): Promise<string>;
+}
+
+interface PathGrant extends ChosenPath {
+  kind: PathGrantKind;
+  at: number;
+}
+
+export function createPathGrants(deps: { paths: CorePaths; now?: () => Date }): PathGrants {
+  const now = (): number => (deps.now?.() ?? new Date()).getTime();
+  // Oldest first: a path chosen again moves to the end.
+  const grants = new Map<string, PathGrant>();
+
+  return {
+    async grant(kind, paths) {
+      for (const input of paths) {
+        const chosen = await chosenPathOf(input);
+        if (chosen === null) continue;
+        const key = `${kind}:${chosen.path}`;
+        grants.delete(key);
+        grants.set(key, { ...chosen, kind, at: now() });
+        const oldest = grants.keys().next();
+        if (grants.size > PATH_GRANTS_MAX && oldest.done !== true) grants.delete(oldest.value);
+      }
+    },
+    async require(input, kind) {
+      const { path: resolved, real } = await resolveFile(input, deps.paths);
+      const since = now() - PATH_GRANT_MS;
+      for (const [key, grant] of grants) if (grant.at <= since) grants.delete(key);
+      const name = path.basename(real);
+      const named = [...grants.values()].filter(
+        (grant) => grant.kind === kind && path.basename(grant.path) === name,
+      );
+      if ((await matchChosen(real, named)) === null)
+        throw invalidFile(
+          'notChosen',
+          `${path.basename(resolved)} wasn't chosen in a file dialog`,
+          'Choose it again in the file dialog.',
+        );
+      return real;
+    },
+  };
+}

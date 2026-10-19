@@ -8,8 +8,9 @@ import type { CorePaths } from '../services';
 import { changedFile, errnoCode, fileError, invalidFile } from './errors';
 import { chainOf, identityFrom, identityOf, type Link } from './identity';
 
-// Database 1.x §6.4: SQL files never lead into {brand}'s own data, temp, logs or install folders, also through a
-// symlink or another path to the same folder (identity.ts).
+// Database 1.x §6.4: SQL files, and the paths the transfer and import/export methods take (ROB-99), never lead into
+// {brand}'s own data, temp, logs or install folders, also through a symlink or another path to the same folder
+// (identity.ts).
 
 /** macOS and Windows file systems ignore case by default, so the folder check does too. */
 const fold = (value: string): string =>
@@ -103,7 +104,7 @@ async function ownIdentityOf(real: string, name: string): Promise<string | null>
  * the one checked. INVALID_INPUT `appData` when the real path is inside the data, temp, logs, install or resources
  * folder, or an earlier core's temp folder, by path or by folder identity.
  */
-export async function resolveSqlFile(
+export async function resolveFile(
   input: string,
   paths: CorePaths,
 ): Promise<{ path: string; real: string; id: string | null }> {

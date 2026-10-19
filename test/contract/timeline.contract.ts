@@ -39,9 +39,18 @@ contract('timeline', ({ test }) => {
     });
   });
 
-  test('exports an empty timeline as an empty JSON array', async ({ core, target }) => {
+  test('exports an empty timeline as an empty JSON array', async ({ core, target, chooseFiles }) => {
     const project = await core.projects.create({ rootPath: folder() });
     const filePath = path.join(folder(), 'timeline.json');
+    // The core writes only the path picked in the save dialog (ROB-99).
+    if (target === 'core')
+      await expect(
+        core.timeline.export({ projectId: project.id, format: 'json', filePath }),
+      ).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { reason: 'notChosen' },
+      });
+    await chooseFiles([filePath], 'write');
     expect(await core.timeline.export({ projectId: project.id, format: 'json', filePath })).toEqual({
       count: 0,
     });

@@ -80,6 +80,8 @@ export async function exportTimeline(
       { name: t('projects.timeline.markdown'), extensions: ['md'] },
       { name: 'JSON', extensions: ['json'] },
     ],
+    // The core writes only the path picked here (ROB-99).
+    grant: true,
   });
   if (filePath === null) return;
   const format = /\.json$/i.test(filePath) ? 'json' : 'markdown';

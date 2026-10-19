@@ -1,12 +1,18 @@
+import { pathGrantsOf } from '../files';
 import { defineHandlers } from '../server/handlers';
 import { importTheme } from '../themes/import';
 import { themesOf } from '../themes/service';
 
-// themes.* (theming design §5), onto the themes service; import reads the chosen file and writes nothing.
+// themes.* (theming design §5), onto the themes service; import reads the file chosen in the open dialog (ROB-99) and
+// writes nothing.
 export default defineHandlers({
   'themes.list': (_params, { services }) => themesOf(services).list(),
   'themes.get': ({ id }, { services }) => themesOf(services).get(id),
-  'themes.import': ({ path, pick }) => importTheme(path, pick),
+  // The importer picks the format by the name the user chose and opens only a regular file, so it gets that path.
+  'themes.import': async ({ path, pick }, { services }) => {
+    await pathGrantsOf(services).require(path, 'read');
+    return importTheme(path, pick);
+  },
   'themes.save': ({ theme, fileName, overwrite }, { services }) =>
     themesOf(services).save(theme, fileName, overwrite),
   'themes.remove': ({ id }, { services }) => themesOf(services).remove(id),

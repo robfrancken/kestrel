@@ -4,7 +4,7 @@ import type { CorePaths } from '../services';
 import type { AppStore, SqlFileGrant } from '../store/types';
 import { invalidFile } from './errors';
 import { identityOf } from './identity';
-import { realPathOf, requireAbsolute, resolveSqlFile } from './paths';
+import { realPathOf, requireAbsolute, resolveFile } from './paths';
 
 // ROB-89: the core reads, writes and stats only the SQL files the user chose. Grants come from the main process, over
 // the parent port, for the .sql files its dialogs with a filter for .sql alone returned and the OS opened with the app
@@ -29,15 +29,47 @@ export interface SqlFileGrants {
   forget(keep: readonly string[]): Promise<void>;
 }
 
+/** What a grant records of a chosen path: its real path then (links resolved), and its folder's identity then. */
+export interface ChosenPath {
+  path: string;
+  folderId: string | null;
+}
+
+/** The chosen path an absolute input names; null when it isn't absolute or can't be resolved. */
+export async function chosenPathOf(input: string): Promise<ChosenPath | null> {
+  if (!path.isAbsolute(input)) return null;
+  let real: string;
+  try {
+    real = await realPathOf(path.resolve(input));
+  } catch {
+    return null;
+  }
+  return { path: real, folderId: await identityOf(path.dirname(real)) };
+}
+
 /**
- * resolveSqlFile, then the grant: the app's own folders are refused first (also for a file the user chose), then a
+ * The grant among `named` (those with the name of the file at `real`) for that file: the same real path, or the same
+ * folder by identity (another path to it, identity.ts).
+ */
+export async function matchChosen<T extends ChosenPath>(
+  real: string,
+  named: readonly T[],
+): Promise<T | null> {
+  const exact = named.find((grant) => grant.path === real);
+  if (exact !== undefined || named.length === 0) return exact ?? null;
+  const folderId = await identityOf(path.dirname(real));
+  return folderId === null ? null : (named.find((grant) => grant.folderId === folderId) ?? null);
+}
+
+/**
+ * resolveFile, then the grant: the app's own folders are refused first (also for a file the user chose), then a
  * file the user didn't choose (`notChosen`).
  */
 export async function resolveChosenFile(
   input: string,
   deps: { paths: CorePaths; grants: SqlFileGrants },
 ): Promise<{ path: string; real: string; id: string | null }> {
-  const resolved = await resolveSqlFile(input, deps.paths);
+  const resolved = await resolveFile(input, deps.paths);
   await deps.grants.require(resolved.real, path.basename(resolved.path));
   return resolved;
 }
@@ -74,11 +106,10 @@ export function createSqlFileGrants(deps: {
   async function find(real: string): Promise<SqlFileGrant | null> {
     if (!isSqlPath(real)) return null;
     const since = cutoff();
-    const named = grants.named(path.basename(real)).filter((grant) => grant.openedAt >= since);
-    const exact = named.find((grant) => grant.path === real);
-    if (exact !== undefined || named.length === 0) return exact ?? null;
-    const folderId = await identityOf(path.dirname(real));
-    return folderId === null ? null : (named.find((grant) => grant.folderId === folderId) ?? null);
+    return matchChosen(
+      real,
+      grants.named(path.basename(real)).filter((grant) => grant.openedAt >= since),
+    );
   }
 
   grants.prune(cutoff());
@@ -86,15 +117,8 @@ export function createSqlFileGrants(deps: {
     async grant(paths) {
       const openedAt = now().toISOString();
       for (const input of paths) {
-        if (!path.isAbsolute(input)) continue;
-        let real: string;
-        try {
-          real = await realPathOf(path.resolve(input));
-        } catch {
-          continue;
-        }
-        if (!isSqlPath(real)) continue;
-        grants.put({ path: real, folderId: await identityOf(path.dirname(real)), openedAt });
+        const chosen = await chosenPathOf(input);
+        if (chosen !== null && isSqlPath(chosen.path)) grants.put({ ...chosen, openedAt });
       }
       grants.prune(cutoff());
     },
