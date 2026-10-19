@@ -144,4 +144,6 @@ export default defineMockHandlers({
       }),
     );
   },
+  // Browser mode has no native dialogs (a prompt types the path), so the mock grants every path and forgets none.
+  'sqlFiles.forget': () => undefined,
 });
