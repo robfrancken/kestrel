@@ -29,13 +29,15 @@ export function connectionActions(ctx: FeatureContext) {
   const nextGroupOrder = (parentId: string | null): number =>
     Math.max(-1, ...store.groups.filter((g) => g.parentId === parentId).map((g) => g.order)) + 1;
 
-  // Without native dialogs (browser mock mode) a file is named by typing its path.
+  // Without native dialogs (browser mock mode) a file is named by typing its path. The desktop dialogs grant the core
+  // the file the user picks, and only that one (ROB-99).
   async function pickSavePath(): Promise<string | null> {
     if (ctx.platform.isElectron)
       return ctx.platform.saveFile({
         title: t('connections.file.exportTitle'),
         defaultPath: 'connections.json',
         filters: FILE_FILTERS,
+        grant: true,
       });
     return ctx.dialogs.prompt({
       title: t('connections.file.exportTitle'),
@@ -48,7 +50,11 @@ export function connectionActions(ctx: FeatureContext) {
     if (ctx.platform.isElectron)
       return (
         (
-          await ctx.platform.openFile({ title: t('connections.file.importTitle'), filters: FILE_FILTERS })
+          await ctx.platform.openFile({
+            title: t('connections.file.importTitle'),
+            filters: FILE_FILTERS,
+            grant: true,
+          })
         )?.[0] ?? null
       );
     return ctx.dialogs.prompt({

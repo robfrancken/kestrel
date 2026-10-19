@@ -194,7 +194,9 @@ describe('row detail', () => {
       columns: page.result.columns.map((c) => col(c.name, c.kind)),
       values: page.rows[0] ?? [],
     });
-    vi.spyOn(app.shell.featureContext.platform, 'saveFile').mockResolvedValue('/tmp/thumbnail.bin');
+    const saveFile = vi
+      .spyOn(app.shell.featureContext.platform, 'saveFile')
+      .mockResolvedValue('/tmp/thumbnail.bin');
     await openPanel(app);
     expect(byTestId('rowDetail.field.thumbnail.size')?.textContent).toContain('2,048 bytes');
     expect(byTestId('rowDetail.field.thumbnail.hex')?.textContent?.replace(/\s/g, '')).toContain(
@@ -203,6 +205,7 @@ describe('row detail', () => {
     (byTestId('rowDetail.field.thumbnail.save') as HTMLElement).click();
     await settle(50);
     expect(app.mock.state.files.has('/tmp/thumbnail.bin')).toBe(true);
+    expect(saveFile).toHaveBeenCalledWith(expect.objectContaining({ grant: true }));
   });
 
   it('loads a large value in full with results.cell', async () => {

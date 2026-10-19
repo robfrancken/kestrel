@@ -46,12 +46,15 @@ onMounted(() => {
   void shell.core.connections.list().then((list) => (groups.value = list.groups));
 });
 
-/** "Choose file…": the system file dialog in the desktop app, a path prompt in the browser. */
+/**
+ * "Choose file…": the system file dialog in the desktop app, which grants the core that file (ROB-99), a path prompt
+ * in the browser.
+ */
 async function chooseFile(chosen: ExternalSource): Promise<void> {
   const name = t(`import-connections.sources.${chosen}`);
   let file: string | null;
   if (shell.platform.isElectron) {
-    const picked = await shell.platform.openFile({ title: name });
+    const picked = await shell.platform.openFile({ title: name, grant: true });
     file = picked?.[0] ?? null;
   } else {
     file = await shell.dialogs.prompt({

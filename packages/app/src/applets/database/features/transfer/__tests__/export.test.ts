@@ -136,7 +136,10 @@ describe('export dialog: save to', () => {
     const a = await openExport(tableSource);
     const saveFile = vi.spyOn(a.shell.platform, 'saveFile').mockResolvedValue('/tmp/orders.csv');
     await click('transfer.export.path.browse');
-    expect(saveFile).toHaveBeenCalledWith(expect.objectContaining({ defaultPath: 'orders.csv' }));
+    // ROB-99: main grants the core the path the user picks.
+    expect(saveFile).toHaveBeenCalledWith(
+      expect.objectContaining({ defaultPath: 'orders.csv', grant: true }),
+    );
     expect((byTestId('transfer.export.path') as HTMLInputElement).value).toBe('/tmp/orders.csv');
   });
 
@@ -145,9 +148,20 @@ describe('export dialog: save to', () => {
     const openDirectory = vi.spyOn(a.shell.platform, 'openDirectory').mockResolvedValue('/tmp/out');
     const saveFile = vi.spyOn(a.shell.platform, 'saveFile');
     await click('transfer.export.path.browse');
-    expect(openDirectory).toHaveBeenCalled();
+    expect(openDirectory).toHaveBeenCalledWith(expect.objectContaining({ grant: true }));
     expect(saveFile).not.toHaveBeenCalled();
     expect((byTestId('transfer.export.path') as HTMLInputElement).value).toBe('/tmp/out');
+  });
+
+  it('takes the path only from Browse in the desktop app, and lets the browser type one', async () => {
+    app = await mountTransfer(conn);
+    Object.assign(app.shell.platform, { isElectron: true });
+    void run(app, 'transfer.export', { source: tableSource });
+    await waitFor('transfer.export.dialog');
+    expect((byTestId('transfer.export.path') as HTMLInputElement).readOnly).toBe(true);
+    app.unmount();
+    await openExport(tableSource);
+    expect((byTestId('transfer.export.path') as HTMLInputElement).readOnly).toBe(false);
   });
 
   it('keeps Export disabled until there is a path', async () => {

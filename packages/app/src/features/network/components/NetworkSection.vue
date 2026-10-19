@@ -65,6 +65,8 @@ async function pickPath(): Promise<string | null> {
       title: t('network.exportTitle'),
       defaultPath: FILE,
       filters: [{ name: t('network.exportFilter'), extensions: ['json'] }],
+      // The core writes only the path picked here (ROB-99).
+      grant: true,
     });
   return shell.dialogs.prompt({
     title: t('network.exportTitle'),

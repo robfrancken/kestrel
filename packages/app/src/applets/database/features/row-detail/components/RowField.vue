@@ -214,6 +214,8 @@ async function save(): Promise<void> {
   let path = await shell.platform.saveFile({
     title: t('rowDetail.field.saveTitle', { column: props.column.name }),
     defaultPath: `${props.column.name}.bin`,
+    // The core writes only the path picked here (ROB-99).
+    grant: true,
   });
   // A browser can't hand out paths: ask for one (the mock core keeps the file in memory).
   if (path === null && !shell.platform.isElectron)

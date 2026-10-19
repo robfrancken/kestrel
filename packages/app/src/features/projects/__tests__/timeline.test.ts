@@ -118,13 +118,18 @@ describe('the Timeline tab', () => {
 
   it('exports what it shows to the file the user picks', async () => {
     app = await mountProjects();
-    app.shell.platform.saveFile = () => Promise.resolve('/tmp/shop-timeline.md');
+    const asked: unknown[] = [];
+    app.shell.platform.saveFile = (opts) => {
+      asked.push(opts);
+      return Promise.resolve('/tmp/shop-timeline.md');
+    };
     await openTimeline(app, { projectId: PROJECT_IDS.shop, payload: { filter: { kind: 'approval' } } });
     byTestId('projects.timeline.export')?.click();
     await until(() => app?.mock.state.files.has('/tmp/shop-timeline.md') === true);
     const text = app.mock.state.files.get('/tmp/shop-timeline.md') ?? '';
     expect(text.trimEnd().split('\n')).toHaveLength(5);
     expect(text).not.toContain('Changed orders');
+    expect(asked).toEqual([expect.objectContaining({ grant: true })]);
   });
 });
 
