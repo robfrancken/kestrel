@@ -25,6 +25,13 @@ const props = defineProps<{ request: Extract<PromptRequest, { kind: 'confirm' }>
 const emit = defineEmits<{ answer: [confirmed: boolean, typedText?: string] }>();
 const { t } = useI18n();
 
+// A ladder prompt's summary is facts for the <pre> (the code level's id, the first code line), so its title names the
+// risk class as the ladder does; a plain confirm's action is already a phrase.
+const title = computed(() => {
+  const { riskClass, action } = props.request;
+  return riskClass ? t(`shell.riskClass.${riskClass}`) : action;
+});
+
 const typed = shallowRef('');
 const canRun = computed(
   () => props.request.typed === undefined || typed.value.trim() === props.request.typed.expected,
@@ -62,7 +69,7 @@ function run(): void {
       data-testid="projects.confirm"
     >
       <CommonDialogHeader>
-        <CommonDialogTitle>{{ t('projects.confirm.title', { action: request.action }) }}</CommonDialogTitle>
+        <CommonDialogTitle>{{ t('projects.confirm.title', { action: title }) }}</CommonDialogTitle>
         <CommonDialogDescription class="text-text-2">{{
           t('projects.confirm.message', { applet: appletLabel(request.applet, t), target: request.target })
         }}</CommonDialogDescription>

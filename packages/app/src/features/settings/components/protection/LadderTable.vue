@@ -49,7 +49,7 @@ const onRung = (tag: EnvironmentTag, riskClass: RiskClass, event: Event): void =
         <CommonTableRow>
           <CommonTableHead>{{ t('settings.protection.environment') }}</CommonTableHead>
           <CommonTableHead v-for="riskClass in RISK_CLASSES" :key="riskClass">{{
-            t(`settings.protection.class.${riskClass}`)
+            t(`shell.riskClass.${riskClass}`)
           }}</CommonTableHead>
           <CommonTableHead>{{ t('settings.protection.readOnly') }}</CommonTableHead>
         </CommonTableRow>
@@ -63,7 +63,7 @@ const onRung = (tag: EnvironmentTag, riskClass: RiskClass, event: Event): void =
               :aria-label="
                 t('settings.protection.cellLabel', {
                   environment: t(`shell.environment.${tag}`),
-                  riskClass: t(`settings.protection.class.${riskClass}`),
+                  riskClass: t(`shell.riskClass.${riskClass}`),
                 })
               "
               :data-testid="`settings.protection.rung.${tag}.${riskClass}`"

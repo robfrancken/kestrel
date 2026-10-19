@@ -106,6 +106,21 @@ const ladderRequest: Ask = {
 };
 
 describe('confirm prompt: the safety ladder (F3)', () => {
+  it("titles itself with the risk class as the ladder names it, never the core's summary", async () => {
+    app = await mountProjects();
+    void ask({ ...ladderRequest, action: 'dryRun · echo 1;', summary: 'dryRun · echo 1;' });
+    await waitFor('projects.confirm');
+    const title = document.querySelector('[data-testid="projects.confirm"] h2')?.textContent ?? '';
+    expect(title).toBe('Confirm: Run code');
+    await click('projects.confirm.cancel');
+    await until(() => byTestId('projects.confirm') === null);
+    void ask({ ...ladderRequest, riskClass: 'destructive' });
+    await waitFor('projects.confirm');
+    expect(document.querySelector('[data-testid="projects.confirm"] h2')?.textContent).toBe(
+      'Confirm: Destructive',
+    );
+  });
+
   it('typed: Run stays disabled until the expected text is typed, Enter does nothing before, and the answer carries it', async () => {
     app = await mountProjects();
     let settled = false;

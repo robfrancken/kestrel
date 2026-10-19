@@ -98,6 +98,13 @@
       "staging": "Staging",
       "production": "Production"
     },
+    "riskClass": {
+      "write": "Write",
+      "destructive": "Destructive",
+      "execute": "Run code",
+      "deploy": "Deploy",
+      "provision": "Provision"
+    },
     "switcher": {
       "label": "Applets",
       "settings": "Settings"
