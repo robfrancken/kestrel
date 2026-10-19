@@ -1,4 +1,4 @@
-import { CODE_APPLY_WINDOW_MS, type CodeRunEvent, type CodeRunLevel } from '@suite/contracts';
+import { CODE_APPLY_WINDOW_MS, suiteError, type CodeRunEvent, type CodeRunLevel } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { localPlan, PROJECT_PLAN, scriptOptions, setup, signal, W1, type FakeProcess } from './fake-runs';
@@ -207,10 +207,59 @@ describe('code.apply approvals', () => {
     expect(t.ladder.requests.map((request) => request.rung)).toEqual(['typed']);
   });
 
-  it('rejects PREVIEW_REQUIRED the second time: each preview approves once', async () => {
+  it('refuses a second Apply, and F3 refuses the preview a second time too', async () => {
     const t = await finishedRun('production');
     await t.runs.apply(t.runId, W1, signal);
+    await expect(t.runs.apply(t.runId, W1, signal)).rejects.toThrow('already applied');
+    const record = t.runs.records.get(t.runId);
+    if (record) record.applied = false;
     await expect(t.runs.apply(t.runId, W1, signal)).rejects.toMatchObject({ code: 'PREVIEW_REQUIRED' });
+  });
+
+  it('applies a dry run once: a second call while the first waits for its approval is refused', async () => {
+    const pending: Array<() => void> = [];
+    let calls = 0;
+    const t = setup({
+      plan: PROJECT_PLAN({ projectId: 'p1', environmentKey: 'staging' }),
+      approve: () =>
+        calls++ === 0
+          ? Promise.resolve({ approvalId: 'apr_1' })
+          : new Promise((resolve) => pending.push(() => resolve({ approvalId: 'apr_2' }))),
+    });
+    const { runId } = await t.runs.start({ code: DELETE_LINUS, level: 'dryRun' }, W1, signal);
+    await end(await t.nextProcess(), [
+      { type: 'writes', items: [DELETE_ONE] },
+      { type: 'status', code: 'rolledBack' },
+      { type: 'status', code: 'complete' },
+    ]);
+    await t.finished(runId);
+    const first = t.runs.apply(runId, W1, signal);
+    await expect(t.runs.apply(runId, W1, signal)).rejects.toThrow('already applied');
+    await vi.waitFor(() => expect(pending).toHaveLength(1));
+    pending[0]?.();
+    await expect(first).resolves.toMatchObject({ runId: expect.any(String) as string });
+    await expect(t.runs.apply(runId, W1, signal)).rejects.toThrow('already applied');
+    expect(t.approve).toHaveBeenCalledTimes(2);
+  });
+
+  it('can be applied again after its approval was declined', async () => {
+    let calls = 0;
+    const t = setup({
+      plan: PROJECT_PLAN({ projectId: 'p1', environmentKey: 'staging' }),
+      approve: () =>
+        calls++ === 1
+          ? Promise.reject(suiteError('PROMPT_CANCELLED', 'Declined'))
+          : Promise.resolve({ approvalId: 'apr_1' }),
+    });
+    const { runId } = await t.runs.start({ code: DELETE_LINUS, level: 'dryRun' }, W1, signal);
+    await end(await t.nextProcess(), [
+      { type: 'writes', items: [DELETE_ONE] },
+      { type: 'status', code: 'rolledBack' },
+      { type: 'status', code: 'complete' },
+    ]);
+    await t.finished(runId);
+    await expect(t.runs.apply(runId, W1, signal)).rejects.toMatchObject({ code: 'PROMPT_CANCELLED' });
+    await expect(t.runs.apply(runId, W1, signal)).resolves.toMatchObject({ runId: expect.any(String) as string });
   });
 
   it('asks nothing for an Apply outside a Project', async () => {

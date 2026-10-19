@@ -31,6 +31,7 @@ const record = (runId: string, extra: Partial<RunRecord> = {}): RunRecord => ({
   rolledBack: false,
   protectionLost: false,
   previewHash: null,
+  applied: false,
   ...extra,
 });
 

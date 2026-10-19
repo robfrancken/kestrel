@@ -352,6 +352,7 @@ export function createCodeRuns(deps: CodeRunsDeps): CodeRuns {
         rolledBack: false,
         protectionLost: false,
         previewHash: null,
+        applied: false,
       },
       findings,
       origin,
