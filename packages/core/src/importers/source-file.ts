@@ -1,4 +1,5 @@
 import { constants } from 'node:fs';
+import path from 'node:path';
 import { Worker } from 'node:worker_threads';
 
 import { suiteError } from '@suite/contracts';
@@ -83,24 +84,27 @@ parentPort.postMessage(reply);
 /** Files whose reader thread is still stuck past its deadline: not read again until that thread has ended. */
 const stuck = new Set<string>();
 
+// A failure that leaves the file found but unreadable names it by its base name: detection reports the message as
+// the source's reason, beside its path.
+
 const notAnswering = (file: string) =>
   suiteError(
     'TIMEOUT',
-    `Could not read ${file}: it didn't answer within ${SOURCE_READ_DEADLINE_MS / 1000} seconds`,
+    `${path.basename(file)} didn't answer within ${SOURCE_READ_DEADLINE_MS / 1000} seconds`,
     {
       retryable: true,
     },
   );
 
 const readError = (file: string, detail: string) =>
-  suiteError('IO_ERROR', `Could not read ${file}`, { detail });
+  suiteError('IO_ERROR', `Could not read ${path.basename(file)}`, { detail });
 
 /** The error a reader's reply stands for, when it didn't read the file. */
 function replyError(file: string, maxBytes: number, reply: Exclude<Reply, { bytes: unknown }>): Error {
   if ('refused' in reply)
     return reply.refused === 'notAFile'
       ? suiteError('NOT_FOUND', `${file} is not a file`)
-      : suiteError('INVALID_INPUT', `${file} is over ${maxBytes / 1024 / 1024} MB`);
+      : suiteError('INVALID_INPUT', `${path.basename(file)} is over ${maxBytes / 1024 / 1024} MB`);
   if (reply.failed.code === 'ENOENT') return suiteError('NOT_FOUND', `No file at ${file}`);
   return readError(file, reply.failed.message);
 }

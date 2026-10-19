@@ -146,11 +146,26 @@ describe('detection', () => {
       expect(sources.map((s) => s.source)).toEqual(['tableplus', 'dbeaver', 'beekeeper', 'sequelAce']);
       for (const found of sources) {
         const relative = LOCATIONS[platform][found.source];
-        if (relative === null || ASKS_FIRST[platform].includes(found.source))
-          expect(found).toEqual({ source: found.source, found: false, path: null, count: null });
+        if (relative === null)
+          expect(found).toEqual({
+            source: found.source,
+            status: 'notFound',
+            found: false,
+            path: null,
+            count: null,
+          });
+        else if (ASKS_FIRST[platform].includes(found.source))
+          expect(found).toEqual({
+            source: found.source,
+            status: 'chooseFile',
+            found: false,
+            path: path.join(env.home, relative),
+            count: null,
+          });
         else
           expect(found).toEqual({
             source: found.source,
+            status: 'found',
             found: true,
             path: path.join(env.home, relative),
             count: COUNTS[found.source],
@@ -209,12 +224,12 @@ describe('detection', () => {
     execFileSync('mkfifo', [fifo]);
     const started = Date.now();
     const dbeaver = (await detectSources({ home, platform: 'linux' })).find((s) => s.source === 'dbeaver');
-    expect(dbeaver).toEqual({ source: 'dbeaver', found: false, path: null, count: null });
+    expect(dbeaver).toEqual({ source: 'dbeaver', status: 'notFound', found: false, path: null, count: null });
     expect(Date.now() - started).toBeLessThan(2000);
   });
 
   it.skipIf(!posix)(
-    'reports sources that never answer as found without a count by the deadline, while the core keeps reading files',
+    'reports sources that never answer as unavailable by the deadline, with the reason, while the core keeps reading files',
     async () => {
       // More stuck reads than libuv's threadpool has threads (4): on it, they would stall every fs call.
       const dir = tempDir();
@@ -229,7 +244,14 @@ describe('detection', () => {
         );
         expect(Date.now() - started).toBeLessThan(2000);
         expect(found).toEqual(
-          fifos.map((fifo, i) => ({ source: sources[i], found: true, path: fifo, count: null })),
+          fifos.map((fifo, i) => ({
+            source: sources[i],
+            status: 'unavailable',
+            found: true,
+            path: fifo,
+            count: null,
+            reason: `${path.basename(fifo)} didn't answer within 5 seconds`,
+          })),
         );
 
         // The reads are still stuck in open(2); a SQL file and a SQLite database still open.
@@ -273,16 +295,18 @@ describe('detection', () => {
     },
   );
 
-  it('finds nothing in an empty home', async () => {
+  it('finds nothing in an empty home but where macOS asks first', async () => {
     const sources = await detectSources({ home: tempDir(), platform: 'darwin' });
-    expect(sources.every((s) => !s.found && s.path === null && s.count === null)).toBe(true);
+    expect(sources.map((s) => s.status)).toEqual(['notFound', 'notFound', 'notFound', 'chooseFile']);
+    expect(sources.every((s) => !s.found && s.count === null)).toBe(true);
   });
 
-  it('reports a source whose file is unreadable as found without a count', async () => {
+  it('reports a source whose file is unreadable as unavailable, with a reason that holds none of the file', async () => {
     const home = tempDir();
     place(fixture('dbeaver', 'malformed.txt'), path.join(home, LOCATIONS.linux.dbeaver ?? ''));
     const dbeaver = (await detectSources({ home, platform: 'linux' })).find((s) => s.source === 'dbeaver');
-    expect(dbeaver).toMatchObject({ found: true, count: null });
+    expect(dbeaver).toMatchObject({ status: 'unavailable', found: true, count: null });
+    expect(dbeaver?.reason).toBe('data-sources.json could not be read');
   });
 
   it('reads a source from its default location when no path is given, and NOT_FOUND when there is none', async () => {
