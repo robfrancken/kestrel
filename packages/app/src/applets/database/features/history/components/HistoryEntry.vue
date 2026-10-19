@@ -5,6 +5,7 @@ import { Copy, TextCursorInput, Trash2 } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { formatDateTime } from '#app/shared/dates';
 import { ICONS, STATUS_ICONS } from '#app/shared/icons';
 
 // One history entry: status, SQL (two lines), connection, time and figures, and its actions. Actions whose command
@@ -23,11 +24,7 @@ const STATUS_CLASSES = {
   cancelled: 'text-muted-foreground',
 };
 
-const when = computed(() =>
-  new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(
-    new Date(props.entry.executedAt),
-  ),
-);
+const when = computed(() => formatDateTime(props.entry.executedAt));
 
 const insertLabel = computed(() =>
   t(props.insertMode === 'cursor' ? 'history.entry.insert' : 'history.entry.insertNewTab'),

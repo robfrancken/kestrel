@@ -7,6 +7,7 @@ import { useI18n } from 'vue-i18n';
 
 import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import StatusPill from '#app/shared/components/StatusPill.vue';
+import { formatDateTime } from '#app/shared/dates';
 import { appletLabel } from '../composables/labels';
 
 // One timeline entry (suite principles §6): when, where, which applet, what and how it ended, the rung and where it
@@ -30,7 +31,7 @@ const OUTCOME_TONE = {
 const environment = computed(() =>
   props.project.environments.find((e) => e.key === props.event.environmentKey),
 );
-const when = computed(() => new Date(props.event.at).toLocaleString());
+const when = computed(() => formatDateTime(props.event.at));
 const rung = computed(() => {
   const { rung: value, rungSource } = props.event;
   if (value === null) return null;

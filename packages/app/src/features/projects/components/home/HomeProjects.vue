@@ -6,6 +6,7 @@ import { shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
+import { formatDateTime } from '#app/shared/dates';
 import { homeAge, useNow } from '#app/shell/components/home/age';
 import HomeCard from '#app/shell/components/home/HomeCard.vue';
 import HomeCards from '#app/shell/components/home/HomeCards.vue';
@@ -167,7 +168,7 @@ function openInEditor(project: Project): void {
           v-if="activity.latest[project.id]"
           class="ml-auto shrink-0 tabular-nums"
           :datetime="activity.latest[project.id]"
-          :title="new Date(activity.latest[project.id]!).toLocaleString()"
+          :title="formatDateTime(activity.latest[project.id]!)"
           :data-testid="`home.card.project.${project.id}.last`"
           >{{ lastActivity(project) }}</time
         >
