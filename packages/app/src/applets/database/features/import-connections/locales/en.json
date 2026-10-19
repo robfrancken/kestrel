@@ -1,6 +1,7 @@
 {
   "import-connections": {
     "command": "Import connections from other apps…",
+    "detectCommand": "Find connections saved by other apps",
     "category": "Connections",
     "title": "Import connections",
     "stepOf": "Step {step} of 5 · {title}",

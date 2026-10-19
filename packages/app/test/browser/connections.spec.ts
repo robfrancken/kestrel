@@ -1,6 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
-import { leaveHome, type MockApp, openApp, runFromPalette, startMockApp } from './_harness';
+import { leaveHome, type MockApp, openApp, runFromPalette, test } from './_harness';
 
 // WP 1.11 acceptance criteria 1, 6 and 7, keyboard only: focus moves with locator.focus() or keys, and actions run
 // with Enter, Space or the tree's own keys; nothing is clicked. Light and dark screenshots go to test-results/.
@@ -9,11 +9,8 @@ import { leaveHome, type MockApp, openApp, runFromPalette, startMockApp } from '
 test.describe.configure({ timeout: 180_000 });
 
 let app: MockApp;
-test.beforeAll(async () => {
-  app = await startMockApp();
-});
-test.afterAll(async () => {
-  await app.close();
+test.beforeAll(({ mockApp }) => {
+  app = mockApp;
 });
 
 const PROD_EU = '0191f0a0-0000-7000-8000-000000000001';
@@ -93,10 +90,8 @@ test('creates, tests, edits, duplicates, moves and deletes a connection with two
   await expect(page.getByTestId('connections.form')).toBeHidden();
   const row = rowOf(page, 'shop-eu');
   await expect(row).toContainText('Production');
-  await expect(row.getByTestId('shared.connectionColorDot')).toHaveCSS(
-    'background-color',
-    'rgb(124, 58, 237)',
-  );
+  // The start page marks the row with the outlined production pill (SAFE-4: the pill uses the environment's colors).
+  await expect(row.getByTestId('shared.environmentBadge.production')).toBeVisible();
 
   // Edit again: the stored password shows only as "saved"; the passphrase is asked for.
   await row.focus();
@@ -149,6 +144,7 @@ test('exports and imports a connection file without secrets', async ({ page }) =
   await expect(page.getByText('Exported 1 connection')).toBeVisible();
 
   await press(page, 'connections.welcome.import');
+  await press(page, 'connections.welcome.importFile');
   await typeInto(page, 'shell.dialog.input', '/exports/prod-eu.json');
   await press(page, 'shell.dialog.confirm');
   await expect(page.getByText('Imported 1 connection')).toBeVisible();

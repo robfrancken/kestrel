@@ -1,6 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
-import { expectArrowKeysKeepHighlightInView, openApp, startMockApp, type MockApp } from './_harness';
+import { expectArrowKeysKeepHighlightInView, openApp, test, type MockApp } from './_harness';
 
 // WP 2.1 acceptance criterion 5 in a real browser: Open Anything finds a connection, a table by fuzzy input and a
 // saved query, runs their default actions, and `>` switches to the command palette. Screenshots in test-results/.
@@ -8,11 +8,8 @@ import { expectArrowKeysKeepHighlightInView, openApp, startMockApp, type MockApp
 const PROD_EU = '0191f0a0-0000-7000-8000-000000000001';
 
 let app: MockApp;
-test.beforeAll(async () => {
-  app = await startMockApp();
-});
-test.afterAll(async () => {
-  await app.close();
+test.beforeAll(({ mockApp }) => {
+  app = mockApp;
 });
 
 async function palette(page: Page, text: string): Promise<void> {

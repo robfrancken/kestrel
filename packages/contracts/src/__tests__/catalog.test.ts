@@ -141,6 +141,15 @@ const SPEC_METHODS = [
   'code.cancel',
   'code.detect',
   'code.classNames',
+  // Query-lens design §7
+  'code.apply',
+  'code.lint',
+  'code.queries.inline',
+  'code.history.list',
+  'code.history.get',
+  'code.history.remove',
+  'code.history.clear',
+  'code.exportMarkdown',
   // Suite principles and shell §3.4, §4, §5, §6, §7
   'app.openInEditor',
   'egress.ledger',
@@ -185,7 +194,7 @@ const ORIGIN_ROUTED = [
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(133);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(141);
   });
 
   it('has exactly the events in the spec, with their routing', () => {

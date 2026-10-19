@@ -47,7 +47,7 @@ The cache is local: no remote cache, no account, telemetry and update checks off
 
 ### Low-memory machines
 
-The checks run in parallel: `pnpm test` (one package at a time) and `pnpm test:integration` start about one Vitest worker per CPU core, `pnpm lint`, `pnpm typecheck` and `pnpm test:web` check four packages at once and `pnpm test:e2e` runs two copies of the app. Next to Docker and an editor, that can exhaust a 16 GB machine. `SUITE_CHECK_JOBS` caps all of them, trading speed for memory:
+The checks run in parallel: `pnpm test` (one package at a time) and `pnpm test:integration` start about one Vitest worker per CPU core, `pnpm lint`, `pnpm typecheck` and `pnpm test:web` check four packages at once, the app's browser suite in `pnpm test:web` runs three browsers and `pnpm test:e2e` runs two copies of the app. Next to Docker and an editor, that can exhaust a 16 GB machine. `SUITE_CHECK_JOBS` caps all of them, trading speed for memory:
 
 ```bash
 SUITE_CHECK_JOBS=2 pnpm test

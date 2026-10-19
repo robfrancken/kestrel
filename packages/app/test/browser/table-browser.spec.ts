@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
-import { openApp, runFromPalette, startMockApp, type MockApp } from './_harness';
+import { openApp, runFromPalette, test, type MockApp } from './_harness';
 
 // WP 2.2 in a real browser on the mock core: the 1,000,000-row big_events table (first page, estimated count,
 // paging, sorting and filtering, with the SQL shown matching what ran); a keyboard-only walkthrough of browse →
@@ -13,11 +13,8 @@ import { openApp, runFromPalette, startMockApp, type MockApp } from './_harness'
 test.describe.configure({ timeout: 180_000 });
 
 let app: MockApp;
-test.beforeAll(async () => {
-  app = await startMockApp();
-});
-test.afterAll(async () => {
-  await app.close();
+test.beforeAll(({ mockApp }) => {
+  app = mockApp;
 });
 
 const PROD_EU = '0191f0a0-0000-7000-8000-000000000001';
@@ -68,51 +65,54 @@ const sqlShown = (page: Page) => page.getByTestId('tableBrowser.status.sql');
 const cell = (page: Page, row: number, column: string) =>
   page.locator(`[data-row="${row}"] [role="gridcell"][data-column="${column}"]`).first();
 
-test('a million rows: first page, estimated count, paging, sorting and filtering', async ({
-  page,
-}, testInfo) => {
-  const errors: string[] = [];
-  await openApp(page, app, { scenario: 'huge', errors });
-  await page.emulateMedia({ colorScheme: 'light' });
-  await openConnection(page, 'prod-eu', PROD_EU);
+// @perf: the first page has a 5-second budget, so it runs alone (README.md).
+test(
+  'a million rows: first page, estimated count, paging, sorting and filtering',
+  { tag: '@perf' },
+  async ({ page }, testInfo) => {
+    const errors: string[] = [];
+    await openApp(page, app, { scenario: 'huge', errors });
+    await page.emulateMedia({ colorScheme: 'light' });
+    await openConnection(page, 'prod-eu', PROD_EU);
 
-  const started = Date.now();
-  await openTable(page, 'big_events');
-  await expect(cell(page, 0, 'id')).toHaveText('1');
-  expect(Date.now() - started).toBeLessThan(5000);
-  await expect(page.getByTestId('tableBrowser.status.count')).toHaveText('About 1,000,000 rows');
-  await expect(page.getByTestId('tableBrowser.status.range')).toHaveText('Rows 1–1,000');
-  await expect(page.getByTestId('tableBrowser.pager.position')).toContainText('of 1,000');
-  await page.screenshot({ path: testInfo.outputPath('table-browser-huge-light.png') });
+    const started = Date.now();
+    await openTable(page, 'big_events');
+    await expect(cell(page, 0, 'id')).toHaveText('1');
+    expect(Date.now() - started).toBeLessThan(5000);
+    await expect(page.getByTestId('tableBrowser.status.count')).toHaveText('About 1,000,000 rows');
+    await expect(page.getByTestId('tableBrowser.status.range')).toHaveText('Rows 1–1,000');
+    await expect(page.getByTestId('tableBrowser.pager.position')).toContainText('of 1,000');
+    await page.screenshot({ path: testInfo.outputPath('table-browser-huge-light.png') });
 
-  await page.getByTestId('tableBrowser.pager.next').click();
-  await expect(page.getByTestId('tableBrowser.status.range')).toHaveText('Rows 1,001–2,000');
-  await expect(sqlShown(page)).toHaveAttribute('title', /OFFSET 1000/);
-  await expect(cell(page, 0, 'id')).toHaveText('1001');
+    await page.getByTestId('tableBrowser.pager.next').click();
+    await expect(page.getByTestId('tableBrowser.status.range')).toHaveText('Rows 1,001–2,000');
+    await expect(sqlShown(page)).toHaveAttribute('title', /OFFSET 1000/);
+    await expect(cell(page, 0, 'id')).toHaveText('1001');
 
-  // Sorting re-queries (back to the first page), and the status line shows the SQL that ran.
-  await page.locator('[data-testid="grid.header.cell"]', { hasText: 'c01_number' }).first().click();
-  await expect(sqlShown(page)).toHaveAttribute('title', /ORDER BY "c01_number" ASC/, { timeout: 30_000 });
-  await expect(page.getByTestId('tableBrowser.status.range')).toHaveText('Rows 1–1,000');
+    // Sorting re-queries (back to the first page), and the status line shows the SQL that ran.
+    await page.locator('[data-testid="grid.header.cell"]', { hasText: 'c01_number' }).first().click();
+    await expect(sqlShown(page)).toHaveAttribute('title', /ORDER BY "c01_number" ASC/, { timeout: 30_000 });
+    await expect(page.getByTestId('tableBrowser.status.range')).toHaveText('Rows 1–1,000');
 
-  // A quick filter from the cell's menu re-queries with WHERE.
-  await cell(page, 0, 'c01_number').click();
-  await page.keyboard.press('Shift+F10');
-  await page.locator('[data-testid="grid.menu"] [data-id="filter.eq"]').click();
-  await expect(sqlShown(page)).toHaveAttribute('title', /WHERE/, { timeout: 30_000 });
-  await expect(page.getByTestId('tableBrowser.filters')).toBeVisible();
-  const ran = await sqlShown(page).getAttribute('title');
-  await page.getByTestId('tableBrowser.filters.showSql').click();
-  await expect(page.getByTestId('tableBrowser.filters.sqlPreview')).toContainText('WHERE');
-  const previewed = await page
-    .getByTestId('tableBrowser.filters.sqlPreview')
-    .locator('.cm-content')
-    .innerText();
-  expect(previewed.replace(/\s+/g, ' ').trim()).toBe(ran?.replace(/\s+/g, ' ').trim());
-  await page.keyboard.press('Escape');
-  await page.screenshot({ path: testInfo.outputPath('table-browser-filtered-light.png') });
-  expect(errors).toEqual([]);
-});
+    // A quick filter from the cell's menu re-queries with WHERE.
+    await cell(page, 0, 'c01_number').click();
+    await page.keyboard.press('Shift+F10');
+    await page.locator('[data-testid="grid.menu"] [data-id="filter.eq"]').click();
+    await expect(sqlShown(page)).toHaveAttribute('title', /WHERE/, { timeout: 30_000 });
+    await expect(page.getByTestId('tableBrowser.filters')).toBeVisible();
+    const ran = await sqlShown(page).getAttribute('title');
+    await page.getByTestId('tableBrowser.filters.showSql').click();
+    await expect(page.getByTestId('tableBrowser.filters.sqlPreview')).toContainText('WHERE');
+    const previewed = await page
+      .getByTestId('tableBrowser.filters.sqlPreview')
+      .locator('.cm-content')
+      .innerText();
+    expect(previewed.replace(/\s+/g, ' ').trim()).toBe(ran?.replace(/\s+/g, ' ').trim());
+    await page.keyboard.press('Escape');
+    await page.screenshot({ path: testInfo.outputPath('table-browser-filtered-light.png') });
+    expect(errors).toEqual([]);
+  },
+);
 
 test('keyboard only: browse, filter, edit, review and commit; discard; light and dark', async ({
   page,

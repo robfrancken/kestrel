@@ -1,7 +1,9 @@
 import {
   CODE_FAILURE_STATUSES,
+  runLevel,
   suiteError,
   type CodeRunEvent,
+  type CodeRunLevel,
   type CodeRunOutcome,
   type CodeRunTarget,
 } from '@suite/contracts';
@@ -24,7 +26,8 @@ export interface CodeRunParams {
   projectId?: string | undefined;
   environmentKey?: string | undefined;
   target?: CodeRunTarget | undefined;
-  rollback: boolean;
+  level?: CodeRunLevel | undefined;
+  rollback?: boolean | undefined;
 }
 
 interface CodeRun {
@@ -176,6 +179,8 @@ export async function startRun(
   origin: OriginPort,
   signal: AbortSignal,
 ): Promise<{ runId: string }> {
+  // Fails closed until C7 plays Read-only runs (query-lens design §5.2).
+  if (runLevel(params) === 'readOnly') throw suiteError('UNSUPPORTED', 'Read-only runs arrive with WP 8.7');
   const name = params.scratchpadId === undefined ? 'scratchpad' : scratchpad(mock, params.scratchpadId).name;
   const plan = planRun(mock, params);
   if (plan.protect)
@@ -193,7 +198,7 @@ export async function startRun(
     );
   const steps = cannedRun(params.code, {
     laravel: plan.laravel,
-    rollback: params.rollback,
+    rollback: runLevel(params) === 'dryRun',
     failure: plan.failure,
     name,
     delay: () => 15 + Math.floor(mock.rng() * 26) + mock.scenario.latency(mock.rng),
