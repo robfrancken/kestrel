@@ -7,7 +7,6 @@ import {
 } from '@suite/contracts';
 import type { SqlDialect, Token } from '@suite/sql-tools';
 
-import { redact as redactLogValue } from '#core/server/logger';
 import { backslashAmbiguous, driverDialect, findPlaceholders } from './placeholders';
 
 // Query-lens design §6.1: what stored runs, the in-memory hour and exports hold, never the live view. Redaction is
@@ -28,8 +27,23 @@ const PEM_BLOCK = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z
 
 const hasPem = (text: string): boolean => PEM_BEGIN.test(text) || PEM_END.test(text);
 
-/** `scheme://user:password@host` with the password redacted, as the core's logs write it. */
-const scrubUrls = (text: string): string => redactLogValue(text) as string;
+/** Where a URL's password starts: after `//user:` or `//:`. */
+const URL_USER = /\/\/[^/\s:@]*:/;
+
+/**
+ * `scheme://user:password@host` with the password redacted: in each run of text without spaces, from the first
+ * `//user:` to the last `@`, so a password with `/` or `@` in it goes whole (an `@` later in the URL takes more
+ * along). One pass over the text.
+ */
+const scrubUrls = (text: string): string =>
+  text.includes('@')
+    ? text.replace(/\S+/g, (run) => {
+        const at = run.lastIndexOf('@');
+        const user = at < 0 ? null : URL_USER.exec(run);
+        if (!user || user.index + user[0].length > at) return run;
+        return `${run.slice(0, user.index + user[0].length)}${REDACTED}${run.slice(at)}`;
+      })
+    : text;
 
 /**
  * `text` with private keys redacted. `inside`: a key began in an earlier chunk and hasn't ended yet; the result says

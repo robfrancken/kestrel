@@ -173,6 +173,21 @@ describe('redactEvent', () => {
     ]);
   });
 
+  it('redacts a whole URL password with a slash or an @ in it, and one without a user name', () => {
+    const cases = [
+      ['mysql://u:a/b@h:3306/app', 'mysql://u:[redacted]@h:3306/app'],
+      ['mysql://u:p@ss@h/app', 'mysql://u:[redacted]@h/app'],
+      ['redis://:pw@cache:6379', 'redis://:[redacted]@cache:6379'],
+      ['https://example.test:8080/docs', 'https://example.test:8080/docs'],
+    ];
+    const out = redacted(
+      cases.map(([url]) => ({ type: 'output', stream: 'stdout', text: `url ${url} done` })),
+    );
+    expect(out.map((event) => (event.type === 'output' ? event.text : null))).toEqual(
+      cases.map(([, clean]) => `url ${clean} done`),
+    );
+  });
+
   it('redacts a PEM private key in a string node, in output and in exception messages', () => {
     const dump = { type: 'dump', node: str(`key: ${PEM}`) } as const;
     const output = { type: 'output', stream: 'stdout', text: `before\n${PEM}\nafter` } as const;
@@ -369,5 +384,16 @@ describe('placeholderColumns on large input', () => {
     const started = performance.now();
     expect(placeholderColumns(sql, 'generic')).toEqual(['password']);
     expect(performance.now() - started).toBeLessThan(2000);
+  });
+});
+
+describe('URL passwords in large output', () => {
+  it('scrubs in one pass, however many URL starts there are', () => {
+    const text = `${'//a:'.repeat(65_536)}@host`;
+    const started = performance.now();
+    const [event] = redacted([{ type: 'output', stream: 'stdout', text }]);
+    expect(event).toEqual({ type: 'output', stream: 'stdout', text: '//a:[redacted]@host' });
+    // A backtracking pattern took about two seconds here.
+    expect(performance.now() - started).toBeLessThan(500);
   });
 });
