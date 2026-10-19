@@ -6,7 +6,8 @@ import { personalRef, useScratchpadsStore } from '../stores/scratchpads';
 import { useWorkbenchTabsStore, type WorkbenchTab } from '../stores/tabs';
 import type { TargetChoice } from '../stores/targets';
 import { attempt, workbench } from './context';
-import { initialTarget, targetKey } from './target';
+import { defaultLevel } from './levels';
+import { environmentPolicy, initialTarget, targetKey } from './target';
 
 // The workbench's scratchpad commands (run-code design §6 "Sidebar", §8 hand-offs). They act on the scratchpad in
 // their args, else on the one shown. The code applet scopes them all.
@@ -31,9 +32,28 @@ function nameOf(id: string): string {
   return useScratchpadsStore().title(personalRef(id)) || (useWorkbenchTabsStore().active?.title ?? '');
 }
 
-/** The level a hand-off asks for, chosen for its target. */
-function levelFor(level: NewScratchpadPayload['level'], target: TargetChoice): Pick<WorkbenchTab, 'level'> {
-  return level === undefined ? {} : { level: { level, for: targetKey(target) } };
+/** The levels, safest first. */
+const SAFEST_FIRST: readonly CodeRunLevel[] = ['readOnly', 'dryRun', 'write'];
+
+/**
+ * The level a hand-off asks for, chosen for its target, unless it is less safe than that target's default: a link
+ * (code.newScratchpad is one) must never preset Write, or a Dry run, where runs start Read-only. The default is worked
+ * out as for Laravel, its strictest; the tab then starts at its own.
+ */
+async function levelFor(
+  level: NewScratchpadPayload['level'],
+  target: TargetChoice,
+): Promise<Pick<WorkbenchTab, 'level'>> {
+  if (level === undefined) return {};
+  const { readOnlyByDefault } = await environmentPolicy(target);
+  const fallback = defaultLevel({
+    readOnlyByDefault,
+    inProject: target.kind === 'environment',
+    laravel: true,
+  });
+  return SAFEST_FIRST.indexOf(level) > SAFEST_FIRST.indexOf(fallback)
+    ? {}
+    : { level: { level, for: targetKey(target) } };
 }
 
 export async function newScratchpad(args: HandoffArgs<NewScratchpadPayload>): Promise<void> {
@@ -54,10 +74,11 @@ export async function newScratchpad(args: HandoffArgs<NewScratchpadPayload>): Pr
       : payload.level === undefined
         ? undefined
         : initialTarget(ref);
+  const level = target ? await levelFor(payload.level, target) : {};
   await attempt('code.error.open', () =>
     useWorkbenchTabsStore().open(ref, {
       title: created.name,
-      ...(target ? { target, ...levelFor(payload.level, target) } : {}),
+      ...(target ? { target, ...level } : {}),
     }),
   );
 }

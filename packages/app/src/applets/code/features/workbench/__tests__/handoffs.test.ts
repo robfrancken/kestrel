@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { useScratchpadsStore } from '../stores/scratchpads';
 import { useWorkbenchTabsStore } from '../stores/tabs';
-import { click, mountCode, PROJECT_IDS, shownLevel, until, waitFor, type TestApp } from './helpers';
+import { click, mountCode, PROJECT_IDS, settle, shownLevel, until, waitFor, type TestApp } from './helpers';
 
 // Run-code C4 task 6 (suite integration §5.5, suite principles §5.1): the Project overview's hand-offs into the code
 // applet — Open on a scratchpad link, "New scratchpad" on an environment — and code.newScratchpad as a link.
@@ -72,6 +72,29 @@ describe('code.newScratchpad as a hand-off', () => {
     expect(useScratchpadsStore().text(tab?.ref ?? { source: 'personal', scratchpadId: '' })).toBe(
       'return 42;',
     );
+  });
+
+  it("ignores a level less safe than the target's default: a link can't preset Write on production", async () => {
+    app = await mountCode();
+    for (const [environmentKey, level, shown] of [
+      ['production', 'write', 'readOnly'],
+      ['production', 'dryRun', 'readOnly'],
+      ['production', 'readOnly', 'readOnly'],
+      ['local', 'readOnly', 'readOnly'],
+      ['local', 'dryRun', 'dryRun'],
+    ] as const) {
+      const name = `${environmentKey} ${level}`;
+      await app.shell.commands.execute('code.newScratchpad', {
+        projectId: PROJECT_IDS.shop,
+        environmentKey,
+        payload: { name, level },
+      });
+      await until(() => useWorkbenchTabsStore().active?.title === name);
+      await waitFor('code.level.group');
+      await until(() => shownLevel() === shown);
+      await settle(50);
+      expect(shownLevel(), name).toBe(shown);
+    }
   });
 
   it('refuses arguments that do not fit the catalogue', async () => {
