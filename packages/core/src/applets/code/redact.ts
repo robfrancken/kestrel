@@ -19,11 +19,12 @@ const KEY: CodeValueNode = { type: 'redacted', reason: 'key' };
 const HIDDEN: CodeValueNode = { type: 'redacted', reason: 'hidden' };
 const PATTERN: CodeValueNode = { type: 'redacted', reason: 'pattern' };
 
-const PEM_BEGIN = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/;
+/** PEM private keys (`-----BEGIN RSA PRIVATE KEY-----`) and PGP private key blocks. */
+const PEM_BEGIN = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/;
 const PEM_BEGINS = new RegExp(PEM_BEGIN.source, 'g');
-const PEM_END = /-----END [A-Z0-9 ]*PRIVATE KEY-----/;
+const PEM_END = /-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/;
 /** A key block, or its start when the text ends first (output arrives in chunks). */
-const PEM_BLOCK = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)/g;
+const PEM_BLOCK = new RegExp(`${PEM_BEGIN.source}[\\s\\S]*?(?:${PEM_END.source}|$)`, 'g');
 
 const hasPem = (text: string): boolean => PEM_BEGIN.test(text) || PEM_END.test(text);
 

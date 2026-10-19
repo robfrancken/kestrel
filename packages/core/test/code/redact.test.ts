@@ -188,6 +188,30 @@ describe('redactEvent', () => {
     );
   });
 
+  it('redacts a PGP private key block like a PEM key', () => {
+    const pgp = [
+      '-----BEGIN PGP PRIVATE KEY BLOCK-----',
+      'lQOYBGU2kXQBCADM',
+      '-----END PGP PRIVATE KEY BLOCK-----',
+    ];
+    const out = (text: string) => ({ type: 'output', stream: 'stdout', text }) as const;
+    expect(
+      redacted([
+        { type: 'dump', node: str(pgp.join('\n')) },
+        out(`a\n${pgp.join('\n')}\nb`),
+        out(`${pgp[0]}\n`),
+        out(`${pgp[1]}\n`),
+        out(`${pgp[2]}\nc`),
+      ]),
+    ).toEqual([
+      { type: 'dump', node: PATTERN },
+      out('a\n[redacted]\nb'),
+      out('[redacted]'),
+      out('[redacted]'),
+      out('[redacted]\nc'),
+    ]);
+  });
+
   it('redacts a PEM private key in a string node, in output and in exception messages', () => {
     const dump = { type: 'dump', node: str(`key: ${PEM}`) } as const;
     const output = { type: 'output', stream: 'stdout', text: `before\n${PEM}\nafter` } as const;
