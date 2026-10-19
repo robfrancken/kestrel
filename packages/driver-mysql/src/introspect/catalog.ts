@@ -6,7 +6,7 @@ import { mapQueryError } from '../errors';
 import type { MysqlSession } from '../session';
 
 // Catalog queries for introspection: every cell comes back as utf8 text (information_schema and SHOW output are
-// text, and the session's binary-charset mapping would cut them to a preview). Names go into the SQL as
+// text, and the session's binary-charset mapping would turn them into bytes). Names go into the SQL as
 // `_utf8mb4 X'…'` literals, which mean the same with NO_BACKSLASH_ESCAPES on or off and can't break out of quotes.
 
 export type TextRow = (string | null)[];

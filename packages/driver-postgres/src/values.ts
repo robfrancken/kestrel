@@ -6,8 +6,6 @@ import type { PgType } from './types';
 // Raw Postgres text → CellValue (spec 02 §2.5 and §7.3, WP 1.1 item 2). Every type arrives as the server's text;
 // nothing is converted in a way that loses digits or shifts time.
 
-const BINARY_PREVIEW_BYTES = 64;
-
 export function toCellValue(raw: string | null, type: PgType): CellValue {
   if (raw === null) return null;
   switch (type.kind) {
@@ -66,12 +64,13 @@ function arrayValue(raw: string, type: PgType): CellValue {
   return tag(parsed);
 }
 
-/** `\x…` (hex output) or the escape format, as size plus a hex preview of the first 64 bytes. */
+/**
+ * `\x…` (hex output) or the escape format, with every byte as `bytes`: the core's result store keeps it for
+ * results.cell and shows the grid a preview.
+ */
 function binaryValue(raw: string): CellValue {
-  if (raw.startsWith('\\x')) {
-    const hex = raw.slice(2);
-    return { $t: 'binary', size: hex.length / 2, hex: hex.slice(0, BINARY_PREVIEW_BYTES * 2).toLowerCase() };
-  }
+  if (raw.startsWith('\\x'))
+    return { $t: 'bytes', base64: Buffer.from(raw.slice(2), 'hex').toString('base64') };
   const bytes: number[] = [];
   for (let i = 0; i < raw.length;) {
     if (raw[i] === '\\' && raw[i + 1] === '\\') {
@@ -85,11 +84,7 @@ function binaryValue(raw: string): CellValue {
       i += 1;
     }
   }
-  return {
-    $t: 'binary',
-    size: bytes.length,
-    hex: Buffer.from(bytes.slice(0, BINARY_PREVIEW_BYTES)).toString('hex'),
-  };
+  return { $t: 'bytes', base64: Buffer.from(bytes).toString('base64') };
 }
 
 const TIMESTAMPTZ =

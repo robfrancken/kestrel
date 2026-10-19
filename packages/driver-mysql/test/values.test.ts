@@ -122,38 +122,47 @@ describe('toCellValue', () => {
     });
   });
 
-  it('reads BIT(1) as a boolean and BIT(8) as binary', () => {
+  it('reads BIT(1) as a boolean and BIT(8) as bytes', () => {
     expect(toCellValue(Buffer.from([1]), field(T.BIT, { columnLength: 1, flags: UNSIGNED }))).toBe(true);
     expect(toCellValue(Buffer.from([0]), field(T.BIT, { columnLength: 1, flags: UNSIGNED }))).toBe(false);
     expect(toCellValue(Buffer.from([0xaa]), field(T.BIT, { columnLength: 8, flags: UNSIGNED }))).toEqual({
-      $t: 'binary',
-      size: 1,
-      hex: 'aa',
+      $t: 'bytes',
+      base64: 'qg==',
     });
   });
 
-  it('reads BLOB, BINARY and VARBINARY (charset 63) as binary and TEXT as text', () => {
+  it('reads BLOB, BINARY and VARBINARY (charset 63) as bytes and TEXT as text', () => {
     expect(toCellValue(Buffer.from([0, 255]), field(T.BLOB, { flags: 144 }))).toEqual({
-      $t: 'binary',
-      size: 2,
-      hex: '00ff',
+      $t: 'bytes',
+      base64: 'AP8=',
     });
     expect(toCellValue(raw('abc'), field(T.STRING, { flags: BINARY_FLAG }))).toEqual({
-      $t: 'binary',
-      size: 3,
-      hex: '616263',
+      $t: 'bytes',
+      base64: 'YWJj',
     });
     expect(toCellValue(raw('ab'), field(T.VAR_STRING, { flags: BINARY_FLAG }))).toEqual({
-      $t: 'binary',
-      size: 2,
-      hex: '6162',
+      $t: 'bytes',
+      base64: 'YWI=',
     });
     expect(toCellValue(raw('héllo 🦄'), text(T.BLOB, { flags: 16 }))).toBe('héllo 🦄');
   });
 
-  it('keeps only the first 64 bytes of a binary value as hex, with the full size', () => {
-    const value = toCellValue(Buffer.alloc(100, 0xab), field(T.BLOB));
-    expect(value).toEqual({ $t: 'binary', size: 100, hex: 'ab'.repeat(64) });
+  // The core's result store keeps every byte for results.cell and exports, and shows the grid a preview (spec 02 §7.3).
+  describe.each([
+    ['BLOB', field(T.BLOB, { flags: 144 })],
+    ['VARBINARY', field(T.VAR_STRING, { flags: BINARY_FLAG })],
+    ['BINARY', field(T.STRING, { flags: BINARY_FLAG })],
+  ])('%s', (_name, info) => {
+    it.each([0, 64, 65, 10 * 1024])('keeps every byte of a %i-byte value', (size) => {
+      const bytes = Buffer.from(Array.from({ length: size }, (_, i) => (i * 7 + 3) % 256));
+      const value = toCellValue(bytes, info);
+      expect(value).toEqual({ $t: 'bytes', base64: bytes.toString('base64') });
+      expect(Buffer.from((value as { base64: string }).base64, 'base64').equals(bytes)).toBe(true);
+    });
+
+    it('keeps NULL', () => {
+      expect(toCellValue(null, info)).toBeNull();
+    });
   });
 
   it('decodes text in the connection character set', () => {
