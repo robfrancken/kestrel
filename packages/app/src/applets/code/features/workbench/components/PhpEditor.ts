@@ -5,3 +5,4 @@ import { defineAsyncComponent } from 'vue';
 export const PhpEditor = defineAsyncComponent(() => import('./PhpEditorImpl.vue'));
 
 export type { PhpEditorSettings } from './php-editor/extensions';
+export type { LensMark } from './LensGutter';

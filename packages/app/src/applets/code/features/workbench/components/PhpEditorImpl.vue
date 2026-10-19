@@ -1,8 +1,19 @@
 <script setup lang="ts">
-import { Annotation, Compartment, EditorState, type Extension } from '@codemirror/state';
+import type { CodeLintFinding } from '@suite/contracts';
+import { setDiagnostics, type Diagnostic } from '@codemirror/lint';
+import {
+  Annotation,
+  Compartment,
+  EditorSelection,
+  EditorState,
+  type Extension,
+  type Text,
+} from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 
+import { lensGutter, setLensMarks, type LensMark } from './LensGutter';
 import {
   baseExtensions,
   readOnlyExtensions,
@@ -13,7 +24,8 @@ import {
 
 // The PHP editor (run-code design §6 "Editor"): CodeMirror with @codemirror/lang-php, loaded with the first scratchpad
 // tab (spec 03 §12). The host owns the text: edits go out as `update:modelValue`, and a new `modelValue` replaces the
-// document only when it differs from what the editor has.
+// document only when it differs from what the editor has. Query-lens design §3.1 and §5.6 add the lens gutter of the
+// run on screen and the lint's findings as diagnostics.
 const props = withDefaults(
   defineProps<{
     modelValue: string;
@@ -25,10 +37,15 @@ const props = withDefaults(
     readOnly?: boolean;
     /** The text area's accessible name, localized by the host. */
     label: string;
+    /** The lens gutter's marks for the run on screen. */
+    lensMarks?: readonly LensMark[];
+    /** code.lint's findings for the current text. */
+    findings?: readonly CodeLintFinding[];
   }>(),
-  { classNames: () => [], errorLine: null, readOnly: false },
+  { classNames: () => [], errorLine: null, readOnly: false, lensMarks: () => [], findings: () => [] },
 );
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
+const { t } = useI18n();
 
 const host = useTemplateRef<HTMLDivElement>('host');
 const view = shallowRef<EditorView | null>(null);
@@ -43,6 +60,42 @@ const fromHost = Annotation.define<boolean>();
 const classes = (): readonly string[] => props.classNames;
 const ariaLabel = (text: string): Extension => EditorView.contentAttributes.of({ 'aria-label': text });
 
+/** A 1-based line and column as a document position, kept inside the document. */
+function position(doc: Text, line: number, column: number): number {
+  const at = doc.line(Math.min(Math.max(1, line), doc.lines));
+  return Math.min(at.from + column - 1, at.to);
+}
+
+/** The findings as CodeMirror diagnostics: a danger is an error, a warning a warning, with the rule's text. */
+function diagnostics(doc: Text, findings: readonly CodeLintFinding[]): Diagnostic[] {
+  return findings.map((finding) => {
+    const from = position(doc, finding.line, finding.column);
+    return {
+      from,
+      to: Math.max(from, position(doc, finding.endLine, finding.endColumn)),
+      severity: finding.severity === 'danger' ? 'error' : 'warning',
+      message: t(`code.lint.${finding.rule}`),
+    };
+  });
+}
+
+function showFindings(findings: readonly CodeLintFinding[]): void {
+  const current = view.value;
+  if (current) current.dispatch(setDiagnostics(current.state, diagnostics(current.state.doc, findings)));
+}
+
+/** Moves the cursor to the start of a 1-based line, scrolls it into view and focuses the editor. */
+function revealLine(line: number): void {
+  const current = view.value;
+  if (!current || line < 1 || line > current.state.doc.lines) return;
+  const from = current.state.doc.line(line).from;
+  current.dispatch({
+    selection: EditorSelection.cursor(from),
+    effects: EditorView.scrollIntoView(from, { y: 'center' }),
+  });
+  current.focus();
+}
+
 onMounted(() => {
   const parent = host.value;
   if (!parent) return;
@@ -52,6 +105,7 @@ onMounted(() => {
       doc: props.modelValue,
       extensions: [
         baseExtensions(),
+        lensGutter(),
         settingsCompartment.of(settingsExtensions(props.settings, classes)),
         readOnlyCompartment.of(readOnlyExtensions(props.readOnly)),
         labelCompartment.of(ariaLabel(props.label)),
@@ -64,6 +118,8 @@ onMounted(() => {
     }),
   });
   if (props.errorLine !== null) view.value.dispatch({ effects: setErrorLine.of(props.errorLine) });
+  if (props.lensMarks.length > 0) view.value.dispatch({ effects: setLensMarks.of(props.lensMarks) });
+  if (props.findings.length > 0) showFindings(props.findings);
 });
 
 onBeforeUnmount(() => {
@@ -86,6 +142,11 @@ watch(
   (line) => view.value?.dispatch({ effects: setErrorLine.of(line) }),
 );
 watch(
+  () => props.lensMarks,
+  (marks) => view.value?.dispatch({ effects: setLensMarks.of(marks) }),
+);
+watch(() => props.findings, showFindings);
+watch(
   () => ({ ...props.settings }),
   (settings) =>
     view.value?.dispatch({ effects: settingsCompartment.reconfigure(settingsExtensions(settings, classes)) }),
@@ -100,7 +161,7 @@ watch(
   (text) => view.value?.dispatch({ effects: labelCompartment.reconfigure(ariaLabel(text)) }),
 );
 
-defineExpose({ focus: () => view.value?.focus() });
+defineExpose({ focus: () => view.value?.focus(), revealLine });
 </script>
 
 <template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { CodeScratchpadRef } from '@suite/contracts';
 import { Ellipsis, FileCode } from '@lucide/vue';
 import {
   CommonBadge,
@@ -12,12 +13,11 @@ import {
 import { useI18n } from 'vue-i18n';
 
 import { useShell } from '#app/shell/use-shell';
-import type { ScratchpadRef } from '../stores/scratchpads';
 
 // One scratchpad in the sidebar (run-code design §6): click to open it. A personal one has Rename…, Delete… and, in a
 // Project, Save to repository; a shared one is a file in the Project folder, marked read-only (it saves only on Save).
 const props = defineProps<{
-  scratchpadRef: ScratchpadRef;
+  scratchpadRef: CodeScratchpadRef;
   name: string;
   /** The open tab shows it. */
   active: boolean;

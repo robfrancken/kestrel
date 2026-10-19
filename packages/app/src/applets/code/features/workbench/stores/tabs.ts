@@ -1,3 +1,4 @@
+import { CODE_RUN_LEVELS, type CodeRunLevel, type CodeScratchpadRef } from '@suite/contracts';
 import { defineStore } from 'pinia';
 import { v7 as uuidv7 } from 'uuid';
 import { computed, shallowRef, watch } from 'vue';
@@ -7,7 +8,7 @@ import { DEFAULT_LAYOUT, plain, useWorkspaceStore } from '#app/shell/stores/work
 import { workbench } from '../composables/context';
 import { targetKey, targetOf } from '../composables/target';
 import { useRunsStore } from './runs';
-import { refKey, useScratchpadsStore, type ScratchpadRef } from './scratchpads';
+import { refKey, useScratchpadsStore } from './scratchpads';
 import type { TargetChoice } from './targets';
 
 // The workbench's tabs (run-code design §6). The shell keeps tabs for the database applet only and leaves a later
@@ -17,16 +18,16 @@ import type { TargetChoice } from './targets';
 
 export interface WorkbenchTab {
   id: string;
-  ref: ScratchpadRef;
+  ref: CodeScratchpadRef;
   /** The scratchpad's name when last seen, so a tab restored before the list loads has one. */
   title: string;
   /** The target chip's choice; unset until the tab has made its first one. */
   target?: TargetChoice;
   /**
-   * The rollback toggle as the user (or a hand-off) set it, and the target (targetKey) it was set for: it counts only
-   * while the tab still runs there, so it follows the chip.
+   * The safety level as the user (or a hand-off) chose it, and the target (targetKey) it was chosen for: it counts only
+   * while the tab still runs there, so it follows the chip and is never carried to another environment.
    */
-  rollback?: { on: boolean; for: string };
+  level?: { level: CodeRunLevel; for: string };
 }
 
 interface Saved {
@@ -36,7 +37,7 @@ interface Saved {
 
 const isString = (value: unknown): value is string => typeof value === 'string';
 
-function isRef(value: unknown): value is ScratchpadRef {
+function isRef(value: unknown): value is CodeScratchpadRef {
   const ref = value as Record<string, unknown> | null;
   if (typeof ref !== 'object' || ref === null) return false;
   return ref['source'] === 'personal'
@@ -59,13 +60,13 @@ function isTarget(value: unknown): value is TargetChoice {
   }
 }
 
-function isRollback(value: unknown): value is { on: boolean; for: string } {
-  const rollback = value as Record<string, unknown> | null;
+function isLevel(value: unknown): value is { level: CodeRunLevel; for: string } {
+  const level = value as Record<string, unknown> | null;
   return (
-    typeof rollback === 'object' &&
-    rollback !== null &&
-    typeof rollback['on'] === 'boolean' &&
-    isString(rollback['for'])
+    typeof level === 'object' &&
+    level !== null &&
+    (CODE_RUN_LEVELS as readonly unknown[]).includes(level['level']) &&
+    isString(level['for'])
   );
 }
 
@@ -82,7 +83,8 @@ export function parseSaved(data: unknown): Saved {
           ref: tab['ref'],
           title: isString(tab['title']) ? tab['title'] : '',
           ...(isTarget(tab['target']) ? { target: tab['target'] } : {}),
-          ...(isRollback(tab['rollback']) ? { rollback: tab['rollback'] } : {}),
+          // A run-code tab's `rollback` choice is dropped: the tab starts from its target's default level.
+          ...(isLevel(tab['level']) ? { level: tab['level'] } : {}),
         },
       ];
     },
@@ -92,9 +94,9 @@ export function parseSaved(data: unknown): Saved {
   return { tabs, activeId: activeId ?? tabs[0]?.id ?? null };
 }
 
-function withoutRollback(tab: WorkbenchTab): WorkbenchTab {
+function withoutLevel(tab: WorkbenchTab): WorkbenchTab {
   const copy = { ...tab };
-  delete copy.rollback;
+  delete copy.level;
   return copy;
 }
 
@@ -107,7 +109,7 @@ export const useWorkbenchTabsStore = defineStore('code.tabs', () => {
   const active = computed(() => tabs.value.find((tab) => tab.id === activeId.value) ?? null);
 
   const find = (id: string): WorkbenchTab | undefined => tabs.value.find((tab) => tab.id === id);
-  const findRef = (ref: ScratchpadRef): WorkbenchTab | undefined =>
+  const findRef = (ref: CodeScratchpadRef): WorkbenchTab | undefined =>
     tabs.value.find((tab) => refKey(tab.ref) === refKey(ref));
 
   /** Saves the shown scratchpad's pending text before something else takes its place. */
@@ -124,8 +126,8 @@ export const useWorkbenchTabsStore = defineStore('code.tabs', () => {
 
   /** Opens a scratchpad, or shows its tab when it is open already; resolves the tab's id. */
   async function open(
-    ref: ScratchpadRef,
-    options: { title?: string; target?: TargetChoice; rollback?: WorkbenchTab['rollback'] } = {},
+    ref: CodeScratchpadRef,
+    options: { title?: string; target?: TargetChoice; level?: WorkbenchTab['level'] } = {},
   ): Promise<string> {
     const { title, ...state } = options;
     const existing = findRef(ref);
@@ -180,7 +182,7 @@ export const useWorkbenchTabsStore = defineStore('code.tabs', () => {
   }
 
   /** Closes the tabs of a scratchpad that no longer exists. */
-  function dropRef(ref: ScratchpadRef): void {
+  function dropRef(ref: CodeScratchpadRef): void {
     const tab = findRef(ref);
     if (tab) drop(tab.id);
   }
@@ -203,14 +205,14 @@ export const useWorkbenchTabsStore = defineStore('code.tabs', () => {
     activeId.value = restored.activeId;
     const offs = [
       watch([tabs, activeId], save),
-      // A rollback choice holds for the target it was made for: once the tab runs elsewhere, it is forgotten, so coming
+      // A level choice holds for the target it was made for: once the tab runs elsewhere, it is forgotten, so coming
       // back starts from that target's default again.
       watch(
         () => tabs.value.map((tab) => targetKey(targetOf(tab))),
         (keys) => {
-          if (tabs.value.some((tab, index) => tab.rollback && tab.rollback.for !== keys[index]))
+          if (tabs.value.some((tab, index) => tab.level && tab.level.for !== keys[index]))
             tabs.value = tabs.value.map((tab, index) =>
-              tab.rollback && tab.rollback.for !== keys[index] ? withoutRollback(tab) : tab,
+              tab.level && tab.level.for !== keys[index] ? withoutLevel(tab) : tab,
             );
         },
       ),

@@ -33,6 +33,8 @@ interface CodeRun {
   origin: OriginPort;
   timers: Set<ReturnType<typeof setTimeout>>;
   outcome: CodeRunOutcome;
+  /** Whether a Dry run without the app's database layer goes ahead (CannedContext.rollbackOptional). */
+  rollbackOptional: boolean;
   record: RunRecord;
 }
 
@@ -123,6 +125,9 @@ function planRun(mock: MockState, params: CodeRunParams): Plan {
     errors || configuredPhpOrNull(mock) === null ? { code: 'phpNotFound' } : null;
   const outside = { context: null, environment: null, facts: NO_CONNECTION };
   if (params.projectId !== undefined) projectRecord(mock, params.projectId);
+  // "Local folder…" never runs in place of an environment's protection.
+  if (params.target !== undefined && params.environmentKey !== undefined)
+    throw suiteError('INVALID_INPUT', 'A code run names an environment or a local folder, not both');
   if (params.target) {
     const { path } = params.target;
     const label = `local ${path}`;
@@ -234,6 +239,9 @@ function finish(mock: MockState, runs: Map<string, CodeRun>, run: CodeRun, outco
 function emit(mock: MockState, run: CodeRun, event: CodeRunEvent): void {
   if (event.type === 'status' && event.code === 'started') run.record.php = PHP_VERSION;
   if (event.type === 'status' && CODE_FAILURE_STATUSES.has(event.code)) run.outcome = 'failed';
+  // A Dry run that couldn't roll back stopped before the code ran (the core's runs.ts).
+  if (event.type === 'status' && event.code === 'rollbackUnavailable' && !run.rollbackOptional)
+    run.outcome = 'failed';
   if (event.type === 'exception') run.outcome = 'exception';
   if (event.type === 'writes') run.record.writes = event.items;
   run.record.events.push(event);
@@ -293,9 +301,13 @@ async function launch(
         signal,
       )
     : null;
+  // §5.1's one exception to a Dry run failing closed on plain PHP: the old rollback flag outside a Project, where no
+  // level asks for approval. Never in a Project environment, so a Dry run there can't commit under a weaker approval.
+  const rollbackOptional = level === 'dryRun' && params.level === undefined && plan.environment === null;
   const steps = cannedRun(params.code, {
     laravel: plan.laravel,
     level,
+    rollbackOptional,
     failure: plan.failure,
     name,
     facts: plan.facts,
@@ -331,7 +343,7 @@ async function launch(
     events: [],
   };
   const runs = runsOf(mock);
-  const run: CodeRun = { origin, timers: new Set(), outcome: 'ok', record };
+  const run: CodeRun = { origin, timers: new Set(), outcome: 'ok', rollbackOptional, record };
   runs.set(record.runId, run);
   recordTimeline(mock, record);
   const start = setTimeout(() => {

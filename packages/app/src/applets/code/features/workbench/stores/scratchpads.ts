@@ -2,6 +2,7 @@ import {
   suiteError,
   toSuiteError,
   type CodeScratchpad,
+  type CodeScratchpadRef,
   type CodeScratchpadDraft,
   type CodeScratchpadList,
   type CodeSharedScratchpad,
@@ -19,15 +20,14 @@ import { workbench } from '../composables/context';
 // edit; a shared one (a file in the Project folder) only when asked. Nothing that leaves a text behind loses it: a
 // pending save is flushed first, and a failed save keeps the text.
 
-/** An open scratchpad: one of the app store's, or a shared file of a Project. */
-export type ScratchpadRef =
-  { source: 'personal'; scratchpadId: string } | { source: 'shared'; projectId: string; fileName: string };
-
 /** One string per scratchpad, for maps and the run history. */
-export const refKey = (ref: ScratchpadRef): string =>
+export const refKey = (ref: CodeScratchpadRef): string =>
   ref.source === 'personal' ? `personal:${ref.scratchpadId}` : `shared:${ref.projectId}/${ref.fileName}`;
 
-export const personalRef = (scratchpadId: string): ScratchpadRef => ({ source: 'personal', scratchpadId });
+export const personalRef = (scratchpadId: string): CodeScratchpadRef => ({
+  source: 'personal',
+  scratchpadId,
+});
 
 export const AUTOSAVE_MS = 500;
 
@@ -46,7 +46,7 @@ export const useScratchpadsStore = defineStore('code.scratchpads', () => {
     settings.settings['labs.projects'] ? (workspace.activeProject?.projectId ?? null) : null,
   );
   const buffers = shallowReactive(new Map<string, Buffer>());
-  const refs = new Map<string, ScratchpadRef>();
+  const refs = new Map<string, CodeScratchpadRef>();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   const saving = new Map<string, Promise<void>>();
   let request = 0;
@@ -63,8 +63,8 @@ export const useScratchpadsStore = defineStore('code.scratchpads', () => {
   /** A refresh nobody asked for (focus, a Project change): a failure leaves the list as it was. */
   const refreshQuietly = (): Promise<void> => refresh().catch(() => undefined);
 
-  const text = (ref: ScratchpadRef): string | undefined => buffers.get(refKey(ref))?.code;
-  const dirty = (ref: ScratchpadRef): boolean => buffers.get(refKey(ref))?.dirty ?? false;
+  const text = (ref: CodeScratchpadRef): string | undefined => buffers.get(refKey(ref))?.code;
+  const dirty = (ref: CodeScratchpadRef): boolean => buffers.get(refKey(ref))?.dirty ?? false;
 
   const personal = (id: string): CodeScratchpad | undefined =>
     list.value.personal.find((pad) => pad.id === id);
@@ -73,13 +73,13 @@ export const useScratchpadsStore = defineStore('code.scratchpads', () => {
   const names = new Map<string, string>();
 
   /** What a tab calls the scratchpad: its name, or a shared file's file name; '' while unknown. */
-  const title = (ref: ScratchpadRef): string =>
+  const title = (ref: CodeScratchpadRef): string =>
     ref.source === 'shared'
       ? ref.fileName
       : (personal(ref.scratchpadId)?.name ?? names.get(ref.scratchpadId) ?? '');
 
   /** Drops an open scratchpad's unsaved text (a shared file's edits the user chose to discard). */
-  function discard(ref: ScratchpadRef): void {
+  function discard(ref: CodeScratchpadRef): void {
     const key = refKey(ref);
     clearTimeout(timers.get(key));
     timers.delete(key);
@@ -89,7 +89,7 @@ export const useScratchpadsStore = defineStore('code.scratchpads', () => {
 
   /** A shared file, from the list or, for a Project other than the window's, from the core. */
   async function sharedFile(
-    ref: Extract<ScratchpadRef, { source: 'shared' }>,
+    ref: Extract<CodeScratchpadRef, { source: 'shared' }>,
   ): Promise<CodeSharedScratchpad> {
     const match = (pad: CodeSharedScratchpad): boolean =>
       pad.projectId === ref.projectId && pad.fileName === ref.fileName;
@@ -101,7 +101,7 @@ export const useScratchpadsStore = defineStore('code.scratchpads', () => {
   }
 
   /** The scratchpad's text: the editor's if it is open, else from the core. */
-  async function load(ref: ScratchpadRef): Promise<string> {
+  async function load(ref: CodeScratchpadRef): Promise<string> {
     const key = refKey(ref);
     refs.set(key, ref);
     const open = buffers.get(key);
@@ -117,7 +117,7 @@ export const useScratchpadsStore = defineStore('code.scratchpads', () => {
     return buffers.get(key)?.code ?? code;
   }
 
-  function editCode(ref: ScratchpadRef, code: string): void {
+  function editCode(ref: CodeScratchpadRef, code: string): void {
     const key = refKey(ref);
     refs.set(key, ref);
     buffers.set(key, { code, dirty: true });
@@ -133,7 +133,7 @@ export const useScratchpadsStore = defineStore('code.scratchpads', () => {
    * Saves a personal scratchpad's pending text now; one save at a time per scratchpad. The feature context is taken
    * before anything waits, so a save started while the feature shuts down still reaches the core.
    */
-  async function save(ref: Extract<ScratchpadRef, { source: 'personal' }>): Promise<void> {
+  async function save(ref: Extract<CodeScratchpadRef, { source: 'personal' }>): Promise<void> {
     const ctx = workbench();
     const key = refKey(ref);
     clearTimeout(timers.get(key));
@@ -165,7 +165,7 @@ export const useScratchpadsStore = defineStore('code.scratchpads', () => {
   }
 
   /** Saves pending edits now: of one scratchpad, or of every open one. Shared scratchpads wait for Save. */
-  async function flush(ref?: ScratchpadRef): Promise<void> {
+  async function flush(ref?: CodeScratchpadRef): Promise<void> {
     const targets = ref ? [ref] : [...refs.values()];
     await Promise.all(
       targets.map((target) =>
@@ -177,7 +177,7 @@ export const useScratchpadsStore = defineStore('code.scratchpads', () => {
   }
 
   /** Forgets an open scratchpad's text after its pending save (its tab closed). */
-  async function close(ref: ScratchpadRef): Promise<void> {
+  async function close(ref: CodeScratchpadRef): Promise<void> {
     await flush(ref);
     const key = refKey(ref);
     if (!dirty(ref)) {
@@ -249,7 +249,7 @@ export const useScratchpadsStore = defineStore('code.scratchpads', () => {
   }
 
   /** Save of an edited shared scratchpad: writes its file. */
-  async function saveShared(ref: Extract<ScratchpadRef, { source: 'shared' }>): Promise<void> {
+  async function saveShared(ref: Extract<CodeScratchpadRef, { source: 'shared' }>): Promise<void> {
     const key = refKey(ref);
     const code = buffers.get(key)?.code ?? (await load(ref));
     await workbench().core.code.scratchpads.writeShared({
@@ -263,7 +263,7 @@ export const useScratchpadsStore = defineStore('code.scratchpads', () => {
 
   /** Save as personal copy: a scratchpad of the file's Project with the edited text; the file keeps its own. */
   async function saveAsPersonalCopy(
-    ref: Extract<ScratchpadRef, { source: 'shared' }>,
+    ref: Extract<CodeScratchpadRef, { source: 'shared' }>,
   ): Promise<CodeScratchpad> {
     const key = refKey(ref);
     const file = await sharedFile(ref);

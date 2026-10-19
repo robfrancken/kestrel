@@ -10,7 +10,6 @@ import {
   openMenu,
   openScratchpad,
   otherWindow,
-  showCode,
   PROJECT_IDS,
   settle,
   until,
@@ -20,8 +19,8 @@ import {
   type TestApp,
 } from './helpers';
 
-// Run-code C4 task 4, Review Focus 4: the target chip and what Run sends for each choice, the rollback toggle's
-// defaults, confirmation in production, and configuring an environment's target.
+// Run-code C4 task 4, Review Focus 4: the target chip and what Run sends for each choice, confirmation in production,
+// and configuring an environment's target. The level control's defaults are in levels.test.ts.
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -30,8 +29,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const rollback = (): HTMLElement | null => byTestId('code.toolbar.rollback');
-const rollbackOn = (): boolean => rollback()?.getAttribute('aria-checked') === 'true';
 const shownTab = () => useWorkbenchTabsStore().active;
 
 async function choose(item: string): Promise<void> {
@@ -115,20 +112,21 @@ describe('Run', () => {
     expect(sent).toHaveLength(1);
   });
 
-  it('offers Cancel only while running', async () => {
+  it('offers Cancel in place of Run while running, and keeps the focus on it', async () => {
     app = await mountCode();
     await openScratchpad(app, 'scratch');
     const view = shownTab();
-    const cancel = (): HTMLButtonElement | null =>
-      byTestId('code.toolbar.cancel') as HTMLButtonElement | null;
-    expect(cancel()?.disabled).toBe(true);
+    expect(byTestId('code.toolbar.cancel')).toBeNull();
     useScratchpadsStore().editCode(view?.ref ?? { source: 'personal', scratchpadId: '' }, 'sleep(60);');
+    byTestId('code.toolbar.run')?.focus();
     await click('code.toolbar.run');
-    await until(() => cancel()?.disabled === false);
-    expect((byTestId('code.toolbar.run') as HTMLButtonElement).disabled).toBe(true);
+    await until(() => byTestId('code.toolbar.cancel') !== null);
+    expect(byTestId('code.toolbar.run')).toBeNull();
+    await until(() => document.activeElement === byTestId('code.toolbar.cancel'));
     await click('code.toolbar.cancel');
     await until(() => useRunsStore().current(view?.id ?? '')?.finished?.outcome === 'cancelled');
-    expect(cancel()?.disabled).toBe(true);
+    await until(() => byTestId('code.toolbar.run') !== null);
+    expect(byTestId('code.toolbar.cancel')).toBeNull();
   });
 
   it('asks before running in production, and Cancel leaves the tab idle with an info toast', async () => {
@@ -143,98 +141,6 @@ describe('Run', () => {
     expect(toasts).toEqual([{ kind: 'info', title: 'The run was cancelled' }]);
     expect(useRunsStore().running(shownTab()?.id ?? '')).toBe(false);
     expect(useRunsStore().current(shownTab()?.id ?? '')).toBeNull();
-  });
-});
-
-describe('the rollback toggle', () => {
-  it('starts on in a protected environment, off elsewhere, and follows the chip', async () => {
-    app = await mountCode();
-    await openScratchpad(app, 'users');
-    await waitFor('code.toolbar.rollback');
-    await settle(50);
-    expect(rollbackOn()).toBe(false);
-    await choose('code.target.environment.production');
-    await until(() => rollbackOn());
-    // Turned off by hand, it stays off until the chip changes.
-    rollback()?.click();
-    await until(() => !rollbackOn());
-    await choose('code.target.environment.staging');
-    await until(() => rollbackOn());
-    await choose('code.target.environment.local');
-    await until(() => !rollbackOn());
-  });
-
-  it('is off and disabled, with its note, for plain PHP', async () => {
-    app = await mountCode();
-    await openScratchpad(app, 'scratch');
-    await until(
-      () => rollback()?.hasAttribute('disabled') === true || rollback()?.dataset['disabled'] === '',
-    );
-    expect(rollbackOn()).toBe(false);
-    expect(byTestId('code.toolbar.rollback.note')?.textContent).toContain('database changes only');
-  });
-
-  it("defaults on for a server environment even when the Project folder isn't the Laravel app", async () => {
-    app = await mountCode();
-    const other = otherWindow(app);
-    // blog's folder isn't a Laravel app; its production runs on a Server, where the app is.
-    const blog = await other.projects.create({ rootPath: '/Users/dev/Code/blog' });
-    await other.projects.update({
-      projectId: blog.id,
-      patch: {
-        environments: [
-          { key: 'local', name: 'Local', tag: 'local' },
-          { key: 'production', name: 'Production', tag: 'production' },
-        ],
-      },
-    });
-    await other.projects.writeFile({ projectId: blog.id });
-    await other.code.environments.save({
-      projectId: blog.id,
-      environmentKey: 'production',
-      settings: { target: 'server', path: '/var/www/blog' },
-    });
-    const sent = watchParams(app, 'code.run');
-    app.shell.workspace.setActiveProject({ projectId: blog.id, environmentKey: 'local' });
-    await settle(50);
-    await showCode(app);
-    await app.shell.commands.execute('code.newScratchpad');
-    await waitFor('code.toolbar.rollback');
-    // Locally, in a folder that isn't Laravel: plain PHP, nothing to roll back.
-    await until(
-      () => rollback()?.hasAttribute('disabled') === true || rollback()?.dataset['disabled'] === '',
-    );
-    await choose('code.target.environment.production');
-    await until(() => rollbackOn());
-    expect(rollback()?.hasAttribute('disabled')).toBe(false);
-    // No Server is linked, so the run fails before it asks; what matters is what it sent.
-    await click('code.toolbar.run');
-    await until(() => sent.length === 1);
-    expect(sent[0]).toMatchObject({ environmentKey: 'production', rollback: true });
-  });
-
-  it('forgets a choice when the chip moves away', async () => {
-    app = await mountCode();
-    await openScratchpad(app, 'users');
-    await choose('code.target.environment.production');
-    await until(() => rollbackOn());
-    rollback()?.click();
-    await until(() => !rollbackOn());
-    await choose('code.target.environment.local');
-    await choose('code.target.environment.production');
-    await until(() => rollbackOn());
-  });
-
-  it('sends rollback for a protected environment', async () => {
-    app = await mountCode();
-    const sent = watchParams(app, 'code.run');
-    await openScratchpad(app, 'orders');
-    await choose('code.target.environment.staging');
-    await until(() => rollbackOn());
-    await click('code.toolbar.run');
-    await click('projects.confirm.run');
-    await until(() => sent.length === 1);
-    expect(sent[0]).toMatchObject({ environmentKey: 'staging', rollback: true });
   });
 });
 

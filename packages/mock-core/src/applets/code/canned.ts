@@ -28,6 +28,11 @@ export interface QueryFacts {
 export interface CannedContext {
   laravel: boolean;
   level: CodeRecordedLevel;
+  /**
+   * Whether a Dry run without the app's database layer goes ahead with nothing to roll back instead of failing closed:
+   * only for the old rollback flag outside a Project (the core's loaderOptionsFor, §5.1).
+   */
+  rollbackOptional: boolean;
   /** A pre-run failure from the scenario or the target: the run plays only this status. */
   failure: { code: CodeStatusCode; detail?: string } | null;
   /** The scratchpad's name, for `code://<name>` in exceptions and origins. */
@@ -445,7 +450,7 @@ function body(code: string, ctx: CannedContext): Body {
 
 /** The statuses after the body: the level's outcome for the transaction, and the writes summary (§5.4). */
 function ending(code: string, ctx: CannedContext, writes: CodeWrite[]): CodeRunEvent[] {
-  if (!ctx.laravel) return ctx.level === 'dryRun' ? [{ type: 'status', code: 'rollbackUnavailable' }] : [];
+  if (!ctx.laravel) return [];
   const summary: CodeRunEvent = { type: 'writes', items: writes };
   switch (ctx.level) {
     case 'readOnly':
@@ -472,15 +477,19 @@ export function cannedRun(code: string, ctx: CannedContext): CannedStep[] {
   const step = (event: CodeRunEvent): CannedStep => ({ delayMs: ctx.delay(), event });
   if (ctx.failure) return [step({ type: 'status', ...ctx.failure })];
   const started = step({ type: 'status', code: 'started', detail: PHP_VERSION });
-  // Read-only needs the app's database layer: plain PHP fails closed before the code runs (§5.1).
+  // Read-only and Dry run need the app's database layer: plain PHP fails closed before the code runs (§5.1), except a
+  // Dry run whose rollback is optional, which says so and goes ahead.
   if (ctx.level === 'readOnly' && !ctx.laravel)
     return [started, step({ type: 'status', code: 'readOnlyUnavailable' })];
+  const unavailable =
+    ctx.level === 'dryRun' && !ctx.laravel ? [step({ type: 'status', code: 'rollbackUnavailable' })] : [];
+  if (unavailable.length > 0 && !ctx.rollbackOptional) return [started, ...unavailable];
   const played = body(code, ctx);
-  if (played === 'forever') return [started, { delayMs: ctx.delay(), wait: 'forever' }];
+  if (played === 'forever') return [started, ...unavailable, { delayMs: ctx.delay(), wait: 'forever' }];
   const events = [
     ...played.events,
     ...ending(code, ctx, played.writes),
     { type: 'status', code: 'complete' } as const,
   ];
-  return [started, ...events.map(step)];
+  return [started, ...unavailable, ...events.map(step)];
 }

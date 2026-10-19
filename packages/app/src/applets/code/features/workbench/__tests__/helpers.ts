@@ -140,5 +140,33 @@ export async function editorView(): Promise<EditorView> {
   return view as unknown as EditorView;
 }
 
+/** The level the toolbar's control shows as selected, or null before it renders. */
+export function shownLevel(): string | null {
+  const on = document.querySelector('[data-testid="code.level.group"] [data-state="on"]');
+  return on?.getAttribute('data-testid')?.replace('code.level.', '') ?? null;
+}
+
+/** Whether the level control offers a level (plain PHP offers only Write). */
+export function levelOffered(level: string): boolean {
+  const item = byTestId(`code.level.${level}`);
+  return item !== null && !item.hasAttribute('disabled') && item.getAttribute('data-disabled') === null;
+}
+
 /** A second window's client on the same mock core, for changes made elsewhere. */
 export const otherWindow = (app: TestApp) => app.mock.createClient();
+
+/** A Project whose folder isn't a Laravel app (plain PHP when run there), with local and production environments. */
+export async function plainPhpProject(app: TestApp): Promise<string> {
+  const other = otherWindow(app);
+  const blog = await other.projects.create({ rootPath: '/Users/dev/Code/blog' });
+  await other.projects.update({
+    projectId: blog.id,
+    patch: {
+      environments: [
+        { key: 'local', name: 'Local', tag: 'local' },
+        { key: 'production', name: 'Production', tag: 'production' },
+      ],
+    },
+  });
+  return blog.id;
+}

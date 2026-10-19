@@ -97,6 +97,23 @@ describe('code.run', () => {
     close();
   });
 
+  it('refuses a run that names both an environment and a local folder', async () => {
+    const { core, close } = setup({ scenario: 'code' });
+    const seen = watch(core);
+    await expect(
+      core.code.run({
+        code: 'return 1;',
+        projectId: SHOP,
+        environmentKey: 'local',
+        target: { kind: 'local', path: BLOG_FOLDER },
+        level: 'write',
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(seen).toEqual([]);
+    close();
+  });
+
   it('streams echoed string literals as stdout', async () => {
     const { core, close } = setup();
     const run = await runLocal(core, 'echo "hi\\n"; print \'there\';');
@@ -128,10 +145,16 @@ describe('code.run', () => {
     close();
   });
 
-  it('says rollback is unavailable for plain PHP', async () => {
+  it('says rollback is unavailable for plain PHP, and runs it on the old rollback flag outside a Project', async () => {
     const { core, close } = setup();
     const run = await runLocal(core, 'return 1;', BLOG_FOLDER, true);
-    expect(run.events.at(-2)).toEqual({ type: 'status', code: 'rollbackUnavailable' });
+    expect(run.events).toEqual([
+      { type: 'status', code: 'started', detail: '8.3.12' },
+      { type: 'status', code: 'rollbackUnavailable' },
+      { type: 'result', node: { type: 'int', value: '1' } },
+      { type: 'status', code: 'complete' },
+    ]);
+    expect(run.finished.outcome).toBe('ok');
     close();
   });
 
@@ -370,6 +393,7 @@ describe('cannedRun', () => {
   const ctx = {
     laravel: false,
     level: 'write' as const,
+    rollbackOptional: false,
     failure: null,
     name: 'x',
     facts: { connection: 'sqlite', driver: 'sqlite', database: null },

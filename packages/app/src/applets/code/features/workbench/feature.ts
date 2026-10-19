@@ -14,9 +14,15 @@ export default defineFeature({
   id: 'workbench',
   welcomeView: () => import('./components/CodeWorkbench.vue'),
   commands: [...scratchpadCommands(), ...runCommands()],
-  // Run-code design §5 and §10: the timeout and the PHP binary, rendered from the settings schema.
+  // Run-code design §5 and §10: the timeout and the PHP binary; query-lens design §7: the slow-query threshold. All
+  // rendered from the settings schema.
   settingsSections: [
-    { id: 'code', title: 'code.settings.title', order: 70, keys: ['code.timeoutSeconds', 'code.phpBinary'] },
+    {
+      id: 'code',
+      title: 'code.settings.title',
+      order: 70,
+      keys: ['code.timeoutSeconds', 'code.phpBinary', 'code.lens.slowQueryMs'],
+    },
   ],
   setup(ctx) {
     const stops = [

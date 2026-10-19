@@ -309,7 +309,6 @@ test('the settings UI covers every setting', { tag: ['@APP-8'] }, async ({ page,
     'code.phpBinary',
     'protection.confirmTags', // retired by WP 11.3 (suite principles F3): migrated into safety.ladder, kept so old settings files load
     'editor.keyBindings', // the Editor section's control arrives with WP 10.3 (database 1.x)
-    'code.lens.slowQueryMs', // 8.8a (code C8a) adds it to the code section
     'code.history.maxRuns', // 8.8b (code C8b) adds it to the code section
     'code.history.keepOutput',
   ]);

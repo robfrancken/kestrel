@@ -1,6 +1,7 @@
 # workbench (the code applet)
 
-Run-code design §6: PHP scratchpads, the editor, runs and their output. It is the code applet's only feature, so
+Run-code design §6: PHP scratchpads, the editor, runs and their output. Query-lens design §3, §5 and §8 (code C8a):
+the query lens, the lint, the Read-only · Dry run · Write levels and Apply. It is the code applet's only feature, so
 nothing in the applet crosses a feature boundary.
 
 ## Where it shows
@@ -16,13 +17,19 @@ the scratchpad tab, and the empty state when nothing is open. Its open tabs are 
 - `stores/scratchpads.ts`: the list for the window's Project (with `labs.projects` on) and the global ones; the
   editor's text per open scratchpad, saved 500 ms after the last edit and flushed before anything leaves it behind
   (closing or switching tabs, leaving the applet). Shared scratchpads (files in the Project folder) save only on Save.
-- `stores/runs.ts`: runs by `runId`, each tab's current run, and the last 20 finished runs per scratchpad, in memory.
-- `stores/targets.ts`: environments' targets, what a folder holds (`code.detect`), class names, the safety policy.
-- `stores/tabs.ts`: the open tabs, each with its chosen target and rollback choice.
-- `composables/target.ts`: where a tab runs and whether it rolls back, shared by the toolbar and Run.
-- `components/`: the sidebar, tab strip, toolbar (target chip, Run, Cancel, rollback), the PHP editor (CodeMirror with
-  `@codemirror/lang-php`, loaded with the first tab), the output tabs (Result tree with View as table, Dumps, Output,
-  Queries with Open in the database applet), the history menu and the target dialog.
+- `stores/runs.ts`: runs by `runId`, each tab's current run, and the last 20 finished runs per scratchpad, in memory;
+  Apply of a reviewed Dry run, and a Write the safety ladder refused for want of a dry run.
+- `stores/targets.ts`: environments' targets, what a folder holds (`code.detect`), class names, the effective policy.
+- `stores/tabs.ts`: the open tabs, each with its chosen target and level choice.
+- `composables/target.ts` and `composables/levels.ts`: where a tab runs and at which level, shared by the toolbar and
+  Run. A level choice holds only for the target it was made for.
+- `lens/`: the query lens, pure functions over a run's query events (shapes, duplicates, N+1 groups, slow queries, the
+  summary and the gutter's data), memoised per events array; `composables/lens.ts` applies the slow threshold.
+- `composables/lint.ts`: `code.lint`, 300 ms after the last edit.
+- `components/`: the sidebar, tab strip, toolbar (target chip, Run, Cancel, the level control with its help, the lint
+  count), the PHP editor (CodeMirror with `@codemirror/lang-php` and `@codemirror/lint`, and the lens gutter, loaded
+  with the first tab), the output tabs (Result tree with View as table, Dumps, Output, Queries with the lens and Open
+  in the database applet, Writes with Apply), the history menu and the target dialog.
 
 ## Commands
 
@@ -35,13 +42,14 @@ the scratchpad tab, and the empty state when nothing is open. Its open tabs are 
 | `code.pickFolder`, `code.configureTarget`                                 | —       | Run in a local folder; edit an environment's target                                  |
 | `code.closeTab`                                                           | ⌘W      | Close the shown scratchpad's tab                                                     |
 
-Settings → {applet.code}: `code.timeoutSeconds`, `code.phpBinary`.
+Settings → {applet.code}: `code.timeoutSeconds`, `code.phpBinary`, `code.lens.slowQueryMs`.
 
 ## Uses
 
-- The core: `code.*` (scratchpads, environments, run, cancel, detect, class names), `projects.get` / `projects.resolve`
-  / `projects.writeFile`, `safety.effectivePolicy`; the events `code.run.event`, `code.run.finished`,
-  `projects.changed` and `settings.changed`.
+- The core: `code.*` (scratchpads, environments, run, cancel, apply, lint, detect, class names), `projects.get` /
+  `projects.resolve` / `projects.writeFile`, `safety.effectivePolicy`; the events `code.run.event`,
+  `code.run.finished`, `projects.changed` and `settings.changed`.
 - The shell: commands, dialogs, toasts, platform (`openDirectory`), the workspace store's `activeProject` and layout.
-- Other applets only through command ids: `query.newTab` (Open in the database applet), guarded by
-  `commands.exists`. A production run's confirmation is the projects feature's `confirm` prompt.
+- Other applets only through command ids: `query.newTab` (Open in the database applet) and `shell.openInEditor` (an
+  origin chip), guarded by `commands.exists`. Approvals are the safety ladder's, through the projects feature's
+  `confirm` prompt; the workbench never draws one.
