@@ -63,4 +63,19 @@ describe('createPatchedSource', () => {
       [4, 'D'],
     ]);
   });
+
+  // The stored result still holds the rows from before the commit, so results.cell can't load these rows' values.
+  it('marks the rows a commit changed: updated and inserted ones, through later commits', () => {
+    const source = createPatchedSource(arraySource(rows()));
+    expect([0, 1, 2, 3].map((i) => source.committed(i))).toEqual([false, false, false, false]);
+    source.apply({ updated: [{ row: 2, values: [3, 'C'] }], deleted: [0], inserted: [[5, 'e']] });
+    // Now: b, C, d, e.
+    expect([0, 1, 2, 3].map((i) => source.committed(i))).toEqual([false, true, false, true]);
+    // Delete C (1); update the inserted e (3).
+    source.apply({ updated: [{ row: 3, values: [5, 'E'] }], deleted: [1], inserted: [] });
+    // Now: b, d, E.
+    expect([0, 1, 2].map((i) => source.committed(i))).toEqual([false, false, true]);
+    expect(source.committed(3)).toBe(false);
+    expect(source.committed(-1)).toBe(false);
+  });
 });

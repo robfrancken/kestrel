@@ -327,6 +327,20 @@ test('the History panel lists the seeded runs, compares them, and exports Markdo
   await expect(page.getByTestId('code.diff.result.root')).toHaveAttribute('data-kind', 'changed');
   await expect(page.getByTestId('code.diff.result.root')).toContainText(/3\s*→.*2/);
   await expect(page.getByTestId('code.diff.before')).toHaveValue(OLDER_RUN);
+  // The run pickers show their whole text (ROB-119). A select reports no overflow when it cuts its text, so compare
+  // its content box with the height of its font's glyphs.
+  for (const side of ['before', 'after'])
+    expect(
+      await page.getByTestId(`code.diff.${side}`).evaluate((select) => {
+        const style = getComputedStyle(select);
+        const context = document.createElement('canvas').getContext('2d')!;
+        context.font = style.font;
+        const metrics = context.measureText(select.textContent ?? '');
+        const glyphs = metrics.fontBoundingBoxAscent + metrics.fontBoundingBoxDescent;
+        const content = select.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+        return content >= glyphs;
+      }),
+    ).toBe(true);
   expect(await serious(page, '[data-testid="code.diff"]')).toEqual([]);
   await page.getByTestId('code.diff.close').click();
 

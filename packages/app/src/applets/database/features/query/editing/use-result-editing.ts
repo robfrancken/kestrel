@@ -383,6 +383,7 @@ function createResultEditing(ctx: FeatureContext, tabId: string, view: ResultVie
         rowIndex,
         values,
         editable: canEdit.value && !edits.state.value.deleted.has(rowIndex),
+        committed: source.value.committed(rowIndex),
         setValue: (columnKey, value) => controller.onEdit({ row: rowIndex, column: columnKey, value }),
         ...(bulk ? { bulk } : {}),
       });

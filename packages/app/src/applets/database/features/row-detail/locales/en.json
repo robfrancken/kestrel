@@ -31,6 +31,7 @@
       "large": "Large value ({size}); showing the start.",
       "load": "Load full value",
       "loadFailed": "Couldn't load the full value",
+      "rerun": "Run the query again to load the full value.",
       "pick": "Choose…",
       "default": "DEFAULT",
       "setDefault": "Set DEFAULT"

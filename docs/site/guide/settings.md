@@ -199,7 +199,7 @@ Shortcuts you've changed are marked **Custom**. They are saved with your setting
 
 ## {applet.code} {#code}
 
-<DocsScreenshot name="settings-code" alt="Settings, {applet.code} section: Run time limit (seconds) and PHP binary" caption="Settings: {applet.code}" />
+<DocsScreenshot name="settings-code" alt="Settings, {applet.code} section: Run time limit (seconds), PHP binary, Slow query threshold (ms), Runs kept per scratchpad and Keep run values" caption="Settings: {applet.code}" />
 
 | Setting                       | What it does                                                                                                                                                                                                                                                                         |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

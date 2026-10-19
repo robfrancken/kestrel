@@ -1,8 +1,15 @@
+import type { CellValue } from '@suite/contracts';
+
 import { asMockEngine } from '../fixtures/engines';
 import { defineMockHandlers } from '../runtime/define';
+import { windowValue } from '../runtime/results';
 import { summarizeStatements } from '../runtime/safety';
 import { rowChangeSql } from '../runtime/sql';
 import { applyChanges, editable } from '../runtime/tables';
+
+/** A returned row as the grid gets it: windowed like a result page, as the core does, so large values stay previews. */
+const windowed = (row: Record<string, CellValue>): Record<string, CellValue> =>
+  Object.fromEntries(Object.entries(row).map(([name, value]) => [name, windowValue(value)]));
 
 export default defineMockHandlers({
   'edits.preview': ({ ref, changes }, { mock }) => {
@@ -46,6 +53,7 @@ export default defineMockHandlers({
         error: null,
       });
     }
-    return { status: 'applied' as const, results: applied.results };
+    const results = applied.results.map((r) => ({ ...r, row: r.row && windowed(r.row) }));
+    return { status: 'applied' as const, results };
   },
 });

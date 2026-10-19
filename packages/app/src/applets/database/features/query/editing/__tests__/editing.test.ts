@@ -88,6 +88,18 @@ describe('editing a query result', () => {
     expect(editing.source.value.getRow(0)).toEqual(second);
     expect(editing.source.value.getRow(count - 1)).toEqual(['ZZ', 'Zedland']);
     expect(text(`query.result.${resultId}.edits.pending`)).toBe('');
+    // The row detail can't load an inserted row's values from the stored result: the active row says so.
+    const select = async (row: number): Promise<void> => {
+      emitFromGrid(resultId, 'selection-change', {
+        ranges: [{ rowStart: row, rowEnd: row + 1, colStart: 0, colEnd: 1 }],
+        active: { row, column: 'code' },
+      });
+      await settle();
+    };
+    await select(count - 1);
+    expect(app.shell.services.get('activeRow').get()).toMatchObject({ rowIndex: count - 1, committed: true });
+    await select(0);
+    expect(app.shell.services.get('activeRow').get()).toMatchObject({ rowIndex: 0, committed: false });
   });
 
   it('keeps the staged edits and shows the error when the commit fails', async () => {
