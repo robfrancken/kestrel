@@ -181,10 +181,37 @@ describe('the levels', () => {
     close();
   });
 
-  it('keeps rollbackUnavailable for a Dry run of plain PHP', async () => {
+  it('fails a Dry run of plain PHP closed before the code runs, in a folder and globally', async () => {
     const { core, close } = setup();
-    const { events } = await runToEnd(core, { code: DELETE, level: 'dryRun', target: BLOG });
-    expect(statusCodes(events).slice(-2)).toEqual(['status:rollbackUnavailable', 'status:complete']);
+    for (const where of [{ target: BLOG }, {}]) {
+      const { events, finished } = await runToEnd(core, { code: 'return 1;', level: 'dryRun', ...where });
+      expect(statusCodes(events)).toEqual(['status:started', 'status:rollbackUnavailable']);
+      expect(finished.outcome).toBe('failed');
+    }
+    close();
+  });
+
+  it('lets the old rollback flag run plain PHP with nothing to roll back, only outside a Project', async () => {
+    const { core, close } = setup();
+    for (const where of [{ target: BLOG }, {}]) {
+      const { events, finished } = await runToEnd(core, { code: 'return 1;', rollback: true, ...where });
+      expect(statusCodes(events)).toEqual([
+        'status:started',
+        'status:rollbackUnavailable',
+        'result',
+        'status:complete',
+      ]);
+      expect(finished.outcome).toBe('ok');
+    }
+    const project = await core.projects.create({ rootPath: BLOG.path });
+    const inBlog = await runToEnd(core, {
+      code: 'return 1;',
+      rollback: true,
+      projectId: project.id,
+      environmentKey: 'local',
+    });
+    expect(statusCodes(inBlog.events)).toEqual(['status:started', 'status:rollbackUnavailable']);
+    expect(inBlog.finished.outcome).toBe('failed');
     close();
   });
 });

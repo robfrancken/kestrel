@@ -42,6 +42,8 @@ function watch(core: CoreClient): Seen[] {
 
 const eventsOf = (seen: Seen[]): CodeRunEvent[] => seen.flatMap((s) => (s.name === 'event' ? [s.event] : []));
 const finishedOf = (seen: Seen[]) => seen.find((s) => s.name === 'finished');
+const statusesOf = (seen: Seen[]): string[] =>
+  eventsOf(seen).flatMap((e) => (e.type === 'status' ? [e.code] : []));
 
 /** Resolves once `predicate` holds, running `poll` (if any) before each check. */
 async function until(
@@ -58,17 +60,27 @@ async function until(
 
 type RunParams = Parameters<CoreClient['code']['run']>[0];
 
-/** Runs `code` in a fresh local folder and waits for code.run.finished. */
-async function run(
-  core: CoreClient,
-  code: string,
-  extra: Partial<RunParams> = { rollback: false },
-): Promise<{ runId: string; seen: Seen[] }> {
+/** Starts a run and waits for code.run.finished. */
+async function start(core: CoreClient, params: RunParams): Promise<{ runId: string; seen: Seen[] }> {
   const seen = watch(core);
-  const { runId } = await core.code.run({ code, target: { kind: 'local', path: folder() }, ...extra });
+  const { runId } = await core.code.run(params);
   await until(() => finishedOf(seen) !== undefined);
   return { runId, seen };
 }
+
+/** Where a run happens outside a Project: in a fresh local folder, and in no folder (a global run). */
+const outsideProjects = (): Array<Pick<RunParams, 'target'>> => [
+  { target: { kind: 'local', path: folder() } },
+  {},
+];
+
+/** Runs `code` in a fresh local folder and waits for code.run.finished. */
+const run = (
+  core: CoreClient,
+  code: string,
+  extra: Partial<RunParams> = { rollback: false },
+): Promise<{ runId: string; seen: Seen[] }> =>
+  start(core, { code, target: { kind: 'local', path: folder() }, ...extra });
 
 const UNTIL_C6A = { mockOnly: '8.6a' };
 const UNTIL_C6B = { mockOnly: '8.6b' };
@@ -247,6 +259,19 @@ contract('code', ({ test }) => {
     ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
   });
 
+  test('refuses a run that names both an environment and a local folder', async ({ core }) => {
+    const project = await core.projects.create({ rootPath: folder() });
+    await expect(
+      core.code.run({
+        code: 'return 1;',
+        projectId: project.id,
+        environmentKey: 'local',
+        target: { kind: 'local', path: folder() },
+        level: 'write',
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
+
   test('detects PHP and the folder, and lists class names', async ({ core }) => {
     const detected = await core.code.detect({ path: folder() });
     expect(detected).toMatchObject({ laravel: false, dockerServices: [] });
@@ -293,6 +318,52 @@ contract('code', ({ test }) => {
       expect(finishedOf(seen)?.outcome).toBe('failed');
     },
     { ...NEEDS_PHP, ...UNTIL_C6A },
+  );
+
+  // Query-lens design §5.1: a Dry run with nothing to roll back stops before the code runs, and the run fails.
+  test(
+    'fails a Dry run closed in a folder without the app’s database layer, and in a global run',
+    async ({ core }) => {
+      const code = 'echo "never";\nreturn 1;';
+      for (const where of outsideProjects()) {
+        const { seen } = await start(core, { code, level: 'dryRun', ...where });
+        expect(statusesOf(seen)).toEqual(['started', 'rollbackUnavailable']);
+        expect(eventsOf(seen).filter((e) => e.type === 'output' || e.type === 'result')).toEqual([]);
+        expect(finishedOf(seen)?.outcome).toBe('failed');
+      }
+    },
+    NEEDS_PHP,
+  );
+
+  // §5.1's one exception: the old rollback flag outside a Project, where no level asks for approval.
+  test(
+    'runs plain PHP with nothing to roll back on the old rollback flag outside a Project',
+    async ({ core }) => {
+      for (const where of outsideProjects()) {
+        const { seen } = await start(core, { code: 'return 2;', rollback: true, ...where });
+        expect(statusesOf(seen)).toEqual(['started', 'rollbackUnavailable', 'complete']);
+        expect(eventsOf(seen)).toContainEqual({ type: 'result', node: { type: 'int', value: '2' } });
+        expect(finishedOf(seen)?.outcome).toBe('ok');
+      }
+    },
+    NEEDS_PHP,
+  );
+
+  test(
+    'fails the old rollback flag closed in a Project environment without the app’s database layer',
+    async ({ core }) => {
+      const project = await core.projects.create({ rootPath: folder() });
+      const { seen } = await start(core, {
+        code: 'echo "never";',
+        projectId: project.id,
+        environmentKey: 'local',
+        rollback: true,
+      });
+      expect(statusesOf(seen)).toEqual(['started', 'rollbackUnavailable']);
+      expect(eventsOf(seen).filter((e) => e.type === 'output')).toEqual([]);
+      expect(finishedOf(seen)?.outcome).toBe('failed');
+    },
+    NEEDS_PHP,
   );
 
   // Query-lens design §3.6: older loaders and the mock send query events without the lens's facts.

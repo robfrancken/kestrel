@@ -15,6 +15,7 @@ const queries = (events: CodeRunEvent[]) => events.flatMap((e) => (e.type === 'q
 const ctx: CannedContext = {
   laravel: true,
   level: 'write',
+  rollbackOptional: false,
   failure: null,
   name: 'users',
   facts: { connection: 'sqlite', driver: 'sqlite', database: '/tmp/app.sqlite' },
