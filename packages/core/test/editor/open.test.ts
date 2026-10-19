@@ -84,11 +84,16 @@ function fakeSpawn(fail?: string): SpawnLike & { calls: Spawned[] } {
 /** Every program is approved (the approval itself is tested at the end). */
 const approved: ApproveProgram = () => Promise.resolve();
 
-/** The editors' launchers are in /usr/local/bin, and every program is approved. */
+/** Where this platform's editor launchers are, and the launcher of each name there (`.exe` on Windows). */
+const WINDOWS = process.platform === 'win32';
+const LAUNCHERS = WINDOWS ? 'C:\\Tools' : '/usr/local/bin';
+const launcher = (name: string): string => (WINDOWS ? `${LAUNCHERS}\\${name}.exe` : `${LAUNCHERS}/${name}`);
+
+/** Every editor's launcher is in LAUNCHERS, on PATH, and every program is approved. */
 const editor = {
   approve: approved,
-  env: { PATH: '/usr/local/bin' },
-  exists: (file: string) => file.startsWith('/usr/local/bin/'),
+  env: { PATH: LAUNCHERS },
+  exists: (file: string) => file === launcher((WINDOWS ? path.win32 : path.posix).parse(file).name),
 };
 
 let dir: string;
@@ -126,7 +131,7 @@ describe('openInEditor', () => {
     await openInEditor({ path: file, line: 12 }, { ...editor, store, spawn });
     expect(spawn.calls).toHaveLength(1);
     expect(spawn.calls[0]).toMatchObject({
-      command: '/usr/local/bin/code',
+      command: launcher('code'),
       args: ['-g', `${file}:12:1`],
       options: { detached: true, stdio: 'ignore', shell: false },
       unrefs: 1,
@@ -373,7 +378,7 @@ describe('openInEditor asks before the editor first runs', () => {
     await open();
     store.settings.set('shell.editorCommand', 'code --wait {path}');
     await open();
-    const asked = { windowId: 'w1', use: 'editor', name: '', program: '/usr/local/bin/code' };
+    const asked = { windowId: 'w1', use: 'editor', name: '', program: launcher('code') };
     expect(main.programs).toEqual([
       { ...asked, args: ['code -g {path}:{line}:{column}'] },
       { ...asked, args: ['code --wait {path}'] },
@@ -411,6 +416,31 @@ describe('openInEditor asks before the editor first runs', () => {
     );
     expect(main.programs.map((use) => use.program)).toEqual(['C:\\Tools\\code.cmd']);
     expect(spawn.calls[0]?.command).toBe('C:\\Windows\\system32\\cmd.exe');
+  });
+
+  // Looking a UNC or device path up opens an SMB connection (and hands it the user's NTLM hash) before the box, and an
+  // imported settings file can set the editor command: on Windows a program named by a path must be a drive path.
+  it.each([
+    ['a UNC path', '\\\\attacker\\share\\code.exe'],
+    ['a forward-slash UNC path', '//attacker/share/code.exe'],
+    ['a device path', '\\\\.\\pipe\\code'],
+    ['a long path', '\\\\?\\C:\\Tools\\code.exe'],
+    ['a path rooted without a drive', '\\Tools\\code.exe'],
+    ['a relative path', 'Tools\\code.exe'],
+    ['a drive-relative path', 'C:code.exe'],
+  ])('refuses %s as the Windows editor program before looking it up', async (_what, program) => {
+    const exists = vi.fn(() => true);
+    const approve = vi.fn(approved);
+    const spawn = fakeSpawn();
+    store.settings.set('shell.editorCommand', `${program} {path}`);
+    const error = await openInEditor(
+      { path: path.join(root, 'app', 'User.php') },
+      { approve, store, spawn, platform: 'win32', env: { PATH: 'C:\\Tools' }, exists },
+    ).catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: 'TOOL_NOT_FOUND' });
+    expect(exists).not.toHaveBeenCalled();
+    expect(approve).not.toHaveBeenCalled();
+    expect(spawn.calls).toEqual([]);
   });
 
   it('refuses a program it cannot find, without asking or starting anything', async () => {

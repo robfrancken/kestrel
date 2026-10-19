@@ -9,7 +9,7 @@ import { suiteError } from '@suite/contracts';
 import type { ApproveProgram } from '../programs/approve';
 import type { AppStore } from '../store/types';
 import { resolveInside } from '../util/inside-root';
-import { isAbsoluteProgram } from '../util/which';
+import { hasSeparator, isAbsoluteProgram } from '../util/which';
 import { editorArgv, editorNotSet, posixProgram, windowsLaunch, type Launch } from './argv';
 
 // app.openInEditor (suite principles §5.3, shell.openInEditor's core side): opens a file in the user's editor command.
@@ -161,6 +161,9 @@ export async function openInEditor(params: OpenInEditorParams, deps: EditorDeps)
   const file = await resolveEditorPath(params, deps.store, platform);
   const argv = editorArgv(template, { path: file, line: params.line ?? 1, column: params.column ?? 1 });
   const [program = '', ...args] = argv;
+  // A program named by a path must be absolute (on Windows a drive path): looking up any other, a UNC or device path
+  // above all, would reach the network before the box, and an imported settings file can set the command.
+  if (hasSeparator(program, platform) && !isAbsoluteProgram(program, platform)) throw notStarted(program);
   const lookup = { env: deps.env ?? process.env, exists: deps.exists ?? isFile };
   let launch: Launch;
   if (platform === 'win32') launch = windowsLaunch(argv, lookup);

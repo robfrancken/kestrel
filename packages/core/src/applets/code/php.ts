@@ -6,7 +6,7 @@ import { suiteError } from '@suite/contracts';
 
 import type { ApproveProgram } from '#core/programs/approve';
 import { realFileSystem, type ToolFileSystem } from '#core/transfer/tools/detect';
-import { isAbsoluteProgram, which } from '#core/util/which';
+import { configuredProgram, programPath, which } from '#core/util/which';
 
 // Run-code design §3.3: the local php binary. The code.phpBinary setting wins; '' detects: PATH, then Herd, Homebrew
 // and /usr/bin/php. Detection only asks a binary for its version (`php -r 'echo PHP_VERSION;'`). ROB-121: the setting
@@ -67,16 +67,16 @@ const phpNotFound = (message: string) =>
   suiteError('TOOL_NOT_FOUND', message, { hint: 'Check the PHP binary setting, or clear it to detect PHP.' });
 
 /**
- * The setting's absolute path: as configured (links not resolved), or a bare name found on PATH as the pre-connect
- * command finds its program. TOOL_NOT_FOUND for a relative path, or one that names no file.
+ * The setting's absolute path: as configured (links not resolved), or a bare name found as the pre-connect command
+ * finds its program, on PATH's absolute folders and then the install folders a GUI app's PATH misses. TOOL_NOT_FOUND
+ * for a relative path, or one that names no file.
  */
 function configuredPhp(setting: string, search: PhpSearch): string {
-  const flavour = search.platform === 'win32' ? path.win32 : path.posix;
-  const file = isAbsoluteProgram(setting, search.platform)
-    ? flavour.resolve(setting)
-    : which(setting, { pathEnv: search.pathEnv, platform: search.platform, fs: search.fs });
-  if (file === null || !isAbsoluteProgram(file, search.platform) || !search.fs.isFile(file))
-    throw phpNotFound('The php binary in Settings could not be found');
+  const { platform, fs } = search;
+  const file =
+    configuredProgram(setting, platform) ??
+    which(setting, { pathEnv: programPath(search.pathEnv, platform, search.home), platform, fs });
+  if (file === null || !fs.isFile(file)) throw phpNotFound('The php binary in Settings could not be found');
   return file;
 }
 

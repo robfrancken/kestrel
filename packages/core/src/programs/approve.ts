@@ -2,9 +2,9 @@ import { createHash } from 'node:crypto';
 
 import { suiteError, type MainMethods, type SuiteErrorException } from '@suite/contracts';
 
-import { askOnce, REVIEW_LIMIT, type Refusal } from '#core/runtime/pre-connect/confirm';
 import type { MainClient } from '#core/services';
 import type { AppStore } from '#core/store/types';
+import { askOnce, REVIEW_LIMIT, type Refusal } from './ask-once';
 
 // ROB-121: a program the user configured (a transfer tool in transfer.toolPaths, code.phpBinary, shell.editorCommand)
 // runs only after the user approved it in main's "Run a program?" box, the first time and after every change. Settings

@@ -10,14 +10,19 @@ import {
   type PreConnectCommand,
 } from '@suite/contracts';
 
-import { isAbsoluteProgram as isAbsolute, which, type ToolFileSystem } from '#core/util/which';
+import {
+  hasSeparator,
+  isAbsoluteProgram as isAbsolute,
+  programPath,
+  which,
+  type ToolFileSystem,
+} from '#core/util/which';
+
+export { GUI_EXTRA_DIRS } from '#core/util/which';
 
 // Database 1.x §7.1, §7.4 rows 6–7, §7.5 and amendment 2: a connection's pre-connect command, checked when it is saved
 // and resolved into exactly what runs. No shell is ever involved: the program is found here, each argument is one argv
 // entry, and only the four placeholders are replaced. Windows batch files are refused (they need cmd.exe).
-
-/** Install folders a GUI app's PATH misses on macOS and Linux; searched after PATH and appended to the child's. */
-export const GUI_EXTRA_DIRS = (home: string) => ['/opt/homebrew/bin', '/usr/local/bin', `${home}/.local/bin`];
 
 export type PreConnectProblemReason =
   | 'required'
@@ -59,10 +64,6 @@ const PROGRAM_EXTENSIONS = ['.exe', '.com'];
  */
 const isNetworkPath = (file: string, platform: NodeJS.Platform): boolean =>
   platform === 'win32' && /^[\\/]{2}/.test(file);
-
-/** Bare names carry no separator; on Windows `:` counts (`C:aws` is drive-relative). */
-const hasSeparator = (name: string, platform: NodeJS.Platform): boolean =>
-  platform === 'win32' ? /[\\/:]/.test(name) : name.includes('/');
 
 function commandProblem(text: string, platform: NodeJS.Platform): PreConnectProblemReason | null {
   if (text === '') return 'required';
@@ -230,13 +231,8 @@ export function buildInvocation(
       data: { phase: 'preConnect', field: 'preConnect.cwd' },
     });
 
-  // §7.5: tools spawn helpers, so the child's PATH gets the extra folders too. Only absolute folders: a relative
-  // (or Windows drive-relative) one would find programs in whatever folder the child or its helpers run in.
-  const delimiter = windows ? ';' : ':';
-  const dirs = [...(deps.pathEnv ?? '').split(delimiter), ...(windows ? [] : GUI_EXTRA_DIRS(deps.home))]
-    .map((dir) => (windows ? dir.replace(/^"(.*)"$/, '$1') : dir)) // Windows allows quoted entries
-    .filter((dir) => isAbsolute(dir, deps.platform));
-  const pathEnv = [...new Set(dirs)].join(delimiter);
+  // §7.5: tools spawn helpers, so the child's PATH gets the extra folders too (absolute folders only).
+  const pathEnv = programPath(deps.pathEnv, deps.platform, deps.home);
 
   const program = resolveProgram(command.command, deps, pathEnv);
 

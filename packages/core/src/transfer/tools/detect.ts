@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import type { EngineId } from '@suite/contracts';
 
-import { isAbsoluteProgram, realFileSystem, which, type ToolFileSystem } from '#core/util/which';
+import { configuredProgram, realFileSystem, which, type ToolFileSystem } from '#core/util/which';
 
 export { realFileSystem, type ToolFileSystem };
 
@@ -96,12 +96,9 @@ export function commonLocations(
  * device path (never looked at), falls back to PATH and the install folders. Null when the tool is nowhere to be found.
  */
 export function findTool(name: string, search: ToolSearch): { file: string; configured: boolean } | null {
-  const setting = search.toolPaths[name];
-  if (setting && isAbsoluteProgram(setting, search.platform)) {
-    // As configured, links not resolved: the approval holds when an upgrade repoints them.
-    const file = (search.platform === 'win32' ? path.win32 : path.posix).resolve(setting);
-    if (search.fs.isFile(file)) return { file, configured: true };
-  }
+  // As configured, links not resolved: the approval holds when an upgrade repoints them.
+  const file = configuredProgram(search.toolPaths[name] ?? '', search.platform);
+  if (file !== null && search.fs.isFile(file)) return { file, configured: true };
   const found = which(name, {
     pathEnv: search.pathEnv,
     platform: search.platform,

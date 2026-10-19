@@ -110,6 +110,23 @@ describe('findPhp', () => {
     expect(approve.asked.map((use) => use.program)).toEqual(['/usr/local/bin/php']);
   });
 
+  // An app started from the Finder gets launchd's PATH: the bare name is found where pre-connect finds its program.
+  it("finds a bare name in the install folders a GUI app's PATH misses, never in a relative PATH folder", async () => {
+    const approve = approving();
+    const run = () => Promise.resolve('8.4.0');
+    const finder = search('darwin', ['/opt/homebrew/bin/php'], '/usr/bin:/bin');
+    expect(await findPhp('php', approve, { run, search: finder })).toEqual({
+      binary: '/opt/homebrew/bin/php',
+      version: '8.4.0',
+    });
+    const relative = search('linux', ['bin/php', '/usr/bin/php'], 'bin:/usr/bin');
+    expect(await findPhp('php', approve, { run, search: relative })).toEqual({
+      binary: '/usr/bin/php',
+      version: '8.4.0',
+    });
+    expect(approve.asked.map((use) => use.program)).toEqual(['/opt/homebrew/bin/php', '/usr/bin/php']);
+  });
+
   it('rejects TOOL_NOT_FOUND without asking for a setting that names no file, or a relative path', async () => {
     const run = vi.fn(() => Promise.resolve('8.2.0'));
     const files = search('linux', ['bin/php', 'php'], 'bin');
