@@ -44,16 +44,18 @@ export interface ExportUnit {
   feed(job: JobHandle, sink: RowSink): Promise<void>;
 }
 
-/** Runs one read statement on the job's session, handing its rows to `sink`. */
+/** Runs one read statement on the job's session, written by `sqlFor` with its dialect, handing its rows to `sink`. */
 async function stream(
   services: CoreServices,
   connectionId: string,
   database: string | null,
-  sql: string,
+  sqlFor: (dialect: Dialect) => string,
   job: JobHandle,
   sink: RowSink,
 ): Promise<void> {
   const session = await jobSession(services, connectionId, job, database);
+  // A table's SELECT writes its filters' literals as this session reads them (ROB-96).
+  const sql = sqlFor(session.dialect());
   const release = closeSessionOnAbort(services, connectionId, job);
   // The driver reports the columns synchronously; they go to the sink with the first rows (or after the last
   // statement, for no rows), so no sink promise is ever left unawaited. A sink failure is rethrown as itself, not as
@@ -104,15 +106,23 @@ function tableUnit(
   ref: ObjectRef,
   source: { filters: FilterGroup | null; sort: SortSpec[] },
 ): ExportUnit {
-  const sql = services.connections
-    .dialect(ref.connectionId)
-    .select({ ref, columns: null, filters: source.filters, sort: source.sort, limit: NO_LIMIT, offset: 0 });
+  const select = (dialect: Dialect): string =>
+    dialect.select({
+      ref,
+      columns: null,
+      filters: source.filters,
+      sort: source.sort,
+      limit: NO_LIMIT,
+      offset: 0,
+    });
+  // Built now so a bad filter fails before the job starts; the job writes it again for its own session.
+  select(services.connections.dialect(ref.connectionId));
   return {
     connectionId: ref.connectionId,
     tableName: ref.name,
     total: null,
     ddl: () => runtimeInternals(services).schema.ddl(ref),
-    feed: (job, sink) => stream(services, ref.connectionId, ref.database, sql, job, sink),
+    feed: (job, sink) => stream(services, ref.connectionId, ref.database, select, job, sink),
   };
 }
 
@@ -139,7 +149,7 @@ export async function resolveSource(services: CoreServices, source: ExportSource
           tableName: 'result',
           total: null,
           ddl: () => Promise.resolve(null),
-          feed: (job, sink) => stream(services, connectionId, database, sql, job, sink),
+          feed: (job, sink) => stream(services, connectionId, database, () => sql, job, sink),
         },
       ];
     }

@@ -79,7 +79,7 @@ async function reselect(
   ref: ObjectRef,
   key: Record<string, CellValue>,
 ): Promise<Record<string, CellValue> | null> {
-  const dialect = deps.connections.dialect(ref.connectionId);
+  const dialect = session.dialect();
   const sql = dialect.select({ ref, columns: null, filters: keyFilter(key), sort: [], limit: 1, offset: 0 });
   await deps.safety.check({
     connectionId: ref.connectionId,

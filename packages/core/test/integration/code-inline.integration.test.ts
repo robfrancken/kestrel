@@ -19,8 +19,8 @@ import { liveDatabase, server } from './live';
 
 // Query-lens design §4.6 "Integration": a captured query's Laravel bindings inlined through each engine's open
 // connection, then explained through query.run with options.explain, on Postgres 18, MySQL 8.4, MariaDB 11.8 and
-// SQLite. MySQL's NO_BACKSLASH_ESCAPES is covered by the unit tests (inline.test.ts): the driver reads sql_mode when
-// it connects, before startup SQL could change it, so a test connection can't turn it on for the dialect.
+// SQLite. MySQL's NO_BACKSLASH_ESCAPES comes from the connection's startup SQL: the dialect reads the session's
+// sql_mode after it ran (ROB-96).
 
 type Engine = 'postgres' | 'mysql' | 'mariadb' | 'sqlite';
 
@@ -150,3 +150,49 @@ describe.each(TARGETS)('inline and explain on %s', (service, engine) => {
     }
   });
 });
+
+describe.each(['mysql84', 'mariadb118'])(
+  'inline with NO_BACKSLASH_ESCAPES from startup SQL on %s',
+  (service) => {
+    it('writes a backslash as the session reads it', async () => {
+      const live = await liveDatabase(server(service));
+      cleanups.push(live.cleanup);
+      await live.runtime.connections.close('db', windowA);
+      const config = live.store.connections.get('db');
+      if (!config) throw new Error('no connection db');
+      live.store.connections.save({
+        ...config,
+        startupSql: "SET SESSION sql_mode = 'STRICT_ALL_TABLES,NO_BACKSLASH_ESCAPES'",
+      });
+      await live.runtime.connections.open('db', windowA);
+      const services = {
+        connections: live.runtime.connections,
+        logger: silentLogger,
+      } as unknown as CoreServices;
+      const inline = handlers['code.queries.inline'] as (
+        params: unknown,
+        ctx: unknown,
+      ) => Promise<CodeInlineResult>;
+
+      const value = 'C:\\temp\\x';
+      const result = await inline(
+        { connectionId: 'db', sql: 'select ? as v', bindings: [value] },
+        { services, origin: windowA, signal: new AbortController().signal },
+      );
+      expect(result).toMatchObject({ inlined: true, sql: "select 'C:\\temp\\x' as v" });
+      const rows: unknown[][] = [];
+      const tab = await live.internals.connections.session('db', 'tab:t1');
+      await tab.execute(result.sql, {
+        origin: 'editor',
+        signal: new AbortController().signal,
+        batchSize: 100,
+        onColumns: () => undefined,
+        onRows: (batch) => {
+          rows.push(...batch);
+          return Promise.resolve();
+        },
+      });
+      expect(rows).toEqual([[value]]);
+    });
+  },
+);

@@ -10,7 +10,8 @@ import { structureSql, type StructureContext } from './structure';
 import { typeCatalog } from './types';
 
 // The MySQL and MariaDB dialect (spec 02 §7.5, WP 1.2 item 10). `noBackslashEscapes` is the session's
-// NO_BACKSLASH_ESCAPES at connect; `version` is ServerInfo.versionNumber (major × 10000 + minor × 100 + patch).
+// NO_BACKSLASH_ESCAPES as it last read it (at connect, and after a statement that may change sql_mode); `version` is
+// ServerInfo.versionNumber (major × 10000 + minor × 100 + patch).
 
 export interface MysqlDialectOptions {
   flavor: Flavor;

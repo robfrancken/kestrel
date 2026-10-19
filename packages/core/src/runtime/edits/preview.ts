@@ -11,7 +11,7 @@ import {
 
 import type { EditsDeps } from './index';
 import { keyColumns } from '../table/key';
-import { summaries } from '../table/statements';
+import { browseSession, summaries } from '../table/statements';
 
 export interface GeneratedEdits {
   structure: TableStructure;
@@ -54,7 +54,8 @@ export async function generate(
         hint: 'Add a primary key to the table to edit it.',
       },
     );
-  const dialect = connections.dialect(ref.connectionId);
+  // Written for the session they run on, as it reads literals (ROB-96).
+  const dialect = (await browseSession(connections, ref)).dialect();
   const returning = connections.ready(ref.connectionId).capabilities?.returning ?? 'none';
   const statements = dialect.rowChanges({
     ref,

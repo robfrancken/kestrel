@@ -11,12 +11,14 @@ import {
   type SessionState,
 } from '@suite/contracts';
 import type {
+  Dialect,
   DriverSession,
   ExecuteOptions,
   ExecuteResult,
   IntrospectionStatement,
   IntrospectOptions,
   Introspector,
+  ServerInfo,
 } from '@suite/driver-api';
 
 import type { EventBus, InternalSessionKey, ManagedSession } from '../services';
@@ -36,6 +38,8 @@ export interface ManagedSessionDeps {
    * session opener, so it runs the startup SQL again (database 1.x §7.3).
    */
   connect(): Promise<DriverSession>;
+  /** The engine's dialect for a driver session's server facts (DriverDescriptor.createDialect). */
+  createDialect(server: ServerInfo): Dialect;
   events: EventBus;
   now?: () => number;
   /** Whether the session should be read-only now (the connection's effective level); checked before each statement. */
@@ -113,6 +117,8 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
   let readOnly = deps.initialReadOnly ?? deps.readOnly?.() ?? false;
   /** The mode the current driver was connected with (a SQLite file opened read-only can't be switched back). */
   let openedReadOnly = readOnly;
+  /** The dialect of the server facts it was built from; see `dialect()`. */
+  let built: { server: ServerInfo; dialect: Dialect } | null = null;
 
   const record = (entry: Omit<ConsoleEntry, 'id' | 'connectionId' | 'sessionKey'>): void =>
     events.broadcast('console.entry', { id: randomUUID(), connectionId, sessionKey: key, ...entry });
@@ -284,6 +290,13 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
 
     execute(sql, opts) {
       return enqueue(() => run(sql, opts));
+    },
+
+    dialect() {
+      // A driver reads its facts again when a statement may have changed them, and a reconnect brings new ones.
+      const server = driver.server;
+      if (built?.server !== server) built = { server, dialect: deps.createDialect(server) };
+      return built.dialect;
     },
 
     introspect(label, run) {
