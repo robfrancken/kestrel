@@ -102,13 +102,51 @@ async function seedProject(core: CoreClient, dataDir: string): Promise<{ root: s
   return { root, projectId: project.id };
 }
 
+/** Puts Linus back as the fixture seeds him, should an Apply have deleted him (the image keeps its database). */
+const RESTORE_LINUS =
+  "if (! User::where('email', 'linus@example.test')->exists()) User::forceCreate(['id' => 3, 'name' => 'Linus', " +
+  "'email' => 'linus@example.test', 'status' => 'banned']); return User::count();";
+
+/**
+ * Restores Linus through the core, not the UI, so a test that failed with a dialog open can't leave php-app's database
+ * short a user for the next run. A Write in the local environment asks nothing.
+ */
+async function restoreLinus(core: CoreClient, projectId: string): Promise<void> {
+  const outcomes = new Map<string, string>();
+  const results = new Map<string, unknown>();
+  const offs = [
+    core.on('code.run.finished', ({ runId, outcome }) => outcomes.set(runId, outcome)),
+    core.on('code.run.event', ({ runId, event }) => {
+      if (event.type === 'result') results.set(runId, event.node);
+    }),
+  ];
+  try {
+    const { runId } = await core.code.run({
+      code: RESTORE_LINUS,
+      projectId,
+      environmentKey: 'local',
+      level: 'write',
+    });
+    await expect.poll(() => outcomes.get(runId), { timeout: 60_000 }).toBe('ok');
+    expect(results.get(runId)).toEqual({ type: 'int', value: '3' });
+  } finally {
+    for (const off of offs) off();
+  }
+}
+
+/** Each test's Project, seeded with php-app's users as the fixture has them. */
+let project: { root: string; projectId: string };
+test.beforeEach(async ({ core, dataDir }) => {
+  project = await seedProject(core, dataDir);
+  await restoreLinus(core, project.projectId);
+});
+
 test('runs code on a Project environment, asks and dry-runs in production, cancels, and shares a scratchpad', async ({
   page,
   core,
-  dataDir,
 }) => {
   test.setTimeout(240_000);
-  const { root, projectId } = await seedProject(core, dataDir);
+  const { root, projectId } = project;
   await reloadApp(page);
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId(`projects.picker.project.${projectId}`).click();
@@ -169,14 +207,9 @@ test('runs code on a Project environment, asks and dry-runs in production, cance
   await expect(code.sharedItem('scratchpad-1.php')).toBeVisible();
 });
 
-/** Puts Linus back as the fixture seeds him, should an Apply below have deleted him (the image keeps its database). */
-const RESTORE_LINUS =
-  "if (! User::where('email', 'linus@example.test')->exists()) User::forceCreate(['id' => 3, 'name' => 'Linus', " +
-  "'email' => 'linus@example.test', 'status' => 'banned']); return User::count();";
-
-test('the query lens and graded safety on the fixture app', async ({ page, core, dataDir }) => {
+test('the query lens and graded safety on the fixture app', async ({ page, core }) => {
   test.setTimeout(300_000);
-  const { projectId } = await seedProject(core, dataDir);
+  const { projectId } = project;
   await reloadApp(page);
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId(`projects.picker.project.${projectId}`).click();
@@ -187,10 +220,6 @@ test('the query lens and graded safety on the fixture app', async ({ page, core,
   await code.newScratchpad();
   await expect(code.targetChip).toContainText('Local');
   await expect(code.level('write')).toHaveAttribute('data-state', 'on');
-  await code.type(RESTORE_LINUS);
-  await code.runWithKeys();
-  await code.finished('Done');
-  await expect(code.result).toHaveText('3');
 
   // §1: the N+1 run's summary, its group row and the gutter marker on line 1.
   await code.type('User::all()->each(fn ($u) => $u->posts->count());');
@@ -255,10 +284,6 @@ test('the query lens and graded safety on the fixture app', async ({ page, core,
     await expect(page.getByTestId('projects.confirm')).toHaveCount(0);
     await expect(page.getByTestId('code.status')).toHaveText(before ?? '');
   } finally {
-    await code.target('local');
-    await code.type(RESTORE_LINUS);
-    await code.runWithKeys();
-    await code.finished('Done');
-    await expect(code.result).toHaveText('3');
+    await restoreLinus(core, projectId);
   }
 });
