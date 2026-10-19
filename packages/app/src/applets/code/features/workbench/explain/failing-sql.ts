@@ -6,17 +6,22 @@ import { dialectForDriver } from '../lens';
 // the marker in the database applet's tab. Best effort: each database names the place its own way (Postgres a line
 // and a caret, MySQL and MariaDB the text from the error on, SQLite the token it stopped at, and all of them the name
 // of an unknown table or column), and a place that can't be found in the statement gives no marker rather than a
-// wrong one.
+// wrong one. The message is the run's own text, so it is read in linear time and only its first MESSAGE_LIMIT
+// characters, which hold every driver's place.
 
 /** libpq's error position: `LINE n: ` and that line as Postgres received it, then a caret under the error. */
 const CARET = /^(LINE (\d+): )(.*)\n( *)\^/m;
+/** How much of a message is read: the driver's own text, a place included, comes well within it. */
+const MESSAGE_LIMIT = 4096;
 /**
- * MySQL's and MariaDB's syntax error: the statement from the error on, cut at about 80 characters. Greedy, as the
- * text can hold quotes of its own.
+ * MySQL's and MariaDB's syntax error, ` near '<text>' at line <n>`: the statement from the error on, cut at about 80
+ * characters. The text can hold quotes of its own, so it runs to the last `' at line`.
  */
-const NEAR = / near '([\s\S]*)' at line (\d+)/;
-/** SQLite's syntax error: the token it stopped at. */
-const SQLITE_NEAR = /near "([\s\S]+?)": syntax error/;
+const NEAR_START = " near '";
+const NEAR_END = "' at line ";
+/** SQLite's syntax error, `near "<token>": syntax error`: the token it stopped at. */
+const SQLITE_START = 'near "';
+const SQLITE_END = '": syntax error';
 /** The unknown-object errors, which say which name is wrong; MySQL's table comes as `db.name`. */
 const MYSQL_UNKNOWN = [/Table '([^']+)' doesn't exist/, /Unknown column '([^']+)' in /];
 const SQLITE_UNKNOWN = [/no such table: (\S+)/, /no such column: (\S+)/];
@@ -41,12 +46,12 @@ export function failingSqlPosition(input: {
     case 'postgres':
       return caretPosition(message, sql);
     case 'mysql':
-    case 'mariadb':
-      return NEAR.test(message)
-        ? nearPosition(message, sql)
-        : namePosition(message, sql, dialect, MYSQL_UNKNOWN);
+    case 'mariadb': {
+      const near = nearText(message);
+      return near ? nearPosition(near, sql) : namePosition(message, sql, dialect, MYSQL_UNKNOWN);
+    }
     case 'sqlite': {
-      const token = SQLITE_NEAR.exec(message)?.[1];
+      const token = sqliteToken(message);
       return token ? wordPosition(sql, dialect, token) : namePosition(message, sql, dialect, SQLITE_UNKNOWN);
     }
     case 'generic':
@@ -55,12 +60,34 @@ export function failingSqlPosition(input: {
 }
 
 /**
- * The driver's message without Laravel's `(Connection: …, SQL: …)` tail: the tail's SQL has the values inlined, and
- * a value can hold anything, a fake place included.
+ * The driver's message, at most MESSAGE_LIMIT characters of it, without Laravel's tail: ` (Connection: …, SQL: …)`
+ * from Laravel 10, ` (SQL: …)` before. The tail's SQL has the values inlined, and a value can hold anything, a fake
+ * place included.
  */
 function withoutTail(message: string): string {
-  const at = message.indexOf(' (Connection: ');
-  return at < 0 ? message : message.slice(0, at);
+  const head = message.slice(0, MESSAGE_LIMIT);
+  const cuts = [head.indexOf(' (Connection: '), head.indexOf(' (SQL: ')].filter((at) => at >= 0);
+  return cuts.length === 0 ? head : head.slice(0, Math.min(...cuts));
+}
+
+/** MySQL's near text and line, found with indexOf (a pattern would backtrack over each ` near '` in turn). */
+function nearText(message: string): { text: string; line: number } | null {
+  const start = message.indexOf(NEAR_START);
+  const end = message.lastIndexOf(NEAR_END);
+  if (start < 0 || end < start + NEAR_START.length) return null;
+  const line = /^\d+/.exec(message.slice(end + NEAR_END.length))?.[0];
+  return line === undefined
+    ? null
+    : { text: message.slice(start + NEAR_START.length, end), line: Number(line) };
+}
+
+/** SQLite's token: between the `near "` closest before the first `": syntax error` and that end. */
+function sqliteToken(message: string): string | null {
+  const end = message.indexOf(SQLITE_END);
+  const start = end < 0 ? -1 : message.lastIndexOf(SQLITE_START, end);
+  return start < 0 || end <= start + SQLITE_START.length
+    ? null
+    : message.slice(start + SQLITE_START.length, end);
 }
 
 /** Postgres: the caret's column on line n, mapped from the text Postgres received back to `sql`. */
@@ -123,20 +150,24 @@ function pdoRewrites(sql: string): Map<number, { length: number; text: string }>
 
 /**
  * MySQL and MariaDB: the near text, searched for from the start of its line. The server often received the values
- * inlined where `sql` has `?`, so shorter prefixes of the text are tried too, down to its first word. An empty near
- * text means the statement ended too soon.
+ * inlined where `sql` has `?`, so the longest prefix of the text that is there wins, down to its first word. A prefix
+ * that is there means every shorter one is too, so the longest is found by halving. An empty near text means the
+ * statement ended too soon.
  */
-function nearPosition(message: string, sql: string): number | null {
-  const [, near = '', line = ''] = NEAR.exec(message) ?? [];
-  if (near === '') return Math.min(sql.trimEnd().length + 1, sql.length);
-  const start = lineRange(sql, Number(line))?.start;
+function nearPosition(near: { text: string; line: number }, sql: string): number | null {
+  if (near.text === '') return Math.min(sql.trimEnd().length + 1, sql.length);
+  const start = lineRange(sql, near.line)?.start;
   if (start === undefined) return null;
-  const shortest = /^\s*\S+/.exec(near)?.[0].length ?? near.length;
-  for (let length = near.length; length >= shortest; length--) {
-    const at = sql.indexOf(near.slice(0, length), start);
-    if (at >= 0) return at;
+  const found = (length: number): number => sql.indexOf(near.text.slice(0, length), start);
+  let low = /^\s*\S+/.exec(near.text)?.[0].length ?? near.text.length;
+  if (found(low) < 0) return null;
+  let high = near.text.length;
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (found(middle) >= 0) low = middle;
+    else high = middle - 1;
   }
-  return null;
+  return found(low);
 }
 
 /** An unknown table or column one of `patterns` names: the name (without its schema) as a word in `sql`. */
@@ -160,8 +191,12 @@ function wordPosition(sql: string, dialect: SqlDialect, word: string): number | 
   const quoted = tokenize(sql, dialect).filter(
     (token) => token.type === 'string' || token.type === 'comment',
   );
+  // Matches and tokens both come in order, so one pass over each finds the token a match falls in.
+  let next = 0;
   for (const match of sql.matchAll(pattern)) {
-    if (!quoted.some((token) => token.start < match.index && match.index < token.end)) return match.index;
+    while (next < quoted.length && quoted[next]!.end <= match.index) next++;
+    const token = quoted[next];
+    if (!(token && token.start < match.index && match.index < token.end)) return match.index;
   }
   return null;
 }

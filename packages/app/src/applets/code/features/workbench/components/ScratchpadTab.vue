@@ -74,6 +74,16 @@ watch(
   },
 );
 const finishedRunId = computed(() => (current.value?.finished ? current.value.runId : null));
+// A stored run shown here that was just deleted goes, and the latest run shows again.
+watch(
+  () => history.removals,
+  async () => {
+    const shown = viewed.value;
+    if (!shown) return;
+    const still = await history.get(shown.record.runId).catch(() => null);
+    if (!still && viewed.value === shown) viewed.value = null;
+  },
+);
 
 async function view(runId: string): Promise<void> {
   const stored = await attempt('code.history.error.load', () => history.get(runId));

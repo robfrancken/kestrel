@@ -1,3 +1,4 @@
+import type { EnvironmentTag } from '@suite/contracts';
 import { defineStore } from 'pinia';
 import { shallowRef } from 'vue';
 
@@ -15,8 +16,11 @@ export interface ConnectionPickerRequest {
   driver: string;
   /** The run's environment by name; null outside a Project. */
   environment: string | null;
-  /** "Link to <Project> · <environment>", ticked by default; null when the picker can't link. */
-  linkTo: { project: string; environment: string } | null;
+  /**
+   * "Link to <Project> · <environment>", and the environment's tag: ticked by default only for a connection with the
+   * same tag. Null when the picker can't link.
+   */
+  linkTo: { project: string; environment: string; tag: EnvironmentTag } | null;
 }
 
 /** The user's choice; `link` asks for the connection to be linked to the run's environment first. */

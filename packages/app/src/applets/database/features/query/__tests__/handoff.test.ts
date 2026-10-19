@@ -97,7 +97,7 @@ describe('database.openSqlWithPlan', () => {
     expect(byTestId('query.handoff.banner')).toBeNull();
   });
 
-  it('prefers query.explainVisual when it is registered', async () => {
+  it('prefers query.explainVisual when it is registered, asking for the plan alone', async () => {
     const visual: unknown[] = [];
     app = await mount([
       { id: 'query.explainVisual', title: 'query.category', run: (args) => void visual.push(args) },
@@ -107,7 +107,7 @@ describe('database.openSqlWithPlan', () => {
     await controller(tabId);
     (await waitFor('query.handoff.showPlan')).click();
     await until(() => visual.length > 0);
-    expect(visual).toEqual([{ tabId }]);
+    expect(visual).toEqual([{ tabId, analyze: false }]);
     expect(runs).toEqual([]);
   });
 

@@ -21,6 +21,8 @@ export interface ConnectionOption {
   name: string;
   engine: EngineId;
   database: string | null;
+  /** Its environment tag, which the picker shows, and which decides whether linking it is offered as a matter of course. */
+  environment: EnvironmentTag;
   /** A SQLite connection's file, which the picker shows: a server's database file is only reachable through a copy. */
   file: string | null;
   /** Its database (a SQLite connection's file) is the one the query ran on. */
@@ -46,6 +48,7 @@ function option(config: ConnectionConfig, database: string | null | undefined): 
     name: config.name,
     engine: config.engine,
     database: config.database,
+    environment: config.environment,
     file: config.engine === 'sqlite' ? config.file : null,
     matchesDatabase: database != null && own === database,
   };

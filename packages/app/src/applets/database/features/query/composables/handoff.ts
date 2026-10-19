@@ -66,14 +66,16 @@ export function closeHandoff(tab: QueryTab): void {
 }
 
 /**
- * Show plan: the dialect's plan-only explain of the tab's statement, through query.run (WP 5.9's visual plan once it is
- * registered). Closes the banner first, so it runs once.
+ * Show plan: the dialect's plan-only explain of the tab's statement, through query.run. WP 5.9's visual plan, once it
+ * is registered, is asked for without ANALYZE in so many words, as ANALYZE runs the statement. Closes the banner first,
+ * so it runs once.
  */
 export async function showPlan(tab: QueryTab): Promise<void> {
   const { ctx } = tab.deps;
   closeHandoff(tab);
-  const command = ctx.commands.exists('query.explainVisual') ? 'query.explainVisual' : 'query.explain';
-  await ctx.commands.execute(command, { tabId: tab.id });
+  if (ctx.commands.exists('query.explainVisual'))
+    await ctx.commands.execute('query.explainVisual', { tabId: tab.id, analyze: false });
+  else await ctx.commands.execute('query.explain', { tabId: tab.id });
 }
 
 /** database.openSqlWithPlan and database.openSqlAtError. Not in the palette: they need their arguments. */

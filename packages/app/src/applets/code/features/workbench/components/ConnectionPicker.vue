@@ -15,13 +15,16 @@ import {
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import { useShell } from '#app/shell/use-shell';
 import { useWorkbenchUiStore } from '../stores/ui';
 
 // The connection picker (query-lens design §4.2): which connection a captured query opens on in the database applet.
 // It lists the environment's several linked connections, or saved connections of a fitting engine and why there's no
-// link to use. A ticked Link to <Project> · <environment> links the choice before the hand-off goes on. With nothing to
-// list it says so and offers the database applet's New connection.
+// link to use. Each row shows its connection's environment tag. A ticked Link to <Project> · <environment> links the
+// choice before the hand-off goes on; it starts ticked only when the connection's tag is the environment's, and with a
+// warning naming both otherwise, so one Continue can't quietly link a production database to a local environment
+// (amended after the #94 review). With nothing to list it says so and offers the database applet's New connection.
 const NEW_CONNECTION = 'connections.new';
 const { t } = useI18n();
 const shell = useShell();
@@ -29,10 +32,21 @@ const ui = useWorkbenchUiStore();
 
 const request = computed(() => ui.connectionPicker?.request ?? null);
 const chosen = shallowRef('');
-const link = shallowRef(true);
+const link = shallowRef(false);
+const selected = computed(() => request.value?.options.find((o) => o.connectionId === chosen.value) ?? null);
+/** The chosen connection's tag isn't the environment's: linking it is the user's explicit choice. */
+const mismatch = computed(() => {
+  const linkTo = request.value?.linkTo;
+  return linkTo && selected.value && selected.value.environment !== linkTo.tag
+    ? { connection: selected.value.environment, environment: linkTo.tag }
+    : null;
+});
 watch(request, (shown) => {
   chosen.value = shown?.options[0]?.connectionId ?? '';
-  link.value = true;
+});
+// Each choice starts from its own default: ticked when the tags match.
+watch([request, chosen], () => {
+  link.value = request.value?.linkTo != null && selected.value !== null && mismatch.value === null;
 });
 
 const title = computed(() =>
@@ -97,7 +111,10 @@ function newConnection(): void {
               class="mt-0.5"
               :data-testid="`code.picker.option.${option.connectionId}`"
             />
-            <CommonLabel :for="`code-picker-${option.connectionId}`" class="grid min-w-0 gap-0.5 font-normal">
+            <CommonLabel
+              :for="`code-picker-${option.connectionId}`"
+              class="grid min-w-0 flex-1 gap-0.5 font-normal"
+            >
               <span class="text-text truncate">{{ option.name }}</span>
               <span class="text-text-3 truncate font-mono text-xs">{{
                 option.file ?? option.database ?? t('code.picker.noDatabase')
@@ -106,6 +123,7 @@ function newConnection(): void {
                 t('code.picker.matches')
               }}</span>
             </CommonLabel>
+            <EnvironmentBadge :environment="option.environment" class="shrink-0" />
           </div>
         </CommonRadioGroup>
         <div v-if="request.linkTo && request.options.length > 0" class="flex items-center gap-2 text-sm">
@@ -122,6 +140,20 @@ function newConnection(): void {
             })
           }}</CommonLabel>
         </div>
+        <p
+          v-if="request.linkTo && mismatch"
+          class="bg-warning-soft text-text rounded-sm px-2 py-1.5 text-xs"
+          role="status"
+          data-testid="code.picker.tagWarning"
+        >
+          {{
+            t('code.picker.tagMismatch', {
+              connection: t(`shell.environment.${mismatch.connection}`),
+              environment: request.linkTo.environment,
+              tag: t(`shell.environment.${mismatch.environment}`),
+            })
+          }}
+        </p>
       </template>
       <CommonDialogFooter>
         <CommonButton variant="outline" data-testid="code.picker.cancel" @click="answer(null)">{{
