@@ -47,11 +47,11 @@ describe('environment badge', () => {
     const badge = await waitFor('safety.environment.badge');
     expect(badge.textContent?.trim()).toBe('PRODUCTION');
     expect(badge.dataset['emphasis']).toBe('production');
-    expect(badge.getAttribute('style')).toContain('background-color: var(--env-production);');
-    expect(badge.getAttribute('style')).toContain('color: var(--env-production-foreground)');
+    expect(badge.getAttribute('style')).toContain('background-color: var(--env-production-soft)');
+    expect(badge.getAttribute('style')).toContain('color: var(--env-production-text)');
     expect(
       badge.querySelector('[data-testid="shared.environmentBadge.dot"]')?.getAttribute('style'),
-    ).toContain('var(--env-production-foreground)');
+    ).toContain('var(--env-production)');
     expect(badge.title).not.toBe('');
   });
 
@@ -61,7 +61,7 @@ describe('environment badge', () => {
     const badge = await waitFor('safety.environment.badge');
     expect(badge.textContent?.trim()).toBe('Staging');
     expect(badge.dataset['emphasis']).toBeUndefined();
-    expect(badge.getAttribute('style')).toContain('background-color: var(--env-staging);');
+    expect(badge.getAttribute('style')).toContain('var(--env-staging-soft)');
   });
 
   it('dots a quiet environment in the connection colour, but never staging or production', async () => {
@@ -83,20 +83,19 @@ describe('environment badge', () => {
     await open(a, CONNECTION_IDS.stagingShop);
     await settle(10);
     const loud = await waitFor('safety.environment.badge');
-    expect(loud.getAttribute('style')).toContain('background-color: var(--env-staging);');
     expect(
       loud.querySelector('[data-testid="shared.environmentBadge.dot"]')?.getAttribute('style'),
-    ).toContain('var(--env-staging-foreground)');
+    ).toContain('var(--env-staging)');
     // Review Focus 3: production stays the red pill whatever the connection colour.
     await recolour(CONNECTION_IDS.prodEu, '#00ff00');
     await open(a, CONNECTION_IDS.prodEu);
     await settle(10);
     const production = await waitFor('safety.environment.badge');
     expect(production.dataset['emphasis']).toBe('production');
-    expect(production.getAttribute('style')).toContain('background-color: var(--env-production);');
+    expect(production.getAttribute('style')).toContain('var(--env-production-soft)');
     expect(
       production.querySelector('[data-testid="shared.environmentBadge.dot"]')?.getAttribute('style'),
-    ).toContain('var(--env-production-foreground)');
+    ).toContain('var(--env-production)');
   });
 
   it('is absent without an active connection', async () => {

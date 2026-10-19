@@ -245,12 +245,14 @@ test(
     const violet = pagesFor(page).safety;
     await expect.poll(() => violet.lineColor()).toBe('rgb(124, 58, 237)');
     await expect(violet.titleBar).toHaveCSS('background-color', await violet.tintOf('#7c3aed'));
-    // Staging's pill is always filled in the staging tokens (amber); the connection's violet stays on the line and
-    // the tint.
-    await expect(violet.badge).toHaveCSS('background-color', await violet.cssColor('var(--env-staging)'));
+    // Staging's pill is always in the staging tokens (amber); the connection's violet stays on the line and the tint.
+    await expect(violet.badge).toHaveCSS(
+      'background-color',
+      await violet.cssColor('var(--env-staging-soft)'),
+    );
     await expect(violet.badge.getByTestId('shared.environmentBadge.dot')).toHaveCSS(
       'background-color',
-      await violet.cssColor('var(--env-staging-foreground)'),
+      await violet.cssColor('var(--env-staging)'),
     );
 
     // Development is quiet: no line, no tint, and each window keeps its own cue.
