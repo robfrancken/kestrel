@@ -49,6 +49,7 @@ const core = startCore({
     dataDir: args.dataDir,
     tempDir: path.join(tmpdir(), `suite-${process.pid}`),
     logsDir: path.join(args.dataDir, 'logs'),
+    appDirs: args.appDirs,
   },
 });
 

@@ -1,10 +1,6 @@
-import { suiteError } from '@suite/contracts';
-
 import { defineMockHandlers } from '#mock-core/runtime/define';
+import { lint } from '../lint';
 
-// code.lint (query-lens design §5.6). Owner: C7 (WP 8.7); rejects with UNSUPPORTED until then.
-const notYet = (): never => {
-  throw suiteError('UNSUPPORTED', 'The mock core gets code.lint in WP 8.7');
-};
+// code.lint (query-lens design §5.6): advisory findings for the editor; a finding never blocks a run by itself.
 
-export default defineMockHandlers({ 'code.lint': notYet });
+export default defineMockHandlers({ 'code.lint': ({ code }) => lint(code) });

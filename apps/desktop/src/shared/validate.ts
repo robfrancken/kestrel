@@ -13,6 +13,7 @@ const MAX_MENU_JSON = 512 * 1024;
 export type FileFilter = { name: string; extensions: string[] };
 export interface OpenFileOptions {
   title?: string;
+  defaultPath?: string;
   filters?: FileFilter[];
   multiple?: boolean;
 }
@@ -53,6 +54,16 @@ export function filePath(value: unknown, what = 'path'): string {
   return path;
 }
 
+/**
+ * An absolute path in a form some OS uses: POSIX `/…`, a drive `C:\…` or `C:/…`, or UNC `\\server\…`. A regex,
+ * because the sandboxed preload can't load `node:path`.
+ */
+export function absolutePath(value: unknown, what = 'path'): string {
+  const path = filePath(value, what);
+  if (!/^(\/|[A-Za-z]:[\\/]|\\\\[^\\])/.test(path)) fail(`${what} must be an absolute path`);
+  return path;
+}
+
 export function url(value: unknown): string {
   return text(value, 'url', MAX_URL);
 }
@@ -89,10 +100,11 @@ function defined<T extends object>(value: T): T {
 }
 
 export function openFileOptions(value: unknown): OpenFileOptions {
-  const o = options(value, ['title', 'filters', 'multiple'], 'openFile options');
+  const o = options(value, ['title', 'defaultPath', 'filters', 'multiple'], 'openFile options');
   if (o['multiple'] !== undefined && typeof o['multiple'] !== 'boolean') fail('multiple must be a boolean');
   return defined({
     title: optionalText(o['title'], 'title'),
+    defaultPath: o['defaultPath'] === undefined ? undefined : absolutePath(o['defaultPath'], 'defaultPath'),
     filters: filters(o['filters']),
     multiple: o['multiple'],
   });

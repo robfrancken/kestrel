@@ -1,9 +1,11 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { expect, launchForTest, test } from '../fixtures/app';
+import { collectAfterClose, videoDir } from '../fixtures/artifacts';
 
 // A failing spec leaves a trace, a video, screenshots and the app's logs (WP 2.9 acceptance criterion 2). The first
 // test fails on purpose and runs only with E2E_SELFTEST_FAIL=1; the second runs it in a child Playwright and reads
@@ -90,4 +92,33 @@ test('an app that fails to start still has its logs attached', async ({ dataDir 
   const failingLaunch = (): Promise<never> => Promise.reject(new Error('The app did not start.'));
   await expect(launchForTest(dataDir, testInfo, failingLaunch)).rejects.toThrow('The app did not start.');
   expect(testInfo.attachments.map((attachment) => attachment.name)).toContain('log: main.log');
+});
+
+// Stands in for Playwright finishing a killed app's video: creates files in the folder (argv[1]) for half a second,
+// and stops early once the folder is gone.
+const VIDEO_WRITER = `
+const { writeFileSync } = require('node:fs');
+const path = require('node:path');
+const end = Date.now() + 500;
+let count = 0;
+try {
+  writeFileSync(path.join(process.argv[1], count++ + '.webm'), '');
+  process.stdout.write('writing\\n');
+  while (Date.now() < end) writeFileSync(path.join(process.argv[1], count++ + '.webm'), '');
+} catch {}
+`;
+
+test("a passing test's videos are removed while one is still being written", async ({
+  dataDir,
+}, testInfo) => {
+  const videos = videoDir(testInfo);
+  mkdirSync(videos, { recursive: true });
+  const writer = spawn(process.execPath, ['-e', VIDEO_WRITER, videos], {
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  const exited = once(writer, 'exit');
+  await once(writer.stdout, 'data');
+  await collectAfterClose(dataDir, testInfo);
+  await exited;
+  expect(existsSync(videos)).toBe(false);
 });
