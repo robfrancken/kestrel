@@ -812,7 +812,8 @@ final class Statement
             if ($token === ['punct', '('] && $words === []) {
                 continue;
             }
-            $words[] = [$token[0], $token[0] === 'word' ? \strtoupper($token[1]) : $token[1]];
+            // Quoted names read like words: SET "transaction_read_only", PRAGMA "query_only".
+            $words[] = $token[0] === 'word' || $token[0] === 'ident' ? ['word', \strtoupper($token[1])] : $token;
         }
         $first = $words[0][0] ?? null;
         if ($first !== 'word') {
@@ -843,6 +844,12 @@ final class Statement
                     return 'SET DEFAULT ROLE';
                 }
                 return self::blockedSet($words);
+            case 'RESET':
+                // Postgres: back to the server's default, which may be read-write.
+                if (!$mysql && ($word(1) === 'ALL' || \in_array($word(1), self::SET_VARIABLES, true))) {
+                    return 'RESET ' . $word(1);
+                }
+                break;
             case 'PRAGMA':
                 $name = $word(1) !== null && ($words[2][1] ?? null) === '.' ? $word(3) : $word(1);
                 return $name === 'QUERY_ONLY' ? 'PRAGMA QUERY_ONLY' : null;

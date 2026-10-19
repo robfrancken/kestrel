@@ -246,6 +246,20 @@ describe.skipIf(!phpPresent)('the loader levels', () => {
     expect(actual).toEqual(expected);
   });
 
+  it('reads quoted names like words, and refuses resetting the read-only settings on Postgres', async () => {
+    const { actual, expected } = await blocked([
+      ['SET "transaction_read_only" = off', 'pgsql', 'SET TRANSACTION_READ_ONLY'],
+      ['SET SESSION "default_transaction_read_only" TO off', 'pgsql', 'SET SESSION DEFAULT_TRANSACTION_READ_ONLY'],
+      ['SET @@session.`autocommit` = 1', 'mysql', 'SET AUTOCOMMIT'],
+      ['PRAGMA "query_only" = 0', 'sqlite', 'PRAGMA QUERY_ONLY'],
+      ['RESET transaction_read_only', 'pgsql', 'RESET TRANSACTION_READ_ONLY'],
+      ['RESET ALL', 'pgsql', 'RESET ALL'],
+      ['SET "search_path" = "transaction_read_only"', 'pgsql', null],
+      ['RESET search_path', 'pgsql', null],
+    ]);
+    expect(actual).toEqual(expected);
+  });
+
   it('refuses a COMMIT after another statement in one SQL text, so nothing commits', async () => {
     const root = await fixtureCopy();
     const run = await runScript('DB::unprepared("DELETE FROM users WHERE id = 3; COMMIT;");', {
