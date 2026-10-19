@@ -31,9 +31,14 @@ export const MIN_COLUMN_WIDTH = 40;
 
 export function layoutColumns(
   columns: readonly GridColumn[],
-  options: { defaultWidth?: number; state?: ColumnState } = {},
+  options: {
+    defaultWidth?: number;
+    state?: ColumnState;
+    /** The width the columns fill when they're narrower: the viewport's, less the row-number gutter. */
+    fillWidth?: number;
+  } = {},
 ): ColumnLayout {
-  const { defaultWidth = DEFAULT_COLUMN_WIDTH, state = {} } = options;
+  const { defaultWidth = DEFAULT_COLUMN_WIDTH, state = {}, fillWidth = 0 } = options;
   let ordered = columns;
   if (state.order?.length) {
     const rank = new Map(state.order.map((key, i) => [key, i]));
@@ -45,10 +50,12 @@ export function layoutColumns(
   }
   const indexes = new Map(columns.map((column, i) => [column, i]));
   const layout: ColumnLayout = { pinned: [], scrolling: [], pinnedWidth: 0, scrollingWidth: 0 };
+  const stretchable: LaidColumn[] = [];
   for (const column of ordered) {
     const hidden = state.hidden ? state.hidden.has(column.key) : column.hidden;
     if (hidden) continue;
-    const width = Math.max(MIN_COLUMN_WIDTH, state.widths?.[column.key] ?? column.width ?? defaultWidth);
+    const own = state.widths?.[column.key] ?? column.width;
+    const width = Math.max(MIN_COLUMN_WIDTH, own ?? defaultWidth);
     const laid = { key: column.key, column, index: indexes.get(column) ?? -1, width };
     if (state.pinned ? state.pinned.has(column.key) : column.pinned) {
       layout.pinned.push(laid);
@@ -56,7 +63,24 @@ export function layoutColumns(
     } else {
       layout.scrolling.push(laid);
       layout.scrollingWidth += width;
+      if (own === undefined) stretchable.push(laid);
     }
   }
+  fill(layout, stretchable, fillWidth);
   return layout;
+}
+
+/**
+ * Shares the width the columns leave empty among the scrolling columns with no width of their own (none the
+ * user chose, none from the owner), so the last column ends at the viewport's edge. They all start at the default
+ * width, so an even share keeps them equal. Fill widths are layout only: the grid never emits them, so the
+ * owner saves only the widths the user chose. Columns that already fill the width are left as they are.
+ */
+function fill(layout: ColumnLayout, stretchable: readonly LaidColumn[], fillWidth: number): void {
+  const spare = Math.floor(fillWidth - layout.pinnedWidth - layout.scrollingWidth);
+  if (spare <= 0 || !stretchable.length) return;
+  const share = Math.floor(spare / stretchable.length);
+  const remainder = spare % stretchable.length;
+  stretchable.forEach((laid, i) => (laid.width += share + (i < remainder ? 1 : 0)));
+  layout.scrollingWidth += spare;
 }
