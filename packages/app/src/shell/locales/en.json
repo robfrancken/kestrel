@@ -116,7 +116,11 @@
       "newConnection": "New connection",
       "age": {
         "now": "Just now",
-        "yesterday": "Yesterday"
+        "yesterday": "Yesterday",
+        "inSentence": {
+          "now": "just now",
+          "yesterday": "yesterday"
+        }
       },
       "welcome": {
         "title": "Welcome to {brand}",

@@ -177,6 +177,18 @@ describe('Jump back in', () => {
     expect(card).toMatch(/Opened \d+ minutes ago/);
   });
 
+  it('says "just now" and "yesterday" as part of the sentence', async () => {
+    app = await mountConnections();
+    const now = Date.now();
+    const config = (id: string) => app?.mock.state.connections.get(id) as ConnectionConfig;
+    config(stagingShop).lastUsedAt = new Date(now).toISOString();
+    config(devMaria).lastUsedAt = new Date(now - 30 * 3_600_000).toISOString();
+    await app.shell.connections.refresh(app.shell.core.client);
+    await settle();
+    expect(text(`connections.recent.card.${stagingShop}`)).toContain('Opened just now');
+    expect(text(`connections.recent.card.${devMaria}`)).toContain('Opened yesterday');
+  });
+
   it('never shows more than four', async () => {
     app = await mountConnections();
     const core = app.shell.core.client;
