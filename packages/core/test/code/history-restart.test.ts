@@ -54,7 +54,10 @@ describe('code run history across a restart', () => {
       outcome: null,
       php: null,
       writes: null,
+      rolledBack: false,
+      protectionLost: false,
       previewHash: null,
+      applied: false,
     } satisfies RunRecord;
     first.records.started(record);
     first.records.event(record, { type: 'output', stream: 'stdout', text: '1' });

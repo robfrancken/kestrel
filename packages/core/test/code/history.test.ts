@@ -156,7 +156,10 @@ function record(extra: Partial<RunRecord> = {}): RunRecord {
     outcome: null,
     php: null,
     writes: null,
+    rolledBack: false,
+    protectionLost: false,
     previewHash: null,
+    applied: false,
     ...extra,
   };
 }

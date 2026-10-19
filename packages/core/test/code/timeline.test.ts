@@ -85,7 +85,10 @@ function run(
     outcome: null,
     php: null,
     writes: null,
+    rolledBack: false,
+    protectionLost: false,
     previewHash: null,
+    applied: false,
     ...extra,
   };
   records.started(record);
