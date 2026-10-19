@@ -468,8 +468,18 @@ contract('code', ({ test }) => {
       });
   });
 
-  test('exports a run as Markdown', async ({ core, target }) => {
+  test('exports a run as Markdown to the path chosen in the save dialog', async ({
+    core,
+    target,
+    chooseFiles,
+  }) => {
     const file = path.join(folder(), 'run.md');
+    if (target === 'core')
+      await expect(core.code.exportMarkdown({ path: file, markdown: '# Run\n' })).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { reason: 'notChosen' },
+      });
+    await chooseFiles([file], 'write');
     expect(await core.code.exportMarkdown({ path: file, markdown: '# Run\n' })).toBeNull();
     if (target === 'core') expect(readFileSync(file, 'utf8')).toBe('# Run\n');
   });

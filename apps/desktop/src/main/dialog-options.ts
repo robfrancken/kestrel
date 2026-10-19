@@ -1,3 +1,5 @@
+import path from 'node:path';
+
 import type { OpenDialogOptions } from 'electron';
 
 import type { FileGrantAccess } from '../shared/handshake';
@@ -68,6 +70,74 @@ export function dialogGrants(
   if (sql.length > 0) grants.push({ access: 'sql', paths: sql });
   if (request.grant === true && paths.length > 0) grants.push({ access: GRANT_OF[kind], paths: [...paths] });
   return grants;
+}
+
+/** The longest file name the dialogs are given; most file systems allow 255. */
+const FILE_NAME_MAX = 255;
+
+/** Names Windows keeps for devices, also with an extension (`NUL.csv`); the core's export file names avoid them too. */
+const WINDOWS_DEVICE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\s*\..*)?$/i;
+
+/**
+ * A file name from a renderer's `defaultPath`: its last segment by either separator, with no format characters (bidi
+ * controls can disguise an extension: `report<RLO>vsc.exe` shows as `reportexe.csv`), no characters Windows refuses or
+ * control characters, no leading dots (no hidden dotfile) or trailing dots and spaces, a Windows device name prefixed
+ * with `_`, and at most FILE_NAME_MAX UTF-16 code units, never half a surrogate pair. Null when nothing is left.
+ */
+export function cleanFileName(value: string | undefined): string | null {
+  const name = (value?.split(/[\\/]/).pop() ?? '').replace(/\p{Cf}/gu, '').replace(/[<>:"|?*\p{Cc}]/gu, '_');
+  const trimmed = name.replace(/^[.\s]+/, '').replace(/[.\s]+$/, '');
+  const safe = WINDOWS_DEVICE.test(trimmed) ? `_${trimmed}` : trimmed;
+  const cut = safe.slice(0, FILE_NAME_MAX);
+  const clean = (/[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut).replace(/[.\s]+$/, '');
+  return clean === '' ? null : clean;
+}
+
+/**
+ * Where a dialog opens (review of #102). A dialog that grants never takes a folder from the renderer, which could aim it
+ * at ~/Library/LaunchAgents or preselect ~/.ssh/id_ed25519 for one Enter press: a save dialog keeps a clean file name
+ * from `defaultPath`, and every granting dialog opens in the folder the last one returned (`lastFolder`), or where the
+ * system chooses. Dialogs that grant nothing (the SQL file dialogs: a tab's folder) open where they ask.
+ */
+export function dialogDefaultPath(
+  request: { defaultPath?: string; grant?: boolean },
+  kind: keyof typeof GRANT_OF,
+  lastFolder: string | null,
+): string | undefined {
+  if (request.grant !== true) return request.defaultPath;
+  const name = kind === 'save' ? cleanFileName(request.defaultPath) : null;
+  if (name === null) return lastFolder ?? undefined;
+  return lastFolder === null ? name : path.join(lastFolder, name);
+}
+
+/**
+ * Where granting dialogs open until one returned a folder (review of #106): one main picks, the user's Documents, or
+ * home where that is missing. Never where the system remembers, which a dialog the page aimed may have set.
+ */
+export function grantStartFolder(
+  documents: () => string,
+  home: string,
+  exists: (folder: string) => boolean,
+): string {
+  try {
+    const folder = documents();
+    if (folder !== '' && exists(folder)) return folder;
+  } catch {
+    // No Documents folder on this system.
+  }
+  return home;
+}
+
+/** The folder a granting dialog's result leaves for the next one: the folder chosen, or the chosen file's. */
+export function lastGrantedFolder(
+  request: { grant?: boolean },
+  kind: keyof typeof GRANT_OF,
+  paths: readonly string[],
+  previous: string | null,
+): string | null {
+  const [first] = paths;
+  if (request.grant !== true || first === undefined) return previous;
+  return kind === 'directory' ? first : path.dirname(first);
 }
 
 export function openResult(result: { canceled: boolean; filePaths: string[] }): string[] | null {

@@ -145,6 +145,22 @@ describe('transfer.* paths', () => {
     await expect(exportTable(at('exports', 'one.csv'))).rejects.toMatchObject(notChosen);
   });
 
+  it("never replaces a file in the folder chosen for several tables, but replaces the save dialog's file", async () => {
+    mkdirSync(at('project'));
+    writeFileSync(at('project', 'people.csv'), 'mine\n');
+    writeFileSync(at('out.csv'), 'old\n');
+    await pathGrantsOf(t.core.services).grant('folder', [at('project')]);
+    await pathGrantsOf(t.core.services).grant('write', [at('out.csv')]);
+    const several = await exportTables(at('project'));
+    expect(await t.finished(several.jobId)).toMatchObject({ status: 'ok' });
+    expect(readFileSync(at('project', 'people.csv'), 'utf8')).toBe('mine\n');
+    expect(readFileSync(at('project', 'people-2.csv'), 'utf8')).toContain('Ada');
+    // The save dialog asked the user about replacing the file.
+    const single = await exportTable(at('out.csv'));
+    expect(await t.finished(single.jobId)).toMatchObject({ status: 'ok' });
+    expect(readFileSync(at('out.csv'), 'utf8')).toContain('Ada');
+  });
+
   it('backs up to the path chosen in the save dialog', async () => {
     await pathGrantsOf(t.core.services).grant('write', [at('new.db')]);
     const { jobId } = await t.client.transfer.backup({ ...conn, filePath: at('new.db'), options: BACKUP });

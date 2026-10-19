@@ -1,5 +1,4 @@
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { expect, reloadApp, test } from '../fixtures/app';
@@ -15,6 +14,7 @@ import {
   openSaved,
   openSqlite,
   stubFileDialogs,
+  userFolder,
 } from './helpers';
 
 // The SQL editor and query workspace (00 §4 SQL-1…14, SQL-16, SQL-17). SQL-15, editable query results, is WP 3.1's
@@ -501,21 +501,6 @@ test.describe('a second window', () => {
   });
 });
 
-/** A folder outside the app's own folders (which the core refuses, <tmp>/suite-* among them), removed after the test. */
-function sqlFolder(): string {
-  const folder = realpathSync(mkdtempSync(path.join(tmpdir(), 'e2e-sql-files-')));
-  test
-    .info()
-    .attach('sql folder', { body: folder })
-    .catch(() => undefined);
-  cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
-  return folder;
-}
-const cleanups: (() => void)[] = [];
-test.afterEach(() => {
-  for (const cleanup of cleanups.splice(0)) cleanup();
-});
-
 const BOM = Buffer.from([0xef, 0xbb, 0xbf]);
 
 test(
@@ -524,7 +509,7 @@ test(
   async ({ page, app, core, dataDir }) => {
     await openSqlite(page, core, dataDir);
     const { shell } = pagesFor(page);
-    const folder = sqlFolder();
+    const folder = userFolder();
     const file = path.join(folder, 'orders.sql');
     writeFileSync(file, Buffer.concat([BOM, Buffer.from('SELECT 1 AS one;\r\nSELECT 0;')]));
 
@@ -585,7 +570,7 @@ test(
   { tag: ['@SQL-17'] },
   async ({ dataDir }) => {
     const appDir = path.join(dataDir, 'app');
-    const folder = sqlFolder();
+    const folder = userFolder();
     const file = path.join(folder, 'monthly.sql');
     writeFileSync(file, 'SELECT 1 AS saved;\n');
     let running = await launchWith(appDir);

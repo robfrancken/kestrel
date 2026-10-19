@@ -1,3 +1,4 @@
+import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 
 import type { ExportFormat, ExportOptions, ExportSource } from '@suite/contracts';
@@ -5,7 +6,7 @@ import type { Dialect } from '@suite/driver-api';
 
 import type { CoreServices, JobHandle, OriginPort } from '#core/services';
 import { ensureOpen, plural, portableDialect, throwIfCancelled } from '../common';
-import { requireFolder } from '../io';
+import { ioError, requireFolder } from '../io';
 import { mysqlScriptFrame } from './mysql';
 import { resolveSource, type ExportUnit } from './sources';
 import { createExportFormatter, createTempFileWriter, EXTENSIONS } from './writer';
@@ -33,15 +34,17 @@ function fileSafe(name: string): string {
 
 /**
  * One file name per table for a several-table export: the table's name, the schema added when two tables share a
- * name, then a counter, so no file replaces another.
+ * name, then a counter, so no file replaces another or one of the folder's `existing` files, in any case (review of
+ * #102: the folder is one the user chose to create files in, and the renderer names the tables).
  */
 export function exportFileNames(
   refs: { schema: string | null; name: string }[],
   extension: string,
+  existing: Iterable<string> = [],
 ): string[] {
   const counts = new Map<string, number>();
   for (const ref of refs) counts.set(ref.name, (counts.get(ref.name) ?? 0) + 1);
-  const used = new Set<string>();
+  const used = new Set([...existing].map((name) => name.toLowerCase()));
   return refs.map((ref, i) => {
     const qualified =
       i > 0 && (counts.get(ref.name) ?? 0) > 1 && ref.schema ? `${ref.schema}.${ref.name}` : ref.name;
@@ -83,7 +86,8 @@ async function exportUnit(
 ): Promise<number> {
   const nl = params.options.lineEnding === 'crlf' ? '\r\n' : '\n';
   const frame = scriptFrame(dialect, nl);
-  const writer = await createTempFileWriter(filePath);
+  // A save dialog's file asked the user about replacing it; a several-table export only creates files.
+  const writer = await createTempFileWriter(filePath, { replace: params.source.kind !== 'tables' });
   let rows = 0;
   try {
     let formatter: ReturnType<typeof createExportFormatter> | null = null;
@@ -151,7 +155,13 @@ export async function startExport(
   );
   const targets =
     source.kind === 'tables'
-      ? exportFileNames(source.refs, EXTENSIONS[params.format]).map((name) => path.join(filePath, name))
+      ? exportFileNames(
+          source.refs,
+          EXTENSIONS[params.format],
+          await readdir(filePath).catch((error: unknown) => {
+            throw ioError(error, `Listing the folder ${filePath}`);
+          }),
+        ).map((name) => path.join(filePath, name))
       : [filePath];
   const known = units.map((u) => u.total);
   const total = known.every((t) => t !== null) ? known.reduce<number>((a, b) => a + (b ?? 0), 0) : null;

@@ -62,6 +62,8 @@ export async function saveMarkdown(runId: string, scratchpadName: string, t: Tra
         title,
         defaultPath: built.fileName,
         filters: [{ name: ctx.i18n.t('code.history.markdownFilter'), extensions: ['md'] }],
+        // The core writes only the path picked here.
+        grant: true,
       })
     : ((
         await ctx.dialogs.prompt({
