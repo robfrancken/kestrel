@@ -1,6 +1,6 @@
 # The window
 
-Every applet shares one window. The title bar runs across the top, the applet rail down the left, the status bar along the bottom, and the applet you're in fills the middle.
+Every applet shares one window. The title bar runs across the top and the applet rail down the left, to the bottom of the window. The applet you're in fills the rest, with the status bar along its bottom.
 
 <DocsScreenshot name="window" alt="The window on a production connection: the title bar with the shop Project, the Production environment and a breadcrumb, the applet rail, the object tree, a table tab and the status bar with a red PRODUCTION badge" caption="The window" />
 
@@ -12,7 +12,7 @@ From left to right:
 - **The breadcrumb**, in the middle: where you are. In {applet.database} it reads the applet, then the open connection, then the active tab, such as **{applet.database} / prod-eu / orders**. On Home it shows {brand}'s name. In a narrow window each part shortens before anything else does; point at it to see the whole path.
 - **Search or run a command**, on the right, opens the [command palette](./command-palette.md). Its shortcut is shown in the field: <kbd>⌘K</kbd> on macOS, <kbd>Ctrl+K</kbd> on Windows and Linux.
 
-On a **staging** or **production** environment, the title bar is washed in the environment's colour and a thin line in that colour runs across the top of the window, so you can't miss where you are. Production is always red. Local, development and testing environments get no wash.
+On a **staging** or **production** environment, the whole title bar is tinted in the environment's colour and a solid line in that colour runs along the top of the window, so you can't miss where you are. Production is always red. On staging, a connection's own colour, when it has one, takes the place of the environment's. Local, development and testing environments get no tint and no line.
 
 On macOS, drag the title bar to move the window; its empty space is the window's handle. On Windows and Linux it sits under the system's own title bar.
 
@@ -57,14 +57,14 @@ Drag the edge of the sidebar or a panel to resize it. {brand} remembers the size
 
 ## The status bar
 
-The bar along the bottom of the window shows the state of what you're working on. Its items appear only when they apply:
+The bar along the bottom of the applet, to the right of the rail, shows the state of what you're working on. Its items appear only when they apply:
 
-| Item                      | Where | What it shows                                                                                                                                                                                      |
-| ------------------------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **The environment badge** | Left  | The open connection's environment, in its colour, or in the connection's own colour if it has one. On production it's always red and reads **PRODUCTION**. Point at it for the environment's name. |
-| **The safe mode level**   | Left  | A lock and the connection's safe mode level, such as **Confirm writes**. Click it to change the level for this connection. See [Safe mode](../database/safety.md).                                 |
-| **Jobs**                  | Right | How many imports, exports or backups are running. Click it for the **Jobs** panel. It's hidden while nothing runs.                                                                                 |
-| **Notifications**         | Right | A bell, with the number of notifications you haven't read. Click it for the list (see below).                                                                                                      |
+| Item                      | Where | What it shows                                                                                                                                                                                                                                                                                      |
+| ------------------------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **The environment badge** | Left  | The open connection's environment. On staging and production it's outlined in the environment's colour, with a ringed dot; on production it's always red and reads **PRODUCTION**. On the others its dot takes the connection's own colour, if it has one. Point at it for the environment's name. |
+| **The safe mode level**   | Left  | A lock and the connection's safe mode level, such as **Confirm writes**. Click it to change the level for this connection. See [Safe mode](../database/safety.md).                                                                                                                                 |
+| **Jobs**                  | Right | How many imports, exports or backups are running. Click it for the **Jobs** panel. It's hidden while nothing runs.                                                                                                                                                                                 |
+| **Notifications**         | Right | A bell, with the number of notifications you haven't read. Click it for the list (see below).                                                                                                                                                                                                      |
 
 The environment badge and the safe mode level belong to {applet.database} and show while a connection is open there.
 
