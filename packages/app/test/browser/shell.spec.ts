@@ -1,7 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 
 import {
-  cssColor,
   expectArrowKeysKeepHighlightInView,
   leaveHome,
   type MockApp,
@@ -10,7 +9,7 @@ import {
   runFromPalette,
   test,
 } from './_harness';
-import { openConnection, openSqlite, openTable, PROD_EU } from './a11y/screens';
+import { openSqlite, openTable } from './a11y/screens';
 
 // WP 0.4 acceptance criterion 11: mock mode loads, the palette opens and runs a command, and the theme switches.
 // Light and dark screenshots go to test-results/, which CI uploads.
@@ -145,54 +144,6 @@ test('title bar at 1280 px: the search field shows its text and the palette shor
     'no-drag',
   );
 });
-
-for (const [theme, kind] of [
-  ['graphite', 'dark'],
-  ['graphite-light', 'light'],
-] as const) {
-  for (const shape of ['crisp', 'soft'] as const) {
-    test(`environment cues and the palette (${theme}, ${shape})`, async ({ page }, testInfo) => {
-      await page.setViewportSize({ width: 1280, height: 800 });
-      await page.emulateMedia({ colorScheme: kind, reducedMotion: 'reduce' });
-      const pick = kind === 'dark' ? 'appearance.darkTheme' : 'appearance.lightTheme';
-      await openApp(page, app, {
-        settings: { 'appearance.theme': kind, [pick]: theme, 'appearance.shape': shape },
-      });
-      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-
-      // Production: the red hairline, the wash behind the title bar and the production pill.
-      await openConnection(page, 'prod-eu', PROD_EU);
-      const hairline = page.getByTestId('shell.envCue.hairline');
-      const red = await cssColor(page, 'var(--env-production)');
-      await expect.poll(() => hairline.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain(red);
-      expect(await hairline.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none');
-      const bar = page.getByTestId('shell.titlebar');
-      expect(await bar.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('radial-gradient');
-      await expect(page.getByTestId('shared.environmentBadge.production').first()).toBeVisible();
-      await expect(page.getByTestId('shell.inset')).toBeVisible();
-      await page.screenshot({ path: testInfo.outputPath(`production-${theme}-${shape}.png`) });
-
-      // The palette names the window's environment; the highlighted command is flat.
-      await openPalette(page);
-      await expect(page.getByTestId('shell.palette.scope')).toContainText('prod-eu · Production');
-      const selected = page.locator(
-        '[data-testid="shell.palette.list"] [role="option"][aria-selected="true"]',
-      );
-      expect(await selected.evaluate((el) => getComputedStyle(el).boxShadow)).toContain('inset');
-      await expect(page.getByTestId('shell.palette.hint.run')).toBeVisible();
-      await page.screenshot({ path: testInfo.outputPath(`palette-${theme}-${shape}.png`) });
-      await page.keyboard.press('Escape');
-
-      // A local connection: no hairline, no wash, the neutral pill.
-      await openSqlite(page);
-      await expect(hairline).toHaveCount(0);
-      expect(await bar.evaluate((el) => getComputedStyle(el).backgroundImage)).toBe('none');
-      await expect(page.getByTestId('shared.environmentBadge.local').first()).toBeVisible();
-      await openTable(page, 'customers');
-      await page.screenshot({ path: testInfo.outputPath(`local-${theme}-${shape}.png`) });
-    });
-  }
-}
 
 for (const [theme, kind] of [
   ['graphite', 'dark'],

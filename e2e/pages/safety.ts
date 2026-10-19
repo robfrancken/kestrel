@@ -1,24 +1,32 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
-// Safety cues and controls (WP 2.6, design language D3): the environment hairline, the environment badge, the
-// safe-mode status and its menu, and the dialog that confirms lowering the level.
+// Safety cues and controls (WP 2.6, design language D3): the environment's top line and title-bar tint, the
+// environment badge, the safe-mode status and its menu, and the dialog that confirms lowering the level.
 
 export class Safety {
-  /** The 2 px line across the top of the window, for production and staging only. */
+  /** The solid 3 px line across the top of the window, for production and staging only. */
   readonly hairline: Locator;
+  /** The title bar, which production and staging tint in their cue colour. */
+  readonly titleBar: Locator;
   readonly badge: Locator;
   readonly statusLabel: Locator;
 
   constructor(readonly page: Page) {
     this.hairline = page.getByTestId('shell.envCue.hairline');
+    this.titleBar = page.getByTestId('shell.titlebar');
     this.badge = page.getByTestId('safety.environment.badge');
     this.statusLabel = page.getByTestId('safety.status.label');
   }
 
-  /** The hairline's gradient, as the browser computed it (its colours as rgb()); '' without a hairline. */
-  async hairlineImage(): Promise<string> {
+  /** The top line's colour, as the browser computed it (rgb()); '' without the line. */
+  async lineColor(): Promise<string> {
     if ((await this.hairline.count()) === 0) return '';
-    return this.hairline.evaluate((el) => getComputedStyle(el).backgroundImage);
+    return this.hairline.evaluate((el) => getComputedStyle(el).backgroundColor);
+  }
+
+  /** The title bar's background as it computes when tinted in `color` (styles.css, [data-env-tint]). */
+  tintOf(color: string): Promise<string> {
+    return this.cssColor(`color-mix(in oklab, ${color} var(--env-tint-amount), var(--sidebar))`);
   }
 
   /** The colour a CSS colour expression computes to here, e.g. var(--env-production) → 'rgb(255, 90, 106)'. */

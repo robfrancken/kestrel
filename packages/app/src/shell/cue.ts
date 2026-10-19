@@ -7,25 +7,27 @@ import { useSettingsStore } from './stores/settings';
 import { useWorkspaceStore } from './stores/workspace';
 
 // The window's environment cue (design-language design §3 item 5, §7 item 7): the effective environment is the active
-// connection's, else (labs.projects on) the active Project environment's. Production and staging are loud (a top
-// hairline and a wash behind the title bar); the others get the neutral pill only. Production is always red; otherwise
-// the connection's own colour draws the hairline and the wash, and the pill always uses the tag's tokens (SAFE-4).
+// connection's, else (labs.projects on) the active Project environment's. Production and staging are loud (a solid top
+// line and the whole title bar tinted in the cue colour); the others get the neutral pill only. Production is always
+// red; otherwise the connection's own colour draws the line and the tint, and the pill always uses the tag's tokens
+// (SAFE-4).
 
 export interface EnvironmentCue {
   tag: EnvironmentTag;
   /** "shop-prod · Production", "shop · Staging"; the pill's text. */
   label: string;
-  /** production and staging: hairline and wash; the others: the neutral pill only. */
+  /** production and staging: the top line and the tint; the others: the neutral pill only. */
   loud: boolean;
-  /** Hairline colour (CSS): production → var(--env-production); else the connection colour, else var(--env-<tag>). */
-  color: string;
-  /** Wash (CSS): var(--env-<tag>-soft), or color-mix(in oklab, <connection colour> 12%, transparent). */
-  wash: string;
+  /**
+   * The cue colour (CSS) the top line is drawn in and the title bar tinted with: production → var(--env-production);
+   * else the connection colour, else var(--env-<tag>). null for the quiet tags.
+   */
+  color: string | null;
 }
 
 const LOUD: ReadonlySet<EnvironmentTag> = new Set(['production', 'staging']);
 
-/** Whether a tag gets the hairline and the wash. */
+/** Whether a tag gets the top line and the tint. */
 export const isLoud = (tag: EnvironmentTag): boolean => LOUD.has(tag);
 
 export interface CueSource {
@@ -44,12 +46,12 @@ export function environmentCue(source: CueSource, t: (key: string) => string): E
   const name = t(`shell.environment.${tag}`);
   // A connection's own colour, never on production: production stays red (SAFE-4).
   const own = tag === 'production' ? null : (connection?.color ?? null);
+  const loud = isLoud(tag);
   return {
     tag,
     label: connection ? `${connection.name} · ${name}` : (source.scopeLabel ?? name),
-    loud: isLoud(tag),
-    color: own ?? `var(--env-${tag})`,
-    wash: own === null ? `var(--env-${tag}-soft)` : `color-mix(in oklab, ${own} 12%, transparent)`,
+    loud,
+    color: loud ? (own ?? `var(--env-${tag})`) : null,
   };
 }
 

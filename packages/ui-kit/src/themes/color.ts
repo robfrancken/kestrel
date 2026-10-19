@@ -38,10 +38,7 @@ function unit(value: string, percent: string): number | null {
   return number <= 1 ? number : null;
 }
 
-function fromOklch(l: number, c: number, h: number, a: number): Rgba {
-  const radians = (h * Math.PI) / 180;
-  const labA = c * Math.cos(radians);
-  const labB = c * Math.sin(radians);
+function fromOklab(l: number, labA: number, labB: number, a: number): Rgba {
   const lms = [
     l + 0.3963377774 * labA + 0.2158037573 * labB,
     l - 0.1055613458 * labA - 0.0638541728 * labB,
@@ -54,6 +51,26 @@ function fromOklch(l: number, c: number, h: number, a: number): Rgba {
     b: clip(encode(-0.0041960863 * x - 0.7034186147 * y + 1.707614701 * z)),
     a,
   };
+}
+
+function fromOklch(l: number, c: number, h: number, a: number): Rgba {
+  const radians = (h * Math.PI) / 180;
+  return fromOklab(l, c * Math.cos(radians), c * Math.sin(radians), a);
+}
+
+/** OKLab lightness and a, b of a colour's sRGB channels. */
+function toOklab(color: Rgba): [l: number, a: number, b: number] {
+  const [r, g, b] = [color.r, color.g, color.b].map(decode) as [number, number, number];
+  const [x, y, z] = [
+    0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b,
+    0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b,
+    0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b,
+  ].map(Math.cbrt) as [number, number, number];
+  return [
+    0.2104542553 * x + 0.793617785 * y - 0.0040720468 * z,
+    1.9779984951 * x - 2.428592205 * y + 0.4505937099 * z,
+    0.0259040371 * x + 0.7827717662 * y - 0.808675766 * z,
+  ];
 }
 
 /** '#rrggbb', '#rrggbbaa', 'oklch(L C H)' or 'oklch(L C H / A)'; null for anything else or out of range. */
@@ -73,18 +90,24 @@ export function parseColor(value: string): Rgba | null {
 }
 
 export function toOklch(color: Rgba): Oklch {
-  const [r, g, b] = [color.r, color.g, color.b].map(decode) as [number, number, number];
-  const [x, y, z] = [
-    0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b,
-    0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b,
-    0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b,
-  ].map(Math.cbrt) as [number, number, number];
-  const l = 0.2104542553 * x + 0.793617785 * y - 0.0040720468 * z;
-  const labA = 1.9779984951 * x - 2.428592205 * y + 0.4505937099 * z;
-  const labB = 0.0259040371 * x + 0.7827717662 * y - 0.808675766 * z;
+  const [l, labA, labB] = toOklab(color);
   const c = Math.hypot(labA, labB);
   const h = c < 1e-6 ? 0 : ((Math.atan2(labB, labA) * 180) / Math.PI + 360) % 360;
   return { l, c, h, a: color.a };
+}
+
+/**
+ * `color-mix(in oklab, a <amount>, b)` with `amount` in 0–1, as CSS computes it: OKLab channels premultiplied by
+ * alpha, then interpolated (the title bar's environment tint, design-language design §3 item 5).
+ */
+export function mix(a: Rgba, b: Rgba, amount: number): Rgba {
+  const alpha = a.a * amount + b.a * (1 - amount);
+  if (alpha === 0) return { r: 0, g: 0, b: 0, a: 0 };
+  const [first, second] = [toOklab(a), toOklab(b)];
+  const [l, labA, labB] = first.map(
+    (channel, i) => (channel * a.a * amount + (second[i] ?? 0) * b.a * (1 - amount)) / alpha,
+  ) as [number, number, number];
+  return fromOklab(l, labA, labB, alpha);
 }
 
 /** `top` alpha-composited over an opaque `bottom`, in sRGB as browsers blend. */
