@@ -32,7 +32,8 @@ import * as check from '../shared/validate';
 import { appIcon } from './app-icon';
 import { commandLineTool } from './cli';
 import { cliDirs } from './cli-install';
-import { createCommandConfirmer } from './confirm-command';
+import { createCommandConfirmer, type ConfirmerDeps } from './confirm-command';
+import { createProgramConfirmer } from './confirm-program';
 import { forkCoreProcess } from './core-process';
 import { createCoreSupervisor } from './core-supervisor';
 import { resolveDataDir } from './data-dir';
@@ -147,9 +148,10 @@ function main(): void {
     });
   // OS notifications for finished jobs (suite principles §7); started once the core and the windows are up.
   let notifier: Notifier | null = null;
-  // Database 1.x amendment 2: the native dialog that approves a new or changed pre-connect command, on the asking
-  // window, else the focused or last focused or first open one. Nothing about the command is logged.
-  const confirmCommand = createCommandConfirmer({
+  // Database 1.x amendment 2 and ROB-121: the native boxes that approve a new or changed pre-connect command, or a
+  // configured program, on the asking window, else the focused or last focused or first open one. Nothing about the
+  // command or the program is logged.
+  const confirmerDeps: ConfirmerDeps = {
     windowById: (windowId) => windows.byId(windowId),
     focusedWindow() {
       const focused = BrowserWindow.getFocusedWindow();
@@ -166,7 +168,9 @@ function main(): void {
       show: (parent, options) =>
         parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options),
     },
-  });
+  };
+  const confirmCommand = createCommandConfirmer(confirmerDeps);
+  const confirmProgram = createProgramConfirmer(confirmerDeps);
   const supervisor = createCoreSupervisor<MessagePortMain>({
     fork: () =>
       forkCoreProcess(path.join(__dirname, 'core.js'), { dataDir, logLevel: 'info', mainLogFile: log.file }),
@@ -176,7 +180,13 @@ function main(): void {
       log.info('Core started', { pid: currentCore.pid });
       // Each core gets its own `main.*` server on its parent port; the previous one died with its core.
       stopMainRpc?.();
-      stopMainRpc = serveMainRpc(utilityProcessTransport(currentCore), secrets, egress, confirmCommand);
+      stopMainRpc = serveMainRpc(
+        utilityProcessTransport(currentCore),
+        secrets,
+        egress,
+        confirmCommand,
+        confirmProgram,
+      );
       fileGrants.attach(currentCore);
     },
     onCrash: (exitCode) => log.error('Core crashed', { exitCode }),

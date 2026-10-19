@@ -1,0 +1,132 @@
+import { withBrand } from '@suite/brand';
+import type { MainMethods } from '@suite/contracts';
+import { createMainClient, createMemoryPair } from '@suite/rpc';
+import type { BrowserWindow, MessageBoxOptions } from 'electron';
+import { describe, expect, it, vi } from 'vitest';
+
+import { createProgramConfirmer } from '../src/main/confirm-program';
+import { serveMainRpc } from '../src/main/main-rpc';
+import { createSecretService } from '../src/main/secrets';
+
+// ROB-121: main's "Run a program?" box approves a configured program (a transfer tool, the PHP binary, the editor
+// command) before its first run. It names the program and what it's for, as plain text, with Cancel as the default;
+// only Run approves.
+
+type Params = MainMethods['main.confirmProgram']['params'];
+
+const params = (patch: Partial<Params> = {}): Params => ({
+  windowId: 'w1',
+  use: 'dumpTool',
+  name: 'pg_dump',
+  program: '/opt/homebrew/bin/pg_dump',
+  args: [],
+  ...patch,
+});
+
+const WINDOW = { isMinimized: () => false, isVisible: () => true } as unknown as BrowserWindow;
+
+function setup(response = 1) {
+  const shown: { parent: BrowserWindow | null; options: MessageBoxOptions }[] = [];
+  const show = vi.fn((parent: BrowserWindow | null, options: MessageBoxOptions) => {
+    shown.push({ parent, options });
+    return Promise.resolve({ response });
+  });
+  const confirm = createProgramConfirmer({
+    windowById: (id) => (id === 'w1' ? WINDOW : null),
+    focusedWindow: () => null,
+    anyWindow: () => null,
+    box: { show },
+  });
+  const ask = (patch: Partial<Params> = {}, signal = new AbortController().signal) =>
+    confirm(params(patch), signal);
+  return { ask, show, shown, options: () => shown.at(-1)?.options };
+}
+
+const lines = (text: string | undefined): string[] => (text ?? '').split('\n');
+
+describe('createProgramConfirmer', () => {
+  it('the box names the program and its use, Cancel is the default, and only Run confirms', async () => {
+    const s = setup(1);
+    const signal = new AbortController().signal;
+    expect(await s.ask({}, signal)).toEqual({ confirmed: false });
+    expect(s.shown[0]?.parent).toBe(WINDOW);
+    expect(s.options()).toMatchObject({
+      type: 'warning',
+      title: 'Run a program?',
+      message: withBrand('{brand} will run this program as pg_dump, for backups.'),
+      buttons: ['Run', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+      signal,
+    });
+    expect(lines(s.options()?.detail)).toContain('"/opt/homebrew/bin/pg_dump"');
+    expect(await setup(0).ask()).toEqual({ confirmed: true });
+    expect(await setup(2).ask()).toEqual({ confirmed: false });
+    expect(await setup(-1).ask()).toEqual({ confirmed: false });
+  });
+
+  it('words each use, and lists the editor’s command template', async () => {
+    const s = setup();
+    await s.ask({ use: 'restoreTool', name: 'psql', program: '/usr/bin/psql' });
+    expect(s.options()?.message).toBe(withBrand('{brand} will run this program as psql, for restores.'));
+    await s.ask({ use: 'php', name: '', program: '/usr/bin/php' });
+    expect(s.options()?.message).toBe(withBrand('{brand} will run this program as PHP, for code runs.'));
+    expect(lines(s.options()?.detail)).toContain('"/usr/bin/php"');
+    await s.ask({ use: 'editor', name: '', program: '/usr/local/bin/code', args: ['code -g {path}:{line}'] });
+    expect(s.options()?.message).toBe(withBrand('{brand} will run this program as your editor.'));
+    const detail = lines(s.options()?.detail);
+    expect(detail).toContain('"/usr/local/bin/code"');
+    expect(detail).toContain('"code -g {path}:{line}"');
+    for (const { options } of s.shown)
+      for (const text of [options.title, options.message, ...(options.buttons ?? [])])
+        expect(text).not.toMatch(/\{\w+\}/);
+  });
+
+  it('hidden characters are shown escaped', async () => {
+    const s = setup();
+    await s.ask({ name: 'pg\u200Bdump\nrestore', program: '/tmp/\u202Eexe.sh  ' });
+    expect(s.options()?.message).toContain('pg\\u{200B}dump\\u{000A}restore');
+    expect(lines(s.options()?.detail)).toContain('"/tmp/\\u{202E}exe.sh\\u{0020}\\u{0020}"');
+    await s.ask({ use: 'editor', name: '', program: '/usr/bin/vi', args: ['vi\u2066 {path}\r\nrm'] });
+    expect(lines(s.options()?.detail)).toContain('"vi\\u{2066} {path}\\u{000D}\\u{000A}rm"');
+    // eslint-disable-next-line no-control-regex -- control characters are exactly what must not be there
+    const hidden = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F\u200B-\u200F\u2028-\u202E\u2066-\u2069\uFEFF]/u;
+    for (const { options } of s.shown)
+      expect(`${options.message}${options.detail ?? ''}`).not.toMatch(hidden);
+  });
+
+  it('answers not confirmed without showing anything when the core already cancelled', async () => {
+    const s = setup(0);
+    expect(await s.ask({}, AbortSignal.abort())).toEqual({ confirmed: false });
+    expect(s.show).not.toHaveBeenCalled();
+  });
+});
+
+describe('serveMainRpc: main.confirmProgram', () => {
+  const secrets = createSecretService(
+    { isEncryptionAvailable: () => false, getSelectedStorageBackend: () => 'unknown' } as never,
+    'linux',
+  );
+  const noWindows = { windowById: () => null, focusedWindow: () => null, anyWindow: () => null };
+
+  it('answers what the user chose', async () => {
+    const [coreSide, mainSide] = createMemoryPair();
+    const box = { show: () => Promise.resolve({ response: 0 }) };
+    const confirmProgram = createProgramConfirmer({ ...noWindows, box });
+    const stop = serveMainRpc(mainSide, secrets, { ledger: () => [] }, undefined, confirmProgram);
+    const main = createMainClient(coreSide);
+    expect(await main.main.confirmProgram(params())).toEqual({ confirmed: true });
+    main.close();
+    stop();
+  });
+
+  it('answers UNSUPPORTED without a program confirmer, so nothing is approved', async () => {
+    const [coreSide, mainSide] = createMemoryPair();
+    const stop = serveMainRpc(mainSide, secrets, { ledger: () => [] });
+    const main = createMainClient(coreSide);
+    await expect(main.main.confirmProgram(params())).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+    main.close();
+    stop();
+  });
+});
