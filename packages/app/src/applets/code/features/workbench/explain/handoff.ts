@@ -1,4 +1,9 @@
-import type { CodeBinding, CodeFailedQuery, CodeInlineResult, ResolvedEnvironment } from '@suite/contracts';
+import {
+  toSuiteError,
+  type CodeBinding,
+  type CodeFailedQuery,
+  type ResolvedEnvironment,
+} from '@suite/contracts';
 import { tokenize } from '@suite/sql-tools';
 import { ExternalLink, Telescope, TriangleAlert } from '@lucide/vue';
 
@@ -24,6 +29,8 @@ const COMMANDS: Record<HandoffAction, string> = {
   failing: 'database.openSqlAtError',
 };
 const OPEN_CONNECTION = 'connections.open';
+/** The hand-off catalogue's cap on a payload's values (contracts' handoffs.ts): the tab only counts them. */
+const HANDOFF_BINDINGS_MAX = 1000;
 
 /** A statement to hand over: a captured query, or the one a QueryException reports. */
 type Statement = Pick<CodeFailedQuery, 'sql' | 'bindings' | 'driver' | 'database' | 'altered'>;
@@ -101,7 +108,7 @@ async function connectionFor(
     environment: place?.environment.name ?? null,
     linkTo:
       choice.kind === 'picker' && choice.canLink && place
-        ? { project: place.project.name, environment: place.environment.name }
+        ? { project: place.project.name, environment: place.environment.name, tag: place.environment.tag }
         : null,
   });
   if (!pick) return null;
@@ -122,32 +129,39 @@ async function connectionFor(
   return pick.connectionId;
 }
 
-/** The values filled in by the core, or the original SQL and its placeholders with a toast saying why not. */
-async function inline(
-  connectionId: string,
-  statement: Statement,
-  position: number | null,
-): Promise<CodeInlineResult | undefined> {
+/** What goes to the database applet: the SQL with its values filled in or not, and where its error is. */
+interface Filled {
+  sql: string;
+  inlined: boolean;
+  position?: number;
+}
+
+/**
+ * The values filled in by the core, or the original SQL and its placeholders with a toast saying why not: the core
+ * declined, or refused the call itself (more values than it takes, say). Either way the tab still opens.
+ */
+async function inline(connectionId: string, statement: Statement, position: number | null): Promise<Filled> {
   const ctx = workbench();
   const at = position === null ? {} : { position };
+  const kept = (reason: string): Filled => {
+    ctx.toasts.show({ kind: 'warning', title: ctx.i18n.t('code.explain.notInlined'), description: reason });
+    return { sql: statement.sql, inlined: false, ...at };
+  };
   // A value the loader cut or replaced would go in wrong, so its statement keeps its placeholders (§4.5).
-  const result: CodeInlineResult | undefined = statement.altered
-    ? { sql: statement.sql, inlined: false, reason: 'unsupportedValue', ...at }
-    : await attempt('code.explain.error.inline', () =>
-        ctx.core.code.queries.inline({
-          connectionId,
-          sql: statement.sql,
-          bindings: statement.bindings,
-          ...at,
-        }),
-      );
-  if (result && !result.inlined)
-    ctx.toasts.show({
-      kind: 'warning',
-      title: ctx.i18n.t('code.explain.notInlined'),
-      description: ctx.i18n.t(`code.explain.reason.${statement.altered ? 'altered' : result.reason}`),
+  if (statement.altered) return kept(ctx.i18n.t('code.explain.reason.altered'));
+  try {
+    const result = await ctx.core.code.queries.inline({
+      connectionId,
+      sql: statement.sql,
+      bindings: statement.bindings,
+      ...at,
     });
-  return result;
+    return result.inlined ? result : kept(ctx.i18n.t(`code.explain.reason.${result.reason}`));
+  } catch (error) {
+    const e = toSuiteError(error);
+    // The statement came in a valid event, so a call the core refuses is past its limits: 1 MB of SQL, 100,000 values.
+    return kept(e.code === 'INVALID_INPUT' ? ctx.i18n.t('code.explain.reason.tooLarge') : e.message);
+  }
 }
 
 /**
@@ -171,8 +185,8 @@ export async function handOff(
       ? failingSqlPosition({ message, sql: statement.sql, driver: statement.driver })
       : null;
   const result = await inline(connectionId, statement, position);
-  if (!result) return;
-  const bindings: CodeBinding[] = result.inlined ? [] : statement.bindings;
+  // Past the catalogue's cap the tab counts the cap; the toast has already said why nothing was filled in.
+  const bindings: CodeBinding[] = result.inlined ? [] : statement.bindings.slice(0, HANDOFF_BINDINGS_MAX);
   const envelope = (payload: unknown): HandoffArgs =>
     place && record.target.kind === 'environment'
       ? {

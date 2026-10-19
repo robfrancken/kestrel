@@ -486,11 +486,11 @@
         "namedPlaceholders": "The query uses named placeholders, and the run doesn’t keep their names.",
         "placeholderCount": "The query has a different number of placeholders than values.",
         "unsupportedValue": "A value can’t be written as SQL for this database.",
-        "verifyFailed": "The filled-in query didn’t check out, so the placeholders stay."
+        "verifyFailed": "The filled-in query didn’t check out, so the placeholders stay.",
+        "tooLarge": "The query is too large to fill in: more than 1 MB of SQL or 100,000 values."
       },
       "error": {
         "link": "The connection couldn’t be linked",
-        "inline": "The values couldn’t be filled in",
         "open": "The query couldn’t be opened in {applet.database}",
         "run": "The run isn’t in the history any more"
       }
@@ -511,7 +511,8 @@
       "matches": "Same database as the run",
       "link": "Link to {project} · {environment}",
       "cancel": "Cancel",
-      "continue": "Continue"
+      "continue": "Continue",
+      "tagMismatch": "This connection is tagged {connection}, and {environment} is tagged {tag}. Link it only if it really is that environment’s database."
     },
     "markdown": {
       "title": "{name} · {time}",

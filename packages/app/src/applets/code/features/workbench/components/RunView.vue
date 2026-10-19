@@ -19,7 +19,7 @@ import StatusLine from './StatusLine.vue';
 
 // A stored run in a tab of its own (code.openRun; query-lens design §6.1): its code in a read-only editor beside its
 // output, read-only under a banner, and Open as scratchpad, which starts a personal scratchpad with that code in the
-// run's Project and environment. A run that isn't in the history any more says so.
+// run's Project and environment. A run that isn't in the history any more says so, also when it's deleted while shown.
 const props = defineProps<{ runId: string }>();
 const { t } = useI18n();
 const history = useHistoryStore();
@@ -27,8 +27,8 @@ const history = useHistoryStore();
 const stored = shallowRef<CodeRunRecord | null>(null);
 const missing = shallowRef(false);
 watch(
-  () => props.runId,
-  async (runId) => {
+  [() => props.runId, () => history.removals],
+  async ([runId]) => {
     stored.value = null;
     missing.value = false;
     const found = await history.get(runId).catch(() => null);

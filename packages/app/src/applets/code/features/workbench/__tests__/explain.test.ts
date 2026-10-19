@@ -199,6 +199,34 @@ describe('values, honestly', () => {
     ).toContain('1 value wasn’t filled in');
   });
 
+  it('still opens the tab with the placeholders when the core refuses the call itself', async () => {
+    app = await mountCode();
+    await showCode(app);
+    const execute = watchCommands(app);
+    const toasts = watchToasts(app);
+    // More values than code.queries.inline takes (100,000): the core rejects the call.
+    const bindings = Array.from({ length: 100_001 }, () => 1);
+    await handOff('explain', record(LOCAL), {
+      sql: 'select * from users where id in (?)',
+      bindings,
+      driver: 'sqlite',
+    });
+    const sent = callsOf(execute, 'database.openSqlWithPlan') as {
+      payload: { sql: string; bindings: unknown[] };
+    }[];
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.payload.sql).toBe('select * from users where id in (?)');
+    // The catalogue takes at most 1,000 values; the tab only counts them.
+    expect(sent[0]?.payload.bindings).toHaveLength(1000);
+    expect(toasts).toContainEqual(
+      expect.objectContaining({ kind: 'warning', title: 'The values weren’t filled in' }) as unknown,
+    );
+    expect(toasts.find((toast) => toast.kind === 'warning')?.description).toBe(
+      'The query is too large to fill in: more than 1 MB of SQL or 100,000 values.',
+    );
+    expect(await waitFor('query.handoff.banner')).not.toBeNull();
+  });
+
   it('keeps the placeholders of altered values, without asking the core', async () => {
     app = await mountCode();
     await showCode(app);
@@ -270,6 +298,10 @@ describe('the connection picker', () => {
     expect(byTestId(`code.picker.option.${CONNECTION_IDS.localSqlite}`)).not.toBeNull();
     expect(byTestId('code.picker.link')?.getAttribute('data-state')).toBe('checked');
     expect(byTestId('code.picker')?.textContent).toContain('Link to shop · Local');
+    // Its row shows its tag, which is the environment's: no warning.
+    const row = byTestId(`code.picker.option.${CONNECTION_IDS.localSqlite}`)?.parentElement;
+    expect(row?.querySelector('[data-testid="shared.environmentBadge.local"]')).not.toBeNull();
+    expect(byTestId('code.picker.tagWarning')).toBeNull();
     await click('code.picker.continue');
     await done;
     const resolved = await otherWindow(app).projects.resolve({
@@ -301,6 +333,40 @@ describe('the connection picker', () => {
     await click('code.picker.cancel');
     await done;
     expect(callsOf(execute, 'connections.open')).toHaveLength(1);
+  });
+
+  it('starts Link unticked, with a warning, for a connection tagged for another environment', async () => {
+    app = await mountCode();
+    await showCode(app);
+    const execute = watchCommands(app, false);
+    const links = watchParams(app, 'projects.link');
+    const done = handOff('explain', record(LOCAL), { sql: 'select 1', bindings: [], driver: 'pgsql' });
+    await waitFor(`code.picker.option.${CONNECTION_IDS.prodEu}`);
+    const row = byTestId(`code.picker.option.${CONNECTION_IDS.prodEu}`)?.parentElement;
+    expect(row?.querySelector('[data-testid="shared.environmentBadge.production"]')).not.toBeNull();
+    expect(byTestId('code.picker.link')?.getAttribute('data-state')).toBe('unchecked');
+    expect(byTestId('code.picker.tagWarning')?.textContent).toContain(
+      'This connection is tagged Production, and Local is tagged Local.',
+    );
+    await click('code.picker.continue');
+    await done;
+    expect(links).toEqual([]);
+    expect(callsOf(execute, 'connections.open')).toEqual([{ connectionId: CONNECTION_IDS.prodEu }]);
+  });
+
+  it('links a connection of another tag only when the box is ticked on purpose', async () => {
+    app = await mountCode();
+    await showCode(app);
+    watchCommands(app, false);
+    const links = watchParams(app, 'projects.link');
+    const done = handOff('explain', record(LOCAL), { sql: 'select 1', bindings: [], driver: 'pgsql' });
+    await click('code.picker.link');
+    expect(byTestId('code.picker.link')?.getAttribute('data-state')).toBe('checked');
+    await click('code.picker.continue');
+    await done;
+    expect(links).toEqual([
+      expect.objectContaining({ environmentKey: 'local', targetId: CONNECTION_IDS.prodEu }) as unknown,
+    ]);
   });
 
   it('explains an engine mismatch', async () => {
@@ -368,7 +434,7 @@ describe('the connection picker', () => {
       options: [],
       driver: 'pgsql',
       environment: 'Local',
-      linkTo: { project: 'shop', environment: 'Local' },
+      linkTo: { project: 'shop', environment: 'Local', tag: 'local' },
     });
     expect((await waitFor('code.picker.empty')).textContent).toContain(
       'No saved connection fits this query (pgsql).',

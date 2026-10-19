@@ -239,3 +239,49 @@ describe('failingSqlPosition on anything else', () => {
     expect(failingSqlPosition({ message, sql: 'insert into users (name) values (?)', driver })).toBeNull();
   });
 });
+
+// The #94 security review: the message is the run's own text, so a hostile one can't freeze the window, and nothing in
+// Laravel 9's ` (SQL: …)` tail, which holds the values, can move the marker.
+describe('failingSqlPosition on hostile messages', () => {
+  const sql = 'select * form users where id = ?';
+  const hostile = (piece: string): string => piece.repeat(Math.ceil(320_000 / piece.length));
+
+  it.each([
+    ['mysql', " near '"],
+    ['mysql', " near 'x' at line "],
+    ['sqlite', 'near "'],
+    ['sqlite', 'near "x'],
+    ['pgsql', 'LINE 1: '],
+  ])('reads a 320 KB %s message made of %j in under 50 ms', (driver, piece) => {
+    const message = hostile(piece);
+    let best = Infinity;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const start = performance.now();
+      failingSqlPosition({ message, sql, driver });
+      best = Math.min(best, performance.now() - start);
+    }
+    expect(best).toBeLessThan(50);
+  });
+
+  it('ignores a place in Laravel 9’s (SQL: …) tail, whose values the code chose', () => {
+    const message =
+      "SQLSTATE[42000]: Syntax error or access violation: 1064 You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near 'form users where id = ?' at line 1 " +
+      "(SQL: select * form users where id = 'x'' near ''users where' at line 9')";
+    expect(failingSqlPosition({ message, sql, driver: 'mysql' })).toBe(9);
+    const sqlite =
+      'SQLSTATE[HY000]: General error: 1 no such table: missing_table ' +
+      '(SQL: select * from missing_table where id = \'near "where": syntax error\')';
+    expect(
+      failingSqlPosition({
+        message: sqlite,
+        sql: 'select * from missing_table where id = ?',
+        driver: 'sqlite',
+      }),
+    ).toBe(14);
+  });
+
+  it('reads only the start of a very long message', () => {
+    const message = `${'x'.repeat(5000)} near 'form users' at line 1`;
+    expect(failingSqlPosition({ message, sql, driver: 'mysql' })).toBeNull();
+  });
+});

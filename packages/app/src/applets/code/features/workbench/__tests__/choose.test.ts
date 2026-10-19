@@ -97,6 +97,15 @@ describe('chooseConnection', () => {
     expect(ids(choice)).toEqual(['my-shop', 'maria-blog', 'my-other']);
   });
 
+  it('carries each connection’s environment tag, and still ranks by database first', () => {
+    const choice = choose({ database: 'shop', environmentTag: 'local' });
+    expect(choice.kind === 'picker' && choice.options.map((o) => [o.connectionId, o.environment])).toEqual([
+      ['my-shop', 'staging'],
+      ['maria-blog', 'local'],
+      ['my-other', 'local'],
+    ]);
+  });
+
   it('gives an empty picker when nothing fits', () => {
     expect(choose({ driver: 'pgsql', connections: [CONNECTIONS[0]!] })).toEqual({
       kind: 'picker',
@@ -114,6 +123,7 @@ describe('chooseConnection', () => {
         name: 'lite',
         engine: 'sqlite',
         database: null,
+        environment: 'local',
         file: '/data/shop.sqlite',
         matchesDatabase: true,
       },

@@ -1,6 +1,7 @@
 import { undo } from '@codemirror/commands';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { useHistoryStore } from '../stores/history';
 import { useRunsStore } from '../stores/runs';
 import { useScratchpadsStore } from '../stores/scratchpads';
 import { useWorkbenchTabsStore } from '../stores/tabs';
@@ -13,6 +14,7 @@ import {
   openScratchpad,
   PROJECT_IDS,
   settle,
+  showCode,
   until,
   waitFor,
   watchParams,
@@ -129,6 +131,16 @@ describe('the History panel', () => {
     await until(() => useScratchpadsStore().text(tab!.ref) === 'return 0;');
   });
 
+  it('stops showing a run deleted while shown', async () => {
+    app = await mountCode();
+    await openHistory(app);
+    await click(`code.history.run.${OLDER}.view`);
+    await waitFor('code.history.viewing');
+    vi.spyOn(app.shell.dialogs, 'confirm').mockResolvedValue(true);
+    await runAction(OLDER, 'delete');
+    await until(() => byTestId('code.history.viewing') === null);
+  });
+
   it('deletes a run after asking', async () => {
     app = await mountCode();
     await openHistory(app);
@@ -236,6 +248,33 @@ describe('Markdown', () => {
 });
 
 describe('the run view', () => {
+  it('says a run is gone once its history is cleared, though it was opened before', async () => {
+    app = await mountCode();
+    await openScratchpad(app, 'users');
+    const scratchpad = useWorkbenchTabsStore().active!.ref;
+    await app.shell.commands.execute('code.openRun', { runId: OLDER });
+    await waitFor('code.runView.banner');
+    await useHistoryStore().clear(scratchpad);
+    expect(await waitFor('code.runView.missing')).not.toBeNull();
+    expect(byTestId('code.runView.banner')).toBeNull();
+  });
+
+  it('keeps the last 200 opened runs, and fetches an older one again', async () => {
+    app = await mountCode();
+    await showCode(app);
+    const history = useHistoryStore();
+    const gets = watchParams(app, 'code.history.get');
+    await history.get(OLDER);
+    // 200 more asked at once: the oldest goes as soon as there are 201.
+    await Promise.allSettled(Array.from({ length: 200 }, (_, n) => history.get(`missing-${n}`)));
+    await history.get(NEWER);
+    await history.get(NEWER);
+    await history.get(OLDER);
+    // NEWER once (then cached); OLDER twice: 200 others pushed it out.
+    expect(gets.filter((params) => (params as { runId: string }).runId === NEWER)).toHaveLength(1);
+    expect(gets.filter((params) => (params as { runId: string }).runId === OLDER)).toHaveLength(2);
+  });
+
   it('opens a stored run in a tab of its own, with its code and output, and Open as scratchpad', async () => {
     app = await mountCode();
     await openScratchpad(app, 'users');
