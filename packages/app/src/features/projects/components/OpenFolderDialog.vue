@@ -38,6 +38,11 @@ const name = shallowRef(
     .split(/[\\/]/)
     .pop() ?? '',
 );
+// The path line: its start, which truncates, and the folder name, which stays, so a long path elides its middle (the
+// title shows all of it).
+const pathMatch = /^(.*)([\\/][^\\/]+[\\/]*)$/.exec(props.rootPath);
+const pathStart = pathMatch?.[1] ?? '';
+const pathFolder = pathMatch?.[2] ?? props.rootPath;
 const environments = shallowRef<ProjectEnvironment[]>([
   { key: 'local', name: t('shell.environment.local'), tag: 'local' },
 ]);
@@ -80,13 +85,15 @@ async function create(): Promise<void> {
 <template>
   <CommonDialog :open="true" @update:open="(open: boolean) => !open && close()">
     <CommonDialogContent class="sm:max-w-lg" data-testid="projects.openFolder">
-      <CommonDialogHeader>
+      <!-- min-w-0: the dialog's grid column never widens to fit the path (a long one would push Create off screen). -->
+      <CommonDialogHeader class="min-w-0">
         <CommonDialogTitle>{{ t('projects.openFolder.title') }}</CommonDialogTitle>
         <CommonDialogDescription
-          class="text-text-2 truncate"
+          class="text-text-2 flex justify-center sm:justify-start"
           :title="rootPath"
           data-testid="projects.openFolder.path"
-          >{{ rootPath }}</CommonDialogDescription
+          ><span class="truncate">{{ pathStart }}</span
+          ><span class="max-w-full shrink-0 truncate">{{ pathFolder }}</span></CommonDialogDescription
         >
       </CommonDialogHeader>
       <form class="grid gap-4" @submit.prevent="valid && !busy && create()">

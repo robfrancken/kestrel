@@ -112,7 +112,8 @@ async function remove(): Promise<void> {
           t('projects.overview.description')
         }}</CommonDialogDescription>
       </CommonDialogHeader>
-      <div class="grid min-h-0 grid-cols-[12rem_1fr] gap-4">
+      <!-- minmax(0, 1fr) here and in the detail: a long folder path never widens a column past the dialog. -->
+      <div class="grid min-h-0 grid-cols-[12rem_minmax(0,1fr)] gap-4">
         <nav
           class="border-line min-h-0 overflow-auto border-r pr-2"
           :aria-label="t('projects.overview.list')"
@@ -138,7 +139,7 @@ async function remove(): Promise<void> {
         </nav>
         <div
           v-if="project"
-          class="grid min-h-0 grid-rows-[auto_1fr] gap-3"
+          class="grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr] gap-3"
           data-testid="projects.overview.detail"
         >
           <header class="flex items-start gap-2">

@@ -7,7 +7,7 @@ import type { Page } from '@playwright/test';
 import { expect, reloadApp, test } from '../fixtures/app';
 import { pagesFor } from '../pages';
 import { sqliteConnection } from '../seed/connections';
-import { stubFileDialogs } from './helpers';
+import { stubFileDialogs, userFolder } from './helpers';
 
 // Suite integration §7 (I4): Projects behind labs.projects, against the real core. Open a folder as a Project, add an
 // environment, link a connection, switch environments (the accent and the welcome view's This project follow), save
@@ -31,7 +31,7 @@ test('a Project: environments, links, the accent, the project file and a missing
   dataDir,
 }) => {
   const { shell } = pagesFor(page);
-  const root = path.join(dataDir, 'shop');
+  const root = path.join(userFolder(), 'shop');
   mkdirSync(root);
   const connection = await sqliteConnection(core, dataDir, { name: 'shop-local' });
   // The window reads saved connections when it starts; one saved through the core comes in on a reload.
