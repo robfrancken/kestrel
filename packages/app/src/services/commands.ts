@@ -57,6 +57,56 @@ export function rankVerbs(
   return ranked.sort((a, b) => b.score - a.score || a.phrase.localeCompare(b.phrase));
 }
 
+/** A command that matches the palette's query. */
+export interface RankedCommand {
+  command: CommandDefinition<unknown>;
+  title: string;
+  category: string;
+  score: number;
+}
+
+/** How well the query starts one of a command's keywords (or a word in one); null when it starts none. */
+function keywordScore(keywords: string, query: string): number | null {
+  const needle = query.trim().toLowerCase();
+  let best: number | null = null;
+  for (const keyword of keywords.split(',')) {
+    const words = keyword.trim().toLowerCase();
+    if (!words.startsWith(needle) && !words.includes(` ${needle}`)) continue;
+    const score = fuzzyMatch(words, needle)?.score ?? 0;
+    if (best === null || score > best) best = score;
+  }
+  return best;
+}
+
+/**
+ * The palette's commands that match the query (WP 0.4 item 7): a fuzzy match on the category and title, else on the
+ * title alone; then, below every title match, the command's keywords. An empty query lists them all by category,
+ * then title.
+ */
+export function rankCommands(
+  commands: readonly CommandDefinition<unknown>[],
+  query: string,
+  t: (key: string) => string,
+): RankedCommand[] {
+  const byTitle: RankedCommand[] = [];
+  const byKeyword: RankedCommand[] = [];
+  for (const command of commands) {
+    const category = command.category ? t(command.category) : '';
+    const title = t(command.title);
+    const match = fuzzyMatch(`${category} ${title}`, query) ?? fuzzyMatch(title, query);
+    if (match) {
+      byTitle.push({ command, title, category, score: match.score });
+      continue;
+    }
+    const score = command.keywords ? keywordScore(t(command.keywords), query) : null;
+    if (score !== null) byKeyword.push({ command, title, category, score });
+  }
+  if (query.trim() === '')
+    return byTitle.sort((a, b) => a.category.localeCompare(b.category) || a.title.localeCompare(b.title));
+  const best = (a: RankedCommand, b: RankedCommand): number => b.score - a.score;
+  return [...byTitle.sort(best), ...byKeyword.sort(best)];
+}
+
 export function createCommands(
   registry: Registry,
   context: ContextKeys,

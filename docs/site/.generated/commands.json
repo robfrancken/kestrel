@@ -1873,6 +1873,14 @@
       },
       "menus": [
         {
+          "menu": "objectContext",
+          "title": null
+        },
+        {
+          "menu": "connectionContext",
+          "title": null
+        },
+        {
           "menu": "app.file",
           "title": null
         }
@@ -1889,6 +1897,14 @@
         "linux": null
       },
       "menus": [
+        {
+          "menu": "objectContext",
+          "title": null
+        },
+        {
+          "menu": "connectionContext",
+          "title": null
+        },
         {
           "menu": "app.file",
           "title": null

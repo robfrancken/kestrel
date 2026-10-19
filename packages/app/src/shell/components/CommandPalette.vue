@@ -3,7 +3,7 @@ import type { ResolvedEnvironment } from '@suite/contracts';
 import { computed, shallowRef, watch, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { rankVerbs } from '#app/services/commands';
+import { rankCommands, rankVerbs } from '#app/services/commands';
 import { fuzzyMatch } from '#app/services/fuzzy';
 import HighlightedText from '#app/shared/components/palette/HighlightedText.vue';
 import PaletteFrame from '#app/shared/components/palette/PaletteFrame.vue';
@@ -14,8 +14,8 @@ import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
 import { useEnvironmentCue } from '../cue';
 import { useShellInternal } from '../use-shell';
 
-// The command palette (WP 0.4 item 7): fuzzy search over every available command, grouped by category, with
-// shortcuts. Arrow keys move, Enter runs, Escape closes. With labs.projects on and a Project active, the Project's verbs
+// The command palette (WP 0.4 item 7): fuzzy search over every available command, then its keywords, grouped by
+// category, with shortcuts. Arrow keys move, Enter runs, Escape closes. With labs.projects on and a Project active, the Project's verbs
 // come first (suite principles §5.4): a verb runs with the window's Project and environment, and a verb whose link the
 // environment lacks offers the link step instead. It draws on the shared palette frame (design-language design §3 item
 // 6); its scope pill names the Project environment the verbs act on, else the window's environment cue.
@@ -96,22 +96,9 @@ const verbEntries = computed((): Entry[] => {
   });
 });
 
-const matches = computed(() => {
-  if (!shell.palette.value) return [];
-  return shell.commands
-    .paletteCommands()
-    .flatMap((command) => {
-      const category = command.category ? label(command.category) : '';
-      const title = label(command.title);
-      const match = fuzzyMatch(`${category} ${title}`, query.value) ?? fuzzyMatch(title, query.value);
-      return match ? [{ command, title, category, score: match.score }] : [];
-    })
-    .sort((a, b) =>
-      query.value === ''
-        ? a.category.localeCompare(b.category) || a.title.localeCompare(b.title)
-        : b.score - a.score,
-    );
-});
+const matches = computed(() =>
+  shell.palette.value ? rankCommands(shell.commands.paletteCommands(), query.value, label) : [],
+);
 
 const groups = computed(() => {
   const byCategory = new Map<string, Entry[]>();

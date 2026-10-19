@@ -43,7 +43,7 @@ const ctx = useShell();
 const { t } = useI18n();
 
 const target = computed(() =>
-  ui.dialog?.kind === 'restore' ? connectionTarget(ui.dialog.connectionId) : null,
+  ui.dialog?.kind === 'restore' ? connectionTarget(ui.dialog.connectionId, ui.dialog.database) : null,
 );
 const engine = computed(() => target.value?.engine ?? null);
 const sqlite = computed(() => engine.value === 'sqlite');
