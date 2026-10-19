@@ -6,6 +6,7 @@ import type { PromptRequest, PromptResponse, ServerDraft } from '@suite/contract
 import { createEgressGate, memoryLedgerSink } from '@suite/egress';
 import { describe, expect, it } from 'vitest';
 
+import { savedGrantsOf } from '#core/files';
 import { createPromptManager } from '#core/runtime/prompts';
 import { createSecretBroker } from '#core/runtime/secrets';
 import { defaultSshApi } from '#core/runtime/ssh-api';
@@ -64,7 +65,7 @@ function answer(request: PromptRequest, overrides: { password?: string }): Promp
   }
 }
 
-function setup(overrides: { password?: string } = {}) {
+async function setup(overrides: { password?: string } = {}) {
   const store = createMemoryStore();
   const events = recordingEvents();
   const logger = recordingLogger();
@@ -84,6 +85,14 @@ function setup(overrides: { password?: string } = {}) {
     logger,
     drivers: createDriverRegistry([]),
   });
+  const logsDir = path.join(GENERATED_DIR, 'logs');
+  const savedGrants = savedGrantsOf({
+    store,
+    paths: { dataDir: GENERATED_DIR, tempDir: GENERATED_DIR, logsDir },
+    logger,
+  });
+  // The keys the user would have chosen in a dialog.
+  await savedGrants.grant('key', [keyPath('id_ed25519'), keyPath('id_ed25519_encrypted')]);
   const service = createServersService({
     store,
     events,
@@ -91,8 +100,9 @@ function setup(overrides: { password?: string } = {}) {
     prompts,
     secrets,
     egress: createEgressGate({ sink: memoryLedgerSink() }),
+    savedGrants,
   });
-  return { store, service, requests, logger };
+  return { store, service, requests, logger, savedGrants };
 }
 
 const bastionA = (extra: Partial<ServerDraft> = {}): ServerDraft => ({
@@ -111,7 +121,7 @@ const bastionA = (extra: Partial<ServerDraft> = {}): ServerDraft => ({
 
 describe('servers.test against the bastions', () => {
   it('tests a Server with key authentication', async () => {
-    const { service } = setup();
+    const { service } = await setup();
     const server = service.create(bastionA());
     await expect(service.test(server.id, windowA)).resolves.toEqual({
       ok: true,
@@ -121,7 +131,7 @@ describe('servers.test against the bastions', () => {
   });
 
   it('tests a Server with password authentication, asking with the serverId', async () => {
-    const { service, requests } = setup();
+    const { service, requests } = await setup();
     const server = service.create(bastionA({ auth: 'password', keyPath: null }));
     await expect(service.test(server.id, windowA)).resolves.toMatchObject({ ok: true });
     expect(requests.find((r) => r.kind === 'secret')).toMatchObject({
@@ -133,7 +143,7 @@ describe('servers.test against the bastions', () => {
 
   it('rejects a wrong password with SSH_AUTH_FAILED and no secret in the error or logs', async () => {
     const wrong = 'not-the-password-90210';
-    const { service, logger } = setup({ password: wrong });
+    const { service, logger } = await setup({ password: wrong });
     const server = service.create(bastionA({ auth: 'password', keyPath: null }));
     const error = await service.test(server.id, windowA).then(
       () => null,
@@ -146,7 +156,7 @@ describe('servers.test against the bastions', () => {
   });
 
   it('tests a Server with an encrypted key, asking for its passphrase', async () => {
-    const { service, requests } = setup();
+    const { service, requests } = await setup();
     const server = service.create(bastionA({ keyPath: keyPath('id_ed25519_encrypted') }));
     await expect(service.test(server.id, windowA)).resolves.toMatchObject({ ok: true });
     expect(requests.find((r) => r.kind === 'secret')).toMatchObject({
@@ -156,7 +166,7 @@ describe('servers.test against the bastions', () => {
   });
 
   it('tests bastion-b through bastion-a as a jump host', async () => {
-    const { service } = setup();
+    const { service } = await setup();
     const server = service.create(
       bastionA({
         name: 'bastion-b',
@@ -178,7 +188,7 @@ describe('servers.test against the bastions', () => {
   });
 
   it('tests a Server with keyboard-interactive two-factor login', async () => {
-    const { service, requests } = setup();
+    const { service, requests } = await setup();
     const server = service.create(
       bastionA({ user: credential('SUITE_2FA_USER'), auth: 'keyboardInteractive', keyPath: null }),
     );
@@ -187,7 +197,7 @@ describe('servers.test against the bastions', () => {
   });
 
   it('refuses a changed host key with SSH_HOST_KEY_MISMATCH', async () => {
-    const { service, store } = setup();
+    const { service, store } = await setup();
     const server = service.create(bastionA());
     await service.test(server.id, windowA);
     const [saved] = store.knownHosts.find('127.0.0.1', 22022);

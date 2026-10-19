@@ -10,9 +10,11 @@ import {
 import type { EgressGate } from '@suite/egress';
 import type { SshSession } from '@suite/ssh';
 
+import type { SavedPathGrants } from '../files/saved-grants';
 import { EGRESS_REASONS, serverOwner, standingGrant } from '../egress';
 import type { EventBus, OriginPort } from '../services';
 import type { AppStore } from '../store/types';
+import { requireHopKeys } from '../runtime/connection-files';
 import { createHostKeyVerifier } from '../runtime/host-keys';
 import type { PromptManager } from '../runtime/prompts';
 import type { RuntimeSecretBroker } from '../runtime/secrets';
@@ -48,6 +50,8 @@ export interface ServersDeps {
   secrets: RuntimeSecretBroker;
   /** The core's egress gate: a Server's first hop connects through it (suite principles §3.2). */
   egress: EgressGate;
+  /** The keys the user chose in main's dialogs: a Server's hops sign in with only those (ROB-121). */
+  savedGrants: SavedPathGrants;
 }
 
 /** The secret a hop asks for: the Server's own for the last hop, else the jump host's. */
@@ -71,7 +75,7 @@ export const hopsOf = (server: Server): SshHop[] => [
 ];
 
 export function createServersService(deps: ServersDeps): ServersService {
-  const { store, events, ssh, prompts, secrets, egress } = deps;
+  const { store, events, ssh, prompts, secrets, egress, savedGrants } = deps;
   const verifiers = createHostKeyVerifier({ store, ssh, prompts });
 
   const get = (serverId: string): Server => {
@@ -89,7 +93,8 @@ export function createServersService(deps: ServersDeps): ServersService {
     applet = 'shell',
   ): Promise<SshSession> => {
     const server = get(serverId);
-    const hops = await ssh.resolveHops(hopsOf(server));
+    // ROB-121: a key the user never chose is refused here, before @suite/ssh could read it.
+    const hops = await ssh.resolveHops(await requireHopKeys(hopsOf(server), savedGrants));
     // The Server's rule (its resolved first hop), replaced on each connect and revoked when it changes or goes.
     const grant = standingGrant(egress, serverOwner(serverId), applet);
     const last = hops.length - 1;
