@@ -60,7 +60,13 @@ const truncated = computed(() => view.info.value.truncated || props.entry.info.t
 
 /** `resultToolbar` contributions, given the tab and this result. */
 const actions = computed(() => {
-  const target = { tabId: props.tab.id, connectionId: props.tab.connectionId, resultId };
+  // Commits are laid over the stored result, which a contribution such as Export… reads: it says what it leaves out.
+  const target = {
+    tabId: props.tab.id,
+    connectionId: props.tab.connectionId,
+    resultId,
+    committed: source.value.patched.value,
+  };
   const context = new Proxy(shell.context.view, {
     get: (keys, key): unknown => (key === 'target' ? target : (Reflect.get(keys, key) as unknown)),
   }) as MenuContext;

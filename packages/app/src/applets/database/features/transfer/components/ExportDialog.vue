@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { toSuiteError, type ExportFormat, type ExportSource, type SuiteError } from '@suite/contracts';
 import {
+  CommonAlert,
+  CommonAlertDescription,
   CommonButton,
   CommonDialog,
   CommonDialogContent,
@@ -34,6 +36,8 @@ const ctx = useShell();
 const { t } = useI18n();
 
 const source = computed<ExportSource | null>(() => (ui.dialog?.kind === 'export' ? ui.dialog.source : null));
+/** A query result with commits laid over it: the core exports its stored rows, from before them. */
+const committed = computed(() => ui.dialog?.kind === 'export' && ui.dialog.committed === true);
 const format = shallowRef<ExportFormat>('csv');
 const state = shallowRef<ExportState>(defaultState('export'));
 const path = shallowRef('');
@@ -160,6 +164,9 @@ async function start(): Promise<void> {
           />
         </div>
         <ErrorBlock v-if="error" :error="error" data-testid="transfer.export.error" />
+        <CommonAlert v-if="committed" data-testid="transfer.export.committed">
+          <CommonAlertDescription>{{ t('transfer.export.committed') }}</CommonAlertDescription>
+        </CommonAlert>
         <CommonDialogFooter>
           <CommonButton
             type="button"
