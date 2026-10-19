@@ -39,7 +39,8 @@ const { t } = useI18n();
 const history = useHistoryStore();
 const page = computed(() => history.page(props.scratchpad));
 
-const refresh = (): Promise<unknown> => attempt('code.history.error.list', () => history.refresh(props.scratchpad));
+const refresh = (): Promise<unknown> =>
+  attempt('code.history.error.list', () => history.refresh(props.scratchpad));
 onMounted(refresh);
 watch(
   () => props.finishedRunId,

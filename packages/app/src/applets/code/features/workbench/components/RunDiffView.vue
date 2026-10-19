@@ -51,7 +51,9 @@ watch(
 );
 
 const ready = computed(() => (before.value && after.value ? { b: before.value, a: after.value } : null));
-const valuesKept = computed(() => ready.value !== null && ready.value.b.valuesKept && ready.value.a.valuesKept);
+const valuesKept = computed(
+  () => ready.value !== null && ready.value.b.valuesKept && ready.value.a.valuesKept,
+);
 /** Both sides' output as the output tabs fold it: result, dumps and echoed text. */
 const outputs = computed(() =>
   ready.value ? { b: foldEvents(ready.value.b.events), a: foldEvents(ready.value.a.events) } : null,
@@ -64,7 +66,9 @@ const result = computed(() =>
 const dumps = computed(() => {
   if (!outputs.value || !valuesKept.value) return [];
   const { b, a } = { b: outputs.value.b.dumps, a: outputs.value.a.dumps };
-  return Array.from({ length: Math.max(b.length, a.length) }, (_, i) => diffValues(b[i] ?? null, a[i] ?? null));
+  return Array.from({ length: Math.max(b.length, a.length) }, (_, i) =>
+    diffValues(b[i] ?? null, a[i] ?? null),
+  );
 });
 const queries = computed(() =>
   ready.value ? diffQueries(ready.value.b.events, ready.value.a.events, slowMs.value) : null,
@@ -77,7 +81,8 @@ const changedShapes = computed(
 );
 const writes = computed(() => (ready.value ? diffWrites(ready.value.b.writes, ready.value.a.writes) : []));
 
-const option = (run: CodeRunSummary): string => `${runTimeLabel(run.startedAt)} · ${t(`code.outcome.${run.outcome}`)}`;
+const option = (run: CodeRunSummary): string =>
+  `${runTimeLabel(run.startedAt)} · ${t(`code.outcome.${run.outcome}`)}`;
 const writeText = (write: CodeWrite | null): string =>
   write === null
     ? t('code.diff.none')
@@ -172,7 +177,8 @@ const HEADING = 'text-text-2 text-xs font-medium';
         <h3 :class="HEADING">{{ t('code.diff.queries') }}</h3>
         <p class="tabular-nums" data-testid="code.diff.queries.summary">
           <span class="text-text-2">{{ summaryText(queries.lenses[0], t) }}</span>
-          <span aria-hidden="true"> → </span><span class="sr-only">{{ t('code.diff.becomes') }}</span>
+          <span aria-hidden="true" class="px-1">{{ t('code.diff.arrow') }}</span
+          ><span class="sr-only">{{ t('code.diff.becomes') }}</span>
           <span class="text-text">{{ summaryText(queries.lenses[1], t) }}</span>
         </p>
         <p
@@ -198,7 +204,9 @@ const HEADING = 'text-text-2 text-xs font-medium';
             class="flex min-w-0 items-center gap-2 tabular-nums"
             :data-testid="`code.diff.shape.${index}`"
           >
-            <code class="text-data text-text min-w-0 flex-1 truncate font-mono" :title="shape.sql">{{ shape.sql }}</code>
+            <code class="text-data text-text min-w-0 flex-1 truncate font-mono" :title="shape.sql">{{
+              shape.sql
+            }}</code>
             <span class="shrink-0">{{
               t('code.diff.shape', {
                 before: shape.before.count,
@@ -215,9 +223,10 @@ const HEADING = 'text-text-2 text-xs font-medium';
         <h3 :class="HEADING">{{ t('code.diff.writes') }}</h3>
         <ul v-if="writes.length > 0" class="grid gap-0.5">
           <li v-for="(write, index) in writes" :key="write.key" :data-testid="`code.diff.write.${index}`">
-            {{ writeLabel((write.after ?? write.before)!) }}:
+            {{ writeLabel((write.after ?? write.before)!) }}
             <span class="text-text-2">{{ writeText(write.before) }}</span>
-            <span aria-hidden="true"> → </span><span class="sr-only">{{ t('code.diff.becomes') }}</span>
+            <span aria-hidden="true" class="px-1">{{ t('code.diff.arrow') }}</span
+            ><span class="sr-only">{{ t('code.diff.becomes') }}</span>
             <span class="text-text">{{ writeText(write.after) }}</span>
           </li>
         </ul>

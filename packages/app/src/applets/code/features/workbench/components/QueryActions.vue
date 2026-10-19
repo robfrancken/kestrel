@@ -23,7 +23,9 @@ const { t } = useI18n();
 const shell = useShell();
 
 const event = computed(() => props.query.event);
-const explain = computed(() => (canHandOff('explain', event.value.driver) ? explainState(event.value) : null));
+const explain = computed(() =>
+  canHandOff('explain', event.value.driver) ? explainState(event.value) : null,
+);
 const canOpen = computed(() => canHandOff('open', event.value.driver));
 const values = computed(() => JSON.stringify(event.value.bindings));
 
@@ -70,9 +72,11 @@ async function copy(text: string, title: string): Promise<void> {
         >{{ t('code.queries.open') }}</CommonDropdownMenuItem
       >
       <CommonDropdownMenuSeparator v-if="explain !== null || canOpen" />
-      <CommonDropdownMenuItem :data-testid="`${testId}.copySql`" @select="copy(event.sql, 'code.queries.copiedSql')">{{
-        t('code.queries.copySql')
-      }}</CommonDropdownMenuItem>
+      <CommonDropdownMenuItem
+        :data-testid="`${testId}.copySql`"
+        @select="copy(event.sql, 'code.queries.copiedSql')"
+        >{{ t('code.queries.copySql') }}</CommonDropdownMenuItem
+      >
       <CommonDropdownMenuItem
         v-if="event.bindings.length > 0"
         :data-testid="`${testId}.copyValues`"

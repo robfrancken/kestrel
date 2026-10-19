@@ -79,7 +79,6 @@ watch(
   () => props.record.runId,
   () => opened.clear(),
 );
-
 </script>
 
 <template>

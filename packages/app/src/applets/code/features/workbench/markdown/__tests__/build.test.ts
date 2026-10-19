@@ -34,17 +34,15 @@ const EVENTS: CodeRunEvent[] = [
     origin: { file: 'code://users', line: 1 },
     scratchpadLine: 1,
   },
-  ...[1, 2, 3].map(
-    (id): CodeRunEvent => ({
-      type: 'query',
-      sql: posts,
-      bindings: [id],
-      timeMs: 0.5,
-      ...sqlite,
-      origin: { file: 'code://users', line: 1 },
-      scratchpadLine: 1,
-    }),
-  ),
+  ...[1, 2, 3].map((id): CodeRunEvent => ({
+    type: 'query',
+    sql: posts,
+    bindings: [id],
+    timeMs: 0.5,
+    ...sqlite,
+    origin: { file: 'code://users', line: 1 },
+    scratchpadLine: 1,
+  })),
   {
     type: 'query',
     sql: "select 'a|b' as pipe,\n  'Zoë 🚀' as name",
@@ -143,7 +141,10 @@ describe('runMarkdown', () => {
   });
 
   it('can’t be broken by its content', () => {
-    const { markdown } = runMarkdown(RECORD, ctx({ scratchpadName: '# <img src=x onerror=1> [x](javascript:1)' }));
+    const { markdown } = runMarkdown(
+      RECORD,
+      ctx({ scratchpadName: '# <img src=x onerror=1> [x](javascript:1)' }),
+    );
     // Backticks inside the code and the output get longer fences.
     expect(markdown).toContain('````php\n');
     expect(markdown).toContain('````text\nHello ``` world\n````');
@@ -152,7 +153,9 @@ describe('runMarkdown', () => {
       '````text\nIlluminate\\Database\\QueryException: boom\n```\n# injected\ncode://users:3\n````',
     );
     // The name is text: no tag, no link.
-    expect(markdown.split('\n')[0]).toBe('# \\# &lt;img src=x onerror=1&gt; \\[x\\](javascript:1) · 2026-10-19 14:03:05 UTC');
+    expect(markdown.split('\n')[0]).toBe(
+      '# \\# &lt;img src=x onerror=1&gt; \\[x\\](javascript:1) · 2026-10-19 14:03:05 UTC',
+    );
     // Pipes and newlines in a cell keep the table's rows whole.
     expect(markdown).toContain("select 'a\\|b' as pipe,<br>  'Zoë 🚀' as name");
     expect(markdown).toContain('\\["x\\|y"\\]');
@@ -172,12 +175,18 @@ describe('runMarkdown', () => {
   });
 
   it('cuts a document over 5 MB with a note', () => {
-    const big: CodeRunEvent = { type: 'output', stream: 'stdout', text: 'x'.repeat(CODE_MARKDOWN_MAX_BYTES + 10) };
+    const big: CodeRunEvent = {
+      type: 'output',
+      stream: 'stdout',
+      text: 'x'.repeat(CODE_MARKDOWN_MAX_BYTES + 10),
+    };
     const { markdown, truncated } = runMarkdown({ ...RECORD, events: [...EVENTS, big] }, ctx());
     expect(truncated).toBe(true);
     expect(new TextEncoder().encode(markdown).length).toBeLessThanOrEqual(CODE_MARKDOWN_MAX_BYTES);
     expect(markdown).toContain('## Code');
-    expect(markdown.trimEnd().endsWith('The rest was left out: the document reached its 5 MB limit.')).toBe(true);
+    expect(markdown.trimEnd().endsWith('The rest was left out: the document reached its 5 MB limit.')).toBe(
+      true,
+    );
   });
 
   it('says when the stored run itself was cut', () => {

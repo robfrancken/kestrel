@@ -98,32 +98,32 @@ const TAB_CLASS = {
 <template>
   <div class="flex h-full min-h-0 flex-col" data-testid="code.output.panel">
     <div class="border-line flex h-9 shrink-0 items-center border-b pr-1">
-    <div
-      class="flex h-full min-w-0 flex-1 items-stretch gap-3 overflow-x-auto px-3"
-      role="tablist"
-      :aria-label="t('code.output.label')"
-      @keydown="onKey"
-    >
-      <CommonButton
-        v-for="tab in tabs"
-        :key="tab"
-        variant="ghost"
-        role="tab"
-        :class="[TAB_BASE, TAB_CLASS[selected === tab ? 'active' : 'idle']]"
-        :aria-selected="selected === tab"
-        :tabindex="selected === tab ? 0 : -1"
-        :data-tab="tab"
-        :data-testid="`code.output.tab.${tab}`"
-        @click="selected = tab"
+      <div
+        class="flex h-full min-w-0 flex-1 items-stretch gap-3 overflow-x-auto px-3"
+        role="tablist"
+        :aria-label="t('code.output.label')"
+        @keydown="onKey"
       >
-        {{
-          counts[tab] === null
-            ? t(`code.output.tabs.${tab}`)
-            : t(`code.output.tabs.${tab}Count`, { n: counts[tab] })
-        }}
-      </CommonButton>
-    </div>
-    <slot name="actions" />
+        <CommonButton
+          v-for="tab in tabs"
+          :key="tab"
+          variant="ghost"
+          role="tab"
+          :class="[TAB_BASE, TAB_CLASS[selected === tab ? 'active' : 'idle']]"
+          :aria-selected="selected === tab"
+          :tabindex="selected === tab ? 0 : -1"
+          :data-tab="tab"
+          :data-testid="`code.output.tab.${tab}`"
+          @click="selected = tab"
+        >
+          {{
+            counts[tab] === null
+              ? t(`code.output.tabs.${tab}`)
+              : t(`code.output.tabs.${tab}Count`, { n: counts[tab] })
+          }}
+        </CommonButton>
+      </div>
+      <slot name="actions" />
     </div>
     <div class="min-h-0 flex-1 overflow-auto" role="tabpanel">
       <template v-if="!record || !output">

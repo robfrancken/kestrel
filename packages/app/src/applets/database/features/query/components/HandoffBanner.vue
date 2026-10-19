@@ -4,7 +4,7 @@ import { CommonButton } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { atErrorText, showPlan } from '../composables/handoff';
+import { atErrorText, closeHandoff, showPlan } from '../composables/handoff';
 import type { QueryTab } from '../composables/tab-controller';
 
 // The banner of a tab a hand-off opened (database.openSqlWithPlan, database.openSqlAtError): what it's for, that nothing
@@ -16,10 +16,6 @@ const note = computed(() => props.tab.handoff.value);
 const message = computed(() =>
   note.value?.mode === 'plan' ? 'query.handoff.plan' : atErrorText(note.value?.marked === true),
 );
-
-function close(): void {
-  props.tab.handoff.value = null;
-}
 </script>
 
 <template>
@@ -49,7 +45,7 @@ function close(): void {
       :aria-label="t('query.handoff.close')"
       :title="t('query.handoff.close')"
       data-testid="query.handoff.close"
-      @click="close"
+      @click="closeHandoff(tab)"
     >
       <X class="size-4" aria-hidden="true" />
     </CommonButton>

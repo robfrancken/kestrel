@@ -24,9 +24,10 @@ export type ConnectionPick = { connectionId: string; link: boolean } | null;
 
 export const useWorkbenchUiStore = defineStore('code.ui', () => {
   const targetDialog = shallowRef<{ projectId: string; environmentKey: string } | null>(null);
-  const connectionPicker = shallowRef<{ request: ConnectionPickerRequest; resolve(pick: ConnectionPick): void } | null>(
-    null,
-  );
+  const connectionPicker = shallowRef<{
+    request: ConnectionPickerRequest;
+    resolve(pick: ConnectionPick): void;
+  } | null>(null);
 
   /** Shows the picker; resolves with the choice, or null when it's dismissed. A newer request dismisses an older one. */
   function pickConnection(request: ConnectionPickerRequest): Promise<ConnectionPick> {

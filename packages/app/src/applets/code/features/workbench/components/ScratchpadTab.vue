@@ -192,86 +192,86 @@ function close(): void {
         <CommonResizableHandle with-handle data-testid="code.split.handle" />
         <CommonResizablePanel :min-size="20">
           <div class="border-line flex h-full min-h-0 border-l" data-testid="code.output">
-          <div class="flex min-w-0 flex-1 flex-col">
-            <RunDiffView
-              v-if="comparing"
-              :key="comparing"
-              :runs="history.page(tab.ref).runs"
-              :initial-after="comparing"
-              @close="comparing = null"
-            />
-            <template v-else>
-            <div
-              v-if="viewed"
-              class="bg-surface-1 text-text-2 border-line flex shrink-0 items-center gap-2 border-b px-3 py-1 text-xs"
-              role="status"
-              data-testid="code.history.viewing"
-            >
-              <span class="min-w-0 flex-1 truncate">
-                {{ t('code.history.viewing', { time: runTimeLabel(viewed.startedAt) }) }}
-                <template v-if="!viewed.valuesKept"> {{ t('code.history.notKeptLong') }}</template>
-              </span>
-              <CommonButton
-                variant="ghost"
-                size="xs"
-                class="shrink-0"
-                data-testid="code.history.latest"
-                @click="viewed = null"
-                >{{ t('code.history.latest') }}</CommonButton
-              >
-            </div>
-            <div
-              v-if="refusal"
-              class="bg-warning-soft text-text border-line flex shrink-0 items-center gap-2 border-b px-3 py-1.5 text-xs"
-              role="alert"
-              data-testid="code.refusal"
-            >
-              <span class="min-w-0 flex-1">{{
-                t(
-                  facts.laravel.value === false
-                    ? 'code.refusal.previewRequiredPlain'
-                    : 'code.refusal.previewRequired',
-                )
-              }}</span>
-              <CommonButton
-                v-if="facts.laravel.value !== false"
-                variant="outline"
-                size="xs"
-                class="shrink-0"
-                data-testid="code.refusal.dryRun"
-                @click="dryRunTab(tab)"
-                >{{ t('code.level.dryRun') }}</CommonButton
-              >
-            </div>
-            <div class="min-h-0 flex-1">
-              <OutputPanel :record="record" :environment="facts.environment.value">
-                <template #actions>
+            <div class="flex min-w-0 flex-1 flex-col">
+              <RunDiffView
+                v-if="comparing"
+                :key="comparing"
+                :runs="history.page(tab.ref).runs"
+                :initial-after="comparing"
+                @close="comparing = null"
+              />
+              <template v-else>
+                <div
+                  v-if="viewed"
+                  class="bg-surface-1 text-text-2 border-line flex shrink-0 items-center gap-2 border-b px-3 py-1 text-xs"
+                  role="status"
+                  data-testid="code.history.viewing"
+                >
+                  <span class="min-w-0 flex-1 truncate">
+                    {{ t('code.history.viewing', { time: runTimeLabel(viewed.startedAt) }) }}
+                    <template v-if="!viewed.valuesKept"> {{ t('code.history.notKeptLong') }}</template>
+                  </span>
                   <CommonButton
                     variant="ghost"
                     size="xs"
-                    class="text-text-2 shrink-0"
-                    :aria-pressed="historyOpen"
-                    data-testid="code.output.history"
-                    @click="historyOpen = !historyOpen"
+                    class="shrink-0"
+                    data-testid="code.history.latest"
+                    @click="viewed = null"
+                    >{{ t('code.history.latest') }}</CommonButton
                   >
-                    <History class="size-3.5" aria-hidden="true" />
-                    {{ t('code.history.label') }}
-                  </CommonButton>
-                </template>
-              </OutputPanel>
+                </div>
+                <div
+                  v-if="refusal"
+                  class="bg-warning-soft text-text border-line flex shrink-0 items-center gap-2 border-b px-3 py-1.5 text-xs"
+                  role="alert"
+                  data-testid="code.refusal"
+                >
+                  <span class="min-w-0 flex-1">{{
+                    t(
+                      facts.laravel.value === false
+                        ? 'code.refusal.previewRequiredPlain'
+                        : 'code.refusal.previewRequired',
+                    )
+                  }}</span>
+                  <CommonButton
+                    v-if="facts.laravel.value !== false"
+                    variant="outline"
+                    size="xs"
+                    class="shrink-0"
+                    data-testid="code.refusal.dryRun"
+                    @click="dryRunTab(tab)"
+                    >{{ t('code.level.dryRun') }}</CommonButton
+                  >
+                </div>
+                <div class="min-h-0 flex-1">
+                  <OutputPanel :record="record" :environment="facts.environment.value">
+                    <template #actions>
+                      <CommonButton
+                        variant="ghost"
+                        size="xs"
+                        class="text-text-2 shrink-0"
+                        :aria-pressed="historyOpen"
+                        data-testid="code.output.history"
+                        @click="historyOpen = !historyOpen"
+                      >
+                        <History class="size-3.5" aria-hidden="true" />
+                        {{ t('code.history.label') }}
+                      </CommonButton>
+                    </template>
+                  </OutputPanel>
+                </div>
+              </template>
+              <StatusLine :record="record" :starting="runs.starting(tab.id)" :target-label="targetLabel" />
             </div>
-            </template>
-            <StatusLine :record="record" :starting="runs.starting(tab.id)" :target-label="targetLabel" />
-          </div>
-          <HistoryPanel
-            v-if="historyOpen"
-            :scratchpad="tab.ref"
-            :name="tab.title"
-            :finished-run-id="finishedRunId"
-            @view="view"
-            @compare="comparing = $event"
-            @close="historyOpen = false"
-          />
+            <HistoryPanel
+              v-if="historyOpen"
+              :scratchpad="tab.ref"
+              :name="tab.title"
+              :finished-run-id="finishedRunId"
+              @view="view"
+              @compare="comparing = $event"
+              @close="historyOpen = false"
+            />
           </div>
         </CommonResizablePanel>
       </CommonResizablePanelGroup>

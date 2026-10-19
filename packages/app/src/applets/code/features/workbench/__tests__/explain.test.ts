@@ -54,7 +54,9 @@ function watchCommands(target: TestApp, opened?: boolean) {
   const real = commands.execute.bind(commands);
   const execute = vi.spyOn(commands, 'execute');
   if (opened !== undefined)
-    execute.mockImplementation((id, args) => (id === 'connections.open' ? Promise.resolve(opened) : real(id, args)));
+    execute.mockImplementation((id, args) =>
+      id === 'connections.open' ? Promise.resolve(opened) : real(id, args),
+    );
   return execute;
 }
 
@@ -87,7 +89,9 @@ describe('Explain in the database applet', () => {
     const execute = watchCommands(app);
     const inlined = watchParams(app, 'code.queries.inline');
     const runs = watchParams(app, 'query.run');
-    await app.shell.commands.execute('code.explainInDatabase', { payload: { runId: run.runId, queryIndex: 1 } });
+    await app.shell.commands.execute('code.explainInDatabase', {
+      payload: { runId: run.runId, queryIndex: 1 },
+    });
     // The new tab's own reopen of its connection may follow, in the background.
     expect(callsOf(execute, 'connections.open')[0]).toEqual({ connectionId: CONNECTION_IDS.localSqlite });
     expect(inlined).toEqual([{ connectionId: CONNECTION_IDS.localSqlite, sql: POSTS, bindings: [1] }]);
@@ -96,7 +100,7 @@ describe('Explain in the database applet', () => {
         projectId: PROJECT_IDS.shop,
         environmentKey: 'local',
         targetId: CONNECTION_IDS.localSqlite,
-        payload: { sql: expect.stringContaining('"user_id" = 1 '), bindings: [], mode: 'plan' },
+        payload: { sql: expect.stringContaining('"user_id" = 1 ') as string, bindings: [], mode: 'plan' },
       },
     ]);
     expect(app.shell.workspace.activeApplet).toBe('database');
@@ -114,7 +118,7 @@ describe('Explain in the database applet', () => {
     (await waitFor('code.queries.group.0.explain')).click();
     await until(() => callsOf(execute, 'code.explainInDatabase').length > 0);
     expect(callsOf(execute, 'code.explainInDatabase')).toEqual([
-      { payload: { runId: expect.any(String), queryIndex: 1 } },
+      { payload: { runId: expect.any(String) as string, queryIndex: 1 } },
     ]);
   });
 
@@ -124,7 +128,9 @@ describe('Explain in the database applet', () => {
     const execute = watchCommands(app, false);
     const toasts = watchToasts(app);
     const inlined = watchParams(app, 'code.queries.inline');
-    await app.shell.commands.execute('code.explainInDatabase', { payload: { runId: run.runId, queryIndex: 1 } });
+    await app.shell.commands.execute('code.explainInDatabase', {
+      payload: { runId: run.runId, queryIndex: 1 },
+    });
     expect(inlined).toEqual([]);
     expect(callsOf(execute, 'database.openSqlWithPlan')).toEqual([]);
     expect(toasts).toEqual([]);
@@ -135,7 +141,9 @@ describe('Explain in the database applet', () => {
     const run = await runIn('users', N_PLUS_ONE);
     app.shell.workspace.setActiveProject({ projectId: PROJECT_IDS.shop, environmentKey: 'staging' });
     const execute = watchCommands(app, false);
-    await app.shell.commands.execute('code.explainInDatabase', { payload: { runId: run.runId, queryIndex: 1 } });
+    await app.shell.commands.execute('code.explainInDatabase', {
+      payload: { runId: run.runId, queryIndex: 1 },
+    });
     expect(callsOf(execute, 'connections.open')).toEqual([{ connectionId: CONNECTION_IDS.localSqlite }]);
   });
 });
@@ -185,8 +193,10 @@ describe('values, honestly', () => {
       title: 'The values weren’t filled in',
       description: 'The query has a different number of placeholders than values.',
     });
-    expect(byTestId('query.handoff.unfilled')?.textContent ?? (await waitFor('query.handoff.unfilled')).textContent)
-      .toContain('1 value wasn’t filled in');
+    expect(
+      byTestId('query.handoff.unfilled')?.textContent ??
+        (await waitFor('query.handoff.unfilled')).textContent,
+    ).toContain('1 value wasn’t filled in');
   });
 
   it('keeps the placeholders of altered values, without asking the core', async () => {
@@ -195,7 +205,12 @@ describe('values, honestly', () => {
     const execute = watchCommands(app);
     const toasts = watchToasts(app);
     const inlined = watchParams(app, 'code.queries.inline');
-    await handOff('open', record(LOCAL), { sql: 'select * from users where id = ?', bindings: ['x…'], driver: 'sqlite', altered: true });
+    await handOff('open', record(LOCAL), {
+      sql: 'select * from users where id = ?',
+      bindings: ['x…'],
+      driver: 'sqlite',
+      altered: true,
+    });
     expect(inlined).toEqual([]);
     expect(callsOf(execute, 'query.newTab')).toEqual([
       { sql: 'select * from users where id = ?', connectionId: CONNECTION_IDS.localSqlite },
@@ -213,7 +228,7 @@ describe('Open in the database applet', () => {
     const execute = watchCommands(app);
     await app.shell.commands.execute('code.openInDatabase', { runId: run.runId, queryIndex: 2 });
     expect(callsOf(execute, 'query.newTab')).toEqual([
-      { sql: expect.stringContaining('"user_id" = 2 '), connectionId: CONNECTION_IDS.localSqlite },
+      { sql: expect.stringContaining('"user_id" = 2 ') as string, connectionId: CONNECTION_IDS.localSqlite },
     ]);
     expect(callsOf(execute, 'database.openSqlWithPlan')).toEqual([]);
   });
@@ -249,13 +264,18 @@ describe('the connection picker', () => {
     const done = app.shell.commands.execute('code.explainInDatabase', {
       payload: { runId: run.runId, queryIndex: 1 },
     });
-    expect((await waitFor('code.picker.reason')).textContent).toContain('Local has no database connection linked');
+    expect((await waitFor('code.picker.reason')).textContent).toContain(
+      'Local has no database connection linked',
+    );
     expect(byTestId(`code.picker.option.${CONNECTION_IDS.localSqlite}`)).not.toBeNull();
     expect(byTestId('code.picker.link')?.getAttribute('data-state')).toBe('checked');
     expect(byTestId('code.picker')?.textContent).toContain('Link to shop · Local');
     await click('code.picker.continue');
     await done;
-    const resolved = await otherWindow(app).projects.resolve({ projectId: PROJECT_IDS.shop, environmentKey: 'local' });
+    const resolved = await otherWindow(app).projects.resolve({
+      projectId: PROJECT_IDS.shop,
+      environmentKey: 'local',
+    });
     expect(resolved.links.map((l) => l.targetId)).toContain(CONNECTION_IDS.localSqlite);
     expect(callsOf(execute, 'connections.open')).toEqual([{ connectionId: CONNECTION_IDS.localSqlite }]);
   });
@@ -270,7 +290,10 @@ describe('the connection picker', () => {
     await click('code.picker.link');
     await click('code.picker.continue');
     await done;
-    const resolved = await otherWindow(app).projects.resolve({ projectId: PROJECT_IDS.shop, environmentKey: 'local' });
+    const resolved = await otherWindow(app).projects.resolve({
+      projectId: PROJECT_IDS.shop,
+      environmentKey: 'local',
+    });
     expect(resolved.links.map((l) => l.targetId)).not.toContain(CONNECTION_IDS.localSqlite);
     expect(callsOf(execute, 'connections.open')).toHaveLength(1);
 
@@ -306,7 +329,12 @@ describe('the connection picker', () => {
     await showCode(app);
     const execute = watchCommands(app, false);
     const staging = { ...LOCAL, environmentKey: 'staging' };
-    const done = handOff('explain', record(staging), { sql: 'select 1', bindings: [], driver: 'mysql', database: 'shop' });
+    const done = handOff('explain', record(staging), {
+      sql: 'select 1',
+      bindings: [],
+      driver: 'mysql',
+      database: 'shop',
+    });
     expect((await waitFor('code.picker')).textContent).toContain('Choose a linked connection');
     expect(byTestId('code.picker.link')).toBeNull();
     await click(`code.picker.option.${CONNECTION_IDS.devMaria}`);
@@ -319,7 +347,11 @@ describe('the connection picker', () => {
     app = await mountCode();
     await showCode(app);
     const execute = watchCommands(app, false);
-    const done = handOff('open', record({ kind: 'none' }), { sql: 'select 1', bindings: [], driver: 'sqlite' });
+    const done = handOff('open', record({ kind: 'none' }), {
+      sql: 'select 1',
+      bindings: [],
+      driver: 'sqlite',
+    });
     expect((await waitFor('code.picker.reason')).textContent).toContain('wasn’t in a Project environment');
     expect(byTestId('code.picker.link')).toBeNull();
     await click('code.picker.continue');
@@ -338,7 +370,9 @@ describe('the connection picker', () => {
       environment: 'Local',
       linkTo: { project: 'shop', environment: 'Local' },
     });
-    expect((await waitFor('code.picker.empty')).textContent).toContain('No saved connection fits this query (pgsql).');
+    expect((await waitFor('code.picker.empty')).textContent).toContain(
+      'No saved connection fits this query (pgsql).',
+    );
     expect(byTestId('code.picker.continue')).toBeNull();
     await click('code.picker.newConnection');
     expect(callsOf(execute, 'connections.new')).toEqual([undefined]);

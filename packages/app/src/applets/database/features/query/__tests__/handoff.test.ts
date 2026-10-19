@@ -32,7 +32,8 @@ const atError = (position: unknown, patch: Record<string, unknown> = {}) => ({
 /** The query feature, plus stand-ins for other features' commands. */
 async function mount(stubs: CommandDefinition<unknown>[] = []): Promise<TestApp> {
   const features: FeatureEntry[] = [{ feature, applet: 'database' }];
-  if (stubs.length > 0) features.push({ feature: defineFeature({ id: 'stubs', commands: stubs }), applet: null });
+  if (stubs.length > 0)
+    features.push({ feature: defineFeature({ id: 'stubs', commands: stubs }), applet: null });
   const mounted = await mountTestApp({ features, catalogs: [catalog] });
   await settle();
   return mounted;
@@ -170,8 +171,7 @@ describe('database.openSqlWithPlan', () => {
   it('shows an error toast and opens nothing without a connection', async () => {
     app = await mount();
     const toasts = watchToasts(app);
-    const { targetId: _, ...envelope } = plan();
-    expect(await run(app, 'database.openSqlWithPlan', envelope)).toBeNull();
+    expect(await run(app, 'database.openSqlWithPlan', { payload: plan().payload })).toBeNull();
     expect(toasts).toEqual([{ kind: 'error', title: 'Choose a connection to open this SQL on' }]);
     expect(openTabs()).toBe(0);
   });
@@ -182,9 +182,9 @@ describe('database.openSqlWithPlan', () => {
       const command = app.shell.registry.commands.get(id);
       expect(command?.palette).toBe(false);
       expect(command?.handoff?.describe?.({}, (key) => key)).toMatch(/^query\.handoff\.describe\./);
-      expect(app.shell.commands.handoffsFor({ applet: 'database', kind: 'connection' }).map((c) => c.id)).not.toContain(
-        id,
-      );
+      expect(
+        app.shell.commands.handoffsFor({ applet: 'database', kind: 'connection' }).map((c) => c.id),
+      ).not.toContain(id);
     }
   });
 });

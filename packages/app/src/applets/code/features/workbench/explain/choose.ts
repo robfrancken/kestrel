@@ -72,7 +72,8 @@ export function chooseConnection(input: {
   if (engines.length === 0) return { kind: 'hidden' };
   const byId = new Map(input.connections.map((config) => [config.id, config]));
   const linked = (input.links ?? []).flatMap((link) => {
-    const config = link.applet === 'database' && link.kind === 'connection' ? byId.get(link.targetId) : undefined;
+    const config =
+      link.applet === 'database' && link.kind === 'connection' ? byId.get(link.targetId) : undefined;
     return config ? [config] : [];
   });
   const fitting = linked.filter((config) => engines.includes(config.engine));
@@ -88,9 +89,8 @@ export function chooseConnection(input: {
   const saved = input.connections
     .filter((config) => engines.includes(config.engine))
     .map((config) => ({ config, option: option(config, input.database) }));
-  const options = ranked(
-    saved,
-    ({ config, option: o }) => (o.matchesDatabase ? 0 : config.environment === input.environmentTag ? 1 : 2),
+  const options = ranked(saved, ({ config, option: o }) =>
+    o.matchesDatabase ? 0 : config.environment === input.environmentTag ? 1 : 2,
   ).map(({ option: o }) => o);
   if (input.links === null) return { kind: 'picker', reason: 'noProject', options, canLink: false };
   return { kind: 'picker', reason: linked.length > 0 ? 'engineMismatch' : 'noLinks', options, canLink: true };

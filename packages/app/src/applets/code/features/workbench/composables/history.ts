@@ -18,7 +18,9 @@ const TIMELINE = 'shell.openTimeline';
 
 /** The run's time as the panel and the tabs show it. */
 export const runTimeLabel = (startedAt: string): string =>
-  new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(startedAt));
+  new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' }).format(
+    new Date(startedAt),
+  );
 
 /** Puts the run's code back in the scratchpad's editor, as one edit ⌘Z undoes. */
 export async function restoreCode(ref: CodeScratchpadRef, runId: string): Promise<void> {
@@ -62,7 +64,11 @@ export async function saveMarkdown(runId: string, scratchpadName: string, t: Tra
         filters: [{ name: ctx.i18n.t('code.history.markdownFilter'), extensions: ['md'] }],
       })
     : ((
-        await ctx.dialogs.prompt({ title, label: ctx.i18n.t('code.history.savePath'), initial: built.fileName })
+        await ctx.dialogs.prompt({
+          title,
+          label: ctx.i18n.t('code.history.savePath'),
+          initial: built.fileName,
+        })
       )?.trim() ?? null);
   if (!path) return;
   const saved = await attempt('code.history.error.save', async () => {
@@ -153,7 +159,8 @@ export function historyCommands(): CommandDefinition<unknown>[] {
       icon: ScrollText,
       when: (c) => c.commandExists(TIMELINE) && useScratchpadsStore().projectId !== null,
       run: async (args) => {
-        const projectId = (args as { projectId?: string } | undefined)?.projectId ?? useScratchpadsStore().projectId;
+        const projectId =
+          (args as { projectId?: string } | undefined)?.projectId ?? useScratchpadsStore().projectId;
         if (projectId !== null) await showRunLog(projectId);
       },
     },

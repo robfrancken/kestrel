@@ -53,9 +53,9 @@ async function runAction(runId: string, action: string): Promise<void> {
 }
 
 const listed = (): string[] =>
-  [...document.querySelectorAll('[data-testid="code.history.panel"] li[data-testid^="code.history.run."]')].map(
-    (li) => li.getAttribute('data-testid')?.replace('code.history.run.', '') ?? '',
-  );
+  [
+    ...document.querySelectorAll('[data-testid="code.history.panel"] li[data-testid^="code.history.run."]'),
+  ].map((li) => li.getAttribute('data-testid')?.replace('code.history.run.', '') ?? '');
 
 describe('the History panel', () => {
   it("lists the scratchpad's stored runs, newest first, with their facts", async () => {
@@ -81,7 +81,10 @@ describe('the History panel', () => {
       });
     // The runs finish in the background; the history has them once they have.
     for (let tries = 0; ; tries++) {
-      const { runs } = await client.code.history.list({ scratchpad: { source: 'personal', scratchpadId }, limit: 100 });
+      const { runs } = await client.code.history.list({
+        scratchpad: { source: 'personal', scratchpadId },
+        limit: 100,
+      });
       if (runs.length === 22) break;
       if (tries > 500) throw new Error('the runs never finished');
       await settle(20);
@@ -200,24 +203,35 @@ describe('Markdown', () => {
     await runAction(NEWER, 'saveMarkdown');
     await settle(20);
     expect(exports).toEqual([]);
-    expect(prompt.mock.calls[0]?.[0]).toMatchObject({ initial: expect.stringMatching(/^users-\d{4}-.*\.md$/) });
+    expect(prompt.mock.calls[0]?.[0]).toMatchObject({
+      initial: expect.stringMatching(/^users-\d{4}-.*\.md$/) as string,
+    });
     prompt.mockResolvedValueOnce('/Users/dev/Notes/users.md');
     await runAction(NEWER, 'saveMarkdown');
     await until(() => exports.length > 0);
-    expect(exports[0]).toMatchObject({ path: '/Users/dev/Notes/users.md', markdown: expect.stringContaining('```php') });
+    expect(exports[0]).toMatchObject({
+      path: '/Users/dev/Notes/users.md',
+      markdown: expect.stringContaining('```php') as string,
+    });
   });
 
   it("uses main's save dialog in the desktop app, and names a failed save", async () => {
     app = await mountCode();
     const platform = app.shell.featureContext.platform as { isElectron: boolean };
     Object.defineProperty(platform, 'isElectron', { value: true, configurable: true });
-    const saveFile = vi.spyOn(app.shell.featureContext.platform, 'saveFile').mockResolvedValue('/nope/missing/users.md');
+    const saveFile = vi
+      .spyOn(app.shell.featureContext.platform, 'saveFile')
+      .mockResolvedValue('/nope/missing/users.md');
     const toasts = watchToasts(app);
     await openHistory(app);
     await runAction(NEWER, 'saveMarkdown');
     await until(() => toasts.some((toast) => toast.kind === 'error'));
-    expect(saveFile.mock.calls[0]?.[0]).toMatchObject({ filters: [{ name: 'Markdown', extensions: ['md'] }] });
-    expect(toasts).toContainEqual(expect.objectContaining({ kind: 'error', title: 'The Markdown couldn’t be saved' }));
+    expect(saveFile.mock.calls[0]?.[0]).toMatchObject({
+      filters: [{ name: 'Markdown', extensions: ['md'] }],
+    });
+    expect(toasts).toContainEqual(
+      expect.objectContaining({ kind: 'error', title: 'The Markdown couldn’t be saved' }),
+    );
   });
 });
 
@@ -234,7 +248,9 @@ describe('the run view', () => {
     await until(() => useWorkbenchTabsStore().active?.title === 'Scratchpad 1');
     const tab = useWorkbenchTabsStore().active!;
     expect(useScratchpadsStore().text(tab.ref)).toBe('return User::count();');
-    expect(useScratchpadsStore().personal(tab.ref.source === 'personal' ? tab.ref.scratchpadId : '')).toMatchObject({
+    expect(
+      useScratchpadsStore().personal(tab.ref.source === 'personal' ? tab.ref.scratchpadId : ''),
+    ).toMatchObject({
       projectId: PROJECT_IDS.shop,
       environmentKey: 'local',
     });

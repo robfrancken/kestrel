@@ -571,7 +571,12 @@
       "groupAppeared": "An N+1 on {table} appeared.",
       "shape": "{before} → {after} · {beforeMs} → {afterMs}",
       "queriesSame": "The same queries ran, as often and as long.",
-      "writeKey": "{operation} {table} on {connection}"
+      "writeKey": "{operation} {table} on {connection}:",
+      "arrow": "→",
+      "sign": {
+        "add": "+",
+        "del": "−"
+      }
     }
   },
   "settings": {

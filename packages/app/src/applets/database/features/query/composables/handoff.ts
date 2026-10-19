@@ -60,13 +60,18 @@ async function open(
 export const atErrorText = (marked: boolean): string =>
   marked ? 'query.handoff.atErrorMarked' : 'query.handoff.atError';
 
+/** The banner's ×. */
+export function closeHandoff(tab: QueryTab): void {
+  tab.handoff.value = null;
+}
+
 /**
  * Show plan: the dialect's plan-only explain of the tab's statement, through query.run (WP 5.9's visual plan once it is
  * registered). Closes the banner first, so it runs once.
  */
 export async function showPlan(tab: QueryTab): Promise<void> {
   const { ctx } = tab.deps;
-  tab.handoff.value = null;
+  closeHandoff(tab);
   const command = ctx.commands.exists('query.explainVisual') ? 'query.explainVisual' : 'query.explain';
   await ctx.commands.execute(command, { tabId: tab.id });
 }

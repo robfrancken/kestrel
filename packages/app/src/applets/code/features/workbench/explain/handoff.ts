@@ -35,7 +35,9 @@ const EXPLAINABLE = new Set(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'REPLACE', 
 export function canHandOff(action: HandoffAction, driver: string | undefined): boolean {
   const { commands } = workbench();
   return (
-    enginesForDriver(driver).length > 0 && commands.exists(OPEN_CONNECTION) && commands.exists(COMMANDS[action])
+    enginesForDriver(driver).length > 0 &&
+    commands.exists(OPEN_CONNECTION) &&
+    commands.exists(COMMANDS[action])
   );
 }
 
@@ -132,7 +134,12 @@ async function inline(
   const result: CodeInlineResult | undefined = statement.altered
     ? { sql: statement.sql, inlined: false, reason: 'unsupportedValue', ...at }
     : await attempt('code.explain.error.inline', () =>
-        ctx.core.code.queries.inline({ connectionId, sql: statement.sql, bindings: statement.bindings, ...at }),
+        ctx.core.code.queries.inline({
+          connectionId,
+          sql: statement.sql,
+          bindings: statement.bindings,
+          ...at,
+        }),
       );
   if (result && !result.inlined)
     ctx.toasts.show({
@@ -197,7 +204,10 @@ async function runById(runId: string): Promise<RunRecord | undefined> {
 }
 
 /** The query at `queryIndex` among the run's queries (not its events). */
-async function queryOf(runId: string, queryIndex: number): Promise<{ record: RunRecord; query: QueryEvent } | null> {
+async function queryOf(
+  runId: string,
+  queryIndex: number,
+): Promise<{ record: RunRecord; query: QueryEvent } | null> {
   const record = await runById(runId);
   const query = record?.output.queries[queryIndex];
   return record && query ? { record, query } : null;

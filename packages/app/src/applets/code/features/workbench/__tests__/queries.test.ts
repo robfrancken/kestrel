@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { CONNECTION_IDS } from '#app/shell/__tests__/harness';
 import { runLens } from '../composables/lens';
 import { editorArgs } from '../composables/origins';
 import { useRunsStore } from '../stores/runs';
@@ -13,7 +12,6 @@ import {
   mountCode,
   openScratchpad,
   PROJECT_IDS,
-  settle,
   until,
   waitFor,
   watchMethod,
@@ -31,19 +29,6 @@ afterEach(() => {
   app = null;
   vi.restoreAllMocks();
 });
-
-async function runAndShowQueries(name: string): Promise<void> {
-  await openScratchpad(app as TestApp, name);
-  // The mock runs the showcase (three queries) for this code.
-  const tab = useWorkbenchTabsStore().active;
-  if (tab) useScratchpadsStore().editCode(tab.ref, 'User::latest()->first();');
-  await click('code.toolbar.run');
-  const tabId = useWorkbenchTabsStore().activeId ?? '';
-  await until(() => useRunsStore().current(tabId)?.finished != null);
-  await click('code.output.tab.queries');
-  await waitFor('code.queries.0.sql');
-  await settle(20);
-}
 
 const N_PLUS_ONE = 'User::all()->each(fn ($u) => $u->posts->count());';
 const REPORT = 'return Reports::activeUsers();';

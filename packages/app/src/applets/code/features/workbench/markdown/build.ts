@@ -55,7 +55,9 @@ function badges(query: LensQuery, shapeCount: number, t: Translate): string {
   if (query.slow) parts.push(t('code.lens.badge.slow'));
   if (query.groupId !== null) parts.push(t('code.lens.badge.n1'));
   else if (query.duplicateOf !== null)
-    parts.push(t(query.exact ? 'code.lens.badge.duplicateExact' : 'code.lens.badge.duplicate', { k: shapeCount }));
+    parts.push(
+      t(query.exact ? 'code.lens.badge.duplicateExact' : 'code.lens.badge.duplicate', { k: shapeCount }),
+    );
   if (query.write) {
     const rows =
       query.write.rows === null
@@ -133,7 +135,8 @@ function exceptionSection(exception: ExceptionEvent, t: Translate): string {
   }
   flush();
   const previous = exception.previous.map(
-    (cause) => `${t('code.exception.previous')}: ${cause.class}: ${cause.message} (${place(cause.file, cause.line)})`,
+    (cause) =>
+      `${t('code.exception.previous')}: ${cause.class}: ${cause.message} (${place(cause.file, cause.line)})`,
   );
   return [
     `## ${t('code.markdown.exception')}`,
@@ -160,7 +163,10 @@ function factsLine(record: CodeRunRecord, ctx: MarkdownContext): string {
     .join(` ${t('code.status.separator')} `);
 }
 
-export function runMarkdown(record: CodeRunRecord, ctx: MarkdownContext): { markdown: string; truncated: boolean } {
+export function runMarkdown(
+  record: CodeRunRecord,
+  ctx: MarkdownContext,
+): { markdown: string; truncated: boolean } {
   const { t } = ctx;
   const { result, dumps, output: chunks, exception } = foldEvents(record.events);
   const output = chunks.map((chunk) => chunk.text).join('');
@@ -181,9 +187,11 @@ export function runMarkdown(record: CodeRunRecord, ctx: MarkdownContext): { mark
     result ? `## ${t('code.markdown.result')}\n\n${fence(valueTree(result, t), 'text')}` : null,
     queriesSection(record, ctx),
     writes.length > 0
-      ? [`## ${t('code.markdown.writes')}`, '', ...writes.map((w) => writeLine(w, record.level === 'dryRun', t))].join(
-          '\n',
-        )
+      ? [
+          `## ${t('code.markdown.writes')}`,
+          '',
+          ...writes.map((w) => writeLine(w, record.level === 'dryRun', t)),
+        ].join('\n')
       : null,
     dumps.length > 0
       ? [

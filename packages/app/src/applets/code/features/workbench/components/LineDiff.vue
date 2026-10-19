@@ -11,12 +11,17 @@ const { t } = useI18n();
 const lines = computed(() => diffLines(props.before, props.after));
 const changed = computed(() => lines.value.some((line) => line.op !== 'same'));
 
-const SIGN = { same: ' ', add: '+', del: '−' } as const;
-const CLASS = { same: 'text-text-2', add: 'bg-success-soft text-success', del: 'bg-danger-soft text-danger' } as const;
+const CLASS = {
+  same: 'text-text-2',
+  add: 'bg-success-soft text-success',
+  del: 'bg-danger-soft text-danger',
+} as const;
 </script>
 
 <template>
-  <p v-if="!changed" class="text-text-3 text-xs" :data-testid="`${testId}.same`">{{ t('code.diff.noChange') }}</p>
+  <p v-if="!changed" class="text-text-3 text-xs" :data-testid="`${testId}.same`">
+    {{ t('code.diff.noChange') }}
+  </p>
   <pre
     v-else
     class="text-data border-line-faint overflow-x-auto rounded-sm border font-mono"
@@ -27,7 +32,7 @@ const CLASS = { same: 'text-text-2', add: 'bg-success-soft text-success', del: '
       class="block px-2 whitespace-pre"
       :class="CLASS[line.op]"
       :data-op="line.op"
-    ><span aria-hidden="true">{{ SIGN[line.op] }} </span><span v-if="line.op !== 'same'" class="sr-only">{{
+    ><span aria-hidden="true">{{ line.op === 'same' ? ' ' : t(`code.diff.sign.${line.op}`) }} </span><span v-if="line.op !== 'same'" class="sr-only">{{
       t(`code.diff.line.${line.op}`)
     }}</span>{{ line.text }}</span></pre>
 </template>

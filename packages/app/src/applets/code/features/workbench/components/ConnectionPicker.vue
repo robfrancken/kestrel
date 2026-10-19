@@ -116,7 +116,10 @@ function newConnection(): void {
             @update:model-value="(value) => (link = value === true)"
           />
           <CommonLabel for="code-picker-link" class="font-normal">{{
-            t('code.picker.link', { project: request.linkTo.project, environment: request.linkTo.environment })
+            t('code.picker.link', {
+              project: request.linkTo.project,
+              environment: request.linkTo.environment,
+            })
           }}</CommonLabel>
         </div>
       </template>
