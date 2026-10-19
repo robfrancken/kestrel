@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import type { CellValue, ExportFormat, ExportOptions } from '@suite/contracts';
@@ -197,6 +197,32 @@ describe('createTempFileWriter', () => {
     await expect(createTempFileWriter(path.join(dir, 'missing', 'out.txt'))).rejects.toMatchObject({
       code: 'IO_ERROR',
     });
+  });
+
+  it('replaces an existing file on commit, unless told not to: then it fails and leaves that file alone', async () => {
+    const { dir } = setupTransfer();
+    const target = path.join(dir, 'out.txt');
+    writeFileSync(target, 'theirs');
+    const replacing = await createTempFileWriter(target);
+    await replacing.write('mine');
+    await replacing.commit();
+    expect(readFileSync(target, 'utf8')).toBe('mine');
+
+    const fresh = path.join(dir, 'fresh.txt');
+    const keeping = await createTempFileWriter(fresh, { replace: false });
+    await keeping.write('new');
+    // Another program creates the file while the export runs.
+    writeFileSync(fresh, 'theirs');
+    await expect(keeping.commit()).rejects.toMatchObject({ code: 'IO_ERROR', data: { code: 'EEXIST' } });
+    expect(readFileSync(fresh, 'utf8')).toBe('theirs');
+    await keeping.abort();
+    expect(readdirSync(dir).filter((f) => f.includes('.part'))).toEqual([]);
+
+    const created = await createTempFileWriter(path.join(dir, 'created.txt'), { replace: false });
+    await created.write('new');
+    await created.commit();
+    expect(readFileSync(path.join(dir, 'created.txt'), 'utf8')).toBe('new');
+    expect(readdirSync(dir).filter((f) => f.includes('.part'))).toEqual([]);
   });
 });
 
@@ -1106,6 +1132,16 @@ describe('exportFileNames', () => {
     expect(
       exportFileNames([ref('public', 'users'), ref('audit', 'users'), ref('audit', 'users')], 'csv'),
     ).toEqual(['users.csv', 'audit.users.csv', 'audit.users-2.csv']);
+  });
+
+  it('takes the next free name where the folder already has a file of that name, in any case', () => {
+    expect(
+      exportFileNames([ref('public', 'seed'), ref('public', 'users')], 'sql', [
+        'SEED.sql',
+        'users.sql',
+        'Users-2.sql',
+      ]),
+    ).toEqual(['seed-2.sql', 'users-3.sql']);
   });
 
   it('keeps every file inside the folder and valid on Windows', () => {
