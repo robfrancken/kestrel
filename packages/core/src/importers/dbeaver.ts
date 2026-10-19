@@ -9,8 +9,9 @@ import {
   type SslConfig,
 } from '@suite/contracts';
 
-import { CandidateList, emptyDraft, flag, hop, isRecord, port, readSourceFile, text } from './common';
+import { CandidateList, emptyDraft, flag, hop, isRecord, port, text } from './common';
 import { appDataDir, xdgDataDir } from './paths';
+import { readSourceFile } from './source-file';
 import type { ImportEnvironment, Importer, ImportResult } from './types';
 
 // DBeaver. Written against DBeaver Community 24.x and 25.x (workspace6 layout, used since 6.1.3).

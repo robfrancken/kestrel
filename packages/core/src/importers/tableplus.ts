@@ -12,10 +12,10 @@ import {
   isRecord,
   parsePropertyList,
   port,
-  readSourceFile,
   text,
 } from './common';
 import { appDataDir } from './paths';
+import { readSourceFile } from './source-file';
 import type { ImportEnvironment, Importer, ImportResult } from './types';
 
 // TablePlus. Written against TablePlus 6.x for macOS (the format has been stable since 3.x); the Windows build is

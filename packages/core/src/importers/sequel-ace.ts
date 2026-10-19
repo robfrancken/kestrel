@@ -2,17 +2,8 @@ import path from 'node:path';
 
 import { suiteError, type ConnectionDraft } from '@suite/contracts';
 
-import {
-  CandidateList,
-  emptyDraft,
-  flag,
-  hop,
-  isRecord,
-  parsePropertyList,
-  port,
-  readSourceFile,
-  text,
-} from './common';
+import { CandidateList, emptyDraft, flag, hop, isRecord, parsePropertyList, port, text } from './common';
+import { readSourceFile } from './source-file';
 import type { ImportEnvironment, Importer, ImportResult } from './types';
 
 // Sequel Ace (macOS only, MySQL and MariaDB). Written against Sequel Ace 4.x and 5.x. To be confirmed against real
