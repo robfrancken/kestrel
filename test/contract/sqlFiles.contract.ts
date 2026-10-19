@@ -173,4 +173,15 @@ contract('sqlFiles', ({ test }) => {
       core.sqlFiles.write({ path: inside, text: 'x', ...utf8, expect: 'new' }),
     ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'appData' } });
   });
+
+  test(
+    'forgets the files the user chose, keeping the ones listed',
+    async ({ core }) => {
+      const file = path.join(folder(), 'kept.sql');
+      await core.sqlFiles.write({ path: file, text: 'select 1;\n', ...utf8, expect: 'new' });
+      await core.sqlFiles.forget({ keep: [file] });
+      expect(await core.sqlFiles.read({ path: file })).toMatchObject({ text: 'select 1;\n' });
+    },
+    { mockOnly: '10.4 path grants' },
+  );
 });

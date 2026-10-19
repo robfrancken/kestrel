@@ -5,6 +5,8 @@ import {
   CORE_EVENTS,
   CORE_METHODS,
   MAIN_METHODS,
+  SQL_FILE_FORGET_KEEP_MAX,
+  SQL_FILE_INVALID_REASONS,
   type BroadcastEvent,
   type ConnectionInfo,
   type CoreMethods,
@@ -163,6 +165,7 @@ const SPEC_METHODS = [
   'sqlFiles.read',
   'sqlFiles.write',
   'sqlFiles.stat',
+  'sqlFiles.forget',
 ];
 
 const BROADCAST = [
@@ -194,7 +197,7 @@ const ORIGIN_ROUTED = [
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(141);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(142);
   });
 
   it('has exactly the events in the spec, with their routing', () => {
@@ -320,6 +323,18 @@ describe('RPC catalog (spec 02 §5)', () => {
     expect(stat.safeParse({ paths: paths(101) }).success).toBe(false);
     expect(stat.safeParse({ paths: [''] }).success).toBe(false);
     expect(CORE_METHODS['sqlFiles.stat'].result.safeParse([{ path, exists: false }]).success).toBe(true);
+  });
+
+  it('forgets the files the user chose except the ones kept (ROB-89)', () => {
+    const forget = CORE_METHODS['sqlFiles.forget'];
+    expect(forget.impl).toBe('10.4');
+    const paths = (count: number) => Array.from({ length: count }, (_, i) => `/q/${i}.sql`);
+    expect(forget.params.parse({ keep: [] })).toEqual({ keep: [] });
+    expect(forget.params.safeParse({ keep: paths(SQL_FILE_FORGET_KEEP_MAX) }).success).toBe(true);
+    expect(forget.params.safeParse({ keep: paths(SQL_FILE_FORGET_KEEP_MAX + 1) }).success).toBe(false);
+    expect(forget.params.safeParse({ keep: [''] }).success).toBe(false);
+    expect(forget.params.safeParse({}).success).toBe(false);
+    expect(SQL_FILE_INVALID_REASONS).toContain('notChosen');
   });
 
   it('takes a Project environment or a bare tag for the effective policy', () => {

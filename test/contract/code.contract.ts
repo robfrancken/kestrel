@@ -12,7 +12,7 @@ import { sqliteConnection } from './_harness/live';
 // code.* (run-code design §5, §10; query-lens design §3.6, §4.6, §5.12, §6.7), against the mock and the core; the run
 // cases need php to run against the core. Project folders are temp folders, which the mock takes as empty folders.
 // Expectations never depend on canned content beyond what a real PHP run produces identically. Cases the core can't
-// meet until C6a (WP 8.6a: levels, lint, apply) or C6b (WP 8.6b: inlining, history, export) are mock-only until then.
+// meet until C6a (WP 8.6a: levels, lint, apply) are mock-only until then.
 
 const dirs: string[] = [];
 afterAll(() => {
@@ -83,7 +83,6 @@ const run = (
   start(core, { code, target: { kind: 'local', path: folder() }, ...extra });
 
 const UNTIL_C6A = { mockOnly: '8.6a' };
-const UNTIL_C6B = { mockOnly: '8.6b' };
 
 contract('code', ({ test }) => {
   test('creates, gets, updates and removes a global scratchpad', async ({ core }) => {
@@ -412,29 +411,25 @@ contract('code', ({ test }) => {
     { ...NEEDS_PHP, ...UNTIL_C6A },
   );
 
-  test(
-    'inlines a captured query’s values on an open connection',
-    async ({ core, target }) => {
-      const connectionId = await sqliteConnection(core, target);
-      const inline = (sql: string) => core.code.queries.inline({ connectionId, sql, bindings: [1, "it's"] });
-      await expect(inline('select ? as a, ? as b')).rejects.toMatchObject({
-        code: 'NOT_FOUND',
-        data: { reason: 'notOpen' },
-      });
-      await core.connections.open({ id: connectionId });
-      expect(await inline('select ? as a, ? as b')).toEqual({
-        sql: "select 1 as a, 'it''s' as b",
-        inlined: true,
-      });
-      expect(await inline('select :id as a, ? as b')).toEqual({
-        sql: 'select :id as a, ? as b',
-        inlined: false,
-        reason: 'namedPlaceholders',
-      });
-      await core.connections.close({ id: connectionId });
-    },
-    UNTIL_C6B,
-  );
+  test('inlines a captured query’s values on an open connection', async ({ core, target }) => {
+    const connectionId = await sqliteConnection(core, target);
+    const inline = (sql: string) => core.code.queries.inline({ connectionId, sql, bindings: [1, "it's"] });
+    await expect(inline('select ? as a, ? as b')).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+      data: { reason: 'notOpen' },
+    });
+    await core.connections.open({ id: connectionId });
+    expect(await inline('select ? as a, ? as b')).toEqual({
+      sql: "select 1 as a, 'it''s' as b",
+      inlined: true,
+    });
+    expect(await inline('select :id as a, ? as b')).toEqual({
+      sql: 'select :id as a, ? as b',
+      inlined: false,
+      reason: 'namedPlaceholders',
+    });
+    await core.connections.close({ id: connectionId });
+  });
 
   test(
     'keeps a personal scratchpad’s runs, and removes and clears them',
@@ -463,7 +458,7 @@ contract('code', ({ test }) => {
       await core.code.history.clear({ scratchpad });
       expect((await core.code.history.list({ scratchpad })).runs).toEqual([]);
     },
-    { ...NEEDS_PHP, ...UNTIL_C6B },
+    NEEDS_PHP,
   );
 
   test('refuses a Markdown export to a relative path or another extension', async ({ core }) => {
@@ -473,13 +468,9 @@ contract('code', ({ test }) => {
       });
   });
 
-  test(
-    'exports a run as Markdown',
-    async ({ core, target }) => {
-      const file = path.join(folder(), 'run.md');
-      expect(await core.code.exportMarkdown({ path: file, markdown: '# Run\n' })).toBeNull();
-      if (target === 'core') expect(readFileSync(file, 'utf8')).toBe('# Run\n');
-    },
-    UNTIL_C6B,
-  );
+  test('exports a run as Markdown', async ({ core, target }) => {
+    const file = path.join(folder(), 'run.md');
+    expect(await core.code.exportMarkdown({ path: file, markdown: '# Run\n' })).toBeNull();
+    if (target === 'core') expect(readFileSync(file, 'utf8')).toBe('# Run\n');
+  });
 });

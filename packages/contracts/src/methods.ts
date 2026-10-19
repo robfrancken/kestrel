@@ -40,6 +40,7 @@ import { ServerDraftSchema, ServerSchema, ServerTestResultSchema } from './serve
 import { SessionKeySchema, SessionStateSchema } from './sessions';
 import { SettingKeySchema, SettingsSchema } from './settings';
 import {
+  SQL_FILE_FORGET_KEEP_MAX,
   SQL_FILE_STAT_MAX,
   SqlFileEncodingSchema,
   SqlFileEolSchema,
@@ -688,6 +689,13 @@ export const CORE_METHODS = {
   'sqlFiles.stat': method(
     z.object({ paths: z.array(z.string().min(1)).max(SQL_FILE_STAT_MAX) }),
     z.array(SqlFileStatSchema),
+    '10.4',
+  ),
+  // beyond §6.2 (ROB-89): Clear recent files. The core only touches files the user chose in main's open or save dialog
+  // (or the OS opened); this forgets every one except `keep` (the window's file tabs), so they need the dialog again.
+  'sqlFiles.forget': method(
+    z.object({ keep: z.array(z.string().min(1)).max(SQL_FILE_FORGET_KEEP_MAX) }),
+    VoidResult,
     '10.4',
   ),
 
