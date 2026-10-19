@@ -45,7 +45,7 @@ With no connections yet, the start page helps you make the first one.
 - **Name** and **Group:** how the connection appears on the start page.
 - **Environment:** local, development, testing, staging or production. It sets the default safe mode and the colour of the environment badge.
 - **Safe mode:** **Use environment default**, or a level of your own. See [Safe mode](./safety.md).
-- **Colour:** a colour for the badge, or **No colour (use the environment's)**.
+- **Colour:** a colour for the connection, or **No colour (use the environment's)**. It colours the dot on the environment badge for local, development and testing, and the title bar's tint and top line for staging. Production is always red.
 
 Fields marked with an asterisk are required, and {brand} checks them as you type, for example that a port is between 1 and 65535. **Save** saves the connection; **Test** tries it first (see [Test a connection](#test-a-connection)).
 

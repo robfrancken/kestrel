@@ -12,7 +12,7 @@ Everything you can act on has an environment, and every environment has a **tag*
 - A database connection has an environment, set in the connection form. See [Connections and SSH](../database/connections.md).
 - A [server](./servers.md) has an environment too, used when it's reached outside a Project.
 
-The tag decides how careful {brand} is there, and how it looks: each tag has its colour, and production is always red. On staging and production the title bar takes that colour, and in {applet.database} the status bar shows the connection's environment. See [The window](./window.md#the-title-bar).
+The tag decides how careful {brand} is there, and how it looks: each tag has its colour, and production is always red. On staging and production the whole title bar is tinted in that colour, with a solid line along the top of the window, and in {applet.database} the status bar shows the connection's environment. See [The window](./window.md#the-title-bar).
 
 ## Kinds of action
 
@@ -50,7 +50,7 @@ Out of the box:
 
 ## The confirmation
 
-When a rung asks, {brand} shows **Confirm: …** before anything happens, in the environment's colour.
+When a rung asks, {brand} shows **Confirm:** and the kind of action, such as **Confirm: Run code**, before anything happens, in the environment's colour.
 
 <DocsScreenshot name="safety-ladder-confirm" alt="The Confirm dialog for a scratchpad run on shop · Production, naming the target server and the code, with Default for Production, Cancel and Run" caption="Confirm: a run on production" />
 
