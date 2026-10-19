@@ -49,16 +49,20 @@ async function openTable(page: Page, name: string): Promise<void> {
   await expect(page.getByTestId('tableBrowser.tab')).toBeVisible();
 }
 
-/** Presses Tab until the element is focused, proving it can be reached from the keyboard. */
-async function tabTo(page: Page, testId: string): Promise<void> {
-  const target = page.getByTestId(testId).first();
+/** Presses `key` until `target` holds the focus, proving it can be reached from the keyboard. */
+async function pressUntilFocused(page: Page, key: string, target: Locator, limit = 30): Promise<void> {
   await expect(target).toBeVisible();
-  for (let i = 0; i < 150; i++) {
+  for (let i = 0; i < limit; i++) {
     if (await target.evaluate((el) => el === document.activeElement || el.contains(document.activeElement)))
       return;
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(key);
   }
-  throw new Error(`Could not reach ${testId} with Tab`);
+  throw new Error(`Could not reach ${String(target)} with ${key}`);
+}
+
+/** Presses Tab until the element is focused, proving it can be reached from the keyboard. */
+async function tabTo(page: Page, testId: string): Promise<void> {
+  await pressUntilFocused(page, 'Tab', page.getByTestId(testId).first(), 150);
 }
 
 const sqlShown = (page: Page) => page.getByTestId('tableBrowser.status.sql');
@@ -351,15 +355,6 @@ async function glide(page: Page, from: Locator, to: Locator): Promise<void> {
   if (!start || !end) throw new Error('glide: an element is not shown');
   await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
   await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, { steps: 20 });
-}
-
-/** Presses `key` until `target` has focus, as a keyboard user walks a menu. */
-async function pressUntilFocused(page: Page, key: string, target: Locator): Promise<void> {
-  for (let i = 0; i < 30; i++) {
-    if (await target.evaluate((el) => el === document.activeElement)) return;
-    await page.keyboard.press(key);
-  }
-  await expect(target).toBeFocused();
 }
 
 /** Opens local.sqlite's customers table, with a marker on the clipboard that a copy replaces. */
