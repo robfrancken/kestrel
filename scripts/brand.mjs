@@ -12,6 +12,7 @@ export const BRAND_ALLOWED_FILES = new Set(['packages/brand/brand.json', 'LICENS
  */
 export const BRAND_READER_FILES = new Set([
   'README.md',
+  'ROADMAP.md',
   'CONTRIBUTING.md',
   'SECURITY.md',
   '.github/ISSUE_TEMPLATE/bug_report.yml',
