@@ -193,6 +193,54 @@ describe.skipIf(!phpPresent)('the loader levels', () => {
     });
   });
 
+  it('checks every statement of a SQL text, in each lexer reading, and refuses executable comments', async () => {
+    const cases: Array<[string, string, string | null]> = [
+      ['UPDATE orders SET paid = 1; COMMIT;', 'mysql', 'COMMIT'],
+      ["update users set name = ';'; commit", 'pgsql', 'COMMIT'],
+      ['UPDATE a SET b = 1; CREATE TABLE c (d int)', 'mariadb', 'CREATE TABLE'],
+      ['INSERT INTO t VALUES (1);', 'sqlite', null],
+      [`SELECT 'a;b'; SELECT "c;d"`, 'sqlite', null],
+      ['SELECT $x$;COMMIT;$x$', 'pgsql', null],
+      // NO_BACKSLASH_ESCAPES ends the string at \' and runs the COMMIT.
+      ["SELECT 'a\\'; COMMIT; -- '", 'mysql', 'COMMIT'],
+      // An E'' string (or standard_conforming_strings off) keeps the string going past \'.
+      ["SELECT E'a\\''; COMMIT; SELECT 'b'", 'pgsql', 'COMMIT'],
+      // MySQL's -- starts a comment only before whitespace; Postgres nests block comments.
+      ['SELECT 1 --1; COMMIT', 'mysql', 'COMMIT'],
+      ['SELECT 1 -- 1; COMMIT', 'mysql', null],
+      ['/* a /* b */ ; */ COMMIT', 'pgsql', 'COMMIT'],
+      // The server runs or skips an executable comment's content by its version.
+      ['/*!40101 SET NAMES utf8mb4 */', 'mysql', '/*!'],
+      ['SELECT /*M!100100 1, */ 2', 'mysql', '/*!'],
+      ['select /*m!100100 1, */ 2', 'mariadb', '/*!'],
+      ['UPDATE t SET a = 1; /*!50000 SELECT 1 */', 'mysql', '/*!'],
+      ["SELECT '/*!'", 'mysql', null],
+      ['SELECT /*+ BKA(t) */ * FROM t', 'mysql', null],
+      ['/*!40101 SET NAMES utf8mb4 */', 'pgsql', null],
+    ];
+    const input = Buffer.from(JSON.stringify(cases)).toString('base64');
+    const run = await runScript(
+      `echo json_encode(array_map(fn ($s) => \\SuiteCode\\Statement::blocked($s[0], $s[1]), json_decode(base64_decode('${input}'), true)));`,
+    );
+    expect(JSON.parse(stdout(run))).toEqual(cases.map((c) => c[2]));
+  });
+
+  it('refuses a COMMIT after another statement in one SQL text, so nothing commits', async () => {
+    const root = await fixtureCopy();
+    const run = await runScript('DB::unprepared("DELETE FROM users WHERE id = 3; COMMIT;");', {
+      root,
+      level: 'dryRun',
+    });
+    expect(outline(run)).toEqual([
+      'started',
+      'statementBlocked:COMMIT',
+      `exception:${PROTECTION}`,
+      'rolledBack',
+      'complete',
+    ]);
+    expect(await userCount(root)).toEqual({ type: 'int', value: '3' });
+  });
+
   it('reads the leading keywords of statements a protected run refuses', async () => {
     const run = await runScript(
       [

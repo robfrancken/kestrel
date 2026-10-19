@@ -521,7 +521,9 @@ final class Guard
         $blocked = Statement::blocked($sql, (string) $connection->getDriverName());
         if ($blocked !== null) {
             Channel::status('statementBlocked', $blocked);
-            throw new ProtectionException("A protected run doesn't allow {$blocked}");
+            throw new ProtectionException($blocked === Statement::EXECUTABLE_COMMENT
+                ? "A protected run can't contain executable comments (/*! … */ or /*M! … */)"
+                : "A protected run doesn't allow {$blocked}");
         }
     }
 
@@ -672,20 +674,27 @@ final class Writes
         }
     }
 
-    /** Adds a statement that ran to the totals; returns its affected rows (null for reads and unknown counts). */
+    /** Adds each statement of a SQL text that ran to the totals; returns the affected rows of a text holding one write
+     *  (null for reads, unknown counts and texts of several statements). */
     public static function record(string $connection, string $sql, string $driver): ?int
     {
         $rows = self::$rows[$connection] ?? null;
         unset(self::$rows[$connection]);
-        [$operation, $table] = Statement::write($sql, $driver);
-        if ($operation === null) {
-            return null;
+        $statements = Statement::writes($sql, $driver);
+        // The affected rows belong to one statement only when the text holds one.
+        if (\count($statements) !== 1 || $statements[0][0] === null) {
+            $rows = null;
         }
-        $key = self::key($connection, $operation, $table);
-        $total = self::$totals[$key] ?? ['connection' => $connection, 'operation' => $operation, 'table' => $table, 'statements' => 0, 'rows' => 0];
-        $total['statements']++;
-        $total['rows'] = $rows === null || $total['rows'] === null ? null : $total['rows'] + $rows;
-        self::$totals[$key] = $total;
+        foreach ($statements as [$operation, $table]) {
+            if ($operation === null) {
+                continue;
+            }
+            $key = self::key($connection, $operation, $table);
+            $total = self::$totals[$key] ?? ['connection' => $connection, 'operation' => $operation, 'table' => $table, 'statements' => 0, 'rows' => 0];
+            $total['statements']++;
+            $total['rows'] = $rows === null || $total['rows'] === null ? null : $total['rows'] + $rows;
+            self::$totals[$key] = $total;
+        }
         return $rows;
     }
 
@@ -729,11 +738,22 @@ final class Writes
 }
 
 /**
- * A statement's leading keywords (§5.3, §5.4), read after comments and parentheses: whether a protected run must
- * refuse it, and which write it is. Reads SQL; never runs it.
+ * The leading keywords of each statement in a SQL text (§5.3, §5.4), read after comments and parentheses: whether a
+ * protected run must refuse it, and which write it is. Reads SQL; never runs it.
  */
 final class Statement
 {
+    /** The detail of a refused executable comment: MySQL and MariaDB run or skip its content by the server's version. */
+    public const EXECUTABLE_COMMENT = '/*!';
+    /**
+     * How a server may read quoted text, as backslash escapes in '' and "" quotes: MySQL and MariaDB by default, with
+     * NO_BACKSLASH_ESCAPES and with ANSI_QUOTES; Postgres with standard_conforming_strings on and off (its E'' strings
+     * always escape, its "" names never). A protected run checks a statement any of them would split off.
+     */
+    private const READINGS = [
+        'mysql' => [["'" => true, '"' => true], ["'" => false, '"' => false], ["'" => true, '"' => false]],
+        'pgsql' => [["'" => false, '"' => false], ["'" => true, '"' => false]],
+    ];
     /**
      * The first keywords of the statements MySQL and MariaDB commit implicitly before running
      * (https://dev.mysql.com/doc/refman/8.4/en/implicit-commit.html,
@@ -756,19 +776,40 @@ final class Statement
         'SLAVE', 'MASTER', 'REPLICATION', 'GROUP_REPLICATION', 'PRIVILEGES', 'LOGS', 'STATUS', 'HOSTS', 'QUERY',
     ];
 
-    /** The refused statement's leading keywords ('COMMIT', 'CREATE TABLE'), or null when a protected run allows it. */
+    /**
+     * The first refused statement's leading keywords ('COMMIT', 'CREATE TABLE'), or EXECUTABLE_COMMENT on MySQL and
+     * MariaDB, or null when a protected run allows every statement in $sql.
+     */
     public static function blocked(string $sql, string $driver): ?string
     {
         $mysql = $driver === 'mysql' || $driver === 'mariadb';
+        if (!\str_contains($sql, ';') && (!$mysql || !\str_contains($sql, '/*'))) {
+            // One statement, without a comment that could be executable: its first keywords decide.
+            return self::blockedStatement((new StatementReader($sql, $driver))->read(...), $mysql);
+        }
+        foreach (self::READINGS[$mysql ? 'mysql' : $driver] ?? [null] as $escapes) {
+            $reader = new StatementReader($sql, $driver, $escapes);
+            do {
+                $blocked = self::blockedStatement($reader->read(...), $mysql);
+                if ($blocked !== null) {
+                    return $blocked;
+                }
+            } while ($reader->next());
+            if ($reader->executable) {
+                return self::EXECUTABLE_COMMENT;
+            }
+        }
+        return null;
+    }
+
+    private static function blockedStatement(\Closure $read, bool $mysql): ?string
+    {
         $words = [];
-        foreach (self::tokens($sql, $driver) as [$kind, $text]) {
-            if ($kind === 'punct' && $text === '(' && $words === []) {
+        while (\count($words) < 6 && ($token = $read()) !== null) {
+            if ($token === ['punct', '('] && $words === []) {
                 continue;
             }
-            if (\count($words) >= 6) {
-                break;
-            }
-            $words[] = [$kind, $kind === 'word' ? \strtoupper($text) : $text];
+            $words[] = [$token[0], $token[0] === 'word' ? \strtoupper($token[1]) : $token[1]];
         }
         $first = $words[0][0] ?? null;
         if ($first !== 'word') {
@@ -809,20 +850,34 @@ final class Statement
         return $allowed ? null : $detail();
     }
 
-    /** Reads such as select, show, explain and read-only pragmas aren't writes.
-     *  @return array{0: ?string, 1: ?string} the write operation (null for a read) and its table */
-    public static function write(string $sql, string $driver): array
+    /**
+     * Each statement's write operation (null for a read) and table, in order; empty statements are left out. Reads
+     * such as select, show, explain and read-only pragmas aren't writes.
+     *
+     * @return list<array{0: ?string, 1: ?string}>
+     */
+    public static function writes(string $sql, string $driver): array
     {
-        $tokens = self::tokens($sql, $driver);
-        $read = static function () use ($tokens): ?array {
-            if (!$tokens->valid()) {
-                return null;
+        $reader = new StatementReader($sql, $driver);
+        // Without a semicolon there is one statement, and its first tokens are enough.
+        $several = \str_contains($sql, ';');
+        $writes = [];
+        do {
+            $write = self::write($reader->read(...));
+            if ($write !== null) {
+                $writes[] = $write;
             }
-            $token = $tokens->current();
-            $tokens->next();
-            return $token;
-        };
+        } while ($several && $reader->next());
+        return $writes;
+    }
+
+    /** @return array{0: ?string, 1: ?string}|null one statement's write, or null when it is empty */
+    private static function write(\Closure $read): ?array
+    {
         $token = $read();
+        if ($token === null) {
+            return null;
+        }
         while ($token === ['punct', '(']) {
             $token = $read();
         }
@@ -978,16 +1033,22 @@ final class Statement
     }
 
     /**
-     * The statement's tokens after whitespace and comments: [kind, text] with kind 'word', 'ident' (a quoted
-     * identifier, unquoted), 'string' or 'punct'. Lazy, so a caller reads only what it needs.
+     * The tokens of a SQL text after whitespace and comments: [kind, text] with kind 'word', 'ident' (a quoted
+     * identifier, unquoted), 'string', 'punct' (';' between statements) or, on MySQL and MariaDB, 'exec' for an
+     * executable comment. Lazy, so a caller reads only what it needs.
      *
+     * @param array<string, bool>|null $escapes whether backslashes escape in '' and "" quotes (READINGS); null for the
+     *                                          driver's default
      * @return \Generator<int, array{0: string, 1: string}>
      */
-    public static function tokens(string $sql, string $driver): \Generator
+    public static function tokens(string $sql, string $driver, ?array $escapes = null): \Generator
     {
         $mysql = $driver === 'mysql' || $driver === 'mariadb';
+        $pgsql = $driver === 'pgsql';
+        $escapes ??= ["'" => $mysql, '"' => $mysql];
         $n = \strlen($sql);
         $i = 0;
+        $prefix = -1; // where a lone E or e word ends, for Postgres's E'' strings
         while ($i < $n) {
             $i += \strspn($sql, " \t\r\n\f\v", $i);
             if ($i >= $n) {
@@ -995,18 +1056,23 @@ final class Statement
             }
             $c = $sql[$i];
             $next = $sql[$i + 1] ?? '';
-            if (($c === '-' && $next === '-') || ($c === '#' && $mysql)) {
+            // MySQL's -- starts a comment only before whitespace or a control character.
+            if (($c === '-' && $next === '-' && (!$mysql || \ord($sql[$i + 2] ?? ' ') <= 32)) || ($c === '#' && $mysql)) {
                 $end = \strpos($sql, "\n", $i);
                 $i = $end === false ? $n : $end + 1;
                 continue;
             }
             if ($c === '/' && $next === '*') {
-                $end = \strpos($sql, '*/', $i + 2);
-                $i = $end === false ? $n : $end + 2;
+                $bang = ($sql[$i + 2] ?? '') === '!' || (\strtoupper($sql[$i + 2] ?? '') === 'M' && ($sql[$i + 3] ?? '') === '!');
+                if ($mysql && $bang) {
+                    yield ['exec', self::EXECUTABLE_COMMENT];
+                }
+                $i = self::commentEnd($sql, $i, $pgsql);
                 continue;
             }
             if ($c === "'" || $c === '"' || $c === '`') {
-                $end = self::closingQuote($sql, $i, $c, $mysql);
+                $backslashes = ($escapes[$c] ?? false) || ($pgsql && $c === "'" && $prefix === $i);
+                $end = self::closingQuote($sql, $i, $c, $backslashes);
                 $text = \str_replace($c . $c, $c, \substr($sql, $i + 1, $end - $i - 1));
                 yield [$c === "'" ? 'string' : 'ident', $text];
                 $i = \min($n, $end + 1);
@@ -1024,13 +1090,38 @@ final class Statement
                 $length += 1 + \strspn($sql, 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_$', $i + $length + 1);
             }
             if ($length > 0) {
-                yield ['word', \substr($sql, $i, $length)];
+                $word = \substr($sql, $i, $length);
+                yield ['word', $word];
                 $i += $length;
+                $prefix = $word === 'E' || $word === 'e' ? $i : -1;
                 continue;
             }
             yield ['punct', $c];
             $i++;
         }
+    }
+
+    /** Where the block comment starting at $start ends: past its closing mark, or the end of the SQL. Postgres nests
+     *  block comments. */
+    private static function commentEnd(string $sql, int $start, bool $nested): int
+    {
+        $n = \strlen($sql);
+        if (!$nested) {
+            $end = \strpos($sql, '*/', $start + 2);
+            return $end === false ? $n : $end + 2;
+        }
+        $depth = 1;
+        for ($i = $start + 2; $i < $n - 1; $i++) {
+            $pair = $sql[$i] . $sql[$i + 1];
+            if ($pair === '*/' || $pair === '/*') {
+                $depth += $pair === '/*' ? 1 : -1;
+                $i++;
+                if ($depth === 0) {
+                    return $i + 1;
+                }
+            }
+        }
+        return $n;
     }
 
     /** Where the quoted text starting at $start ends: its closing quote, or the end of the SQL. */
@@ -1048,6 +1139,52 @@ final class Statement
             }
         }
         return $n;
+    }
+}
+
+/**
+ * Reads a SQL text one statement at a time, split at each ';' outside quotes and comments: read() gives the current
+ * statement's next token and null at its end, and next() moves to the following statement. Executable comments are
+ * noted in $executable, never returned.
+ */
+final class StatementReader
+{
+    public bool $executable = false;
+    private \Generator $tokens;
+
+    /** @param array<string, bool>|null $escapes as in Statement::tokens() */
+    public function __construct(string $sql, string $driver, ?array $escapes = null)
+    {
+        $this->tokens = Statement::tokens($sql, $driver, $escapes);
+    }
+
+    /** @return array{0: string, 1: string}|null */
+    public function read(): ?array
+    {
+        for (; $this->tokens->valid(); $this->tokens->next()) {
+            $token = $this->tokens->current();
+            if ($token === ['punct', ';']) {
+                return null;
+            }
+            if ($token[0] !== 'exec') {
+                $this->tokens->next();
+                return $token;
+            }
+            $this->executable = true;
+        }
+        return null;
+    }
+
+    /** Skips the rest of the current statement; false when no statement follows. */
+    public function next(): bool
+    {
+        while ($this->read() !== null) {
+        }
+        if (!$this->tokens->valid()) {
+            return false;
+        }
+        $this->tokens->next();
+        return $this->tokens->valid();
     }
 }
 

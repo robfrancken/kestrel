@@ -115,10 +115,19 @@ describe.skipIf(!phpPresent)('the loader writes', () => {
     expect(writesOf(await runScript('User::count()', { root, level: 'write' }))).toEqual([]);
   });
 
+  it('counts every statement of a SQL text, with their rows unknown', async () => {
+    const root = await fixtureCopy();
+    const run = await runScript(
+      `DB::unprepared("UPDATE users SET name = 'X' WHERE id = 1; DELETE FROM users WHERE id = 3;");`,
+      { root, level: 'dryRun' },
+    );
+    expect(writesOf(run)).toEqual([write('update', 'users', 1, null), write('delete', 'users', 1, null)]);
+  });
+
   it('reads the operation and table of statements', async () => {
     const run = await runScript(
       [
-        'echo json_encode(array_map(fn ($s) => \\SuiteCode\\Statement::write($s[0], $s[1]), [',
+        'echo json_encode(array_map(fn ($s) => \\SuiteCode\\Statement::writes($s[0], $s[1]), [',
         "  ['select * from users', 'sqlite'],",
         "  ['  /* c */ (select 1)', 'mysql'],",
         '  [\'insert or replace into "main"."users" (id) values (1)\', \'sqlite\'],',
@@ -135,26 +144,34 @@ describe.skipIf(!phpPresent)('the loader writes', () => {
         "  ['with a as (select 1), b as materialized (select 2) update posts set title = $$x)$$', 'pgsql'],",
         "  ['SET NAMES utf8mb4', 'mysql'],",
         "  ['show tables', 'mysql'],",
+        "  ['update a set b = \\';\\'; select 1; delete from c;', 'mysql'],",
+        "  [' -- nothing', 'sqlite'],",
         ']));',
       ].join('\n'),
     );
     expect(JSON.parse(stdout(run))).toEqual([
-      [null, null],
-      [null, null],
-      ['insert', 'main.users'],
-      ['insert', 'shop.orders'],
-      ['insert', 'users'],
-      ['update', 'users'],
-      ['delete', 'users'],
-      ['truncate', 'users'],
-      ['ddl', 'flights'],
-      ['ddl', null],
-      [null, null],
-      ['other', null],
-      [null, null],
-      ['update', 'posts'],
-      ['other', null],
-      [null, null],
+      [[null, null]],
+      [[null, null]],
+      [['insert', 'main.users']],
+      [['insert', 'shop.orders']],
+      [['insert', 'users']],
+      [['update', 'users']],
+      [['delete', 'users']],
+      [['truncate', 'users']],
+      [['ddl', 'flights']],
+      [['ddl', null]],
+      [[null, null]],
+      [['other', null]],
+      [[null, null]],
+      [['update', 'posts']],
+      [['other', null]],
+      [[null, null]],
+      [
+        ['update', 'a'],
+        [null, null],
+        ['delete', 'c'],
+      ],
+      [],
     ]);
   });
 

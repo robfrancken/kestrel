@@ -352,6 +352,32 @@ describe.each(ENGINES)('safety levels on $service', (target) => {
       }
     });
 
+  if (target.engine !== 'postgres')
+    it('Dry run: refuses an executable comment, and a COMMIT after another statement', async () => {
+      const { db, t, count } = await setup();
+      try {
+        const cases = [
+          ['/*!40101 SET NAMES utf8mb4 */', '/*!', "can't contain executable comments"],
+          ['DELETE FROM items WHERE 1 = 0; COMMIT', 'COMMIT', "doesn't allow COMMIT"],
+        ] as const;
+        for (const [sql, detail, message] of cases) {
+          const { events } = await runOn(
+            t,
+            `${db.prelude}${db.table}->insert(['label' => 'd']);\nDB::connection('${target.name}')->unprepared('${sql}');`,
+            { level: 'dryRun' },
+          );
+          expect(statusesOf(events)).toContainEqual({ type: 'status', code: 'statementBlocked', detail });
+          expect(events.find((e) => e.type === 'exception')).toMatchObject({
+            class: 'SuiteCode\\ProtectionException',
+            message: expect.stringContaining(message) as string,
+          });
+          expect(await count()).toEqual({ type: 'result', node: { type: 'int', value: '3' } });
+        }
+      } finally {
+        await db.live.cleanup();
+      }
+    });
+
   it('Apply commits a reviewed dry run, and refuses when another connection inserted a matching row', async () => {
     const { db, t, count } = await setup();
     try {
