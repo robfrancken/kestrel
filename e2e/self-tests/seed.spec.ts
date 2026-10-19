@@ -1,4 +1,5 @@
 import { expect, test } from '../fixtures/app';
+import { userFolder } from '../fixtures/dialogs';
 import { enforcedRequirements, requiredFromEnv, unmetRequirements } from '../requires';
 import {
   mysqlConnection,
@@ -11,9 +12,10 @@ import { answerHostKeys } from '../seed/host-keys';
 
 // Seeding helpers and requirement skips (WP 2.9 items 2 and 4, acceptance criterion 3).
 
-test('a SQLite connection on a temp file, with the fixture loaded', async ({ core, dataDir }) => {
-  const connection = await sqliteConnection(core, dataDir);
-  expect(connection.file?.startsWith(dataDir)).toBe(true);
+test('a SQLite connection on a picked file, with the fixture loaded', async ({ core, pick }) => {
+  const connection = await sqliteConnection(core, pick);
+  // The test's own folder for picked files: the core refuses the app's data folder (ROB-121).
+  expect(connection.file?.startsWith(userFolder())).toBe(true);
   await loadFixture(core, connection.id, 'sqlite');
   expect(await querySql(core, connection.id, 'SELECT COUNT(*) FROM suite_customers')).toEqual([[3]]);
 });
@@ -42,10 +44,10 @@ for (const engine of ['postgres', 'mysql'] as const) {
 test.describe('the Docker bastions', () => {
   test.use({ requires: ['ssh'] });
 
-  test('have their host keys checked and accepted on the way to pg-private', async ({ core }) => {
+  test('have their host keys checked and accepted on the way to pg-private', async ({ core, pick }) => {
     const accepted = await answerHostKeys(core);
     try {
-      const connection = await sshPostgresConnection(core);
+      const connection = await sshPostgresConnection(core, pick);
       await core.connections.open({ id: connection.id });
       expect(await querySql(core, connection.id, 'SELECT 1')).toEqual([[1]]);
       expect(accepted.hosts()).toEqual(['127.0.0.1:22022', 'bastion-b:22']);
@@ -76,8 +78,8 @@ test.describe('parallel tests', () => {
   test.describe.configure({ mode: 'parallel' });
 
   for (const name of ['left', 'right']) {
-    test(`do not see each other's data (${name})`, async ({ core, dataDir }) => {
-      const connection = await sqliteConnection(core, dataDir, { name });
+    test(`do not see each other's data (${name})`, async ({ core, pick }) => {
+      const connection = await sqliteConnection(core, pick, { name });
       await loadFixture(core, connection.id, 'sqlite');
       await runSql(
         core,

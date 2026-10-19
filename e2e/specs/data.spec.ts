@@ -6,6 +6,7 @@ import type { ConnectionConfig } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 
 import { expect, reloadApp, test } from '../fixtures/app';
+import type { PickPaths } from '../fixtures/dialogs';
 import { type Grid, pagesFor } from '../pages';
 import { sqliteConnection } from '../seed/connections';
 import { loadFixture, querySql, runSql } from '../seed/fixtures';
@@ -23,8 +24,8 @@ const NUMBERS = [
    SELECT i, i % 7, 'row ' || i, 'old' FROM s`,
 ].join(';\n');
 
-async function openNumbers(page: Page, core: CoreClient, dataDir: string): Promise<ConnectionConfig> {
-  const connection = await sqliteConnection(core, dataDir, { name: 'shop' });
+async function openNumbers(page: Page, core: CoreClient, pick: PickPaths): Promise<ConnectionConfig> {
+  const connection = await sqliteConnection(core, pick, { name: 'shop' });
   await loadFixture(core, connection.id, 'sqlite');
   await runSql(core, connection.id, NUMBERS);
   await reloadApp(page);
@@ -39,8 +40,8 @@ async function openNumbers(page: Page, core: CoreClient, dataDir: string): Promi
 test(
   'server-side pages of 1,000 rows by default, a configurable page size, an estimated count then an exact one',
   { tag: ['@DATA-2'] },
-  async ({ page, core, dataDir }) => {
-    await openNumbers(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    await openNumbers(page, core, pick);
     const { tableBrowser, grid } = pagesFor(page);
     await expect(tableBrowser.range).toHaveText('Rows 1–1,000');
     await expect(tableBrowser.count()).toContainText('rows');
@@ -63,8 +64,8 @@ test(
 test(
   'sort by one column, then by several: the server sorts table data',
   { tag: ['@DATA-3'] },
-  async ({ page, core, dataDir }) => {
-    await openNumbers(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    await openNumbers(page, core, pick);
     const { tableBrowser, grid } = pagesFor(page);
     await grid.sortBy('n');
     await tableBrowser.expectSql(/ORDER BY "n" ASC/);
@@ -78,8 +79,8 @@ test(
 test(
   'the filter builder: nested AND/OR, a raw condition, enabling and disabling, the generated SQL, quick filters',
   { tag: ['@DATA-4'] },
-  async ({ page, core, dataDir }) => {
-    await openNumbers(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    await openNumbers(page, core, pick);
     const { tableBrowser, grid } = pagesFor(page);
     await tableBrowser.openFilters();
     await tableBrowser.addCondition('n', 'eq', '3');
@@ -111,8 +112,8 @@ test(
 test(
   'columns can be resized, reordered, hidden and pinned, and the layout is remembered per table',
   { tag: ['@DATA-5'] },
-  async ({ page, core, dataDir }) => {
-    await openNumbers(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    await openNumbers(page, core, pick);
     const { tableBrowser, grid, shell, explorer } = pagesFor(page);
     const before = await grid.width('label');
     const after = await grid.resize('label', 120);
@@ -138,8 +139,8 @@ test(
 test(
   'staged editing: edit, NULL, DEFAULT, paste, insert, duplicate, delete, undo and redo, review then commit',
   { tag: ['@DATA-6', '@SAFE-5'] },
-  async ({ page, core, dataDir }) => {
-    const connection = await openNumbers(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    const connection = await openNumbers(page, core, pick);
     const { tableBrowser, grid, editsReview } = pagesFor(page);
     await recordClipboard(page);
 
@@ -202,8 +203,8 @@ test(
 test(
   'jump from a foreign-key cell to the referenced row',
   { tag: ['@DATA-7'] },
-  async ({ page, core, dataDir }) => {
-    const connection = await sqliteConnection(core, dataDir, { name: 'shop' });
+  async ({ page, core, pick }) => {
+    const connection = await sqliteConnection(core, pick, { name: 'shop' });
     await loadFixture(core, connection.id, 'sqlite');
     await reloadApp(page);
     await openSaved(page, 'shop');
@@ -244,8 +245,8 @@ async function pickCustomerByName(page: Page, core: CoreClient, connectionId: st
 test(
   'pick a foreign-key value by name on SQLite, a composite key included, and commit',
   { tag: ['@DATA-12'] },
-  async ({ page, core, dataDir }) => {
-    const connection = await sqliteConnection(core, dataDir, { name: 'shop' });
+  async ({ page, core, pick }) => {
+    const connection = await sqliteConnection(core, pick, { name: 'shop' });
     await loadFixture(core, connection.id, 'sqlite');
     await runSql(
       core,
@@ -281,8 +282,8 @@ test(
 test(
   'open the rows that reference a row, then count them on request',
   { tag: ['@DATA-13'] },
-  async ({ page, core, dataDir }) => {
-    const connection = await sqliteConnection(core, dataDir, { name: 'shop' });
+  async ({ page, core, pick }) => {
+    const connection = await sqliteConnection(core, pick, { name: 'shop' });
     await loadFixture(core, connection.id, 'sqlite');
     await reloadApp(page);
     await openSaved(page, 'shop');
@@ -419,8 +420,8 @@ async function bulkEditTasks(page: Page, core: CoreClient, connectionId: string)
 test(
   'bulk edit 12 selected rows in row detail and commit, on SQLite',
   { tag: ['@DATA-14'] },
-  async ({ page, core, dataDir }) => {
-    const connection = await sqliteConnection(core, dataDir, { name: 'shop' });
+  async ({ page, core, pick }) => {
+    const connection = await sqliteConnection(core, pick, { name: 'shop' });
     await runSql(core, connection.id, TASKS.sqlite);
     await reloadApp(page);
     await openSaved(page, 'shop');
@@ -453,8 +454,8 @@ async function copyText(page: Page, text: string): Promise<void> {
 test(
   'paste 25 rows as new rows on SQLite: the database assigns the keys',
   { tag: ['@DATA-15'] },
-  async ({ page, core, dataDir }) => {
-    const connection = await openNumbers(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    const connection = await openNumbers(page, core, pick);
     const { tableBrowser, grid, editsReview, pasteRows } = pagesFor(page);
     // No header, one column fewer than the grid: id (the rowid) is left to the database.
     const lines = Array.from({ length: 25 }, (_, i) => `${i % 7}\tpasted ${i + 1}\tnew`);
@@ -531,8 +532,8 @@ test.describe('paste as new rows on MySQL', () => {
 test(
   'copy the selection as TSV, CSV, JSON, Markdown or SQL INSERT, with or without headers',
   { tag: ['@DATA-9'] },
-  async ({ page, core, dataDir }) => {
-    const connection = await sqliteConnection(core, dataDir, { name: 'shop' });
+  async ({ page, core, pick }) => {
+    const connection = await sqliteConnection(core, pick, { name: 'shop' });
     await loadFixture(core, connection.id, 'sqlite');
     await reloadApp(page);
     await openSaved(page, 'shop');
@@ -575,8 +576,8 @@ test(
 test(
   'values are shown faithfully on SQLite: NULL is not empty, big integers are exact, huge values render',
   { tag: ['@DATA-10'] },
-  async ({ page, core, dataDir }) => {
-    const connection = await sqliteConnection(core, dataDir, { name: 'values' });
+  async ({ page, core, pick }) => {
+    const connection = await sqliteConnection(core, pick, { name: 'values' });
     await runSql(
       core,
       connection.id,
@@ -694,8 +695,8 @@ test.describe('on Postgres', () => {
 test(
   'a table without a primary or unique key is read-only, and the UI says why',
   { tag: ['@DATA-11'] },
-  async ({ page, core, dataDir }) => {
-    const connection = await sqliteConnection(core, dataDir, { name: 'shop' });
+  async ({ page, core, pick }) => {
+    const connection = await sqliteConnection(core, pick, { name: 'shop' });
     await runSql(
       core,
       connection.id,
@@ -715,8 +716,8 @@ test(
 );
 
 /** Runs a 1,000,000-row query in a new query tab and waits for the whole count. */
-async function millionRows(page: Page, core: CoreClient, dataDir: string): Promise<Grid> {
-  await sqliteConnection(core, dataDir, { name: 'million' });
+async function millionRows(page: Page, core: CoreClient, pick: PickPaths): Promise<Grid> {
+  await sqliteConnection(core, pick, { name: 'million' });
   await reloadApp(page);
   await openSaved(page, 'million');
   const editor = await newQuery(page);
@@ -734,8 +735,8 @@ async function millionRows(page: Page, core: CoreClient, dataDir: string): Promi
 test(
   'a 1,000,000-row result streams in and stays virtualized while it scrolls',
   { tag: ['@DATA-1', '@SQL-5'] },
-  async ({ page, core, dataDir }) => {
-    const results = await millionRows(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    const results = await millionRows(page, core, pick);
     expect(await results.renderedRows()).toBeLessThan(300);
     // Halfway down: the rows there render, with their own values, and still only a window of them.
     await results.viewport.evaluate((el) => el.scrollTo({ top: el.scrollHeight / 2 }));
@@ -747,14 +748,10 @@ test(
 );
 
 // Past the browser's maximum element height the grid scrolls through a capped, scaled canvas (#69).
-test(
-  'a 1,000,000-row result scrolls to its last row',
-  { tag: ['@DATA-1'] },
-  async ({ page, core, dataDir }) => {
-    const results = await millionRows(page, core, dataDir);
-    await results.select(0, 'i');
-    await results.toLastRow();
-    await expect(results.row(999_999)).toBeVisible({ timeout: 10_000 });
-    expect(await results.cellText(999_999, 'i')).toBe('1000000');
-  },
-);
+test('a 1,000,000-row result scrolls to its last row', { tag: ['@DATA-1'] }, async ({ page, core, pick }) => {
+  const results = await millionRows(page, core, pick);
+  await results.select(0, 'i');
+  await results.toLastRow();
+  await expect(results.row(999_999)).toBeVisible({ timeout: 10_000 });
+  expect(await results.cellText(999_999, 'i')).toBe('1000000');
+});

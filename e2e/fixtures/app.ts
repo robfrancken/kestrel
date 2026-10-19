@@ -23,6 +23,7 @@ import { testDatabases, type TestDatabases } from '../seed/databases';
 import { attachLogs, collectAfterClose, collectFromRunningApp, startTrace, videoDir } from './artifacts';
 import { reconnectingCoreClient } from './core-client';
 import { freshDataDir, removeDataDir } from './data-dir';
+import { pathPicker, type PickPaths } from './dialogs';
 
 // The launcher (WP 2.9 item 1): the built app (`pnpm build`), or the packaged one with E2E_PACKAGED=1 (`pnpm
 // package`), started per test with its own SUITE_DATA_DIR and SUITE_TEST=1, handed over once the welcome view is
@@ -216,6 +217,8 @@ export interface AppFixtures {
   page: Page;
   /** A typed core client over a window port of `page`, for seeding and assertions. */
   core: CoreClient;
+  /** Picks paths in main's dialogs from `page`, as the user does, so the core may use them (dialogs.ts). */
+  pick: PickPaths;
   mainHook: MainHook;
   /** Per-test databases on the server engines, dropped after the test. */
   databases: TestDatabases;
@@ -286,6 +289,9 @@ export const test = base.extend<AppOptions & AppFixtures, AppWorkerOptions>({
     } finally {
       core.close();
     }
+  },
+  pick: async ({ app, page }, use) => {
+    await use(pathPicker(app, page));
   },
   databases: async ({ core }, use) => {
     const databases = testDatabases(core);

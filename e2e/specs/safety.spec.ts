@@ -4,10 +4,11 @@ import path from 'node:path';
 import type { ConnectionDraft } from '@suite/contracts';
 
 import { expect, reloadApp, test } from '../fixtures/app';
+import type { PickPaths } from '../fixtures/dialogs';
 import { pagesFor } from '../pages';
-import { databaseEndpoint, draft, saveConnection } from '../seed/connections';
+import { databaseEndpoint, draft, saveConnection, sqliteConnection } from '../seed/connections';
 import { loadFixture, querySql } from '../seed/fixtures';
-import { chooseFiles, newQuery, openNewWindow, openSaved, userFolder } from './helpers';
+import { newQuery, openNewWindow, openSaved, userFolder } from './helpers';
 
 // Safety (00 §4 SAFE-1…4; SAFE-5 is tagged where each GUI write shows its SQL): safe-mode levels and their defaults,
 // the confirmation dialog, the core's enforcement on every path, and environment cues.
@@ -15,25 +16,24 @@ import { chooseFiles, newQuery, openNewWindow, openSaved, userFolder } from './h
 /** A SQLite connection with the fixture tables, safe mode as given; seeded with safe mode off first. */
 async function sqliteWith(
   core: Parameters<typeof saveConnection>[0],
-  dataDir: string,
+  pick: PickPaths,
   name: string,
   fields: Partial<ConnectionDraft>,
 ): Promise<string> {
-  const file = path.join(dataDir, `${name}.sqlite`);
-  const seeded = await saveConnection(core, draft('sqlite', { name, file, options: { create: 'true' } }));
+  const seeded = await sqliteConnection(core, pick, { name });
   await loadFixture(core, seeded.id, 'sqlite');
   await core.connections.close({ id: seeded.id });
-  await saveConnection(core, { ...draft('sqlite', { name, file }), ...fields, id: seeded.id });
+  await saveConnection(core, { ...draft('sqlite', { name, file: seeded.file }), ...fields, id: seeded.id });
   return seeded.id;
 }
 
 test(
   'safe-mode levels per connection, with the default taken from the environment tag',
   { tag: ['@SAFE-1'] },
-  async ({ page, app, core, dataDir }) => {
-    await sqliteWith(core, dataDir, 'prod', { environment: 'production', safeMode: 'default' });
-    await sqliteWith(core, dataDir, 'dev', { environment: 'development', safeMode: 'default' });
-    await sqliteWith(core, dataDir, 'pinned', { environment: 'local', safeMode: 'confirmAll' });
+  async ({ page, app, core, pick }) => {
+    await sqliteWith(core, pick, 'prod', { environment: 'production', safeMode: 'default' });
+    await sqliteWith(core, pick, 'dev', { environment: 'development', safeMode: 'default' });
+    await sqliteWith(core, pick, 'pinned', { environment: 'local', safeMode: 'confirmAll' });
     await reloadApp(page);
     await openSaved(page, 'dev');
     await expect(pagesFor(page).safety.statusLabel).toHaveText('Confirm destructive statements');
@@ -58,8 +58,8 @@ test(
 test(
   'the confirmation lists the exact statements with their classification; destructive on production needs the name typed',
   { tag: ['@SAFE-2', '@SAFE-1'] },
-  async ({ page, core, dataDir }) => {
-    const id = await sqliteWith(core, dataDir, 'prod', { environment: 'production', safeMode: 'default' });
+  async ({ page, core, pick }) => {
+    const id = await sqliteWith(core, pick, 'prod', { environment: 'production', safeMode: 'default' });
     await reloadApp(page);
     await openSaved(page, 'prod');
     const { reviewSql } = pagesFor(page);
@@ -94,8 +94,8 @@ test(
 test(
   'read-only is enforced by the core on every path: editor, grid edits, structure, CSV import, SQL files, restore',
   { tag: ['@SAFE-3'] },
-  async ({ page, app, core, dataDir }) => {
-    const id = await sqliteWith(core, dataDir, 'locked', { environment: 'local', safeMode: 'readOnly' });
+  async ({ page, core, pick }) => {
+    const id = await sqliteWith(core, pick, 'locked', { environment: 'local', safeMode: 'readOnly' });
     await reloadApp(page);
     await openSaved(page, 'locked');
     const { shell, explorer, grid, tableBrowser, structure } = pagesFor(page);
@@ -131,8 +131,10 @@ test(
     const sqlFile = path.join(folder, 'script.sql');
     writeFileSync(sqlFile, 'DELETE FROM suite_orders;\n');
     const backup = path.join(folder, 'backup.sqlite');
-    copyFileSync(path.join(dataDir, 'locked.sqlite'), backup);
-    await chooseFiles(app, page, [csv, sqlFile, backup]);
+    copyFileSync(path.join(folder, 'locked.sqlite'), backup);
+    await pick(true, [csv, sqlFile]);
+    // A SQLite restore reads a backup chosen as a database file (ROB-121).
+    await pick('database', [backup]);
     await expect(
       core.transfer.importCsv({
         filePath: csv,
@@ -164,7 +166,7 @@ test(
     ).rejects.toThrow(/READ_ONLY|read-only/i);
     // A SQLite restore replaces the file, which the core refuses while a window has it open (a known gap at C2), so the
     // restore goes to a second read-only connection that no window opened.
-    const spare = await sqliteWith(core, dataDir, 'spare', { environment: 'local', safeMode: 'readOnly' });
+    const spare = await sqliteWith(core, pick, 'spare', { environment: 'local', safeMode: 'readOnly' });
     await expect(
       core.transfer.restore({
         connectionId: spare,
@@ -239,10 +241,10 @@ test.describe('on Postgres', () => {
 test(
   'environment cues: the top line and the title-bar tint use the connection colour, else the environment colour; the pill uses its tag tokens; production is always red',
   { tag: ['@SAFE-4'] },
-  async ({ page, app, core, dataDir }) => {
-    await sqliteWith(core, dataDir, 'violet', { environment: 'staging', safeMode: 'off', color: '#7c3aed' });
-    await sqliteWith(core, dataDir, 'prod', { environment: 'production', safeMode: 'off', color: '#16a34a' });
-    await sqliteWith(core, dataDir, 'dev', { environment: 'development', safeMode: 'off', color: null });
+  async ({ page, app, core, pick }) => {
+    await sqliteWith(core, pick, 'violet', { environment: 'staging', safeMode: 'off', color: '#7c3aed' });
+    await sqliteWith(core, pick, 'prod', { environment: 'production', safeMode: 'off', color: '#16a34a' });
+    await sqliteWith(core, pick, 'dev', { environment: 'development', safeMode: 'off', color: null });
 
     await reloadApp(page);
     await openSaved(page, 'violet');

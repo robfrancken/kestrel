@@ -7,7 +7,7 @@ import { expect, reloadApp, test } from '../fixtures/app';
 import { reconnectingCoreClient } from '../fixtures/core-client';
 import { pagesFor } from '../pages';
 import { postgresConnection, sshPostgresConnection } from '../seed/connections';
-import { closeApp, launchWith, openNewWindow } from './helpers';
+import { closeApp, launchWith, openNewWindow, pathPicker } from './helpers';
 
 // The Network ledger (suite principles §3.4, §8 "e2e"): it lists exactly the hosts the run used. The app runs as a test
 // build with SUITE_EGRESS_LOOPBACK=listed (the test servers are all on 127.0.0.1, which the ledger otherwise leaves
@@ -57,7 +57,7 @@ test('the Network ledger lists exactly the hosts the app used, each named after 
   try {
     const core = reconnectingCoreClient(page);
     const direct = await postgresConnection(core);
-    const tunnelled = await sshPostgresConnection(core);
+    const tunnelled = await sshPostgresConnection(core, pathPicker(app, page));
     await reloadApp(page);
     await connect(page, direct.name);
     await connect(await openNewWindow(app), tunnelled.name);

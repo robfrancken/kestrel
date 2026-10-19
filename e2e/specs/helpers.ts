@@ -1,7 +1,5 @@
-import { mkdirSync, realpathSync } from 'node:fs';
-
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
-import type { ConnectionConfig, PreloadApi } from '@suite/contracts';
+import type { ConnectionConfig } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 
 import {
@@ -13,62 +11,14 @@ import {
   reloadApp,
   waitForStart,
   waitForWelcome,
-  test,
 } from '../fixtures/app';
+import type { PickPaths } from '../fixtures/dialogs';
 import { type Editor, pagesFor } from '../pages';
 import { sqliteConnection } from '../seed/connections';
 import { loadFixture } from '../seed/fixtures';
 
 // Shared steps of the requirement specs (WP 3.2). Page objects stay the only place that finds elements; these
 // helpers only chain their methods and the harness's seeding.
-
-/**
- * Answers the next native file dialogs in the main process: Electron's own dialogs can't be driven, so the test
- * replaces them. `save` is the path a save dialog returns, `open` the files an open dialog returns, `directory` the
- * folder; null cancels.
- */
-export async function stubFileDialogs(
-  app: ElectronApplication,
-  answers: { save?: string | null; open?: string[] | null; directory?: string | null },
-): Promise<void> {
-  await app.evaluate(({ dialog }, stub) => {
-    if (stub.save !== undefined)
-      dialog.showSaveDialog = () =>
-        Promise.resolve({ canceled: stub.save === null, filePath: stub.save ?? '' });
-    if (stub.open !== undefined || stub.directory !== undefined)
-      dialog.showOpenDialog = (...args: unknown[]) => {
-        const options = args.at(-1) as { properties?: string[] };
-        const paths = options.properties?.includes('openDirectory')
-          ? stub.directory === null || stub.directory === undefined
-            ? []
-            : [stub.directory]
-          : (stub.open ?? []);
-        return Promise.resolve({ canceled: paths.length === 0, filePaths: paths });
-      };
-  }, answers);
-}
-
-/**
- * A folder for the files a test picks in a file dialog: the test's own output folder. The core refuses the app's own
- * folders even for a file the user chose, and the test's `dataDir` is the app's data folder, as is any <tmp>/suite-*
- * folder to the core (ROB-89, ROB-99).
- */
-export function userFolder(): string {
-  const folder = test.info().outputPath('user-files');
-  mkdirSync(folder, { recursive: true });
-  return realpathSync(folder);
-}
-
-/**
- * Picks `files` in main's open dialog with `grant`, as the transfer and import dialogs do, so the core may read them
- * (ROB-99): for a test that calls those methods through `core` instead of the dialogs.
- */
-export async function chooseFiles(app: ElectronApplication, page: Page, files: string[]): Promise<void> {
-  await stubFileDialogs(app, { open: files });
-  await page.evaluate(() =>
-    (window as unknown as { suite: PreloadApi }).suite.dialogs.openFile({ grant: true, multiple: true }),
-  );
-}
 
 /** What a native message box showed, as `stubMessageBoxes` records it. */
 export interface RecordedMessageBox {
@@ -135,15 +85,16 @@ export async function openNewWindow(app: ElectronApplication): Promise<Page> {
 }
 
 export { closeApp };
+export { pathPicker, stubFileDialogs, userFolder } from '../fixtures/dialogs';
 
 /** Seeds a SQLite connection with the fixture tables, reloads the UI and opens it in this window. */
 export async function openSqlite(
   page: Page,
   core: CoreClient,
-  dataDir: string,
+  pick: PickPaths,
   name = 'shop',
 ): Promise<ConnectionConfig> {
-  const connection = await sqliteConnection(core, dataDir, { name });
+  const connection = await sqliteConnection(core, pick, { name });
   await loadFixture(core, connection.id, 'sqlite');
   await reloadApp(page);
   await openSaved(page, name);

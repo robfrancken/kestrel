@@ -3,22 +3,26 @@ import path from 'node:path';
 import { expect, test } from '../fixtures/app';
 import { Grid, pagesFor } from '../pages';
 import { loadFixture, querySql } from '../seed/fixtures';
+import { stubFileDialogs, userFolder } from './helpers';
 
 // The first smoke flow (WP 2.9 item 7): launch → create a SQLite connection → open a table → edit a cell → commit
-// → run a query → see the results.
+// → run a query → see the results. The database file is a new one from the form's New…, as the user makes it.
 
 test('launch, create a SQLite connection in the form, connect and see its tables', async ({
   page,
+  app,
   core,
-  dataDir,
 }) => {
   const { welcome, explorer } = pagesFor(page);
   const form = await welcome.newConnection();
   await form.engine('sqlite');
   await form.name('smoke');
-  await form.fill({ file: path.join(dataDir, 'smoke.sqlite') });
+  const file = path.join(userFolder(), 'smoke.sqlite');
+  await stubFileDialogs(app, { save: file });
+  await form.chooseFile('field.file', file, 'new');
+  // New… names a file that isn't there yet: the driver creates it.
   await form.showAdvanced();
-  await form.setSwitch('options.create', true);
+  await expect(form.field('options.create')).toHaveAttribute('aria-checked', 'true');
   await expect(await form.test()).toContainText('Ready');
   await form.save();
 
@@ -34,18 +38,14 @@ test('launch, create a SQLite connection in the form, connect and see its tables
   await expect(explorer.node('suite_orders')).toBeVisible();
 });
 
-test('open a table, edit a cell, commit, run a query and see the results', async ({
-  page,
-  core,
-  dataDir,
-}) => {
+test('open a table, edit a cell, commit, run a query and see the results', async ({ page, app, core }) => {
   const { welcome, explorer, grid, editsReview, shell, editor } = pagesFor(page);
   const form = await welcome.newConnection();
   await form.engine('sqlite');
   await form.name('smoke');
-  await form.fill({ file: path.join(dataDir, 'smoke.sqlite') });
-  await form.showAdvanced();
-  await form.setSwitch('options.create', true);
+  const file = path.join(userFolder(), 'smoke.sqlite');
+  await stubFileDialogs(app, { save: file });
+  await form.chooseFile('field.file', file, 'new');
   await form.save();
   const { connections } = await core.connections.list();
   const smoke = connections.find((connection) => connection.name === 'smoke');

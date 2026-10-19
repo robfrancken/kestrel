@@ -6,7 +6,7 @@ import { brand } from '@suite/brand';
 import { expect, test } from '../fixtures/app';
 import { reconnectingCoreClient } from '../fixtures/core-client';
 import { pagesFor } from '../pages';
-import { closeApp, launchWith } from './helpers';
+import { closeApp, launchWith, pathPicker, userFolder } from './helpers';
 
 // Suite principles §5.2 (F4): the app's links, against the real core. A link passed on the command line (as the OS
 // does) shows the confirmation sheet; only Open runs it, and its Project resolves by the project file's name. A link to
@@ -16,8 +16,8 @@ import { closeApp, launchWith } from './helpers';
 const scheme = brand.executableName;
 
 /** A folder whose project file names the Project `shop`, with a production environment. */
-function shopFolder(dataDir: string): string {
-  const root = path.join(dataDir, 'shop');
+function shopFolder(): string {
+  const root = path.join(userFolder(), 'shop');
   mkdirSync(path.join(root, `.${scheme}`), { recursive: true });
   writeFileSync(
     path.join(root, `.${scheme}`, 'project.json'),
@@ -32,11 +32,12 @@ function shopFolder(dataDir: string): string {
 
 test('a link opens the Project timeline only after the confirmation sheet', async ({ dataDir }) => {
   const appDir = path.join(dataDir, 'app');
-  const root = shopFolder(dataDir);
+  const root = shopFolder();
   // First run: the Project (named locally "My shop"; links name it by its file), and labs.projects on.
   const first = await launchWith(appDir);
   try {
     const core = reconnectingCoreClient(first.page);
+    await pathPicker(first.app, first.page)('project', [root]);
     await core.projects.create({ rootPath: root, name: 'My shop' });
     await core.settings.set({ key: 'labs.projects', value: true });
     core.close();

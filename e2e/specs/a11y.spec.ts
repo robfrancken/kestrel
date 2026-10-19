@@ -26,8 +26,8 @@ async function seriousViolations(page: Page): Promise<string[]> {
 test(
   'the explorer, a table, a query result and settings have no serious axe violations in light and dark',
   { tag: ['@APP-3'] },
-  async ({ page, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    await openSqlite(page, core, pick);
     const { explorer, shell } = pagesFor(page);
     for (const theme of ['light', 'dark'] as const) {
       const dark = await page.evaluate(() => document.documentElement.classList.contains('dark'));

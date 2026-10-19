@@ -59,12 +59,12 @@ async function expectNotInPlainText(page: Page, dataDir: string, secret: string)
 test(
   'saved connections: create, edit, duplicate, group by drag and drop, search and delete',
   { tag: ['@CONN-1', '@APP-1'] },
-  async ({ page, core, dataDir }) => {
+  async ({ page, app, core, pick }) => {
     const { welcome, confirm } = pagesFor(page);
     const group = await core.groups.save({
       group: { name: 'Team', parentId: null, order: 0, collapsed: false },
     });
-    await sqliteConnection(core, dataDir, { name: 'alpha' });
+    await sqliteConnection(core, pick, { name: 'alpha' });
     await reloadApp(page);
     await expect(welcome.connection('Team')).toBeVisible();
     await expect(welcome.connection('alpha')).toBeVisible();
@@ -75,9 +75,9 @@ test(
     await expect(form.field('file')).toBeVisible();
     await expect(form.field('host')).toHaveCount(0);
     await form.name('beta');
-    await form.fill({ file: path.join(dataDir, 'beta.sqlite') });
-    await form.showAdvanced();
-    await form.setSwitch('options.create', true);
+    const beta = path.join(userFolder(), 'beta.sqlite');
+    await stubFileDialogs(app, { save: beta });
+    await form.chooseFile('field.file', beta, 'new');
     await form.save();
     await expect(welcome.connection('beta')).toBeVisible();
 
@@ -114,9 +114,9 @@ test(
 test(
   'the start page opens a connection from its recent card and from the list',
   { tag: ['@CONN-1'] },
-  async ({ page, core, dataDir }) => {
+  async ({ page, core, pick }) => {
     const { welcome, explorer, shell } = pagesFor(page);
-    const connection = await sqliteConnection(core, dataDir, { name: 'cards' });
+    const connection = await sqliteConnection(core, pick, { name: 'cards' });
     await reloadApp(page);
     await welcome.openFromList('cards');
     await explorer.expectConnected('cards');
@@ -130,8 +130,8 @@ test(
 test(
   'the welcome view lists recent connections',
   { tag: ['@APP-1'] },
-  async ({ page, app, core, dataDir, mainHook }) => {
-    const connection = await sqliteConnection(core, dataDir, { name: 'recently' });
+  async ({ page, app, core, pick, mainHook }) => {
+    const connection = await sqliteConnection(core, pick, { name: 'recently' });
     await reloadApp(page);
     await openSaved(page, 'recently');
     // This window now shows the connection; a new window starts at the welcome view.
@@ -143,24 +143,22 @@ test(
   },
 );
 
-test(
-  'a connection has a color and an environment tag',
-  { tag: ['@CONN-2'] },
-  async ({ page, core, dataDir }) => {
-    const { welcome } = pagesFor(page);
-    const form = await welcome.newConnection();
-    await form.engine('sqlite');
-    await form.name('tagged');
-    await form.fill({ file: path.join(dataDir, 'tagged.sqlite') });
-    expect(await form.environments()).toEqual(['local', 'development', 'testing', 'staging', 'production']);
-    await form.environment('staging');
-    await form.color('#7c3aed');
-    await form.save();
-    await expect(welcome.connection('tagged')).toContainText('Staging');
-    const saved = (await core.connections.list()).connections.find((c) => c.name === 'tagged');
-    expect(saved).toMatchObject({ environment: 'staging', color: '#7c3aed' });
-  },
-);
+test('a connection has a color and an environment tag', { tag: ['@CONN-2'] }, async ({ page, app, core }) => {
+  const { welcome } = pagesFor(page);
+  const form = await welcome.newConnection();
+  await form.engine('sqlite');
+  await form.name('tagged');
+  const file = path.join(userFolder(), 'tagged.sqlite');
+  await stubFileDialogs(app, { save: file });
+  await form.chooseFile('field.file', file, 'new');
+  expect(await form.environments()).toEqual(['local', 'development', 'testing', 'staging', 'production']);
+  await form.environment('staging');
+  await form.color('#7c3aed');
+  await form.save();
+  await expect(welcome.connection('tagged')).toContainText('Staging');
+  const saved = (await core.connections.list()).connections.find((c) => c.name === 'tagged');
+  expect(saved).toMatchObject({ environment: 'staging', color: '#7c3aed' });
+});
 
 test(
   'pasting a connection URL fills the form, query parameters included',
@@ -204,7 +202,7 @@ test.describe('TLS against the Docker Postgres (its certificates are in the test
   test(
     'verify-full with the CA succeeds, a wrong CA fails at the TLS step, client certificates are accepted',
     { tag: ['@CONN-4', '@CONN-7'], annotation: { type: 'os', description: 'Linux' } },
-    async ({ page }) => {
+    async ({ page, app }) => {
       const home = (await testEnv()).testEnvHome();
       const tls = (file: string): string => path.join(home, 'tls', file);
       test.skip(
@@ -225,18 +223,27 @@ test.describe('TLS against the Docker Postgres (its certificates are in the test
       });
       await form.password(endpoint.password);
 
-      await form.tls('verify-full', { caFile: tls('ca.crt') });
+      // Each file is chosen with its Browse…, which grants it as a key (ROB-121).
+      const browse = async (field: string, file: string): Promise<void> => {
+        await stubFileDialogs(app, { open: [file] });
+        await form.chooseFile(`tls.${field}`, file);
+      };
+      await form.tls('verify-full');
+      await browse('caFile', tls('ca.crt'));
       await expect(await form.test()).toContainText('Ready');
       await expect(form.testSteps()).toContainText(
         ['TCP', 'TLS', 'Auth', 'Ready'].map((s) => new RegExp(s, 'i')),
       );
       await expect(form.testSteps().filter({ hasText: /TLS/i })).toHaveAttribute('data-status', 'ok');
 
-      await form.tls('verify-ca', { caFile: tls('other-ca.crt') });
+      await form.tls('verify-ca');
+      await browse('caFile', tls('other-ca.crt'));
       await form.test();
       await expect(form.testSteps().filter({ hasText: /TLS/i })).toHaveAttribute('data-status', 'error');
 
-      await form.tls('require', { caFile: '', certFile: tls('client.crt'), keyFile: tls('client.key') });
+      await form.tls('require', { caFile: '' });
+      await browse('certFile', tls('client.crt'));
+      await browse('keyFile', tls('client.key'));
       await expect(await form.test()).toContainText('Ready');
       await form.cancel();
     },
@@ -514,7 +521,8 @@ test(
       await closeApp(app);
     }
 
-    const file = path.join(dataDir, 'cli.sqlite');
+    // Outside the app's folders: the core refuses those even for a file the OS opened with it.
+    const file = path.join(userFolder(), 'cli.sqlite');
     writeFileSync(file, '');
     const second = await launchWith(path.join(dataDir, 'file'), { args: [file] });
     try {

@@ -14,7 +14,7 @@ import { pagesFor } from '../pages';
 import { draft, saveConnection, sshKeyFile, sshPostgresConnection } from '../seed/connections';
 import { querySql } from '../seed/fixtures';
 import { testEnv } from '../seed/test-env';
-import { closeApp, launchWith, newQuery, openNewWindow } from './helpers';
+import { closeApp, launchWith, newQuery, openNewWindow, pathPicker } from './helpers';
 
 // SSH tunnels (00 §4 CONN-5, and CONN-7's SSH hops) through the Docker bastions: bastion-a → bastion-b → pg-private.
 // Host-key changes are made in the app's own known-hosts store rather than with `pnpm test:env:swap-host-key`, which
@@ -75,7 +75,7 @@ test(
     let running = await launchWith(appDir, { env });
     try {
       const core = reconnectingCoreClient(running.page);
-      await sshPostgresConnection(core, 'private');
+      await sshPostgresConnection(core, pathPicker(running.app, running.page), 'private');
       await reloadApp(running.page);
       const { welcome, form, prompts } = pagesFor(running.page);
       await welcome.edit('private');
@@ -127,11 +127,13 @@ test(
 test(
   'a private key with a passphrase, and password authentication',
   { tag: ['@CONN-5'] },
-  async ({ page, core }) => {
+  async ({ page, core, pick }) => {
     const { BASTION_A, BASTION_B, PRIVATE_DATABASES, testCredentials, testEnvHome } = await testEnv();
     const credentials = testCredentials();
     const target = PRIVATE_DATABASES.find((database) => database.service === 'pg-private');
     if (!target) throw new Error('pg-private is missing.');
+    const keyFile = path.join(testEnvHome(), 'ssh', 'id_ed25519_encrypted');
+    await pick('key', [keyFile]);
     await saveConnection(
       core,
       draft('postgres', {
@@ -148,7 +150,7 @@ test(
               port: BASTION_A.port,
               user: credentials.sshUser,
               auth: 'key',
-              keyFile: path.join(testEnvHome(), 'ssh', 'id_ed25519_encrypted'),
+              keyFile,
             },
             {
               alias: null,
@@ -179,64 +181,69 @@ test(
   },
 );
 
-test('keyboard-interactive with a one-time code (suite2fa)', { tag: ['@CONN-5'] }, async ({ page, core }) => {
-  const { BASTION_A, BASTION_B, PRIVATE_DATABASES, testCredentials } = await testEnv();
-  const credentials = testCredentials();
-  const keyFile = await sshKeyFile();
-  const target = PRIVATE_DATABASES.find((database) => database.service === 'pg-private');
-  if (!target) throw new Error('pg-private is missing.');
-  await saveConnection(
-    core,
-    draft('postgres', {
-      name: 'two-factor',
-      host: target.host,
-      port: target.port,
-      user: 'postgres',
-      database: 'postgres',
-      ssh: {
-        hops: [
-          {
-            alias: null,
-            host: BASTION_A.host,
-            port: BASTION_A.port,
-            user: credentials.twoFactorUser,
-            auth: 'keyboardInteractive',
-            keyFile: null,
-          },
-          {
-            alias: null,
-            host: BASTION_B.host,
-            port: BASTION_B.port,
-            user: credentials.sshUser,
-            auth: 'key',
-            keyFile,
-          },
-        ],
-      },
-      secrets: { dbPassword: credentials.pgPassword },
-      secretPolicy: { dbPassword: 'store' },
-    }),
-  );
-  await reloadApp(page);
-  const { welcome, prompts, explorer } = pagesFor(page);
-  await welcome.connect('two-factor');
-  let rounds = 0;
-  for (;;) {
-    await expect(
-      prompts.hostKey.or(prompts.keyboardInteractive).or(explorer.connectionName).first(),
-    ).toBeVisible({ timeout: 30_000 });
-    if (await prompts.hostKey.isVisible()) await prompts.answerHostKey('acceptOnce');
-    else if (await prompts.keyboardInteractive.isVisible()) {
-      rounds += 1;
-      await prompts.answerKeyboardInteractiveBy((prompt) =>
-        /code/i.test(prompt) ? totp(credentials.totpSecret) : credentials.twoFactorPassword,
-      );
-      await expect(prompts.keyboardInteractive).toBeHidden();
-    } else break;
-  }
-  expect(rounds).toBeGreaterThan(0);
-  await explorer.expectConnected('two-factor');
-});
+test(
+  'keyboard-interactive with a one-time code (suite2fa)',
+  { tag: ['@CONN-5'] },
+  async ({ page, core, pick }) => {
+    const { BASTION_A, BASTION_B, PRIVATE_DATABASES, testCredentials } = await testEnv();
+    const credentials = testCredentials();
+    const keyFile = await sshKeyFile();
+    await pick('key', [keyFile]);
+    const target = PRIVATE_DATABASES.find((database) => database.service === 'pg-private');
+    if (!target) throw new Error('pg-private is missing.');
+    await saveConnection(
+      core,
+      draft('postgres', {
+        name: 'two-factor',
+        host: target.host,
+        port: target.port,
+        user: 'postgres',
+        database: 'postgres',
+        ssh: {
+          hops: [
+            {
+              alias: null,
+              host: BASTION_A.host,
+              port: BASTION_A.port,
+              user: credentials.twoFactorUser,
+              auth: 'keyboardInteractive',
+              keyFile: null,
+            },
+            {
+              alias: null,
+              host: BASTION_B.host,
+              port: BASTION_B.port,
+              user: credentials.sshUser,
+              auth: 'key',
+              keyFile,
+            },
+          ],
+        },
+        secrets: { dbPassword: credentials.pgPassword },
+        secretPolicy: { dbPassword: 'store' },
+      }),
+    );
+    await reloadApp(page);
+    const { welcome, prompts, explorer } = pagesFor(page);
+    await welcome.connect('two-factor');
+    let rounds = 0;
+    for (;;) {
+      await expect(
+        prompts.hostKey.or(prompts.keyboardInteractive).or(explorer.connectionName).first(),
+      ).toBeVisible({ timeout: 30_000 });
+      if (await prompts.hostKey.isVisible()) await prompts.answerHostKey('acceptOnce');
+      else if (await prompts.keyboardInteractive.isVisible()) {
+        rounds += 1;
+        await prompts.answerKeyboardInteractiveBy((prompt) =>
+          /code/i.test(prompt) ? totp(credentials.totpSecret) : credentials.twoFactorPassword,
+        );
+        await expect(prompts.keyboardInteractive).toBeHidden();
+      } else break;
+    }
+    expect(rounds).toBeGreaterThan(0);
+    await explorer.expectConnected('two-factor');
+  },
+);
 
 test(
   'an ssh-agent, and ~/.ssh/config host aliases with ProxyJump',
@@ -325,7 +332,7 @@ test(
 test(
   'a dropped tunnel reconnects by itself, and the next query runs',
   { tag: ['@CONN-5'] },
-  async ({ page, core }) => {
+  async ({ page, core, pick }) => {
     // A local TCP proxy in front of bastion-a: cutting its sockets drops the tunnel without touching the shared
     // bastions, while the proxy keeps listening for the reconnect.
     const { BASTION_A, BASTION_B, PRIVATE_DATABASES, testCredentials } = await testEnv();
@@ -346,6 +353,7 @@ test(
     try {
       const credentials = testCredentials();
       const keyFile = await sshKeyFile();
+      await pick('key', [keyFile]);
       const target = PRIVATE_DATABASES.find((database) => database.service === 'pg-private');
       if (!target) throw new Error('pg-private is missing.');
       await saveConnection(
