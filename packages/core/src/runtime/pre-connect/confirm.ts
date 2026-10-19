@@ -1,3 +1,4 @@
+import { withBrand } from '@suite/brand';
 import { suiteError, type MainMethods, type SuiteErrorException } from '@suite/contracts';
 
 import { askOnce, REVIEW_LIMIT, type Refusal } from '#core/programs/ask-once';
@@ -41,6 +42,11 @@ function refused(reason: Refusal): SuiteErrorException {
       return suiteError('CANCELLED', 'The pre-connect command was cancelled', { data });
     case 'PROMPT_CANCELLED':
       return suiteError('PROMPT_CANCELLED', "The pre-connect command wasn't approved", { data });
+    case 'declinedBefore':
+      return suiteError('PROMPT_CANCELLED', "The pre-connect command wasn't approved", {
+        hint: withBrand('Change the pre-connect command, or restart {brand} to be asked again'),
+        data,
+      });
     case 'UNSUPPORTED':
       return suiteError('UNSUPPORTED', 'Running a pre-connect command needs the confirmation dialog', {
         data,
@@ -70,7 +76,8 @@ const shownPieces = (invocation: Invocation): string[] => [
  * Run in `main.confirmCommand` (which closes when `signal` aborts), and only then stores the hash. Rejects, each with
  * `data.phase: 'preConnect'` and never the arguments or variables: INVALID_INPUT (`data.reason: 'tooLongToConfirm'`)
  * without asking when the dialog would show over 2,048 characters or 40 lines, PROMPT_CANCELLED when the user
- * declined, CANCELLED when `signal` aborts, UNSUPPORTED when main can't ask (no main process, or any other failure).
+ * declined, and without asking, with a hint, when they declined this invocation earlier in the core's session;
+ * CANCELLED when `signal` aborts, UNSUPPORTED when main can't ask (no main process, or any other failure).
  */
 export async function ensureApproved(
   invocation: Invocation,

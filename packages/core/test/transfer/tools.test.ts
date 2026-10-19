@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { withBrand } from '@suite/brand';
 import type { BackupOptions, RestoreOptions } from '@suite/contracts';
 import Database from 'better-sqlite3';
 import { describe, expect, it, vi } from 'vitest';
@@ -217,13 +218,17 @@ describe.skipIf(process.platform === 'win32')('configured tools ask before they 
       compatible: null,
       note: 'Run a program? was declined for pg_dump',
     });
-    // A backup asking for it again is refused when declined, and nothing runs either way.
+    // A backup asking for it again is refused without the box until a restart or a changed setting (ROB-121, the
+    // security review of #115), and nothing runs either way.
     await expect(
       chooseTool(t.core.services, 'conn-1', ['pg_dump'], 'dumpTool', { windowId: 'w1' }),
-    ).rejects.toMatchObject({ code: 'PROMPT_CANCELLED' });
+    ).rejects.toMatchObject({
+      code: 'PROMPT_CANCELLED',
+      hint: withBrand('Change the setting, or restart {brand} to be asked again'),
+    });
     expect(execFile).not.toHaveBeenCalled();
     expect(existsSync(`${pgDump}.ran`)).toBe(false);
-    expect(main.programs).toHaveLength(2);
+    expect(main.programs).toHaveLength(1);
   });
 
   it('an auto-detected tool never asks', async () => {

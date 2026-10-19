@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 
+import { withBrand } from '@suite/brand';
 import { isSuiteError, type MainMethods, type SuiteError } from '@suite/contracts';
 import { createMainClient, createMainServer, createMemoryPair } from '@suite/rpc';
 import { describe, expect, it, vi } from 'vitest';
@@ -8,9 +9,12 @@ import { ensureProgramApproved, programHash, type ProgramUse } from '#core/progr
 import { createMemoryStore } from '#core/store/memory';
 
 // ROB-121: a configured program (a transfer tool, the PHP binary, the editor command) runs only once main's "Run a
-// program?" box approved it. The approval is stored by program hash, only after the user chose Run.
+// program?" box approved it. The approval is stored by program hash, only after the user chose Run. A decline holds for
+// the core's session (the security review of #115): the box isn't shown again for that program until a restart.
 
 type ProgramParams = MainMethods['main.confirmProgram']['params'];
+
+const DECLINED_HINT = withBrand('Change the setting, or restart {brand} to be asked again');
 
 const pgDump: ProgramUse = {
   use: 'dumpTool',
@@ -81,7 +85,7 @@ describe('ensureProgramApproved', () => {
     expect(add).toHaveBeenCalledExactlyOnceWith(programHash(pgDump));
   });
 
-  it('declined: PROMPT_CANCELLED naming the tool, nothing stored, and the next run asks again', async () => {
+  it('declined: PROMPT_CANCELLED naming the tool; the next ask is refused without the box', async () => {
     const store = createMemoryStore();
     const { main, calls } = boxMain(false);
     const error = await failure(ensureProgramApproved(pgDump, { windowId: 'w1' }, { store, main }));
@@ -91,9 +95,97 @@ describe('ensureProgramApproved', () => {
       data: { use: 'dumpTool' },
     });
     expect(error.message).not.toContain('/opt/homebrew');
-    await failure(ensureProgramApproved(pgDump, { windowId: 'w1' }, { store, main }));
-    expect(calls).toHaveLength(2);
+    const again = await failure(ensureProgramApproved(pgDump, { windowId: 'w2' }, { store, main }));
+    expect(again).toMatchObject({
+      code: 'PROMPT_CANCELLED',
+      message: 'Run a program? was declined for pg_dump',
+      hint: DECLINED_HINT,
+      data: { use: 'dumpTool' },
+    });
+    expect(JSON.stringify(again)).not.toContain('/opt/homebrew');
+    expect(calls).toHaveLength(1);
     expect(store.programApprovals.has(programHash(pgDump))).toBe(false);
+  });
+
+  it('after a decline, a changed path or another program still asks, and can be approved', async () => {
+    const store = createMemoryStore();
+    await failure(ensureProgramApproved(pgDump, { windowId: 'w1' }, { store, main: boxMain(false).main }));
+    const { main, calls } = boxMain(true);
+    const moved = { ...pgDump, program: '/usr/local/bin/pg_dump' };
+    const restore = {
+      ...pgDump,
+      use: 'restoreTool',
+      name: 'pg_restore',
+      program: '/opt/homebrew/bin/pg_restore',
+    } as const;
+    const php = { use: 'php', name: '', program: pgDump.program, args: [] } as const;
+    for (const use of [moved, restore, php])
+      await ensureProgramApproved(use, { windowId: 'w1' }, { store, main });
+    expect(calls.map((call) => [call.use, call.program])).toEqual([
+      ['dumpTool', moved.program],
+      ['restoreTool', restore.program],
+      ['php', php.program],
+    ]);
+    // The declined one stays refused, also by a main that would approve it.
+    expect(await failure(ensureProgramApproved(pgDump, { windowId: 'w1' }, { store, main }))).toMatchObject({
+      code: 'PROMPT_CANCELLED',
+      hint: DECLINED_HINT,
+    });
+    expect(calls).toHaveLength(3);
+  });
+
+  it('a decline holds back nothing approved since', async () => {
+    const store = createMemoryStore();
+    await failure(ensureProgramApproved(pgDump, { windowId: 'w1' }, { store, main: boxMain(false).main }));
+    store.programApprovals.add(programHash(pgDump));
+    const { main, calls } = boxMain(false);
+    await ensureProgramApproved(pgDump, { windowId: 'w1' }, { store, main });
+    expect(calls).toEqual([]);
+  });
+
+  it('a new core (a new store) asks again after a decline', async () => {
+    const { main, calls } = boxMain(false);
+    await failure(ensureProgramApproved(pgDump, { windowId: 'w1' }, { store: createMemoryStore(), main }));
+    expect(
+      await failure(ensureProgramApproved(pgDump, { windowId: 'w1' }, { store: createMemoryStore(), main })),
+    ).toMatchObject({ code: 'PROMPT_CANCELLED', data: { use: 'dumpTool' } });
+    expect(calls).toHaveLength(2);
+  });
+
+  it('cancelling and having no main are not remembered as a decline', async () => {
+    const store = createMemoryStore();
+    const [client, server] = createMemoryPair();
+    createMainServer({ handlers: {} }).connect(server);
+    expect(
+      await failure(
+        ensureProgramApproved(pgDump, { windowId: null }, { store, main: createMainClient(client) }),
+      ),
+    ).toMatchObject({ code: 'UNSUPPORTED' });
+    expect(
+      await failure(
+        ensureProgramApproved(
+          pgDump,
+          { windowId: null, signal: AbortSignal.abort() },
+          { store, main: boxMain(false).main },
+        ),
+      ),
+    ).toMatchObject({ code: 'CANCELLED' });
+    const waiting = boxMain('wait');
+    const controller = new AbortController();
+    const pending = failure(
+      ensureProgramApproved(
+        pgDump,
+        { windowId: 'w1', signal: controller.signal },
+        { store, main: waiting.main },
+      ),
+    );
+    await vi.waitFor(() => expect(waiting.calls).toHaveLength(1));
+    controller.abort();
+    expect(await pending).toMatchObject({ code: 'CANCELLED' });
+    const { main, calls } = boxMain(true);
+    await ensureProgramApproved(pgDump, { windowId: 'w1' }, { store, main });
+    expect(calls).toHaveLength(1);
+    expect(store.programApprovals.has(programHash(pgDump))).toBe(true);
   });
 
   it('names PHP and the editor when they are declined', async () => {
@@ -110,16 +202,18 @@ describe('ensureProgramApproved', () => {
   });
 
   it('approves only a literal true', async () => {
-    const store = createMemoryStore();
     for (const confirmed of ['yes', 1, {}, [true]]) {
-      const { main } = boxMain(confirmed);
+      // A store each: a decline holds for the store's session.
+      const store = createMemoryStore();
+      const { main, calls } = boxMain(confirmed);
       expect(await failure(ensureProgramApproved(pgDump, { windowId: null }, { store, main }))).toMatchObject(
         {
           code: 'PROMPT_CANCELLED',
         },
       );
+      expect(calls).toHaveLength(1);
+      expect(store.programApprovals.has(programHash(pgDump))).toBe(false);
     }
-    expect(store.programApprovals.has(programHash(pgDump))).toBe(false);
   });
 
   it('with no main process: UNSUPPORTED, so a configured program never runs', async () => {

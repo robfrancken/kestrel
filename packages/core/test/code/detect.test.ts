@@ -58,8 +58,9 @@ describe('detectCode', () => {
     expect(declining.programs).toEqual([{ windowId: 'w1', use: 'php', name: '', program: php, args: [] }]);
     expect(existsSync(`${php}.ran`)).toBe(false);
 
+    // A decline holds until a restart (ROB-121, the security review of #115): a new core, so a new store, asks again.
     const approving = fakeMain();
-    const approve = programApprover({ windowId: 'w1' }, { store, main: approving.main });
+    const approve = programApprover({ windowId: 'w1' }, { store: createMemoryStore(), main: approving.main });
     expect((await detectCode(null, settings, approve)).php).toEqual({ binary: php, version: '8.3.1' });
     expect(existsSync(`${php}.ran`)).toBe(true);
     await detectCode(null, settings, approve);

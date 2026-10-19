@@ -7,13 +7,20 @@ import type { AppStore } from '#core/store/types';
 // Renderers have no route to `main.*`, so a compromised one can neither show nor answer the dialog, and approvals live
 // in a core-only table (`program_approvals`) that no RPC method writes. Without a main process nothing is approved, so
 // nothing runs. A native message box doesn't scroll, so what is too long to review is refused before anything is asked.
+// A decline holds for the core's session (ROB-121, the security review of #115): the same hash is refused at once, so
+// a compromised renderer, or a re-render loop, can't show the dialog over and over. A change to what is run gives a new
+// hash, which asks again, and so does a restart: declines live in the core's memory, never in the store.
 
 /** The most a dialog may show: characters and lines of the pieces it lists (an `Approval`'s `shown`). */
 const CONFIRM_MAX_CHARACTERS = 2_048;
 const CONFIRM_MAX_LINES = 40;
 
-/** How an approval can fail; each caller words its own error (`askOnce`). */
-export type Refusal = 'CANCELLED' | 'PROMPT_CANCELLED' | 'UNSUPPORTED' | 'tooLongToConfirm';
+/**
+ * How an approval can fail; each caller words its own error (`askOnce`). `declinedBefore`: the user declined this hash
+ * earlier in the core's session, so nothing was asked (PROMPT_CANCELLED, with a hint to change it or restart).
+ */
+export type Refusal =
+  'CANCELLED' | 'PROMPT_CANCELLED' | 'UNSUPPORTED' | 'tooLongToConfirm' | 'declinedBefore';
 
 /** The most a dialog may show, for `tooLongToConfirm` messages. */
 export const REVIEW_LIMIT = `over ${CONFIRM_MAX_CHARACTERS.toLocaleString('en')} characters or ${CONFIRM_MAX_LINES} lines`;
@@ -31,6 +38,22 @@ export interface Approval {
   refused(reason: Refusal): SuiteErrorException;
 }
 
+/**
+ * The hashes the user declined, per core: keyed by the store's approvals, one per core instance, which every caller
+ * shares (also through a `Pick` of the store).
+ */
+const declined = new WeakMap<object, Set<string>>();
+
+/** The hashes declined in this core's session. */
+function declinedIn(store: Pick<AppStore, 'programApprovals'>): Set<string> {
+  let hashes = declined.get(store.programApprovals);
+  if (hashes === undefined) {
+    hashes = new Set();
+    declined.set(store.programApprovals, hashes);
+  }
+  return hashes;
+}
+
 /** Whether a dialog could show all of `shown` at once (security review M1; the schemas allow far more). */
 function reviewable(shown: readonly string[]): boolean {
   const characters = shown.reduce((sum, piece) => sum + piece.length, 0);
@@ -41,8 +64,9 @@ function reviewable(shown: readonly string[]): boolean {
  * The approve-once core of the pre-connect command and the configured programs (ROB-121): returns at once when the
  * hash was approved before, otherwise after the user chose Run in main's dialog, and only then stores the hash.
  * Rejects `refused('tooLongToConfirm')` without asking when the dialog would show over 2,048 characters or 40 lines,
- * PROMPT_CANCELLED when the user declined, CANCELLED when `signal` aborts, UNSUPPORTED when main can't ask (no main
- * process, or any other failure).
+ * PROMPT_CANCELLED when the user declined, `refused('declinedBefore')` without asking when they declined this hash
+ * earlier in the core's session, CANCELLED when `signal` aborts, UNSUPPORTED when main can't ask (no main process, or
+ * any other failure). Only a decline is remembered.
  */
 export async function askOnce(approval: Approval, store: Pick<AppStore, 'programApprovals'>): Promise<void> {
   const { signal } = approval;
@@ -50,6 +74,8 @@ export async function askOnce(approval: Approval, store: Pick<AppStore, 'program
   // Before the approvals: what no one could review never runs.
   if (!reviewable(approval.shown)) throw approval.refused('tooLongToConfirm');
   if (store.programApprovals.has(approval.hash)) return;
+  const declinedHere = declinedIn(store);
+  if (declinedHere.has(approval.hash)) throw approval.refused('declinedBefore');
   // The production client doesn't validate results, so the answer is typed loosely and only `true` approves.
   let confirmed: unknown;
   try {
@@ -60,6 +86,9 @@ export async function askOnce(approval: Approval, store: Pick<AppStore, 'program
     throw approval.refused('UNSUPPORTED');
   }
   if (signal?.aborted) throw approval.refused('CANCELLED');
-  if (confirmed !== true) throw approval.refused('PROMPT_CANCELLED');
+  if (confirmed !== true) {
+    declinedHere.add(approval.hash);
+    throw approval.refused('PROMPT_CANCELLED');
+  }
   store.programApprovals.add(approval.hash);
 }

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 
+import { withBrand } from '@suite/brand';
 import { suiteError, type MainMethods, type SuiteErrorException } from '@suite/contracts';
 
 import type { MainClient } from '#core/services';
@@ -55,6 +56,11 @@ const refusal =
         return suiteError('CANCELLED', 'Running the program was cancelled', { data });
       case 'PROMPT_CANCELLED':
         return suiteError('PROMPT_CANCELLED', `Run a program? was declined for ${label(use)}`, { data });
+      case 'declinedBefore':
+        return suiteError('PROMPT_CANCELLED', `Run a program? was declined for ${label(use)}`, {
+          hint: withBrand('Change the setting, or restart {brand} to be asked again'),
+          data,
+        });
       case 'UNSUPPORTED':
         return suiteError('UNSUPPORTED', 'Running a configured program needs the confirmation dialog', {
           data,
@@ -74,8 +80,9 @@ const refusal =
 /**
  * Returns once the configured program is approved: at once when it was before, otherwise after the user chose Run in
  * `main.confirmProgram`, and only then stores its hash. Rejects PROMPT_CANCELLED when the user declined ("Run a
- * program? was declined for pg_dump"), CANCELLED when `signal` aborts, UNSUPPORTED when main can't ask (no main
- * process), INVALID_INPUT without asking when the box couldn't show it all.
+ * program? was declined for pg_dump"), and without asking, with a hint, when they did earlier in the core's session;
+ * CANCELLED when `signal` aborts, UNSUPPORTED when main can't ask (no main process), INVALID_INPUT without asking when
+ * the box couldn't show it all.
  */
 export function ensureProgramApproved(
   use: ProgramUse,
