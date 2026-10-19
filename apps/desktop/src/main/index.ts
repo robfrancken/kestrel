@@ -37,7 +37,7 @@ import { forkCoreProcess } from './core-process';
 import { createCoreSupervisor } from './core-supervisor';
 import { resolveDataDir } from './data-dir';
 import { registerDialogIpc } from './dialogs';
-import { createFileGrants, isSqlFile } from './file-grants';
+import { createFileGrants, osOpenGrants } from './file-grants';
 import { readUpdateHosts, startMainEgress, UPDATER_PARTITION, UPDATER_SESSION_OPTIONS } from './egress';
 import { showFatalScreen, type FatalScreen } from './fatal';
 import { onMessage, registerWindowIpc } from './ipc';
@@ -91,7 +91,7 @@ const fileGrants = createFileGrants();
 /** Open requests that arrive before the windows exist (macOS `open-file` at launch). */
 let routeOpenRequest: ((request: OpenRequest) => void) | null = null;
 const earlyOpenRequests: OpenRequest[] = [];
-/** Requests go out in the order they came; a .sql file waits for its grant, so the window can read it. */
+/** Requests go out in the order they came; a .sql or database file waits for its grant, so the window can read it. */
 let opening = Promise.resolve();
 const openRequest = (request: OpenRequest): void => {
   log.info('Open request', {
@@ -100,7 +100,8 @@ const openRequest = (request: OpenRequest): void => {
   });
   opening = opening
     .then(async () => {
-      if (request.kind === 'file' && isSqlFile(request.path)) await fileGrants.grant('sql', [request.path]);
+      if (request.kind === 'file')
+        for (const { access, paths } of osOpenGrants([request.path])) await fileGrants.grant(access, paths);
       if (routeOpenRequest) routeOpenRequest(request);
       else earlyOpenRequests.push(request);
     })

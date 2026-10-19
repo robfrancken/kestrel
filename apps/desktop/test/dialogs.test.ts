@@ -8,12 +8,14 @@ import {
   dialogGrants,
   grantStartFolder,
   isAllowedExternalUrl,
+  keyStartFolder,
   lastGrantedFolder,
   openDialogOptions,
   openResult,
   saveResult,
   sqlFileGrants,
 } from '../src/main/dialog-options';
+import { t } from '../src/main/strings';
 
 describe('isAllowedExternalUrl', () => {
   it('allows https: and mailto: only', () => {
@@ -181,7 +183,7 @@ describe('where a granting dialog opens (review of #102)', () => {
   it("prefixes Windows device names, also with an extension, as the core's export names do", () => {
     for (const name of ['CON', 'prn', 'Aux.txt', 'NUL.csv', 'com1', 'COM9.sql', 'lpt1', 'LPT9.json'])
       expect(cleanFileName(name), name).toBe(`_${name}`);
-    for (const name of ['CONSOLE.csv', 'com10', 'lpt0.txt', 'nullable.csv'])
+    for (const name of ['CONSOLE.csv', 'com10', 'lpt10.txt', 'nullable.csv'])
       expect(cleanFileName(name), name).toBe(name);
   });
 
@@ -253,5 +255,89 @@ describe('where a granting dialog opens (review of #102)', () => {
     expect(lastGrantedFolder({ grant: true }, 'directory', [exports], null)).toBe(exports);
     expect(lastGrantedFolder({ grant: true }, 'save', [], exports)).toBe(exports);
     expect(lastGrantedFolder({}, 'save', [path.resolve('/tmp/x.sql')], exports)).toBe(exports);
+  });
+});
+
+// ROB-121.
+describe('purpose grants', () => {
+  it("dialogGrants: a purpose grants itself, and true keeps today's meaning", () => {
+    expect(dialogGrants({ grant: 'key' }, 'open', ['/k/id'])).toEqual([{ access: 'key', paths: ['/k/id'] }]);
+    expect(dialogGrants({ grant: 'import' }, 'open', ['/k/a.db'])).toEqual([
+      { access: 'import', paths: ['/k/a.db'] },
+    ]);
+    expect(dialogGrants({ grant: 'database' }, 'save', ['/k/a.db'])).toEqual([
+      { access: 'database', paths: ['/k/a.db'] },
+    ]);
+    expect(dialogGrants({ grant: 'project' }, 'directory', ['/k/p'])).toEqual([
+      { access: 'project', paths: ['/k/p'] },
+    ]);
+    expect(dialogGrants({ grant: true }, 'open', ['/a'])).toEqual([{ access: 'read', paths: ['/a'] }]);
+    expect(dialogGrants({ grant: true }, 'save', ['/a'])).toEqual([{ access: 'write', paths: ['/a'] }]);
+    expect(dialogGrants({ grant: true }, 'directory', ['/a'])).toEqual([{ access: 'folder', paths: ['/a'] }]);
+  });
+
+  it("string grants count as granting: a 'database' open dialog ignores the renderer's defaultPath", () => {
+    const aimed = path.resolve('/Users/me/Library/LaunchAgents');
+    const last = path.resolve('/Users/me/data');
+    expect(dialogDefaultPath({ defaultPath: aimed, grant: 'database' }, 'open', last)).toBe(last);
+    expect(dialogDefaultPath({ defaultPath: aimed, grant: 'project' }, 'directory', null)).toBeUndefined();
+  });
+
+  it("a key dialog's result does not move the last granted folder", () => {
+    const last = path.resolve('/Users/me/data');
+    const key = path.resolve('/Users/me/.ssh/id_ed25519');
+    expect(lastGrantedFolder({ grant: 'key' }, 'open', [key], last)).toBe(last);
+    expect(lastGrantedFolder({ grant: 'database' }, 'open', [path.resolve('/Users/me/db/a.db')], last)).toBe(
+      path.resolve('/Users/me/db'),
+    );
+  });
+
+  it('a key dialog opens in ~/.ssh when there is one, and otherwise as other granting dialogs do', () => {
+    const home = path.resolve('/Users/me');
+    const ssh = path.join(home, '.ssh');
+    expect(keyStartFolder(home, (folder) => folder === ssh)).toBe(ssh);
+    expect(keyStartFolder(home, () => false)).toBeNull();
+    const aimed = path.resolve('/Users/me/Library');
+    expect(dialogDefaultPath({ defaultPath: aimed, grant: 'key' }, 'open', home, ssh)).toBe(ssh);
+    expect(dialogDefaultPath({ defaultPath: aimed, grant: 'key' }, 'open', home, null)).toBe(home);
+  });
+
+  it("database, key and project dialogs use main's own title and message; the others keep the page's", () => {
+    const key = t('dialog.key');
+    expect(key).toContain('key file');
+    expect(openDialogOptions({ title: 'Evil', grant: 'key' }, 'file', true)).toEqual({
+      title: key,
+      message: key,
+      properties: ['openFile', 'showHiddenFiles'],
+    });
+    expect(openDialogOptions({ title: 'Evil', grant: 'database' }, 'file')).toMatchObject({
+      title: t('dialog.database'),
+      message: t('dialog.database'),
+    });
+    expect(openDialogOptions({ title: 'Evil', grant: 'project' }, 'directory')).toMatchObject({
+      title: t('dialog.project'),
+      message: t('dialog.project'),
+    });
+    expect(openDialogOptions({ title: 'Import', grant: 'import' }, 'file')).toEqual({
+      title: 'Import',
+      properties: ['openFile'],
+    });
+    expect(openDialogOptions({ title: 'Pick', grant: true }, 'file')).toEqual({
+      title: 'Pick',
+      properties: ['openFile'],
+    });
+  });
+
+  it('cleanFileName checks device names after the cut, covers more of them, and keeps the length', () => {
+    expect(cleanFileName('CON' + ' '.repeat(252) + 'x')).toBe('_CON');
+    for (const name of ['COM0', 'LPT0', 'COM¹', 'COM³', 'LPT²', 'CONIN$', 'conout$.txt', 'COM0.csv'])
+      expect(cleanFileName(name), name).toBe(`_${name}`);
+    for (const name of ['COM10', 'CONIN', 'conout$x']) expect(cleanFileName(name), name).toBe(name);
+    const long = cleanFileName(`CON.${'x'.repeat(260)}`);
+    expect(long?.startsWith('_CON.')).toBe(true);
+    expect(long?.length).toBeLessThanOrEqual(255);
+    const full = `NUL.${'x'.repeat(251)}`;
+    expect(full).toHaveLength(255);
+    expect(cleanFileName(full)?.length).toBeLessThanOrEqual(255);
   });
 });

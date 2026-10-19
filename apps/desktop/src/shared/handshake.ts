@@ -10,14 +10,23 @@ export const CORE_PORT_MESSAGE = 'suite:core-port';
  */
 export const WINDOW_PORT_MESSAGE = 'window-port';
 /**
- * ROB-89, ROB-99: main grants the core the files the user chose, of one kind (`sql` for sqlFiles.*; `read`, `write`,
- * `folder` for the transfer and import/export methods), and the core answers once it recorded them. Equal to
+ * ROB-89, ROB-99: main grants the core the files the user chose, of one kind (`sql` for sqlFiles.*; `read`, `import`, `write`,
+ * `folder` for the transfer and import/export methods; `database`, `key` and `project` for saved paths, ROB-121), and the core answers once it recorded them. Equal to
  * `FILE_GRANT_MESSAGE`, `FILE_GRANT_RESULT_MESSAGE`, `FILE_GRANT_ACCESS` and `FILE_GRANT_PATHS_MAX` in `@suite/core` (a
  * test keeps them equal).
  */
 export const FILE_GRANT_MESSAGE = 'file-grant';
 export const FILE_GRANT_RESULT_MESSAGE = 'file-grant-result';
-export const FILE_GRANT_ACCESS = ['sql', 'read', 'write', 'folder'] as const;
+export const FILE_GRANT_ACCESS = [
+  'sql',
+  'read',
+  'import',
+  'write',
+  'folder',
+  'database',
+  'key',
+  'project',
+] as const;
 export type FileGrantAccess = (typeof FILE_GRANT_ACCESS)[number];
 /** The most paths one grant message carries (the core drops a longer one); main sends more in batches. */
 export const FILE_GRANT_PATHS_MAX = 1000;

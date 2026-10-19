@@ -1,4 +1,12 @@
-import { MenuModelSchema, OpenRequestSchema, type MenuModel, type OpenRequest } from '@suite/contracts';
+import {
+  MenuModelSchema,
+  OpenRequestSchema,
+  type MenuModel,
+  type OpenDirectoryGrant,
+  type OpenFileGrant,
+  type OpenRequest,
+  type SaveFileGrant,
+} from '@suite/contracts';
 
 // Argument checks for the preload API (spec 01 §7: "the main process validates every argument"). The preload runs
 // them before anything reaches IPC, and the main process runs them again on what arrives, since a compromised page
@@ -17,17 +25,17 @@ export interface OpenFileOptions {
   defaultPath?: string;
   filters?: FileFilter[];
   multiple?: boolean;
-  grant?: boolean;
+  grant?: boolean | OpenFileGrant;
 }
 export interface SaveFileOptions {
   title?: string;
   defaultPath?: string;
   filters?: FileFilter[];
-  grant?: boolean;
+  grant?: boolean | SaveFileGrant;
 }
 export interface OpenDirectoryOptions {
   title?: string;
-  grant?: boolean;
+  grant?: boolean | OpenDirectoryGrant;
 }
 
 function fail(what: string): never {
@@ -108,6 +116,13 @@ function optionalBoolean(value: unknown, what: string): boolean | undefined {
   return value;
 }
 
+/** `true`, `false`, or one of the purposes this dialog offers (ROB-121); anything else is refused. */
+function grantOption<T extends string>(value: unknown, purposes: readonly T[]): boolean | T | undefined {
+  if (value === undefined || typeof value === 'boolean') return value;
+  if (typeof value === 'string' && (purposes as readonly string[]).includes(value)) return value as T;
+  return fail(`grant must be a boolean or one of ${purposes.join(', ')}`);
+}
+
 export function openFileOptions(value: unknown): OpenFileOptions {
   const o = options(value, ['title', 'defaultPath', 'filters', 'multiple', 'grant'], 'openFile options');
   return defined({
@@ -115,7 +130,7 @@ export function openFileOptions(value: unknown): OpenFileOptions {
     defaultPath: o['defaultPath'] === undefined ? undefined : absolutePath(o['defaultPath'], 'defaultPath'),
     filters: filters(o['filters']),
     multiple: optionalBoolean(o['multiple'], 'multiple'),
-    grant: optionalBoolean(o['grant'], 'grant'),
+    grant: grantOption(o['grant'], ['import', 'database', 'key'] as const),
   });
 }
 
@@ -125,13 +140,16 @@ export function saveFileOptions(value: unknown): SaveFileOptions {
     title: optionalText(o['title'], 'title'),
     defaultPath: o['defaultPath'] === undefined ? undefined : filePath(o['defaultPath'], 'defaultPath'),
     filters: filters(o['filters']),
-    grant: optionalBoolean(o['grant'], 'grant'),
+    grant: grantOption(o['grant'], ['database'] as const),
   });
 }
 
 export function openDirectoryOptions(value: unknown): OpenDirectoryOptions {
   const o = options(value, ['title', 'grant'], 'openDirectory options');
-  return defined({ title: optionalText(o['title'], 'title'), grant: optionalBoolean(o['grant'], 'grant') });
+  return defined({
+    title: optionalText(o['title'], 'title'),
+    grant: grantOption(o['grant'], ['project'] as const),
+  });
 }
 
 export function newWindowOptions(value: unknown): { connectionId?: string } {

@@ -16,8 +16,23 @@ import type { UtilityProcessLike } from './main-rpc';
 /** How long a grant waits for the core; then the renderer gets its paths anyway, and the core says why it refuses. */
 export const GRANT_TIMEOUT_MS = 5000;
 
-/** Files the OS opens with the app are granted only when they are SQL files. */
+/** Files the OS opens with the app are granted only when they are SQL or SQLite files (`osOpenGrants`). */
 export const isSqlFile = (file: string): boolean => path.extname(file).toLowerCase() === '.sql';
+
+const DATABASE_EXTENSIONS = new Set(['.sqlite', '.sqlite3', '.db', '.db3']);
+
+/**
+ * ROB-121: the grants for files the OS opened with the app: `.sql` files for `sql`, SQLite database files for
+ * `database`, case-insensitive. Anything else is granted nothing. The core checks the real path again.
+ */
+export function osOpenGrants(paths: readonly string[]): { access: FileGrantAccess; paths: string[] }[] {
+  const sql = paths.filter(isSqlFile);
+  const database = paths.filter((file) => DATABASE_EXTENSIONS.has(path.extname(file).toLowerCase()));
+  return [
+    ...(sql.length > 0 ? [{ access: 'sql' as const, paths: sql }] : []),
+    ...(database.length > 0 ? [{ access: 'database' as const, paths: database }] : []),
+  ];
+}
 
 export interface FileGrants {
   /** Sends grants to this core from now on, starting with those that are waiting for an answer. */

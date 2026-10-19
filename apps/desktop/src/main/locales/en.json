@@ -34,5 +34,9 @@
   "preConnect.folder": "Folder:",
   "preConnect.variables": "Environment variables:",
   "preConnect.run": "Run",
-  "preConnect.cancel": "Cancel"
+  "preConnect.cancel": "Cancel",
+  "dialog.key": "Choose a key file for {brand} to sign in with",
+  "dialog.database": "Choose a database file for {brand} to open",
+  "dialog.databaseNew": "Choose where {brand} creates the database file",
+  "dialog.project": "Choose a folder for {brand} to work in"
 }
