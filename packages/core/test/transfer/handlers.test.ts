@@ -221,9 +221,29 @@ describe('SQLite backup and restore', () => {
     await expect(restore(at('backup.db'))).rejects.toMatchObject({
       ...notChosen,
       message: withBrand("backup.db wasn't chosen in {brand}"),
+      hint: 'Choose the backup file again in the Restore dialog',
     });
     await savedGrantsOf(t.core.services).grant('database', [at('backup.db')]);
     expect(await restore(at('backup.db'))).toMatchObject({ status: 'needsConfirmation' });
+  });
+
+  it('refuses to back up or restore a SQLite connection with no database file, touching nothing', async () => {
+    // `:memory:` and '' name no file: a restore would write and delete beside the core's working folder.
+    writeFileSync(at('backup.db'), readFileSync(t.dbFile));
+    await savedGrantsOf(t.core.services).grant('database', [at('backup.db')]);
+    await pathGrantsOf(t.core.services).grant('write', [at('new.db')]);
+    for (const file of [':memory:', '']) {
+      const { store, jobs } = t.core.services;
+      store.connections.save({ ...store.connections.get('conn-1')!, file });
+      const none = { code: 'INVALID_INPUT', message: 'Local has no database file' };
+      await expect(
+        t.client.transfer.backup({ ...conn, filePath: at('new.db'), options: BACKUP }),
+      ).rejects.toMatchObject(none);
+      await expect(restore(at('backup.db'))).rejects.toMatchObject(none);
+      expect(jobs.list()).toEqual([]);
+    }
+    expect(existsSync(at('new.db'))).toBe(false);
+    expect(existsSync(path.resolve(':memory:'))).toBe(false);
   });
 
   it("a read grant for Beekeeper's file can't be restored", async () => {

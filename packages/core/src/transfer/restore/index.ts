@@ -11,7 +11,7 @@ import {
 import { classify } from '@suite/sql-tools';
 
 import { savedGrantsOf } from '#core/files';
-import { requireConnectionFiles } from '#core/runtime/connection-files';
+import { requireDatabaseFile } from '#core/runtime/connection-files';
 import { runtimeInternals } from '#core/runtime/internals';
 import type { CoreServices, InternalSessionKey, OriginPort } from '#core/services';
 import { jobSession } from '../common';
@@ -59,6 +59,9 @@ export async function startRestore(
 ): Promise<{ jobId: string } | ConfirmationRequired> {
   const { connectionId, filePath, options } = params;
   const config = configOf(services, connectionId);
+  // ROB-121: SQLite's own file, the one the user chose as its database (by its real path), before anything is touched.
+  const target =
+    config.engine === 'sqlite' ? await requireDatabaseFile(config, savedGrantsOf(services)) : null;
   const file = await stat(filePath).catch((error: unknown) => {
     throw ioError(error, `Opening ${filePath}`);
   });
@@ -79,10 +82,7 @@ export async function startRestore(
       ...(params.confirmationToken === undefined ? {} : { confirmationToken: params.confirmationToken }),
     });
 
-  if (config.engine === 'sqlite') {
-    // ROB-121: the file the user chose as its database, by its real path.
-    const { file: target } = await requireConnectionFiles(config, savedGrantsOf(services));
-    if (!target) throw suiteError('INVALID_INPUT', `${config.name} has no database file`);
+  if (target !== null) {
     if (services.connections.info(connectionId))
       throw suiteError('INVALID_INPUT', `${config.name} is open`, {
         hint: 'Close the connection to replace its file, or open the backup as a new connection.',

@@ -14,6 +14,10 @@ import { configOf, toolStatuses } from '../transfer/tools/status';
 // the open dialog's file; the jobs get its real path. A restore into SQLite replaces the database file with the backup,
 // which is a database file too: that one is chosen as a `database` (ROB-121), so nothing chosen to read can become a
 // connection's database.
+
+/** Where a SQLite restore's backup file is chosen again. */
+const RESTORE_HINT = 'Choose the backup file again in the Restore dialog';
+
 export default defineHandlers({
   'transfer.export': async (params, { services, origin }) => {
     const kind = params.source.kind === 'tables' ? 'folder' : 'write';
@@ -38,7 +42,7 @@ export default defineHandlers({
   'transfer.restore': async (params, { services, origin }) => {
     const filePath =
       configOf(services, params.connectionId).engine === 'sqlite'
-        ? await savedGrantsOf(services).require('database', params.filePath)
+        ? await savedGrantsOf(services).require('database', params.filePath, RESTORE_HINT)
         : await pathGrantsOf(services).require(params.filePath, 'read');
     return startRestore(services, { ...params, filePath }, origin);
   },

@@ -165,7 +165,7 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
       runtime.openerWindowId = origin.windowId;
       // ROB-121: the tunnel, every session's params and the tools' endpoint use the files the user chose for it, by
       // their real paths, for this whole connection life.
-      const files = await requireConnectionFiles(config, deps.savedGrants);
+      const files = await requireConnectionFiles(config, deps.savedGrants, descriptor.info);
       runtime.config = files;
       stillWanted();
       // Database 1.x §7.1 "When it runs": the pre-connect command runs first, before SSH, once per opening (this
@@ -211,7 +211,7 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
       // Captured once: a connection with hops never falls back to connecting directly.
       const tunnel = runtime.tunnel;
       if (hops.length > 0 && !tunnel) throw suiteError('CANCELLED', 'The SSH tunnel is gone');
-      if (!tunnel) grant.allow(endpointRules(config, descriptor.info.defaultPort), EGRESS_REASONS.database);
+      if (!tunnel) grant.allow(endpointRules(files, descriptor.info.defaultPort), EGRESS_REASONS.database);
       const socketFactory = () => egress.socket(grant.purpose(EGRESS_REASONS.database));
       runtime.setState('connecting');
       // §7.1: while the command provides the password, the stored one is kept but never read (so never asked for).

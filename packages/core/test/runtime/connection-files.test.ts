@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { withBrand } from '@suite/brand';
-import type { ConnectionConfig, SshAuthMethod, SshHop } from '@suite/contracts';
+import type { ConnectionConfig, DriverInfo, SshAuthMethod, SshHop } from '@suite/contracts';
 import { createFakeDriver, type ConnectParams, type DriverDescriptor } from '@suite/driver-api';
 import { createEgressGate, memoryLedgerSink } from '@suite/egress';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -40,6 +40,19 @@ const unchosen = (name: string, hint: string) => ({
   hint,
 });
 const posixOnly = it.skipIf(process.platform === 'win32');
+
+/** A fake driver registered as `engine`; as SQLite's, its form has a `file` field (a driver that opens a file). */
+function fakeDriver(engine: string): DriverDescriptor {
+  const { descriptor } = createFakeDriver({ engine, databases: ['postgres'] });
+  if (engine !== 'sqlite') return descriptor;
+  const file = { key: 'file', label: 'Database file', kind: 'file', required: true, group: 'main' } as const;
+  return { ...descriptor, info: { ...descriptor.info, fields: [file, ...descriptor.info.fields] } };
+}
+const SQLITE: DriverInfo = fakeDriver('sqlite').info;
+const POSTGRES: DriverInfo = fakeDriver('postgres').info;
+/** A SQLite connection on `file`. */
+const sqlite = (file: string | null, extra: Partial<Omit<ConnectionConfig, 'storedSecrets'>> = {}) =>
+  connectionConfig({ engine: 'sqlite', host: null, port: null, database: null, file, ...extra });
 
 const hop = (auth: SshAuthMethod, keyFile: string | null): SshHop => ({
   alias: null,
@@ -91,12 +104,11 @@ const file = (name: string): string => {
  * what the driver connects with, the files it reads and what @suite/ssh is given.
  */
 function managerOf(...configs: Omit<ConnectionConfig, 'storedSecrets'>[]) {
-  const fake = createFakeDriver({ databases: ['postgres'] });
   const connects: ConnectParams[] = [];
-  const descriptor: DriverDescriptor = {
-    ...fake.descriptor,
-    connect: (params, signal) => (connects.push(params), fake.descriptor.connect(params, signal)),
-  };
+  const recording = (descriptor: DriverDescriptor): DriverDescriptor => ({
+    ...descriptor,
+    connect: (params, signal) => (connects.push(params), descriptor.connect(params, signal)),
+  });
   for (const config of configs) {
     store.connections.save(config);
     store.secrets.set(config.id, 'dbPassword', { ciphertext: 'enc:pw', backend: 'keychain' });
@@ -111,9 +123,12 @@ function managerOf(...configs: Omit<ConnectionConfig, 'storedSecrets'>[]) {
   const logger = recordingLogger();
   const prompts = createPromptManager({ events });
   const { main } = fakeMain();
-  const drivers = createDriverRegistry([descriptor]);
+  const drivers = createDriverRegistry(
+    ['fake', 'postgres', 'sqlite'].map((engine) => recording(fakeDriver(engine))),
+  );
   const ssh = fakeSsh();
   const reads: string[] = [];
+  const egress = createEgressGate({ sink: memoryLedgerSink() });
   const manager = createConnectionManager({
     store,
     secrets: createSecretBroker({ store, main, prompts, logger, drivers }),
@@ -122,27 +137,27 @@ function managerOf(...configs: Omit<ConnectionConfig, 'storedSecrets'>[]) {
     logger,
     prompts,
     ssh,
-    egress: createEgressGate({ sink: memoryLedgerSink() }),
+    egress,
     applicationName: 'App',
     main,
     safety: createSafetyGate({ store }),
     readFile: (read) => (reads.push(read), Promise.resolve('PEM')),
     savedGrants: grants,
   });
-  return { manager, connects, reads, ssh };
+  return { manager, connects, reads, ssh, egress };
 }
 
 describe('connections use only the files the user chose for them', () => {
   it('a SQLite file never chosen is refused, naming the file', async () => {
     const db = file('app.sqlite');
-    const { manager, connects } = managerOf(connectionConfig({ file: db }));
+    const { manager, connects } = managerOf(sqlite(db));
     await expect(manager.open('conn-1', windowA)).rejects.toMatchObject(
       unchosen('app.sqlite', DATABASE_HINT),
     );
     // A key grant for it doesn't open it as a database.
     await grants.grant('key', [db]);
     await expect(manager.open('conn-1', windowA)).rejects.toMatchObject(notChosen);
-    await expect(manager.test(connectionConfig({ file: db }), windowA)).rejects.toMatchObject(notChosen);
+    await expect(manager.test(sqlite(db), windowA)).rejects.toMatchObject(notChosen);
     expect(connects).toEqual([]);
   });
 
@@ -153,7 +168,7 @@ describe('connections use only the files the user chose for them', () => {
     symlinkOrSkip(work('real'), work('linked'), (note) => context.skip(note));
     // Chosen through the link; saved with `~`, which the driver would expand itself.
     await grants.grant('database', [work('linked', 'app.sqlite')]);
-    const config = connectionConfig({ file: '~/linked/app.sqlite' });
+    const config = sqlite('~/linked/app.sqlite');
     const { manager, connects } = managerOf(config);
     await manager.open('conn-1', windowA);
     expect((await manager.test(config, windowA)).ok).toBe(true);
@@ -162,8 +177,20 @@ describe('connections use only the files the user chose for them', () => {
 
   it("':memory:' needs no grant", async () => {
     for (const name of [':memory:', '']) {
-      expect((await requireConnectionFiles(connectionConfig({ file: name }), grants)).file).toBe(name);
+      expect((await requireConnectionFiles(sqlite(name), grants, SQLITE)).file).toBe(name);
     }
+    expect(touchedPaths(fsPromises)).toEqual([]);
+  });
+
+  it('a leftover file on a Postgres record never blocks the open, and is dropped', async () => {
+    // After an engine switch, say: Postgres opens no file, and the user couldn't choose one for it in the form.
+    const { manager, connects, egress } = managerOf(
+      connectionConfig({ engine: 'postgres', file: '/net/host/old.sqlite' }),
+    );
+    await manager.open('conn-1', windowA);
+    expect(connects.map((params) => params.file)).toEqual([null]);
+    // Nor does it keep the connection's own host from being allowed.
+    expect(egress.isAllowed({ host: 'db.internal', port: 5432, protocol: 'tcp' })).toBe(true);
     expect(touchedPaths(fsPromises)).toEqual([]);
   });
 
@@ -176,9 +203,9 @@ describe('connections use only the files the user chose for them', () => {
       certFile: 'relative.pem',
       keyFile: key,
     } as const;
-    expect((await requireConnectionFiles(connectionConfig({ ssl: leftovers }), grants)).ssl).toEqual(
-      tls(null, 'disable'),
-    );
+    expect(
+      (await requireConnectionFiles(connectionConfig({ ssl: leftovers }), grants, POSTGRES)).ssl,
+    ).toEqual(tls(null, 'disable'));
     expect(touchedPaths(fsPromises)).toEqual([]);
 
     const { manager, reads } = managerOf(connectionConfig({ ssl: tls('~/client.key') }));
@@ -193,7 +220,7 @@ describe('connections use only the files the user chose for them', () => {
 
   it('hop keys are checked only when SSH is on', async () => {
     const key = file('id_work');
-    expect(await requireConnectionFiles(connectionConfig({ ssh: null }), grants)).toMatchObject({
+    expect(await requireConnectionFiles(connectionConfig({ ssh: null }), grants, POSTGRES)).toMatchObject({
       ssh: null,
     });
     // A hop whose sign-in reads no key file never blocks on a leftover one, and @suite/ssh doesn't get it.
@@ -210,27 +237,45 @@ describe('connections use only the files the user chose for them', () => {
     expect(ssh.tunnels.map((tunnel) => tunnel.options.hops[0]?.keyFiles)).toEqual([[key]]);
   });
 
-  it("refuses a key path with ssh_config's % tokens, or a relative one, before touching anything", async () => {
+  it("refuses a key path it can't make absolute before touching anything", async () => {
     await grants.grant('key', [file('id_work')]);
     clearTouched();
-    for (const keyFile of ['~/id_%h', work('id_%d'), 'id_work', '.ssh/id_work']) {
+    for (const keyFile of ['%d/id_work', 'id_work', '.ssh/id_work', '~other/id_work']) {
       await expect(requireHopKeys([hop('key', keyFile)], grants)).rejects.toMatchObject({
         ...notChosen,
         hint: KEY_HINT,
       });
       await expect(
-        requireConnectionFiles(connectionConfig({ ssl: tls(keyFile, 'verify-full') }), grants),
+        requireConnectionFiles(connectionConfig({ ssl: tls(keyFile, 'verify-full') }), grants, POSTGRES),
       ).rejects.toMatchObject(notChosen);
     }
     expect(touchedPaths(fsPromises)).toEqual([]);
   });
 
-  it('hands @suite/ssh a % in the real path of a chosen key as %%, which it reads as %', async (context) => {
-    const key = file('id_50%');
+  it('a picked ca%20bundle.pem with a key grant opens', async () => {
+    // Only @suite/ssh expands % tokens: the driver and the dump tools get the name as it is.
+    const ca = file('ca%20bundle.pem');
+    const { manager, reads } = managerOf(
+      connectionConfig({ ssl: { ...tls(null, 'verify-full'), caFile: ca } }),
+    );
+    await grants.grant('key', [ca]);
+    await manager.open('conn-1', windowA);
+    expect(reads).toEqual([ca]);
+    expect((await manager.toolEndpoint('conn-1', null, windowA)).ssl.caFile).toBe(ca);
+  });
+
+  it('a hop key whose real path contains % reaches ssh escaped', async (context) => {
+    // ssh reads %% as %: it opens exactly the checked file, never one a token names.
+    const key = file('id_50%h');
+    const { manager, ssh } = managerOf(connectionConfig({ ssh: { hops: [hop('key', key)] } }));
+    await grants.grant('key', [key]);
+    await manager.open('conn-1', windowA);
+    expect(ssh.tunnels.map((tunnel) => tunnel.options.hops[0]?.keyFiles)).toEqual([[work('id_50%%h')]]);
+    // Also when a link it was chosen through leads there.
     symlinkOrSkip(key, work('id_link'), (note) => context.skip(note));
     await grants.grant('key', [work('id_link')]);
     expect(await requireHopKeys([hop('auto', work('id_link'))], grants)).toEqual([
-      hop('auto', work('id_50%%')),
+      hop('auto', work('id_50%%h')),
     ]);
   });
 
@@ -307,9 +352,11 @@ describe('sockets are local', () => {
     "checks Postgres's socket folder given as its host, and neither when SSH carries the connection",
     async () => {
       await expect(
-        requireConnectionFiles(connectionConfig({ host: '/net/host/run' }), grants),
+        requireConnectionFiles(connectionConfig({ host: '/net/host/run' }), grants, POSTGRES),
       ).rejects.toMatchObject(notLocal);
-      expect(await requireConnectionFiles(connectionConfig({ host: work() }), grants)).toMatchObject({
+      expect(
+        await requireConnectionFiles(connectionConfig({ host: work() }), grants, POSTGRES),
+      ).toMatchObject({
         host: work(),
       });
       // Through a tunnel the host is its far end, and no socket here is used.
@@ -318,7 +365,7 @@ describe('sockets are local', () => {
         socketPath: '/net/host/mysql.sock',
         ssh: { hops: [hop('agent', null)] },
       });
-      expect(await requireConnectionFiles(tunnelled, grants)).toMatchObject({
+      expect(await requireConnectionFiles(tunnelled, grants, POSTGRES)).toMatchObject({
         host: '/net/host/run',
         socketPath: '/net/host/mysql.sock',
       });

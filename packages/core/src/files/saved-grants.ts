@@ -35,9 +35,9 @@ const HINTS: Record<SavedPathKind, string> = {
   project: 'Choose the folder again (Locate… for a Project, Local folder… for a code run)',
 };
 
-/** INVALID_INPUT `notChosen` for a saved path of `kind`, naming the file only. */
-export const notChosen = (kind: SavedPathKind, name: string) =>
-  invalidFile('notChosen', withBrand(`${name} wasn't chosen in {brand}`), HINTS[kind]);
+/** INVALID_INPUT `notChosen` for a saved path of `kind`, naming the file only; `hint` says where to choose it again. */
+const notChosen = (kind: SavedPathKind, name: string, hint = HINTS[kind]) =>
+  invalidFile('notChosen', withBrand(`${name} wasn't chosen in {brand}`), hint);
 
 /**
  * A saved path as an absolute one: `~`, `~/x` and `~\x` in `home` (as the driver and the ssh package expand them), an
@@ -55,10 +55,10 @@ export interface SavedPathGrants {
   grant(kind: SavedPathKind, paths: readonly string[]): Promise<void>;
   /**
    * The real path of the saved `input` (`~` expanded), checked, for the caller to use instead: INVALID_INPUT
-   * `notChosen` unless a grant of `kind` has it, and `appData` inside the app's own folders (resolveFile; also for a
-   * path the user chose).
+   * `notChosen` unless a grant of `kind` has it, with `hint` (default: the kind's own) saying where to choose it again,
+   * and `appData` inside the app's own folders (resolveFile; also for a path the user chose).
    */
-  require(kind: SavedPathKind, input: string): Promise<string>;
+  require(kind: SavedPathKind, input: string, hint?: string): Promise<string>;
   /**
    * Once per data folder (the store's seed marker, cleared when done): grants the paths connections and servers hold;
    * returns how many.
@@ -98,21 +98,21 @@ export function createSavedPathGrants(deps: {
         if (grant !== null) grants.put(grant);
       }
     },
-    async require(kind, input) {
+    async require(kind, input, hint) {
       const expanded = expandHome(input, home);
-      if (expanded === null) throw notChosen(kind, path.basename(input));
+      if (expanded === null) throw notChosen(kind, path.basename(input), hint);
       const fitting = grants.all().filter((grant) => grant.kind === kind && couldMatch(expanded, [grant]));
-      if (fitting.length === 0) throw notChosen(kind, path.basename(expanded));
+      if (fitting.length === 0) throw notChosen(kind, path.basename(expanded), hint);
       const { path: resolved, real } = await resolveFile(expanded, deps.paths, remoteAllowed(fitting));
       if ((await matchChosen(real, grants.named(kind, path.basename(real)))) === null)
-        throw notChosen(kind, path.basename(resolved));
+        throw notChosen(kind, path.basename(resolved), hint);
       return real;
     },
     async seed() {
       if (!grants.hasSeedMarker()) return 0;
       const added = new Set<string>();
       for (const { kind, path: held } of savedPaths(deps.store)) {
-        // Projects are trusted from the store, and code folder tabs are window state: those ask again (plan §2.9).
+        // Projects are trusted from the store, and code folder tabs are window state: those ask again (ROB-121).
         if (kind === 'project') continue;
         let grant: SavedPathGrant | null;
         try {

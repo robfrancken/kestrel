@@ -1,16 +1,21 @@
-import path from 'node:path';
-
-import { suiteError, type ConnectionConfig, type SshAuthMethod, type SshHop } from '@suite/contracts';
+import {
+  suiteError,
+  type ConnectionConfig,
+  type DriverInfo,
+  type SshAuthMethod,
+  type SshHop,
+} from '@suite/contracts';
 
 import { pathOf, realPathOf, remoteLocation } from '../files/paths';
-import { notChosen, type SavedPathGrants } from '../files/saved-grants';
+import type { SavedPathGrants } from '../files/saved-grants';
 
 // ROB-121: a connection opens, tests, tunnels and backs up with only the files the user chose for it in one of main's
 // dialogs: its SQLite file as a `database`, its TLS files and SSH hop keys as `key`s. Records reach the store in many
 // ways (imports, URLs, duplicates), so each path is checked where it is used, once per open or test, and the driver,
 // @suite/ssh and the dump tools get its checked real path: their own `~` expansion then has nothing to do. Only what
-// the connection will use is checked. A leftover path in a field it doesn't use never blocks it, and is dropped so it
-// can't be handed on unchecked. A socket is a destination, not a file: it needs no grant, but it must be local.
+// the connection will use is checked. A leftover path in a field it doesn't use (a `file` on a Postgres record after
+// an engine switch, a TLS file with TLS off) never blocks it, and is dropped so it can't be handed on unchecked. A
+// socket is a destination, not a file: it needs no grant, but it must be local.
 
 /** What requireConnectionFiles reads of a saved connection, or of a draft (connections.test). */
 export type ConnectionFiles = Pick<ConnectionConfig, 'host' | 'socketPath' | 'file' | 'ssl' | 'ssh'>;
@@ -21,28 +26,35 @@ const NOT_FILES: ReadonlySet<string> = new Set(['', ':memory:']);
 /** The sign-ins that read a hop's key file, as @suite/ssh plans them. */
 const READS_KEY: ReadonlySet<SshAuthMethod> = new Set(['auto', 'key']);
 
+/** Whether a driver opens a database file: its form has a `file` field (SQLite). */
+export const usesFile = (driver: Pick<DriverInfo, 'fields'>): boolean =>
+  driver.fields.some((field) => field.key === 'file');
+
 /**
- * `config` with every file it will use replaced by its checked real path: the SQLite `file` (but `:memory:`), the TLS
- * files unless `ssl.mode` is `disable`, and the hop keys a sign-in reads (requireHopKeys). TLS files it won't use are
- * dropped. Without SSH, a socket path, or a Postgres host naming a socket's folder, must be local (requireLocalSocket);
- * through SSH neither is used here. INVALID_INPUT `notChosen`, naming the first file a grant doesn't cover.
+ * `config` with every file it will use replaced by its checked real path: the `file` of a driver that opens one
+ * (usesFile; but `:memory:`), the TLS files unless `ssl.mode` is `disable`, and the hop keys a sign-in reads
+ * (requireHopKeys). A `file` or TLS files it won't use are dropped. Without SSH, a socket path, or a Postgres host
+ * naming a socket's folder, must be local (requireLocalSocket); through SSH neither is used here. INVALID_INPUT
+ * `notChosen`, naming the first file a grant doesn't cover.
  */
 export async function requireConnectionFiles<T extends ConnectionFiles>(
   config: T,
   grants: SavedPathGrants,
+  driver: Pick<DriverInfo, 'fields'>,
 ): Promise<T> {
   if ((config.ssh?.hops ?? []).length === 0) {
     if (config.socketPath) await requireLocalSocket(config.socketPath);
     // Postgres reads a host that starts with `/` as a socket's folder, as libpq does.
     if (config.host?.startsWith('/')) await requireLocalSocket(config.host);
   }
-  const file =
-    config.file === null || NOT_FILES.has(config.file)
+  const file = !usesFile(driver)
+    ? null
+    : config.file === null || NOT_FILES.has(config.file)
       ? config.file
       : await grants.require('database', config.file);
   const tls = config.ssl.mode !== 'disable';
   const tlsFile = async (input: string | null): Promise<string | null> =>
-    tls && input !== null ? requireKey(input, grants) : null;
+    tls && input !== null ? grants.require('key', input) : null;
   const ssl = {
     ...config.ssl,
     caFile: await tlsFile(config.ssl.caFile),
@@ -54,8 +66,23 @@ export async function requireConnectionFiles<T extends ConnectionFiles>(
 }
 
 /**
- * `hops` with the key file of each hop whose sign-in reads one replaced by its checked real path (requireKey), and
- * every other one dropped. A `%` in the real path is written `%%`, which @suite/ssh's token expansion reads as `%`.
+ * The checked real path of a SQLite connection's database file, for backup and restore, which use nothing else of
+ * the connection. INVALID_INPUT before any I/O when it has none: `:memory:` and '' name no file there, and a restore
+ * would write and delete beside the core's working folder.
+ */
+export async function requireDatabaseFile(
+  config: Pick<ConnectionConfig, 'name' | 'file'>,
+  grants: SavedPathGrants,
+): Promise<string> {
+  if (config.file === null || NOT_FILES.has(config.file))
+    throw suiteError('INVALID_INPUT', `${config.name} has no database file`);
+  return grants.require('database', config.file);
+}
+
+/**
+ * `hops` with the key file of each hop whose sign-in reads one replaced by its checked real path, and every other one
+ * dropped. @suite/ssh expands ssh_config tokens (`%d`, `%h`, …) in a key path, so a `%` in the real path is written
+ * `%%`, which it reads as `%`: it opens exactly the checked file (a picked `id_50%h` too).
  * The keys ~/.ssh/config's IdentityFile entries and the default keys name stay @suite/ssh's own lookup, as with the
  * ssh command. Servers' hops are checked with it too.
  */
@@ -64,24 +91,14 @@ export async function requireHopKeys(hops: readonly SshHop[], grants: SavedPathG
   for (const hop of hops) {
     const keyFile =
       hop.keyFile !== null && READS_KEY.has(hop.auth)
-        ? (await requireKey(hop.keyFile, grants)).replaceAll('%', '%%')
+        ? (await grants.require('key', hop.keyFile)).replaceAll('%', '%%')
         : null;
     checked.push({ ...hop, keyFile });
   }
   return checked;
 }
 
-/**
- * The checked real path of a saved key. A `%` is refused first, touching nothing (notChosen): @suite/ssh expands
- * ssh_config tokens (`%d`, `%h`, …) in a key path after the check, so it would read another file. No picker writes
- * one.
- */
-async function requireKey(input: string, grants: SavedPathGrants): Promise<string> {
-  if (input.includes('%')) throw notChosen('key', path.basename(input));
-  return grants.require('key', input);
-}
-
-/** Plan §2.11: no `data.reason` of its own, so no contract change. */
+/** ROB-121: no `data.reason` of its own, so no contract change. */
 const notLocal = () => suiteError('INVALID_INPUT', 'The socket path must be a local socket or pipe');
 
 /**
@@ -95,7 +112,7 @@ function isLocalPipe(socketPath: string): boolean {
 }
 
 /**
- * Plan §2.11: the driver speaks its protocol to a socket, as to host:port, so a socket needs no grant; but it must be
+ * ROB-121: the driver speaks its protocol to a socket, as to host:port, so a socket needs no grant; but it must be
  * on this computer. On Windows a local pipe (a `\\host\pipe\x` would make net.connect open SMB and send the user's
  * NTLM hash); elsewhere an absolute path outside /net and /proc whose links lead into neither (realPathOf, remote
  * refused). One that isn't there yet is fine: the server may not be up. Otherwise INVALID_INPUT, before any I/O when

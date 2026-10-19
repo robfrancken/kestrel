@@ -5,7 +5,7 @@ import path from 'node:path';
 import { suiteError, type BackupOptions } from '@suite/contracts';
 
 import { savedGrantsOf } from '#core/files';
-import { requireConnectionFiles } from '#core/runtime/connection-files';
+import { requireDatabaseFile } from '#core/runtime/connection-files';
 import type { CoreServices, OriginPort } from '#core/services';
 import { throwIfCancelled } from '../common';
 import { ioError, removeQuietly, requireFolder } from '../io';
@@ -36,13 +36,13 @@ export async function startBackup(
 ): Promise<{ jobId: string }> {
   const { connectionId, filePath, options } = params;
   const config = configOf(services, connectionId);
+  // ROB-121: SQLite's own file, the one the user chose as its database (by its real path), before anything is touched.
+  const source =
+    config.engine === 'sqlite' ? await requireDatabaseFile(config, savedGrantsOf(services)) : null;
   await requireFolder(path.dirname(filePath));
   const title = `Back up ${config.name} to ${path.basename(filePath)}`;
 
-  if (config.engine === 'sqlite') {
-    // ROB-121: the file the user chose as its database, by its real path.
-    const { file: source } = await requireConnectionFiles(config, savedGrantsOf(services));
-    if (!source) throw suiteError('INVALID_INPUT', `${config.name} has no database file`);
+  if (source !== null) {
     const info = services.jobs.start('backup', { connectionId, title, origin }, async (job) => {
       const { pages, pageSize } = await backupSqlite(source, filePath, job.signal, (done, total, size) =>
         job.progress({ processed: done * size, total: total * size, unit: 'bytes' }),

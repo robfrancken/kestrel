@@ -17,7 +17,7 @@ import { connectionOwner, EGRESS_REASONS, endpointRules, oneOffGrant } from '../
 import type { SavedPathGrants } from '../files/saved-grants';
 import type { DriverRegistry, EventBus, MainClient, OriginPort } from '../services';
 import type { AppStore } from '../store/types';
-import { requireConnectionFiles } from './connection-files';
+import { requireConnectionFiles, usesFile } from './connection-files';
 import { createTunnelOpener } from './tunnel';
 import { effectiveLevel } from './levels';
 import { buildConnectParams } from './params';
@@ -68,7 +68,7 @@ function failedStep(error: SuiteError): Exclude<DbStep, 'startup'> {
 
 /** File-based engines (a `file` field) have no network, so no TLS. */
 const usesTls = (info: DriverInfo, draft: ConnectionDraft): boolean =>
-  draft.ssl.mode !== 'disable' && !info.fields.some((field) => field.key === 'file');
+  draft.ssl.mode !== 'disable' && !usesFile(info);
 
 const elapsed = (since: number): number => Math.round(performance.now() - since);
 
@@ -110,7 +110,7 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
       const descriptor = drivers.get(draft.engine);
       // ROB-121: before anything runs, the files the user chose for it, by their real paths, for the tunnel and the
       // connect.
-      const files = await requireConnectionFiles(draft, deps.savedGrants);
+      const files = await requireConnectionFiles(draft, deps.savedGrants, descriptor.info);
       const steps: TestStep[] = [];
       const hops = draft.ssh?.hops ?? [];
       const tls = usesTls(descriptor.info, draft);
@@ -219,7 +219,7 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
           (config) => config !== null && effectiveLevel(config, settings).level === 'readOnly',
         );
         const started = performance.now();
-        if (!tunnel) grant.allow(endpointRules(draft, descriptor.info.defaultPort), EGRESS_REASONS.database);
+        if (!tunnel) grant.allow(endpointRules(files, descriptor.info.defaultPort), EGRESS_REASONS.database);
         try {
           // §7.1: while the command provides the password, the draft's and the stored one are never read.
           const password = signIn ? signIn.password : await secretOf(draft, 'dbPassword', origin, signal);
