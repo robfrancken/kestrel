@@ -170,6 +170,26 @@ export interface SshConfigHost {
 }
 
 export type ExternalSource = 'tableplus' | 'dbeaver' | 'beekeeper' | 'sequelAce';
+
+/**
+ * ROB-130: what detection found of a source. `found`: read, with its count. `notFound`: not on this computer.
+ * `unavailable`: there, but it couldn't be read or didn't answer in time, and `reason` says why. `chooseFile`: in a
+ * location the system asks about before another app reads it (macOS's protected folders), so detection didn't look;
+ * the user picks the file in the import dialog, and `path` is where the app usually keeps it, as a hint.
+ */
+export type ExternalSourceStatus = 'found' | 'notFound' | 'unavailable' | 'chooseFile';
+
+export interface DetectedExternalSource {
+  source: ExternalSource;
+  status: ExternalSourceStatus;
+  /** True only for `found` and `unavailable`: what readers before 2.11.0 go by. */
+  found: boolean;
+  path: string | null;
+  count: number | null;
+  /** For `unavailable`: a short reason for the user, never the file's contents. */
+  reason?: string;
+}
+
 export interface ImportCandidate {
   key: string; // stable within one read
   name: string;
@@ -357,6 +377,22 @@ export const SshConfigHostSchema = z.object({
 });
 
 export const ExternalSourceSchema = z.enum(['tableplus', 'dbeaver', 'beekeeper', 'sequelAce']);
+
+export const ExternalSourceStatusSchema = z.enum(['found', 'notFound', 'unavailable', 'chooseFile']);
+
+export const DetectedExternalSourceSchema = z
+  .object({
+    source: ExternalSourceSchema,
+    status: ExternalSourceStatusSchema,
+    found: z.boolean(),
+    path: z.string().nullable(),
+    count: z.number().nullable(),
+    reason: z.string().optional(),
+  })
+  .refine(
+    (detected) => detected.found === (detected.status === 'found' || detected.status === 'unavailable'),
+    '`found` is true only for found and unavailable sources',
+  );
 
 export const ImportCandidateSchema = z.object({
   key: z.string(),

@@ -8,6 +8,7 @@ import {
   ConnectionConfigSchema,
   ConnectionDraftSchema,
   ConnectionStateSchema,
+  DetectedExternalSourceSchema,
   ENV_NAME_PATTERN,
   FilterGroupSchema,
   PRE_CONNECT_LIMITS,
@@ -112,8 +113,37 @@ describe('schemas parse what the spec allows and reject the rest', () => {
     expect(ConnectionDraftSchema.safeParse({ ...draft, color: 'blue' }).success).toBe(false);
   });
 
-  it('the contract version is 2.10.0', () => {
-    expect(CONTRACT_VERSION).toBe('2.10.0');
+  it('a detected source is found only when it was found or is there but unavailable (ROB-130)', () => {
+    const at = {
+      source: 'sequelAce',
+      path: '/Users/ada/Library/Containers/x/Favorites.plist',
+      count: null,
+    } as const;
+    expect(DetectedExternalSourceSchema.parse({ ...at, status: 'chooseFile', found: false })).toEqual({
+      ...at,
+      status: 'chooseFile',
+      found: false,
+    });
+    const unavailable = {
+      ...at,
+      status: 'unavailable',
+      found: true,
+      reason: "It didn't answer within 5 seconds",
+    };
+    expect(DetectedExternalSourceSchema.parse(unavailable)).toEqual(unavailable);
+    expect(DetectedExternalSourceSchema.safeParse({ ...at, status: 'chooseFile', found: true }).success).toBe(
+      false,
+    );
+    expect(DetectedExternalSourceSchema.safeParse({ ...at, status: 'found', found: false }).success).toBe(
+      false,
+    );
+    expect(DetectedExternalSourceSchema.safeParse({ ...at, status: 'missing', found: false }).success).toBe(
+      false,
+    );
+  });
+
+  it('the contract version is 2.11.0', () => {
+    expect(CONTRACT_VERSION).toBe('2.11.0');
     expect(contractMajor('2.3.4')).toBe(2);
     expect(contractMajor('banana')).toBeNull();
   });

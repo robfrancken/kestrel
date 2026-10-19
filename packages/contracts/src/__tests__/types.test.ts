@@ -51,6 +51,8 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.KnownHostSchema>>().toEqualTypeOf<c.KnownHost>();
     expectTypeOf<Out<typeof c.SshConfigHostSchema>>().toEqualTypeOf<c.SshConfigHost>();
     expectTypeOf<Out<typeof c.ExternalSourceSchema>>().toEqualTypeOf<c.ExternalSource>();
+    expectTypeOf<Out<typeof c.ExternalSourceStatusSchema>>().toEqualTypeOf<c.ExternalSourceStatus>();
+    expectTypeOf<Out<typeof c.DetectedExternalSourceSchema>>().toEqualTypeOf<c.DetectedExternalSource>();
     expectTypeOf<Out<typeof c.ImportCandidateSchema>>().branded.toEqualTypeOf<c.ImportCandidate>();
     expectTypeOf<Out<typeof c.PreConnectCommandSchema>>().toEqualTypeOf<c.PreConnectCommand>();
   });

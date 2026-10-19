@@ -8,7 +8,8 @@ import { afterEach, beforeEach, expect, vi } from 'vitest';
 import { contract } from './_harness';
 
 // connections.external.* (WP 2.8). The core target reads a fixture home (SUITE_IMPORT_HOME) holding the same sources
-// the mock ships: TablePlus and Beekeeper Studio found, DBeaver and Sequel Ace not.
+// the mock ships: TablePlus and Beekeeper Studio found, DBeaver not. Sequel Ace keeps its favorites where macOS asks
+// first, so detection doesn't look there and the user chooses its file (ROB-130).
 
 const FIXTURES = path.join(import.meta.dirname, '../../packages/core/test/importers/fixtures');
 
@@ -41,12 +42,30 @@ contract('connections.external', ({ test }) => {
     expect(sources.map((s) => s.source)).toEqual(['tableplus', 'dbeaver', 'beekeeper', 'sequelAce']);
     const found = Object.fromEntries(sources.map((s) => [s.source, s]));
     for (const source of ['tableplus', 'beekeeper']) {
-      expect(found[source]?.found).toBe(true);
+      expect(found[source]).toMatchObject({ status: 'found', found: true });
       expect(found[source]?.path).toEqual(expect.any(String));
       expect(found[source]?.count).toBeGreaterThan(0);
     }
-    for (const source of ['dbeaver', 'sequelAce'])
-      expect(found[source]).toEqual({ source, found: false, path: null, count: null });
+    expect(found['dbeaver']).toEqual({
+      source: 'dbeaver',
+      status: 'notFound',
+      found: false,
+      path: null,
+      count: null,
+    });
+  });
+
+  test('detect asks for the file of a source where macOS asks first, with where it usually is', async ({
+    core,
+  }) => {
+    const { sources } = await core.connections.external.detect();
+    expect(sources.find((s) => s.source === 'sequelAce')).toEqual({
+      source: 'sequelAce',
+      status: 'chooseFile',
+      found: false,
+      path: expect.stringContaining('com.sequel-ace.sequel-ace') as unknown,
+      count: null,
+    });
   });
 
   test('read returns candidates with unique keys, no secrets, and unsupported engines marked', async ({
@@ -66,10 +85,13 @@ contract('connections.external', ({ test }) => {
     expect(unsupported?.warnings.length).toBeGreaterThan(0);
   });
 
-  test('read rejects NOT_FOUND for a source that is not on this computer', async ({ core }) => {
-    await expect(
-      core.connections.external.read({ source: 'sequelAce', includeSecrets: false }),
-    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  test('read rejects NOT_FOUND for a source that is not on this computer, or whose file must be chosen', async ({
+    core,
+  }) => {
+    for (const source of ['dbeaver', 'sequelAce'] as const)
+      await expect(core.connections.external.read({ source, includeSecrets: false })).rejects.toMatchObject({
+        code: 'NOT_FOUND',
+      });
   });
 
   test('import saves into a new group named after the source and skips unsupported engines', async ({

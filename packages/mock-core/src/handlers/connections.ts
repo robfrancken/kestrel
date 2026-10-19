@@ -171,16 +171,19 @@ export default defineMockHandlers({
   'connections.external.detect': () => ({
     sources: (
       Object.entries(FIXTURE_EXTERNAL) as [ExternalSource, (typeof FIXTURE_EXTERNAL)[ExternalSource]][]
-    ).map(([source, found]) => ({
+    ).map(([source, { status, path, candidates }]) => ({
       source,
-      found: found.path !== null,
-      path: found.path,
-      count: found.path === null ? null : found.candidates.length,
+      status,
+      found: status === 'found' || status === 'unavailable',
+      path,
+      count: status === 'found' ? candidates.length : null,
     })),
   }),
-  'connections.external.read': ({ source }) => {
+  // Like the core: a source is read from where it usually is only when detection found it there; a chosen file is
+  // read for any source the fixture holds connections for.
+  'connections.external.read': ({ source, path }) => {
     const found = FIXTURE_EXTERNAL[source];
-    if (found.path === null)
+    if (path === undefined ? found.status !== 'found' : found.candidates.length === 0)
       throw suiteError('NOT_FOUND', `No ${source} connections were found on this computer`);
     return {
       candidates: structuredClone(found.candidates).map((c) => ({
