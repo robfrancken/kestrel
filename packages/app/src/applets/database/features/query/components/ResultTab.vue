@@ -126,14 +126,24 @@ async function onCopy(event: {
   format: 'tsv' | 'csv' | 'json' | 'markdown' | 'sqlInsert';
   includeHeaders: boolean;
 }): Promise<void> {
+  // The grid's ranges are in the user's column order and its shown rows; the core copies the stored result's
+  // positions. A row a commit updated or inserted has no stored row with its values: Copy would copy others.
+  const ranges = source.value.storedRanges(mapRanges(event.ranges, columnView.value.map));
+  if (ranges === null) {
+    shell.toasts.show({
+      kind: 'error',
+      title: t('query.result.copyFailed'),
+      description: t('query.result.copyRerun'),
+    });
+    return;
+  }
   try {
     // Copy as SQL INSERT names the result's table when every column comes from one (C2 gap 14).
     const tableName = event.format === 'sqlInsert' ? sourceTableName(view.info.value) : null;
     const { text } = await shell.core.client.results.copy({
       resultId: view.info.value.resultId,
       ...event,
-      // The grid's ranges are in the user's column order; the result's positions are what the core copies.
-      ranges: mapRanges(event.ranges, columnView.value.map),
+      ranges,
       ...(tableName ? { tableName } : {}),
     });
     await shell.platform.clipboard.writeText(text);

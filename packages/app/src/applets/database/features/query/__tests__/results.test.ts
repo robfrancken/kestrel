@@ -248,6 +248,30 @@ describe('results area', () => {
     expect(active?.values[0]).toBe(3);
   });
 
+  // A sort or filter shows a derived result: row detail reads that one, at the row's position in it.
+  it('points the active row at the derived result a sort shows', async () => {
+    app = await mountQuery();
+    const tab = await newTab(app, { sql: '-- mock:rows=5\nSELECT * FROM generated;' });
+    await runAll(app, tab);
+    const resultId = tab.run.value?.results[0]?.info.resultId ?? '';
+    await waitFor(`query.result.${resultId}`);
+    const view = tab.views.get(resultId);
+    view?.setSort([{ column: 'id', direction: 'desc' }]);
+    await until(() => view?.info.value.resultId !== resultId);
+    await view?.source.value.ensureRange(0, 5);
+    emitFromGrid(resultId, 'selection-change', {
+      ranges: [{ rowStart: 0, rowEnd: 1, colStart: 0, colEnd: 1 }],
+      active: { row: 0, column: 'id' },
+    });
+    await settle();
+    const active = app.shell.services.get('activeRow').get();
+    const derivedId = view?.info.value.resultId ?? '';
+    expect(active).toMatchObject({ resultId, rowIndex: 0, stored: { resultId: derivedId, row: 0 } });
+    expect(active?.values[0]).toBe(5);
+    const { value } = await app.shell.core.client.results.cell({ resultId: derivedId, row: 0, column: 0 });
+    expect(value).toBe(5);
+  });
+
   // WP 3.6, A11Y-2: a tab list holds only tabs; the pin button for the shown result sits beside it.
   it('keeps the pin button out of the results tab list', async () => {
     app = await mountQuery();

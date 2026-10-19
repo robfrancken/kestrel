@@ -98,6 +98,7 @@
       "rows": "{n} row | {n} rows",
       "truncated": "Showing first {n} rows (limit from settings)",
       "copyFailed": "Couldn't copy the rows",
+      "copyRerun": "Run the query again to copy these rows.",
       "menu": {
         "bulkEdit": "Edit {count} rows…",
         "pasteAsNewRows": "Paste as new rows…"

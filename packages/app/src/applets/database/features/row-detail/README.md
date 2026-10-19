@@ -14,9 +14,11 @@ active row, and query results (WP 3.1) can do the same.
 - Binary: the size and a hex preview of the first bytes, and "Save to file…": the platform's save dialog (in a
   browser, which can't hand out paths, a prompt for one), then `results.saveCell`.
 - Large values (`$t: 'large'`): "Load full value" fetches the untruncated value with `results.cell`.
-- A row a commit changed (`ActiveRow.committed`: the query feature lays the returned rows over its stored result,
-  which keeps the old values) offers neither "Load full value" nor "Save to file…": a hint says to run the query
-  again. Values that aren't previews show as they are.
+- Load and Save read the stored result where `ActiveRow.stored` says (a query result's derived view, or the stored
+  row of a row shown one place up after a delete), else `resultId` at `rowIndex`. A row a commit changed
+  (`stored: null`: the query feature lays the returned rows over its stored result, which keeps the old values)
+  offers neither "Load full value" nor "Save to file…": a hint says to run the query again. Values that aren't
+  previews show as they are.
 
 ## Editing
 
