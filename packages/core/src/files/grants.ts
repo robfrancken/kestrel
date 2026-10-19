@@ -1,0 +1,103 @@
+import path from 'node:path';
+
+import type { CorePaths } from '../services';
+import type { AppStore, SqlFileGrant } from '../store/types';
+import { invalidFile } from './errors';
+import { identityOf } from './identity';
+import { realPathOf, requireAbsolute, resolveSqlFile } from './paths';
+
+// ROB-89: the core reads, writes and stats only the SQL files the user chose. Grants come from the main process, over
+// the parent port, for what its open and save dialogs returned and the .sql files the OS opened with the app
+// (server/ports.ts): never from a renderer. A grant is the file's real path when it was chosen, so a link changed
+// later can't widen it; another path to the same folder (identity.ts) still matches. It lasts GRANT_DAYS from when
+// the file was last chosen, read or written, survives restarts (the store), and sqlFiles.forget (Clear recent files)
+// ends every one the window doesn't keep.
+
+export const GRANT_DAYS = 90;
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** A grant in use is written back at most once a day: sqlFiles.stat runs on every window focus. */
+const REFRESH_MS = DAY_MS;
+
+export interface SqlFileGrants {
+  /** Main's: the user chose these files. Paths that aren't absolute or can't be resolved are skipped. */
+  grant(paths: readonly string[]): Promise<void>;
+  /** INVALID_INPUT `notChosen` unless the file at `real` was chosen and in use within GRANT_DAYS; refreshes it. */
+  require(real: string, name: string): Promise<void>;
+  /** sqlFiles.forget: ends every grant except those of the files in `keep`. */
+  forget(keep: readonly string[]): Promise<void>;
+}
+
+/**
+ * resolveSqlFile, then the grant: the app's own folders are refused first (also for a file the user chose), then a
+ * file the user didn't choose (`notChosen`).
+ */
+export async function resolveChosenFile(
+  input: string,
+  deps: { paths: CorePaths; grants: SqlFileGrants },
+): Promise<{ path: string; real: string }> {
+  const resolved = await resolveSqlFile(input, deps.paths);
+  await deps.grants.require(resolved.real, path.basename(resolved.path));
+  return resolved;
+}
+
+export function createSqlFileGrants(deps: {
+  store: Pick<AppStore, 'sqlFileGrants'>;
+  now?: () => Date;
+}): SqlFileGrants {
+  const grants = deps.store.sqlFileGrants;
+  const now = deps.now ?? (() => new Date());
+  const cutoff = () => new Date(now().getTime() - GRANT_DAYS * DAY_MS).toISOString();
+
+  /** The live grant for the file at `real`: same name, and the same folder by real path or by identity. */
+  async function find(real: string): Promise<SqlFileGrant | null> {
+    const since = cutoff();
+    const named = grants.named(path.basename(real)).filter((grant) => grant.openedAt >= since);
+    const exact = named.find((grant) => grant.path === real);
+    if (exact !== undefined || named.length === 0) return exact ?? null;
+    const folderId = await identityOf(path.dirname(real));
+    return folderId === null ? null : (named.find((grant) => grant.folderId === folderId) ?? null);
+  }
+
+  grants.prune(cutoff());
+  return {
+    async grant(paths) {
+      const openedAt = now().toISOString();
+      for (const input of paths) {
+        if (!path.isAbsolute(input)) continue;
+        let real: string;
+        try {
+          real = await realPathOf(path.resolve(input));
+        } catch {
+          continue;
+        }
+        grants.put({ path: real, folderId: await identityOf(path.dirname(real)), openedAt });
+      }
+      grants.prune(cutoff());
+    },
+    async require(real, name) {
+      const grant = await find(real);
+      if (grant === null)
+        throw invalidFile(
+          'notChosen',
+          `${name} wasn't chosen in an open or save dialog`,
+          'Open it again with File → Open…, or save it with Save as file…',
+        );
+      const at = now();
+      if (at.getTime() - Date.parse(grant.openedAt) >= REFRESH_MS)
+        grants.put({ ...grant, openedAt: at.toISOString() });
+    },
+    async forget(keep) {
+      const kept: string[] = [];
+      for (const input of keep) {
+        try {
+          requireAbsolute(input);
+          const grant = await find(await realPathOf(path.resolve(input)));
+          if (grant !== null) kept.push(grant.path);
+        } catch {
+          // A path that can't be resolved keeps nothing.
+        }
+      }
+      grants.retain(kept);
+    },
+  };
+}

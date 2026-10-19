@@ -3,7 +3,13 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import type { MainMethods } from '@suite/contracts';
-import { silentLogger, startCore } from '@suite/core';
+import {
+  silentLogger,
+  SQL_FILE_GRANT_MESSAGE,
+  SQL_FILE_GRANT_RESULT_MESSAGE,
+  startCore,
+  type ParentPortLike,
+} from '@suite/core';
 import { createMockCore } from '@suite/mock-core';
 import {
   createCoreClient,
@@ -30,6 +36,11 @@ export interface Target {
   readonly confirmCommandCalls: readonly ConfirmCommandCall[];
   /** Connects another window to the same target, for broadcast and origin-routing cases. */
   openWindow(windowId?: string): CoreClient;
+  /**
+   * The user chose these files in main's open or save dialog (ROB-89): on the core, main's grant over the parent port,
+   * once the core answered; nothing on the mock, which has no dialogs and refuses no path.
+   */
+  chooseFiles(paths: readonly string[]): Promise<void>;
   close(): void;
 }
 
@@ -39,6 +50,7 @@ function mockTarget(): Target {
     name: 'mock',
     confirmCommandCalls: [],
     openWindow: (windowId = 'contract') => mock.createClient({ windowId, validateResults: true }),
+    chooseFiles: () => Promise.resolve(),
     close: () => mock.close(),
   };
 }
@@ -68,6 +80,29 @@ export function testMainClient(confirmCommandCalls: ConfirmCommandCall[]): MainC
   return createMainClient(client);
 }
 
+/** The main process's side of the core's parent port, for its grants (apps/desktop's file-grants.ts). */
+function testParentPort(): ParentPortLike & { grant(paths: readonly string[]): Promise<void> } {
+  const listeners = new Set<Parameters<ParentPortLike['on']>[1]>();
+  const answers = new Map<number, () => void>();
+  let nextId = 1;
+  return {
+    postMessage(message) {
+      const { type, id } = message as { type?: unknown; id?: unknown };
+      if (type === SQL_FILE_GRANT_RESULT_MESSAGE && typeof id === 'number') answers.get(id)?.();
+    },
+    on: (_event, listener) => listeners.add(listener),
+    off: (_event, listener) => listeners.delete(listener),
+    grant(paths) {
+      const id = nextId++;
+      return new Promise((resolve) => {
+        answers.set(id, resolve);
+        for (const listener of listeners)
+          listener({ data: { type: SQL_FILE_GRANT_MESSAGE, id, paths: [...paths] }, ports: [] });
+      });
+    },
+  };
+}
+
 /**
  * The real core with a fresh data directory, so WP 1.7's SQLite store (which replaces the memory store behind
  * `openStore`) gets an empty database for every case without changes here.
@@ -75,8 +110,9 @@ export function testMainClient(confirmCommandCalls: ConfirmCommandCall[]): MainC
 function coreTarget(): Target {
   const dataDir = mkdtempSync(path.join(tmpdir(), 'suite-contract-'));
   const confirmCommandCalls: ConfirmCommandCall[] = [];
+  const parent = testParentPort();
   const core = startCore({
-    parentPort: null,
+    parentPort: parent,
     paths: { dataDir, tempDir: path.join(dataDir, 'tmp'), logsDir: path.join(dataDir, 'logs') },
     logger: silentLogger,
     main: testMainClient(confirmCommandCalls),
@@ -90,6 +126,7 @@ function coreTarget(): Target {
       core.connect(server);
       return createCoreClient(client, { windowId, validateResults: true });
     },
+    chooseFiles: (paths) => parent.grant(paths),
     close() {
       core.close();
       rmSync(dataDir, { recursive: true, force: true });

@@ -8,7 +8,7 @@ import type { CorePaths } from '../services';
 import { decode } from './encoding';
 import { fileError, invalidFile, MAX_MB } from './errors';
 import { sha256, type HashCache } from './hash-cache';
-import { resolveSqlFile } from './paths';
+import { resolveChosenFile, type SqlFileGrants } from './grants';
 
 // Database 1.x §6.3: reading a SQL file.
 
@@ -45,9 +45,9 @@ async function readBytes(real: string, name: string): Promise<{ bytes: Uint8Arra
 
 export async function readSqlFile(
   input: string,
-  deps: { paths: CorePaths; hashes: HashCache },
+  deps: { paths: CorePaths; hashes: HashCache; grants: SqlFileGrants },
 ): Promise<SqlFileRead> {
-  const { path: file, real } = await resolveSqlFile(input, deps.paths);
+  const { path: file, real } = await resolveChosenFile(input, deps);
   const name = path.basename(file);
   let read: { bytes: Uint8Array; info: Stats };
   try {

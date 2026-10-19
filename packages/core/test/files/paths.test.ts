@@ -1,4 +1,13 @@
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -7,12 +16,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { resolveSqlFile } from '#core/files/paths';
 import type { CorePaths } from '#core/services';
 
-// Database 1.x §6.3: SQL file paths come back absolute (the link's own path) and never lead into {brand}'s folders.
+// Database 1.x §6.3: SQL file paths come back absolute (the link's own path) and never lead into {brand}'s folders,
+// also by another path to the same folder (ROB-89).
 
 let root: string;
 let paths: CorePaths;
 beforeEach(() => {
-  root = realpathSync(mkdtempSync(path.join(tmpdir(), 'suite-files-')));
+  // Not suite-*: on Linux tmpdir is /tmp, where suite-* folders are earlier cores' temp folders.
+  root = realpathSync(mkdtempSync(path.join(tmpdir(), 'sql-paths-')));
   paths = {
     dataDir: path.join(root, 'data'),
     tempDir: path.join(root, 'temp'),
@@ -90,6 +101,22 @@ describe('resolveSqlFile', () => {
     await expect(resolveSqlFile(file, paths)).rejects.toMatchObject({ data: { reason: 'appData' } });
   });
 
+  // macOS: /System/Volumes/Data/<path> is <path> (a firmlink), and realpath leaves it as it is.
+  const firmlinked = (target: string) => path.join('/System/Volumes/Data', target);
+  it.runIf(process.platform === 'darwin')(
+    'refuses the data, temp and logs folders by another path to the same folder (a firmlink)',
+    async ({ skip }) => {
+      if (!existsSync(firmlinked(root))) skip('no firmlinked Data volume here');
+      for (const folder of [paths.dataDir, paths.tempDir, paths.logsDir])
+        for (const file of [path.join(folder, 'x.sql'), path.join(folder, 'deep', 'y.sql')])
+          await expect(resolveSqlFile(firmlinked(file), paths), file).rejects.toMatchObject({
+            data: { reason: 'appData' },
+          });
+      const work = path.join(root, 'work', 'a.sql');
+      expect((await resolveSqlFile(firmlinked(work), paths)).path).toBe(firmlinked(work));
+    },
+  );
+
   it('allows a sibling folder whose name starts like the data folder', async () => {
     mkdirSync(path.join(root, 'data-backup'));
     const file = path.join(root, 'data-backup', 'a.sql');
@@ -151,6 +178,30 @@ describe("an earlier core's temp folders", () => {
     ])
       expect((await resolveSqlFile(file, live)).path).toBe(file);
   });
+
+  it.runIf(process.platform === 'darwin')('refuses one reached by a firmlinked path', async ({ skip }) => {
+    if (!existsSync(path.join('/System/Volumes/Data', root))) skip('no firmlinked Data volume here');
+    const live = { ...paths, tempDir: path.join(root, 'suite-123') };
+    mkdirSync(path.join(root, 'suite-456'));
+    for (const file of [path.join(root, 'suite-456', 'x.sql'), path.join(root, 'suite-789', 'new.sql')])
+      await expect(resolveSqlFile(path.join('/System/Volumes/Data', file), live), file).rejects.toMatchObject(
+        { data: { reason: 'appData' } },
+      );
+  });
+
+  it.runIf(process.platform !== 'win32')(
+    'refuses suite-* folders in /tmp and /var/tmp too, where a core with another TMPDIR left its own',
+    async () => {
+      const live = { ...paths, tempDir: path.join(root, 'suite-123') };
+      for (const file of [
+        '/tmp/suite-456/client.cnf',
+        '/var/tmp/suite-9/x.sql',
+        '/tmp/suite-import-ab/x.sql',
+      ])
+        await expect(resolveSqlFile(file, live), file).rejects.toMatchObject({ data: { reason: 'appData' } });
+      expect((await resolveSqlFile('/tmp/queries/x.sql', live)).path).toBe('/tmp/queries/x.sql');
+    },
+  );
 
   it('refuses one reached through a symlink', async ({ skip }) => {
     const live = { ...paths, tempDir: path.join(root, 'suite-123') };

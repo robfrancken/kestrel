@@ -9,6 +9,12 @@ export const CORE_PORT_MESSAGE = 'suite:core-port';
  * `@suite/core`; it's repeated here so the main bundle doesn't pull in the core (a test keeps them equal).
  */
 export const WINDOW_PORT_MESSAGE = 'window-port';
+/**
+ * ROB-89: main grants the core the SQL files the user chose, and the core answers once it recorded them. Equal to
+ * `SQL_FILE_GRANT_MESSAGE` and `SQL_FILE_GRANT_RESULT_MESSAGE` in `@suite/core` (a test keeps them equal).
+ */
+export const SQL_FILE_GRANT_MESSAGE = 'sql-file-grant';
+export const SQL_FILE_GRANT_RESULT_MESSAGE = 'sql-file-grant-result';
 /** Message the main process sends the core on quit: close connections and exit (WP 1.8 item 2). */
 export const SHUTDOWN_MESSAGE = 'shutdown';
 /** IPC channel the main process uses to tell every window that the core restarted, so it re-handshakes. */

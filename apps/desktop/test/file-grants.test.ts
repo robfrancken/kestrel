@@ -1,0 +1,84 @@
+import { EventEmitter } from 'node:events';
+
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { createFileGrants, isSqlFile } from '../src/main/file-grants';
+import type { UtilityProcessLike } from '../src/main/main-rpc';
+import { SQL_FILE_GRANT_MESSAGE, SQL_FILE_GRANT_RESULT_MESSAGE } from '../src/shared/handshake';
+
+// ROB-89: main grants the core the files the user chose over its parent port, and waits for the answer.
+
+class FakeCore extends EventEmitter implements UtilityProcessLike {
+  readonly sent: { type: string; id: number; paths: string[] }[] = [];
+  answers = true;
+  postMessage(message: unknown): void {
+    const grant = message as { type: string; id: number; paths: string[] };
+    this.sent.push(grant);
+    if (this.answers)
+      queueMicrotask(() => this.emit('message', { type: SQL_FILE_GRANT_RESULT_MESSAGE, id: grant.id }));
+  }
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('file grants', () => {
+  it('sends the paths to the core and resolves once it answered', async () => {
+    const grants = createFileGrants();
+    const core = new FakeCore();
+    grants.attach(core);
+    await grants.grant(['/q/a.sql', '/q/b.sql']);
+    expect(core.sent).toEqual([{ type: SQL_FILE_GRANT_MESSAGE, id: 1, paths: ['/q/a.sql', '/q/b.sql'] }]);
+  });
+
+  it("waits for a core when none runs, and sends what the last one didn't answer to the next", async () => {
+    const grants = createFileGrants();
+    const first = new FakeCore();
+    first.answers = false;
+    grants.attach(first);
+    let done = false;
+    const pending = grants.grant(['/q/a.sql']).then(() => (done = true));
+    await Promise.resolve();
+    expect(done).toBe(false);
+    first.emit('exit');
+    const next = new FakeCore();
+    grants.attach(next);
+    await pending;
+    expect(next.sent).toEqual([{ type: SQL_FILE_GRANT_MESSAGE, id: 1, paths: ['/q/a.sql'] }]);
+  });
+
+  it('gives up after the timeout, so a dialog never hangs', async () => {
+    vi.useFakeTimers();
+    const grants = createFileGrants({ timeoutMs: 100 });
+    const core = new FakeCore();
+    core.answers = false;
+    grants.attach(core);
+    const pending = grants.grant(['/q/a.sql']);
+    await vi.advanceTimersByTimeAsync(100);
+    await expect(pending).resolves.toBeUndefined();
+  });
+
+  it("ignores another grant's answer and sends nothing for no paths", async () => {
+    vi.useFakeTimers();
+    const grants = createFileGrants({ timeoutMs: 100 });
+    const core = new FakeCore();
+    core.answers = false;
+    grants.attach(core);
+    let done = false;
+    void grants.grant(['/q/a.sql']).then(() => (done = true));
+    core.emit('message', { type: SQL_FILE_GRANT_RESULT_MESSAGE, id: 99 });
+    core.emit('message', { type: 'other', id: 1 });
+    await vi.advanceTimersByTimeAsync(50);
+    expect(done).toBe(false);
+    await grants.grant([]);
+    expect(core.sent).toHaveLength(1);
+  });
+
+  it('grants only SQL files the OS opens with the app', () => {
+    expect(isSqlFile('/q/orders.sql')).toBe(true);
+    expect(isSqlFile('C:\\q\\ORDERS.SQL')).toBe(true);
+    for (const file of ['/q/orders.sqlite', '/home/me/.ssh/id_ed25519', '/q/sql', '/q/orders.sql.txt'])
+      expect(isSqlFile(file)).toBe(false);
+  });
+});

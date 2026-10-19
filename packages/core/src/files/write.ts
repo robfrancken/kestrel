@@ -13,8 +13,9 @@ import type { CorePaths, Logger } from '../services';
 import { writeAtomically } from '../util/atomic-write';
 import { encode } from './encoding';
 import { fileError, invalidFile, MAX_MB } from './errors';
+import { resolveChosenFile, type SqlFileGrants } from './grants';
 import { sha256, type HashCache } from './hash-cache';
-import { resolveSqlFile } from './paths';
+import { realPathOf } from './paths';
 import { currentVersion, versionFrom } from './version';
 
 // Database 1.x §6.3: a save never replaces a version the tab didn't read (`expect`), and is atomic: the old file or
@@ -30,9 +31,9 @@ export interface SqlFileWrite {
 
 export async function writeSqlFile(
   params: SqlFileWrite,
-  deps: { paths: CorePaths; hashes: HashCache; logger: Logger },
+  deps: { paths: CorePaths; hashes: HashCache; grants: SqlFileGrants; logger: Logger },
 ): Promise<SqlFileWriteResult> {
-  const { path: file, real } = await resolveSqlFile(params.path, deps.paths);
+  const { path: file, real } = await resolveChosenFile(params.path, deps);
   const name = path.basename(file);
   // A file no tab could open again isn't written.
   const { bytes } = encode(params.text, params.encoding, params.eol);
@@ -43,7 +44,15 @@ export async function writeSqlFile(
   if (typeof expect === 'object' && current?.hash !== expect.hash) return { status: 'changed', current };
 
   try {
-    await writeAtomically(real, bytes, { what: name });
+    // The folder was checked above; a folder swapped for a link since would take the rename elsewhere (ROB-90).
+    const folder = path.dirname(real);
+    await writeAtomically(real, bytes, {
+      what: name,
+      async beforeRename() {
+        if ((await realPathOf(folder)) !== folder)
+          throw invalidFile('notChosen', `${name} could not be written: its folder changed`);
+      },
+    });
   } catch (error) {
     deps.hashes.forget(real);
     deps.logger.warn('A SQL file could not be written', {

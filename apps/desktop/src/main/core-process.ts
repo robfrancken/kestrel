@@ -1,8 +1,6 @@
-import path from 'node:path';
-
 import { app, utilityProcess, type UtilityProcess } from 'electron';
 
-import { coreArgs, coreForkOptions, type CoreLogLevel } from './core-args';
+import { appDirsOf, coreArgs, coreForkOptions, type CoreLogLevel } from './core-args';
 
 /**
  * Forks the core utility process (spec 01 §2.2) with its paths and log level. core-supervisor.ts restarts it. The
@@ -14,7 +12,14 @@ export function forkCoreProcess(
 ): UtilityProcess {
   return utilityProcess.fork(
     modulePath,
-    coreArgs({ ...options, appDirs: [process.resourcesPath, path.dirname(process.execPath)] }),
+    coreArgs({
+      ...options,
+      appDirs: appDirsOf({
+        platform: process.platform,
+        execPath: process.execPath,
+        resourcesPath: process.resourcesPath,
+      }),
+    }),
     coreForkOptions({ dataDir: options.dataDir, appVersion: app.getVersion(), env: process.env }),
   );
 }
