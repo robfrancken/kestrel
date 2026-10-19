@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -16,6 +16,9 @@ import type { CoreServices, EventBus } from '#core/services';
 import { startBackup } from '#core/transfer/backup';
 import { startRestore } from '#core/transfer/restore';
 import { parseVersion, serverMajor } from '#core/transfer/tools/detect';
+import { toolTempDir } from '#core/transfer/tools/job';
+import { runTool } from '#core/transfer/tools/run';
+import { withMysqlOptionFile } from '#core/transfer/tools/secrets';
 import { toolStatuses } from '#core/transfer/tools/status';
 import { connectionConfig, fakeMain, recordingEvents, windowA } from '../runtime/fakes';
 import { server, type Server } from './live';
@@ -399,6 +402,66 @@ describe('restore with a pg_restore newer than the server', () => {
     ).rejects.toMatchObject({
       code: 'TOOL_FAILED',
       message: `pg_restore ${major} is newer than the server (14); install pg_restore 14, or set its path.`,
+    });
+  });
+});
+
+// ROB-108: MySQL 9 clients no longer have mysql_native_password, which MariaDB accounts sign in with by default, so
+// for MariaDB they are reported unsuitable and never chosen; run anyway, the failure says why. Skips unless the mysql
+// found is MySQL's own, version 9 or newer (Homebrew's mysql, say).
+describe('a MySQL 9 client on mariadb118', () => {
+  it('is reported unsuitable, never chosen, and explained when it runs anyway', async (ctx) => {
+    const t = await liveTransfer(server('mariadb118'));
+    cleanups.push(t.cleanup);
+    t.store.settings.set('transfer.toolPaths', toolPathsFromEnv());
+    const tools = await toolStatuses(t.services, 'db');
+    const status = (name: string) => tools.find((s) => s.name === name);
+    const mysql = status('mysql');
+    const major = parseVersion(mysql?.version ?? '').major;
+    if (!mysql?.path || major === null || major < 9 || /mariadb/i.test(mysql.version ?? ''))
+      return ctx.skip(`needs MySQL's own mysql 9 or newer (found ${mysql?.version ?? 'none'})`);
+    expect(mysql.compatible).toBe(false);
+    expect(mysql.note).toContain("is MySQL's client, which can't sign in to MariaDB");
+
+    // Without MariaDB's own tools, Backup and Restore stop before running anything.
+    const file = path.join(t.dir, 'restore.sql');
+    writeFileSync(file, 'SELECT 1;\n');
+    if (status('mariadb')?.path === null)
+      await expect(
+        startRestore(
+          t.services,
+          { connectionId: 'db', database: t.database, filePath: file, options: RESTORE },
+          windowA,
+        ),
+      ).rejects.toMatchObject({ code: 'TOOL_FAILED', message: mysql.note });
+    const mysqldump = status('mysqldump');
+    if (status('mariadb-dump')?.path === null && mysqldump?.compatible === false)
+      await expect(
+        startBackup(
+          t.services,
+          { connectionId: 'db', database: t.database, filePath: path.join(t.dir, 'b.sql'), options: BACKUP },
+          windowA,
+        ),
+      ).rejects.toMatchObject({ code: 'TOOL_FAILED', message: mysqldump.note });
+
+    const endpoint = await t.services.connections.toolEndpoint('db', t.database, windowA);
+    const command = mysql.path;
+    await expect(
+      withMysqlOptionFile(await toolTempDir(t.services), endpoint, 'mysql', (optionFile) =>
+        runTool({
+          command,
+          args: [`--defaults-extra-file=${optionFile}`, '-e', 'SELECT 1'],
+          env: {},
+          signal: new AbortController().signal,
+          secrets: [endpoint.password],
+          onOutput: () => undefined,
+        }),
+      ),
+    ).rejects.toMatchObject({
+      code: 'TOOL_FAILED',
+      message:
+        `${command} can't sign in: it doesn't have the mysql_native_password authentication plugin this account ` +
+        'uses, which MySQL 9 clients no longer include.',
     });
   });
 });
