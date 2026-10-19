@@ -8,7 +8,9 @@ import {
 } from '@suite/contracts';
 import type { Dialect } from '@suite/driver-api';
 
+import { jobSessionKey } from '#core/jobs';
 import { runtimeInternals } from '#core/runtime/internals';
+import { checkAppReads, summaries } from '#core/runtime/table/statements';
 import type { CoreServices, JobHandle } from '#core/services';
 import { classifyFor, closeSessionOnAbort, jobSession, throwIfCancelled } from '../common';
 
@@ -54,8 +56,16 @@ async function stream(
   sink: RowSink,
 ): Promise<void> {
   const session = await jobSession(services, connectionId, job, database);
-  // A table's SELECT writes its filters' literals as this session reads them (ROB-96).
-  const sql = sqlFor(session.dialect());
+  // A table's SELECT writes its filters' literals as this session reads them (ROB-96), and the gate sees exactly that
+  // text: the app origin lets reads through and nothing else (ROB-100).
+  const dialect = session.dialect();
+  const sql = sqlFor(dialect);
+  await checkAppReads(
+    services.safety,
+    connectionId,
+    jobSessionKey(job.jobId),
+    summaries([sql], dialect.sqlToolsDialect),
+  );
   const release = closeSessionOnAbort(services, connectionId, job);
   // The driver reports the columns synchronously; they go to the sink with the first rows (or after the last
   // statement, for no rows), so no sink promise is ever left unawaited. A sink failure is rethrown as itself, not as
@@ -171,15 +181,5 @@ export async function resolveSource(services: CoreServices, source: ExportSource
         },
       ];
     }
-  }
-}
-
-/** The dialect for SQL INSERTs, when the source's connection is open. */
-export function dialectFor(services: CoreServices, unit: ExportUnit): Dialect | undefined {
-  if (unit.connectionId === null) return undefined;
-  try {
-    return services.connections.dialect(unit.connectionId);
-  } catch {
-    return undefined;
   }
 }

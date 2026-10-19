@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { exportFileNames, startExport } from '#core/transfer/export/export';
 import { resolveSource } from '#core/transfer/export/sources';
 import { createExportFormatter, createTempFileWriter } from '#core/transfer/export/writer';
+import { connectionConfig } from '../runtime/fakes';
 import { setupTransfer } from './setup';
 
 // Exports (WP 2.5 item 2, acceptance criterion 1): every format against golden files, every source kind, and the
@@ -301,6 +302,76 @@ describe('startExport sources', () => {
     ]);
     expect(iterate).toHaveBeenCalled();
     expect(t.core.services.jobs.list()[0]).toMatchObject({ processed: 2, total: 2 });
+  });
+
+  it("passes each table's SELECT, as the job's session writes it, through the gate", async () => {
+    const t = setupTransfer({ init: PEOPLE });
+    const check = vi.spyOn(t.core.services.safety, 'check');
+    const { jobId } = await startExport(
+      t.core.services,
+      {
+        source: { kind: 'tables', refs: [ref('people'), ref('pets')] },
+        format: 'csv',
+        options: {},
+        filePath: t.dir,
+      },
+      t.origin,
+    );
+    expect((await t.finished(jobId)).status).toBe('ok');
+    const gated = check.mock.calls.map(([input]) => input);
+    expect(gated).toEqual([
+      expect.objectContaining({
+        connectionId: 'conn-1',
+        sessionKey: `job:${jobId}`,
+        origin: 'app',
+        statements: [expect.objectContaining({ sql: expect.stringMatching(/^SELECT .* FROM "people"/) })],
+      }),
+      expect.objectContaining({
+        sessionKey: `job:${jobId}`,
+        statements: [expect.objectContaining({ sql: expect.stringMatching(/^SELECT .* FROM "pets"/) })],
+      }),
+    ]);
+  });
+
+  it("writes a MySQL table's rows with literals that read the same under every sql_mode", async () => {
+    // ROB-100: the file runs in another session or client, whatever NO_BACKSLASH_ESCAPES the connection has.
+    const t = setupTransfer();
+    t.core.services.store.connections.save(connectionConfig({ id: 'my', engine: 'mysql', port: 3306 }));
+    const writer = t.core.services.results.create({
+      columns: [
+        { name: 'id', typeName: 'int', kind: 'number', nullable: false, source: null },
+        { name: 'label', typeName: 'varchar', kind: 'text', nullable: true, source: null },
+      ],
+      runId: null,
+      statementIndex: null,
+      origin: t.origin,
+    });
+    await writer.append([
+      [1, "x\\'); DROP TABLE t; -- "],
+      [2, "it's"],
+    ]);
+    writer.complete({ truncated: false });
+    t.core.services.results.setEditable(writer.id, {
+      table: { connectionId: 'my', database: 'db', schema: null, name: 't', kind: 'table' },
+      keyColumns: ['id'],
+    });
+    const filePath = path.join(t.dir, 't.sql');
+    const { jobId } = await startExport(
+      t.core.services,
+      {
+        source: { kind: 'result', resultId: writer.id },
+        format: 'sql',
+        options: { sqlRowsPerInsert: 1 },
+        filePath,
+      },
+      t.origin,
+    );
+    expect((await t.finished(jobId)).status).toBe('ok');
+    const hex = Buffer.from("x\\'); DROP TABLE t; -- ").toString('hex');
+    expect(readFileSync(filePath, 'utf8')).toBe(
+      `INSERT INTO \`t\` (\`id\`, \`label\`) VALUES (1, _utf8mb4 X'${hex}');\n` +
+        "INSERT INTO `t` (`id`, `label`) VALUES (2, 'it''s');\n",
+    );
   });
 
   it('removes the temporary file when the export fails', async () => {

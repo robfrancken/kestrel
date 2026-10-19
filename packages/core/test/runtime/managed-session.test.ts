@@ -46,7 +46,12 @@ function opts(rows: unknown[][] = []): ExecuteOptions & { origin: 'editor' } {
 async function setup(key: 'tab:t1' | 'meta' = 'tab:t1') {
   const fake = createFakeDriver();
   const events = recordingEvents();
-  const connect = (): Promise<DriverSession> => fake.descriptor.connect(params, new AbortController().signal);
+  /** Server facts each new driver session adds to the fake's own (MySQL's sql_mode, say); a test changes them. */
+  const facts: Record<string, unknown> = { sqlMode: 'A' };
+  const connect = async (): Promise<DriverSession> => {
+    const driver = await fake.descriptor.connect(params, new AbortController().signal);
+    return Object.assign(driver, { server: { ...driver.server, ...facts } });
+  };
   const first = await connect();
   const session = createManagedSession({
     connectionId: 'conn-1',
@@ -58,7 +63,7 @@ async function setup(key: 'tab:t1' | 'meta' = 'tab:t1') {
     events,
   });
   const entries = () => events.of('console.entry').map((e) => e.payload as ConsoleEntry);
-  return { fake, events, session, entries };
+  return { fake, events, session, entries, facts };
 }
 
 describe('managed session', () => {
@@ -259,6 +264,35 @@ describe('managed session', () => {
     fake.server.dropAllSessions();
     await expect(running).rejects.toMatchObject({ code: 'CONNECTION_LOST' });
     expect(sent).toEqual(['SELECT fake_sleep(0.05)']);
+  });
+
+  it('refuses app SQL written before a reconnect brought other server facts, never sending it (ROB-100)', async () => {
+    const { session, fake, facts, entries } = await setup();
+    const sent: string[] = [];
+    fake.server.failures.execute = (sql) => (sent.push(sql), null);
+    // Written for sql_mode A; before it runs, the connection drops and comes back with the server's new global mode.
+    const refused = session.execute('SELECT 1 AS a', { ...opts(), origin: 'app' });
+    fake.server.dropAllSessions();
+    facts.sqlMode = 'B';
+    await expect(refused).rejects.toMatchObject({ code: 'QUERY_ERROR', retryable: true });
+    expect(sent).toEqual([]);
+    expect(entries().at(-1)).toMatchObject({ origin: 'app', sql: 'SELECT 1 AS a', status: 'error' });
+    // Queued now, it is written for the facts it runs on.
+    await expect(session.execute('SELECT 1 AS a', { ...opts(), origin: 'app' })).resolves.toMatchObject({
+      returnedRows: true,
+    });
+    expect(sent).toEqual(['SELECT 1 AS a']);
+  });
+
+  it("runs app SQL after a reconnect with equal facts, and the user's own SQL whatever the facts", async () => {
+    const { session, fake, facts } = await setup();
+    const equal = session.execute('SELECT 1 AS a', { ...opts(), origin: 'app' });
+    fake.server.dropAllSessions();
+    await expect(equal).resolves.toMatchObject({ returnedRows: true });
+    const users = session.execute('SELECT 1 AS a', opts());
+    fake.server.dropAllSessions();
+    facts.sqlMode = 'B';
+    await expect(users).resolves.toMatchObject({ returnedRows: true });
   });
 
   it('closes, rolling back or committing first', async () => {

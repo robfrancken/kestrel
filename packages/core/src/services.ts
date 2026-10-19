@@ -103,9 +103,12 @@ export interface ConnectionManager {
     transaction?: 'commit' | 'rollback',
   ): Promise<void>;
   /**
-   * The connection's dialect: meta's, read after its startup SQL and again after it reconnects. SQL that runs on a
-   * session takes that session's dialect (ManagedSession.dialect); this one is for SQL the core doesn't run (copied or
-   * exported INSERTs, an inlined query) and for what reads the same on every session (quoting, statement splitting).
+   * The connection's dialect: meta's, read after its startup SQL and again after it reconnects. It is for what reads
+   * the same on every session (quoting, statement splitting, the type catalog), for checking SQL that a job writes
+   * again for its own session, and for the code applet's inlined queries, which check their literals under both
+   * readings. SQL that runs on a session takes that session's dialect (ManagedSession.dialect). SQL text written to
+   * run in another session or client (copied or exported INSERTs) takes the engine's dialect for no session
+   * (portableDialect in transfer/common.ts), whose literals read the same under every session setting (ROB-100).
    */
   dialect(connectionId: string): Dialect;
   /** Cached introspection. */

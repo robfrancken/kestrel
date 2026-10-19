@@ -25,11 +25,21 @@ async function readServerAgain(session: MysqlSession): Promise<void> {
   });
 }
 
-export function executeStatement(
+export async function executeStatement(
   session: MysqlSession,
   sql: string,
   opts: ExecuteOptions,
 ): Promise<ExecuteResult> {
+  try {
+    return await streamStatement(session, sql, opts);
+  } finally {
+    // However the statement ended: a SET that completes as the user cancels, or a batch that fails after changing
+    // sql_mode, still leaves the session in the new mode (ROB-100).
+    if (maySetSqlMode(sql)) await readServerAgain(session);
+  }
+}
+
+function streamStatement(session: MysqlSession, sql: string, opts: ExecuteOptions): Promise<ExecuteResult> {
   const { connection } = session;
   return new Promise<ExecuteResult>((resolve, reject) => {
     let fields: ColumnField[] | null = null;
@@ -112,7 +122,6 @@ export function executeStatement(
             if (typeof message === 'string') opts.onNotice(message);
           }
         }
-        if (maySetSqlMode(sql)) await readServerAgain(session);
         const insertId = header ? Number(header.insertId) : 0;
         return {
           returnedRows,
