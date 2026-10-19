@@ -55,7 +55,7 @@
     "save": {
       "newTitle": "Save query",
       "updateTitle": "Update saved query",
-      "description": "Saved queries appear in the Saved panel and in Open Anything.",
+      "description": "Saved queries appear in the Saved queries panel and in Open Anything.",
       "name": "Name",
       "folder": "Folder",
       "scope": "Available in",
