@@ -28,6 +28,8 @@ const record = (runId: string, extra: Partial<RunRecord> = {}): RunRecord => ({
   outcome: null,
   php: null,
   writes: null,
+  rolledBack: false,
+  protectionLost: false,
   previewHash: null,
   ...extra,
 });

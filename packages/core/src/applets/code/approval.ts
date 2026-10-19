@@ -8,7 +8,7 @@ import type {
   RiskClass,
 } from '@suite/contracts';
 
-import type { RunRecord } from './records';
+import { rolledBackCleanly, type RunRecord } from './records';
 
 // Query-lens design §5.13 as amended: what a code run asks the safety ladder. The level picks the risk class; in a
 // protected environment a danger finding of the lint makes it destructive. Summaries are built from facts only (level,
@@ -88,7 +88,8 @@ export function dryRunPreview(
   findings: readonly CodeLintFinding[],
 ): PreviewRegistration | null {
   const { writes, context, target } = record;
-  if (record.level !== 'dryRun' || context === null || record.outcome !== 'ok') return null;
+  if (record.level !== 'dryRun' || context === null || record.outcome !== 'ok' || !rolledBackCleanly(record))
+    return null;
   if (writes === null || writes.length === 0 || target.identity === null) return null;
   const { code } = record.params;
   return {

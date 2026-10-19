@@ -187,6 +187,8 @@ export function createCodeRuns(deps: CodeRunsDeps): CodeRuns {
         // The loader stopped a Dry run it couldn't roll back before the code ran (levels.ts).
         if (event.code === 'rollbackUnavailable' && !levelOptions.rollbackOptional) failed = true;
         if (event.code === 'complete') complete = true;
+        if (event.code === 'rolledBack') record.rolledBack = true;
+        if (event.code === 'protectionLost') record.protectionLost = true;
         if (event.code === 'started') {
           sawStarted = true;
           if (event.detail !== undefined) php = { version: event.detail };
@@ -347,6 +349,8 @@ export function createCodeRuns(deps: CodeRunsDeps): CodeRuns {
         outcome: null,
         php: null,
         writes: null,
+        rolledBack: false,
+        protectionLost: false,
         previewHash: null,
       },
       findings,

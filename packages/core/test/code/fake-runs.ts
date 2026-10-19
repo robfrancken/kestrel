@@ -1,6 +1,6 @@
 import { PassThrough } from 'node:stream';
 
-import type { CodeRunEvent } from '@suite/contracts';
+import type { CodeRunEvent, CodeStatusCode } from '@suite/contracts';
 import { expect, vi } from 'vitest';
 
 import { createCodeRuns, type CodeRunsDeps, type Runners } from '#core/applets/code/runs';
@@ -157,10 +157,15 @@ export const PROJECT_PLAN = (
   extra: Partial<RunPlan> = {},
 ) => localPlan({ protection: context, label: `shop · ${context.environmentKey} (local /tmp)`, ...extra });
 
-/** Ends a fake run with a writes event and complete. */
-export async function endWith(process: FakeProcess, items: unknown[] = []): Promise<void> {
+/** Ends a fake run with a writes event, then `statuses`, then complete. */
+export async function endWith(
+  process: FakeProcess,
+  items: unknown[] = [],
+  statuses: CodeStatusCode[] = [],
+): Promise<void> {
   await process.emit({ type: 'status', code: 'started', detail: '8.3.0' });
   await process.emit({ type: 'writes', items });
+  for (const code of statuses) await process.emit({ type: 'status', code });
   await process.emit({ type: 'status', code: 'complete' });
   process.exit(0);
 }

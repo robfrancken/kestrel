@@ -462,6 +462,8 @@ describe('run records', () => {
       outcome: 'ok',
       php: '8.3.0',
       writes: [DELETE_ONE],
+      rolledBack: false,
+      protectionLost: false,
       previewHash: null,
       durationMs: expect.any(Number) as number,
     });
@@ -472,7 +474,7 @@ describe('run records', () => {
     const t = setup({ plan: PROJECT_PLAN(context) });
     const code = "User::where('id', 3)->delete();";
     const { runId } = await t.runs.start({ code, level: 'dryRun' }, W1, signal);
-    await endWith(await t.nextProcess(), [DELETE_ONE]);
+    await endWith(await t.nextProcess(), [DELETE_ONE], ['rolledBack']);
     await t.finished(runId);
     const hash = previewHash({
       code,
@@ -489,17 +491,23 @@ describe('run records', () => {
     expect(t.runs.records.get(runId)?.previewHash).toBe(hash);
   });
 
-  it('registers no preview without writes, outside a Project, or for a Write run', async () => {
+  it('registers no preview without writes, outside a Project, for a Write run, or without a clean rollback', async () => {
     const context = { projectId: 'p1', environmentKey: 'production' };
-    for (const [plan, level, items] of [
-      [PROJECT_PLAN(context), 'dryRun', []],
-      [localPlan(), 'dryRun', [DELETE_ONE]],
-      [PROJECT_PLAN(context), 'write', [DELETE_ONE]],
+    for (const [plan, level, items, statuses] of [
+      [PROJECT_PLAN(context), 'dryRun', [], ['rolledBack']],
+      [localPlan(), 'dryRun', [DELETE_ONE], ['rolledBack']],
+      [PROJECT_PLAN(context), 'write', [DELETE_ONE], []],
+      [PROJECT_PLAN(context), 'dryRun', [DELETE_ONE], []],
+      [PROJECT_PLAN(context), 'dryRun', [DELETE_ONE], ['protectionLost', 'rolledBack']],
     ] as const) {
       const t = setup({ plan });
       const { runId } = await t.runs.start({ code: 'x', level }, W1, signal);
-      await endWith(await t.nextProcess(), [...items]);
+      await endWith(await t.nextProcess(), [...items], [...statuses]);
       await t.finished(runId);
+      expect(t.runs.records.get(runId)).toMatchObject({
+        rolledBack: statuses.includes('rolledBack'),
+        protectionLost: statuses.includes('protectionLost'),
+      });
       expect(t.registerPreview).not.toHaveBeenCalled();
       expect(t.runs.records.get(runId)?.previewHash).toBeNull();
     }

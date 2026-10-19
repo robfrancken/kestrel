@@ -111,6 +111,28 @@ describe('code.apply refusals', () => {
       },
       'made no writes',
     ],
+    [
+      'a dry run that lost protection',
+      {
+        events: [
+          { type: 'writes', items: [DELETE_ONE] },
+          { type: 'status', code: 'protectionLost', detail: 'sqlite' },
+          { type: 'status', code: 'rolledBack' },
+          { type: 'status', code: 'complete' },
+        ],
+      },
+      'didn’t roll back cleanly',
+    ],
+    [
+      'a dry run that never rolled back',
+      {
+        events: [
+          { type: 'writes', items: [DELETE_ONE] },
+          { type: 'status', code: 'complete' },
+        ],
+      },
+      'didn’t roll back cleanly',
+    ],
   ])('INVALID_INPUT for %s', async (_name, opts, message) => {
     const t = await finishedRun('local', opts);
     const attempt = t.runs.apply(t.runId, W1, signal);
@@ -137,6 +159,7 @@ describe('code.apply refusals', () => {
     const { runId } = await t.runs.start({ code: DELETE_LINUS, level: 'dryRun' }, W1, signal);
     await end(await t.nextProcess(), [
       { type: 'writes', items: [DELETE_ONE] },
+      { type: 'status', code: 'rolledBack' },
       { type: 'status', code: 'complete' },
     ]);
     await t.finished(runId);
@@ -195,6 +218,7 @@ describe('code.apply approvals', () => {
     const { runId } = await t.runs.start({ code: DELETE_LINUS, level: 'dryRun' }, W1, signal);
     await end(await t.nextProcess(), [
       { type: 'writes', items: [DELETE_ONE] },
+      { type: 'status', code: 'rolledBack' },
       { type: 'status', code: 'complete' },
     ]);
     await t.finished(runId);
