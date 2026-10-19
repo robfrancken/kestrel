@@ -13,6 +13,8 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "vue-tsc --noEmit -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run --root ../.. --project app",
     "test:web": "playwright test -c ../../playwright.config.ts --project browser --project browser-perf"
   },
   "dependencies": {
