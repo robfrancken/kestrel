@@ -277,7 +277,6 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
       runtime.connector = connector;
       const metaReadOnly = readOnlyNow();
       const driver = await connector.openSession('meta', config.database, attempt);
-      runtime.server = driver.server;
       runtime.capabilities = descriptor.capabilitiesFor(driver.server);
       const meta = createManagedSession({
         connectionId: config.id,
@@ -286,6 +285,7 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
         schema: null,
         driver,
         connect: () => connector.openSession('meta', config.database, new AbortController().signal),
+        createDialect: (server) => descriptor.createDialect(server),
         events,
         readOnly: readOnlyNow,
         readOnlyStatements: readOnlyStatements(config.engine),

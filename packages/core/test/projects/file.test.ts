@@ -168,10 +168,47 @@ describe('writeProjectFile', () => {
       } catch {
         skip('symlinks need a privilege here');
       }
+      // Read as invalid, never as the other project's; the write starts fresh and replaces the link (ROB-90).
+      expect(await readProjectFile(root)).toEqual({
+        state: 'invalid',
+        message: 'The project file points outside the Project folder',
+        line: null,
+      });
       await writeProjectFile(root, { name: 'mine', environments });
       expect(readFileSync(path.join(other, 'project.json'), 'utf8')).toBe(theirs);
       expect(lstatSync(projectFilePath(root)).isSymbolicLink()).toBe(false);
       expect(JSON.parse(readFileSync(projectFilePath(root), 'utf8'))).toMatchObject({ name: 'mine' });
+    } finally {
+      rmSync(other, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('a project folder that links into another project (ROB-90)', () => {
+  it("is neither read nor written: the other project's file stays as it was", async ({ skip }) => {
+    // A cloned repo is untrusted: it may ship .<dir> -> ../other/.<dir>.
+    const other = mkdtempSync(path.join(tmpdir(), 'suite-project-other-'));
+    try {
+      const folder = path.join(other, `.${brand.executableName}`);
+      mkdirSync(folder);
+      const theirs = `${JSON.stringify({ version: 1, name: 'other', environments }, null, 2)}\n`;
+      writeFileSync(path.join(folder, 'project.json'), theirs);
+      try {
+        symlinkSync(folder, path.dirname(projectFilePath(root)));
+      } catch {
+        skip('symlinks need a privilege here');
+      }
+      expect(await readProjectFile(root)).toEqual({
+        state: 'invalid',
+        message: 'The project file points outside the Project folder',
+        line: null,
+      });
+      await expect(writeProjectFile(root, { name: 'mine', environments })).rejects.toMatchObject({
+        code: 'PROJECT_FILE_INVALID',
+        message: 'The project file points outside the Project folder',
+      });
+      expect(readFileSync(path.join(folder, 'project.json'), 'utf8')).toBe(theirs);
+      expect(readdirSync(folder)).toEqual(['project.json']);
     } finally {
       rmSync(other, { recursive: true, force: true });
     }

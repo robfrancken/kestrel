@@ -1,124 +1,42 @@
-# Safety
+# The safety ladder
 
-{brand} is built to be safe with production databases. Every connection has an environment and a safe mode level, and {brand} checks every statement against that level before it runs, wherever it comes from: the SQL editor, edits in the data grid, structure changes, imports, SQL files and backup restores.
+{brand} is built to be safe with production. Before a risky action, in any applet, it checks two things: the **environment** you're acting on, and the **kind of action**. Together they pick a rung on the **safety ladder**, from going ahead without asking to never allowing it. The closer you are to production, the higher the rung.
+
+SQL in {applet.database} has its own, finer controls: each connection's **safe mode** reads every statement before it runs. [Safe mode](../database/safety.md) explains it. The ladder's [team floors](#team-floors) can make safe mode stricter, never looser.
 
 ## Environments
 
-Each connection has an environment: **local**, **development**, **testing**, **staging** or **production**. You set it in the connection form, next to its colour. The environment decides:
+Everything you can act on has an environment, and every environment has a **tag**: **local**, **development**, **testing**, **staging** or **production**.
 
-- the connection's default safe mode level (below);
-- how the window marks the connection, so you always know where you are.
+- A [Project's environments](./projects.md#editing-environments) each have a tag. With a Project chosen in the title bar, its environment is what the ladder looks at.
+- A database connection has an environment, set in the connection form. See [Connections and SSH](../database/connections.md).
+- A [server](./servers.md) has an environment too, used when it's reached outside a Project.
 
-## Safe mode levels
+The tag decides how careful {brand} is there, and how it looks: each tag has its colour, and production is always red. On staging and production the title bar takes that colour, and in {applet.database} the status bar shows the connection's environment. See [The window](./window.md#the-title-bar).
 
-| Level                              | What it does                                                                       |
-| ---------------------------------- | ---------------------------------------------------------------------------------- |
-| **Off**                            | Everything runs without asking.                                                    |
-| **Confirm destructive statements** | Asks before statements that drop, truncate or change every row.                    |
-| **Confirm writes**                 | Asks before anything that changes data or structure.                               |
-| **Confirm every statement**        | Asks before every statement you run from the editor or a SQL file.                 |
-| **Read-only**                      | Only reads run. Changes are refused, and the database session itself is read-only. |
+## Kinds of action
 
-Browsing tables and the object tree never asks: {brand} only reads there.
+| Kind of action  | Examples                                                                                         |
+| --------------- | ------------------------------------------------------------------------------------------------ |
+| **Write**       | Code that changes data and keeps the change; editing a file on a server                          |
+| **Destructive** | Deleting a server, a database or a site; code that looks destructive, on a protected environment |
+| **Run code**    | Running a scratchpad that rolls its database changes back                                        |
+| **Deploy**      | A release, a rollback, running migrations                                                        |
+| **Provision**   | Creating, resizing or destroying servers; firewall and key changes                               |
 
-### The default for each environment
+A scratchpad run in {applet.code} is **Run code** while **Roll back** is on, and **Write** when it keeps its changes. On a protected environment, **Roll back** starts on. [Runs and their output](../code/runs.md) explains it. **Deploy** and **Provision** are for applets still to come; you can set their rungs already.
 
-A new connection uses **Use environment default**. Out of the box the defaults are:
+## The rungs
 
-| Environment | Default level                  |
-| ----------- | ------------------------------ |
-| Local       | Confirm destructive statements |
-| Development | Confirm destructive statements |
-| Testing     | Confirm destructive statements |
-| Staging     | Confirm writes                 |
-| Production  | Confirm writes                 |
+From the lightest to the strictest:
 
-Change them in **Settings → Safety → Default safe mode per environment**. Connections on the environment default pick up the change at once. Lowering the production default asks you first, and turning it off asks you to type `production`.
-
-### Changing a connection's level
-
-- In the connection form, set **Safe mode** to a level or to **Use environment default**.
-- While connected, click the safe mode item in the status bar and pick a level, or run **Change safe mode level** from the command palette.
-
-Lowering the level of a production connection asks you first. Turning safe mode off on production asks you to type the connection's name.
-
-## What counts as destructive
-
-{brand} reads each statement and sorts it into a kind: **READ**, **WRITE**, **DDL** (structure), **TRANSACTION**, **SESSION** or **UNKNOWN**. A statement is destructive when:
-
-- an `UPDATE` or `DELETE` has no `WHERE` clause, so it affects every row;
-- it deletes every row in a table;
-- it drops an object, and everything in it;
-- it truncates a table;
-- it removes a column or constraint, and its data;
-- it turns off read-only mode for the session.
-
-A statement {brand} doesn't recognise is treated as a write, to be safe.
-
-## The confirmation dialog
-
-When a statement needs your OK, {brand} shows a dialog before anything runs.
-
-<DocsScreenshot name="safety-confirm" alt="The confirmation dialog listing two statements, one marked destructive, on a production connection" />
-
-- The heading names the connection and its environment, such as "Run 3 statements on prod-eu (production)?". For grid edits it reads "Commit changes to …", for structure changes "Apply structure changes to …", and so on.
-- It lists every statement exactly as it will run, with its kind, and marks destructive ones with the reason in plain words.
-- The button says what will happen: **Run 3 statements**, **Commit changes**, **Apply changes**, **Import**, **Run file** or **Restore**.
-- **Cancel** has the focus, so pressing Enter by accident doesn't run anything.
-
-What you review is exactly what runs: {brand} runs the statements you saw, byte for byte, or nothing.
-
-### Typing the connection name on production
-
-On a production connection, when at least one statement can't be undone, the dialog also asks you to type the connection's name. The confirm button stays disabled, and Enter does nothing, until the name matches exactly.
-
-You can turn this off in **Settings → Safety** with **Type the connection name for destructive statements on production**. We recommend leaving it on.
-
-## Read-only connections
-
-With **Read-only**, {brand} refuses anything that isn't a read before it reaches the database. It also opens the database session read-only where the engine supports it, as a second line of defence:
-
-- PostgreSQL: every transaction is read-only.
-- MySQL and MariaDB: every transaction is read-only. These engines still allow some structure changes in a read-only transaction, so {brand}'s own check is what stops them.
-- SQLite: the file is opened read-only.
-
-Editing in the data grid is turned off, and the window title ends in "(read-only)".
-
-## Knowing where you are
-
-{brand} makes the connection you're working on hard to miss:
-
-- **The environment badge** in the status bar shows the environment in its colour, or in the connection's colour if you picked one. On production it is always red and reads **PRODUCTION**.
-- **The window title** names the connection, then "— production" on a production connection and "(read-only)" when safe mode is read-only.
-- **Colours.** The connection's colour, or its environment's when it has none, marks it in the window and on the start page.
-
-## Every change shows its SQL first
-
-Edits in the data grid, structure changes and imports all show the exact SQL they will run before you commit. That review counts as the confirmation, so you aren't asked twice.
-
-## The safety ladder: every applet, every risky action
-
-Statements in {applet.database} follow the safe mode levels above. Every other risky action in {brand}, such as running code on a server, deploying, or creating a server, follows the **safety ladder**: a rung for each kind of action, per environment.
-
-| Kind of action  | Examples                                                           |
-| --------------- | ------------------------------------------------------------------ |
-| **Write**       | Code that changes data; editing a file on a server                 |
-| **Destructive** | Deleting a server, a database or a site                            |
-| **Run code**    | Running a scratchpad on a target                                   |
-| **Deploy**      | A release, a rollback, running migrations                          |
-| **Provision**   | Creating, resizing or destroying servers; firewall and key changes |
-
-The rungs, lightest to strictest:
-
-| Rung              | What it does                                                                                                                                              |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Allow**         | Goes ahead without asking.                                                                                                                                |
-| **Confirm**       | Asks once, in the environment's colour, with a summary of what will happen.                                                                               |
-| **Preview first** | Needs a dry run or preview of exactly what will happen, then asks. Any change needs a new preview, and a preview is good for 15 minutes and one approval. |
-| **Type the name** | Asks you to type the environment (in a Project) or the target's name.                                                                                     |
-| **Block**         | Never allowed there.                                                                                                                                      |
-
-Running code can't be previewed yet: until the code applet's dry run arrives, **Preview first** for running code refuses every run, so use **Type the name** or **Block** there for now. The same goes for **Code runs start read-only** in Settings, which takes effect with the code applet's run levels.
+| Rung              | What it does                                                                                                                                                      |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Allow**         | Goes ahead without asking.                                                                                                                                        |
+| **Confirm**       | Asks once, in the environment's colour, with a summary of what will happen.                                                                                       |
+| **Preview first** | Needs a preview of exactly what will happen, such as a dry run, then asks. Any change needs a new preview, and a preview is good for 15 minutes and one approval. |
+| **Type the name** | Asks you to type the environment's key in a Project, such as `production`, or else the target's name.                                                             |
+| **Block**         | Never allowed there.                                                                                                                                              |
 
 Out of the box:
 
@@ -128,11 +46,39 @@ Out of the box:
 | Staging                     | Confirm       | Type the name | Confirm  | Confirm       | Confirm       |
 | Production                  | Preview first | Type the name | Confirm  | Type the name | Type the name |
 
-Change any of this in **Settings → Protected environments**. An environment is **protected** when running code there asks first; by default that's staging and production.
+{applet.code} can't preview a run that keeps its changes yet, so where **Write** is **Preview first** (production, out of the box), such a run is refused: leave **Roll back** on, or choose another rung for **Write**.
 
-### Team floors
+## The confirmation
 
-A team can commit a minimum rung for each environment of a Project in its project file, under `safety`:
+When a rung asks, {brand} shows **Confirm: …** before anything happens, in the environment's colour.
+
+<DocsScreenshot name="safety-ladder-confirm" alt="The Confirm dialog for a scratchpad run on shop · Production, naming the target server and the code, with Default for Production, Cancel and Run" caption="Confirm: a run on production" />
+
+- It names the applet, what it acts on and the environment: **{applet.code} asks before it acts on shop · Production (server shop-prod:/var/www/shop/current) in this environment.**
+- It shows what will happen, as plain text.
+- It says where the rung came from: **Default for Production**, **Set by you**, or **The team's project file for shop requires this**.
+- After a preview, it says how old the preview is: **Previewed 2 minutes ago: …**.
+- For **Type the name**, it reads, for example, **Type production to confirm.**, and **Run** stays disabled until the **Name to type** field matches.
+
+**Cancel**, <kbd>Escape</kbd> and closing the dialog all cancel. A blocked action doesn't ask: it fails with a message such as **Production doesn't allow deploy actions**, and says where to change it.
+
+## Protected environments
+
+An environment is **protected** when running code there asks first, that is when its **Run code** rung is above **Allow**. Out of the box, that's staging and production. {brand} takes extra care in protected environments: {applet.code}'s **Roll back** starts on there, and what happens there goes in the Project's [timeline](#the-project-timeline).
+
+Change the ladder in **Settings → Protected environments**:
+
+<DocsScreenshot name="settings-protection" alt="Settings, Protected environments: a grid of rungs for each environment tag and kind of action, a Code runs start read-only switch per tag, what each rung means, Reset to defaults and the team floors of shop" caption="Settings: Protected environments" />
+
+- Choose a rung for each environment tag and kind of action. A rung looser than the default says **Looser than the default**.
+- **Code runs start read-only**, for each tag, is meant to start code runs in a read-only transaction, so that writing needs a dry run first. It's on for production, and takes effect once {applet.code} has its run levels.
+- **Reset to defaults** puts the whole ladder back.
+- With a Project chosen, **Team floors for shop** lists the rungs its project file sets, and where each rung in force comes from: **default**, **yours**, **team** or **connection**. They're read-only here: change them in the project file.
+- **Safety settings** goes to the [safe mode settings](./settings.md#safety) for SQL.
+
+## Team floors
+
+A team can commit a minimum rung for each environment of a Project in its [project file](./projects.md#the-project-file), under `safety`:
 
 ```json
 "safety": { "production": { "execute": "typed", "write": "typed" } }
@@ -140,12 +86,10 @@ A team can commit a minimum rung for each environment of a Project in its projec
 
 The keys are the environments' keys; the kinds of action are `write`, `destructive`, `execute` (run code), `deploy` and `provision`; the rungs are `allow`, `confirm`, `preview`, `typed` and `block`. Anything else makes the project file invalid.
 
-What applies is the stricter of the team floor and your own setting: you can be stricter than your team, never looser. The confirmation before running code says where its rung came from ("The team's project file for shop requires this"), the SQL confirmation names the Project environment whose floor asked for more, and **Settings → Protected environments** lists the active Project's floors. While the project file is invalid or missing, {brand} keeps the last valid floor; to remove a floor, commit a valid file without it.
+What applies is the stricter of the team floor and your own setting: you can be stricter than your team, never looser. The confirmation says when the team's file asked for more ("The team's project file for shop requires this"), and **Settings → Protected environments** lists the chosen Project's floors. While the project file is invalid or missing, {brand} keeps the last valid floor; to remove a floor, commit a valid file without it.
 
-Team floors also tighten SQL. For a connection linked to a Project environment with a floor, a statement that writes needs at least the floor's **write** rung, and a destructive one at least its **destructive** rung (and never less than its write rung): **Confirm** or **Preview first** ask for a confirmation (the confirmation shows the exact statements, so it is the preview), **Type the name** asks you to type the connection's name, and **Block** refuses the statement. The dialog says which Project environment asked for it. Without a floor, safe modes work exactly as described above.
+Team floors also tighten SQL: for a connection linked to a Project environment with a floor, a statement that writes or destroys needs at least the floor's **write** or **destructive** rung. [Team floors and SQL](../database/safety.md#team-floors-and-sql) explains how.
 
 ## The Project timeline
 
-Each Project keeps a timeline of what happened on its protected environments: every confirmation you approved or cancelled and every action the safety ladder blocked, with the rung and where it came from (your setting, the default, or the team's project file), and structure changes applied to a linked connection. Open it from the Project overview's **Timeline** tab, or run **Show the Project timeline** (`timeline` in the command palette).
-
-Filter it by environment, applet, who acted and what happened, and **Export…** it as Markdown (one table) or JSON, for an audit. The timeline stays on your computer: {brand} never sends it anywhere. Each Project keeps 90 days or 5,000 entries, whichever comes first; change that in **Settings → General → Project timeline**. Removing a Project removes its timeline.
+Each Project keeps a timeline of what happened on its protected environments: every confirmation you approved or cancelled, every action the ladder blocked, with the rung and where it came from, and significant actions such as structure changes on a linked connection. It stays on your computer, and you can export it for an audit. [The Project timeline](./projects.md#the-project-timeline) explains how to open, filter and export it.

@@ -60,6 +60,7 @@ describe('migrate', () => {
         'code_runs',
         'egress_ledger',
         'pre_connect_approvals',
+        'sql_file_grants',
         'schema_migrations',
       ]),
     );

@@ -1,6 +1,7 @@
 import type { OpenDialogOptions } from 'electron';
 
 import type { OpenDirectoryOptions, OpenFileOptions } from '../shared/validate';
+import { isSqlFile } from './file-grants';
 
 // Pure helpers for dialogs.ts (WP 1.8 item 7): request → Electron options, Electron result → path or null.
 
@@ -28,6 +29,23 @@ export function openDialogOptions(
       ? ['openDirectory', 'createDirectory']
       : ['openFile', ...('multiple' in request && request.multiple ? (['multiSelections'] as const) : [])];
   return options;
+}
+
+/**
+ * ROB-89: the paths of a dialog result that become SQL file grants: only from a dialog with a filter for .sql alone,
+ * and only .sql files. The request's filters decide, so every such dialog grants: the query tabs' open and save, Run
+ * SQL file and the SQL-format export. Pickers with any other filters (SSH keys, TLS keys, tool paths, pre-connect
+ * commands, other imports and exports, .sql among other extensions) grant nothing. The core checks the real path again.
+ */
+export function sqlFileGrants(
+  request: { filters?: readonly { extensions: readonly string[] }[] },
+  paths: readonly string[],
+): string[] {
+  const sqlDialog =
+    request.filters?.some(
+      (filter) => filter.extensions.length === 1 && filter.extensions[0]?.toLowerCase() === 'sql',
+    ) ?? false;
+  return sqlDialog ? paths.filter(isSqlFile) : [];
 }
 
 export function openResult(result: { canceled: boolean; filePaths: string[] }): string[] | null {

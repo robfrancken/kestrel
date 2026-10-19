@@ -175,6 +175,35 @@ describe.skipIf(!phpPresent)('the loader writes', () => {
     ]);
   });
 
+  it('counts the writes of every reading the guard checks, so a dry run shows what any server mode would run', async () => {
+    const cases = [
+      // NO_BACKSLASH_ESCAPES ends the string at \' and runs the delete.
+      ["UPDATE a SET p = 'x\\'; DELETE FROM b", 'mysql'],
+      // standard_conforming_strings off ends the string at \'' and runs the delete.
+      ["UPDATE a SET p = 'x\\''; DELETE FROM b; --'", 'pgsql'],
+      // Readings that agree count each statement once.
+      ["UPDATE a SET p = 'x\\\\'; UPDATE a SET p = 'y'", 'mysql'],
+    ];
+    const input = Buffer.from(JSON.stringify(cases)).toString('base64');
+    const run = await runScript(
+      `echo json_encode(array_map(fn ($s) => \\SuiteCode\\Statement::writes($s[0], $s[1]), json_decode(base64_decode('${input}'), true)));`,
+    );
+    expect(JSON.parse(stdout(run))).toEqual([
+      [
+        ['update', 'a'],
+        ['delete', 'b'],
+      ],
+      [
+        ['update', 'a'],
+        ['delete', 'b'],
+      ],
+      [
+        ['update', 'a'],
+        ['update', 'a'],
+      ],
+    ]);
+  });
+
   describe('Apply', () => {
     const LINUS = "User::where('email', 'linus@example.test')->delete();";
 

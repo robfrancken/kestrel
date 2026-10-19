@@ -20,7 +20,14 @@ import { createDriverRegistry, loadBuiltinDrivers } from './server/drivers';
 import { createEventBus } from './server/events';
 import { collectHandlers, loadHandlerModules, toRpcHandlers } from './server/handlers';
 import { createFileLogger, type LogLevel } from './server/logger';
-import { parentPortTransport, windowPortMessage, type ParentPortLike } from './server/ports';
+import { sqlFilesOf } from './files';
+import {
+  parentPortTransport,
+  SQL_FILE_GRANT_RESULT_MESSAGE,
+  sqlFileGrantMessage,
+  windowPortMessage,
+  type ParentPortLike,
+} from './server/ports';
 import type { CorePaths, CoreServices, Logger, OriginPort } from './services';
 import { openStore } from './store';
 import type { AppStore } from './store/types';
@@ -155,6 +162,19 @@ export function startCore(options: StartCoreOptions): CoreHandle {
     if (handOver && port) {
       const origin = serve(electronPortTransport(port));
       logger.info('Window connected', { connection: origin.id, windowId: handOver.windowId });
+    }
+    // ROB-89: answered once recorded, also when it failed (the file then needs the dialog again), so main never waits
+    // longer than the grant takes.
+    const grant = sqlFileGrantMessage(event.data);
+    if (grant) {
+      sqlFilesOf(services)
+        .grant(grant.paths)
+        .catch((error: unknown) =>
+          logger.warn('Recording chosen SQL files failed', {
+            code: isSuiteError(error) ? error.code : undefined,
+          }),
+        )
+        .finally(() => parentPort?.postMessage({ type: SQL_FILE_GRANT_RESULT_MESSAGE, id: grant.id }));
     }
   };
   parentPort?.on('message', onParentMessage);

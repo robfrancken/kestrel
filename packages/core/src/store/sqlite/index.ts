@@ -21,6 +21,7 @@ import { createSecretsRepo } from './secrets';
 import { createServerSecretsRepo } from './server-secrets';
 import { createServersRepo } from './servers';
 import { createSettingsRepo } from './settings';
+import { createSqlFileGrantsRepo } from './sql-file-grants';
 import { createTimelineRepo } from './timeline';
 import { createUiStateRepo } from './ui-state';
 import { createDraftsRepo, createWorkspaceRepo } from './workspace';
@@ -64,6 +65,7 @@ export function createSqliteStore(file: string, options: SqliteStoreOptions = {}
     notifications: createNotificationsRepo(ctx),
     egressLedger: createEgressLedgerRepo(ctx),
     preConnectApprovals: createPreConnectApprovalsRepo(ctx),
+    sqlFileGrants: createSqlFileGrantsRepo(ctx),
     close() {
       if (closed) return;
       closed = true;

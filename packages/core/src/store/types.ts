@@ -30,6 +30,19 @@ import type {
 } from '@suite/contracts';
 import type { LedgerRow, LedgerUse } from '@suite/egress';
 
+/**
+ * ROB-89: a SQL file the user chose in main's open or save dialog (or the OS opened with the app), by its real path.
+ * sqlFiles.* touch only these (files/grants.ts).
+ */
+export interface SqlFileGrant {
+  /** The real path (symlinks resolved) when it was chosen. */
+  path: string;
+  /** Its folder's identity (files/identity.ts); null when none was known. */
+  folderId: string | null;
+  /** When it was chosen, read or written last (ISO). */
+  openedAt: string;
+}
+
 /** What the app store keeps of a Project (suite integration design §3.1); `missing` and the file state are live. */
 export interface ProjectRecordData {
   name: string;
@@ -241,6 +254,20 @@ export interface AppStore {
     has(hash: string): boolean;
     /** Adding a hash already approved is a no-op. */
     add(hash: string): void;
+  };
+  /**
+   * ROB-89: the SQL files the user chose. Only the core writes them: main's grants over the parent port, and
+   * sqlFiles.forget, which only removes.
+   */
+  sqlFileGrants: {
+    /** The grants for files named `name` (the real path's last segment), in any folder. */
+    named(name: string): SqlFileGrant[];
+    /** Adds a grant, or replaces the one for its path. */
+    put(grant: SqlFileGrant): void;
+    /** Removes the grants opened before `before` (ISO); returns how many. */
+    prune(before: string): number;
+    /** Removes every grant whose path is not in `keep`. */
+    retain(keep: readonly string[]): void;
   };
   close(): void;
 }

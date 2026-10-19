@@ -6,7 +6,7 @@ import type { MysqlServerInfo } from './connect';
 import { mapQueryError } from './errors';
 import { executeStatement } from './execute';
 import { createMysqlIntrospector } from './introspector';
-import type { Flavor } from './flavor';
+import { flavorOf, serverInfoFor, type Flavor } from './flavor';
 import { toCellValue, type FieldInfo } from './values';
 
 // One live MySQL or MariaDB connection (spec 02 §7.3). Transaction state comes from the server-status flags (WP 1.2
@@ -95,10 +95,20 @@ export class MysqlSession implements DriverSession {
     if ((error as { errno?: unknown }).errno === DEADLOCK) this.inTransaction = false;
   }
 
-  /** Called once the server facts are read at connect. */
-  ready(server: MysqlServerInfo, backendId: string | null): void {
-    this.server = server;
-    this.backendId = backendId;
+  /**
+   * Reads the server facts the dialect needs, with the thread id: at connect, and again after a statement that may
+   * have changed sql_mode (execute.ts), so the dialect escapes literals for the session as it reads them now.
+   */
+  async readServer(): Promise<void> {
+    const [row] = await this.query(
+      'SELECT @@version, @@version_comment, @@SESSION.sql_mode, CONNECTION_ID()',
+    );
+    const [version, comment, sqlMode, id] = (row ?? []).map((v) =>
+      typeof v === 'string' || typeof v === 'number' ? String(v) : '',
+    );
+    const info = serverInfoFor(version ?? '', comment ?? '');
+    this.server = { ...info, flavor: flavorOf(info, this.flavor), sqlMode: sqlMode ?? '' };
+    this.backendId = id ?? null;
   }
 
   /** Runs one internal statement and returns its rows as CellValues (introspection, session setup). */

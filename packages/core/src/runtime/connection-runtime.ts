@@ -10,7 +10,7 @@ import {
   type SessionKey,
   type TableStructure,
 } from '@suite/contracts';
-import type { ConnectParams, Dialect, DriverDescriptor, DriverSession, ServerInfo } from '@suite/driver-api';
+import type { ConnectParams, Dialect, DriverDescriptor, DriverSession } from '@suite/driver-api';
 import type { SshEvent, SshTunnel } from '@suite/ssh';
 
 import type { EventBus, InternalSessionKey, Logger } from '../services';
@@ -69,7 +69,6 @@ export class ConnectionRuntime {
   tunnel: SshTunnel | null = null;
   password: Sealed | null = null;
   info: ConnectionInfo | null = null;
-  server: ServerInfo | null = null;
   capabilities: DriverCapabilities | null = null;
   connector: RuntimeConnector | null = null;
   /** The pre-connect command's credentials for this connection life (database 1.x §7.3); dropped on shutdown. */
@@ -78,7 +77,8 @@ export class ConnectionRuntime {
   openerWindowId: string | null = null;
   /** Aborted on shutdown, ending a pre-connect run started after the open (a re-run, a tool's fresh run). */
   private readonly lifetime = new AbortController();
-  private dialectCache: Dialect | null = null;
+  /** The slot of the meta session opened with the connection, whose dialect is the connection's. */
+  private homeSlot: string | null = null;
   private readonly sessions = new Map<string, RuntimeSession>();
   private readonly creating = new Map<string, Promise<RuntimeSession>>();
   private readonly structures = new Map<string, Promise<TableStructure>>();
@@ -125,9 +125,10 @@ export class ConnectionRuntime {
       );
   }
 
-  /** Adds the session opened during connect. */
+  /** Adds the meta session opened during connect. */
   adopt(session: RuntimeSession): void {
-    this.sessions.set(this.slot(session.database, session.key), session);
+    this.homeSlot = this.slot(session.database, session.key);
+    this.sessions.set(this.homeSlot, session);
   }
 
   private get switchesInSession(): boolean {
@@ -208,6 +209,7 @@ export class ConnectionRuntime {
       schema: await driver.currentSchema().catch(() => null),
       driver,
       connect,
+      createDialect: (server) => this.descriptor.createDialect(server),
       events: this.deps.events,
       readOnly: () => connector.readOnly(),
       readOnlyStatements: readOnlyStatements(this.config.engine),
@@ -270,9 +272,11 @@ export class ConnectionRuntime {
     if (isWindowKey(session.key)) this.deps.events.broadcast('session.state', session.state());
   }
 
+  /** ConnectionManager.dialect: meta's, as its driver session last read its server facts. */
   dialect(): Dialect {
-    this.dialectCache ??= this.descriptor.createDialect(this.server);
-    return this.dialectCache;
+    const meta = this.homeSlot === null ? undefined : this.sessions.get(this.homeSlot);
+    if (!meta) throw notOpenError(this.connectionId);
+    return meta.dialect();
   }
 
   structure(ref: ObjectRef, maxSessions: number): Promise<TableStructure> {

@@ -16,9 +16,11 @@ import path from 'node:path';
 import { SQL_FILE_MAX_BYTES } from '@suite/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { createSqlFileGrants } from '#core/files/grants';
 import { createHashCache } from '#core/files/hash-cache';
 import { readSqlFile } from '#core/files/read';
 import type { CorePaths } from '#core/services';
+import { createMemoryStore } from '#core/store/memory';
 
 // Database 1.x §6.3: reading a SQL file — regular files only, 5 MB, text in UTF-8 or UTF-16, never {brand}'s own.
 
@@ -37,7 +39,12 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-const read = (file: string) => readSqlFile(file, { paths, hashes: createHashCache() });
+/** Reads a file the user chose (grants.test.ts covers the grants). */
+async function read(file: string) {
+  const grants = createSqlFileGrants({ store: createMemoryStore() });
+  await grants.grant([file]);
+  return readSqlFile(file, { paths, hashes: createHashCache(), grants });
+}
 const sha256 = (data: string | Buffer) => createHash('sha256').update(data).digest('hex');
 const posix = process.platform !== 'win32';
 

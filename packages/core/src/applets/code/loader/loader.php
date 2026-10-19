@@ -521,9 +521,11 @@ final class Guard
         $blocked = Statement::blocked($sql, (string) $connection->getDriverName());
         if ($blocked !== null) {
             Channel::status('statementBlocked', $blocked);
-            throw new ProtectionException($blocked === Statement::EXECUTABLE_COMMENT
-                ? "A protected run can't contain executable comments (/*! … */ or /*M! … */)"
-                : "A protected run doesn't allow {$blocked}");
+            throw new ProtectionException(match ($blocked) {
+                Statement::EXECUTABLE_COMMENT => "A protected run can't contain executable comments (/*! … */ or /*M! … */)",
+                Statement::UNREADABLE => "A protected run only allows statements that start with a keyword",
+                default => "A protected run doesn't allow {$blocked}",
+            });
         }
     }
 
@@ -745,6 +747,8 @@ final class Statement
 {
     /** The detail of a refused executable comment: MySQL and MariaDB run or skip its content by the server's version. */
     public const EXECUTABLE_COMMENT = '/*!';
+    /** The detail of a refused statement that doesn't start with a word, which the guard can't read. */
+    public const UNREADABLE = '?';
     /**
      * How a server may read quoted text, as backslash escapes in '' and "" quotes: MySQL and MariaDB by default, with
      * NO_BACKSLASH_ESCAPES and with ANSI_QUOTES; Postgres with standard_conforming_strings on and off (its E'' strings
@@ -765,8 +769,10 @@ final class Statement
         'ANALYZE', 'CACHE', 'CHECK', 'FLUSH', 'OPTIMIZE', 'REPAIR', 'RESET', 'CHANGE', 'LOAD', 'START', 'STOP',
     ];
     /** MySQL and MariaDB statements that run other SQL a guard can't read: a stored procedure (which can commit or run
-     *  DDL) and a prepared statement. */
-    private const RUNS_OTHER_SQL = ['CALL', 'PREPARE', 'EXECUTE'];
+     *  DDL), a prepared statement, and a compound statement outside a routine (MariaDB), whose body holds semicolons
+     *  the guard would split at. BEGIN [NOT ATOMIC] is refused as transaction control. A labelled compound statement
+     *  (l1: LOOP …) still ends in a piece that starts with END, refused too, or with REPEAT's UNTIL. */
+    private const RUNS_OTHER_SQL = ['CALL', 'PREPARE', 'EXECUTE', 'IF', 'CASE', 'LOOP', 'REPEAT', 'UNTIL', 'WHILE', 'FOR'];
     /** Session variables that would end or loosen the run's transaction. */
     private const SET_VARIABLES = [
         'TRANSACTION', 'CHARACTERISTICS', 'AUTOCOMMIT', 'TRANSACTION_READ_ONLY', 'TX_READ_ONLY',
@@ -790,7 +796,7 @@ final class Statement
             // One statement, without a comment that could be executable: its first keywords decide.
             return self::blockedStatement((new StatementReader($sql, $driver))->read(...), $mysql);
         }
-        foreach (self::READINGS[$mysql ? 'mysql' : $driver] ?? [null] as $escapes) {
+        foreach (self::readings($sql, $driver) as $escapes) {
             $reader = new StatementReader($sql, $driver, $escapes);
             do {
                 $blocked = self::blockedStatement($reader->read(...), $mysql);
@@ -805,6 +811,18 @@ final class Statement
         return null;
     }
 
+    /**
+     * The readings of $sql a check must cover (READINGS, or the driver's default where it has none). They differ only
+     * in backslashes, so one reading does for SQL without any.
+     *
+     * @return list<array<string, bool>|null>
+     */
+    private static function readings(string $sql, string $driver): array
+    {
+        $mysql = $driver === 'mysql' || $driver === 'mariadb';
+        return \str_contains($sql, '\\') ? self::READINGS[$mysql ? 'mysql' : $driver] ?? [null] : [null];
+    }
+
     private static function blockedStatement(\Closure $read, bool $mysql): ?string
     {
         $words = [];
@@ -815,9 +833,12 @@ final class Statement
             // Quoted names read like words: SET "transaction_read_only", PRAGMA "query_only".
             $words[] = $token[0] === 'word' || $token[0] === 'ident' ? ['word', \strtoupper($token[1])] : $token;
         }
-        $first = $words[0][0] ?? null;
-        if ($first !== 'word') {
+        if ($words === []) {
             return null;
+        }
+        // Fail closed: a statement that starts with anything but a word is one this reader may have misread.
+        if ($words[0][0] !== 'word') {
+            return self::UNREADABLE;
         }
         $word = static fn (int $i): ?string => ($words[$i][0] ?? null) === 'word' ? $words[$i][1] : null;
         $detail = static fn (): string => $word(0) . (\in_array($word(1), self::DETAIL_WORDS, true) ? ' ' . $word(1) : '');
@@ -872,22 +893,34 @@ final class Statement
 
     /**
      * Each statement's write operation (null for a read) and table, in order; empty statements are left out. Reads
-     * such as select, show, explain and read-only pragmas aren't writes.
+     * such as select, show, explain and read-only pragmas aren't writes. Every reading the guard checks counts: a
+     * statement appears as often as the reading that finds it most often does, so a dry run shows each write any
+     * server mode would run, and the Apply that repeats it counts the same.
      *
      * @return list<array{0: ?string, 1: ?string}>
      */
     public static function writes(string $sql, string $driver): array
     {
-        $reader = new StatementReader($sql, $driver);
         // Without a semicolon there is one statement, and its first tokens are enough.
         $several = \str_contains($sql, ';');
         $writes = [];
-        do {
-            $write = self::write($reader->read(...));
-            if ($write !== null) {
-                $writes[] = $write;
-            }
-        } while ($several && $reader->next());
+        $most = [];
+        foreach (self::readings($sql, $driver) as $escapes) {
+            $reader = new StatementReader($sql, $driver, $escapes);
+            $found = [];
+            do {
+                $write = self::write($reader->read(...));
+                if ($write === null) {
+                    continue;
+                }
+                $key = (string) \json_encode($write);
+                $found[$key] = ($found[$key] ?? 0) + 1;
+                if ($found[$key] > ($most[$key] ?? 0)) {
+                    $most[$key] = $found[$key];
+                    $writes[] = $write;
+                }
+            } while ($several && $reader->next());
+        }
         return $writes;
     }
 
@@ -1069,25 +1102,13 @@ final class Statement
         $n = \strlen($sql);
         $i = 0;
         $prefix = -1; // where a lone E or e word ends, for Postgres's E'' strings
-        while ($i < $n) {
-            $i += \strspn($sql, " \t\r\n\f\v", $i);
-            if ($i >= $n) {
-                return;
-            }
+        while (($i = self::skip($sql, $i, $mysql, $pgsql)) < $n) {
             $c = $sql[$i];
             $next = $sql[$i + 1] ?? '';
-            // MySQL's -- starts a comment only before whitespace or a control character.
-            if (($c === '-' && $next === '-' && (!$mysql || \ord($sql[$i + 2] ?? ' ') <= 32)) || ($c === '#' && $mysql)) {
-                $end = \strpos($sql, "\n", $i);
-                $i = $end === false ? $n : $end + 1;
-                continue;
-            }
             if ($c === '/' && $next === '*') {
-                $bang = ($sql[$i + 2] ?? '') === '!' || (\strtoupper($sql[$i + 2] ?? '') === 'M' && ($sql[$i + 3] ?? '') === '!');
-                if ($mysql && $bang) {
-                    yield ['exec', self::EXECUTABLE_COMMENT];
-                }
-                $i = self::commentEnd($sql, $i, $pgsql);
+                // skip() stops only at an executable comment, on MySQL and MariaDB.
+                yield ['exec', self::EXECUTABLE_COMMENT];
+                $i = self::commentEnd($sql, $i, false);
                 continue;
             }
             if ($c === "'" || $c === '"' || $c === '`') {
@@ -1098,7 +1119,24 @@ final class Statement
                 $i = \min($n, $end + 1);
                 continue;
             }
-            if ($c === '$' && $driver === 'pgsql' && \preg_match('/\G\$([A-Za-z_][A-Za-z0-9_]*)?\$/', $sql, $m, 0, $i) === 1) {
+            // SQLite's [name] ends at the first ].
+            if ($c === '[' && $driver === 'sqlite') {
+                $end = \strpos($sql, ']', $i + 1);
+                $end = $end === false ? $n : $end;
+                yield ['ident', \substr($sql, $i + 1, $end - $i - 1)];
+                $i = \min($n, $end + 1);
+                continue;
+            }
+            // Postgres's U&"name" spells characters as Unicode escapes.
+            if ($pgsql && ($c === 'U' || $c === 'u') && $next === '&' && ($sql[$i + 2] ?? '') === '"') {
+                $end = self::closingQuote($sql, $i + 2, '"', false);
+                $name = \str_replace('""', '"', \substr($sql, $i + 3, $end - $i - 3));
+                yield ['ident', self::unicodeName($name, self::unicodeEscape($sql, $end + 1))];
+                $i = \min($n, $end + 1);
+                continue;
+            }
+            // Postgres's dollar-quote tags take the letters its names do, bytes past ASCII included.
+            if ($c === '$' && $pgsql && \preg_match('/\G\$([A-Za-z\x80-\xFF_][A-Za-z\x80-\xFF_0-9]*)?\$/', $sql, $m, 0, $i) === 1) {
                 $end = \strpos($sql, $m[0], $i + \strlen($m[0]));
                 yield ['string', ''];
                 $i = $end === false ? $n : $end + \strlen($m[0]);
@@ -1119,6 +1157,61 @@ final class Statement
             yield ['punct', $c];
             $i++;
         }
+    }
+
+    /**
+     * Where the next token starts: past whitespace and comments, but at an executable comment on MySQL and MariaDB.
+     * Postgres ends a -- comment at either line break, the others at a line feed; MySQL and MariaDB start one only
+     * before whitespace or a control character, DEL included.
+     */
+    private static function skip(string $sql, int $i, bool $mysql, bool $pgsql): int
+    {
+        while (true) {
+            $i += \strspn($sql, " \t\r\n\f\v", $i);
+            $c = $sql[$i] ?? '';
+            $next = $sql[$i + 1] ?? '';
+            $after = $sql[$i + 2] ?? ' ';
+            if (($c === '-' && $next === '-' && (!$mysql || \ord($after) <= 32 || $after === "\x7f")) || ($c === '#' && $mysql)) {
+                $i += \strcspn($sql, $pgsql ? "\r\n" : "\n", $i);
+            } elseif ($c === '/' && $next === '*' && !($mysql && ($after === '!' || (\strtoupper($after) === 'M' && ($sql[$i + 3] ?? '') === '!')))) {
+                $i = self::commentEnd($sql, $i, $pgsql);
+            } else {
+                return $i;
+            }
+        }
+    }
+
+    /** The escape character of a Postgres U&"name" that ends before $i: \, or the one a UESCAPE clause after it names. */
+    private static function unicodeEscape(string $sql, int $i): string
+    {
+        $i = self::skip($sql, $i, false, true);
+        if (\preg_match('/\GUESCAPE(?![A-Za-z0-9_$\x80-\xFF])/i', $sql, $m, 0, $i) !== 1) {
+            return '\\';
+        }
+        $i = self::skip($sql, $i + \strlen('UESCAPE'), false, true);
+        return \preg_match("/\\G'([^'])'/", $sql, $m, 0, $i) === 1 ? $m[1] : '\\';
+    }
+
+    /** A U&"name" with its Unicode escapes decoded: the escape character, then 4 hex digits, + and 6, or itself. */
+    private static function unicodeName(string $name, string $escape): string
+    {
+        $e = \preg_quote($escape, '/');
+        return (string) \preg_replace_callback(
+            "/{$e}(?:\\+([0-9A-Fa-f]{6})|([0-9A-Fa-f]{4})|{$e})/",
+            static fn (array $m): string => $m[0] === $escape . $escape ? $escape : self::utf8((int) \hexdec(($m[1] ?? '') . ($m[2] ?? ''))),
+            $name,
+        );
+    }
+
+    /** A code point in UTF-8. */
+    private static function utf8(int $point): string
+    {
+        return match (true) {
+            $point < 0x80 => \chr($point),
+            $point < 0x800 => \chr(0xC0 | $point >> 6) . \chr(0x80 | $point & 0x3F),
+            $point < 0x10000 => \chr(0xE0 | $point >> 12) . \chr(0x80 | $point >> 6 & 0x3F) . \chr(0x80 | $point & 0x3F),
+            default => \chr(0xF0 | $point >> 18) . \chr(0x80 | $point >> 12 & 0x3F) . \chr(0x80 | $point >> 6 & 0x3F) . \chr(0x80 | $point & 0x3F),
+        };
     }
 
     /** Where the block comment starting at $start ends: past its closing mark, or the end of the SQL. Postgres nests

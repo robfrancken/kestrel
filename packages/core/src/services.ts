@@ -102,6 +102,11 @@ export interface ConnectionManager {
     key: InternalSessionKey,
     transaction?: 'commit' | 'rollback',
   ): Promise<void>;
+  /**
+   * The connection's dialect: meta's, read after its startup SQL and again after it reconnects. SQL that runs on a
+   * session takes that session's dialect (ManagedSession.dialect); this one is for SQL the core doesn't run (copied or
+   * exported INSERTs, an inlined query) and for what reads the same on every session (quoting, statement splitting).
+   */
   dialect(connectionId: string): Dialect;
   /** Cached introspection. */
   structure(ref: ObjectRef): Promise<TableStructure>;
@@ -127,6 +132,12 @@ export interface ManagedSession {
   readonly database: string | null;
   /** Runs one statement through the driver, records console.entry, maps errors to SuiteError. */
   execute(sql: string, opts: ExecuteOptions & { origin: SafetyOrigin }): Promise<ExecuteResult>;
+  /**
+   * The dialect for SQL this session runs: built from its driver session's server facts as last read, after its
+   * startup SQL, so literals are written as this session reads them (MySQL's NO_BACKSLASH_ESCAPES). Sessions of one
+   * connection can differ: one opened after the startup SQL or the server's settings changed reads them its own way.
+   */
+  dialect(): Dialect;
   state(): SessionState;
 }
 

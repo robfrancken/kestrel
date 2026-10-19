@@ -266,6 +266,75 @@ describe.skipIf(!phpPresent)('the loader levels', () => {
     expect(actual).toEqual(expected);
   });
 
+  it('splits SQL the way each server does: comment ends, dollar-quote tags and SQLite bracket names', async () => {
+    const { actual, expected } = await blocked([
+      // Postgres ends a -- comment at a carriage return too; MySQL and SQLite only at a line feed.
+      ['--\rCOMMIT', 'pgsql', 'COMMIT'],
+      ['SELECT 1 --\r; COMMIT', 'pgsql', 'COMMIT'],
+      ['SELECT 1 --\r; COMMIT', 'mysql', null],
+      ['SELECT 1 --\r; COMMIT', 'sqlite', null],
+      // MySQL and MariaDB start a -- comment before any control character, DEL included.
+      ['--\x7f\nCOMMIT', 'mysql', 'COMMIT'],
+      ['--\x7f\nCOMMIT', 'mariadb', 'COMMIT'],
+      // Postgres dollar-quote tags may hold bytes past ASCII.
+      ["SELECT $é$'$é$; COMMIT; -- '", 'pgsql', 'COMMIT'],
+      ['SELECT $é$;COMMIT;$é$', 'pgsql', null],
+      // SQLite reads [...] as a name, up to the first ].
+      ["SELECT [a'b]; COMMIT; -- '", 'sqlite', 'COMMIT'],
+      ['SELECT [a;b] FROM t', 'sqlite', null],
+    ]);
+    expect(actual).toEqual(expected);
+  });
+
+  it('refuses compound statements on MySQL and MariaDB, whose bodies the guard would read as separate statements', async () => {
+    const { actual, expected } = await blocked([
+      ['REPEAT COMMIT; UNTIL 1 END REPEAT', 'mariadb', 'REPEAT'],
+      // A labelled one is refused at the piece that ends it.
+      ['l2: REPEAT COMMIT; UNTIL 1 END REPEAT l2', 'mariadb', 'UNTIL'],
+      ['l1: LOOP COMMIT; LEAVE l1; END LOOP', 'mariadb', 'END'],
+      ['WHILE 1 DO COMMIT; END WHILE', 'mariadb', 'WHILE'],
+      ['IF 1 THEN COMMIT; END IF', 'mysql', 'IF'],
+      ['CASE WHEN 1 THEN COMMIT; END CASE', 'mariadb', 'CASE'],
+      ['FOR i IN 1..2 DO COMMIT; END FOR', 'mariadb', 'FOR'],
+      ['BEGIN NOT ATOMIC COMMIT; END', 'mariadb', 'BEGIN'],
+      ['SELECT IF(1, 2, 3)', 'mysql', null],
+      ['SELECT CASE WHEN 1 THEN 2 END', 'mariadb', null],
+      // A named placeholder after the first keyword isn't a label.
+      ['SELECT :begin', 'mysql', null],
+    ]);
+    expect(actual).toEqual(expected);
+  });
+
+  it("fails closed: refuses a statement that doesn't start with a word, and allows empty ones", async () => {
+    const { actual, expected } = await blocked([
+      ['@x', 'mysql', '?'],
+      ["'COMMIT'", 'pgsql', '?'],
+      ['- 1', 'sqlite', '?'],
+      ['SELECT 1; {COMMIT}', 'mariadb', '?'],
+      ['(SELECT 1)', 'mysql', null],
+      ['SELECT 1;;', 'pgsql', null],
+      ['/* only a comment */', 'sqlite', null],
+    ]);
+    expect(actual).toEqual(expected);
+  });
+
+  it('reads Postgres U&"…" names like quoted names, with their Unicode escapes', async () => {
+    const { actual, expected } = await blocked([
+      ['SET U&"transaction_read_only" = off', 'pgsql', 'SET TRANSACTION_READ_ONLY'],
+      ['SET u&"transaction\\005fread_only" TO off', 'pgsql', 'SET TRANSACTION_READ_ONLY'],
+      [
+        'SET SESSION U&"default_transaction\\+00005Fread_only" = off',
+        'pgsql',
+        'SET SESSION DEFAULT_TRANSACTION_READ_ONLY',
+      ],
+      [`SET U&"transaction!005fread_only" /* c */ UESCAPE '!' = off`, 'pgsql', 'SET TRANSACTION_READ_ONLY'],
+      ['RESET U&"transaction_read_only"', 'pgsql', 'RESET TRANSACTION_READ_ONLY'],
+      ['SET U&"search_path" = public', 'pgsql', null],
+      ['SET U&"a\\\\b" = 1', 'pgsql', null],
+    ]);
+    expect(actual).toEqual(expected);
+  });
+
   it('refuses a COMMIT after another statement in one SQL text, so nothing commits', async () => {
     const root = await fixtureCopy();
     const run = await runScript('DB::unprepared("DELETE FROM users WHERE id = 3; COMMIT;");', {

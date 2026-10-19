@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { isAllowedExternalUrl, openDialogOptions, openResult, saveResult } from '../src/main/dialog-options';
+import {
+  isAllowedExternalUrl,
+  openDialogOptions,
+  openResult,
+  saveResult,
+  sqlFileGrants,
+} from '../src/main/dialog-options';
 
 describe('isAllowedExternalUrl', () => {
   it('allows https: and mailto: only', () => {
@@ -45,5 +51,37 @@ describe('dialog options and results', () => {
     expect(openResult({ canceled: false, filePaths: [] })).toBeNull();
     expect(saveResult({ canceled: false, filePath: '/x.sql' })).toBe('/x.sql');
     expect(saveResult({ canceled: true, filePath: '' })).toBeNull();
+  });
+});
+
+describe('which dialog results become SQL file grants (ROB-89)', () => {
+  const sqlFilters = [
+    { name: 'SQL files', extensions: ['sql'] },
+    { name: 'All files', extensions: ['*'] },
+  ];
+
+  it('grants only what a dialog whose filter is .sql alone returns, and only .sql files', () => {
+    expect(sqlFileGrants({ filters: sqlFilters }, ['/q/a.sql', '/q/B.SQL', '/q/notes.txt'])).toEqual([
+      '/q/a.sql',
+      '/q/B.SQL',
+    ]);
+    // Run SQL file and the SQL-format export have that filter too.
+    expect(sqlFileGrants({ filters: [{ extensions: ['SQL'] }] }, ['/q/a.sql'])).toEqual(['/q/a.sql']);
+  });
+
+  it('grants nothing from a dialog without a filter for .sql alone: keys, tools, scripts, imports, exports', () => {
+    for (const request of [
+      {},
+      { title: 'SSH key' },
+      { filters: [{ name: 'Keys', extensions: ['pem', 'key'] }] },
+      { filters: [{ name: 'All files', extensions: ['*'] }] },
+      { filters: [{ name: 'CSV', extensions: ['csv'] }] },
+      { filters: [{ name: 'SQL dumps', extensions: ['sql', 'dump'] }] },
+      { filters: [{ name: 'SQL or anything', extensions: ['sql', '*'] }] },
+    ])
+      expect(
+        sqlFileGrants(request, ['/home/me/.ssh/id_ed25519', '/q/dump.sql']),
+        JSON.stringify(request),
+      ).toEqual([]);
   });
 });

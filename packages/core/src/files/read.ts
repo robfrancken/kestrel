@@ -6,19 +6,31 @@ import { SQL_FILE_MAX_BYTES, SuiteErrorException, type SqlFileRead } from '@suit
 
 import type { CorePaths } from '../services';
 import { decode } from './encoding';
-import { fileError, invalidFile, MAX_MB } from './errors';
+import { changedFile, errnoCode, fileError, invalidFile, MAX_MB } from './errors';
 import { sha256, type HashCache } from './hash-cache';
-import { resolveSqlFile } from './paths';
+import { identityFrom } from './identity';
+import { resolveChosenFile, type SqlFileGrants } from './grants';
 
 // Database 1.x §6.3: reading a SQL file.
 
 /**
  * Reads a regular file of at most SQL_FILE_MAX_BYTES. Opened without blocking (a FIFO would wait for a writer) and
- * checked on the open handle, so a folder, device or FIFO is refused unread and a file that grows is cut off.
+ * checked on the open handle, so a folder, device or FIFO is refused unread and a file that grows is cut off. The
+ * handle must be the file the checks saw (`checked`, its own identity then): one swapped for a link since is refused
+ * unread (review of #78, L2). On POSIX the open doesn't follow a link at all (O_NOFOLLOW: ELOOP); Windows has no
+ * such flag, and there the handle has the target's identity, never the link's own the checks took.
  */
-async function readBytes(real: string, name: string): Promise<{ bytes: Uint8Array; info: Stats }> {
-  const handle = await open(real, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+async function readBytes(
+  real: string,
+  name: string,
+  checked: string | null,
+): Promise<{ bytes: Uint8Array; info: Stats }> {
+  const flags = constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) | (constants.O_NOFOLLOW ?? 0);
+  const handle = await open(real, flags).catch((error: unknown) => {
+    throw errnoCode(error) === 'ELOOP' ? changedFile(name) : error;
+  });
   try {
+    if (identityFrom(await handle.stat({ bigint: true })) !== checked) throw changedFile(name);
     const info = await handle.stat();
     if (!info.isFile()) throw invalidFile('notAFile', `${name} is not a file`);
     const tooLarge = () =>
@@ -45,13 +57,13 @@ async function readBytes(real: string, name: string): Promise<{ bytes: Uint8Arra
 
 export async function readSqlFile(
   input: string,
-  deps: { paths: CorePaths; hashes: HashCache },
+  deps: { paths: CorePaths; hashes: HashCache; grants: SqlFileGrants },
 ): Promise<SqlFileRead> {
-  const { path: file, real } = await resolveSqlFile(input, deps.paths);
+  const { path: file, real, id } = await resolveChosenFile(input, deps);
   const name = path.basename(file);
   let read: { bytes: Uint8Array; info: Stats };
   try {
-    read = await readBytes(real, name);
+    read = await readBytes(real, name, id);
   } catch (error) {
     throw error instanceof SuiteErrorException ? error : fileError(error, file, 'read');
   }

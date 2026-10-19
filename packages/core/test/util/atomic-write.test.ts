@@ -14,7 +14,7 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { isSuiteError } from '@suite/contracts';
+import { isSuiteError, suiteError } from '@suite/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { writeAtomically } from '#core/util/atomic-write';
@@ -99,12 +99,12 @@ describe('writeAtomically', () => {
     expect(readdirSync(root).sort()).toEqual(['orders.sql', 'real']);
   });
 
-  it.runIf(posix && process.getuid?.() !== 0)(
-    'refuses a read-only file, and leaves it as it was',
-    async () => {
-      const file = path.join(root, 'locked.sql');
-      writeFileSync(file, 'old');
-      chmodSync(file, 0o444);
+  // Windows: the read-only attribute (and an ACL denial) is EPERM there, reported as EACCES (ROB-90).
+  it.runIf(process.getuid?.() !== 0)('refuses a read-only file, and leaves it as it was', async () => {
+    const file = path.join(root, 'locked.sql');
+    writeFileSync(file, 'old');
+    chmodSync(file, 0o444);
+    try {
       await expect(writeAtomically(file, 'new', { what: 'locked.sql' })).rejects.toMatchObject({
         code: 'IO_ERROR',
         message: 'locked.sql could not be written (EACCES)',
@@ -112,8 +112,44 @@ describe('writeAtomically', () => {
       });
       expect(readFileSync(file, 'utf8')).toBe('old');
       expect(readdirSync(root)).toEqual(['locked.sql']);
+    } finally {
+      chmodSync(file, 0o644);
+    }
+  });
+
+  it.runIf(posix && process.getuid?.() !== 0)(
+    "keeps the file's permissions but never its setuid or setgid bit (ROB-90)",
+    async () => {
+      const file = path.join(root, 'tool.sql');
+      writeFileSync(file, 'old');
+      chmodSync(file, 0o4750);
+      await writeAtomically(file, 'new');
+      expect(statSync(file).mode & 0o7777).toBe(0o750);
     },
   );
+
+  it('checks again before the rename: what beforeRename throws fails the write and removes the temp file', async () => {
+    const file = path.join(root, 'orders.sql');
+    writeFileSync(file, 'old');
+    let seen: string[] = [];
+    const error = await writeAtomically(file, 'new', {
+      beforeRename: () => {
+        seen = readdirSync(root);
+        return Promise.reject(new Error('folder changed'));
+      },
+    }).catch((caught: unknown) => caught);
+    // A plain error becomes IO_ERROR; the temp file existed when it ran, and is gone.
+    expect(error).toMatchObject({ code: 'IO_ERROR' });
+    expect(seen).toHaveLength(2);
+    expect(readFileSync(file, 'utf8')).toBe('old');
+    expect(readdirSync(root)).toEqual(['orders.sql']);
+    await expect(
+      writeAtomically(file, 'new', {
+        beforeRename: () => Promise.reject(suiteError('INVALID_INPUT', 'moved', { data: { reason: 'x' } })),
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'x' } });
+    expect(readdirSync(root)).toEqual(['orders.sql']);
+  });
 
   it('removes the temp file when the rename fails, and reports the error code', async () => {
     const folder = path.join(root, 'taken');

@@ -9,6 +9,7 @@ import {
   type ImportTarget,
   type ObjectRef,
   type StatementSummary,
+  type TableDefinition,
 } from '@suite/contracts';
 import type { Dialect } from '@suite/driver-api';
 import { classify } from '@suite/sql-tools';
@@ -76,13 +77,20 @@ interface Plan {
   connectionId: string;
   database: string | null;
   ref: ObjectRef;
-  /** DDL to run first (a new table). */
+  /** DDL to run first (a new table), as the gate saw it. */
   create: string[];
+  /** The new table: the job writes its DDL again for its own session. */
+  table: TableDefinition | null;
   /** Target column names, in mapping order, and which take numeric booleans. */
   columns: string[];
   numericBoolean: boolean[];
+  /** The connection's dialect; the job writes literals with its own session's (ROB-96). */
   dialect: Dialect;
 }
+
+/** A new table's DDL as `dialect` writes it; none for an existing table. */
+const createSql = (dialect: Dialect, table: TableDefinition | null): string[] =>
+  table ? dialect.structure({ kind: 'createTable', table }, null).statements : [];
 
 async function planImport(services: CoreServices, params: ImportParams, origin: OriginPort): Promise<Plan> {
   const { target, mapping } = params;
@@ -92,7 +100,7 @@ async function planImport(services: CoreServices, params: ImportParams, origin: 
   let connectionId: string;
   let ref: ObjectRef;
   let types: Map<string, string>;
-  let create: string[] = [];
+  let table: TableDefinition | null = null;
   if (target.kind === 'existing') {
     connectionId = target.ref.connectionId;
     await ensureOpen(services, connectionId, origin);
@@ -102,12 +110,9 @@ async function planImport(services: CoreServices, params: ImportParams, origin: 
   } else {
     connectionId = target.connectionId ?? connectionOfWindow(services, origin);
     if (target.connectionId) await ensureOpen(services, connectionId, origin);
-    const { table } = target;
+    table = target.table;
     ref = { connectionId, database: table.database, schema: table.schema, name: table.name, kind: 'table' };
     types = new Map(table.columns.map((c) => [c.name, c.dataType]));
-    create = services.connections
-      .dialect(connectionId)
-      .structure({ kind: 'createTable', table }, null).statements;
   }
   for (const m of mapping)
     if (!types.has(m.target)) throw suiteError('INVALID_INPUT', `${ref.name} has no column ${m.target}`);
@@ -117,7 +122,8 @@ async function planImport(services: CoreServices, params: ImportParams, origin: 
     connectionId,
     database: ref.database,
     ref,
-    create,
+    create: createSql(dialect, table),
+    table,
     columns: mapping.map((m) => m.target),
     numericBoolean: mapping.map(
       (m) => NUMERIC_BOOLEANS.has(engine) && BOOLEAN_TYPE.test(types.get(m.target) ?? ''),
@@ -179,7 +185,8 @@ export async function startImportCsv(
     { connectionId: plan.connectionId, title: `Import ${path.basename(filePath)}`, origin },
     async (job) => {
       const session = await jobSession(services, plan.connectionId, job, plan.database);
-      for (const sql of plan.create) await session.execute(sql, run(job.signal));
+      // The DDL the gate saw, written again as the job's session reads literals (ROB-96).
+      for (const sql of createSql(session.dialect(), plan.table)) await session.execute(sql, run(job.signal));
       if (plan.create.length > 0) runtimeInternals(services).invalidate(plan.connectionId);
       return importRows(services, session, plan, prefix, params, layout.header, width, job);
     },
@@ -218,7 +225,7 @@ async function importRows(
           if (/^true$/i.test(value)) value = '1';
           else if (/^false$/i.test(value)) value = '0';
         }
-        return plan.dialect.literal(value);
+        return session.dialect().literal(value);
       })
       .join(', ')})`;
 

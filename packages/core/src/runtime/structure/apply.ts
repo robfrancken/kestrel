@@ -8,7 +8,7 @@ import {
 import { statementsDigest } from '../edits/preview';
 import { exclusive, rollbackQuietly, runCollecting } from '../table/statements';
 import type { StructureDeps } from './index';
-import { generate, previewKey, refOf } from './preview';
+import { generate, previewKey, refOf, structureSession, targetDatabase } from './preview';
 
 export type ApplyResult = { status: 'applied'; executed: number } | ConfirmationRequired;
 
@@ -48,10 +48,8 @@ export async function apply(
   const { statements, transactional } = generated;
   if (statements.length === 0) return { status: 'applied', executed: 0 };
   const ref = refOf(op);
-  const target = database ?? ref?.database ?? (op.kind === 'createTable' ? op.table.database : null) ?? null;
-  const session = await connections.session(connectionId, 'browse', {
-    database: target ?? connections.ready(connectionId).defaultDatabase(),
-  });
+  const target = targetDatabase(database, op);
+  const session = await structureSession(deps, connectionId, database, op);
 
   return exclusive(session, async () => {
     let executed = 0;
