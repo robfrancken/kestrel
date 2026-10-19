@@ -112,8 +112,8 @@ describe('schemas parse what the spec allows and reject the rest', () => {
     expect(ConnectionDraftSchema.safeParse({ ...draft, color: 'blue' }).success).toBe(false);
   });
 
-  it('the contract version is 2.8.0', () => {
-    expect(CONTRACT_VERSION).toBe('2.8.0');
+  it('the contract version is 2.9.0', () => {
+    expect(CONTRACT_VERSION).toBe('2.9.0');
     expect(contractMajor('2.3.4')).toBe(2);
     expect(contractMajor('banana')).toBeNull();
   });
