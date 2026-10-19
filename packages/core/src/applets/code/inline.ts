@@ -2,19 +2,13 @@ import type { CodeBinding, CodeInlineReason, CodeInlineResult } from '@suite/con
 import type { Dialect } from '@suite/driver-api';
 import { splitStatements, tokenize, type Token } from '@suite/sql-tools';
 
-import { findPlaceholders } from './placeholders';
+import { backslashAmbiguous, findPlaceholders } from './placeholders';
 
 // Query-lens design §4.3: a captured query's values filled in as the connection's own literals, for Explain. It never
 // runs SQL: the open connection's dialect knows the session's escaping (MySQL NO_BACKSLASH_ESCAPES, Postgres
 // standard_conforming_strings). The result is read again and must be one statement with exactly one literal at each
 // placeholder and every other token unchanged; otherwise the original SQL comes back with `verifyFailed`. Nothing here
-// logs SQL or values.
-//
-// sql-tools reads backslashes one fixed way, but a MySQL or Postgres session reads them by its settings, which can also
-// change after the dialect read them. A backslash in the captured SQL could then move where the session thinks a
-// string ends, and with it where a value lands, so such SQL isn't inlined. SQLite never treats a backslash as an escape.
-const backslashUnsafe = (sql: string, dialect: InlineInput['dialect']): boolean =>
-  dialect.sqlToolsDialect !== 'sqlite' && sql.includes('\\');
+// logs SQL or values. Captured SQL whose placeholders the session may read elsewhere (backslashAmbiguous) isn't inlined.
 
 export interface InlineInput {
   sql: string;
@@ -166,7 +160,7 @@ export function inlineBindings(input: InlineInput): CodeInlineResult {
     ...mapped,
   });
 
-  if (backslashUnsafe(sql, dialect)) return notInlined('verifyFailed');
+  if (backslashAmbiguous(sql, dialect.sqlToolsDialect)) return notInlined('verifyFailed');
   const { tokens, positional, escapes, named } = findPlaceholders(sql, dialect.sqlToolsDialect);
   if (named) return notInlined('namedPlaceholders');
   if (positional.length !== bindings.length) return notInlined('placeholderCount');

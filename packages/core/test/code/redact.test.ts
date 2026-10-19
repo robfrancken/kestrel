@@ -252,6 +252,23 @@ describe('redactEvent', () => {
     });
   });
 
+  it('redacts every binding of SQL with a backslash, whose placeholders the session may read elsewhere', () => {
+    // With NO_BACKSLASH_ESCAPES the session ends the string at `'C:\'`; sql-tools reads on and finds the `?` in `'?'`,
+    // so one placeholder matches one binding by chance and the token's column is never seen.
+    const sql = (column: string) => `select * from users where note = 'C:\\' and ${column} = ? and x = '?'`;
+    const events = redacted([
+      query(sql('token'), ['t0k3n']),
+      query(sql('name'), ['Ada'], 'pgsql'),
+      query(sql('name'), ['Ada'], 'sqlite'),
+    ]);
+    expect(events.map((event) => ('bindings' in event ? event.bindings : null))).toEqual([
+      ['[redacted]'],
+      ['[redacted]'],
+      // SQLite never escapes, so its reading is the session's.
+      ['Ada'],
+    ]);
+  });
+
   it('leaves events without secrets as they are', () => {
     const events: CodeRunEvent[] = [
       { type: 'status', code: 'started', detail: '8.3.0' },

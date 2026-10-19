@@ -14,6 +14,15 @@ export interface Placeholders {
   named: boolean;
 }
 
+/**
+ * Whether the session may read `sql`'s strings, and so its placeholders, differently from sql-tools. sql-tools reads
+ * backslashes one fixed way, but a MySQL or Postgres session reads them by its settings (NO_BACKSLASH_ESCAPES,
+ * standard_conforming_strings), which can also change after the dialect read them: a backslash in the SQL could move
+ * where the session thinks a string ends. SQLite never treats a backslash as an escape.
+ */
+export const backslashAmbiguous = (sql: string, dialect: SqlDialect): boolean =>
+  dialect !== 'sqlite' && sql.includes('\\');
+
 /** A Laravel driver name as a sql-tools dialect. */
 export function driverDialect(driver: string | undefined): SqlDialect {
   switch (driver) {

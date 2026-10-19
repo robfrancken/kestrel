@@ -8,7 +8,7 @@ import {
 import type { SqlDialect, Token } from '@suite/sql-tools';
 
 import { redact as redactLogValue } from '#core/server/logger';
-import { driverDialect, findPlaceholders } from './placeholders';
+import { backslashAmbiguous, driverDialect, findPlaceholders } from './placeholders';
 
 // Query-lens design §6.1: what stored runs, the in-memory hour and exports hold, never the live view. Redaction is
 // best effort: values under secret-looking keys, Laravel's hidden attributes, PEM private keys, passwords in URLs, and
@@ -107,9 +107,12 @@ function redactBindings(
   driver: string | undefined,
 ): { bindings: CodeBinding[]; redacted: boolean } {
   if (bindings.length === 0) return { bindings, redacted: false };
-  const columns = placeholderColumns(sql, driverDialect(driver));
-  // Placeholders read differently from the bindings: there is no telling which value is which.
-  if (columns.length !== bindings.length) return { bindings: bindings.map(() => REDACTED), redacted: true };
+  const dialect = driverDialect(driver);
+  const columns = placeholderColumns(sql, dialect);
+  // Placeholders read differently from the bindings, or perhaps from the session (as the inliner refuses): there is no
+  // telling which value is which.
+  if (columns.length !== bindings.length || backslashAmbiguous(sql, dialect))
+    return { bindings: bindings.map(() => REDACTED), redacted: true };
   let redacted = false;
   const out = bindings.map((value, index) => {
     const column = columns[index];
