@@ -1,11 +1,11 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 
 import type { BackupOptions, EventPayload, PromptRequest, RestoreOptions } from '@suite/contracts';
 import { mariadbDescriptor, mysqlDescriptor } from '@suite/driver-mysql';
 import { postgresDescriptor } from '@suite/driver-postgres';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, type TestContext } from 'vitest';
 
 import { createMemoryStore, silentLogger } from '#core/index';
 import { createJobManager } from '#core/jobs';
@@ -51,6 +51,27 @@ const toolPathsFromEnv = (): Record<string, string> =>
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup().catch(() => undefined);
+});
+
+/** Skips the test unless each tool in `needed` was found and suits the server. */
+function skipUnlessUsable(
+  ctx: TestContext,
+  tools: Awaited<ReturnType<typeof toolStatuses>>,
+  needed: string[],
+): void {
+  const unusable = tools.filter(
+    (s) => needed.includes(s.name) && (s.path === null || s.compatible === false),
+  );
+  if (unusable.length > 0) ctx.skip(`tools unavailable: ${unusable.map((s) => s.note ?? s.name).join('; ')}`);
+}
+
+/** Execute options for setup statements, whose rows nobody reads. */
+const setupRun = () => ({
+  origin: 'editor' as const,
+  signal: new AbortController().signal,
+  batchSize: 10,
+  onColumns: () => undefined,
+  onRows: () => Promise.resolve(),
 });
 
 type Finished = EventPayload<'job.finished'>;
@@ -130,11 +151,7 @@ describe.each([server('pg14'), server('mysql80'), mysql9])('backup → restore o
         target.engine === 'postgres'
           ? ['pg_dump', format === 'custom' ? 'pg_restore' : 'psql']
           : ['mysqldump', 'mysql'];
-      const missing = tools.filter(
-        (s) => needed.includes(s.name) && (s.path === null || s.compatible === false),
-      );
-      if (missing.length > 0)
-        ctx.skip(`tools unavailable: ${missing.map((s) => s.note ?? s.name).join('; ')}`);
+      skipUnlessUsable(ctx, tools, needed);
       // Tools newer than the server can emit what it doesn't know. Postgres 17's send SET transaction_timeout: a plain
       // restore steps over that one statement, a custom one (pg_restore fails on any error) needs tools of the
       // server's version. MySQL 9.x's mysqldump reads INFORMATION_SCHEMA.LIBRARIES, which 8.x lacks.
@@ -192,6 +209,62 @@ describe.each([server('pg14'), server('mysql80'), mysql9])('backup → restore o
       expect(after).toEqual(before);
     });
 });
+
+// A database and a table named like options, as a hostile or compromised server could name them, are dumped as
+// names. Read as an option, `--result-file=…` makes mysqldump write a file the user never chose; read as connection
+// settings, its `=` makes pg_dump fail (or connect elsewhere).
+describe.each([server('pg14'), server('mysql80')])(
+  'backup of a database named like an option on $label',
+  (target) => {
+    it('dumps that database and table and writes no other file', async (ctx) => {
+      const t = await liveTransfer(target);
+      cleanups.push(t.cleanup);
+      t.store.settings.set('transfer.toolPaths', toolPathsFromEnv());
+      skipUnlessUsable(ctx, await toolStatuses(t.services, 'db'), [
+        target.engine === 'postgres' ? 'pg_dump' : 'mysqldump',
+      ]);
+
+      // Relative, so the name fits the servers' 63-character limit: a tool would write it in the working directory.
+      const stray = `suite-stray-${Date.now().toString(36)}.sql`;
+      cleanups.push(() => Promise.resolve(rmSync(stray, { force: true })));
+      const name = `--result-file=${stray}`;
+      const marker = `marker-${Date.now().toString(36)}`;
+      if (target.engine === 'postgres') {
+        await t.sql(`CREATE DATABASE "${name}"`);
+        cleanups.push(() => t.sql(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`));
+        const db = t.store.connections.get('db')!;
+        t.store.connections.save({ ...db, id: 'named', name: 'named', database: name });
+        t.store.secrets.copy('db', 'named');
+        await t.services.connections.open('named', windowA);
+        cleanups.push(() => t.services.connections.close('named', windowA));
+        const session = await runtimeInternals(t.services).connections.session('named', 'tab:setup');
+        for (const sql of ['CREATE TABLE "-e" (s text)', `INSERT INTO "-e" VALUES ('${marker}')`])
+          await session.execute(sql, setupRun());
+      } else {
+        await t.sql(
+          `CREATE DATABASE \`${name}\``,
+          `CREATE TABLE \`${name}\`.\`-e\` (s varchar(40))`,
+          `INSERT INTO \`${name}\`.\`-e\` VALUES ('${marker}')`,
+        );
+        cleanups.push(() => t.sql(`DROP DATABASE IF EXISTS \`${name}\``));
+      }
+
+      const file = path.join(t.dir, 'named.sql');
+      const backup = await startBackup(
+        t.services,
+        { connectionId: 'db', database: name, filePath: file, options: { ...BACKUP, includeTables: ['-e'] } },
+        windowA,
+      );
+      expect(await t.finished(backup.jobId, 600_000)).toMatchObject({
+        status: 'ok',
+        error: null,
+        outputPath: file,
+      });
+      expect(readFileSync(file, 'utf8')).toContain(marker);
+      expect(existsSync(stray)).toBe(false);
+    });
+  },
+);
 
 const ENV_HOME = process.env['SUITE_TEST_ENV_HOME'] ?? path.join(homedir(), '.suite-test-env');
 
@@ -252,13 +325,7 @@ describe('backup → restore through bastion-a → bastion-b → pg-private', ()
     const s = services;
     const admin = async (sql: string) => {
       const session = await runtimeInternals(s).connections.session('admin', 'tab:admin');
-      await session.execute(sql, {
-        origin: 'editor',
-        signal: new AbortController().signal,
-        batchSize: 10,
-        onColumns: () => undefined,
-        onRows: () => Promise.resolve(),
-      });
+      await session.execute(sql, setupRun());
     };
     cleanups.push(async () => {
       for (const id of ['src', 'dst']) await s.connections.close(id, windowA).catch(() => undefined);
@@ -271,22 +338,10 @@ describe('backup → restore through bastion-a → bastion-b → pg-private', ()
     await s.connections.open('admin', windowA);
     await admin(`CREATE DATABASE "${stamp}"`);
     await s.connections.open('src', windowA);
-    const tools = await toolStatuses(s, 'src');
-    const unusable = tools.filter(
-      (t) => ['pg_dump', 'psql'].includes(t.name) && (t.path === null || t.compatible === false),
-    );
-    if (unusable.length > 0)
-      ctx.skip(`tools unavailable: ${unusable.map((t) => t.note ?? t.name).join('; ')}`);
+    skipUnlessUsable(ctx, await toolStatuses(s, 'src'), ['pg_dump', 'psql']);
 
     const src = await runtimeInternals(s).connections.session('src', 'tab:setup');
-    for (const sql of SETUP.postgres)
-      await src.execute(sql, {
-        origin: 'editor',
-        signal: new AbortController().signal,
-        batchSize: 10,
-        onColumns: () => undefined,
-        onRows: () => Promise.resolve(),
-      });
+    for (const sql of SETUP.postgres) await src.execute(sql, setupRun());
     const file = path.join(dir, 'tunnel.sql');
     const backup = await startBackup(
       s,

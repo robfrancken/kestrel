@@ -57,6 +57,7 @@ describe('migrate', () => {
         'servers',
         'server_secrets',
         'code_scratchpads',
+        'code_runs',
         'egress_ledger',
         'pre_connect_approvals',
         'sql_file_grants',

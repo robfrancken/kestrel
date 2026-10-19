@@ -6,7 +6,7 @@ import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 
 import { mysqlDumpArgs } from '#core/transfer/backup/mysql';
-import { pgDumpArgs } from '#core/transfer/backup/postgres';
+import { pgConnectionArgs, pgDumpArgs } from '#core/transfer/backup/postgres';
 import { backupSqlite } from '#core/transfer/backup/sqlite';
 import { mysqlRestoreArgs } from '#core/transfer/restore/mysql';
 import { isCustomDump, pgRestoreArgs, psqlArgs } from '#core/transfer/restore/postgres';
@@ -213,27 +213,18 @@ describe('argument builders never carry the password', () => {
       '/out/x.dump',
     );
     expect(args).toEqual([
-      '--host',
-      '127.0.0.1',
-      '--port',
-      '6543',
-      '--username',
-      'alice',
-      '--dbname',
-      'shop',
+      '--host=127.0.0.1',
+      '--port=6543',
+      '--username=alice',
+      "--dbname=dbname='shop'",
       '--no-password',
-      '--file',
-      '/out/x.dump',
-      '--format',
-      'custom',
+      '--file=/out/x.dump',
+      '--format=custom',
       '--verbose',
       '--schema-only',
-      '--table',
-      'public.a',
-      '--table',
-      'b',
-      '--exclude-table',
-      'c',
+      '--table=public.a',
+      '--table=b',
+      '--exclude-table=c',
       '--no-owner',
       '--no-privileges',
       '--quote-all-identifiers',
@@ -264,6 +255,7 @@ describe('argument builders never carry the password', () => {
       '--events',
       '--no-create-info',
       '--ignore-table=shop.logs',
+      '--',
       'shop',
       'a',
       'b',
@@ -293,35 +285,27 @@ describe('argument builders never carry the password', () => {
         '/in/x.dump',
       ),
     ).toEqual([
-      '--host',
-      '127.0.0.1',
-      '--port',
-      '6543',
-      '--username',
-      'alice',
-      '--dbname',
-      'shop',
+      '--host=127.0.0.1',
+      '--port=6543',
+      '--username=alice',
+      "--dbname=dbname='shop'",
       '--no-password',
       '--verbose',
       '--clean',
       '--if-exists',
       '--exit-on-error',
+      '--',
       '/in/x.dump',
     ]);
     expect(psqlArgs(endpoint, 'shop', restoreOptions)).toEqual([
-      '--host',
-      '127.0.0.1',
-      '--port',
-      '6543',
-      '--username',
-      'alice',
-      '--dbname',
-      'shop',
+      '--host=127.0.0.1',
+      '--port=6543',
+      '--username=alice',
+      "--dbname=dbname='shop'",
       '--no-password',
       '--no-psqlrc',
       '--quiet',
-      '--set',
-      'ON_ERROR_STOP=1',
+      '--set=ON_ERROR_STOP=1',
     ]);
   });
 
@@ -329,7 +313,7 @@ describe('argument builders never carry the password', () => {
     expect(mysqlRestoreArgs('/tmp/o.cnf', 'shop', { ...restoreOptions, stopOnError: false })).toEqual([
       '--defaults-extra-file=/tmp/o.cnf',
       '--force',
-      'shop',
+      '--database=shop',
     ]);
   });
 
@@ -339,6 +323,78 @@ describe('argument builders never carry the password', () => {
     writeFileSync(path.join(dir, 'b.sql'), '-- plain\n');
     expect(isCustomDump(path.join(dir, 'a.dump'))).toBe(true);
     expect(isCustomDump(path.join(dir, 'b.sql'))).toBe(false);
+  });
+});
+
+// A hostile or compromised server can name a database or table like an option: read as one, `--result-file=…` would
+// make the tool write a file the user never chose. Every builder passes names (and paths) as data.
+const OPTION_LIKE = ['--result-file=/tmp/x', '-e'];
+
+describe('argument builders never let a name be read as an option', () => {
+  it.each(OPTION_LIKE)('mysqldump: database and table %s come after the end of options', (name) => {
+    const args = mysqlDumpArgs(
+      '/tmp/o.cnf',
+      endpoint,
+      name,
+      { ...backupOptions, includeTables: [name], excludeTables: [name], extraArgs: ['--compact'] },
+      '/out/x.sql',
+    );
+    const end = args.indexOf('--');
+    expect(args.slice(end + 1)).toEqual([name, name]);
+    expect(args.slice(0, end)).not.toContain(name);
+    expect(args).toContain(`--ignore-table=${name}.${name}`);
+    // The user's own extra arguments are still options.
+    expect(args.indexOf('--compact')).toBeLessThan(end);
+  });
+
+  it.each(OPTION_LIKE)('mysql client: database %s travels in --database=', (name) => {
+    const args = mysqlRestoreArgs('/tmp/o.cnf', name, { ...restoreOptions, extraArgs: ['--compress'] });
+    expect(args.at(-1)).toBe(`--database=${name}`);
+    expect(args).not.toContain(name);
+  });
+
+  it.each(OPTION_LIKE)('pg_dump: database %s in a quoted connection string, tables in --table=', (name) => {
+    const args = pgDumpArgs(
+      endpoint,
+      name,
+      { ...backupOptions, includeTables: [name], excludeTables: [name] },
+      name,
+    );
+    expect(args).toContain(`--dbname=dbname='${name}'`);
+    expect(args).toContain(`--table=${name}`);
+    expect(args).toContain(`--exclude-table=${name}`);
+    expect(args).toContain(`--file=${name}`);
+    expect(args).not.toContain(name);
+  });
+
+  it.each(OPTION_LIKE)('pg_restore: database %s quoted, the archive after the end of options', (name) => {
+    const args = pgRestoreArgs(
+      endpoint,
+      name,
+      { ...restoreOptions, extraArgs: ['--single-transaction'] },
+      name,
+    );
+    expect(args.slice(-2)).toEqual(['--', name]);
+    expect(args).toContain(`--dbname=dbname='${name}'`);
+    expect(args.slice(0, -1)).not.toContain(name);
+    expect(args.indexOf('--single-transaction')).toBeLessThan(args.indexOf('--'));
+  });
+
+  it.each(OPTION_LIKE)('psql: database %s in a quoted connection string', (name) => {
+    const args = psqlArgs(endpoint, name, restoreOptions);
+    expect(args).toContain(`--dbname=dbname='${name}'`);
+    expect(args).not.toContain(name);
+  });
+
+  it('libpq tools: a database name is never read as connection settings', () => {
+    // libpq takes a --dbname holding `=` or a URI prefix as a connection string: these would move the connection.
+    expect(pgConnectionArgs(endpoint, 'host=evil.example dbname=shop')).toContain(
+      `--dbname=dbname='host=evil.example dbname=shop'`,
+    );
+    expect(pgConnectionArgs(endpoint, 'postgresql://evil.example/shop')).toContain(
+      `--dbname=dbname='postgresql://evil.example/shop'`,
+    );
+    expect(pgConnectionArgs(endpoint, "it's \\ x")).toContain(`--dbname=dbname='it\\'s \\\\ x'`);
   });
 });
 

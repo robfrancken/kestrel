@@ -4,7 +4,8 @@ import type { ToolEndpoint } from '../tools/secrets';
 
 // mysqldump and mariadb-dump (WP 2.5 item 5): single transaction, routines, triggers, events, no data, include and
 // exclude tables. Against MySQL, GTID_PURGED is left out of the dump. Connection settings and the password are in the option file (tools/secrets.ts), which must be the
-// first argument.
+// first argument. The database and tables follow `--`, where both tools stop reading options, so a name a server chose
+// is never read as one; the user's own extra arguments stay before it.
 
 export function mysqlDumpArgs(
   optionFile: string,
@@ -26,5 +27,5 @@ export function mysqlDumpArgs(
   if (options.schemaOnly) args.push('--no-data');
   if (options.dataOnly) args.push('--no-create-info');
   for (const table of options.excludeTables) args.push(`--ignore-table=${database}.${table}`);
-  return [...args, ...options.extraArgs, database, ...options.includeTables];
+  return [...args, ...options.extraArgs, '--', database, ...options.includeTables];
 }

@@ -48,7 +48,7 @@ Choose **File → Run SQL file…** to run a script of any size. {brand} reads i
 
 ## Back up and restore
 
-Choose **File → Back up…** or **File → Restore…**.
+Choose **File → Back up…** or **File → Restore…**, or right-click a database in the explorer (a schema on PostgreSQL) or a connection in the connection list, which opens it first. In the command palette, "dump" finds **Back up…** and "load dump" finds **Restore…**.
 
 **PostgreSQL** uses `pg_dump`, `pg_restore` and `psql`. **MySQL and MariaDB** use `mysqldump` and `mysql`, or `mariadb-dump` and `mariadb`. These tools need to be installed on your computer:
 
