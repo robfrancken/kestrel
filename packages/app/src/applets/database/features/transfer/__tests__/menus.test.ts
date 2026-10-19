@@ -213,6 +213,20 @@ describe('resultToolbar', () => {
       source: { kind: 'result', resultId: 'result-7' },
     });
   });
+
+  // ROB-123: the query tab says when the result has commits laid over it, so the dialog can say what it leaves out.
+  it('passes on that the result has changes saved since the query ran', async () => {
+    app = await mountTransfer(conn);
+    const m = entry('resultToolbar', 'transfer.export');
+    const args = m.args?.(context({ target: { tabId: 'tab-1', resultId: 'result-9', committed: true } }));
+    expect(args).toEqual({ source: { kind: 'result', resultId: 'result-9' }, committed: true });
+    await app.shell.featureContext.commands.execute('transfer.export', args);
+    expect(useTransferUiStore().dialog).toEqual({
+      kind: 'export',
+      source: { kind: 'result', resultId: 'result-9' },
+      committed: true,
+    });
+  });
 });
 
 describe('app.file', () => {

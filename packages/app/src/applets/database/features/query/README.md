@@ -53,7 +53,7 @@ for the current connection. Without args, `query.openSaved` and `query.openHisto
   results (`results.close`) except pinned ones; closing the tab closes all of them and the session. Sort and the quick
   filter call `results.view` once the result is complete and are disabled while it streams. Copy goes through
   `results.copy`; the selected row goes to the `activeRow` service. `resultToolbar` contributions get
-  `{ ...args, resultId }`.
+  `{ ...args, resultId }`, and their target says `committed` once commits are laid over the result.
 - **Editing results (WP 3.1).** The core marks a result editable when every column comes from one table, that
   table's key is among the columns and the connection isn't read-only (`ResultInfo.editable`), and otherwise says
   why (`notEditableReason`). `editing/use-result-editing.ts` keeps one controller per result: once the result is
@@ -66,8 +66,10 @@ for the current connection. Without args, `query.openSaved` and `query.openHisto
   `executionConfirm` first when the name must be typed). After a commit the returned rows are laid over the result
   (`editing/patched-source.ts`: updated rows replaced, deleted rows hidden, inserted rows appended), since the core's
   stored result never changes; sort and filter are locked while edits are pending or committed rows are shown. The
-  returned rows are windowed, so large values stay previews; the active row of an updated or inserted row says
-  `committed`, and the row detail then doesn't load or save its values from the stored result. A
+  returned rows are windowed, so large values stay previews. Reads of the stored result go through the patched
+  source: the active row's `stored` names the shown view's result and the row that holds the shown values (null for
+  an updated or inserted row, which row detail then doesn't load or save), and Copy maps its ranges the same way,
+  refusing a range with an updated or inserted row ("run the query again"). A
   new run that would close a result with pending edits, and closing the tab, ask to commit, discard or cancel
   (`editing/pending.ts`, `PendingEditsDialog`). Copy as SQL INSERT names the result's table when every column comes
   from one.

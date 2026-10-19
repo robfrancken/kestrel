@@ -50,6 +50,7 @@
       "directory": "Save into folder",
       "start": "Export",
       "ndjson": "NDJSON has no options: one JSON object per line.",
+      "committed": "This exports the rows as they were when the query ran, without the changes you saved since. Run the query again to include them.",
       "csv": {
         "delimiter": "Delimiter",
         "quote": "Quote",

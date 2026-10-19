@@ -375,6 +375,8 @@ function createResultEditing(ctx: FeatureContext, tabId: string, view: ResultVie
         return;
       }
       const rowIndex = active.row;
+      // The stored rows are the shown view's: the result itself, or the one a sort or filter derived from it.
+      const stored = source.value.storedRow(rowIndex);
       service.set({
         source: 'result',
         tabId,
@@ -383,7 +385,7 @@ function createResultEditing(ctx: FeatureContext, tabId: string, view: ResultVie
         rowIndex,
         values,
         editable: canEdit.value && !edits.state.value.deleted.has(rowIndex),
-        committed: source.value.committed(rowIndex),
+        stored: stored === null ? null : { resultId: view.info.value.resultId, row: stored },
         setValue: (columnKey, value) => controller.onEdit({ row: rowIndex, column: columnKey, value }),
         ...(bulk ? { bulk } : {}),
       });

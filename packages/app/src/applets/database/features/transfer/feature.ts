@@ -77,9 +77,12 @@ const tableSource = (c: MenuContext): { source: ExportSource } | undefined => {
     : undefined;
 };
 
-/** The result a result toolbar names, when it names one; otherwise the toolbar adds `resultId` to the args itself. */
-const resultSource = (c: MenuContext): { source: ExportSource } | Record<string, never> =>
-  c.target?.resultId ? { source: { kind: 'result', resultId: c.target.resultId } } : {};
+/** The result a result toolbar names, when it names one; otherwise the toolbar adds `resultId` to the args itself. A
+ *  query result with commits laid over it exports the rows from before them: the dialog says so. */
+const resultSource = (c: MenuContext): { source?: ExportSource; committed?: true } => ({
+  ...(c.target?.resultId ? { source: { kind: 'result' as const, resultId: c.target.resultId } } : {}),
+  ...(c.target?.committed ? { committed: true as const } : {}),
+});
 
 const onConnection = (c: MenuContext): { connectionId: string } | undefined =>
   c['connection.id'] ? { connectionId: c['connection.id'] } : undefined;
@@ -108,11 +111,15 @@ export default defineFeature({
       icon: Download,
       palette: false,
       run: (args) => {
-        const given = args as { source?: ExportSource; resultId?: string } | undefined;
+        const given = args as { source?: ExportSource; resultId?: string; committed?: boolean } | undefined;
         const source: ExportSource | undefined =
           given?.source ?? (given?.resultId ? { kind: 'result', resultId: given.resultId } : undefined);
         if (!source) throw suiteError('INVALID_INPUT', 'Nothing to export was given');
-        useTransferUiStore().open({ kind: 'export', source });
+        useTransferUiStore().open({
+          kind: 'export',
+          source,
+          ...(given?.committed ? { committed: true } : {}),
+        });
       },
     },
     {

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { reactive } from 'vue';
 
 import { confirmingVariants } from '#app/shared/components/__tests__/buttons';
+import catalog from '../locales/en.json';
 import { useJobsStore } from '../stores/jobs';
 import {
   byTestId,
@@ -83,6 +84,22 @@ describe('export dialog: source summary', () => {
   it('names a result', async () => {
     await openExport({ kind: 'result', resultId: 'r1' });
     expect(text('transfer.export.source')).toContain('result');
+    expect(byTestId('transfer.export.committed')).toBeNull();
+  });
+
+  // A query result with commits laid over it exports its stored rows, which are from before the commits (ROB-123).
+  it('warns that a result with changes saved since the query ran exports it without them, and still exports', async () => {
+    app = await mountTransfer(conn);
+    void run(app, 'transfer.export', { source: { kind: 'result', resultId: 'r1' }, committed: true });
+    await waitFor('transfer.export.dialog');
+    expect(text('transfer.export.committed')).toBe(catalog.transfer.export.committed);
+    const calls = watchRequests(app);
+    await type('transfer.export.path', '/tmp/result.csv');
+    await click('transfer.export.start');
+    await settle(20);
+    const [params] = paramsOf(calls, 'transfer.export');
+    expect(params).toMatchObject({ source: { kind: 'result', resultId: 'r1' }, filePath: '/tmp/result.csv' });
+    expect((params as { source: object }).source).toEqual({ kind: 'result', resultId: 'r1' });
   });
 });
 

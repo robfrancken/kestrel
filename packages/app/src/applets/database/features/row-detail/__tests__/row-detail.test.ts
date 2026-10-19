@@ -242,14 +242,71 @@ describe('row detail', () => {
     expect(editor<HTMLTextAreaElement>('name')?.value).toBe(full);
   });
 
-  // A row a commit changed is laid over the stored result, which still holds its old values: results.cell and
-  // results.saveCell would read those, so the panel offers neither and says how to get the full value.
+  // The owner says where the stored result holds the row (`stored`): a query result shows rows one place up after a
+  // delete, and a sort or filter shows a derived result. Load and Save read there, not at the shown position.
+  it('loads and saves the row where the owner says the stored result holds it', async () => {
+    app = await mount();
+    const page = async (name: string) =>
+      app?.shell.core.client.table.page({
+        ref: {
+          connectionId: CONNECTION_IDS.localSqlite,
+          database: 'main',
+          schema: null,
+          name,
+          kind: 'table',
+        },
+        filters: null,
+        sort: [],
+        offset: 0,
+        limit: 5,
+      });
+    const countries = await page('countries');
+    const full = countries?.rows[3]?.[1] as string;
+    expect(full).not.toBe(countries?.rows[2]?.[1]);
+    publish(app, {
+      source: 'result',
+      resultId: 'shown',
+      rowIndex: 2,
+      stored: { resultId: countries?.result.resultId ?? '', row: 3 },
+      columns: [col('code', 'text'), col('name', 'text')],
+      values: [countries?.rows[3]?.[0] ?? null, { $t: 'large', kind: 'text', size: 300_000, preview: 'ab' }],
+    });
+    await openPanel(app);
+    (byTestId('rowDetail.field.name.load') as HTMLElement).click();
+    await settle(50);
+    expect(editor<HTMLTextAreaElement>('name')?.value).toBe(full);
+
+    const images = await page('product_images');
+    const resultId = images?.result.resultId ?? '';
+    const column = images?.result.columns.findIndex((c) => c.name === 'thumbnail') ?? -1;
+    const saveCell = app.shell.core.client.results.saveCell;
+    await saveCell({ resultId, row: 3, column, filePath: '/tmp/row3.bin' });
+    await saveCell({ resultId, row: 2, column, filePath: '/tmp/row2.bin' });
+    const files = app.mock.state.files;
+    expect(files.get('/tmp/row3.bin')).not.toBe(files.get('/tmp/row2.bin'));
+    publish(app, {
+      source: 'result',
+      resultId: 'shown',
+      rowIndex: 2,
+      stored: { resultId, row: 3 },
+      columns: images?.result.columns.map((c) => col(c.name, c.kind)) ?? [],
+      values: images?.rows[3] ?? [],
+    });
+    vi.spyOn(app.shell.featureContext.platform, 'saveFile').mockResolvedValue('/tmp/thumbnail.bin');
+    await settle();
+    (byTestId('rowDetail.field.thumbnail.save') as HTMLElement).click();
+    await settle(50);
+    expect(files.get('/tmp/thumbnail.bin')).toBe(files.get('/tmp/row3.bin'));
+  });
+
+  // A row a commit changed is laid over the stored result, which still holds its old values (`stored: null`):
+  // results.cell and results.saveCell would read those, so the panel offers neither and says how to get them.
   it('offers no Load or Save for a row a commit changed, and says to run the query again', async () => {
     app = await mount();
     publish(app, {
       source: 'result',
       resultId: 'r1',
-      committed: true,
+      stored: null,
       columns: [col('name', 'text'), col('thumbnail', 'binary'), col('code', 'text')],
       values: [
         { $t: 'large', kind: 'text', size: 300_000, preview: 'ab' },

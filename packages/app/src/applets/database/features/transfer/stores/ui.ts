@@ -7,7 +7,8 @@ import type { Failure } from '#app/shared/failure';
 // Which of the feature's dialogs is open. One at a time: each command replaces whatever was showing.
 
 export type TransferDialog =
-  | { kind: 'export'; source: ExportSource }
+  // `committed`: a query result with commits laid over it, whose stored rows are from before them.
+  | { kind: 'export'; source: ExportSource; committed?: boolean }
   | { kind: 'importCsv'; connectionId: string; ref: ObjectRef | null }
   | { kind: 'runSqlFile'; connectionId: string }
   // `database`: the one an explorer node names; else the connection's current database.

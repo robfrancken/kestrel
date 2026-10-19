@@ -34,12 +34,29 @@ export function arrayRows(rows: CellValue[][]): MockRows {
   return { count: () => rows.length, at: (i) => rows[i], stored: () => rows };
 }
 
-/** What a window shows for `value`: text and JSON over 256 KB become `large` previews. */
+/** The hex of the first 64 bytes of `base64`, which is all a binary preview shows. */
+function binaryPreview(base64: string): string {
+  return [...atob(base64.slice(0, 88))]
+    .slice(0, 64)
+    .map((c) => c.charCodeAt(0).toString(16).padStart(2, '0'))
+    .join('');
+}
+
+/** What a window shows for `value`, as the core's windows do: text and JSON over 256 KB become `large` previews, and
+ *  full bytes a `binary` preview of the first 64 (a `large` one over 256 KB). */
 export function windowValue(value: CellValue): CellValue {
   if (typeof value === 'string' && value.length > LARGE_BYTES)
     return { $t: 'large', kind: 'text', size: value.length, preview: value.slice(0, 1000) };
   if (value !== null && typeof value === 'object' && value.$t === 'json' && value.v.length > LARGE_BYTES)
     return { $t: 'large', kind: 'json', size: value.v.length, preview: value.v.slice(0, 1000) };
+  if (value !== null && typeof value === 'object' && value.$t === 'bytes') {
+    const padding = value.base64.endsWith('==') ? 2 : value.base64.endsWith('=') ? 1 : 0;
+    const size = (value.base64.length / 4) * 3 - padding;
+    const hex = binaryPreview(value.base64);
+    return size > LARGE_BYTES
+      ? { $t: 'large', kind: 'binary', size, preview: hex }
+      : { $t: 'binary', size, hex };
+  }
   return value;
 }
 

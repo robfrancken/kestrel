@@ -1,11 +1,12 @@
-import type { CellValue } from '@suite/contracts';
+import type { CellValue, RowRange } from '@suite/contracts';
 import type { RowSource } from '@suite/grid';
 import { computed, shallowRef, type ShallowRef } from 'vue';
 
 // A result's rows as the database has them after commits (WP 3.1 scope item 2). The core's stored result never
 // changes, so committed rows are laid over it here: updated rows replaced with what the database returned, deleted
 // rows hidden, inserted rows appended. Indexes in `apply` are this source's own, as the grid and the staged-edit
-// store see them.
+// store see them. Reads of the stored result (row detail's Load and Save, Copy) go through `storedRow` and
+// `storedRanges`: below a deleted row, a shown row sits one place up from its stored row.
 
 export interface Patch {
   updated: { row: number; values: CellValue[] }[];
@@ -16,8 +17,11 @@ export interface Patch {
 export interface PatchedSource extends RowSource {
   /** True once a commit has been laid over the result. */
   readonly patched: ShallowRef<boolean>;
-  /** True for a row a commit updated or inserted: the stored result still holds its old values, or none. */
-  committed(index: number): boolean;
+  /** The base row that holds shown row `index`'s values; null when none does (a commit updated or inserted it). */
+  storedRow(index: number): number | null;
+  /** Ranges of shown rows as ranges of base rows, split where deleted rows leave gaps; null when one of the rows has
+   *  no base row holding its values. */
+  storedRanges(ranges: readonly RowRange[]): RowRange[] | null;
   apply(patch: Patch): void;
 }
 
@@ -57,10 +61,32 @@ export function createPatchedSource(base: RowSource): PatchedSource {
       const row = toBase(index);
       return updated.get(row) ?? base.getRow(row);
     },
-    committed(index) {
-      if (index < 0) return false;
-      if (index >= baseVisible()) return index - baseVisible() < appended.length;
-      return updated.has(toBase(index));
+    storedRow(index) {
+      if (index < 0 || index >= baseVisible()) return null;
+      const row = toBase(index);
+      return updated.has(row) ? null : row;
+    },
+    storedRanges(ranges) {
+      if (!patched.value) return ranges.map((range) => ({ ...range }));
+      const visible = baseVisible();
+      const gone = new Set(deleted);
+      const out: RowRange[] = [];
+      for (const range of ranges) {
+        if (range.rowEnd <= range.rowStart) continue;
+        // Rows past the base rows are inserted ones.
+        if (range.rowEnd > visible) return null;
+        const first = toBase(range.rowStart);
+        const last = toBase(range.rowEnd - 1);
+        for (const row of updated.keys()) if (row >= first && row <= last && !gone.has(row)) return null;
+        let start = first;
+        for (const row of deleted) {
+          if (row <= first || row >= last) continue;
+          if (row > start) out.push({ ...range, rowStart: start, rowEnd: row });
+          start = row + 1;
+        }
+        out.push({ ...range, rowStart: start, rowEnd: last + 1 });
+      }
+      return out;
     },
     ensureRange(start, end) {
       const last = Math.min(end, baseVisible()) - 1;

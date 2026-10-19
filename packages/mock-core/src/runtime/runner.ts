@@ -206,10 +206,17 @@ function selectFrom(open: OpenConnection, session: SessionState, text: string): 
           source: null,
         };
       });
+  // A result keeps the rows as they were when it ran, as the core's store does: later edits and structure changes
+  // to the table don't move or change them. Generated rows never change, so they stay lazy.
+  const snapshot =
+    relation.rows
+      .stored()
+      ?.slice(start, end)
+      .map((row) => [...row]) ?? null;
   return {
     columns,
     rows: lazyRows(end - start, (i) => {
-      const row = relation.rows.at(start + i) ?? [];
+      const row = (snapshot ? snapshot[i] : relation.rows.at(start + i)) ?? [];
       return picked.map((p) => (p < 0 ? null : (row[p] ?? null)));
     }),
     rowsAffected: null,
