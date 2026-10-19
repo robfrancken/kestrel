@@ -13,9 +13,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { createConnectionManager } from '#core/runtime/connection-manager';
 import { runtimeInternals } from '#core/runtime/internals';
 import { createPromptManager } from '#core/runtime/prompts';
-import { createSafetyGate, engineDialect } from '#core/runtime/safety';
+import { createSafetyGate, engineDialect, summarize } from '#core/runtime/safety';
 import { createSecretBroker } from '#core/runtime/secrets';
-import { STARTUP_MAX_ROWS } from '#core/runtime/startup';
+import { STARTUP_MAX_ROWS, startupRule } from '#core/runtime/startup';
 import { createDriverRegistry } from '#core/server/drivers';
 import type { SafetyGate } from '#core/services';
 import { createMemoryStore } from '#core/store/memory';
@@ -537,5 +537,19 @@ describe('startup SQL: failures', () => {
       message: 'Startup SQL, statement 1: The database driver failed unexpectedly',
     });
     expect(JSON.stringify([failure, env.events.sent, env.logger.lines])).not.toContain('hunter2');
+  });
+});
+
+describe('startup SQL: the rule for a draft (Test connection)', () => {
+  it('refuses a MySQL or MariaDB character set that breaks the escaping of quotes, in words', () => {
+    for (const dialect of ['mysql', 'mariadb'] as const)
+      for (const statement of summarize('SET NAMES gbk', dialect))
+        expect(() => startupRule(dialect)(statement)).toThrow(
+          expect.objectContaining({
+            code: 'READ_ONLY_VIOLATION',
+            message:
+              "Startup SQL can't set a character set that breaks the escaping of quotes (big5, cp932, gb18030, gbk or sjis), or one it can't read as a name",
+          }),
+        );
   });
 });
