@@ -178,6 +178,37 @@ describe('redactEvent', () => {
     expect(events[5]).toMatchObject({ message: 'SQLSTATE[42S02]: no such table', query: { bindings: [1] } });
   });
 
+  it('redacts every binding when the placeholders read differ from them, and bindings for secret JSON keys', () => {
+    const events = redacted([
+      // One placeholder read for two bindings: which value goes where is unknown.
+      query("select * from users where note = 'a?b' and password = ?", ['x', 'hunter2']),
+      query(`select * from users where json_unquote(json_extract(options, '$."api_key"')) = ? and id = ?`, [
+        'k',
+        1,
+      ]),
+      query(`select * from users where "options"->>'api_key' = ?`, ['k'], 'pgsql'),
+      query('select * from users where json_extract(options, \'$."theme"\') in (?, ?)', ['dark', 'light']),
+      exceptionEvent({
+        message: "SQLSTATE[42S22]: (SQL: select * from users where note = 'a?b' and password = 'hunter2')",
+        query: {
+          sql: "select * from users where note = 'a?b' and password = ?",
+          bindings: ['x', 'hunter2'],
+          connection: 'mysql',
+        },
+      }),
+    ]);
+    expect(events.slice(0, 4).map((event) => ('bindings' in event ? event.bindings : null))).toEqual([
+      ['[redacted]', '[redacted]'],
+      ['[redacted]', 1],
+      ['[redacted]'],
+      ['dark', 'light'],
+    ]);
+    expect(events[4]).toMatchObject({
+      message: '[redacted]',
+      query: { bindings: ['[redacted]', '[redacted]'] },
+    });
+  });
+
   it('leaves events without secrets as they are', () => {
     const events: CodeRunEvent[] = [
       { type: 'status', code: 'started', detail: '8.3.0' },

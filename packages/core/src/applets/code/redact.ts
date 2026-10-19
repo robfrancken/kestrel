@@ -84,6 +84,8 @@ function redactBindings(
 ): { bindings: CodeBinding[]; redacted: boolean } {
   if (bindings.length === 0) return { bindings, redacted: false };
   const columns = placeholderColumns(sql, driverDialect(driver));
+  // Placeholders read differently from the bindings: there is no telling which value is which.
+  if (columns.length !== bindings.length) return { bindings: bindings.map(() => REDACTED), redacted: true };
   let redacted = false;
   const out = bindings.map((value, index) => {
     const column = columns[index];
@@ -159,7 +161,30 @@ function columnName(token: Token | undefined): string | null {
   return token?.type === 'identifier' || token?.type === 'keyword' ? token.text : null;
 }
 
-/** `col = ?`, `col like ?`, `set col = ?` and `col in (?, …)`; `t.col` gives `col`. */
+/** How far back a call's text is read, so each placeholder costs a bounded read. */
+const OPERAND_TOKENS = 32;
+
+/**
+ * The compared operand ending at `i`, as text to look for a secret name in: a column's name, a JSON key
+ * (`"options"->>'api_key'`), or a call's whole text (`json_extract(options, '$."api_key"')`).
+ */
+function operandText(tokens: Token[], i: number): string | null {
+  const token = tokens[i];
+  if (token?.type === 'string') return token.text;
+  if (token?.text !== ')') return columnName(token);
+  let depth = 0;
+  let j = i;
+  for (; j >= 0 && i - j < OPERAND_TOKENS; j--) {
+    if (tokens[j]?.text === ')') depth++;
+    else if (tokens[j]?.text === '(' && --depth === 0) break;
+  }
+  return tokens
+    .slice(Math.max(j - 1, 0), i + 1)
+    .map((part) => part.text)
+    .join(' ');
+}
+
+/** `col = ?`, `col like ?`, `set col = ?` and `col in (?, …)`; `t.col` gives `col`; a JSON key or call its text. */
 function comparedColumn(tokens: Token[], at: number): string | null {
   let i = at - 1;
   if (tokens[i]?.text === ',' || tokens[i]?.text === '(') {
@@ -169,7 +194,7 @@ function comparedColumn(tokens: Token[], at: number): string | null {
   } else if (!COMPARISONS.has(word(tokens[i]))) return null;
   i--;
   if (word(tokens[i]) === 'NOT') i--;
-  return columnName(tokens[i]);
+  return operandText(tokens, i);
 }
 
 /**
