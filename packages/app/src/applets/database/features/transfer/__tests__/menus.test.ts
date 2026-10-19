@@ -82,6 +82,63 @@ describe('objectContext', () => {
   });
 });
 
+// Back up… and Restore… where people look for them: the explorer's database node, and the schema node on Postgres,
+// whose database they back up (the dialog takes no schema).
+describe('objectContext: back up and restore', () => {
+  const commands = ['transfer.backup', 'transfer.restore'];
+  const database = (name: string): ObjectRef => ({
+    connectionId: conn,
+    database: name,
+    schema: null,
+    name,
+    kind: 'database',
+  });
+
+  it("offers them on a database node, for that node's database", () => {
+    for (const command of commands) {
+      const m = entry('objectContext', command);
+      const ctx = context({ 'connection.engine': 'mysql', target: { ref: database('shop_archive') } });
+      expect(shown(m, ctx), command).toBe(true);
+      expect(m.args?.(ctx), command).toEqual({ connectionId: conn, database: 'shop_archive' });
+    }
+  });
+
+  it("offers them on a Postgres schema node, for the schema's database", () => {
+    for (const command of commands) {
+      const m = entry('objectContext', command);
+      const ctx = context({ target: { ref: ref('schema', 'public') } });
+      expect(shown(m, ctx), command).toBe(true);
+      expect(m.args?.(ctx), command).toEqual({ connectionId: conn, database: 'shop' });
+    }
+  });
+
+  it('hides them on schemas of other engines, on other objects and without a target', () => {
+    for (const command of commands) {
+      const m = entry('objectContext', command);
+      expect(
+        shown(m, context({ 'connection.engine': 'sqlserver', target: { ref: ref('schema') } })),
+        command,
+      ).toBe(false);
+      for (const kind of ['table', 'view', 'function'] as const)
+        expect(shown(m, context({ target: { ref: ref(kind) } })), `${command} ${kind}`).toBe(false);
+      expect(shown(m, context()), command).toBe(false);
+    }
+  });
+});
+
+describe('connectionContext', () => {
+  it("offers Back up… and Restore… on a connection list row, for the row's connection", () => {
+    for (const command of ['transfer.backup', 'transfer.restore']) {
+      const m = entry('connectionContext', command);
+      // The list shows while no connection is open in the window.
+      const ctx = context({ 'connection.id': null, target: { connectionId: CONNECTION_IDS.stagingShop } });
+      expect(shown(m, ctx), command).toBe(true);
+      expect(m.args?.(ctx), command).toEqual({ connectionId: CONNECTION_IDS.stagingShop });
+      expect(shown(m, context({ 'connection.id': null })), command).toBe(false);
+    }
+  });
+});
+
 describe('objectContext with several objects selected', () => {
   it('offers Export… for several tables and views, with a tables source', () => {
     const m = entry('objectContext', 'transfer.export', true);

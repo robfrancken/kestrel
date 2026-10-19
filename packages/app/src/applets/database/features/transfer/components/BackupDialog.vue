@@ -37,7 +37,7 @@ const ctx = useShell();
 const { t } = useI18n();
 
 const target = computed(() =>
-  ui.dialog?.kind === 'backup' ? connectionTarget(ui.dialog.connectionId) : null,
+  ui.dialog?.kind === 'backup' ? connectionTarget(ui.dialog.connectionId, ui.dialog.database) : null,
 );
 const engine = computed(() => target.value?.engine ?? null);
 const tools = useTools(ctx, () => target.value?.connectionId ?? null);
