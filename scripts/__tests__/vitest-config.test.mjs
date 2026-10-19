@@ -14,7 +14,8 @@ const projects = (await import(configUrl)).default.test?.projects ?? [];
  */
 describe('vitest.config.ts keeps Docker-dependent tests out of `pnpm test`', () => {
   const inline = projects.filter(
-    (project) => typeof project === 'object' && project !== null && project.test?.root?.startsWith('packages/'),
+    (project) =>
+      typeof project === 'object' && project !== null && project.test?.root?.startsWith('packages/'),
   );
 
   it('gives every folder in packages/ a project', () => {

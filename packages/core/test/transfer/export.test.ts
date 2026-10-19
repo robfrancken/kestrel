@@ -379,11 +379,15 @@ describe('startExport sources', () => {
         connectionId: 'conn-1',
         sessionKey: `job:${jobId}`,
         origin: 'app',
-        statements: [expect.objectContaining({ sql: expect.stringMatching(/^SELECT .* FROM "people"/) })],
+        statements: [
+          expect.objectContaining({ sql: expect.stringMatching(/^SELECT .* FROM "people"/) as string }),
+        ],
       }),
       expect.objectContaining({
         sessionKey: `job:${jobId}`,
-        statements: [expect.objectContaining({ sql: expect.stringMatching(/^SELECT .* FROM "pets"/) })],
+        statements: [
+          expect.objectContaining({ sql: expect.stringMatching(/^SELECT .* FROM "pets"/) as string }),
+        ],
       }),
     ]);
   });
