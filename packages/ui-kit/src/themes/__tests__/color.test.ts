@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { contrastRatio, over, parseColor, toHex, toOklch, type Rgba } from '../color';
+import { contrastRatio, mix, over, parseColor, toHex, toOklch, type Rgba } from '../color';
 
 const parse = (value: string): Rgba => {
   const color = parseColor(value);
@@ -68,6 +68,26 @@ describe('over', () => {
     const composite = over(parse('oklch(1 0 0 / 10%)'), parse('#0a0a0a'));
     expect(composite.a).toBe(1);
     expectNear(composite, '#232323');
+  });
+});
+
+describe('mix', () => {
+  // Reference values are what Chromium paints for the same color-mix(in oklab, …).
+  it('mixes in OKLab as color-mix(in oklab, …) does', () => {
+    expectNear(mix(parse('#ffffff'), parse('#000000'), 0.5), '#636363');
+    expectNear(mix(parse('#dc2626'), parse('#f4f4f5'), 0.3), '#f5beb8');
+    expectNear(mix(parse('#fbbf24'), parse('#0b0b0c'), 0.32), '#4d3d1e');
+  });
+
+  it('gives either colour at 100 % and 0 %', () => {
+    expectNear(mix(parse('#dc2626'), parse('#f4f4f5'), 1), '#dc2626');
+    expectNear(mix(parse('#dc2626'), parse('#f4f4f5'), 0), '#f4f4f5');
+  });
+
+  it('interpolates alpha and premultiplies the channels by it', () => {
+    const half = mix(parse('#ff000080'), parse('#0000ff00'), 0.5);
+    expect(half.a).toBeCloseTo(0.25, 2);
+    expectNear(half, '#ff0000');
   });
 });
 

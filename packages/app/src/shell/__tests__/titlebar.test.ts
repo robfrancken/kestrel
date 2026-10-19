@@ -5,7 +5,7 @@ import { byTestId, CONNECTION_IDS, mountTestApp, openConnection, settle, type Te
 
 // Suite integration §5.1 and design language D3 (§3 items 1 and 5): the title bar is always shown, with the pickers
 // left, a breadcrumb in the centre and the search field right; it is the macOS drag region in place of the old strips.
-// The environment cue draws a hairline across the window and a wash behind the bar for production and staging. The
+// The environment cue draws a solid line across the window and tints the whole bar for production and staging. The
 // accent (the macOS frame tint and the connection dot) still follows the active Project environment unless a
 // connection is active.
 
@@ -96,12 +96,16 @@ describe('title bar', () => {
 });
 
 describe('environment cue', () => {
-  const hairline = (): HTMLElement | null => byTestId('shell.envCue.hairline');
-  const wash = (): string => byTestId('shell.titlebar')?.style.backgroundImage ?? '';
+  const line = (): HTMLElement | null => byTestId('shell.envCue.hairline');
+  const bar = (): HTMLElement | null => byTestId('shell.titlebar');
+  /** The colour the title bar is tinted in ([data-env-tint] in the ui-kit's styles.css); null when it isn't. */
+  const tint = (): string | null =>
+    bar()?.hasAttribute('data-env-tint') ? (bar()?.style.getPropertyValue('--env-tint-color') ?? '') : null;
 
-  it('draws the hairline and the wash for production, red whatever the colour, and drops them for local', async () => {
+  it('draws the top line and tints the bar for production, red whatever the colour, and drops both for local', async () => {
     app = await mountTestApp();
-    expect(hairline()).toBeNull();
+    expect(line()).toBeNull();
+    expect(tint()).toBeNull();
     // The SQLite fixture opens without prompts; saved as production with a green colour of its own.
     const config = await app.shell.core.client.connections.get({ id: CONNECTION_IDS.localSqlite });
     const save = async (fields: Partial<typeof config>): Promise<void> => {
@@ -112,11 +116,16 @@ describe('environment cue', () => {
     };
     await save({ environment: 'production', color: '#16a34a' });
     await openConnection(app, CONNECTION_IDS.localSqlite);
-    expect(hairline()?.style.backgroundImage).toContain('var(--env-production) 22%');
-    expect(wash()).toContain('var(--env-production-soft)');
+    expect(line()?.style.backgroundColor).toBe('var(--env-production)');
+    expect(line()?.style.backgroundImage).toBe('');
+    expect(tint()).toBe('var(--env-production)');
+    await save({ environment: 'staging', color: '#7c3aed' });
+    expect(line()?.style.backgroundColor).toMatch(/#7c3aed|rgb\(124, 58, 237\)/);
+    expect(tint()).toMatch(/#7c3aed|rgb\(124, 58, 237\)/);
     await save({ environment: 'local', color: null });
-    expect(hairline()).toBeNull();
-    expect(wash()).toBe('');
+    expect(line()).toBeNull();
+    expect(tint()).toBeNull();
+    expect(bar()?.getAttribute('style') ?? '').not.toContain('--env-tint-color');
   });
 
   it("uses the Project environment's cue without a connection", async () => {
@@ -124,8 +133,8 @@ describe('environment cue', () => {
     app.shell.workspace.environmentTag = 'staging';
     app.shell.workspace.scopeLabel = 'shop · Staging';
     await settle();
-    expect(hairline()?.style.backgroundImage).toContain('var(--env-staging) 22%');
-    expect(wash()).toContain('var(--env-staging-soft)');
+    expect(line()?.style.backgroundColor).toBe('var(--env-staging)');
+    expect(tint()).toBe('var(--env-staging)');
   });
 });
 

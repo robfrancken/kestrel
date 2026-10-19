@@ -12,7 +12,8 @@ import { useWorkspaceStore } from '../stores/workspace';
 
 // Design language §3 item 5, D3 Review Focus 1: the window's effective environment (the active connection's, else
 // the active Project environment's) and how loud its cue is. Production is always red; otherwise the connection's
-// own colour wins for the hairline and the wash; the pill always uses the tag's tokens.
+// own colour wins for the top line and the title bar's tint; the quiet tags have neither; the pill always uses the
+// tag's tokens.
 
 const NAMES = {
   local: 'Local',
@@ -32,7 +33,7 @@ describe('environmentCue', () => {
     expect(environmentCue({ connection: null, environmentTag: null, scopeLabel: null }, t)).toBeNull();
   });
 
-  it('keeps production red whatever the connection colour, with the production wash', () => {
+  it('keeps production red whatever the connection colour', () => {
     const cue = environmentCue(
       {
         connection: connection({ name: 'shop-prod', environment: 'production', color: '#16a34a' }),
@@ -46,11 +47,10 @@ describe('environmentCue', () => {
       label: 'shop-prod · Production',
       loud: true,
       color: 'var(--env-production)',
-      wash: 'var(--env-production-soft)',
     });
   });
 
-  it("uses a staging connection's own colour for the hairline and a 12 % mix of it for the wash", () => {
+  it("uses a staging connection's own colour for the top line and the tint", () => {
     const cue = environmentCue(
       {
         connection: connection({ name: 'violet', environment: 'staging', color: '#7c3aed' }),
@@ -63,7 +63,6 @@ describe('environmentCue', () => {
       tag: 'staging',
       loud: true,
       color: '#7c3aed',
-      wash: 'color-mix(in oklab, #7c3aed 12%, transparent)',
     });
   });
 
@@ -76,20 +75,23 @@ describe('environmentCue', () => {
       },
       t,
     );
-    expect(cue).toMatchObject({ color: 'var(--env-staging)', wash: 'var(--env-staging-soft)' });
+    expect(cue).toMatchObject({ color: 'var(--env-staging)' });
   });
 
-  it.each(['local', 'development', 'testing'] as const)('keeps %s quiet: the neutral pill only', (tag) => {
-    const cue = environmentCue(
-      {
-        connection: connection({ name: 'db', environment: tag, color: '#7c3aed' }),
-        environmentTag: null,
-        scopeLabel: null,
-      },
-      t,
-    );
-    expect(cue).toMatchObject({ tag, loud: false, label: `db · ${NAMES[tag]}` });
-  });
+  it.each(['local', 'development', 'testing'] as const)(
+    'keeps %s quiet: the neutral pill only, no colour',
+    (tag) => {
+      const cue = environmentCue(
+        {
+          connection: connection({ name: 'db', environment: tag, color: '#7c3aed' }),
+          environmentTag: null,
+          scopeLabel: null,
+        },
+        t,
+      );
+      expect(cue).toEqual<EnvironmentCue>({ tag, loud: false, label: `db · ${NAMES[tag]}`, color: null });
+    },
+  );
 
   it("takes the Project environment's tag and label without a connection, and the connection wins", () => {
     const project = { connection: null, environmentTag: 'staging' as const, scopeLabel: 'shop · Staging' };
@@ -98,13 +100,13 @@ describe('environmentCue', () => {
       label: 'shop · Staging',
       loud: true,
       color: 'var(--env-staging)',
-      wash: 'var(--env-staging-soft)',
     });
     const local = connection({ name: 'local.sqlite', environment: 'local', color: null });
     expect(environmentCue({ ...project, connection: local }, t)).toMatchObject({
       tag: 'local',
       label: 'local.sqlite · Local',
       loud: false,
+      color: null,
     });
   });
 
