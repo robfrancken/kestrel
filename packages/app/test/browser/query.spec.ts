@@ -3,9 +3,9 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { cpus, loadavg } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
-import { leaveHome, type MockApp, startMockApp } from './_harness';
+import { leaveHome, type MockApp, test } from './_harness';
 
 // WP 2.3a in Chromium against the mock core: streaming a 1,000,000-row result with a live count and cancel, and no
 // long main-thread task while it streams (acceptance criterion 2, a preview of PERF-7). No connections UI exists
@@ -22,11 +22,8 @@ const resultsDir = fileURLToPath(new URL('../../../../test-results/query/', impo
 test.describe.configure({ timeout: 120_000 });
 
 let app: MockApp;
-test.beforeAll(async () => {
-  app = await startMockApp();
-});
-test.afterAll(async () => {
-  await app.close();
+test.beforeAll(({ mockApp }) => {
+  app = mockApp;
 });
 
 type TestWindow = Window & {
@@ -122,67 +119,70 @@ function machineBusy(): boolean {
   return (loadavg()[0] ?? 0) > cpus().length && process.env['QUERY_PERF_STRICT'] !== '1';
 }
 
-test('streams 1,000,000 rows with a live count, stays responsive, and cancel stops a stream', async ({
-  page,
-}) => {
-  // The first test of the file also waits for Vite to optimise dependencies; on a busy machine streaming a million
-  // mock rows alone can take minutes (the perf assertions below are relaxed there too).
-  test.setTimeout(machineBusy() ? 600_000 : 240_000);
-  const errors: string[] = [];
-  await openTestApp(page, errors, 'huge');
-  await openConnection(page, IDS.localSqlite);
-  await newQuery(page, '-- mock:rows=1000000\nSELECT * FROM generated;');
+// @perf: it measures main-thread long tasks while a million rows stream, so it runs alone (README.md).
+test(
+  'streams 1,000,000 rows with a live count, stays responsive, and cancel stops a stream',
+  { tag: '@perf' },
+  async ({ page }) => {
+    // The first test of the file also waits for Vite to optimise dependencies; on a busy machine streaming a million
+    // mock rows alone can take minutes (the perf assertions below are relaxed there too).
+    test.setTimeout(machineBusy() ? 600_000 : 240_000);
+    const errors: string[] = [];
+    await openTestApp(page, errors, 'huge');
+    await openConnection(page, IDS.localSqlite);
+    await newQuery(page, '-- mock:rows=1000000\nSELECT * FROM generated;');
 
-  // The live counts are recorded in the page, not polled from the test: the stream lasts about a second, and a poll
-  // that found the count and then read it could wait for it until the test timeout once the stream had finished
-  // (issue #97: the gap between the two calls grows on a busy machine).
-  await page.evaluate(() => {
-    const w = window as unknown as TestWindow;
-    w.__longTasks = [];
-    new PerformanceObserver((list) => {
-      for (const entry of list.getEntries()) w.__longTasks?.push(entry.duration);
-    }).observe({ type: 'longtask', buffered: false });
-    w.__liveCounts = [];
-    new MutationObserver(() => {
-      const text = document.querySelector('[data-testid="query.results.progress"]')?.textContent?.trim();
-      if (text && w.__liveCounts?.at(-1) !== text) w.__liveCounts?.push(text);
-    }).observe(document.body, { subtree: true, childList: true, characterData: true });
-  });
+    // The live counts are recorded in the page, not polled from the test: the stream lasts about a second, and a poll
+    // that found the count and then read it could wait for it until the test timeout once the stream had finished
+    // (issue #97: the gap between the two calls grows on a busy machine).
+    await page.evaluate(() => {
+      const w = window as unknown as TestWindow;
+      w.__longTasks = [];
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) w.__longTasks?.push(entry.duration);
+      }).observe({ type: 'longtask', buffered: false });
+      w.__liveCounts = [];
+      new MutationObserver(() => {
+        const text = document.querySelector('[data-testid="query.results.progress"]')?.textContent?.trim();
+        if (text && w.__liveCounts?.at(-1) !== text) w.__liveCounts?.push(text);
+      }).observe(document.body, { subtree: true, childList: true, characterData: true });
+    });
 
-  // Run from the keyboard (Run all, so the mock sees its -- mock:rows comment); the count goes up while it streams.
-  await focusEditorAt(page, 'end');
-  const started = Date.now();
-  await page.keyboard.press('ControlOrMeta+Shift+Enter');
-  await expect(page.getByTestId('query.results.summary')).toContainText('Finished', { timeout: 60_000 });
-  const streamMs = Date.now() - started;
-  const counts = new Set(await page.evaluate(() => (window as unknown as TestWindow).__liveCounts ?? []));
-  await expect(page.locator('[data-testid$=".count"]').first()).toContainText('1,000,000 rows');
-  expect(counts.size).toBeGreaterThan(2);
-  // The grid shows rows while and after streaming.
-  await expect(page.getByTestId('grid.cell').first()).toBeVisible();
-  const longTasks = await page.evaluate(() => (window as unknown as TestWindow).__longTasks ?? []);
+    // Run from the keyboard (Run all, so the mock sees its -- mock:rows comment); the count goes up while it streams.
+    await focusEditorAt(page, 'end');
+    const started = Date.now();
+    await page.keyboard.press('ControlOrMeta+Shift+Enter');
+    await expect(page.getByTestId('query.results.summary')).toContainText('Finished', { timeout: 60_000 });
+    const streamMs = Date.now() - started;
+    const counts = new Set(await page.evaluate(() => (window as unknown as TestWindow).__liveCounts ?? []));
+    await expect(page.locator('[data-testid$=".count"]').first()).toContainText('1,000,000 rows');
+    expect(counts.size).toBeGreaterThan(2);
+    // The grid shows rows while and after streaming.
+    await expect(page.getByTestId('grid.cell').first()).toBeVisible();
+    const longTasks = await page.evaluate(() => (window as unknown as TestWindow).__longTasks ?? []);
 
-  // Cancel mid-stream with the shortcut.
-  await focusEditorAt(page, 'end');
-  await page.keyboard.press('ControlOrMeta+Shift+Enter');
-  await expect(page.getByTestId('query.results.progress')).toContainText('rows');
-  await page.keyboard.press('ControlOrMeta+.');
-  await expect(page.getByTestId('query.results.summary')).toContainText('Cancelled');
-  const cancelledCount = await page.locator('[data-testid$=".count"]').first().innerText();
-  expect(cancelledCount).not.toContain('1,000,000');
+    // Cancel mid-stream with the shortcut.
+    await focusEditorAt(page, 'end');
+    await page.keyboard.press('ControlOrMeta+Shift+Enter');
+    await expect(page.getByTestId('query.results.progress')).toContainText('rows');
+    await page.keyboard.press('ControlOrMeta+.');
+    await expect(page.getByTestId('query.results.summary')).toContainText('Cancelled');
+    const cancelledCount = await page.locator('[data-testid$=".count"]').first().innerText();
+    expect(cancelledCount).not.toContain('1,000,000');
 
-  mkdirSync(resultsDir, { recursive: true });
-  writeFileSync(
-    `${resultsDir}streaming.json`,
-    JSON.stringify(
-      { rows: 1_000_000, streamMs, liveCounts: counts.size, longTasksMs: longTasks, loadavg: loadavg()[0] },
-      null,
-      2,
-    ),
-  );
-  if (!machineBusy()) expect(Math.max(0, ...longTasks)).toBeLessThanOrEqual(50);
-  expect(errors).toEqual([]);
-});
+    mkdirSync(resultsDir, { recursive: true });
+    writeFileSync(
+      `${resultsDir}streaming.json`,
+      JSON.stringify(
+        { rows: 1_000_000, streamMs, liveCounts: counts.size, longTasksMs: longTasks, loadavg: loadavg()[0] },
+        null,
+        2,
+      ),
+    );
+    if (!machineBusy()) expect(Math.max(0, ...longTasks)).toBeLessThanOrEqual(50);
+    expect(errors).toEqual([]);
+  },
+);
 
 const setTheme = (page: Page, theme: 'light' | 'dark'): Promise<void> =>
   page.evaluate(

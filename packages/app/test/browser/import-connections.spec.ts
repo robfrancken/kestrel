@@ -1,15 +1,12 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
-import { openApp, runFromPalette, startMockApp, type MockApp } from './_harness';
+import { openApp, runFromPalette, test, type MockApp } from './_harness';
 
 // WP 2.8 acceptance criteria 4 and 6: the import wizard end to end in mock mode, keyboard only, with screenshots.
 
 let app: MockApp;
-test.beforeAll(async () => {
-  app = await startMockApp();
-});
-test.afterAll(async () => {
-  await app.close();
+test.beforeAll(({ mockApp }) => {
+  app = mockApp;
 });
 
 /** Presses Tab until the element is focused, proving it can be reached from the keyboard. */

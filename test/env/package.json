@@ -12,6 +12,8 @@
     "status": "node scripts/status.mjs",
     "check": "node scripts/check.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run --root ../.. --project @suite/test-env",
     "swap-host-key": "node scripts/swap-host-key.mjs"
   },
   "dependencies": {

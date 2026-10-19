@@ -1,6 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
-import { openApp, startMockApp, type MockApp } from '../_harness';
+import { openApp, test, type MockApp } from '../_harness';
 import { openByKeyboard } from './keyboard';
 
 // 1.0 audit SR-1, SR-2 and A11Y-14, checked on the accessibility tree: tree items and column headers are named by
@@ -9,11 +9,8 @@ import { openByKeyboard } from './keyboard';
 test.describe.configure({ timeout: 150_000 });
 
 let app: MockApp;
-test.beforeAll(async () => {
-  app = await startMockApp();
-});
-test.afterAll(async () => {
-  await app.close();
+test.beforeAll(({ mockApp }) => {
+  app = mockApp;
 });
 
 const PROD_EU = '0191f0a0-0000-7000-8000-000000000001';

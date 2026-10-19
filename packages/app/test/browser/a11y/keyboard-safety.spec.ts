@@ -1,16 +1,13 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 
-import { openApp, startMockApp, type MockApp } from '../_harness';
+import { openApp, test, type MockApp } from '../_harness';
 import { activate, openByKeyboard, palette, tabTo } from './keyboard';
 
 test.describe.configure({ timeout: 150_000 });
 
 let app: MockApp;
-test.beforeAll(async () => {
-  app = await startMockApp();
-});
-test.afterAll(async () => {
-  await app.close();
+test.beforeAll(({ mockApp }) => {
+  app = mockApp;
 });
 
 // WP 3.6 Task 2, safety (SAFE-*): a write on production asks for confirmation; answer it with the keyboard alone.

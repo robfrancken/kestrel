@@ -1,19 +1,16 @@
 import { readFile } from 'node:fs/promises';
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
-import { openApp, openPalette, runFromPalette, startMockApp, type MockApp } from './_harness';
+import { openApp, openPalette, runFromPalette, test, type MockApp } from './_harness';
 
 // WP 2.7 browser flows: open with Mod+, search, change and reset settings, rebind a command and see it in the
 // palette, toggle the theme live, export and re-import, and a keyboard-only walkthrough. Light and dark screenshots
 // go to test-results/.
 
 let app: MockApp;
-test.beforeAll(async () => {
-  app = await startMockApp();
-});
-test.afterAll(async () => {
-  await app.close();
+test.beforeAll(({ mockApp }) => {
+  app = mockApp;
 });
 
 async function openSettings(page: Page): Promise<void> {
