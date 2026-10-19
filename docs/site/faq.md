@@ -41,11 +41,11 @@ On Linux without a keyring, secrets could only be obfuscated, not truly encrypte
 
 ## Can I share my connections?
 
-Yes. Export connections to a file and import it on another computer or give it to a colleague. Exported files never contain passwords or passphrases. You can also [import connections from other apps](./migrate/tableplus.md).
+Yes. Export connections to a file and import it on another computer or give it to a colleague. Exported files never contain passwords or passphrases. You can also [import connections from other apps](./database/migrate/tableplus.md).
 
 ## How does {brand} keep production safe?
 
-Each connection has an environment, and production connections ask before anything that changes data. A destructive statement on production also asks you to type the connection's name, and a connection can be made fully read-only. Every change made from the grid or structure editor shows its exact SQL before it runs. [Safety](./guide/safety.md) has the details.
+Everything you act on has an environment, and the closer it is to production, the more {brand} asks before a risky action, in every applet: [the safety ladder](./guide/safety.md) sets how careful it is for each environment and kind of action, and a team can make it stricter for its Projects in the project file. In {applet.database}, production connections ask before anything that changes data, a destructive statement on production asks you to type the connection's name, and a connection can be made fully read-only. Every change made from the grid or structure editor shows its exact SQL before it runs. [Safe mode](./database/safety.md) has the details. Production is always marked in red, in the title bar and the status bar.
 
 ## How secure is the app itself?
 
@@ -59,7 +59,7 @@ Found a security problem? Please report it privately, as the project's `SECURITY
 
 ## Where is my data stored?
 
-{brand} keeps your connections, groups, query history, saved queries, drafts, settings and encrypted secrets in one folder:
+{brand} keeps your connections, groups, query history, saved queries, drafts, Projects and their timelines, servers, settings and encrypted secrets in one folder:
 
 | System  | Folder                                              |
 | ------- | --------------------------------------------------- |
@@ -69,15 +69,16 @@ Found a security problem? Please report it privately, as the project's `SECURITY
 
 Inside it:
 
-- a SQLite database (a `.db` file) holds your connections, history, saved queries, settings and encrypted secrets;
+- a SQLite database (a `.db` file) holds your connections, history, saved queries, Projects, servers, settings and encrypted secrets;
 - `logs/` holds the log files (**Settings → Privacy and diagnostics → Open logs folder** opens it);
+- `themes/` holds your [custom themes](./guide/settings.md#custom-themes);
 - `windows.json` remembers your windows' size and position.
 
 Large query results may be written temporarily to your system's temp folder while you work; they're deleted when {brand} quits.
 
 ## Can I move my settings to another computer?
 
-Yes. Use **Export settings** and **Import settings** in Settings, and export your connections from the welcome screen. Saved passwords don't travel; you'll be asked for them the first time you connect.
+Yes. Use **Export settings** and **Import settings** in [Settings](./guide/settings.md), and export your connections from {applet.database}'s start page (**More actions → Export connections…**). Saved passwords don't travel; you'll be asked for them the first time you connect. A Project's environments travel with its repository if you [save its project file](./guide/projects.md#the-project-file); open the folder as a Project on the other computer and link your connections again.
 
 ## Does {brand} change my other apps' files when I import from them?
 

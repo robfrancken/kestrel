@@ -20,12 +20,12 @@ What every applet shares: one window, one design language, Projects and the safe
 **Done**
 
 - **App shell and title bar:** one window with an applet rail, tabs that come back after a restart, and a title bar that shows where you are.
-- **Command palette:** every command in one place, with shortcuts for each platform. [Guide](docs/site/guide/navigation.md#the-command-palette)
+- **Command palette:** every command in one place, with shortcuts for each platform. [Guide](docs/site/guide/command-palette.md#the-command-palette)
 - **Design language:** the foundations, the shell and a pass over every applet in one visual language.
 - **Themes:** thirteen built-in themes on the design language's colour scale, plus custom themes and import from VS Code. [Guide](docs/site/guide/settings.md#appearance)
-- **Projects and environments:** a Project links a folder to its databases and servers per environment, with a Project picker and an environment picker in the title bar, and keeps a timeline of what happened on its protected environments. [Guide](docs/site/guide/safety.md#the-project-timeline)
-- **Servers:** SSH servers saved once and shared by every applet. [Guide](docs/site/guide/home.md)
-- **The safety ladder:** a rung for each kind of risky action (write, destructive, running code, deploy, provision), set per environment, with team floors from a Project's file. [Guide](docs/site/guide/safety.md#the-safety-ladder-every-applet-every-risky-action)
+- **Projects and environments:** a Project links a folder to its databases and servers per environment, with a Project picker and an environment picker in the title bar, and keeps a timeline of what happened on its protected environments. [Guide](docs/site/guide/projects.md#the-project-timeline)
+- **Servers:** SSH servers saved once and shared by every applet. [Guide](docs/site/guide/servers.md)
+- **The safety ladder:** a rung for each kind of risky action (write, destructive, running code, deploy, provision), set per environment, with team floors from a Project's file. [Guide](docs/site/guide/safety.md)
 - **Home:** your Projects, databases, servers and recent activity in one place. [Guide](docs/site/guide/home.md)
 - **The egress ledger and offline guarantees:** Kestrel connects only to hosts you configured or asked for, never to a service run by the project, and lists every host it reached in **Settings → Network**. [Guide](docs/site/guide/settings.md#network)
 - **Startup safety:** the safety rules are in force from the moment the app starts.
@@ -41,16 +41,16 @@ A fast, safe desktop client for PostgreSQL, MySQL, MariaDB and SQLite, built to 
 
 ### 1.0: Done, release pending
 
-- **Connections:** PostgreSQL, MySQL and MariaDB, and SQLite; SSH through one or more hops with host-key trust; TLS. [Guide](docs/site/guide/connections-and-ssh.md)
-- **The explorer and Open Anything:** the object tree, and a fuzzy search for any object, saved query or connection by name. [Guide](docs/site/guide/navigation.md)
-- **The data grid:** virtualised to millions of rows, with editing and copy and paste. [Guide](docs/site/guide/data-grid.md)
-- **The table browser:** pages, row counts, sorting and filters. [Guide](docs/site/guide/data-grid.md#open-a-table)
-- **The SQL editor and query workspace:** autocompletion from your schema, history, saved queries and streaming results. [Guide](docs/site/guide/sql-editor.md)
-- **The structure editor:** tables, columns, indexes and foreign keys, with a preview of the DDL. [Guide](docs/site/guide/structure.md)
-- **Import, export, backup and restore.** [Guide](docs/site/guide/import-export-backup.md)
-- **Safe mode and environment tags.** [Guide](docs/site/guide/safety.md)
+- **Connections:** PostgreSQL, MySQL and MariaDB, and SQLite; SSH through one or more hops with host-key trust; TLS. [Guide](docs/site/database/connections.md)
+- **The explorer and Open Anything:** the object tree, and a fuzzy search for any object, saved query or connection by name. [Guide](docs/site/database/navigation.md)
+- **The data grid:** virtualised to millions of rows, with editing and copy and paste. [Guide](docs/site/database/data-grid.md)
+- **The table browser:** pages, row counts, sorting and filters. [Guide](docs/site/database/data-grid.md#open-a-table)
+- **The SQL editor and query workspace:** autocompletion from your schema, history, saved queries and streaming results. [Guide](docs/site/database/sql-editor.md)
+- **The structure editor:** tables, columns, indexes and foreign keys, with a preview of the DDL. [Guide](docs/site/database/structure.md)
+- **Import, export, backup and restore.** [Guide](docs/site/database/import-export-backup.md)
+- **Safe mode and environment tags.** [Guide](docs/site/database/safety.md)
 - **Settings.** [Guide](docs/site/guide/settings.md)
-- **Import from other tools:** TablePlus, DBeaver, Beekeeper Studio and Sequel Ace. [Guide](docs/site/migrate/tableplus.md)
+- **Import from other tools:** TablePlus, DBeaver, Beekeeper Studio and Sequel Ace. [Guide](docs/site/database/migrate/tableplus.md)
 - **Performance budgets,** checked by automated tests.
 - **An accessibility and polish audit.** [Report](docs/audits/1.0.md)
 
@@ -58,11 +58,11 @@ A fast, safe desktop client for PostgreSQL, MySQL, MariaDB and SQLite, built to 
 
 **Done**
 
-- **Foreign-key picker:** choose a referenced row instead of typing its key. [Guide](docs/site/guide/data-grid.md#pick-a-value)
-- **Bulk edit:** edit several rows together. [Guide](docs/site/guide/data-grid.md#edit-several-rows)
-- **Vim mode** in the SQL editor. [Guide](docs/site/guide/sql-editor.md#vim-mode)
-- **Startup SQL and pre-connect commands.** [Guide](docs/site/guide/connections-and-ssh.md#startup-sql)
-- **SQL files on disk:** open, edit and save `.sql` files. [Guide](docs/site/guide/sql-editor.md#sql-files)
+- **Foreign-key picker:** choose a referenced row instead of typing its key. [Guide](docs/site/database/data-grid.md#pick-a-value)
+- **Bulk edit:** edit several rows together. [Guide](docs/site/database/data-grid.md#edit-several-rows)
+- **Vim mode** in the SQL editor. [Guide](docs/site/database/sql-editor.md#vim-mode)
+- **Startup SQL and pre-connect commands.** [Guide](docs/site/database/connections.md#startup-sql)
+- **SQL files on disk:** open, edit and save `.sql` files. [Guide](docs/site/database/sql-files.md)
 - **A new start page.**
 
 **In progress**
@@ -90,11 +90,11 @@ Run PHP against your own projects, locally, in a container or on a server, and s
 
 **Done**
 
-- **Scratchpads,** personal or shared through the Project's repository.
-- **Run against** a local folder, a Docker or Laravel Sail container, or a server over SSH.
-- **Results** as a value tree, with Dumps, Output and Queries.
+- **Scratchpads,** personal or shared through the Project's repository. [Guide](docs/site/code/scratchpads.md)
+- **Run against** a local folder, a Docker or Laravel Sail container, or a server over SSH. [Guide](docs/site/code/targets.md)
+- **Results** as a value tree, with Dumps, Output and Queries. [Guide](docs/site/code/runs.md)
 - **Laravel support:** the app boots before your code runs, with its class aliases.
-- **Run history.**
+- **Run history.** [Guide](docs/site/code/runs.md#run-history)
 
 **In progress**
 

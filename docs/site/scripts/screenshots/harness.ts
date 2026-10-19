@@ -1,0 +1,122 @@
+import type { Page } from 'playwright';
+
+// What every screenshot scene shares: the Scene shape and the steps several scenes take. A section's scenes live in
+// their own file beside this one (suite.ts, connect.ts, data.ts, code.ts); ../screenshots.ts runs them.
+
+export interface Scene {
+  /** The files written: public/screenshots/<name>-light.png and <name>-dark.png. */
+  name: string;
+  /** The mock core's fixture set (`?scenario=`, packages/mock-core/src/fixtures/scenarios.ts); `default` if unset. */
+  scenario?: string;
+  /** Settings to start with, over the defaults (the mock keeps them in localStorage). */
+  settings?: Record<string, unknown>;
+  /** Start on Home, where the app opens; otherwise the scene starts in the database applet. */
+  home?: boolean;
+  /**
+   * Let Date run on from the start time instead of staying there, for a scene that needs the clock to move: the object
+   * tree's menu doesn't open while Date stands still, and code.ts steps a paused clock through each run. Keep times
+   * out of the frame, or pin them as code.ts does.
+   */
+  liveClock?: boolean;
+  /** Keep only this part of the 1280 × 800 window. */
+  clip?: { x: number; y: number; width: number; height: number };
+  /** Sets up the screen from the app as it opens. */
+  run(page: Page): Promise<void>;
+}
+
+// Fixture ids (packages/mock-core/src/fixtures): the prod-eu and local.sqlite connections, the shop Project (the
+// projects and code scenarios) and its users.php scratchpad (the code scenario).
+export const PROD_EU = '0191f0a0-0000-7000-8000-000000000001';
+export const LOCAL_SQLITE = '0191f0a0-0000-7000-8000-000000000004';
+export const SHOP_PROJECT = '0191f0a0-0000-7000-8000-00000000b001';
+export const USERS_SCRATCHPAD = '0191f0a0-0000-7000-8000-00000000d001';
+
+export type DocsWindow = Window & {
+  __docs: {
+    shell: { services: { get(id: 'executionConfirm'): { confirm(request: unknown): Promise<boolean> } } };
+  };
+};
+
+/** Leaves Home for the database applet (⌥⌘1 / Ctrl+Alt+1). */
+export async function leaveHome(page: Page): Promise<void> {
+  await page.getByTestId('shell.home').waitFor();
+  await page.keyboard.press('ControlOrMeta+Alt+1');
+  await page.getByTestId('shell.home').waitFor({ state: 'detached' });
+}
+
+export async function press(page: Page, testId: string, key = 'Enter'): Promise<void> {
+  await page.getByTestId(testId).focus();
+  await page.keyboard.press(key);
+}
+
+export async function typeInto(page: Page, testId: string, text: string): Promise<void> {
+  await page.getByTestId(testId).focus();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.type(text);
+}
+
+/** Moves the pointer to the window's corner, so nothing in the frame shows a hover state. */
+export async function rest(page: Page): Promise<void> {
+  const size = page.viewportSize() ?? { width: 1280, height: 800 };
+  await page.mouse.move(size.width - 1, size.height - 1);
+}
+
+/** Drops the focus, so no focus ring shows where the scene last typed or clicked. */
+export async function blur(page: Page): Promise<void> {
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+}
+
+/** Makes shop the window's Project (projects and code scenarios), on its first environment or the one given. */
+export async function chooseShop(
+  page: Page,
+  environment?: 'local' | 'staging' | 'production',
+): Promise<void> {
+  await page.getByTestId('projects.picker.trigger').click();
+  await page.getByTestId(`projects.picker.project.${SHOP_PROJECT}`).click();
+  await page.getByTestId('projects.environment.trigger').waitFor();
+  if (!environment) return;
+  await page.getByTestId('projects.environment.trigger').click();
+  await page.getByTestId(`projects.environment.${environment}`).click();
+  await page.getByTestId('projects.environment.menu').waitFor({ state: 'detached' });
+}
+
+/** Runs a command by typing its title into the command palette. */
+export async function runCommand(page: Page, title: string): Promise<void> {
+  await page.keyboard.press('ControlOrMeta+K');
+  await page.getByTestId('shell.palette.input').fill(title);
+  await page.keyboard.press('Enter');
+}
+
+/** Opens Open Anything. It loads with the first Mod+P, and keys typed before its input appears are lost. */
+export async function showOpenAnything(page: Page): Promise<void> {
+  await page.keyboard.press('ControlOrMeta+P');
+  await page.getByTestId('openAnything.input').waitFor();
+}
+
+/** Opens a table's data from Open Anything, on the active connection. */
+export async function openTable(page: Page, schema: string, name: string): Promise<void> {
+  await showOpenAnything(page);
+  await page.keyboard.type(name);
+  await page.getByTestId(`openAnything.item.object.${schema}.${name}`).click();
+  await page.getByTestId('tableBrowser.status.range').getByText('Rows 1–').waitFor();
+}
+
+/** Opens prod-eu from Open Anything, accepting its SSH host key and typing the password it asks for. */
+export async function openProdEu(page: Page): Promise<void> {
+  await showOpenAnything(page);
+  await page.keyboard.type('prod-eu');
+  // Click: Enter runs whichever row is highlighted, which needn't be this one.
+  await page.getByTestId(`openAnything.item.connection.${PROD_EU}`).click();
+  const header = page.getByTestId('explorer.header.name');
+  const hostKey = page.getByTestId('connections.prompt.hostKey.acceptOnce');
+  const secret = page.getByTestId('connections.prompt.secret.input');
+  for (let answered = 0; answered < 5; answered++) {
+    await hostKey.or(secret).or(header).first().waitFor({ timeout: 30_000 });
+    if (await hostKey.isVisible()) await press(page, 'connections.prompt.hostKey.acceptOnce');
+    else if (await secret.isVisible()) {
+      await secret.fill('password');
+      await page.keyboard.press('Enter');
+    } else break;
+  }
+  await header.waitFor();
+}
