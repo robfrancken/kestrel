@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
-import { evaluate, IGNORED, ISOLATED, jscpdArgs, THRESHOLD } from '../duplication.mjs';
+import { describe, expect, it, onTestFinished } from 'vitest';
+
+import { evaluate, IGNORED, ISOLATED, jscpdArgs, scan, THRESHOLD } from '../duplication.mjs';
 
 /**
  * @param {number} percentage
@@ -32,14 +36,59 @@ describe('the recorded exceptions', () => {
 });
 
 describe('jscpdArgs', () => {
-  it('scans the root offline into a JSON report, with the exceptions', () => {
-    const args = jscpdArgs('/repo', '/tmp/out');
-    expect(args.at(-1)).toBe('/repo');
+  it('scans the working directory offline into a JSON report, with the exceptions', () => {
+    const args = jscpdArgs('/tmp/out');
+    expect(args.at(-1)).toBe('.');
     expect(args).toContain('--no-tips');
+    expect(args).toContain('--fail-on-empty');
     expect(args[args.indexOf('--reporters') + 1]).toBe('json');
     expect(args[args.indexOf('--output') + 1]).toBe('/tmp/out');
     expect(args[args.indexOf('--ignore') + 1]).toContain('packages/ui-kit/src/ui/**');
     expect(args[args.indexOf('--skip-isolated') + 1]).toContain('packages/core/src|packages/mock-core/src');
+  });
+});
+
+describe('scan', () => {
+  // Twenty lines of TypeScript: enough tokens for jscpd to count the file.
+  const source = Array.from(
+    { length: 20 },
+    (_, index) => `export const value${index} = ${index} * 2 + 1;\n`,
+  ).join('');
+
+  /** A new temporary directory, removed when the test finishes. */
+  const tempDir = () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'suite-duplication-'));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+    return dir;
+  };
+
+  /**
+   * @param {string} root
+   * @param {string[]} files
+   */
+  const writeSources = (root, files) => {
+    for (const file of files) {
+      mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+      writeFileSync(path.join(root, file), source);
+    }
+  };
+
+  it('scans the sources of a checkout whose path has a test folder, and leaves its tests out', () => {
+    // Like a worktree at worktrees/<repo>/test/parallel-browser.
+    const root = path.join(tempDir(), 'test', 'checkout');
+    writeSources(root, [
+      'packages/a/src/index.ts',
+      'apps/b/src/main.ts',
+      'packages/a/src/test/helpers.ts',
+      'packages/a/src/__tests__/index.ts',
+    ]);
+    expect(scan(root).statistics.total).toMatchObject({ sources: 2, lines: 40 });
+  });
+
+  it('fails when it finds no file to scan', () => {
+    const root = tempDir();
+    writeSources(root, ['packages/a/src/test/helpers.ts']);
+    expect(() => scan(root)).toThrow(/no files/);
   });
 });
 
