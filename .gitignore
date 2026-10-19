@@ -7,6 +7,8 @@ dist/
 .vitepress/cache/
 .eslintcache
 coverage/
+# Turborepo's task logs; its cache lives in the main checkout's .turbo/cache, shared by every worktree
+.turbo/
 
 # test & dev artefacts
 playwright-report/

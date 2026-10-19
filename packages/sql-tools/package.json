@@ -8,6 +8,8 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p test/tsconfig.json && tsc --noEmit -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run --root ../.. --project sql-tools",
     "test:coverage": "vitest run --config test/vitest.coverage.config.ts --coverage"
   },
   "dependencies": {

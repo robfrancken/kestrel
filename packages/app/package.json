@@ -13,7 +13,9 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "vue-tsc --noEmit -p tsconfig.json",
-    "test:web": "playwright test -c ../../playwright.config.ts --project browser"
+    "lint": "eslint .",
+    "test": "vitest run --root ../.. --project app",
+    "test:web": "playwright test -c ../../playwright.config.ts --project browser --project browser-perf"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.3",

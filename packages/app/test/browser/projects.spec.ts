@@ -1,17 +1,14 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
-import { leaveHome, type MockApp, openApp, openPalette, startMockApp } from './_harness';
+import { leaveHome, type MockApp, openApp, openPalette, test } from './_harness';
 
 // Suite integration I4 (§5.1, §5.6), Review Focus 3, and design language D3: the pickers behind labs.projects in the
 // always-shown title bar, in a narrow window, and the accent following the environment. Light and dark screenshots go
 // to test-results/.
 
 let app: MockApp;
-test.beforeAll(async () => {
-  app = await startMockApp();
-});
-test.afterAll(async () => {
-  await app.close();
+test.beforeAll(({ mockApp }) => {
+  app = mockApp;
 });
 
 /** Turns labs.projects on the way a test or the e2e suite does: in the core's settings, then a reload. */
