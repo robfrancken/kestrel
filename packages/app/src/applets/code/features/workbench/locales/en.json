@@ -393,7 +393,7 @@
       "statements": "{n} statement | {n} statements",
       "mismatch": "The Apply’s writes didn’t match its dry run’s, so everything was rolled back.",
       "expected": "The dry run",
-      "actual": "The Apply",
+      "actual": "The Apply, rolled back",
       "op": {
         "insert": {
           "dry": "would insert {rows} into {table}",

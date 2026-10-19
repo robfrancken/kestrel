@@ -136,7 +136,9 @@ describe('Apply', () => {
     await click('code.output.tab.writes');
     expect((await waitFor('code.writes.mismatch')).textContent).toContain('didn’t match');
     expect(byTestId('code.writes.expected')?.textContent).toContain('would delete 1 row in users');
-    expect(byTestId('code.writes.actual')?.textContent).toContain('would delete 2 rows in users');
+    // The Apply did make its writes before they were rolled back: they read in the past tense.
+    expect(byTestId('code.writes.actual')?.textContent).toContain('The Apply, rolled back');
+    expect(byTestId('code.writes.actual')?.textContent).toContain('deleted 2 rows in users');
   });
 
   it('leaves the dry run on screen with an info toast when the approval is cancelled', async () => {

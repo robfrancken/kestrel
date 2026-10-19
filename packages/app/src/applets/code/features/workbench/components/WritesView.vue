@@ -89,7 +89,7 @@ function apply(): void {
           <h3 class="text-text-3 font-medium">{{ t('code.writes.actual') }}</h3>
           <ul class="grid gap-0.5">
             <li v-for="(write, index) in writes" :key="index" class="text-text">
-              {{ describe(write, false) }}
+              {{ describe(write, true) }}
             </li>
           </ul>
         </section>

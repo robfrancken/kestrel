@@ -251,8 +251,8 @@ test('the query lens and graded safety on the fixture app', async ({ page, core 
     await expect(page.getByTestId('code.status.rolledBack')).toBeVisible();
     await code.outputTab('writes').click();
     await expect(page.getByTestId('code.writes.0.text')).toHaveText('would delete 1 row in users');
+    await expect(page.getByTestId('code.apply')).toHaveText('Apply to Production…');
     await page.getByTestId('code.apply').click();
-    await expect(page.getByTestId('code.apply')).toContainText('Apply to Production…');
     await expect(page.getByTestId('projects.confirm')).toBeVisible();
     const typed = page.getByTestId('projects.confirm.typed');
     if (await typed.isVisible()) await typed.fill('production');
