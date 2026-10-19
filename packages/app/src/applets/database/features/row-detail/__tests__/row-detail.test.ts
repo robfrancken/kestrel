@@ -200,6 +200,7 @@ describe('row detail', () => {
     expect(byTestId('rowDetail.field.thumbnail.hex')?.textContent?.replace(/\s/g, '')).toContain(
       typeof value === 'object' && value !== null && value.$t === 'binary' ? value.hex.slice(0, 16) : 'none',
     );
+    expect(byTestId('rowDetail.field.thumbnail.hint')).toBeNull();
     (byTestId('rowDetail.field.thumbnail.save') as HTMLElement).click();
     await settle(50);
     expect(app.mock.state.files.has('/tmp/thumbnail.bin')).toBe(true);
@@ -232,8 +233,37 @@ describe('row detail', () => {
     });
     await openPanel(app);
     expect(byTestId('rowDetail.field.name.large')).not.toBeNull();
+    expect(byTestId('rowDetail.field.name.hint')).toBeNull();
     (byTestId('rowDetail.field.name.load') as HTMLElement).click();
     await settle(50);
     expect(editor<HTMLTextAreaElement>('name')?.value).toBe(full);
+  });
+
+  // A row a commit changed is laid over the stored result, which still holds its old values: results.cell and
+  // results.saveCell would read those, so the panel offers neither and says how to get the full value.
+  it('offers no Load or Save for a row a commit changed, and says to run the query again', async () => {
+    app = await mount();
+    publish(app, {
+      source: 'result',
+      resultId: 'r1',
+      committed: true,
+      columns: [col('name', 'text'), col('thumbnail', 'binary'), col('code', 'text')],
+      values: [
+        { $t: 'large', kind: 'text', size: 300_000, preview: 'ab' },
+        { $t: 'binary', size: 2048, hex: '0102' },
+        'NZ',
+      ],
+    });
+    await openPanel(app);
+    const hint = catalog.rowDetail.field.rerun;
+    expect(byTestId('rowDetail.field.name.large')).not.toBeNull();
+    expect(byTestId('rowDetail.field.name.load')).toBeNull();
+    expect(byTestId('rowDetail.field.name.hint')?.textContent?.trim()).toBe(hint);
+    expect(byTestId('rowDetail.field.thumbnail.hex')?.textContent?.replace(/\s/g, '')).toBe('0102');
+    expect(byTestId('rowDetail.field.thumbnail.save')).toBeNull();
+    expect(byTestId('rowDetail.field.thumbnail.hint')?.textContent?.trim()).toBe(hint);
+    // A value that isn't a preview shows as it is.
+    expect(editor<HTMLTextAreaElement>('code')?.value).toBe('NZ');
+    expect(byTestId('rowDetail.field.code.hint')).toBeNull();
   });
 });

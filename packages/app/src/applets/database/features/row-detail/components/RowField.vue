@@ -124,6 +124,9 @@ const sizeLabel = computed(() =>
 /** results.cell and results.saveCell address the result's rows; rows a grid inserted aren't there yet. In bulk mode
  *  the value isn't one row's. */
 const inResult = computed(() => props.row.resultId !== null && props.row.values.length > 0 && !bulk.value);
+/** A commit changed the row: the stored result still has its old values, so only running the query again shows the
+ *  full value. Load and Save aren't offered; a hint says so instead. */
+const committed = computed(() => props.row.committed === true && !bulk.value);
 
 /** The rows an edit began on (null: one row), while focus is in the field; undefined when it isn't. */
 let openedFor: readonly number[] | null | undefined;
@@ -298,7 +301,9 @@ async function save(): Promise<void> {
     </p>
     <p v-if="large" class="text-text-2 flex items-center gap-2 text-xs" :data-testid="`${testId}.large`">
       {{ t('rowDetail.field.large', { size: new Intl.NumberFormat().format(large.size) }) }}
+      <span v-if="committed" :data-testid="`${testId}.hint`">{{ t('rowDetail.field.rerun') }}</span>
       <CommonButton
+        v-else
         size="xs"
         variant="link"
         :disabled="!inResult"
@@ -313,6 +318,7 @@ async function save(): Promise<void> {
       :size="binary.size"
       :hex="binary.hex"
       :can-save="inResult"
+      :hint="committed ? t('rowDetail.field.rerun') : undefined"
       :test-id="testId"
       :size-label="sizeLabel"
       :save-label="t('rowDetail.field.save')"
