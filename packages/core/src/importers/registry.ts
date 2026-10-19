@@ -1,9 +1,8 @@
-import { stat } from 'node:fs/promises';
-
 import { suiteError, type ExternalSource } from '@suite/contracts';
 
 import { beekeeper } from './beekeeper';
 import { dbeaver } from './dbeaver';
+import { macosAsksFirst } from './paths';
 import { sequelAce } from './sequel-ace';
 import { tableplus } from './tableplus';
 import type { ImportEnvironment, Importer, ImportResult } from './types';
@@ -19,28 +18,27 @@ export interface DetectedSource {
   count: number | null;
 }
 
-const isFile = async (file: string): Promise<boolean> => {
-  try {
-    return (await stat(file)).isFile();
-  } catch {
-    return false;
-  }
-};
-
-/** Each source's default file in `env`, with how many connections it holds (null when it can't be read). */
-export async function detectSources(env: ImportEnvironment): Promise<DetectedSource[]> {
+/**
+ * Each source's default file in `env`, with how many connections it holds. A file that can't be read, or doesn't
+ * answer in time, is found without a count; reading it reports why. Sources are read concurrently, each off the
+ * core's threadpool (source-file.ts), and a default location where macOS asks first is never read here.
+ */
+export async function detectSources(
+  env: ImportEnvironment,
+  importers: readonly Importer[] = Object.values(IMPORTERS),
+): Promise<DetectedSource[]> {
   return Promise.all(
-    Object.values(IMPORTERS).map(async (importer): Promise<DetectedSource> => {
+    importers.map(async (importer): Promise<DetectedSource> => {
+      const missing = { source: importer.source, found: false, path: null, count: null };
       const file = importer.defaultPath(env);
-      if (file === null || !(await isFile(file)))
-        return { source: importer.source, found: false, path: null, count: null };
-      let count: number | null = null;
+      if (file === null || macosAsksFirst(env, file)) return missing;
       try {
-        count = (await importer.read(file, { includeSecrets: false })).candidates.length;
-      } catch {
-        // Found but unreadable: the wizard shows it without a count, and reading it reports the error.
+        const { candidates } = await importer.read(file, { includeSecrets: false });
+        return { source: importer.source, found: true, path: file, count: candidates.length };
+      } catch (error) {
+        if ((error as { code?: unknown }).code === 'NOT_FOUND') return missing;
+        return { source: importer.source, found: true, path: file, count: null };
       }
-      return { source: importer.source, found: true, path: file, count };
     }),
   );
 }
@@ -56,6 +54,11 @@ export async function readSource(
   const target = file ?? importer.defaultPath(env);
   if (target === null)
     throw suiteError('NOT_FOUND', `${importer.label} doesn't run on this system; choose its file instead`);
+  if (file === undefined && macosAsksFirst(env, target))
+    throw suiteError(
+      'NOT_FOUND',
+      `macOS protects the folder ${importer.label} keeps its connections in; choose its file instead`,
+    );
   const { candidates, secrets } = await importer.read(target, { includeSecrets });
   return { candidates, secrets };
 }
