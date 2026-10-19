@@ -20,12 +20,14 @@ export function defaultLevel(input: {
   return input.laravel && input.inProject && input.readOnlyByDefault ? 'readOnly' : 'write';
 }
 
-/** The level a run uses: the one chosen for this target when it is still on offer, else the default. */
+/**
+ * The level a run uses: the one chosen for this target, else the default. A choice is never turned into Write when the
+ * target turns out not to offer it (plain PHP, found by a detect that answered late): the run asks for it anyway, and
+ * the core refuses it before the code runs, failing closed.
+ */
 export function effectiveLevel(
   chosen: CodeRunLevel | undefined,
   input: { readOnlyByDefault: boolean; inProject: boolean; laravel: boolean },
 ): CodeRunLevel {
-  return chosen !== undefined && availableLevels(input.laravel).includes(chosen)
-    ? chosen
-    : defaultLevel(input);
+  return chosen ?? defaultLevel(input);
 }

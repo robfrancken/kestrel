@@ -55,8 +55,8 @@ export function chipProject(tab: WorkbenchTab): string | null {
 
 /**
  * The tab's safety level (query-lens design §5.1): what the user (or a hand-off) chose for this very target, else that
- * target's default. Plain PHP offers only Write; a target whose app the renderer can't see (null) offers every level,
- * and the core fails closed if it must.
+ * target's default. Plain PHP starts at Write and offers nothing else, but a level chosen for it still goes as chosen,
+ * for the core to refuse; a target whose app the renderer can't see (null) offers every level.
  */
 export function tabLevel(
   tab: WorkbenchTab,

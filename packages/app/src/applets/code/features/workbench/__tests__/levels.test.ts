@@ -51,12 +51,14 @@ describe('the default level', () => {
     expect(defaultLevel({ ...laravel, laravel: false })).toBe('write');
   });
 
-  it('offers only Write for plain PHP, so a choice of another level falls back to the default', () => {
+  it('offers only Write for plain PHP, but never turns a chosen level into Write: the core refuses it', () => {
     expect(availableLevels(true)).toEqual(['readOnly', 'dryRun', 'write']);
     expect(availableLevels(false)).toEqual(['write']);
     expect(effectiveLevel('dryRun', laravel)).toBe('dryRun');
-    expect(effectiveLevel('dryRun', { ...laravel, laravel: false })).toBe('write');
+    expect(effectiveLevel('dryRun', { ...laravel, laravel: false })).toBe('dryRun');
+    expect(effectiveLevel('readOnly', { ...laravel, laravel: false })).toBe('readOnly');
     expect(effectiveLevel(undefined, laravel)).toBe('readOnly');
+    expect(effectiveLevel(undefined, { ...laravel, laravel: false })).toBe('write');
   });
 });
 
@@ -133,6 +135,24 @@ describe('the level control', () => {
     await click('projects.confirm.run');
     await until(() => sent.length === 1);
     expect(sent[0]).toMatchObject({ environmentKey: 'staging', level: 'readOnly' });
+  });
+
+  it('sends a Dry run a hand-off asked for on plain PHP, and shows why the core refused it', async () => {
+    // No Project on screen: a global scratchpad, plain PHP in no folder.
+    app = await mountCode({ project: null });
+    const sent = watchParams(app, 'code.run');
+    await showCode(app);
+    await app.shell.commands.execute('code.newScratchpad', {
+      payload: { code: 'return 1;', level: 'dryRun' },
+    });
+    await waitFor('code.level.group');
+    // Pressed before the folder's facts are in or after: the chosen level is what goes.
+    await click('code.toolbar.run');
+    await until(() => sent.length === 1);
+    expect(sent[0]).toMatchObject({ level: 'dryRun' });
+    expect((await waitFor('code.result.failure')).textContent).toContain('Nothing ran: a dry run needs');
+    expect(shownLevel()).toBe('dryRun');
+    expect(levelOffered('dryRun')).toBe(false);
   });
 
   it('starts a global run at Write, and offers only Write for plain PHP with the reason', async () => {
