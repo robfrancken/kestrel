@@ -407,6 +407,8 @@ export type MenuContext = ContextKeys & {
     connectionId?: string;
     tabId?: string;
     resultId?: string;
+    /** The query result has commits laid over it: its stored rows, which Export… exports, are from before them. */
+    committed?: boolean;
     /** The table browser's applied filters and sort, as plain data (its toolbar's Export… exports what it shows). */
     filters?: FilterGroup | null;
     sort?: SortSpec[];
