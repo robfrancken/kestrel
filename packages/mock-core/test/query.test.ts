@@ -196,6 +196,20 @@ describe('the safety gate in query.run', () => {
     expect((await run('SELECT 1')).started.status).toBe('started');
   });
 
+  it('refuses SQLite ATTACH and VACUUM INTO at every level, as the core does (ROB-124)', async () => {
+    const config = await core.connections.get({ id: ids.localSqlite });
+    for (const safeMode of ['readOnly', 'confirmWrites', 'off'] as const) {
+      await core.connections.save({ draft: { ...config, safeMode } });
+      for (const sql of ["ATTACH 'x' AS y", "SELECT 1; attach database 'x' as y", "VACUUM main INTO 'x'"])
+        await expect(run(sql)).rejects.toMatchObject({
+          code: 'UNSUPPORTED',
+          message:
+            "SQLite ATTACH and VACUUM INTO aren't allowed: they open or write files outside the connection.",
+        });
+    }
+    expect((await run('VACUUM')).started.status).toBe('started');
+  });
+
   it('lets reads run on production without asking', async () => {
     expect((await run('SELECT * FROM orders LIMIT 1', { connectionId: ids.prodEu })).started.status).toBe(
       'started',

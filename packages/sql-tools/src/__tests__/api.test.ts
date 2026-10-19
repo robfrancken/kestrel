@@ -9,9 +9,11 @@ describe('@suite/sql-tools API (spec 02 §8)', () => {
   it('exports exactly the spec’s functions', () => {
     expect(Object.keys(sqlTools).sort()).toEqual([
       'STARTUP_SQL_MAX_STATEMENTS',
+      'breaksEscaping',
       'classify',
       'createStatementStream',
       'formatSql',
+      'opensFiles',
       'quoteIdentifier',
       'splitStatements',
       'startupProblems',

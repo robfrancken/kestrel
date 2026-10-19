@@ -2,8 +2,9 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 
 import { suiteError, isSuiteError, toSuiteError, type ConfirmationRequired } from '@suite/contracts';
-import { classify } from '@suite/sql-tools';
+import { classify, opensFiles } from '@suite/sql-tools';
 
+import { opensFilesError } from '#core/runtime/safety/rules';
 import type { CoreServices, InternalSessionKey, OriginPort } from '#core/services';
 import { closeSessionOnAbort, ensureOpen, jobSession, plural, throwIfCancelled } from '../common';
 import { fileStatements, moreStatementsNotShown, summarizeSqlFile, type SqlFileSummary } from './summary';
@@ -77,6 +78,8 @@ export async function startRunSqlFile(
         for await (const { range, line, bytes } of fileStatements(filePath, dialect)) {
           throwIfCancelled(job.signal);
           index++;
+          // The gate refuses these at every level, but it saw only the first statements, each cut short.
+          if (opensFiles(range.text, dialect)) throw opensFilesError(`Line ${line}: `);
           if (readOnly && index > summarized) {
             const c = classify(range.text, dialect);
             if (!isRead(c.kind, c.reasons))

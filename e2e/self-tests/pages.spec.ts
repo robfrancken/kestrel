@@ -10,7 +10,7 @@ import {
   sshPostgresConnection,
 } from '../seed/connections';
 import { loadFixture, querySql, runSql } from '../seed/fixtures';
-import { stubFileDialogs, userFolder } from '../fixtures/dialogs';
+import { stubFileDialogs, userFolder } from '../specs/helpers';
 
 // Every page object against the real app, at least once (WP 2.9 acceptance criterion 4).
 
@@ -218,10 +218,9 @@ test('jobs panel: a running export is listed and can be cancelled', async ({ pag
   await explorer.expectConnected('shop');
   await explorer.filter('suite_big');
   await explorer.menu('suite_big', 'transfer.export');
-  // Outside the app's folders, through the save dialog (ROB-99).
-  const file = path.join(userFolder(), 'big.csv');
-  await stubFileDialogs(app, { save: file });
-  await transfer.exportTo('csv', file);
+  const big = path.join(userFolder(), 'big.csv');
+  await stubFileDialogs(app, { save: big });
+  await transfer.exportTo('csv', big);
   await jobs.open();
   await expect(jobs.job('big.csv')).toBeVisible();
   await jobs.cancel('big.csv');

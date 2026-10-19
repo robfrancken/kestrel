@@ -195,7 +195,7 @@ export interface ResultStore {
 
 export interface SafetyGate {
   effectiveLevel(connectionId: string): { level: SafeModeLevel; source: 'connection' | 'environmentDefault' };
-  /** Throws READ_ONLY_VIOLATION or CONFIRMATION_INVALID. */
+  /** Throws READ_ONLY_VIOLATION, CONFIRMATION_INVALID, or UNSUPPORTED for SQL that opens files by name. */
   check(input: {
     connectionId: string;
     sessionKey: InternalSessionKey;
@@ -203,7 +203,10 @@ export interface SafetyGate {
     origin: SafetyOrigin;
     confirmationToken?: string;
   }): Promise<{ allowed: true } | ConfirmationRequired>;
-  /** For previews: the confirmation (with token) when the level requires one, otherwise null. Throws READ_ONLY_VIOLATION. */
+  /**
+   * For previews: the confirmation (with token) when the level requires one, otherwise null. Throws
+   * READ_ONLY_VIOLATION, or UNSUPPORTED for SQL that opens files by name.
+   */
   confirmationFor(input: {
     connectionId: string;
     sessionKey: InternalSessionKey;

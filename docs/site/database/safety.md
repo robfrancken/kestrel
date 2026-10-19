@@ -90,6 +90,10 @@ With **Read-only**, {brand} refuses anything that isn't a read before it reaches
 
 Editing in the data grid is turned off, the status bar reads **Read-only**, and the window title ends in "(read-only)".
 
+## Statements that are never run
+
+On a SQLite connection, {brand} refuses `ATTACH` and `VACUUM INTO` at every safe mode level, **Off** included, wherever the SQL comes from: the SQL editor, **Run SQL file**, or a plan opened from another applet. Both open or write a file by name, outside the database file you chose. To work with another database file, open it as its own connection; to copy one, [back it up](import-export-backup.md). `DETACH` and plain `VACUUM` run as usual.
+
 ## Knowing where you are
 
 {brand} makes the connection you're working on hard to miss:

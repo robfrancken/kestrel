@@ -10,8 +10,15 @@ import {
   type SafeModeLevel,
   type SafetyOrigin,
   type StatementSummary,
+  type SuiteErrorException,
 } from '@suite/contracts';
-import { STARTUP_SQL_MAX_STATEMENTS, startupProblems, tokenize, type SqlDialect } from '@suite/sql-tools';
+import {
+  opensFiles,
+  STARTUP_SQL_MAX_STATEMENTS,
+  startupProblems,
+  tokenize,
+  type SqlDialect,
+} from '@suite/sql-tools';
 
 // The safety gate's rules (spec 01 §4.5): what a level does with a set of classified statements from an origin, and how
 // a team floor (suite principles §4.3) tightens that.
@@ -45,6 +52,17 @@ function readOnlyViolation(origin: SafetyOrigin): { reject: SuiteError } {
   };
 }
 
+/**
+ * The refusal of SQL that opens or writes a file by name (`opensFiles`: SQLite's ATTACH and VACUUM INTO), at every
+ * level and from every origin (ROB-124): the core reaches only the files the user chose. `at` says where it is.
+ */
+export const opensFilesError = (at = ''): SuiteErrorException =>
+  suiteError(
+    'UNSUPPORTED',
+    `${at}SQLite ATTACH and VACUUM INTO aren't allowed: they open or write files outside the connection.`,
+    { hint: 'Open the other database file as its own connection, or back this one up instead.' },
+  );
+
 function startupViolation(): { reject: SuiteError } {
   return {
     reject: toPlainSuiteError(
@@ -56,18 +74,21 @@ function startupViolation(): { reject: SuiteError } {
 }
 
 /**
- * Allow, confirm or reject (spec 01 §4.5). Unknown statements count as writes; `app` never prompts and only reads;
- * `startup` never prompts either and takes what the shared startup rule admits (spec 10.5 §7.3), at every level;
- * `confirmAll` confirms every statement only from the editor and SQL files, and writes from anywhere else.
+ * Allow, confirm or reject (spec 01 §4.5). SQL that opens or writes a file by name is rejected first, everywhere;
+ * unknown statements count as writes; `app` never prompts and only reads; `startup` never prompts either and takes
+ * what the shared startup rule admits (spec 10.5 §7.3), at every level; `confirmAll` confirms every statement only
+ * from the editor and SQL files, and writes from anywhere else.
  */
 export function decide(input: {
   level: SafeModeLevel;
   origin: SafetyOrigin;
   statements: StatementSummary[];
-  /** The connection's dialect; only the `startup` origin reads it. */
+  /** The connection's dialect. */
   dialect: SqlDialect;
 }): Decision {
   const { level, origin, statements, dialect } = input;
+  if (statements.some((s) => opensFiles(s.sql, dialect)))
+    return { reject: toPlainSuiteError(opensFilesError()) };
   if (origin === 'startup')
     return statements.length <= STARTUP_SQL_MAX_STATEMENTS &&
       statements.every((s) => startupProblems(s.sql, dialect).length === 0)

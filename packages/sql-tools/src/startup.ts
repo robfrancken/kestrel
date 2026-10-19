@@ -1,6 +1,6 @@
 import { STARTUP_SQL_MAX_LENGTH, type StatementKind } from '@suite/contracts';
 
-import { classify } from './classify';
+import { classify, opensFiles } from './classify';
 import { splitStatements } from './split';
 import { significant, tokenize, tokenizeWith } from './tokenize';
 import type { SqlDialect, Token } from './types';
@@ -132,7 +132,6 @@ function wordRefusal(list: { text: string }[], dialect: SqlDialect): StartupProb
     }
   }
   if (dialect === 'sqlite') {
-    if (first === 'ATTACH') return 'notAllowed';
     // `load_extension(...)` loads native code; the classifier sees only a SELECT.
     if (list.some((token, at) => token.text === 'LOAD_EXTENSION' && list[at + 1]?.text === '('))
       return 'notAllowed';
@@ -197,12 +196,13 @@ function charsetRefusal(list: Word[]): StartupProblemReason | null {
 /**
  * Refusals on top of the classifier: it calls `USE`, `SET GLOBAL`, `SET autocommit` (which leaves every session
  * inside a transaction), MariaDB's `SET STATEMENT … FOR <any statement>` and a character set that breaks the escaping
- * of quotes (`SET NAMES gbk`) session statements; SQLite's `ATTACH` and `load_extension` are `unknown` today, checked
- * again here so a classifier change can't let them through. On MySQL and MariaDB both readings of an executable
- * comment are checked, the riskier winning, so relaxing the outright refusal of executable comments can't let through
- * what one reading hides. Exported for its tests only.
+ * of quotes (`SET NAMES gbk`) session statements; SQLite's `ATTACH`, `VACUUM INTO` (`opensFiles`) and `load_extension`
+ * aren't reads today, checked again here so a classifier change can't let them through. On MySQL and MariaDB both
+ * readings of an executable comment are checked, the riskier winning, so relaxing the outright refusal of executable
+ * comments can't let through what one reading hides. Exported for its tests only.
  */
 export function engineRefusal(sql: string, dialect: SqlDialect): StartupProblemReason | null {
+  if (opensFiles(sql, dialect)) return 'notAllowed';
   for (const tokens of readings(sql, dialect)) {
     const list = words(tokens, dialect);
     const reason =
