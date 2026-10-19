@@ -770,8 +770,9 @@ final class Statement
     ];
     /** MySQL and MariaDB statements that run other SQL a guard can't read: a stored procedure (which can commit or run
      *  DDL), a prepared statement, and a compound statement outside a routine (MariaDB), whose body holds semicolons
-     *  the guard would split at. BEGIN [NOT ATOMIC] is refused as transaction control. */
-    private const RUNS_OTHER_SQL = ['CALL', 'PREPARE', 'EXECUTE', 'IF', 'CASE', 'LOOP', 'REPEAT', 'WHILE', 'FOR'];
+     *  the guard would split at. BEGIN [NOT ATOMIC] is refused as transaction control. A labelled compound statement
+     *  (l1: LOOP …) still ends in a piece that starts with END, refused too, or with REPEAT's UNTIL. */
+    private const RUNS_OTHER_SQL = ['CALL', 'PREPARE', 'EXECUTE', 'IF', 'CASE', 'LOOP', 'REPEAT', 'UNTIL', 'WHILE', 'FOR'];
     /** Session variables that would end or loosen the run's transaction. */
     private const SET_VARIABLES = [
         'TRANSACTION', 'CHARACTERISTICS', 'AUTOCOMMIT', 'TRANSACTION_READ_ONLY', 'TX_READ_ONLY',
@@ -831,10 +832,6 @@ final class Statement
             }
             // Quoted names read like words: SET "transaction_read_only", PRAGMA "query_only".
             $words[] = $token[0] === 'word' || $token[0] === 'ident' ? ['word', \strtoupper($token[1])] : $token;
-        }
-        // A label names the compound statement after it on MySQL and MariaDB: l1: LOOP … END LOOP.
-        if ($mysql && ($words[1] ?? null) === ['punct', ':']) {
-            $words = \array_slice($words, 2);
         }
         if ($words === []) {
             return null;

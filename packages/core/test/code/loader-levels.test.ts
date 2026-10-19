@@ -289,15 +289,18 @@ describe.skipIf(!phpPresent)('the loader levels', () => {
   it('refuses compound statements on MySQL and MariaDB, whose bodies the guard would read as separate statements', async () => {
     const { actual, expected } = await blocked([
       ['REPEAT COMMIT; UNTIL 1 END REPEAT', 'mariadb', 'REPEAT'],
-      ['l2: REPEAT COMMIT; UNTIL 1 END REPEAT l2', 'mariadb', 'REPEAT'],
+      // A labelled one is refused at the piece that ends it.
+      ['l2: REPEAT COMMIT; UNTIL 1 END REPEAT l2', 'mariadb', 'UNTIL'],
+      ['l1: LOOP COMMIT; LEAVE l1; END LOOP', 'mariadb', 'END'],
       ['WHILE 1 DO COMMIT; END WHILE', 'mariadb', 'WHILE'],
-      ['l1: LOOP COMMIT; LEAVE l1; END LOOP', 'mariadb', 'LOOP'],
       ['IF 1 THEN COMMIT; END IF', 'mysql', 'IF'],
       ['CASE WHEN 1 THEN COMMIT; END CASE', 'mariadb', 'CASE'],
       ['FOR i IN 1..2 DO COMMIT; END FOR', 'mariadb', 'FOR'],
       ['BEGIN NOT ATOMIC COMMIT; END', 'mariadb', 'BEGIN'],
       ['SELECT IF(1, 2, 3)', 'mysql', null],
       ['SELECT CASE WHEN 1 THEN 2 END', 'mariadb', null],
+      // A named placeholder after the first keyword isn't a label.
+      ['SELECT :begin', 'mysql', null],
     ]);
     expect(actual).toEqual(expected);
   });
