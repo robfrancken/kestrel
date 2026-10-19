@@ -66,7 +66,7 @@ Running code in an environment follows that environment's rung for **Run code** 
 
 When a run asks first, a confirmation in the environment's colour names the environment and where the code will run. **Run** starts it; **Cancel** leaves everything as it was, and {applet.code} says "The run was cancelled". The confirmation and your answer go on the Project's [timeline](../guide/projects.md#the-project-timeline).
 
-In a protected environment, [Roll back](./runs.md#roll-back) is on by default, so a run's database changes are undone unless you turn it off.
+Which confirmation a run gets also depends on its [run level](./query-lens.md#run-levels): Read-only and Dry run are **Run code**, and Write and Apply are **Write**. Production starts at **Read-only**, so its database refuses writes unless you choose another level; a Write there needs a [dry run](./query-lens.md#dry-run-and-the-writes-tab) first, then **Apply**. See [What asks first](./query-lens.md#what-asks-first).
 
 ## Which PHP runs
 

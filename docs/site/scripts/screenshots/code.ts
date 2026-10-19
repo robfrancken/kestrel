@@ -1,9 +1,10 @@
 import type { Page } from 'playwright';
 
-import { chooseShop, rest, USERS_SCRATCHPAD, type Scene } from './harness.ts';
+import { chooseShop, LOCAL_SQLITE, rest, runCommand, USERS_SCRATCHPAD, type Scene } from './harness.ts';
 
-// The code applet: scratchpads, runs and their output, targets and history (the code/ pages). Every scene starts on
-// the mock's `code` scenario with shop · Local active, as packages/app/test/browser/code.spec.ts does.
+// The code applet: scratchpads, runs and their output, targets, the query lens, the run levels and history (the code/
+// pages). Every scene starts on the mock's `code` scenario with shop · Local active, as
+// packages/app/test/browser/code.spec.ts does.
 
 /** The users scratchpad's code in the pictures: what the mock's showcase run returns, dumps, prints and queries. */
 const SHOWCASE = `$user = User::with('posts')->latest()->first();
@@ -23,6 +24,18 @@ if (! $user->hasVerifiedEmail()) {
 }
 
 $user->orders()->latest()->first();`;
+
+/** The mock's canned N+1 run: four queries, three of them one posts query per user. */
+const N_PLUS_ONE = 'User::all()->each(fn ($u) => $u->posts->count());';
+
+/** The mock's canned delete: one row in users, listed in a Dry run's Writes tab. */
+const DELETE = "User::where('email', 'linus@example.test')->delete();";
+
+/** The newer of the two runs the mock seeds in the users scratchpad's history; it returns 2, the older one 3. */
+const SEEDED_RUN = 'code-run-seed-users-2';
+
+/** The toolbar and the top of the editor and output, wide enough for the run levels and their help button. */
+const TOOLBAR = { x: 318, y: 44, width: 560 };
 
 /** Where the split between the editor and the output goes in the scenes that need a wider output. */
 const WIDE_SPLIT = 560;
@@ -89,7 +102,10 @@ async function showcase(page: Page): Promise<void> {
   await rest(page);
 }
 
-/** Three runs of the users scratchpad, a minute or two apart: two that return a user and one that throws. */
+/**
+ * Three runs of the users scratchpad, a minute or two apart (two that return a user and one that throws), and the
+ * History panel open: those three, then the two runs the mock seeds earlier that morning.
+ */
 async function history(page: Page): Promise<void> {
   await openCode(page);
   await openScratchpad(page, USERS_SCRATCHPAD);
@@ -99,6 +115,32 @@ async function history(page: Page): Promise<void> {
   await runAt(page, '09:42:30');
   await setCode(page, SHOWCASE);
   await runAt(page, '09:44:10');
+  await widenOutput(page);
+  await page.getByTestId('code.output.history').click();
+  await historyRuns(page).nth(4).waitFor();
+}
+
+/** The History panel's runs, newest first. */
+function historyRuns(page: Page) {
+  return page.locator('[data-testid="code.history.panel"] li[data-testid^="code.history.run."]');
+}
+
+/** Points the target chip at one of shop's environments. */
+async function chooseTarget(page: Page, environment: 'local' | 'production'): Promise<void> {
+  await page.getByTestId('code.target.trigger').click();
+  await page.getByTestId(`code.target.environment.${environment}`).click();
+  await page.getByTestId(`code.target.environment.${environment}`).waitFor({ state: 'detached' });
+}
+
+/** The canned N+1 run in users, on its Queries tab with the output widened. */
+async function nPlusOne(page: Page): Promise<void> {
+  await openCode(page);
+  await openScratchpad(page, USERS_SCRATCHPAD);
+  await setCode(page, N_PLUS_ONE);
+  await runAt(page, '09:41:00');
+  await widenOutput(page);
+  await page.getByTestId('code.output.tab.queries').click();
+  await page.getByTestId('code.queries.group.0').waitFor();
 }
 
 export const SCENES: Scene[] = [
@@ -144,7 +186,7 @@ export const SCENES: Scene[] = [
     name: 'code-completion',
     scenario: 'code',
     liveClock: true,
-    clip: { x: 318, y: 44, width: 524, height: 220 },
+    clip: { ...TOOLBAR, height: 220 },
     async run(page) {
       await openCode(page);
       await openScratchpad(page, USERS_SCRATCHPAD);
@@ -208,7 +250,7 @@ export const SCENES: Scene[] = [
       await showcase(page);
       await widenOutput(page);
       await page.getByTestId('code.output.tab.queries').click();
-      await page.getByTestId('code.queries.2.open').waitFor();
+      await page.getByTestId('code.queries.2.menu').waitFor();
       await rest(page);
     },
   },
@@ -226,35 +268,115 @@ export const SCENES: Scene[] = [
     },
   },
   {
-    name: 'code-history-menu',
+    name: 'code-history-panel',
     scenario: 'code',
     liveClock: true,
-    clip: { x: 880, y: 44, width: 400, height: 240 },
+    clip: { x: 318, y: 44, width: 962, height: 360 },
     async run(page) {
       await history(page);
-      await page.getByTestId('code.toolbar.history').click();
-      await page.getByRole('menu').waitFor();
+      await historyRuns(page).first().locator('[data-testid$=".menu"]').click();
+      await page.getByRole('menuitem').last().waitFor();
     },
   },
   {
     name: 'code-history',
     scenario: 'code',
     liveClock: true,
-    clip: { x: 318, y: 44, width: 962, height: 340 },
+    clip: { x: 318, y: 44, width: 962, height: 360 },
     async run(page) {
       await history(page);
-      await page.getByTestId('code.toolbar.history').click();
-      // The menu lists the newest run first.
-      await page.getByRole('menuitem').last().click();
+      // The panel lists the newest run first: the third is the one from 09:41:00.
+      await historyRuns(page).nth(2).locator('[data-testid$=".view"]').click();
       await page.getByTestId('code.history.viewing').waitFor();
       await rest(page);
+    },
+  },
+  {
+    name: 'code-diff',
+    scenario: 'code',
+    liveClock: true,
+    // Clear of the split's handle, which sits beside the output halfway down.
+    clip: { x: WIDE_SPLIT + 8, y: 124, width: 1270 - WIDE_SPLIT - 8, height: 340 },
+    async run(page) {
+      await openCode(page);
+      await openScratchpad(page, USERS_SCRATCHPAD);
+      await widenOutput(page);
+      await page.getByTestId('code.output.history').click();
+      await page.getByTestId(`code.history.run.${SEEDED_RUN}.menu`).click();
+      await page.getByTestId(`code.history.run.${SEEDED_RUN}.compare`).click();
+      // The comparison stays when the panel closes, and takes its width.
+      await page.getByTestId('code.history.close').click();
+      await page.getByTestId('code.diff.result.root').waitFor();
+      await rest(page);
+    },
+  },
+  {
+    name: 'code-lens',
+    scenario: 'code',
+    liveClock: true,
+    clip: { x: 318, y: 44, width: 962, height: 400 },
+    async run(page) {
+      await nPlusOne(page);
+      await page.getByTestId('code.queries.group.0.toggle').click();
+      await page.getByTestId('code.queries.1.badge.n1').waitFor();
+      await rest(page);
+    },
+  },
+  {
+    name: 'code-levels',
+    scenario: 'code',
+    liveClock: true,
+    clip: { ...TOOLBAR, width: 850, height: 460 },
+    async run(page) {
+      await openCode(page);
+      await openScratchpad(page, USERS_SCRATCHPAD);
+      await chooseTarget(page, 'production');
+      await page.getByTestId('code.level.help').click();
+      await page.getByTestId('code.level.helpPanel').waitFor();
+    },
+  },
+  {
+    name: 'code-writes',
+    scenario: 'code',
+    liveClock: true,
+    // Without the status line: the run's duration differs from one take to the next.
+    clip: { x: 318, y: 44, width: 962, height: 260 },
+    async run(page) {
+      await openCode(page);
+      await openScratchpad(page, USERS_SCRATCHPAD);
+      await chooseTarget(page, 'production');
+      await setCode(page, DELETE);
+      await page.getByTestId('code.level.dryRun').click();
+      await page.getByTestId('code.toolbar.run').click();
+      await page.getByTestId('projects.confirm.run').click();
+      await page.getByTestId('code.status.rolledBack').waitFor();
+      await page.getByTestId('code.output.tab.writes').click();
+      await page.getByTestId('code.apply').waitFor();
+      await rest(page);
+    },
+  },
+  {
+    name: 'code-picker',
+    scenario: 'code',
+    liveClock: true,
+    clip: { x: 400, y: 280, width: 480, height: 240 },
+    async run(page) {
+      // Without a link on Local, Explain asks which connection to use.
+      await openCode(page);
+      await runCommand(page, 'Show Project overview');
+      await page.getByTestId(`projects.overview.unlink.${LOCAL_SQLITE}`).click();
+      await page.keyboard.press('Escape');
+      await nPlusOne(page);
+      await page.getByTestId('code.queries.group.0.menu').click();
+      await page.getByTestId('code.queries.group.0.explain').click();
+      await page.getByTestId('code.picker').waitFor();
     },
   },
   {
     name: 'code-target-menu',
     scenario: 'code',
     liveClock: true,
-    clip: { x: 318, y: 44, width: 524, height: 320 },
+    clip: { ...TOOLBAR, height: 320 },
     async run(page) {
       await openCode(page);
       await openScratchpad(page, USERS_SCRATCHPAD);

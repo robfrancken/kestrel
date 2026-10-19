@@ -571,6 +571,66 @@
       "menus": []
     },
     {
+      "id": "code.explainInDatabase",
+      "title": "Explain in {applet.database}",
+      "category": "{applet.code}",
+      "applet": "code",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "code.openInDatabase",
+      "title": "Open in {applet.database}",
+      "category": "{applet.code}",
+      "applet": "code",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "code.openFailingSql",
+      "title": "Open failing SQL in {applet.database}",
+      "category": "{applet.code}",
+      "applet": "code",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "code.openRun",
+      "title": "Open a stored run…",
+      "category": "{applet.code}",
+      "applet": "code",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "code.showRunLog",
+      "title": "Show the run log",
+      "category": "{applet.code}",
+      "applet": "code",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
       "id": "connections.new",
       "title": "New connection…",
       "category": "Connections",
@@ -1260,6 +1320,30 @@
           "title": null
         }
       ]
+    },
+    {
+      "id": "database.openSqlWithPlan",
+      "title": "Open SQL with its plan",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "database.openSqlAtError",
+      "title": "Open SQL at its error",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
     },
     {
       "id": "query.run",

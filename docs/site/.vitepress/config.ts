@@ -103,6 +103,7 @@ export default defineConfig({
             { text: 'Overview', link: '/code/' },
             { text: 'Scratchpads', link: '/code/scratchpads' },
             { text: 'Runs and their output', link: '/code/runs' },
+            { text: 'The query lens', link: '/code/query-lens' },
             { text: 'Targets', link: '/code/targets' },
           ],
         },
