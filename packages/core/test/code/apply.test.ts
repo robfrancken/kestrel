@@ -1,4 +1,4 @@
-import { CODE_APPLY_WINDOW_MS, type CodeRunEvent, type CodeRunLevel } from '@suite/contracts';
+import { CODE_APPLY_WINDOW_MS, suiteError, type CodeRunEvent, type CodeRunLevel } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { localPlan, PROJECT_PLAN, scriptOptions, setup, signal, W1, type FakeProcess } from './fake-runs';
@@ -29,6 +29,21 @@ async function end(
   process.exit(0);
 }
 
+/** A dry run's events when it deleted one user and rolled back cleanly. */
+const CLEAN_DRY_RUN: Array<CodeRunEvent | Record<string, unknown>> = [
+  { type: 'writes', items: [DELETE_ONE] },
+  { type: 'status', code: 'rolledBack' },
+  { type: 'status', code: 'complete' },
+];
+
+/** Starts a Dry run of DELETE_LINUS and finishes it cleanly; its run id. */
+async function cleanDryRun(t: ReturnType<typeof setup>): Promise<string> {
+  const { runId } = await t.runs.start({ code: DELETE_LINUS, level: 'dryRun' }, W1, signal);
+  await end(await t.nextProcess(), CLEAN_DRY_RUN);
+  await t.finished(runId);
+  return runId;
+}
+
 /** A run manager on a Project environment of F3's real ladder, and a finished run of `level`. */
 async function finishedRun(
   environment: string,
@@ -45,14 +60,7 @@ async function finishedRun(
     W1,
     signal,
   );
-  await end(
-    await t.nextProcess(),
-    opts.events ?? [
-      { type: 'writes', items: [DELETE_ONE] },
-      { type: 'status', code: 'rolledBack' },
-      { type: 'status', code: 'complete' },
-    ],
-  );
+  await end(await t.nextProcess(), opts.events ?? CLEAN_DRY_RUN);
   await t.finished(runId);
   ladder.requests.splice(0);
   return { ...t, ladder, runId };
@@ -111,6 +119,28 @@ describe('code.apply refusals', () => {
       },
       'made no writes',
     ],
+    [
+      'a dry run that lost protection',
+      {
+        events: [
+          { type: 'writes', items: [DELETE_ONE] },
+          { type: 'status', code: 'protectionLost', detail: 'sqlite' },
+          { type: 'status', code: 'rolledBack' },
+          { type: 'status', code: 'complete' },
+        ],
+      },
+      'didn’t roll back cleanly',
+    ],
+    [
+      'a dry run that never rolled back',
+      {
+        events: [
+          { type: 'writes', items: [DELETE_ONE] },
+          { type: 'status', code: 'complete' },
+        ],
+      },
+      'didn’t roll back cleanly',
+    ],
   ])('INVALID_INPUT for %s', async (_name, opts, message) => {
     const t = await finishedRun('local', opts);
     const attempt = t.runs.apply(t.runId, W1, signal);
@@ -134,12 +164,7 @@ describe('code.apply refusals', () => {
       }),
     ];
     const t = setup({ plan: plans[0], protection: ladder.protection });
-    const { runId } = await t.runs.start({ code: DELETE_LINUS, level: 'dryRun' }, W1, signal);
-    await end(await t.nextProcess(), [
-      { type: 'writes', items: [DELETE_ONE] },
-      { type: 'status', code: 'complete' },
-    ]);
-    await t.finished(runId);
+    const runId = await cleanDryRun(t);
     // setup's plan seam returns opts.plan: swap what it returns.
     Object.assign(plans[0] as object, plans[1]);
     const attempt = t.runs.apply(runId, W1, signal);
@@ -184,20 +209,54 @@ describe('code.apply approvals', () => {
     expect(t.ladder.requests.map((request) => request.rung)).toEqual(['typed']);
   });
 
-  it('rejects PREVIEW_REQUIRED the second time: each preview approves once', async () => {
+  it('refuses a second Apply, and F3 refuses the preview a second time too', async () => {
     const t = await finishedRun('production');
     await t.runs.apply(t.runId, W1, signal);
+    await expect(t.runs.apply(t.runId, W1, signal)).rejects.toThrow('already applied');
+    const record = t.runs.records.get(t.runId);
+    if (record) record.applied = false;
     await expect(t.runs.apply(t.runId, W1, signal)).rejects.toMatchObject({ code: 'PREVIEW_REQUIRED' });
+  });
+
+  it('applies a dry run once: a second call while the first waits for its approval is refused', async () => {
+    const pending: Array<() => void> = [];
+    let calls = 0;
+    const t = setup({
+      plan: PROJECT_PLAN({ projectId: 'p1', environmentKey: 'staging' }),
+      approve: () =>
+        calls++ === 0
+          ? Promise.resolve({ approvalId: 'apr_1' })
+          : new Promise((resolve) => pending.push(() => resolve({ approvalId: 'apr_2' }))),
+    });
+    const runId = await cleanDryRun(t);
+    const first = t.runs.apply(runId, W1, signal);
+    await expect(t.runs.apply(runId, W1, signal)).rejects.toThrow('already applied');
+    await vi.waitFor(() => expect(pending).toHaveLength(1));
+    pending[0]?.();
+    await expect(first).resolves.toMatchObject({ runId: expect.any(String) as string });
+    await expect(t.runs.apply(runId, W1, signal)).rejects.toThrow('already applied');
+    expect(t.approve).toHaveBeenCalledTimes(2);
+  });
+
+  it('can be applied again after its approval was declined', async () => {
+    let calls = 0;
+    const t = setup({
+      plan: PROJECT_PLAN({ projectId: 'p1', environmentKey: 'staging' }),
+      approve: () =>
+        calls++ === 1
+          ? Promise.reject(suiteError('PROMPT_CANCELLED', 'Declined'))
+          : Promise.resolve({ approvalId: 'apr_1' }),
+    });
+    const runId = await cleanDryRun(t);
+    await expect(t.runs.apply(runId, W1, signal)).rejects.toMatchObject({ code: 'PROMPT_CANCELLED' });
+    await expect(t.runs.apply(runId, W1, signal)).resolves.toMatchObject({
+      runId: expect.any(String) as string,
+    });
   });
 
   it('asks nothing for an Apply outside a Project', async () => {
     const t = setup({ plan: localPlan() });
-    const { runId } = await t.runs.start({ code: DELETE_LINUS, level: 'dryRun' }, W1, signal);
-    await end(await t.nextProcess(), [
-      { type: 'writes', items: [DELETE_ONE] },
-      { type: 'status', code: 'complete' },
-    ]);
-    await t.finished(runId);
+    const runId = await cleanDryRun(t);
     await t.runs.apply(runId, W1, signal);
     expect(t.approve).not.toHaveBeenCalled();
   });

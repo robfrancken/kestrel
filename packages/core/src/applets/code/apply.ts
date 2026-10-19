@@ -1,7 +1,7 @@
 import { CODE_APPLY_WINDOW_MS, suiteError } from '@suite/contracts';
 
 import type { OriginPort } from '#core/services';
-import type { RunRecords } from './records';
+import { rolledBackCleanly, type RunRecords } from './records';
 import type { LaunchRequest } from './runs';
 import { targetIdentity, type CodeRunParams, type RunPlan } from './targets';
 
@@ -34,17 +34,27 @@ export async function applyDryRun(
   const { writes } = dryRun;
   if (writes === null || writes.length === 0)
     throw refuse(`Dry run ${runId} made no writes`, 'There is nothing to apply.');
-  const planned = await deps.plan(dryRun.params);
-  if (targetIdentity(planned) !== dryRun.target.identity)
-    throw refuse('The environment’s target changed since the dry run', 'Dry-run again.');
-  return deps.launch(
-    {
-      params: dryRun.params,
-      planned,
-      level: 'apply',
-      dryRun: { runId: dryRun.runId, writes, previewHash: dryRun.previewHash },
-    },
-    origin,
-    signal,
-  );
+  if (!rolledBackCleanly(dryRun))
+    throw refuse(`Dry run ${runId} didn’t roll back cleanly`, 'Fix it and dry-run again.');
+  if (dryRun.applied) throw refuse(`Dry run ${runId} was already applied`, 'Dry-run again.');
+  // Marked before the first await, so a second click can't commit the writes again; cleared when no Apply starts.
+  dryRun.applied = true;
+  try {
+    const planned = await deps.plan(dryRun.params);
+    if (targetIdentity(planned) !== dryRun.target.identity)
+      throw refuse('The environment’s target changed since the dry run', 'Dry-run again.');
+    return await deps.launch(
+      {
+        params: dryRun.params,
+        planned,
+        level: 'apply',
+        dryRun: { runId: dryRun.runId, writes, previewHash: dryRun.previewHash },
+      },
+      origin,
+      signal,
+    );
+  } catch (error) {
+    dryRun.applied = false;
+    throw error;
+  }
 }

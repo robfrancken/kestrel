@@ -18,6 +18,7 @@ const options = (extra: Partial<LoaderOptions> = {}): LoaderOptions => ({
   root: '/var/www/app',
   level: 'dryRun',
   expectWrites: null,
+  rollbackOptional: false,
   limits: CODE_RUN_LIMITS,
   timeoutSeconds: 30,
   scratchpadName: 'users',
@@ -93,9 +94,20 @@ describe('loaderOptionsFor', () => {
     const writes = [
       { connection: 'sqlite', operation: 'update' as const, table: 'users', statements: 2, rows: 3 },
     ];
-    expect(loaderOptionsFor('apply', writes)).toEqual({ level: 'apply', expectWrites: writes });
+    expect(loaderOptionsFor('apply', writes)).toEqual({
+      level: 'apply',
+      expectWrites: writes,
+      rollbackOptional: false,
+    });
     for (const level of ['readOnly', 'dryRun', 'write'] as const)
-      expect(loaderOptionsFor(level, writes)).toEqual({ level, expectWrites: null });
+      expect(loaderOptionsFor(level, writes)).toEqual({ level, expectWrites: null, rollbackOptional: false });
+  });
+
+  it('makes rollback optional only for a Dry run from the old rollback flag', () => {
+    expect(loaderOptionsFor('dryRun', null, true)).toMatchObject({ rollbackOptional: true });
+    for (const level of ['readOnly', 'write'] as const)
+      expect(loaderOptionsFor(level, null, true)).toMatchObject({ rollbackOptional: false });
+    expect(loaderOptionsFor('apply', [], true)).toMatchObject({ rollbackOptional: false });
   });
 
   it('refuses an Apply without expected writes', () => {

@@ -27,6 +27,8 @@ export interface LoaderOptions {
   level: CodeRecordedLevel;
   /** An Apply's dry-run writes: it commits only when its own writes equal them. Null for the other levels. */
   expectWrites: CodeWrite[] | null;
+  /** A Dry run without the app's database layer stops before the code runs, unless this is true (levels.ts). */
+  rollbackOptional: boolean;
   limits: typeof CODE_RUN_LIMITS;
   timeoutSeconds: number;
   scratchpadName: string;

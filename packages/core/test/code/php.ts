@@ -94,6 +94,7 @@ export function runScript(code: string, options: RunOptions = {}): Promise<Scrip
     root: null,
     level: 'write',
     expectWrites: null,
+    rollbackOptional: false,
     timeoutSeconds: 30,
     scratchpadName: 'test',
     ...overrides,

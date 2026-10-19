@@ -37,6 +37,8 @@ Kestrel starts with **Nebula**, a fast, safe desktop app for PostgreSQL, MySQL, 
 | **Kestrel Orbit**   | Servers & deploys: provision servers and deploy apps                                                        | Planned             |
 | **Kestrel Airlock** | Test & approve: developers, QA and designers run a branch locally and approve it, with GitHub as the record | Planned             |
 
+The [roadmap](ROADMAP.md) says what's done, in progress and planned for the suite and each applet.
+
 ## Principles
 
 - **Free forever.** MIT licensed. No paid tier, no trial, no feature held back.

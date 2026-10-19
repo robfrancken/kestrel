@@ -1,11 +1,17 @@
-import { suiteError, type CodeRunEvent, type CodeRunLevel, type RiskClass } from '@suite/contracts';
+import {
+  suiteError,
+  type CodeRunEvent,
+  type CodeRunLevel,
+  type CodeStatusCode,
+  type RiskClass,
+} from '@suite/contracts';
 import { describe, expect, it, vi } from 'vitest';
 
 import { previewHash } from '#core/applets/code/approval';
 import type { RunRecord } from '#core/applets/code/records';
 import { RunnerStartError } from '#core/applets/code/runners/types';
 import { CODE_RUN_LIMITS } from '#core/applets/code/script';
-import { targetIdentity } from '#core/applets/code/targets';
+import { targetIdentity, type RunPlan } from '#core/applets/code/targets';
 import {
   DELETE_ONE,
   endWith,
@@ -304,6 +310,38 @@ describe('code run levels', () => {
       expect(t.approve, level).toHaveBeenCalledTimes(2);
     }
   });
+
+  it('makes rollback optional only for the old rollback flag outside a Project', async () => {
+    const cases = [
+      [{ code: 'x', rollback: true }, localPlan(), true],
+      [{ code: 'x', level: 'dryRun' }, localPlan(), false],
+      [{ code: 'x', rollback: true }, PROJECT_PLAN({ projectId: 'p1', environmentKey: 'local' }), false],
+    ] as const;
+    for (const [runParams, plan, rollbackOptional] of cases) {
+      const t = setup({ plan });
+      await t.runs.start(runParams, W1, signal);
+      expect(await scriptOptions(await t.nextProcess())).toMatchObject({ level: 'dryRun', rollbackOptional });
+    }
+    const t = setup();
+    await t.runs.start({ code: 'x', level: 'write' }, W1, signal);
+    expect(await scriptOptions(await t.nextProcess())).toMatchObject({ rollbackOptional: false });
+  });
+
+  it('finishes failed when a Dry run has nothing to roll back, unless rollback was optional', async () => {
+    for (const [runParams, outcome] of [
+      [{ code: 'x', level: 'dryRun' }, 'failed'],
+      [{ code: 'x', rollback: true }, 'ok'],
+    ] as const) {
+      const t = setup();
+      const { runId } = await t.runs.start(runParams, W1, signal);
+      const process = await t.nextProcess();
+      await process.emit({ type: 'status', code: 'started', detail: '8.3.0' });
+      await process.emit({ type: 'status', code: 'rollbackUnavailable' });
+      await process.emit({ type: 'status', code: 'complete' });
+      process.exit(0);
+      expect((await t.finished(runId)).outcome, outcome).toBe(outcome);
+    }
+  });
 });
 
 // Query-lens design §5.13 as amended (Review Focus 4, the run half), through F3's real requireApproval with the
@@ -430,6 +468,8 @@ describe('run records', () => {
       outcome: 'ok',
       php: '8.3.0',
       writes: [DELETE_ONE],
+      rolledBack: false,
+      protectionLost: false,
       previewHash: null,
       durationMs: expect.any(Number) as number,
     });
@@ -440,7 +480,7 @@ describe('run records', () => {
     const t = setup({ plan: PROJECT_PLAN(context) });
     const code = "User::where('id', 3)->delete();";
     const { runId } = await t.runs.start({ code, level: 'dryRun' }, W1, signal);
-    await endWith(await t.nextProcess(), [DELETE_ONE]);
+    await endWith(await t.nextProcess(), [DELETE_ONE], ['rolledBack']);
     await t.finished(runId);
     const hash = previewHash({
       code,
@@ -457,17 +497,24 @@ describe('run records', () => {
     expect(t.runs.records.get(runId)?.previewHash).toBe(hash);
   });
 
-  it('registers no preview without writes, outside a Project, or for a Write run', async () => {
+  it('registers no preview without writes, outside a Project, for a Write run, or without a clean rollback', async () => {
     const context = { projectId: 'p1', environmentKey: 'production' };
-    for (const [plan, level, items] of [
-      [PROJECT_PLAN(context), 'dryRun', []],
-      [localPlan(), 'dryRun', [DELETE_ONE]],
-      [PROJECT_PLAN(context), 'write', [DELETE_ONE]],
-    ] as const) {
+    const cases: Array<[RunPlan, CodeRunLevel, unknown[], CodeStatusCode[]]> = [
+      [PROJECT_PLAN(context), 'dryRun', [], ['rolledBack']],
+      [localPlan(), 'dryRun', [DELETE_ONE], ['rolledBack']],
+      [PROJECT_PLAN(context), 'write', [DELETE_ONE], []],
+      [PROJECT_PLAN(context), 'dryRun', [DELETE_ONE], []],
+      [PROJECT_PLAN(context), 'dryRun', [DELETE_ONE], ['protectionLost', 'rolledBack']],
+    ];
+    for (const [plan, level, items, statuses] of cases) {
       const t = setup({ plan });
       const { runId } = await t.runs.start({ code: 'x', level }, W1, signal);
-      await endWith(await t.nextProcess(), [...items]);
+      await endWith(await t.nextProcess(), items, statuses);
       await t.finished(runId);
+      expect(t.runs.records.get(runId)).toMatchObject({
+        rolledBack: statuses.includes('rolledBack'),
+        protectionLost: statuses.includes('protectionLost'),
+      });
       expect(t.registerPreview).not.toHaveBeenCalled();
       expect(t.runs.records.get(runId)?.previewHash).toBeNull();
     }

@@ -49,6 +49,125 @@ describe('column layout', () => {
       ['c0', 100],
     ]);
   });
+
+  describe('filling the width', () => {
+    /** c0 and c2 have the owner's width (100); c1 and c3 have none and start at the default (150). */
+    const columns = () => {
+      const all = makeColumns(4);
+      all[1] = { ...all[1]!, width: undefined };
+      all[3] = { ...all[3]!, width: undefined };
+      return all;
+    };
+
+    it('shares the spare width evenly among the columns with no width of their own', () => {
+      const layout = layoutColumns(columns(), { defaultWidth: 150, fillWidth: 1000 });
+      expect(layout.scrolling.map((c) => [c.key, c.width])).toEqual([
+        ['c0', 100],
+        ['c1', 400],
+        ['c2', 100],
+        ['c3', 400],
+      ]);
+      expect(layout.scrollingWidth).toBe(1000);
+    });
+
+    it('ends the last column exactly at the edge when the spare width does not divide evenly', () => {
+      const layout = layoutColumns(columns(), { defaultWidth: 150, fillWidth: 1001 });
+      expect(layout.scrolling.map((c) => c.width)).toEqual([100, 401, 100, 400]);
+      expect(layout.scrollingWidth).toBe(1001);
+    });
+
+    it('keeps the widths the user chose and stretches the others', () => {
+      const layout = layoutColumns(columns(), {
+        defaultWidth: 150,
+        fillWidth: 1000,
+        state: { widths: { c1: 220 } },
+      });
+      expect(layout.scrolling.map((c) => [c.key, c.width])).toEqual([
+        ['c0', 100],
+        ['c1', 220],
+        ['c2', 100],
+        ['c3', 580],
+      ]);
+    });
+
+    it('changes nothing when the columns already fill or overflow the width', () => {
+      for (const fillWidth of [500, 300, 0]) {
+        const layout = layoutColumns(columns(), { defaultWidth: 150, fillWidth });
+        expect(layout.scrolling.map((c) => c.width)).toEqual([100, 150, 100, 150]);
+        expect(layout.scrollingWidth).toBe(500);
+      }
+    });
+
+    it('never stretches a pinned column', () => {
+      const all = columns();
+      all[1] = { ...all[1]!, pinned: true };
+      const layout = layoutColumns(all, { defaultWidth: 150, fillWidth: 1000 });
+      expect(layout.pinned.map((c) => [c.key, c.width])).toEqual([['c1', 150]]);
+      expect(layout.pinnedWidth).toBe(150);
+      expect(layout.scrolling.map((c) => [c.key, c.width])).toEqual([
+        ['c0', 100],
+        ['c2', 100],
+        ['c3', 650],
+      ]);
+    });
+  });
+});
+
+describe('<DataGrid> filling its width', () => {
+  const unsized = (count: number) => makeColumns(count).map((column) => ({ ...column, width: undefined }));
+  const canvasWidth = (wrapper: VueWrapper) =>
+    (wrapper.get('.grid-canvas').element as HTMLElement).style.width;
+  const headerWidths = (wrapper: VueWrapper) =>
+    wrapper
+      .findAll('[data-testid="grid.header.cell"]')
+      .map((cell) => (cell.element as HTMLElement).style.width);
+
+  it('stretches columns with no width so the last one ends at the viewport edge, without emitting a width', async () => {
+    const { source, load } = makeSource(10, unsized(2));
+    load(0, 10);
+    const wrapper = await render(source);
+    expect(canvasWidth(wrapper)).toBe(`${VIEWPORT.width}px`);
+    expect(headerWidths(wrapper)).toEqual(['400px', '400px']);
+    expect(wrapper.emitted('column-resize')).toBeUndefined();
+  });
+
+  it('leaves the row-number gutter out of the shared width', async () => {
+    const { source, load } = makeSource(10, unsized(2));
+    load(0, 10);
+    const wrapper = await render(source, { rowNumbers: true });
+    const gutter = (wrapper.get('.grid-gutter-head').element as HTMLElement).style.width;
+    expect(gutter).toBe('40px');
+    expect(canvasWidth(wrapper)).toBe(`${VIEWPORT.width}px`);
+    expect(headerWidths(wrapper)).toEqual(['380px', '380px']);
+  });
+
+  it('follows the viewport when it is resized', async () => {
+    const observers: { cb: ResizeObserverCallback; el?: Element }[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        private entry: { cb: ResizeObserverCallback; el?: Element };
+        constructor(cb: ResizeObserverCallback) {
+          this.entry = { cb };
+          observers.push(this.entry);
+        }
+        observe(el: Element) {
+          this.entry.el = el;
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const { source, load } = makeSource(10, unsized(2));
+    load(0, 10);
+    const wrapper = await render(source);
+    const viewport = wrapper.get('[data-testid="grid.viewport"]').element;
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1000);
+    for (const { cb, el } of observers) if (el === viewport) cb([], {} as ResizeObserver);
+    await nextTick();
+    expect(canvasWidth(wrapper)).toBe('1000px');
+    expect(headerWidths(wrapper)).toEqual(['500px', '500px']);
+  });
 });
 
 describe('<DataGrid> virtualization (WP 1.9 item 1)', () => {

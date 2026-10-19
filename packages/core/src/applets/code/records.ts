@@ -33,7 +33,18 @@ export interface RunRecord {
   outcome: CodeRunOutcome | null;
   php: string | null;
   writes: CodeWrite[] | null;
+  /** The loader reported rolledBack: the run's transactions were rolled back. */
+  rolledBack: boolean;
+  /** The loader reported protectionLost: a transaction ended under the run, so its writes may have committed. */
+  protectionLost: boolean;
   previewHash: string | null;
+  /** A Dry run's Apply is waiting for approval or has started: a Dry run applies once. */
+  applied: boolean;
+}
+
+/** A run whose writes were all rolled back (§5.5): only such a Dry run registers a preview or can be applied. */
+export function rolledBackCleanly(record: RunRecord): boolean {
+  return record.rolledBack && !record.protectionLost;
 }
 
 export interface RunObserver {
