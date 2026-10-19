@@ -122,6 +122,25 @@ describe('SQL file grants', () => {
     expect(store.sqlFileGrants.named('id_ed25519')).toEqual([]);
   });
 
+  it('refuses an OS-opened .sql link to another file, also where an earlier build granted its target (L1)', async ({
+    skip,
+  }) => {
+    const keys = path.join(root, 'authorized_keys');
+    writeFileSync(keys, 'ssh-ed25519 AAAA');
+    symlinkOrSkip(keys, work('notes.sql'), skip);
+    // Main checks the name the OS opened (notes.sql); the core grants the real path, which isn't .sql.
+    await files.grant([work('notes.sql')]);
+    expect(store.sqlFileGrants.named('authorized_keys')).toEqual([]);
+    // The grant this branch's first build recorded for it, before grants needed .sql.
+    store.sqlFileGrants.put({ path: keys, folderId: null, openedAt: new Date().toISOString() });
+    await expect(files.read(work('notes.sql'))).rejects.toMatchObject(notChosen);
+    await expect(files.read(keys)).rejects.toMatchObject(notChosen);
+    await expect(files.write({ path: keys, text: 'x', ...utf8, expect: 'any' })).rejects.toMatchObject(
+      notChosen,
+    );
+    expect(readFileSync(keys, 'utf8')).toBe('ssh-ed25519 AAAA');
+  });
+
   it("still refuses the app's own folders for a file the user chose", async () => {
     const inside = path.join(paths.dataDir, 'x.sql');
     writeFileSync(inside, '');

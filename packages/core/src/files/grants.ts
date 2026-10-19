@@ -50,8 +50,13 @@ export function createSqlFileGrants(deps: {
   const now = deps.now ?? (() => new Date());
   const cutoff = () => new Date(now().getTime() - GRANT_DAYS * DAY_MS).toISOString();
 
-  /** The live grant for the file at `real`: same name, and the same folder by real path or by identity. */
+  /**
+   * The live grant for the file at `real`: same name, and the same folder by real path or by identity. Never for a
+   * real path that isn't .sql, whatever the store holds (an OS-opened .sql link to another file, granted as its target
+   * before grants needed .sql).
+   */
   async function find(real: string): Promise<SqlFileGrant | null> {
+    if (!isSqlPath(real)) return null;
     const since = cutoff();
     const named = grants.named(path.basename(real)).filter((grant) => grant.openedAt >= since);
     const exact = named.find((grant) => grant.path === real);
