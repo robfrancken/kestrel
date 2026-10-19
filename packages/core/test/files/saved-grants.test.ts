@@ -228,7 +228,7 @@ describe.each(STORES)('%s store: saved-path grants', (_name, make) => {
     });
   });
 
-  // Follow-up A of #106: a link on the way is checked before it is followed.
+  // Re-check of #106 (ROB-121): a link on the way is checked before it is followed.
   describe('links into a network or system location', () => {
     const linkOrSkip = useLinksOut();
     const leadsAway = {

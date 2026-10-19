@@ -25,8 +25,8 @@ const within = (folder: string, candidate: string): boolean => {
 };
 
 /**
- * Lower case for ASCII letters only (follow-up B of #106): toLowerCase() also folds others into ASCII, as the Kelvin
- * sign (U+212A) into `k`, and a host or device named with one is another host or device.
+ * Lower case for ASCII letters only (re-check of #106 (ROB-121)): toLowerCase() also folds others into ASCII, as the
+ * Kelvin sign (U+212A) into `k`, and a host or device named with one is another host or device.
  */
 const foldAscii = (text: string): string => text.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
 
@@ -93,11 +93,12 @@ export interface LinkIo {
 const hostIo: LinkIo = { platform: process.platform, lstat, readlink };
 
 /**
- * `target` with each link on its way followed, as text, up to its first missing part (follow-up A of #106). The parts
- * are lstat'ed from the root down, and a link's target, joined to the parts after it, is checked before anything there
- * is touched: INVALID_INPUT `notChosen` when it is in /proc, or in a remote location `remoteAllowed` refuses. A link to
- * / at /proc/self/root or at macOS's /Volumes/<startup disk> otherwise lets a local-looking path reach /net/<host>/…,
- * which realpath follows and the automounter mounts. A path in /proc is refused before any disk access.
+ * `target` with each link on its way followed, as text, up to its first missing part (re-check of #106 (ROB-121)). The
+ * parts are lstat'ed from the root down, and a link's target, joined to the parts after it, is checked before anything
+ * there is touched: INVALID_INPUT `notChosen` when it is in /proc, or in a remote location `remoteAllowed` refuses. A
+ * link to / at /proc/self/root or at macOS's /Volumes/<startup disk> otherwise lets a local-looking path reach
+ * /net/<host>/…, which realpath follows and the automounter mounts. A path in /proc is refused before any
+ * disk access.
  */
 export async function followLinks(
   target: string,

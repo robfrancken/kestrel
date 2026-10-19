@@ -6,7 +6,8 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createSqlFiles, type SqlFiles } from '#core/files';
-import { couldMatch, remoteLocation } from '#core/files/grants';
+import { couldMatch } from '#core/files/grants';
+import { remoteLocation } from '#core/files/paths';
 import { createPathGrants, type PathGrants } from '#core/files/path-grants';
 import { silentLogger } from '#core/server/logger';
 import type { CorePaths } from '#core/services';

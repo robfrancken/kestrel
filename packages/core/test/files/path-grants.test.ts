@@ -201,8 +201,8 @@ describe('path grants', () => {
   );
 });
 
-// Follow-up A of #106: a link on the way is checked before it is followed, so a link to / can't lead a granted name
-// into /net/<host>/…, where the automounter would mount the host.
+// Re-check of #106 (ROB-121): a link on the way is checked before it is followed, so a link to / can't lead a granted
+// name into /net/<host>/…, where the automounter would mount the host.
 describe('links into a network or system location', () => {
   const leadsAway = {
     ...notChosen,

@@ -11,9 +11,9 @@ import { requireAbsolute, resolveFile } from './paths';
 // directory dialog's folder to export several tables into. Grants come over the parent port (server/ports.ts), never
 // from a renderer, and match as SQL file grants do (grants.ts): the real path when chosen, or the same name in the same
 // folder by identity, so a link changed later can't widen one. Unlike those they live in the core's memory only, for an
-// hour from the choice: no transfer or import/export dialog restores a path, and a new core starts with none.
-// Before any check touches the disk, the text of the path must fit a grant of that kind (couldMatch; review of #102),
-// and a link on its way may lead into a remote location only where a grant of that kind is (follow-up A of #106).
+// hour from the choice: no transfer or import/export dialog restores a path, and a new core starts with none. Before
+// any check touches the disk, the text of the path must fit a grant of that kind (couldMatch; review of #102), and a
+// link on its way may lead into a remote location only where a grant of that kind is (re-check of #106 (ROB-121)).
 //
 // A grant also covers the files the core derives from a chosen one, never the renderer: an export's and a backup's
 // `.part` temp file beside the target, CSV import's `<file>.errors.csv`, and what the importers read beside a chosen

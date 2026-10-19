@@ -16,8 +16,8 @@ CREATE TABLE saved_path_grants (
 CREATE INDEX saved_path_grants_name ON saved_path_grants (kind, name);
 
 -- A marker for the one-time seed that grants the paths existing users already saved. It lives here, not in uiState,
--- because the renderer can write any uiState key. The row exists until the core takes it, once, at the first start
--- after this migration. Only the core reads or deletes it; no RPC method does.
+-- because the renderer can write any uiState key. The row stays until the seed has granted every path, then the core
+-- deletes it; a seed cut short runs again at the next start. Only the core reads or deletes it; no RPC method does.
 CREATE TABLE saved_path_seed (pending INTEGER PRIMARY KEY) STRICT;
 INSERT INTO saved_path_seed VALUES (1);
 

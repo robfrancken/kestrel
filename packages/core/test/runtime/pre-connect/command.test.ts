@@ -3,13 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { isSuiteError, type PreConnectCommand, type SuiteError } from '@suite/contracts';
 
 import {
-  GUI_EXTRA_DIRS,
   buildInvocation,
   invocationEnvironment,
   invocationHash,
   preConnectProblems,
   type Invocation,
 } from '#core/runtime/pre-connect/command';
+import { GUI_EXTRA_DIRS } from '#core/util/which';
 
 // Database 1.x §7.1, §7.4 rows 6–7, §7.5, amendment 2: the pre-connect command, resolved without a shell.
 

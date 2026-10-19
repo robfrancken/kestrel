@@ -24,9 +24,9 @@ import {
   createSqlFileGrants,
   GRANT_DAYS,
   remoteAllowed,
-  remoteLocation,
   resolveChosenFile,
 } from '#core/files/grants';
+import { remoteLocation } from '#core/files/paths';
 import { silentLogger } from '#core/server/logger';
 import type { CorePaths } from '#core/services';
 import { createMemoryStore } from '#core/store/memory';
@@ -357,8 +357,8 @@ describe(`grants expire ${GRANT_DAYS} days after the file's last use`, () => {
   });
 });
 
-// Follow-up A of #106: a link on the way to a .sql file is checked before it is followed, so a link to / can't lead a
-// granted name into /net/<host>/…, where the automounter would mount the host.
+// Re-check of #106 (ROB-121): a link on the way to a .sql file is checked before it is followed, so a link to / can't
+// lead a granted name into /net/<host>/…, where the automounter would mount the host.
 describe('links into a network or system location', () => {
   const linkOrSkip = useLinksOut();
 
@@ -416,8 +416,8 @@ describe('remoteAllowed: where a link on the way may lead', () => {
   });
 });
 
-// Follow-up B of #106: host names fold ASCII only. toLowerCase() makes the Kelvin sign (U+212A) a 'k', so a grant on
-// one host would have matched a path on another.
+// Re-check of #106 (ROB-121): host names fold ASCII only. toLowerCase() makes the Kelvin sign (U+212A) a 'k', so a
+// grant on one host would have matched a path on another.
 describe('remoteLocation folds host names ASCII only', () => {
   const kelvin = '\u212Aelvin';
 

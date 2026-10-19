@@ -227,7 +227,7 @@ describe("the app's install folders", () => {
   });
 });
 
-// Follow-up A of #106: a path whose text is local can still lead into a remote mount through a link (Linux
+// Re-check of #106 (ROB-121): a path whose text is local can still lead into a remote mount through a link (Linux
 // /proc/self/root/net/<host>/…, macOS /Volumes/<startup disk>/net/<host>/…, where the startup disk's entry is a link to
 // /). realpath follows it, and the automounter mounts the host. So each link's target is checked before it is touched.
 describe('links into a network or system location', () => {
@@ -371,8 +371,9 @@ describe('a dangling link', () => {
   });
 });
 
-// Follow-up A on Windows, with its path rules and a fake file system: a link target in the kernel's \??\ spelling is
-// classed as the \\?\ path it is, and a \\?\UNC\ path's walk starts at its share, as a \\host\share\ path's does.
+// Re-check of #106 (ROB-121) on Windows, with its path rules and a fake file system: a link target in the kernel's \??\
+// spelling is classed as the \\?\ path it is, and a \\?\UNC\ path's walk starts at its share, as a \\host\share\ path's
+// does.
 describe('the link walk on Windows', () => {
   const leadsAway = { code: 'INVALID_INPUT', data: { reason: 'notChosen' } };
 

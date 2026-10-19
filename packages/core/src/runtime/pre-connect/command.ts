@@ -18,8 +18,6 @@ import {
   type ToolFileSystem,
 } from '#core/util/which';
 
-export { GUI_EXTRA_DIRS } from '#core/util/which';
-
 // Database 1.x §7.1, §7.4 rows 6–7, §7.5 and amendment 2: a connection's pre-connect command, checked when it is saved
 // and resolved into exactly what runs. No shell is ever involved: the program is found here, each argument is one argv
 // entry, and only the four placeholders are replaced. Windows batch files are refused (they need cmd.exe).

@@ -17,7 +17,7 @@ import { savedPaths } from './saved-paths';
 // can't widen one. They last while a saved record holds the path (sweep). Before any check touches the disk, the text
 // of the path must fit a grant of that kind (couldMatch), by its own name or the name it was chosen by, so a network
 // path no grant could match touches nothing; a link on its way may lead into a remote location only where such a
-// grant is (remoteAllowed; follow-up A of #106).
+// grant is (remoteAllowed; re-check of #106 (ROB-121)).
 //
 // The first start after the upgrade grants the paths saved connections and servers hold (seed). Before, the core
 // opened all of them, so that loses nothing. It runs once, keyed by the store's seed marker, never by uiState: the

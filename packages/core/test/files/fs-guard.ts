@@ -3,8 +3,9 @@ import path from 'node:path';
 
 import { afterEach, vi } from 'vitest';
 
-// Follow-up A of #106: tests that lead a path into /net or /proc (a link to / or to /net/<host>) must never really go
-// there, since that mounts a host or follows a magic link. A test file mocks node:fs/promises with `guardedFs`:
+// Re-check of #106 (ROB-121): tests that lead a path into /net or /proc (a link to / or to /net/<host>) must never
+// really go there, since that mounts a host or follows a magic link. A test file mocks node:fs/promises with
+// `guardedFs`:
 //
 //   vi.mock('node:fs/promises', async (original) => (await import('./fs-guard')).guardedFs(await original()));
 //

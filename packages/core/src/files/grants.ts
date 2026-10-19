@@ -14,8 +14,6 @@ import {
   type RemoteAllowed,
 } from './paths';
 
-export { remoteLocation } from './paths';
-
 // ROB-89: the core reads, writes and stats only the SQL files the user chose. Grants come from the main process, over
 // the parent port, for the .sql files its dialogs with a filter for .sql alone returned and the OS opened with the app
 // (server/ports.ts): never from a renderer. Only a real path (links resolved) ending in .sql is granted, so a key or
@@ -24,7 +22,7 @@ export { remoteLocation } from './paths';
 // GRANT_DAYS from when the file was last chosen, read or written, survives restarts (the store), and sqlFiles.forget
 // (Clear recent files) ends every one no window's file tab holds. Before any of that touches the disk, the text of
 // the path must fit a grant (couldMatch; review of #102), and a link on its way may lead into a remote location only
-// where a grant is (remoteAllowed; follow-up A of #106).
+// where a grant is (remoteAllowed; re-check of #106 (ROB-121)).
 
 export const GRANT_DAYS = 90;
 const isSqlPath = (file: string): boolean => path.extname(file).toLowerCase() === '.sql';
@@ -106,9 +104,9 @@ export function couldMatch(
 }
 
 /**
- * Follow-up A of #106: the remote locations (remoteLocation) a link on the way to one of `grants` may lead into, for
- * realPathOf: those of the grants' own paths, real or as chosen. A link anywhere else remote is refused before it is
- * followed, so a link to / can't take a granted name to /net/<host>/….
+ * Re-check of #106 (ROB-121): the remote locations (remoteLocation) a link on the way to one of `grants` may lead into,
+ * for realPathOf: those of the grants' own paths, real or as chosen. A link anywhere else remote is refused before it
+ * is followed, so a link to / can't take a granted name to /net/<host>/….
  */
 export function remoteAllowed(
   grants: readonly GrantText[],
