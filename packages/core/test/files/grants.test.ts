@@ -105,6 +105,23 @@ describe('SQL file grants', () => {
     await expect(files.read(sibling)).rejects.toMatchObject(notChosen);
   });
 
+  it('grants only .sql files, by the real path: not a key picked elsewhere, not a .sql link to one', async ({
+    skip,
+  }) => {
+    const key = path.join(root, 'id_ed25519');
+    writeFileSync(key, 'PRIVATE KEY');
+    await files.grant([key]);
+    await expect(files.read(key)).rejects.toMatchObject(notChosen);
+    symlinkOrSkip(key, work('notes.sql'), skip);
+    await files.grant([work('notes.sql')]);
+    await expect(files.read(work('notes.sql'))).rejects.toMatchObject(notChosen);
+    await expect(
+      files.write({ path: work('notes.sql'), text: 'x', ...utf8, expect: 'any' }),
+    ).rejects.toMatchObject(notChosen);
+    expect(readFileSync(key, 'utf8')).toBe('PRIVATE KEY');
+    expect(store.sqlFileGrants.named('id_ed25519')).toEqual([]);
+  });
+
   it("still refuses the app's own folders for a file the user chose", async () => {
     const inside = path.join(paths.dataDir, 'x.sql');
     writeFileSync(inside, '');

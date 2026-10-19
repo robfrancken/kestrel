@@ -7,19 +7,21 @@ import { identityOf } from './identity';
 import { realPathOf, requireAbsolute, resolveSqlFile } from './paths';
 
 // ROB-89: the core reads, writes and stats only the SQL files the user chose. Grants come from the main process, over
-// the parent port, for what its open and save dialogs returned and the .sql files the OS opened with the app
-// (server/ports.ts): never from a renderer. A grant is the file's real path when it was chosen, so a link changed
+// the parent port, for the .sql files its SQL file dialogs returned and the OS opened with the app (server/ports.ts):
+// never from a renderer. Only a real path (links resolved) ending in .sql is granted, so a key or script picked in
+// another dialog, or a .sql link to one, never is. A grant is the file's real path when it was chosen, so a link changed
 // later can't widen it; another path to the same folder (identity.ts) still matches. It lasts GRANT_DAYS from when
 // the file was last chosen, read or written, survives restarts (the store), and sqlFiles.forget (Clear recent files)
 // ends every one the window doesn't keep.
 
 export const GRANT_DAYS = 90;
+const isSqlPath = (file: string): boolean => path.extname(file).toLowerCase() === '.sql';
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** A grant in use is written back at most once a day: sqlFiles.stat runs on every window focus. */
 const REFRESH_MS = DAY_MS;
 
 export interface SqlFileGrants {
-  /** Main's: the user chose these files. Paths that aren't absolute or can't be resolved are skipped. */
+  /** Main's: the user chose these files. Paths that aren't absolute, can't be resolved or aren't .sql are skipped. */
   grant(paths: readonly string[]): Promise<void>;
   /** INVALID_INPUT `notChosen` unless the file at `real` was chosen and in use within GRANT_DAYS; refreshes it. */
   require(real: string, name: string): Promise<void>;
@@ -70,6 +72,7 @@ export function createSqlFileGrants(deps: {
         } catch {
           continue;
         }
+        if (!isSqlPath(real)) continue;
         grants.put({ path: real, folderId: await identityOf(path.dirname(real)), openedAt });
       }
       grants.prune(cutoff());
