@@ -10,6 +10,8 @@ import {
 import { ArrowDown, ArrowUp, Trash2 } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 
+import FileInput from '#app/shared/components/FileInput.vue';
+
 // One jump host of a Server, laid out like the connection form's SSH hop (copied, not shared: features never import
 // each other). Secrets aren't typed here; the core asks for them when it connects.
 const props = defineProps<{ hop: SshHop; index: number; count: number; invalid: boolean }>();
@@ -116,11 +118,12 @@ const set = <K extends keyof SshHop>(key: K, value: SshHop[K]): void =>
       </div>
       <div v-if="hop.auth === 'auto' || hop.auth === 'key'" class="grid gap-1">
         <CommonLabel :for="id('keyFile')">{{ t('projects.servers.form.keyPath') }}</CommonLabel>
-        <CommonInput
+        <FileInput
           :id="id('keyFile')"
-          :model-value="hop.keyFile ?? ''"
-          :data-testid="`${base}.keyFile`"
-          @update:model-value="(v) => set('keyFile', text(v))"
+          :test-id="`${base}.keyFile`"
+          grant="key"
+          :model-value="hop.keyFile"
+          @update:model-value="(v) => set('keyFile', v)"
         />
       </div>
     </div>

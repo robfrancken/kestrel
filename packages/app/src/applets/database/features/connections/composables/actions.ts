@@ -53,7 +53,7 @@ export function connectionActions(ctx: FeatureContext) {
           await ctx.platform.openFile({
             title: t('connections.file.importTitle'),
             filters: FILE_FILTERS,
-            grant: true,
+            grant: 'import',
           })
         )?.[0] ?? null
       );

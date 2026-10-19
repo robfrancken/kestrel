@@ -164,6 +164,7 @@
       "choose": "Choose {name}",
       "pathLabel": "Path to {name}",
       "missing": "{name} was not found. Install it, or set its path above.",
+      "missingWithNote": "{name} was not found. {note}",
       "unsuitable": "{name} was found, but it doesn't suit this server. {note}"
     },
     "backup": {

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { useProjectsStore } from '../stores/projects';
 import {
@@ -101,6 +101,17 @@ describe('pickers', () => {
     const store = useProjectsStore();
     expect(store.active?.project.name).toBe('site');
     expect(store.active?.project.environments.map((e) => e.key)).toEqual(['local', 'new-environment']);
+  });
+
+  it('the Project folder picker grants project', async () => {
+    app = await mountProjects();
+    Object.assign(app.shell.platform, { isElectron: true });
+    const openDirectory = vi
+      .spyOn(app.shell.platform, 'openDirectory')
+      .mockResolvedValue('/Users/dev/Code/site');
+    void app.shell.commands.execute('projects.open');
+    await waitFor('projects.openFolder');
+    expect(openDirectory).toHaveBeenCalledWith(expect.objectContaining({ grant: 'project' }));
   });
 
   it('shows why a folder cannot be opened', async () => {

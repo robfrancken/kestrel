@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { PRIMARY_BUTTON } from '#app/shared/components/__tests__/buttons';
 import { useProjectsStore } from '../stores/projects';
@@ -73,6 +73,29 @@ describe('Settings → Servers', () => {
     const created = useServersStore().servers.find((s) => s.name === 'staging-box');
     expect(created).toMatchObject({ host: 'staging.example.com', user: 'deploy', port: 22 });
     expect(created?.jumpHosts[0]?.host).toBe('bastion.example.com');
+  });
+
+  it('the server key and jump host key fields have Browse with grant key', async () => {
+    await openServers();
+    const openFile = vi.spyOn(app!.shell.platform, 'openFile').mockResolvedValue(['/keys/id_work']);
+    await click('projects.servers.new');
+    await waitFor('projects.servers.form');
+    await type('projects.servers.form.name', 'staging-box');
+    await type('projects.servers.form.host', 'staging.example.com');
+    await type('projects.servers.form.user', 'deploy');
+    await click('projects.servers.form.keyPath.browse');
+    expect(openFile).toHaveBeenLastCalledWith(expect.objectContaining({ grant: 'key' }));
+    expect((byTestId('projects.servers.form.keyPath') as HTMLInputElement).value).toBe('/keys/id_work');
+    await click('projects.servers.form.addJump');
+    await type('projects.servers.form.jump.0.host', 'bastion.example.com');
+    await click('projects.servers.form.jump.0.keyFile.browse');
+    expect(openFile).toHaveBeenLastCalledWith(expect.objectContaining({ grant: 'key' }));
+    await type('projects.servers.form.keyPath', '');
+    await click('projects.servers.form.save');
+    await until(() => byTestId('projects.servers.form') === null);
+    const created = useServersStore().servers.find((s) => s.name === 'staging-box');
+    expect(created?.keyPath).toBeNull();
+    expect(created?.jumpHosts[0]?.keyFile).toBe('/keys/id_work');
   });
 
   it('the form dialog has Save as its only default button', async () => {

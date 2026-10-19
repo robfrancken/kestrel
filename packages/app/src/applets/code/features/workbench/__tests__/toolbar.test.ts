@@ -38,6 +38,18 @@ async function choose(item: string): Promise<void> {
 }
 
 describe('the target chip', () => {
+  it('the code folder picker grants project', async () => {
+    app = await mountCode();
+    Object.assign(app.shell.platform, { isElectron: true });
+    const openDirectory = vi
+      .spyOn(app.shell.platform, 'openDirectory')
+      .mockResolvedValue('/Users/dev/Code/blog');
+    await openScratchpad(app, 'users');
+    await choose('code.target.folder');
+    expect(openDirectory).toHaveBeenCalledWith(expect.objectContaining({ grant: 'project' }));
+    expect(shownTab()?.target).toEqual({ kind: 'folder', path: '/Users/dev/Code/blog' });
+  });
+
   it("starts on the window's environment for the active Project's scratchpad and names its target", async () => {
     app = await mountCode();
     await openScratchpad(app, 'users');

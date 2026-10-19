@@ -122,7 +122,10 @@ const toolAlert = computed(() => {
   const problem = toolProblem(tools.tools.value, needed.value);
   return problem.kind === 'unsuitable'
     ? t('transfer.tools.unsuitable', { name: problem.name, note: problem.note })
-    : t('transfer.tools.missing', { name: needed.value.join(' / ') });
+    : t(problem.note ? 'transfer.tools.missingWithNote' : 'transfer.tools.missing', {
+        name: needed.value.join(' / '),
+        note: problem.note,
+      });
 });
 </script>
 

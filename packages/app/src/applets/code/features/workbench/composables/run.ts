@@ -68,7 +68,7 @@ async function pickFolder(tab: WorkbenchTab): Promise<void> {
   const ctx = workbench();
   const title = ctx.i18n.t('code.target.pickFolder');
   const path = ctx.platform.isElectron
-    ? await ctx.platform.openDirectory({ title })
+    ? await ctx.platform.openDirectory({ title, grant: 'project' })
     : ((await ctx.dialogs.prompt({ title, label: ctx.i18n.t('code.target.folderPath') }))?.trim() ?? null);
   if (path) useWorkbenchTabsStore().update(tab.id, { target: { kind: 'folder', path } });
 }

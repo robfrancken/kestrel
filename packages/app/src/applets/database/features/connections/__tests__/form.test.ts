@@ -69,9 +69,35 @@ describe('engine and fields', () => {
     await click('connections.form.engine.sqlite');
     await click('connections.form.field.file.browse');
     expect(openFile).toHaveBeenCalled();
-    // A path saved with the connection is read when it connects, never through a dialog grant (ROB-99).
-    expect(openFile.mock.calls[0]?.[0]).not.toHaveProperty('grant');
     expect(input('connections.form.field.file').value).toBe('/data/shop.sqlite');
+  });
+
+  // ROB-121: a saved path is used only if a dialog granted it for that use.
+  it('the SQLite file field grants database and New… turns on create', async () => {
+    app = await mountConnections();
+    const openFile = vi.spyOn(app.shell.platform, 'openFile').mockResolvedValue(['/data/shop.sqlite']);
+    const saveFile = vi.spyOn(app.shell.platform, 'saveFile').mockResolvedValue('/data/new.sqlite');
+    await openNew();
+    await click('connections.form.engine.sqlite');
+    await click('connections.form.field.file.browse');
+    expect(openFile).toHaveBeenCalledWith(expect.objectContaining({ grant: 'database' }));
+    await click('connections.form.field.file.new');
+    expect(saveFile).toHaveBeenCalledWith(expect.objectContaining({ grant: 'database' }));
+    expect(input('connections.form.field.file').value).toBe('/data/new.sqlite');
+    await click('connections.form.advanced');
+    expect(input('connections.form.field.options.create').getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('the socket field grants nothing', async () => {
+    app = await mountConnections();
+    const openFile = vi.spyOn(app.shell.platform, 'openFile').mockResolvedValue(['/tmp/mysql.sock']);
+    await openNew();
+    await click('connections.form.engine.mysql');
+    await click('connections.form.advanced');
+    await click('connections.form.field.socketPath.browse');
+    expect(openFile).toHaveBeenCalled();
+    expect(openFile.mock.calls[0]?.[0]).not.toHaveProperty('grant');
+    expect(byTestId('connections.form.field.socketPath.new')).toBeNull();
   });
 });
 
@@ -91,11 +117,12 @@ describe('identity', () => {
 describe('TLS', () => {
   it('sets the mode and the CA, certificate and key files', async () => {
     app = await mountConnections();
-    vi.spyOn(app.shell.platform, 'openFile').mockResolvedValue(['/certs/ca.pem']);
+    const openFile = vi.spyOn(app.shell.platform, 'openFile').mockResolvedValue(['/certs/ca.pem']);
     await openNew();
     await fillPostgres();
     await type(input('connections.form.tls.mode'), 'verify-full');
     await click('connections.form.tls.caFile.browse');
+    expect(openFile).toHaveBeenCalledWith(expect.objectContaining({ grant: 'key' }));
     await type(input('connections.form.tls.certFile'), '/certs/client.pem');
     await type(input('connections.form.tls.keyFile'), '/certs/client.key');
     await click('connections.form.save');
