@@ -18,7 +18,7 @@ watch(ui.open, (open) => shell.context.set('focus', open ? 'dialog' : 'other'));
 <template>
   <CommonDialog :open="ui.open.value" @update:open="(open: boolean) => (ui.open.value = open)">
     <CommonDialogContent
-      class="flex h-[min(80vh,720px)] flex-col gap-0 p-0 sm:max-w-4xl"
+      class="flex h-[min(80vh,720px)] flex-col gap-0 p-0 sm:max-w-6xl"
       data-testid="settings.dialog"
     >
       <CommonDialogTitle class="sr-only">{{ t('settings.title') }}</CommonDialogTitle>

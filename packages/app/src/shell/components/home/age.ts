@@ -12,7 +12,10 @@ const DATED = 5 * WEEK;
 
 export type AgeStyle = 'short' | 'long';
 
-/** The two phrases Intl has no fixed wording for, from the caller's locale ("Just now", "Yesterday"). */
+/**
+ * The two phrases Intl has no fixed wording for, from the caller's locale: "Just now" and "Yesterday" on their own,
+ * `shell.home.age.inSentence` ("just now", "yesterday") when the age is part of a sentence ("Opened just now").
+ */
 export interface AgeWords {
   now: string;
   yesterday: string;

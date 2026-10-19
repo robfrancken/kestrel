@@ -15,6 +15,7 @@ import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import StatusPill from '#app/shared/components/StatusPill.vue';
+import { formatDateTime } from '#app/shared/dates';
 import { useCore, useShell, useShellInternal } from '#app/shell/use-shell';
 import { hostPort, ownerLink, ownerOf, useLedger } from '../composables/ledger';
 
@@ -25,7 +26,7 @@ const shell = useShell();
 const { registry } = useShellInternal();
 const core = useCore();
 const i18n = useI18n();
-const { t, locale } = i18n;
+const { t } = i18n;
 const { rows, groups, loading, error, refresh } = useLedger(core);
 
 onMounted(() => void refresh());
@@ -37,9 +38,6 @@ const ownerLabel = (row: LedgerEntry): string => {
   const { key, name } = ownerOf(row);
   return t(`network.owner.${key}`, { name: name ?? '' });
 };
-
-const when = (iso: string): string =>
-  new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
 
 const rowKey = (row: LedgerEntry): string =>
   JSON.stringify([row.host, row.port, row.protocol, row.applet, row.source]);
@@ -138,8 +136,8 @@ async function exportLedger(): Promise<void> {
               }}</CommonTableCell>
               <CommonTableCell>{{ reasonLabel(row.reason) }}</CommonTableCell>
               <CommonTableCell data-testid="network.row.owner">{{ ownerLabel(row) }}</CommonTableCell>
-              <CommonTableCell>{{ when(row.firstSeen) }}</CommonTableCell>
-              <CommonTableCell>{{ when(row.lastUsed) }}</CommonTableCell>
+              <CommonTableCell>{{ formatDateTime(row.firstSeen) }}</CommonTableCell>
+              <CommonTableCell>{{ formatDateTime(row.lastUsed) }}</CommonTableCell>
               <CommonTableCell class="text-right tabular-nums">{{ row.count }}</CommonTableCell>
               <CommonTableCell class="text-right tabular-nums">{{ row.blocked }}</CommonTableCell>
               <CommonTableCell>

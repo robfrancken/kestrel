@@ -25,9 +25,10 @@ const SCHEME = (
   }
 ).executableName;
 
-// Dialogs are clipped to themselves, so they stay readable at the docs' width: the settings dialog and the Projects
-// overview are 896 px wide, centred, and 80 % of the window's height at most (720 and 768 px).
-const SETTINGS_DIALOG = { x: 192, y: 80, width: 896, height: 640 };
+// Dialogs are clipped to themselves, so they stay readable at the docs' width: the settings dialog is 1152 px wide and
+// the Projects overview 896 px, both centred, and 80 % of the window's height at most (720 and 768 px).
+const SETTINGS_DIALOG = { x: 64, y: 80, width: 1152, height: 640 };
+const PROJECTS_OVERVIEW = { x: 192, y: 80, width: 896, height: 640 };
 const PICKER_MENU = { x: 0, y: 0, width: 480, height: 240 };
 
 /** Opens the Project overview on shop. */
@@ -195,7 +196,7 @@ export const SCENES: Scene[] = [
   {
     name: 'projects-environments',
     scenario: 'projects',
-    clip: SETTINGS_DIALOG,
+    clip: PROJECTS_OVERVIEW,
     async run(page) {
       await showOverview(page);
       await page.getByTestId('projects.overview.editEnvironments').click();
@@ -206,7 +207,7 @@ export const SCENES: Scene[] = [
   {
     name: 'projects-timeline',
     scenario: 'projects',
-    clip: SETTINGS_DIALOG,
+    clip: PROJECTS_OVERVIEW,
     async run(page) {
       await showOverview(page);
       await page.getByTestId('projects.overview.tab.timeline').click();

@@ -113,7 +113,7 @@
     "form": {
       "newTitle": "New connection",
       "editTitle": "Edit connection",
-      "description": "Saved connections appear on the welcome screen. Passwords are stored in your system's secret storage.",
+      "description": "Saved connections appear on Home and on the {applet.database} start page. Passwords are stored in your system's secret storage.",
       "engine": "Database engine",
       "name": "Name",
       "group": "Group",

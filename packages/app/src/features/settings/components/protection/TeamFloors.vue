@@ -83,7 +83,7 @@ watch(() => [props.projectId, JSON.stringify(props.ladder)], reload);
         <CommonTableRow>
           <CommonTableHead>{{ t('settings.protection.environment') }}</CommonTableHead>
           <CommonTableHead v-for="riskClass in RISK_CLASSES" :key="riskClass">{{
-            t(`settings.protection.class.${riskClass}`)
+            t(`shell.riskClass.${riskClass}`)
           }}</CommonTableHead>
         </CommonTableRow>
       </CommonTableHeader>

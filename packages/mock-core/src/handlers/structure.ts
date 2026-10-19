@@ -1,7 +1,14 @@
-import { SuiteErrorException, toSuiteError, type ObjectRef, type StructureOperation } from '@suite/contracts';
+import {
+  SuiteErrorException,
+  toSuiteError,
+  type ObjectRef,
+  type StructureOperation,
+  type TableStructure,
+} from '@suite/contracts';
 
 import { asMockEngine } from '../fixtures/engines';
-import { defineMockHandlers } from '../runtime/define';
+import { structureOf } from '../fixtures/servers';
+import { defineMockHandlers, type MockContext } from '../runtime/define';
 import { summarizeStatements } from '../runtime/safety';
 import { structureSql } from '../runtime/sql';
 import { applyStructure } from '../runtime/structure';
@@ -18,10 +25,22 @@ const refOf = (op: StructureOperation): ObjectRef | null =>
     ? op.ref
     : null;
 
+/** The table an alterTable changes, as schema.table reports it now (the core reads it fresh for every ALTER). */
+function currentOf(
+  mock: MockContext['mock'],
+  connectionId: string,
+  database: string | null,
+  op: StructureOperation,
+): TableStructure | null {
+  if (op.kind !== 'alterTable') return null;
+  const relation = mock.relation({ ...op.ref, connectionId, database: database ?? op.ref.database });
+  return structureOf(mock.ready(connectionId).server, relation);
+}
+
 export default defineMockHandlers({
-  'structure.preview': ({ connectionId, op }, { mock }) => {
+  'structure.preview': ({ connectionId, database, op }, { mock }) => {
     const engine = asMockEngine(mock.ready(connectionId).server.engine);
-    const preview = structureSql(engine, op);
+    const preview = structureSql(engine, op, currentOf(mock, connectionId, database, op));
     const confirmation = mock.tokens.confirmationFor({
       connectionId,
       sessionKey: 'browse',
@@ -33,7 +52,11 @@ export default defineMockHandlers({
   'structure.apply': ({ connectionId, database, op, confirmationToken }, { mock }) => {
     const { server } = mock.ready(connectionId);
     const engine = asMockEngine(server.engine);
-    const { statements, transactional } = structureSql(engine, op);
+    const { statements, transactional } = structureSql(
+      engine,
+      op,
+      currentOf(mock, connectionId, database, op),
+    );
     const gate = mock.tokens.check({
       connectionId,
       sessionKey: 'browse',
@@ -55,8 +78,14 @@ export default defineMockHandlers({
     let executed = 0;
     try {
       for (const step of stepsOf(op)) {
+        // Built before the step changes the table, from the structure the step starts from.
+        const stepStatements = structureSql(
+          engine,
+          step,
+          currentOf(mock, connectionId, database, step),
+        ).statements;
         applyStructure(server, database, step);
-        for (const sql of structureSql(engine, step).statements) {
+        for (const sql of stepStatements) {
           executed += 1;
           mock.console({
             connectionId,
