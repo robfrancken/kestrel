@@ -481,20 +481,39 @@ function analyzeList(list: Tok[], dialect: SqlDialect): Analysis {
   return unknown();
 }
 
-/** Classifies a token list that may hold several statements (a MySQL script under `DELIMITER`): the riskiest wins. */
-function analyzeStatements(list: Tok[], dialect: SqlDialect): Analysis {
+/** The statements of a token list, split at its top-level semicolons; empty ones are dropped. */
+function statementsOf(list: Tok[]): Tok[][] {
   const statements: Tok[][] = [[]];
   for (const tok of list) {
     if (tok.depth === 0 && tok.word === ';' && tok.type === 'punctuation') statements.push([]);
     else statements[statements.length - 1]?.push(tok);
   }
-  const parts = statements
-    .filter((statement) => statement.length > 0)
-    .map((part) => analyzeList(part, dialect));
+  return statements.filter((statement) => statement.length > 0);
+}
+
+/** Classifies a token list that may hold several statements (a MySQL script under `DELIMITER`): the riskiest wins. */
+function analyzeStatements(list: Tok[], dialect: SqlDialect): Analysis {
+  const parts = statementsOf(list).map((part) => analyzeList(part, dialect));
   if (parts.length < 2) return parts[0] ?? unknown();
   return combine(
     parts,
     parts.some((part) => part.rows),
+  );
+}
+
+/**
+ * Whether SQLite SQL (one statement or several) opens or writes a file it names: `ATTACH` opens or creates one,
+ * `VACUUM INTO` writes one, whatever expression gives the name. The safety gate refuses both at every level
+ * (ROB-124), so user SQL reaches no file but the connection's own. `DETACH`, plain `VACUUM` and `EXPLAIN ATTACH`
+ * (SQLite only compiles it) open none. Always false for the other dialects.
+ */
+export function opensFiles(sql: string, dialect: SqlDialect): boolean {
+  // Keywords have no escapes, so text without either word holds neither statement: a SQL file's multi-megabyte
+  // INSERTs skip the lexer.
+  if (dialect !== 'sqlite' || !/attach|vacuum/i.test(sql)) return false;
+  return statementsOf(toks(sql, dialect, false)).some(
+    ([first, ...rest]) =>
+      isWord(first) && (first?.word === 'ATTACH' || (first?.word === 'VACUUM' && top(rest, 'INTO') !== -1)),
   );
 }
 
