@@ -24,7 +24,8 @@ import {
 import { useI18n } from 'vue-i18n';
 
 // The user's own safety ladder (suite principles §4.2): one rung per environment tag and risk class, and the
-// read-only-by-default flag. Personal rungs may go either way; a rung looser than the default says so.
+// read-only-by-default flag. Personal rungs may go either way; a rung looser than the default says so. The selects
+// keep their natural width, so a rung's name is never cut: the table scrolls sideways when the window is too narrow.
 const props = defineProps<{ ladder: SafetyLadder }>();
 const emit = defineEmits<{ change: [ladder: SafetyLadder] }>();
 const { t } = useI18n();
@@ -51,14 +52,17 @@ const onRung = (tag: EnvironmentTag, riskClass: RiskClass, event: Event): void =
           <CommonTableHead v-for="riskClass in RISK_CLASSES" :key="riskClass">{{
             t(`shell.riskClass.${riskClass}`)
           }}</CommonTableHead>
-          <CommonTableHead>{{ t('settings.protection.readOnly') }}</CommonTableHead>
+          <CommonTableHead class="min-w-32 whitespace-normal">{{
+            t('settings.protection.readOnly')
+          }}</CommonTableHead>
         </CommonTableRow>
       </CommonTableHeader>
       <CommonTableBody>
         <CommonTableRow v-for="tag in TAGS" :key="tag" :data-testid="`settings.protection.row.${tag}`">
           <CommonTableCell class="font-medium">{{ t(`shell.environment.${tag}`) }}</CommonTableCell>
-          <CommonTableCell v-for="riskClass in RISK_CLASSES" :key="riskClass" class="align-top">
+          <CommonTableCell v-for="riskClass in RISK_CLASSES" :key="riskClass" class="px-1 align-top">
             <CommonNativeSelect
+              class="h-8 w-auto py-1 pl-2 text-xs"
               :model-value="ladder[tag][riskClass]"
               :aria-label="
                 t('settings.protection.cellLabel', {
