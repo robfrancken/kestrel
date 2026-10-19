@@ -46,6 +46,17 @@ describe('exportMarkdown', () => {
     expect(files()).toEqual(file.endsWith('folder.md') ? ['folder.md'] : before);
   });
 
+  it.each(['//host/share/run.md', '/\\host\\share\\run.md', '\\\\host\\share\\run.md', '\\\\?\\C:\\run.md'])(
+    'refuses the network or device path %s with INVALID_INPUT before opening it',
+    async (file) => {
+      // On Windows these open an SMB connection to any host, past the egress ledger.
+      await expect(exportMarkdown(file, 'x')).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        message: expect.stringContaining('network') as unknown,
+      });
+    },
+  );
+
   it('refuses more than 5 MiB of UTF-8', async () => {
     const file = path.join(dir, 'big.md');
     await expect(exportMarkdown(file, 'x'.repeat(CODE_MARKDOWN_MAX_BYTES + 1))).rejects.toMatchObject({

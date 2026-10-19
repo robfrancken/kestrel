@@ -9,6 +9,12 @@ import { writeAtomically } from '#core/util/atomic-write';
 // path the user picked in the save dialog. Only absolute .md paths of at most CODE_MARKDOWN_MAX_BYTES, into a folder
 // that exists, atomically. It never creates folders and never logs the content.
 
+/**
+ * Two separators first: on Windows a network or device path (`\\host\share`, `//host/share`, `\\?\…`), which would
+ * open an SMB connection to any host, past the egress ledger.
+ */
+const NETWORK_PATH = /^[\\/]{2}/;
+
 async function kind(target: string): Promise<'file' | 'folder' | null> {
   try {
     return (await stat(target)).isDirectory() ? 'folder' : 'file';
@@ -18,6 +24,8 @@ async function kind(target: string): Promise<'file' | 'folder' | null> {
 }
 
 export async function exportMarkdown(file: string, markdown: string): Promise<void> {
+  if (NETWORK_PATH.test(file))
+    throw suiteError('INVALID_INPUT', 'Save the Markdown to a folder on this computer, not a network path');
   // Again here: the contract's path check accepts any platform's absolute paths.
   const where = CodeMarkdownPathSchema.safeParse(file);
   if (!where.success || !path.isAbsolute(file))
