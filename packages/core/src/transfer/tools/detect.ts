@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import type { EngineId } from '@suite/contracts';
 
-import { realFileSystem, which, type ToolFileSystem } from '#core/util/which';
+import { configuredProgram, realFileSystem, which, type ToolFileSystem } from '#core/util/which';
 
 export { realFileSystem, type ToolFileSystem };
 
@@ -90,17 +90,27 @@ export function commonLocations(
   ];
 }
 
-/** The tool's path, or null when it is nowhere to be found. */
-export function locateTool(name: string, search: ToolSearch): string | null {
-  const configured = search.toolPaths[name];
-  if (configured && search.fs.isFile(configured)) return configured;
-  return which(name, {
+/**
+ * Where the tool is, and whether the user configured that path (ROB-121: a configured one runs only once approved).
+ * The setting counts only when it names an absolute path to a file: a relative or missing one, or a Windows network or
+ * device path (never looked at), falls back to PATH and the install folders. Null when the tool is nowhere to be found.
+ */
+export function findTool(name: string, search: ToolSearch): { file: string; configured: boolean } | null {
+  // As configured, links not resolved: the approval holds when an upgrade repoints them.
+  const file = configuredProgram(search.toolPaths[name] ?? '', search.platform);
+  if (file !== null && search.fs.isFile(file)) return { file, configured: true };
+  const found = which(name, {
     pathEnv: search.pathEnv,
     platform: search.platform,
     fs: search.fs,
     extraDirs: commonLocations(search.platform, search.fs, search.programFiles),
   });
+  return found === null ? null : { file: found, configured: false };
 }
+
+/** The tool's path, or null when it is nowhere to be found. */
+export const locateTool = (name: string, search: ToolSearch): string | null =>
+  findTool(name, search)?.file ?? null;
 
 /** A tool's `--version` line and its major version. */
 export function parseVersion(text: string): { text: string; major: number | null } {

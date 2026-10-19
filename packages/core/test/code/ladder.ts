@@ -4,7 +4,7 @@ import { createProjectsService } from '#core/projects/service';
 import { createPromptManager } from '#core/runtime/prompts';
 import { createProtection } from '#core/runtime/protection';
 import { createMemoryStore } from '#core/store/memory';
-import { recordingEvents, recordingLogger } from '../runtime/fakes';
+import { recordingEvents, recordingLogger, savedGrants } from '../runtime/fakes';
 
 // F3's real safety ladder for the code applet's tests (query-lens design §5.13): requireApproval and registerPreview
 // with the default policy, a Project with local, staging and production environments, and a fake person answering
@@ -29,7 +29,7 @@ export function realLadder(answer: (request: ConfirmRequest) => PromptResponse =
   const events = recordingEvents();
   const logger = recordingLogger();
   const prompts = createPromptManager({ events });
-  const projects = createProjectsService({ store, events, logger });
+  const projects = createProjectsService({ store, events, logger, grants: savedGrants(store) });
   const requests: ConfirmRequest[] = [];
   events.toOrigin = (origin, event, payload) => {
     if (event !== 'prompt.request') return;

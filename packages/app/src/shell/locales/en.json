@@ -1,5 +1,10 @@
 {
   "shell": {
+    "fileInput": {
+      "browse": "Browse…",
+      "chooseFile": "Choose a file",
+      "newFile": "New…"
+    },
     "category": {
       "app": "App",
       "view": "View",

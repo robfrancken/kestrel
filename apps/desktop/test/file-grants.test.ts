@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createFileGrants, isSqlFile } from '../src/main/file-grants';
+import { createFileGrants, isSqlFile, osOpenGrants } from '../src/main/file-grants';
 import type { UtilityProcessLike } from '../src/main/main-rpc';
 import { FILE_GRANT_MESSAGE, FILE_GRANT_PATHS_MAX, FILE_GRANT_RESULT_MESSAGE } from '../src/shared/handshake';
 
@@ -99,5 +99,25 @@ describe('file grants', () => {
     expect(isSqlFile('C:\\q\\ORDERS.SQL')).toBe(true);
     for (const file of ['/q/orders.sqlite', '/home/me/.ssh/id_ed25519', '/q/sql', '/q/orders.sql.txt'])
       expect(isSqlFile(file)).toBe(false);
+  });
+});
+
+describe('osOpenGrants (ROB-121)', () => {
+  it('grants database for .sqlite/.db and sql for .sql, case-insensitively, and nothing else', () => {
+    expect(
+      osOpenGrants([
+        '/d/a.sqlite',
+        '/d/B.DB',
+        '/d/c.sqlite3',
+        '/d/d.db3',
+        '/q/x.sql',
+        '/q/Y.SQL',
+        '/d/notes.txt',
+      ]),
+    ).toEqual([
+      { access: 'sql', paths: ['/q/x.sql', '/q/Y.SQL'] },
+      { access: 'database', paths: ['/d/a.sqlite', '/d/B.DB', '/d/c.sqlite3', '/d/d.db3'] },
+    ]);
+    expect(osOpenGrants(['/d/notes.txt', '/d/archive.db.zip'])).toEqual([]);
   });
 });

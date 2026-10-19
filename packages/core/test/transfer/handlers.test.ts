@@ -10,10 +10,11 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import { withBrand } from '@suite/brand';
 import type { BackupOptions, CsvImportOptions, ObjectRef, RestoreOptions } from '@suite/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { pathGrantsOf } from '#core/files';
+import { pathGrantsOf, savedGrantsOf } from '#core/files';
 import { setupTransfer, type TransferSetup } from './setup';
 
 // ROB-99: transfer.* touch only what the user chose in a dialog with `grant`: export and backup write the save
@@ -171,7 +172,9 @@ describe('transfer.* paths', () => {
     writeFileSync(at('people.csv'), 'name\nGrace\n');
     writeFileSync(at('more.sql'), "insert into people (name) values ('Edsger');\n");
     writeFileSync(at('backup.db'), readFileSync(t.dbFile));
-    await pathGrantsOf(t.core.services).grant('read', [at('people.csv'), at('more.sql'), at('backup.db')]);
+    await pathGrantsOf(t.core.services).grant('read', [at('people.csv'), at('more.sql')]);
+    // ROB-121: a SQLite target's backup is itself a database file.
+    await savedGrantsOf(t.core.services).grant('database', [at('backup.db')]);
     // Replacing the database asks first (and only while the connection is closed, so before the others open it).
     const restored = await t.client.transfer.restore({
       ...conn,
@@ -188,5 +191,71 @@ describe('transfer.* paths', () => {
     expect('jobId' in imported || 'status' in imported).toBe(true);
     const ran = await t.client.transfer.runSqlFile({ ...conn, filePath: at('more.sql'), stopOnError: true });
     expect('jobId' in ran || 'status' in ran).toBe(true);
+  });
+});
+
+// ROB-121: SQLite backup and restore touch the connection's file only where the user chose it as a database, and a
+// SQLite target's backup is a database file too, so restoring it needs a `database` grant: a file chosen to read, or
+// to import connections from, can't replace the connection's database.
+describe('SQLite backup and restore', () => {
+  const restore = (filePath: string) => t.client.transfer.restore({ ...conn, filePath, options: RESTORE });
+
+  it('SQLite backup and restore refuse an ungranted connection file', async () => {
+    const { store } = t.core.services;
+    for (const grant of store.savedPathGrants.all()) store.savedPathGrants.remove(grant.kind, grant.path);
+    writeFileSync(at('backup.db'), readFileSync(t.dbFile));
+    await pathGrantsOf(t.core.services).grant('write', [at('new.db')]);
+    await savedGrantsOf(t.core.services).grant('database', [at('backup.db')]);
+    const unchosen = { ...notChosen, message: withBrand("data.db wasn't chosen in {brand}") };
+    await expect(
+      t.client.transfer.backup({ ...conn, filePath: at('new.db'), options: BACKUP }),
+    ).rejects.toMatchObject(unchosen);
+    await expect(restore(at('backup.db'))).rejects.toMatchObject(unchosen);
+    expect(existsSync(at('new.db'))).toBe(false);
+    expect(t.core.services.jobs.list()).toEqual([]);
+  });
+
+  it('transfer.restore to a SQLite target requires a database grant for the backup', async () => {
+    writeFileSync(at('backup.db'), readFileSync(t.dbFile));
+    await pathGrantsOf(t.core.services).grant('read', [at('backup.db')]);
+    await expect(restore(at('backup.db'))).rejects.toMatchObject({
+      ...notChosen,
+      message: withBrand("backup.db wasn't chosen in {brand}"),
+      hint: 'Choose the backup file again in the Restore dialog',
+    });
+    await savedGrantsOf(t.core.services).grant('database', [at('backup.db')]);
+    expect(await restore(at('backup.db'))).toMatchObject({ status: 'needsConfirmation' });
+  });
+
+  it('refuses to back up or restore a SQLite connection with no database file, touching nothing', async () => {
+    // `:memory:` and '' name no file: a restore would write and delete beside the core's working folder.
+    writeFileSync(at('backup.db'), readFileSync(t.dbFile));
+    await savedGrantsOf(t.core.services).grant('database', [at('backup.db')]);
+    await pathGrantsOf(t.core.services).grant('write', [at('new.db')]);
+    for (const file of [':memory:', '']) {
+      const { store, jobs } = t.core.services;
+      store.connections.save({ ...store.connections.get('conn-1')!, file });
+      const none = { code: 'INVALID_INPUT', message: 'Local has no database file' };
+      await expect(
+        t.client.transfer.backup({ ...conn, filePath: at('new.db'), options: BACKUP }),
+      ).rejects.toMatchObject(none);
+      await expect(restore(at('backup.db'))).rejects.toMatchObject(none);
+      expect(jobs.list()).toEqual([]);
+    }
+    expect(existsSync(at('new.db'))).toBe(false);
+    expect(existsSync(path.resolve(':memory:'))).toBe(false);
+  });
+
+  it("a read grant for Beekeeper's file can't be restored", async () => {
+    // #102: Beekeeper's app.db, chosen in Import from other tools, is a SQLite database of other connections.
+    writeFileSync(at('app.db'), readFileSync(t.dbFile));
+    await pathGrantsOf(t.core.services).grant('import', [at('app.db')]);
+    await expect(restore(at('app.db'))).rejects.toMatchObject(notChosen);
+    await expect(
+      t.client.transfer.csvPreview({ filePath: at('app.db'), targetEngine: 'sqlite' }),
+    ).rejects.toMatchObject(notChosen);
+    await pathGrantsOf(t.core.services).grant('read', [at('app.db')]);
+    await expect(restore(at('app.db'))).rejects.toMatchObject(notChosen);
+    expect(t.core.services.jobs.list()).toEqual([]);
   });
 });

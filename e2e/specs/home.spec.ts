@@ -4,7 +4,7 @@ import path from 'node:path';
 import { expect, test, waitForStart } from '../fixtures/app';
 import { pagesFor } from '../pages';
 import { sqliteConnection } from '../seed/connections';
-import { newQuery } from './helpers';
+import { newQuery, userFolder } from './helpers';
 
 // Home (home design H1–H4, §4): the app opens on Home; a connection and a Project overview open from it; ⌘⌥0 returns to
 // it and ⌘⌥1 back to the tabs behind it.
@@ -21,9 +21,9 @@ test('the app opens on Home, and again after a reload', async ({ page }) => {
   await expect(home.root).toBeVisible();
 });
 
-test('a connection opens from its Home card', async ({ page, core, dataDir }) => {
+test('a connection opens from its Home card', async ({ page, core, pick }) => {
   const { home, explorer } = pagesFor(page);
-  const connection = await sqliteConnection(core, dataDir, { name: 'shop' });
+  const connection = await sqliteConnection(core, pick, { name: 'shop' });
   // The window reads saved connections when it starts; one saved through the core comes in on a reload.
   await page.reload();
   await waitForStart(page);
@@ -32,20 +32,21 @@ test('a connection opens from its Home card', async ({ page, core, dataDir }) =>
   await explorer.expectConnected('shop');
 });
 
-test('a Project overview opens from its Home card', async ({ page, core, dataDir }) => {
+test('a Project overview opens from its Home card', async ({ page, core, pick }) => {
   const { home } = pagesFor(page);
-  const root = path.join(dataDir, 'shop');
+  const root = path.join(userFolder(), 'shop');
   mkdirSync(root);
   await core.settings.set({ key: 'labs.projects', value: true });
+  await pick('project', [root]);
   const project = await core.projects.create({ rootPath: root, name: 'shop' });
   await home.card('project', project.id).click();
   await expect(page.getByTestId('projects.overview')).toBeVisible();
   await expect(page.getByTestId('projects.overview.name')).toHaveText('shop');
 });
 
-test('⌘⌥0 returns to Home and ⌘⌥1 to the tabs behind it', async ({ page, core, dataDir }) => {
+test('⌘⌥0 returns to Home and ⌘⌥1 to the tabs behind it', async ({ page, core, pick }) => {
   const { home, explorer, shell } = pagesFor(page);
-  const connection = await sqliteConnection(core, dataDir, { name: 'shop' });
+  const connection = await sqliteConnection(core, pick, { name: 'shop' });
   await page.reload();
   await waitForStart(page);
   await home.card('connection', connection.id).click();

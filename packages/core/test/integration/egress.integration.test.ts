@@ -9,6 +9,7 @@ import { postgresDescriptor } from '@suite/driver-postgres';
 import { installRecorder, listLoopbackConnections, type Recorder } from '@suite/egress/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { savedGrantsOf } from '#core/files';
 import { createMemoryStore, silentLogger } from '#core/index';
 import { createRuntime } from '#core/runtime';
 import { runtimeInternals } from '#core/runtime/internals';
@@ -22,6 +23,7 @@ import { credential } from './live';
 
 const ENV_HOME = process.env['SUITE_TEST_ENV_HOME'] ?? path.join(homedir(), '.suite-test-env');
 const CA = path.join(ENV_HOME, 'tls', 'ca.crt');
+const KEY = path.join(ENV_HOME, 'ssh', 'id_ed25519');
 
 beforeAll(() => listLoopbackConnections());
 afterAll(() => listLoopbackConnections(false));
@@ -39,19 +41,23 @@ afterEach(async () => {
   rmSync(root, { recursive: true, force: true });
 });
 
-/** A runtime with connection `c` saved; host keys are accepted once. */
+/**
+ * A runtime with connection `c` saved; host keys are accepted once. `chooseKeys` is the user choosing keys in the
+ * connection form (ROB-121).
+ */
 function setup(config: Partial<Omit<ConnectionConfig, 'storedSecrets'>>, password: string) {
   const store = createMemoryStore();
   store.connections.save(connectionConfig({ id: 'c', ...config }));
   store.secrets.set('c', 'dbPassword', { ciphertext: `enc:${password}`, backend: 'test' });
   const events = recordingEvents();
+  const paths = { dataDir: root, tempDir: root, logsDir: root };
   const runtime = createRuntime({
     store,
     main: fakeMain().main,
     drivers: createDriverRegistry([postgresDescriptor, mysqlDescriptor]),
     events,
     logger: silentLogger,
-    paths: { dataDir: root, tempDir: root, logsDir: root },
+    paths,
   });
   const internals = runtimeInternals(runtime);
   events.toOrigin = (origin, event, payload) => {
@@ -62,7 +68,9 @@ function setup(config: Partial<Omit<ConnectionConfig, 'storedSecrets'>>, passwor
       );
   };
   cleanups.push(() => runtime.connections.close('c', windowA));
-  return { internals, gate: internals.egress };
+  const chooseKeys = (files: string[]) =>
+    savedGrantsOf({ store, paths, logger: silentLogger }).grant('key', files);
+  return { internals, gate: internals.egress, chooseKeys };
 }
 
 const pgPassword = () => credential('SUITE_PG_PASSWORD');
@@ -86,7 +94,7 @@ const listed = (gate: ReturnType<typeof setup>['gate']) =>
 
 describe('the drivers connect through the gate', () => {
   it('pg18 over verify-full TLS: the ledger lists exactly what the process reached', async () => {
-    const { internals, gate } = setup(
+    const { internals, gate, chooseKeys } = setup(
       {
         engine: 'postgres',
         host: '127.0.0.1',
@@ -97,6 +105,7 @@ describe('the drivers connect through the gate', () => {
       },
       pgPassword(),
     );
+    await chooseKeys([CA]);
     await internals.connections.open('c', windowA);
     expect(destinations()).toEqual(['127.0.0.1:54318']);
     expect(listed(gate)).toEqual(destinations());
@@ -157,11 +166,11 @@ describe('bastion-a → bastion-b → pg-private', () => {
     port,
     user: 'suite',
     auth: 'key' as const,
-    keyFile: path.join(ENV_HOME, 'ssh', 'id_ed25519'),
+    keyFile: KEY,
   });
 
   it('makes exactly one socket out, to 127.0.0.1:22022, and lists only that and the tunnel’s local end', async () => {
-    const { internals, gate } = setup(
+    const { internals, gate, chooseKeys } = setup(
       {
         engine: 'postgres',
         host: 'pg-private',
@@ -173,6 +182,7 @@ describe('bastion-a → bastion-b → pg-private', () => {
       },
       pgPassword(),
     );
+    await chooseKeys([KEY]);
     await internals.connections.open('c', windowA);
     const tunnel = internals.connections.ready('c').tunnel;
     if (!tunnel) throw new Error('no tunnel');

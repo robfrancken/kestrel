@@ -1,5 +1,6 @@
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -10,19 +11,30 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
+import * as fsPromises from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import type { WorkspaceState } from '@suite/contracts';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createSqlFiles, type SqlFiles } from '#core/files';
-import { createSqlFileGrants, GRANT_DAYS } from '#core/files/grants';
+import {
+  couldMatch,
+  createSqlFileGrants,
+  GRANT_DAYS,
+  remoteAllowed,
+  resolveChosenFile,
+} from '#core/files/grants';
+import { remoteLocation } from '#core/files/paths';
 import { silentLogger } from '#core/server/logger';
 import type { CorePaths } from '#core/services';
 import { createMemoryStore } from '#core/store/memory';
 import { createSqliteStore } from '#core/store/sqlite';
 import type { AppStore } from '#core/store/types';
+import { clearTouched, offLimits, symlinkOrSkip, touchedPaths, underNet, useLinksOut } from './fs-guard';
+
+vi.mock('node:fs/promises', async (original) => (await import('./fs-guard')).guardedFs(await original()));
 
 // ROB-89: sqlFiles.* touch only the files the user chose (main's grants), by real path or folder identity, for 90
 // days from their last use, across restarts; links can't widen a grant, and sqlFiles.forget ends them.
@@ -50,15 +62,6 @@ afterEach(() => {
 const work = (...names: string[]) => path.join(root, 'work', ...names);
 const utf8 = { encoding: 'utf8', eol: 'lf' } as const;
 const notChosen = { code: 'INVALID_INPUT', data: { reason: 'notChosen' } };
-
-function symlinkOrSkip(target: string, at: string, skip: (note: string) => void): void {
-  try {
-    symlinkSync(target, at);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'EPERM') skip('symlinks need a privilege here');
-    else throw error;
-  }
-}
 
 describe('SQL file grants', () => {
   it('refuses a file the user never chose for read, write and stat, and writes nothing', async () => {
@@ -208,6 +211,22 @@ describe('SQL file grants', () => {
       await expect(files.read(path.join(root, 'alias', 'a.sql'))).resolves.toMatchObject({ text: 'mine' });
       await expect(files.read(path.join(root, 'alias', 'b.sql'))).rejects.toMatchObject(notChosen);
     });
+
+    it("saves through a dangling link to the link's target, checked as that file", async ({ skip }) => {
+      mkdirSync(work('made'));
+      symlinkOrSkip(work('made', 'target.sql'), work('new.sql'), skip);
+      await files.grant([work('new.sql')]);
+      await files.write({ path: work('new.sql'), text: 'select 1;\n', ...utf8, expect: 'new' });
+      expect(readFileSync(work('made', 'target.sql'), 'utf8')).toBe('select 1;\n');
+      expect(lstatSync(work('new.sql')).isSymbolicLink()).toBe(true);
+      // So one into the data folder is refused there, though nothing is there yet.
+      symlinkSync(path.join(paths.dataDir, 'x.sql'), work('innocent.sql'));
+      await files.grant([work('innocent.sql')]);
+      await expect(
+        files.write({ path: work('innocent.sql'), text: 'x', ...utf8, expect: 'new' }),
+      ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'appData' } });
+      expect(existsSync(path.join(paths.dataDir, 'x.sql'))).toBe(false);
+    });
   });
 
   it.runIf(process.platform === 'darwin')(
@@ -335,5 +354,79 @@ describe(`grants expire ${GRANT_DAYS} days after the file's last use`, () => {
     clock.now = start + (GRANT_DAYS + 1) * DAY;
     createSqlFileGrants({ store, now: () => new Date(clock.now) });
     expect(store.sqlFileGrants.named('a.sql')).toEqual([]);
+  });
+});
+
+// Re-check of #106 (ROB-121): a link on the way to a .sql file is checked before it is followed, so a link to / can't
+// lead a granted name into /net/<host>/…, where the automounter would mount the host.
+describe('links into a network or system location', () => {
+  const linkOrSkip = useLinksOut();
+
+  it.skipIf(process.platform === 'win32')(
+    'a link to / followed by net/<host>/… is refused before anything under /net is touched',
+    async ({ skip }) => {
+      writeFileSync(work('query.sql'), 'select 1;\n');
+      await files.grant([work('query.sql')]);
+      linkOrSkip('/', path.join(root, 'disk'), skip);
+      const input = path.join(root, 'disk', 'net', 'evil', 's', 'query.sql');
+      clearTouched();
+      await expect(files.read(input)).rejects.toMatchObject({
+        ...notChosen,
+        message: "query.sql leads to a network or system location that wasn't chosen",
+      });
+      expect(await files.stat([input])).toEqual([{ path: input, exists: false }]);
+      await files.forget([input, work('query.sql')]);
+      expect(offLimits()).toEqual([]);
+      expect(touchedPaths(fsPromises).filter(underNet)).toEqual([]);
+      await expect(files.read(work('query.sql'))).resolves.toMatchObject({ text: 'select 1;\n' });
+    },
+  );
+
+  it.skipIf(process.platform === 'win32')(
+    'a granted file reached through a link into a granted remote location still resolves',
+    async ({ skip }) => {
+      // This test's fs finds nothing under /net (as a share not mounted yet), so the grant is the path as chosen.
+      const grants = createSqlFileGrants({ store });
+      await grants.grant(['/net/nas/s/query.sql']);
+      linkOrSkip('/net/nas', path.join(root, 'nas'), skip);
+      linkOrSkip('/net/evil', path.join(root, 'evil'), skip);
+      clearTouched();
+      await expect(
+        resolveChosenFile(path.join(root, 'evil', 's', 'query.sql'), { paths, grants }),
+      ).rejects.toMatchObject(notChosen);
+      expect(offLimits()).toEqual([]);
+      await expect(
+        resolveChosenFile(path.join(root, 'nas', 's', 'query.sql'), { paths, grants }),
+      ).resolves.toMatchObject({ real: '/net/nas/s/query.sql' });
+    },
+  );
+});
+
+describe('remoteAllowed: where a link on the way may lead', () => {
+  it("allows the remote locations of the grants' real and chosen paths, and nothing else", () => {
+    const allowed = remoteAllowed(
+      [{ path: '/net/NAS/s/a.csv' }, { path: '/w/b.csv', chosen: '/net/other/b.csv' }, { path: '/w/c.csv' }],
+      'linux',
+    );
+    expect(allowed('net:nas')).toBe(true);
+    expect(allowed('net:other')).toBe(true);
+    expect(allowed('net:evil')).toBe(false);
+    expect(remoteAllowed([{ path: 'C:\\w\\c.csv' }], 'win32')('unc:nas')).toBe(false);
+    expect(remoteAllowed([{ path: '\\\\NAS\\s\\a.csv' }], 'win32')('unc:nas')).toBe(true);
+  });
+});
+
+// Re-check of #106 (ROB-121): host names fold ASCII only. toLowerCase() makes the Kelvin sign (U+212A) a 'k', so a
+// grant on one host would have matched a path on another.
+describe('remoteLocation folds host names ASCII only', () => {
+  const kelvin = '\u212Aelvin';
+
+  it('keeps the Kelvin sign: a grant on host kelvin does not fit a path on host \u212Aelvin', () => {
+    expect(remoteLocation(`\\\\${kelvin}\\s\\x`, 'win32')).toBe(`unc:${kelvin}`);
+    expect(couldMatch(`\\\\${kelvin}\\s\\x`, [{ path: '\\\\kelvin\\s\\x' }], 'win32')).toBe(false);
+    expect(remoteLocation(`/net/${kelvin}/s/x`, 'darwin')).toBe(`net:${kelvin}`);
+    expect(couldMatch(`/net/${kelvin}/s/x`, [{ path: '/net/kelvin/s/x' }], 'darwin')).toBe(false);
+    expect(remoteLocation('\\\\NAS\\s\\x', 'win32')).toBe('unc:nas');
+    expect(remoteLocation('/net/NAS/s/x', 'linux')).toBe('net:nas');
   });
 });

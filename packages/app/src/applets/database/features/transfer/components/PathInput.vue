@@ -7,14 +7,19 @@ import { useShell } from '#app/shell/use-shell';
 // A path field with a Browse button: the platform's open, save or directory dialog. The core reads or writes only what
 // the user picked there (`grant`, ROB-99), so in the desktop app the field shows the pick and takes no typing. In
 // browser mode the dialogs return nothing, so the path is typed.
-const props = defineProps<{
-  id: string;
-  testId: string;
-  mode: 'open' | 'save' | 'directory';
-  title: string;
-  defaultPath?: string;
-  filters?: { name: string; extensions: string[] }[];
-}>();
+const props = withDefaults(
+  defineProps<{
+    id: string;
+    testId: string;
+    mode: 'open' | 'save' | 'directory';
+    title: string;
+    defaultPath?: string;
+    filters?: { name: string; extensions: string[] }[];
+    // What an open dialog grants the core (ROB-121): `true` to read the file, 'database' for a SQLite database file.
+    grant?: true | 'database';
+  }>(),
+  { grant: true, defaultPath: undefined, filters: undefined },
+);
 const model = defineModel<string>({ required: true });
 const { t } = useI18n();
 const ctx = useShell();
@@ -32,7 +37,8 @@ async function browse(): Promise<void> {
   } else if (props.mode === 'directory') {
     picked = await ctx.platform.openDirectory({ title: props.title, grant: true });
   } else {
-    picked = (await ctx.platform.openFile({ title: props.title, ...filters, grant: true }))?.[0] ?? null;
+    picked =
+      (await ctx.platform.openFile({ title: props.title, ...filters, grant: props.grant }))?.[0] ?? null;
   }
   if (picked) model.value = picked;
 }

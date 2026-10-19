@@ -13,7 +13,7 @@ import { createGroupsRepo } from './groups';
 import { createHistoryRepo } from './history';
 import { createKnownHostsRepo } from './known-hosts';
 import { createNotificationsRepo } from './notifications';
-import { createPreConnectApprovalsRepo } from './pre-connect-approvals';
+import { createProgramApprovalsRepo } from './program-approvals';
 import { createProjectLinksRepo } from './project-links';
 import { createProjectsRepo } from './projects';
 import { createSavedQueriesRepo } from './saved-queries';
@@ -21,6 +21,7 @@ import { createSecretsRepo } from './secrets';
 import { createServerSecretsRepo } from './server-secrets';
 import { createServersRepo } from './servers';
 import { createSettingsRepo } from './settings';
+import { createSavedPathGrantsRepo } from './saved-path-grants';
 import { createSqlFileGrantsRepo } from './sql-file-grants';
 import { createTimelineRepo } from './timeline';
 import { createUiStateRepo } from './ui-state';
@@ -64,7 +65,8 @@ export function createSqliteStore(file: string, options: SqliteStoreOptions = {}
     timeline: createTimelineRepo(ctx),
     notifications: createNotificationsRepo(ctx),
     egressLedger: createEgressLedgerRepo(ctx),
-    preConnectApprovals: createPreConnectApprovalsRepo(ctx),
+    programApprovals: createProgramApprovalsRepo(ctx),
+    savedPathGrants: createSavedPathGrantsRepo(ctx),
     sqlFileGrants: createSqlFileGrantsRepo(ctx),
     close() {
       if (closed) return;

@@ -44,12 +44,14 @@ export async function writeSqlFile(
   if (typeof expect === 'object' && current?.hash !== expect.hash) return { status: 'changed', current };
 
   try {
-    // The folder was checked above; a folder swapped for a link since would take the rename elsewhere (ROB-90).
+    // The folder was checked above; a folder swapped for a link since would take the rename elsewhere (ROB-90). It
+    // may be on a share the file's grant is on.
     const folder = path.dirname(real);
+    const remote = deps.grants.remoteAllowedFor(params.path);
     await writeAtomically(real, bytes, {
       what: name,
       async beforeRename() {
-        if ((await realPathOf(folder)) !== folder)
+        if ((await realPathOf(folder, remote)) !== folder)
           throw invalidFile('notChosen', `${name} could not be written: its folder changed`);
       },
     });

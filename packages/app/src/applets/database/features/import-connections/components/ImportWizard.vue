@@ -54,7 +54,7 @@ async function chooseFile(chosen: ExternalSource): Promise<void> {
   const name = t(`import-connections.sources.${chosen}`);
   let file: string | null;
   if (shell.platform.isElectron) {
-    const picked = await shell.platform.openFile({ title: name, grant: true });
+    const picked = await shell.platform.openFile({ title: name, grant: 'import' });
     file = picked?.[0] ?? null;
   } else {
     file = await shell.dialogs.prompt({

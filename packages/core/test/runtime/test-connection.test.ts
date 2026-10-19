@@ -15,7 +15,15 @@ import { createSecretBroker } from '#core/runtime/secrets';
 import { createConnectionTester } from '#core/runtime/test-connection';
 import { createDriverRegistry } from '#core/server/drivers';
 import { createMemoryStore } from '#core/store/memory';
-import { connectionConfig, fakeMain, fakeSsh, recordingEvents, recordingLogger, windowA } from './fakes';
+import {
+  connectionConfig,
+  fakeMain,
+  fakeSsh,
+  recordingEvents,
+  recordingLogger,
+  savedGrants,
+  windowA,
+} from './fakes';
 import {
   buildDeps,
   fakeCommand,
@@ -123,6 +131,7 @@ function setup(options: SetupOptions = {}) {
     applicationName: 'App',
     main,
     events,
+    savedGrants: savedGrants(store),
     preConnect: { spawn: command.spawn, kill: command.kill, build: buildDeps() },
   });
   return { fake, store, ssh, tester, signIns, sent, readOnlyConnects, events, command, confirmations };

@@ -43,7 +43,7 @@ const DATA = `CREATE TABLE t (n INTEGER, s TEXT); INSERT INTO t VALUES (1, 'one'
 describe('transfer.tools', () => {
   it('lists no tools for SQLite (its backup is built in)', async () => {
     const t = setupTransfer();
-    expect(await toolStatuses(t.core.services, 'conn-1')).toEqual([]);
+    expect(await toolStatuses(t.core.services, 'conn-1', { windowId: null })).toEqual([]);
   });
 
   it("reports each Postgres tool's path and version from transfer.toolPaths", async () => {
@@ -51,7 +51,12 @@ describe('transfer.tools', () => {
     const fake = path.join(t.dir, 'pg_dump');
     writeFileSync(fake, '#!/bin/sh\necho "pg_dump (PostgreSQL) 16.4"\n', { mode: 0o755 });
     t.core.services.store.settings.set('transfer.toolPaths', { pg_dump: fake });
-    const statuses = await toolStatuses(t.core.services, 'conn-1', { pathEnv: '', platform: 'linux' });
+    const statuses = await toolStatuses(
+      t.core.services,
+      'conn-1',
+      { windowId: null },
+      { pathEnv: '', platform: 'linux' },
+    );
     expect(statuses.map((s) => s.name)).toEqual(['pg_dump', 'pg_restore', 'psql']);
     expect(statuses[0]).toEqual({
       name: 'pg_dump',
@@ -76,7 +81,12 @@ describe('transfer.tools', () => {
       mysql: fake('mysql', 'mysql  Ver 9.3.0 for macos14.7 on arm64 (Homebrew)'),
     };
     t.core.services.store.settings.set('transfer.toolPaths', toolPaths);
-    const statuses = await toolStatuses(t.core.services, 'conn-1', { pathEnv: '', platform: 'linux' });
+    const statuses = await toolStatuses(
+      t.core.services,
+      'conn-1',
+      { windowId: null },
+      { pathEnv: '', platform: 'linux' },
+    );
     expect(statuses.map((s) => s.name)).toEqual(['mariadb-dump', 'mysqldump', 'mariadb', 'mysql']);
     for (const name of ['mysqldump', 'mysql'] as const)
       expect(statuses.find((s) => s.name === name)).toEqual({
@@ -88,7 +98,9 @@ describe('transfer.tools', () => {
           `${name} 9 is MySQL's client, which can't sign in to MariaDB; install MariaDB's client tools ` +
           '(brew install mariadb on macOS), or set its path in Settings → Import and export.',
       });
-    await expect(chooseTool(t.core.services, 'conn-1', ['mysqldump'])).rejects.toMatchObject({
+    await expect(
+      chooseTool(t.core.services, 'conn-1', ['mysqldump'], 'dumpTool', { windowId: null }),
+    ).rejects.toMatchObject({
       code: 'TOOL_FAILED',
       message: statuses.find((s) => s.name === 'mysqldump')?.note,
     });
@@ -97,11 +109,13 @@ describe('transfer.tools', () => {
     t.core.services.store.settings.set('transfer.toolPaths', {
       mysql: fake('mysql', 'mysql from 11.8.2-MariaDB, client 15.2 for linux-systemd (x86_64)'),
     });
-    expect(await chooseTool(t.core.services, 'conn-1', ['mysql'])).toEqual({
-      name: 'mysql',
-      path: path.join(t.dir, 'mysql'),
-      version: 'mysql from 11.8.2-MariaDB, client 15.2 for linux-systemd (x86_64)',
-    });
+    expect(await chooseTool(t.core.services, 'conn-1', ['mysql'], 'restoreTool', { windowId: null })).toEqual(
+      {
+        name: 'mysql',
+        path: path.join(t.dir, 'mysql'),
+        version: 'mysql from 11.8.2-MariaDB, client 15.2 for linux-systemd (x86_64)',
+      },
+    );
   });
 });
 

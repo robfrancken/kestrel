@@ -1,9 +1,16 @@
-import { suiteError, type ConnectionConfig, type EngineId, type ToolStatus } from '@suite/contracts';
+import {
+  isSuiteError,
+  suiteError,
+  type ConnectionConfig,
+  type EngineId,
+  type ToolStatus,
+} from '@suite/contracts';
 
+import { ensureProgramApproved, type ProgramContext, type ProgramUse } from '#core/programs/approve';
 import type { CoreServices } from '#core/services';
 import {
   compatibility,
-  locateTool,
+  findTool,
   parseVersion,
   realFileSystem,
   serverMajor,
@@ -13,7 +20,9 @@ import {
 } from './detect';
 
 // transfer.tools (spec 02 §5.19): each tool an engine's backup and restore use, with its path, version and whether
-// it suits the server.
+// it suits the server. ROB-121: a tool at a path the user configured runs nothing, not even `--version`, before the user
+// approved it in main's "Run a program?" box, on the asking window; a tool found on PATH or in an install folder never
+// asks.
 
 /** Dump tools first, then restore tools; for MariaDB its own names first, MySQL's as the fallback. */
 const TOOLS: Record<string, { dump: string[]; restore: string[] }> = {
@@ -64,9 +73,34 @@ export async function toolStatus(
   return { name, path: file, version: text, compatible, ...(note ? { note } : {}) };
 }
 
+/** Which box a tool is approved in: a backup's or a restore's. */
+type ToolUse = Extract<ProgramUse['use'], 'dumpTool' | 'restoreTool'>;
+
+/**
+ * The tool's path once it may run: one the user configured only after they approved it (rejecting as
+ * `ensureProgramApproved` does), one found elsewhere at once. Null when it is nowhere to be found.
+ */
+async function approvedTool(
+  services: CoreServices,
+  name: string,
+  use: ToolUse,
+  search: ToolSearch,
+  context: ProgramContext,
+): Promise<string | null> {
+  const found = findTool(name, search);
+  if (found?.configured)
+    await ensureProgramApproved({ use, name, program: found.file, args: [] }, context, services);
+  return found?.file ?? null;
+}
+
+/**
+ * Each tool's status. The boxes come one at a time, in the list's order; a tool the user didn't approve runs nothing
+ * and shows as not found, with the reason ("Run a program? was declined for pg_dump") as its note.
+ */
 export async function toolStatuses(
   services: CoreServices,
   connectionId: string,
+  context: ProgramContext,
   overrides: Partial<ToolSearch> = {},
 ): Promise<ToolStatus[]> {
   const config = configOf(services, connectionId);
@@ -74,19 +108,37 @@ export async function toolStatuses(
   const info = services.connections.info(connectionId);
   const server = info ? serverMajor(config.engine, info.serverVersionNumber) : null;
   const search = toolSearch(services, overrides);
-  return Promise.all(
-    [...dump, ...restore].map((name) => toolStatus(name, locateTool(name, search), server, config.engine)),
-  );
+  const uses: [string, ToolUse][] = [
+    ...dump.map((name): [string, ToolUse] => [name, 'dumpTool']),
+    ...restore.map((name): [string, ToolUse] => [name, 'restoreTool']),
+  ];
+  // toolStatus never rejects, so a version check runs on while the next box is open.
+  const statuses: Promise<ToolStatus>[] = [];
+  for (const [name, use] of uses) {
+    try {
+      const file = await approvedTool(services, name, use, search, context);
+      statuses.push(toolStatus(name, file, server, config.engine));
+    } catch (error) {
+      if (!isSuiteError(error) || error.code === 'CANCELLED') throw error;
+      statuses.push(
+        Promise.resolve({ name, path: null, version: null, compatible: null, note: error.message }),
+      );
+    }
+  }
+  return Promise.all(statuses);
 }
 
 /**
- * The first of `names` that is installed and suits the server. TOOL_NOT_FOUND when none is installed, TOOL_FAILED
- * when the only ones found don't suit the server.
+ * The first of `names` that is installed and suits the server, approved for `use`. TOOL_NOT_FOUND when none is
+ * installed, TOOL_FAILED when the only ones found don't suit the server; a configured one the user doesn't approve
+ * rejects as `ensureProgramApproved` does, and nothing runs.
  */
 export async function chooseTool(
   services: CoreServices,
   connectionId: string,
   names: string[],
+  use: ToolUse,
+  context: ProgramContext,
 ): Promise<{ name: string; path: string; version: string | null }> {
   const config = configOf(services, connectionId);
   const info = services.connections.info(connectionId);
@@ -94,7 +146,8 @@ export async function chooseTool(
   const search = toolSearch(services);
   let tooOld: ToolStatus | null = null;
   for (const name of names) {
-    const status = await toolStatus(name, locateTool(name, search), server, config.engine);
+    const file = await approvedTool(services, name, use, search, context);
+    const status = await toolStatus(name, file, server, config.engine);
     if (status.path === null) continue;
     if (status.compatible === false) {
       tooOld ??= status;

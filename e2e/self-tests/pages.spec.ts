@@ -16,15 +16,17 @@ import { stubFileDialogs, userFolder } from '../specs/helpers';
 
 test('welcome, the connection form and the confirmation dialog: create, then delete, a SQLite connection', async ({
   page,
-  dataDir,
+  app,
 }) => {
   const { welcome, confirm } = pagesFor(page);
   const form = await welcome.newConnection();
   await form.engine('sqlite');
   await form.name('shop');
-  await form.fill({ file: path.join(dataDir, 'shop.sqlite') });
+  const file = path.join(userFolder(), 'shop.sqlite');
+  await stubFileDialogs(app, { save: file });
+  await form.chooseFile('field.file', file, 'new');
   await form.showAdvanced();
-  await form.setSwitch('options.create', true);
+  await expect(form.field('options.create')).toHaveAttribute('aria-checked', 'true');
   await expect(await form.test()).toContainText('Ready');
   await form.save();
   await expect(welcome.connection('shop')).toBeVisible();
@@ -35,9 +37,9 @@ test('welcome, the connection form and the confirmation dialog: create, then del
   await expect(welcome.connection('shop')).toHaveCount(0);
 });
 
-test('explorer, Open Anything, tabs and the read-only editor', async ({ page, core, dataDir }) => {
+test('explorer, Open Anything, tabs and the read-only editor', async ({ page, core, pick }) => {
   const { welcome, explorer, openAnything, shell, editor, tableBrowser } = pagesFor(page);
-  const connection = await sqliteConnection(core, dataDir, { name: 'shop' });
+  const connection = await sqliteConnection(core, pick, { name: 'shop' });
   await loadFixture(core, connection.id, 'sqlite');
   await reloadApp(page);
 
@@ -61,14 +63,14 @@ test('explorer, Open Anything, tabs and the read-only editor', async ({ page, co
   await expect.poll(() => editor.text()).toContain('CREATE TABLE');
 });
 
-test('shell: the palette, the sidebar and the status bar', async ({ page, core, dataDir }) => {
+test('shell: the palette, the sidebar and the status bar', async ({ page, core, pick }) => {
   const { shell, welcome, explorer } = pagesFor(page);
   const dark = () => page.evaluate(() => document.documentElement.classList.contains('dark'));
   const before = await dark();
   await shell.runCommand('Toggle theme');
   await expect.poll(dark).toBe(!before);
 
-  const connection = await sqliteConnection(core, dataDir, { name: 'sidebar' });
+  const connection = await sqliteConnection(core, pick, { name: 'sidebar' });
   await reloadApp(page);
   await welcome.connect(connection.name);
   await explorer.expectConnected('sidebar');
@@ -94,9 +96,9 @@ test.describe('prompts', () => {
   test.describe('for SSH host keys', () => {
     test.use({ requires: ['ssh'] });
 
-    test('are answered in the host-key dialog, once per hop', async ({ page, core }) => {
+    test('are answered in the host-key dialog, once per hop', async ({ page, core, pick }) => {
       const { welcome, prompts, explorer } = pagesFor(page);
-      const connection = await sshPostgresConnection(core, 'private');
+      const connection = await sshPostgresConnection(core, pick, 'private');
       await reloadApp(page);
       await welcome.connect('private');
       expect(await prompts.answerHostKey('acceptOnce')).toContain('22022');
@@ -132,9 +134,9 @@ test.describe('prompts', () => {
   });
 });
 
-test('grid and table browser: cell access, selection, editing and copy', async ({ page, core, dataDir }) => {
+test('grid and table browser: cell access, selection, editing and copy', async ({ page, core, pick }) => {
   const { welcome, explorer, grid, tableBrowser } = pagesFor(page);
-  const connection = await sqliteConnection(core, dataDir, { name: 'shop' });
+  const connection = await sqliteConnection(core, pick, { name: 'shop' });
   await loadFixture(core, connection.id, 'sqlite');
   await reloadApp(page);
 
@@ -160,9 +162,9 @@ test('grid and table browser: cell access, selection, editing and copy', async (
   await expect(tableBrowser.pending).toHaveText('1 change');
 });
 
-test('review-SQL dialog on committing edits', async ({ page, core, dataDir }) => {
+test('review-SQL dialog on committing edits', async ({ page, core, pick }) => {
   const { welcome, explorer, grid, tableBrowser, editsReview } = pagesFor(page);
-  const connection = await sqliteConnection(core, dataDir, { name: 'shop' });
+  const connection = await sqliteConnection(core, pick, { name: 'shop' });
   await loadFixture(core, connection.id, 'sqlite');
   await reloadApp(page);
 
@@ -180,9 +182,9 @@ test('review-SQL dialog on committing edits', async ({ page, core, dataDir }) =>
   ]);
 });
 
-test('editor: typing, running and the error marker', async ({ page, core, dataDir }) => {
+test('editor: typing, running and the error marker', async ({ page, core, pick }) => {
   const { welcome, explorer, shell } = pagesFor(page);
-  const connection = await sqliteConnection(core, dataDir, { name: 'shop' });
+  const connection = await sqliteConnection(core, pick, { name: 'shop' });
   await loadFixture(core, connection.id, 'sqlite');
   await reloadApp(page);
   await welcome.connect('shop');
@@ -200,9 +202,9 @@ test('editor: typing, running and the error marker', async ({ page, core, dataDi
   await editor.expectErrorMarker();
 });
 
-test('jobs panel: a running export is listed and can be cancelled', async ({ page, app, core, dataDir }) => {
+test('jobs panel: a running export is listed and can be cancelled', async ({ page, app, core, pick }) => {
   const { welcome, explorer, jobs, transfer } = pagesFor(page);
-  const connection = await sqliteConnection(core, dataDir, { name: 'shop' });
+  const connection = await sqliteConnection(core, pick, { name: 'shop' });
   await runSql(
     core,
     connection.id,

@@ -10,6 +10,8 @@ import {
 } from '@suite/contracts';
 import { classify } from '@suite/sql-tools';
 
+import { savedGrantsOf } from '#core/files';
+import { requireDatabaseFile } from '#core/runtime/connection-files';
 import { runtimeInternals } from '#core/runtime/internals';
 import type { CoreServices, InternalSessionKey, OriginPort } from '#core/services';
 import { jobSession } from '../common';
@@ -50,13 +52,18 @@ function namingStatement(sql: string, destructive: boolean): StatementSummary {
 const reindexed = (statements: StatementSummary[]): StatementSummary[] =>
   statements.map((s, index) => ({ ...s, index }));
 
+/** `signal`: the request's, which closes a "Run a program?" box for the restore tool when the window goes away. */
 export async function startRestore(
   services: CoreServices,
   params: RestoreParams,
   origin: OriginPort,
+  signal?: AbortSignal,
 ): Promise<{ jobId: string } | ConfirmationRequired> {
   const { connectionId, filePath, options } = params;
   const config = configOf(services, connectionId);
+  // ROB-121: SQLite's own file, the one the user chose as its database (by its real path), before anything is touched.
+  const target =
+    config.engine === 'sqlite' ? await requireDatabaseFile(config, savedGrantsOf(services)) : null;
   const file = await stat(filePath).catch((error: unknown) => {
     throw ioError(error, `Opening ${filePath}`);
   });
@@ -77,9 +84,7 @@ export async function startRestore(
       ...(params.confirmationToken === undefined ? {} : { confirmationToken: params.confirmationToken }),
     });
 
-  if (config.engine === 'sqlite') {
-    const target = config.file;
-    if (!target) throw suiteError('INVALID_INPUT', `${config.name} has no database file`);
+  if (target !== null) {
     if (services.connections.info(connectionId))
       throw suiteError('INVALID_INPUT', `${config.name} is open`, {
         hint: 'Close the connection to replace its file, or open the backup as a new connection.',
@@ -105,6 +110,8 @@ export async function startRestore(
     services,
     connectionId,
     config.engine === 'postgres' ? [custom ? 'pg_restore' : 'psql'] : restore,
+    'restoreTool',
+    { windowId: origin.windowId, signal },
   );
 
   // The job creates the target database first (pg_restore --create would restore into the archive's own database).

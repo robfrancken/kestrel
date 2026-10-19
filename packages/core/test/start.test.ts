@@ -1,9 +1,10 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import * as fsPromises from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { createCoreClient, createMemoryPair, type ElectronPortLike, type RpcTransport } from '@suite/rpc';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createMemoryStore,
@@ -13,7 +14,14 @@ import {
   type CoreHandle,
   type ParentPortLike,
 } from '../src';
-import { pathGrantsOf } from '#core/files';
+import { pathGrantsOf, savedGrantsOf } from '#core/files';
+import { SEED_WAIT_MS } from '#core/start';
+import { connection } from './store/fixtures';
+
+// Spies over the real file system, so one test can make a saved path's folder hang as a dead mount does.
+vi.mock('node:fs/promises', async (original) =>
+  (await import('./files/fs-guard')).guardedFs(await original()),
+);
 
 const paths = { dataDir: '/nowhere/data', tempDir: '/nowhere/tmp', logsDir: '/nowhere/logs' };
 const handles: CoreHandle[] = [];
@@ -180,6 +188,194 @@ describe('startCore', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it('a database file-grant message reaches the saved grants (ROB-121)', async () => {
+    const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'start-saved-grants-')));
+    try {
+      const at = (name: string) => path.join(dir, name);
+      for (const name of ['app.sqlite', 'id_work', 'people.csv']) writeFileSync(at(name), '');
+      mkdirSync(at('shop'));
+      const listeners = new Set<(event: { data: unknown; ports: ElectronPortLike[] }) => void>();
+      const answers: number[] = [];
+      let answered: () => void = () => undefined;
+      const parent: ParentPortLike = {
+        postMessage: (message) => {
+          if ((message as { type?: unknown }).type !== 'file-grant-result') return;
+          answers.push((message as { id: number }).id);
+          if (answers.length === 4) answered();
+        },
+        on: (_event, listener) => listeners.add(listener),
+        off: (_event, listener) => listeners.delete(listener),
+      };
+      const core = start(parent);
+      const answer = new Promise<void>((resolve) => (answered = resolve));
+      const post = (data: unknown) => {
+        for (const listener of listeners) listener({ data, ports: [] });
+      };
+      post({ type: 'file-grant', id: 1, access: 'database', paths: [at('app.sqlite')] });
+      post({ type: 'file-grant', id: 2, access: 'key', paths: [at('id_work')] });
+      post({ type: 'file-grant', id: 3, access: 'project', paths: [at('shop')] });
+      post({ type: 'file-grant', id: 4, access: 'import', paths: [at('people.csv')] });
+      await answer;
+      expect(answers.sort((a, b) => a - b)).toEqual([1, 2, 3, 4]);
+      const saved = savedGrantsOf(core.services);
+      await expect(saved.require('database', at('app.sqlite'))).resolves.toBe(at('app.sqlite'));
+      await expect(saved.require('key', at('id_work'))).resolves.toBe(at('id_work'));
+      await expect(saved.require('project', at('shop'))).resolves.toBe(at('shop'));
+      // Each kind for its own use only, and none of them a transfer grant.
+      const notChosen = { code: 'INVALID_INPUT', data: { reason: 'notChosen' } };
+      await expect(saved.require('key', at('app.sqlite'))).rejects.toMatchObject(notChosen);
+      await expect(pathGrantsOf(core.services).require(at('app.sqlite'), 'read')).rejects.toMatchObject(
+        notChosen,
+      );
+      await expect(pathGrantsOf(core.services).require(at('people.csv'), 'import')).resolves.toBe(
+        at('people.csv'),
+      );
+      await expect(pathGrantsOf(core.services).require(at('people.csv'), 'read')).rejects.toMatchObject(
+        notChosen,
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('start seeds before serving the first call (ROB-121)', async () => {
+    const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'start-seed-')));
+    try {
+      const file = path.join(dir, 'app.sqlite');
+      writeFileSync(file, '');
+      const store = createMemoryStore();
+      store.connections.save(connection('c1', { engine: 'sqlite', file }));
+      const handle = startCore({ parentPort: null, paths, store, logger: silentLogger });
+      handles.push(handle);
+      // What the store held when the first call was served.
+      const seen: string[][] = [];
+      const get = store.settings.get.bind(store.settings);
+      store.settings.get = () => {
+        seen.push(store.savedPathGrants.all().map((grant) => `${grant.kind} ${grant.path}`));
+        return get();
+      };
+      await connectedClient(handle).settings.get();
+      expect(seen[0]).toEqual([`database ${file}`]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('serves calls after SEED_WAIT_MS while a saved path on a hung mount holds the seed up (ROB-121)', async () => {
+    const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'start-hung-')));
+    const hung = path.join(dir, 'mount');
+    const lstat = vi.mocked(fsPromises.lstat);
+    const spied = lstat.getMockImplementation()!;
+    lstat.mockImplementation(((file: unknown, ...rest: unknown[]) =>
+      String(file).startsWith(hung)
+        ? new Promise(() => undefined)
+        : (spied as (...args: unknown[]) => unknown)(file, ...rest)) as typeof spied);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const store = createMemoryStore();
+      store.connections.save(connection('c1', { engine: 'sqlite', file: path.join(hung, 'app.sqlite') }));
+      // A grant nothing holds, chosen long ago: the sweep drops it, but only once the seed is done.
+      store.savedPathGrants.put({
+        kind: 'key',
+        path: '/keys/old',
+        chosen: '/keys/old',
+        folderId: null,
+        chosenAt: '2026-01-01T00:00:00.000Z',
+      });
+      const handle = startCore({ parentPort: null, paths, store, logger: silentLogger });
+      handles.push(handle);
+      let answered = false;
+      const call = connectedClient(handle)
+        .drivers.list()
+        .then(() => (answered = true));
+      await vi.advanceTimersByTimeAsync(SEED_WAIT_MS - 1);
+      expect(answered).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await call;
+      expect(answered).toBe(true);
+      // The seed carries on: its list keeps the path until it is granted, and the sweep waits for it.
+      expect(store.savedPathGrants.pendingSeed()).toEqual([
+        { kind: 'database', path: path.join(hung, 'app.sqlite') },
+      ]);
+      expect(store.savedPathGrants.all().map((grant) => grant.path)).toEqual(['/keys/old']);
+    } finally {
+      vi.useRealTimers();
+      lstat.mockImplementation(spied);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // The security review of #115: a call served while the seed still runs could save a path for the seed to grant.
+  it('start fixes the seed list before it serves a call, also while the seed hangs (ROB-121)', async () => {
+    const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'start-snapshot-')));
+    const hung = path.join(dir, 'mount');
+    const lstat = vi.mocked(fsPromises.lstat);
+    const spied = lstat.getMockImplementation()!;
+    lstat.mockImplementation(((file: unknown, ...rest: unknown[]) =>
+      String(file).startsWith(hung)
+        ? new Promise(() => undefined)
+        : (spied as (...args: unknown[]) => unknown)(file, ...rest)) as typeof spied);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const planted = path.join(dir, 'planted.sqlite');
+      writeFileSync(planted, '');
+      const store = createMemoryStore();
+      const held = { kind: 'database', path: path.join(hung, 'app.sqlite') };
+      store.connections.save(connection('c1', { engine: 'sqlite', file: held.path }));
+      const snapshot = vi.spyOn(store.savedPathGrants, 'snapshotSeed');
+      const handle = startCore({ parentPort: null, paths, store, logger: silentLogger });
+      handles.push(handle);
+      // Taken while the core starts, before any window can connect.
+      expect(snapshot).toHaveBeenCalledOnce();
+      expect(snapshot.mock.results[0]?.value).toBe(true);
+      // What the seed's list held when the first call was served.
+      const seen: unknown[] = [];
+      const get = store.settings.get.bind(store.settings);
+      store.settings.get = () => {
+        seen.push(store.savedPathGrants.pendingSeed());
+        // As a compromised renderer's connections.save would.
+        store.connections.save(connection('c2', { engine: 'sqlite', file: planted }));
+        return get();
+      };
+      const call = connectedClient(handle).settings.get();
+      await vi.advanceTimersByTimeAsync(SEED_WAIT_MS);
+      await call;
+      expect(seen[0]).toEqual([held]);
+      expect(store.savedPathGrants.pendingSeed()).toEqual([held]);
+      await expect(savedGrantsOf(handle.services).require('database', planted)).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { reason: 'notChosen' },
+      });
+    } finally {
+      vi.useRealTimers();
+      lstat.mockImplementation(spied);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('start sweeps only once the seed has nothing left to retry (ROB-121)', async () => {
+    const startWith = async (list: { kind: 'key'; path: string }[]) => {
+      const store = createMemoryStore();
+      // A grant nothing holds, chosen long ago: the sweep drops it.
+      store.savedPathGrants.put({
+        kind: 'key',
+        path: '/keys/old',
+        chosen: '/keys/old',
+        folderId: null,
+        chosenAt: '2026-01-01T00:00:00.000Z',
+      });
+      // Each path stays on the seed's list, as one whose grant failed does.
+      store.savedPathGrants.snapshotSeed(list);
+      store.savedPathGrants.removePendingSeed = () => undefined;
+      const handle = startCore({ parentPort: null, paths, store, logger: silentLogger });
+      handles.push(handle);
+      await connectedClient(handle).drivers.list();
+      return store.savedPathGrants.all().map((grant) => grant.path);
+    };
+    expect(await startWith([{ kind: 'key', path: 'relative.pem' }])).toEqual(['/keys/old']);
+    expect(await startWith([])).toEqual([]);
   });
 
   it('routes broadcast events to every window and origin events to one', async () => {

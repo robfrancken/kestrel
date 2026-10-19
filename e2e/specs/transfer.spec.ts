@@ -56,8 +56,8 @@ async function dumpToolProblem(core: CoreClient, connectionId: string, tool: str
 test(
   'export a table to CSV, TSV, JSON, NDJSON and SQL INSERT, with the job in the jobs panel',
   { tag: ['@XFER-1'] },
-  async ({ page, app, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, app, core, pick }) => {
+    await openSqlite(page, core, pick);
     const { explorer, transfer } = pagesFor(page);
     const folder = userFolder();
     const expected: Record<string, (text: string) => void> = {
@@ -87,8 +87,8 @@ test(
   },
 );
 
-test('export an existing query result', { tag: ['@XFER-1'] }, async ({ page, app, core, dataDir }) => {
-  await openSqlite(page, core, dataDir);
+test('export an existing query result', { tag: ['@XFER-1'] }, async ({ page, app, core, pick }) => {
+  await openSqlite(page, core, pick);
   const { transfer, shell } = pagesFor(page);
   const editor = await newQuery(page);
   await editor.type('SELECT id, amount FROM suite_orders WHERE amount > 10');
@@ -113,8 +113,8 @@ test(
   {
     tag: ['@XFER-1'],
   },
-  async ({ page, app, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, app, core, pick }) => {
+    await openSqlite(page, core, pick);
     const { explorer, tableBrowser, grid, transfer } = pagesFor(page);
     await explorer.open('suite_customers');
     await grid.waitForRows();
@@ -135,8 +135,8 @@ test(
 test(
   'an export streams with progress and can be cancelled',
   { tag: ['@XFER-1'] },
-  async ({ page, app, core, dataDir }) => {
-    const connection = await openSqlite(page, core, dataDir);
+  async ({ page, app, core, pick }) => {
+    const connection = await openSqlite(page, core, pick);
     await runSql(
       core,
       connection.id,
@@ -171,8 +171,8 @@ async function exportBothTables(page: Page): Promise<void> {
 test(
   'export several tables selected in the explorer, one file each',
   { tag: ['@XFER-1'] },
-  async ({ page, app, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, app, core, pick }) => {
+    await openSqlite(page, core, pick);
     await exportBothTables(page);
     const folder = path.join(userFolder(), 'both');
     mkdirSync(folder);
@@ -189,8 +189,8 @@ test(
   {
     tag: ['@XFER-1'],
   },
-  async ({ page, app, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, app, core, pick }) => {
+    await openSqlite(page, core, pick);
     await exportBothTables(page);
     const folder = path.join(userFolder(), 'both');
     mkdirSync(folder);
@@ -204,8 +204,8 @@ test(
 test(
   'import a CSV into an existing table and into a new one: preview, mapping, type inference, transaction, error policy',
   { tag: ['@XFER-2', '@SAFE-5'] },
-  async ({ page, app, core, dataDir }) => {
-    const connection = await openSqlite(page, core, dataDir);
+  async ({ page, app, core, pick }) => {
+    const connection = await openSqlite(page, core, pick);
     const { shell, transfer, editsReview } = pagesFor(page);
     const csv = path.join(userFolder(), 'people.csv');
     writeFileSync(
@@ -267,8 +267,8 @@ test(
   {
     tag: ['@XFER-2', '@SAFE-5'],
   },
-  async ({ page, app, core, dataDir }) => {
-    const connection = await openSqlite(page, core, dataDir);
+  async ({ page, app, core, pick }) => {
+    const connection = await openSqlite(page, core, pick);
     const { shell, transfer, editsReview } = pagesFor(page);
     const csv = path.join(userFolder(), 'people.csv');
     writeFileSync(csv, 'id,email,name\n7,kay@example.com,Kay\n');
@@ -292,8 +292,8 @@ test(
 test(
   'run a SQL file: it streams, shows progress, and can stop on the first error',
   { tag: ['@XFER-3'] },
-  async ({ page, app, core, dataDir }) => {
-    const connection = await openSqlite(page, core, dataDir);
+  async ({ page, app, core, pick }) => {
+    const connection = await openSqlite(page, core, pick);
     const { shell, transfer } = pagesFor(page);
     const file = path.join(userFolder(), 'script.sql');
     const lines = ['CREATE TABLE suite_script (n INTEGER);'];
@@ -323,8 +323,8 @@ test(
 test(
   'SQLite: back up with the online backup API, then restore by opening the backup',
   { tag: ['@XFER-4'] },
-  async ({ page, app, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, app, core, pick }) => {
+    await openSqlite(page, core, pick);
     const { shell, transfer, explorer } = pagesFor(page);
     const backup = path.join(userFolder(), 'backup.sqlite');
     await stubFileDialogs(app, { save: backup, open: [backup] });
@@ -345,8 +345,8 @@ test(
 test(
   'SQLite: restore by replacing the open database with the backup',
   { tag: ['@XFER-4'] },
-  async ({ page, app, core, dataDir }) => {
-    const connection = await openSqlite(page, core, dataDir);
+  async ({ page, app, core, pick }) => {
+    const connection = await openSqlite(page, core, pick);
     const { shell, transfer, confirm } = pagesFor(page);
     const backup = path.join(userFolder(), 'backup.sqlite');
     await stubFileDialogs(app, { save: backup, open: [backup] });
@@ -441,12 +441,13 @@ test.describe('through an SSH tunnel', () => {
   test(
     'mysqldump reaches mysql-private through the bastions',
     { tag: ['@XFER-4', '@CONN-5'] },
-    async ({ page, app, core }) => {
+    async ({ page, app, core, pick }) => {
       const { BASTION_A, BASTION_B, PRIVATE_DATABASES, testCredentials } = await testEnv();
       const credentials = testCredentials();
       const target = PRIVATE_DATABASES.find((database) => database.service === 'mysql-private');
       if (!target) throw new Error('mysql-private is missing.');
       const keyFile = await sshKeyFile();
+      await pick('key', [keyFile]);
       const connection = await saveConnection(
         core,
         draft('mysql', {

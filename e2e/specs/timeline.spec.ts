@@ -17,9 +17,9 @@ test('a protected structure change is on the Project timeline, which exports as 
   app,
   page,
   core,
-  dataDir,
+  pick,
 }) => {
-  const root = path.join(dataDir, 'shop');
+  const root = path.join(userFolder(), 'shop');
   mkdirSync(path.join(root, `.${brand.executableName}`), { recursive: true });
   writeFileSync(
     path.join(root, `.${brand.executableName}`, 'project.json'),
@@ -29,9 +29,10 @@ test('a protected structure change is on the Project timeline, which exports as 
       environments: [{ key: 'production', name: 'Production', tag: 'production' }],
     }),
   );
-  const connection = await sqliteConnection(core, dataDir, { name: 'shop-prod' });
+  const connection = await sqliteConnection(core, pick, { name: 'shop-prod' });
   await openConnection(core, connection.id);
   await loadFixture(core, connection.id, 'sqlite');
+  await pick('project', [root]);
   const project = await core.projects.create({ rootPath: root });
   await core.projects.link({
     projectId: project.id,

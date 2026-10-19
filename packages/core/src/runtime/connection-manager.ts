@@ -26,7 +26,9 @@ import type {
   OriginPort,
   SafetyGate,
 } from '../services';
+import type { SavedPathGrants } from '../files/saved-grants';
 import type { AppStore } from '../store/types';
+import { requireConnectionFiles } from './connection-files';
 import { ConnectionRuntime, notOpenError, type RuntimeConnector } from './connection-runtime';
 import { registerInternals } from './internals';
 import { effectiveLevel } from './levels';
@@ -63,6 +65,8 @@ export interface ConnectionManagerDeps {
   main: MainClient;
   /** The safety gate, which startup statements go through (database 1.x §7.3). */
   safety: SafetyGate;
+  /** ROB-121: the files the user chose for each use; an open and a test touch only those (connection-files.ts). */
+  savedGrants: SavedPathGrants;
   readFile?: (path: string) => Promise<string>;
   /** Test seams for the pre-connect command. */
   preConnect?: PreConnectSeams;
@@ -159,6 +163,11 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
       if (previous) await previous.shutdown();
       runtime.setState('opening');
       runtime.openerWindowId = origin.windowId;
+      // ROB-121: the tunnel, every session's params and the tools' endpoint use the files the user chose for it, by
+      // their real paths, for this whole connection life.
+      const files = await requireConnectionFiles(config, deps.savedGrants, descriptor.info);
+      runtime.config = files;
+      stillWanted();
       // Database 1.x §7.1 "When it runs": the pre-connect command runs first, before SSH, once per opening (this
       // config is the one for the whole connection life); closing the window cancels it.
       const credentials = config.preConnect
@@ -178,7 +187,7 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
       const hops = config.ssh?.hops ?? [];
       if (hops.length > 0) {
         const opened = await openTunnel({
-          config,
+          config: files,
           connectionId: config.id,
           descriptor,
           origin,
@@ -202,7 +211,7 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
       // Captured once: a connection with hops never falls back to connecting directly.
       const tunnel = runtime.tunnel;
       if (hops.length > 0 && !tunnel) throw suiteError('CANCELLED', 'The SSH tunnel is gone');
-      if (!tunnel) grant.allow(endpointRules(config, descriptor.info.defaultPort), EGRESS_REASONS.database);
+      if (!tunnel) grant.allow(endpointRules(files, descriptor.info.defaultPort), EGRESS_REASONS.database);
       const socketFactory = () => egress.socket(grant.purpose(EGRESS_REASONS.database));
       runtime.setState('connecting');
       // §7.1: while the command provides the password, the stored one is kept but never read (so never asked for).
@@ -225,7 +234,7 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
       };
       const paramsFor = (database: string | null, as: ReturnType<typeof signInNow>) =>
         buildConnectParams(
-          { ...config, database, user: as.user },
+          { ...files, database, user: as.user },
           {
             password: as.password,
             endpoint: tunnel ? { host: tunnel.localHost, port: tunnel.localPort } : null,

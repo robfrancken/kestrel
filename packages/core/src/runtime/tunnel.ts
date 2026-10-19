@@ -12,6 +12,7 @@ import type { SshApi } from './ssh-api';
 
 /** What opening a tunnel needs; shared by open() and test(). */
 export interface TunnelRequest {
+  /** With its hop keys checked (ROB-121, connection-files.ts): @suite/ssh reads those it names. */
   config: Pick<ConnectionConfig, 'ssh' | 'host' | 'port'>;
   connectionId: string | null;
   descriptor: DriverDescriptor;

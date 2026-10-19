@@ -186,12 +186,13 @@ async function importItems(
 
 export default defineHandlers({
   'connections.external.detect': async () => ({ sources: await detectSources(importEnvironment()) }),
-  // Without a path the core reads the tool's own location it found; a path is the open dialog's file (ROB-99).
+  // Without a path the core reads the tool's own location it found; a path is the open dialog's file (ROB-99), chosen
+  // to import connections from (ROB-121).
   'connections.external.read': async ({ source, path, includeSecrets }, { services }) =>
     read(
       services,
       source,
-      path === undefined ? undefined : await pathGrantsOf(services).require(path, 'read'),
+      path === undefined ? undefined : await pathGrantsOf(services).require(path, 'import'),
       includeSecrets,
     ),
   'connections.external.import': ({ items, groupId }, ctx) => importItems(ctx, items, groupId),

@@ -6,7 +6,7 @@ import type { ServerDraft } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import { afterAll, expect } from 'vitest';
 
-import { contract, nextEvent } from './_harness';
+import { chosenFolder, contract, nextEvent } from './_harness';
 
 // projects.* (suite integration design §4.1). Owner: I3 writes these against the mock; I2 removes `mockOnly`.
 // The core needs real folders, so each case makes a temp folder; the mock takes any folder under the OS temp folder
@@ -24,6 +24,17 @@ function folder(): string {
 }
 
 const NO_SUCH_FOLDER = '/no/such/folder/suite-contract-project';
+
+/**
+ * A folder that doesn't exist. The core checks the choice first (ROB-121), so there it is a folder the user chose that
+ * is gone since; the mock answers for any folder under the OS temp folder.
+ */
+async function goneFolder(core: CoreClient, target: string): Promise<string> {
+  if (target === 'mock') return NO_SUCH_FOLDER;
+  const dir = await chosenFolder(core, folder());
+  rmSync(dir, { recursive: true, force: true });
+  return dir;
+}
 
 const serverDraft: ServerDraft = {
   name: 'contract-prod',
@@ -55,7 +66,7 @@ contract('projects', ({ test }) => {
   test(
     'creates, lists, gets and removes a Project',
     async ({ core }) => {
-      const rootPath = folder();
+      const rootPath = await chosenFolder(core, folder());
       const project = await core.projects.create({ rootPath });
       expect(project).toMatchObject({
         name: path.basename(rootPath),
@@ -76,16 +87,17 @@ contract('projects', ({ test }) => {
 
   test(
     'refuses a folder another Project uses, or one that does not exist',
-    async ({ core }) => {
-      const rootPath = folder();
+    async ({ core, target }) => {
+      const rootPath = await chosenFolder(core, folder());
       await core.projects.create({ rootPath, name: 'first' });
       await expect(core.projects.create({ rootPath })).rejects.toMatchObject({
         code: 'PROJECT_FOLDER_TAKEN',
       });
-      await expect(core.projects.create({ rootPath: NO_SUCH_FOLDER })).rejects.toMatchObject({
+      const gone = await goneFolder(core, target);
+      await expect(core.projects.create({ rootPath: gone })).rejects.toMatchObject({
         code: 'PROJECT_FOLDER_MISSING',
       });
-      await expect(core.projects.detect({ rootPath: NO_SUCH_FOLDER })).rejects.toMatchObject({
+      await expect(core.projects.detect({ rootPath: gone })).rejects.toMatchObject({
         code: 'PROJECT_FOLDER_MISSING',
       });
     },
@@ -95,7 +107,7 @@ contract('projects', ({ test }) => {
   test(
     'updates environments and tells every window',
     async ({ core, openWindow }) => {
-      const project = await core.projects.create({ rootPath: folder() });
+      const project = await core.projects.create({ rootPath: await chosenFolder(core, folder()) });
       const other = openWindow('other');
       const seen = nextEvent(other, 'projects.changed');
       const updated = await addProduction(core, project.id);
@@ -108,7 +120,7 @@ contract('projects', ({ test }) => {
   test(
     'links a Server, resolves it, and unlinks it',
     async ({ core, openWindow }) => {
-      const project = await core.projects.create({ rootPath: folder() });
+      const project = await core.projects.create({ rootPath: await chosenFolder(core, folder()) });
       await addProduction(core, project.id);
       const server = await core.servers.create({ draft: serverDraft });
       const ref = {
@@ -144,7 +156,7 @@ contract('projects', ({ test }) => {
   test(
     'refuses to remove a linked Server with SERVER_IN_USE',
     async ({ core }) => {
-      const project = await core.projects.create({ rootPath: folder() });
+      const project = await core.projects.create({ rootPath: await chosenFolder(core, folder()) });
       await addProduction(core, project.id);
       const server = await core.servers.create({ draft: serverDraft });
       await core.projects.link({
@@ -174,7 +186,7 @@ contract('projects', ({ test }) => {
   test(
     'answers NOT_FOUND for an unknown environment or link target',
     async ({ core }) => {
-      const project = await core.projects.create({ rootPath: folder() });
+      const project = await core.projects.create({ rootPath: await chosenFolder(core, folder()) });
       await expect(
         core.projects.resolve({ projectId: project.id, environmentKey: 'nope' }),
       ).rejects.toMatchObject({ code: 'NOT_FOUND' });
@@ -194,7 +206,7 @@ contract('projects', ({ test }) => {
   test(
     'saves the project file, after which the Project reads it',
     async ({ core }) => {
-      const project = await core.projects.create({ rootPath: folder() });
+      const project = await core.projects.create({ rootPath: await chosenFolder(core, folder()) });
       expect((await core.projects.writeFile({ projectId: project.id })).fileState).toBe('ok');
       expect(await core.projects.get({ projectId: project.id })).toMatchObject({
         fileState: 'ok',

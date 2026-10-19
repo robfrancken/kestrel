@@ -34,6 +34,8 @@ import {
   scratchpadKey,
   type CodeRunRow,
   type ProjectRecord,
+  type SavedPathGrant,
+  type SavedPathKind,
   type SqlFileGrant,
   type StoredSecret,
 } from './types';
@@ -62,6 +64,9 @@ const matchesTimeline = (event: TimelineEvent, filter: TimelineFilter): boolean 
  * Everything going in and out is copied, so callers can't change stored state by mutating what they hold.
  * Deleting a connection also deletes its secrets, as the SQLite store's foreign keys will.
  */
+/** The map key for a saved-path grant: its primary key. */
+const savedKey = (kind: string, file: string): string => `${kind}\0${file}`;
+
 export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   const now = options.now ?? (() => new Date().toISOString());
   const newId = options.newId ?? (() => uuidv7());
@@ -106,6 +111,10 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   const ledger = memoryLedgerSink();
   const approvals = new Set<string>();
   const grants = new Map<string, SqlFileGrant>();
+  const savedGrants = new Map<string, SavedPathGrant>();
+  let seedMarker = true;
+  // The seed's list, by savedKey, in the order it was stored.
+  const seedList = new Map<string, { kind: SavedPathKind; path: string }>();
   let closed = false;
 
   const open = (): void => {
@@ -729,7 +738,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
           );
       },
     },
-    preConnectApprovals: {
+    programApprovals: {
       has(hash) {
         open();
         return approvals.has(hash);
@@ -737,6 +746,48 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       add(hash) {
         open();
         approvals.add(hash);
+      },
+    },
+    savedPathGrants: {
+      named(kind, name) {
+        open();
+        return [...savedGrants.values()]
+          .filter((grant) => grant.kind === kind && path.basename(grant.path) === name)
+          .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+          .map((grant) => ({ ...grant }));
+      },
+      all() {
+        open();
+        return [...savedGrants.values()]
+          .sort((a, b) =>
+            a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : a.path < b.path ? -1 : a.path > b.path ? 1 : 0,
+          )
+          .map((grant) => ({ ...grant }));
+      },
+      put(grant) {
+        open();
+        savedGrants.set(savedKey(grant.kind, grant.path), { ...grant });
+      },
+      remove(kind, file) {
+        open();
+        savedGrants.delete(savedKey(kind, file));
+      },
+      snapshotSeed(entries) {
+        open();
+        if (!seedMarker) return false;
+        // Copied before anything changes, so a failing entry leaves the marker, as SQLite's rollback does.
+        const rows = entries.map(({ kind, path: file }) => ({ kind, path: file }));
+        for (const row of rows) seedList.set(savedKey(row.kind, row.path), row);
+        seedMarker = false;
+        return true;
+      },
+      pendingSeed() {
+        open();
+        return [...seedList.values()].map((row) => ({ ...row }));
+      },
+      removePendingSeed(kind, file) {
+        open();
+        seedList.delete(savedKey(kind, file));
       },
     },
     sqlFileGrants: {

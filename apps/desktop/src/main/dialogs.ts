@@ -3,15 +3,17 @@ import { homedir } from 'node:os';
 
 import { app, dialog, shell } from 'electron';
 
-import { IPC } from '../shared/handshake';
+import { IPC, type FileGrantAccess } from '../shared/handshake';
 import * as check from '../shared/validate';
 import {
   dialogDefaultPath,
   dialogGrants,
   grantStartFolder,
+  keyStartFolder,
   lastGrantedFolder,
   openDialogOptions,
   openResult,
+  purposeText,
   saveResult,
 } from './dialog-options';
 import type { FileGrants } from './file-grants';
@@ -28,19 +30,25 @@ export function registerDialogIpc(deps: Pick<IpcDeps, 'windowFor'> & Pick<FileGr
   // before any has, the user's Documents (`grantStartFolder`).
   let lastFolder: string | null = null;
   const startFolder = (): string => grantStartFolder(() => app.getPath('documents'), homedir(), existsSync);
+  /** ~/.ssh for a key dialog (main's choice, ROB-121), where there is one. */
+  const keyFolder = (request: { grant?: boolean | string }): string | null =>
+    request.grant === 'key' ? keyStartFolder(homedir(), existsSync) : null;
   /** The request with the folder or file the dialog opens on, as main decides for a granting dialog. */
-  const placed = <T extends { defaultPath?: string; grant?: boolean }>(
+  const placed = <T extends { defaultPath?: string; grant?: boolean | string }>(
     request: T,
     kind: 'open' | 'save' | 'directory',
   ): T => {
-    const defaultPath = dialogDefaultPath(request, kind, lastFolder ?? startFolder());
+    const defaultPath = dialogDefaultPath(request, kind, lastFolder ?? startFolder(), keyFolder(request));
     const copy = { ...request };
     delete copy.defaultPath;
     return defaultPath === undefined ? copy : { ...copy, defaultPath };
   };
   /** Grants what the user picked, then remembers its folder for the next granting dialog. */
   const granted = async (
-    request: { filters?: readonly { extensions: readonly string[] }[]; grant?: boolean },
+    request: {
+      filters?: readonly { extensions: readonly string[] }[];
+      grant?: boolean | FileGrantAccess;
+    },
     kind: 'open' | 'save' | 'directory',
     paths: readonly string[],
   ): Promise<void> => {
@@ -52,7 +60,10 @@ export function registerDialogIpc(deps: Pick<IpcDeps, 'windowFor'> & Pick<FileGr
   onInvoke(deps, IPC.openFile, async ({ window }, options) => {
     const request = check.openFileOptions(options);
     const paths = openResult(
-      await dialog.showOpenDialog(window, openDialogOptions(placed(request, 'open'), 'file')),
+      await dialog.showOpenDialog(
+        window,
+        openDialogOptions(placed(request, 'open'), 'file', keyFolder(request) !== null),
+      ),
     );
     await granted(request, 'open', paths ?? []);
     return paths;
@@ -68,10 +79,10 @@ export function registerDialogIpc(deps: Pick<IpcDeps, 'windowFor'> & Pick<FileGr
   });
   onInvoke(deps, IPC.saveFile, async ({ window }, options) => {
     const request = check.saveFileOptions(options);
-    const { title, defaultPath, filters } = placed(request, 'save');
+    const { defaultPath, filters } = placed(request, 'save');
     const path = saveResult(
       await dialog.showSaveDialog(window, {
-        ...(title === undefined ? {} : { title }),
+        ...purposeText(request, 'save'),
         ...(defaultPath === undefined ? {} : { defaultPath }),
         ...(filters === undefined ? {} : { filters }),
       }),

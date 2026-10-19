@@ -124,8 +124,6 @@
       "color": "Colour",
       "colorNone": "No colour (use the environment's)",
       "advanced": "Advanced",
-      "browse": "Browse…",
-      "chooseFile": "Choose a file",
       "notSet": "Not set",
       "cancel": "Cancel",
       "save": "Save",

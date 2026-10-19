@@ -27,9 +27,9 @@ test('a call pending when the page reloads rejects instead of hanging', async ({
   expect(Date.now() - started).toBeLessThan(5_000);
 });
 
-test('runSql gives up after its timeout, naming the SQL', async ({ core, dataDir }) => {
+test('runSql gives up after its timeout, naming the SQL', async ({ core, pick }) => {
   test.setTimeout(60_000);
-  const connection = await sqliteConnection(core, dataDir);
+  const connection = await sqliteConnection(core, pick);
   const slow =
     'WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 500000000) SELECT count(*) FROM c';
   await expect(runSql(core, connection.id, slow, { timeoutMs: 2_000 })).rejects.toThrow(
@@ -40,7 +40,7 @@ test('runSql gives up after its timeout, naming the SQL', async ({ core, dataDir
 test('event subscriptions follow the core client across a reload, with no call needed', async ({
   page,
   core,
-  dataDir,
+  pick,
 }) => {
   const states: string[] = [];
   core.on('connection.state', (event) => states.push(event.state));
@@ -48,7 +48,7 @@ test('event subscriptions follow the core client across a reload, with no call n
   // Another port of the same window opens a connection; `core` itself isn't called after the reload.
   const other = await connectCoreClient(page);
   try {
-    const connection = await sqliteConnection(other, dataDir);
+    const connection = await sqliteConnection(other, pick);
     await other.connections.open({ id: connection.id });
     await expect.poll(() => states).toContain('ready');
   } finally {

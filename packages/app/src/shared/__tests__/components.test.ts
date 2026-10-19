@@ -11,6 +11,7 @@ import EngineIcon from '../components/EngineIcon.vue';
 import EnvironmentBadge from '../components/EnvironmentBadge.vue';
 import ErrorBlock from '../components/ErrorBlock.vue';
 import ErrorDialog from '../components/ErrorDialog.vue';
+import FileInput from '../components/FileInput.vue';
 
 const i18n = createI18n({ legacy: false, locale: 'en', messages: { en } });
 
@@ -153,6 +154,57 @@ describe('EmptyState', () => {
     await app?.shell.settings.set('keymap.overrides', { 'fixture.hello': { key: 'Mod+Alt+Y' } });
     await settle();
     expect(wrapper.find('[data-testid="shared.shortcut.fixture.hello"]').text()).toBe('Ctrl+Alt+Y');
+    wrapper.unmount();
+  });
+});
+
+// ROB-121: each picker tells main what the pick is for, and main grants the core that use of the path.
+describe('FileInput', () => {
+  function fileInput(props: Record<string, unknown>) {
+    const openFile = vi.fn<(options: object) => Promise<string[] | null>>(() =>
+      Promise.resolve(['/keys/id_work']),
+    );
+    const saveFile = vi.fn(() => Promise.resolve<string | null>('/data/new.sqlite'));
+    const wrapper = mount(FileInput, {
+      props: { id: 'f', testId: 'x.file', modelValue: null, ...props },
+      global: {
+        plugins: [i18n],
+        provide: { [SHELL_KEY as symbol]: { featureContext: { platform: { openFile, saveFile } } } },
+      },
+    });
+    return { wrapper, openFile, saveFile };
+  }
+
+  it('passes its grant to openFile and shows the pick', async () => {
+    const { wrapper, openFile } = fileInput({ grant: 'key' });
+    await wrapper.get('[data-testid="x.file.browse"]').trigger('click');
+    await settle();
+    expect(openFile).toHaveBeenCalledWith({ title: 'Choose a file', grant: 'key' });
+    expect(wrapper.emitted('update:modelValue')).toEqual([['/keys/id_work']]);
+    wrapper.unmount();
+  });
+
+  it('passes no grant when it has none', async () => {
+    const { wrapper, openFile } = fileInput({});
+    await wrapper.get('[data-testid="x.file.browse"]').trigger('click');
+    await settle();
+    expect(openFile.mock.calls[0]?.[0]).not.toHaveProperty('grant');
+    wrapper.unmount();
+  });
+
+  it('newFile adds New… that calls saveFile with the grant', async () => {
+    const { wrapper, saveFile } = fileInput({ grant: 'database', newFile: true });
+    await wrapper.get('[data-testid="x.file.new"]').trigger('click');
+    await settle();
+    expect(saveFile).toHaveBeenCalledWith({ title: 'Choose a file', grant: 'database' });
+    expect(wrapper.emitted('update:modelValue')).toEqual([['/data/new.sqlite']]);
+    expect(wrapper.emitted('created')).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it('has no New… unless newFile is set', () => {
+    const { wrapper } = fileInput({ grant: 'database' });
+    expect(wrapper.find('[data-testid="x.file.new"]').exists()).toBe(false);
     wrapper.unmount();
   });
 });

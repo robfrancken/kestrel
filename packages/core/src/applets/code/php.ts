@@ -4,10 +4,14 @@ import path from 'node:path';
 
 import { suiteError } from '@suite/contracts';
 
+import type { ApproveProgram } from '#core/programs/approve';
 import { realFileSystem, type ToolFileSystem } from '#core/transfer/tools/detect';
+import { configuredProgram, programPath, which } from '#core/util/which';
 
 // Run-code design §3.3: the local php binary. The code.phpBinary setting wins; '' detects: PATH, then Herd, Homebrew
-// and /usr/bin/php. Detection only asks a binary for its version (`php -r 'echo PHP_VERSION;'`).
+// and /usr/bin/php. Detection only asks a binary for its version (`php -r 'echo PHP_VERSION;'`). ROB-121: the setting
+// is a program the user configured, so it runs nothing, not even that, before they approved it in main's "Run a
+// program?" box; a detected php never asks.
 
 export interface PhpBinary {
   binary: string;
@@ -59,24 +63,42 @@ export function phpVersion(binary: string): Promise<string | null> {
   });
 }
 
+const phpNotFound = (message: string) =>
+  suiteError('TOOL_NOT_FOUND', message, { hint: 'Check the PHP binary setting, or clear it to detect PHP.' });
+
 /**
- * The php a local run uses. A non-empty setting must run (else TOOL_NOT_FOUND); '' detects and gives null when
- * nothing is found.
+ * The setting's absolute path: as configured (links not resolved), or a bare name found as the pre-connect command
+ * finds its program, on PATH's absolute folders and then the install folders a GUI app's PATH misses. TOOL_NOT_FOUND
+ * for a relative path, or one that names no file.
+ */
+function configuredPhp(setting: string, search: PhpSearch): string {
+  const { platform, fs } = search;
+  const file =
+    configuredProgram(setting, platform) ??
+    which(setting, { pathEnv: programPath(search.pathEnv, platform, search.home), platform, fs });
+  if (file === null || !fs.isFile(file)) throw phpNotFound('The php binary in Settings could not be found');
+  return file;
+}
+
+/**
+ * The php a local run uses. A non-empty setting must be approved and run (else TOOL_NOT_FOUND, or the approval's
+ * rejection); '' detects and gives null when nothing is found.
  */
 export async function findPhp(
   setting: string,
+  approve: ApproveProgram,
   deps: { run?: typeof phpVersion; search?: PhpSearch } = {},
 ): Promise<PhpBinary | null> {
   const run = deps.run ?? phpVersion;
+  const search = deps.search ?? defaultSearch();
   if (setting !== '') {
-    const version = await run(setting);
-    if (version === null)
-      throw suiteError('TOOL_NOT_FOUND', 'The php binary in Settings does not run', {
-        hint: 'Check the PHP binary setting, or clear it to detect PHP.',
-      });
-    return { binary: setting, version };
+    const binary = configuredPhp(setting, search);
+    await approve({ use: 'php', name: '', program: binary, args: [] });
+    const version = await run(binary);
+    if (version === null) throw phpNotFound('The php binary in Settings does not run');
+    return { binary, version };
   }
-  for (const binary of phpCandidates(deps.search ?? defaultSearch())) {
+  for (const binary of phpCandidates(search)) {
     const version = await run(binary);
     if (version !== null) return { binary, version };
   }

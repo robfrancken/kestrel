@@ -5,7 +5,7 @@ import { expect, reloadApp, test } from '../fixtures/app';
 import { pagesFor } from '../pages';
 import { sqliteConnection } from '../seed/connections';
 import { loadFixture, runSql } from '../seed/fixtures';
-import { openSaved, recordClipboard } from './helpers';
+import { openSaved, recordClipboard, userFolder } from './helpers';
 
 // Navigation (00 §4 NAV-1…5): the object tree, Open Anything, object context menus, Show DDL, and switching the
 // database and visible schemas.
@@ -119,15 +119,15 @@ test.describe('on Postgres', () => {
 test(
   'a 10,000-table SQLite database: the tree stays virtualized and the filter finds one table',
   { tag: ['@NAV-1'] },
-  async ({ page, core, dataDir }) => {
-    const file = path.join(dataDir, 'huge.sqlite');
+  async ({ page, core, pick }) => {
+    const file = path.join(userFolder(), 'huge.sqlite');
     const db = new DatabaseSync(file);
     db.exec('BEGIN');
     for (let i = 0; i < 10_000; i++)
       db.exec(`CREATE TABLE t_${String(i).padStart(5, '0')} (id INTEGER PRIMARY KEY)`);
     db.exec('COMMIT');
     db.close();
-    await sqliteConnection(core, dataDir, { name: 'huge', file });
+    await sqliteConnection(core, pick, { name: 'huge', file });
     await reloadApp(page);
     await openSaved(page, 'huge');
     const { explorer } = pagesFor(page);
@@ -142,9 +142,9 @@ test(
 test(
   'Open Anything finds tables, saved queries, connections and commands by fuzzy search',
   { tag: ['@NAV-2'] },
-  async ({ page, core, dataDir }) => {
+  async ({ page, core, pick }) => {
     const { openAnything, shell, tableBrowser } = pagesFor(page);
-    const connection = await sqliteConnection(core, dataDir, { name: 'shop' });
+    const connection = await sqliteConnection(core, pick, { name: 'shop' });
     await loadFixture(core, connection.id, 'sqlite');
     await core.savedQueries.save({
       query: {
@@ -155,7 +155,7 @@ test(
         sql: 'SELECT * FROM suite_customers',
       },
     });
-    await sqliteConnection(core, dataDir, { name: 'warehouse' });
+    await sqliteConnection(core, pick, { name: 'warehouse' });
     await reloadApp(page);
     await openSaved(page, 'shop');
 

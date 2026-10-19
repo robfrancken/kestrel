@@ -20,7 +20,7 @@ import { createSecretBroker } from '#core/runtime/secrets';
 import { createDriverRegistry } from '#core/server/drivers';
 import type { Logger } from '#core/services';
 import { createSqliteStore } from '#core/store/sqlite';
-import { connectionConfig, fakeMain, fakeSsh, recordingEvents, windowA } from '../fakes';
+import { connectionConfig, fakeMain, fakeSsh, recordingEvents, savedGrants, windowA } from '../fakes';
 import { buildDeps, fakeCommand, preConnectCommand, printing, type Respond } from './fakes';
 
 // Database 1.x §7.4 row 9: a pre-connect command's output goes only into that connection's sealed credentials. A
@@ -84,6 +84,7 @@ function setup(options: SetupOptions) {
     applicationName: 'App',
     main,
     safety: createSafetyGate({ store }),
+    savedGrants: savedGrants(store),
     readFile: () => Promise.reject(new Error('no files')),
     preConnect: { spawn: command.spawn, kill: command.kill, now: () => clock, build: buildDeps() },
   });

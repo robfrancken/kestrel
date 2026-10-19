@@ -105,6 +105,8 @@ export interface Launch {
   args: string[];
   /** Windows: pass `args` to CreateProcess as they are (windowsVerbatimArguments). */
   verbatim: boolean;
+  /** The program the editor command names, as found: a batch launcher itself, not the cmd.exe that runs it. */
+  program: string;
 }
 
 // cmd.exe's metacharacters, escaped with ^ (after https://qntm.org/cmd, as cross-spawn does).
@@ -140,12 +142,13 @@ export function windowsLaunch(
 ): Launch {
   const [program = '', ...args] = argv;
   const file = resolveWindows(program, options.env, options.exists) ?? program;
-  if (!/\.(cmd|bat)$/i.test(file)) return { command: file, args, verbatim: false };
+  if (!/\.(cmd|bat)$/i.test(file)) return { command: file, args, verbatim: false, program: file };
   const line = [file.replace(CMD_META, '^$1'), ...args.map(cmdArgument)].join(' ');
   return {
     command: options.env['ComSpec'] ?? options.env['COMSPEC'] ?? 'cmd.exe',
     // eslint-disable-next-line suite/no-shell-string -- each word escaped for cmd above; /s strips the outer quotes
     args: ['/d', '/s', '/c', `"${line}"`],
     verbatim: true,
+    program: file,
   };
 }

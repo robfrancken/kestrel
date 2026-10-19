@@ -5,7 +5,7 @@ import path from 'node:path';
 import { createCoreClient, createMemoryPair, type CoreClient } from '@suite/rpc';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { pathGrantsOf } from '#core/files';
+import { pathGrantsOf, savedGrantsOf } from '#core/files';
 import { silentLogger, startCore, type CoreHandle } from '#core/index';
 
 // timeline.export through startCore (suite principles §6): it writes only the path the user chose in the save dialog
@@ -38,6 +38,7 @@ afterEach(() => {
 
 describe('timeline.export', () => {
   it('writes only to the path chosen in the save dialog', async () => {
+    await savedGrantsOf(core.services).grant('project', [path.join(root, 'project')]);
     const project = await client.projects.create({ rootPath: path.join(root, 'project') });
     const filePath = path.join(root, 'timeline.md');
     const params = { projectId: project.id, format: 'markdown' as const, filePath, filter: {} };

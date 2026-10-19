@@ -12,6 +12,7 @@ import {
   openNewWindow,
   openSaved,
   openSqlite,
+  pathPicker,
   recordClipboard,
 } from './helpers';
 
@@ -20,9 +21,9 @@ import {
 test(
   'several connections at once, one per window, each with many tabs',
   { tag: ['@CONN-8'] },
-  async ({ page, app, core, dataDir }) => {
-    await sqliteConnection(core, dataDir, { name: 'one' });
-    await sqliteConnection(core, dataDir, { name: 'two' });
+  async ({ page, app, core, pick }) => {
+    await sqliteConnection(core, pick, { name: 'one' });
+    await sqliteConnection(core, pick, { name: 'two' });
     await reloadApp(page);
     await openSaved(page, 'one');
     await newQuery(page);
@@ -43,8 +44,8 @@ test(
   {
     tag: ['@CONN-8'],
   },
-  async ({ page, app, core, dataDir }) => {
-    await sqliteConnection(core, dataDir, { name: 'elsewhere' });
+  async ({ page, app, core, pick }) => {
+    await sqliteConnection(core, pick, { name: 'elsewhere' });
     await reloadApp(page);
     const opened = app.waitForEvent('window');
     await pagesFor(page).welcome.rowMenu('elsewhere', 'connections.openInNewWindow');
@@ -53,8 +54,8 @@ test(
   },
 );
 
-test('tabs can be reordered and closed in bulk', { tag: ['@APP-2'] }, async ({ page, core, dataDir }) => {
-  await openSqlite(page, core, dataDir);
+test('tabs can be reordered and closed in bulk', { tag: ['@APP-2'] }, async ({ page, core, pick }) => {
+  await openSqlite(page, core, pick);
   const { shell, explorer } = pagesFor(page);
   for (const table of ['suite_customers', 'suite_orders']) await explorer.open(table);
   await newQuery(page);
@@ -82,7 +83,7 @@ test(
     let quit = false;
     try {
       const core = reconnectingCoreClient(running.page);
-      await sqliteConnection(core, dataDir, { name: 'restore' });
+      await sqliteConnection(core, pathPicker(running.app, running.page), { name: 'restore' });
       await reloadApp(running.page);
       await openSaved(running.page, 'restore');
       await newQuery(running.page);
@@ -128,8 +129,8 @@ test(
 test(
   'themes system, light and dark; editor fonts; compact and comfortable densities',
   { tag: ['@APP-3', '@APP-8'] },
-  async ({ page, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    await openSqlite(page, core, pick);
     const { settings, explorer, grid } = pagesFor(page);
     const dark = () => page.evaluate(() => document.documentElement.classList.contains('dark'));
 
@@ -166,8 +167,8 @@ test(
   {
     tag: ['@APP-3'],
   },
-  async ({ page, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    await openSqlite(page, core, pick);
     const { explorer, grid } = pagesFor(page);
     await core.settings.set({ key: 'grid.fontSize', value: 18 });
     await explorer.open('suite_customers');
@@ -179,8 +180,8 @@ test(
 test(
   'keyboard-first: the command palette runs commands and shows their shortcuts',
   { tag: ['@APP-4'] },
-  async ({ page, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    await openSqlite(page, core, pick);
     const { shell } = pagesFor(page);
     const items = await shell.paletteItems('New query');
     await expect(items.filter({ hasText: 'New query' }).first()).toContainText(/⌘T|Ctrl\+T/);
@@ -195,8 +196,8 @@ test(
 test(
   'every action is a command: connection, tab and diagnostics actions are in the palette',
   { tag: ['@APP-4'] },
-  async ({ page, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    await openSqlite(page, core, pick);
     const { shell } = pagesFor(page);
     for (const command of [
       'New connection group',
@@ -217,8 +218,8 @@ test(
 test(
   'a native application menu runs commands; on Windows and Linux Alt shows the hidden menu bar',
   { tag: ['@APP-5'] },
-  async ({ page, core, dataDir, mainHook }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, core, pick, mainHook }) => {
+    await openSqlite(page, core, pick);
     const windowId = await page.evaluate(
       () => (window as unknown as { suite: { windowId: string } }).suite.windowId,
     );
@@ -331,8 +332,8 @@ test('settings search finds the Safety section', { tag: ['@APP-8'] }, async ({ p
 test(
   'the core restarts after a crash; open tabs and drafts are kept',
   { tag: ['@APP-9'] },
-  async ({ page, core, dataDir, mainHook }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, core, pick, mainHook }) => {
+    await openSqlite(page, core, pick);
     const editor = await newQuery(page);
     await editor.type('SELECT 1 AS before_crash');
     const pid = await mainHook('corePid');
@@ -352,8 +353,8 @@ test(
   {
     tag: ['@APP-9'],
   },
-  async ({ page, core, dataDir, mainHook }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, core, pick, mainHook }) => {
+    await openSqlite(page, core, pick);
     const editor = await newQuery(page);
     await editor.type('SELECT 7 AS after_crash');
     const pid = await mainHook('corePid');

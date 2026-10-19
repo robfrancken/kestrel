@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -8,7 +8,7 @@ import Database from 'better-sqlite3';
 import { afterEach } from 'vitest';
 
 import { createMemoryStore, silentLogger, startCore, type CoreHandle } from '#core/index';
-import type { OriginPort } from '#core/services';
+import type { MainClient, OriginPort } from '#core/services';
 import { connectWindow } from '../safety/core';
 import { connectionConfig, fakeMain } from '../runtime/fakes';
 
@@ -34,7 +34,12 @@ export interface TransferSetup {
 }
 
 export function setupTransfer(
-  options: { config?: Partial<Omit<ConnectionConfig, 'storedSecrets'>>; init?: string } = {},
+  options: {
+    config?: Partial<Omit<ConnectionConfig, 'storedSecrets'>>;
+    init?: string;
+    /** The main process (default: fakeMain's, which approves every program). */
+    main?: MainClient;
+  } = {},
 ): TransferSetup {
   const dir = mkdtempSync(path.join(tmpdir(), 'suite-transfer-'));
   const dbFile = path.join(dir, 'data.db');
@@ -54,13 +59,28 @@ export function setupTransfer(
       ...options.config,
     }),
   );
+  // ROB-121: the user chose the database file in the connection form (a durable `database` grant), and the one-time
+  // seed has nothing left to do, so no test races it. The data folder is beside the file: the core never opens a file
+  // in its own folders.
+  store.savedPathGrants.put({
+    kind: 'database',
+    path: realpathSync(dbFile),
+    chosen: dbFile,
+    folderId: null,
+    chosenAt: new Date().toISOString(),
+  });
+  store.savedPathGrants.snapshotSeed([]);
   const core = startCore({
     parentPort: null,
-    paths: { dataDir: dir, tempDir: path.join(dir, 'tmp'), logsDir: path.join(dir, 'logs') },
+    paths: {
+      dataDir: path.join(dir, 'data'),
+      tempDir: path.join(dir, 'tmp'),
+      logsDir: path.join(dir, 'logs'),
+    },
     store,
     logger: silentLogger,
     validateResults: true,
-    main: fakeMain().main,
+    main: options.main ?? fakeMain().main,
   });
   const { client, origin } = connectWindow(core);
   const seen = new Map<string, EventPayload<'job.finished'>>();

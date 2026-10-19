@@ -13,6 +13,7 @@ import {
   openNewWindow,
   openSaved,
   openSqlite,
+  pathPicker,
   stubFileDialogs,
   userFolder,
 } from './helpers';
@@ -28,7 +29,7 @@ test(
     let running = await launchWith(appDir);
     try {
       const core = reconnectingCoreClient(running.page);
-      await sqliteConnection(core, dataDir, { name: 'drafts' });
+      await sqliteConnection(core, pathPicker(running.app, running.page), { name: 'drafts' });
       await reloadApp(running.page);
       await openSaved(running.page, 'drafts');
       const first = await newQuery(running.page);
@@ -82,8 +83,8 @@ test(
 test(
   'syntax highlighting, and autocomplete of keywords, tables and alias-aware columns',
   { tag: ['@SQL-2'] },
-  async ({ page, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    await openSqlite(page, core, pick);
     const editor = await newQuery(page);
     await editor.type('SELECT name FROM suite_customers');
     await expect.poll(() => editor.tokenColor('SELECT')).not.toBe(await editor.tokenColor('suite_customers'));
@@ -162,8 +163,8 @@ const SCRIPT =
 test(
   'run the statement at the cursor, a selection, or everything; a result tab per statement and messages',
   { tag: ['@SQL-3', '@SQL-4'] },
-  async ({ page, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    await openSqlite(page, core, pick);
     const { shell } = pagesFor(page);
     let editor = await newQuery(page);
     await editor.type(SCRIPT);
@@ -197,8 +198,8 @@ test(
 test(
   'running again in the same tab shows the new result',
   { tag: ['@SQL-3'] },
-  async ({ page, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    await openSqlite(page, core, pick);
     const { shell } = pagesFor(page);
     const editor = await newQuery(page);
     await editor.type(SCRIPT);
@@ -214,8 +215,8 @@ test(
 test(
   'results stream in with a live count and elapsed time, and a running query can be cancelled',
   { tag: ['@SQL-5'] },
-  async ({ page, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    await openSqlite(page, core, pick);
     const { shell } = pagesFor(page);
     const editor = await newQuery(page);
     // Slow enough to cancel: 50,000,000 rows of recursion.
@@ -235,8 +236,8 @@ test(
 test(
   'errors show the database message and mark the position in the editor',
   { tag: ['@SQL-6'] },
-  async ({ page, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    await openSqlite(page, core, pick);
     const { shell } = pagesFor(page);
     const editor = await newQuery(page);
     // SQLite reports a place for syntax errors (`near "suite_customers": syntax error`).
@@ -251,8 +252,8 @@ test(
 test(
   'history records every statement run; it can be searched, filtered by connection and reopened',
   { tag: ['@SQL-7'] },
-  async ({ page, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    await openSqlite(page, core, pick);
     const { shell } = pagesFor(page);
     const editor = await newQuery(page);
     await editor.type(
@@ -281,11 +282,11 @@ test(
 test(
   'saved queries in folders, global or tied to a connection',
   { tag: ['@SQL-8'] },
-  async ({ page, core, dataDir }) => {
+  async ({ page, core, pick }) => {
     const folder = await core.savedQueries.saveFolder({
       folder: { name: 'Reports', parentId: null, order: 0 },
     });
-    const connection = await openSqlite(page, core, dataDir);
+    const connection = await openSqlite(page, core, pick);
     const { shell } = pagesFor(page);
     const editor = await newQuery(page);
     await editor.type('SELECT count(*) FROM suite_orders');
@@ -310,8 +311,8 @@ test(
 test(
   'format SQL for the dialect, and text EXPLAIN of the current statement',
   { tag: ['@SQL-9', '@SQL-13'] },
-  async ({ page, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    await openSqlite(page, core, pick);
     const { shell } = pagesFor(page);
     const editor = await newQuery(page);
     await editor.type('select id, email from suite_customers where id < 3');
@@ -328,8 +329,8 @@ test(
 test(
   'editor basics: find and replace, multiple cursors, comment toggle',
   { tag: ['@SQL-10'] },
-  async ({ page, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    await openSqlite(page, core, pick);
     const editor = await newQuery(page);
     await editor.type('SELECT name FROM suite_customers WHERE name = name');
 
@@ -356,7 +357,7 @@ test(
 test(
   'Vim key bindings from Settings: normal-mode editing, run with Mod+Enter, :w saves and :q closes',
   { tag: ['@SQL-16'] },
-  async ({ page, core, dataDir }) => {
+  async ({ page, core, pick }) => {
     const saved = await core.savedQueries.save({
       query: {
         name: 'Vim draft',
@@ -366,7 +367,7 @@ test(
         order: 0,
       },
     });
-    await openSqlite(page, core, dataDir);
+    await openSqlite(page, core, pick);
     const { shell, settings } = pagesFor(page);
     await settings.open();
     await settings.section('editor');
@@ -404,8 +405,8 @@ test(
 test(
   'shortcuts are configurable: Run rebound in the keymap runs with the new keys',
   { tag: ['@SQL-10', '@APP-4'] },
-  async ({ page, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    await openSqlite(page, core, pick);
     const { shell, settings } = pagesFor(page);
     await settings.open();
     await settings.rebind('query.run', 'ControlOrMeta+Alt+R');
@@ -423,8 +424,8 @@ test(
 test(
   'the console log shows the statements the app sends: editor SQL and GUI edits',
   { tag: ['@SQL-12'] },
-  async ({ page, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    await openSqlite(page, core, pick);
     const { shell, explorer, grid, tableBrowser, editsReview } = pagesFor(page);
     await shell.openConsoleLog();
     const editor = await newQuery(page);
@@ -446,8 +447,8 @@ test(
 test(
   'the console log shows the introspection queries themselves',
   { tag: ['@SQL-12'] },
-  async ({ page, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    await openSqlite(page, core, pick);
     const { shell } = pagesFor(page);
     await shell.openConsoleLog();
     await shell.runCommand('Refresh', 'explorer.refresh');
@@ -462,8 +463,8 @@ test(
 test(
   'query results are sorted locally and filtered with a quick text filter',
   { tag: ['@SQL-14', '@DATA-3'] },
-  async ({ page, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    await openSqlite(page, core, pick);
     const { shell } = pagesFor(page);
     const editor = await newQuery(page);
     await editor.type('SELECT id, name FROM suite_customers');
@@ -479,8 +480,8 @@ test(
   },
 );
 
-test('SQLite autocomplete offers functions', { tag: ['@SQL-2'] }, async ({ page, core, dataDir }) => {
-  await openSqlite(page, core, dataDir);
+test('SQLite autocomplete offers functions', { tag: ['@SQL-2'] }, async ({ page, core, pick }) => {
+  await openSqlite(page, core, pick);
   const editor = await newQuery(page);
   await editor.type('SELECT lowe');
   await expect(
@@ -492,8 +493,8 @@ test('SQLite autocomplete offers functions', { tag: ['@SQL-2'] }, async ({ page,
 });
 
 test.describe('a second window', () => {
-  test('has its own query tabs', { tag: ['@SQL-1'] }, async ({ page, app, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  test('has its own query tabs', { tag: ['@SQL-1'] }, async ({ page, app, core, pick }) => {
+    await openSqlite(page, core, pick);
     await newQuery(page);
     const second = await openNewWindow(app);
     await expect(pagesFor(second).shell.tabs()).toHaveCount(0);
@@ -506,8 +507,8 @@ const BOM = Buffer.from([0xef, 0xbb, 0xbf]);
 test(
   'SQL files: open, edit and save byte for byte, outside changes on focus, Save as file, Reveal in folder and Recent',
   { tag: ['@SQL-17'] },
-  async ({ page, app, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, app, core, pick }) => {
+    await openSqlite(page, core, pick);
     const { shell } = pagesFor(page);
     const folder = userFolder();
     const file = path.join(folder, 'orders.sql');
@@ -576,7 +577,7 @@ test(
     let running = await launchWith(appDir);
     try {
       const core = reconnectingCoreClient(running.page);
-      await sqliteConnection(core, dataDir, { name: 'files' });
+      await sqliteConnection(core, pathPicker(running.app, running.page), { name: 'files' });
       await reloadApp(running.page);
       await openSaved(running.page, 'files');
       await stubFileDialogs(running.app, { open: [file] });

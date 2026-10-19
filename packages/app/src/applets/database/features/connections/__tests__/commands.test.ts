@@ -136,7 +136,7 @@ describe('connection commands', () => {
     await app.shell.commands.execute('connections.exportFile');
     await app.shell.commands.execute('connections.importFile');
     expect(saveFile).toHaveBeenCalledWith(expect.objectContaining({ grant: true }));
-    expect(openFile).toHaveBeenCalledWith(expect.objectContaining({ grant: true }));
+    expect(openFile).toHaveBeenCalledWith(expect.objectContaining({ grant: 'import' }));
   });
 });
 

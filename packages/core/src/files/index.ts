@@ -6,6 +6,7 @@ import { createSqlFileGrants } from './grants';
 import { createHashCache } from './hash-cache';
 import { createPathGrants, type PathGrants } from './path-grants';
 import { readSqlFile } from './read';
+import { createSavedPathGrants, type SavedPathGrants } from './saved-grants';
 import { statSqlFiles } from './stat';
 import { writeSqlFile, type SqlFileWrite } from './write';
 
@@ -57,6 +58,21 @@ export function pathGrantsOf(services: CoreServices): PathGrants {
   if (grants === undefined) {
     grants = createPathGrants({ paths: services.paths });
     pathGrants.set(services, grants);
+  }
+  return grants;
+}
+
+const savedGrants = new WeakMap<AppStore, SavedPathGrants>();
+
+/**
+ * The core's grants for saved database files, keys and project folders (saved-grants.ts), one per store, where they
+ * live: the runtime, built before the rest of the services, and the handlers share it.
+ */
+export function savedGrantsOf(services: Pick<CoreServices, 'store' | 'paths' | 'logger'>): SavedPathGrants {
+  let grants = savedGrants.get(services.store);
+  if (grants === undefined) {
+    grants = createSavedPathGrants({ store: services.store, paths: services.paths, logger: services.logger });
+    savedGrants.set(services.store, grants);
   }
   return grants;
 }

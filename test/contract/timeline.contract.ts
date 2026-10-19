@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { afterAll, expect } from 'vitest';
 
-import { contract } from './_harness';
+import { chosenFolder, contract } from './_harness';
 
 // timeline.* (suite principles §6). Owner: F4 (WP 11.4). The core needs a real folder for a Project; the mock takes any
 // folder under the OS temp folder as an empty one, and keeps exported files in memory.
@@ -22,7 +22,7 @@ function folder(): string {
 
 contract('timeline', ({ test }) => {
   test('a new Project has an empty timeline', async ({ core }) => {
-    const project = await core.projects.create({ rootPath: folder() });
+    const project = await core.projects.create({ rootPath: await chosenFolder(core, folder()) });
     expect(await core.timeline.list({ projectId: project.id })).toEqual({ events: [], nextCursor: null });
   });
 
@@ -33,14 +33,14 @@ contract('timeline', ({ test }) => {
   });
 
   test('answers INVALID_INPUT for a malformed cursor', async ({ core }) => {
-    const project = await core.projects.create({ rootPath: folder() });
+    const project = await core.projects.create({ rootPath: await chosenFolder(core, folder()) });
     await expect(core.timeline.list({ projectId: project.id, cursor: '%%%' })).rejects.toMatchObject({
       code: 'INVALID_INPUT',
     });
   });
 
   test('exports an empty timeline as an empty JSON array', async ({ core, target, chooseFiles }) => {
-    const project = await core.projects.create({ rootPath: folder() });
+    const project = await core.projects.create({ rootPath: await chosenFolder(core, folder()) });
     const filePath = path.join(folder(), 'timeline.json');
     // The core writes only the path picked in the save dialog (ROB-99).
     if (target === 'core')

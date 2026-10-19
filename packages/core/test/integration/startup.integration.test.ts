@@ -6,6 +6,7 @@ import type { CellValue, ConnectionConfig, ConsoleEntry, EngineId } from '@suite
 import { sqliteDescriptor } from '@suite/driver-sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { savedGrantsOf } from '#core/files';
 import { createMemoryStore, silentLogger, type InternalSessionKey } from '#core/index';
 import { createRuntime } from '#core/runtime';
 import { runtimeInternals } from '#core/runtime/internals';
@@ -291,13 +292,22 @@ describe('startup SQL on SQLite (CONN-11)', () => {
       }),
     );
     const events = recordingEvents();
+    // ROB-121: the user chose the file in the connection form, and the core's own folders aren't beside it.
+    const paths = {
+      dataDir: path.join(root, 'data'),
+      tempDir: path.join(root, 'tmp'),
+      logsDir: path.join(root, 'logs'),
+    };
+    await savedGrantsOf({ store, paths, logger: silentLogger }).grant('database', [
+      path.join(root, 'startup.sqlite'),
+    ]);
     const runtime = createRuntime({
       store,
       main: fakeMain().main,
       drivers: createDriverRegistry([sqliteDescriptor]),
       events,
       logger: silentLogger,
-      paths: { dataDir: root, tempDir: path.join(root, 'tmp'), logsDir: path.join(root, 'logs') },
+      paths,
     });
     cleanups.push(async () => {
       await runtime.connections.close('lite', windowA).catch(() => undefined);

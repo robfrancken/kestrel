@@ -192,7 +192,8 @@ contract('transfer', ({ test }) => {
     const connectionId = await sqliteConnection(core, target);
     const backup = path.join(scratch(), 'backup.sqlite');
     writeFileSync(backup, '');
-    await chooseFiles([backup], 'read');
+    // A SQLite target's backup is a database file too (ROB-121).
+    await chooseFiles([backup], 'database');
     await setSafety(core, connectionId, 'production', 'default');
     const first = await core.transfer.restore({
       connectionId,

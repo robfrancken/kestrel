@@ -51,7 +51,7 @@ describe('openFileOptions defaultPath', () => {
   });
 });
 
-// ROB-99: a dialog with `grant` lets the core use what the user picks; only a boolean gets through.
+// ROB-99: a dialog with `grant` lets the core use what the user picks; only a boolean or the dialog's own purpose (ROB-121) gets through.
 describe('dialog options grant', () => {
   it('passes grant through on the open, save and directory dialogs', () => {
     expect(openFileOptions({ title: 'Import', grant: true })).toEqual({ title: 'Import', grant: true });
@@ -60,11 +60,25 @@ describe('dialog options grant', () => {
     expect(openDirectoryOptions({})).toEqual({});
   });
 
-  it('refuses a grant that is not a boolean', () => {
+  it('refuses a grant that is not a boolean or a purpose', () => {
     for (const grant of ['yes', 1, null, { read: true }]) {
       expect(() => openFileOptions({ grant }), JSON.stringify(grant)).toThrow(TypeError);
       expect(() => saveFileOptions({ grant }), JSON.stringify(grant)).toThrow(TypeError);
       expect(() => openDirectoryOptions({ grant }), JSON.stringify(grant)).toThrow(TypeError);
     }
+  });
+});
+
+// ROB-121: each dialog accepts the purposes it offers, and no other.
+describe('dialog options grant purposes', () => {
+  it("accepts each dialog's own grant values and refuses others", () => {
+    for (const grant of ['import', 'database', 'key']) expect(openFileOptions({ grant })).toEqual({ grant });
+    expect(saveFileOptions({ grant: 'database' })).toEqual({ grant: 'database' });
+    expect(openDirectoryOptions({ grant: 'project' })).toEqual({ grant: 'project' });
+    expect(() => openFileOptions({ grant: 'project' })).toThrow(TypeError);
+    expect(() => openFileOptions({ grant: 'read' })).toThrow(TypeError);
+    expect(() => saveFileOptions({ grant: 'key' })).toThrow(TypeError);
+    expect(() => saveFileOptions({ grant: 'import' })).toThrow(TypeError);
+    expect(() => openDirectoryOptions({ grant: 'database' })).toThrow(TypeError);
   });
 });

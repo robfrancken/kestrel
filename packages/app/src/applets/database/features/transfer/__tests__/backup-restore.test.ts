@@ -147,6 +147,29 @@ describe('tool status', () => {
   });
 });
 
+describe('a declined program', () => {
+  // ROB-121: the core reports why a configured tool isn't usable in its note.
+  it("shows the core's reason in the missing-tool alert", async () => {
+    const a = await mountTransfer(CONNECTION_IDS.prodEu);
+    app = a;
+    overrideCore(a, {
+      'transfer.tools': () => [
+        {
+          name: 'pg_dump',
+          path: null,
+          version: null,
+          compatible: null,
+          note: 'Run a program? was declined for pg_dump',
+        },
+      ],
+    });
+    void run(a, 'transfer.backup', {});
+    await waitFor('transfer.backup.dialog');
+    await settle(20);
+    expect(text('transfer.backup.toolMissing')).toContain('Run a program? was declined for pg_dump');
+  });
+});
+
 describe('dialog state', () => {
   it('keeps what the user typed when the connection store updates', async () => {
     const a = await openBackup(CONNECTION_IDS.prodEu);
@@ -261,6 +284,13 @@ describe('restore', () => {
     await click('transfer.restore.path.browse');
     expect(openFile).toHaveBeenCalledWith(expect.objectContaining({ grant: true }));
     expect((byTestId('transfer.restore.path') as HTMLInputElement).value).toBe('/backups/shop.sql');
+  });
+
+  it('Restore grants database for a SQLite target and read otherwise', async () => {
+    const a = await openRestore(CONNECTION_IDS.localSqlite);
+    const openFile = vi.spyOn(a.shell.platform, 'openFile').mockResolvedValue(['/backups/shop-copy.sqlite']);
+    await click('transfer.restore.path.browse');
+    expect(openFile).toHaveBeenCalledWith(expect.objectContaining({ grant: 'database' }));
   });
 
   it('confirms through executionConfirm on prod-eu, then restores with the token', async () => {

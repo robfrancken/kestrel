@@ -380,13 +380,13 @@ export function createCodeRuns(deps: CodeRunsDeps): CodeRuns {
     records,
 
     async start(params, origin, signal) {
-      const planned = await plan(params, { services });
+      const planned = await plan(params, { services, windowId: origin.windowId, signal });
       return launch({ params, planned, level: runLevel(params) }, origin, signal);
     },
 
     apply(runId, origin, signal) {
       return applyDryRun(
-        { records, plan: (params) => plan(params, { services }), launch },
+        { records, plan: (params) => plan(params, { services, windowId: origin.windowId, signal }), launch },
         runId,
         origin,
         signal,

@@ -6,6 +6,7 @@ import type { ProjectEnvironment } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 
 import { expect, reloadApp, test } from '../fixtures/app';
+import type { PickPaths } from '../fixtures/dialogs';
 import { pagesFor } from '../pages';
 import { phpAppEndpoint } from '../requires';
 import { sqliteConnection, sshKeyFile } from '../seed/connections';
@@ -45,11 +46,12 @@ async function phpAppFingerprints(): Promise<Map<string, string[]>> {
 
 /**
  * A Project folder whose local and production environments both run in php-app's fixture Laravel app, through a
- * saved Server linked to each, with its host key already trusted.
+ * saved Server linked to each, with its host key already trusted. The folder and the Server's key are picked, as the
+ * user would (ROB-121).
  */
-async function seedProject(core: CoreClient, dataDir: string): Promise<{ root: string; projectId: string }> {
+async function seedProject(core: CoreClient, pick: PickPaths): Promise<{ root: string; projectId: string }> {
   const { host, port, appPath } = await phpAppEndpoint();
-  const root = path.join(dataDir, 'shop');
+  const root = path.join(userFolder(), 'shop');
   const projectFile = path.join(root, `.${brand.executableName}`, 'project.json');
   mkdirSync(path.dirname(projectFile), { recursive: true });
   writeFileSync(
@@ -70,6 +72,8 @@ async function seedProject(core: CoreClient, dataDir: string): Promise<{ root: s
       2,
     )}\n`,
   );
+  const keyPath = await sshKeyFile();
+  await pick('key', [keyPath]);
   const server = await core.servers.create({
     draft: {
       name: 'php-app',
@@ -77,7 +81,7 @@ async function seedProject(core: CoreClient, dataDir: string): Promise<{ root: s
       port,
       user: (await testEnv()).testCredentials().sshUser,
       auth: 'key',
-      keyPath: await sshKeyFile(),
+      keyPath,
       jumpHosts: [],
       environment: 'production',
       color: null,
@@ -94,6 +98,7 @@ async function seedProject(core: CoreClient, dataDir: string): Promise<{ root: s
   } finally {
     answers.stop();
   }
+  await pick('project', [root]);
   const project = await core.projects.create({ rootPath: root });
   for (const { key } of ENVIRONMENTS)
     await core.projects.link({
@@ -140,8 +145,8 @@ async function restoreLinus(core: CoreClient, projectId: string): Promise<void> 
 
 /** Each test's Project, seeded with php-app's users as the fixture has them. */
 let project: { root: string; projectId: string };
-test.beforeEach(async ({ core, dataDir }) => {
-  project = await seedProject(core, dataDir);
+test.beforeEach(async ({ core, pick }) => {
+  project = await seedProject(core, pick);
   await restoreLinus(core, project.projectId);
 });
 
@@ -302,8 +307,8 @@ test('the query lens and graded safety on the fixture app', async ({ page, core 
 });
 
 /** A local SQLite copy of the fixture app's tables (the server's own file can't be explained from here). */
-async function fixtureCopy(core: CoreClient, dataDir: string): Promise<string> {
-  const connection = await sqliteConnection(core, dataDir, { name: 'shop copy' });
+async function fixtureCopy(core: CoreClient, pick: PickPaths): Promise<string> {
+  const connection = await sqliteConnection(core, pick, { name: 'shop copy' });
   await openConnection(core, connection.id);
   await runSql(
     core,
@@ -319,11 +324,11 @@ test('explains a captured query, opens failing SQL, and compares and exports run
   page,
   core,
   app,
-  dataDir,
+  pick,
 }) => {
   test.setTimeout(300_000);
   const { projectId } = project;
-  const copy = await fixtureCopy(core, dataDir);
+  const copy = await fixtureCopy(core, pick);
   const link = { projectId, environmentKey: 'local', applet: 'database', kind: 'connection', targetId: copy };
   await core.projects.link(link);
   await reloadApp(page);

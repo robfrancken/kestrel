@@ -1,7 +1,8 @@
 import { readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
-// One PATH search for every local program the core starts (the backup and restore tools, the pre-connect command).
+// One PATH search for every local program the core starts (the backup and restore tools, the pre-connect command, PHP,
+// the editor), and what a program path a user configured may be (ROB-121).
 
 export interface ToolFileSystem {
   isFile: (file: string) => boolean;
@@ -25,6 +26,44 @@ export const realFileSystem: ToolFileSystem = {
     }
   },
 };
+
+/**
+ * Whether `file` is an absolute program path: POSIX `/…`; Windows a drive path (`C:\…`, `C:/…`) only, never rooted
+ * without a drive, and never a UNC or device path, whose lookup alone can reach the network.
+ */
+export function isAbsoluteProgram(file: string, platform: NodeJS.Platform): boolean {
+  return platform === 'win32' ? /^[A-Za-z]:[\\/]/.test(file) : file.startsWith('/');
+}
+
+/** Bare names carry no separator; on Windows `:` counts (`C:aws` is drive-relative). */
+export const hasSeparator = (name: string, platform: NodeJS.Platform): boolean =>
+  platform === 'win32' ? /[\\/:]/.test(name) : name.includes('/');
+
+/**
+ * A configured program's path as given, normalised (path.resolve, links not resolved), when it is absolute
+ * (`isAbsoluteProgram`); null otherwise.
+ */
+export function configuredProgram(setting: string, platform: NodeJS.Platform): string | null {
+  if (!isAbsoluteProgram(setting, platform)) return null;
+  return (platform === 'win32' ? path.win32 : path.posix).resolve(setting);
+}
+
+/** Install folders a GUI app's PATH misses on macOS and Linux; searched after PATH and appended to the child's. */
+export const GUI_EXTRA_DIRS = (home: string) => ['/opt/homebrew/bin', '/usr/local/bin', `${home}/.local/bin`];
+
+/**
+ * The PATH a configured program's bare name is found on (and a pre-connect child gets): PATH's absolute folders, then
+ * on macOS and Linux GUI_EXTRA_DIRS, each once. Only absolute folders: a relative (or Windows drive-relative) one would
+ * find programs in whatever folder the search or the child runs in.
+ */
+export function programPath(pathEnv: string | undefined, platform: NodeJS.Platform, home: string): string {
+  const windows = platform === 'win32';
+  const delimiter = windows ? ';' : ':';
+  const dirs = [...(pathEnv ?? '').split(delimiter), ...(windows ? [] : GUI_EXTRA_DIRS(home))]
+    .map((dir) => (windows ? dir.replace(/^"(.*)"$/, '$1') : dir)) // Windows allows quoted entries
+    .filter((dir) => isAbsoluteProgram(dir, platform));
+  return [...new Set(dirs)].join(delimiter);
+}
 
 export interface WhichSearch {
   pathEnv: string | undefined;

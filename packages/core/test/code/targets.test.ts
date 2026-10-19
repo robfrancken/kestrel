@@ -1,9 +1,10 @@
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
 import { planRun, targetIdentity, type RunPlan } from '#core/applets/code/targets';
+import { grantProjectFolder } from '../runtime/fakes';
 import { useCore } from './core';
 import { putProjectFile, serverDraft } from './projects';
 
@@ -20,7 +21,7 @@ async function project(t: ReturnType<typeof start>, section?: unknown) {
 }
 
 const plan = (t: ReturnType<typeof start>, params: Record<string, unknown>) =>
-  planRun({ code, rollback: false, ...params }, { services: t.core.services });
+  planRun({ code, rollback: false, ...params }, { services: t.core.services, windowId: 'w1' });
 
 describe('planRun', () => {
   it('runs a global scratchpad locally in a folder of its own, without a root', async () => {
@@ -32,6 +33,20 @@ describe('planRun', () => {
     expect(planned.target).toMatchObject({ kind: 'failed', status: 'phpNotFound' });
   });
 
+  // ROB-121: the PHP setting runs only once the user approved it; this core has no main process to ask, so it never
+  // runs, and the run is refused rather than planned as "php not found".
+  it.skipIf(process.platform === 'win32')(
+    'refuses a PHP setting no one could approve, running nothing',
+    async () => {
+      const t = start();
+      const php = path.join(t.folder(), 'php');
+      writeFileSync(php, '#!/bin/sh\ntouch "$0.ran"\necho 8.3.1\n', { mode: 0o755 });
+      t.store.settings.set('code.phpBinary', php);
+      await expect(plan(t, {})).rejects.toMatchObject({ code: 'UNSUPPORTED', data: { use: 'php' } });
+      expect(existsSync(`${php}.ran`)).toBe(false);
+    },
+  );
+
   it('runs "Local folder…" there, with no confirmation', async () => {
     const t = start();
     const dir = t.folder();
@@ -39,12 +54,34 @@ describe('planRun', () => {
     expect(planned).toMatchObject({ root: dir, protection: null });
     if (planned.target.kind === 'local') expect(planned.target.cwd).toBe(dir);
     else expect(planned.target).toMatchObject({ kind: 'failed', status: 'phpNotFound' });
-    const gone = path.join(dir, 'gone');
+    // A folder the user chose that is gone since.
+    const gone = t.folder();
+    rmSync(gone, { recursive: true });
     expect((await plan(t, { target: { kind: 'local', path: gone } })).target).toEqual({
       kind: 'failed',
       status: 'targetInvalid',
       detail: 'folderMissing',
     });
+  });
+
+  it('needs a project grant for a "Local folder…", every time, and none for a global or Project run', async () => {
+    const t = start();
+    t.store.settings.set('code.phpBinary', '/no/such/php');
+    const notChosen = { code: 'INVALID_INPUT', data: { reason: 'notChosen' } };
+    const dir = t.folder(false);
+    const params = { target: { kind: 'local', path: dir } };
+    await expect(plan(t, params)).rejects.toMatchObject(notChosen);
+    grantProjectFolder(t.store, dir);
+    expect((await plan(t, params)).root).toBe(dir);
+    // code.apply re-plans the same params: a grant that went since refuses the Apply.
+    t.store.savedPathGrants.remove('project', realpathSync(dir));
+    await expect(plan(t, params)).rejects.toMatchObject(notChosen);
+
+    // A Project environment runs in the stored root, and a global run in the core's own folder.
+    const { root, id } = await project(t);
+    t.store.savedPathGrants.remove('project', realpathSync(root));
+    expect((await plan(t, { projectId: id, environmentKey: 'local' })).root).toBe(root);
+    expect((await plan(t, {})).root).toBeNull();
   });
 
   it('uses the scratchpad name for traces; NOT_FOUND for unknown scratchpads, Projects and environments', async () => {

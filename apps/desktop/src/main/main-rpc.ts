@@ -1,6 +1,7 @@
 import { createMainServer, type RpcTransport } from '@suite/rpc';
 
 import type { CommandConfirmer } from './confirm-command';
+import type { ProgramConfirmer } from './confirm-program';
 import type { MainEgress } from './egress';
 import type { SecretService } from './secrets';
 
@@ -9,13 +10,15 @@ import type { SecretService } from './secrets';
 
 /**
  * Serves `main.*` over `transport`; returns a function that stops serving. Without `confirmCommand`,
- * `main.confirmCommand` answers UNSUPPORTED, so the core approves no pre-connect command.
+ * `main.confirmCommand` answers UNSUPPORTED, so the core approves no pre-connect command; without `confirmProgram`,
+ * `main.confirmProgram` does, so no configured program runs.
  */
 export function serveMainRpc(
   transport: RpcTransport,
   secrets: SecretService,
   egress: Pick<MainEgress, 'ledger'>,
   confirmCommand?: CommandConfirmer,
+  confirmProgram?: ProgramConfirmer,
 ): () => void {
   const server = createMainServer({
     handlers: {
@@ -28,6 +31,10 @@ export function serveMainRpc(
       // process exits), closing the dialog.
       ...(confirmCommand && {
         'main.confirmCommand': (params, { signal }) => confirmCommand(params, signal),
+      }),
+      // ROB-121: the same for a configured program's "Run a program?" box.
+      ...(confirmProgram && {
+        'main.confirmProgram': (params, { signal }) => confirmProgram(params, signal),
       }),
     },
   });

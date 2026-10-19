@@ -7,6 +7,7 @@ import { sqliteDescriptor } from '@suite/driver-sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import handlers from '#core/applets/code/handlers/queries';
+import { savedGrantsOf } from '#core/files';
 import { createMemoryStore, silentLogger } from '#core/index';
 import { createRuntime } from '#core/runtime';
 import { runtimeInternals } from '#core/runtime/internals';
@@ -80,13 +81,20 @@ async function liveSqlite() {
     }),
   );
   const events = recordingEvents();
+  // ROB-121: the user chose the file in the connection form, and the core's own folders aren't beside it.
+  const paths = {
+    dataDir: path.join(root, 'data'),
+    tempDir: path.join(root, 'tmp'),
+    logsDir: path.join(root, 'logs'),
+  };
+  await savedGrantsOf({ store, paths, logger: silentLogger }).grant('database', [file]);
   const runtime = createRuntime({
     store,
     main: fakeMain().main,
     drivers: createDriverRegistry([sqliteDescriptor]),
     events,
     logger: silentLogger,
-    paths: { dataDir: root, tempDir: path.join(root, 'tmp'), logsDir: path.join(root, 'logs') },
+    paths,
   });
   await runtime.connections.open('db', windowA);
   const cleanup = async () => {

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { useConnectionsUiStore } from '../stores/ui';
 import {
@@ -38,6 +38,17 @@ async function newPostgres(): Promise<void> {
 const summary = (): string => byTestId('connections.form.ssh.summary')?.textContent?.trim() ?? '';
 
 describe('SSH hops', () => {
+  it('grants key to the private key picked with Browse (ROB-121)', async () => {
+    app = await mountConnections();
+    const openFile = vi.spyOn(app.shell.platform, 'openFile').mockResolvedValue(['/keys/id_work']);
+    await newPostgres();
+    await click('connections.form.ssh.enabled');
+    await type(input('connections.form.ssh.0.auth'), 'key');
+    await click('connections.form.ssh.0.keyFile.browse');
+    expect(openFile).toHaveBeenCalledWith(expect.objectContaining({ grant: 'key' }));
+    expect(input('connections.form.ssh.0.keyFile').value).toBe('/keys/id_work');
+  });
+
   it('adds hops, autocompletes aliases from ssh.configHosts, and summarises the route', async () => {
     app = await mountConnections();
     await newPostgres();

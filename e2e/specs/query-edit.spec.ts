@@ -72,8 +72,8 @@ async function editResult(page: Page, core: CoreClient, connectionId: string, na
 test.describe('editable query results', () => {
   test.describe('on SQLite', () => {
     test.use({ requires: ['sqlite'] });
-    test('edit, insert, delete and commit through a query result', TAGS, async ({ page, core, dataDir }) => {
-      const connection = await sqliteConnection(core, dataDir, { name: 'edits' });
+    test('edit, insert, delete and commit through a query result', TAGS, async ({ page, core, pick }) => {
+      const connection = await sqliteConnection(core, pick, { name: 'edits' });
       await loadFixture(core, connection.id, 'sqlite');
       await reloadApp(page);
       await editResult(page, core, connection.id, 'edits');
@@ -100,8 +100,8 @@ test.describe('bulk edit and paste as new rows in a query result', () => {
   test(
     'edit 3 result rows together, then paste 2 rows as new rows, and commit',
     { tag: ['@DATA-14', '@DATA-15', '@SAFE-5'] },
-    async ({ page, core, dataDir }) => {
-      const connection = await sqliteConnection(core, dataDir, { name: 'edits' });
+    async ({ page, core, pick }) => {
+      const connection = await sqliteConnection(core, pick, { name: 'edits' });
       await loadFixture(core, connection.id, 'sqlite');
       await reloadApp(page);
       const { welcome, explorer, shell, editor, editsReview, rowDetail, pasteRows, tableBrowser } =

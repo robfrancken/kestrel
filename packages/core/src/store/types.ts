@@ -43,6 +43,25 @@ export interface SqlFileGrant {
   openedAt: string;
 }
 
+/** ROB-121: what a saved path is for. */
+export type SavedPathKind = 'database' | 'key' | 'project';
+
+/**
+ * ROB-121: a database file, key or project folder the user chose in main's native dialog (or that a saved connection
+ * or project held before the grants existed). The core checks a saved path against these before it reads or runs it.
+ */
+export interface SavedPathGrant {
+  kind: SavedPathKind;
+  /** The real path (symlinks resolved) when it was chosen. */
+  path: string;
+  /** The absolute path as picked (path.resolve): the text check that does no disk access, and the sweep, use it. */
+  chosen: string;
+  /** Its folder's identity (files/identity.ts); null when none was known. */
+  folderId: string | null;
+  /** When it was chosen (ISO). */
+  chosenAt: string;
+}
+
 /** What the app store keeps of a Project (suite integration design §3.1); `missing` and the file state are live. */
 export interface ProjectRecordData {
   name: string;
@@ -247,13 +266,36 @@ export interface AppStore {
     list(): LedgerRow[];
   };
   /**
-   * Database 1.x amendment 2: pre-connect invocations the user approved in main's native dialog, by `invocationHash`.
-   * Only runtime/pre-connect/confirm.ts adds one, after the user chose Run; no RPC method writes it.
+   * Database 1.x amendment 2: programs the user approved in main's native dialog (pre-connect invocations, by
+   * `invocationHash`; since ROB-121 also transfer tools, PHP and the editor command). Only the core adds one, after
+   * the user chose Run; no RPC method writes it.
    */
-  preConnectApprovals: {
+  programApprovals: {
     has(hash: string): boolean;
     /** Adding a hash already approved is a no-op. */
     add(hash: string): void;
+  };
+  /**
+   * ROB-121: the saved paths the user chose, by kind and real path. Only the core writes them: main's grants over the
+   * parent port, the one-time seed and the sweep. No RPC method does.
+   */
+  savedPathGrants: {
+    /** The grants of `kind` for files named `name` (the real path's last segment), in any folder. */
+    named(kind: SavedPathKind, name: string): SavedPathGrant[];
+    all(): SavedPathGrant[];
+    /** Adds a grant, or replaces the one for its kind and path. */
+    put(grant: SavedPathGrant): void;
+    remove(kind: SavedPathKind, path: string): void;
+    /**
+     * Fixes the one-time seed's list (ROB-121, the security review of #115): in one transaction, while the migration's
+     * marker is there, stores `entries` (a kind and path once) and deletes the marker; returns whether it did. Every
+     * later call, also after a restart, stores nothing and returns false.
+     */
+    snapshotSeed(entries: readonly { kind: SavedPathKind; path: string }[]): boolean;
+    /** The seed's list as snapshotSeed stored it, in its order, less what removePendingSeed removed. */
+    pendingSeed(): { kind: SavedPathKind; path: string }[];
+    /** Removes one path from the seed's list (removing one not there is a no-op). */
+    removePendingSeed(kind: SavedPathKind, path: string): void;
   };
   /**
    * ROB-89: the SQL files the user chose. Only the core writes them: main's grants over the parent port, and

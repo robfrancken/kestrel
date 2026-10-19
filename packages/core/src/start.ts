@@ -6,6 +6,7 @@ import {
   createMainServer,
   createMemoryPair,
   electronPortTransport,
+  type CoreHandlers,
   type CoreServer,
   type MainClient,
   type RpcTransport,
@@ -20,7 +21,7 @@ import { createDriverRegistry, loadBuiltinDrivers } from './server/drivers';
 import { createEventBus } from './server/events';
 import { collectHandlers, loadHandlerModules, toRpcHandlers } from './server/handlers';
 import { createFileLogger, type LogLevel } from './server/logger';
-import { pathGrantsOf, sqlFilesOf } from './files';
+import { pathGrantsOf, savedGrantsOf, sqlFilesOf } from './files';
 import {
   FILE_GRANT_RESULT_MESSAGE,
   fileGrantMessage,
@@ -56,6 +57,23 @@ export interface CoreHandle {
   connect(transport: RpcTransport): OriginPort;
   /** Disconnects every window and closes the store. */
   close(): void;
+}
+
+/**
+ * ROB-121: how long calls wait at start for the saved-path seed and sweep. A saved path on a hung mount can hold the
+ * seed up for much longer; calls are served after this while it carries on.
+ */
+export const SEED_WAIT_MS = 10_000;
+
+/** `handlers`, each answering only once `ready` has settled. */
+function after(ready: Promise<void>, handlers: CoreHandlers): CoreHandlers {
+  const gated: Record<string, unknown> = {};
+  for (const [method, handler] of Object.entries(handlers) as [string, (...args: never[]) => unknown][])
+    gated[method] = async (...args: never[]) => {
+      await ready;
+      return handler(...args);
+    };
+  return gated;
 }
 
 /** A `main.*` client for a core with no main process (tests): every call answers UNSUPPORTED. */
@@ -94,6 +112,38 @@ export function startCore(options: StartCoreOptions): CoreHandle {
     jobs: createJobManager({ ...withRuntime, notifications: runtimeInternals(withRuntime).notifications }),
   };
 
+  // ROB-121: once per data folder, the paths saved connections and servers hold become grants (the seed); then grants
+  // no saved record holds any more go. Calls wait for both, so the first connect finds its grants, but at most
+  // SEED_WAIT_MS: a saved path on a hung mount mustn't stall the app. The seed and sweep go on after that, so the
+  // seed's list is fixed here, before any call can be served: a path saved by a call never joins it (the security
+  // review of #115). A store error here stops the start rather than leave the list to a later one.
+  const savedGrants = savedGrantsOf(services);
+  savedGrants.snapshotSeed();
+  const seeded = (async () => {
+    try {
+      const added = await savedGrants.seed();
+      // A path left on the list to retry holds the sweep back until a later start, as a seed that fails does.
+      if (base.store.savedPathGrants.pendingSeed().length > 0) return;
+      const dropped = savedGrants.sweep();
+      if (added > 0 || dropped > 0) logger.info('Saved-path grants seeded and swept', { added, dropped });
+    } catch (error) {
+      logger.warn('Seeding or sweeping the saved-path grants failed', {
+        code: isSuiteError(error) ? error.code : undefined,
+      });
+    }
+  })();
+  const ready = new Promise<void>((resolve) => {
+    const timer = setTimeout(() => {
+      logger.warn('Serving calls before the saved-path seed is done', { waitedMs: SEED_WAIT_MS });
+      resolve();
+    }, SEED_WAIT_MS);
+    timer.unref();
+    void seeded.then(() => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+
   // Drops links to targets deleted while the app was closed, and watches the Projects open in a window.
   const projects = runtimeInternals(services).projects;
   projects.start();
@@ -119,7 +169,7 @@ export function startCore(options: StartCoreOptions): CoreHandle {
 
   const handlers = collectHandlers(loadHandlerModules());
   server = createCoreServer({
-    handlers: toRpcHandlers(handlers, services),
+    handlers: after(ready, toRpcHandlers(handlers, services)),
     validateResults: options.validateResults ?? false,
     toError(error) {
       if (!isSuiteError(error)) {
@@ -163,12 +213,18 @@ export function startCore(options: StartCoreOptions): CoreHandle {
       const origin = serve(electronPortTransport(port));
       logger.info('Window connected', { connection: origin.id, windowId: handOver.windowId });
     }
-    // ROB-89, ROB-99: answered once recorded, also when it failed (the file then needs the dialog again), so main
-    // never waits longer than the grant takes.
+    // ROB-89, ROB-99, ROB-121: answered once recorded, also when it failed (the file then needs the dialog again), so
+    // main never waits longer than the grant takes.
     const grant = fileGrantMessage(event.data);
     if (grant) {
       const { access, paths } = grant;
-      (access === 'sql' ? sqlFilesOf(services).grant(paths) : pathGrantsOf(services).grant(access, paths))
+      const recorded =
+        access === 'sql'
+          ? sqlFilesOf(services).grant(paths)
+          : access === 'database' || access === 'key' || access === 'project'
+            ? savedGrants.grant(access, paths)
+            : pathGrantsOf(services).grant(access, paths);
+      recorded
         .catch((error: unknown) =>
           logger.warn('Recording chosen files failed', {
             access,

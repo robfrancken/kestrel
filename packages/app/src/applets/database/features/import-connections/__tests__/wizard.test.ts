@@ -123,6 +123,6 @@ describe('import wizard', () => {
       .mockResolvedValue(['/tmp/data-sources.json']);
     byTestId('import-connections.chooseFile.dbeaver')?.click();
     await settle(30);
-    expect(openFile).toHaveBeenCalledWith(expect.objectContaining({ grant: true }));
+    expect(openFile).toHaveBeenCalledWith(expect.objectContaining({ grant: 'import' }));
   });
 });
