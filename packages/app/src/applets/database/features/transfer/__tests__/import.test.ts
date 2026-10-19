@@ -86,7 +86,7 @@ describe('import wizard: file and preview', () => {
       filePath: '/data/people.csv',
       targetEngine: 'postgres',
     });
-    expect(text('transfer.import.detected')).toContain('utf8');
+    expect(text('transfer.import.detected')).toContain('Detected UTF-8,');
     expect(all('transfer.import.sample.row').length).toBeGreaterThan(0);
     expect(text('transfer.import.sample.head')).toContain('email');
     expect(text('transfer.import.estimate')).toContain('1,200');
