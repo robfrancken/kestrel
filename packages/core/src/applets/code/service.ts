@@ -2,6 +2,7 @@ import { runtimeInternals } from '#core/runtime/internals';
 import { onLifecycle } from '#core/runtime/lifecycle';
 import type { CoreServices } from '#core/services';
 import { createEnvironmentService, type EnvironmentService } from './environments';
+import type { RunRecords } from './records';
 import { createCodeRuns, type CodeRuns } from './runs';
 import { dockerRunner } from './runners/docker';
 import { localRunner } from './runners/local';
@@ -13,6 +14,8 @@ import { createScratchpadService, type ScratchpadService } from './scratchpads';
 
 export interface CodeService {
   runs: CodeRuns;
+  /** Every run's in-memory record, for run history and the timeline (query-lens design §6.1). */
+  records: RunRecords;
   scratchpads: ScratchpadService;
   environments: EnvironmentService;
 }
@@ -37,6 +40,7 @@ export function codeService(core: CoreServices): CodeService {
   const deps = { services: core, projects: internals.projects };
   const created: CodeService = {
     runs,
+    records: runs.records,
     scratchpads: createScratchpadService(deps),
     environments: createEnvironmentService(deps),
   };
