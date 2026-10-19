@@ -7,7 +7,7 @@ import { useWorkbenchTabsStore, type WorkbenchTab } from '../stores/tabs';
 import { useTargetsStore } from '../stores/targets';
 import { useWorkbenchUiStore } from '../stores/ui';
 import { attempt, workbench } from './context';
-import { laravelAt, runParams, tabLevel, targetKey, targetOf } from './target';
+import { environmentPolicy, laravelAt, runParams, tabLevel, targetKey, targetOf } from './target';
 
 // Run, Cancel and the target commands (run-code design §6 "Toolbar"). ⌘↵ and ⌘. are the code applet's own (the
 // database applet's query keys don't reach here), and work with the focus anywhere in the workbench, the editor
@@ -48,7 +48,8 @@ async function startRun(tab: WorkbenchTab): Promise<void> {
     scratchpads.text(tab.ref) ?? (await attempt('code.error.load', () => scratchpads.load(tab.ref)));
   if (code === undefined) return;
   const target = targetOf(tab);
-  const [detected, info] = await Promise.all([
+  // The toolbar's answers (cached in the targets store), so Run sends the level the toolbar shows.
+  const [detected, info, { readOnlyByDefault }] = await Promise.all([
     targets.detect(target).catch(() => null),
     target.kind === 'environment'
       ? targets
@@ -56,15 +57,8 @@ async function startRun(tab: WorkbenchTab): Promise<void> {
           .then((infos) => infos.find((e) => e.environmentKey === target.environmentKey) ?? null)
           .catch(() => null)
       : Promise.resolve(null),
+    environmentPolicy(target),
   ]);
-  // An unknown policy starts Read-only: refusing a write by mistake is the safe side.
-  const readOnlyByDefault =
-    target.kind === 'environment'
-      ? await targets
-          .policy(target.projectId, target.environmentKey)
-          .then((policy) => policy.readOnlyByDefault)
-          .catch(() => true)
-      : false;
   const level = tabLevel(tab, target, { laravel: laravelAt(target, info, detected), readOnlyByDefault });
   await runs.run(tab.id, runParams(code, tab.ref, target, level), { scratchpad: refKey(tab.ref), target });
 }

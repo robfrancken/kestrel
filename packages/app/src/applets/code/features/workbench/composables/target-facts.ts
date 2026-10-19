@@ -5,7 +5,7 @@ import type { WorkbenchTab } from '../stores/tabs';
 import { useTargetsStore, type Detected, type EnvironmentPolicy } from '../stores/targets';
 import { workbench } from './context';
 import { availableLevels } from './levels';
-import { chipProject, laravelAt, tabLevel, targetKey, targetOf } from './target';
+import { chipProject, environmentPolicy, laravelAt, tabLevel, targetKey, targetOf } from './target';
 
 // What a tab's toolbar shows about where it runs (run-code design §6): the Project and its environments, the target's
 // settings and problems, what its folder holds, and its safety level, all as Run will see them.
@@ -56,9 +56,7 @@ export function useTargetFacts(tab: () => WorkbenchTab) {
       policy.value = null;
       const [found, effective] = await Promise.all([
         targets.detect(current).catch(() => null),
-        current.kind === 'environment'
-          ? targets.policy(current.projectId, current.environmentKey).catch(() => null)
-          : Promise.resolve({ protected: false, readOnlyByDefault: false }),
+        environmentPolicy(current),
       ]);
       if (mine !== factsRequest) return;
       detected.value = found;

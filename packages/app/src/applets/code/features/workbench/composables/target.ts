@@ -4,7 +4,7 @@ import { useWorkspaceStore } from '#app/shell/stores/workspace';
 import type { CodeRunParams } from '../stores/runs';
 import { useScratchpadsStore } from '../stores/scratchpads';
 import type { WorkbenchTab } from '../stores/tabs';
-import type { TargetChoice } from '../stores/targets';
+import { useTargetsStore, type EnvironmentPolicy, type TargetChoice } from '../stores/targets';
 import { effectiveLevel } from './levels';
 
 // Where a tab runs and at which safety level (run-code design §6 "Toolbar", query-lens design §5.1): plain functions
@@ -69,6 +69,22 @@ export function tabLevel(
     inProject: target.kind === 'environment',
     laravel: facts.laravel !== false,
   });
+}
+
+/** Outside a Project environment nothing asks first, and runs start at Write. */
+const UNPROTECTED: EnvironmentPolicy = { protected: false, readOnlyByDefault: false };
+/** A policy the core can't give counts as protected and Read-only by default: the safe side. */
+const UNKNOWN_POLICY: EnvironmentPolicy = { protected: true, readOnlyByDefault: true };
+
+/**
+ * The target's policy as the toolbar and Run both read it: one cached answer (the targets store drops it when a safety
+ * setting or the Project changes) and the same fallback when it can't be had, so Run sends the level the toolbar shows.
+ */
+export function environmentPolicy(target: TargetChoice): Promise<EnvironmentPolicy> {
+  if (target.kind !== 'environment') return Promise.resolve(UNPROTECTED);
+  return useTargetsStore()
+    .policy(target.projectId, target.environmentKey)
+    .catch(() => UNKNOWN_POLICY);
 }
 
 /**

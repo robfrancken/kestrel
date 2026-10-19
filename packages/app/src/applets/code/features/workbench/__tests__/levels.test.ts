@@ -2,6 +2,7 @@ import { DEFAULT_SAFETY_LADDER } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { availableLevels, defaultLevel, effectiveLevel } from '../composables/levels';
+import { useTargetsStore } from '../stores/targets';
 import {
   byTestId,
   click,
@@ -103,6 +104,35 @@ describe('the level control', () => {
     expect(shownLevel()).toBe('write');
     await choose('code.target.environment.staging');
     await until(() => shownLevel() === 'readOnly');
+  });
+
+  it('follows a change to the safety policy, and Run sends the level the toolbar shows', async () => {
+    app = await mountCode();
+    const sent = watchParams(app, 'code.run');
+    await openScratchpad(app, 'orders');
+    await choose('code.target.environment.production');
+    await until(() => shownLevel() === 'readOnly');
+    const ladder = structuredClone(DEFAULT_SAFETY_LADDER);
+    ladder.production.readOnlyByDefault = false;
+    await app.shell.settings.set('safety.ladder', ladder);
+    await until(() => shownLevel() === 'write');
+    // Production's ladder then wants a dry run first; what matters is what Run sent.
+    await click('code.toolbar.run');
+    await until(() => sent.length === 1);
+    expect(sent[0]).toMatchObject({ environmentKey: 'production', level: 'write' });
+  });
+
+  it("agrees with Run when the environment's policy can't be read: both start Read-only", async () => {
+    app = await mountCode();
+    vi.spyOn(useTargetsStore(), 'policy').mockRejectedValue(new Error('the core went away'));
+    const sent = watchParams(app, 'code.run');
+    await openScratchpad(app, 'orders');
+    await choose('code.target.environment.staging');
+    await until(() => shownLevel() === 'readOnly');
+    await click('code.toolbar.run');
+    await click('projects.confirm.run');
+    await until(() => sent.length === 1);
+    expect(sent[0]).toMatchObject({ environmentKey: 'staging', level: 'readOnly' });
   });
 
   it('starts a global run at Write, and offers only Write for plain PHP with the reason', async () => {
