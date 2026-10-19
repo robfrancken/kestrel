@@ -13,8 +13,8 @@ afterEach(() => {
   app = null;
 });
 
-async function openWizard(): Promise<TestApp> {
-  app = await mountTestApp({ features: [{ feature, applet: 'database' }], catalogs: [catalog] });
+async function openWizard(scenario: 'default' | 'errors' = 'default'): Promise<TestApp> {
+  app = await mountTestApp({ features: [{ feature, applet: 'database' }], catalogs: [catalog], scenario });
   await app.shell.featureContext.commands.execute('connections.importExternal');
   await waitFor('import-connections.wizard');
   await waitFor('import-connections.source.tableplus');
@@ -42,10 +42,10 @@ describe('import wizard', () => {
     app = await mountTestApp({ features: [{ feature, applet: 'database' }], catalogs: [catalog] });
     const sources = await app.shell.featureContext.commands.execute('importConnections.detect');
     expect(sources).toEqual([
-      { source: 'tableplus', name: 'TablePlus', found: true, count: 3 },
-      { source: 'dbeaver', name: 'DBeaver', found: false, count: null },
-      { source: 'beekeeper', name: 'Beekeeper Studio', found: true, count: 1 },
-      { source: 'sequelAce', name: 'Sequel Ace', found: false, count: null },
+      { source: 'tableplus', name: 'TablePlus', status: 'found', found: true, count: 3 },
+      { source: 'dbeaver', name: 'DBeaver', status: 'notFound', found: false, count: null },
+      { source: 'beekeeper', name: 'Beekeeper Studio', status: 'found', found: true, count: 1 },
+      { source: 'sequelAce', name: 'Sequel Ace', status: 'chooseFile', found: false, count: null },
     ]);
   });
 
@@ -60,8 +60,47 @@ describe('import wizard', () => {
     await openWizard();
     expect(byTestId('import-connections.source.tableplus')?.textContent).toContain('3 connections');
     expect(byTestId('import-connections.source.dbeaver')?.textContent).toContain('Not found');
-    for (const source of ['tableplus', 'dbeaver', 'beekeeper', 'sequelAce'])
+    for (const source of ['tableplus', 'dbeaver', 'beekeeper'])
       expect(byTestId(`import-connections.chooseFile.${source}`)).not.toBeNull();
+    // A source whose file the user chooses is its own Browse button (ROB-130).
+    expect(byTestId('import-connections.chooseFile.sequelAce')).toBeNull();
+  });
+
+  it('offers Import from an app whose file the user chooses, says where it usually is, and reads the choice', async () => {
+    await openWizard();
+    const button = byTestId('import-connections.source.sequelAce');
+    expect(button?.textContent?.trim()).toBe('Import from Sequel Ace…');
+    expect(button?.hasAttribute('disabled')).toBe(false);
+    expect(byTestId('import-connections.source.sequelAce.hint')?.textContent).toContain(
+      'com.sequel-ace.sequel-ace',
+    );
+    button?.click();
+    const input = (await waitFor('shell.dialog.input')) as HTMLInputElement;
+    input.value = '/tmp/Favorites.plist';
+    input.dispatchEvent(new Event('input'));
+    await click('shell.dialog.confirm');
+    await waitFor('import-connections.candidate.sa-1');
+    expect(byTestId('import-connections.step')?.textContent).toContain('Step 2 of 5');
+  });
+
+  it('opens the file dialog at once when connections.importExternal names an app whose file the user chooses', async () => {
+    app = await mountTestApp({ features: [{ feature, applet: 'database' }], catalogs: [catalog] });
+    Object.assign(app.shell.featureContext.platform, { isElectron: true });
+    const openFile = vi
+      .spyOn(app.shell.featureContext.platform, 'openFile')
+      .mockResolvedValue(['/Users/ada/Favorites.plist']);
+    await app.shell.featureContext.commands.execute('connections.importExternal', { source: 'sequelAce' });
+    await waitFor('import-connections.candidate.sa-1');
+    expect(openFile).toHaveBeenCalledOnce();
+  });
+
+  it('says why a source it found is unavailable, and reading it again shows the error', async () => {
+    await openWizard('errors');
+    const button = byTestId('import-connections.source.beekeeper');
+    expect(button?.textContent).toContain("app.db didn't answer within 5 seconds");
+    expect(button?.hasAttribute('disabled')).toBe(false);
+    button?.click();
+    expect((await waitFor('import-connections.error')).textContent).toContain("didn't answer");
   });
 
   it('walks every step and imports, with a correct summary and a refreshed connections store', async () => {

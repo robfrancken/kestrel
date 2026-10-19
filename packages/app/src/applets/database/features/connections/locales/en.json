@@ -415,7 +415,8 @@
       "action": "Import",
       "actionLabel": "Import from {name}",
       "file": "Import a file…",
-      "notFound": "Not found"
+      "notFound": "Not found",
+      "chooseFile": "Import from {name}…"
     },
     "keys": {
       "title": "Keyboard",

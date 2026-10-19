@@ -23,6 +23,8 @@
       "unreadable": "Found, but couldn't be read",
       "notFound": "Not found",
       "chooseFile": "Browse…",
+      "importFrom": "Import from {source}…",
+      "usualPath": "{source} usually keeps it in {path}",
       "pathPrompt": "Path to the {source} file",
       "pathLabel": "File path",
       "countNone": "No connections",
