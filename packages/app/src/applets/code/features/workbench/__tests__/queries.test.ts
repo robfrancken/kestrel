@@ -210,10 +210,32 @@ describe('the origin chip', () => {
     });
     expect(editorArgs(origin('../../etc/passwd'), folder)).toBeNull();
     expect(editorArgs(origin('app\\..\\..\\x.php'), folder)).toBeNull();
-    expect(editorArgs(origin('/srv/app/A.php'), { kind: 'none' })).toEqual({
-      payload: { path: '/srv/app/A.php', line: 7 },
-    });
     expect(editorArgs(origin('app/A.php'), { kind: 'none' })).toBeNull();
+  });
+
+  it('never opens an absolute origin outside the picked folder: it is copied instead', () => {
+    const origin = (file: string) => ({ file, line: 7 });
+    const env = { kind: 'environment', projectId: 'shop', environmentKey: 'production' } as const;
+    const folder = { kind: 'folder', path: '/tmp/app/' } as const;
+    // Spec §3.2: an absolute origin is outside the run's root, and on a server or in Docker it's that machine's path.
+    for (const file of [
+      '/srv/app/A.php',
+      '\\\\attacker\\share\\a.php',
+      '//attacker/share/a.php',
+      '\\\\?\\C:\\x.php',
+      'C:\\Users\\x.php',
+      '/net/attacker/a.php',
+    ]) {
+      expect(editorArgs(origin(file), env), file).toBeNull();
+      expect(editorArgs(origin(file), { kind: 'none' }), file).toBeNull();
+      expect(editorArgs(origin(file), folder), file).toBeNull();
+    }
+    // A local folder's own files open, unless a `..` segment climbs out of it.
+    expect(editorArgs(origin('/tmp/app/app/A.php'), folder)).toEqual({
+      payload: { path: '/tmp/app/app/A.php', line: 7 },
+    });
+    expect(editorArgs(origin('/tmp/app/../etc/passwd'), folder)).toBeNull();
+    expect(editorArgs(origin('/tmp/application/A.php'), folder)).toBeNull();
   });
 
   it('copies path:line when nothing opens files', async () => {

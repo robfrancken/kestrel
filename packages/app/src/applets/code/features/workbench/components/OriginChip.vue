@@ -11,8 +11,8 @@ import type { QueryEvent } from '../stores/runs';
 import type { TargetChoice } from '../stores/targets';
 
 // Where a query came from (query-lens design §3.1 "Origin chip"): `code://<scratchpad>:3` moves the editor to that
-// line; any other file opens through shell.openInEditor when that command is there (a relative origin inside the run's
-// Project or folder), else `path:line` is copied. An origin is never opened any other way.
+// line; a file inside the run's Project or picked folder opens through shell.openInEditor when that command is there
+// (composables/origins.ts), else `path:line` is copied. An origin is never opened any other way.
 const OPEN_IN_EDITOR = 'shell.openInEditor';
 const props = defineProps<{
   origin: NonNullable<QueryEvent['origin']>;
