@@ -66,6 +66,17 @@ describe('planRun', () => {
     });
   });
 
+  it('refuses an environment and a local folder together, which would run unprotected', async () => {
+    const t = start();
+    const { id } = await project(t);
+    const both = plan(t, { projectId: id, environmentKey: 'production', target: { kind: 'local', path: t.folder() } });
+    await expect(both).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(both).rejects.toThrow('an environment or a local folder, not both');
+    await expect(plan(t, { projectId: id, target: { kind: 'local', path: t.folder() } })).resolves.toMatchObject({
+      protection: null,
+    });
+  });
+
   it('runs an environment without settings locally in the Project folder, protected', async () => {
     const t = start();
     const { root, id } = await project(t);

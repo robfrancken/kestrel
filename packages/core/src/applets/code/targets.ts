@@ -147,7 +147,9 @@ export async function planRun(params: CodeRunParams, deps: { services: CoreServi
   if (params.sharedFileName !== undefined) scratchpadName = params.sharedFileName.replace(/\.php$/, '');
   if (params.projectId !== undefined) projectRecord(services.store, params.projectId);
 
-  // "Local folder…": runs there, with or without a Project.
+  // "Local folder…": runs there, with or without a Project, but never in place of an environment's protection.
+  if (params.target !== undefined && params.environmentKey !== undefined)
+    throw suiteError('INVALID_INPUT', 'A code run names an environment or a local folder, not both');
   if (params.target !== undefined) {
     const folder = path.resolve(params.target.path);
     const base = { root: folder, protection: null, label: `local ${folder}`, scratchpadName };
