@@ -1,3 +1,4 @@
+import type { BigIntStats } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -12,12 +13,15 @@ import path from 'node:path';
  */
 export async function identityOf(target: string): Promise<string | null> {
   try {
-    const info = await stat(target, { bigint: true });
-    return info.ino === 0n ? null : `${info.dev}:${info.ino}:${info.birthtimeNs}`;
+    return identityFrom(await stat(target, { bigint: true }));
   } catch {
     return null;
   }
 }
+
+/** The identity in a stat's result (also an open handle's). */
+export const identityFrom = (info: BigIntStats): string | null =>
+  info.ino === 0n ? null : `${info.dev}:${info.ino}:${info.birthtimeNs}`;
 
 /** A path and the identity of what is there (null: missing). */
 export interface Link {

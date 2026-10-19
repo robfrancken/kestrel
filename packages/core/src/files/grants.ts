@@ -36,7 +36,7 @@ export interface SqlFileGrants {
 export async function resolveChosenFile(
   input: string,
   deps: { paths: CorePaths; grants: SqlFileGrants },
-): Promise<{ path: string; real: string }> {
+): Promise<{ path: string; real: string; id: string | null }> {
   const resolved = await resolveSqlFile(input, deps.paths);
   await deps.grants.require(resolved.real, path.basename(resolved.path));
   return resolved;

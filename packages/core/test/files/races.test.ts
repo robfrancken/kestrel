@@ -7,6 +7,7 @@ import {
   renameSync,
   rmSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -18,20 +19,33 @@ import { createSqlFiles } from '#core/files';
 import { silentLogger } from '#core/server/logger';
 import { createMemoryStore } from '#core/store/memory';
 
+// Races between the checks and the file system calls after them.
 // ROB-90: a save checks the file's folder, writes a temp file next to it, and renames it over. A folder swapped for a
 // link after the check would take the temp file and the rename elsewhere, so the folder is checked again once the
 // temp file is written. (A swap after the temp file exists makes the rename miss it, which fails on its own.)
+// Review of #78, L2: a read checks the file, then opens it; the opened file must be the one checked.
 
 /** Runs once, right before the temp file is written: after the checks, where a swap would win the race. */
 const beforeTempWrite = vi.hoisted(() => ({ run: null as (() => void) | null }));
+/** Runs once, right before a file ending in `.sql` is opened. */
+const beforeOpen = vi.hoisted(() => ({ run: null as (() => void) | null }));
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
   return {
     ...actual,
+    open: async (...args: Parameters<typeof actual.open>) => {
+      if (typeof args[0] === 'string' && args[0].endsWith('.sql')) {
+        const run = beforeOpen.run;
+        beforeOpen.run = null;
+        run?.();
+      }
+      return actual.open(...args);
+    },
     writeFile: async (...args: Parameters<typeof actual.writeFile>) => {
       if (typeof args[0] === 'string' && args[0].endsWith('.tmp')) {
         const run = beforeTempWrite.run;
         beforeTempWrite.run = null;
+        beforeOpen.run = null;
         run?.();
       }
       await actual.writeFile(...args);
@@ -78,5 +92,37 @@ describe('a save whose folder is swapped for a link before the rename', () => {
     expect(readFileSync(path.join(other, 'a.sql'), 'utf8')).toBe('theirs');
     expect(readdirSync(other)).toEqual(['a.sql']);
     expect(readFileSync(path.join(`${queries}-old`, 'a.sql'), 'utf8')).toBe('mine');
+  });
+});
+
+describe('a read whose file is swapped for a link after the checks', () => {
+  it('is refused, and returns nothing of what the link leads to', async ({ skip }) => {
+    const paths = {
+      dataDir: path.join(root, 'data'),
+      tempDir: path.join(root, 'temp'),
+      logsDir: path.join(root, 'logs'),
+    };
+    for (const dir of [paths.dataDir, paths.tempDir, paths.logsDir]) mkdirSync(dir);
+    const [file, secret] = [path.join(root, 'a.sql'), path.join(root, 'credentials')];
+    writeFileSync(file, 'mine');
+    writeFileSync(secret, 'token');
+    const files = createSqlFiles({ paths, logger: silentLogger, store: createMemoryStore() });
+    await files.grant([file]);
+
+    let swapped = false;
+    beforeOpen.run = () => {
+      unlinkSync(file);
+      try {
+        symlinkSync(secret, file);
+        swapped = true;
+      } catch {
+        writeFileSync(file, 'mine');
+      }
+    };
+    const reading = files.read(file);
+    await expect(reading).rejects.toMatchObject({ code: 'IO_ERROR', data: { code: 'EAGAIN' } });
+    if (!swapped) skip('symlinks need a privilege here');
+    const error = await reading.catch((caught: unknown) => caught);
+    expect(JSON.stringify(error)).not.toContain('token');
   });
 });

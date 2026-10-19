@@ -49,7 +49,7 @@ describe('resolveSqlFile', () => {
   it('resolves relative segments and returns the real path for checks', async () => {
     const file = path.join(root, 'work', 'a.sql');
     writeFileSync(file, '');
-    expect(await resolveSqlFile(path.join(root, 'work', '..', 'work', 'a.sql'), paths)).toEqual({
+    expect(await resolveSqlFile(path.join(root, 'work', '..', 'work', 'a.sql'), paths)).toMatchObject({
       path: file,
       real: file,
     });
@@ -57,7 +57,7 @@ describe('resolveSqlFile', () => {
 
   it('resolves a new file through its real parent', async () => {
     const file = path.join(root, 'work', 'new.sql');
-    expect(await resolveSqlFile(file, paths)).toEqual({ path: file, real: file });
+    expect(await resolveSqlFile(file, paths)).toMatchObject({ path: file, real: file });
   });
 
   it("returns a symlink's own path, with its target as the real path", async ({ skip }) => {
@@ -65,7 +65,7 @@ describe('resolveSqlFile', () => {
     writeFileSync(target, '');
     const link = path.join(root, 'link.sql');
     symlinkOrSkip(target, link, skip);
-    expect(await resolveSqlFile(link, paths)).toEqual({ path: link, real: target });
+    expect(await resolveSqlFile(link, paths)).toMatchObject({ path: link, real: target });
   });
 
   for (const folder of ['dataDir', 'tempDir', 'logsDir'] as const) {
@@ -120,7 +120,7 @@ describe('resolveSqlFile', () => {
   it('allows a sibling folder whose name starts like the data folder', async () => {
     mkdirSync(path.join(root, 'data-backup'));
     const file = path.join(root, 'data-backup', 'a.sql');
-    expect(await resolveSqlFile(file, paths)).toEqual({ path: file, real: file });
+    expect(await resolveSqlFile(file, paths)).toMatchObject({ path: file, real: file });
   });
 
   it('allows the folder above the data folder', async () => {

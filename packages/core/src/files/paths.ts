@@ -83,13 +83,14 @@ export function requireAbsolute(input: string): void {
 
 /**
  * The input as an absolute path (path.resolve: a symlink's own path, not its target) and its real path, for the
- * checks and the write. INVALID_INPUT `appData` when the real path is inside the data, temp, logs, install or resources
+ * checks and the write, and the identity of what is there now (null: nothing), so a read can tell the file it opens is
+ * the one checked. INVALID_INPUT `appData` when the real path is inside the data, temp, logs, install or resources
  * folder, or an earlier core's temp folder, by path or by folder identity.
  */
 export async function resolveSqlFile(
   input: string,
   paths: CorePaths,
-): Promise<{ path: string; real: string }> {
+): Promise<{ path: string; real: string; id: string | null }> {
   requireAbsolute(input);
   const resolved = path.resolve(input);
   const real = await realPathOf(resolved);
@@ -103,5 +104,5 @@ export async function resolveSqlFile(
   ]);
   if (folders.some((folder) => inside(folder, chain)) || (await inTempSibling(chain, paths.tempDir)))
     throw invalidFile('appData', `${path.basename(resolved)} is in one of the app's own folders`);
-  return { path: resolved, real };
+  return { path: resolved, real, id: chain[0]!.id };
 }

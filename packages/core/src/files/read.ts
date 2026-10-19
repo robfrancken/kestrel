@@ -2,23 +2,35 @@ import { constants, type Stats } from 'node:fs';
 import { open } from 'node:fs/promises';
 import path from 'node:path';
 
-import { SQL_FILE_MAX_BYTES, SuiteErrorException, type SqlFileRead } from '@suite/contracts';
+import { SQL_FILE_MAX_BYTES, suiteError, SuiteErrorException, type SqlFileRead } from '@suite/contracts';
 
 import type { CorePaths } from '../services';
 import { decode } from './encoding';
 import { fileError, invalidFile, MAX_MB } from './errors';
 import { sha256, type HashCache } from './hash-cache';
+import { identityFrom } from './identity';
 import { resolveChosenFile, type SqlFileGrants } from './grants';
 
 // Database 1.x §6.3: reading a SQL file.
 
 /**
  * Reads a regular file of at most SQL_FILE_MAX_BYTES. Opened without blocking (a FIFO would wait for a writer) and
- * checked on the open handle, so a folder, device or FIFO is refused unread and a file that grows is cut off.
+ * checked on the open handle, so a folder, device or FIFO is refused unread and a file that grows is cut off. The
+ * handle must be the file the checks saw (`checked`, its identity then): one swapped for a link since is refused
+ * unread (review of #78, L2).
  */
-async function readBytes(real: string, name: string): Promise<{ bytes: Uint8Array; info: Stats }> {
+async function readBytes(
+  real: string,
+  name: string,
+  checked: string | null,
+): Promise<{ bytes: Uint8Array; info: Stats }> {
   const handle = await open(real, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
   try {
+    if (identityFrom(await handle.stat({ bigint: true })) !== checked)
+      throw suiteError('IO_ERROR', `${name} changed while it was opened (EAGAIN)`, {
+        data: { code: 'EAGAIN' },
+        hint: 'Open it again.',
+      });
     const info = await handle.stat();
     if (!info.isFile()) throw invalidFile('notAFile', `${name} is not a file`);
     const tooLarge = () =>
@@ -47,11 +59,11 @@ export async function readSqlFile(
   input: string,
   deps: { paths: CorePaths; hashes: HashCache; grants: SqlFileGrants },
 ): Promise<SqlFileRead> {
-  const { path: file, real } = await resolveChosenFile(input, deps);
+  const { path: file, real, id } = await resolveChosenFile(input, deps);
   const name = path.basename(file);
   let read: { bytes: Uint8Array; info: Stats };
   try {
-    read = await readBytes(real, name);
+    read = await readBytes(real, name, id);
   } catch (error) {
     throw error instanceof SuiteErrorException ? error : fileError(error, file, 'read');
   }
