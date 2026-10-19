@@ -34,6 +34,9 @@ export interface PreloadApi {
   isTestBuild: boolean;
   connectCore(): Promise<MessagePort>; // call again after a core restart
   onCoreRestart(cb: () => void): () => void;
+  // `grant` (ROB-99): main grants the core what the user picks, before the paths come back: open lets it read the
+  // chosen files, save write the chosen path, directory create files in the chosen folder, each for an hour. Only the
+  // transfer and import/export dialogs set it; key, tool, command and folder pickers never do.
   dialogs: {
     openFile(opts: {
       title?: string;
@@ -41,13 +44,15 @@ export interface PreloadApi {
       defaultPath?: string;
       filters?: { name: string; extensions: string[] }[];
       multiple?: boolean;
+      grant?: boolean;
     }): Promise<string[] | null>;
     saveFile(opts: {
       title?: string;
       defaultPath?: string;
       filters?: { name: string; extensions: string[] }[];
+      grant?: boolean;
     }): Promise<string | null>;
-    openDirectory(opts: { title?: string }): Promise<string | null>;
+    openDirectory(opts: { title?: string; grant?: boolean }): Promise<string | null>;
   };
   shell: { openExternal(url: string): Promise<void>; showItemInFolder(path: string): void };
   menu: {

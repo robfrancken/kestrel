@@ -27,7 +27,10 @@ export const SQL_FILE_FORGET_KEEP_MAX = 1000;
  * `data.reason` of INVALID_INPUT: not a regular file, over SQL_FILE_MAX_BYTES, binary content, an encoding other than
  * UTF-8 or UTF-16, a path inside {brand}'s data, temp or logs folder (after resolving symlinks), or a file the user
  * didn't choose (`notChosen`: never picked in the open or save dialog or opened by the OS, not opened for 90 days, or
- * forgotten by sqlFiles.forget).
+ * forgotten by sqlFiles.forget). The transfer and import/export methods that take a path (transfer.*, results.saveCell,
+ * connections.exportFile, .importFile, .external.read, themes.import, egress.export, timeline.export) refuse one with
+ * `notChosen` too: not picked in a dialog with `grant` of the kind the method needs (open to read, save to write,
+ * directory for an export of several tables), or picked over an hour ago.
  */
 export const SQL_FILE_INVALID_REASONS = [
   'notAFile',
