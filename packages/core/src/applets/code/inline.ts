@@ -81,7 +81,7 @@ function literalTokens(read: readonly Token[], from: number, start: number, end:
 /**
  * Whether the dialect writes a backslash in a string as itself (MySQL with NO_BACKSLASH_ESCAPES, SQLite). sql-tools
  * reads MySQL strings with backslash escapes, so such literals are checked with their backslashes read as ordinary
- * characters, as the session reads them.
+ * characters, as the session reads them, and with escapes too, in case the session's sql_mode has changed since.
  */
 function plainBackslashes(dialect: InlineInput['dialect']): boolean {
   try {
@@ -103,20 +103,14 @@ function sessionReading(result: string, edits: readonly Edit[]): string {
   return out + result.slice(from);
 }
 
-function verified(
-  result: string,
+/** Whether `reading` is one statement with the original's tokens, and one literal (or `?`) in each edit's place. */
+function sameShape(
+  reading: string,
   tokens: readonly Token[],
   edits: readonly Edit[],
-  input: InlineInput,
+  dialect: InlineInput['dialect']['sqlToolsDialect'],
 ): boolean {
-  const dialect = input.dialect.sqlToolsDialect;
-  const neutral =
-    edits.some((edit) => edit.literal && edit.text.includes('\\')) && plainBackslashes(input.dialect);
-  const reading = neutral ? sessionReading(result, edits) : result;
   if (splitStatements(reading, dialect).length !== 1) return false;
-  // A session that does read backslash escapes must see one statement too.
-  if (neutral && splitStatements(result, dialect).length !== 1) return false;
-
   const read = tokenize(reading, dialect);
   let r = 0;
   let e = 0;
@@ -146,6 +140,20 @@ function verified(
     r++;
   }
   return r === read.length;
+}
+
+function verified(
+  result: string,
+  tokens: readonly Token[],
+  edits: readonly Edit[],
+  input: InlineInput,
+): boolean {
+  const neutral =
+    edits.some((edit) => edit.literal && edit.text.includes('\\')) && plainBackslashes(input.dialect);
+  // The session's sql_mode can differ from the dialect's, so a literal with a backslash must read as the same one
+  // literal with backslash escapes too.
+  const readings = neutral ? [sessionReading(result, edits), result] : [result];
+  return readings.every((reading) => sameShape(reading, tokens, edits, input.dialect.sqlToolsDialect));
 }
 
 export function inlineBindings(input: InlineInput): CodeInlineResult {

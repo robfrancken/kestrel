@@ -78,9 +78,18 @@ describe.each(DIALECTS)('inlineBindings on %s', (_name, dialect) => {
   const noBackslashEscapes = !dialect.literal('\\').includes('\\\\');
 
   it.each(VALUES.map((value) => [JSON.stringify(value), value]))('keeps %s one literal', (_label, value) => {
-    const sql = inlined(
-      inlineBindings({ sql: 'select * from t where a = ? and b = 1', bindings: [value], dialect }),
-    );
+    const result = inlineBindings({
+      sql: 'select * from t where a = ? and b = 1',
+      bindings: [value],
+      dialect,
+    });
+    // NO_BACKSLASH_ESCAPES: a literal whose end moves when backslashes escape isn't inlined (the session may escape).
+    // SQLite never escapes.
+    if (noBackslashEscapes && lang !== 'sqlite' && typeof value === 'string' && /\\('|$)/.test(value)) {
+      expect(result).toMatchObject({ reason: 'verifyFailed' });
+      return;
+    }
+    const sql = inlined(result);
     // MySQL's NO_BACKSLASH_ESCAPES: read backslashes as the session does.
     const reading = noBackslashEscapes ? sql.replaceAll('\\', '_') : sql;
     expect(splitStatements(reading, lang)).toHaveLength(1);
@@ -146,8 +155,8 @@ describe('inlineBindings, per dialect', () => {
     expect(inlined(inlineBindings({ sql: 'select ?', bindings: ["a\\'b"], dialect: mysql }))).toBe(
       "select 'a\\\\''b'",
     );
-    expect(inlined(inlineBindings({ sql: 'select ?', bindings: ["a\\'b"], dialect: mysqlPlain }))).toBe(
-      "select 'a\\''b'",
+    expect(inlined(inlineBindings({ sql: 'select ?', bindings: ['a\\b'], dialect: mysqlPlain }))).toBe(
+      "select 'a\\b'",
     );
     expect(inlined(inlineBindings({ sql: 'select ?', bindings: ['a\\b'], dialect: postgres }))).toBe(
       "select E'a\\\\b'",
@@ -249,6 +258,24 @@ describe('inlineBindings, per dialect', () => {
     expect(inlineBindings({ sql: 'select ?', bindings: [value], dialect: mysqlPlain })).toMatchObject({
       reason: 'verifyFailed',
     });
+  });
+
+  it('keeps each literal one literal however the session reads backslashes', () => {
+    // The session's sql_mode can differ from the dialect's: read with escapes, `'\'' OR 1=1 -- '` ends after `'\''`,
+    // and `'trailing\'` runs on into the rest of the statement.
+    for (const value of ["\\' OR 1=1 -- ", 'trailing\\', "a\\'b"])
+      expect(
+        inlineBindings({
+          sql: 'select * from t where a = ? and b = 1',
+          bindings: [value],
+          dialect: mysqlPlain,
+        }),
+        value,
+      ).toMatchObject({ reason: 'verifyFailed' });
+    // A backslash that reads the same either way still inlines.
+    expect(inlined(inlineBindings({ sql: 'select ?', bindings: ['C:\\temp\\x'], dialect: mysqlPlain }))).toBe(
+      "select 'C:\\temp\\x'",
+    );
   });
 });
 
