@@ -1,10 +1,14 @@
+import { randomBytes } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import type { CellValue, ExportFormat, ExportOptions } from '@suite/contracts';
+import { mysqlDescriptor } from '@suite/driver-mysql';
 import { postgresDescriptor } from '@suite/driver-postgres';
+import Database from 'better-sqlite3';
 import { describe, expect, it, vi } from 'vitest';
 
+import { columnKey } from '#core/transfer/insert-columns';
 import { exportFileNames, startExport } from '#core/transfer/export/export';
 import { resolveSource } from '#core/transfer/export/sources';
 import { createExportFormatter, createTempFileWriter } from '#core/transfer/export/writer';
@@ -22,13 +26,15 @@ type Transfer = ReturnType<typeof setupTransfer>;
 const HOSTILE = "x\\'); DROP TABLE t; -- ";
 const hex = (text: string): string => Buffer.from(text).toString('hex');
 
-/** A complete result of `id` and `label` holding `rows`, from connection `my` on `engine`, or from none (null). */
+/**
+ * A complete result of `id` and `label` holding `rows`, recorded as coming from connection `my` on `engine`, or from
+ * none (null). Connection `my` isn't saved: the engine recorded with the result is all its SQL needs (ROB-112).
+ */
 async function labelResult(
   t: Transfer,
   engine: 'mysql' | 'mariadb' | null,
   rows: CellValue[][],
 ): Promise<string> {
-  if (engine) t.core.services.store.connections.save(connectionConfig({ id: 'my', engine, port: 3306 }));
   const writer = t.core.services.results.create({
     columns: [
       { name: 'id', typeName: 'int', kind: 'number', nullable: false, source: null },
@@ -37,7 +43,7 @@ async function labelResult(
     runId: null,
     statementIndex: null,
     origin: t.origin,
-    ...(engine ? { connectionId: 'my' } : {}),
+    ...(engine ? { source: { connectionId: 'my', engine, savedAt: '2026-10-01T00:00:00.000Z' } } : {}),
   });
   await writer.append(rows);
   writer.complete({ truncated: false });
@@ -117,7 +123,7 @@ const GOLDEN: [string, ExportFormat, ExportOptions, { sqlDialect?: boolean }?][]
     'csv',
     { delimiter: ';', quote: "'", escape: '\\', nullText: 'NULL', lineEnding: 'crlf' },
   ],
-  ['csv/no-header-bom.csv', 'csv', { header: false, bom: true }],
+  ['csv/no-header.csv', 'csv', { header: false }],
   ['tsv/default.tsv', 'tsv', {}],
   ['tsv/null-crlf.tsv', 'tsv', { nullText: '\\N', lineEnding: 'crlf', header: false }],
   ['json/compact.json', 'json', {}],
@@ -142,11 +148,6 @@ describe('export formats (golden files)', () => {
       }
     });
   }
-
-  it('starts with a BOM only when asked', () => {
-    expect(render('csv', { bom: true }).startsWith('\uFEFF')).toBe(true);
-    expect(render('csv', {}).startsWith('\uFEFF')).toBe(false);
-  });
 
   it('quotes a CSV text that equals the NULL text, so NULL and text stay distinct', () => {
     const f = createExportFormatter('csv', { nullText: '' }, { columns: ['a', 'b'], tableName: 't' });
@@ -516,6 +517,545 @@ describe('startExport sources', () => {
         t.origin,
       ),
     ).rejects.toMatchObject({ code: 'IO_ERROR' });
+  });
+});
+
+/** A table with a virtual and a stored generated column, which take no value in an INSERT (ROB-112). */
+const SIZES = `
+  CREATE TABLE sizes (
+    id INTEGER PRIMARY KEY,
+    w INTEGER NOT NULL,
+    area INTEGER GENERATED ALWAYS AS (w * w) VIRTUAL,
+    label TEXT GENERATED ALWAYS AS ('w' || w) STORED,
+    note TEXT
+  );
+  INSERT INTO sizes (id, w, note) VALUES (1, 2, 'a'), (2, 3, NULL);
+`;
+
+const SIZES_ROWS = [
+  [1, 2, 4, 'w2', 'a'],
+  [2, 3, 9, 'w3', null],
+];
+
+/** The rows of `sizes` in the SQLite database `file`. */
+function sizesIn(file: string): unknown[] {
+  const db = new Database(file, { readonly: true });
+  try {
+    return db.prepare('SELECT * FROM sizes ORDER BY id').raw().all();
+  } finally {
+    db.close();
+  }
+}
+
+describe('SQL exports (ROB-112)', () => {
+  // A result's rows are exported whole: the store hands the export full values, never the previews a grid window
+  // shows for text over 256 KB and for binary.
+  it.each([
+    ['postgres', postgresDescriptor],
+    ['mysql', mysqlDescriptor],
+  ] as const)('exports a %s result with a 1 MB text and a 10 KB blob exactly', async (engine, descriptor) => {
+    const t = setupTransfer();
+    const text = 'é'.repeat(512 * 1024);
+    const blob: CellValue = { $t: 'bytes', base64: randomBytes(10 * 1024).toString('base64') };
+    const writer = t.core.services.results.create({
+      columns: [
+        { name: 'body', typeName: 'text', kind: 'text', nullable: true, source: null },
+        { name: 'data', typeName: 'blob', kind: 'binary', nullable: true, source: null },
+      ],
+      runId: null,
+      statementIndex: null,
+      origin: t.origin,
+      source: { connectionId: 'db', engine, savedAt: '2026-10-01T00:00:00.000Z' },
+    });
+    await writer.append([[text, blob]]);
+    writer.complete({ truncated: false });
+    const dialect = descriptor.createDialect(null);
+    const [table, body, data] = ['result', 'body', 'data'].map((name) => dialect.quoteIdentifier(name));
+    const insert = `INSERT INTO ${table} (${body}, ${data}) VALUES (${dialect.literal(text)}, ${dialect.literal(blob)});\n`;
+    expect(dialect.literal(blob)).toContain(Buffer.from(blob.base64, 'base64').toString('hex'));
+    expect(await exportResult(t, writer.id, {})).toBe(
+      engine === 'mysql' ? MYSQL_HEADER + insert + MYSQL_FOOTER : insert,
+    );
+  });
+
+  it('writes a result for the engine it recorded after its connection is saved with another engine, or deleted', async () => {
+    const t = setupTransfer();
+    const resultId = await labelResult(t, 'mysql', [[1, HOSTILE]]);
+    const expected =
+      MYSQL_HEADER +
+      `INSERT INTO \`result\` (\`id\`, \`label\`) VALUES (1, _utf8mb4 X'${hex(HOSTILE)}');\n` +
+      MYSQL_FOOTER;
+    t.core.services.store.connections.save(connectionConfig({ id: 'my', engine: 'postgres', port: 5432 }));
+    expect(await exportResult(t, resultId, {})).toBe(expected);
+    t.core.services.store.connections.delete('my');
+    expect(await exportResult(t, resultId, {})).toBe(expected);
+  });
+
+  it("leaves a table's generated columns out of its INSERTs, and the file replays to the same rows", async () => {
+    const t = setupTransfer({ init: SIZES });
+    const filePath = path.join(t.dir, 'sizes.sql');
+    const { jobId } = await startExport(
+      t.core.services,
+      {
+        source: { kind: 'table', ref: ref('sizes'), filters: null, sort: [] },
+        format: 'sql',
+        options: { sqlIncludeCreate: true },
+        filePath,
+      },
+      t.origin,
+    );
+    expect((await t.finished(jobId)).status).toBe('ok');
+    const text = readFileSync(filePath, 'utf8');
+    expect(text).toContain(
+      `INSERT INTO "sizes" ("id", "w", "note") VALUES (1, 2, 'a');\n` +
+        'INSERT INTO "sizes" ("id", "w", "note") VALUES (2, 3, NULL);\n',
+    );
+    const replayed = path.join(t.dir, 'replayed.db');
+    const db = new Database(replayed);
+    db.exec(text);
+    db.close();
+    expect(sizesIn(replayed)).toEqual(SIZES_ROWS);
+    expect(sizesIn(t.dbFile)).toEqual(SIZES_ROWS);
+  });
+
+  it('keeps generated columns in the other formats', async () => {
+    const t = setupTransfer({ init: SIZES });
+    const filePath = path.join(t.dir, 'sizes.csv');
+    const { jobId } = await startExport(
+      t.core.services,
+      {
+        source: { kind: 'table', ref: ref('sizes'), filters: null, sort: [] },
+        format: 'csv',
+        options: {},
+        filePath,
+      },
+      t.origin,
+    );
+    expect((await t.finished(jobId)).status).toBe('ok');
+    expect(readFileSync(filePath, 'utf8')).toBe('id,w,area,label,note\n1,2,4,w2,a\n2,3,9,w3,\n');
+  });
+
+  it("leaves the generated columns of an editable result's table out of its INSERTs", async () => {
+    const t = setupTransfer({ init: SIZES });
+    await t.core.services.connections.open('conn-1', t.origin);
+    const page = await t.client.table.page({
+      ref: ref('sizes'),
+      filters: null,
+      sort: [{ column: 'id', direction: 'asc' }],
+      offset: 0,
+      limit: 100,
+    });
+    expect(page.result.editable).toMatchObject({ table: { name: 'sizes' } });
+    expect(await exportResult(t, page.result.resultId, {})).toBe(
+      `INSERT INTO "sizes" ("id", "w", "note") VALUES (1, 2, 'a');\n` +
+        'INSERT INTO "sizes" ("id", "w", "note") VALUES (2, 3, NULL);\n',
+    );
+  });
+
+  it('starts the file with the BOM when asked, before a SQL set-up or DDL', async () => {
+    const t = setupTransfer({ init: PEOPLE });
+    const resultId = await labelResult(t, 'mysql', [[1, 'a']]);
+    expect(await exportResult(t, resultId, { bom: true })).toBe(
+      '\uFEFF' + MYSQL_HEADER + "INSERT INTO `result` (`id`, `label`) VALUES (1, 'a');\n" + MYSQL_FOOTER,
+    );
+    expect(await exportResult(t, resultId, {})).toBe(
+      MYSQL_HEADER + "INSERT INTO `result` (`id`, `label`) VALUES (1, 'a');\n" + MYSQL_FOOTER,
+    );
+    for (const [format, options] of [
+      ['sql', { sqlIncludeCreate: true, bom: true }],
+      ['csv', { bom: true }],
+    ] as const) {
+      const filePath = path.join(t.dir, `pets.${format}`);
+      const { jobId } = await startExport(
+        t.core.services,
+        { source: { kind: 'table', ref: ref('pets'), filters: null, sort: [] }, format, options, filePath },
+        t.origin,
+      );
+      expect((await t.finished(jobId)).status).toBe('ok');
+      expect(readFileSync(filePath, 'utf8')).toMatch(
+        format === 'sql' ? /^\uFEFFCREATE TABLE pets/ : /^\uFEFFid,/,
+      );
+    }
+  });
+});
+
+/** Tables whose columns a result can alias: `g` and `total` are generated (ROB-112 review). */
+const ALIASED = `
+  CREATE TABLE t (id INTEGER PRIMARY KEY, a INTEGER, g INTEGER GENERATED ALWAYS AS (a * 2));
+  INSERT INTO t (id, a) VALUES (1, 2), (2, 5);
+  CREATE TABLE prices (id INTEGER PRIMARY KEY, price INTEGER, qty INTEGER, total INTEGER GENERATED ALWAYS AS (price * qty));
+  INSERT INTO prices (id, price, qty) VALUES (1, 10, 3);
+  CREATE TABLE pair (id INTEGER PRIMARY KEY, a TEXT, b TEXT);
+  INSERT INTO pair VALUES (1, 'x', 'y');
+`;
+
+/** When connection conn-1 was last saved, as setupTransfer saves it. */
+const SAVED_AT = '2026-10-01T00:00:00.000Z';
+
+/**
+ * An editable result of `table` on conn-1, as the query runner keeps one: each column is [its name, the table column
+ * it was read from]. `savedAt` is the saved connection's version the rows were read through.
+ */
+async function editableResult(
+  t: Transfer,
+  table: string,
+  columns: [name: string, from: string][],
+  rows: CellValue[][],
+  savedAt = SAVED_AT,
+): Promise<string> {
+  const resultId = await sourcedResult(t, table, columns, rows, savedAt);
+  t.core.services.results.setEditable(resultId, { table: ref(table), keyColumns: ['id'] });
+  return resultId;
+}
+
+/**
+ * A result of conn-1 that isn't editable (a read-only connection, no key): each column is [its name, the column of
+ * `table` it was read from, or null for a computed one].
+ */
+async function sourcedResult(
+  t: Transfer,
+  table: string,
+  columns: [name: string, from: string | null][],
+  rows: CellValue[][],
+  savedAt = SAVED_AT,
+): Promise<string> {
+  const writer = t.core.services.results.create({
+    columns: columns.map(([name, from]) => ({
+      name,
+      typeName: 'INTEGER',
+      kind: 'number',
+      nullable: true,
+      source: from === null ? null : { database: 'main', schema: null, table, column: from },
+    })),
+    runId: null,
+    statementIndex: null,
+    origin: t.origin,
+    source: { connectionId: 'conn-1', engine: 'sqlite', savedAt },
+  });
+  await writer.append(rows);
+  writer.complete({ truncated: false });
+  return writer.id;
+}
+
+/**
+ * Copy as SQL INSERT of every row of `resultId` and columns [colStart, colEnd), into `table`, or with no table named
+ * (null), as the renderer copies a result whose columns don't all come from one table.
+ */
+async function copyInsert(
+  t: Transfer,
+  resultId: string,
+  table: string | null,
+  colStart = 0,
+  colEnd?: number,
+) {
+  const { rowCount, columns } = t.core.services.results.info(resultId);
+  const { text } = await t.client.results.copy({
+    resultId,
+    ranges: [{ rowStart: 0, rowEnd: rowCount, colStart, colEnd: colEnd ?? columns.length }],
+    format: 'sqlInsert',
+    includeHeaders: false,
+    ...(table === null ? {} : { tableName: table }),
+  });
+  return text;
+}
+
+// ROB-112 review: an editable result's INSERT goes into its table, so each column is written into the table column it
+// was read from (source.column), and a generated column is decided by that, never by the alias. Deciding by name
+// silently wrote one column's values into another.
+describe('SQL INSERTs of editable results (ROB-112)', () => {
+  it('writes an aliased column into the column it was read from, and leaves a generated one out', async () => {
+    const t = setupTransfer({ init: ALIASED });
+    await t.core.services.connections.open('conn-1', t.origin);
+    // SELECT id, g AS a, a AS g FROM t
+    const resultId = await editableResult(
+      t,
+      't',
+      [
+        ['id', 'id'],
+        ['a', 'g'],
+        ['g', 'a'],
+      ],
+      [
+        [1, 4, 2],
+        [2, 10, 5],
+      ],
+    );
+    const inserts = [
+      'INSERT INTO "t" ("id", "a") VALUES (1, 2);',
+      'INSERT INTO "t" ("id", "a") VALUES (2, 5);',
+    ];
+    const text = await exportResult(t, resultId, {});
+    expect(text).toBe(`${inserts.join('\n')}\n`);
+    expect(await copyInsert(t, resultId, 't')).toBe(inserts.join('\n'));
+    const replayed = new Database(':memory:');
+    replayed.exec(
+      'CREATE TABLE t (id INTEGER PRIMARY KEY, a INTEGER, g INTEGER GENERATED ALWAYS AS (a * 2))',
+    );
+    replayed.exec(text);
+    expect(replayed.prepare('SELECT id, a, g FROM t ORDER BY id').raw().all()).toEqual([
+      [1, 2, 4],
+      [2, 5, 10],
+    ]);
+    replayed.close();
+  });
+
+  it('keeps a column whose alias is the name of a generated column', async () => {
+    const t = setupTransfer({ init: ALIASED });
+    await t.core.services.connections.open('conn-1', t.origin);
+    // SELECT id, price AS total FROM prices
+    const resultId = await editableResult(
+      t,
+      'prices',
+      [
+        ['id', 'id'],
+        ['total', 'price'],
+      ],
+      [[1, 10]],
+    );
+    const insert = 'INSERT INTO "prices" ("id", "price") VALUES (1, 10);';
+    expect(await exportResult(t, resultId, {})).toBe(`${insert}\n`);
+    expect(await copyInsert(t, resultId, 'prices')).toBe(insert);
+  });
+
+  it('writes swapped aliases into their own columns, a repeated column once, and a range of columns', async () => {
+    const t = setupTransfer({ init: ALIASED });
+    // SELECT id, a AS b, b AS a, a AS a2 FROM pair
+    const resultId = await editableResult(
+      t,
+      'pair',
+      [
+        ['id', 'id'],
+        ['b', 'a'],
+        ['a', 'b'],
+        ['a2', 'a'],
+      ],
+      [[1, 'x', 'y', 'x']],
+    );
+    const insert = `INSERT INTO "pair" ("id", "a", "b") VALUES (1, 'x', 'y');`;
+    expect(await exportResult(t, resultId, {})).toBe(`${insert}\n`);
+    expect(await copyInsert(t, resultId, 'pair')).toBe(insert);
+    expect(await copyInsert(t, resultId, 'pair', 1, 3)).toBe(
+      `INSERT INTO "pair" ("a", "b") VALUES ('x', 'y');`,
+    );
+    // Other formats keep the result's own columns.
+    const { text } = await t.client.results.copy({
+      resultId,
+      ranges: [{ rowStart: 0, rowEnd: 1, colStart: 0, colEnd: 4 }],
+      format: 'csv',
+      includeHeaders: true,
+    });
+    expect(text).toBe('id,b,a,a2\n1,x,y,x');
+  });
+
+  it("reads the table's generated columns fresh, so a column another client changed is written", async () => {
+    const t = setupTransfer({ init: SIZES });
+    const exportSizes = async (): Promise<string> => {
+      const filePath = path.join(t.dir, 'sizes.sql');
+      const { jobId } = await startExport(
+        t.core.services,
+        {
+          source: { kind: 'table', ref: ref('sizes'), filters: null, sort: [] },
+          format: 'sql',
+          options: {},
+          filePath,
+        },
+        t.origin,
+      );
+      expect((await t.finished(jobId)).status).toBe('ok');
+      return readFileSync(filePath, 'utf8');
+    };
+    expect(await exportSizes()).toContain(`INSERT INTO "sizes" ("id", "w", "note") VALUES (1, 2, 'a');`);
+    // The structure is cached by now; another client makes area and label plain columns.
+    t.sql(`
+      DROP TABLE sizes;
+      CREATE TABLE sizes (id INTEGER PRIMARY KEY, w INTEGER NOT NULL, area INTEGER, label TEXT, note TEXT);
+      INSERT INTO sizes VALUES (1, 2, 40, 'w2', 'a');
+    `);
+    expect(await exportSizes()).toBe(
+      `INSERT INTO "sizes" ("id", "w", "area", "label", "note") VALUES (1, 2, 40, 'w2', 'a');\n`,
+    );
+  });
+
+  it("never opens a result's connection: closed, every column is written and a generated one fails on replay", async () => {
+    const t = setupTransfer({ init: ALIASED });
+    const resultId = await editableResult(
+      t,
+      't',
+      [
+        ['id', 'id'],
+        ['a', 'a'],
+        ['g', 'g'],
+      ],
+      [[1, 2, 4]],
+    );
+    const insert = 'INSERT INTO "t" ("id", "a", "g") VALUES (1, 2, 4);';
+    expect(await exportResult(t, resultId, {})).toBe(`${insert}\n`);
+    expect(await copyInsert(t, resultId, 't')).toBe(insert);
+    expect(t.core.services.connections.info('conn-1')).toBeNull();
+  });
+
+  it('never reads the table on a connection saved again since the rows were read', async () => {
+    const t = setupTransfer({ init: ALIASED });
+    await t.core.services.connections.open('conn-1', t.origin);
+    const resultId = await editableResult(
+      t,
+      't',
+      [
+        ['id', 'id'],
+        ['a', 'a'],
+        ['g', 'g'],
+      ],
+      [[1, 2, 4]],
+      '2026-09-01T00:00:00.000Z',
+    );
+    const insert = 'INSERT INTO "t" ("id", "a", "g") VALUES (1, 2, 4);';
+    expect(await exportResult(t, resultId, {})).toBe(`${insert}\n`);
+    expect(await copyInsert(t, resultId, 't')).toBe(insert);
+  });
+});
+
+// ROB-112 re-check: a Copy range is applied before generated columns and repeats are left out, so a range never
+// loses a column to one outside it, and one that keeps no column is refused: MySQL and MariaDB run
+// INSERT INTO t () VALUES () and add a row of defaults.
+describe('Copy as SQL INSERT of part of a result (ROB-112)', () => {
+  it("refuses a range that holds only a generated column's cells", async () => {
+    const t = setupTransfer({ init: ALIASED });
+    await t.core.services.connections.open('conn-1', t.origin);
+    const resultId = await editableResult(
+      t,
+      't',
+      [
+        ['id', 'id'],
+        ['a', 'a'],
+        ['g', 'g'],
+      ],
+      [[1, 2, 4]],
+    );
+    await expect(copyInsert(t, resultId, 't', 2, 3)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
+
+  it('writes a repeated column in a range without its first occurrence', async () => {
+    const t = setupTransfer({ init: ALIASED });
+    // SELECT id, a AS b, b AS a, a AS a2 FROM pair
+    const resultId = await editableResult(
+      t,
+      'pair',
+      [
+        ['id', 'id'],
+        ['b', 'a'],
+        ['a', 'b'],
+        ['a2', 'a'],
+      ],
+      [[1, 'x', 'y', 'x']],
+    );
+    expect(await copyInsert(t, resultId, 'pair', 3, 4)).toBe(`INSERT INTO "pair" ("a") VALUES ('x');`);
+    // SELECT a AS x, id, a AS y FROM pair, columns 1–2: y is the range's only `a`.
+    const second = await editableResult(
+      t,
+      'pair',
+      [
+        ['x', 'a'],
+        ['id', 'id'],
+        ['y', 'a'],
+      ],
+      [['x', 1, 'x']],
+    );
+    expect(await copyInsert(t, second, 'pair', 1, 3)).toBe(`INSERT INTO "pair" ("id", "a") VALUES (1, 'x');`);
+  });
+
+  // The renderer copies a result read from one table into that table even when it isn't editable (a read-only
+  // connection, no key, a self-join), so the names are the table's columns, never the aliases.
+  it('writes a result that is not editable, read from one table, into the columns it was read from', async () => {
+    const t = setupTransfer({ init: ALIASED });
+    // SELECT a AS b, b AS a, a AS a2 FROM pair on a read-only connection
+    const resultId = await sourcedResult(
+      t,
+      'pair',
+      [
+        ['b', 'a'],
+        ['a', 'b'],
+        ['a2', 'a'],
+      ],
+      [['x', 'y', 'x']],
+    );
+    expect(await copyInsert(t, resultId, 'pair')).toBe(`INSERT INTO "pair" ("a", "b") VALUES ('x', 'y');`);
+    // The export writes such a result into the generic `result`, under its own names.
+    expect(await exportResult(t, resultId, {})).toBe(
+      `INSERT INTO "result" ("b", "a", "a2") VALUES ('x', 'y', 'x');\n`,
+    );
+  });
+
+  it('writes a result with a computed column into the generic result, under its own names', async () => {
+    const t = setupTransfer({ init: ALIASED });
+    // SELECT id, price * qty AS total FROM prices
+    const resultId = await sourcedResult(
+      t,
+      'prices',
+      [
+        ['id', 'id'],
+        ['total', null],
+      ],
+      [[1, 30]],
+    );
+    expect(await copyInsert(t, resultId, null)).toBe('INSERT INTO "result" ("id", "total") VALUES (1, 30);');
+    // Without one source table, an INSERT into the table a caller names keeps the result's own names.
+    expect(await copyInsert(t, resultId, 'totals')).toBe(
+      'INSERT INTO "totals" ("id", "total") VALUES (1, 30);',
+    );
+  });
+
+  // The table browser names the object it shows. A view's page reports its base table's columns, but the page's names
+  // are the view's own, so an INSERT into the view keeps them.
+  it('writes a page of a view, read from one table, into the view under its own names', async () => {
+    const t = setupTransfer({ init: ALIASED });
+    // CREATE VIEW swapped AS SELECT id, a AS b, b AS a FROM pair
+    const resultId = await sourcedResult(
+      t,
+      'pair',
+      [
+        ['id', 'id'],
+        ['b', 'a'],
+        ['a', 'b'],
+      ],
+      [[1, 'x', 'y']],
+    );
+    expect(await copyInsert(t, resultId, 'swapped')).toBe(
+      `INSERT INTO "swapped" ("id", "b", "a") VALUES (1, 'x', 'y');`,
+    );
+    expect(await copyInsert(t, resultId, null)).toBe(
+      `INSERT INTO "pair" ("id", "a", "b") VALUES (1, 'x', 'y');`,
+    );
+  });
+
+  it('writes every column when the table was dropped while the connection is open', async () => {
+    const t = setupTransfer({ init: ALIASED });
+    await t.core.services.connections.open('conn-1', t.origin);
+    const resultId = await editableResult(
+      t,
+      't',
+      [
+        ['id', 'id'],
+        ['a', 'a'],
+        ['g', 'g'],
+      ],
+      [[1, 2, 4]],
+    );
+    t.sql('DROP TABLE t');
+    const insert = 'INSERT INTO "t" ("id", "a", "g") VALUES (1, 2, 4);';
+    expect(await exportResult(t, resultId, {})).toBe(`${insert}\n`);
+    expect(await copyInsert(t, resultId, 't')).toBe(insert);
+  });
+});
+
+describe('columnKey', () => {
+  it('compares column names the way the engine does', () => {
+    for (const engine of ['mysql', 'mariadb'])
+      expect(columnKey(engine)('Área')).toBe(columnKey(engine)('área'));
+    expect(columnKey('sqlite')('AREA')).toBe(columnKey('sqlite')('area'));
+    // SQLite folds ASCII letters only.
+    expect(columnKey('sqlite')('É')).not.toBe(columnKey('sqlite')('é'));
+    expect(columnKey('postgres')('Area')).not.toBe(columnKey('postgres')('area'));
+    expect(columnKey(null)('Area')).not.toBe(columnKey(null)('area'));
   });
 });
 

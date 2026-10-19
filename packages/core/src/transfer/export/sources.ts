@@ -1,6 +1,7 @@
 import {
   suiteError,
   type CellValue,
+  type EngineId,
   type ExportSource,
   type FilterGroup,
   type ObjectRef,
@@ -13,6 +14,7 @@ import { runtimeInternals } from '#core/runtime/internals';
 import { checkAppReads, summaries } from '#core/runtime/table/statements';
 import type { CoreServices, JobHandle } from '#core/services';
 import { classifyFor, closeSessionOnAbort, jobSession, throwIfCancelled } from '../common';
+import { resultInsertColumns, tableInsertColumns, type InsertColumn } from '../insert-columns';
 
 // Where exported rows come from (WP 2.5 item 2): a table (Dialect.select with filters and sort, no limit), a query
 // streamed straight from the driver, or an existing result read back through ResultStore.iterate.
@@ -27,6 +29,10 @@ export const RESULT_BATCH_ROWS = 2000;
 /** A limit no table reaches: Dialect.select always writes one, and exports read every row. */
 const NO_LIMIT = Number.MAX_SAFE_INTEGER;
 
+/** The engine of an open connection, whose sessions read a table's or a query's rows. */
+const engineOf = (services: CoreServices, connectionId: string): EngineId | null =>
+  services.connections.info(connectionId)?.engine ?? null;
+
 export interface RowSink {
   /** Called once, before any rows. */
   columns(names: string[]): Promise<void>;
@@ -37,12 +43,19 @@ export interface RowSink {
 export interface ExportUnit {
   /** Connection the rows come from; null for a result whose connection isn't known. */
   connectionId: string | null;
+  /** The engine the rows come from, which SQL is written for; null for a result whose engine isn't known. */
+  engine: EngineId | null;
   /** The default table name for SQL INSERTs. */
   tableName: string;
   /** Row count when known up front. */
   total: number | null;
   /** The table's DDL, for `sqlIncludeCreate`; null when the source isn't a table. */
   ddl(): Promise<string | null>;
+  /**
+   * The columns a SQL INSERT writes for rows with these column `names` (ROB-112): never a generated one, and an
+   * editable result's columns into the table columns they were read from.
+   */
+  insertColumns(names: string[]): Promise<InsertColumn[]>;
   feed(job: JobHandle, sink: RowSink): Promise<void>;
 }
 
@@ -129,9 +142,11 @@ function tableUnit(
   select(services.connections.dialect(ref.connectionId));
   return {
     connectionId: ref.connectionId,
+    engine: engineOf(services, ref.connectionId),
     tableName: ref.name,
     total: null,
     ddl: () => runtimeInternals(services).schema.ddl(ref),
+    insertColumns: (names) => tableInsertColumns(services, ref, names),
     feed: (job, sink) => stream(services, ref.connectionId, ref.database, select, job, sink),
   };
 }
@@ -156,21 +171,30 @@ export async function resolveSource(services: CoreServices, source: ExportSource
       return [
         {
           connectionId,
+          engine: engineOf(services, connectionId),
           tableName: 'result',
           total: null,
           ddl: () => Promise.resolve(null),
+          insertColumns: (names) => Promise.resolve(names.map((name, index) => ({ index, name }))),
           feed: (job, sink) => stream(services, connectionId, database, () => sql, job, sink),
         },
       ];
     }
     case 'result': {
       const info = services.results.info(source.resultId);
+      const from = services.results.sourceOf(source.resultId);
       return [
         {
-          connectionId: services.results.connectionOf(source.resultId),
+          connectionId: from?.connectionId ?? null,
+          engine: from?.engine ?? null,
           tableName: info.editable?.table.name ?? 'result',
           total: info.complete ? info.rowCount : null,
           ddl: () => Promise.resolve(null),
+          insertColumns: () =>
+            resultInsertColumns(services, source.resultId, {
+              indices: info.columns.map((_, index) => index),
+              intoTable: info.editable !== null,
+            }),
           async feed(job, sink) {
             await sink.columns(info.columns.map((c) => c.name));
             for await (const rows of services.results.iterate(source.resultId, RESULT_BATCH_ROWS)) {
