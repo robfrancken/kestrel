@@ -114,11 +114,16 @@ export function startCore(options: StartCoreOptions): CoreHandle {
 
   // ROB-121: once per data folder, the paths saved connections and servers hold become grants (the seed); then grants
   // no saved record holds any more go. Calls wait for both, so the first connect finds its grants, but at most
-  // SEED_WAIT_MS: a saved path on a hung mount mustn't stall the app. The seed and sweep go on after that.
+  // SEED_WAIT_MS: a saved path on a hung mount mustn't stall the app. The seed and sweep go on after that, so the
+  // seed's list is fixed here, before any call can be served: a path saved by a call never joins it (the security
+  // review of #115). A store error here stops the start rather than leave the list to a later one.
   const savedGrants = savedGrantsOf(services);
+  savedGrants.snapshotSeed();
   const seeded = (async () => {
     try {
       const added = await savedGrants.seed();
+      // A path left on the list to retry holds the sweep back until a later start, as a seed that fails does.
+      if (base.store.savedPathGrants.pendingSeed().length > 0) return;
       const dropped = savedGrants.sweep();
       if (added > 0 || dropped > 0) logger.info('Saved-path grants seeded and swept', { added, dropped });
     } catch (error) {

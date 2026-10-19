@@ -35,6 +35,7 @@ import {
   type CodeRunRow,
   type ProjectRecord,
   type SavedPathGrant,
+  type SavedPathKind,
   type SqlFileGrant,
   type StoredSecret,
 } from './types';
@@ -111,7 +112,9 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   const approvals = new Set<string>();
   const grants = new Map<string, SqlFileGrant>();
   const savedGrants = new Map<string, SavedPathGrant>();
-  let seedPending = true;
+  let seedMarker = true;
+  // The seed's list, by savedKey, in the order it was stored.
+  const seedList = new Map<string, { kind: SavedPathKind; path: string }>();
   let closed = false;
 
   const open = (): void => {
@@ -769,13 +772,22 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         open();
         savedGrants.delete(savedKey(kind, file));
       },
-      hasSeedMarker() {
+      snapshotSeed(entries) {
         open();
-        return seedPending;
+        if (!seedMarker) return false;
+        // Copied before anything changes, so a failing entry leaves the marker, as SQLite's rollback does.
+        const rows = entries.map(({ kind, path: file }) => ({ kind, path: file }));
+        for (const row of rows) seedList.set(savedKey(row.kind, row.path), row);
+        seedMarker = false;
+        return true;
       },
-      clearSeedMarker() {
+      pendingSeed() {
         open();
-        seedPending = false;
+        return [...seedList.values()].map((row) => ({ ...row }));
+      },
+      removePendingSeed(kind, file) {
+        open();
+        seedList.delete(savedKey(kind, file));
       },
     },
     sqlFileGrants: {

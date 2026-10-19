@@ -286,10 +286,16 @@ export interface AppStore {
     /** Adds a grant, or replaces the one for its kind and path. */
     put(grant: SavedPathGrant): void;
     remove(kind: SavedPathKind, path: string): void;
-    /** Whether the one-time seed is still to run: the migration adds the marker, and the seed clears it once done. */
-    hasSeedMarker(): boolean;
-    /** Ends the one-time seed, once it has granted every path (clearing it again is a no-op). */
-    clearSeedMarker(): void;
+    /**
+     * Fixes the one-time seed's list (ROB-121, the security review of #115): in one transaction, while the migration's
+     * marker is there, stores `entries` (a kind and path once) and deletes the marker; returns whether it did. Every
+     * later call, also after a restart, stores nothing and returns false.
+     */
+    snapshotSeed(entries: readonly { kind: SavedPathKind; path: string }[]): boolean;
+    /** The seed's list as snapshotSeed stored it, in its order, less what removePendingSeed removed. */
+    pendingSeed(): { kind: SavedPathKind; path: string }[];
+    /** Removes one path from the seed's list (removing one not there is a no-op). */
+    removePendingSeed(kind: SavedPathKind, path: string): void;
   };
   /**
    * ROB-89: the SQL files the user chose. Only the core writes them: main's grants over the parent port, and

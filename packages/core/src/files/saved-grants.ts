@@ -21,9 +21,11 @@ import { savedPaths } from './saved-paths';
 //
 // The first start after the upgrade grants the paths saved connections and servers hold (seed). Before, the core
 // opened all of them, so that loses nothing. It runs once, keyed by the store's seed marker, never by uiState: the
-// renderer can write that (uiState.set), and resetting a marker there would turn planted paths into grants. The marker
-// goes only once every path is granted, so a seed cut short (a quit, a store error) runs again in full; granting a
-// path twice changes nothing.
+// renderer can write that (uiState.set), and resetting a marker there would turn planted paths into grants. Before the
+// first call is served, the paths are listed and the marker taken in one store transaction (snapshotSeed); the seed
+// grants only that list, so a path saved while it runs, which may come from a compromised renderer, is never seeded
+// (ROB-121, the security review of #115). A seed cut short (a quit, a store error) resumes the rest of the list at the
+// next start, never the records as they are then; granting a path twice changes nothing.
 
 /** How long a grant no saved record holds is kept from its choice: long enough for a pick the form hasn't saved yet. */
 export const UNHELD_GRANT_MS = 60 * 60 * 1000;
@@ -60,8 +62,14 @@ export interface SavedPathGrants {
    */
   require(kind: SavedPathKind, input: string, hint?: string): Promise<string>;
   /**
-   * Once per data folder (the store's seed marker, cleared when done): grants the paths connections and servers hold;
-   * returns how many.
+   * Once per data folder (the store's seed marker), before any call is served: lists the paths connections and servers
+   * hold as the seed's list; returns whether it did. Synchronous: it reads the store only.
+   */
+  snapshotSeed(): boolean;
+  /**
+   * Grants the paths on the seed's list (snapshotSeed), and only those; returns how many. Each leaves the list once
+   * granted, or once it never can be (a network, relative or unresolvable path); one whose grant fails otherwise stays
+   * for the next start.
    */
   seed(): Promise<number>;
   /** Drops the grants no saved record holds, chosen UNHELD_GRANT_MS ago or more; returns how many. Touches no disk. */
@@ -108,12 +116,13 @@ export function createSavedPathGrants(deps: {
         throw notChosen(kind, path.basename(resolved), hint);
       return real;
     },
+    snapshotSeed() {
+      // Projects are trusted from the store, and code folder tabs are window state: those ask again (ROB-121).
+      return grants.snapshotSeed(savedPaths(deps.store).filter(({ kind }) => kind !== 'project'));
+    },
     async seed() {
-      if (!grants.hasSeedMarker()) return 0;
       const added = new Set<string>();
-      for (const { kind, path: held } of savedPaths(deps.store)) {
-        // Projects are trusted from the store, and code folder tabs are window state: those ask again (ROB-121).
-        if (kind === 'project') continue;
+      for (const { kind, path: held } of grants.pendingSeed()) {
         let grant: SavedPathGrant | null;
         try {
           // A network path needs a pick: the seed reaches no host, also through a link on the way (remote: never).
@@ -123,19 +132,20 @@ export function createSavedPathGrants(deps: {
               ? null
               : await grantFor(kind, expanded, () => false);
         } catch (error) {
-          // One record's path skips only itself (named never: it may be anything). A store error below stops the
-          // seed, which then runs again at the next start.
+          // The path stays on the list for the next start, and the others go on (named never: it may be anything).
           deps.logger?.warn('A saved path could not be granted', {
             kind,
             name: error instanceof Error ? error.name : typeof error,
           });
           continue;
         }
-        if (grant === null) continue;
-        grants.put(grant);
-        added.add(`${kind}:${grant.path}`);
+        // A store error below stops the seed; the rest of the list waits for the next start.
+        if (grant !== null) {
+          grants.put(grant);
+          added.add(`${kind}:${grant.path}`);
+        }
+        grants.removePendingSeed(kind, held);
       }
-      grants.clearSeedMarker();
       return added.size;
     },
     sweep() {

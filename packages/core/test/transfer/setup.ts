@@ -69,7 +69,7 @@ export function setupTransfer(
     folderId: null,
     chosenAt: new Date().toISOString(),
   });
-  store.savedPathGrants.clearSeedMarker();
+  store.savedPathGrants.snapshotSeed([]);
   const core = startCore({
     parentPort: null,
     paths: {

@@ -33,8 +33,22 @@ export function createSavedPathGrantsRepo({ db, open }: RepoContext): AppStore['
        name = excluded.name, chosen = excluded.chosen, folder_id = excluded.folder_id, chosen_at = excluded.chosen_at`,
   );
   const remove = db.prepare<[string, string]>('DELETE FROM saved_path_grants WHERE kind = ? AND path = ?');
-  const hasMarker = db.prepare<[], { pending: number }>('SELECT pending FROM saved_path_seed LIMIT 1');
-  const clearMarker = db.prepare('DELETE FROM saved_path_seed');
+  const takeMarker = db.prepare('DELETE FROM saved_path_seed');
+  const addPending = db.prepare<[string, string]>(
+    'INSERT OR IGNORE INTO saved_path_seed_pending (kind, path) VALUES (?, ?)',
+  );
+  const pending = db.prepare<[], { kind: SavedPathKind; path: string }>(
+    'SELECT kind, path FROM saved_path_seed_pending ORDER BY rowid',
+  );
+  const removePending = db.prepare<[string, string]>(
+    'DELETE FROM saved_path_seed_pending WHERE kind = ? AND path = ?',
+  );
+  // The marker goes only with the list: a failing entry rolls both back.
+  const snapshot = db.transaction((entries: readonly { kind: SavedPathKind; path: string }[]): boolean => {
+    if (takeMarker.run().changes === 0) return false;
+    for (const { kind, path: file } of entries) addPending.run(kind, file);
+    return true;
+  });
 
   return {
     named(kind, name) {
@@ -60,13 +74,17 @@ export function createSavedPathGrantsRepo({ db, open }: RepoContext): AppStore['
       open();
       remove.run(kind, file);
     },
-    hasSeedMarker() {
+    snapshotSeed(entries) {
       open();
-      return hasMarker.get() !== undefined;
+      return snapshot(entries);
     },
-    clearSeedMarker() {
+    pendingSeed() {
       open();
-      clearMarker.run();
+      return pending.all();
+    },
+    removePendingSeed(kind, file) {
+      open();
+      removePending.run(kind, file);
     },
   };
 }

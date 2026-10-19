@@ -16,6 +16,7 @@ import type { ServerDraft, WorkspaceState } from '@suite/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createSavedPathGrants, expandHome, type SavedPathGrants } from '#core/files/saved-grants';
+import { silentLogger } from '#core/server/logger';
 import type { CorePaths } from '#core/services';
 import type { SavedPathKind } from '#core/store/types';
 import { connection, STORES, useStore } from '../store/fixtures';
@@ -305,7 +306,9 @@ describe.each(STORES)('%s store: saved-path grants', (_name, make) => {
         }),
       );
       f.store.servers.insert(server('~/.ssh/id_work'));
+      expect(saved.snapshotSeed()).toBe(true);
       expect(await saved.seed()).toBe(4);
+      expect(saved.snapshotSeed()).toBe(false);
       expect(await saved.seed()).toBe(0);
       await expect(saved.require('database', '~/db.sqlite')).resolves.toBe(path.join(home, 'db.sqlite'));
       await expect(saved.require('key', path.join(root, 'tls', 'ca.pem'))).resolves.toBe(
@@ -336,16 +339,51 @@ describe.each(STORES)('%s store: saved-path grants', (_name, make) => {
       );
       f.store.servers.insert(server('\\\\nas\\s\\id'));
       clearTouched();
+      saved.snapshotSeed();
       expect(await saved.seed()).toBe(0);
       expect(f.store.savedPathGrants.all()).toEqual([]);
+      // None of them can ever be granted, so none is left to retry.
+      expect(f.store.savedPathGrants.pendingSeed()).toEqual([]);
       expect(offLimits()).toEqual([]);
       expect(touchedPaths(fsPromises).filter(underNet)).toEqual([]);
     });
 
-    it('a seed that throws midway leaves the marker, and the next seed() grants everything', async () => {
+    it('seed grants nothing before the snapshot', async () => {
       writeFileSync(path.join(home, 'db.sqlite'), '');
-      writeFileSync(work('id_a'), 'A');
-      writeFileSync(work('id_b'), 'B');
+      f.store.connections.save(connection('c1', { engine: 'sqlite', file: '~/db.sqlite' }));
+      expect(await saved.seed()).toBe(0);
+      await expect(saved.require('database', '~/db.sqlite')).rejects.toMatchObject(notChosen);
+    });
+
+    // ROB-121, the security review of #115: calls are served once the seed is done or SEED_WAIT_MS has passed, so a
+    // compromised renderer can save a path while a slow seed runs. The seed grants only the list fixed before that.
+    it('a path saved after the snapshot is never seeded, also after a restart', async () => {
+      writeFileSync(path.join(home, 'db.sqlite'), '');
+      writeFileSync(work('planted.db'), '');
+      writeFileSync(work('id_planted'), 'PRIVATE KEY');
+      f.store.connections.save(connection('c1', { engine: 'sqlite', file: '~/db.sqlite' }));
+      expect(saved.snapshotSeed()).toBe(true);
+      f.store.connections.save(connection('c1', { engine: 'sqlite', file: work('planted.db') }));
+      f.store.connections.save(
+        connection('c2', {
+          ssl: { mode: 'require', caFile: null, certFile: null, keyFile: work('id_planted') },
+        }),
+      );
+      expect(await saved.seed()).toBe(1);
+      // A restart: a new core on the same store.
+      const restarted = createSavedPathGrants({ store: f.store, paths, home });
+      expect(restarted.snapshotSeed()).toBe(false);
+      expect(await restarted.seed()).toBe(0);
+      expect(f.store.savedPathGrants.all().map((grant) => grant.path)).toEqual([
+        path.join(home, 'db.sqlite'),
+      ]);
+      await expect(restarted.require('database', work('planted.db'))).rejects.toMatchObject(notChosen);
+      await expect(restarted.require('key', work('id_planted'))).rejects.toMatchObject(notChosen);
+    });
+
+    it('a seed that throws midway resumes the rest of its list at the next start, never the live records', async () => {
+      writeFileSync(path.join(home, 'db.sqlite'), '');
+      for (const name of ['id_a', 'id_b', 'id_new', 'planted.db']) writeFileSync(work(name), name);
       f.store.connections.save(
         connection('c1', {
           engine: 'sqlite',
@@ -360,15 +398,63 @@ describe.each(STORES)('%s store: saved-path grants', (_name, make) => {
         if (++puts === 2) throw new Error('disk I/O error');
         put(grant);
       });
+      expect(saved.snapshotSeed()).toBe(true);
       await expect(saved.seed()).rejects.toThrow('disk I/O error');
-      expect(f.store.savedPathGrants.hasSeedMarker()).toBe(true);
       failing.mockRestore();
-      expect(await saved.seed()).toBe(3);
-      expect(f.store.savedPathGrants.hasSeedMarker()).toBe(false);
-      expect(await saved.seed()).toBe(0);
-      await expect(saved.require('database', '~/db.sqlite')).resolves.toBe(path.join(home, 'db.sqlite'));
+      expect(f.store.savedPathGrants.pendingSeed()).toEqual([
+        { kind: 'key', path: work('id_a') },
+        { kind: 'key', path: work('id_b') },
+      ]);
+      // Meanwhile the records change: a hop's key is swapped and a connection is added.
+      f.store.connections.save(
+        connection('c1', {
+          engine: 'sqlite',
+          file: '~/db.sqlite',
+          ssh: { hops: [hop(work('id_new')), hop(work('id_b'))] },
+        }),
+      );
+      f.store.connections.save(connection('c2', { engine: 'sqlite', file: work('planted.db') }));
+      const restarted = createSavedPathGrants({ store: f.store, paths, home });
+      expect(restarted.snapshotSeed()).toBe(false);
+      expect(await restarted.seed()).toBe(2);
+      expect(f.store.savedPathGrants.pendingSeed()).toEqual([]);
+      expect(await restarted.seed()).toBe(0);
+      await expect(restarted.require('database', '~/db.sqlite')).resolves.toBe(path.join(home, 'db.sqlite'));
       for (const key of [work('id_a'), work('id_b')])
-        await expect(saved.require('key', key)).resolves.toBe(key);
+        await expect(restarted.require('key', key)).resolves.toBe(key);
+      await expect(restarted.require('key', work('id_new'))).rejects.toMatchObject(notChosen);
+      await expect(restarted.require('database', work('planted.db'))).rejects.toMatchObject(notChosen);
+    });
+
+    it('a path whose grant fails stays for the next start, and the others are granted', async () => {
+      writeFileSync(work('id_a'), 'A');
+      writeFileSync(work('id_b'), 'B');
+      f.store.connections.save(connection('c1', { ssh: { hops: [hop(work('id_a')), hop(work('id_b'))] } }));
+      const warn = vi.fn();
+      // The clock fails once, for the first path, after it was resolved.
+      let reads = 0;
+      const flaky = createSavedPathGrants({
+        store: f.store,
+        paths,
+        home,
+        logger: { ...silentLogger, warn },
+        now: () => {
+          if (++reads === 1) throw new Error(`clock for ${work('id_a')}`);
+          return new Date(clock.now);
+        },
+      });
+      expect(flaky.snapshotSeed()).toBe(true);
+      expect(await flaky.seed()).toBe(1);
+      expect(f.store.savedPathGrants.pendingSeed()).toEqual([{ kind: 'key', path: work('id_a') }]);
+      // Logged without the path, which may be anything.
+      expect(warn).toHaveBeenCalledExactlyOnceWith('A saved path could not be granted', {
+        kind: 'key',
+        name: 'Error',
+      });
+      expect(await flaky.seed()).toBe(1);
+      expect(f.store.savedPathGrants.pendingSeed()).toEqual([]);
+      for (const key of [work('id_a'), work('id_b')])
+        await expect(flaky.require('key', key)).resolves.toBe(key);
     });
 
     it('a saved path that is not text skips only itself, and the sweep still runs', async () => {
@@ -379,6 +465,7 @@ describe.each(STORES)('%s store: saved-path grants', (_name, make) => {
         connection('c2', { ssh: { hops: [hop(undefined as never), hop(7 as never)] } }),
       );
       f.store.servers.insert(server(7 as never));
+      saved.snapshotSeed();
       expect(await saved.seed()).toBe(1);
       f.store.savedPathGrants.put({
         kind: 'key',
@@ -394,6 +481,7 @@ describe.each(STORES)('%s store: saved-path grants', (_name, make) => {
     });
 
     it('seed ignores uiState', async () => {
+      expect(saved.snapshotSeed()).toBe(true);
       expect(await saved.seed()).toBe(0);
       writeFileSync(path.join(home, 'db.sqlite'), '');
       f.store.connections.save(connection('c1', { engine: 'sqlite', file: '~/db.sqlite' }));
@@ -404,7 +492,9 @@ describe.each(STORES)('%s store: saved-path grants', (_name, make) => {
         'core.migrations.confirmTagsToLadder',
       ])
         f.store.uiState.set(key, null);
-      expect(await createSavedPathGrants({ store: f.store, paths, home }).seed()).toBe(0);
+      const restarted = createSavedPathGrants({ store: f.store, paths, home });
+      expect(restarted.snapshotSeed()).toBe(false);
+      expect(await restarted.seed()).toBe(0);
       await expect(saved.require('database', '~/db.sqlite')).rejects.toMatchObject(notChosen);
     });
   });

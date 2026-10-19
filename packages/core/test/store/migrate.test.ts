@@ -62,6 +62,7 @@ describe('migrate', () => {
         'program_approvals',
         'saved_path_grants',
         'saved_path_seed',
+        'saved_path_seed_pending',
         'sql_file_grants',
         'schema_migrations',
       ]),
